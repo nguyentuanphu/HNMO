@@ -1205,6 +1205,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized SeasonNineUnfinishedItemsUpdatePlugIn_Description text.</summary>
         public static string SeasonNineUnfinishedItemsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineUnfinishedItemsUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized SeasonNineCompleteSetsUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineCompleteSetsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineCompleteSetsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineCompleteSetsUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineCompleteSetsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineCompleteSetsUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized SeasonNineIdleNpcsUpdatePlugIn_Name text.</summary>
         public static string SeasonNineIdleNpcsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineIdleNpcsUpdatePlugIn_Name", resourceCulture)!;
 

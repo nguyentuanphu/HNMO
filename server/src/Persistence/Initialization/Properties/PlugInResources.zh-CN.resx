@@ -489,6 +489,8 @@
   <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>蛋、奖励罐和Evomon箱不能交易，因此也不能丢到地上。</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：尚无作用的物品</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>停用12件尚未完成的第九季物品：Bloody Dragon 套装和七件没有作用的物品，例如 Magic Backpack。怪物不再掉落。玩家已有的物品会保留。您可以在物品列表中重新启用其中任何一件。</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Name" xml:space="preserve"><value>第九季完整套装</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Description" xml:space="preserve"><value>第九季：仅第九季拥有的九套防具获得完整套装加成（防御率，以及10级起的防御力）。</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：没有功能的NPC</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>将德鲁维什（阿卡伦）和艾琳（罗兰市集）从地图上移除，因为目前与他们交谈没有任何功能。您移动或修改过的NPC会保留。</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>修正坎特鲁废墟 3 的传送落点区域</value></data>

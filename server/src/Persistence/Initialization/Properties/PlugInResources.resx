@@ -484,6 +484,8 @@
   <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>The eggs, Reward Jars and Evomon boxes can't be traded, so they can't be dropped on the ground either.</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: items which do nothing yet</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Switches off 12 Season 9 items which aren't finished: the Bloody Dragon set and seven items without a function, for example the Magic Backpacks. Monsters no longer drop them. Items which players already have stay. You can switch each of them on again in the item list.</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9 complete sets</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Description" xml:space="preserve"><value>Season 9: the nine armour sets which only Season 9 has get the bonus of a complete set (defense rate, and defense from level 10).</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPCs without a function</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Takes Deruvish (Acheron) and Ellin (Loren Market) off their maps, because there is nothing to do with them yet. An NPC which you moved or changed stays.</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>Fix Kanturu Ruins 3 landing area</value></data>

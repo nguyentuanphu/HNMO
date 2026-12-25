@@ -1060,6 +1060,8 @@
   <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>Die Eier, Reward Jars und Evomon-Kisten sind nicht handelbar und lassen sich deshalb auch nicht auf den Boden legen.</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Gegenstände noch ohne Funktion</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Schaltet 12 unfertige Gegenstände von Season 9 ab: das Bloody-Dragon-Set und sieben Gegenstände ohne Funktion, zum Beispiel die Magic Backpacks. Monster lassen sie nicht mehr fallen. Was Spieler schon haben, bleibt. In der Gegenstandsliste kannst du jeden davon wieder einschalten.</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Name" xml:space="preserve"><value>Vollständige Sets der Season 9</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Description" xml:space="preserve"><value>Season 9: Die neun Rüstungssets, die es nur in Season 9 gibt, erhalten den Bonus eines vollständigen Sets (Verteidigungsrate, und Verteidigung ab Stufe 10).</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPCs ohne Funktion</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Entfernt Deruvish (Acheron) und Ellin (Loren-Markt) von ihren Karten, weil es bei ihnen noch nichts zu tun gibt. Ein NPC, den du versetzt oder geändert hast, bleibt.</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamesische Fertigkeitsnamen</value></data>
