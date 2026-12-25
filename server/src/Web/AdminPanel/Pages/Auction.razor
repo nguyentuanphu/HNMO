@@ -57,22 +57,22 @@ else
         </ChildContent>
     </EventCard>
 
-    @if (this._boundDeliveries.Count > 0)
+    @if (this._reviewDeliveries.Count > 0)
     {
         <div class="card mt-3 border-warning">
             <div class="card-header fw-semibold text-warning-emphasis">
-                @L("Bound / blocked item deliveries", "Vật phẩm giao dịch bị khóa (đang giữ)") (@this._boundDeliveries.Count)
+                @L("Deliveries needing review", "Giao dịch cần kiểm tra") (@this._reviewDeliveries.Count)
             </div>
             <div class="card-body">
                 <div class="d-flex flex-column gap-2">
-                    @foreach (var d in this._boundDeliveries)
+                    @foreach (var d in this._reviewDeliveries)
                     {
                         <div class="border rounded p-2 small d-flex flex-wrap justify-content-between align-items-center gap-2">
                             <div>
-                                <strong>@d.Id</strong> — @(IsVi ? d.Item.NameVi : d.Item.NameEn)
-                                <span class="text-muted">(@L("Auction", "Phiên"): @d.AuctionId, @L("Recipient", "Người nhận"): @d.RecipientLogin)</span>
+                                <strong>@d.Id</strong> — @d.ItemName
+                                <span class="text-muted">(@L("Seller", "Người bán"): @d.Seller, @L("Buyer", "Người mua"): @d.Buyer, @L("Time", "Thời gian"): @d.TimeUtc)</span>
                             </div>
-                            <span class="badge bg-warning text-dark">@L("Bound", "Đã khóa")</span>
+                            <span class="badge @(d.IsBound ? "bg-warning text-dark" : "bg-danger")">@(d.IsBound ? L("Bound", "Đã khóa") : L("Missing", "Thiếu vật phẩm"))</span>
                         </div>
                     }
                 </div>
@@ -83,7 +83,7 @@ else
     <div class="card mt-3">
         <div class="card-header d-flex justify-content-between align-items-center">
             <span class="fw-semibold">@L("Recent auctions", "Các phiên đấu giá gần đây") (@this._recent.Count)</span>
-            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="this.RefreshRecentAsync">@Resources.Refresh</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Reload recent auctions and deliveries", "Tải lại danh sách đấu giá và giao dịch")" @onclick="this.RefreshRecentAsync">@Resources.Refresh</button>
         </div>
         <div class="card-body">
             @if (this._recent.Count == 0)

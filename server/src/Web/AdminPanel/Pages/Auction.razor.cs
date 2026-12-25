@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using System.Text.Json;
 using System.Threading;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.ItemAuction;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -26,7 +27,7 @@ public partial class Auction : ComponentBase
     private bool _isSaving;
     private string _bannedText = string.Empty;
     private List<AuctionRecord> _recent = [];
-    private List<AuctionDeliveryRecord> _boundDeliveries = [];
+    private List<DeliveryReviewRow> _reviewDeliveries = [];
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -74,10 +75,57 @@ public partial class Auction : ComponentBase
         if (AuctionStoreRegistry.Current is { } store)
         {
             this._recent = (await store.ListRecentAuctionsAsync(50).ConfigureAwait(true)).ToList();
+            var auctionsById = this._recent.ToDictionary(a => a.Id, StringComparer.Ordinal);
             var pending = await store.ListPendingDeliveriesAsync(100).ConfigureAwait(true);
-            this._boundDeliveries = pending
-                .Where(d => d.Item.Serial != Guid.Empty && GiftItemRegistry.IsBound(d.Item.Serial))
-                .ToList();
+            var review = new List<DeliveryReviewRow>();
+
+            using var ctx = this.PersistenceContextProvider.CreateNewContext();
+            foreach (var d in pending)
+            {
+                var isBound = d.Item.Serial != Guid.Empty && GiftItemRegistry.IsBound(d.Item.Serial);
+                var isMissing = false;
+                if (!isBound)
+                {
+                    if (d.Item.StorageId == Guid.Empty)
+                    {
+                        isMissing = true;
+                    }
+                    else if (d.GiveAttemptedAtUtc is not null)
+                    {
+                        try
+                        {
+                            var storage = await ctx.GetByIdAsync<ItemStorage>(d.Item.StorageId).ConfigureAwait(true);
+                            isMissing = storage is null || storage.Items.Count == 0;
+                        }
+                        catch
+                        {
+                            isMissing = false;
+                        }
+                    }
+                }
+
+                if (!isBound && !isMissing)
+                {
+                    continue;
+                }
+
+                if (!auctionsById.TryGetValue(d.AuctionId, out var auction))
+                {
+                    auction = await store.GetAuctionAsync(d.AuctionId).ConfigureAwait(true);
+                }
+
+                var itemName = IsVi ? d.Item.NameVi : d.Item.NameEn;
+                var seller = !string.IsNullOrEmpty(auction?.SellerCharacter)
+                    ? $"{auction.SellerCharacter} ({auction.SellerLogin})"
+                    : (!string.IsNullOrEmpty(auction?.SellerLogin) ? auction.SellerLogin : d.Item.HeldByLogin);
+                var buyer = !string.IsNullOrEmpty(auction?.HighestBidderCharacter)
+                    ? $"{auction.HighestBidderCharacter} ({d.RecipientLogin})"
+                    : d.RecipientLogin;
+                var timeUtc = (d.GiveAttemptedAtUtc ?? d.CreatedAtUtc).ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+                review.Add(new DeliveryReviewRow(d.Id, itemName, seller, buyer, timeUtc, isBound));
+            }
+
+            this._reviewDeliveries = review;
         }
     }
 
@@ -102,4 +150,6 @@ public partial class Auction : ComponentBase
             this._isSaving = false;
         }
     }
+
+    private sealed record DeliveryReviewRow(string Id, string ItemName, string Seller, string Buyer, string TimeUtc, bool IsBound);
 }

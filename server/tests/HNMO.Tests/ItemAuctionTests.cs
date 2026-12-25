@@ -492,6 +492,72 @@ internal class ItemAuctionTests
         Assert.That(await store.PeekDeliveriesAsync("stop_buyer").ConfigureAwait(false), Has.Count.EqualTo(2));
     }
 
+    [Test]
+    public async Task ClaimAsync_WhenHeldItemIsMissing_LeavesDeliveryOpen_AndDoesNotReportClaimedAsync()
+    {
+        var store = new InMemoryAuctionStore();
+        var plugIn = new ItemAuctionPlugIn
+        {
+            StoreOverride = store,
+            Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 0, FeePercent = 10, GremoryExpiryDays = 7 },
+        };
+
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var seller = await PlayerTestHelper.CreatePlayerAsync(gameContext, Guid.NewGuid()).ConfigureAwait(false);
+        var buyer = await PlayerTestHelper.CreatePlayerAsync(gameContext, Guid.NewGuid()).ConfigureAwait(false);
+        await seller.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await buyer.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        seller.IsAlive = true;
+        buyer.IsAlive = true;
+        seller.Account = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = "gone_seller" };
+        buyer.Account = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = "gone_buyer" };
+        seller.SelectedCharacter!.Name = "GoneSeller";
+        buyer.SelectedCharacter!.Name = "GoneBuyer";
+        buyer.TryAddMoney(10_000);
+
+        var jewel = gameContext.Configuration.Items.FirstOrDefault(i => i.Group == 14 && i.Number == 13);
+        if (jewel is null)
+        {
+            jewel = seller.PersistenceContext.CreateNew<ItemDefinition>();
+            jewel.Group = 14;
+            jewel.Number = 13;
+            jewel.Name = "Jewel of Bless";
+            jewel.Width = 1;
+            jewel.Height = 1;
+            gameContext.Configuration.Items.Add(jewel);
+        }
+
+        var item = seller.PersistenceContext.CreateNew<Item>();
+        item.Definition = jewel;
+        item.ItemSlot = BagStart;
+        await seller.Inventory!.AddItemAsync(BagStart, item).ConfigureAwait(false);
+        Assert.That(await plugIn.CreateAuctionAsync(seller, BagStart, AuctionCurrency.Zen, 1000, 1).ConfigureAwait(false), Is.True);
+
+        var active = (await store.ListActiveAuctionsAsync().ConfigureAwait(false)).Single();
+        Assert.That(await plugIn.PlaceBidAsync(buyer, active.Id, 1000).ConfigureAwait(false), Is.True);
+        await store.SettleDueAuctionsAsync(DateTime.UtcNow.AddDays(10), 10).ConfigureAwait(false);
+
+        var deliveries = await store.PeekDeliveriesAsync("gone_buyer").ConfigureAwait(false);
+        Assert.That(deliveries, Has.Count.EqualTo(1));
+        var storage = await buyer.PersistenceContext.GetByIdAsync<ItemStorage>(deliveries[0].Item.StorageId).ConfigureAwait(false);
+        Assert.That(storage, Is.Not.Null);
+        await buyer.PersistenceContext.DeleteAsync(storage!).ConfigureAwait(false);
+        await buyer.SaveProgressAsync().ConfigureAwait(false);
+
+        await plugIn.ClaimAsync(buyer).ConfigureAwait(false);
+
+        var remaining = await store.PeekDeliveriesAsync("gone_buyer").ConfigureAwait(false);
+        Assert.That(remaining, Has.Count.EqualTo(1));
+        Assert.That(remaining[0].GiveAttemptedAtUtc, Is.Not.Null);
+
+        var messages = Moq.Mock.Get(buyer.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!).Invocations
+            .Where(i => i.Method.Name == nameof(IShowMessagePlugIn.ShowMessageAsync))
+            .Select(i => (string)i.Arguments[0])
+            .ToList();
+        Assert.That(messages.Any(m => m.Contains("Claimed", StringComparison.OrdinalIgnoreCase)), Is.False);
+        Assert.That(messages.Any(m => m.Contains(deliveries[0].Id, StringComparison.Ordinal)), Is.True);
+    }
+
     private sealed class SerialHookAuctionStore(IAuctionStore inner, Func<Task> onHasActiveSerial) : IAuctionStore
     {
         public Task EnsureSchemaAsync(System.Threading.CancellationToken cancellationToken = default)

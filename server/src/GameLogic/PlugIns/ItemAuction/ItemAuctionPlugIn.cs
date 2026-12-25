@@ -584,9 +584,17 @@ public sealed class ItemAuctionPlugIn :
 
                 await store.MarkDeliveryAttemptAsync(d.Id, this.TimeProvider.GetUtcNow().UtcDateTime).ConfigureAwait(false);
                 var giveResult = await this.TryDeliverToBagInTxAsync(player, store, d, login, accountId).ConfigureAwait(false);
-                if (giveResult == HeldItems.GiveResult.Given || giveResult == HeldItems.GiveResult.Gone)
+                if (giveResult == HeldItems.GiveResult.Given)
                 {
                     itemsClaimed++;
+                }
+                else if (giveResult == HeldItems.GiveResult.Gone)
+                {
+                    player.Logger.LogWarning("ItemAuction: delivery {DeliveryId} (auction {AuctionId}) has a missing held item (storage {StorageId}) for {Login}.", d.Id, d.AuctionId, d.Item.StorageId, login);
+                    await NotifyPlayerAsync(
+                        player,
+                        $"Delivery {d.Id} could not be found in storage; the server team will look into it.",
+                        $"Không tìm thấy vật phẩm giao dịch {d.Id} trong kho giữ; đội ngũ máy chủ sẽ kiểm tra.").ConfigureAwait(false);
                 }
                 else if (giveResult == HeldItems.GiveResult.Bound)
                 {
@@ -756,19 +764,7 @@ public sealed class ItemAuctionPlugIn :
         var storage = await player.PersistenceContext.GetByIdAsync<ItemStorage>(delivery.Item.StorageId).ConfigureAwait(false);
         if (storage is null || storage.Items.FirstOrDefault() is not { } item)
         {
-            var goneReq = new AssetOperationRequest(
-                Guid.NewGuid(),
-                accountId,
-                "auction-claim-item",
-                AssetOperationCommitter.PayloadHash($"auction-claim-item-gone|{delivery.Id}|{login}"),
-                "game",
-                delivery.Id,
-                [],
-                TransactionalAction: (conn, tx, ct) => new ValueTask<bool>(store.CompleteDeliveryInTxAsync(conn, tx, delivery.Id, login, ct)));
-            var goneStatus = await this.CommitOperationAsync(player, goneReq).ConfigureAwait(false);
-            return goneStatus is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted
-                ? HeldItems.GiveResult.Gone
-                : HeldItems.GiveResult.Failed;
+            return HeldItems.GiveResult.Gone;
         }
 
         if (delivery.Item.HeldByAccountId != Guid.Empty
