@@ -83,6 +83,12 @@ public class MoveChatCommandPlugIn : ChatCommandPlugInBase<MoveChatCommandArgs>
             {
                 await new WarpAction().WarpToAsync(sender, warpInfo).ConfigureAwait(false);
             }
+            else
+            {
+                var isVi = string.Equals(sender.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                await sender.ShowBlueMessageAsync(
+                    isVi ? $"Không tìm thấy bản đồ hoặc điểm đến '{arguments.Target}'." : $"Map or destination '{arguments.Target}' was not found.").ConfigureAwait(false);
+            }
         }
     }
 

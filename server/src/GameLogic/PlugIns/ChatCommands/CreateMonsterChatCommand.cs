@@ -53,7 +53,18 @@ internal class CreateMonsterChatCommand : ChatCommandPlugInBase<CreateMonsterCha
         var monster = new Monster(area, monsterDef, gameMap, gameMaster.GameContext.DropGenerator, intelligence, gameMaster.GameContext.PlugInManager, gameMaster.GameContext.PathFinderPool);
         intelligence.Npc = monster;
 
-        monster.Initialize();
+        try
+        {
+            monster.Initialize();
+        }
+        catch (InvalidOperationException)
+        {
+            var isVi = string.Equals(gameMaster.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await gameMaster.ShowBlueMessageAsync(
+                isVi ? "Không tìm thấy điểm xuất hiện quái hợp lệ gần vị trí của bạn." : "No valid spawn point found near your position.").ConfigureAwait(false);
+            return;
+        }
+
         await gameMap.AddAsync(monster).ConfigureAwait(false);
         monster.OnSpawn();
 

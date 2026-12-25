@@ -75,6 +75,12 @@ public class AddInitialItemPlugInBase : ICharacterCreatedPlugIn
                 .FirstOrDefault(def => def.Group == this._itemGroup && def.Number == this._itemNumber)
             is { } itemDefinition)
         {
+            if (!itemDefinition.IsActive)
+            {
+                logger.LogDebug("The item {0} is switched off, so the new character doesn't get it.", itemDefinition.Name);
+                return null;
+            }
+
             var item = persistenceContext.CreateNew<Item>();
 
             item.Definition = itemDefinition;

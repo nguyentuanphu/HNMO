@@ -726,6 +726,14 @@
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Description" xml:space="preserve">
     <value>Lính gác ở cầu của bản đồ Công thành chiến mở cửa sổ đăng ký, và lính gác ở lối vào Land of Trials thành NPC thụ động mở hộp thoại Land of Trials.</value>
   </data>
+  <data name="LightningResistanceUpdatePlugIn097d_Name" xml:space="preserve"><value>Kháng sét của quái vật (Classic)</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Description" xml:space="preserve"><value>Kháng sét của 47 quái vật bị lưu thành kháng nước, nên kỹ năng sét bỏ qua nó. Giá trị chủ máy đã đổi được giữ nguyên.</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Name" xml:space="preserve"><value>Classic không có kỹ năng mới hơn</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Description" xml:space="preserve"><value>Đấu Sĩ mới không còn nhận Mana Rays, và nhân vật không còn tự học kỹ năng riêng của HNMO theo cấp: cả hai đều mới hơn Classic. Kỹ năng đã biết được giữ nguyên; chủ máy có thể bật lại hai plug-in này.</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Name" xml:space="preserve"><value>Quái vàng ở Classic</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Description" xml:space="preserve"><value>Yêu tinh vàng, Vua thằn lằn vàng, Vepar vàng, Tantallos vàng và Bánh xe vàng xuất hiện trong cuộc xâm lăng vàng của Classic.</value></data>
+  <data name="RespawnUpdatePlugIn097d_Name" xml:space="preserve"><value>Thời gian hồi sinh quái ở Classic</value></data>
+  <data name="RespawnUpdatePlugIn097d_Description" xml:space="preserve"><value>Gorgon và Phượng hoàng bóng tối hồi sinh sau 150 giây. Thời gian bạn đã đổi thì giữ nguyên.</value></data>
   <data name="AddItemStatProfilesUpdatePlugIn_Name" xml:space="preserve">
     <value>Thêm hồ sơ chỉ số vật phẩm</value>
   </data>
@@ -846,6 +854,8 @@
   <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve">
     <value>Đóng phần đất bên ngoài các bản đồ Season 9 này và sửa các ô đi được của Loren Market, để khớp với bản đồ trong game. Bản đồ đã được chỉnh nền đất thì giữ nguyên.</value>
   </data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPC chưa có chức năng</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Bỏ Deruvish (Acheron) và Ellin (Chợ Loren) khỏi bản đồ vì hiện chưa có gì để làm với họ. NPC bạn đã dời chỗ hoặc đã đổi thì giữ nguyên.</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve">
     <value>Sửa vùng đáp xuống Kanturu Ruins 3</value>
   </data>
@@ -930,6 +940,8 @@
   <data name="AuditDataFixesUpdatePlugIn_Description" xml:space="preserve"><value>Áp các chỗ sửa dữ liệu của audit ngày 25/11/2026 (trước chỉ có trên server mới): cửa hàng Hanzo the Blacksmith (hai vũ khí chung một ô, Morning Star nằm ở ô của Mace); ở Season 6 thêm tỉ lệ sát thương hoàn hảo của bộ Kantata (mọi đòn đều hoàn hảo) và SD của dòng Guardian trên giày (700); ở Season 6 còn có vật phẩm thường của Hộp Sô-cô-la Xanh và Hộp Kẹo Xanh Đậm (trước chỉ ra Zen hoặc đồ excellent).</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Name" xml:space="preserve"><value>Thuốc Ước Nguyện chỉ dùng cho công thành</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>Thuốc Ước Nguyện không còn tăng sát thương lên quái và người chơi; chỉ tăng khi đánh cổng và tượng trong Công thành chiến.</value></data>
+  <data name="EffectNamesUpdatePlugIn_Name" xml:space="preserve"><value>Tên hiệu ứng tiếng Việt</value></data>
+  <data name="EffectNamesUpdatePlugIn_Description" xml:space="preserve"><value>Thay các tên hiệu ứng tiếng Việt do máy dịch bằng tên đã sửa. Tên chủ máy đã đổi được giữ nguyên.</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>Thêm Thẻ Hỗn Nguyên và công thức kết hợp</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>Thêm bốn loại Thẻ Hỗn Nguyên (14-54, 14-92, 14-93, 14-95), gắn công thức cho Bậc Thầy Thẻ Hỗn Nguyên (#375, MixType 40) và mở bán các gói tương ứng trong cửa hàng.</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: nhiệm vụ Episode 1/2 và thưởng Episode 19</value></data>
@@ -940,6 +952,8 @@
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Chuyển đổi một lần các dòng hoàn hảo đã chọn trong quy tắc đã lưu, vì chọn dòng nào giờ ra đúng dòng đó. Vật phẩm mới vẫn có các dòng như trước.</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Name" xml:space="preserve"><value>Sửa tên tiếng Việt</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Description" xml:space="preserve"><value>Đổi tên tiếng Việt của vật phẩm, quái vật, bản đồ và dữ liệu khác sang tên đã sửa. Tên do bạn tự đổi được giữ nguyên.</value></data>
+  <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>Quái của mười nhiệm vụ</value></data>
+  <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>Mười nhiệm vụ của Nữ Binh Tiên yêu cầu đúng loại quái và đúng số lượng (Summoner cấp 15 đến 25; cấp 80 đến 100, 141 đến 160 và 206 đến 209). Nhiệm vụ chủ máy đã đổi được giữ nguyên.</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>Bộ trang bị, thưởng nhiệm vụ và ghép đồ theo dữ liệu gốc</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>Sửa bộ thần Karis và Berserker, thêm chỉ số bộ cho giáp may mắn, sửa phần thưởng nhiệm vụ, số hiển thị của tám kỹ năng Master, vị trí của một kỹ năng Master và tỉ lệ dòng hoàn hảo của cánh cấp 3 (trừ Season 9). Giá trị chủ máy đã đổi được giữ nguyên.</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: bộ thần 50 đến 63</value></data>

@@ -1,0 +1,56 @@
+@* The channel on which a page's events take place, with a warning while it's off. *@
+@using HNMO.GameLogic.PlugIns
+@using HNMO.Interfaces
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider ServiceProvider
+
+<div>
+    <label class="form-label" for="@this.Id" title="@Hint">@EventText.L("The events take place on", "Sự kiện diễn ra ở")</label>
+    <select id="@this.Id" class="form-select form-select-sm" value="@this.Value" @onchange="this.OnChangeAsync" title="@Hint">
+        <option value="@EventChannels.First">@EventText.L("The first channel which is on", "Kênh đầu tiên đang bật")</option>
+        @foreach (var channel in this.Channels)
+        {
+            <option value="@channel.Id">@channel.Description</option>
+        }
+        @if (this.Value >= 0 && this.Channels.All(channel => channel.Id != this.Value)) { <option value="@this.Value">@EventText.L("A channel which isn't there now", "Kênh hiện không có")</option> }
+    </select>
+    <small class="text-muted">@Hint</small>
+    @if (this.IsOff)
+    {
+        <div class="alert alert-warning py-2 mt-2 mb-0" id="@($"{this.Id}-off")">@EventText.L("This channel is off now. While it's off, the events don't take place. Turn it on or choose another one.", "Kênh này đang tắt. Khi kênh tắt, sự kiện không diễn ra. Hãy bật kênh hoặc chọn kênh khác.")</div>
+    }
+    @if (this.Missed.Count > 0)
+    {
+        <div class="alert alert-warning py-2 mt-2 mb-0" id="@($"{this.Id}-missed")">@EventText.L("Didn't take place, because the channel was off:", "Không diễn ra vì kênh đang tắt:") @string.Join(", ", this.Missed.Select(missed => $"{missed.Name} ({missed.Time})"))</div>
+    }
+</div>
+
+@code {
+    private static string Hint => EventText.L("The message at the start goes to the players of all channels and names this one.", "Thông báo lúc bắt đầu được gửi tới người chơi ở mọi kênh và ghi rõ tên kênh này.");
+
+    /// <summary>Gets or sets the id of the field.</summary>
+    [Parameter]
+    public string Id { get; set; } = "channel";
+
+    /// <summary>Gets or sets the id of the chosen channel, or -1 for the first one which is on.</summary>
+    [Parameter]
+    public int Value { get; set; } = EventChannels.First;
+
+    /// <summary>Gets or sets the callback for a new channel.</summary>
+    [Parameter]
+    public EventCallback<int> ValueChanged { get; set; }
+
+    /// <summary>Gets or sets the events which didn't take place because their channel was off.</summary>
+    [Parameter]
+    public IReadOnlyList<(string Name, string Time)> Missed { get; set; } = [];
+
+    private IReadOnlyList<IManageableServer> Channels => (this.ServiceProvider.GetService<IList<IManageableServer>>() ?? [])
+        .Where(server => server.Type == ServerType.GameServer)
+        .OrderBy(server => server.Id)
+        .ToList();
+
+    private bool IsOff => this.Value >= 0 && this.Channels.FirstOrDefault(channel => channel.Id == this.Value)?.ServerState != ServerState.Started;
+
+    private Task OnChangeAsync(ChangeEventArgs args)
+        => this.ValueChanged.InvokeAsync(int.TryParse(args.Value?.ToString(), out var id) ? id : EventChannels.First);
+}

@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.ResetOptions;
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using HNMO.GameLogic.Resets;
 
 /// <summary>
 /// Writes the reset options as JSON: a character's state for the game client (HnmoResetsState) and the account page,
@@ -88,8 +89,9 @@ public static class ResetStateWriter
     /// </summary>
     /// <param name="engine">The engine.</param>
     /// <param name="nowUtc">The time.</param>
+    /// <param name="maximumLevel">The highest level of the realm; 0 when it isn't known.</param>
     /// <returns>The JSON.</returns>
-    public static string WritePublic(ResetEngine engine, DateTime nowUtc)
+    public static string WritePublic(ResetEngine engine, DateTime nowUtc, int maximumLevel)
     {
         var size = Math.Clamp(engine.Configuration.RankingSize, 5, 500);
         var month = engine.Clock.MonthKey(nowUtc);
@@ -112,7 +114,7 @@ public static class ResetStateWriter
                 {
                     from = t.FromResets,
                     to = t.ToResets,
-                    level = t.RequiredLevel,
+                    level = ResetLevel.Limit(t.RequiredLevel, maximumLevel),
                     levelAfter = t.LevelAfterReset,
                     zen = t.Zen,
                     zenTimesReset = t.ZenTimesResetNumber,
@@ -136,7 +138,7 @@ public static class ResetStateWriter
                 relife = configuration.Relife.Enabled ? new
                 {
                     resetsNeeded = configuration.Relife.ResetsNeeded,
-                    level = configuration.Relife.RequiredLevel,
+                    level = ResetLevel.Limit(configuration.Relife.RequiredLevel, maximumLevel),
                     zen = configuration.Relife.Zen,
                     coins = configuration.Relife.Coins,
                     coinType = configuration.Relife.CoinType,

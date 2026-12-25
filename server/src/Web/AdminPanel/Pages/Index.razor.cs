@@ -146,7 +146,7 @@ public partial class Index : IDisposable
         this.LoadChecklist();
 
         // Before the first await: the live page then draws the same as the first draw, without empty cards in between.
-        this._firstDraw = FirstDraw.Keep(this.ServiceProvider, FirstDrawName, () => this._isLoaded && this._accountStatistics is not null && this._guildStatistics is not null ? this.CurrentDraw() : null);
+        this._firstDraw = FirstDraw.Keep(this.ServiceProvider, FirstDrawName, () => this._isLoaded && this._accountStatistics is not null && (SharedHost || this._guildStatistics is not null) ? this.CurrentDraw() : null);
         var restored = FirstDraw.Take<DashboardDraw>(this.ServiceProvider, FirstDrawName);
         if (restored is not null)
         {
@@ -165,11 +165,11 @@ public partial class Index : IDisposable
             return;
         }
 
-        await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
-        await this.LoadWeeklyAdminGiftsAsync().ConfigureAwait(true);
-        await this.CheckAuditChainAsync().ConfigureAwait(true);
-        await this.LoadBannedWordsNoticeAsync().ConfigureAwait(true);
-        await this.LoadStatisticsAsync().ConfigureAwait(true);
+        await Task.WhenAll(
+            this.LoadWeeklyAdminGiftsAsync(),
+            this.CheckAuditChainAsync(),
+            this.LoadBannedWordsNoticeAsync(),
+            this.LoadStatisticsAsync()).ConfigureAwait(true);
         this._isLoaded = true;
     }
 
@@ -510,19 +510,10 @@ public partial class Index : IDisposable
 
     private async Task LoadStatisticsAsync()
     {
-        try
-        {
-            this._accountStatistics = await this.ReadOperations.ReadAccountStatisticsAsync(7, default).ConfigureAwait(true);
-        }
-        catch (Exception ex)
-        {
-            this.Logger.LogWarning(ex, "Couldn't load the account statistics.");
-        }
-
-        if (!SharedHost)
-        {
-            await this.LoadGuildStatisticsAsync().ConfigureAwait(true);
-        }
+        // The shared panel has no guilds of its own: each season shows them on its own page.
+        var accountsTask = this.ReadAccountStatsSafeAsync();
+        var guildsTask = SharedHost ? Task.CompletedTask : this.ReadGuildStatsSafeAsync();
+        await Task.WhenAll(accountsTask, guildsTask).ConfigureAwait(true);
 
         this._isLoadingStatistics = false;
         this.LoadChecklist();
@@ -530,11 +521,23 @@ public partial class Index : IDisposable
         this.LoadTimeZone();
     }
 
-    private async Task LoadGuildStatisticsAsync()
+    private async Task ReadAccountStatsSafeAsync()
     {
         try
         {
-            this._guildStatistics = await this.ReadOperations.ReadGuildStatisticsAsync(default).ConfigureAwait(true);
+            this._accountStatistics = await this.ReadOperations.ReadAccountStatisticsAsync(7, default).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't load the account statistics.");
+        }
+    }
+
+    private async Task ReadGuildStatsSafeAsync()
+    {
+        try
+        {
+            this._guildStatistics = await this.ReadOperations.ReadGuildStatisticsAsync(default).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

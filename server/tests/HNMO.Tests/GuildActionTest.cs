@@ -446,6 +446,44 @@ public class GuildActionTest : GuildTestBase
             Is.EquivalentTo(new[] { masterGuildId, memberGuildId }));
     }
 
+    /// <summary>
+    /// The master of an alliance can remove a guild of its own alliance, but no guild and no master of another one.
+    /// </summary>
+    /// <param name="target">The name of the guild which should be removed.</param>
+    /// <param name="isRemoved">If set to <c>true</c>, the guild is expected to be removed.</param>
+    [TestCase("OwnMember", true)]
+    [TestCase("Foreign", false)]
+    [TestCase("ForeignMember", false)]
+    [TestCase("Unknown", false)]
+    public async ValueTask AllianceMasterRemovesOnlyGuildsOfTheOwnAllianceAsync(string target, bool isRemoved)
+    {
+        var masterGuildId = await this.CreateSecondGuildForPlayerAsync().ConfigureAwait(false);
+        var ownMember = await CreateGuildAsync("OwnMember").ConfigureAwait(false);
+        var foreignMaster = await CreateGuildAsync("Foreign").ConfigureAwait(false);
+        var foreignMember = await CreateGuildAsync("ForeignMember").ConfigureAwait(false);
+        Assert.That(await this.GuildServer.CreateAllianceAsync(masterGuildId, ownMember).ConfigureAwait(false), Is.EqualTo(AllianceCreationResult.Success));
+        Assert.That(await this.GuildServer.CreateAllianceAsync(foreignMaster, foreignMember).ConfigureAwait(false), Is.EqualTo(AllianceCreationResult.Success));
+        this._player.GuildStatus = new GuildMemberStatus(masterGuildId, GuildPosition.GuildMaster);
+
+        await new GuildRelationshipChangeAction().RequestLeaveAllianceAsync(this._player, target).ConfigureAwait(false);
+
+        var own = await this.GuildServer.GetAllianceGuildsAsync(masterGuildId).ConfigureAwait(false);
+        var foreign = await this.GuildServer.GetAllianceGuildsAsync(foreignMaster).ConfigureAwait(false);
+        Assert.That(own.Select(guild => guild.Id), Is.EquivalentTo(isRemoved ? Array.Empty<uint>() : new[] { masterGuildId, ownMember }));
+        Assert.That(foreign.Select(guild => guild.Id), Is.EquivalentTo(new[] { foreignMaster, foreignMember }));
+        Mock.Get(this._player.ViewPlugIns.GetPlugIn<IGuildRelationshipChangeResultPlugIn>()!)
+            .Verify(view => view.ShowResultAsync(ViewGuildRelationshipType.Alliance, ViewGuildRelationshipRequestType.Leave, GuildRelationshipChangeResultType.NoAuthorization, null), isRemoved ? Times.Never() : Times.Once());
+
+        async ValueTask<uint> CreateGuildAsync(string name)
+        {
+            using var context = this.PersistenceContextProvider.CreateNewContext();
+            var master = context.CreateNew<DataModel.Entities.Character>();
+            master.Name = "M" + name;
+            await this.GuildServer.CreateGuildAsync(name, master.Name, master.Id, new byte[16], 0).ConfigureAwait(false);
+            return await this.GuildServer.GetGuildIdByNameAsync(name).ConfigureAwait(false);
+        }
+    }
+
     private async ValueTask<Player> CreateOtherRequesterAsync()
     {
         var requester = await PlayerTestHelper.CreatePlayerAsync(this._guildMasterPlayer.GameContext).ConfigureAwait(false);

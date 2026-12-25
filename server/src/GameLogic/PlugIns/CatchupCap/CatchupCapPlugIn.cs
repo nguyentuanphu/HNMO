@@ -166,7 +166,7 @@ public sealed class CatchupCapPlugIn :
     private async Task BroadcastAnnouncementAsync(IGameContext gameContext, string en, string vi)
     {
         var json = CatchupCapStateWriter.WritePublic(this.GetEngine(), DateTime.UtcNow);
-        await gameContext.ForEachPlayerAsync(async p =>
+        await EventChannels.ForEachPlayerAsync(gameContext, async p =>
         {
             var isVi = string.Equals(p.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
             await p.InvokeViewPlugInAsync<IShowMessagePlugIn>(v => v.ShowMessageAsync(isVi ? vi : en, MessageType.GoldenCenter)).ConfigureAwait(false);

@@ -79,6 +79,12 @@ public class OnboardingConfiguration
         Items = new List<MissionItemReward> { new() { Group = 14, Number = 13, Count = 1 } },
     };
 
+    /// <summary>
+    /// Gets or sets a value indicating whether an account gets the gifts of the guide only once, so that they can't be
+    /// collected again by creating and deleting characters. Off: every new character gets them.
+    /// </summary>
+    public bool GiftsPerAccount { get; set; } = true;
+
     /// <summary>Gets or sets the starter kit.</summary>
     public StarterKitConfiguration StarterKit { get; set; } = new();
 
