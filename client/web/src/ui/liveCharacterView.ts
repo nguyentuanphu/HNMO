@@ -1,4 +1,4 @@
-// "Watch live" / "Xem live" on the account page: state, bag, loot, map, history and safe controls of a character (i311).
+// "Watch live" / "Xem trực tiếp" on the account page: state, bag, loot, map, history and safe controls of a character (i311).
 
 import { buildLiveItemTooltipLines, createLiveItemTile, formatLiveItemTitle, liveInventoryBackUrl, type LiveItemSnapshot, type LiveLanguage } from './liveItemArt.js';
 import { createLiveMap, type LiveMapEntity, type LiveMapState } from './liveMap.js';
@@ -330,13 +330,17 @@ export function normalizeLiveMinimap(
 ): LiveMapState {
   const mapNumber = minimap?.mapId ?? character?.mapId ?? 0;
   const mapNameEn = minimap?.mapName || character?.mapName || String(mapNumber);
+  // The server also sends the character itself as a player, at the centre.
+  const markers = [...minimap?.markers ?? []];
+  const self = markers.findIndex(marker => marker.kind.toLowerCase() === 'player' && marker.x === minimap?.centerX && marker.y === minimap?.centerY);
+  if (self >= 0) markers.splice(self, 1);
   return {
     mapNumber,
     mapNameEn,
     mapNameVi: minimap?.mapNameVi || character?.mapNameVi || mapNameEn,
     heroX: minimap?.centerX ?? character?.x ?? 0,
     heroY: minimap?.centerY ?? character?.y ?? 0,
-    entities: (minimap?.markers ?? [])
+    entities: markers
       .map(marker => {
         const kind = marker.kind.toLowerCase();
         return {

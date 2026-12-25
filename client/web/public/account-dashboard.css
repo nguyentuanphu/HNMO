@@ -229,12 +229,14 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
 .hnmo-live-map-legend li { display: flex; align-items: center; gap: 6px; }
 .hnmo-live-map-color { width: 10px; height: 10px; border: 1px solid #000; border-radius: 50%; }
 .hnmo-live-bag { display: grid; width: 100%; max-width: 400px; }
-.hnmo-live-item-tile { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; padding: 2px; border: 1px solid transparent; border-radius: 2px; background: rgba(12, 16, 26, .55); overflow: hidden; }
-.hnmo-live-item-tile.is-excellent { border-color: #6ce69c; }
-.hnmo-live-item-tile.is-ancient { border-color: #6ab8ff; }
-.hnmo-live-item-tile.is-socket { border-color: #c58cff; }
+/* Each item is a button; the website's themes would paint it like one. */
+.hnmo-live-item-tile { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; padding: 2px; border: 1px solid; border-color: var(--tile-border, transparent) !important; border-radius: 2px; background: rgba(12, 16, 26, .55) !important; color: #e6e8ef !important; overflow: hidden; }
+.hnmo-live-item-tile.is-excellent { --tile-border: #6ce69c; }
+.hnmo-live-item-tile.is-ancient { --tile-border: #6ab8ff; }
+.hnmo-live-item-tile.is-socket { --tile-border: #c58cff; }
 .hnmo-live-item-tile img { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); object-fit: contain; }
 .hnmo-live, .hnmo-live > * { min-width: 0; }
+.hnmo-live > :not([hidden]):not(:empty) { margin-bottom: 12px; }
 .hnmo-live-history th, .hnmo-live-history td { white-space: nowrap; }
 .hnmo-live-item-name { font-size: 10px; line-height: 1.1; color: var(--text); overflow-wrap: anywhere; }
 .hnmo-live-item-level { position: absolute; right: 2px; bottom: 1px; padding: 0 3px; border-radius: 3px; background: rgba(0, 0, 0, .72); color: #fff; font-size: 10px; font-weight: 700; }

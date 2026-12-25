@@ -154,7 +154,7 @@ export const accountPageTexts = {
   escrowNote: ['View your Shift+F6 escrow contracts, reputation, and owed deliveries awaiting login.', 'Xem hợp đồng ký gửi (Shift+F6), điểm uy tín và tài sản chờ nhận khi vào game.'],
   txHistory: ['Transactions', 'Giao dịch'],
   txHistoryNote: ['Browse your active Item Market listings, Coin market ledger, Jewel Bank balances, and Master reset history.', 'Xem vật phẩm đang treo trên Chợ, giao dịch chợ bằng Coin, số dư Ngân hàng Ngọc và lịch sử tẩy điểm Master.'],
-  liveView: ['Watch live', 'Xem live'],
+  liveView: ['Watch live', 'Xem trực tiếp'],
   liveViewHint: ['See your character in the game: state, map, bag, items picked up.', 'Xem nhân vật đang trong game: trạng thái, bản đồ, túi đồ, đồ đã nhặt.'],
   liveViewNote: ['Shows your character while it is in the game or offline levelling. The page changes nothing in the game, except with the three buttons for an offline character.', 'Hiện nhân vật khi đang trong game hoặc treo máy. Trang này không đổi gì trong game, trừ ba nút dành cho nhân vật đang treo.'],
 } as const;

@@ -430,6 +430,14 @@ test('a character which is not in the game still has its history, and no stream'
   });
 });
 
+test('the character itself is not counted as another player', async () => {
+  const { view } = await loadModules();
+  const { entities } = view.normalizeLiveMinimap({ mapId: 0, mapName: 'Lorencia', centerX: 160, centerY: 95, markers: [
+    { kind: 'player', x: 160, y: 95, label: 'Hero' }, { kind: 'player', x: 161, y: 95, label: 'Other' }, { kind: 'monster', x: 160, y: 95, label: 'Bull Fighter' },
+  ] });
+  assert.deepEqual(entities.map(entity => entity.nameEn), ['Other', 'Bull Fighter']);
+});
+
 test('a server without the live view shows one sentence and nothing else of it', async () => {
   const { view } = await loadModules();
   await mounted(async ({ host, setup, page, find }) => {
