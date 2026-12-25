@@ -33,6 +33,10 @@ public class CloseNpcDialogAction
                 // duplicating everything since. Items left in the machine are returned through the temporary
                 // storage instead.
                 player.BackupInventory = null;
+
+                // They would stay hidden in the temporary storage until the next login, and they have no storage on
+                // the database until then.
+                await TemporaryStorageReturner.ReturnAfterDialogAsync(player).ConfigureAwait(false);
             }
 
             await player.InvokeViewPlugInAsync<INpcDialogClosedPlugIn>(p => p.DialogClosedAsync(npc.Definition)).ConfigureAwait(false);
