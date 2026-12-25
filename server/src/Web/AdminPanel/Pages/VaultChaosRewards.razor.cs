@@ -27,7 +27,7 @@ public partial class VaultChaosRewards : ComponentBase
 {
     private ChaosRatesConfiguration _chaosConfig = new();
     private MultiVaultConfiguration _vaultConfig = new();
-    private IReadOnlyList<(byte Number, string Name)> _recipes = [];
+    private IReadOnlyList<(short Number, string Name)> _recipes = [];
     private IReadOnlyList<(Guid Id, MiniGameType Type, byte Level, string Name)> _definitions = [];
     private List<MiniGameRewardEntryDto> _allRewards = [];
     private readonly Dictionary<Guid, List<MiniGameRewardEntryDto>> _rewardsByLevel = [];
@@ -115,19 +115,19 @@ public partial class VaultChaosRewards : ComponentBase
         _ => flag.ToString(),
     };
 
-    private string LookupRecipeName(byte num)
+    private string LookupRecipeName(short num)
     {
         var name = this._game?.Monsters.SelectMany(m => m.ItemCraftings).FirstOrDefault(c => c.Number == num)?.Name.GetTranslation(CultureInfo.CurrentUICulture);
         return !string.IsNullOrWhiteSpace(name) ? name
             : this._recipes.FirstOrDefault(r => r.Number == num).Name ?? string.Format(L("Combination {0} (unknown in this season)", "Công thức {0} (không có trong mùa này)"), num);
     }
 
-    private ItemDefinition? ItemOf(byte recipe) =>
+    private ItemDefinition? ItemOf(short recipe) =>
         this._game?.Monsters.SelectMany(m => m.ItemCraftings).FirstOrDefault(c => c.Number == recipe)?.SimpleCraftingSettings?.ResultItems.FirstOrDefault()?.ItemDefinition;
 
     private void ChooseRecipe(ChaosRecipeOverride recipe, ChangeEventArgs args)
     {
-        if (byte.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+        if (short.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
         {
             recipe.RecipeNumber = number;
             recipe.RecipeName = this._recipes.FirstOrDefault(r => r.Number == number).Name ?? recipe.RecipeName;
@@ -328,7 +328,7 @@ public partial class VaultChaosRewards : ComponentBase
         var first = this._recipes.FirstOrDefault();
         var recipe = new ChaosRecipeOverride
         {
-            RecipeNumber = first.Name is null ? (byte)1 : first.Number,
+            RecipeNumber = first.Name is null ? (short)1 : first.Number,
             RecipeName = first.Name ?? "Chaos Mix",
             RateMultiplier = 1.0,
         };

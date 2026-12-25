@@ -20,7 +20,7 @@ internal class BuffItemsDataTest
 {
     private static readonly (byte Group, short Number)[] BuffItems =
     [
-        (13, 43), (13, 44), (13, 45), (13, 62), (13, 63), (13, 81), (13, 82), (13, 93), (13, 94), (13, 104), (13, 105),
+        (13, 43), (13, 44), (13, 45), (13, 62), (13, 63), (13, 81), (13, 82), (13, 93), (13, 94), (13, 95), (13, 104), (13, 105),
         (14, 72), (14, 73), (14, 74), (14, 75), (14, 76), (14, 77), (14, 78), (14, 79), (14, 80), (14, 81), (14, 82),
         (14, 97), (14, 98), (14, 140),
     ];
@@ -189,6 +189,7 @@ internal class BuffItemsDataTest
             AssertEffect(gameConfiguration, 13, 45, "Seal of Sustenance", 1, 1, 0x1F, 24, 1800, (Stats.ExperienceRate, 0f, AggregateType.Multiplicate), (Stats.MasterExperienceRate, 0f, AggregateType.Multiplicate), (Stats.BonusExperienceRate, 0f, AggregateType.Multiplicate));
             AssertEffect(gameConfiguration, 13, 62, "Seal of Healing", 1, 1, 87, 24, 1800, (Stats.ExperienceRate, 1.5f, AggregateType.Multiplicate), (Stats.HealthRecoveryMultiplier, 0.05f, AggregateType.AddRaw));
             AssertEffect(gameConfiguration, 13, 63, "Seal of Divinity", 1, 1, 88, 13, 1800, (Stats.ManaRecoveryMultiplier, 0.05f, AggregateType.AddRaw), (Stats.BonusItemDropRate, 0.5f, AggregateType.AddRaw));
+            AssertEffect(gameConfiguration, 13, 95, "Gladiator's Honor", 1, 1, 103, 79, 1800, (Stats.VulcanusExperienceRate, 0.2f, AggregateType.AddRaw));
             AssertEffect(gameConfiguration, 13, 81, "Talisman of Guardian", 1, 1, 0x63, 77, 1800, (Stats.DeathPenaltyProtection, 1f, AggregateType.AddRaw));
             AssertEffect(gameConfiguration, 13, 82, "Talisman of Item Protection", 1, 1, 0x64, 78, 1800, (Stats.ItemDurabilityProtection, 1f, AggregateType.AddRaw));
             AssertEffect(gameConfiguration, 13, 93, "Master Seal of Ascension", 1, 1, 101, 24, 1800, (Stats.MasterExperienceRate, 1.5f, AggregateType.Multiplicate));

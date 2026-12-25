@@ -150,7 +150,16 @@ public class TradeAcceptAction : BaseTradeAction
             && temporaryStorage.Items.Any()
             && !await trader.Inventory!.TryTakeAllAsync(temporaryStorage).ConfigureAwait(false))
         {
-            trader.Logger.LogWarning("Could not return the items of the temporary storage of {trader} to the inventory before opening a trade.", trader);
+            if (trader is Player player)
+            {
+                await TemporaryStorageReturner.ReturnAfterDialogAsync(player).ConfigureAwait(false);
+            }
+
+            if (temporaryStorage.Items.Any())
+            {
+                // The trade is cancelled before it opens, which keeps the items in the temporary storage.
+                throw new InvalidOperationException($"The items of the temporary storage of {trader.Name} could not be returned to the inventory before opening a trade.");
+            }
         }
 
         trader.BackupInventory = new BackupItemStorage(trader.Inventory!.ItemStorage);

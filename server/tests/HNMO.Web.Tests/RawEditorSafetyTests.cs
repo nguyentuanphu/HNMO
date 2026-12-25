@@ -109,8 +109,8 @@ public sealed class RawEditorSafetyTests
         {
             Assert.That(RawEditorTypeAllowList.RootTypes, Has.Count.EqualTo(39));
             Assert.That(RawEditorTypeAllowList.RootTypes, Is.EquivalentTo(navTypes));
-            Assert.That(reachableChildren, Has.Count.EqualTo(45));
-            Assert.That(RawEditorTypeAllowList.AllowedTypes, Has.Count.EqualTo(84));
+            Assert.That(reachableChildren, Has.Count.EqualTo(47));
+            Assert.That(RawEditorTypeAllowList.AllowedTypes, Has.Count.EqualTo(86));
             Assert.That(reachableChildren.All(t => t.Namespace?.StartsWith("HNMO.DataModel.Entities", StringComparison.Ordinal) is not true), Is.True);
             Assert.That(reachableChildren.All(t => t.IsConfigurationType() && !t.IsAbstract), Is.True);
             Assert.That(reachableChildren.All(t => t.Assembly == typeof(GameConfiguration).Assembly || t.Assembly == typeof(HNMO.AttributeSystem.AttributeDefinition).Assembly), Is.True);

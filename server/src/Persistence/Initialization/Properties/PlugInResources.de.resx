@@ -1042,4 +1042,25 @@
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Ersetzt die maschinell übersetzten vietnamesischen Namen der Fertigkeiten durch korrigierte. Vom Betreiber geänderte Namen bleiben erhalten.</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Loren-Markt-Händler (683–688)</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Stattet die sechs Händler im Loren-Markt (683–688) im Season-9-Betrieb mit ihren Läden aus und stellt sie auf die Karte.</value></data>
+  <data name="AddGladiatorsHonorUpdatePlugIn_Name" xml:space="preserve">
+    <value>Ehre des Gladiators hinzufügen</value>
+  </data>
+  <data name="AddGladiatorsHonorUpdatePlugIn_Description" xml:space="preserve">
+    <value>Dieses Update fügt die Ehre des Gladiators hinzu, welche die Erfahrung in Vulcanus 30 Minuten lang um 20 % erhöht.</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Name" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_MissingItems" xml:space="preserve">
+    <value>Der Lord's Mix braucht Gegenstände, die in der Gegenstandsliste fehlen: {0}. Füge sie mit derselben Gruppe und Nummer wieder hinzu und installiere dieses Update danach erneut.</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Description" xml:space="preserve">
+    <value>Fügt dem Senior der Burg den Lord's Mix hinzu: einmal pro Tag mischt der Gildenmeister der Gilde, der die Burg gehört, 30 Juwelen des Wächters, ein gepacktes Juwel des Segens und ein gepacktes Juwel der Seele (je 30 Juwelen) und 1 Milliarde Zen zu einer exzellenten Waffe oder Rüstung mit zwei bis vier exzellenten Optionen oder einer normalen. Setzt die Grenze auf einen Mix pro Tag, wenn es noch keine Grenze gibt.</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Name" xml:space="preserve">
+    <value>Classic 0.97d: Tabelle der Fruchtstufen</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
+    <value>Verschiebt die Chancen der Fruchtstufen (0 bis 4) der Fruchtkombination aus dem Code in eine Tabelle, die im Admin-Panel geändert werden kann. Die Chancen bleiben gleich.</value>
+  </data>
 </root>

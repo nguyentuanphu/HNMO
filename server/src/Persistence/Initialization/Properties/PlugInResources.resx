@@ -560,4 +560,25 @@
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Replaces the machine-translated Vietnamese names of the skills with corrected ones. Names the host changed are kept.</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Loren Market merchants (683–688)</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Equips the six Loren Market merchants (683–688) with their Season 9 shops and places them on Loren Market when running as Season 9.</value></data>
+  <data name="AddGladiatorsHonorUpdatePlugIn_Name" xml:space="preserve">
+    <value>Add the Gladiator's Honor</value>
+  </data>
+  <data name="AddGladiatorsHonorUpdatePlugIn_Description" xml:space="preserve">
+    <value>This update adds the Gladiator's Honor, which increases the experience in Vulcanus by 20 % for 30 minutes.</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Name" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_MissingItems" xml:space="preserve">
+    <value>The Lord's Mix needs items which don't exist in the item list: {0}. Add them again with the same group and number, then install this update again.</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Description" xml:space="preserve">
+    <value>Adds the Lord's Mix to the castle senior: once per day, the guild master of the guild which owns the castle mixes 30 Jewels of Guardian, a Packed Jewel of Bless and a Packed Jewel of Soul (30 jewels each) and 1,000,000,000 zen into an excellent weapon or armor with two to four excellent options, or a normal one. Sets the limit of one mix per day, if there's no limit yet.</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Name" xml:space="preserve">
+    <value>Classic 0.97d: fruit level table</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
+    <value>Moves the chances of the fruit levels (0 to 4) of the fruit crafting from the code into a table which can be changed in the admin panel. The chances stay the same.</value>
+  </data>
 </root>

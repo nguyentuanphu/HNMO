@@ -709,6 +709,12 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
                 context.NextMiniMapUpdateUtc = utcNow + MiniMapUpdateInterval;
                 break;
             case CastleSiegeState.End:
+                if (!isStartup)
+                {
+                    // The owner of the new cycle may use the Lord's Mix again. At a startup, the context already did it.
+                    await context.ResetLordsMixCountAsync(context.StateStartTimeUtc).ConfigureAwait(false);
+                }
+
                 await CastleSiegeCrownMechanics.CheckResultAsync(context).ConfigureAwait(false);
                 if (!isStartup)
                 {

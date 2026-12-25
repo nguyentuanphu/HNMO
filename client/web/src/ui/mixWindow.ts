@@ -10,7 +10,7 @@ import type { Inventory, Item } from '../game/inventory.js';
 import { loadTooltipData, socketOptionText } from '../game/itemTooltip.js';
 import type { TooltipCharacter } from '../game/itemTooltip.js';
 import { loadItemValueData } from '../game/itemValue.js';
-import { MIX_STORAGE, MixRecipes, MixType, SourceStatus, format, loadMixRecipes, mixItemsOf, recipeName, recipeText } from '../game/mixRecipes.js';
+import { MIX_STORAGE, MixRecipes, MixType, SourceStatus, format, loadMixRecipes, mixItemsOf, mixRequest, recipeName, recipeText } from '../game/mixRecipes.js';
 import type { MixItem, MixPreview } from '../game/mixRecipes.js';
 import { SocketChoice, seedOfSphere } from '../game/socketChoice.js';
 import type { SocketProblem } from '../game/socketChoice.js';
@@ -465,7 +465,8 @@ export class ChaosMachine {
     if (window.mixType !== type || window.recipes?.currentMixId !== id) return;
     if (isSocketMix(type) && (window.socketChoice.selected !== socket || window.socketProblem())) return;
     window.state = MixState.REQUESTED;
-    this.options.connection.send('ClientToServer', 'ChaosMachineMixRequest', { MixType: id, SocketSlot: socket });
+    const request = mixRequest(id, socket);
+    this.options.connection.send('ClientToServer', request.name, request.fields);
     itemWindows.refresh();
   }
 

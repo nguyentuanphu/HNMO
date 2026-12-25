@@ -188,6 +188,22 @@ public sealed class CastleSiegeManagementService
                 participantRewardMinSeconds);
     }
 
+    /// <summary>
+    /// Switches the Lord's Mix on or off and sets its limit.
+    /// </summary>
+    /// <param name="gameServerId">The game-server identifier.</param>
+    /// <param name="isEnabled">Whether the mix can be used.</param>
+    /// <param name="limit">The successful mixes per period; 0 is no limit.</param>
+    /// <param name="period">The period of the limit.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    public ValueTask<CastleSiegeAdministrationResult> SetLordsMixAsync(int gameServerId, bool isEnabled, int limit, LordsMixLimitPeriod period)
+    {
+        var (administration, context, error) = this.Resolve(gameServerId);
+        return administration is null || context is null
+            ? ValueTask.FromResult(CastleSiegeAdministrationResult.Failed(error))
+            : administration.SetLordsMixAsync(context, isEnabled, limit, period);
+    }
+
     private static bool RunsTheSiege(IGameServerContext? context)
         => context?.PlugInManager
             .GetActivePlugInsOf<IPeriodicTaskPlugIn>()

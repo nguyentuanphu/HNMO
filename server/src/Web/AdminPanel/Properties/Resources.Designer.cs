@@ -17359,6 +17359,51 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string CastleSiegeRewardsUpdated => ResourceManager.GetString("CastleSiegeRewardsUpdated", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeLordsMix => ResourceManager.GetString("CastleSiegeLordsMix", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeLordsMixNotInArena => ResourceManager.GetString("CastleSiegeLordsMixNotInArena", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeLordsMixHint => ResourceManager.GetString("CastleSiegeLordsMixHint", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeLordsMixEnabled => ResourceManager.GetString("CastleSiegeLordsMixEnabled", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeLordsMixLimit => ResourceManager.GetString("CastleSiegeLordsMixLimit", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeLordsMixPeriod => ResourceManager.GetString("CastleSiegeLordsMixPeriod", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeSaveLordsMix => ResourceManager.GetString("CastleSiegeSaveLordsMix", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeLordsMixUpdated => ResourceManager.GetString("CastleSiegeLordsMixUpdated", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeErrorLordsMixOutOfRange => ResourceManager.GetString("CastleSiegeErrorLordsMixOutOfRange", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
         public static string CastleSiegeErrorRewardOutOfRange => ResourceManager.GetString("CastleSiegeErrorRewardOutOfRange", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
@@ -17368,5 +17413,23 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string CastleSiegeErrorSaveFailed => ResourceManager.GetString("CastleSiegeErrorSaveFailed", resourceCulture)!;
         /// <summary>Gets the localized AccountCoinHistoryPackageBonus text.</summary>
         public static string AccountCoinHistoryPackageBonus => ResourceManager.GetString("AccountCoinHistoryPackageBonus", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string similar to Socket count table.
+        /// </summary>
+        public static string SocketCountTable {
+            get {
+                return ResourceManager.GetString("SocketCountTable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Selects the number of sockets of the socket items this group drops, also above the three of a normal drop, up to the maximum sockets of the item. Empty means that the table of the item applies..
+        /// </summary>
+        public static string SocketCountTableHint {
+            get {
+                return ResourceManager.GetString("SocketCountTableHint", resourceCulture);
+            }
+        }
     }
 }

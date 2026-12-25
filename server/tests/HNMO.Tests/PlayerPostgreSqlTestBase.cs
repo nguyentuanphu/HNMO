@@ -46,7 +46,7 @@ internal abstract class PlayerPostgreSqlTestBase
     /// <summary>Gets the game configuration.</summary>
     protected GameConfiguration Configuration { get; private set; } = null!;
 
-    /// <summary>Creates the database with all migrations and the data of version 0.75 with its test accounts.</summary>
+    /// <summary>Creates the database with all migrations and the initial data.</summary>
     /// <returns>A task.</returns>
     [OneTimeSetUp]
     public async Task CreateDatabaseAsync()
@@ -76,7 +76,7 @@ internal abstract class PlayerPostgreSqlTestBase
 
         this.ContextProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
         await this.ContextProvider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
-        await new Persistence.Initialization.Version075.DataInitialization(this.ContextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        await this.CreateInitialDataAsync().ConfigureAwait(false);
 
         using var context = this.ContextProvider.CreateNewContext();
         this.Configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
@@ -118,10 +118,18 @@ internal abstract class PlayerPostgreSqlTestBase
         await command.ExecuteNonQueryAsync().ConfigureAwait(false);
     }
 
+    /// <summary>Creates the initial data. By default, it's the data of version 0.75 with its test accounts.</summary>
+    /// <returns>A task.</returns>
+    protected virtual async Task CreateInitialDataAsync()
+    {
+        await new Persistence.Initialization.Version075.DataInitialization(this.ContextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
+    }
+
     /// <summary>Loads an account into a fresh game context and player context, up to the character selection.</summary>
     /// <param name="login">The login name.</param>
+    /// <param name="existingContext">The game context to use instead of a fresh one.</param>
     /// <returns>The player.</returns>
-    protected async Task<Player> LoadAccountAsync(string login)
+    protected async Task<Player> LoadAccountAsync(string login, IGameContext? existingContext = null)
     {
         var mapInitializer = new MapInitializer(this.Configuration, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
         var plugInManager = new PlugInManager([], new NullLoggerFactory(), null, null);
@@ -129,7 +137,7 @@ internal abstract class PlayerPostgreSqlTestBase
         mapInitializer.PlugInManager = gameContext.PlugInManager;
         mapInitializer.PathFinderPool = gameContext.PathFinderPool;
 
-        var player = new TestPlayer(gameContext);
+        var player = new TestPlayer(existingContext ?? gameContext);
         player.Account = await player.PersistenceContext.GetAccountByLoginNameAsync(login).ConfigureAwait(false);
         await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
         await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
@@ -139,10 +147,11 @@ internal abstract class PlayerPostgreSqlTestBase
 
     /// <summary>Loads an account with its first character by name in the world, the start money and no item.</summary>
     /// <param name="login">The login name.</param>
+    /// <param name="existingContext">The game context to use instead of a fresh one.</param>
     /// <returns>The player.</returns>
-    protected async Task<Player> LoadAsync(string login)
+    protected async Task<Player> LoadAsync(string login, IGameContext? existingContext = null)
     {
-        var player = await this.LoadAccountAsync(login).ConfigureAwait(false);
+        var player = await this.LoadAccountAsync(login, existingContext).ConfigureAwait(false);
         await player.SetSelectedCharacterAsync(player.Account!.Characters.OrderBy(c => c.Name, StringComparer.Ordinal).First()).ConfigureAwait(false);
         await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
         foreach (var item in player.SelectedCharacter!.Inventory!.Items.ToList())

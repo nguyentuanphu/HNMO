@@ -267,7 +267,7 @@ public partial class DefaultDropGenerator : IDropGenerator
 
         if (item.Definition.MaximumSockets > 0)
         {
-            item.SocketCount = this._randomizer.NextInt(1, item.Definition.MaximumSockets + 1);
+            item.SocketCount = this.SelectSocketCount(item.Definition, item.Definition.SocketCountTable);
         }
 
         if (item.CanHaveSkill())
@@ -484,6 +484,8 @@ public partial class DefaultDropGenerator : IDropGenerator
             return null;
         }
 
+        this.ApplySocketCountTableOfGroup(item, selectedGroup);
+
         if (selectedGroup is ItemDropItemGroup itemDropItemGroup)
         {
             item.Level = (byte)this._randomizer.NextInt(itemDropItemGroup.MinimumLevel, itemDropItemGroup.MaximumLevel + 1);
@@ -648,6 +650,11 @@ public partial class DefaultDropGenerator : IDropGenerator
         }
 
         var item = this.GenerateSpecialItem(monster, selectedGroup);
+        if (item is not null)
+        {
+            this.ApplySocketCountTableOfGroup(item, selectedGroup);
+        }
+
         if (item is null && selectedGroup.ItemType == SpecialItemType.Money)
         {
             droppedMoney = (uint)(gainedExperience + BaseMoneyDrop);
@@ -719,6 +726,37 @@ public partial class DefaultDropGenerator : IDropGenerator
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Selects the number of sockets of a dropped socket item.
+    /// </summary>
+    /// <remarks>
+    /// Values of the table above <see cref="ItemDefinition.MaximumSockets"/> are never selected.
+    /// Without a table, or if the table has no selectable value, the number is selected uniformly
+    /// between 1 and <see cref="ItemDefinition.MaximumSockets"/>, so that a socket item never drops without sockets.
+    /// </remarks>
+    private int SelectSocketCount(ItemDefinition definition, WeightedValueTable? table)
+    {
+        if (table?.SelectRandomValue(this._randomizer, 1, definition.MaximumSockets) is { } socketCount)
+        {
+            return socketCount;
+        }
+
+        return this._randomizer.NextInt(1, definition.MaximumSockets + 1);
+    }
+
+    /// <summary>
+    /// Selects the number of sockets of an item again, by the <see cref="DropItemGroup.SocketCountTable"/> of the group
+    /// which dropped it, if it has one.
+    /// </summary>
+    private void ApplySocketCountTableOfGroup(Item item, DropItemGroup group)
+    {
+        if (group.SocketCountTable is { } table
+            && item.Definition is { MaximumSockets: > 0 } definition)
+        {
+            item.SocketCount = this.SelectSocketCount(definition, table);
+        }
     }
 
     private IList<ItemDefinition>? GetPossibleList(int monsterLevel, bool isSocketItem = false)

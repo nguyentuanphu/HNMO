@@ -569,4 +569,25 @@
   <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：罗兰市场商人（683–688）</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>在以第 9 赛季运行时为罗兰市场的六位商人（683–688）配置商店并放置在地图上。</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>将机器翻译的越南语技能名称替换为修正后的名称。主机修改过的名称保持不变。</value></data>
+  <data name="AddGladiatorsHonorUpdatePlugIn_Description" xml:space="preserve">
+    <value>此更新添加角斗士的荣耀，在 30 分钟内使囚禁之岛的经验增加 20%。</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Name" xml:space="preserve">
+    <value>领主合成</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_MissingItems" xml:space="preserve">
+    <value>领主合成需要的物品不在物品列表中：{0}。请以相同的组和编号重新添加它们，然后再次安装此更新。</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Description" xml:space="preserve">
+    <value>为城堡的长老添加领主合成：每天一次，占领城堡的战盟的盟主可将30个守护宝石、一个祝福宝石组合和一个灵魂宝石组合（各30个宝石）以及1,000,000,000金币合成为一件带有两到四个卓越属性的卓越武器或防具，或一件普通物品。如果还没有限制，则设置每天一次的限制。</value>
+  </data>
+  <data name="AddGladiatorsHonorUpdatePlugIn_Name" xml:space="preserve">
+    <value>添加角斗士的荣耀</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Name" xml:space="preserve">
+    <value>Classic 0.97d：果实等级表</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
+    <value>将果实合成的果实等级（0 到 4）概率从代码移到可在管理面板中修改的表格中。概率保持不变。</value>
+  </data>
 </root>

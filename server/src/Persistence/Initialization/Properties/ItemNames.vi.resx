@@ -801,4 +801,7 @@
   <data name="TalismanOfMobility" xml:space="preserve"><value>Bùa Dịch Chuyển</value></data>
   <data name="OpenAccessTicketToVarka7" xml:space="preserve"><value>Vé Tự Do Varka Tầng 7</value></data>
   <data name="GoblinGoldCoin" xml:space="preserve"><value>Đồng Vàng Goblin</value></data>
+  <data name="GladiatorsHonor" xml:space="preserve">
+    <value>Gladiator's Honor</value>
+  </data>
 </root>

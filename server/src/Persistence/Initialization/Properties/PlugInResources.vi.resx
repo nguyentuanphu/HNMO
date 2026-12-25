@@ -974,4 +974,25 @@
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Thay các tên kỹ năng tiếng Việt do máy dịch bằng tên đã sửa. Tên chủ máy đã đổi được giữ nguyên.</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: thương nhân Chợ Loren (683–688)</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Trang bị cửa hàng Season 9 và đặt sáu thương nhân (683–688) trên bản đồ Chợ Loren khi chạy Season 9.</value></data>
+  <data name="AddGladiatorsHonorUpdatePlugIn_Name" xml:space="preserve">
+    <value>Thêm Gladiator's Honor</value>
+  </data>
+  <data name="AddGladiatorsHonorUpdatePlugIn_Description" xml:space="preserve">
+    <value>Thêm vật phẩm Gladiator's Honor, tăng 20 % kinh nghiệm tại Vulcanus trong 30 phút.</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Name" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_MissingItems" xml:space="preserve">
+    <value>Lord's Mix cần những vật phẩm không còn trong danh sách vật phẩm: {0}. Hãy thêm lại chúng với đúng nhóm và số, rồi cài lại bản cập nhật này.</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Description" xml:space="preserve">
+    <value>Thêm Lord's Mix cho Castle Senior: mỗi ngày một lần, chủ bang đang giữ lâu đài ghép 30 Ngọc Bảo Vệ (Jewel of Guardian), một gói Ngọc Ước Nguyện và một gói Ngọc Tâm Linh (mỗi gói 30 viên) cùng 1 tỷ zen thành vũ khí hoặc giáp hoàn hảo có hai đến bốn dòng hoàn hảo, hoặc đồ thường. Đặt giới hạn một lần mỗi ngày nếu chưa có giới hạn.</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Name" xml:space="preserve">
+    <value>Classic 0.97d: bảng cấp trái cây</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
+    <value>Chuyển tỉ lệ các cấp trái cây (0 đến 4) khi ghép trái cây từ mã nguồn vào một bảng chỉnh được trong trang quản trị. Tỉ lệ giữ nguyên.</value>
+  </data>
 </root>

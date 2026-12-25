@@ -3564,4 +3564,151 @@
   <data name="CastleSiegeData_TypeCaptionPlural" xml:space="preserve"><value>Dữ liệu Công Thành Chiến</value></data>
   <data name="CrywolfData_TypeCaption" xml:space="preserve"><value>Dữ liệu Crywolf</value></data>
   <data name="CrywolfData_TypeCaptionPlural" xml:space="preserve"><value>Dữ liệu Crywolf</value></data>
+  <data name="ItemCrafting_IntroducedIn_Caption" xml:space="preserve">
+    <value>Có từ phiên bản</value>
+  </data>
+  <data name="ItemCrafting_IntroducedIn_Description" xml:space="preserve">
+    <value>Phiên bản game bắt đầu có công thức này. Chỉ để tham khảo.</value>
+  </data>
+  <data name="ItemCraftingRequiredItem_LevelAfterFail_Caption" xml:space="preserve">
+    <value>Cấp sau khi thất bại</value>
+  </data>
+  <data name="ItemCraftingRequiredItem_LevelAfterFail_Description" xml:space="preserve">
+    <value>Cấp của vật phẩm sau khi ghép thất bại, khi kết quả thất bại là "Hạ cấp".</value>
+  </data>
+  <data name="MixResult_LevelLowered_Caption" xml:space="preserve">
+    <value>Hạ cấp</value>
+  </data>
+  <data name="MixResult_LevelLowered_Description" xml:space="preserve">
+    <value>Vật phẩm được giữ lại, nhưng cấp bị hạ xuống "Cấp sau khi thất bại" của nguyên liệu.</value>
+  </data>
+  <data name="GameConfiguration_WeightedValueTables_Caption" xml:space="preserve">
+    <value>Bảng giá trị theo trọng số</value>
+  </data>
+  <data name="GameConfiguration_WeightedValueTables_Description" xml:space="preserve">
+    <value>Các bảng giá trị có trọng số, ví dụ số lỗ khảm của đồ rơi.</value>
+  </data>
+  <data name="ItemDefinition_SocketCountTable_Caption" xml:space="preserve">
+    <value>Bảng số lỗ khảm</value>
+  </data>
+  <data name="ItemDefinition_SocketCountTable_Description" xml:space="preserve">
+    <value>Bảng dùng để chọn số lỗ khảm của đồ rơi. Giá trị lớn hơn số lỗ tối đa không bao giờ được chọn. Để trống: chọn đều từ 1 đến số lỗ tối đa.</value>
+  </data>
+  <data name="DropItemGroup_SocketCountTable_Caption" xml:space="preserve">
+    <value>Bảng số lỗ khảm</value>
+  </data>
+  <data name="DropItemGroup_SocketCountTable_Description" xml:space="preserve">
+    <value>Bảng dùng để chọn số lỗ khảm của đồ khảm rơi từ nhóm này. Để trống: dùng bảng của vật phẩm.</value>
+  </data>
+  <data name="WeightedValueTable_TypeCaption" xml:space="preserve">
+    <value>Bảng giá trị theo trọng số</value>
+  </data>
+  <data name="WeightedValueTable_TypeCaptionPlural" xml:space="preserve">
+    <value>Các bảng giá trị theo trọng số</value>
+  </data>
+  <data name="WeightedValueTable_TypeDescription" xml:space="preserve">
+    <value>Bảng các giá trị có trọng số, từ đó một giá trị được chọn ngẫu nhiên.</value>
+  </data>
+  <data name="WeightedValueTable_Name_Caption" xml:space="preserve">
+    <value>Tên</value>
+  </data>
+  <data name="WeightedValueTable_Name_Description" xml:space="preserve">
+    <value></value>
+  </data>
+  <data name="WeightedValueTable_Description_Caption" xml:space="preserve">
+    <value>Mô tả</value>
+  </data>
+  <data name="WeightedValueTable_Description_Description" xml:space="preserve">
+    <value></value>
+  </data>
+  <data name="WeightedValueTable_Number_Caption" xml:space="preserve">
+    <value>Số</value>
+  </data>
+  <data name="WeightedValueTable_Values_Caption" xml:space="preserve">
+    <value>Giá trị</value>
+  </data>
+  <data name="WeightedValueTable_Values_Description" xml:space="preserve">
+    <value>Các giá trị và trọng số của chúng.</value>
+  </data>
+  <data name="WeightedValue_TypeCaption" xml:space="preserve">
+    <value>Giá trị theo trọng số</value>
+  </data>
+  <data name="WeightedValue_TypeCaptionPlural" xml:space="preserve">
+    <value>Các giá trị theo trọng số</value>
+  </data>
+  <data name="WeightedValue_TypeDescription" xml:space="preserve">
+    <value></value>
+  </data>
+  <data name="WeightedValue_Value_Caption" xml:space="preserve">
+    <value>Giá trị</value>
+  </data>
+  <data name="WeightedValue_Value_Description" xml:space="preserve">
+    <value></value>
+  </data>
+  <data name="WeightedValue_Weight_Caption" xml:space="preserve">
+    <value>Trọng số</value>
+  </data>
+  <data name="WeightedValue_Weight_Description" xml:space="preserve">
+    <value>Trọng số so với các giá trị khác trong bảng. Giá trị có trọng số 0 không bao giờ được chọn.</value>
+  </data>
+  <data name="SimpleCraftingSettings_ResultItemExcellentOptionCountTable_Caption" xml:space="preserve">
+    <value>Bảng số dòng hoàn hảo của thành phẩm</value>
+  </data>
+  <data name="SimpleCraftingSettings_ResultItemExcellentOptionCountTable_Description" xml:space="preserve">
+    <value>Bảng dùng để chọn số dòng hoàn hảo khi thành phẩm có dòng hoàn hảo. Để trống: từng dòng được thêm theo tỷ lệ dòng hoàn hảo, đến mức tối đa của vật phẩm.</value>
+  </data>
+  <data name="SimpleCraftingSettings_ResultItemSocketCountTable_Caption" xml:space="preserve">
+    <value>Bảng số lỗ khảm của thành phẩm</value>
+  </data>
+  <data name="SimpleCraftingSettings_ResultItemSocketCountTable_Description" xml:space="preserve">
+    <value>Bảng dùng để chọn số lỗ của thành phẩm là đồ khảm. Thành phẩm khảm như vậy không có dòng hoàn hảo. Để trống: thành phẩm không có lỗ khảm.</value>
+  </data>
+  <data name="SimpleCraftingSettings_ResultItemLevelTable_Caption" xml:space="preserve">
+    <value>Bảng cấp của thành phẩm</value>
+  </data>
+  <data name="SimpleCraftingSettings_ResultItemLevelTable_Description" xml:space="preserve">
+    <value>Bảng dùng để chọn cấp của thành phẩm, trong khoảng cấp nhỏ nhất và lớn nhất của thành phẩm. Để trống: chọn đều trong khoảng đó.</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixLimit_Caption" xml:space="preserve">
+    <value>Giới hạn Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixEnabled_Caption" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixEnabled_Description" xml:space="preserve">
+    <value>Chủ bang đang giữ lâu đài có được dùng Lord's Mix tại Castle Senior hay không.</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixLimit_Description" xml:space="preserve">
+    <value>Số lần Lord's Mix thành công mà chủ bang đang giữ lâu đài được làm trong mỗi kỳ. 0 là không giới hạn.</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixLimitPeriod_Caption" xml:space="preserve">
+    <value>Kỳ giới hạn Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixLimitPeriod_Description" xml:space="preserve">
+    <value>Kỳ tính giới hạn Lord's Mix: theo ngày (tính lại lúc nửa đêm theo múi giờ của máy chủ) hoặc theo mỗi kỳ công thành (tính lại khi công thành kết thúc).</value>
+  </data>
+  <data name="CastleSiegeData_LordsMixCount_Caption" xml:space="preserve">
+    <value>Số lần Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeData_LordsMixCount_Description" xml:space="preserve">
+    <value>Số lần Lord's Mix thành công trong kỳ hiện tại.</value>
+  </data>
+  <data name="CastleSiegeData_LordsMixCountDate_Caption" xml:space="preserve">
+    <value>Ngày tính Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeData_LordsMixCountDate_Description" xml:space="preserve">
+    <value>Ngày (theo múi giờ của máy chủ) của lần Lord's Mix gần nhất đã tính, dùng cho giới hạn theo ngày.</value>
+  </data>
+  <data name="ItemCraftingResultItem_ExcellentOptionChance_Caption" xml:space="preserve">
+    <value>Tỷ lệ dòng hoàn hảo</value>
+  </data>
+  <data name="ItemCraftingResultItem_ExcellentOptionChance_Description" xml:space="preserve">
+    <value>Tỷ lệ có dòng hoàn hảo của thành phẩm này, tính bằng phần trăm, thay cho tỷ lệ của công thức. Để trống: dùng tỷ lệ của công thức.</value>
+  </data>
+  <data name="LordsMixLimitPeriod_Day_Caption" xml:space="preserve">
+    <value>Ngày</value>
+  </data>
+  <data name="LordsMixLimitPeriod_SiegeCycle_Caption" xml:space="preserve">
+    <value>Kỳ công thành</value>
+  </data>
 </root>

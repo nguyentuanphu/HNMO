@@ -1392,5 +1392,68 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized SeasonNineMarketShopsUpdatePlugIn_Description text.</summary>
         public static string SeasonNineMarketShopsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineMarketShopsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Add the Gladiator's Honor.
+        /// </summary>
+        public static string AddGladiatorsHonorUpdatePlugIn_Name {
+            get {
+                return ResourceManager.GetString("AddGladiatorsHonorUpdatePlugIn_Name", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This update adds the Gladiator's Honor, which increases the experience in Vulcanus by 20 % for 30 minutes..
+        /// </summary>
+        public static string AddGladiatorsHonorUpdatePlugIn_Description {
+            get {
+                return ResourceManager.GetString("AddGladiatorsHonorUpdatePlugIn_Description", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Lord's Mix.
+        /// </summary>
+        public static string AddLordsMixUpdatePlugIn_Name {
+            get {
+                return ResourceManager.GetString("AddLordsMixUpdatePlugIn_Name", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Adds the Lord's Mix to the castle senior: once per day, the guild master of the guild which owns the castle mixes 30 Jewels of Guardian, a Packed Jewel of Bless and a Packed Jewel of Soul (30 jewels each) and 1,000,000,000 zen into an excellent weapon or armor with two to four excellent options, or a normal one. Sets the limit of one mix per day, if there's no limit yet..
+        /// </summary>
+        public static string AddLordsMixUpdatePlugIn_Description {
+            get {
+                return ResourceManager.GetString("AddLordsMixUpdatePlugIn_Description", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The Lord's Mix needs items which don't exist in the item list: {0}. Add them again with the same group and number, then install this update again..
+        /// </summary>
+        public static string AddLordsMixUpdatePlugIn_MissingItems {
+            get {
+                return ResourceManager.GetString("AddLordsMixUpdatePlugIn_MissingItems", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Classic 0.97d: fruit level table.
+        /// </summary>
+        public static string ClassicFruitLevelTableUpdatePlugIn_Name {
+            get {
+                return ResourceManager.GetString("ClassicFruitLevelTableUpdatePlugIn_Name", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Moves the chances of the fruit levels (0 to 4) of the fruit crafting from the code into a table which can be changed in the admin panel. The chances stay the same..
+        /// </summary>
+        public static string ClassicFruitLevelTableUpdatePlugIn_Description {
+            get {
+                return ResourceManager.GetString("ClassicFruitLevelTableUpdatePlugIn_Description", resourceCulture);
+            }
+        }
     }
 }

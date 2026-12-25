@@ -1332,4 +1332,19 @@ Extensões de inventário: {18}</value>
   <data name="TalismanAlreadyInUse" xml:space="preserve">
     <value>Outro talismã da mobilidade já está em uso.</value>
   </data>
+  <data name="ItemCantBeUsedOnThisMap" xml:space="preserve">
+    <value>Este item não pode ser usado neste mapa.</value>
+  </data>
+  <data name="LordsMixOnlyForCastleOwner" xml:space="preserve">
+    <value>Somente o mestre da guilda dona do castelo pode usar o Lord's Mix.</value>
+  </data>
+  <data name="LordsMixLimitReached" xml:space="preserve">
+    <value>O limite do Lord's Mix foi atingido; ele pode ser usado novamente no próximo período.</value>
+  </data>
+  <data name="LordsMixSwitchedOff" xml:space="preserve">
+    <value>O Lord's Mix está desativado neste servidor.</value>
+  </data>
+  <data name="CastleSeniorMixBoxNotEmpty" xml:space="preserve">
+    <value>Esvazie primeiro a caixa de combinação do Castle Senior.</value>
+  </data>
 </root>
