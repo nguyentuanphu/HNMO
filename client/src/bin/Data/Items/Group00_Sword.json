@@ -1250,6 +1250,36 @@
       }
     },
     {
+      "number": 38,
+      "name": {
+        "en": "Frick Large Glove",
+        "de": "Großer Frick-Handschuh",
+        "vi": "Găng Lớn Frick",
+        "zh-CN": "弗里克巨爪"
+      },
+      "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
+      "width": 1,
+      "height": 2,
+      "slot": "mainHand",
+      "weaponKind": "glove",
+      "statProfile": "weapon",
+      "skill": 260,
+      "level": 149,
+      "durability": 90,
+      "damageMin": 98,
+      "damageMax": 104,
+      "attackSpeed": 25,
+      "droppable": false,
+      "requirements": {
+        "level": 400,
+        "strength": 83,
+        "dexterity": 42
+      },
+      "classRequirements": {
+        "rageFighter": 3
+      }
+    },
+    {
       "number": 39,
       "name": {
         "en": "Lighting Sword-J"

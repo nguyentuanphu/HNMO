@@ -37,6 +37,9 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
     /// <summary>Gets the events this season has, and those which are on.</summary>
     public List<EventSchedule> Events { get; } = [];
 
+    /// <summary>Gets the game data of the season.</summary>
+    public GameConfiguration? Game => game;
+
     /// <summary>Gets a value indicating whether something is changed and not saved.</summary>
     public bool IsChanged => this._sources.Any(source => source.IsChanged);
 
@@ -145,6 +148,7 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
                 Times = source.TimesOf(settings),
                 Minutes = () => (int)Math.Round(length.TotalMinutes),
                 Page = "plugins",
+                WinnerPrize = (settings as IllusionTempleStartConfiguration)?.WinnerPrize,
             },
             rounds is not { Count: 0 });
     }

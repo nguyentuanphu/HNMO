@@ -112,3 +112,33 @@ test('Season9Overrides.json contains all 210 shared S9 item overrides and applyI
   assert.equal(cape.defense, 0);
   assert.equal(cape.requirements.level, 150);
 });
+
+test('every item the Season 9 server adds has a name and a model in the game data', () => {
+  const updates = path.resolve(web, '../../server/src/Persistence/Initialization/Updates/SeasonNine');
+  const catalog = fs.readFileSync(path.join(updates, 'SeasonNineOnlyItemsCatalog.cs'), 'utf8');
+  const serverItems = [];
+  // Each table of the catalog; the rows of shields and wings leave their group out.
+  for (const [, table, rows] of catalog.matchAll(/static readonly \w+Spec\[\] (\w+) =([\s\S]*?)\n {4}\];/g)) {
+    const group = { Shields: 6, Wings: 12 }[table];
+    for (const [, first, second] of rows.matchAll(/^\s*new\((\d+), (\d+),/gm)) {
+      serverItems.push(group === undefined ? [Number(first), Number(second)] : [group, Number(first)]);
+    }
+  }
+  const systems = fs.readFileSync(path.join(updates, 'SeasonNineSystemsUpdatePlugIn.cs'), 'utf8');
+  const scrolls = [...systems.matchAll(/^\s*\(SkillNumber\.\w+, (\d+), "/gm)].map((row) => [15, Number(row[1])]);
+  assert.equal(scrolls.length, 4);
+  serverItems.push(...scrolls);
+  assert.ok(serverItems.length > 200, `only ${serverItems.length} server items read`);
+
+  // The gloves of the Bloody Dragon set: a Rage Fighter wears none, and the server's row has no values.
+  const withoutLook = new Set(['10:77']);
+  const missing = [];
+  for (const [group, number] of serverItems) {
+    if (withoutLook.has(`${group}:${number}`)) continue;
+    const item = readJson(path.join(dataItemsDir, `${GROUP_FILES[group]}.json`)).items.find((i) => i.number === number);
+    const model = readJson(path.join(modelsDir, `${GROUP_FILES[group]}.json`)).models.find((m) => m.number === number);
+    if (!item?.name?.en) missing.push(`${group}:${number} name`);
+    if (!model?.file && !model?.model) missing.push(`${group}:${number} model`);
+  }
+  assert.deepEqual(missing, []);
+});

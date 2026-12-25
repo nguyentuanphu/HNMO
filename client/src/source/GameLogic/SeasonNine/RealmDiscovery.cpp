@@ -670,7 +670,9 @@ WebsiteDataSnapshot ParseWebsiteDataJson(std::string_view jsonText)
                                        snapshot.errorPath)
                 || !ReadNonNegativeInt(s, "maximumPartySize", 5, srv.maximumPartySize, sPrefix, snapshot.errorPath)
                 || !ReadNonNegativeInt(s, "maximumCharactersPerAccount", 5, srv.maximumCharactersPerAccount, sPrefix,
-                                       snapshot.errorPath))
+                                       snapshot.errorPath)
+                || !ReadOptionalBool(s, "vipOnly", false, srv.vipOnly, sPrefix, snapshot.errorPath)
+                || !ReadOptionalBool(s, "pvpEnabled", true, srv.pvpEnabled, sPrefix, snapshot.errorPath))
             {
                 return fail(RealmFailureKind::BadSchema, snapshot.errorPath);
             }
