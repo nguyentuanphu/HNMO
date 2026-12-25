@@ -146,6 +146,7 @@ public class BotTestRunTest
         var world = BotTestWorld.Create(copy, new InMemoryPersistenceContextProvider(), 1);
         var settings = new BotTestSettings(classNumbers, 2, level, null, BotTestSettings.MaximumDuration, BotTestParts.Pairs) { FightsPerPair = fightsPerPair, AllowsHealingPotions = allowsHealingPotions };
         await using var run = await BotTestRun.StartAsync(world, settings).ConfigureAwait(false);
+        var weapons = run.Bots.Select(bot => bot.Bot!.Inventory!.EquippedItems.Where(item => item.Definition is { Group: <= 5, IsAmmunition: false }).Max(item => (int?)item.Definition!.DropLevel) ?? 0).ToList();
         var outlaws = 0;
         while (run.IsRunning)
         {
@@ -170,6 +171,7 @@ public class BotTestRunTest
             Assert.That(run.Fights, Has.Count.EqualTo(classNumbers.Count * (classNumbers.Count - 1) / 2));
             Assert.That(run.Fights.Select(pair => pair.Fights), Is.All.EqualTo(fightsPerPair));
             Assert.That(run.Fights.Sum(pair => pair.FirstWins + pair.SecondWins), Is.GreaterThan(0), "somebody won");
+            Assert.That(weapons, Is.All.GreaterThan(50), "everybody has a weapon for the level, not the first one");
             Assert.That(outlaws, Is.Zero, "nobody becomes an outlaw");
             Assert.That(run.Parts.Select(part => part.Part), Is.EqualTo(new[] { BotTestParts.Pairs }));
             Assert.That(run.Problems.Where(problem => problem.IsError).Select(problem => problem.Text), Is.Empty);

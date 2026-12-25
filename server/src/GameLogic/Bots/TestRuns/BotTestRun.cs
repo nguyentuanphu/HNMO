@@ -240,7 +240,7 @@ public sealed class BotTestRun : IAsyncDisposable
 
         // Every second elf helps the others; without one, the bots make no groups.
         var isHelper = this._settings.Parts.HasFlag(BotTestParts.Groups) && indexInClass % 2 == 0;
-        (participant.LoginName, participant.CharacterName) = await BotGenerator.CreateForTestAsync(world, characterClass, this._settings.Level, map, this._participants.Count + 1, names, isHelper, cancellationToken).ConfigureAwait(false);
+        (participant.LoginName, participant.CharacterName) = await BotGenerator.CreateForTestAsync(world, characterClass, this._settings.Level, map, this._participants.Count + 1, names, isHelper, this._settings.IsPairRun, cancellationToken).ConfigureAwait(false);
         if (!await this._bots.SpawnBotAsync(world, participant.LoginName).ConfigureAwait(false)
             || this._bots.Bots.FirstOrDefault(bot => bot.Account?.LoginName == participant.LoginName) is not { } bot)
         {
