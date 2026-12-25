@@ -76,6 +76,11 @@ export function translate(english: string): string | null {
   return result;
 }
 
+/** The text in the player's language, or as it is. For a text which is cut into lines: a line alone has no translation. */
+export function localText(english: string): string {
+  return translate(english) ?? english;
+}
+
 function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

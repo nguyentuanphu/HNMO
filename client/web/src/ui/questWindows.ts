@@ -15,6 +15,7 @@
 
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { confirmInGame } from './confirmDialog.js';
+import { localText } from '../i18n.js';
 import { formatGold, goldTier } from './itemWindows.js';
 import type { Connection } from '../net/connection.js';
 import type { Item } from '../game/inventory.js';
@@ -211,7 +212,7 @@ class NpcDialogueWindow {
     for (; i < ND_MAX_ANSWERS; i++) {
       const answer = this.log.npcDialogueAnswer(this.dialogueState, i);
       if (answer === undefined) break;
-      const lines = divideStringByPixel(`${i + 1}. ${answer}`, ND_WRAP, 2, false);
+      const lines = divideStringByPixel(`${i + 1}. ${localText(answer)}`, ND_WRAP, 2, false);
       this.selTexts.push(lines);
       lineSum += lines.length;
       if (lineSum >= ND_SEL_LINE_MAX) { i++; break; }
@@ -227,7 +228,7 @@ class NpcDialogueWindow {
     const count = this.questIndices.length + 1;
     let rows = 0;
     for (let i = 0; i < count; i++) {
-      const text = i === count - 1 ? `${i + 1}. ${this.log.words(1007) ?? ''}` : `${i + 1}. [Q]${this.log.subject(this.questIndices[i]) ?? ''}`;
+      const text = i === count - 1 ? `${i + 1}. ${localText(this.log.words(1007) ?? '')}` : `${i + 1}. [Q]${localText(this.log.subject(this.questIndices[i]) ?? '')}`;
       const lines = divideStringByPixel(text, ND_WRAP, 2, false);
       this.selTexts.push(lines);
       rows += lines.length;
@@ -578,7 +579,7 @@ class MyQuestWindow {
     const list = this.log.current;
     m.quest_list_empty = list.length === 0;
     m.empty_quest_lines = list.length === 0 ? [{ text: T.NoActiveQuests }] : [];
-    m.quests = list.map((index, i) => ({ text: reduceStringByPixel(`${i + 1}.${this.log.subject(index) ?? ''}`, 150), index, selected: index === this.selected }));
+    m.quests = list.map((index, i) => ({ text: reduceStringByPixel(`${i + 1}.${localText(this.log.subject(index) ?? '')}`, 150), index, selected: index === this.selected }));
     m.contents = this.contentRows.map((row, index) => ({ text: row.text, style: row.style, index, clickable: row.item !== null }));
     m.jobchange_lines = divideStringByPixel(this.log.dialogText(), 140, 15, false).map((text) => ({ text }));
     if (!m.jobchange_title) m.jobchange_title = this.log.windowQuestTitle();
