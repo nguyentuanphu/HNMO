@@ -10,6 +10,10 @@ using System.Text.Json.Serialization;
 /// <summary>
 /// A JSON converter for the <see cref="LocalizedString"/> type which serializes it as a simple JSON string.
 /// </summary>
+/// <remarks>
+/// It also reads the object form, <c>{"Value": "...", "ValueInNeutralLanguage": "..."}</c>. That is what a serializer without
+/// this converter wrote. One such text made the settings of its whole plug-in unreadable, and the defaults were used instead.
+/// </remarks>
 public class LocalizedStringJsonConverter : JsonConverter<LocalizedString>
 {
     /// <inheritdoc />
@@ -25,12 +29,39 @@ public class LocalizedStringJsonConverter : JsonConverter<LocalizedString>
             return new LocalizedString(reader.GetString());
         }
 
-        throw new Exception($"Unexpected token parsing binary. Expected String, got {reader.TokenType}.");
+        if (reader.TokenType == JsonTokenType.StartObject)
+        {
+            return ReadObject(ref reader);
+        }
+
+        throw new JsonException($"A text was expected, but the token is {reader.TokenType}.");
     }
 
     /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, LocalizedString value, JsonSerializerOptions options)
     {
         writer.WriteStringValue(value.Value);
+    }
+
+    private static LocalizedString ReadObject(ref Utf8JsonReader reader)
+    {
+        string? value = null;
+        var hasValue = false;
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+        {
+            var isValue = reader.ValueTextEquals(nameof(LocalizedString.Value));
+            reader.Read();
+            if (isValue && reader.TokenType is (JsonTokenType.String or JsonTokenType.Null))
+            {
+                value = reader.GetString();
+                hasValue = true;
+            }
+            else
+            {
+                reader.Skip();
+            }
+        }
+
+        return hasValue ? new LocalizedString(value) : throw new JsonException("The object is no text: it has no value.");
     }
 }
