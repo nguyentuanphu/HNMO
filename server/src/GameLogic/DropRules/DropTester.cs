@@ -109,7 +109,7 @@ public sealed class DropTester
             var moneyExperience = KillMoney.ExperienceForMoney(gainedExperience, this._gameContext.ExperienceRate);
             var (generated, money) = await generator.GenerateKillDropsAsync(monster, moneyExperience, this._gameContext, map).ConfigureAwait(false);
             var items = generated.Where(item => !dropRules.Any(rule => rule.IsDropCancelled(this._gameContext, item, this._randomizer))).ToList();
-            items.AddRange(extraDrops.Select(extra => extra.RollExtraDrop(this._gameContext, monster, this._randomizer)).OfType<Item>());
+            items.AddRange(extraDrops.SelectMany(extra => extra.RollExtraDrops(this._gameContext, monster, this._randomizer)));
 
             var zen = givesZen ? money ?? 0 : 0;
             totalZen += zen;

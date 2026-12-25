@@ -2128,6 +2128,31 @@
       }
     },
     {
+      "number": 77,
+      "name": {
+        "en": "Bloody Dragon Armor",
+        "de": "Blutiger Drache-Rüstung",
+        "vi": "Giáp Rồng Đẫm Máu",
+        "zh-CN": "血龙铠甲"
+      },
+      "options": ["luck", "defenseOption", "excellentDefense"],
+      "width": 2,
+      "height": 3,
+      "slot": "armor",
+      "statProfile": "armor",
+      "level": 148,
+      "durability": 90,
+      "defense": 68,
+      "requirements": {
+        "level": 400,
+        "strength": 95,
+        "vitality": 83
+      },
+      "classRequirements": {
+        "rageFighter": 3
+      }
+    },
+    {
       "number": 78,
       "name": {
         "en": "Dragon Armor-J"

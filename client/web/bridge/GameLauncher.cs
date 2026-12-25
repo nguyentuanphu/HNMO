@@ -1094,6 +1094,30 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             decision.ReasonVi);
     }
 
+    /// <summary>No enabled season may start: the start has failed, and the window and the log give the reason in both languages.</summary>
+    private DetailedLifecycleOutcome BuildRefusedBootOutcome(SeasonAdmissionBootPlan bootPlan, HostSettings settings)
+    {
+        var decision = bootPlan.Decision;
+        if (decision.Allowed || string.IsNullOrWhiteSpace(decision.ReasonEn))
+        {
+            // Nothing was refused, but there is nothing to start: only the Arena is on, or no season at all.
+            var errors = HostSettingsValidator.ValidateRealmCombination(settings);
+            if ((errors.FirstOrDefault(e => e.Key == "arenaRequiresBoth") ?? errors.FirstOrDefault()) is { } error)
+            {
+                decision = decision with { Allowed = false, ReasonKey = error.Key, ReasonEn = error.MessageEn, ReasonVi = error.MessageVi };
+            }
+        }
+
+        var outcome = this.BuildAdmissionFailureOutcome(
+            decision,
+            [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)],
+            bootPlan.UnknownProbeSeasons);
+        this.LastError = $"{decision.ReasonEn} / {decision.ReasonVi}";
+        this._stage = (int)StartupStage.Failed;
+        logger.LogError("HNMO started no season: {Reason}", decision.ReasonEn);
+        return outcome;
+    }
+
     private DetailedLifecycleOutcome? CheckStartBlockedLifecycleFailure()
     {
         if (this.CheckStartBlockedErrorLocalizedInternal() is not { } blocked)
@@ -6640,10 +6664,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             StepDone("checking which seasons may run");
             if (bootPlan.PermittedSeasons.Count == 0)
             {
-                return this.BuildAdmissionFailureOutcome(
-                    bootPlan.Decision,
-                    [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)],
-                    bootPlan.UnknownProbeSeasons);
+                return this.BuildRefusedBootOutcome(bootPlan, liveSettings);
             }
 
             s6Enabled = s6Enabled && bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix);
@@ -6693,7 +6714,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
             if (!s6Enabled && permittedUnblockedSecondaries.Count == 0 && firstSwitchBlock is not null)
             {
-                this.LastError = firstSwitchBlock.MessageEn;
+                this.LastError = $"{firstSwitchBlock.MessageEn} / {firstSwitchBlock.MessageVi}";
                 this._stage = (int)StartupStage.Failed;
                 return DetailedLifecycleOutcome.Failure(
                     StatusCodes.Status409Conflict,
@@ -6747,10 +6768,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 if (bootPlan.PermittedSeasons.Count == 0)
                 {
                     await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
-                    return this.BuildAdmissionFailureOutcome(
-                        bootPlan.Decision,
-                        [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)],
-                        bootPlan.UnknownProbeSeasons);
+                    return this.BuildRefusedBootOutcome(bootPlan, liveSettings);
                 }
 
                 s6Enabled = this.IsSeasonSixEnabled() && bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix);
@@ -6809,7 +6827,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 if (!s6Enabled && !hasUnblockedSecondaryAfterProbe && firstSwitchBlock is not null)
                 {
                     await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
-                    this.LastError = firstSwitchBlock.MessageEn;
+                    this.LastError = $"{firstSwitchBlock.MessageEn} / {firstSwitchBlock.MessageVi}";
                     this._stage = (int)StartupStage.Failed;
                     return DetailedLifecycleOutcome.Failure(
                         StatusCodes.Status409Conflict,
@@ -7098,8 +7116,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
         catch (Exception ex)
         {
-            this.LastError = ex.Message;
-            this._lastPrimaryError = ex.Message;
+            var plain = StartFailure.Explain(ex, this.SaveFullPath);
+            var shown = plain is { } text ? $"{text.En} / {text.Vi}" : ex.Message;
+            this.LastError = shown;
+            this._lastPrimaryError = shown;
             this._stage = (int)StartupStage.Failed;
             progress?.Abort();
             ActiveProgress = null;
@@ -7107,7 +7127,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             logger.LogError(ex, "HNMO couldn't start. See the logs in {LogDirectory}.", this.LogDirectory);
             _ = openControlOnFailure;
 
-            return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "startupFailed", ex.Message, $"Không thể khởi động máy chủ: {ex.Message}");
+            return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "startupFailed", plain?.En ?? ex.Message, plain?.Vi ?? $"Không thể khởi động máy chủ: {ex.Message}");
         }
         finally
         {
@@ -7165,6 +7185,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var databaseParent = Path.GetDirectoryName(this.DatabaseDirectory)
                 ?? throw new InvalidOperationException($"Invalid database directory '{this.DatabaseDirectory}'.");
             Directory.CreateDirectory(databaseParent);
+            FolderRights.EnsureForCurrentUser(databaseParent, logger);
             var stagingDir = Path.Combine(databaseParent, $"database.init-{Guid.NewGuid():N}");
             Directory.CreateDirectory(stagingDir);
 

@@ -2913,6 +2913,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     busy: () => mapsLoading > 0,
     enter: (gate) => connection.send('ClientToServer', 'EnterGateRequest', { GateNumber: gate, TeleportTargetX: 0, TeleportTargetY: 0 }),
     message: (text) => chat.add(text, 'system'),
+    realm: columnOf(server),
   });
   // The mini map (Tab): the whole map with its NPCs and gates, the hero's arrow in the middle.
   const miniMap = new MiniMap({
@@ -3321,6 +3322,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     sendBytes: (bytes) => connection.sendBytes(bytes),
     message: (text) => chat.add(text, 'system'),
     elementalHit: (targetId, damage, element) => state.combat?.showElementalHit(targetId, damage, elementColor(element)),
+    inventory, itemWindows,
   });
   connection.onPacket((bytes) => { pentagram.handle(bytes); });
   window.addEventListener('keydown', (event) => {

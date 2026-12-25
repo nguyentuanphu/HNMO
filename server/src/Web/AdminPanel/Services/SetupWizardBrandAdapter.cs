@@ -171,19 +171,21 @@ public sealed class SetupWizardBrandAdapter : ISetupWizardBrandAdapter
                         existing.CustomConfiguration = json;
                     }
 
-                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                    await this._configurations.InvalidateAsync().ConfigureAwait(false);
-                    try
+                    if (await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
                     {
-                        await SharedPlugInSettingsAccess.UpsertIfSharedAsync(pluginId, true, json, cancellationToken: cancellationToken).ConfigureAwait(false);
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        this._logger.LogCritical(ex, "RECONCILIATION REQUIRED — SetupWizardBrandAdapter committed local PlugInConfiguration for {PluginId} but failed upserting shared setting.", pluginId);
-                        throw;
-                    }
+                        await this._configurations.InvalidateAsync().ConfigureAwait(false);
+                        try
+                        {
+                            await SharedPlugInSettingsAccess.UpsertIfSharedAsync(pluginId, true, json, cancellationToken: cancellationToken).ConfigureAwait(false);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            this._logger.LogCritical(ex, "RECONCILIATION REQUIRED — SetupWizardBrandAdapter committed local PlugInConfiguration for {PluginId} but failed upserting shared setting.", pluginId);
+                            throw;
+                        }
 
-                    savedOk = true;
+                        savedOk = true;
+                    }
                 }
             }
             else if (this._pluginOperations is not null)
