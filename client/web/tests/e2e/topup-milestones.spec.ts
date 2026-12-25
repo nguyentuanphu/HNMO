@@ -1,4 +1,4 @@
-// Top-up milestones ("thưởng mốc nạp"): game window (U key + fed packets) and public home page section.
+// Top-up milestones ("thưởng mốc nạp"): game window (Alt+T + fed packets) and public home page section.
 import { test, expect, type Page } from '@playwright/test';
 
 interface Sent { name: string; fields: Record<string, unknown> }

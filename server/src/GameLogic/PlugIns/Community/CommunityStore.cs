@@ -132,7 +132,7 @@ public sealed class CommunityStore
         var m3 = this._owedSync.LoadOrMigrate(this._rowBackend, FeatureOwed, data.Owed, JsonOptions);
         if (m1 || m2 || m3)
         {
-            this._stateStore.WriteSection(
+            this._stateStore.WriteSectionAfterMove(
                 SectionKey,
                 new CommunityStoreData
                 {

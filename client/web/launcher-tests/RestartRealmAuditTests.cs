@@ -494,41 +494,50 @@ public sealed class RestartRealmAuditTests
     [Test]
     public async Task I264_SaveFailureAbortsRestartAndReportsFailed_Async()
     {
-        using var env = CreateStubMultiRealmEnv(s9DataAvailable: true, behaviorLine: "s9:save-fail");
-        var launcher = env.CreateLauncher();
-        await using var host = await StartControlHostAsync(launcher, env);
-        await launcher.StartGameAsync(CancellationToken.None);
-
-        var oldS9Pid = ReadPid(env.SaveDir, "server-s9.pid");
-        using var resp = await host.Client.PostAsync("/api/control/realms/s9/restart", null);
-        var body = await resp.Content.ReadAsStringAsync();
-        using var doc = JsonDocument.Parse(body);
-        JsonDocument? finalDoc = null;
-        if (resp.StatusCode == HttpStatusCode.Accepted)
-        {
-            var opId = GetString(doc.RootElement, "operationId")!;
-            finalDoc = await PollOperationTerminalAsync(host.Client, opId);
-        }
-
-        var terminalRoot = finalDoc?.RootElement ?? doc.RootElement;
+        var prevGracefulSave = GameLauncher.GracefulSaveTimeout;
+        GameLauncher.GracefulSaveTimeout = TimeSpan.FromSeconds(3);
         try
         {
-            Assert.That(GetBool(terminalRoot, "ok"), Is.False, $"Failed save during restart must NEVER return ok:true: {terminalRoot}");
-            Assert.That(GetString(terminalRoot, "state"), Is.EqualTo("failed"), terminalRoot.ToString());
-            Assert.That(GetString(terminalRoot, "error"), Does.Contain("save-players").Or.Contain("500"));
+            using var env = CreateStubMultiRealmEnv(s9DataAvailable: true, behaviorLine: "s9:save-fail");
+            var launcher = env.CreateLauncher();
+            await using var host = await StartControlHostAsync(launcher, env);
+            await launcher.StartGameAsync(CancellationToken.None);
+
+            var oldS9Pid = ReadPid(env.SaveDir, "server-s9.pid");
+            using var resp = await host.Client.PostAsync("/api/control/realms/s9/restart", null);
+            var body = await resp.Content.ReadAsStringAsync();
+            using var doc = JsonDocument.Parse(body);
+            JsonDocument? finalDoc = null;
+            if (resp.StatusCode == HttpStatusCode.Accepted)
+            {
+                var opId = GetString(doc.RootElement, "operationId")!;
+                finalDoc = await PollOperationTerminalAsync(host.Client, opId);
+            }
+
+            var terminalRoot = finalDoc?.RootElement ?? doc.RootElement;
+            try
+            {
+                Assert.That(GetBool(terminalRoot, "ok"), Is.False, $"Failed save during restart must NEVER return ok:true: {terminalRoot}");
+                Assert.That(GetString(terminalRoot, "state"), Is.EqualTo("failed"), terminalRoot.ToString());
+                Assert.That(GetString(terminalRoot, "error"), Does.Contain("save-players").Or.Contain("500"));
+            }
+            finally
+            {
+                finalDoc?.Dispose();
+            }
+
+            // Restart must have aborted before starting a replacement S9 process.
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-s9.pid")), Is.False);
+            var afterStartCount = CountOccurrences(File.ReadAllText(env.ServerEventsPath), "STARTED:s9:");
+            Assert.That(afterStartCount, Is.EqualTo(1), "Aborted restart on failed save must not launch replacement S9 process");
+            Assert.That(ProcessHasExited(oldS9Pid), Is.True);
+
+            await launcher.StopGameAsync(CancellationToken.None);
         }
         finally
         {
-            finalDoc?.Dispose();
+            GameLauncher.GracefulSaveTimeout = prevGracefulSave;
         }
-
-        // Restart must have aborted before starting a replacement S9 process.
-        Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-s9.pid")), Is.False);
-        var afterStartCount = CountOccurrences(File.ReadAllText(env.ServerEventsPath), "STARTED:s9:");
-        Assert.That(afterStartCount, Is.EqualTo(1), "Aborted restart on failed save must not launch replacement S9 process");
-        Assert.That(ProcessHasExited(oldS9Pid), Is.True);
-
-        await launcher.StopGameAsync(CancellationToken.None);
     }
 
     [Test]
@@ -990,7 +999,7 @@ public sealed class RestartRealmAuditTests
                     var pidPath = Path.Combine(s6Env.SaveDir, "server.pid");
                     if (File.Exists(pidPath))
                     {
-                        var currentPid = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        var currentPid = ReadPidOr(pidPath, initialS6Pid);
                         if (currentPid != initialS6Pid && await GameLauncher.IsPortOpenAsync(s6Env.ConnectPort, CancellationToken.None))
                         {
                             restarted = true;
@@ -1169,7 +1178,7 @@ public sealed class RestartRealmAuditTests
                     var pidPath = Path.Combine(s9Env.SaveDir, "server-s9.pid");
                     if (File.Exists(pidPath))
                     {
-                        var pid = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        var pid = ReadPidOr(pidPath, s9PidBefore);
                         if (pid != s9PidBefore && await GameLauncher.IsPortOpenAsync(s9Env.S9ConnectPort, CancellationToken.None))
                         {
                             s9Restarted = true;
@@ -1315,7 +1324,7 @@ public sealed class RestartRealmAuditTests
                     var opDone = recent.Any(o => o.Action == "restart" && o.Season == "s6" && o.State == "done");
                     if (opDone && File.Exists(pidPath))
                     {
-                        var candidate = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        var candidate = ReadPidOr(pidPath, s6Pid0);
                         if (candidate != s6Pid0 && await GameLauncher.IsPortOpenAsync(healEnv.ConnectPort, CancellationToken.None))
                         {
                             restartedPid = candidate;
@@ -1343,7 +1352,7 @@ public sealed class RestartRealmAuditTests
                     var pidPath = Path.Combine(healEnv.SaveDir, "server.pid");
                     if (File.Exists(pidPath))
                     {
-                        var candidate = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        var candidate = ReadPidOr(pidPath, restartedPid);
                         if (candidate != restartedPid && await GameLauncher.IsPortOpenAsync(healEnv.ConnectPort, CancellationToken.None))
                         {
                             healedPid = candidate;
@@ -1364,6 +1373,96 @@ public sealed class RestartRealmAuditTests
                 GameLauncher.GracefulStopTimeout = prevGraceful;
                 GameLauncher.EndpointWaitWindow = prevWaitWindow;
             }
+        }
+    }
+
+    [Test]
+    public async Task RestoreEndpoint_RestartsEnabledRealmsRespectingArenaRules_Async()
+    {
+        using var env = CreateStubMultiRealmEnv(s9DataAvailable: true);
+        var prevWebReady = GameLauncher.WebReadyTimeout;
+        var prevGraceful = GameLauncher.GracefulStopTimeout;
+        GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+        GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+        try
+        {
+            var launcher = env.CreateLauncher(CreateReadiness());
+            await launcher.StartGameAsync(CancellationToken.None);
+
+            // Save a backup where S6 is disabled, S9 is enabled, and Arena is enabled (Arena runs with any one other season).
+            var settingsPath = env.Options.SettingsFilePath!;
+            var settings = HostSettingsStore.TryLoad(settingsPath)!;
+            settings.SeasonSixEnabled = false;
+            settings.SeasonNineEnabled = true;
+            settings.ArenaEnabled = true;
+            settings.ClassicEnabled = false;
+            HostSettingsStore.Save(settingsPath, settings);
+            var backup = ControlOperations.CreateBackupZip(env.SaveDir, utcNow: new DateTimeOffset(2026, 12, 22, 1, 0, 0, TimeSpan.Zero));
+
+            // Restore S6+S9+Arena on disk before calling /api/control/restore so restore brings back Season 9 and the Arena only.
+            settings.SeasonSixEnabled = true;
+            HostSettingsStore.Save(settingsPath, settings);
+
+            await using var host = await StartControlHostAsync(launcher, env);
+            using var resp = await host.Client.PostAsJsonAsync("/api/control/restore", new { fileName = backup.FileName });
+            var body = await resp.Content.ReadAsStringAsync();
+            Assert.That((int)resp.StatusCode, Is.EqualTo(200), body);
+            using var doc = JsonDocument.Parse(body);
+            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
+            Assert.That(doc.RootElement.GetProperty("restarted").GetBoolean(), Is.True);
+            Assert.That(doc.RootElement.GetProperty("message").GetString(), Does.Contain("Realms restarted.").And.Not.Contain("Start HNMO"));
+
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-s9.pid")), Is.True, "Enabled S9 must restart after restore.");
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server.pid")), Is.False, "Disabled S6 must stay stopped.");
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-arena.pid")), Is.True, "The Arena must restart with Season 9, its one other season.");
+        }
+        finally
+        {
+            GameLauncher.WebReadyTimeout = prevWebReady;
+            GameLauncher.GracefulStopTimeout = prevGraceful;
+        }
+    }
+
+    [Test]
+    public async Task RestoreEndpoint_DoesNotReportRealmsRestarted_WhenEnabledRealmFailsToStayUp_Async()
+    {
+        using var env = CreateStubMultiRealmEnv(s9DataAvailable: true);
+        var prevWebReady = GameLauncher.WebReadyTimeout;
+        var prevGraceful = GameLauncher.GracefulStopTimeout;
+        GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+        GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+        try
+        {
+            var launcher = env.CreateLauncher(CreateReadiness());
+            await launcher.StartGameAsync(CancellationToken.None);
+
+            var settingsPath = env.Options.SettingsFilePath!;
+            var settings = HostSettingsStore.TryLoad(settingsPath)!;
+            settings.SeasonSixEnabled = true;
+            settings.SeasonNineEnabled = true;
+            settings.ArenaEnabled = false;
+            settings.ClassicEnabled = false;
+            HostSettingsStore.Save(settingsPath, settings);
+            var backup = ControlOperations.CreateBackupZip(env.SaveDir, utcNow: new DateTimeOffset(2026, 12, 22, 2, 0, 0, TimeSpan.Zero));
+
+            // Make S9 crash on startup after restore so S6 starts but S9 is not up.
+            File.WriteAllText(env.BehaviorPath, "s9:crash");
+
+            await using var host = await StartControlHostAsync(launcher, env);
+            using var resp = await host.Client.PostAsJsonAsync("/api/control/restore", new { fileName = backup.FileName });
+            var body = await resp.Content.ReadAsStringAsync();
+            Assert.That((int)resp.StatusCode, Is.EqualTo(200), body);
+            using var doc = JsonDocument.Parse(body);
+            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
+            Assert.That(doc.RootElement.GetProperty("restarted").GetBoolean(), Is.False);
+            var msg = doc.RootElement.GetProperty("message").GetString()!;
+            Assert.That(msg, Does.Not.Contain("Realms restarted."));
+            Assert.That(msg, Does.Contain("s9"));
+        }
+        finally
+        {
+            GameLauncher.WebReadyTimeout = prevWebReady;
+            GameLauncher.GracefulStopTimeout = prevGraceful;
         }
     }
 
@@ -1442,6 +1541,19 @@ public sealed class RestartRealmAuditTests
             null,
             null,
             null));
+    }
+
+    /// <summary>Reads the program's id while the launcher may write the file just now: then the given one, and the caller looks again.</summary>
+    private static int ReadPidOr(string path, int otherwise)
+    {
+        try
+        {
+            return int.TryParse(File.ReadAllText(path).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(), out var pid) ? pid : otherwise;
+        }
+        catch (IOException)
+        {
+            return otherwise;
+        }
     }
 
     private static int ReadPid(string saveDir, string fileName)
@@ -1635,6 +1747,8 @@ public sealed class RestartRealmAuditTests
                 static void AppendEvent(string path, string line) {
                     for (int attempt = 0; attempt < 100; attempt++) {
                         try {
+                            // Only FileShare.None keeps a second writer out on Linux too; two servers stopping at once lost a line.
+                            using (var gate = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
                             using (var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read))
                             using (var sw = new StreamWriter(fs, Encoding.UTF8)) {
                                 sw.WriteLine(line);
@@ -1706,7 +1820,10 @@ public sealed class RestartRealmAuditTests
                                 string respBody = "{\"ok\":true}";
                                 string status = "200 OK";
 
-                                if (firstLine.StartsWith("POST /api/host-setup/update-notice", StringComparison.OrdinalIgnoreCase)) {
+                                if (firstLine.StartsWith("POST /api/internal/save-players", StringComparison.OrdinalIgnoreCase)) {
+                                    status = "404 Not Found";
+                                    respBody = "{}";
+                                } else if (firstLine.StartsWith("POST /api/host-setup/update-notice", StringComparison.OrdinalIgnoreCase)) {
                                     string latestBehavior = File.Exists(behaviorPath) ? File.ReadAllText(behaviorPath) : "";
                                     if (latestBehavior.IndexOf(season + ":save-fail", StringComparison.OrdinalIgnoreCase) >= 0) {
                                         AppendEvent(eventsPath, "SAVE_FAIL:" + season + ":" + pid + ":" + pgState);

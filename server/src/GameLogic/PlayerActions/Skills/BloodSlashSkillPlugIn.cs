@@ -43,7 +43,7 @@ public class BloodSlashSkillPlugIn : IAreaSkillPlugIn
         // The hit info is the one of the first of the skill's hits; the others hit about as hard.
         var hits = Math.Max(1, (int)(skillEntry.Skill?.NumberOfHitsPerAttack ?? 1));
         var healing = hit.TotalDamage * hits * HealedPartOfDamage;
-        attributes[Stats.CurrentHealth] = Math.Min(attributes[Stats.MaximumHealth], attributes[Stats.CurrentHealth] + healing);
+        attributes.Restore(Stats.CurrentHealth, Stats.MaximumHealth, healing);
         return ValueTask.CompletedTask;
     }
 }

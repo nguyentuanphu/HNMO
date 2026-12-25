@@ -30,6 +30,8 @@ export interface SchedulerOptions {
   drainStartDelayMs?: number;
   /** Optional schedule function (defaults to `setTimeout`). */
   schedule?: (fn: () => void, ms: number) => void;
+  /** False for a result that is used once but not kept: the next `prepare` compiles again (default: keep all). */
+  keep?: (value: unknown) => boolean;
 }
 
 export function createDocumentScheduler<T>(
@@ -38,6 +40,7 @@ export function createDocumentScheduler<T>(
 ): DocumentScheduler<T> {
   const drainGapMs = options.drainGapMs ?? 50;
   const drainStartDelayMs = options.drainStartDelayMs ?? 100;
+  const keep = options.keep ?? (() => true);
   const schedule = options.schedule ?? ((fn, ms) => { setTimeout(fn, ms); });
 
   const cache = new Map<string, Promise<T>>();
@@ -99,6 +102,7 @@ export function createDocumentScheduler<T>(
     const job: InFlightJob<T> = { promise: undefined as unknown as Promise<T>, isUrgent };
     const settled = raw.then(
       (value) => {
+        if (!keep(value) && cache.get(name) === settled) cache.delete(name);
         if (inFlight.get(name) === job) inFlight.delete(name);
         if (job.isUrgent) {
           activeUrgent--;
@@ -162,7 +166,10 @@ export function createDocumentScheduler<T>(
             const p = runCompile(name, asUrgent);
             // Keep `cache` pointing to `promise` while `p` runs, and evict `promise` on failure by identity.
             cache.set(name, promise);
-            p.then(resolve, (err) => {
+            p.then((value) => {
+              if (!keep(value) && cache.get(name) === promise) cache.delete(name);
+              resolve(value);
+            }, (err) => {
               if (cache.get(name) === promise) cache.delete(name);
               reject(err);
             });

@@ -4,10 +4,13 @@
 
 namespace HNMO.Persistence.EntityFramework;
 
+using System.Data;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.Persistence.EntityFramework.Model;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
@@ -16,6 +19,8 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
 {
+    private readonly ILogger _logger;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="PlayerContext" /> class.
     /// </summary>
@@ -25,6 +30,7 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
     public PlayerContext(DbContext context, IContextAwareRepositoryProvider repositoryProvider, ILogger<PlayerContext> logger)
         : base(context, repositoryProvider, null, logger)
     {
+        this._logger = logger;
     }
 
     /// <inheritdoc/>
@@ -158,6 +164,17 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
         }
 
         return null;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> AccountExistsIgnoreCaseAsync(string loginName, CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        var normalized = loginName.Trim().ToLowerInvariant();
+        return await this.Context.Set<Account>()
+            .AsNoTracking()
+            .AnyAsync(a => !a.IsTemplate && !a.IsBot && a.LoginName.ToLower() == normalized, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -578,19 +595,79 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
             : status;
     }
 
+    /// <inheritdoc />
+    public bool SupportsTransactionalFeatureStateWrites => true;
+
+    /// <inheritdoc />
+    public async ValueTask<bool> SaveChangesWithFeatureStatesAsync(
+        IReadOnlyList<HnmoFeatureRow> upserts,
+        IReadOnlyList<(string Feature, string ScopeId)> deletes,
+        CancellationToken cancellationToken = default)
+    {
+        if (upserts.Count == 0 && deletes.Count == 0)
+        {
+            return await this.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (PersistenceContextProvider.ResolveConnectionString() is { } connStr)
+        {
+            new PostgresHnmoPlayerStateRowBackend(connStr).EnsureSchema();
+        }
+
+        async ValueTask<bool> WriteFeatureStatesAsync(EntityDataContext context, CancellationToken token)
+        {
+            foreach (var row in upserts)
+            {
+                await UpsertFeatureStateInTransactionAsync(
+                    context,
+                    new FeatureStateWrite(row.Feature, row.ScopeId, row.PayloadJson, row.UpdatedAtUtc, ExpiresAtUtc: row.ExpiresAtUtc),
+                    token).ConfigureAwait(false);
+            }
+
+            foreach (var (feature, scopeId) in deletes)
+            {
+                await DeleteFeatureStateInTransactionAsync(context, feature, scopeId, token).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+
+        return await this.SaveChangesInTransactionAsync(WriteFeatureStatesAsync, [], cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async ValueTask DeleteFeatureStateInTransactionAsync(EntityDataContext context, string feature, string scopeId, CancellationToken token)
+    {
+        var conn = context.Database.GetDbConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
+        cmd.CommandText = "DELETE FROM hnmo.player_feature_state WHERE feature = @f AND scope_id = @s";
+        var pF = cmd.CreateParameter();
+        pF.ParameterName = "@f";
+        pF.Value = feature;
+        cmd.Parameters.Add(pF);
+        var pS = cmd.CreateParameter();
+        pS.ParameterName = "@s";
+        pS.Value = scopeId;
+        cmd.Parameters.Add(pS);
+        await cmd.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+    }
+
+    internal const string UpsertFeatureStateSql = """
+        INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc, expires_at_utc, version)
+        VALUES (@f, @s, @p::jsonb, @u, @e, 1)
+        ON CONFLICT (feature, scope_id) DO UPDATE
+        SET payload_json = EXCLUDED.payload_json,
+            updated_at_utc = EXCLUDED.updated_at_utc,
+            expires_at_utc = EXCLUDED.expires_at_utc,
+            version = hnmo.player_feature_state.version + 1
+        """;
+
     private static async ValueTask UpsertFeatureStateInTransactionAsync(EntityDataContext context, FeatureStateWrite fs, CancellationToken token)
     {
         var conn = context.Database.GetDbConnection();
         await using var cmd = conn.CreateCommand();
         cmd.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
-        cmd.CommandText = """
-            INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc, expires_at_utc)
-            VALUES (@f, @s, @p::jsonb, @u, @e)
-            ON CONFLICT (feature, scope_id) DO UPDATE
-            SET payload_json = EXCLUDED.payload_json,
-                updated_at_utc = EXCLUDED.updated_at_utc,
-                expires_at_utc = EXCLUDED.expires_at_utc
-            """;
+        cmd.CommandText = UpsertFeatureStateSql;
         var pF = cmd.CreateParameter();
         pF.ParameterName = "@f";
         pF.Value = fs.Feature;
@@ -627,9 +704,16 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
             var matches = await this.Context.Set<Account>()
                 .Where(account => account.LoginName.ToLower() == lowered)
                 .Select(account => new { account.Id, account.LoginName })
+                .Take(2)
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
-            return (matches.FirstOrDefault(a => a.LoginName == loginName) ?? matches.FirstOrDefault())?.Id;
+            if (matches.Count > 1)
+            {
+                this._logger.LogWarning("Refused ambiguous case-insensitive login lookup: multiple accounts matched.");
+                return null;
+            }
+
+            return matches.Count == 1 ? matches[0].Id : null;
         }
     }
 
@@ -863,6 +947,175 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
             var classNames = await this.GetCharacterClassNamesAsync(cancellationToken).ConfigureAwait(false);
             return new CharacterSummary(entry.Name, ClassNameOf(classNames, entry.ClassId), (int)entry.Level, (int)entry.MasterLevel, (int)entry.Resets);
         }
+    }
+
+    /// <summary>
+    /// Parameterized relative SQL update for <see cref="TryAdjustAccountCoinsAsync"/>. Uses <c>bigint</c>
+    /// arithmetic and enforces <c>0..2147483647</c> to avoid <c>int4</c> wraparound and lost updates.
+    /// </summary>
+    internal const string AdjustAccountCoinsSql = """
+        UPDATE data."Account"
+        SET "WCoinC" = ("WCoinC"::bigint + @c)::int,
+            "WCoinP" = ("WCoinP"::bigint + @p)::int,
+            "GoblinPoints" = ("GoblinPoints"::bigint + @g)::int
+        WHERE "Id" = @id
+          AND ("WCoinC"::bigint + @c) BETWEEN 0 AND 2147483647
+          AND ("WCoinP"::bigint + @p) BETWEEN 0 AND 2147483647
+          AND ("GoblinPoints"::bigint + @g) BETWEEN 0 AND 2147483647
+        RETURNING "WCoinC", "WCoinP", "GoblinPoints";
+        """;
+
+    /// <summary>
+    /// Parameterized balance query used by <see cref="TryAdjustAccountCoinsAsync"/> when all deltas are zero.
+    /// </summary>
+    internal const string SelectAccountCoinsSql = """
+        SELECT "WCoinC", "WCoinP", "GoblinPoints"
+        FROM data."Account"
+        WHERE "Id" = @id
+          AND "WCoinC" BETWEEN 0 AND 2147483647
+          AND "WCoinP" BETWEEN 0 AND 2147483647
+          AND "GoblinPoints" BETWEEN 0 AND 2147483647;
+        """;
+
+    /// <inheritdoc />
+    public bool HasModifiedAccountCoins(Guid accountId)
+    {
+        if (accountId == Guid.Empty)
+        {
+            return false;
+        }
+
+        var entry = this.FindTrackedAccountEntry(accountId);
+        return entry is not null && HasModifiedAccountCoins(entry);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<CoinBalances?> TryAdjustAccountCoinsAsync(
+        Guid accountId,
+        int deltaC,
+        int deltaP,
+        int deltaG,
+        CancellationToken cancellationToken = default)
+    {
+        if (accountId == Guid.Empty)
+        {
+            return null;
+        }
+
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        if (this.SavesBlocked)
+        {
+            this._logger.LogWarning("Refused TryAdjustAccountCoinsAsync for account {AccountId}: context saves are blocked.", accountId);
+            return null;
+        }
+
+        var isNoOp = deltaC == 0 && deltaP == 0 && deltaG == 0;
+        if (!isNoOp && this.FindTrackedAccountEntry(accountId) is { } trackedEntry && HasModifiedAccountCoins(trackedEntry))
+        {
+            this._logger.LogWarning("Refused TryAdjustAccountCoinsAsync for account {AccountId}: tracked entity has uncommitted coin modifications.", accountId);
+            return null;
+        }
+
+        var connection = this.Context.Database.GetDbConnection();
+        var opened = false;
+        if (connection.State != ConnectionState.Open)
+        {
+            await this.Context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            opened = true;
+        }
+
+        try
+        {
+            await using var cmd = connection.CreateCommand();
+            cmd.Transaction = this.Context.Database.CurrentTransaction?.GetDbTransaction();
+            cmd.CommandText = isNoOp ? SelectAccountCoinsSql : AdjustAccountCoinsSql;
+
+            var pId = cmd.CreateParameter();
+            pId.ParameterName = "@id";
+            pId.DbType = DbType.Guid;
+            pId.Value = accountId;
+            cmd.Parameters.Add(pId);
+
+            if (!isNoOp)
+            {
+                AddInt32Parameter(cmd, "@c", deltaC);
+                AddInt32Parameter(cmd, "@p", deltaP);
+                AddInt32Parameter(cmd, "@g", deltaG);
+            }
+
+            CoinBalances? updated;
+            await using (var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+            {
+                updated = await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                    ? new CoinBalances(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2))
+                    : null;
+            }
+
+            if (updated is { } balances && !isNoOp)
+            {
+                this.SyncTrackedAccountCoins(accountId, balances);
+            }
+
+            return updated;
+        }
+        finally
+        {
+            if (opened)
+            {
+                await this.Context.Database.CloseConnectionAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static void AddInt32Parameter(IDbCommand command, string name, int value)
+    {
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.DbType = DbType.Int32;
+        parameter.Value = value;
+        command.Parameters.Add(parameter);
+    }
+
+    private static bool HasModifiedAccountCoins(EntityEntry<Account> entry)
+        => entry.Property(a => a.WCoinC).IsModified
+           || entry.Property(a => a.WCoinP).IsModified
+           || entry.Property(a => a.GoblinPoints).IsModified;
+
+    private EntityEntry<Account>? FindTrackedAccountEntry(Guid accountId)
+        => this.Context.ChangeTracker.Entries<Account>()
+            .FirstOrDefault(e => e.Entity.Id == accountId && e.State is not EntityState.Detached and not EntityState.Added and not EntityState.Deleted);
+
+    internal void SyncTrackedAccountCoins(Guid accountId, CoinBalances balances)
+    {
+        var entry = this.FindTrackedAccountEntry(accountId);
+        if (entry is null)
+        {
+            return;
+        }
+
+        // Keep both current and original values aligned with the committed DB row so a later unrelated
+        // SaveChangesAsync() does not overwrite concurrent coin changes back to stale values.
+        // Never overwrite a property carrying uncommitted edits (defense-in-depth).
+        this.SyncCoinProperty(accountId, entry.Property(a => a.WCoinC), balances.WCoinC);
+        this.SyncCoinProperty(accountId, entry.Property(a => a.WCoinP), balances.WCoinP);
+        this.SyncCoinProperty(accountId, entry.Property(a => a.GoblinPoints), balances.GoblinPoints);
+    }
+
+    private void SyncCoinProperty(Guid accountId, PropertyEntry<Account, int> property, int committedValue)
+    {
+        Debug.Assert(!property.IsModified, $"Refusing to overwrite modified coin property {property.Metadata.Name}.");
+        if (property.IsModified)
+        {
+            this._logger.LogWarning(
+                "Skipped syncing coin property {PropertyName} for account {AccountId}: uncommitted local modification detected.",
+                property.Metadata.Name,
+                accountId);
+            return;
+        }
+
+        property.CurrentValue = committedValue;
+        property.OriginalValue = committedValue;
+        property.IsModified = false;
     }
 
     /// <inheritdoc />

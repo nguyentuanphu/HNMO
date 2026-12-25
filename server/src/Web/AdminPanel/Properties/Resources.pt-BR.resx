@@ -582,6 +582,21 @@
   <data name="BackupImportFailed" xml:space="preserve">
     <value>Falha na importação de backup.</value>
   </data>
+  <data name="BackupEntryBroken" xml:space="preserve">
+    <value>A entrada {0} do backup está corrompida: {1} A importação parou nesse ponto, e o banco de dados ficará incompleto até você importar um backup válido.</value>
+  </data>
+  <data name="BackupEntryTooLarge" xml:space="preserve">
+    <value>A entrada {0} do backup é grande demais. São permitidos no máximo {1:N0} MB por entrada. O banco de dados foi deixado intacto.</value>
+  </data>
+  <data name="BackupFileTooLarge" xml:space="preserve">
+    <value>O arquivo é grande demais. São permitidos no máximo {0:N0} MB. O banco de dados foi deixado intacto.</value>
+  </data>
+  <data name="BackupTooManyEntries" xml:space="preserve">
+    <value>O backup tem entradas demais. São permitidas no máximo {0:N0}. O banco de dados foi deixado intacto.</value>
+  </data>
+  <data name="BackupUnpackedTooLarge" xml:space="preserve">
+    <value>O backup descompactado é grande demais. São permitidos no máximo {0:N0} MB. O banco de dados foi deixado intacto.</value>
+  </data>
   <data name="SelectZipFileToRestore" xml:space="preserve">
     <value>Selecione um arquivo de backup .zip para restaurar</value>
   </data>
@@ -2256,6 +2271,9 @@
   </data>
   <data name="DiscordInvalidId" xml:space="preserve">
     <value>'{0}' não é um identificador válido do Discord.</value>
+  </data>
+  <data name="DiscordInvalidWebhookUrl" xml:space="preserve">
+    <value>A URL de webhook do Discord para {0} deve usar https:// em discord.com, discordapp.com, ptb.discord.com ou canary.discord.com com o caminho /api/webhooks/&lt;id&gt;/&lt;token&gt;.</value>
   </data>
   <data name="DiscordDefinedElsewhere" xml:space="preserve">
     <value>Definido por uma variável de ambiente ou outra fonte de configuração, que tem precedência sobre esta página.</value>

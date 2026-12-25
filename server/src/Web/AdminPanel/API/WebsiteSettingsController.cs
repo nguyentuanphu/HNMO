@@ -5,7 +5,9 @@
 namespace HNMO.Web.AdminPanel.API;
 
 using System.Net;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -23,16 +25,22 @@ public class WebsiteSettingsController : Controller
 {
     private readonly IPersistenceContextProvider _contextProvider;
     private readonly IHostSettingsService? _hostSettings;
+    private readonly HostBrandState? _brandState;
+    private readonly IHubFeatureGate? _featureGate;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WebsiteSettingsController"/> class.
     /// </summary>
     /// <param name="contextProvider">The persistence context provider.</param>
     /// <param name="hostSettings">Optional host settings service.</param>
-    public WebsiteSettingsController(IPersistenceContextProvider contextProvider, IHostSettingsService? hostSettings = null)
+    /// <param name="brandState">Optional shared brand cache.</param>
+    /// <param name="featureGate">Optional Hub feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    public WebsiteSettingsController(IPersistenceContextProvider contextProvider, IHostSettingsService? hostSettings = null, HostBrandState? brandState = null, IHubFeatureGate? featureGate = null)
     {
         this._contextProvider = contextProvider;
         this._hostSettings = hostSettings;
+        this._brandState = brandState;
+        this._featureGate = featureGate;
     }
 
     /// <summary>
@@ -44,12 +52,13 @@ public class WebsiteSettingsController : Controller
     {
         this.Response.Headers.CacheControl = "no-cache";
         var config = await this.ReadAsync().ConfigureAwait(false);
-        var brand = await PlugInSettings.ReadActiveAsync<GameNameConfiguration>(this._contextProvider, typeof(GameNamePlugIn), this.HttpContext.RequestAborted).ConfigureAwait(false) ?? new GameNameConfiguration();
+        var snapshot = await HostBrandResolver.LoadAsync(this._hostSettings, this._contextProvider, this._brandState, this._featureGate, this.HttpContext.RequestAborted).ConfigureAwait(false);
         var vip = await PlugInSettings.ReadActiveAsync<VipConfiguration>(this._contextProvider, typeof(VipPlugIn), this.HttpContext.RequestAborted).ConfigureAwait(false);
+        var escrow = await PlugInSettings.ReadActiveAsync<EscrowConfiguration>(this._contextProvider, typeof(EscrowContractsPlugIn), this.HttpContext.RequestAborted).ConfigureAwait(false);
         var hostTimeZoneId = (this._hostSettings is not null
             ? HostSettings.ResolveTimeZone(this._hostSettings.Load().TimeZoneId)
             : HostSettings.CurrentTimeZone()).Id;
-        return this.Json(new { googleClientId = config.GoogleClientId.Trim(), theme = config.Theme.ToString().ToLowerInvariant(), requireWebsiteLogin = config.RequireWebsiteLogin, brand = WebsiteBrand.FromConfiguration(brand), vipEnabled = vip is { Enabled: true }, hostTimeZoneId });
+        return this.Json(new { googleClientId = config.GoogleClientId.Trim(), theme = config.Theme.ToString().ToLowerInvariant(), requireWebsiteLogin = config.RequireWebsiteLogin, name = snapshot.EffectiveName, brand = HostBrandResolver.ToWebsiteBrand(snapshot.Brand, snapshot.WebsiteLogoUrl), vipEnabled = vip is { Enabled: true }, escrowEnabled = escrow is { Enabled: true }, hostTimeZoneId });
     }
 
     /// <summary>

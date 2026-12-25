@@ -76,4 +76,15 @@ BoxFit FitBoundsInBox(float minX, float minY, float maxX, float maxY, float pivo
         fit.dy = boxY + boxHeight - bottom;
     return fit;
 }
+
+BoxFit CentreBoundsInBox(float minX, float minY, float maxX, float maxY, float pivotX, float pivotY, float boxX,
+                         float boxY, float boxWidth, float boxHeight)
+{
+    BoxFit fit = FitBoundsInBox(minX, minY, maxX, maxY, pivotX, pivotY, boxX, boxY, boxWidth, boxHeight);
+    if (maxX <= minX || maxY <= minY || boxWidth <= 0.f || boxHeight <= 0.f)
+        return fit;
+    fit.dx = boxX + boxWidth * 0.5f - (pivotX + ((minX + maxX) * 0.5f - pivotX) * fit.scale);
+    fit.dy = boxY + boxHeight * 0.5f - (pivotY + ((minY + maxY) * 0.5f - pivotY) * fit.scale);
+    return fit;
+}
 } // namespace UI::Items

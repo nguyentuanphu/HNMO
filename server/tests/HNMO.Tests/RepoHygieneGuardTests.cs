@@ -408,12 +408,11 @@ public partial class RepoHygieneGuardTests
 
     private static readonly FileSha256Entry[] RequiredSecretFileAllowEntries =
     [
-        new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", "bbe7d404e15fba86be6f65a8200629b069edb74959fd4c0251fddd9fb1a59f69"),
-        new("client/web/launcher-tests/BackupRestoreEndpointTests.cs", "290ca9c770203fb0c76177777481deaea22ccbfa947ba8913efda626829cc35e"),
-        new("client/web/launcher-tests/ControlEndpointsTests.cs", "29f0a55eaec9731c0f280cc533469fbca58d2de8a88598f78b7e5e9dec353ff6"),
-        new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "5cb141f248c33eecd3b62d50c561e06977594b4471c81bfa8f1444594bf7e121"),
-        new("client/web/launcher-tests/WebsiteKeyFileTests.cs", "d0d1a7451270fef780028fd411c6d8019d0b5e7a683ef54268dc3a66bd000ca4"),
-        new("client/web/launcher-tests/HostTokenProxyTests.cs", "79e8e6b687556e8b3dcf46d40dbc8846a4173fa6dae6df8418abba04664a499e"),
+        new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", "868d3c6f924e70f05292e5c17859ec5aed82fdd21d309abc909981bdd81f62ec"),
+        new("client/web/launcher-tests/ControlEndpointsTests.cs", "827d967846a8cdd7423337e463b4fd166f88570e5f7bf5d3c3a5b86c1b312df5"),
+        new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "3a4e47549bd3bf990021eb791f4d74ffb79786a41b45e13a7c93533f5fb1fbe8"),
+        new("client/web/launcher-tests/WebsiteKeyFileTests.cs", "823e34fba105075032b3ccd734613f092412fed6ba6c95bbbf5c236c4ebce9b2"),
+        new("client/web/launcher-tests/HostTokenProxyTests.cs", "753b664475195794082dbf62ba6a6d2892878020b996f70362d1b0c4173a337d"),
     ];
 
     private static readonly FileSha256Entry[] RequiredLegacyBinaryAllowEntries =
@@ -624,11 +623,9 @@ public partial class RepoHygieneGuardTests
         new("client/tests/test_windows_workflow_contract.py", string.Concat("C:", "/vcpkg/installed")),
         new("client/web/launcher-tests/PerOsUpgradeCompatibilityTests.cs", string.Concat("C:", "\\Games\\HNMO\\runtime\\win-x64\\dotnet.exe")),
         new("client/web/launcher-tests/SignedUpdateTests.cs", string.Concat("C:", "/Windows/win.ini")),
-        new("client/web/launcher-tests/StartingPageTests.cs", string.Concat("C:", "\\secret\\initdb.exe")),
         new("client/web/launcher-tests/TrayStateTests.cs", string.Concat("C:", "\\Games\\HNMO\\")),
         new("client/web/launcher-tests/TrayStateTests.cs", string.Concat("c:", "\\games\\hnmo")),
         new("client/web/tests/auto-errors.test.mjs", string.Concat("/home/", "private-name.js")),
-        new("client/web/tests/e2e/crash-watch.spec.ts", string.Concat("'C:", "\\\\'")),
         new("client/web/tests/launchers.test.mjs", string.Concat("C:", "\\\\Program Files\\\\Git\\\\bin\\\\bash.exe")),
         new("client/web/tests/r2-upload.test.mjs", string.Concat("C:", "\\\\Program Files\\\\Git\\\\bin\\\\bash.exe")),
         new("client/web/tools/hnmo/smoke-security-obfuscated.py", string.Concat("C:", "\\Program Files\\nodejs\\node.exe")),

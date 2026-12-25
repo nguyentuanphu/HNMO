@@ -23,36 +23,56 @@ Why it matters: the connect server sends each player the game server's address (
 - **No AAAA record.** All player listeners are IPv4 only (`Network/Listener.cs`, bound to `0.0.0.0`). The connection info carries an IPv4 text of at most 15 characters.
 - All Realms must share this one name. The desktop client reads Realm ports from `/data/seasons.json`, which has **ports only, no host names** (`RealmDiscovery.cpp`, `ParseSeasonsJson`).
 
-## 3. Ports
+## 3. Ports (EN / VI)
 
-Season 9 adds **100**, the Arena adds **200**, and Classic 0.97d adds **300** (`ClassicPortOffset` when enabled) to the connect, game and chat ports (`HnmoSeasonInstance.SeasonNinePortOffset/ArenaPortOffset/ClassicPortOffset`). `Startup/Program.cs` `MoveSeasonNinePortsAsync` shifts `ConnectServerDefinition`, `GameServerEndpoint` and `ChatServerEndpoint`.
+Season 9 (`s9`) adds **100**, Arena (`arena`) adds **200**, and Classic 0.97d (`classic`) adds **300** (`ClassicPortOffset` when enabled) to the connect, game and chat ports (`HnmoSeasonInstance.SeasonNinePortOffset/ArenaPortOffset/ClassicPortOffset`). `Startup/Program.cs` `MoveSeasonNinePortsAsync` shifts `ConnectServerDefinition`, `GameServerEndpoint` and `ChatServerEndpoint`.
 
-Default ports of a new database (`DataInitializationBase.cs`): 3 game servers × 2 client definitions = 6 game ports per Realm. Connect servers start at 44405, one per client definition.
+Default ports of a new database (`DataInitializationBase.cs`): 3 game servers × 2 client definitions = 6 game ports per Realm (`45901-45906` base), connect server `44406` (plus optional `44405` for an external Classic Windows client definition), and chat server `45980`.
 
-| Role | S6.3 | S9 (+100) | Arena (+200, only if `ArenaEnabled`) | Classic 0.97d (+300, when enabled) | Open to the internet? |
+| Role | S6.3 (`s6`, base) | S9 (`s9`, +100) | Arena (`arena`, +200) | Classic 0.97d (`classic`, +300) | Open to the internet? |
 |---|---|---|---|---|---|
-| Connect server (HNMO desktop and web) | 44406 | 44506 | 44606 | 44706 | **yes** |
-| Connect server, classic client definition | 44405 | 44505 | 44605 | 44705 | only if you use that client |
+| Web game & metadata (`WebUrls`) | 8080 (direct) or 443 (with 80 → 443) behind reverse proxy/tunnel | | | | **yes** (8080 direct, or 443/80 via proxy) |
+| Connect server (HNMO desktop & web) | 44406 | 44506 | 44606 | 44706 | **yes** |
+| Connect server (external Classic Windows client) | 44405 | 44505 | 44605 | 44705 | **optional** (only if you use an external Classic Windows client) |
 | Game servers | 45901-45906 | 46001-46006 | 46101-46106 | 46201-46206 | **yes** |
 | Chat server | 45980 | 46080 | 46180 | 46280 | **yes** |
-| Web bridge listeners (game port + 10000) | 54406, 55901-55906, 55980 | 54506, 56001-56006, 56080 | 54606, 56101-56106, 56180 | 54706, 56201-56206, 56280 | **no**: bound to 127.0.0.1 (`Listener.cs`, `bridge: true`) |
-| Admin panel | 8095 | 8096 | 8097 | 8098 | **no**: the launcher binds it to 127.0.0.1 (`Program.cs`, `AdminUrl`) |
-| PostgreSQL | 55432 (one instance) | | | | **no**: `listen_addresses=127.0.0.1` (`GameLauncher.cs`) |
-| Web game (`WebUrls`, default `http://0.0.0.0:8080`) | 8080 | | | | through the reverse proxy (section 5), also for the desktop client's metadata |
 
-- The bridge offset is `HNMO_BRIDGE_PORT_OFFSET`, default 10000 (`Network/ProxyHeader.cs`).
+- **Optional:** Only if you use an external Classic Windows client (1.04.03 / 0.97d): TCP `44405` (`+100` S9 `44505` / `+200` Arena `44605` / `+300` Classic `44705`).
+- Internal admin panels, web-bridge listeners (14000 below the game ports), and the PostgreSQL instance bind to loopback (`127.0.0.1`) only and **must never be opened or forwarded** in any firewall.
 - If you created more game servers, open their ports too. The admin panel lists every endpoint.
+
+**Tiếng Việt (Cổng TCP công khai):**
+- **Web:** `8080` (trực tiếp), hoặc `443` (kèm chuyển hướng `80` → `443`) sau reverse proxy / tunnel.
+- **Desktop (TCP công khai theo từng cụm đang bật):**
+  - **Season 6.3 (`s6`, gốc):** Connect `44406`, Game `45901-45906`, Chat `45980`
+  - **Season 9 (`s9`, `+100`):** Connect `44506`, Game `46001-46006`, Chat `46080`
+  - **Arena (`arena`, `+200`):** Connect `44606`, Game `46101-46106`, Chat `46180`
+  - **Classic 0.97d (`classic`, `+300`):** Connect `44706`, Game `46201-46206`, Chat `46280`
+- **Tùy chọn:** Chỉ mở nếu dùng client Classic Windows bên ngoài (1.04.03 / 0.97d): TCP `44405` (`+100` S9 `44505` / `+200` Arena `44605` / `+300` Classic `44705`).
+- Tuyệt đối không mở các cổng nội bộ chỉ nghe loopback (`127.0.0.1`) như trang quản trị (admin), web-bridge hay cơ sở dữ liệu.
 
 **Firewall (inbound TCP), generic:**
 
 ```
-allow 80, 443                          # reverse proxy (web game, website, desktop metadata)
-allow 44406, 45901-45906, 45980        # Season 6.3
-allow 44506, 46001-46006, 46080        # Season 9, if SeasonNineEnabled
-allow 44606, 46101-46106, 46180        # Arena, only if ArenaEnabled
-allow 44706, 46201-46206, 46280        # Classic 0.97d, when Classic is enabled
+allow 8080 (direct) or 80, 443         # web game, website, desktop metadata (443 with 80->443 behind reverse proxy/tunnel)
+allow 44406, 45901-45906, 45980        # Season 6.3 (s6, base)
+allow 44506, 46001-46006, 46080        # Season 9 (s9, +100), if SeasonNineEnabled
+allow 44606, 46101-46106, 46180        # Arena (arena, +200), if ArenaEnabled
+allow 44706, 46201-46206, 46280        # Classic 0.97d (classic, +300), if ClassicEnabled
 allow 22 (or RDP 3389) from your own IPs only
-deny everything else (8080, 8095-8098, 55432, 54406-56299 in particular)
+deny everything else
+```
+
+**RHEL / Oracle Linux / Fedora (`firewalld`):**
+
+```bash
+# Direct web (8080) + Season 6.3 desktop ports (behind reverse proxy/tunnel, replace --add-port=8080/tcp with --add-port=80/tcp --add-port=443/tcp):
+sudo firewall-cmd --permanent --add-port=8080/tcp --add-port=44406/tcp --add-port=45901-45906/tcp --add-port=45980/tcp
+# Add +100 (S9), +200 (Arena), and +300 (Classic 0.97d) for each enabled secondary realm:
+# sudo firewall-cmd --permanent --add-port=44506/tcp --add-port=46001-46006/tcp --add-port=46080/tcp
+# sudo firewall-cmd --permanent --add-port=44606/tcp --add-port=46101-46106/tcp --add-port=46180/tcp
+# sudo firewall-cmd --permanent --add-port=44706/tcp --add-port=46201-46206/tcp --add-port=46280/tcp
+sudo firewall-cmd --reload
 ```
 
 **Gateway / NAT (B):** forward the same public ports to the same private ports on the server (same number outside and inside). The advertised port is the listener's own port; there is no port mapping.
@@ -106,7 +126,7 @@ The browser game and website run on the bridge (default port 8080). Put a TLS re
   - WebSocket upgrade must pass for `/relay`: the browser's game connection (`Program.cs`, `app.Map("/relay")`).
   - Send `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`.
 - **Bridge env `HNMO_KNOWN_PROXIES=127.0.0.1`** (or `HNMO:KnownProxies`). The bridge then takes the browser's address from `X-Forwarded-For`, so login history and limits see real players (`Program.cs`, `ForwardedHeadersOptions`).
-- **The control page stays host-only.** A request that carries any forwarding header is never treated as the host (`HostOnly.cs`). So the proxy must always add those headers, which also keeps `/control` closed to visitors.
+- **The host functions stay host-only.** A request that carries any forwarding header is never treated as the host (`HostOnly.cs`). So the proxy must always add those headers, which keeps `/api/control` closed to visitors.
 - **The desktop client reads its metadata over HTTPS only (tracker i173).**
   - It fetches `https://<ServerIP>:<WebPort>/data/seasons.json`, then `/website/data` or `/website/data/s9` (`RealmDiscovery.cpp`, `FetchMetadataJson`; `MetadataEndpoint.cpp`). `WebPort` defaults to 443.
   - The certificate must be valid for the name in `ServerIP` (or the launcher's host): the client checks the chain and the name (`CURLOPT_SSL_VERIFYPEER`, `CURLOPT_SSL_VERIFYHOST`), needs TLS 1.2 or newer, refuses redirects (a 3xx is a failure), and refuses a response over 1 MiB.
@@ -156,7 +176,7 @@ ServerRole=connect
 - No `WebScheme` and no `WebPort`: the realm list is read from `https://play.example.com:443`.
 - Use the **name**, not the IP. The client looks the name up again on every connect (`DeferredTcpPipe.ConnectAsync`). After a server move, a fresh login and the in-game reconnect's rediscovery (commit 024dec2e1) reach the new address once DNS has changed.
 - The launcher's `hnmo-server.json` (`{"schemaVersion":1,"displayName":"HNMO","host":"play.example.com","port":44406}`) now passes the host name on to `Main.exe` (commit 5b0635c9f).
-- The desktop client has no Arena in this release: it shows only the Season 6.3 and Season 9 tabs.
+- The desktop client supports Season 6.3, Season 9, and Arena (Classic 0.97d uses an external Classic client); enabled realms appear as tabs in the launcher.
 - **First-install limitation:** Official `HNMO-client.zip` releases are signed with Ed25519 (`HNMO-client.manifest.json` + `HNMO-client.manifest.json.sig`, `artifactType: "hnmo-desktop-client"`), but the Windows binaries do not carry an Authenticode certificate yet; Windows SmartScreen may prompt on first launch, so verify the SHA-256 / Ed25519 manifest before running. Home hosts without HTTPS on port 443 also cannot serve desktop realm lists directly (use the web game or place a reverse proxy with a valid certificate in front of the bridge).
 
 ### Metadata settings (tracker i173)
@@ -167,7 +187,7 @@ The realm list (`/data/seasons.json`, `/website/data*`) comes from the host in `
 |---|---|---|
 | `WebScheme` | `https` or `http`. `http` is accepted only for a server on this computer: `localhost`, `127.0.0.0/8`, `::1`. For any other host it is refused and nothing is requested. | `https` |
 | `WebPort` | 1-65535 | 443 for https, 8080 (the bridge) for http |
-| `LocalWebHttp` | `1`: when `WebScheme` is not set, plain http for a server on this computer; every other server stays https. The template `config.ini` has it, so a fresh install still plays with the bridge on the same computer. | off |
+| `LocalWebHttp` | `1` (default) or `0`: when `WebScheme` is not set, `1` uses plain http for a server on this computer while every other server stays https; set `0` to require https even for localhost. | on (`1`) |
 | `WebCaFile` | path to a PEM file of trusted certificate authorities, for a local or QA server with its own CA. It replaces the system trust store for these requests; chain and name checks stay on. A private CA has no revocation service, so with `WebCaFile` the revocation check is best effort (`CURLSSLOPT_REVOKE_BEST_EFFORT`, Windows Schannel): a certificate known to be revoked is still refused. | the system trust store, with the TLS library's normal revocation check |
 
 A value that is not valid (a typo in `WebScheme`, `WebPort=abc`, a port out of range, a `WebCaFile` that is not there, a host that is not a valid name or IP) is refused with a message in the server choice and the log, in English and Vietnamese. It is never replaced by a guess.
@@ -175,7 +195,7 @@ A value that is not valid (a typo in `WebScheme`, `WebPort=abc`, a port out of r
 **Migration from an older `config.ini`:**
 
 - A public server (VPS, router): delete `WebPort=80` or `WebPort=8080`, or set `WebPort=443`. Keep `ServerIP` the DNS name the certificate is for. Older clients wrote `WebPort=8080` into every `config.ini`; with HTTPS that port answers plain HTTP, so the request fails (the client sent only a TLS greeting, nothing in plain text).
-- A server on the same computer (`ServerIP=localhost` or `127.0.0.1`, the bridge on 8080): add `LocalWebHttp=1` (or `WebScheme=http`). Without it the client asks `https://localhost:8080`, which the bridge doesn't serve.
+- A server on the same computer (`ServerIP=localhost` or `127.0.0.1`, the bridge on 8080): `LocalWebHttp` defaults to `1` when omitted (or set `WebScheme=http`), so localhost uses plain http to the bridge on 8080 unless you explicitly set `LocalWebHttp=0` or `WebScheme=https`.
 - A public server reached by IP (`ServerIP=203.0.113.5`): the certificate must be valid for that IP, which public CAs rarely issue. Use a DNS name.
 
 **Development and QA without a public certificate.** Two explicit choices; neither falls back from HTTPS to HTTP:
@@ -188,9 +208,9 @@ Why not a switch that turns verification off: a client with such a switch can be
 ## 7. Verify
 
 1. On the server, check that the ports listen: `netstat -ano | findstr LISTENING` (Windows) or `ss -ltnp` (Linux).
-   - Expect 44406/44506 and 45901+/46001+ on `0.0.0.0`.
-   - Expect 8095-8097, 55432 and 54406+/55901+ on `127.0.0.1` only.
-2. From **outside** (a phone hotspot, not the LAN), check that each public port connects: `Test-NetConnection play.example.com -Port 44406` (and 45901, 45980, 44506, …). The closed ones (8095, 55432, 54406) must fail.
+   - Expect the enabled public realm ports (`44406`, `45901-45906`, `45980`, plus `+100` S9 / `+200` Arena / `+300` Classic 0.97d) on `0.0.0.0`.
+   - Expect internal admin, web-bridge, and database listeners on `127.0.0.1` only (and `8080` on `127.0.0.1` when behind a reverse proxy on `443`).
+2. From **outside** (a phone hotspot, not the LAN), check that each enabled public port connects: `Test-NetConnection play.example.com -Port 44406` (and `443`, `45901`, `45980`, plus enabled realm offsets), and run `vps-preflight` to confirm no internal port is exposed externally.
 3. Check the web from outside:
    - `curl -i https://play.example.com/data/seasons.json` gives 200 with JSON, **not** a 301 (no `-k`: the certificate must verify).
    - `connect.s9` is a port when Season 9 is on.

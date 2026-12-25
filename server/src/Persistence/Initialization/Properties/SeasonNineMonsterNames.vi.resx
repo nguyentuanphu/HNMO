@@ -54,9 +54,9 @@
   <data name="DarknessTower" xml:space="preserve"><value>Tháp Bóng tối</value></data>
   <data name="ArcaBarrier" xml:space="preserve"><value>Rào chắn Arca</value></data>
   <data name="Jin604" xml:space="preserve"><value>Jin</value></data>
-  <data name="MiningAreaSmall" xml:space="preserve"><value>Khu mỏ (Nhỏ)</value></data>
-  <data name="MiningAreaMedium" xml:space="preserve"><value>Khu mỏ (Trung)</value></data>
-  <data name="MiningAreaLarge" xml:space="preserve"><value>Khu mỏ (Lớn)</value></data>
+  <data name="MiningAreaSmall" xml:space="preserve"><value>Mỏ khoáng sản (Nhỏ)</value></data>
+  <data name="MiningAreaMedium" xml:space="preserve"><value>Mỏ khoáng sản (Vừa)</value></data>
+  <data name="MiningAreaLarge" xml:space="preserve"><value>Mỏ khoáng sản (Lớn)</value></data>
   <data name="DebenterDevilFairy" xml:space="preserve"><value>Tiểu Quỷ Tiên Debenter</value></data>
   <data name="DebenterElementalBeast" xml:space="preserve"><value>Quái thú Nguyên tố Debenter</value></data>
   <data name="DebenterElementalKnight" xml:space="preserve"><value>Hiệp sĩ Nguyên tố Debenter</value></data>
@@ -101,8 +101,8 @@
   <data name="PurpleSnake" xml:space="preserve"><value>Rắn Tím</value></data>
   <data name="RedSnake" xml:space="preserve"><value>Rắn Đỏ</value></data>
   <data name="PrivateStoreBulletinBoard" xml:space="preserve"><value>Bảng Tin Cửa Hàng Cá Nhân</value></data>
-  <data name="GoldenGoblin652" xml:space="preserve"><value>Yêu Tinh Vàng</value></data>
-  <data name="GoldenTitan" xml:space="preserve"><value>Titan Vàng</value></data>
+  <data name="GoldenGoblin652" xml:space="preserve"><value>Yêu tinh vàng</value></data>
+  <data name="GoldenTitan" xml:space="preserve"><value>Titan vàng</value></data>
   <data name="GoldenTantalos" xml:space="preserve"><value>Tantalos Vàng</value></data>
   <data name="GoldenErohim" xml:space="preserve"><value>Erohim Vàng</value></data>
   <data name="GoldenHellMaine" xml:space="preserve"><value>Hell Maine Vàng</value></data>
@@ -115,7 +115,7 @@
   <data name="MoonRabbit" xml:space="preserve"><value>Thỏ Mặt Trăng</value></data>
   <data name="PouchOfBlessing" xml:space="preserve"><value>Túi May Mắn</value></data>
   <data name="FireFlameGhost" xml:space="preserve"><value>Bóng Ma Lửa</value></data>
-  <data name="GoldenGoblin677" xml:space="preserve"><value>Yêu Tinh Vàng</value></data>
+  <data name="GoldenGoblin677" xml:space="preserve"><value>Yêu tinh vàng</value></data>
   <data name="LordDevilFairy" xml:space="preserve"><value>Chúa tể Tiểu Quỷ Tiên</value></data>
   <data name="LordElementalBeast" xml:space="preserve"><value>Chúa tể Quái thú Nguyên tố</value></data>
   <data name="LordElementalKnight" xml:space="preserve"><value>Chúa tể Hiệp sĩ Nguyên tố</value></data>

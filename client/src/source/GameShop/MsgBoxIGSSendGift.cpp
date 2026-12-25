@@ -203,7 +203,7 @@ void CMsgBoxIGSSendGift::SyncRmlModel()
               std::vector<GameShop::DialogButton>{{narrow(I18N::Game::OK), true}, {narrow(I18N::Game::Cancel), true}});
 
     std::vector<Rml::String> debugLines;
-#ifdef FOR_WORK
+#ifdef _DEBUG // for developers: not in a player's client
     wchar_t szText[256] = { 0, };
     mu_swprintf(szText, L"Package Seq : %d", m_iPackageSeq);
     debugLines.push_back(narrow(szText));
@@ -215,7 +215,7 @@ void CMsgBoxIGSSendGift::SyncRmlModel()
     debugLines.push_back(narrow(szText));
     mu_swprintf(szText, L"CashType : %d", m_iCashType);
     debugLines.push_back(narrow(szText));
-#endif // FOR_WORK
+#endif // _DEBUG
     SyncField(binder, &SendGiftRmlModel::debugLines, "debug_lines", std::move(debugLines));
 
     UI::RmlBridge::SyncDocumentVisibility(m_RmlView.Document(), true);

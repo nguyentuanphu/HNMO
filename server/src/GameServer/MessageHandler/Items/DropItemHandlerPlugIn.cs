@@ -22,7 +22,7 @@ internal class DropItemHandlerPlugIn : IPacketHandlerPlugIn
     private readonly DropItemAction _dropAction = new();
 
     /// <inheritdoc/>
-    public bool IsEncryptionExpected => false;
+    public bool IsEncryptionExpected => true;
 
     /// <inheritdoc/>
     public byte Key => DropItemRequest.Code;
@@ -30,6 +30,11 @@ internal class DropItemHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < DropItemRequest.Length)
+        {
+            return;
+        }
+
         DropItemRequest message = packet;
         await this._dropAction.DropItemAsync(player, message.ItemSlot, new Point(message.TargetX, message.TargetY)).ConfigureAwait(false);
     }

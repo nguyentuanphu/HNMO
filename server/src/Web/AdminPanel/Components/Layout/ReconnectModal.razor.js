@@ -5,12 +5,39 @@ const retryButton = document.getElementById("components-reconnect-button");
 retryButton?.addEventListener("click", retry);
 const resumeButton = document.getElementById("components-resume-button");
 resumeButton?.addEventListener("click", resume);
+let seasonSwitchTimer;
+// Switching seasons on can restart the season of this very page. The page says so and comes back as soon as it answers.
+function watchSeasonSwitch() {
+    clearInterval(seasonSwitchTimer);
+    const note = document.getElementById("components-season-switch-note");
+    const switching = document.querySelector("[data-season-switch]") !== null;
+    if (note) {
+        note.hidden = !switching;
+    }
+    if (!switching) {
+        return;
+    }
+    seasonSwitchTimer = setInterval(async () => {
+        try {
+            const response = await fetch(new URL("login", document.baseURI), { cache: "no-store", signal: AbortSignal.timeout(3000) });
+            if (response.ok) {
+                clearInterval(seasonSwitchTimer);
+                location.reload();
+            }
+        }
+        catch {
+            // Not back yet.
+        }
+    }, 2000);
+}
 function handleReconnectStateChanged(event) {
     const state = event.detail?.state;
     if (state === "show") {
+        watchSeasonSwitch();
         reconnectModal?.showModal();
     }
     else if (state === "hide") {
+        clearInterval(seasonSwitchTimer);
         reconnectModal?.close();
     }
     else if (state === "failed") {

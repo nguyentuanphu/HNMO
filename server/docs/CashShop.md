@@ -226,6 +226,13 @@ Summoner card only makes sense when that plugin is deactivated.
 * **Points:** applies pending coin grants, then sends the balances.
 * **Storage page:** loads all storage items of the account from the database
   and passes them to the view, which filters the tab and pages them.
+* **A changed catalog:** opening the shop remembers the prices and contents of all
+  packages (`CashShopShownCatalog`). A purchase of a package which changed since
+  then is refused before coins are taken, until the player opens the shop again.
+  It's also refused if the item code which the client sends isn't the item of the
+  chosen option, because then the script of the client shows something else.
+  Prices aren't sent by the client, so a price which differs from the script
+  can't be detected.
 * **Buy and gift:** share `PurchaseAsync`, which runs under the player's
   persistence lock: find the package, check the coin type, resolve the products
   (bundle, chosen option, or the single option for price sequence 0), check that
@@ -327,6 +334,13 @@ packages on sale.
   a coin grant instead.
 * **A grant is applied once:** the balance change and `AppliedAt` are saved
   together. Balances never go below zero.
+* **A storage item keeps what was bought.** `CashShopBoughtProduct` saves item,
+  level, quantity and duration as JSON in `GiftMessage`, around the message of the
+  sender, so no column is needed. Read the message only with
+  `CashShopBoughtProduct.GetGiftMessage`. Items from before this get their content
+  from the catalog at the next start of the game servers (`CashShopWaitingPurchases`).
+* **A saved sequence number never changes** (`CashShopCatalogNumbers`). The client
+  finds a package by it, and orders the packages by its own script.
 * **Storage items and grants aren't part of the `Account` aggregate** and refer
   to it by `Guid` (the exception of rule 6 of the coding rules): other contexts
   write them while a game server may hold the account.

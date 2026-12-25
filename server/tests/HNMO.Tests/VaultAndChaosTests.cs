@@ -207,14 +207,16 @@ public sealed class VaultAndChaosTests
         Assert.That(ok3, Is.True);
     }
 
-    /// <summary>A failed save of the payment takes nothing: the coins come back, no receipt is kept, no page is added.</summary>
+    /// <summary>A pre-commit conflict during payment save takes nothing: the coins come back, no receipt is kept, no page is added.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async ValueTask ExtraVaultPurchaseWithAFailedSaveTakesNothingAsync()
     {
         var (plugIn, player) = await this.CreateVaultBuyerAsync("failbuyer", 120).ConfigureAwait(false);
         var fails = true;
-        CashShopActionsTest.SaveFailingContext.Install(player, () => fails);
+        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(
+            player,
+            onSave: () => fails ? ValueTask.FromException<bool>(new PersistenceConflictException(new InvalidOperationException("conflict"))) : null);
 
         var (bought, _) = await plugIn.BuyExtraVaultAsync(player).ConfigureAwait(false);
         fails = false;
@@ -251,20 +253,23 @@ public sealed class VaultAndChaosTests
         Assert.That(player.Account!.WCoinC, Is.EqualTo(70), "50 taken once");
     }
 
-    /// <summary>A purchase written but stopped before its payment was saved adds nothing and takes nothing.</summary>
+    /// <summary>H2: an unknown-outcome exception during payment save propagates without restoring coins or queueing a refund grant.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async ValueTask ExtraVaultStoppedBeforeThePaymentAddsNothingAsync()
     {
         var (plugIn, player) = await this.CreateVaultBuyerAsync("earlystop", 120).ConfigureAwait(false);
-        CashShopActionsTest.SaveFailingContext.Install(player, () => throw new InvalidOperationException("stop"));
-        var (bought, _) = await plugIn.BuyExtraVaultAsync(player).ConfigureAwait(false);
+        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(
+            player,
+            onSave: () => ValueTask.FromException<bool>(new InvalidOperationException("stop")));
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await plugIn.BuyExtraVaultAsync(player).ConfigureAwait(false));
+        Assert.That(player.Account!.WCoinC, Is.EqualTo(70), "unknown commit outcome must not restore coins");
+        Assert.That(await player.PersistenceContext.GetPendingCashShopCoinGrantsAsync(player.Account.GetId()).ConfigureAwait(false), Is.Empty);
 
         await plugIn.FinishPendingPurchasesAsync(player, "earlystop").ConfigureAwait(false);
 
-        Assert.That(bought, Is.False);
-        Assert.That(plugIn.GetUnlockedVaultCount(player), Is.EqualTo(2));
-        Assert.That(player.Account!.WCoinC, Is.EqualTo(120));
+        Assert.That(plugIn.GetUnlockedVaultCount(player), Is.EqualTo(3), "reconciles against receipt retained in context");
     }
 
     private async ValueTask<(MultiVaultPlugIn PlugIn, Player Player)> CreateVaultBuyerAsync(string login, int coins)

@@ -183,6 +183,9 @@
   <data name="CharacterNameDuplicate" xml:space="preserve">
     <value>A character with this name already exists.</value>
   </data>
+  <data name="AccountCreatedWithoutWelcomeCoins" xml:space="preserve">
+    <value>Account '{0}' was created, but its welcome coins could not be given.</value>
+  </data>
   <data name="NameRestrictedByRule" xml:space="preserve">
     <value>Name matches restricted rule '{0}' ({1}).</value>
   </data>

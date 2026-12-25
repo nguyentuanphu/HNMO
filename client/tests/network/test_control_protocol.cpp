@@ -195,6 +195,7 @@ TEST_CASE("Control protocol maps every login failure macro to a reason [network]
         RECEIVE_LOG_IN_FAIL_ID_CONNECTED,
         RECEIVE_LOG_IN_FAIL_SERVER_BUSY,
         RECEIVE_LOG_IN_FAIL_ID_BLOCK,
+        RECEIVE_LOG_IN_FAIL_ID_BLOCK_TEMPORARY,
         RECEIVE_LOG_IN_FAIL_VERSION,
         RECEIVE_LOG_IN_FAIL_CONNECT,
         RECEIVE_LOG_IN_FAIL_ERROR,

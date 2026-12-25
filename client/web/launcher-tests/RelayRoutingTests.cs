@@ -1,6 +1,7 @@
 // Where /relay dials (bridge readiness audit, finding 4): loopback as 127.0.0.1, the Realm's bound bridge port for an
 // advertised port, the effective port checked again, only the Realms' game endpoints, an invalid offset refused.
 using System.Net;
+using HNMO.Interfaces;
 using HNMO.Network;
 using NUnit.Framework;
 
@@ -51,7 +52,7 @@ public class RelayRoutingTests
         Assert.That(decision.Refusal, Does.Contain("55432"));
 
         Assert.That(RelayRouting.Decide(IPAddress.Loopback, 55432, true, true, Default, null, Refused).Target, Is.Null, "the requested port too");
-        Assert.That(RelayRouting.Decide(IPAddress.Loopback, 55536, true, true, Default, null, Refused).Refusal, Does.Contain("above 65535"));
+        Assert.That(RelayRouting.Decide(IPAddress.Loopback, 55536, true, true, Default, null, Refused).Refusal, Does.Contain("isn't a port"));
         Assert.That(RelayRouting.Decide(IPAddress.Loopback, 70000, true, true, Default, null, Refused).Target, Is.Null);
     }
 
@@ -64,7 +65,7 @@ public class RelayRoutingTests
     }
 
     [TestCase("abc")]
-    [TestCase("-1")]
+    [TestCase("-70000")]
     [TestCase("70000")]
     [TestCase("99999999999999")]
     public void InvalidOffsetIsRefusedWithItsReason(string value)
@@ -119,6 +120,33 @@ public class RelayRoutingTests
         var decision = RelayRouting.Decide(remote, 45901, true, true, Default, null, Refused);
         Assert.That(decision.Target, Is.EqualTo(new IPEndPoint(remote, 45901)));
         Assert.That(decision.SendsAddress, Is.False);
+    }
+
+    [Test]
+    public void EveryRealmsAdminPortIncludingClassicIsRefusedAndGamePortsAreAllowed()
+    {
+        Assert.That(Refused(8095), Is.True, "Season 6.3 admin port");
+        Assert.That(Refused(8096), Is.True, "Season 9 admin port");
+        Assert.That(Refused(8097), Is.True, "Arena admin port");
+        Assert.That(Refused(8098), Is.True, "Classic 0.97d admin port");
+        Assert.That(RelayRouting.Decide(IPAddress.Loopback, 8098, true, true, Default, null, Refused).Target, Is.Null, "Classic admin port refused without snapshot");
+
+        foreach (var season in HnmoSeasonInstance.AllSeasons)
+        {
+            var realmAdminPort = 8095 + season.AdminPortOffset;
+            Assert.That(Refused(realmAdminPort), Is.True, $"{season.Key} admin port {realmAdminPort}");
+            Assert.That(RelayPorts.AdminPortsFor(8095), Does.Contain(realmAdminPort));
+            Assert.That(RelayRouting.Decide(IPAddress.Loopback, realmAdminPort, true, true, Default, null, Refused).Target, Is.Null);
+
+            var realmGameConnectPort = 44406 + season.ConnectPortOffset;
+            Assert.That(Refused(realmGameConnectPort), Is.False, $"{season.Key} connect port negative control");
+            Assert.That(RelayRouting.Decide(IPAddress.Loopback, realmGameConnectPort, true, true, Default, null, Refused).Target, Is.EqualTo(new IPEndPoint(IPAddress.Loopback, realmGameConnectPort + 10_000)));
+        }
+
+        Assert.That(Refused(45901), Is.False, "Season 6.3 game port negative control");
+        Assert.That(Refused(46001), Is.False, "Season 9 game port negative control");
+        Assert.That(Refused(46101), Is.False, "Arena game port negative control");
+        Assert.That(Refused(46201), Is.False, "Classic 0.97d game port negative control");
     }
 
     internal static RealmEndpointCatalog Catalog(params RealmEndpointSnapshot[] snapshots)

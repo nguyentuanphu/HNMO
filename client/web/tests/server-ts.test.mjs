@@ -23,7 +23,6 @@ const VENDORED_SERVER_JS = new Set([
 
 const GENERATED_SERVER_JS = new Map([
   ['server/src/Web/AdminPanel/wwwroot/js/world-editor.js', { source: 'client/web/src/worldEditor.ts', required: true }],
-  ['server/src/Web/AdminPanel/wwwroot/js/cash-shop-catalog.js', { source: 'server/src/Web/AdminPanel/Scripts/cashShopCatalog.ts', required: false }],
 ]);
 
 const TYPED_JS_CONFIGS = new Set([
@@ -53,6 +52,12 @@ const MIGRATED_PAIRS = [
   {
     ts: 'server/src/Web/AdminPanel/Pages/LogFiles.razor.ts',
     js: 'server/src/Web/AdminPanel/Pages/LogFiles.razor.js',
+    config: 'server/src/Web/tsconfig.razor.json',
+    kind: 'razor',
+  },
+  {
+    ts: 'server/src/Web/Shared/Components/EasyForm/MapPlaceField.razor.ts',
+    js: 'server/src/Web/Shared/Components/EasyForm/MapPlaceField.razor.js',
     config: 'server/src/Web/tsconfig.razor.json',
     kind: 'razor',
   },
@@ -91,6 +96,24 @@ const MIGRATED_PAIRS = [
     js: 'server/src/Web/AdminPanel/wwwroot/js/clipboard.js',
     config: 'server/src/Web/tsconfig.admin-scripts.json',
     kind: 'admin-script',
+  },
+  {
+    ts: 'server/src/Web/AdminPanel/Scripts/createHostAccount.ts',
+    js: 'server/src/Web/AdminPanel/wwwroot/js/createHostAccount.js',
+    config: 'server/src/Web/tsconfig.admin-scripts.json',
+    kind: 'admin-script',
+  },
+  {
+    ts: 'server/src/Web/AdminPanel/Scripts/event-calendar.ts',
+    js: 'server/src/Web/AdminPanel/wwwroot/js/event-calendar.js',
+    config: 'server/src/Web/tsconfig.admin-page-scripts.json',
+    kind: 'admin-page-script',
+  },
+  {
+    ts: 'server/src/Web/AdminPanel/Scripts/phone-tables.ts',
+    js: 'server/src/Web/AdminPanel/wwwroot/js/phone-tables.js',
+    config: 'server/src/Web/tsconfig.admin-page-scripts.json',
+    kind: 'admin-page-script',
   },
   {
     ts: 'server/src/Web/Map/Scripts/map-launcher.ts',
@@ -200,6 +223,7 @@ test('server Web TypeScript configs pass strict --noEmit and Map tsconfig exclud
   for (const configRel of [
     'server/src/Web/tsconfig.razor.json',
     'server/src/Web/tsconfig.admin-scripts.json',
+    'server/src/Web/tsconfig.admin-page-scripts.json',
     'server/src/Web/tsconfig.map-launcher.json',
     'server/src/Web/Map/tsconfig.json',
   ]) {
@@ -215,6 +239,7 @@ test('server Web TypeScript configs pass strict --noEmit and Map tsconfig exclud
   assert.deepEqual(adminScriptsConfig.files, [
     'AdminPanel/Scripts/auth.ts',
     'AdminPanel/Scripts/clipboard.ts',
+    'AdminPanel/Scripts/createHostAccount.ts',
   ]);
   assert.equal('include' in adminScriptsConfig, false);
 });
@@ -259,13 +284,15 @@ test('every tracked .js/.mjs/.cjs under server/ is classified and compiled .js m
   try {
     const razorOut = path.join(tmpRoot, 'razor');
     const adminOut = path.join(tmpRoot, 'admin');
+    const adminPageOut = path.join(tmpRoot, 'admin-page');
     const mapOut = path.join(tmpRoot, 'map');
 
     runTsc(['-p', 'server/src/Web/tsconfig.razor.json', '--outDir', razorOut]);
     runTsc(['-p', 'server/src/Web/tsconfig.admin-scripts.json', '--outDir', adminOut]);
+    runTsc(['-p', 'server/src/Web/tsconfig.admin-page-scripts.json', '--outDir', adminPageOut]);
     runTsc(['-p', 'server/src/Web/tsconfig.map-launcher.json', '--outDir', mapOut]);
 
-    for (const outDir of [razorOut, adminOut, mapOut]) {
+    for (const outDir of [razorOut, adminOut, adminPageOut, mapOut]) {
       const emitted = collectFilesRecursive(outDir);
       assert.equal(
         emitted.some((f) => f.endsWith('.map') || f.endsWith('.d.ts')),
@@ -291,6 +318,8 @@ test('every tracked .js/.mjs/.cjs under server/ is classified and compiled .js m
         emittedPath = path.join(razorOut, relFromSrc);
       } else if (pair.kind === 'admin-script') {
         emittedPath = path.join(adminOut, path.basename(pair.js));
+      } else if (pair.kind === 'admin-page-script') {
+        emittedPath = path.join(adminPageOut, path.basename(pair.js));
       } else {
         emittedPath = path.join(mapOut, path.basename(pair.js));
       }
@@ -410,6 +439,36 @@ test('PacketGrid.razor.js, LogFiles.razor.js, and ThemeSelector.razor.js track s
       assert.equal(theme.current(), 'dark');
     },
   );
+});
+
+test('MapPlaceField.razor.js finds the field under the pointer and keeps the keys of the map', async () => {
+  const mapPlace = await importServerJs('server/src/Web/Shared/Components/EasyForm/MapPlaceField.razor.js');
+  const map = { getBoundingClientRect: () => ({ left: 10, top: 20, width: 512, height: 512 }) };
+
+  // The first number is the row, the second one the column.
+  assert.deepEqual(mapPlace.fieldAt(map, 10, 20), [0, 0]);
+  assert.deepEqual(mapPlace.fieldAt(map, 10 + 245, 20 + 271), [135, 122]);
+  assert.deepEqual(mapPlace.fieldAt(map, 9999, -5), [0, 255]);
+  assert.equal(mapPlace.fieldAt(null, 1, 1), null);
+
+  const dialog = createEventTargetStub();
+  mapPlace.keepKeys(dialog);
+  const press = (key, tagName, isMap) => {
+    const calls = [];
+    const target = { tagName, classList: { contains: () => isMap }, blur: () => calls.push('blur'), focus: () => calls.push('focus') };
+    dialog.dispatchEvent({ type: 'keydown', key, target, preventDefault: () => calls.push('prevented') });
+    return calls;
+  };
+  assert.deepEqual(press('ArrowUp', 'DIV', true), ['prevented']);
+  assert.deepEqual(press('Tab', 'DIV', true), []);
+  assert.deepEqual(press('ArrowUp', 'INPUT', false), []);
+  assert.deepEqual(press('Enter', 'INPUT', false), ['prevented', 'blur', 'focus']);
+  assert.deepEqual(press('Enter', 'BUTTON', false), []);
+
+  let options;
+  mapPlace.showMark({ scrollIntoView: (value) => { options = value; } });
+  assert.deepEqual(options, { block: 'nearest', inline: 'nearest' });
+  mapPlace.showMark(null);
 });
 
 test('ItemStorageField.razor.js, MapEditor.razor.js, and TerrainEditor.razor.js handle edge scroll, zoom, and painting', async () => {
@@ -541,6 +600,7 @@ test('both ReconnectModal.razor.js modules handle show/hide/failed/rejected and 
         if (id === 'components-resume-button') return resumeBtn;
         return null;
       },
+      querySelector: () => null,
     });
 
     await withMockGlobals(
@@ -569,6 +629,49 @@ test('both ReconnectModal.razor.js modules handle show/hide/failed/rejected and 
         resumeResult = false;
         await resumeBtn.dispatchEventAsync({ type: 'click' });
         assert.equal(reloads, 2);
+      },
+    );
+  }
+});
+
+test('AdminPanel reconnect notice says that the season restarts and comes back once it answers', async () => {
+  for (const switching of [true, false]) {
+    let reloads = 0;
+    let up = false;
+    let tick = null;
+    const asked = [];
+    const note = { hidden: true };
+    const modalEl = createEventTargetStub({ showModal() {}, close() {} });
+    await withMockGlobals(
+      {
+        document: createEventTargetStub({
+          baseURI: 'http://localhost:8095/',
+          getElementById: (id) => (id === 'components-reconnect-modal' ? modalEl : id === 'components-season-switch-note' ? note : null),
+          querySelector: (selector) => (switching && selector === '[data-season-switch]' ? {} : null),
+        }),
+        location: { reload() { reloads++; } },
+        setInterval: (callback) => { tick = callback; return 7; },
+        clearInterval: (id) => { if (id === 7) tick = null; },
+        fetch: async (url) => {
+          asked.push(String(url));
+          if (!up) throw new TypeError('refused');
+          return { ok: true };
+        },
+      },
+      async () => {
+        await importServerJs('server/src/Web/AdminPanel/Components/Layout/ReconnectModal.razor.js');
+        modalEl.dispatchEvent({ type: 'components-reconnect-state-changed', detail: { state: 'show' } });
+        assert.equal(note.hidden, !switching);
+        assert.equal(tick !== null, switching);
+        if (!switching) return;
+
+        await tick();
+        assert.equal(reloads, 0, 'the season is still down');
+        up = true;
+        await tick();
+        assert.equal(reloads, 1);
+        assert.equal(tick, null, 'asks no more after it is back');
+        assert.deepEqual(asked, ['http://localhost:8095/login', 'http://localhost:8095/login']);
       },
     );
   }

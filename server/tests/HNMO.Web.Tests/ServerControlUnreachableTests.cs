@@ -145,8 +145,15 @@ public sealed class ServerControlUnreachableTests
             Assert.That(discardBtn.TextContent, Does.Contain(discardText));
 
             rollbackBtn.Click();
-            discardBtn.Click();
             Assert.That(handler.Posts, Does.Contain("/api/control/restore-snapshots/rollback"));
+
+            // i369: it can be the only complete copy of the data, so the first click only asks.
+            page.Find("#btn-discard-snapshot").Click();
+            Assert.That(handler.Posts, Does.Not.Contain("/api/control/restore-snapshots/discard"));
+            page.Find("#btn-discard-snapshot-cancel").Click();
+            Assert.That(page.FindAll("#discard-snapshot-confirm"), Is.Empty);
+            page.Find("#btn-discard-snapshot").Click();
+            page.Find("#btn-discard-snapshot-yes").Click();
             Assert.That(handler.Posts, Does.Contain("/api/control/restore-snapshots/discard"));
         }
         finally

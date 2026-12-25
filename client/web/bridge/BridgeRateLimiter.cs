@@ -4,6 +4,7 @@
 
 using System.Net;
 using System.Threading.RateLimiting;
+using HNMO.Integrity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -11,6 +12,7 @@ using Microsoft.AspNetCore.RateLimiting;
 /// Shared-NAT-friendly rate limiter configuration for bridge HTTP and WebSocket endpoints (Should-Fix #4).
 /// Loopback callers are exempt; relay upgrades and portal auth endpoints allow shared-NAT traffic while keeping
 /// tight per-(IP, account) caps against single-account password brute force.
+/// Gated by <c>enterprise-security:shield</c> (core body limits, host-token checks, and free player caps remain active).
 /// </summary>
 internal static class BridgeRateLimiter
 {
@@ -20,6 +22,8 @@ internal static class BridgeRateLimiter
     public const int AuthSharedNatIpLimitPerMinute = 120;
     public const int AuthPerAccountLimitPerMinute = 12;
     public const int AuthAnonymousIpLimitPerMinute = 60;
+    public const int TopUpPendingLimitPerMinute = 12;
+    public const int TopUpStatusLimitPerMinute = 24;
     public const int LoopbackLimitPerMinute = 3000;
 
     private static readonly PartitionedRateLimiter<string> SharedNatAuthIpLimiter =
@@ -36,13 +40,45 @@ internal static class BridgeRateLimiter
                 }));
 
     public static void Configure(RateLimiterOptions limiter)
+        => Configure(limiter, isShieldEnabled: null);
+
+    public static void Configure(RateLimiterOptions limiter, Func<bool>? isShieldEnabled)
     {
+        var shieldActive = isShieldEnabled ?? (static () => BridgeRuntimeFeaturePolicy.IsFeatureAllowed("enterprise-security:shield"));
         limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
-        limiter.AddPolicy("per-visitor", context => PartitionByTokenBucket(context, "per-visitor", PerVisitorLimitPerMinute));
-        limiter.AddPolicy("relay-upgrade", context => PartitionByTokenBucket(context, "relay-upgrade", RelayUpgradeLimitPerMinute));
-        limiter.AddPolicy("website-read", context => PartitionByTokenBucket(context, "website-read", WebsiteReadLimitPerMinute));
-        limiter.AddPolicy("auth-strict", AuthStrictPartition);
+        limiter.AddPolicy("per-visitor", context => PartitionWithShield(context, "per-visitor", PerVisitorLimitPerMinute, shieldActive));
+        limiter.AddPolicy("relay-upgrade", context => PartitionWithShield(context, "relay-upgrade", RelayUpgradeLimitPerMinute, shieldActive));
+        limiter.AddPolicy("website-read", context => PartitionWithShield(context, "website-read", WebsiteReadLimitPerMinute, shieldActive));
+        limiter.AddPolicy("topup-pending", context => PartitionByTokenBucket(context, "topup-pending", TopUpPendingLimitPerMinute));
+        limiter.AddPolicy("topup-status", context => PartitionByTokenBucket(context, "topup-status", TopUpStatusLimitPerMinute));
+        limiter.AddPolicy("auth-strict", context =>
+        {
+            if (ExternalVisitorKey(context) is null)
+            {
+                return LoopbackSafetyPartition("auth-strict");
+            }
+
+            return shieldActive()
+                ? AuthStrictPartition(context)
+                : RateLimitPartition.GetNoLimiter("shield-disabled");
+        });
+    }
+
+    private static RateLimitPartition<string> PartitionWithShield(
+        HttpContext context,
+        string policyName,
+        int limitPerMinute,
+        Func<bool> shieldActive)
+    {
+        if (ExternalVisitorKey(context) is null)
+        {
+            return LoopbackSafetyPartition(policyName);
+        }
+
+        return shieldActive()
+            ? PartitionByTokenBucket(context, policyName, limitPerMinute)
+            : RateLimitPartition.GetNoLimiter("shield-disabled");
     }
 
     private static string? ExternalVisitorKey(HttpContext context) =>

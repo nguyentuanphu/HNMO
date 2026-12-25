@@ -1,6 +1,7 @@
 @using HNMO.DataModel
 @using HNMO.Persistence
 @using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.AdminPanel.Services
 
 @if (this.Model is null || this.ModelType is null)
 {
@@ -13,11 +14,17 @@
 @((MarkupString)(this.DownloadMarkup ?? string.Empty))
 @((MarkupString)(this.EditorsMarkup ?? string.Empty))
 
-<CascadingValue TValue="IContext" Value="@this.PersistenceContext" IsFixed="@this.IsOwningContext">
-    @this.ChildContent
+<CascadingValue TValue="bool" Name="IsReadOnly" Value="@this.IsReadOnly" IsFixed="false">
+    <CascadingValue TValue="Func<IContext, ValueTask<bool>>" Name="SaveContextAsync" Value="@(this.IsReadOnly ? null : this.SaveContextAsync)" IsFixed="false">
+        <CascadingValue TValue="IContext" Value="@this.CascadedContext" IsFixed="false">
+            @this.ChildContent
+        </CascadingValue>
+    </CascadingValue>
 </CascadingValue>
 
 @code {
+    private IContext? _wrappedSource;
+    private ReadOnlyPersistenceContext? _readOnlyWrapper;
 
     /// <summary>Gets or sets the localized explanation for this editor.</summary>
     [Parameter]
@@ -48,6 +55,19 @@
     public bool IsOwningContext { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the form is read-only. When <see langword="true"/>, a read-only
+    /// context wrapper is cascaded and nested mutation/save callbacks are suppressed.
+    /// </summary>
+    [Parameter]
+    public bool IsReadOnly { get; set; }
+
+    /// <summary>
+    /// Gets or sets the authorized, audited save callback cascaded to nested form components (e.g. <c>ItemTable</c>).
+    /// </summary>
+    [Parameter]
+    public Func<IContext, ValueTask<bool>>? SaveContextAsync { get; set; }
+
+    /// <summary>
     /// Gets or sets the download markup for the current type, if supported.
     /// </summary>
     [Parameter]
@@ -64,4 +84,23 @@
     /// </summary>
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    private IContext? CascadedContext
+    {
+        get
+        {
+            if (!this.IsReadOnly || this.PersistenceContext is null)
+            {
+                return this.PersistenceContext;
+            }
+
+            if (!ReferenceEquals(this._wrappedSource, this.PersistenceContext))
+            {
+                this._wrappedSource = this.PersistenceContext;
+                this._readOnlyWrapper = new ReadOnlyPersistenceContext(this.PersistenceContext);
+            }
+
+            return this._readOnlyWrapper;
+        }
+    }
 }

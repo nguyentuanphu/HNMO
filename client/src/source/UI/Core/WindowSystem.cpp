@@ -11,6 +11,8 @@
 #include "UI/Placement/WindowPlacement.h"
 #include "UI/Social/SocialWorkspace.h"
 #include "UI/Inventory/CursorItemLayer.h"
+#include "UI/Hnmo/HnmoGiftBoxWindow.h"
+#include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
 
 // Defined in Winmain.cpp; only ever declared at file scope (see MainScene.cpp).
@@ -792,9 +794,15 @@ void CSystem::Show(DWORD dwKey)
         return;
     }
 
-    if ((dwKey == INTERFACE_ULTIMATE_AUTOPLAY || dwKey == INTERFACE_MUHELPER || dwKey == INTERFACE_MUHELPER_EXT
-         || dwKey == INTERFACE_MUHELPER_SKILL_LIST || dwKey == INTERFACE_MU_HELPER_BAR)
-        && !GameLogic::SeasonNine::ClientState().MuHelperEnabled())
+    const auto& clientState = GameLogic::SeasonNine::ClientState();
+    if ((dwKey == INTERFACE_MASTER_LEVEL && !clientState.MasterLevelEnabled())
+        || (dwKey == INTERFACE_GENSRANKING && !clientState.GensEnabled())
+#ifdef PBG_ADD_INGAMESHOP_UI_MAINFRAME
+        || (dwKey == INTERFACE_INGAMESHOP && !clientState.CashShopEnabled())
+#endif // PBG_ADD_INGAMESHOP_UI_MAINFRAME
+        || ((dwKey == INTERFACE_ULTIMATE_AUTOPLAY || dwKey == INTERFACE_MUHELPER || dwKey == INTERFACE_MUHELPER_EXT
+             || dwKey == INTERFACE_MUHELPER_SKILL_LIST || dwKey == INTERFACE_MU_HELPER_BAR)
+            && !clientState.MuHelperEnabled()))
     {
         return;
     }
@@ -1827,6 +1835,11 @@ bool CSystem::ShouldHideMuHelperBar()
         return false;
     }
 
+    if (!GameLogic::SeasonNine::ClientState().MuHelperEnabled())
+    {
+        return true;
+    }
+
     if (IsVisible(INTERFACE_STORAGE_EXT))
     {
         return true;
@@ -1892,6 +1905,8 @@ bool CSystem::Update()
     UI::RmlBridge::ResumeMainSceneDocuments();
     UI::Placement::Update();
     mu::ui::hnmo::CHnmoVipWindow::Instance().Tick();
+    mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().Tick();
+    mu::ui::hnmo::CHnmoArenaWindow::Instance().Tick();
 
     if (m_pNewItemMng)
     {

@@ -9,6 +9,8 @@ namespace UI::Mix
 {
 // The mix window's state: Finished re-enables combining, Ready waits for the player to retry.
 void SetFinished();
+// The server's rate and price for the items which are in the window now.
+void SetServerPreview(int mixId, int successRate, std::uint32_t price);
 void SetReady();
 void ClearItems();
 void InsertItem(int slot, std::span<const std::uint8_t> itemData);

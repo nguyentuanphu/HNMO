@@ -6,11 +6,14 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using System.Text.Json;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.Talismans;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.Shared.Components.GamePictures;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -24,7 +27,12 @@ public partial class Talismans : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _isVi;
+    private object? _new;
+    private GameWords _words = new(null);
+    private List<(short Number, string Name)> _effects = [];
+
+    [Inject]
+    private IDataSource<GameConfiguration> ConfigurationSource { get; set; } = null!;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -38,33 +46,91 @@ public partial class Talismans : ComponentBase
     [Inject]
     private ILogger<Talismans> Logger { get; set; } = null!;
 
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     /// <inheritdoc />
-    protected override Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => this.LoadAsync();
+
+    private static string L(string en, string vi) => IsVi ? vi : en;
+
+    private static string ViName(GameObjectChoice choice) =>
+        choice.Name.GetTranslation(CultureInfo.GetCultureInfo("vi")) is { Length: > 0 } name ? name : choice.Name.ValueInNeutralLanguage;
+
+    private static void ChooseItem(TalismanDefinitionConfig talisman, GameObjectChoice choice)
     {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        return this.LoadAsync();
+        (talisman.ItemGroup, talisman.ItemNumber) = ((byte)choice.Group, (short)choice.Number);
+        (talisman.NameEn, talisman.NameVi) = (choice.Name.ValueInNeutralLanguage, ViName(choice));
     }
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
-
-    private void AddTalisman()
+    private static void ChooseItem(StatConsumableDefinitionConfig scroll, GameObjectChoice choice)
     {
-        if (this._configuration is null)
+        (scroll.ItemGroup, scroll.ItemNumber) = ((byte)choice.Group, (short)choice.Number);
+        (scroll.NameEn, scroll.NameVi) = (choice.Name.ValueInNeutralLanguage, ViName(choice));
+    }
+
+    private static IEnumerable<(string Bucket, string Name)> Buckets() =>
+    [
+        ("levelUpPoints", L("Free points, the player decides", "Điểm tự do, người chơi tự cộng")),
+        ("str", L("Strength", "Sức mạnh")),
+        ("agi", L("Agility", "Nhanh nhẹn")),
+        ("vit", L("Vitality", "Thể lực")),
+        ("ene", L("Energy", "Năng lượng")),
+        ("cmd", L("Command", "Mệnh lệnh")),
+    ];
+
+    private static string ScrollSentence(StatConsumableDefinitionConfig scroll)
+    {
+        var bucket = TalismanEngine.NormalizeBucket(scroll.TargetBucket);
+        return bucket == "levelUpPoints"
+            ? string.Format(L("{0} gives {1} free stat points", "{0} cho {1} điểm tự do"), L(scroll.NameEn, scroll.NameVi), scroll.PointsPerUse)
+            : string.Format(L("{0} gives {1} points of {2}", "{0} cho {1} điểm {2}"), L(scroll.NameEn, scroll.NameVi), scroll.PointsPerUse, Buckets().First(entry => entry.Bucket == bucket).Name);
+    }
+
+    private string TalismanSentence(TalismanDefinitionConfig talisman)
+    {
+        var gives = new List<string>();
+        void Add(double amount, string text)
         {
-            return;
+            if (amount > 0)
+            {
+                gives.Add(string.Format(CultureInfo.CurrentCulture, text, amount));
+            }
         }
 
-        this._configuration.Talismans.Add(new TalismanDefinitionConfig
+        Add(talisman.BonusExpPercent, L("{0:0.##}% more EXP", "thêm {0:0.##}% EXP"));
+        Add(talisman.BonusZenPercent, L("{0:0.##}% more Zen", "thêm {0:0.##}% Zen"));
+        Add(talisman.BonusDamage, L("{0:N0} damage", "{0:N0} sát thương"));
+        Add(talisman.BonusDefense, L("{0:N0} defense", "{0:N0} phòng thủ"));
+        Add(talisman.BonusMaxHp, L("{0:N0} health", "{0:N0} máu"));
+        Add(talisman.BonusAttackSpeed, L("{0:N0} attack speed", "{0:N0} tốc độ đánh"));
+        Add(talisman.CriticalChancePercent, L("{0:0.##}% critical chance", "{0:0.##}% chí mạng"));
+        if (talisman.GrantedMagicEffectNumber is > 0 and var number)
         {
-            ItemGroup = 13,
-            ItemNumber = 82,
-            NameEn = "New Talisman",
-            NameVi = "Bùa Mới",
-            BonusDamage = 15,
-            BonusDefense = 15,
-        });
+            var buff = this._effects.FirstOrDefault(effect => effect.Number == number).Name;
+            gives.Add(string.Format(L("the buff {0}", "hiệu ứng {0}"), buff ?? L("which this season doesn't have", "không có trong mùa này")));
+        }
+
+        var name = L(talisman.NameEn, talisman.NameVi);
+        return gives.Count == 0
+            ? string.Format(L("{0} gives nothing yet", "{0} chưa có tác dụng gì"), name)
+            : string.Format(L("{0} gives {1}", "{0} cho {1}"), name, EventText.And(gives));
+    }
+
+    private string TalismanDetail(TalismanDefinitionConfig talisman)
+    {
+        var item = this._words.Name(GamePictureKind.Item, talisman.ItemGroup, talisman.ItemNumber) + (talisman.MinItemLevel is > 0 and var level ? $" +{level}" : string.Empty);
+        return string.Format(L("Item: {0}. ", "Vật phẩm: {0}. "), item) + (talisman.StackCopies
+            ? string.Format(L("Up to {0} of them count.", "Tối đa tính {0} cái."), talisman.MaxStacks)
+            : L("A second one gives nothing more.", "Mang thêm cái thứ hai không tăng nữa."));
+    }
+
+    private void AddTalisman(GameObjectChoice choice)
+    {
+        var talisman = new TalismanDefinitionConfig { BonusDamage = 15, BonusDefense = 15 };
+        ChooseItem(talisman, choice);
+        this._new = talisman;
+        this._configuration?.Talismans.Add(talisman);
     }
 
     private void RemoveTalisman(int index)
@@ -75,22 +141,12 @@ public partial class Talismans : ComponentBase
         }
     }
 
-    private void AddConsumable()
+    private void AddConsumable(GameObjectChoice choice)
     {
-        if (this._configuration is null)
-        {
-            return;
-        }
-
-        this._configuration.StatConsumables.Add(new StatConsumableDefinitionConfig
-        {
-            ItemGroup = 14,
-            ItemNumber = 92,
-            NameEn = "New Stat Scroll",
-            NameVi = "Sách Tiềm Năng Mới",
-            PointsPerUse = 10,
-            TargetBucket = "levelUpPoints",
-        });
+        var scroll = new StatConsumableDefinitionConfig();
+        ChooseItem(scroll, choice);
+        this._new = scroll;
+        this._configuration?.StatConsumables.Add(scroll);
     }
 
     private void RemoveConsumable(int index)
@@ -111,6 +167,9 @@ public partial class Talismans : ComponentBase
                 typeof(TalismanPlugIn),
                 default).ConfigureAwait(true);
             this._isActive = isActive;
+            var game = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
+            this._words = new GameWords(game);
+            this._effects = EffectField.EffectsOf(game);
             var cfg = saved ?? new TalismanConfiguration();
             this._configuration = JsonSerializer.Deserialize<TalismanConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new TalismanConfiguration();
@@ -179,7 +238,7 @@ public partial class Talismans : ComponentBase
                 }
             }
 
-            this.ToastService.ShowSuccess(this.L("Saved Talismans & Stat Consumables settings.", "Đã lưu cài đặt Bùa Hộ Thân & Vật Phẩm Cộng Điểm."));
+            this.ToastService.ShowSuccess(L("Saved Talismans & Stat Consumables settings.", "Đã lưu cài đặt Bùa Hộ Thân & Vật Phẩm Cộng Điểm."));
             await this.LoadAsync().ConfigureAwait(true);
         }
         catch (AdminOperationException ex)

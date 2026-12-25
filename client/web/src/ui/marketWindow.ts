@@ -1,11 +1,13 @@
-// HNMO Item Market in-game window (F6 or NPC 547 Julia): browse/search/filter listings, sell bag items into
+// HNMO Item Market in-game window (F6, or the NPC the host chose): browse/search/filter listings, sell bag items into
 // escrow, cancel own listings, and claim bought items or earned Zen.
 // Uses F5 38 (HnmoMarketCommand) and F5 39 (HnmoMarketState).
 
+import { coinName } from '../coinNames.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { loadingLine, refusedInArena } from './serverAnswer.js';
 
 export type MarketCurrencyName = 'Zen' | 'WCoinC' | 'WCoinP' | 'GoblinPoints';
 
@@ -156,6 +158,7 @@ export class MarketWindow {
   }
 
   public open(): void {
+    if (refusedInArena()) return;
     this.pendingOpen = true;
     this.panel.setTitle(tx('Item Market (F6)', 'Chợ Vật Phẩm (F6)'));
     this.panel.open();
@@ -217,7 +220,7 @@ export class MarketWindow {
       const p = document.createElement('p');
       p.className = 'hnmo-muted';
       p.textContent = tx('Loading marketplace…', 'Đang tải Chợ Vật Phẩm…');
-      body.append(p);
+      body.append(loadingLine(p));
       return;
     }
 
@@ -247,7 +250,7 @@ export class MarketWindow {
       const accessBar = document.createElement('div');
       accessBar.className = 'hnmo-card';
       accessBar.id = 'market-access';
-      const coin = s.rules.accessCoin ?? 'WCoinC';
+      const coin = coinName(s.rules.accessCoin ?? 'WCoinC');
       const amount = (n: number) => `${n.toLocaleString(locale())} ${coin}`;
       const label = document.createElement('span');
       label.textContent = canBuy
@@ -340,7 +343,7 @@ export class MarketWindow {
 
     const curSelect = document.createElement('select');
     curSelect.className = 'hnmo-select';
-    for (const [val, lbl] of [['ALL', tx('All currencies', 'Mọi loại tiền')], ['Zen', 'Zen'], ['WCoinC', 'WCoinC'], ['WCoinP', 'WCoinP'], ['GoblinPoints', 'GoblinPoints']]) {
+    for (const [val, lbl] of [['ALL', tx('All currencies', 'Mọi loại tiền')], ['Zen', 'Zen'], ['WCoinC', coinName('WCoinC')], ['WCoinP', coinName('WCoinP')], ['GoblinPoints', coinName('GoblinPoints')]]) {
       const o = document.createElement('option');
       o.value = val;
       o.textContent = lbl;
@@ -399,7 +402,7 @@ export class MarketWindow {
       const badge = document.createElement('span');
       badge.className = 'hnmo-badge';
       badge.style.marginLeft = '6px';
-      badge.textContent = `${l.price.toLocaleString(locale())} ${l.currency}`;
+      badge.textContent = `${l.price.toLocaleString(locale())} ${coinName(l.currency)}`;
       title.append(strong, badge);
 
       const meta = document.createElement('div');
@@ -479,7 +482,7 @@ export class MarketWindow {
     for (const c of allowedCurrencies) {
       const o = document.createElement('option');
       o.value = c;
-      o.textContent = c;
+      o.textContent = coinName(c);
       o.selected = c === this.selectedCurrency;
       curSel.append(o);
     }
@@ -523,8 +526,8 @@ export class MarketWindow {
       const fee = Math.floor(p * (s.rules.feePercent / 100));
       const net = Math.max(0, p - fee);
       preview.textContent = tx(
-        `Net payout if sold: ${net.toLocaleString(locale())} ${this.selectedCurrency} (${s.rules.feePercent}% tax = ${fee.toLocaleString(locale())}). Safe zone required.`,
-        `Thực nhận khi bán được: ${net.toLocaleString(locale())} ${this.selectedCurrency} (thuế ${s.rules.feePercent}% = ${fee.toLocaleString(locale())}). Cần đứng trong thành.`,
+        `Net payout if sold: ${net.toLocaleString(locale())} ${coinName(this.selectedCurrency)} (${s.rules.feePercent}% tax = ${fee.toLocaleString(locale())}). Safe zone required.`,
+        `Thực nhận khi bán được: ${net.toLocaleString(locale())} ${coinName(this.selectedCurrency)} (thuế ${s.rules.feePercent}% = ${fee.toLocaleString(locale())}). Cần đứng trong thành.`,
       );
     };
     updatePreview();
@@ -546,7 +549,7 @@ export class MarketWindow {
       const card = document.createElement('div');
       card.className = 'hnmo-card';
       const info = document.createElement('div');
-      info.textContent = `${itemLabel(l.item)} — ${l.price.toLocaleString(locale())} ${l.currency} (${tx('expires', 'hết hạn')} ${sydneyAndLocal(l.expiresAt)})`;
+      info.textContent = `${itemLabel(l.item)} — ${l.price.toLocaleString(locale())} ${coinName(l.currency)} (${tx('expires', 'hết hạn')} ${sydneyAndLocal(l.expiresAt)})`;
       const cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
       cancelBtn.className = 'hnmo-btn danger';

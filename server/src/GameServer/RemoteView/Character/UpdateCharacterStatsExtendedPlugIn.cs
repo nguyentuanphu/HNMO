@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView.Character;
 
 using System.Runtime.InteropServices;
+using HNMO.AttributeSystem;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.Character;
@@ -22,6 +23,8 @@ using HNMO.PlugIns;
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class UpdateCharacterStatsExtendedPlugIn : IUpdateCharacterStatsPlugIn
 {
+    private static readonly AttributeDefinition[] BaseStats = [Stats.BaseStrength, Stats.BaseAgility, Stats.BaseVitality, Stats.BaseEnergy, Stats.BaseLeadership];
+
     private readonly RemotePlayer _player;
 
     /// <summary>
@@ -43,7 +46,7 @@ public class UpdateCharacterStatsExtendedPlugIn : IUpdateCharacterStatsPlugIn
         var character = this._player.SelectedCharacter!;
         var attributes = this._player.Attributes!;
         var map = character.CurrentMap!;
-        var experienceForNextLevel = this._player.GameServerContext.ExperienceTable[(int)attributes[Stats.Level] + 1];
+        var experienceForNextLevel = this._player.GameServerContext.ExperienceTable.ExperienceForNextLevel((int)attributes[Stats.Level]);
 
         // Written by hand instead of with the generated sender, to clear the packet first: its unused
         // byte 89 would keep what an earlier packet left in the reused output buffer.
@@ -59,12 +62,12 @@ public class UpdateCharacterStatsExtendedPlugIn : IUpdateCharacterStatsPlugIn
                 MapId = ShortExtensions.ToUnsigned(map.Number),
                 CurrentExperience = (ulong)character.Experience,
                 ExperienceForNextLevel = (ulong)experienceForNextLevel,
-                LevelUpPoints = (ushort)Math.Max(0, character.LevelUpPoints),
-                Strength = (ushort)attributes[Stats.BaseStrength],
-                Agility = (ushort)attributes[Stats.BaseAgility],
-                Vitality = (ushort)attributes[Stats.BaseVitality],
-                Energy = (ushort)attributes[Stats.BaseEnergy],
-                Leadership = (ushort)attributes[Stats.BaseLeadership],
+                LevelUpPoints = character.LevelUpPoints.ToUInt16Clamped(),
+                Strength = attributes[Stats.BaseStrength].ToUInt16Clamped(),
+                Agility = attributes[Stats.BaseAgility].ToUInt16Clamped(),
+                Vitality = attributes[Stats.BaseVitality].ToUInt16Clamped(),
+                Energy = attributes[Stats.BaseEnergy].ToUInt16Clamped(),
+                Leadership = attributes[Stats.BaseLeadership].ToUInt16Clamped(),
                 CurrentHealth = (uint)attributes[Stats.CurrentHealth],
                 MaximumHealth = (uint)attributes[Stats.MaximumHealth],
                 CurrentMana = (uint)attributes[Stats.CurrentMana],
@@ -92,6 +95,12 @@ public class UpdateCharacterStatsExtendedPlugIn : IUpdateCharacterStatsPlugIn
         }
 
         await connection.SendAsync(WritePacket).ConfigureAwait(false);
+
+        if (BaseStats.Any(stat => attributes[stat] > ushort.MaxValue))
+        {
+            // The packet above has only 16 bits for each of them; this one has 32 bits.
+            await this._player.InvokeViewPlugInAsync<IUpdateCharacterBaseStatsPlugIn>(p => p.UpdateCharacterBaseStatsAsync()).ConfigureAwait(false);
+        }
 
         if (character.CharacterClass!.IsMasterClass)
         {

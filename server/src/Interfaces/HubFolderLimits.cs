@@ -91,6 +91,7 @@ public sealed class HubFolderLimits
             }
             catch (JsonException)
             {
+                SharedStateFile.KeepDamagedCopy(stateFile);
                 root = [];
             }
 

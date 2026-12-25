@@ -80,15 +80,7 @@ public class PersistentObjectsLookupController : ILookupController
                 return values;
             }
 
-            var searchWords = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            var query = values;
-
-            foreach (var word in searchWords)
-            {
-                query = query.Where(v => v.GetName().Contains(word, StringComparison.OrdinalIgnoreCase));
-            }
-
-            return query.Distinct();
+            return values.Where(v => NameSearch.Matches(v, text)).Distinct();
         }
         catch (Exception ex)
         {

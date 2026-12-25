@@ -2,7 +2,10 @@
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 @using System.Globalization
+@using HNMO.Interfaces
+@using HNMO.Network.Analyzer
 @using HNMO.Web.AdminPanel.Services
+@inject IServiceProvider Services
 
 <AdminPageTitle>@L("Admin guide & recipes", "Cẩm nang quản trị & công thức")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Admin guide", "Cẩm nang quản trị")" />
@@ -23,8 +26,14 @@
 </div>
 
 <div class="alert alert-secondary mb-3" id="admin-host-disclaimer" role="note">
-    <strong class="d-block mb-1">@L("Host responsibility", "Trách nhiệm chủ máy chủ")</strong>
-    <span>@L("HNMO Developments only develops the HNMO software. You, the host, run this server. For anything about the game – accounts, characters, items, payments, events, rules, complaints or anything else – your players must contact you, not HNMO Developments. HNMO Developments does not manage accounts, take payments, or answer for how any server is run.", "HNMO Developments chỉ phát triển phần mềm HNMO. Bạn – chủ máy chủ (host) – vận hành máy chủ này. Mọi vấn đề liên quan đến trò chơi – tài khoản, nhân vật, vật phẩm, nạp thẻ, sự kiện, luật chơi, khiếu nại và mọi việc khác – người chơi phải liên hệ bạn, không phải HNMO Developments. HNMO Developments không quản lý tài khoản, không nhận thanh toán và không chịu trách nhiệm về hoạt động của từng máy chủ.")</span>
+    <strong class="d-block mb-1">@L("Host agreement", "Bản cam kết của chủ máy chủ")</strong>
+    @if (this._accepted is { } accepted)
+    {
+        <p class="mb-2" id="admin-host-agreement-accepted">
+            @L($"Accepted on {this.Local(accepted.AcceptedAtUtc)} by {accepted.AccountName}, version {accepted.Version}.", $"Đã đồng ý lúc {this.Local(accepted.AcceptedAtUtc)}, người đồng ý: {accepted.AccountName}, phiên bản {accepted.Version}.")
+        </p>
+    }
+    <HostAgreementTextView Text="@HostAgreement.Text(HostAgreement.CurrentLanguage)" />
 </div>
 
 <div class="input-group mb-3">
@@ -66,6 +75,11 @@
                         <div class="mt-auto d-flex flex-wrap gap-1">
                             @foreach (var route in article.RelatedRoutes)
                             {
+                                if (!AdminNavAccess.ExistsHere(route, this.Services.GetService(typeof(IPacketCaptureService)) is not null))
+                                {
+                                    continue;
+                                }
+
                                 var entry = AdminNavCatalog.FindByRoute(route);
                                 <a class="btn btn-sm btn-outline-primary" href="@route">
                                     @(entry?.LocalizedTitle ?? route)
@@ -85,6 +99,8 @@
 
     private string _query = string.Empty;
     private string _filter = "all";
+    private HostAgreementAcceptance? _accepted;
+    private TimeZoneInfo _zone = TimeZoneInfo.Utc;
 
     private IEnumerable<AdminGuideArticle> FilteredArticles =>
         AdminGuideCatalog.Search(this._query)
@@ -94,6 +110,17 @@
                 "host" => !a.IsRecipe,
                 _ => true,
             });
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        // The page is for Administrators only (its policy), so the date and the name are too.
+        this._accepted = (this.Services.GetService(typeof(HostAgreementService)) as HostAgreementService)?.Current;
+        if (this._accepted is not null)
+        {
+            this._zone = HostSettings.ResolveTimeZone(this.ReadZoneId());
+        }
+    }
 
     /// <inheritdoc />
     protected override void OnParametersSet()
@@ -106,6 +133,21 @@
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private string? ReadZoneId()
+    {
+        try
+        {
+            return (this.Services.GetService(typeof(IHostSettingsService)) as IHostSettingsService)?.Load().TimeZoneId;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    private string Local(DateTimeOffset at) =>
+        $"{TimeZoneInfo.ConvertTime(at, this._zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} ({HNMO.Web.AdminPanel.Components.Layout.HostClock.OffsetLabel(this._zone.GetUtcOffset(at))})";
 
     private void OnQueryInput(ChangeEventArgs args) => this._query = args.Value?.ToString() ?? string.Empty;
 

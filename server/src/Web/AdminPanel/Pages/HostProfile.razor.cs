@@ -30,11 +30,15 @@ using QRCoder;
 /// The host profile: what players see about the server (stored in the Game name plug-in, which the website already
 /// reads) and what stays private (the host account's e-mail, the public address).
 /// </summary>
-public partial class HostProfile : ComponentBase
+public partial class HostProfile : ComponentBase, IDisposable
 {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
     private const string PhoneReachSection = "hostPhoneReach";
-    private readonly List<string> _errors = [];
-    private GameNameConfiguration? _brand;
+    private HostBrandSettings _brand = new();
+    private string _brandName = HostBrandSettings.DefaultName;
+    private string _brandMonogram = "H";
+    private string _brandLogoUrl = string.Empty;
     private AdminUser? _user;
     private string _email = string.Empty;
     private string? _emailError;
@@ -51,6 +55,8 @@ public partial class HostProfile : ComponentBase
     private bool _saving;
     private bool _isHostComputer;
     private bool _hubLinkBusy;
+    private bool _disposed;
+    private IHubFeatureGate? _subscribedGate;
     private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
 
     [Inject]
@@ -75,10 +81,32 @@ public partial class HostProfile : ComponentBase
     private IHostSettingsService SettingsService { get; set; } = null!;
 
     [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
     private IToastService ToastService { get; set; } = null!;
 
     [Inject]
     private ILogger<HostProfile> Logger { get; set; } = null!;
+
+    private IHubFeatureGate FeatureGate =>
+        this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+
+    private bool IsAutoTunnelAllowed => this.FeatureGate.IsFeatureAllowed("whitelabel-classic:auto-tunnel");
+
+    private bool IsDirectoryListingAllowed => this.FeatureGate.IsFeatureAllowed("directory:listing");
+
+    private bool IsAutoTunnelHostPaused =>
+        !this.IsAutoTunnelAllowed && HubFeaturePolicySnapshot.FromGate(this.FeatureGate).IsHostPaused("whitelabel-classic:auto-tunnel");
+
+    private bool IsDirectoryListingHostPaused =>
+        !this.IsDirectoryListingAllowed && HubFeaturePolicySnapshot.FromGate(this.FeatureGate).IsHostPaused("directory:listing");
+
+    private static string DisabledFeatureMessage(bool hostPaused) => hostPaused
+        ? L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt máy chủ).")
+        : L("Turned off by HNMO for safety.", "Đã tạm tắt bởi HNMO vì lý do an toàn.");
+
+    private bool IsWhiteLabelAllowed => this.FeatureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId);
 
     /// <summary>
     /// Checks the public fields the same way the website does.
@@ -119,18 +147,34 @@ public partial class HostProfile : ComponentBase
     private string EffectivePhonePlayUrl => this.BuildEffectivePhonePlayUrl();
 
     /// <inheritdoc />
+    public void Dispose()
+    {
+        this._disposed = true;
+        if (this._subscribedGate is not null)
+        {
+            this._subscribedGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
+            this._subscribedGate = null;
+        }
+    }
+
+    /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
         try
         {
+            this._subscribedGate = this.FeatureGate;
+            this._subscribedGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
             var settings = this.SettingsService.Load();
             this._publicAddress = settings.PublicAddress;
             this._gameAddress = settings.GameAddress?.Trim() ?? string.Empty;
             this._gameAddressRefreshSeconds = settings.GameAddressRefreshSeconds;
             this._webPort = settings.WebPort > 0 ? settings.WebPort : 8080;
             this.LoadPhoneReach();
-            var (_, isActive, saved) = await PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this.ContextProvider, typeof(GameNamePlugIn), default).ConfigureAwait(true);
-            this._brand = isActive || saved is null ? Clone(saved ?? new GameNameConfiguration()) : null;
+            var snapshot = await HostBrandResolver.LoadAsync(this.SettingsService, this.ContextProvider, this.Services.GetService<HostBrandState>(), this.FeatureGate).ConfigureAwait(true);
+            this._brand = snapshot.Brand;
+            this._brandName = snapshot.EffectiveName;
+            this._brandMonogram = snapshot.Monogram;
+            this._brandLogoUrl = snapshot.AdminLogoUrl;
             this._user = await this.CurrentUser.GetCurrentUserAsync().ConfigureAwait(true);
             if (this._user is { } user && BootstrapAdminUserProvider.IsBootstrapUser(user))
             {
@@ -153,62 +197,35 @@ public partial class HostProfile : ComponentBase
         }
     }
 
-    private static string L(string en, string vi) =>
-        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
-
-    private static GameNameConfiguration Clone(GameNameConfiguration source) =>
-        System.Text.Json.JsonSerializer.Deserialize<GameNameConfiguration>(System.Text.Json.JsonSerializer.Serialize(source)) ?? new GameNameConfiguration();
-
-    private async Task SaveAsync()
+    private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
     {
-        if (this._brand is not { } brand || this._saving)
+        if (this._disposed)
         {
             return;
         }
 
-        brand.Name = AdminHostBranding.StripControlAndBidiChars(brand.Name);
-        brand.ShortDescription = AdminHostBranding.StripControlAndBidiChars(brand.ShortDescription);
-        brand.WebsiteLink = brand.WebsiteLink.Trim();
-        brand.DiscordLink = brand.DiscordLink.Trim();
-        brand.ZaloLink = brand.ZaloLink.Trim();
-        brand.FacebookLink = brand.FacebookLink.Trim();
-        brand.LogoUrl = brand.LogoUrl.Trim();
-        brand.AccentColor = brand.AccentColor.Trim();
-        brand.BackgroundColor = brand.BackgroundColor.Trim();
-        brand.PanelColor = brand.PanelColor.Trim();
-        brand.TextColor = brand.TextColor.Trim();
-        this._errors.Clear();
-        this._errors.AddRange(Validate(brand));
-        if (this._errors.Count > 0)
+        _ = this._language.InvokeAsync(this.InvokeAsync, async () =>
         {
-            return;
-        }
-
-        this._saving = true;
-        try
-        {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(brand, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(GameNamePlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, brand, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
+            if (this._disposed)
             {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, brand, json, true, token, default).ConfigureAwait(true);
+                return;
             }
 
-            AdminHostBranding.Invalidate();
-            this.ToastService.ShowSuccess(L("Saved. The website shows it within a minute.", "Đã lưu. Website sẽ hiện trong vòng một phút."));
-        }
-        catch (AdminOperationException ex)
-        {
-            this.ToastService.ShowError(ex.Message);
-        }
-        finally
-        {
-            this._saving = false;
-        }
+            var snapshot = await HostBrandResolver.LoadAsync(this.SettingsService, this.ContextProvider, this.Services.GetService<HostBrandState>(), this.FeatureGate).ConfigureAwait(true);
+            if (!this._disposed)
+            {
+                this._brand = snapshot.Brand;
+                this._brandName = snapshot.EffectiveName;
+                this._brandMonogram = snapshot.Monogram;
+                this._brandLogoUrl = snapshot.AdminLogoUrl;
+                this.RefreshQrSvg();
+                this.StateHasChanged();
+            }
+        });
     }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     private async Task SaveEmailAsync()
     {
@@ -250,7 +267,7 @@ public partial class HostProfile : ComponentBase
     private void LoadPhoneReach()
     {
         var path = ResolvePhoneReachStatePath();
-        var stored = HnmoStateStore.Open(path)?.ReadSection<HostPhoneReachSettings>(PhoneReachSection, JsonSerializerOptions.Default);
+        var stored = HnmoStateStore.OpenShared(path)?.ReadSection<HostPhoneReachSettings>(PhoneReachSection, JsonSerializerOptions.Default);
         if (stored is not null)
         {
             this._tunnelUrl = stored.TunnelUrl ?? string.Empty;
@@ -264,7 +281,7 @@ public partial class HostProfile : ComponentBase
     private string BuildEffectivePhonePlayUrl()
     {
         var tunnel = this._tunnelUrl.Trim();
-        if (tunnel.Length > 0 && TryValidateHttpUrl(tunnel, out var normalizedTunnel))
+        if (this.IsAutoTunnelAllowed && tunnel.Length > 0 && TryValidateHttpUrl(tunnel, out var normalizedTunnel))
         {
             return normalizedTunnel;
         }
@@ -326,6 +343,18 @@ public partial class HostProfile : ComponentBase
         var tunnel = this._tunnelUrl.Trim();
         var label = this._directoryLabel.Trim();
         this._phoneReachError = null;
+        if (!this.IsAutoTunnelAllowed && tunnel.Length > 0)
+        {
+            this._phoneReachError = DisabledFeatureMessage(this.IsAutoTunnelHostPaused);
+            return Task.CompletedTask;
+        }
+
+        if (!this.IsDirectoryListingAllowed && this._directoryOptIn)
+        {
+            this._phoneReachError = DisabledFeatureMessage(this.IsDirectoryListingHostPaused);
+            return Task.CompletedTask;
+        }
+
         if (tunnel.Length > 0 && !TryValidateHttpUrl(tunnel, out tunnel))
         {
             this._phoneReachError = L("The tunnel URL must be a valid http:// or https:// URL without credentials or spaces.", "URL tunnel phải là địa chỉ http:// hoặc https:// hợp lệ, không chứa tài khoản hay khoảng trắng.");
@@ -338,9 +367,13 @@ public partial class HostProfile : ComponentBase
             this._tunnelUrl = tunnel;
             this._directoryLabel = label.Length > 40 ? label[..40] : label;
             var payload = new HostPhoneReachSettings(this._tunnelUrl, this._directoryOptIn, this._directoryLabel);
-            HnmoStateStore.Open(ResolvePhoneReachStatePath())?.WriteSection(PhoneReachSection, payload, JsonSerializerOptions.Default);
+            HnmoStateStore.OpenShared(ResolvePhoneReachStatePath())?.WriteSection(PhoneReachSection, payload, JsonSerializerOptions.Default);
             this.RefreshQrSvg();
             this.ToastService.ShowSuccess(L("Phone-reach & directory settings saved.", "Đã lưu cài đặt điện thoại & danh bạ."));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this._phoneReachError = L("The settings couldn't be saved because the save file is in use. Please try again.", "Không lưu được cài đặt vì tệp lưu đang được dùng. Vui lòng thử lại.");
         }
         finally
         {

@@ -22,8 +22,15 @@ internal static class CastleSiegeRewardDelivery
     /// <returns><c>true</c> when the item was added; otherwise, <c>false</c>.</returns>
     internal static async ValueTask<bool> TryAddToInventoryAsync(Player player, ItemDefinition rewardDefinition)
     {
-        if (player.Inventory is null)
+        if (player.Inventory is null || !rewardDefinition.IsActive)
         {
+            return false;
+        }
+
+        if (player.BackupInventory is not null)
+        {
+            // An open trade or crafting dialog brings the bag and the money back to its backup when it's cancelled,
+            // and a reward given now would be gone: it waits.
             return false;
         }
 
@@ -55,7 +62,7 @@ internal static class CastleSiegeRewardDelivery
         IReadOnlyCollection<Guid> characterIds,
         ItemDefinition rewardDefinition)
     {
-        if (characterIds.Count == 0)
+        if (characterIds.Count == 0 || !rewardDefinition.IsActive)
         {
             return;
         }

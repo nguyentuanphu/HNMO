@@ -41,6 +41,8 @@
 </section>
 
 @code {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
     /// <summary>
     /// Gets or sets the history of the online players.
     /// </summary>
@@ -62,6 +64,6 @@
 
     private void OnSampleAdded(object? sender, EventArgs e)
     {
-        _ = this.InvokeAsync(this.StateHasChanged);
+        _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
     }
 }

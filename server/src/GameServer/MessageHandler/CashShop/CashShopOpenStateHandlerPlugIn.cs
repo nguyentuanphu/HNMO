@@ -30,6 +30,11 @@ internal class CashShopOpenStateHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < CashShopOpenState.Length)
+        {
+            return;
+        }
+
         CashShopOpenState message = packet;
         if (message.IsClosed)
         {

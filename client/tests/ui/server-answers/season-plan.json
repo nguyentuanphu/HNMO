@@ -1,0 +1,100 @@
+{
+  "v": 1,
+  "enabled": true,
+  "now": 1794787200000,
+  "maxBoxLevel": 4,
+  "gates": {
+    "ItemPlus10To15": true,
+    "MasterLevels": true,
+    "Harmony": true,
+    "Wing2": true,
+    "Fenrir": true,
+    "Items380": true,
+    "Wing3": false
+  },
+  "stages": [
+    {
+      "id": "s1",
+      "nameEn": "Launch",
+      "nameVi": "",
+      "descriptionEn": "",
+      "descriptionVi": "",
+      "unlocks": [],
+      "unlocked": true,
+      "unlockedAt": 1794787200000,
+      "reason": "date",
+      "unlockAt": 1794787200000,
+      "requiredBossId": "",
+      "requiredBossKills": 1,
+      "currentBossKills": 0,
+      "requiredPlayerLevel": 0,
+      "requiredPlayersCount": 0,
+      "currentPlayers": 0,
+      "maxBoxLevel": 2
+    },
+    {
+      "id": "s2",
+      "nameEn": "Master \u0026 \u002B15",
+      "nameVi": "",
+      "descriptionEn": "",
+      "descriptionVi": "",
+      "unlocks": [
+        "ItemPlus10To15",
+        "MasterLevels"
+      ],
+      "unlocked": true,
+      "unlockedAt": 1794787200000,
+      "reason": "players",
+      "unlockAt": null,
+      "requiredBossId": "",
+      "requiredBossKills": 1,
+      "currentBossKills": 0,
+      "requiredPlayerLevel": 400,
+      "requiredPlayersCount": 2,
+      "currentPlayers": 2,
+      "maxBoxLevel": 3
+    },
+    {
+      "id": "s3",
+      "nameEn": "Wing 2",
+      "nameVi": "",
+      "descriptionEn": "",
+      "descriptionVi": "",
+      "unlocks": [
+        "Wing2"
+      ],
+      "unlocked": true,
+      "unlockedAt": 1794787200000,
+      "reason": "boss",
+      "unlockAt": null,
+      "requiredBossId": "red-dragon",
+      "requiredBossKills": 1,
+      "currentBossKills": 1,
+      "requiredPlayerLevel": 0,
+      "requiredPlayersCount": 0,
+      "currentPlayers": 0,
+      "maxBoxLevel": 4
+    },
+    {
+      "id": "s4",
+      "nameEn": "Wing 3",
+      "nameVi": "",
+      "descriptionEn": "",
+      "descriptionVi": "",
+      "unlocks": [
+        "Wing3"
+      ],
+      "unlocked": false,
+      "unlockedAt": null,
+      "reason": "",
+      "unlockAt": 1795996800000,
+      "requiredBossId": "",
+      "requiredBossKills": 1,
+      "currentBossKills": 0,
+      "requiredPlayerLevel": 0,
+      "requiredPlayersCount": 0,
+      "currentPlayers": 0,
+      "maxBoxLevel": 5
+    }
+  ]
+}

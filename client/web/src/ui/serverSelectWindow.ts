@@ -50,6 +50,8 @@ export function loadText(percent: number, vi: boolean): string {
 
 /** Shared default server group name used by both desktop and web clients when the host has set nothing. */
 export const DEFAULT_SERVER_GROUP_NAME = 'World 1';
+/** Vietnamese fallback default server group name when the host has set nothing. */
+export const DEFAULT_SERVER_GROUP_NAME_VI = 'Thế giới 1';
 
 /** Host-supplied server/channel metadata shared between desktop and web server lists. */
 export interface SharedChannelMetadata {
@@ -61,24 +63,36 @@ export interface SharedChannelMetadata {
   load: number;
 }
 
-/** Formats a server/channel label identically to desktop's Data::ServerList::FormatSharedChannelLabel. */
-export function formatSharedChannelLabel(meta: SharedChannelMetadata): string {
+const DEFAULT_SERVER_DESC_RE = /^Server\s+\d+$/i;
+
+function resolveChannelBaseName(meta: Omit<SharedChannelMetadata, 'load'>, vi = false): string {
   const trimmedDesc = (meta.description ?? '').trim();
   const trimmedGroup = (meta.groupName ?? '').trim();
-  const group = trimmedGroup || DEFAULT_SERVER_GROUP_NAME;
+  const group = trimmedGroup || (vi ? DEFAULT_SERVER_GROUP_NAME_VI : DEFAULT_SERVER_GROUP_NAME);
   const channel = meta.channel > 0 ? meta.channel : 1;
-  const baseName = trimmedDesc || `${group}-${channel}`;
+  return trimmedDesc && !DEFAULT_SERVER_DESC_RE.test(trimmedDesc) ? trimmedDesc : `${group}-${channel}`;
+}
+
+/** Formats the active server/channel title shown in CharacterWindow, matching desktop ServerList.json characterInfo. */
+export function formatCharacterServerTitle(meta: Omit<SharedChannelMetadata, 'load'>, vi = false): string {
+  const baseName = resolveChannelBaseName(meta, vi);
 
   const tags: string[] = [];
   if (meta.vip) tags.push('VIP');
-  if (typeof meta.pvp === 'boolean') tags.push(meta.pvp ? 'PvP' : 'Non-PvP');
+  if (typeof meta.pvp === 'boolean') tags.push(meta.pvp ? 'PvP' : (vi ? 'không PvP' : 'Non-PvP'));
+  return `[${tags.length ? `${baseName} (${tags.join(' ')})` : baseName}]`;
+}
+
+/** Formats a server/channel label identically to desktop's Data::ServerList::FormatSharedChannelLabel (localized when vi=true). */
+export function formatSharedChannelLabel(meta: SharedChannelMetadata, vi = false): string {
+  const baseName = resolveChannelBaseName(meta, vi);
+
+  const tags: string[] = [];
+  if (meta.vip) tags.push('VIP');
+  if (typeof meta.pvp === 'boolean') tags.push(meta.pvp ? 'PvP' : (vi ? 'không PvP' : 'Non-PvP'));
   const tagged = tags.length ? `${baseName} (${tags.join(' ')})` : baseName;
 
-  const loadSuffix = meta.load >= OVERLOADED_LOAD_PERCENT
-    ? 'Overloaded'
-    : meta.load >= FULL_LOAD_PERCENT
-      ? '(Full)'
-      : `${Math.max(0, Math.round(meta.load))}%`;
+  const loadSuffix = loadText(meta.load, vi) || `${Math.max(0, Math.round(meta.load))}%`;
   return `${tagged} ${loadSuffix}`;
 }
 
@@ -160,6 +174,9 @@ const NARROW_WIDTH = 256;
 /** One original pixel of the window, as rml.ts writes the documents' rem. */
 const rem = (px: number) => `calc(${px} * var(--rml-rem, 12px))`;
 
+/** Room left on each side of the widest group buttons on a phone, in screen pixels. */
+const SCREEN_MARGIN = 6;
+
 /** The stacked layout: the groups over the servers, each column as tall as it needs up to a height, then scrolling. */
 const NARROW_CSS = `
 .narrow #panel { width: ${rem(236)}; }
@@ -170,8 +187,10 @@ const NARROW_CSS = `
 .server-group-btn { white-space: nowrap; }
 .server-group-btn .button-label { white-space: nowrap; }
 #group_col { min-width: max-content; }
-.narrow #group_col { min-width: 0; max-width: 100%; }
-.groups-wide .server-group-btn { width: var(--group-btn-width); }
+/* A long world's text may take the whole screen, past the panel. */
+.narrow #group_col { min-width: 0; max-width: calc(100vw - ${2 * SCREEN_MARGIN}px); }
+.groups-wide .server-group-btn { width: var(--group-btn-width); max-width: none; }
+.groups-wide .server-group-btn .button-label { font-size: calc(1em * var(--group-text-scale, 1)); }
 `;
 
 /** Room left on each side of a world's text that is longer than the theme's button, in original pixels. */
@@ -203,7 +222,7 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
       vip: !!s.vip,
       pvp: s.nonPvp === undefined ? undefined : !s.nonPvp,
       load: s.load,
-    })
+    }, vi)
     : serverButtonName(s.name, !!s.vip, !!s.nonPvp, vi));
   const rows = (group: ServerSelectGroup<T> | undefined): ServerRow[] => (group?.servers ?? []).map((s, index) => {
     const state = loadState(s.load);
@@ -236,6 +255,7 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     pvp_notice_line1: '',
     pvp_notice_line2: '',
     description_text: '',
+    developer_credit: vi ? 'Vận hành bởi HNMO, phát triển bởi HenryN' : 'Powered by HNMO, developed by HenryN',
     serversel_select_group: (position: number) => {
       if (!groups[position]) return;
       options.playClick?.('select');
@@ -264,6 +284,7 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     const root = document.root;
     root.classList.remove('groups-wide');
     root.style.removeProperty('--group-btn-width');
+    root.style.removeProperty('--group-text-scale');
     const one = parseFloat(getComputedStyle(root).getPropertyValue('--rml-rem')) || 1;
     const sizes = [...root.querySelectorAll<HTMLElement>('.server-group-btn')].map((button) => {
       const label = button.querySelector<HTMLElement>('.button-label') ?? button;
@@ -275,7 +296,11 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     });
     const width = groupButtonWidth(sizes, GROUP_TEXT_PAD * one);
     if (width === null) return;
-    root.style.setProperty('--group-btn-width', `${width}px`);
+    // A text wider than the phone is written smaller instead of cut off.
+    const most = narrowScreen() ? window.innerWidth - 2 * SCREEN_MARGIN : Infinity;
+    const pads = 2 * GROUP_TEXT_PAD * one;
+    if (width > most) root.style.setProperty('--group-text-scale', String((most - pads) / (width - pads)));
+    root.style.setProperty('--group-btn-width', `${Math.min(width, most)}px`);
     root.classList.add('groups-wide');
   }
   const fitLater = () => requestAnimationFrame(fitGroupButtons);

@@ -84,10 +84,10 @@ const CSS = `
 @media (pointer: coarse) {
   .hnmo-modal {
     top: auto;
-    bottom: env(safe-area-inset-bottom, 0px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--hnmo-keyboard-inset, 0px));
     transform: translateX(-50%);
     width: min(680px, 100vw);
-    max-height: min(calc(100vh - 20px), 520px);
+    max-height: min(calc(100vh - 20px - var(--hnmo-keyboard-inset, 0px)), 520px);
     border-radius: 14px 14px 0 0;
   }
   .hnmo-modal-head {
@@ -110,10 +110,10 @@ const CSS = `
 @media (max-width: 920px) {
   body.hnmo-modern-hud .hnmo-modal {
     top: auto;
-    bottom: env(safe-area-inset-bottom, 0px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--hnmo-keyboard-inset, 0px));
     transform: translateX(-50%);
     width: min(680px, 100vw);
-    max-height: min(calc(100vh - 20px), 520px);
+    max-height: min(calc(100vh - 20px - var(--hnmo-keyboard-inset, 0px)), 520px);
     border-radius: 14px 14px 0 0;
   }
   body.hnmo-modern-hud .hnmo-modal-head {

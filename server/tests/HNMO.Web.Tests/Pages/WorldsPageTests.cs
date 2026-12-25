@@ -38,9 +38,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 /// <summary>
-/// bUnit and API tests for the Admin Panel Worlds page (<c>/worlds</c>) and <see cref="WebsiteController.GetWorlds"/> (ROADMAP 15.7).
+/// bUnit and API tests for the Admin Panel Worlds page (<c>/worlds</c>) and <see cref="WebsiteController.GetWorldsAsync"/> (ROADMAP 15.7).
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public sealed class WorldsPageTests
 {
     private BunitContext _context = null!;
@@ -86,19 +87,108 @@ public sealed class WorldsPageTests
     public void RendersWorldsPageInEnAndViWithHelpToggle()
     {
         var cut = this._context.Render<Worlds>();
-        Assert.That(cut.Markup, Does.Contain("Worlds &amp; Multi-Realm Databases"));
-        Assert.That(cut.Markup, Does.Contain("hnmo_world_1"));
+        Assert.That(cut.Markup, Does.Contain("Configured Worlds"));
+        Assert.That(cut.Markup, Does.Not.Contain("hnmo_world_1"), "No world has a database of its own.");
 
-        Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Create world from template"));
+        Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("share its players and characters"));
 
-        cut.Find("button[title='Chuyển giao diện sang tiếng Việt']").Click();
-        Assert.That(cut.Markup, Does.Contain("Quản lý Thế giới"));
-        Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Tạo thế giới từ mẫu"));
+        Assert.That(cut.FindAll("button[title='Chuyển giao diện sang tiếng Việt']"), Is.Empty);
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        cut.Render();
+        Assert.That(cut.Markup, Does.Contain("Danh sách Thế giới"));
+        Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("dùng chung người chơi và nhân vật"));
     }
 
-    /// <summary>Verifies <see cref="WebsiteController.GetWorlds"/> exposes grouped world snapshots.</summary>
+    /// <summary>A character can't be moved between worlds which share their characters; the page says so.</summary>
+    /// <param name="language">The language of the page.</param>
+    /// <param name="reason">A part of the reason.</param>
+    /// <param name="note">A part of the note at the new world.</param>
+    [TestCase("en", "already share the same characters", "the database stay the same")]
+    [TestCase("vi", "dùng chung nhân vật", "cơ sở dữ liệu vẫn dùng chung")]
+    public void TransferIsOffAndTheNewWorldSaysWhatItDoes(string language, string reason, string note)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var cut = this._context.Render<Worlds>();
+
+        Assert.That(cut.Find("#worlds-transfer").HasAttribute("disabled"), Is.True);
+        Assert.That(cut.Find("#worlds-transfer-reason").TextContent, Does.Contain(reason));
+        Assert.That(cut.Find("#worlds-create").HasAttribute("disabled"), Is.False);
+        Assert.That(cut.Find("#worlds-create-note").TextContent, Does.Contain(note));
+    }
+
+    /// <summary>A new world takes the rates of the chosen one; a game server of another world is refused.</summary>
     [Test]
-    public void WebsiteControllerExposesGroupedWorlds()
+    public void ANewWorldIsMadeOnlyWithFreeGameServers()
+    {
+        this._registry.UpsertWorld(new WorldDefinition { WorldId = "main", NameEn = "Main", ServerIds = [0, 1], IsDefault = true, ExperienceMultiplier = 3 });
+        var cut = this._context.Render<Worlds>();
+        cut.Find("#createId").Change("second");
+        cut.Find("#createServers").Change("1,2");
+        cut.Find("#worlds-create").Click();
+        cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain("Game server 1 belongs to the world")));
+        Assert.That(this._registry.GetWorlds(), Has.Count.EqualTo(1));
+
+        cut.Find("#createServers").Change("2");
+        cut.Find("#worlds-create").Click();
+        cut.WaitForAssertion(() => Assert.That(this._registry.GetWorlds(), Has.Count.EqualTo(2)));
+        var second = this._registry.GetWorlds().Single(w => w.WorldId == "second");
+        Assert.That((second.ServerIds.Single(), second.ExperienceMultiplier), Is.EqualTo((2, 3d)));
+    }
+
+    /// <summary>The first world is there as soon as the page is opened, not only after a visit to the website.</summary>
+    [Test]
+    public void TheFirstWorldIsMadeByThePage()
+    {
+        using var context = CreateContextWithoutWorlds(AdminOperationTestServices.CreateExecutor(), out var registry);
+        var cut = context.Render<Worlds>();
+
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("tbody code").Select(c => c.TextContent), Is.EqualTo(new[] { "main" })));
+        Assert.That(registry.GetWorlds().Single().ServerIds, Is.EqualTo(new[] { 0, 1 }));
+    }
+
+    /// <summary>Who may only look at the page doesn't make the first world, and isn't told that the page is closed.</summary>
+    [Test]
+    public void AViewerSeesThatThereIsNoWorldYet()
+    {
+        var viewer = new AdminActor("viewer-id", "viewer", "panel", [AdminRoles.Viewer]);
+        using var context = CreateContextWithoutWorlds(AdminOperationTestServices.CreateExecutor(actor: () => viewer), out var registry);
+        var cut = context.Render<Worlds>();
+
+        cut.WaitForAssertion(() => Assert.That(cut.Find("tbody").TextContent.Trim(), Is.EqualTo("No world yet.")));
+        Assert.That(registry.GetWorlds(), Is.Empty);
+    }
+
+    /// <summary>A stopped world, or one without a game server, isn't shown as open.</summary>
+    [Test]
+    public void OnlyARunningWorldWithServersIsShownAsOpen()
+    {
+        this._registry.UpsertWorld(new WorldDefinition { WorldId = "empty", NameEn = "Empty", ServerIds = [], IsRunning = true });
+        this._registry.UpsertWorld(new WorldDefinition { WorldId = "stopped", NameEn = "Stopped one", ServerIds = [5], IsRunning = false });
+        var cut = this._context.Render<Worlds>();
+
+        string StateOf(string id) => cut.FindAll("tbody tr").Single(row => row.QuerySelector("code")!.TextContent == id).Children[5].TextContent.Trim();
+        Assert.That((StateOf("main"), StateOf("empty"), StateOf("stopped")), Is.EqualTo(("Open now", "No game server", "Stopped")));
+    }
+
+    /// <summary>The master rate, which the game doesn't read, isn't on the page; saving keeps what the file holds.</summary>
+    [Test]
+    public void SavingKeepsTheValuesWhichAreNotOnThePage()
+    {
+        this._registry.UpsertWorld(new WorldDefinition { WorldId = "main", NameEn = "Main", ServerIds = [0], IsDefault = true, MasterExperienceMultiplier = 7, DatabaseName = "kept", TransferEnabled = true });
+        var cut = this._context.Render<Worlds>();
+        cut.Find("button[title='Load this world into rate editor']").Click();
+        Assert.That(cut.Markup, Does.Not.Contain("Master EXP").And.Not.Contain("Database Name"));
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save Changes").Click();
+
+        cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain("Saved world settings.")));
+        var main = this._registry.GetWorlds().Single();
+        Assert.That((main.MasterExperienceMultiplier, main.DatabaseName, main.TransferEnabled), Is.EqualTo((7d, "kept", true)));
+    }
+
+    /// <summary>Verifies <see cref="WebsiteController.GetWorldsAsync"/> exposes grouped world snapshots.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task WebsiteControllerExposesGroupedWorldsAsync()
     {
         var serverMock = new Mock<IGameServer>();
         serverMock.SetupGet(s => s.Id).Returns(0);
@@ -110,12 +200,12 @@ public sealed class WorldsPageTests
             new Dictionary<int, IGameServer> { [0] = serverMock.Object },
             this._registry);
 
-        var result = controller.GetWorlds() as OkObjectResult;
+        var result = await controller.GetWorldsAsync().ConfigureAwait(false) as OkObjectResult;
         Assert.That(result, Is.Not.Null);
         Assert.That(result!.StatusCode, Is.EqualTo(200));
     }
 
-    /// <summary>Each world shows its season across all 4 realms, and the season can be chosen when a world is made.</summary>
+    /// <summary>Each world shows its season across all 4 realms, and the season can be chosen when a world is edited.</summary>
     [Test]
     public void ShowsEachWorldsSeasonAndOffersTheChoice()
     {
@@ -127,7 +217,8 @@ public sealed class WorldsPageTests
 
         var badges = cut.FindAll(".world-season-badge").Select(b => b.TextContent.Trim()).ToList();
         Assert.That(badges, Is.EquivalentTo(new[] { "S6.3", "S9", "Arena", "Classic 0.97d" }));
-        var options = cut.FindAll("#tplSeason option").Select(o => o.TextContent.Trim()).ToList();
+        cut.Find("button[title='Load this world into rate editor']").Click();
+        var options = cut.FindAll("#editSeason option").Select(o => o.TextContent.Trim()).ToList();
         Assert.That(options, Is.EqualTo(new[] { "Season 6.3", "Season 9", "Arena", "Classic 0.97d" }));
     }
 
@@ -246,6 +337,16 @@ public sealed class WorldsPageTests
         Assert.That(byId["unmatched"].CachedOnlinePlayers, Is.EqualTo(7), "negative control: unmatched world keeps prior cached count");
     }
 
+    /// <summary>Verifies <see cref="Worlds"/> includes Classic 0.97d as an explicit selectable season in #editSeason.</summary>
+    [Test]
+    public void WorldsModal_ContainsClassicSeasonOption()
+    {
+        var cut = this._context.Render<Worlds>();
+        cut.Find("button[title='Load this world into rate editor']").Click();
+        var editOptions = cut.FindAll("#editSeason option").Select(o => o.GetAttribute("value")).ToArray();
+        Assert.That(editOptions, Does.Contain(nameof(WorldSeason.Classic)));
+    }
+
     /// <summary>
     /// Reproduces i266: requesting <c>GET /worlds</c> over the real <see cref="WebApplicationExtensions.AddAdminPanel"/>
     /// + <see cref="WebApplicationExtensions.ConfigureAdminPanel"/> pipeline must resolve <see cref="WorldsOperations"/>
@@ -306,6 +407,7 @@ public sealed class WorldsPageTests
 
             builder.Services.AddSingleton<IAdminUserRepository>(users);
             builder.Services.AddSingleton<IApiKeyRepository>(new InMemoryApiKeyRepository());
+            builder.Services.AddSingleton(HostAgreementTestSettings.Accepted());
             builder.Services.AddSingleton(Mock.Of<IAdminAuditRepository>());
             builder.Services.AddSingleton<IList<IManageableServer>>(new List<IManageableServer>());
             builder.Services.AddSingleton<IConfigurationChangePublisher>(IConfigurationChangePublisher.None);
@@ -395,6 +497,24 @@ public sealed class WorldsPageTests
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         Assert.That(scope.ServiceProvider.GetService<WorldsOperations>(), Is.Not.Null);
+    }
+
+    private static BunitContext CreateContextWithoutWorlds(AdminOperationExecutor executor, out WorldRegistryService registry)
+    {
+        registry = new WorldRegistryService();
+        var servers = new[] { 1, 0 }.Select(id =>
+        {
+            var server = new Mock<IGameServer>();
+            server.SetupGet(s => s.Id).Returns(id);
+            return (IManageableServer)server.Object;
+        }).ToArray();
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.SetupGet(p => p.Servers).Returns(servers);
+        var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.Services.AddSingleton(new WorldsOperations(registry, serverProvider.Object, new InMemoryPersistenceContextProvider(), executor));
+        context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+        return context;
     }
 
     private sealed class ListLoggerProvider(System.Collections.Concurrent.ConcurrentQueue<string> logs) : ILoggerProvider

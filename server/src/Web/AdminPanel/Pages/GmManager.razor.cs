@@ -35,7 +35,6 @@ public partial class GmManager
     private string _assignReason = string.Empty;
     private bool _promoteOffline = true;
     private GmPermission _selectedPermissions = GmPermission.Announce | GmPermission.MoveSummonGoto | GmPermission.InspectInventory;
-    private bool _isVi;
     private bool _busy;
     private bool _isLoading = true;
     private bool _accessDenied;
@@ -47,11 +46,8 @@ public partial class GmManager
     [Inject]
     private GmManagerOperations Operations { get; set; } = null!;
 
-    /// <inheritdoc />
-    protected override void OnInitialized()
-    {
-        this._isVi = string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsVi =>
+        string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -69,6 +65,9 @@ public partial class GmManager
     /// <inheritdoc />
     public void Dispose() => this._disposed = true;
 
+    private static string CommandsOf(GmPermission permission) =>
+        string.Join(", ", GmCommandPermissionCatalog.AllMappings.Where(entry => entry.Value == permission).Select(entry => entry.Key).Order(StringComparer.Ordinal));
+
     private static string FormatSydney(DateTime utc)
     {
         var safeUtc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
@@ -76,9 +75,7 @@ public partial class GmManager
         return sydney.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
     }
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private bool HasPermission(GmPermission flag) => (this._selectedPermissions & flag) == flag;
 
@@ -206,13 +203,16 @@ public partial class GmManager
         try
         {
             var reason = string.IsNullOrWhiteSpace(this._assignReason) ? "GM access revoked" : this._assignReason;
-            await this.Operations.RevokeGmAsync(characterName, this._promoteOffline, reason, CancellationToken.None).ConfigureAwait(true);
+            await this.Operations.RevokeGmAsync(characterName, reason, CancellationToken.None).ConfigureAwait(true);
             await this.ReloadAsync().ConfigureAwait(true);
             this._status = this.L($"Revoked GM permissions for {characterName}.", $"Đã thu hồi quyền GM của {characterName}.");
         }
         catch (Exception ex)
         {
             this._error = ex.Message;
+
+            // The permissions may be withdrawn already, although the status of the character couldn't be lowered.
+            await this.ReloadAsync().ConfigureAwait(true);
         }
         finally
         {

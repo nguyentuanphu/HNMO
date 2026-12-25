@@ -14,6 +14,20 @@ using HNMO.Interfaces;
 /// </summary>
 public interface IPlayerContext : IContext
 {
+    /// <summary>Gets a value indicating whether feature-state row writes can share this context's database transaction.</summary>
+    bool SupportsTransactionalFeatureStateWrites => false;
+
+    /// <summary>Saves pending context changes alongside feature-state row upserts and deletes in one transaction when supported.</summary>
+    /// <param name="upserts">Feature rows to upsert.</param>
+    /// <param name="deletes">Feature row keys to delete.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if committed; otherwise <c>false</c>.</returns>
+    ValueTask<bool> SaveChangesWithFeatureStatesAsync(
+        IReadOnlyList<HnmoFeatureRow> upserts,
+        IReadOnlyList<(string Feature, string ScopeId)> deletes,
+        CancellationToken cancellationToken = default)
+        => this.SaveChangesAsync(cancellationToken);
+
     /// <summary>
     /// Gets the letter body by the id of its header.
     /// </summary>
@@ -93,6 +107,13 @@ public interface IPlayerContext : IContext
     /// The account, if exists. Otherwise, null.
     /// </returns>
     ValueTask<Account?> GetAccountByLoginNameAsync(string loginName, CancellationToken cancellationToken = default);
+
+    /// <summary>Determines whether any non-template, non-bot account uses <paramref name="loginName"/> ignoring case.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if a case-insensitive match exists.</returns>
+    async ValueTask<bool> AccountExistsIgnoreCaseAsync(string loginName, CancellationToken cancellationToken = default)
+        => await this.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not null;
 
     /// <summary>
     /// Gets the accounts ordered by login name.
@@ -527,6 +548,37 @@ public interface IPlayerContext : IContext
         Guid resetsAttributeId,
         int count,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Determines whether the tracked entity for <paramref name="accountId"/> has uncommitted coin balance modifications
+    /// (<see cref="Account.WCoinC"/>, <see cref="Account.WCoinP"/>, or <see cref="Account.GoblinPoints"/>).
+    /// </summary>
+    /// <param name="accountId">The persistent account identifier.</param>
+    /// <returns><c>true</c> if any tracked coin balance property is modified; otherwise <c>false</c>.</returns>
+    bool HasModifiedAccountCoins(Guid accountId) => false;
+
+    /// <summary>
+    /// Atomically applies relative coin deltas to an account row within <c>0..int.MaxValue</c>.
+    /// </summary>
+    /// <remarks>
+    /// Implementations that do not support relative atomic updates return <see langword="null"/>.
+    /// Callers must treat <see langword="null"/> as unapplied (missing account, blocked saves, dirty tracked coin edits, or out-of-bounds delta).
+    /// </remarks>
+    /// <param name="accountId">The persistent account identifier.</param>
+    /// <param name="deltaC">The signed WCoin (C) delta.</param>
+    /// <param name="deltaP">The signed WCoin (P) delta.</param>
+    /// <param name="deltaG">The signed Goblin Points delta.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>
+    /// The resulting balances when the account exists and every updated balance stays within <c>0..int.MaxValue</c>;
+    /// otherwise <c>null</c> without modifying the row.
+    /// </returns>
+    ValueTask<CoinBalances?> TryAdjustAccountCoinsAsync(
+        Guid accountId,
+        int deltaC,
+        int deltaP,
+        int deltaG,
+        CancellationToken cancellationToken = default) => ValueTask.FromResult<CoinBalances?>(null);
 
     /// <summary>
     /// Gets the summary of a character.

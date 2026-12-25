@@ -56,6 +56,15 @@ public interface IHnmoVersionedRowBackend : IHnmoPlayerStateRowBackend
         => upserts.Count == 0
             ? this.TryCommit(write, appends, deletes)
             : throw new NotSupportedException("Backend does not support atomic upserts.");
+
+    /// <summary>
+    /// Atomically inserts all <paramref name="rows"/> only when none of their <c>(Feature, ScopeId)</c> keys already exist.
+    /// If any key already exists, no row is written and <c>false</c> is returned.
+    /// </summary>
+    /// <param name="rows">The rows to insert atomically.</param>
+    /// <returns><c>true</c> if all rows were inserted; <c>false</c> if any key already existed.</returns>
+    bool TryInsertAllIfAbsent(IReadOnlyList<HnmoFeatureRow> rows)
+        => throw new NotSupportedException("Backend does not support atomic multi-row insert-if-absent.");
 }
 
 /// <summary>A row with its version (incremented by every write; a new row has version 1).</summary>

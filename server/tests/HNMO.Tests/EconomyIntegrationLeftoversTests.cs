@@ -221,6 +221,31 @@ public class EconomyIntegrationLeftoversTests
         Assert.That(player.Inventory!.Items.Where(i => i.Definition == life), Is.Empty);
     }
 
+    /// <summary>Neither command does anything while the bag has a backup (an open trade or crafting dialog).</summary>
+    /// <param name="exchange">Whether it's the exchange, otherwise the combine.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task NothingIsTakenOrGivenWhileTheBagHasABackupAsync(bool exchange)
+    {
+        var (plugIn, player, life, output) = await this.CreatePlayerAsync(outputWidth: 1).ConfigureAwait(false);
+        var materials = await AddAsync(player, life, FirstBagSlot, 5).ConfigureAwait(false);
+        ValueTask Run() => exchange ? plugIn.ExchangeAsync(player, ExchangeId) : plugIn.CombineAsync(player, RecipeId);
+
+        player.BackupInventory = new BackupItemStorage(player.Inventory!.ItemStorage);
+        await Run().ConfigureAwait(false);
+
+        Assert.That(player.Inventory.GetItem(FirstBagSlot), Is.SameAs(materials));
+        Assert.That(materials.Durability, Is.EqualTo(5));
+        Assert.That(player.Inventory.Items.Count(i => i.Definition == output), Is.Zero);
+        Assert.That(player.Account!.WCoinC, Is.Zero);
+
+        // The same command works as soon as the dialog is closed.
+        player.BackupInventory = null;
+        await Run().ConfigureAwait(false);
+        Assert.That(player.Inventory.Items, Does.Not.Contain(materials));
+    }
+
     /// <summary>K3: a bound material makes the combine's output bound; free materials make a free output.</summary>
     /// <param name="bound">Whether one of the stacks is bound.</param>
     /// <returns>A task.</returns>

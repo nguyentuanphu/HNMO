@@ -4,6 +4,7 @@
 #include "I18N/All.h"
 
 #include "Audio/DSPlaySound.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/Core/WindowSystem.h"
 #include "World/MapInfra/MapManager.h"
 #include "MUHelper/MuHelper.h"
@@ -110,17 +111,24 @@ bool CMuHelperBar::UpdateKeyEvent()
 
 bool CMuHelperBar::Update()
 {
+    const bool muHelperEnabled = GameLogic::SeasonNine::ClientState().MuHelperEnabled();
     if (m_bRmlConfigClicked)
     {
         m_bRmlConfigClicked = false;
-        g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MUHELPER);
-        PlayBuffer(SOUND_CLICK01);
+        if (muHelperEnabled)
+        {
+            g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MUHELPER);
+            PlayBuffer(SOUND_CLICK01);
+        }
     }
     else if (m_bRmlToggleClicked)
     {
         m_bRmlToggleClicked = false;
-        MUHelper::g_MuHelper.Toggle();
-        PlayBuffer(SOUND_CLICK01);
+        if (muHelperEnabled)
+        {
+            MUHelper::g_MuHelper.Toggle();
+            PlayBuffer(SOUND_CLICK01);
+        }
     }
 
     if ((IsVisible() == true) && (Hero != NULL))
@@ -177,7 +185,8 @@ float CMuHelperBar::GetLayerDepth()
 
 void CMuHelperBar::SyncDocVisibility(bool sceneAllowsShow)
 {
-    UI::RmlBridge::SyncDocumentVisibility(m_RmlView.Document(), IsVisible() && sceneAllowsShow);
+    const bool show = IsVisible() && sceneAllowsShow && GameLogic::SeasonNine::ClientState().MuHelperEnabled();
+    UI::RmlBridge::SyncDocumentVisibility(m_RmlView.Document(), show);
 }
 
 void CMuHelperBar::OpenningProcess()

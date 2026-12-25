@@ -208,7 +208,18 @@ export class OnlineWorld {
   }
 
   async spawn(id: number, create: () => Promise<Character>, placement: Placement): Promise<void> {
-    if (id === this.playerId || this.characters.has(id) || this.pendingSpawns.has(id)) return;
+    if (id === this.playerId || this.pendingSpawns.has(id)) return;
+    const existing = this.characters.get(id);
+    if (existing) {
+      // A dead entity can stay in characters when removal skipped OutOfScope (!IsActive()) and the map reused its id;
+      // evict and release it so the new spawn isn't dropped.
+      if (!existing.dead) return;
+      this.root.remove(existing.group);
+      this.characters.delete(id);
+      this.onEffects?.(id, null);
+      existing.release();
+      this.onChange?.();
+    }
     // This add owns the id until it shows its model or loses it (out of view, cleared, disposed): a later add of the same
     // id gets a token of its own, and an older add that finishes loading afterwards neither shows nor clears anything.
     const token: PendingSpawn = { placement: { ...placement }, shown: this.takeLastShown(id), snapped: false };
@@ -282,15 +293,24 @@ export class OnlineWorld {
 
   addPlayer(player: AddCharacterPacket): void {
     const id = player.Id & ID_MASK;
+    const existing = this.characters.get(id);
+    const willSpawn = id !== this.playerId && !this.pendingSpawns.has(id) && (!existing || existing.dead);
     const bodySet = classOfAppearance(player.AppearanceAndEffects) + 1;
     const { equipment } = parseAppearance(player.AppearanceAndEffects);
     // The effects follow the appearance (27 bytes): a count, then one byte per effect.
     const effects = player.AppearanceAndEffects;
     const count = effects[APPEARANCE_LENGTH] ?? 0;
-    this.onEffects?.(id, [...effects.subarray(APPEARANCE_LENGTH + 1, APPEARANCE_LENGTH + 1 + count)]);
-    this.spawn(id, () => createPlayerCharacter({ id, name: player.Name, bodySet, equipment }), {
-      x: player.CurrentPositionX, y: player.CurrentPositionY, targetX: player.TargetPositionX, targetY: player.TargetPositionY, rotation: player.Rotation,
-    });
+    if (willSpawn) {
+      this.npcTypes.delete(id);
+      this.spawn(id, () => createPlayerCharacter({ id, name: player.Name, bodySet, equipment, mapNumber: this.world.mapNumber }), {
+        x: player.CurrentPositionX, y: player.CurrentPositionY, targetX: player.TargetPositionX, targetY: player.TargetPositionY, rotation: player.Rotation,
+      });
+    }
+    // Set after spawn begins synchronously so evicting a dead entity under the same id doesn't clear the new player's effects;
+    // also refresh effects for a live player (e.g. teleport buff updates).
+    if (willSpawn || existing?.kind === 'player') {
+      this.onEffects?.(id, [...effects.subarray(APPEARANCE_LENGTH + 1, APPEARANCE_LENGTH + 1 + count)]);
+    }
   }
 
   remove(packet: OutOfScopePacket): void {
@@ -315,6 +335,18 @@ export class OnlineWorld {
       character.release();
     }
     this.onChange?.();
+  }
+
+  /** Removes a dead entity after its death animation finishes, guarding against ID reuse. */
+  removeDead(id: number, character: Character): boolean {
+    if (this.characters.get(id) !== character || !character.dead) return false;
+    this.root.remove(character.group);
+    this.characters.delete(id);
+    this.npcTypes.delete(id);
+    this.onEffects?.(id, null);
+    character.release();
+    this.onChange?.();
+    return true;
   }
 
   walked(packet: ObjectWalkedPacket): void {

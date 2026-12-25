@@ -19,6 +19,11 @@ using HNMO.Persistence.Initialization.Properties;
 /// </summary>
 public class AncientSets : InitializerBase
 {
+    /// <summary>
+    /// The number of lucky armors: nine sets of five items and two of four.
+    /// </summary>
+    private const int LuckyArmorCount = 53;
+
     private readonly IDictionary<AttributeDefinition, IncreasableItemOption> _bonusOptions = new Dictionary<AttributeDefinition, IncreasableItemOption>();
     private readonly ItemOptionType _ancientBonusOptionType;
     private readonly ItemOptionType _ancientOptionType;
@@ -145,7 +150,7 @@ public class AncientSets : InitializerBase
             (Stats.MaximumPhysBaseDmg, 20.0f),
             (Stats.MaximumPhysBaseDmg, 30.0f),
             (Stats.MaximumPhysBaseDmg, 40.0f),
-            (Stats.SkillDamageBonus, 50.0f),
+            (Stats.SkillDamageBonus, 40.0f),
             (Stats.TotalStrength, 40.0f));
         berserker.SetGuid(6, 2);
         this.AddItems(
@@ -539,8 +544,8 @@ public class AncientSets : InitializerBase
         karis.SetGuid(13, 2);
         this.AddItems(
             karis,
-            (13, ItemGroups.Helm, Stats.TotalVitality, 2),
-            (13, ItemGroups.Boots, Stats.TotalVitality, 2),
+            (13, ItemGroups.Helm, Stats.TotalVitality, 1),
+            (13, ItemGroups.Boots, Stats.TotalVitality, 1),
             (13, ItemGroups.Pants, Stats.TotalVitality, 2));
 
         var gywen = this.AddAncientSet(
@@ -696,6 +701,7 @@ public class AncientSets : InitializerBase
             (40, ItemGroups.Helm, Stats.TotalVitality, 2));
 
         this.AddRageFighterSets();
+        this.AddLuckyArmorSets();
     }
 
     /// <summary>
@@ -740,6 +746,309 @@ public class AncientSets : InitializerBase
             (59, ItemGroups.Armor, Stats.TotalStrength, 2),
             (59, ItemGroups.Pants, Stats.TotalAgility, 2),
             (59, ItemGroups.Boots, Stats.TotalAgility, 1));
+    }
+
+    /// <summary>
+    /// Adds the bonuses of the lucky armors (numbers 62 to 72), as the client's set tables define them.
+    /// </summary>
+    /// <remarks>
+    /// The sets always apply, because the lucky armors are no ancient items: They have no set discriminator, so that
+    /// they keep their durability and may still get a harmony option. That way, existing armors get the bonus, too.
+    /// Without the lucky armors, or when the sets exist already, nothing is added.
+    /// </remarks>
+    internal void AddLuckyArmorSets()
+    {
+        if (this.GameConfiguration.Items.Count(LuckyItems.IsLuckyArmor) < LuckyArmorCount
+            || this.GameConfiguration.ItemSetGroups.Any(set => set.AlwaysApplies && set.Name.ValueInNeutralLanguage == "Moros"))
+        {
+            return;
+        }
+
+        (AttributeDefinition Attribute, float Value, AggregateType AggregateType)[] firstTier =
+        [
+            (Stats.MaximumHealth, 30.0f, AggregateType.AddRaw),
+            (Stats.SkillDamageBonus, 25.0f, AggregateType.AddRaw),
+            (Stats.DefenseBase, 20.0f, AggregateType.AddFinal),
+            (Stats.DoubleDamageChance, 0.10f, AggregateType.AddRaw),
+            (Stats.CriticalDamageChance, 0.10f, AggregateType.AddRaw),
+            (Stats.ExcellentDamageChance, 0.10f, AggregateType.AddRaw),
+            (Stats.CriticalDamageBonus, 10.0f, AggregateType.AddRaw),
+            (Stats.ExcellentDamageBonus, 10.0f, AggregateType.AddRaw),
+        ];
+        (AttributeDefinition Attribute, float Value, AggregateType AggregateType)[] secondTier =
+        [
+            (Stats.MaximumHealth, 50.0f, AggregateType.AddRaw),
+            (Stats.DefenseBase, 40.0f, AggregateType.AddFinal),
+            (Stats.DoubleDamageChance, 0.15f, AggregateType.AddRaw),
+            (Stats.CriticalDamageChance, 0.15f, AggregateType.AddRaw),
+            (Stats.ExcellentDamageChance, 0.15f, AggregateType.AddRaw),
+            (Stats.CriticalDamageBonus, 20.0f, AggregateType.AddRaw),
+            (Stats.ExcellentDamageBonus, 20.0f, AggregateType.AddRaw),
+            (Stats.DefenseIgnoreChance, 0.05f, AggregateType.AddRaw),
+        ];
+
+        // The sets of the Magic Gladiator (no helm) and the Rage Fighter (no gloves) have the same options in the same
+        // order; with their four items, the critical damage chance needs the complete set.
+        this.AddLuckyArmorSet(LocalizedString.FromResource(() => ItemSetNames.Moros), LocalizedString.FromResource(() => ItemOptionNames.MorosLuckySet), 39, 62, firstTier);
+        this.AddLuckyArmorSet(LocalizedString.FromResource(() => ItemSetNames.Dione), LocalizedString.FromResource(() => ItemOptionNames.DioneLuckySet), 40, 63, firstTier);
+        this.AddLuckyArmorSet(LocalizedString.FromResource(() => ItemSetNames.Hades), LocalizedString.FromResource(() => ItemOptionNames.HadesLuckySet), 41, 64, firstTier);
+        this.AddLuckyArmorSet(LocalizedString.FromResource(() => ItemSetNames.Ophion), LocalizedString.FromResource(() => ItemOptionNames.OphionLuckySet), 42, 65, firstTier);
+        this.AddLuckyArmorSet(LocalizedString.FromResource(() => ItemSetNames.Meter), LocalizedString.FromResource(() => ItemOptionNames.MeterLuckySet), 43, 66, secondTier);
+        this.AddLuckyArmorSet(LocalizedString.FromResource(() => ItemSetNames.Hegaton), LocalizedString.FromResource(() => ItemOptionNames.HegatonLuckySet), 44, 67, secondTier);
+        this.AddLuckyArmorSet(LocalizedString.FromResource(() => ItemSetNames.Castol), LocalizedString.FromResource(() => ItemOptionNames.CastolLuckySet), 45, 68, secondTier);
+        this.AddLuckyArmorSet(LocalizedString.FromResource(() => ItemSetNames.Taros), LocalizedString.FromResource(() => ItemOptionNames.TarosLuckySet), 46, 69, secondTier);
+        this.AddLuckyArmorSet(LocalizedString.FromResource(() => ItemSetNames.Nemesis), LocalizedString.FromResource(() => ItemOptionNames.NemesisLuckySet), 47, 70, secondTier);
+        this.AddLuckyArmorSet(LocalizedString.FromResource(() => ItemSetNames.Amis), LocalizedString.FromResource(() => ItemOptionNames.AmisLuckySet), 48, 71, secondTier);
+        this.AddLuckyArmorSet(LocalizedString.FromResource(() => ItemSetNames.Trite), LocalizedString.FromResource(() => ItemOptionNames.TriteLuckySet), 49, 72, secondTier);
+    }
+
+    /// <summary>
+    /// Adds the ancient sets which came with Season 9 (numbers 50 to 63), as the Season 9 client defines them.
+    /// When the sets exist already, nothing is added.
+    /// </summary>
+    internal void AddSeasonNineSets()
+    {
+        if (this.GameConfiguration.ItemSetGroups.Any(set => set.Name.ValueInNeutralLanguage == "Mahes"))
+        {
+            return;
+        }
+
+        var mahes = this.AddAncientSet(
+            LocalizedString.FromResource(() => ItemSetNames.Mahes),
+            LocalizedString.FromResource(() => ItemOptionNames.MahesAncientSet),
+            50,
+            (Stats.MaximumHealth, 100.0f, AggregateType.AddRaw),
+            (Stats.DefenseIgnoreChance, 0.06f, AggregateType.AddRaw),
+            (Stats.DefenseIncreaseWithEquippedShield, 0.17f, AggregateType.AddRaw));
+        this.AddItems(
+            mahes,
+            (12, ItemGroups.Shields, Stats.TotalVitality, 1),
+            (16, ItemGroups.Pants, Stats.TotalVitality, 1));
+
+        var bes = this.AddAncientSet(
+            LocalizedString.FromResource(() => ItemSetNames.Bes),
+            LocalizedString.FromResource(() => ItemOptionNames.BesAncientSet),
+            51,
+            (Stats.TotalEnergy, 200.0f, AggregateType.AddRaw),
+            (Stats.WizardryBaseDmgIncrease, 1.09f, AggregateType.Multiplicate),
+            (Stats.SkillDamageBonus, 80.0f, AggregateType.AddRaw));
+        this.AddItems(
+            bes,
+            (8, ItemGroups.Staff, Stats.TotalEnergy, 1),
+            (35, ItemGroups.Pants, Stats.TotalVitality, 1));
+
+        var serket = this.AddAncientSet(
+            LocalizedString.FromResource(() => ItemSetNames.Serket),
+            LocalizedString.FromResource(() => ItemOptionNames.SerketAncientSet),
+            52,
+            (Stats.TotalAgility, 40.0f, AggregateType.AddRaw),
+            (Stats.DefenseBase, 90.0f, AggregateType.AddFinal),
+            (Stats.FinalDamageBonus, 40.0f, AggregateType.AddRaw));
+        this.AddItems(
+            serket,
+            (36, ItemGroups.Helm, Stats.TotalVitality, 1),
+            (36, ItemGroups.Pants, Stats.TotalVitality, 1));
+
+        var apis = this.AddAncientSet(
+            LocalizedString.FromResource(() => ItemSetNames.Apis),
+            LocalizedString.FromResource(() => ItemOptionNames.ApisAncientSet),
+            53,
+            (Stats.TotalStrength, 60.0f, AggregateType.AddRaw),
+            (Stats.CriticalDamageBonus, 40.0f, AggregateType.AddRaw),
+            (Stats.ExcellentDamageBonus, 40.0f, AggregateType.AddRaw));
+        this.AddItems(
+            apis,
+            (37, ItemGroups.Boots, Stats.TotalVitality, 1),
+            (13, ItemGroups.Misc1, Stats.TotalStrength, 2));
+
+        var khons = this.AddAncientSet(
+            LocalizedString.FromResource(() => ItemSetNames.Khons),
+            LocalizedString.FromResource(() => ItemOptionNames.KhonsAncientSet),
+            54,
+            (Stats.MaximumHealth, 200.0f, AggregateType.AddRaw),
+            (Stats.CriticalDamageChance, 0.03f, AggregateType.AddRaw),
+            (Stats.ExcellentDamageChance, 0.03f, AggregateType.AddRaw));
+        this.AddItems(
+            khons,
+            (27, ItemGroups.Gloves, Stats.TotalVitality, 1),
+            (27, ItemGroups.Boots, Stats.TotalVitality, 1));
+
+        var hapy = this.AddAncientSet(
+            LocalizedString.FromResource(() => ItemSetNames.Hapy),
+            LocalizedString.FromResource(() => ItemOptionNames.HapyAncientSet),
+            55,
+            (Stats.TotalAgility, 10.0f, AggregateType.AddRaw),
+            (Stats.DefenseIgnoreChance, 0.01f, AggregateType.AddRaw),
+            (Stats.DefenseBase, 40.0f, AggregateType.AddFinal));
+        this.AddItems(
+            hapy,
+            (41, ItemGroups.Armor, Stats.TotalVitality, 1),
+            (41, ItemGroups.Boots, Stats.TotalVitality, 1));
+
+        var horus = this.AddAncientSet(
+            LocalizedString.FromResource(() => ItemSetNames.Horus),
+            LocalizedString.FromResource(() => ItemOptionNames.HorusAncientSet),
+            56,
+            (Stats.MinimumPhysBaseDmg, 80.0f, AggregateType.AddRaw),
+            (Stats.SkillDamageBonus, 60.0f, AggregateType.AddRaw),
+            (Stats.DoubleDamageChance, 0.04f, AggregateType.AddRaw));
+        this.AddItems(
+            horus,
+            (33, ItemGroups.Swords, Stats.TotalStrength, 1),
+            (28, ItemGroups.Misc1, null, 2));
+
+        var bragi = this.AddAncientSet(
+            LocalizedString.FromResource(() => ItemSetNames.Bragi),
+            LocalizedString.FromResource(() => ItemOptionNames.BragiAncientSet),
+            57,
+            (Stats.TotalStrength, 10.0f, AggregateType.AddRaw),
+            (Stats.TotalStrength, 20.0f, AggregateType.AddRaw),
+            (Stats.TotalStrength, 30.0f, AggregateType.AddRaw),
+            (Stats.MaximumHealth, 50.0f, AggregateType.AddRaw),
+            (Stats.MinimumPhysBaseDmg, 30.0f, AggregateType.AddRaw),
+            (Stats.TwoHandedWeaponDamageIncrease, 0.06f, AggregateType.AddRaw),
+            (Stats.DoubleDamageChance, 0.03f, AggregateType.AddRaw),
+            (Stats.SkillDamageBonus, 50.0f, AggregateType.AddRaw));
+        this.AddItems(
+            bragi,
+            (17, ItemGroups.Swords, Stats.TotalStrength, 1),
+            (17, ItemGroups.Helm, Stats.TotalVitality, 1),
+            (17, ItemGroups.Armor, Stats.TotalVitality, 1),
+            (17, ItemGroups.Pants, Stats.TotalVitality, 1),
+            (17, ItemGroups.Boots, Stats.TotalVitality, 1));
+
+        var alvis = this.AddAncientSet(
+            LocalizedString.FromResource(() => ItemSetNames.Alvis),
+            LocalizedString.FromResource(() => ItemOptionNames.AlvisAncientSet),
+            58,
+            (Stats.DoubleDamageChance, 0.01f, AggregateType.AddRaw),
+            (Stats.DoubleDamageChance, 0.02f, AggregateType.AddRaw),
+            (Stats.DoubleDamageChance, 0.03f, AggregateType.AddRaw),
+            (Stats.TotalEnergy, 10.0f, AggregateType.AddRaw),
+            (Stats.DefenseIgnoreChance, 0.01f, AggregateType.AddRaw),
+            (Stats.CriticalDamageChance, 0.08f, AggregateType.AddRaw),
+            (Stats.ExcellentDamageChance, 0.08f, AggregateType.AddRaw),
+            (Stats.DefenseIncreaseWithEquippedShield, 0.08f, AggregateType.AddRaw));
+        this.AddItems(
+            alvis,
+            (9, ItemGroups.Staff, Stats.TotalEnergy, 1),
+            (18, ItemGroups.Armor, Stats.TotalVitality, 1),
+            (18, ItemGroups.Gloves, Stats.TotalVitality, 1),
+            (18, ItemGroups.Boots, Stats.TotalVitality, 1),
+            (27, ItemGroups.Misc1, Stats.TotalVitality, 2));
+
+        var frigg = this.AddAncientSet(
+            LocalizedString.FromResource(() => ItemSetNames.Frigg),
+            LocalizedString.FromResource(() => ItemOptionNames.FriggAncientSet),
+            59,
+            (Stats.MinimumPhysBaseDmg, 40.0f, AggregateType.AddRaw),
+            (Stats.MaximumPhysBaseDmg, 40.0f, AggregateType.AddRaw),
+            (Stats.MinimumPhysBaseDmg, 50.0f, AggregateType.AddRaw),
+            (Stats.MaximumPhysBaseDmg, 50.0f, AggregateType.AddRaw),
+            (Stats.CriticalDamageChance, 0.07f, AggregateType.AddRaw),
+            (Stats.ExcellentDamageChance, 0.07f, AggregateType.AddRaw),
+            (Stats.MaximumHealth, 50.0f, AggregateType.AddRaw),
+            (Stats.DefenseBase, 20.0f, AggregateType.AddFinal));
+        this.AddItems(
+            frigg,
+            (17, ItemGroups.Bows, Stats.TotalAgility, 1),
+            (19, ItemGroups.Armor, Stats.TotalVitality, 1),
+            (19, ItemGroups.Pants, Stats.TotalVitality, 1),
+            (19, ItemGroups.Boots, Stats.TotalVitality, 1),
+            (26, ItemGroups.Misc1, Stats.TotalAgility, 2));
+
+        var tyr = this.AddAncientSet(
+            LocalizedString.FromResource(() => ItemSetNames.Tyr),
+            LocalizedString.FromResource(() => ItemOptionNames.TyrAncientSet),
+            60,
+            (Stats.TotalStrength, 20.0f, AggregateType.AddRaw),
+            (Stats.TotalAgility, 20.0f, AggregateType.AddRaw),
+            (Stats.TotalEnergy, 20.0f, AggregateType.AddRaw),
+            (Stats.TotalVitality, 20.0f, AggregateType.AddRaw),
+            (Stats.DoubleDamageChance, 0.01f, AggregateType.AddRaw),
+            (Stats.WizardryBaseDmgIncrease, 1.01f, AggregateType.Multiplicate),
+            (Stats.TwoHandedWeaponDamageIncrease, 0.06f, AggregateType.AddRaw),
+            (Stats.ExcellentDamageChance, 0.12f, AggregateType.AddRaw));
+        this.AddItems(
+            tyr,
+            (31, ItemGroups.Swords, Stats.TotalEnergy, 1),
+            (20, ItemGroups.Pants, Stats.TotalVitality, 1),
+            (20, ItemGroups.Gloves, Stats.TotalVitality, 1),
+            (20, ItemGroups.Boots, Stats.TotalVitality, 1),
+            (12, ItemGroups.Misc1, Stats.TotalEnergy, 2));
+
+        var surt = this.AddAncientSet(
+            LocalizedString.FromResource(() => ItemSetNames.Surt),
+            LocalizedString.FromResource(() => ItemOptionNames.SurtAncientSet),
+            61,
+            (Stats.DefenseIncreaseWithEquippedShield, 0.02f, AggregateType.AddRaw),
+            (Stats.DefenseBase, 20.0f, AggregateType.AddFinal),
+            (Stats.TotalStrength, 30.0f, AggregateType.AddRaw),
+            (Stats.MaximumHealth, 70.0f, AggregateType.AddRaw),
+            (Stats.SkillDamageBonus, 40.0f, AggregateType.AddRaw),
+            (Stats.CriticalDamageBonus, 80.0f, AggregateType.AddRaw),
+            (Stats.CriticalDamageChance, 0.11f, AggregateType.AddRaw),
+            (Stats.TotalEnergy, 60.0f, AggregateType.AddRaw));
+        this.AddItems(
+            surt,
+            (11, ItemGroups.Scepters, Stats.TotalStrength, 1),
+            (38, ItemGroups.Helm, Stats.TotalVitality, 1),
+            (38, ItemGroups.Armor, Stats.TotalVitality, 1),
+            (38, ItemGroups.Gloves, Stats.TotalVitality, 1),
+            (38, ItemGroups.Boots, Stats.TotalVitality, 1));
+
+        var elune = this.AddAncientSet(
+            LocalizedString.FromResource(() => ItemSetNames.Elune),
+            LocalizedString.FromResource(() => ItemOptionNames.EluneAncientSet),
+            62,
+            (Stats.ExcellentDamageChance, 0.08f, AggregateType.AddRaw),
+            (Stats.ExcellentDamageChance, 0.09f, AggregateType.AddRaw),
+            (Stats.ExcellentDamageChance, 0.10f, AggregateType.AddRaw),
+            (Stats.DoubleDamageChance, 0.12f, AggregateType.AddRaw),
+            (Stats.SkillDamageBonus, 80.0f, AggregateType.AddRaw),
+            (Stats.DefenseBase, 40.0f, AggregateType.AddFinal),
+            (Stats.MaximumMana, 200.0f, AggregateType.AddRaw),
+            (Stats.WizardryBaseDmgIncrease, 1.13f, AggregateType.Multiplicate));
+        this.AddItems(
+            elune,
+            (18, ItemGroups.Staff, Stats.TotalEnergy, 1),
+            (42, ItemGroups.Armor, Stats.TotalVitality, 1),
+            (42, ItemGroups.Pants, Stats.TotalVitality, 1),
+            (42, ItemGroups.Gloves, Stats.TotalVitality, 1),
+            (8, ItemGroups.Misc1, Stats.TotalAgility, 2));
+
+        var magni = this.AddAncientSet(
+            LocalizedString.FromResource(() => ItemSetNames.Magni),
+            LocalizedString.FromResource(() => ItemOptionNames.MagniAncientSet),
+            63,
+            (Stats.MaximumPhysBaseDmg, 5.0f, AggregateType.AddRaw),
+            (Stats.MaximumPhysBaseDmg, 10.0f, AggregateType.AddRaw),
+            (Stats.MaximumPhysBaseDmg, 15.0f, AggregateType.AddRaw),
+            (Stats.MaximumHealth, 100.0f, AggregateType.AddRaw),
+            (Stats.DefenseBase, 50.0f, AggregateType.AddFinal),
+            (Stats.ExcellentDamageBonus, 10.0f, AggregateType.AddRaw),
+            (Stats.ExcellentDamageChance, 0.08f, AggregateType.AddRaw),
+            (Stats.FinalDamageBonus, 60.0f, AggregateType.AddRaw));
+        this.AddItems(
+            magni,
+            (34, ItemGroups.Swords, Stats.TotalStrength, 1),
+            (61, ItemGroups.Helm, Stats.TotalAgility, 1),
+            (61, ItemGroups.Armor, Stats.TotalStrength, 1),
+            (61, ItemGroups.Boots, Stats.TotalAgility, 1),
+            (23, ItemGroups.Misc1, Stats.TotalAgility, 2));
+    }
+
+    private void AddLuckyArmorSet(LocalizedString name, LocalizedString optionName, short setNumber, short armorNumber, (AttributeDefinition Attribute, float Value, AggregateType AggregateType)[] options)
+    {
+        var set = this.AddAncientSet(name, optionName, setNumber, options);
+        set.AlwaysApplies = true;
+        this.AddItems(
+            set,
+            this.GameConfiguration.Items
+                .Where(item => LuckyItems.IsLuckyArmor(item) && item.Number == armorNumber)
+                .OrderBy(item => item.Group)
+                .Select(item => (item.Number, (ItemGroups)item.Group, (AttributeDefinition?)null, 0))
+                .ToArray());
     }
 
     private void AddItems(ItemSetGroup set, params (short Number, ItemGroups Group, AttributeDefinition? BonusOption, int Discriminator)[] items)

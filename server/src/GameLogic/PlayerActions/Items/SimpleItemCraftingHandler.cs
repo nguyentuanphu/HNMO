@@ -30,84 +30,29 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
     public override CraftingResult? TryGetRequiredItems(Player player, out IList<CraftingRequiredItemLink> items, out byte successRate)
     {
         successRate = 0;
-        int rate = this._settings.SuccessPercent;
-        int addedRateByFixedPercentage = 0;
-        long totalCraftingPrice = 0;
         items = new List<CraftingRequiredItemLink>(this._settings.RequiredItems.Count);
         var storage = player.TemporaryStorage?.Items.ToList() ?? new List<Item>();
         foreach (var requiredItem in this._settings.RequiredItems.OrderByDescending(i => i.MinimumAmount))
         {
             var foundItems = storage.Where(item => this.RequiredItemMatches(item, requiredItem)).ToList();
-            var itemCount = foundItems.Sum(i => i.IsStackable() ? i.Durability : 1);
-            if (itemCount < requiredItem.MinimumAmount)
+            var pieces = foundItems.Sum(ItemCosts.PiecesOf);
+            if (pieces < requiredItem.MinimumAmount)
             {
                 player.Logger.LogWarning("LackingMixItems: Suspicious action for player with name: {0}, could be hack attempt. Missing item(s): {1}", player.Name, requiredItem);
                 return CraftingResult.LackingMixItems;
             }
 
-            if (itemCount > requiredItem.MaximumAmount && requiredItem.MaximumAmount > 0)
+            // More items than needed are refused. A stack with more pieces is fine, only the needed ones are taken from it.
+            if (foundItems.Count > requiredItem.MaximumAmount && requiredItem.MaximumAmount > 0)
             {
-                player.Logger.LogWarning("TooManyItems: Suspicious action for player with name: {0}, could be hack attempt. ItemCount: {1}, Required: {2}", player.Name, itemCount, requiredItem);
+                player.Logger.LogWarning("TooManyItems: Suspicious action for player with name: {0}, could be hack attempt. ItemCount: {1}, Required: {2}", player.Name, foundItems.Count, requiredItem);
                 return CraftingResult.TooManyItems;
             }
 
-            if (this._settings.NpcPriceDivisor > 0)
-            {
-                // An item which adds a fixed percentage per piece, like the Talisman of Luck, adds it on top
-                // of the rate which is based on the price of the other items.
-                if (requiredItem.AddPercentage > 0)
-                {
-                    addedRateByFixedPercentage += (int)(requiredItem.AddPercentage * (itemCount - requiredItem.MinimumAmount));
-                }
-                else
-                {
-                    totalCraftingPrice += foundItems.Sum(this._priceCalculator.CalculateFinalOldBuyingPrice);
-                }
-            }
-            else
-            {
-                rate += (int)(requiredItem.AddPercentage * (itemCount - requiredItem.MinimumAmount));
-                if (requiredItem.NpcPriceDivisor > 0)
-                {
-                    rate += (int)Math.Min(byte.MaxValue, foundItems.Sum(this._priceCalculator.CalculateFinalBuyingPrice)
-                        / requiredItem.NpcPriceDivisor);
-                }
-
-                foreach (var item in foundItems)
-                {
-                    if (this._settings.SuccessPercentageAdditionForLuck != default
-                        && item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Luck))
-                    {
-                        rate += this._settings.SuccessPercentageAdditionForLuck;
-                    }
-
-                    if (this._settings.SuccessPercentageAdditionForExcellentItem != default
-                        && item.IsExcellent())
-                    {
-                        rate += this._settings.SuccessPercentageAdditionForExcellentItem;
-                    }
-
-                    if (this._settings.SuccessPercentageAdditionForAncientItem != default
-                        && item.IsAncient())
-                    {
-                        rate += this._settings.SuccessPercentageAdditionForAncientItem;
-                    }
-
-                    if (this._settings.SuccessPercentageAdditionForGuardianItem != default
-                        && item.IsGuardian())
-                    {
-                        rate += this._settings.SuccessPercentageAdditionForGuardianItem;
-                    }
-
-                    if (this._settings.SuccessPercentageAdditionForSocketItem != default && item.SocketCount > 0)
-                    {
-                        rate += this._settings.SuccessPercentageAdditionForSocketItem;
-                    }
-                }
-            }
-
             foundItems.ForEach(i => storage.Remove(i));
-            items.Add(new CraftingRequiredItemLink(foundItems, requiredItem));
+            var link = new CraftingRequiredItemLink(foundItems, requiredItem);
+            link.Pieces = link.GetTakenPieces().Sum(taken => taken.Pieces);
+            items.Add(link);
         }
 
         // The list of unprocessed items must be empty now; otherwise, something is wrong.
@@ -116,24 +61,201 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
             return CraftingResult.IncorrectMixItems;
         }
 
-        if (totalCraftingPrice > 0)
+        // Further pieces of a stack are taken only when they raise the rate, and only until the highest rate is reached.
+        var maximumRate = this._settings.MaximumSuccessPercent > 0 ? Math.Min((int)this._settings.MaximumSuccessPercent, 100) : 100;
+        foreach (var link in items.Where(link => this.RaisesRatePerPiece(link.ItemRequirement)))
         {
-            // The rate is a byte; an expensive item (e.g. an excellent weapon with options) can be worth more
-            // than 255 times the divisor, which wrapped the rate around to a small value instead of capping it.
-            rate = (byte)Math.Min(byte.MaxValue, totalCraftingPrice / this._settings.NpcPriceDivisor);
-        }
-
-        rate += addedRateByFixedPercentage;
-        if (this._settings.MaximumSuccessPercent > 0)
-        {
-            rate = Math.Min(this._settings.MaximumSuccessPercent, rate);
+            this.TakePiecesForRate(link, items, maximumRate);
         }
 
         // The additions of an excellent, ancient, guardian or socket item are negative: the rate was a byte, so a
         // low rate minus them wrapped around to more than 100 (a sure success) instead of 0.
-        successRate = (byte)Math.Clamp(rate, 0, 100);
+        successRate = (byte)Math.Clamp(this.CalculateRate(items), 0, maximumRate);
+
+        if (!this.HasActiveResultItems(player))
+        {
+            return CraftingResult.IncorrectMixItems;
+        }
 
         return default;
+    }
+
+    private static long PriceOf(ItemCostPieces taken, Func<Item, long> calculate)
+    {
+        var (item, pieces) = taken;
+        if (pieces == 0)
+        {
+            return 0;
+        }
+
+        return pieces == ItemCosts.PiecesOf(item)
+            ? calculate(item)
+            : calculate(new TemporaryItem { Definition = item.Definition, Level = item.Level, Durability = pieces });
+    }
+
+    /// <summary>
+    /// Gets the value of the taken pieces for a rate which is made of the value of all items. The fixed reference price of
+    /// a jewel is the price of one piece; the clients count it for each piece, too.
+    /// </summary>
+    private long ReferencePriceOf(ItemCostPieces taken) =>
+        taken.Item.Definition?.PriceDefinition?.CraftingReferencePrice is null
+            ? PriceOf(taken, this._priceCalculator.CalculateFinalOldBuyingPrice)
+            : this._priceCalculator.CalculateFinalOldBuyingPrice(taken.Item) * taken.Pieces;
+
+    private bool RaisesRatePerPiece(ItemCraftingRequiredItem requiredItem) =>
+        requiredItem.AddPercentage > 0 || this._settings.NpcPriceDivisor > 0 || requiredItem.NpcPriceDivisor > 0;
+
+    /// <summary>
+    /// Sets the fewest pieces with which the highest rate is reached; all possible ones, if it isn't reached.
+    /// </summary>
+    private void TakePiecesForRate(CraftingRequiredItemLink link, IList<CraftingRequiredItemLink> links, int maximumRate)
+    {
+        var requiredItem = link.ItemRequirement;
+        var least = link.Pieces ?? 0;
+        var most = link.Items.Sum(ItemCosts.PiecesOf);
+        if (requiredItem.MaximumAmount > 0)
+        {
+            most = Math.Min(most, requiredItem.MaximumAmount);
+        }
+
+        // The rate never falls with more pieces, so the fewest are found by halving the range.
+        while (least < most)
+        {
+            var middle = least + ((most - least) / 2);
+            link.Pieces = middle;
+            if (this.CalculateRate(links) >= maximumRate)
+            {
+                most = middle;
+            }
+            else
+            {
+                least = middle + 1;
+            }
+        }
+
+        link.Pieces = most;
+    }
+
+    /// <summary>
+    /// Calculates the success rate with the pieces which are taken, before it's limited.
+    /// </summary>
+    private int CalculateRate(IEnumerable<CraftingRequiredItemLink> links)
+    {
+        int rate = this._settings.SuccessPercent;
+        int addedRateByFixedPercentage = 0;
+        long totalCraftingPrice = 0;
+        foreach (var link in links)
+        {
+            var requiredItem = link.ItemRequirement;
+            var addedPercentage = requiredItem.AddPercentage * ((link.Pieces ?? 0) - requiredItem.MinimumAmount);
+            if (this._settings.NpcPriceDivisor > 0)
+            {
+                // An item which adds a fixed percentage per piece, like the Talisman of Luck, adds it on top
+                // of the rate which is based on the price of the other items.
+                if (requiredItem.AddPercentage > 0)
+                {
+                    addedRateByFixedPercentage += addedPercentage;
+                }
+                else
+                {
+                    totalCraftingPrice += link.GetTakenPieces().Sum(this.ReferencePriceOf);
+                }
+
+                continue;
+            }
+
+            rate += addedPercentage;
+            if (requiredItem.NpcPriceDivisor > 0)
+            {
+                rate += (int)Math.Min(byte.MaxValue, link.GetTakenPieces().Sum(taken => PriceOf(taken, this._priceCalculator.CalculateFinalBuyingPrice))
+                    / requiredItem.NpcPriceDivisor);
+            }
+
+            foreach (var item in link.Items)
+            {
+                if (item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Luck))
+                {
+                    rate += this._settings.SuccessPercentageAdditionForLuck;
+                }
+
+                rate += this.GetItemKindAddition(item);
+
+                if (item.SocketCount > 0)
+                {
+                    rate += this._settings.SuccessPercentageAdditionForSocketItem;
+                }
+            }
+        }
+
+        if (totalCraftingPrice > 0)
+        {
+            // An expensive item (e.g. an excellent weapon with options) can be worth much more than the highest rate.
+            rate = (int)Math.Min(byte.MaxValue, totalCraftingPrice / this._settings.NpcPriceDivisor);
+        }
+
+        return rate + addedRateByFixedPercentage;
+    }
+
+    /// <summary>
+    /// Gets the addition to the success rate for an excellent, ancient or guardian (level 380) item.
+    /// A deduction is taken once, the biggest one: the client shows the same rate for an item with one of these
+    /// options and for an item with several.
+    /// </summary>
+    private int GetItemKindAddition(Item item)
+    {
+        ReadOnlySpan<int> additions =
+        [
+            item.IsExcellent() ? this._settings.SuccessPercentageAdditionForExcellentItem : 0,
+            item.IsAncient() ? this._settings.SuccessPercentageAdditionForAncientItem : 0,
+            item.IsGuardian() ? this._settings.SuccessPercentageAdditionForGuardianItem : 0,
+        ];
+
+        var bonus = 0;
+        var deduction = 0;
+        foreach (var addition in additions)
+        {
+            bonus += Math.Max(addition, 0);
+            deduction = Math.Min(deduction, addition);
+        }
+
+        return bonus + deduction;
+    }
+
+    /// <inheritdoc />
+    protected override IEnumerable<ItemDefinition> GetResultDefinitions(IList<CraftingRequiredItemLink> requiredItems)
+    {
+        var created = this._settings.ResultItems
+            .Where(IsResultItemSelectable)
+            .Select(result => result.ItemDefinition)
+            .OfType<ItemDefinition>()
+            .OrderByDescending(definition => definition.Width * definition.Height)
+            .ToList();
+        if (this._settings.ResultItemSelect != ResultItemSelection.All)
+        {
+            created = created.Take(1).ToList();
+        }
+
+        var count = this._settings.MultipleAllowed
+            ? requiredItems.FirstOrDefault(link => link.ItemRequirement.Reference > 0)?.Items.Count() ?? 1
+            : 1;
+        return base.GetResultDefinitions(requiredItems).Concat(created.SelectMany(definition => Enumerable.Repeat(definition, count)));
+    }
+
+    /// <summary>
+    /// Determines whether this crafting recipe can produce at least one active result item in the current realm.
+    /// </summary>
+    /// <param name="player">The player performing the crafting.</param>
+    /// <returns><c>true</c> if active result items exist or no fixed result items are configured; otherwise, <c>false</c>.</returns>
+    protected virtual bool HasActiveResultItems(Player player)
+    {
+        if (this._settings.ResultItems.Count == 0)
+        {
+            return true;
+        }
+
+        return this._settings.ResultItemSelect == ResultItemSelection.All
+            ? this._settings.ResultItems.All(IsResultItemSelectable)
+            : this._settings.ResultItems.Any(IsResultItemSelectable);
     }
 
     /// <inheritdoc />
@@ -161,13 +283,19 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
     /// <inheritdoc />
     protected override async ValueTask<List<Item>> CreateOrModifyResultItemsAsync(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot, byte successRate)
     {
+        var activeResults = this._settings.ResultItems.Where(IsResultItemSelectable).ToList();
         var resultItems = this._settings.ResultItemSelect == ResultItemSelection.All
-            ? this._settings.ResultItems
-            : this._settings.ResultItems.SelectRandom().GetAsEnumerable();
+            ? (IEnumerable<ItemCraftingResultItem>)activeResults
+            : activeResults.SelectRandom().GetAsEnumerable();
 
         var resultList = new List<Item>();
         foreach (var craftingResultItem in resultItems)
         {
+            if (craftingResultItem is null)
+            {
+                continue;
+            }
+
             if (craftingResultItem.Reference > 0
                 && requiredItems.FirstOrDefault(i => i.ItemRequirement.Reference == craftingResultItem.Reference) is { } referencedItem)
             {
@@ -182,10 +310,10 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
                 continue;
             }
 
-            if (craftingResultItem.ItemDefinition is null)
+            if (craftingResultItem.ItemDefinition is null || !craftingResultItem.ItemDefinition.IsActive)
             {
                 // Should never happen
-                player.Logger.LogWarning($"CraftingResultItem has no {nameof(ItemCraftingResultItem.Reference)} and no {nameof(ItemCraftingResultItem.ItemDefinition)}. It's ignored.");
+                player.Logger.LogWarning($"CraftingResultItem has no {nameof(ItemCraftingResultItem.Reference)} or an inactive {nameof(ItemCraftingResultItem.ItemDefinition)}. It's ignored.");
                 continue;
             }
 
@@ -194,6 +322,9 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
 
         return resultList;
     }
+
+    private static bool IsResultItemSelectable(ItemCraftingResultItem result) =>
+        result.Reference > 0 || result.ItemDefinition is { IsActive: true };
 
     /// <summary>
     /// Randomly adds an excellent option to the <paramref name="resultItem"/>.

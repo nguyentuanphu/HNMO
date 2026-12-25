@@ -7,6 +7,14 @@ param(
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
+$pgWinBin = Join-Path $PackageDir "postgres\bin"
+foreach ($dll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
+    $dllPath = Join-Path $pgWinBin $dll
+    if (-not (Test-Path -LiteralPath $dllPath -PathType Leaf)) {
+        throw "Missing required VC++ runtime DLL in package: $dllPath"
+    }
+}
+
 $pgVersionFile = Join-Path $PackageDir "save\database\PG_VERSION"
 $deadline = (Get-Date).AddSeconds(720)
 $ready = $false

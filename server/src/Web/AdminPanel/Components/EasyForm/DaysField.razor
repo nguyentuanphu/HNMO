@@ -1,0 +1,74 @@
+@* Days of the week or of the month as buttons; the settings keep their comma separated text. *@
+@using System.Globalization
+<div class="days-field" role="group" aria-label="@this.Label">
+    <span class="form-label d-block" title="@this.Hint">@this.Label</span>
+    <div class="days-field__list @(this.IsMonth ? "days-field__list--month" : null)">
+        @if (this.IsMonth)
+        {
+            @for (var i = 1; i <= 31; i++)
+            {
+                var day = i;
+                <button type="button" class="days-field__day @(this.IsMonthDay(day) ? "days-field__day--on" : null)" aria-pressed="@(this.IsMonthDay(day) ? "true" : "false")" title="@string.Format(EventText.L("Day {0} of the month", "Ngày {0} trong tháng"), day)" @onclick="() => this.ToggleMonthDayAsync(day)">@day</button>
+            }
+        }
+        else
+        {
+            @foreach (var weekDay in EventText.Week)
+            {
+                <button type="button" class="days-field__day @(this.IsWeekDay(weekDay) ? "days-field__day--on" : null)" aria-pressed="@(this.IsWeekDay(weekDay) ? "true" : "false")" title="@EventText.DayName(weekDay)" @onclick="() => this.ToggleWeekDayAsync(weekDay)">@EventText.DayName(weekDay, true)</button>
+            }
+        }
+    </div>
+    @if (this._isLastDay)
+    {
+        <small class="text-muted">@EventText.L("One day has to stay. Turn the event off with its switch.", "Phải còn ít nhất một ngày. Hãy tắt sự kiện bằng công tắc.")</small>
+    }
+</div>
+
+@code {
+    private bool _isLastDay;
+
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the explanation.</summary>
+    [Parameter]
+    public string? Hint { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether these are days of the month instead of the week.</summary>
+    [Parameter]
+    public bool IsMonth { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether only one day can be chosen.</summary>
+    [Parameter]
+    public bool IsSingle { get; set; }
+
+    /// <summary>Gets or sets the stored text, for example "Mon,Wed" or "16,17,18".</summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    /// <summary>Gets or sets the callback for a new text.</summary>
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    private bool IsWeekDay(DayOfWeek day) => HNMO.GameLogic.PlugIns.SeasonNineEvents.SeasonNineEventsEngine.IsDayAllowed(this.Value, day);
+
+    private bool IsMonthDay(int day) => HNMO.GameLogic.PlugIns.SeasonNineEvents.SeasonNineEventsEngine.ParseDayNumbers(this.Value).Contains(day);
+
+    private Task ToggleWeekDayAsync(DayOfWeek day)
+    {
+        // An empty text means every day, so the last day can't be taken away here.
+        var days = EventText.Week.Where(other => this.IsWeekDay(other) != (other == day)).ToList();
+        this._isLastDay = days.Count == 0;
+        return this._isLastDay
+            ? Task.CompletedTask
+            : this.ValueChanged.InvokeAsync(string.Join(',', days.OrderBy(other => (int)other).Select(other => other.ToString()[..3])));
+    }
+
+    private Task ToggleMonthDayAsync(int day)
+    {
+        var days = this.IsSingle ? [day] : Enumerable.Range(1, 31).Where(other => this.IsMonthDay(other) != (other == day));
+        return this.ValueChanged.InvokeAsync(string.Join(',', days.Select(other => other.ToString(CultureInfo.InvariantCulture))));
+    }
+}

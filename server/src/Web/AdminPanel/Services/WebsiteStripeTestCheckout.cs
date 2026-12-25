@@ -9,18 +9,24 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Threading;
+using HNMO.GameLogic;
 
 internal sealed class WebsiteStripeTestCheckout(
     WebsiteTestTopUpStore store,
     WebsiteStripeTestSettings settings,
     WebsiteTestBankConfirmation confirmation,
-    IHttpClientFactory clients)
+    IHttpClientFactory clients,
+    IHubFeatureGate? featureGate = null)
 {
-    public bool Enabled => store.CanRun && settings.CanCheckout;
+    private IHubFeatureGate Gate => featureGate ?? HubFeatureGate.Default;
+
+    public bool Enabled => this.IsStripeFeatureAllowed && store.CanRun && settings.CanCheckout;
+
+    private bool IsStripeFeatureAllowed => this.Gate.IsFeatureAllowed("payments-vip:stripe");
 
     public async Task<Uri?> CreateAsync(TestTopUpOrder order, CancellationToken cancellationToken)
     {
-        if (!store.CanRun || order.Provider != "stripe" || settings.ReadCredentials() is not { } keys)
+        if (!this.IsStripeFeatureAllowed || !store.CanRun || order.Provider != "stripe" || settings.ReadCredentials() is not { } keys)
         {
             return null;
         }
@@ -31,7 +37,7 @@ internal sealed class WebsiteStripeTestCheckout(
         request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["mode"] = "payment",
-            ["payment_method_types[0]"] = "card",
+            // Let Stripe Checkout use Dashboard dynamic payment methods so Apple Pay / Google Pay can show when enabled.
             ["line_items[0][quantity]"] = "1",
             ["line_items[0][price_data][currency]"] = "vnd",
             ["line_items[0][price_data][unit_amount]"] = order.Package.PriceVnd.ToString(CultureInfo.InvariantCulture),
@@ -66,6 +72,11 @@ internal sealed class WebsiteStripeTestCheckout(
 
     public async Task<int> HandleWebhookAsync(byte[] raw, string signature, CancellationToken cancellationToken)
     {
+        if (!this.IsStripeFeatureAllowed)
+        {
+            return 403;
+        }
+
         if (!store.CanRun || settings.ReadCredentials(allowDisabled: true) is not { } keys)
         {
             return 404;

@@ -29,6 +29,8 @@
     <PackageReference Include="QRCoder" Version="1.8.0" />
     <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.4.0" />
+    <PackageReference Include="Npgsql" Version="10.0.0" />
+    <Compile Include="$(HnmoServerSource)/src/Persistence/EntityFramework/Pre108RealmDatabaseProbe.cs" Link="Pre108RealmDatabaseProbe.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -42,10 +44,28 @@
 
   <!-- The HNMO version from the VERSION file at the repository's root (as the server's Directory.Build.props). -->
   <PropertyGroup>
+    <HnmoPackagedBuild Condition="'$(HnmoPackagedBuild)' == ''">false</HnmoPackagedBuild>
+    <HnmoOfficialRelease Condition="'$(HnmoOfficialRelease)' == ''">false</HnmoOfficialRelease>
+    <_HnmoPackagedBuildFlag>false</_HnmoPackagedBuildFlag>
+    <_HnmoPackagedBuildFlag Condition="'$(HnmoPackagedBuild)' == 'true' or '$(HnmoPackagedBuild)' == '1'">true</_HnmoPackagedBuildFlag>
+    <_HnmoOfficialReleaseFlag>false</_HnmoOfficialReleaseFlag>
+    <_HnmoOfficialReleaseFlag Condition="'$(HnmoOfficialRelease)' == 'true' or '$(HnmoOfficialRelease)' == '1'">true</_HnmoOfficialReleaseFlag>
     <HnmoVersionFile>$([MSBuild]::GetPathOfFileAbove('VERSION', '$(MSBuildThisFileDirectory)'))</HnmoVersionFile>
     <Version Condition="'$(HnmoVersionFile)' != '' and Exists('$(HnmoVersionFile)')">$([System.IO.File]::ReadAllText('$(HnmoVersionFile)').Trim())</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>HNMO.PackagedBuild</_Parameter1>
+      <_Parameter2>$(_HnmoPackagedBuildFlag)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <Target Name="ValidateTestIntegrityPublicKey" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(_HnmoOfficialReleaseFlag)' == 'true' and '$(HnmoTestIntegrityPublicKeyPath)' != ''"
+           Text="HnmoTestIntegrityPublicKeyPath cannot be used when HnmoOfficialRelease=true." />
+    <Error Condition="'$(HnmoTestIntegrityPublicKeyPath)' != '' and '$(_HnmoPackagedBuildFlag)' != 'true'"
+           Text="HnmoTestIntegrityPublicKeyPath requires HnmoPackagedBuild=true." />
+  </Target>
 
   <Import Project="$(HnmoServerSource)/src/PublishSatellitePruning.targets"
           Condition="Exists('$(HnmoServerSource)/src/PublishSatellitePruning.targets')" />

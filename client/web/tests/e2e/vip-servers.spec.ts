@@ -78,7 +78,7 @@ test('website shows VIP lock badge and per-server Drop/Zen rates in EN and VI', 
   await page.locator('#en').click();
 
   await expect(page.locator('#worlds-group')).toContainText('VIP only');
-  await page.locator('#worlds-group button', { hasText: 'Server 1' }).click();
+  await page.locator('#worlds-group button', { hasText: 'Server 2' }).click();
   await expect(page.locator('#stats')).toContainText('2.5×');
   await expect(page.locator('#stats')).toContainText('3×');
 

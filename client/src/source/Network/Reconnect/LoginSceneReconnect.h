@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 
 #include "Network/Reconnect/LoginSceneReconnectLink.h"
 
@@ -53,6 +54,10 @@ public:
     // message, and Reconnect starts over at the server list.
     void OnServerUnreachable(LoginServer server);
 
+    // The session ended elsewhere (the world, the character list) and the client is on its way to this screen: the
+    // player gets the reason once the screen is up, and Reconnect leads to the server list. Reset() keeps it.
+    void ReturnedAfterLoss(LossNotice notice);
+
     // Goes back to the server list over a new connection to the connect server: the
     // login window's Cancel, and OK after the game server closed the login for three
     // wrong passwords (rather than logging in again over a new connection to it).
@@ -76,6 +81,7 @@ private:
     // fails that counts as a plain drop.
     void Begin(LoginServer server, std::function<void()> resume, bool quiet = false);
     void PlayerWaits();
+    void ShowPendingNotice();
     void RefreshServerList();
     bool TakeListRequest();
     void Fail();
@@ -85,6 +91,7 @@ private:
     Phase m_phase = Phase::Idle;
     LoginServer m_server = LoginServer::Connect;
     std::function<void()> m_resume;
+    std::optional<LossNotice> m_notice; // to show once the screen is up
     bool m_quiet = false;
     double m_phaseStartMs = 0.0;
     double m_lastListMs = 0.0; // the last server list asked for or received

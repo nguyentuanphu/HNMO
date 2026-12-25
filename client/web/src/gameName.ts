@@ -3,6 +3,14 @@
 
 export const DEFAULT_GAME_NAME = 'HenryN Mu Online';
 
+const NAME_UNSAFE_RE = /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff<>\\]/g;
+
+/** Sanitizes a public game name by removing control, bidi, zero-width, angle-bracket, and backslash characters. */
+export function sanitizeGameName(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(NAME_UNSAFE_RE, '').trim().slice(0, 60);
+}
+
 let current = DEFAULT_GAME_NAME;
 /** The community links set in the admin panel (zalo, discord, facebook), https only. */
 let links: Record<string, string> = {};
@@ -31,7 +39,8 @@ export async function loadGameName(): Promise<string> {
     const response = await fetch('/game-name.json', { cache: 'no-cache' });
     if (response.ok) {
       const info = (await response.json()) as { name?: unknown; links?: unknown };
-      if (typeof info.name === 'string' && info.name.trim()) current = info.name.trim().slice(0, 60);
+      const cleanedName = sanitizeGameName(info.name);
+      if (cleanedName) current = cleanedName;
       if (info.links && typeof info.links === 'object') {
         links = Object.fromEntries(Object.entries(info.links as Record<string, unknown>)
           .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && /^https:\/\//.test(entry[1]) && entry[0] in LINK_LABELS));

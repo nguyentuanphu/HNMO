@@ -1,6 +1,7 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
 import { loadGameName } from './gameName.js';
 import { renderItemHistoryEvents, type History } from './itemHistoryTimeline.js';
+import { appendRequestedSeason } from './launchSeason.js';
 
 void loadGameName();
 
@@ -56,7 +57,7 @@ async function search(raw: string): Promise<void> {
   phase = 'loading';
   render();
   try {
-    const response = await fetch(`/website/tracker/item?${new URLSearchParams({ serial })}`, { cache: 'no-store', signal });
+    const response = await fetch(appendRequestedSeason(`/website/tracker/item?${new URLSearchParams({ serial })}`), { cache: 'no-store', signal });
     if (!response.ok) throw new Error('Item history unavailable');
     const reply = await response.json() as History;
     if (signal.aborted) return;

@@ -26,8 +26,15 @@ public static class ProxyHeader
     /// <summary>The longest line of version 1 of the proxy protocol, with its CR LF.</summary>
     public const int MaximumLength = 107;
 
-    /// <summary>The default distance of a bridge listener's port from its game port.</summary>
-    public const int DefaultBridgePortOffset = 10_000;
+    /// <summary>
+    /// The default distance of a bridge listener's port from its game port: below it, so that the bridge ports of HNMO's
+    /// game ports (44405 to 46299) are 30405 to 32299. Windows takes the ports of outgoing connections from 49152 on and
+    /// Linux from 32768 on; a bridge port in there can be taken by any other program, and web players can't enter then.
+    /// </summary>
+    public const int DefaultBridgePortOffset = -14_000;
+
+    /// <summary>The distance used instead of the default one for a game port which is too low for it.</summary>
+    public const int LowPortBridgePortOffset = 10_000;
 
     /// <summary>The environment variable which sets <see cref="BridgePortOffset"/> (0 turns the bridge listeners off).</summary>
     public const string BridgePortOffsetVariable = "HNMO_BRIDGE_PORT_OFFSET";
@@ -41,10 +48,10 @@ public static class ProxyHeader
     private static readonly OffsetSetting InitialSetting = ParseOffset(Environment.GetEnvironmentVariable(BridgePortOffsetVariable));
 
     /// <summary>
-    /// Gets or sets how far a bridge listener's port is from its game port; 0 or less: no bridge listeners.
+    /// Gets or sets how far a bridge listener's port is from its game port (negative: below it); 0: no bridge listeners.
     /// </summary>
     /// <remarks>
-    /// An invalid <see cref="BridgePortOffsetVariable"/> (not a number, negative, too large) gives 0 here and its reason
+    /// An invalid <see cref="BridgePortOffsetVariable"/> (not a number, too large) gives 0 here and its reason
     /// in <see cref="BridgePortOffsetError"/>: the bridge listeners stay off and every readiness check says why, instead
     /// of a silent fall back to the default (which a relay with another value would miss).
     /// </remarks>
@@ -97,20 +104,26 @@ public static class ProxyHeader
     public static int? BridgePortFor(int port, int? offset = null)
     {
         var distance = offset ?? BridgePortOffset;
-        if (distance <= 0 || port <= 0 || port > IPEndPoint.MaxPort)
+        if (distance == 0 || port <= 0 || port > IPEndPoint.MaxPort)
         {
             return null;
         }
 
+        // The bridge ports stay above the ports other services commonly use.
+        if (distance == DefaultBridgePortOffset && port + distance <= LowPortBridgePortOffset)
+        {
+            distance = LowPortBridgePortOffset;
+        }
+
         // In 64 bits: an offset near int.MaxValue can't wrap around to a small (wrong) port.
         var bridgePort = (long)port + distance;
-        return bridgePort <= IPEndPoint.MaxPort ? (int)bridgePort : null;
+        return bridgePort is > 0 and <= IPEndPoint.MaxPort ? (int)bridgePort : null;
     }
 
     /// <summary>
     /// Reads a value of <see cref="BridgePortOffsetVariable"/>: not set or empty gives <see cref="DefaultBridgePortOffset"/>,
-    /// "0" turns the bridge listeners off on purpose, 1 to <see cref="MaximumBridgePortOffset"/> is used as it is. Anything
-    /// else (not a whole number, negative, too large) gives offset 0 with the reason in <see cref="OffsetSetting.Error"/>.
+    /// "0" turns the bridge listeners off on purpose, up to <see cref="MaximumBridgePortOffset"/> in both directions is used
+    /// as it is. Anything else (not a whole number, too large) gives offset 0 with the reason in <see cref="OffsetSetting.Error"/>.
     /// </summary>
     /// <param name="text">The value of the environment variable.</param>
     /// <returns>The offset and, for an invalid value, why it was refused.</returns>
@@ -127,14 +140,9 @@ public static class ProxyHeader
             return new OffsetSetting(0, $"{BridgePortOffsetVariable}='{Shorten(trimmed)}' is not a whole number; the web bridge listeners are off.");
         }
 
-        if (value < 0)
+        if (value is > MaximumBridgePortOffset or < -MaximumBridgePortOffset)
         {
-            return new OffsetSetting(0, $"{BridgePortOffsetVariable}={value} is negative; the web bridge listeners are off (0 turns them off on purpose).");
-        }
-
-        if (value > MaximumBridgePortOffset)
-        {
-            return new OffsetSetting(0, $"{BridgePortOffsetVariable}={value} is larger than {MaximumBridgePortOffset}; the web bridge listeners are off.");
+            return new OffsetSetting(0, $"{BridgePortOffsetVariable}={value} is not between -{MaximumBridgePortOffset} and {MaximumBridgePortOffset}; the web bridge listeners are off.");
         }
 
         return new OffsetSetting((int)value, null);
@@ -254,6 +262,10 @@ public static class ProxyHeader
     /// <summary>
     /// Reads the source of a line, e.g. "PROXY TCP4 203.0.113.7 127.0.0.1 51234 44405".
     /// </summary>
+    /// <remarks>
+    /// The source port may be 0 (the protocol allows it): a player who comes through a reverse proxy or tunnel on the
+    /// host's computer has only an address (X-Forwarded-For carries no port). The destination port is 1 to 65535.
+    /// </remarks>
     /// <param name="line">The line without its end.</param>
     /// <returns>The source; <c>null</c> for "UNKNOWN" or a wrong line.</returns>
     public static IPEndPoint? Parse(string line)
@@ -261,7 +273,7 @@ public static class ProxyHeader
         var parts = line.Split(' ');
         if (parts.Length != 6 || parts[0] != "PROXY" || parts[1] is not ("TCP4" or "TCP6")
             || !IPAddress.TryParse(parts[2], out var address) || !IPAddress.TryParse(parts[3], out var destination)
-            || !TryParsePort(parts[4], out var port) || !TryParsePort(parts[5], out _))
+            || !TryParsePort(parts[4], 0, out var port) || !TryParsePort(parts[5], 1, out _))
         {
             return null;
         }
@@ -281,10 +293,17 @@ public static class ProxyHeader
     /// <param name="source">The player's address.</param>
     /// <param name="destination">The server's address.</param>
     /// <returns>The line with its end.</returns>
+    /// <remarks>
+    /// The line is always one <see cref="Parse"/> reads back: source port 0 (a player behind a reverse proxy or tunnel)
+    /// is written as it is, IPv4-mapped IPv6 as IPv4, an IPv6 scope id ("%12") is dropped (the protocol has no place for
+    /// it), and a destination of the other family becomes that family's loopback.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The destination port is 0.</exception>
     public static byte[] Line(IPEndPoint source, IPEndPoint destination)
     {
-        var from = source.Address.IsIPv4MappedToIPv6 ? source.Address.MapToIPv4() : source.Address;
-        var to = destination.Address.IsIPv4MappedToIPv6 ? destination.Address.MapToIPv4() : destination.Address;
+        ArgumentOutOfRangeException.ThrowIfLessThan(destination.Port, 1, nameof(destination));
+        var from = WithoutScope(source.Address.IsIPv4MappedToIPv6 ? source.Address.MapToIPv4() : source.Address);
+        var to = WithoutScope(destination.Address.IsIPv4MappedToIPv6 ? destination.Address.MapToIPv4() : destination.Address);
         if (from.AddressFamily != to.AddressFamily)
         {
             to = from.AddressFamily == AddressFamily.InterNetwork ? IPAddress.Loopback : IPAddress.IPv6Loopback;
@@ -293,9 +312,15 @@ public static class ProxyHeader
         var family = from.AddressFamily == AddressFamily.InterNetworkV6 ? "TCP6" : "TCP4";
         return Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"PROXY {family} {from} {to} {source.Port} {destination.Port}\r\n"));
     }
-    private static bool TryParsePort(string text, out int port)
+
+    private static IPAddress WithoutScope(IPAddress address)
     {
-        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is > 0 and <= IPEndPoint.MaxPort;
+        return address.AddressFamily == AddressFamily.InterNetworkV6 && address.ScopeId != 0 ? new IPAddress(address.GetAddressBytes()) : address;
+    }
+
+    private static bool TryParsePort(string text, int minimum, out int port)
+    {
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out port) && port >= minimum && port <= IPEndPoint.MaxPort;
     }
 
     private static string Shorten(string text) => text.Length <= 20 ? text : text[..20] + "...";
@@ -308,6 +333,6 @@ public static class ProxyHeader
     public readonly record struct OffsetSetting(int Offset, string? Error)
     {
         /// <summary>Gets a value indicating whether bridge listeners are used.</summary>
-        public bool Enabled => this.Offset > 0;
+        public bool Enabled => this.Offset != 0;
     }
 }

@@ -25,6 +25,27 @@ public static class HostSettingsStore
     public const int RestartExitCode = 75;
 
     /// <summary>
+    /// The exit code returned by the server process when it refuses to start, because a newer version already moved the
+    /// game data. Starting it again doesn't help.
+    /// </summary>
+    public const int NewerDataExitCode = 76;
+
+    /// <summary>
+    /// The exit code returned by the launcher and the server process when they refuse to start, because the host's settings
+    /// file is there but can't be read (<see cref="HostSettingsUnreadableException"/>). Starting again doesn't help.
+    /// </summary>
+    public const int UnreadableSettingsExitCode = 77;
+
+    /// <summary>How long a start waits for a settings file which another program holds.</summary>
+    public static readonly TimeSpan StartBusyWait = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// The launcher sets this environment variable to 1 for the game servers when the website's old welcome coins setting
+    /// couldn't be taken over: nobody gets welcome coins then until the settings file holds the host's amount.
+    /// </summary>
+    public const string WelcomeCoinsWaitVariableName = "HNMO_WELCOME_COINS_WAIT";
+
+    /// <summary>
     /// The default settings file name inside the <c>save</c> directory.
     /// </summary>
     public const string FileName = "hnmo-settings.json";
@@ -50,6 +71,28 @@ public static class HostSettingsStore
         WriteIndented = true,
         PropertyNameCaseInsensitive = true,
     };
+
+    /// <summary>
+    /// The content of each settings file this process last read or saved. A program goes on with it when the file becomes
+    /// unreadable while it runs, so that its limits and seasons don't jump to the defaults.
+    /// </summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> LastRead = new();
+
+    /// <summary>How long a read waits for a file which another program holds.</summary>
+    private static readonly TimeSpan BusyWait = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>How long a read waits for a file which doesn't hold settings: an editor may be writing it just now.</summary>
+    private static readonly TimeSpan DamagedWait = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>How long a save waits for a file which another program holds.</summary>
+    private static readonly TimeSpan SaveBusyWait = TimeSpan.FromMilliseconds(700);
+
+    private enum ReadResult
+    {
+        Missing,
+        Read,
+        Unreadable,
+    }
 
     private sealed class AdmissionSealDocument
     {
@@ -83,40 +126,56 @@ public static class HostSettingsStore
     }
 
     /// <summary>
-    /// Loads <see cref="HostSettings"/> if the file already exists; otherwise returns <c>null</c>.
+    /// Loads <see cref="HostSettings"/> if the file already exists; otherwise returns <c>null</c>. When the file can't be
+    /// read, it returns the settings this process last read from it, or <c>null</c> if there are none.
     /// </summary>
     /// <param name="settingsPath">The path to <c>hnmo-settings.json</c>.</param>
     /// <returns>The loaded settings or <c>null</c>.</returns>
-    public static HostSettings? TryLoad(string settingsPath)
+    public static HostSettings? TryLoad(string settingsPath) => TryLoad(settingsPath, skipGrandfatherCheck: false);
+
+    /// <summary>
+    /// Loads <see cref="HostSettings"/> if the file already exists; otherwise returns <c>null</c>. When the file can't be
+    /// read, it returns the settings this process last read from it, or <c>null</c> if there are none.
+    /// </summary>
+    /// <param name="settingsPath">The path to <c>hnmo-settings.json</c>.</param>
+    /// <param name="skipGrandfatherCheck">When <see langword="true"/>, skips consulting <see cref="GrandfatherSealStore"/> (used by <c>-demo</c>).</param>
+    /// <returns>The loaded settings or <c>null</c>.</returns>
+    public static HostSettings? TryLoad(string settingsPath, bool skipGrandfatherCheck)
     {
         if (!File.Exists(settingsPath))
         {
-            return DefaultsWhenMissing?.Invoke();
+            return LastReadOfMissingFile(settingsPath, skipGrandfatherCheck) ?? DefaultsWhenMissing?.Invoke();
         }
 
-        return TryLoadFile(settingsPath, out _);
+        if (TryLoadFile(settingsPath, out _, skipGrandfatherCheck) is { } settings)
+        {
+            return settings;
+        }
+
+        if (!LastRead.TryGetValue(Path.GetFullPath(settingsPath), out var lastRead))
+        {
+            return null;
+        }
+
+        var old = Parse(lastRead, settingsPath, out _, skipGrandfatherCheck);
+        old.IsOldCopy = true;
+        return old;
     }
 
     /// <summary>
     /// Loads <see cref="HostSettings"/> from <paramref name="settingsPath"/>, returning a new instance only when the
-    /// file does not exist yet and throwing <see cref="InvalidDataException"/> if an existing file cannot be read.
+    /// file does not exist yet and throwing <see cref="HostSettingsUnreadableException"/> if an existing file cannot be read.
     /// </summary>
     /// <param name="settingsPath">The settings file path.</param>
     /// <returns>The loaded or newly created settings.</returns>
     public static HostSettings LoadOrCreateStrict(string settingsPath)
     {
-        var loaded = TryLoad(settingsPath);
-        if (loaded is not null)
+        return Read(settingsPath, BusyWait, out var raw, out var cause) switch
         {
-            return loaded;
-        }
-
-        if (File.Exists(settingsPath))
-        {
-            throw new InvalidDataException($"Host settings at {settingsPath} could not be read; refusing to fall back to defaults.");
-        }
-
-        return new HostSettings();
+            ReadResult.Read => Parse(raw, settingsPath, out _, skipGrandfatherCheck: false),
+            ReadResult.Missing => LastReadOfMissingFile(settingsPath, skipGrandfatherCheck: false) ?? DefaultsWhenMissing?.Invoke() ?? new HostSettings(),
+            _ => throw new HostSettingsUnreadableException(cause),
+        };
     }
 
     /// <summary>
@@ -126,48 +185,164 @@ public static class HostSettingsStore
     /// </summary>
     public static Func<HostSettings>? DefaultsWhenMissing { get; set; }
 
-    private static HostSettings? TryLoadFile(string settingsPath, out bool migrated)
-    {
-        migrated = false;
-        if (!File.Exists(settingsPath))
-        {
-            return null;
-        }
+    /// <summary>
+    /// The content of the settings file which this process last read or saved, for a restore over a damaged file.
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <returns>The content, or <c>null</c> if this process never read the file.</returns>
+    internal static string? GetLastRead(string settingsPath) => LastRead.GetValueOrDefault(Path.GetFullPath(settingsPath));
 
-        for (var attempt = 0; attempt < 5; attempt++)
+    /// <summary>
+    /// Returns whether a content can be read as host settings: valid JSON with the right type for every setting.
+    /// </summary>
+    /// <param name="raw">The content.</param>
+    /// <returns>Whether it can be read.</returns>
+    internal static bool IsReadable(string raw)
+    {
+        try
         {
+            return JsonSerializer.Deserialize<HostSettings>(raw.TrimStart('\uFEFF'), JsonOptions) is not null;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Returns whether the settings file is there but can't be read, for the notices.
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <param name="busyWait">How long to wait for a file which another program holds.</param>
+    /// <returns><c>true</c> if the file is there and can't be read.</returns>
+    public static bool IsUnreadable(string settingsPath, TimeSpan? busyWait = null) => Read(settingsPath, busyWait ?? BusyWait, out _, out _) == ReadResult.Unreadable;
+
+    /// <summary>
+    /// Throws when the settings file is there but can't be read. A program calls it before it starts, because ports,
+    /// seasons and limits would all be wrong with default settings.
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <param name="busyWait">How long to wait for a file which another program holds.</param>
+    /// <exception cref="HostSettingsUnreadableException">The file can't be read.</exception>
+    public static void ThrowIfUnreadable(string settingsPath, TimeSpan? busyWait = null)
+    {
+        if (Read(settingsPath, busyWait ?? BusyWait, out _, out var cause) == ReadResult.Unreadable)
+        {
+            throw new HostSettingsUnreadableException(cause);
+        }
+    }
+
+    /// <summary>
+    /// Throws when <paramref name="settings"/> can't be saved now: the file is there but can't be read, or the settings are
+    /// a copy from memory or a stand-in from a time when it couldn't be read.
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <param name="settings">The settings to save.</param>
+    /// <exception cref="HostSettingsUnreadableException">Saving would lose settings of the host.</exception>
+    public static void ThrowIfNotSavable(string settingsPath, HostSettings settings)
+    {
+        ThrowIfUnreadable(settingsPath, SaveBusyWait);
+        if (settings.IsOldCopy || (settings.IsFromMissingFile && File.Exists(settingsPath)))
+        {
+            throw HostSettingsUnreadableException.ForOldCopy();
+        }
+    }
+
+    /// <summary>
+    /// Reads the file. One which another program holds, or which is just being written by an editor, gets a moment.
+    /// </summary>
+    private static ReadResult Read(string settingsPath, TimeSpan busyWait, out string raw, out Exception? cause)
+    {
+        raw = string.Empty;
+        cause = null;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (var attempt = 1; ; attempt++)
+        {
+            if (!File.Exists(settingsPath))
+            {
+                return ReadResult.Missing;
+            }
+
+            TimeSpan wait;
             try
             {
                 using var stream = new FileStream(settingsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 using var reader = new StreamReader(stream);
-                var raw = reader.ReadToEnd();
-                var loaded = JsonSerializer.Deserialize<HostSettings>(raw, JsonOptions);
-                if (loaded is null)
+                raw = reader.ReadToEnd();
+                if (JsonSerializer.Deserialize<HostSettings>(raw, JsonOptions) is not null)
                 {
-                    return null;
+                    LastRead[Path.GetFullPath(settingsPath)] = raw;
+                    return ReadResult.Read;
                 }
 
-                migrated = NormalizeLoadedSettings(loaded);
-                using var doc = JsonDocument.Parse(raw);
-                ApplyGrandfatherAdmissionState(loaded, settingsPath, doc.RootElement);
-                return loaded;
+                cause = null;
+                wait = DamagedWait;
             }
-            catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
+            catch (JsonException ex)
             {
-                System.Threading.Thread.Sleep((attempt + 1) * 10);
+                cause = ex;
+                wait = DamagedWait;
             }
-            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return null;
+                cause = ex;
+                wait = busyWait;
             }
+
+            if (watch.Elapsed >= wait)
+            {
+                return ReadResult.Unreadable;
+            }
+
+            System.Threading.Thread.Sleep(Math.Min(attempt * 10, 250));
+        }
+    }
+
+    /// <summary>
+    /// The settings this process last read, for a file which was taken away while HNMO runs. They may be saved as long as
+    /// the file is missing; one which the host puts back counts more.
+    /// </summary>
+    private static HostSettings? LastReadOfMissingFile(string settingsPath, bool skipGrandfatherCheck)
+    {
+        if (!LastRead.TryGetValue(Path.GetFullPath(settingsPath), out var lastRead))
+        {
+            return null;
         }
 
-        return null;
+        var settings = Parse(lastRead, settingsPath, out _, skipGrandfatherCheck);
+        settings.IsFromMissingFile = true;
+        return settings;
+    }
+
+    private static HostSettings? TryLoadFile(string settingsPath, out bool migrated, bool skipGrandfatherCheck = false)
+    {
+        migrated = false;
+        return Read(settingsPath, BusyWait, out var raw, out _) == ReadResult.Read
+            ? Parse(raw, settingsPath, out migrated, skipGrandfatherCheck)
+            : null;
+    }
+
+    private static HostSettings Parse(string raw, string settingsPath, out bool migrated, bool skipGrandfatherCheck)
+    {
+        var loaded = JsonSerializer.Deserialize<HostSettings>(raw, JsonOptions)!;
+        migrated = NormalizeLoadedSettings(loaded);
+        loaded.IsSeasonNineDataMissing = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE") == "0"; // the launcher tells its programs
+        using var doc = JsonDocument.Parse(raw);
+        if (skipGrandfatherCheck || GrandfatherSealStore.DisableForDemo)
+        {
+            ClearGrandfather(loaded);
+        }
+        else
+        {
+            ApplyGrandfatherAdmissionState(loaded, settingsPath, doc.RootElement);
+        }
+
+        return loaded;
     }
 
     /// <summary>
     /// Returns <c>true</c> when the existing settings file on disk still holds a legacy 1.0.7 configuration
-    /// with <c>ArenaEnabled = true</c> while Season 6.3 or Season 9 is disabled, meaning <c>LoadOrMigrate</c>
+    /// with <c>ArenaEnabled = true</c> while no other season (Season 6.3, Season 9, or Classic) is enabled, meaning <c>LoadOrMigrate</c>
     /// is holding Arena off in memory without silently rewriting the file on disk.
     /// </summary>
     /// <param name="settingsPath">Path to <c>hnmo-settings.json</c>.</param>
@@ -183,7 +358,7 @@ public static class HostSettingsStore
         {
             using var stream = new FileStream(settingsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var raw = JsonSerializer.Deserialize<HostSettings>(stream, JsonOptions);
-            return raw is not null && raw.ArenaEnabled && (!raw.SeasonSixEnabled || !raw.SeasonNineEnabled);
+            return raw is not null && raw.ArenaEnabled && !HnmoSeasonInstance.HasArenaDependencies(raw);
         }
         catch
         {
@@ -198,8 +373,8 @@ public static class HostSettingsStore
             return false;
         }
 
-        // Legacy 1.0.7 configs could persist ArenaEnabled=true before SeasonSixEnabled/SeasonNineEnabled existed or were enabled.
-        if (settings.ArenaEnabled && (!settings.SeasonSixEnabled || !settings.SeasonNineEnabled))
+        // Legacy 1.0.7 configs could persist ArenaEnabled=true without any other season (Season 6.3, Season 9, or Classic) enabled.
+        if (settings.ArenaEnabled && !HnmoSeasonInstance.HasArenaDependencies(settings))
         {
             settings.ArenaEnabled = false;
             settings.ArenaAutoDisabledOnLoad = true;
@@ -216,18 +391,30 @@ public static class HostSettingsStore
     /// <param name="settingsPath">The target <c>save/hnmo-settings.json</c> path.</param>
     /// <param name="webAppSettingsPath">Optional path to <c>web/appsettings.json</c>.</param>
     /// <param name="connectionSettingsXmlPath">Optional path to <c>server/ConnectionSettings.xml</c>.</param>
+    /// <param name="busyWait">How long to wait for a file which another program holds.</param>
     /// <returns>The loaded or migrated <see cref="HostSettings"/>.</returns>
+    /// <exception cref="HostSettingsUnreadableException">The file is there, but it can't be read. It is never written over.</exception>
     public static HostSettings LoadOrMigrate(
         string settingsPath,
         string? webAppSettingsPath = null,
-        string? connectionSettingsXmlPath = null)
+        string? connectionSettingsXmlPath = null,
+        TimeSpan? busyWait = null)
     {
-        var existing = TryLoadFile(settingsPath, out _);
-        if (existing is not null)
+        switch (Read(settingsPath, busyWait ?? BusyWait, out var raw, out var cause))
         {
-            // N4: Never silently rewrite the host's existing file on load; legacy 1.0.7 ArenaEnabled
-            // normalization is kept in memory and surfaced in the UI until the host saves explicitly.
-            return existing;
+            case ReadResult.Read:
+                // N4: Never silently rewrite the host's existing file on load; legacy 1.0.7 ArenaEnabled
+                // normalization is kept in memory and surfaced in the UI until the host saves explicitly.
+                return Parse(raw, settingsPath, out _, skipGrandfatherCheck: false);
+            case ReadResult.Unreadable:
+                throw new HostSettingsUnreadableException(cause);
+        }
+
+        // Taken away while HNMO runs, for example a damaged file which the host renamed: HNMO goes on with what it last
+        // read. Nothing is written, so a host who wants a new file gets one at the next start.
+        if (LastReadOfMissingFile(settingsPath, skipGrandfatherCheck: false) is { } lastRead)
+        {
+            return lastRead;
         }
 
         // The first file starts from the demo's defaults when there are any, so writing it doesn't drop them.
@@ -242,16 +429,102 @@ public static class HostSettingsStore
             MigrateFromConnectionSettingsXml(settings, connectionSettingsXmlPath);
         }
 
-        Save(settingsPath, settings);
-        return settings;
+        try
+        {
+            Write(settingsPath, settings, replace: false);
+            return settings;
+        }
+        catch (IOException) when (File.Exists(settingsPath))
+        {
+            // Another program made the file, or the host put it back, since the look: that one counts.
+            return LoadOrMigrate(settingsPath, webAppSettingsPath, connectionSettingsXmlPath, busyWait);
+        }
     }
 
     /// <summary>
-    /// Saves <paramref name="settings"/> atomically to <paramref name="settingsPath"/>.
+    /// Writes what this process last read back when the file was taken away. The launcher calls it before it starts a game
+    /// server: a new program would take the missing file for a first start and write default settings for all of HNMO.
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <returns><c>true</c> if the file was written.</returns>
+    public static bool PutBackIfMissing(string settingsPath)
+    {
+        var fullPath = Path.GetFullPath(settingsPath);
+        if (File.Exists(fullPath) || !LastRead.TryGetValue(fullPath, out var lastRead))
+        {
+            return false;
+        }
+
+        try
+        {
+            WriteText(fullPath, lastRead, replace: false);
+            return true;
+        }
+        catch (IOException) when (File.Exists(fullPath))
+        {
+            // The host put it back at the same moment.
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Loads the settings to change something in them and save them at once. It waits as long as a save for a file which
+    /// another program holds, so that a short lock doesn't make the save impossible.
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <returns>The settings.</returns>
+    /// <exception cref="HostSettingsUnreadableException">The file can't be read.</exception>
+    public static HostSettings LoadToSave(string settingsPath) => LoadOrMigrate(settingsPath, busyWait: SaveBusyWait);
+
+    /// <summary>
+    /// Saves <paramref name="settings"/> atomically to <paramref name="settingsPath"/>. A file which is there but can't be
+    /// read is never written over: it may hold all settings of the host.
     /// </summary>
     /// <param name="settingsPath">The destination file path.</param>
     /// <param name="settings">The settings to write.</param>
-    public static void Save(string settingsPath, HostSettings settings)
+    /// <exception cref="HostSettingsUnreadableException">Saving would lose settings of the host.</exception>
+    public static void Save(string settingsPath, HostSettings settings) => Write(settingsPath, settings, replace: true);
+
+    /// <summary>
+    /// Returns whether the settings file holds the amount of the welcome coins, which it doesn't before 1.0.8 saved it.
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <returns><c>true</c> if the file can be read and holds the amount.</returns>
+    public static bool HoldsWelcomeCoins(string settingsPath)
+    {
+        if (Read(settingsPath, BusyWait, out var raw, out _) != ReadResult.Read)
+        {
+            return false;
+        }
+
+        using var doc = JsonDocument.Parse(raw);
+        return doc.RootElement.EnumerateObject().Any(value => value.Name.Equals(nameof(HostSettings.WelcomeCoins), StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Writes the amount and coin type of the welcome coins into the settings file and leaves everything else in it as it is.
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <param name="amount">The amount.</param>
+    /// <param name="coinType">The coin type.</param>
+    /// <exception cref="HostSettingsUnreadableException">The file can't be read.</exception>
+    internal static void SetWelcomeCoins(string settingsPath, int amount, string coinType)
+    {
+        lock (JsonOptions)
+        {
+            if (Read(settingsPath, SaveBusyWait, out var raw, out var cause) != ReadResult.Read)
+            {
+                throw new HostSettingsUnreadableException(cause);
+            }
+
+            var settings = System.Text.Json.Nodes.JsonNode.Parse(raw)!.AsObject();
+            settings[nameof(HostSettings.WelcomeCoins)] = amount;
+            settings[nameof(HostSettings.WelcomeCoinType)] = coinType;
+            WriteText(Path.GetFullPath(settingsPath), settings.ToJsonString(JsonOptions), replace: true);
+        }
+    }
+
+    private static void Write(string settingsPath, HostSettings settings, bool replace)
     {
         var fullPath = Path.GetFullPath(settingsPath);
         var directory = Path.GetDirectoryName(fullPath);
@@ -262,41 +535,62 @@ public static class HostSettingsStore
 
         lock (JsonOptions)
         {
+            ThrowIfNotSavable(fullPath, settings);
             var dir = Path.GetDirectoryName(fullPath);
             PrepareGrandfatherFieldsForSave(dir, settings);
-            var tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
+            var json = JsonSerializer.Serialize(settings, JsonOptions);
+            if (!settings.IsFromMissingFile)
+            {
+                WriteText(fullPath, json, replace);
+                return;
+            }
+
             try
             {
-                var json = JsonSerializer.Serialize(settings, JsonOptions);
-                File.WriteAllText(tempPath, json);
-                for (var attempt = 0; attempt < 12; attempt++)
-                {
-                    try
-                    {
-                        File.Move(tempPath, fullPath, overwrite: true);
-                        break;
-                    }
-                    catch (Exception ex) when (attempt < 11 && ex is IOException or UnauthorizedAccessException)
-                    {
-                        System.Threading.Thread.Sleep((attempt + 1) * 10);
-                    }
-                }
+                WriteText(fullPath, json, replace: false);
+                settings.IsFromMissingFile = false;
             }
-            finally
+            catch (IOException) when (File.Exists(fullPath))
+            {
+                throw HostSettingsUnreadableException.ForOldCopy();
+            }
+        }
+    }
+
+    private static void WriteText(string fullPath, string json, bool replace)
+    {
+        var tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tempPath, json);
+            for (var attempt = 0; attempt < 12; attempt++)
             {
                 try
                 {
-                    if (File.Exists(tempPath))
-                    {
-                        File.Delete(tempPath);
-                    }
+                    File.Move(tempPath, fullPath, overwrite: replace);
+                    LastRead[fullPath] = json;
+                    break;
                 }
-                catch (IOException)
+                catch (Exception ex) when (attempt < 11 && (replace || !File.Exists(fullPath)) && ex is IOException or UnauthorizedAccessException)
                 {
+                    System.Threading.Thread.Sleep((attempt + 1) * 10);
                 }
-                catch (UnauthorizedAccessException)
+            }
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tempPath))
                 {
+                    File.Delete(tempPath);
                 }
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
             }
         }
     }
@@ -477,8 +771,9 @@ public static class HostSettingsStore
 
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="settings"/> carries a cryptographically verified
-    /// pre-1.0.8 grandfathered entitlement permitting all currently enabled playable seasons (and optional
-    /// <paramref name="targetSeason"/>). Unverified/tampered JSON flags always return <see langword="false"/>.
+    /// pre-1.0.8 grandfathered entitlement for <paramref name="targetSeason"/>, or for all currently enabled playable
+    /// seasons when no season is given. A season which is on but wasn't there before 1.0.8 stays off itself and never
+    /// keeps an old one from running. Unverified/tampered JSON flags always return <see langword="false"/>.
     /// </summary>
     /// <param name="settings">Loaded or proposed host settings.</param>
     /// <param name="targetSeason">Optional canonical season key being started/checked.</param>
@@ -492,16 +787,26 @@ public static class HostSettingsStore
             return false;
         }
 
-        if (!string.IsNullOrWhiteSpace(targetSeason) && !verified.Contains(targetSeason))
+        if (!string.IsNullOrWhiteSpace(targetSeason))
         {
-            return false;
+            return verified.Contains(targetSeason);
         }
 
         return HnmoSeasonInstance.EnabledPlayableSeasons(settings).All(verified.Contains);
     }
 
+    /// <summary>
+    /// Gets or sets how the settings learn whether a save folder has a verified Hub link. The launcher and the server
+    /// programs set it at their start; the check itself is in another library.
+    /// </summary>
+    public static Func<string, bool>? HubLinkReader { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether this is a server program, which follows <see cref="PrimarySeasonFile"/>.</summary>
+    public static bool FollowsLauncher { get; set; }
+
     private static void ApplyGrandfatherAdmissionState(HostSettings loaded, string settingsPath, JsonElement root)
     {
+        _ = root;
         var dir = Path.GetDirectoryName(Path.GetFullPath(settingsPath));
         if (string.IsNullOrWhiteSpace(dir))
         {
@@ -509,68 +814,17 @@ public static class HostSettingsStore
             return;
         }
 
-        var sealExists = TryReadVerifiedSeal(dir, out var sealedSeasons);
-        if (sealExists)
+        var verifiedSeasons = GrandfatherSealStore.EvaluateOrRecordFirstStart(dir);
+        loaded.OnlyOldSeason = GrandfatherSealStore.GetOnlyOldSeason(dir);
+        loaded.HubLinkCheck = HubLinkReader is { } reader ? () => reader(dir) : null;
+        loaded.LaunchedPrimaryCheck = FollowsLauncher ? () => PrimarySeasonFile.Read(dir)?.Season : null;
+        if (verifiedSeasons.Length > 1)
         {
-            if (sealedSeasons is null || sealedSeasons.Length <= 1)
-            {
-                ClearGrandfather(loaded);
-                return;
-            }
-
-            var key = LoadOrCreateSealKey(dir, createIfMissing: false);
-            if (key is null)
-            {
-                ClearGrandfather(loaded);
-                return;
-            }
-
-            var hasAnyGrandfatherProp = HasPropertyIgnoreCase(root, "grandfatheredMultiSeason")
-                || HasPropertyIgnoreCase(root, "grandfatheredVersion")
-                || HasPropertyIgnoreCase(root, "grandfatheredSeasons")
-                || HasPropertyIgnoreCase(root, "grandfatheredSignature");
-            if (!hasAnyGrandfatherProp
-                && !HasPropertyIgnoreCase(root, "seasonSixEnabled")
-                && !HasPropertyIgnoreCase(root, "classicEnabled"))
-            {
-                StampInMemory(loaded, key, sealedSeasons);
-                return;
-            }
-
-            if (VerifyEmbeddedSignature(loaded, key, sealedSeasons))
-            {
-                loaded.GrandfatheredMultiSeason = true;
-                loaded.GrandfatheredVersion = CurrentGrandfatherSchemaVersion;
-                loaded.GrandfatheredSeasons = sealedSeasons;
-                loaded.VerifiedGrandfatheredSeasons = new HashSet<string>(sealedSeasons, StringComparer.OrdinalIgnoreCase);
-                return;
-            }
-
-            ClearGrandfather(loaded);
+            loaded.GrandfatheredMultiSeason = true;
+            loaded.GrandfatheredVersion = CurrentGrandfatherSchemaVersion;
+            loaded.GrandfatheredSeasons = verifiedSeasons;
+            loaded.VerifiedGrandfatheredSeasons = new HashSet<string>(verifiedSeasons, StringComparer.OrdinalIgnoreCase);
             return;
-        }
-
-        var genuinePre108Shape = root.ValueKind == JsonValueKind.Object
-            && !HasPropertyIgnoreCase(root, "grandfatheredMultiSeason")
-            && !HasPropertyIgnoreCase(root, "grandfatheredVersion")
-            && !HasPropertyIgnoreCase(root, "grandfatheredSeasons")
-            && !HasPropertyIgnoreCase(root, "grandfatheredSignature")
-            && !HasPropertyIgnoreCase(root, "seasonSixEnabled")
-            && !HasPropertyIgnoreCase(root, "classicEnabled");
-        var candidate = NormalizeCanonicalSeasons(HnmoSeasonInstance.EnabledPlayableSeasons(loaded));
-        if (genuinePre108Shape
-            && candidate.Length > 1
-            && candidate.All(static s => s is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Arena))
-        {
-            if (TryWriteVerifiedSeal(dir, candidate, out var key))
-            {
-                StampInMemory(loaded, key, candidate);
-                return;
-            }
-        }
-        else
-        {
-            _ = TryWriteVerifiedSeal(dir, [], out _);
         }
 
         ClearGrandfather(loaded);
@@ -584,42 +838,17 @@ public static class HostSettingsStore
             return;
         }
 
-        var sealExists = TryReadVerifiedSeal(directory, out var sealedSeasons);
-        if (!sealExists)
-        {
-            _ = TryWriteVerifiedSeal(directory, [], out _);
-            ClearGrandfather(settings);
-            return;
-        }
-
-        if (sealedSeasons is null || sealedSeasons.Length <= 1 || !settings.GrandfatheredMultiSeason)
+        var verifiedSeasons = GrandfatherSealStore.EvaluateOrRecordFirstStart(directory);
+        if (verifiedSeasons.Length <= 1 || !settings.GrandfatheredMultiSeason)
         {
             ClearGrandfather(settings);
             return;
         }
 
-        var key = LoadOrCreateSealKey(directory, createIfMissing: false);
-        if (key is null)
-        {
-            ClearGrandfather(settings);
-            return;
-        }
-
-        if (settings.VerifiedGrandfatheredSeasons is { Count: > 1 } verified
-            && verified.All(sealedSeasons.Contains)
-            && sealedSeasons.All(verified.Contains))
-        {
-            StampInMemory(settings, key, sealedSeasons);
-            return;
-        }
-
-        if (VerifyEmbeddedSignature(settings, key, sealedSeasons))
-        {
-            StampInMemory(settings, key, sealedSeasons);
-            return;
-        }
-
-        ClearGrandfather(settings);
+        settings.GrandfatheredMultiSeason = true;
+        settings.GrandfatheredVersion = CurrentGrandfatherSchemaVersion;
+        settings.GrandfatheredSeasons = verifiedSeasons;
+        settings.VerifiedGrandfatheredSeasons = new HashSet<string>(verifiedSeasons, StringComparer.OrdinalIgnoreCase);
     }
 
     private static void ClearGrandfather(HostSettings settings)

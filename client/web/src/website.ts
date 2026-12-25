@@ -1,9 +1,12 @@
+import { coinName } from "./coinNames.js";
+import { serverNumber } from "./websiteServerName.js";
 import { getHostTimeZone, setHostTimeZone } from "./hostTimeZone.js";
 import { websiteEventTime } from "./websiteEventTime.js";
 import { loadWebsiteSettings } from "./websiteTheme.js";
 void loadWebsiteSettings();
 import { mountBonusText, mountTierName, mountTooltip } from "./mountChainText.js";
 import { loadGameName, showCommunityLinks } from "./gameName.js";
+import { appendSeasonToUrl, parseLaunchSeason } from "./launchSeason.js";
 import { renderVietQrSvgDataUrl } from "./vietqr.js";
 
 type Language = "en" | "vi";
@@ -26,6 +29,7 @@ const copy = {
     newKit: "Starter kit",
     newKitPerAccount: "Once per account, for its first new character.",
     newKitPerCharacter: "For every new character.",
+    newKitMoneyPerAccount: "%s: once per account, for its first new character.",
     newKitAll: "Every class",
     newKitPoints: "%d extra stat points",
     newKitBuff: "%s for %d minutes",
@@ -219,6 +223,7 @@ const copy = {
     bossesDamage: "Damage",
     bossesPoints: "Points",
     bossesCoins: "Coins",
+    calculatorNav: "Calculator",
     phoneNav: "Phone",
     phoneTitle: "Play on your phone",
     phoneIntro: "The game runs in the phone's browser and installs to the home screen like an app; nothing to download.",
@@ -357,7 +362,7 @@ const copy = {
     downloadLink: "Download HNMO →",
     marketNav: "Item Market",
     marketTitle: "Escrow Item Market",
-    marketHint: "Safe player-to-player escrow market in-game (F6 or NPC 547 Julia) and on the website. Bought items arrive in your escrow mailbox in-game.",
+    marketHint: "Safe player-to-player escrow market in-game (F6) and on the website. Bought items arrive in your escrow mailbox in-game.",
     marketOffline: "Item Market data is unavailable: the server didn't answer.",
     marketOff: "Item Market is turned off on this server.",
     marketNone: "No items listed right now.",
@@ -496,6 +501,7 @@ const copy = {
     newKit: "Quà tân thủ",
     newKitPerAccount: "Một lần mỗi tài khoản, cho nhân vật mới đầu tiên.",
     newKitPerCharacter: "Cho mỗi nhân vật mới.",
+    newKitMoneyPerAccount: "%s: một lần mỗi tài khoản, cho nhân vật mới đầu tiên.",
     newKitAll: "Mọi lớp",
     newKitPoints: "%d điểm cộng thêm",
     newKitBuff: "%s trong %d phút",
@@ -689,6 +695,7 @@ const copy = {
     bossesDamage: "Sát thương",
     bossesPoints: "Điểm",
     bossesCoins: "Xu",
+    calculatorNav: "Tính chỉ số",
     phoneNav: "Điện thoại",
     phoneTitle: "Chơi trên điện thoại",
     phoneIntro: "Trò chơi chạy trong trình duyệt của điện thoại và cài lên màn hình chính như một ứng dụng; không cần tải gì.",
@@ -826,7 +833,7 @@ const copy = {
     downloadLink: "Tải HNMO →",
     marketNav: "Chợ vật phẩm",
     marketTitle: "Chợ vật phẩm an toàn",
-    marketHint: "Mua bán vật phẩm qua kho giữ đồ trong game (phím F6 hoặc NPC 547 Julia) và trên website. Đồ đã mua sẽ được chuyển vào Kho chợ trong game.",
+    marketHint: "Mua bán vật phẩm qua kho giữ đồ trong game (phím F6) và trên website. Đồ đã mua sẽ được chuyển vào Kho chợ trong game.",
     marketOffline: "Không xem được Chợ vật phẩm: máy chủ không trả lời.",
     marketOff: "Chợ vật phẩm đang tắt trên máy chủ này.",
     marketNone: "Hiện chưa có vật phẩm nào được rao bán.",
@@ -975,6 +982,9 @@ interface GameEvent extends Named {
 interface Realm {
   id: number;
   description?: string;
+  season?: "s6" | "s9" | "classic" | "arena";
+  /** The season whose own program sent this entry; empty for the main program (its worlds may be of another season). */
+  program?: "s6" | "s9" | "classic" | "arena";
   vipOnly?: boolean;
   pvpEnabled?: boolean;
   players: number;
@@ -1001,6 +1011,8 @@ interface WorldGroup {
   worldId: string;
   /** "s6" or "s9"; a server from before worlds had a season sends none (Season 6.3). */
   season?: string;
+  /** As Realm.program. */
+  program?: string;
   seasonBadge?: string;
   nameEn: string;
   nameVi: string;
@@ -1032,6 +1044,24 @@ try {
 let snapshot: Snapshot | null = null;
 let selected = "";
 let seasonFilter = "all";
+let selectedRealmSeason: "s6" | "s9" | "classic" | "arena" = (() => {
+  const s = new URLSearchParams(location.search).get("season")?.trim().toLowerCase();
+  return s === "s9" || s === "classic" || s === "arena" ? s : "s6";
+})();
+if (selectedRealmSeason !== "s6") seasonFilter = selectedRealmSeason;
+function activeSeason(): "s6" | "s9" | "classic" | "arena" {
+  if (seasonFilter === "s9" || seasonFilter === "classic" || seasonFilter === "arena" || seasonFilter === "s6") {
+    return seasonFilter;
+  }
+  return selectedRealmSeason;
+}
+function seasonUrl(path: string, season = activeSeason()): string {
+  return season && season !== "s6" ? `${path}?season=${encodeURIComponent(season)}` : path;
+}
+const seasonFeedRefreshers: (() => void)[] = [];
+function refreshSeasonFeeds(): void {
+  for (const fn of seasonFeedRefreshers) fn();
+}
 const REFRESH_MS = 30000;
 function t(key: CopyKey): string {
   return copy[language][key];
@@ -1088,13 +1118,21 @@ function clear(id: string): HTMLElement {
   return target;
 }
 function current(): Realm | undefined {
-  return snapshot?.servers.find((server) => String(server.id) === selected);
+  const servers = snapshot?.servers ?? [];
+  const wanted = activeSeason();
+  return servers.find((server) => String(server.id) === selected && (server.season ?? "s6") === wanted)
+    ?? servers.find((server) => String(server.id) === selected);
+}
+/** Every season has servers with the same ids: a choice is the season and the id. */
+function serverKey(season: string | undefined, id: number | string): string {
+  return `${season ?? "s6"}:${id}`;
 }
 function empty(id: string): void {
   clear(id).append(node("p", t("empty"), "muted"));
 }
 function renderStats(realm: Realm): void {
   const stats = clear("stats");
+  const isClassic = (realm.season ?? activeSeason()) === "classic";
   const accessLabel = realm.vipOnly ? `🔒 ${t("vipOnlyBadge")}` : t("openAccessBadge");
   const pvpLabel = realm.pvpEnabled === false ? "Non-PvP" : "PvP";
   const fields: [string, string][] = [
@@ -1105,8 +1143,10 @@ function renderStats(realm: Realm): void {
     [`${pvpLabel} · ${accessLabel}`, t("pvpAccessLabel")],
     [String(realm.maximumLevel), t("maxLevel")],
     [String(realm.maximumPartySize), t("party")],
-    [`${realm.masterExperienceRate}×`, t("master")],
-    [String(realm.maximumMasterLevel), t("maxMaster")],
+    ...(isClassic ? [] as [string, string][] : [
+      [`${realm.masterExperienceRate}×`, t("master")] as [string, string],
+      [String(realm.maximumMasterLevel), t("maxMaster")] as [string, string],
+    ]),
     [String(realm.maximumCharactersPerAccount), t("characters")],
     [String(realm.maps.length), t("maps")],
   ];
@@ -1178,10 +1218,9 @@ function renderMaps(): void {
 function renderHeroSeason(world: WorldGroup | undefined): void {
   const badge = document.getElementById("server-guide-season");
   if (badge) { badge.textContent = world?.seasonBadge ?? ""; badge.hidden = !world?.seasonBadge; }
-  const season = world?.season && world.season !== "s6" ? world.season : "";
-  const href = season ? `/account.html?play=1&season=${encodeURIComponent(season)}` : "/account.html?play=1";
+  const targetSeason = parseLaunchSeason(world?.season) ?? activeSeason();
   for (const link of document.querySelectorAll<HTMLAnchorElement>("a[data-enter-game]")) {
-    link.href = href;
+    link.href = appendSeasonToUrl("/account.html?play=1", targetSeason);
   }
 }
 
@@ -1217,8 +1256,15 @@ function render(): void {
       choice.textContent = key === "all" ? t("seasonAll") : (allWorlds.find((world) => (world.season ?? "s6") === key)?.seasonBadge ?? key.toUpperCase());
       choice.setAttribute("aria-pressed", String(seasonFilter === key));
       choice.addEventListener("click", () => {
+        const previousSeason = activeSeason();
         seasonFilter = key;
+        if (key === "s6" || key === "s9" || key === "classic" || key === "arena") {
+          selectedRealmSeason = key;
+          const ofSeason = (snapshot?.servers ?? []).filter((server) => (server.season ?? "s6") === key);
+          if (ofSeason.length > 0 && !ofSeason.some((server) => String(server.id) === selected)) selected = String(ofSeason[0].id);
+        }
         render();
+        if (activeSeason() !== previousSeason) refreshSeasonFeeds();
       });
       picker.append(choice);
     }
@@ -1231,7 +1277,9 @@ function render(): void {
       const optgroup = document.createElement("optgroup");
       optgroup.label = worldName;
       for (const srv of world.servers) {
-        optgroup.append(new Option(`${worldName} · ${t("all")} ${srv.id}`, String(srv.id)));
+        const option = new Option(`${worldName} · ${world.seasonBadge ?? "S6.3"} · ${t("all")} ${serverNumber(srv.id)}`, serverKey(world.season, srv.id));
+        option.dataset.program = world.program ?? "";
+        optgroup.append(option);
       }
       select.add(optgroup);
 
@@ -1239,7 +1287,7 @@ function render(): void {
       const header = document.createElement("header");
       const title = document.createElement("strong");
       title.textContent = worldName;
-      const seasonKey = world.season === "s9" ? "s9" : world.season === "classic" ? "classic" : "s6";
+      const seasonKey = parseLaunchSeason(world.season) ?? "s6";
       const season = node("span", world.seasonBadge ?? "S6.3", `season-badge season-${seasonKey}`);
       season.title = t("seasonHint");
       title.append(" ", season);
@@ -1256,15 +1304,19 @@ function render(): void {
       );
       const buttons = node("div", "", "world-servers");
       for (const srv of world.servers) {
-        const srvRealm = snapshot?.servers.find((s) => s.id === srv.id);
+        const srvRealm = snapshot?.servers.find((s) => s.id === srv.id && (s.season ?? "s6") === (world.season ?? "s6"));
         const btn = document.createElement("button");
         btn.type = "button";
         const vipTag = srvRealm?.vipOnly ? ` 🔒 ${t("vipOnlyBadge")}` : "";
-        btn.textContent = `${t("server")} ${srv.id} (${srv.players}/${srv.capacity})${vipTag}`;
-        btn.setAttribute("aria-current", String(String(srv.id) === selected));
+        btn.textContent = `${t("server")} ${serverNumber(srv.id)} (${srv.players}/${srv.capacity})${vipTag}`;
+        btn.setAttribute("aria-current", String(String(srv.id) === selected && (world.season ?? "s6") === selectedRealmSeason));
         btn.addEventListener("click", () => {
+          const previousSeason = activeSeason();
           selected = String(srv.id);
+          selectedRealmSeason = parseLaunchSeason(world.season) ?? "s6";
           render();
+          if (activeSeason() !== previousSeason) refreshSeasonFeeds();
+          else if (details) renderDetails();
         });
         buttons.append(btn);
       }
@@ -1273,12 +1325,14 @@ function render(): void {
     }
   } else {
     for (const realm of snapshot?.servers ?? []) {
-      const option = new Option(`${t("all")} ${realm.id}`, String(realm.id));
+      const option = new Option(`${t("all")} ${serverNumber(realm.id)}`, serverKey(realm.season, realm.id));
+      option.dataset.program = realm.program ?? "";
       select.add(option);
     }
   }
-  select.value = selected;
-  const matchedWorld = worlds.find((w) => w.servers.some((s) => String(s.id) === selected));
+  const holds = (w: WorldGroup) => w.servers.some((s) => String(s.id) === selected);
+  const matchedWorld = worlds.find((w) => holds(w) && (w.season ?? "s6") === activeSeason()) ?? worlds.find(holds);
+  select.value = serverKey(matchedWorld?.season ?? current()?.season, selected);
   renderHeroSeason(matchedWorld);
   if (matchedWorld && !matchedWorld.isOpen) {
     element("notice").textContent = t("worldLockedNotice").replace("%s", matchedWorld.openingDateSydney || matchedWorld.openingDateUtc || "");
@@ -1310,7 +1364,7 @@ async function refreshItemHistoryLink(): Promise<void> {
   if (!link) return;
 
   try {
-    const response = await fetch("/website/tracker/status", {
+    const response = await fetch(seasonUrl("/website/tracker/status"), {
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
     });
@@ -1325,6 +1379,7 @@ async function refresh(): Promise<void> {
   const itemHistoryStatus = refreshItemHistoryLink();
   (element("refresh") as HTMLButtonElement).disabled = true;
   element("connection").textContent = t("loading");
+  const previousSelected = selected;
   try {
     const response = await fetch("/website/data", {
       cache: "no-store",
@@ -1341,13 +1396,47 @@ async function refresh(): Promise<void> {
       typeof data.updatedAt !== "string"
     )
       throw new Error("Invalid snapshot");
-    snapshot = data as Snapshot;
+    const merged = data as Snapshot;
+    const baseServers = merged.servers.map((srv) => ({ ...srv, season: srv.season ?? "s6" as const }));
+    const mergedWorlds = [...(merged.worlds ?? [])];
+    const extraServers: Realm[] = [];
+    try {
+      const seasonsRes = await fetch("/data/seasons.json", { cache: "no-store", signal: AbortSignal.timeout(4000) });
+      const seasonsJson = seasonsRes.ok ? (await seasonsRes.json()) as { connect?: Record<string, number | boolean | null> } : null;
+      const fetches: Promise<void>[] = [];
+      for (const extraKey of ["s9", "arena", "classic"] as const) {
+        // The first season of this host is the base; one Season 9 world inside Season 6.3 isn't.
+        if (baseServers.length > 0 && baseServers.every((srv) => srv.season === extraKey)) continue;
+        if (typeof seasonsJson?.connect?.[extraKey] === "number") {
+          fetches.push((async () => {
+            try {
+              const extraRes = await fetch(`/website/data/${extraKey}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
+              if (!extraRes.ok) return;
+              const extra = (await extraRes.json()) as Snapshot;
+              if (Array.isArray(extra?.servers)) {
+                for (const s of extra.servers) extraServers.push({ ...s, season: extraKey, program: extraKey });
+              }
+              if (Array.isArray(extra?.worlds)) {
+                for (const w of extra.worlds) {
+                  if (!mergedWorlds.some((existing) => existing.worldId === w.worldId && (existing.season ?? "s6") === extraKey)) {
+                    mergedWorlds.push({ ...w, season: extraKey, program: extraKey });
+                  }
+                }
+              }
+            } catch { /* secondary realm offline or starting */ }
+          })());
+        }
+      }
+      await Promise.all(fetches);
+    } catch { /* seasons.json optional */ }
+    snapshot = { ...merged, worlds: mergedWorlds, servers: [...baseServers, ...extraServers] };
     if (!snapshot.servers.some((server) => String(server.id) === selected))
       selected = String(snapshot.servers[0]?.id ?? "");
   } catch {
     snapshot = null;
   } // Clear old numbers rather than present them as live.
   render();
+  if (selected !== previousSelected && details) renderDetails();
   await itemHistoryStatus;
   (element("refresh") as HTMLButtonElement).disabled = false;
 }
@@ -1363,8 +1452,12 @@ for (const lang of ["en", "vi"] as const)
     render();
   });
 element("server").addEventListener("change", (event) => {
-  selected = (event.target as HTMLSelectElement).value;
+  const [season, id] = (event.target as HTMLSelectElement).value.split(":");
+  const previousSeason = activeSeason();
+  selected = id ?? "";
+  selectedRealmSeason = parseLaunchSeason(season) ?? "s6";
   render();
+  if (activeSeason() !== previousSeason) refreshSeasonFeeds();
 });
 element("search").addEventListener("input", renderMaps);
 element("refresh").addEventListener("click", () => void refresh());
@@ -1466,9 +1559,15 @@ function renderDetails(): void {
   for (const event of events ?? []) upcomingTarget.append(renderUpcomingEvent(event));
   // Character ranking.
   const characters = details?.characters;
+  const isClassicDetails = activeSeason() === "classic";
   if (characters === null || characters === undefined) table("ranking", [], [], details ? t("partUnavailable") : "");
-  else table("ranking", [[t("rank"), false], [t("character"), false], [t("className"), false], [t("level"), true], [t("masterShort"), true], [t("resets"), true]],
-    characters.map((c) => [c.rank, c.name ?? "—", localized(c.className), c.level, c.masterLevel, c.resets]), t("noRanking"));
+  else if (isClassicDetails) {
+    table("ranking", [[t("rank"), false], [t("character"), false], [t("className"), false], [t("level"), true], [t("resets"), true]],
+      characters.map((c) => [c.rank, c.name ?? "—", localized(c.className), c.level, c.resets]), t("noRanking"));
+  } else {
+    table("ranking", [[t("rank"), false], [t("character"), false], [t("className"), false], [t("level"), true], [t("masterShort"), true], [t("resets"), true]],
+      characters.map((c) => [c.rank, c.name ?? "—", localized(c.className), c.level, c.masterLevel, c.resets]), t("noRanking"));
+  }
   // Event rankings.
   const select = element("event-ranking") as HTMLSelectElement;
   const boards = details?.eventRankings ?? [];
@@ -1498,7 +1597,7 @@ function renderDetails(): void {
 
 async function refreshDetails(): Promise<void> {
   try {
-    const response = await fetch("/website/details", { cache: "no-store", signal: AbortSignal.timeout(12000) });
+    const response = await fetch(seasonUrl("/website/details"), { cache: "no-store", signal: AbortSignal.timeout(12000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as Details;
     if (typeof data !== "object" || data === null) throw new Error("Invalid details");
@@ -1521,6 +1620,7 @@ for (const id of ["en", "vi"]) element(id).addEventListener("click", () => rende
 element("server").addEventListener("change", () => renderDetails());
 element("refresh").addEventListener("click", () => void refreshDetails());
 void refreshDetails();
+seasonFeedRefreshers.push(() => { void refreshDetails(); });
 setInterval(() => {
   if (!document.hidden) void refreshDetails();
 }, 60000);
@@ -1532,15 +1632,12 @@ interface PublicMission { id: string; period: "daily" | "weekly"; kind: string; 
 interface PublicMissions { missions: PublicMission[]; nextDaily?: number; streak?: { bonusDay: number; bonus: PublicReward }; earnedDailyCap?: number }
 let missions: PublicMissions | null = null;
 
-function coinLabel(type: string): string {
-  return type === "GoblinPoints" ? "Goblin Points" : type === "WCoinP" ? "W Coin (P)" : "W Coin (C)";
-}
 
 function rewardLine(reward: PublicReward): string {
   const parts: string[] = [];
   const format = (value: number) => value.toLocaleString(language === "vi" ? "vi-VN" : "en-AU");
   if (reward.zen > 0) parts.push(`${format(reward.zen)} Zen`);
-  if (reward.coins > 0) parts.push(`${format(reward.coins)} ${coinLabel(reward.coinType)}`);
+  if (reward.coins > 0) parts.push(`${format(reward.coins)} ${coinName(reward.coinType)}`);
   for (const item of reward.items) parts.push(`${item.name ? localized(item.name) : `${item.group}/${item.number}`}${item.level > 0 ? ` +${item.level}` : ""} x${item.count}`);
   return parts.join(" · ");
 }
@@ -1570,7 +1667,7 @@ function renderMissions(): void {
 
 async function refreshMissions(): Promise<void> {
   try {
-    const response = await fetch("/website/missions", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/missions"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicMissions;
     if (typeof data !== "object" || data === null || !Array.isArray(data.missions)) throw new Error("Invalid missions");
@@ -1584,6 +1681,7 @@ async function refreshMissions(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderMissions());
 element("refresh").addEventListener("click", () => void refreshMissions());
 void refreshMissions();
+seasonFeedRefreshers.push(() => { void refreshMissions(); });
 setInterval(() => {
   if (!document.hidden) void refreshMissions();
 }, 5 * 60000);
@@ -1594,7 +1692,7 @@ interface PublicKitItem { group: number; number: number; level: number; count: n
 interface PublicStep { id: string; kind: string; titleEn: string; titleVi: string; hintEn: string; hintVi: string; target: number; optional: boolean; reward: PublicReward }
 interface PublicOnboarding {
   enabled: boolean; guideEnabled?: boolean; newCharacterMaxLevel?: number; steps?: PublicStep[] | null; final?: PublicReward | null;
-  kit?: { perAccount: boolean; zen: number; coins: number; coinType: string; points: number; buffMinutes: number; buffName?: string | null; items: PublicKitItem[] } | null;
+  kit?: { perAccount: boolean; moneyPerAccount?: boolean; zen: number; coins: number; coinType: string; points: number; buffMinutes: number; buffName?: string | null; items: PublicKitItem[] } | null;
 }
 let onboarding: PublicOnboarding | null = null;
 
@@ -1632,7 +1730,7 @@ function renderOnboarding(): void {
       card.append(line);
     }
     const extra = rewardLine({ zen: kit.zen, coins: kit.coins, coinType: kit.coinType, items: [] });
-    if (extra) card.append(node("p", extra));
+    if (extra) card.append(node("p", kit.moneyPerAccount ? t("newKitMoneyPerAccount").replace("%s", extra) : extra));
     if (kit.points > 0) card.append(node("p", t("newKitPoints").replace("%d", String(kit.points))));
     if (kit.buffMinutes > 0) {
       card.append(node("p", kit.buffName
@@ -1662,7 +1760,7 @@ function renderOnboarding(): void {
 
 async function refreshOnboarding(): Promise<void> {
   try {
-    const response = await fetch("/website/onboarding", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/onboarding"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicOnboarding;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid onboarding");
@@ -1676,6 +1774,7 @@ async function refreshOnboarding(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderOnboarding());
 element("refresh").addEventListener("click", () => void refreshOnboarding());
 void refreshOnboarding();
+seasonFeedRefreshers.push(() => { void refreshOnboarding(); });
 setInterval(() => {
   if (!document.hidden) void refreshOnboarding();
 }, 5 * 60000);
@@ -1732,7 +1831,7 @@ function rankList(lines: RankLine[], withCoins: boolean): HTMLElement {
   if (!lines.length) return node("p", t("bossesNoEntries"), "muted");
   const format = (value: number) => value.toLocaleString(language === "vi" ? "vi-VN" : "en-AU");
   for (const line of lines) {
-    const coins = withCoins && line.coins ? ` · ${format(line.coins)} ${coinLabel(line.coinType ?? "GoblinPoints")}` : "";
+    const coins = withCoins && line.coins ? ` · ${format(line.coins)} ${coinName(line.coinType ?? "GoblinPoints")}` : "";
     list.append(node("li", `${line.name} — ${format(line.points)} ${t("bossesPoints").toLowerCase()}${coins}`));
   }
   return list;
@@ -1795,7 +1894,7 @@ function renderBosses(): void {
       column.append(node("h4", t(label)));
       column.append(rankList(rankings?.[key] ?? [], withCoins));
       if (!withCoins && prize?.enabled && prize.ranks.length) {
-        column.append(node("p", `${t("bossesPrizes")}: ${prize.ranks.map((r) => `${r.rank}. ${format(r.coins)}`).join(", ")} ${coinLabel(prize.coinType)}`, "muted"));
+        column.append(node("p", `${t("bossesPrizes")}: ${prize.ranks.map((r) => `${r.rank}. ${format(r.coins)}`).join(", ")} ${coinName(prize.coinType)}`, "muted"));
       }
       box.append(column);
     }
@@ -1809,7 +1908,7 @@ function renderBosses(): void {
 
 async function refreshBosses(): Promise<void> {
   try {
-    const response = await fetch("/website/world-bosses", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/world-bosses"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicBosses;
     if (typeof data !== "object" || data === null || !Array.isArray(data.bosses)) throw new Error("Invalid world bosses");
@@ -1824,6 +1923,7 @@ async function refreshBosses(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderBosses());
 element("refresh").addEventListener("click", () => void refreshBosses());
 void refreshBosses();
+seasonFeedRefreshers.push(() => { void refreshBosses(); });
 setInterval(() => {
   if (!document.hidden) void refreshBosses();
 }, 60000);
@@ -1882,7 +1982,7 @@ function renderGuilds(): void {
   const last = on ? data?.lastWeek : null;
   element("guilds-last-week-of").textContent = last ? `${t("guildsWeekOf")} ${last.week}` : "";
   table("guilds-last-week", [["#", false], [t("guildsGuild"), false], [t("guildsPoints"), true], [t("guildsCoins"), true]],
-    (last?.lines ?? []).map((l) => [l.rank, l.name, format(l.xp), l.coins > 0 ? `${format(l.coins)} ${coinLabel(l.coinType)}` : "—"]), on ? t("noRanking") : "");
+    (last?.lines ?? []).map((l) => [l.rank, l.name, format(l.xp), l.coins > 0 ? `${format(l.coins)} ${coinName(l.coinType)}` : "—"]), on ? t("noRanking") : "");
   table("guilds-all", [["#", false], [t("guildsGuild"), false], [t("guildsLevel"), true], [t("guildsMembers"), true], [t("guildsXp"), true]],
     on ? (data?.guilds ?? []).map((g, index) => [index + 1, g.name, g.level, members(g.members), format(g.xp)]) : [], on ? t("guildsNone") : "");
   const sieges = clear("guilds-sieges");
@@ -1903,7 +2003,7 @@ function renderGuilds(): void {
 
 async function refreshGuilds(): Promise<void> {
   try {
-    const response = await fetch("/website/guilds", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/guilds"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicGuilds;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid guilds");
@@ -1917,6 +2017,7 @@ async function refreshGuilds(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderGuilds());
 element("refresh").addEventListener("click", () => void refreshGuilds());
 void refreshGuilds();
+seasonFeedRefreshers.push(() => { void refreshGuilds(); });
 setInterval(() => {
   if (!document.hidden) void refreshGuilds();
 }, 5 * 60000);
@@ -1938,8 +2039,8 @@ function renderCommunity(): void {
   element("social-notice").textContent = !data ? t("communityOffline") : !data.enabled ? t("communityOff") : "";
   const on = !!data?.enabled;
   const coins = clear("social-coins");
-  if (on && data?.discord?.on) coins.append(node("li", t("communityDiscordHow").replace("%s", `${format(data.discord.coins)} ${coinLabel(data.discord.coinType)}`)));
-  if (on && data?.zalo?.on) coins.append(node("li", t("communityZaloHow").replace("%s", `${format(data.zalo.coins)} ${coinLabel(data.zalo.coinType)}`)));
+  if (on && data?.discord?.on) coins.append(node("li", t("communityDiscordHow").replace("%s", `${format(data.discord.coins)} ${coinName(data.discord.coinType)}`)));
+  if (on && data?.zalo?.on) coins.append(node("li", t("communityZaloHow").replace("%s", `${format(data.zalo.coins)} ${coinName(data.zalo.coinType)}`)));
   if (on && (data?.events ?? []).some((e) => e.hasCode)) coins.append(node("li", t("communityCodeHow")));
   const events = clear("social-events");
   for (const event of on ? data?.events ?? [] : []) {
@@ -1965,7 +2066,7 @@ function renderCommunity(): void {
 
 async function refreshCommunity(): Promise<void> {
   try {
-    const response = await fetch("/website/community", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/community"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicCommunity;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid community");
@@ -1979,6 +2080,7 @@ async function refreshCommunity(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderCommunity());
 element("refresh").addEventListener("click", () => void refreshCommunity());
 void refreshCommunity();
+seasonFeedRefreshers.push(() => { void refreshCommunity(); });
 setInterval(() => {
   if (!document.hidden) void refreshCommunity();
 }, 2 * 60000);
@@ -2094,7 +2196,7 @@ function renderTopRaces(): void {
 
 async function refreshTopRaces(): Promise<void> {
   try {
-    const response = await fetch("/website/top-races", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/top-races"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicTopRaces;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid top races");
@@ -2109,6 +2211,7 @@ async function refreshTopRaces(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderTopRaces());
 element("refresh").addEventListener("click", () => void refreshTopRaces());
 void refreshTopRaces();
+seasonFeedRefreshers.push(() => { void refreshTopRaces(); });
 setInterval(() => {
   if (!document.hidden) void refreshTopRaces();
 }, 60000);
@@ -2149,7 +2252,7 @@ function renderGiftCodes(): void {
 
 async function refreshGiftCodes(): Promise<void> {
   try {
-    const response = await fetch("/website/gift-codes", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/gift-codes"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicGiftCodes;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid gift codes");
@@ -2163,6 +2266,7 @@ async function refreshGiftCodes(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderGiftCodes());
 element("refresh").addEventListener("click", () => void refreshGiftCodes());
 void refreshGiftCodes();
+seasonFeedRefreshers.push(() => { void refreshGiftCodes(); });
 setInterval(() => {
   if (!document.hidden) void refreshGiftCodes();
 }, 120000);
@@ -2191,7 +2295,7 @@ function resetCost(zen: number, coins: number, coinType: string, timesReset = fa
   const n = (value: number) => value.toLocaleString(language === "vi" ? "vi-VN" : "en-AU");
   const parts: string[] = [];
   if (zen > 0) parts.push(`${n(zen)} zen${timesReset ? " × n" : ""}`);
-  if (coins > 0) parts.push(`${n(coins)} ${coinType === "WCoinC" ? "W Coin (C)" : coinType === "WCoinP" ? "W Coin (P)" : "Goblin Points"}`);
+  if (coins > 0) parts.push(`${n(coins)} ${coinName(coinType)}`);
   return parts.length ? parts.join(" + ") : t("resetsFree");
 }
 
@@ -2225,7 +2329,7 @@ function renderResets(): void {
 
 async function refreshResets(): Promise<void> {
   try {
-    const response = await fetch("/website/resets", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/resets"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicResets;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid resets");
@@ -2239,6 +2343,7 @@ async function refreshResets(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderResets());
 element("refresh").addEventListener("click", () => void refreshResets());
 void refreshResets();
+seasonFeedRefreshers.push(() => { void refreshResets(); });
 setInterval(() => {
   if (!document.hidden) void refreshResets();
 }, 120000);
@@ -2292,7 +2397,7 @@ function renderPublicMilestones(): void {
     const h3 = document.createElement("h3");
     h3.textContent = `${step.thresholdVnd.toLocaleString(vi ? "vi-VN" : "en-AU")} VND — ${vi && step.titleVi ? step.titleVi : step.titleEn}`;
     const rewards: string[] = [];
-    if (step.coins > 0) rewards.push(`${step.coins.toLocaleString(vi ? "vi-VN" : "en-AU")} ${step.coinType}`);
+    if (step.coins > 0) rewards.push(`${step.coins.toLocaleString(vi ? "vi-VN" : "en-AU")} ${coinName(step.coinType)}`);
     if (step.zen > 0) rewards.push(`${step.zen.toLocaleString(vi ? "vi-VN" : "en-AU")} Zen`);
     for (const item of step.items) {
       rewards.push(`${item.name ?? `Item ${item.group}:${item.number}`}${item.level > 0 ? ` +${item.level}` : ""} ×${item.quantity}`);
@@ -2306,7 +2411,7 @@ function renderPublicMilestones(): void {
 
 async function refreshPublicMilestones(): Promise<void> {
   try {
-    const response = await fetch("/website/topup-milestones", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/topup-milestones"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     publicMilestones = (await response.json()) as PublicTopUpMilestones;
   } catch {
@@ -2318,6 +2423,7 @@ async function refreshPublicMilestones(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderPublicMilestones());
 element("refresh").addEventListener("click", () => void refreshPublicMilestones());
 void refreshPublicMilestones();
+seasonFeedRefreshers.push(() => { void refreshPublicMilestones(); });
 
 // ---------- full event, invasion & boss timetable (/website/timetable) ----------
 
@@ -2439,7 +2545,7 @@ function renderTimetable(): void {
 
 async function refreshTimetable(): Promise<void> {
   try {
-    const response = await fetch("/website/timetable", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/timetable"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicTimetable;
     if (typeof data !== "object" || data === null || !Array.isArray(data.entries)) throw new Error("Invalid timetable");
@@ -2454,6 +2560,7 @@ async function refreshTimetable(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderTimetable());
 element("refresh").addEventListener("click", () => void refreshTimetable());
 void refreshTimetable();
+seasonFeedRefreshers.push(() => { void refreshTimetable(); });
 setInterval(() => {
   if (!document.hidden) void refreshTimetable();
 }, 60000);
@@ -2490,7 +2597,7 @@ function renderLuckyNumber(): void {
   }
 
   notice.textContent = "";
-  const exactPrize = `${luckyData.prizes.exact.coins} ${luckyData.prizes.exact.coinType}` +
+  const exactPrize = `${luckyData.prizes.exact.coins} ${coinName(luckyData.prizes.exact.coinType)}` +
     (luckyData.prizes.exact.jewelCount > 0 ? ` + ${luckyData.prizes.exact.jewelCount}x ${luckyData.prizes.exact.jewelName}` : "");
   drawTime.textContent = `${luckyData.roundKey} · Sydney ${new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-AU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: luckyData.timeZone || getHostTimeZone() }).format(luckyData.nextDrawAt)}`;
   summary.textContent = `${luckyData.minNumber}–${luckyData.maxNumber} · ${luckyData.odds.exactPercent}% exact · ${exactPrize}`;
@@ -2508,7 +2615,7 @@ function renderLuckyNumber(): void {
 
 async function refreshLuckyNumber(): Promise<void> {
   try {
-    const response = await fetch("/website/lucky-number", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/lucky-number"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     luckyData = (await response.json()) as PublicLuckyNumber;
   } catch {
@@ -2520,6 +2627,7 @@ async function refreshLuckyNumber(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderLuckyNumber());
 element("refresh").addEventListener("click", () => void refreshLuckyNumber());
 void refreshLuckyNumber();
+seasonFeedRefreshers.push(() => { void refreshLuckyNumber(); });
 setInterval(() => {
   if (!document.hidden) void refreshLuckyNumber();
 }, 60000);
@@ -2561,7 +2669,7 @@ function renderMarriage(): void {
 
 async function refreshMarriage(): Promise<void> {
   try {
-    const response = await fetch("/website/marriage", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/marriage"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     marriageData = (await response.json()) as PublicMarriage;
   } catch {
@@ -2573,6 +2681,7 @@ async function refreshMarriage(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderMarriage());
 element("refresh").addEventListener("click", () => void refreshMarriage());
 void refreshMarriage();
+seasonFeedRefreshers.push(() => { void refreshMarriage(); });
 setInterval(() => {
   if (!document.hidden) void refreshMarriage();
 }, 120000);
@@ -2592,15 +2701,17 @@ interface PublicMarket {
   rules?: { feePercent?: number; accessFee?: number; buyerAccessFee?: number; accessCoin?: string };
 }
 let marketData: PublicMarket | null = null;
-// Each season's server has its own market; disabled Season 6.3 is hidden and Season 9 shows alone when active.
-let marketSeason: "s6" | "s9" = "s6";
+// Each season's server has its own market; disabled Season 6.3 is hidden and Season 9 / Classic 0.97d show when active (seasons.json).
+let marketSeason: "s6" | "s9" | "classic" = "s6";
 let marketHasSeasonSix = true;
 let marketHasSeasonNine = false;
+let marketHasClassic = false;
 
 function renderMarketSeasons(): void {
-  const available: readonly ("s6" | "s9")[] = [
+  const available: readonly ("s6" | "s9" | "classic")[] = [
     ...(marketHasSeasonSix ? ["s6" as const] : []),
     ...(marketHasSeasonNine ? ["s9" as const] : []),
+    ...(marketHasClassic ? ["classic" as const] : []),
   ];
   if (available.length > 0 && !available.includes(marketSeason)) {
     marketSeason = available[0];
@@ -2616,7 +2727,7 @@ function renderMarketSeasons(): void {
     const choice = document.createElement("button");
     choice.type = "button";
     choice.dataset.season = key;
-    choice.textContent = key === "s6" ? "Season 6" : "Season 9";
+    choice.textContent = key === "s6" ? "Season 6" : key === "s9" ? "Season 9" : "Classic 0.97d";
     choice.setAttribute("aria-pressed", String(marketSeason === key));
     choice.addEventListener("click", () => {
       marketSeason = key;
@@ -2638,8 +2749,8 @@ function renderMarket(): void {
   const rules = data?.enabled ? data.rules : undefined;
   element("market-fees").textContent = rules && typeof rules.accessFee === "number"
     ? t("marketFees")
-      .replace("{buy}", `${(rules.buyerAccessFee ?? 0).toLocaleString()} ${rules.accessCoin ?? "WCoinC"}`)
-      .replace("{sell}", `${rules.accessFee.toLocaleString()} ${rules.accessCoin ?? "WCoinC"}`)
+      .replace("{buy}", `${(rules.buyerAccessFee ?? 0).toLocaleString()} ${coinName(rules.accessCoin ?? "WCoinC")}`)
+      .replace("{sell}", `${rules.accessFee.toLocaleString()} ${coinName(rules.accessCoin ?? "WCoinC")}`)
       .replace("{tax}", String(rules.feePercent ?? 0))
     : "";
   const fmt = new Intl.DateTimeFormat(vi ? "vi-VN" : "en-AU", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: getHostTimeZone() });
@@ -2648,7 +2759,7 @@ function renderMarket(): void {
     return [
       l.item.Level > 0 ? `${nm} +${l.item.Level}` : nm,
       l.sellerName,
-      `${l.price.toLocaleString()} ${l.currency}`,
+      `${l.price.toLocaleString()} ${coinName(l.currency)}`,
       fmt.format(l.expiresAt),
     ];
   });
@@ -2662,7 +2773,8 @@ function renderMarket(): void {
 
 async function refreshMarket(): Promise<void> {
   try {
-    const response = await fetch(marketSeason === "s9" ? "/website/market/s9" : "/website/market", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const marketEndpoint = marketSeason === "s9" ? "/website/market/s9" : marketSeason === "classic" ? "/website/market/classic" : "/website/market";
+    const response = await fetch(marketEndpoint, { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicMarket;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid market");
@@ -2679,11 +2791,19 @@ void refreshMarket();
 void (async () => {
   try {
     const response = await fetch("/data/seasons.json", { cache: "no-store", signal: AbortSignal.timeout(5000) });
-    const seasons = response.ok ? (await response.json()) as { s6?: boolean; connect?: { s6?: number | null; s9?: number | null } } : null;
+    const seasons = response.ok ? (await response.json()) as { s6?: boolean; connect?: { s6?: number | null; s9?: number | null; classic?: number | null } } : null;
     marketHasSeasonSix = seasons?.s6 !== false && typeof seasons?.connect?.s6 === "number";
     marketHasSeasonNine = typeof seasons?.connect?.s9 === "number";
-    if (!marketHasSeasonSix && marketHasSeasonNine && marketSeason === "s6") {
-      marketSeason = "s9";
+    marketHasClassic = typeof seasons?.connect?.classic === "number";
+    const firstAvailable: "s6" | "s9" | "classic" | null = marketHasSeasonSix
+      ? "s6"
+      : marketHasSeasonNine
+        ? "s9"
+        : marketHasClassic
+          ? "classic"
+          : null;
+    if (!marketHasSeasonSix && firstAvailable && marketSeason === "s6") {
+      marketSeason = firstAvailable;
       renderMarketSeasons();
       void refreshMarket();
       return;
@@ -2691,6 +2811,7 @@ void (async () => {
   } catch {
     marketHasSeasonSix = true;
     marketHasSeasonNine = false;
+    marketHasClassic = false;
   }
   renderMarketSeasons();
 })();
@@ -2755,7 +2876,7 @@ function renderJewelBank(): void {
 
 async function refreshJewelBank(): Promise<void> {
   try {
-    const response = await fetch("/website/jewel-bank", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/jewel-bank"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicJewelBank;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid jewel bank");
@@ -2767,6 +2888,7 @@ async function refreshJewelBank(): Promise<void> {
 }
 
 void refreshJewelBank();
+seasonFeedRefreshers.push(() => { void refreshJewelBank(); });
 setInterval(() => {
   if (!document.hidden) void refreshJewelBank();
 }, 120000);
@@ -2808,7 +2930,7 @@ function renderCatchup(): void {
 
 async function refreshCatchup(): Promise<void> {
   try {
-    const response = await fetch("/website/catchup", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/catchup"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicCatchup;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid catchup");
@@ -2822,6 +2944,7 @@ async function refreshCatchup(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => { renderCatchup(); renderSeasonPlan(); });
 element("refresh").addEventListener("click", () => { void refreshCatchup(); void refreshSeasonPlan(); });
 void refreshCatchup();
+seasonFeedRefreshers.push(() => { void refreshCatchup(); });
 setInterval(() => {
   if (!document.hidden) void refreshCatchup();
 }, 120000);
@@ -2874,7 +2997,7 @@ function renderSeasonPlan(): void {
 
 async function refreshSeasonPlan(): Promise<void> {
   try {
-    const response = await fetch("/website/season-plan", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/season-plan"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicSeasonPlan;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid season plan");
@@ -2886,6 +3009,7 @@ async function refreshSeasonPlan(): Promise<void> {
 }
 
 void refreshSeasonPlan();
+seasonFeedRefreshers.push(() => { void refreshSeasonPlan(); });
 setInterval(() => {
   if (!document.hidden) void refreshSeasonPlan();
 }, 120000);
@@ -2958,7 +3082,7 @@ function renderLeftovers(): void {
 
 async function refreshLeftovers(): Promise<void> {
   try {
-    const response = await fetch("/website/leftovers", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/leftovers"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicLeftovers;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid leftovers");
@@ -2972,6 +3096,7 @@ async function refreshLeftovers(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderLeftovers());
 element("refresh").addEventListener("click", () => void refreshLeftovers());
 void refreshLeftovers();
+seasonFeedRefreshers.push(() => { void refreshLeftovers(); });
 setInterval(() => {
   if (!document.hidden) void refreshLeftovers();
 }, 120000);
@@ -3033,7 +3158,7 @@ function renderMounts(): void {
 
 async function refreshMounts(): Promise<void> {
   try {
-    const response = await fetch("/website/mounts", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/mounts"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicMounts;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid mounts");
@@ -3047,6 +3172,7 @@ async function refreshMounts(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderMounts());
 element("refresh").addEventListener("click", () => void refreshMounts());
 void refreshMounts();
+seasonFeedRefreshers.push(() => { void refreshMounts(); });
 setInterval(() => {
   if (!document.hidden) void refreshMounts();
 }, 120000);
@@ -3093,7 +3219,7 @@ function renderPartySpots(): void {
 
 async function refreshPartySpots(): Promise<void> {
   try {
-    const response = await fetch("/website/party-spots", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/party-spots"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicPartySpots;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid party spots");
@@ -3107,6 +3233,7 @@ async function refreshPartySpots(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderPartySpots());
 element("refresh").addEventListener("click", () => void refreshPartySpots());
 void refreshPartySpots();
+seasonFeedRefreshers.push(() => { void refreshPartySpots(); });
 setInterval(() => {
   if (!document.hidden) void refreshPartySpots();
 }, 120000);
@@ -3198,7 +3325,7 @@ function renderNews(): void {
 
 async function refreshNews(): Promise<void> {
   try {
-    const response = await fetch("/website/news", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/news"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicNewsResponse;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid news");
@@ -3212,6 +3339,7 @@ async function refreshNews(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderNews());
 element("refresh").addEventListener("click", () => void refreshNews());
 void refreshNews();
+seasonFeedRefreshers.push(() => { void refreshNews(); });
 setInterval(() => {
   if (!document.hidden) void refreshNews();
 }, 120000);

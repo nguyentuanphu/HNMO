@@ -8,6 +8,7 @@
 
 #ifdef KJH_ADD_INGAMESHOP_UI_SYSTEM
 
+#include "GameShop/OpenRequest.h"
 #include "GameShop/ShopListManager/ShopListManager.h"
 #include "GameShop/ShopListManager/BannerListManager.h"
 
@@ -75,6 +76,7 @@ public:
 
     void SetScriptVersion(int iSalesZone, int iYear, int iYearId);
     void SetBannerVersion(int iSalesZone, int iYear, int iYearId);
+    // Load the version the server named from the client's own data; nothing is downloaded.
     bool ScriptDownload();
     bool BannerDownload();
 
@@ -116,6 +118,10 @@ public:
 
     bool GetPackageInfo(int iPackageSeq, int iPackageAttrType, OUT int& iValue, OUT wchar_t* pszText);
 
+    // How long a package's item lasts, as its windows show it: "30 Day(s)", or "-" for one without a limit.
+    std::wstring GetPackagePeriodText(CShopPackage& package);
+    // A text of the shop's script files in the player's language.
+    static std::wstring ScriptText(const wchar_t* text);
     bool GetProductInfoFromPriceSeq(int iProductSeq, int iPriceSeq, int iAttrType, OUT int& iValue,
                                     OUT wchar_t* pszUnitName);
     bool GetProductInfoFromProductSeq(int iProductSeq, int iAttrType, OUT int& iValue, OUT wchar_t* pszUnitName);
@@ -139,6 +145,8 @@ public:
     CListVersionInfo GetCurrentBannerVer();
     bool IsScriptDownload();
     bool IsBannerDownload();
+    // Before the shop opens: loads the script and banner versions not loaded yet. False: the shop can't open.
+    bool LoadChangedFiles();
 
     void ShopOpenLock();
     void ShopOpenUnLock();
@@ -172,11 +180,6 @@ protected:
     CListVersionInfo m_CurrentBannerVerInfo;
 #endif // KJH_MOD_SHOP_SCRIPT_DOWNLOAD
 
-    wchar_t m_szScriptIPAddress[20];
-    wchar_t m_szBannerIPAddress[20];
-    wchar_t m_szScriptRemotePath[MAX_TEXT_LENGTH];
-    wchar_t m_szBannerRemotePath[MAX_TEXT_LENGTH];
-
     CShopCategory m_SelectedZone;
     CShopCategory m_SelectedCategory;
     CBannerInfo m_BannerInfo;
@@ -205,7 +208,7 @@ protected:
 
     bool m_bIsRequestEventPackage;
 
-    bool m_bIsRequestShopOpenning;
+    GameShop::OpenRequest m_OpenRequest;
 
     bool m_bSelectEventCategory;
     bool m_bAbleRequestEventPackage;

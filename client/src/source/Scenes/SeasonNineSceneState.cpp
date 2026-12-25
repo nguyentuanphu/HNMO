@@ -138,13 +138,12 @@ void CharacterPlace(int slot, float& x, float& y, float& angle)
     angle = Places[index][2];
 }
 
-float CharacterHeight(int slot)
+float CharacterHeight(int slot, bool darkHorse)
 {
+    (void)slot;
     if (!IsCharacterSceneSeasonNine())
         return 163.0f;
-    float x = 0.f, y = 0.f, angle = 0.f;
-    CharacterPlace(slot, x, y, angle);
-    return RequestTerrainHeight(x, y);
+    return S9::HeightOfSlot(darkHorse);
 }
 
 void RealmChosen()

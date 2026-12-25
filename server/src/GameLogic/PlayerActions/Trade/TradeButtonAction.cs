@@ -64,8 +64,10 @@ public class TradeButtonAction : BaseTradeAction
 
             if (result != TradeResult.Success)
             {
-                await this.CancelTradeAsync(tradingPartner, false).ConfigureAwait(false);
-                await this.CancelTradeAsync(trader, false).ConfigureAwait(false);
+                var session = trader.TradeSession;
+                session?.TryClose();
+                await this.CancelTradeAsync(tradingPartner, false, session).ConfigureAwait(false);
+                await this.CancelTradeAsync(trader, false, session).ConfigureAwait(false);
                 (trader as Player)?.Logger.LogDebug($"Cancelled the trade because of unfinished state. trader: {trader.Name}, partner:{tradingPartner.Name}");
             }
 
@@ -116,6 +118,29 @@ public class TradeButtonAction : BaseTradeAction
         return true;
     }
 
+    private static void TakeOverItems(IEnumerable<Item> items, IContext newContext, IContext previousContext)
+    {
+        foreach (var item in items)
+        {
+            newContext.TakeOver(item, previousContext);
+        }
+    }
+
+    /// <summary>
+    /// Gives the items of a trade which isn't written back to the persistence context of their owner. They leave the
+    /// inventory and the context of the receiver before the cancellation puts them back into the inventory of their
+    /// owner, so that they belong to only one of them at any time.
+    /// </summary>
+    private static async ValueTask GiveBackItemsAsync(IEnumerable<Item> items, ITrader owner, ITrader receiver, IContext itemContext)
+    {
+        foreach (var item in items)
+        {
+            await receiver.Inventory!.RemoveItemAsync(item).ConfigureAwait(false);
+            receiver.PersistenceContext.Detach(item);
+            owner.PersistenceContext.TakeOver(item, itemContext);
+        }
+    }
+
     /// <summary>
     /// Finishes the trade: checks it, moves the items and the zen and saves it.
     /// </summary>
@@ -129,7 +154,10 @@ public class TradeButtonAction : BaseTradeAction
     {
         await using var context = await trader.PlayerState.TryBeginAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
         await using var partnerContext = await tradingPartner.PlayerState.TryBeginAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
-        if (!ReferenceEquals(trader.TradingPartner, tradingPartner) || !ReferenceEquals(tradingPartner.TradingPartner, trader))
+        if (!ReferenceEquals(trader.TradingPartner, tradingPartner)
+            || !ReferenceEquals(tradingPartner.TradingPartner, trader)
+            || trader.TradeSession is not { } activeSession
+            || !ReferenceEquals(tradingPartner.TradeSession, activeSession))
         {
             // The other trader's press finished (or cancelled) this trade while we waited for the locks.
             context.Allowed = false;
@@ -183,28 +211,27 @@ public class TradeButtonAction : BaseTradeAction
             return TradeResult.Cancelled;
         }
 
-        this.AttachItemsToPersistenceContext(traderItems, itemContext);
-        this.AttachItemsToPersistenceContext(tradePartnerItems, itemContext);
-
-        if (!await TryAddItemsOfTradingPartnerAsync(trader).ConfigureAwait(false) || !await TryAddItemsOfTradingPartnerAsync(tradingPartner).ConfigureAwait(false))
-        {
-            // TODO: Maybe notify which player has the full inventory.
-            await this.SendMessageAsync(trader, nameof(PlayerMessage.InventoryFull)).ConfigureAwait(false);
-            await this.SendMessageAsync(tradingPartner, nameof(PlayerMessage.InventoryFull)).ConfigureAwait(false);
-            return TradeResult.FailedByFullInventory;
-        }
-
         var itemsCommitted = false;
         try
         {
-            this.DetachItemsFromPersistenceContext(traderItems, trader.PersistenceContext);
-            this.DetachItemsFromPersistenceContext(tradePartnerItems, trader.TradingPartner!.PersistenceContext);
+            // The items keep their state: a new item is inserted, and changes which their owner didn't save yet are written.
+            TakeOverItems(traderItems, itemContext, trader.PersistenceContext);
+            TakeOverItems(tradePartnerItems, itemContext, tradingPartner.PersistenceContext);
+            if (!await TryAddItemsOfTradingPartnerAsync(trader).ConfigureAwait(false) || !await TryAddItemsOfTradingPartnerAsync(tradingPartner).ConfigureAwait(false))
+            {
+                // TODO: Maybe notify which player has the full inventory.
+                await this.SendMessageAsync(trader, nameof(PlayerMessage.InventoryFull)).ConfigureAwait(false);
+                await this.SendMessageAsync(tradingPartner, nameof(PlayerMessage.InventoryFull)).ConfigureAwait(false);
+                return TradeResult.FailedByFullInventory;
+            }
+
             if (itemContext is IAtomicTradeContext atomicTradeContext
                 && ActualStorageOf(trader.Inventory?.ItemStorage) is { } traderStorage
                 && ActualStorageOf(tradingPartner.Inventory?.ItemStorage) is { } partnerStorage
                 && traderStorage.GetId() != Guid.Empty
                 && partnerStorage.GetId() != Guid.Empty
-                && ((trader as Player)?.Account?.GetId() ?? (tradingPartner as Player)?.Account?.GetId()) is { } receiptAccountId
+                && (trader as Player ?? tradingPartner as Player) is { Account: { } receiptAccount } receiptPlayer
+                && receiptAccount.GetId() is var receiptAccountId
                 && receiptAccountId != Guid.Empty)
             {
                 var opId = operationId ?? Guid.NewGuid();
@@ -222,10 +249,10 @@ public class TradeButtonAction : BaseTradeAction
                     new(traderStorage.GetId(), partnerMoney - traderMoney),
                     new(partnerStorage.GetId(), traderMoney - partnerMoney),
                 ];
-                var commitStatus = await atomicTradeContext.SaveTradeWithAssetOperationAsync(request, moneyChanges).ConfigureAwait(false);
-                if (commitStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
+                var otherPlayer = ReferenceEquals(receiptPlayer, trader) ? tradingPartner as Player : null;
+                if (!await AssetOperationCommitter.CommitHandoverAsync(receiptPlayer, otherPlayer, atomicTradeContext, request, moneyChanges).ConfigureAwait(false))
                 {
-                    throw new InvalidOperationException($"Trade asset transaction was not committed ({commitStatus}).");
+                    throw new InvalidOperationException("Trade asset transaction was not committed.");
                 }
             }
             else if (!await itemContext.SaveChangesAsync().ConfigureAwait(false))
@@ -237,7 +264,7 @@ public class TradeButtonAction : BaseTradeAction
 
             // Item ownership is now committed. Move the escrowed money before any
             // post-commit attachment or client notification can fail.
-            trader.Money += trader.TradingPartner.TradingMoney;
+            trader.Money += trader.TradingPartner!.TradingMoney;
             trader.TradingPartner.Money += trader.TradingMoney;
 
             // Attaching a transferred item's entire graph would walk the receiving
@@ -245,6 +272,7 @@ public class TradeButtonAction : BaseTradeAction
             this.AttachTransferredItemsToPersistenceContext(traderItems, trader.TradingPartner.PersistenceContext);
             this.AttachTransferredItemsToPersistenceContext(tradePartnerItems, trader.PersistenceContext);
             await trader.TradingPartner.InvokeViewPlugInAsync<IChangeTradeButtonStatePlugIn>(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Checked)).ConfigureAwait(false);
+            trader.TradeSession?.TryClose();
             this.ResetTradeState(trader.TradingPartner);
             this.ResetTradeState(trader);
             this.CallPlugIn(traderItems, trader, tradingPartner);
@@ -276,6 +304,7 @@ public class TradeButtonAction : BaseTradeAction
                     "Trade was committed but post-commit completion failed. trader: {Trader}, partner: {Partner}.",
                     trader.Name,
                     tradingPartner.Name);
+                trader.TradeSession?.TryClose();
                 this.ResetTradeState(tradingPartner);
                 this.ResetTradeState(trader);
                 FinishedTrades.Add(1);
@@ -288,6 +317,14 @@ public class TradeButtonAction : BaseTradeAction
             partnerContext.Allowed = false;
             (trader as Player)?.Logger.LogError(exception, $"An unexpected error occured during closing the trade. trader: {trader.Name}, partner:{tradingPartner.Name}");
             return TradeResult.Cancelled;
+        }
+        finally
+        {
+            if (!itemsCommitted)
+            {
+                await GiveBackItemsAsync(traderItems, trader, tradingPartner, itemContext).ConfigureAwait(false);
+                await GiveBackItemsAsync(tradePartnerItems, tradingPartner, trader, itemContext).ConfigureAwait(false);
+            }
         }
     }
 
@@ -360,27 +397,11 @@ public class TradeButtonAction : BaseTradeAction
         }
     }
 
-    private void AttachItemsToPersistenceContext(IEnumerable<Item> items, IContext itemContext)
-    {
-        foreach (var item in items)
-        {
-            itemContext.Attach(item);
-        }
-    }
-
     private void AttachTransferredItemsToPersistenceContext(IEnumerable<Item> items, IContext itemContext)
     {
         foreach (var item in items)
         {
             itemContext.AttachWithoutParent(item);
-        }
-    }
-
-    private void DetachItemsFromPersistenceContext(IEnumerable<Item> items, IContext itemContext)
-    {
-        foreach (var item in items)
-        {
-            itemContext.Detach(item);
         }
     }
 }

@@ -84,11 +84,14 @@ public class WarpAction
 
         // Into a battle zone of the gens an outlaw pays twice the costs instead (owner, 26 Nov and 4 Dec 2026, audit Q8); leaving
         // it, or any other map, keeps the 50 times. Without the gens system there is no battle zone.
-        return warpInfo.Gate?.Map is { } map
+        var multiplier = warpInfo.Gate?.Map is { } map
                && HNMO.GameLogic.Gens.GensFeaturePlugIn.GetConfiguration(player.GameContext) is { } gens
                && gens.IsBattleZone(map.Number)
-            ? warpInfo.Costs * BattleZoneOutlawCostsMultiplier
-            : warpInfo.Costs * PlayerKillerCostsMultiplier;
+            ? BattleZoneOutlawCostsMultiplier
+            : PlayerKillerCostsMultiplier;
+
+        // Limited to the highest possible zen amount, so that high costs never turn negative.
+        return (int)Math.Min((long)warpInfo.Costs * multiplier, int.MaxValue);
     }
 
     private bool CheckRequirements(Player player, WarpInfo warpInfo, [MaybeNullWhen(true)] out string errorMessage)

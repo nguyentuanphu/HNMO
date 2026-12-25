@@ -33,14 +33,24 @@ public static class AdminNavAccess
     };
 
     /// <summary>
-    /// The pages of the test tools (i048): Stripe takes test cards only, so its page is only shown in the test mode
-    /// (<see cref="AdminPanelEnvironment.AreTestToolsAvailable"/>). Its address keeps working and says so.
+    /// The pages of the test tools (i048): Stripe takes test cards only, so these pages are only shown and openable in
+    /// the test mode (<see cref="AdminPanelEnvironment.AreTestToolsAvailable"/>).
     /// </summary>
     private static readonly HashSet<string> TestToolRoutes = new(StringComparer.OrdinalIgnoreCase)
     {
         "stripe",
         "test-tools",
     };
+
+    /// <summary>
+    /// Whether a route is available in the current test-tool environment (non-test-tool routes are always available;
+    /// test-tool routes require <see cref="AdminPanelEnvironment.AreTestToolsAvailable"/>).
+    /// </summary>
+    /// <param name="route">The page route.</param>
+    /// <returns><c>true</c> when the route is available.</returns>
+    public static bool IsTestToolRouteAvailable(string? route)
+        => !TestToolRoutes.Contains(AdminNavigationPreferences.NormalizeRoute(route))
+           || AdminPanelEnvironment.AreTestToolsAvailable;
 
     /// <summary>Whether a page exists in this deployment (some only inside the HNMO host, with the packet analyzer, or in the test mode).</summary>
     /// <param name="route">The page route.</param>
@@ -54,7 +64,7 @@ public static class AdminNavAccess
             return false;
         }
 
-        if (TestToolRoutes.Contains(key) && !AdminPanelEnvironment.AreTestToolsAvailable)
+        if (!IsTestToolRouteAvailable(key))
         {
             return false;
         }
@@ -95,12 +105,22 @@ public static class AdminNavAccess
         return allowed;
     }
 
-    /// <summary>Whether a page may be shown to a person who passes <paramref name="allowedPolicies"/>.</summary>
+    /// <summary>Whether a page may be shown to a person who passes <paramref name="allowedPolicies"/> and active Hub feature policy.</summary>
     /// <param name="route">The page route.</param>
     /// <param name="allowedPolicies">The policies the person passes (from <see cref="AllowedPoliciesAsync"/>).</param>
     /// <returns><c>true</c> when the page can be opened.</returns>
-    public static bool CanOpen(string? route, IReadOnlySet<string> allowedPolicies) =>
-        PolicyFor(route) is not { } policy || allowedPolicies.Contains(policy);
+    public static bool CanOpen(string? route, IReadOnlySet<string> allowedPolicies)
+        => CanOpen(route, allowedPolicies, null);
+
+    /// <summary>Whether a page may be shown to a person who passes <paramref name="allowedPolicies"/> and active Hub feature policy.</summary>
+    /// <param name="route">The page route.</param>
+    /// <param name="allowedPolicies">The policies the person passes (from <see cref="AllowedPoliciesAsync"/>).</param>
+    /// <param name="featureGate">Optional Hub runtime feature gate override.</param>
+    /// <returns><c>true</c> when the page can be opened.</returns>
+    public static bool CanOpen(string? route, IReadOnlySet<string> allowedPolicies, IHubFeatureGate? featureGate)
+        => IsTestToolRouteAvailable(route)
+           && (PolicyFor(route) is not { } policy || allowedPolicies.Contains(policy))
+           && (featureGate ?? HubFeatureGate.Default).IsRouteAllowed(route);
 
     /// <summary>
     /// Whether a menu page is shown to a person: they may open it (<see cref="CanOpen"/>), it exists in this deployment
@@ -128,11 +148,9 @@ public static class AdminNavAccess
     public static bool IsVisible(AdminNavEntry entry, IReadOnlySet<string> allowedPolicies, bool networkAnalyzerAvailable, string season, IHubFeatureGate? featureGate)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        var gate = featureGate ?? HubFeatureGate.Default;
-        return CanOpen(entry.Route, allowedPolicies)
+        return CanOpen(entry.Route, allowedPolicies, featureGate)
             && ExistsHere(entry.Route, networkAnalyzerAvailable)
-            && entry.IsShownIn(season)
-            && gate.IsRouteAllowed(entry.Route);
+            && entry.IsShownIn(season);
     }
 
     /// <summary>
@@ -157,6 +175,12 @@ public static class AdminNavAccess
     public static bool CanOpenUrl(string? url, IReadOnlySet<string> allowedPolicies, IHubFeatureGate? featureGate)
     {
         ArgumentNullException.ThrowIfNull(allowedPolicies);
+        var effectiveGate = featureGate ?? HubFeatureGate.Default;
+        if (!effectiveGate.IsRouteAllowed(url))
+        {
+            return false;
+        }
+
         var path = url ?? string.Empty;
         var cut = path.IndexOfAny(['?', '#']);
         if (cut >= 0)
@@ -164,7 +188,12 @@ public static class AdminNavAccess
             path = path[..cut];
         }
 
-        if (!(featureGate ?? HubFeatureGate.Default).IsRouteAllowed(path))
+        if (!IsTestToolRouteAvailable(path))
+        {
+            return false;
+        }
+
+        if (!effectiveGate.IsRouteAllowed(path))
         {
             return false;
         }

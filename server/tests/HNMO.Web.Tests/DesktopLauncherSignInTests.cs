@@ -19,6 +19,7 @@ using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Mvc;
+using Moq;
 using NUnit.Framework;
 
 /// <summary>
@@ -175,6 +176,284 @@ public class DesktopLauncherSignInTests
         }
     }
 
+    [Test]
+    [NonParallelizable]
+    public async Task LauncherInfo_NonClassicInstanceDoesNotMarkClassicOnlineFromSeasonSixServersAsync()
+    {
+        var previousSettings = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-launcher-classic-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var settingsPath = Path.Combine(tempDir, HostSettingsStore.FileName);
+        try
+        {
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                ClassicEnabled = true,
+                SeasonNineEnabled = false,
+                ArenaEnabled = false,
+            });
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, settingsPath);
+
+            var s6Server = new Mock<IGameServer>();
+            s6Server.SetupGet(s => s.Id).Returns(0);
+            s6Server.SetupGet(s => s.CurrentConnections).Returns(4);
+            s6Server.SetupGet(s => s.MaximumConnections).Returns(100);
+            s6Server.SetupGet(s => s.ServerState).Returns(ServerState.Started);
+
+            var registry = new WorldRegistryService();
+            registry.EnsureDefaultWorld([0]);
+
+            var controller = new WebsiteController(
+                new Dictionary<int, IGameServer> { [0] = s6Server.Object },
+                worldRegistry: registry);
+
+            var result = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
+            Assert.That(result, Is.Not.Null);
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(result!.Value));
+            var seasons = doc.RootElement.GetProperty("seasons").EnumerateArray()
+                .ToDictionary(s => s.GetProperty("id").GetString()!, s => s, StringComparer.OrdinalIgnoreCase);
+
+            Assert.That(seasons["s6"].GetProperty("online").GetBoolean(), Is.True);
+            Assert.That(seasons["classic"].GetProperty("online").GetBoolean(), Is.False);
+
+            // Negative/positive control: once a live Classic world exists in the registry, classic becomes online.
+            registry.UpsertWorld(new WorldDefinition
+            {
+                WorldId = "classic-main",
+                NameEn = "Classic 0.97d",
+                Season = WorldSeason.Classic,
+                ServerIds = [10],
+            });
+            var withClassicWorld = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
+            Assert.That(withClassicWorld, Is.Not.Null);
+            using var doc2 = JsonDocument.Parse(JsonSerializer.Serialize(withClassicWorld!.Value));
+            var seasons2 = doc2.RootElement.GetProperty("seasons").EnumerateArray()
+                .ToDictionary(s => s.GetProperty("id").GetString()!, s => s, StringComparer.OrdinalIgnoreCase);
+            Assert.That(seasons2["classic"].GetProperty("online").GetBoolean(), Is.True);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, previousSettings);
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>Verifies stopped worlds and stopped servers report offline across seasons and respect <see cref="HostSettings.ClassicEnabled"/>.</summary>
+    [Test]
+    [NonParallelizable]
+    public async Task LauncherInfo_StoppedWorldsAndStoppedServers_ReportOfflineAcrossSeasonsAndRespectClassicEnabledAsync()
+    {
+        var previousSettings = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-launcher-stopped-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var settingsPath = Path.Combine(tempDir, HostSettingsStore.FileName);
+        try
+        {
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                ClassicEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+            });
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, settingsPath);
+
+            var s6State = ServerState.Stopped;
+            var classicState = ServerState.Stopped;
+
+            var s6Server = new Mock<IGameServer>();
+            s6Server.SetupGet(s => s.Id).Returns(0);
+            s6Server.SetupGet(s => s.CurrentConnections).Returns(3);
+            s6Server.SetupGet(s => s.MaximumConnections).Returns(100);
+            s6Server.SetupGet(s => s.ServerState).Returns(() => s6State);
+
+            var classicMappedServer = new Mock<IGameServer>();
+            classicMappedServer.SetupGet(s => s.Id).Returns(2);
+            classicMappedServer.SetupGet(s => s.CurrentConnections).Returns(1);
+            classicMappedServer.SetupGet(s => s.MaximumConnections).Returns(100);
+            classicMappedServer.SetupGet(s => s.ServerState).Returns(() => classicState);
+
+            var registry = new WorldRegistryService();
+            registry.UpsertWorld(new WorldDefinition
+            {
+                WorldId = "main",
+                NameEn = "World 1",
+                Season = WorldSeason.Season6,
+                IsDefault = true,
+                IsRunning = true,
+                ServerIds = [0],
+            });
+            registry.UpsertWorld(new WorldDefinition
+            {
+                WorldId = "s9-main",
+                NameEn = "Season 9",
+                Season = WorldSeason.Season9,
+                IsRunning = false,
+                ServerIds = [20],
+            });
+            registry.UpsertWorld(new WorldDefinition
+            {
+                WorldId = "classic-remote",
+                NameEn = "Classic Remote",
+                Season = WorldSeason.Classic,
+                IsRunning = false,
+                ServerIds = [10],
+            });
+            registry.UpsertWorld(new WorldDefinition
+            {
+                WorldId = "classic-local",
+                NameEn = "Classic Local",
+                Season = WorldSeason.Classic,
+                IsRunning = true,
+                ServerIds = [2],
+            });
+
+            var controller = new WebsiteController(
+                new Dictionary<int, IGameServer>
+                {
+                    [0] = s6Server.Object,
+                    [2] = classicMappedServer.Object,
+                },
+                worldRegistry: registry);
+
+            using (var stoppedDoc = await ReadLauncherInfoDocAsync(controller).ConfigureAwait(false))
+            {
+                var root = stoppedDoc.RootElement;
+                Assert.That(root.GetProperty("classicEnabled").GetBoolean(), Is.True);
+                Assert.That(root.GetProperty("status").GetString(), Is.EqualTo("offline"));
+                Assert.That(root.GetProperty("playersOnline").GetInt32(), Is.Zero);
+
+                var seasons = ReadSeasonsById(root);
+                Assert.That(seasons["s6"].GetProperty("online").GetBoolean(), Is.False);
+                Assert.That(seasons["s9"].GetProperty("online").GetBoolean(), Is.False);
+                Assert.That(seasons["classic"].GetProperty("online").GetBoolean(), Is.False);
+            }
+
+            s6State = ServerState.Started;
+            classicState = ServerState.Started;
+            registry.UpsertWorld(new WorldDefinition
+            {
+                WorldId = "s9-main",
+                NameEn = "Season 9",
+                Season = WorldSeason.Season9,
+                IsRunning = true,
+                ServerIds = [20],
+            });
+
+            using (var startedDoc = await ReadLauncherInfoDocAsync(controller).ConfigureAwait(false))
+            {
+                var root = startedDoc.RootElement;
+                Assert.That(root.GetProperty("status").GetString(), Is.EqualTo("online"));
+                Assert.That(root.GetProperty("playersOnline").GetInt32(), Is.EqualTo(4));
+
+                var seasons = ReadSeasonsById(root);
+                Assert.That(seasons["s6"].GetProperty("online").GetBoolean(), Is.True);
+                Assert.That(seasons["s9"].GetProperty("online").GetBoolean(), Is.True);
+                Assert.That(seasons["classic"].GetProperty("online").GetBoolean(), Is.True);
+            }
+
+            // Stopped S6 world reports s6 offline even when the underlying server mock reports Started.
+            registry.UpsertWorld(new WorldDefinition
+            {
+                WorldId = "main",
+                NameEn = "World 1",
+                Season = WorldSeason.Season6,
+                IsDefault = true,
+                IsRunning = false,
+                ServerIds = [0],
+            });
+
+            using (var stoppedWorldDoc = await ReadLauncherInfoDocAsync(controller).ConfigureAwait(false))
+            {
+                var seasons = ReadSeasonsById(stoppedWorldDoc.RootElement);
+                Assert.That(seasons["s6"].GetProperty("online").GetBoolean(), Is.False);
+                Assert.That(seasons["classic"].GetProperty("online").GetBoolean(), Is.True);
+            }
+
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                ClassicEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+            });
+
+            using (var disabledDoc = await ReadLauncherInfoDocAsync(controller).ConfigureAwait(false))
+            {
+                var root = disabledDoc.RootElement;
+                Assert.That(root.GetProperty("classicEnabled").GetBoolean(), Is.False);
+                var seasons = ReadSeasonsById(root);
+                Assert.That(seasons.ContainsKey(HnmoSeasonInstance.Classic), Is.False);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, previousSettings);
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>Verifies <see cref="WebsiteController.IsSeasonOnline"/> requires started servers and running worlds in a Classic process.</summary>
+    [Test]
+    public void IsSeasonOnline_ClassicProcess_RequiresStartedServersAndRunningWorlds()
+    {
+        var startedServer = new Mock<IGameServer>();
+        startedServer.SetupGet(s => s.ServerState).Returns(ServerState.Started);
+        IGameServer[] started = [startedServer.Object];
+        IGameServer[] noneStarted = [];
+
+        var runningClassicWorld = new WorldPublicSummary
+        {
+            WorldId = "classic-main",
+            Season = HnmoSeasonInstance.Classic,
+            IsRunning = true,
+            Servers = [new WorldServerEntry { Id = 0, IsRunning = true }],
+        };
+        var stoppedClassicWorld = new WorldPublicSummary
+        {
+            WorldId = "classic-main",
+            Season = HnmoSeasonInstance.Classic,
+            IsRunning = false,
+            Servers = [new WorldServerEntry { Id = 0, IsRunning = true }],
+        };
+        var classicWorldWithStoppedServer = new WorldPublicSummary
+        {
+            WorldId = "classic-main",
+            Season = HnmoSeasonInstance.Classic,
+            IsRunning = true,
+            Servers = [new WorldServerEntry { Id = 0, IsRunning = false }],
+        };
+        var stoppedS6World = new WorldPublicSummary
+        {
+            WorldId = "s6-main",
+            Season = HnmoSeasonInstance.SeasonSix,
+            IsRunning = false,
+            Servers = [],
+        };
+
+        Assert.That(WebsiteController.IsSeasonOnline(HnmoSeasonInstance.Classic, HnmoSeasonInstance.Classic, started, [runningClassicWorld]), Is.True);
+        Assert.That(WebsiteController.IsSeasonOnline(HnmoSeasonInstance.Classic, HnmoSeasonInstance.Classic, started, [stoppedClassicWorld]), Is.False);
+        Assert.That(WebsiteController.IsSeasonOnline(HnmoSeasonInstance.Classic, HnmoSeasonInstance.Classic, noneStarted, [runningClassicWorld]), Is.False);
+        Assert.That(WebsiteController.IsSeasonOnline(HnmoSeasonInstance.Classic, HnmoSeasonInstance.Classic, started, [classicWorldWithStoppedServer]), Is.False);
+        Assert.That(WebsiteController.IsSeasonOnline(HnmoSeasonInstance.Classic, HnmoSeasonInstance.Classic, started, [stoppedS6World]), Is.True);
+        Assert.That(WebsiteController.IsSeasonOnline(HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.Classic, started, [stoppedS6World]), Is.False);
+    }
+
+    private static async Task<JsonDocument> ReadLauncherInfoDocAsync(WebsiteController controller)
+    {
+        var result = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(result, Is.Not.Null);
+        return JsonDocument.Parse(JsonSerializer.Serialize(result!.Value));
+    }
+
+    private static Dictionary<string, JsonElement> ReadSeasonsById(JsonElement root) =>
+        root.GetProperty("seasons").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("id").GetString()!, s => s, StringComparer.OrdinalIgnoreCase);
+
     [TestCase("/images/logo.png", "/images/logo.png")]
     [TestCase("http://127.0.0.1:55530/logo.png", "http://127.0.0.1:55530/logo.png")]
     [TestCase("http://localhost:8080/logo.png", "http://localhost:8080/logo.png")]
@@ -263,6 +542,35 @@ public class DesktopLauncherSignInTests
         Assert.That(s9Seasons.Keys, Is.EqualTo(new[] { "s9" }));
         Assert.That(s9Seasons["s9"].GetProperty("port").GetInt32(), Is.EqualTo(44506));
         Assert.That(s9Seasons["s9"].GetProperty("online").GetBoolean(), Is.True);
+    }
+
+    [Test]
+    public async Task LauncherInfo_ClassicOnlyOmitsS6S9AndRoutesConnectPortTo44706Async()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var classicOnlySettings = new StubHostSettingsService(new HostSettings
+        {
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = false,
+            ArenaEnabled = false,
+            ClassicEnabled = true,
+            ConnectServerPort = 44406,
+        });
+        var controller = new WebsiteController(
+            new Dictionary<int, IGameServer>(),
+            persistence: persistence,
+            hostSettingsService: classicOnlySettings);
+        var result = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(result, Is.Not.Null);
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(result!.Value));
+        Assert.Multiple(() =>
+        {
+            Assert.That(doc.RootElement.GetProperty("connectPort").GetInt32(), Is.EqualTo(44706));
+            var seasons = ReadSeasonsById(doc.RootElement);
+            Assert.That(seasons.Keys, Is.EqualTo(new[] { HnmoSeasonInstance.Classic }));
+            Assert.That(seasons["classic"].GetProperty("enabled").GetBoolean(), Is.True);
+            Assert.That(seasons["classic"].GetProperty("port").GetInt32(), Is.EqualTo(44706));
+        });
     }
 
     private sealed class StubHostSettingsService(HostSettings settings) : IHostSettingsService

@@ -112,6 +112,14 @@ public sealed class ImperialGuardianContext : MiniGameContext
             .Max();
         this._monsterScaling = this._definition.GetMonsterScaling(playerLevel);
 
+        // The gates of the first zone already stand since the entrance opened, when the level of the players wasn't known.
+        // Nobody could attack them yet, so they simply get their new health.
+        foreach (var gate in this._gates.Keys)
+        {
+            this.ApplyScaling(gate);
+            gate.Health = gate.SpawnArea.MaximumHealthOverride ?? (int)gate.Attributes[Stats.MaximumHealth];
+        }
+
         _ = Task.Run(() => this.RunZonesAsync(this.GameEndedToken), this.GameEndedToken);
     }
 
@@ -138,6 +146,13 @@ public sealed class ImperialGuardianContext : MiniGameContext
         if (blockedAreas.Count > 0)
         {
             await player.InvokeViewPlugInAsync<IChangeTerrainAttributesViewPlugin>(p => p.ChangeAttributesAsync(GateTerrainAttribute, true, blockedAreas)).ConfigureAwait(false);
+        }
+
+        // Somebody who comes back also has to know the open gates, otherwise the way may stay blocked for the game client.
+        var openAreas = this._gates.Keys.Where(gate => gate.IsBlocking && !gate.IsAlive).Select(gate => gate.GetBlockedArea()).ToList();
+        if (openAreas.Count > 0)
+        {
+            await player.InvokeViewPlugInAsync<IChangeTerrainAttributesViewPlugin>(p => p.ChangeAttributesAsync(GateTerrainAttribute, false, openAreas)).ConfigureAwait(false);
         }
 
         await this.ShowZoneAsync(player).ConfigureAwait(false);
@@ -256,6 +271,12 @@ public sealed class ImperialGuardianContext : MiniGameContext
             }
 
             var isCleared = this.RemainingMonsterCount == 0;
+            if (isCleared)
+            {
+                // Also when the next zone waits for the end of the time, the players may already open the way.
+                this.SetGatesAttackable(this._definition.LateAttackableGateNumbers);
+            }
+
             var isTimeOver = DateTime.UtcNow >= Volatile.Read(ref this._timer).EndsAtUtc;
             if (isCleared && (isLastZone || this._definition.StartNextZoneWhenCleared || isTimeOver))
             {
@@ -288,7 +309,28 @@ public sealed class ImperialGuardianContext : MiniGameContext
             await player.InvokeViewPlugInAsync<IImperialGuardianViewPlugIn>(p => p.ShowResultAsync(ImperialGuardianResult.Success, experience)).ConfigureAwait(false);
         }).ConfigureAwait(false);
 
+        // The timer loop ends together with the game, so the time for the loot has its own one.
+        _ = Task.Run(this.RunLootTimerAsync, CancellationToken.None);
         this.FinishEvent();
+    }
+
+    private async Task RunLootTimerAsync()
+    {
+        try
+        {
+            var endsAt = Volatile.Read(ref this._timer).EndsAtUtc;
+            for (var remaining = endsAt - DateTime.UtcNow; remaining > TimeSpan.Zero && this.PlayerCount > 0; remaining = endsAt - DateTime.UtcNow)
+            {
+                var shown = remaining;
+                await this.ForEachPlayerAsync(player => player.InvokeViewPlugInAsync<IImperialGuardianViewPlugIn>(p =>
+                    p.ShowTimerAsync(ImperialGuardianTimerType.LootTime, shown, 0)).AsTask()).ConfigureAwait(false);
+                await Task.Delay(TimerInterval).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "{context}: Unexpected error in the loot timer.", this);
+        }
     }
 
     private async ValueTask FailAsync()

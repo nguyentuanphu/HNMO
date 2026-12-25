@@ -56,15 +56,21 @@ fi
 if [ -n "$commit_sha" ] && ! [[ "$commit_sha" =~ ^[0-9a-f]{7,64}$ ]]; then
   echo "Invalid --commit-sha (expected 7-64 hex chars)." >&2; exit 2
 fi
+mask_secret() {
+  if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ -n "${1:-}" ]; then
+    echo "::add-mask::$1"
+  fi
+}
+
 has_oidc=0
 if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
   has_oidc=1
-  echo "::add-mask::$ACTIONS_ID_TOKEN_REQUEST_TOKEN"
+  mask_secret "$ACTIONS_ID_TOKEN_REQUEST_TOKEN"
 fi
 has_hmac=0
 if [ -n "${RELEASE_PUBLISH_KEY:-}" ]; then
   has_hmac=1
-  echo "::add-mask::$RELEASE_PUBLISH_KEY"
+  mask_secret "$RELEASE_PUBLISH_KEY"
 fi
 if [ -z "${HUB_URL:-}" ] || { [ "$has_oidc" != 1 ] && [ "$has_hmac" != 1 ]; }; then
   echo "::notice::HUB_URL or OIDC/RELEASE_PUBLISH_KEY is not set: the latest release is not set automatically. Set $tag as the latest release in the hub console."
@@ -186,7 +192,7 @@ for attempt in $(seq 1 "$attempts"); do
     if fetch_oidc_token 2>/dev/null && [ -s "$work/oidc.json" ]; then
       oidc_jwt="$(cat "$work/oidc.json")"
       rm -f "$work/oidc.json"
-      echo "::add-mask::$oidc_jwt"
+      mask_secret "$oidc_jwt"
       auth_mode="oidc"
     elif [ "$has_hmac" = 1 ]; then
       echo "::warning::Could not obtain GitHub OIDC token; falling back to RELEASE_PUBLISH_KEY HMAC."

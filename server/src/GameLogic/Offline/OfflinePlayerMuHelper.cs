@@ -39,6 +39,10 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
     private bool _isDead;
 
+    private EventHandler? _featureGateHandler;
+
+    private int _stopRequested;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="OfflinePlayerMuHelper"/> class.
     /// </summary>
@@ -73,6 +77,24 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     /// <summary>Starts the AI loop and a separate pet AI.</summary>
     public void Start()
     {
+        if (!this._player.RespawnAndContinue && !this._player.IsOffTrade)
+        {
+            if (!HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
+            {
+                this.TriggerStopOfSession();
+                return;
+            }
+
+            this._featureGateHandler = (_, _) =>
+            {
+                if (!HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
+                {
+                    this.TriggerStopOfSession();
+                }
+            };
+            HubFeatureGate.Default.FeatureAvailabilityChanged += this._featureGateHandler;
+        }
+
         _ = this._petHandler.InitializeAsync();
         this._loopTask = this.RunLoopAsync(this._cts.Token);
     }
@@ -108,11 +130,45 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     {
         if (disposing)
         {
+            if (this._featureGateHandler is { } handler)
+            {
+                HubFeatureGate.Default.FeatureAvailabilityChanged -= handler;
+                this._featureGateHandler = null;
+            }
+
             this._player.Died -= this._deathHandler;
             this._cts.Dispose();
         }
 
         base.Dispose(disposing);
+    }
+
+    /// <summary>
+    /// Ends the session, once, outside of the tick: the end waits until the tick loop is done, so a tick which waits for the end never finishes.
+    /// </summary>
+    private void TriggerStopOfSession()
+    {
+        if (Interlocked.CompareExchange(ref this._stopRequested, 1, 0) != 0)
+        {
+            return;
+        }
+
+        _ = DetachedTask.Run(this.StopSessionAsync);
+    }
+
+    private async Task StopSessionAsync()
+    {
+        try
+        {
+            if (this._player.AccountLoginName is { Length: > 0 } loginName)
+            {
+                await this._player.GameContext.OfflinePlayerManager.StopAsync(loginName).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            this._player.Logger.LogWarning(ex, "Error stopping the offline session of {AccountLoginName}.", this._player.AccountLoginName);
+        }
     }
 
     private void OnPlayerDied(DeathInformation e)
@@ -165,6 +221,12 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         // with the combat handler - so nothing mutates the skill list while combat is enumerating it.
         await this._player.DrainPendingBotActionsAsync().ConfigureAwait(false);
 
+        if (Volatile.Read(ref this._stopRequested) != 0)
+        {
+            // The session ends in a moment, it doesn't play or pay anymore.
+            return;
+        }
+
         if (await this.HandleDeathAsync().ConfigureAwait(false))
         {
             return;
@@ -175,6 +237,14 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             return;
         }
 
+        if (!this._player.RespawnAndContinue
+            && !this._player.IsOffTrade
+            && !HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
+        {
+            this.TriggerStopOfSession();
+            return;
+        }
+
         if (this._player.PlayerState.CurrentState != PlayerState.EnteredWorld)
         {
             return;
@@ -182,11 +252,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
         if (!await this._zenHandler.DeductZenAsync().ConfigureAwait(false))
         {
-            if (this._player.Account?.LoginName is { } loginName)
-            {
-                await this._player.GameContext.OfflinePlayerManager.StopAsync(loginName).ConfigureAwait(false);
-            }
-
+            this.TriggerStopOfSession();
             return;
         }
 
@@ -248,7 +314,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             if (this._player.Account?.LoginName is { } loginName)
             {
                 this._player.Logger.LogInformation("Offline player died and successfully respawned. Stopping session for {0}.", loginName);
-                await this._player.GameContext.OfflinePlayerManager.StopAsync(loginName).ConfigureAwait(false);
+                this.TriggerStopOfSession();
             }
 
             return true;

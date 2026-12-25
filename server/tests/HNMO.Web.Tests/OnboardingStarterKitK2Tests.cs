@@ -127,7 +127,7 @@ public class OnboardingStarterKitK2Tests
     }
 
     /// <summary>
-    /// Verifies that <c>OnboardingStarterKit.razor</c> uses <c>ItemPicker</c>, item names, class dropdown,
+    /// Verifies that <c>OnboardingStarterKit.razor</c> uses the shared chooser, item names, class dropdown,
     /// preview box, starter weapon button, and keeps the existing on/off switches.
     /// </summary>
     [Test]
@@ -143,15 +143,14 @@ public class OnboardingStarterKitK2Tests
         var razorPath = Path.Combine(dir!.FullName, "server/src/Web/AdminPanel/Pages/OnboardingStarterKit.razor");
         var razor = File.ReadAllText(razorPath);
 
-        Assert.That(razor, Does.Contain("<ItemPicker"));
+        Assert.That(razor, Does.Contain("<LookupNumberField"));
         Assert.That(razor, Does.Contain("id=\"kit-preview\""));
         Assert.That(razor, Does.Contain("id=\"kit-preview-class\""));
         Assert.That(razor, Does.Contain("id=\"kit-add-class-weapons\""));
-        Assert.That(razor, Does.Contain("kit-item-name"));
+        Assert.That(razor, Does.Contain("GamePicture Kind=\"GamePictureKind.Item\""));
         Assert.That(razor, Does.Not.Contain("kit-group"));
         Assert.That(razor, Does.Not.Contain("kit-number"));
         Assert.That(razor, Does.Contain("id=\"kit-enabled\""));
-        Assert.That(razor, Does.Contain("id=\"kit-account\""));
-        Assert.That(razor, Does.Contain("id=\"kit-money-account\""));
+        Assert.That(razor, Does.Contain("id=\"kit-who\""));
     }
 }

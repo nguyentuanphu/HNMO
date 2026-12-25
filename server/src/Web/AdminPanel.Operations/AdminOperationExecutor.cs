@@ -6,7 +6,6 @@ namespace HNMO.Web.AdminPanel.Operations;
 
 using System.Threading;
 using HNMO.GameLogic;
-using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
 using Microsoft.Extensions.Logging;
@@ -18,17 +17,10 @@ using Microsoft.Extensions.Logging;
 /// <param name="logger">The operational logger.</param>
 /// <param name="auditSettings">The host-owned demo audit policy.</param>
 /// <param name="users">The admin users, to find the host of an install from before K3 (K3 gift check).</param>
-/// <param name="featureGate">Optional unified feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+/// <param name="featureGate">Optional Hub runtime feature gate override.</param>
+/// <param name="featureGateCheck">Optional custom operation feature-gate check returning a blocking feature id or <c>null</c>.</param>
 /// <param name="disabledFeatureLookup">Optional operation-to-disabled-feature resolver override (tests).</param>
-public sealed class AdminOperationExecutor(
-    IAdminOperationContext caller,
-    IAdminAuditRepository audit,
-    AdminWriteSettings settings,
-    ILogger<AdminOperationExecutor> logger,
-    AdminAuditSettings auditSettings,
-    IAdminUserRepository? users = null,
-    IHubFeatureGate? featureGate = null,
-    Func<string, string?>? disabledFeatureLookup = null)
+public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdminAuditRepository audit, AdminWriteSettings settings, ILogger<AdminOperationExecutor> logger, AdminAuditSettings auditSettings, IAdminUserRepository? users = null, IHubFeatureGate? featureGate = null, Func<string, string?>? featureGateCheck = null, Func<string, string?>? disabledFeatureLookup = null)
 {
     /// <summary>Gets the underlying audit repository (K3 daily limit &amp; chain checks).</summary>
     internal IAdminAuditRepository Audit => audit;
@@ -44,12 +36,7 @@ public sealed class AdminOperationExecutor(
     {
         cancellationToken.ThrowIfCancellationRequested();
         var actor = await caller.GetActorAsync(cancellationToken).ConfigureAwait(false);
-        if (actor.Roles.SelectMany(AdminRoles.GetEffectiveRoles).Contains(role, StringComparer.Ordinal))
-        {
-            return actor;
-        }
-
-        if (actor.Permissions is { } perms && IsRoleSatisfiedByPermissions(role, perms))
+        if (AdminOperationPermissions.HasRole(actor, role))
         {
             return actor;
         }
@@ -75,27 +62,6 @@ public sealed class AdminOperationExecutor(
         return actor;
     }
 
-    private static bool IsRoleSatisfiedByPermissions(string role, IReadOnlyDictionary<string, AdminPermissionLevel> permissions)
-    {
-        if (string.Equals(role, AdminRoles.Viewer, StringComparison.Ordinal))
-        {
-            return permissions.Values.Any(l => l >= AdminPermissionLevel.View);
-        }
-
-        if (string.Equals(role, AdminRoles.Operator, StringComparison.Ordinal))
-        {
-            return AdminPermissionRegistry.HasPermission(permissions, AdminPermissionRegistry.Server, AdminPermissionLevel.Change)
-                || AdminPermissionRegistry.HasPermission(permissions, AdminPermissionRegistry.Players, AdminPermissionLevel.Change);
-        }
-
-        if (string.Equals(role, AdminRoles.CashShop, StringComparison.Ordinal))
-        {
-            return AdminPermissionRegistry.HasPermission(permissions, AdminPermissionRegistry.CashShop, AdminPermissionLevel.Change);
-        }
-
-        return false;
-    }
-
     /// <summary>Runs an audited action. Arguments must be an explicit projection which excludes secrets.</summary>
     /// <typeparam name="T">The safe result type.</typeparam>
     /// <param name="role">The required role.</param>
@@ -108,24 +74,27 @@ public sealed class AdminOperationExecutor(
     public async ValueTask<T> ExecuteAsync<T>(string role, string operation, object arguments, Func<AdminActor, ValueTask<T>> action, CancellationToken cancellationToken, Func<T, bool>? succeeded = null)
     {
         var actor = await this.RequireAsync(role, cancellationToken).ConfigureAwait(false);
+        if (!AdminOperationPermissions.AllowsOperation(actor, role, operation))
+        {
+            throw new AdminOperationException("The operation is not allowed for this caller.", AdminOperationErrorKind.Forbidden);
+        }
+
+        var customDeniedFeature = featureGateCheck?.Invoke(operation) ?? disabledFeatureLookup?.Invoke(operation);
+        if (!string.IsNullOrWhiteSpace(customDeniedFeature))
+        {
+            throw new AdminOperationException($"This operation is disabled by Hub feature policy ({customDeniedFeature}).", AdminOperationErrorKind.Forbidden);
+        }
+
+        var effectiveGate = featureGate ?? HubFeatureGate.Default;
+        if (!effectiveGate.IsOperationAllowed(operation)
+            && FeatureGateCatalog.TryGetFeatureIdForOperation(operation, out var blockedFeature))
+        {
+            throw new AdminOperationException($"This operation is disabled by Hub feature policy ({blockedFeature}).", AdminOperationErrorKind.Forbidden);
+        }
+
         if (actor.Frontend == "mcp" && !AdminToolGroups.Allows(actor.AllowedToolGroups, operation))
         {
             throw new AdminOperationException("This tool is excluded by the API key's allowlist.", AdminOperationErrorKind.Forbidden);
-        }
-
-        var blockedFeature = disabledFeatureLookup?.Invoke(operation);
-        if (blockedFeature is null && FeaturePolicyMap.TryGetOperationFeatureId(operation, out var mappedFeature))
-        {
-            var effectiveGate = featureGate ?? HubFeatureGate.Default;
-            if (!effectiveGate.IsFeatureAllowed(mappedFeature))
-            {
-                blockedFeature = mappedFeature;
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(blockedFeature))
-        {
-            throw new AdminOperationException($"This operation is disabled by feature policy ({blockedFeature}).", AdminOperationErrorKind.Forbidden);
         }
 
         if (actor.Frontend == "mcp" && settings.ReadOnly)

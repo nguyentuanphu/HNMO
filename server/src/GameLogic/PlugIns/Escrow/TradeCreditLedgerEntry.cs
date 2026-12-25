@@ -23,7 +23,7 @@ public sealed class TradeCreditLedgerEntry
     /// <summary>Gets or sets affected account login (or HOST).</summary>
     public string AccountLogin { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets operation kind (<c>TopUp</c>, <c>CashSaleSpend</c>, <c>CashSaleProceeds</c>, <c>ConvertToCoins</c>, <c>CashOutRequest</c>, <c>CashOutPaid</c>, <c>Fee</c>).</summary>
+    /// <summary>Gets or sets operation kind (<c>TopUp</c>, <c>CashSaleSpend</c>, <c>CashSaleProceeds</c>, <c>ConvertToCoins</c>, <c>CashOutRequest</c>, <c>CashOutPaid</c>, <c>CashOutRefused</c>, <c>Fee</c>).</summary>
     public string Kind { get; set; } = string.Empty;
 
     /// <summary>Gets or sets signed credit units delta.</summary>

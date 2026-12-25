@@ -35,10 +35,20 @@ public class ChatMessageCommandProcessor : IChatMessageProcessor
     public async ValueTask ProcessMessageAsync(Player sender, (string Message, string PlayerName) content)
     {
         var commandKey = content.Message.Split(' ').First();
-        var commandHandler = sender.GameContext.PlugInManager.GetStrategy<IChatCommandPlugIn>(commandKey);
+        var commandHandler = sender.GameContext.PlugInManager.GetStrategy<IChatCommandPlugIn>(commandKey)
+            ?? sender.GameContext.PlugInManager.GetStrategyProvider<string, IChatCommandPlugIn>()?.AvailableStrategies
+                .FirstOrDefault(c => string.Equals(c.Key, commandKey, StringComparison.OrdinalIgnoreCase));
         if (commandHandler is null)
         {
+            await ShowUnknownCommandAsync(sender, commandKey).ConfigureAwait(false);
             return;
+        }
+
+        if (commandHandler.Key != commandKey)
+        {
+            // Written in capitals, e.g. by a phone keyboard. The permission and the audit need the real name.
+            content.Message = commandHandler.Key + content.Message[commandKey.Length..];
+            commandKey = commandHandler.Key;
         }
 
         if (sender.SelectedCharacter!.CharacterStatus < commandHandler.MinCharacterStatusRequirement)
@@ -55,6 +65,8 @@ public class ChatMessageCommandProcessor : IChatMessageProcessor
                     "Denied (not a GM)");
             }
 
+            // The same answer as for an unknown command, so it doesn't tell which commands exist for others.
+            await ShowUnknownCommandAsync(sender, commandKey).ConfigureAwait(false);
             return;
         }
 
@@ -94,6 +106,20 @@ public class ChatMessageCommandProcessor : IChatMessageProcessor
             }
         }
 
+        if (this._gmStore is not null && commandHandler is IGmPermissionStoreConsumer consumer)
+        {
+            consumer.GmStore = this._gmStore;
+        }
+
         await commandHandler.HandleCommandAsync(sender, content.Message).ConfigureAwait(false);
+    }
+
+    private static ValueTask ShowUnknownCommandAsync(Player player, string command)
+    {
+        const int maximumLength = 20;
+        var shown = command.Length > maximumLength ? command[..maximumLength] + "..." : command;
+        return player.ShowBlueMessageAsync(string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+            ? $"Lệnh '{shown}' không có hoặc đang tắt."
+            : $"The command '{shown}' doesn't exist or is switched off.");
     }
 }

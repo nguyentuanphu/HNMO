@@ -10,3 +10,17 @@
 .monster-max-drops {
     width: 6rem;
 }
+
+.drop-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.25rem;
+    padding: 0.5rem 0.75rem;
+}
+
+.drop-item__name {
+    flex: 1 1 14rem;
+    min-width: 0;
+    font-weight: 600;
+}

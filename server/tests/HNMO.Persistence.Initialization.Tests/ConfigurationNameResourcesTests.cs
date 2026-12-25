@@ -114,8 +114,9 @@ internal class ConfigurationNameResourcesTests
             var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
             if (version == "Season9")
             {
-                // The Season 9 realm's database also has the nodes of the Season 9 master tree.
+                // The Season 9 realm's database also has the nodes of the Season 9 master tree and its ancient sets.
                 await new Updates.SeasonNine.SeasonNineMasterTreeUpdatePlugIn(() => true).ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+                await new Updates.SeasonNine.SeasonNineAncientSetsUpdatePlugIn(() => true).ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
             }
 
             var names = LocalizedCaption.FindAll(configuration).Select(caption => caption.Value)

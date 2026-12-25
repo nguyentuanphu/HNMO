@@ -24,7 +24,7 @@ internal class SellItemToNpcHandlerPlugIn : IPacketHandlerPlugIn
     private readonly SellItemToNpcAction _sellAction = new();
 
     /// <inheritdoc/>
-    public bool IsEncryptionExpected => false;
+    public bool IsEncryptionExpected => true;
 
     /// <inheritdoc/>
     public byte Key => SellItemToNpcRequest.Code;
@@ -32,6 +32,11 @@ internal class SellItemToNpcHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < SellItemToNpcRequest.Length)
+        {
+            return;
+        }
+
         if (!RateLimiter.TryTake(player))
         {
             await player.InvokeViewPlugInAsync<IItemSoldToNpcPlugIn>(p => p.ItemSoldToNpcAsync(false)).ConfigureAwait(false);

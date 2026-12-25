@@ -117,7 +117,7 @@ public sealed class WorldBossStore
 
         if (this._owedSync.LoadOrMigrate(this._rowBackend, FeatureOwed, data.Owed, JsonOptions))
         {
-            this._stateStore.WriteSection(SectionKey, this.BuildServerOnlyData(data), JsonOptions);
+            this._stateStore.WriteSectionAfterMove(SectionKey, this.BuildServerOnlyData(data), JsonOptions);
         }
 
         return data;

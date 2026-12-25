@@ -6,6 +6,10 @@
 #include "ScopedHint.h"
 
 #include "Core/Platform/GameWindow.h"
+#ifdef __linux__
+#include "HnmoIconPngData.h"
+#include <SDL3/SDL_iostream.h>
+#endif
 #include "imgui.h"
 #include "imgui_internal.h"
 #include <SDL3/SDL_hints.h>
@@ -56,7 +60,9 @@ SDL_Surface* GameIcon()
 {
     if (!g_gameIconLoaded)
     {
-        g_gameIcon = SDL_LoadPNG(Core::Platform::GameWindowIconFile);
+        SDL_IOStream* iconStream =
+            SDL_IOFromConstMem(Core::Platform::kGameWindowIconPng, Core::Platform::kGameWindowIconPngSize);
+        g_gameIcon = iconStream ? SDL_LoadPNG_IO(iconStream, true) : nullptr;
         g_gameIconLoaded = true;
     }
     return g_gameIcon;

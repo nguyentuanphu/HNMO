@@ -16,9 +16,11 @@ using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Form;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// The edit page for account data.
@@ -27,8 +29,29 @@ using Microsoft.AspNetCore.Components;
 [Authorize(Policy = AdminPolicies.Operator)]
 public partial class EditAccount : EditBase
 {
+    /// <summary>
+    /// The values which belong to all seasons. Each sign-in to another season than 6.3 copies them from the shared
+    /// account, so its panel changes them only there (<see cref="Components.SharedAccountCard"/>).
+    /// </summary>
+    private static readonly IReadOnlyCollection<string> SharedProperties =
+    [
+        nameof(Account.LoginName),
+        nameof(Account.PasswordHash),
+        nameof(Account.SecurityCode),
+        nameof(Account.EMail),
+        nameof(Account.State),
+        nameof(Account.LanguageIsoCode),
+        nameof(Account.ChatBanUntil),
+        nameof(Account.WCoinC),
+        nameof(Account.WCoinP),
+        nameof(Account.GoblinPoints),
+    ];
+
     private Account? _account;
     private AccountSnapshot? _snapshot;
+    private SharedAccount? _sharedAccount;
+    private bool _sharedAccountFailed;
+    private bool _notInSeason;
 
     /// <summary>
     /// Gets or sets the identifier of the account which should be edited.
@@ -48,14 +71,17 @@ public partial class EditAccount : EditBase
     [Inject]
     public AdminOperationExecutor Executor { get; set; } = null!;
 
-    [Inject]
-    private IServiceProvider ServiceProvider { get; set; } = null!;
-
     /// <inheritdoc />
     protected override IDataSource EditDataSource => this.AccountData;
 
     /// <inheritdoc />
-    protected override string SavePolicy => AdminPolicies.Operator;
+    protected override bool ShowsMissingOwner => this.SeparateSource is not null;
+
+    /// <inheritdoc />
+    protected override string SavePolicy => AdminPolicies.Administrator;
+
+    /// <inheritdoc />
+    protected override bool IsTypeAllowed(Type? type) => type is not null && this.AccountData.IsSupporting(type);
 
     /// <summary>
     /// Gets the closed <see cref="AutoForm{T}"/> type for the current <see cref="EditBase.Type"/>.
@@ -65,18 +91,74 @@ public partial class EditAccount : EditBase
     /// <summary>
     /// Gets the parameters for the <see cref="AutoForm{T}"/> component.
     /// </summary>
-    protected Dictionary<string, object?> AutoFormParameters => new()
+    protected Dictionary<string, object?> AutoFormParameters
     {
-        [nameof(AutoForm<object>.Model)] = this.Model,
-        [nameof(AutoForm<object>.OnValidSubmit)] = EventCallback.Factory.Create(this, this.SaveChangesAsync),
-        [nameof(AutoForm<object>.OnRefresh)] = EventCallback.Factory.Create(this, this.RefreshAsync),
-    };
+        get
+        {
+            var parameters = new Dictionary<string, object?>
+            {
+                [nameof(AutoForm<object>.Model)] = this.Model,
+            };
+            if (this.Type == typeof(Account) && (this._sharedAccount is not null || this._sharedAccountFailed))
+            {
+                parameters[nameof(AutoForm<object>.HiddenProperties)] = SharedProperties;
+            }
+
+            if (this.CanWrite)
+            {
+                parameters[nameof(AutoForm<object>.OnValidSubmit)] = EventCallback.Factory.Create(this, this.SaveChangesAsync);
+                parameters[nameof(AutoForm<object>.OnRefresh)] = EventCallback.Factory.Create(this, this.RefreshAsync);
+            }
+
+            return parameters;
+        }
+    }
+
+    private AccountDataSource? SeparateSource => this.AccountData is AccountDataSource { HasSeparateSharedAccounts: true } source ? source : null;
+
+    private string SeasonName => HnmoSeasonInstance.Describe(AdminPanelSeason.Of(this.ServiceProvider)).DisplayName;
 
     /// <inheritdoc />
     protected override async ValueTask LoadOwnerAsync(CancellationToken cancellationToken)
     {
-        this._account = await this.AccountData.GetOwnerAsync(this.AccountId, cancellationToken).ConfigureAwait(true);
+        this._notInSeason = false;
+        try
+        {
+            this._account = await this.AccountData.GetOwnerAsync(this.AccountId, cancellationToken).ConfigureAwait(true);
+        }
+        catch (OwnerNotFoundException)
+        {
+            this._account = null;
+            this._snapshot = null;
+            this._notInSeason = this.SeparateSource is not null;
+            throw;
+        }
+
         this._snapshot = AccountSnapshot.Take(this._account);
+        await this.LoadSharedAccountAsync(cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task LoadSharedAccountAsync(CancellationToken cancellationToken = default)
+    {
+        if (this.SeparateSource is not { } source || this._account is not { } account || this.Type != typeof(Account))
+        {
+            this._sharedAccount = null;
+            this._sharedAccountFailed = false;
+            return;
+        }
+
+        try
+        {
+            // The values which are shown stay until the new ones are here: the card keeps what is typed into it.
+            this._sharedAccount = await source.FindSharedAccountAsync(account.LoginName, cancellationToken).ConfigureAwait(true);
+            this._sharedAccountFailed = false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            this._sharedAccount = null;
+            this._sharedAccountFailed = true;
+            this.Logger?.LogWarning(ex, "Could not read the shared account of the edited account.");
+        }
     }
 
     /// <inheritdoc />
@@ -105,25 +187,38 @@ public partial class EditAccount : EditBase
             return plain;
         }
 
-        var actor = await this.Executor.RequireAsync(AdminRoles.Operator, default).ConfigureAwait(true);
+        var actor = await this.Executor.RequireAsync(AdminRoles.Administrator, default).ConfigureAwait(true);
         await this.Executor.Gifts.RequireHostAsync(actor, "add or improve items, or raise money, points or stats, in the account editor").ConfigureAwait(true);
         var bound = AdminGiftAuthorityService.ResolveBound(null);
         var tagged = gift.NewItems.Concat(gift.ImprovedItems).ToList();
+        var realm = AdminPanelSeason.Of(this.ServiceProvider);
+        var entityType = this.Type?.Name ?? nameof(Account);
+        var entityId = this.Id == Guid.Empty ? null : this.Id.ToString("D");
+        var pendingBefore = context.GetPendingChanges() ?? [];
+        var giftArgs = new JsonObject
+        {
+            ["realm"] = realm,
+            ["entityType"] = entityType,
+            ["entityId"] = entityId,
+            ["account"] = account.LoginName,
+            ["itemCount"] = tagged.Count,
+            ["coinCount"] = 0,
+            ["items"] = System.Text.Json.JsonSerializer.SerializeToNode(gift.NewItems.Select(i => new { definition = i.Definition?.Name.ToString(), i.Level, i.ItemSlot }).ToArray()),
+            ["improved"] = System.Text.Json.JsonSerializer.SerializeToNode(gift.ImprovedItems.Select(i => new { definition = i.Definition?.Name.ToString(), i.Level, i.ItemSlot, i.Durability, options = i.ItemOptions.Count }).ToArray()),
+            ["raised"] = System.Text.Json.JsonSerializer.SerializeToNode(gift.Raised),
+            ["reason"] = "Account editor (host only)",
+            ["bound"] = bound,
+        };
+        var diffBudget = Math.Max(128, 15000 - AdminAuditSanitizer.Serialize(giftArgs).Length);
+        var preDiff = RawEditorAudit.BuildBoundedDiff(pendingBefore, diffBudget);
+        giftArgs["changeCount"] = preDiff["changeCount"]!.DeepClone();
+        giftArgs["truncated"] = preDiff["truncated"]!.DeepClone();
+        giftArgs["changes"] = preDiff["changes"]!.DeepClone();
         var saved = false;
         await this.Executor.ExecuteAsync(
-            AdminRoles.Operator,
+            AdminRoles.Administrator,
             "admin_inventory_edit",
-            new
-            {
-                account = account.LoginName,
-                itemCount = tagged.Count,
-                coinCount = 0,
-                items = gift.NewItems.Select(i => new { definition = i.Definition?.Name.ToString(), i.Level, i.ItemSlot }).ToArray(),
-                improved = gift.ImprovedItems.Select(i => new { definition = i.Definition?.Name.ToString(), i.Level, i.ItemSlot, i.Durability, options = i.ItemOptions.Count }).ToArray(),
-                raised = gift.Raised,
-                reason = "Account editor (host only)",
-                bound,
-            },
+            giftArgs,
             async _ =>
             {
                 // K3: the tags first; a new or improved item is never saved without one. An improved item that already
@@ -140,6 +235,7 @@ public partial class EditAccount : EditBase
                     tags.Add((item, tag));
                 }
 
+                var saveDiff = RawEditorAudit.BuildBoundedDiff(context.GetPendingChanges() ?? [], 14500);
                 saved = await context.SaveChangesAsync().ConfigureAwait(true);
                 if (saved)
                 {
@@ -158,7 +254,13 @@ public partial class EditAccount : EditBase
                     }
                 }
 
-                return new JsonObject { ["saved"] = saved };
+                return new JsonObject
+                {
+                    ["saved"] = saved,
+                    ["changeCount"] = saveDiff["changeCount"]!.DeepClone(),
+                    ["truncated"] = saveDiff["truncated"]!.DeepClone(),
+                    ["changes"] = saveDiff["changes"]!.DeepClone(),
+                };
             },
             default).ConfigureAwait(true);
         this._snapshot = AccountSnapshot.Take(account);

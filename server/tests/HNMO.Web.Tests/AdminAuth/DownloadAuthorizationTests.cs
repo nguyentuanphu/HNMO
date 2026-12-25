@@ -26,6 +26,7 @@ using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.Shared.Services;
+using HNMO.Web.Tests.Mcp;
 
 /// <summary>
 /// Tests that the downloads of the admin panel require a logged in user, even when the hosting
@@ -49,7 +50,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
 
     private const string PlugInSecret = "secret-sepay-key";
 
-    private static readonly string[] RolesWithoutAccountAccess = [AdminRoles.Viewer, AdminRoles.CashShop];
+    private static readonly string[] RolesWithoutAccountAccess = [AdminRoles.Viewer, AdminRoles.Operator, AdminRoles.CashShop];
 
     private WebApplication? _app;
     private HttpClient? _http;
@@ -58,6 +59,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
     private string _accountUri = string.Empty;
     private string _configurationUri = string.Empty;
     private AdminUser? _adminUser;
+    private InMemoryAdminAuditRepository? _auditRepository;
 
     /// <summary>Stops the host of the test.</summary>
     [TearDown]
@@ -67,6 +69,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
         this._downloadUris = [];
         this._accountUri = string.Empty;
         this._configurationUri = string.Empty;
+        this._auditRepository = null;
         if (this._app is { } app)
         {
             this._app = null;
@@ -105,8 +108,8 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
     }
 
     /// <summary>
-    /// An administrator and an operator get all downloads. Before the first admin user is created,
-    /// anonymous downloads are blocked until the host creates their account.
+    /// An administrator gets all downloads; an operator gets only the non-restricted downloads (not configuration
+    /// or account JSON). Before the first admin user is created, anonymous downloads are blocked until setup completes.
     /// </summary>
     /// <param name="role">The role of the admin user which logs in, or <c>null</c> for setup mode without an admin user.</param>
     [TestCase(nameof(AdminRole.Administrator), TestName = "DownloadsWorkForAnAdministrator")]
@@ -120,7 +123,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
             await LogInAsync(http).ConfigureAwait(false);
         }
 
-        var responses = await GetAllAsync(http, role == nameof(AdminRole.Operator) ? this._downloadUris.Except([this._configurationUri]) : this._downloadUris).ConfigureAwait(false);
+        var responses = await GetAllAsync(http, role == nameof(AdminRole.Operator) ? this._downloadUris.Except([this._configurationUri, this._accountUri]) : this._downloadUris).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
@@ -168,7 +171,8 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
     }
 
     /// <summary>
-    /// The account download leaves the credentials of the account out, and doesn't remove them from the account itself.
+    /// The account download leaves the credentials of the account out, doesn't remove them from the account itself,
+    /// and writes a hash-chained audit entry.
     /// </summary>
     [Test]
     public async Task AccountDownloadLeavesCredentialsOutAsync()
@@ -177,6 +181,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
         await LogInAsync(http).ConfigureAwait(false);
 
         var account = (await GetAllAsync(http, [this._accountUri]).ConfigureAwait(false)).Single();
+        var (entries, _) = await this._auditRepository!.ReadAsync(0, 10, default).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
@@ -188,16 +193,23 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
             Assert.That(this._account?.PasswordHash, Is.EqualTo(PasswordHash));
             Assert.That(this._account?.SecurityCode, Is.EqualTo(SecurityCode));
             Assert.That(this._account?.VaultPassword, Is.EqualTo(VaultPassword));
+            Assert.That(entries, Has.Count.EqualTo(1));
+            Assert.That(entries[0].Operation, Is.EqualTo("account_json_export"));
+            Assert.That(entries[0].PrincipalName, Is.EqualTo("admin"));
+            Assert.That(entries[0].Outcome, Is.EqualTo("Succeeded"));
+            Assert.That(entries[0].ArgumentsJson, Does.Contain("\"entityType\":\"Account\""));
+            Assert.That(entries[0].ArgumentsJson, Does.Contain(this._account!.GetId().ToString("D")));
+            Assert.That(entries[0].ArgumentsJson, Does.Contain("\"realm\":"));
         });
     }
 
     /// <summary>
-    /// A viewer or a cash shop user gets the downloads, except the one of an account, because it
-    /// contains the password hash and only an operator may edit accounts.
+    /// A viewer, operator, or cash shop user gets the non-restricted downloads, except the account JSON download,
+    /// which requires an administrator.
     /// </summary>
     /// <param name="role">The role of the admin user which logs in.</param>
     [TestCaseSource(nameof(RolesWithoutAccountAccess))]
-    public async Task AccountDownloadRequiresOperatorAsync(string role)
+    public async Task AccountDownloadRequiresAdministratorAsync(string role)
     {
         var http = await this.StartHostAsync(role).ConfigureAwait(false);
         await LogInAsync(http).ConfigureAwait(false);
@@ -291,18 +303,18 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
     }
 
     /// <summary>
-    /// An operator who was demoted to a viewer loses the account download with the next request, without a new login.
+    /// An administrator who was demoted to an operator loses the account download with the next request, without a new login.
     /// </summary>
     [Test]
-    public async Task DemotedOperatorLosesAccessOnTheNextRequestAsync()
+    public async Task DemotedAdministratorLosesAccountDownloadAccessOnTheNextRequestAsync()
     {
-        var http = await this.StartHostAsync(nameof(AdminRole.Operator)).ConfigureAwait(false);
+        var http = await this.StartHostAsync(nameof(AdminRole.Administrator)).ConfigureAwait(false);
         await LogInAsync(http).ConfigureAwait(false);
         var before = (await GetAllAsync(http, [this._accountUri]).ConfigureAwait(false)).Single();
 
-        this._adminUser!.Roles = nameof(AdminRole.Viewer);
+        this._adminUser!.Roles = nameof(AdminRole.Operator);
         var after = (await GetAllAsync(http, [this._accountUri]).ConfigureAwait(false)).Single();
-        var stillViewer = (await GetAllAsync(http, [this._downloadUris[2]]).ConfigureAwait(false)).Single();
+        var stillOperator = (await GetAllAsync(http, [this._downloadUris[2]]).ConfigureAwait(false)).Single();
 
         Assert.Multiple(() =>
         {
@@ -310,7 +322,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
             Assert.That(after.Status, Is.EqualTo(HttpStatusCode.Redirect), after.Content);
             Assert.That(after.Location, Is.EqualTo(AdminAuthenticationDefaults.AccessDeniedPath));
             Assert.That(after.Content, Does.Not.Contain(PasswordHash));
-            Assert.That(stillViewer.Status, Is.EqualTo(HttpStatusCode.OK), "A viewer is still logged in.");
+            Assert.That(stillOperator.Status, Is.EqualTo(HttpStatusCode.OK), "An operator is still logged in.");
         });
     }
 
@@ -439,6 +451,11 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
         });
         builder.Services.AddSingleton<IAdminUserRepository>(users);
         builder.Services.AddSingleton<IApiKeyRepository>(new InMemoryApiKeyRepository());
+        builder.Services.AddSingleton<IAdminAuditRepository, InMemoryAdminAuditRepository>();
+        builder.Services.AddSingleton<HNMO.Web.AdminPanel.Operations.AdminWriteSettings>();
+        builder.Services.AddSingleton<HNMO.Web.AdminPanel.Operations.AdminAuditSettings>();
+        builder.Services.AddScoped<HNMO.Web.AdminPanel.Operations.AdminOperationExecutor>();
+        builder.Services.AddSingleton(HostAgreementTestSettings.Accepted());
         builder.Services.AddAdminPanelAuth(builder.Configuration);
 
         // The same controllers as AddAdminPanel adds. A hosting application finds their assemblies through its references.
@@ -492,6 +509,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
 
         var app = builder.Build();
         this._app = app;
+        this._auditRepository = (InMemoryAdminAuditRepository)app.Services.GetRequiredService<IAdminAuditRepository>();
 
         // The tests change a user and expect the next request to see it.
         app.Services.GetRequiredService<AdminPrincipalValidator>().CacheDuration = TimeSpan.Zero;

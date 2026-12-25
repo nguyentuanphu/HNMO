@@ -31,9 +31,13 @@
                     <div class="small text-muted" id="hnmo-update-refused-detail">@refused</div>
                 </div>
             }
+            else if (status.CheckFailed)
+            {
+                <div class="alert alert-warning py-2 mb-1" id="hnmo-update-unknown">@L("Couldn't check for a newer version. Try again later.", "Chưa kiểm tra được bản mới. Hãy thử lại sau.")</div>
+            }
             else
             {
-                <p class="text-success mb-1" id="hnmo-update-uptodate">@L("Up to date.", "Đã là bản mới nhất.")</p>
+                <p class="text-success mb-1" id="hnmo-update-uptodate">@L("This is the latest version.", "Đây là bản mới nhất.")</p>
             }
 
             @if (status.State is "downloading" && !status.Planned)

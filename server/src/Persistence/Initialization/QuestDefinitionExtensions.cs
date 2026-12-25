@@ -98,7 +98,6 @@ internal static class QuestDefinitionExtensions
         var item = context.CreateNew<Item>();
         item.Definition = gameConfiguration.Items.First(def => def.Group == itemGroup && def.Number == itemNumber);
         item.HasSkill = item.Definition.Skill != null && hasSkill;
-        item.Durability = durability ?? (item.IsWearable() ? item.GetMaximumDurabilityOfOnePiece() : item.Durability);
         item.Level = itemLevel;
         if (hasLuck
             && item.Definition.PossibleItemOptions.SelectMany(o => o.PossibleOptions)
@@ -119,6 +118,9 @@ internal static class QuestDefinitionExtensions
             item.ItemOptions.Add(optionLink);
         }
 
+        // Last, because the level raises the durability.
+        item.SetFullDurability();
+        item.Durability = durability ?? item.Durability;
         reward.ItemReward = item;
         questDefinition.Rewards.Add(reward);
         return questDefinition;

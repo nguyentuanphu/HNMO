@@ -200,11 +200,11 @@ TEST_CASE("Desktop SDL window title resolves configured host name with neutral f
     } scopedEnv;
 
     ScopedHostNameEnv::SetValue(nullptr);
-    CHECK(Core::Platform::ResolveInitialWindowTitle() == "MU Online");
-    CHECK(Core::Platform::ResolveInitialWindowTitle() != "HNMO");
+    CHECK(Core::Platform::ResolveInitialWindowTitle() == "HNMO");
+    CHECK(Core::Platform::ResolveInitialWindowTitle() != "MU Online");
 
     ScopedHostNameEnv::SetValue(" \r\n\t ");
-    CHECK(Core::Platform::ResolveInitialWindowTitle() == "MU Online");
+    CHECK(Core::Platform::ResolveInitialWindowTitle() == "HNMO");
 
     ScopedHostNameEnv::SetValue("  Valhalla\tMU\r\n");
     CHECK(Core::Platform::ResolveInitialWindowTitle() == "Valhalla MU");

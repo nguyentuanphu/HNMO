@@ -18,9 +18,12 @@ public class DataProtectionKeyBackupTests
     private const string KeyA = "<?xml version=\"1.0\" encoding=\"utf-8\"?><key id=\"a\" version=\"1\"><secret>aaaa</secret></key>";
     private const string KeyB = "<?xml version=\"1.0\" encoding=\"utf-8\"?><key id=\"b\" version=\"1\"><secret>bbbb</secret></key>";
     private const string OldInstallId = "0123456789abcdef0123456789abcdef";
+    private const string DamagedHubState = HubFolderLimits.StateFileName + ".damaged";
     private const string NewInstallId = "fedcba9876543210fedcba9876543210";
 
     private string _root = string.Empty;
+    private string? _previousKeyFileOverride;
+    private bool _previousIgnoreEnv;
 
     /// <summary>Makes a temporary folder.</summary>
     [SetUp]
@@ -28,12 +31,18 @@ public class DataProtectionKeyBackupTests
     {
         this._root = Path.Combine(Path.GetTempPath(), $"hnmo-dpkeys-{Guid.NewGuid():N}");
         Directory.CreateDirectory(this._root);
+        this._previousKeyFileOverride = BackupCrypto.KeyFilePathOverrideForTests;
+        this._previousIgnoreEnv = BackupCrypto.IgnoreEnvForTests;
+        BackupCrypto.KeyFilePathOverrideForTests = Path.Combine(this._root, "backup-key");
+        BackupCrypto.IgnoreEnvForTests = true;
     }
 
     /// <summary>Removes the temporary folder.</summary>
     [TearDown]
     public void TearDown()
     {
+        BackupCrypto.KeyFilePathOverrideForTests = this._previousKeyFileOverride;
+        BackupCrypto.IgnoreEnvForTests = this._previousIgnoreEnv;
         if (Directory.Exists(this._root))
         {
             Directory.Delete(this._root, recursive: true);
@@ -193,7 +202,7 @@ public class DataProtectionKeyBackupTests
 
         Assert.That(ControlOperations.IsLeftOutOfBackup(DataProtectionKeyFolder.RelativePath + "/key-a.xml"), Is.False);
 
-        var backup = ControlOperations.CreateBackupZip(save);
+        var backup = ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: null, encrypt: false);
         using (var zip = ZipFile.OpenRead(Path.Combine(save, "backups", backup.FileName)))
         {
             var names = zip.Entries.Select(e => e.FullName).ToList();
@@ -215,7 +224,7 @@ public class DataProtectionKeyBackupTests
     public void ABackupOfThisFolderNeedsNoChoice()
     {
         var save = this.SaveWithInstallId("this", OldInstallId);
-        var backup = ControlOperations.CreateBackupZip(save);
+        var backup = ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: null, encrypt: false);
 
         Assert.That(ControlOperations.InspectBackupOrigin(save, backup.FileName).FromOtherFolder, Is.False);
         Assert.That(() => ControlOperations.RestoreBackupZip(save, backup.FileName), Throws.Nothing);
@@ -269,6 +278,35 @@ public class DataProtectionKeyBackupTests
         Assert.That(File.ReadAllText(Path.Combine(target, HubFolderLimits.StateFileName)), Does.Contain("this server"), "this folder's hub state stays");
         Assert.That(File.ReadAllText(Path.Combine(target, "hnmo-state.json")), Is.EqualTo("{\"old\":true}"));
         Assert.That(File.ReadAllText(Path.Combine(target, ControlOperations.RestoreLogRelativePath)), Does.Contain("keep this folder's install id"));
+    }
+
+    /// <summary>The copy a server keeps of its damaged hub state is in no backup.</summary>
+    [Test]
+    public void ADamagedHubStateCopyIsInNoBackup()
+    {
+        var save = this.SaveWithInstallId("old", OldInstallId);
+        File.WriteAllText(Path.Combine(save, DamagedHubState), "old server");
+        File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{}");
+        var backup = ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: null, encrypt: false);
+        using var zip = ZipFile.OpenRead(Path.Combine(save, "backups", backup.FileName));
+        var names = zip.Entries.Select(e => e.FullName).ToList();
+        Assert.That(names, Has.Some.EndsWith("hnmo-state.json"));
+        Assert.That(names, Has.None.EndsWith(".damaged"));
+    }
+
+    /// <summary>A restore that keeps this folder's identity never writes the other server's damaged hub state, which an older backup can hold.</summary>
+    [Test]
+    public void KeepingThisFoldersInstallIdBringsNoDamagedHubState()
+    {
+        var target = this.SaveWithInstallId("this", NewInstallId);
+        var backup = CraftBackup(target, ("save/install-id", OldInstallId), ("save/" + DamagedHubState, "old server"), ("save/hnmo-state.json", "{\"old\":true}"));
+        ControlOperations.RestoreBackupZip(target, backup, InstallIdChoice.KeepThisFolder, encryptionKey: null, allowLegacyUnverified: true);
+        Assert.That(File.Exists(Path.Combine(target, DamagedHubState)), Is.False);
+        Assert.That(File.ReadAllText(Path.Combine(target, "hnmo-state.json")), Is.EqualTo("{\"old\":true}"), "the data comes");
+
+        File.WriteAllText(Path.Combine(target, DamagedHubState), "this server");
+        ControlOperations.RestoreBackupZip(target, backup, InstallIdChoice.KeepThisFolder, encryptionKey: null, allowLegacyUnverified: true);
+        Assert.That(File.ReadAllText(Path.Combine(target, DamagedHubState)), Is.EqualTo("this server"));
     }
 
     /// <summary>A new folder without an install id yet counts as another folder: the host chooses there too.</summary>
@@ -328,12 +366,12 @@ public class DataProtectionKeyBackupTests
         Assert.That(ControlOperations.InspectBackupOrigin(target, backup).FromOtherFolder, Is.True, "the question is asked");
         Assert.That(() => ControlOperations.RestoreBackupZip(target, backup), Throws.InstanceOf<InstallIdChoiceRequiredException>());
 
-        ControlOperations.RestoreBackupZip(target, backup, InstallIdChoice.KeepThisFolder);
+        ControlOperations.RestoreBackupZip(target, backup, InstallIdChoice.KeepThisFolder, encryptionKey: null, allowLegacyUnverified: true);
         Assert.That(File.ReadAllText(Path.Combine(target, FolderIdentity.InstallIdFileName)), Is.EqualTo(NewInstallId), "keep holds the id back");
         Assert.That(File.ReadAllText(Path.Combine(target, HubFolderLimits.StateFileName)), Does.Contain("this server"), "and the hub state");
         Assert.That(File.ReadAllText(Path.Combine(target, "hnmo-state.json")), Is.EqualTo("{\"old\":true}"), "the data comes");
 
-        ControlOperations.RestoreBackupZip(target, backup, InstallIdChoice.TakeBackup);
+        ControlOperations.RestoreBackupZip(target, backup, InstallIdChoice.TakeBackup, encryptionKey: null, allowLegacyUnverified: true);
         Assert.That(FolderIdentity.ReadInstallId(target), Is.EqualTo(OldInstallId));
         Assert.That(File.ReadAllText(Path.Combine(target, HubFolderLimits.StateFileName)), Does.Contain("old server"));
         Assert.That(Directory.GetFiles(target, "*.tmp"), Is.Empty);
@@ -355,7 +393,7 @@ public class DataProtectionKeyBackupTests
             ("save/developer-hub.json", "{\"HostName\":\"old server\"}"),
             ("save/blocked.json", "{}"));
 
-        Assert.That(() => ControlOperations.RestoreBackupZip(target, backup, InstallIdChoice.TakeBackup), Throws.InstanceOf<IOException>().Or.InstanceOf<UnauthorizedAccessException>());
+        Assert.That(() => ControlOperations.RestoreBackupZip(target, backup, InstallIdChoice.TakeBackup, encryptionKey: null, allowLegacyUnverified: true), Throws.InstanceOf<IOException>().Or.InstanceOf<UnauthorizedAccessException>());
         Assert.That(FolderIdentity.ReadInstallId(target), Is.EqualTo(NewInstallId));
         Assert.That(File.ReadAllText(Path.Combine(target, HubFolderLimits.StateFileName)), Does.Contain("this server"));
     }
@@ -374,7 +412,7 @@ public class DataProtectionKeyBackupTests
         var backup = CraftBackup(target, ("save/install-id", badId), ("save/developer-hub.json", "{\"HostName\":\"old server\"}"), ("save/hnmo-state.json", "{}"));
 
         Assert.That(ControlOperations.InspectBackupOrigin(target, backup).FromOtherFolder, Is.False);
-        ControlOperations.RestoreBackupZip(target, backup);
+        ControlOperations.RestoreBackupZip(target, backup, InstallIdChoice.NotGiven, encryptionKey: null, allowLegacyUnverified: true);
         Assert.That(File.ReadAllText(Path.Combine(target, FolderIdentity.InstallIdFileName)), Is.EqualTo(NewInstallId));
         Assert.That(File.ReadAllText(Path.Combine(target, HubFolderLimits.StateFileName)), Does.Contain("this server"));
         Assert.That(File.Exists(Path.Combine(target, "hnmo-state.json")), Is.True, "the data comes");
@@ -382,7 +420,7 @@ public class DataProtectionKeyBackupTests
         var fresh = Path.Combine(this._root, "fresh", "save");
         Directory.CreateDirectory(Path.Combine(fresh, "backups"));
         File.Copy(Path.Combine(target, "backups", backup), Path.Combine(fresh, "backups", backup));
-        ControlOperations.RestoreBackupZip(fresh, backup);
+        ControlOperations.RestoreBackupZip(fresh, backup, InstallIdChoice.NotGiven, encryptionKey: null, allowLegacyUnverified: true);
         Assert.That(File.Exists(Path.Combine(fresh, FolderIdentity.InstallIdFileName)), Is.False, "no empty or invalid id file");
         Assert.That(File.Exists(Path.Combine(fresh, HubFolderLimits.StateFileName)), Is.False);
     }
@@ -395,7 +433,7 @@ public class DataProtectionKeyBackupTests
         File.WriteAllText(Path.Combine(target, HubFolderLimits.StateFileName), "{\"HostName\":\"this server\"}");
         var backup = CraftBackup(target, ("save/developer-hub.json", "{\"HostName\":\"old server\"}"));
 
-        ControlOperations.RestoreBackupZip(target, backup);
+        ControlOperations.RestoreBackupZip(target, backup, InstallIdChoice.NotGiven, encryptionKey: null, allowLegacyUnverified: true);
 
         Assert.That(File.ReadAllText(Path.Combine(target, HubFolderLimits.StateFileName)), Does.Contain("this server"));
     }
@@ -403,11 +441,21 @@ public class DataProtectionKeyBackupTests
     private static string CraftBackup(string saveDirectory, params (string Name, string Text)[] entries)
     {
         var name = $"crafted-{Guid.NewGuid():N}.zip";
+        var checksums = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         using var zip = ZipFile.Open(Path.Combine(saveDirectory, "backups", name), ZipArchiveMode.Create);
         foreach (var (entryName, text) in entries)
         {
-            using var writer = new StreamWriter(zip.CreateEntry(entryName).Open());
-            writer.Write(text);
+            var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+            using var stream = zip.CreateEntry(entryName).Open();
+            stream.Write(bytes);
+            checksums[entryName] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+        }
+
+        using (var manifestStream = zip.CreateEntry(ControlOperations.BackupContentsEntryName).Open())
+        {
+            System.Text.Json.JsonSerializer.Serialize(
+                manifestStream,
+                new BackupContents(BackupContents.CurrentFormatVersion, [], checksums));
         }
 
         return name;

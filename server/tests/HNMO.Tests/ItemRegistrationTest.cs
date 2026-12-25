@@ -67,6 +67,26 @@ public class ItemRegistrationTest
     }
 
     /// <summary>
+    /// The messages of the registration are in the language of the player.
+    /// </summary>
+    /// <param name="language">The language of the player.</param>
+    /// <param name="message">The expected message.</param>
+    [TestCase("en", "You don't have the required item in your inventory.")]
+    [TestCase("vi", "Bạn không có vật phẩm cần thiết trong túi đồ.")]
+    public async Task RegisterAsync_ShowsMessageInTheLanguageOfThePlayerAsync(string language, string message)
+    {
+        var player = await CreatePlayerWithPlugInAsync().ConfigureAwait(false);
+        player.Culture = System.Globalization.CultureInfo.GetCultureInfo(language);
+        var npcMock = new Mock<NonPlayerCharacter>(new MonsterSpawnArea(), new MonsterDefinition { Number = 236 }, player.CurrentMap!);
+        player.OpenedNpc = npcMock.Object;
+
+        await this._action.RegisterAsync(player).ConfigureAwait(false);
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Verify(view => view.ShowMessageAsync(message, Interfaces.MessageType.BlueNormal), Times.Once);
+    }
+
+    /// <summary>
     /// Tests that registering an item successfully increments the registered items count.
     /// </summary>
     [Test]

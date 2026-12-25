@@ -66,6 +66,25 @@ public partial class ItemTable<TItem>
     public IContext PersistenceContext { get; set; } = null!;
 
     /// <summary>
+    /// Gets or sets a value indicating whether mutations are disallowed (e.g. Operator viewing an account read-only).
+    /// </summary>
+    [CascadingParameter(Name = "IsReadOnly")]
+    public bool IsReadOnly { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether configuration items render direct raw-editor (<c>edit-config/</c>) links.
+    /// Defaults to <see langword="false"/> so raw editor links stay hidden outside the gated advanced tools.
+    /// </summary>
+    [CascadingParameter(Name = "ShowRawEditorLinks")]
+    public bool ShowRawEditorLinks { get; set; }
+
+    /// <summary>
+    /// Gets or sets the optional audited save callback supplied by the enclosing editor page.
+    /// </summary>
+    [CascadingParameter(Name = "SaveContextAsync")]
+    public Func<IContext, ValueTask<bool>>? SaveContextAsync { get; set; }
+
+    /// <summary>
     /// Gets the filtered list of items based on the current search term.
     /// </summary>
     private IEnumerable<TItem> FilteredItems
@@ -128,6 +147,11 @@ public partial class ItemTable<TItem>
 
     private async Task OnAddClickAsync()
     {
+        if (this.IsReadOnly)
+        {
+            return;
+        }
+
         var parameters = new ModalParameters();
         parameters.Add(nameof(ModalCreateNew<TItem>.PersistenceContext), this.PersistenceContext);
 
@@ -160,6 +184,11 @@ public partial class ItemTable<TItem>
 
     private async Task OnCreateClickAsync()
     {
+        if (this.IsReadOnly)
+        {
+            return;
+        }
+
         TItem? item = null;
         if (this._isInlineEditable)
         {
@@ -203,7 +232,18 @@ public partial class ItemTable<TItem>
                 return;
             }
 
-            await this.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+            try
+            {
+                await this.SaveChangesAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                this.Value.Remove(item);
+                await this.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                await this.InvokeAsync(() => this._modal.ShowMessageAsync(HNMO.Web.Shared.Properties.Resources.ValidationError, ex.Message)).ConfigureAwait(false);
+                return;
+            }
+
             await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
         }
     }
@@ -234,6 +274,11 @@ public partial class ItemTable<TItem>
 
     private async Task OnRemoveClickAsync(TItem item)
     {
+        if (this.IsReadOnly)
+        {
+            return;
+        }
+
         this.Value?.Remove(item);
 
         if (this.ValueExpression?.Body is MemberExpression { Member: PropertyInfo propertyInfo }
@@ -241,8 +286,28 @@ public partial class ItemTable<TItem>
             && this.PersistenceContext.IsSupporting(typeof(TItem)))
         {
             await this.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
-            await this.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+            try
+            {
+                await this.SaveChangesAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                this.PersistenceContext.RestoreDeleted(item);
+                this.Value?.Add(item);
+                await this.InvokeAsync(() => this._modal.ShowMessageAsync(HNMO.Web.Shared.Properties.Resources.ValidationError, ex.Message)).ConfigureAwait(false);
+            }
         }
+    }
+
+    private async Task SaveChangesAsync()
+    {
+        if (this.SaveContextAsync is { } auditedSave)
+        {
+            await auditedSave(this.PersistenceContext).ConfigureAwait(false);
+            return;
+        }
+
+        await this.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
     }
 
     private object? GetOwnerFromValueExpression()

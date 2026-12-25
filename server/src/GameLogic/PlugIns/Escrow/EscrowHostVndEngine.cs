@@ -382,18 +382,24 @@ public sealed partial class EscrowHostVndEngine
     /// <param name="amountVnd">Incoming VND amount.</param>
     /// <param name="externalTxId">Unique bank/provider transaction id for idempotency.</param>
     /// <param name="utcNow">Current UTC timestamp.</param>
-    /// <returns>Status code (<c>Ok</c>, <c>NoMatch</c>, <c>AlreadyProcessed</c>, <c>Underpaid</c>) and matched contract.</returns>
+    /// <param name="confirmedByHand">True when the host confirms it on the page instead of the bank provider.</param>
+    /// <returns>
+    /// Status code and matched contract: <c>Ok</c>, <c>NoMatch</c>, <c>AlreadyProcessed</c>, <c>ItemBound</c>, or
+    /// <c>Underpaid</c> and <c>LatePaymentRefundOwed</c>, where the money is noted in <see cref="EscrowContract.LatePayments"/>.
+    /// </returns>
     public (string Error, EscrowContract? Contract) ConfirmHostPaymentReceived(
         string? descriptionOrReference,
         long amountVnd,
         string? externalTxId,
-        DateTime utcNow)
+        DateTime utcNow,
+        bool confirmedByHand = false)
     {
         if (!IsCompliantAndEnabled(this._cfg))
         {
             return ("HostVndDisabledOrUnacknowledged", null);
         }
 
+        var normalizedTxId = NormalizeExternalTxId(externalTxId);
         var reference = ExtractHnmoReference(descriptionOrReference);
         if (string.IsNullOrEmpty(reference))
         {
@@ -410,46 +416,46 @@ public sealed partial class EscrowHostVndEngine
                 var superseded = data.Contracts.FirstOrDefault(x =>
                     x.HostVnd is not null
                     && x.HostVnd.SupersededPaymentReferences.Any(r => string.Equals(r, reference, StringComparison.OrdinalIgnoreCase)));
-                if (superseded?.HostVnd is not null)
-                {
-                    superseded.HostVnd.PayoutStatus = "RefundOwed";
-                    superseded.HostVnd.PaidAtUtc ??= utcNow;
-                    if (!string.IsNullOrWhiteSpace(externalTxId))
-                    {
-                        superseded.HostVnd.PaymentTxId = externalTxId.Trim();
-                    }
-
-                    return (true, ("LatePaymentRefundOwed", (EscrowContract?)superseded));
-                }
-
-                return (false, ("NoMatch", (EscrowContract?)null));
+                return superseded is null
+                    ? (false, ("NoMatch", (EscrowContract?)null))
+                    : NoteLatePaymentLocked(data, superseded, reference, amountVnd, normalizedTxId, confirmedByHand, utcNow, "LatePaymentRefundOwed");
             }
 
-            if (c.Status == EscrowContractStatus.Completed && c.HostVnd.PaidAtUtc is not null)
+            if (IsKnownTransferLocked(data, normalizedTxId))
             {
                 return (false, ("AlreadyProcessed", (EscrowContract?)c));
+            }
+
+            if (c.HostVnd.PaidAtUtc is not null)
+            {
+                if (c.PaymentConfirmedByHand && normalizedTxId.Length > 0 && !confirmedByHand)
+                {
+                    // The provider's message about the money which the host had confirmed already; the next one is another transfer.
+                    c.PaymentConfirmedByHand = false;
+                    c.HostVnd.PaymentTxId = normalizedTxId;
+                    return (true, ("AlreadyProcessed", (EscrowContract?)c));
+                }
+
+                return confirmedByHand || normalizedTxId.Length == 0 || !IsSameProvider(c.HostVnd.PaymentTxId, normalizedTxId)
+                    ? (false, ("AlreadyProcessed", (EscrowContract?)c))
+                    : NoteLatePaymentLocked(data, c, reference, amountVnd, normalizedTxId, confirmedByHand, utcNow, "LatePaymentRefundOwed");
             }
 
             if (c.Status != EscrowContractStatus.ReservedForPayment || string.IsNullOrWhiteSpace(c.AcceptedByLogin))
             {
-                return (false, ("InvalidState", (EscrowContract?)c));
+                return NoteLatePaymentLocked(data, c, reference, amountVnd, normalizedTxId, confirmedByHand, utcNow, "LatePaymentRefundOwed");
             }
 
             if (amountVnd < c.PriceAmount)
             {
-                return (false, ("Underpaid", (EscrowContract?)c));
-            }
-
-            var normalizedTxId = NormalizeExternalTxId(externalTxId);
-            if (!string.IsNullOrEmpty(normalizedTxId)
-                && data.Contracts.Any(other => string.Equals(other.HostVnd?.PaymentTxId, normalizedTxId, StringComparison.OrdinalIgnoreCase)))
-            {
-                return (false, ("AlreadyProcessed", (EscrowContract?)c));
+                return NoteLatePaymentLocked(data, c, reference, amountVnd, normalizedTxId, confirmedByHand, utcNow, "Underpaid");
             }
 
             if (EscrowEngine.RefuseBoundCompletionLocked(c, "The host payment confirmation", utcNow))
             {
-                c.HostVnd.PaidAtUtc ??= utcNow;
+                c.HostVnd.PaidAtUtc = utcNow;
+                c.HostVnd.PaymentTxId = normalizedTxId;
+                c.PaymentConfirmedByHand = confirmedByHand;
                 return (true, ("ItemBound", (EscrowContract?)c));
             }
 
@@ -457,6 +463,7 @@ public sealed partial class EscrowHostVndEngine
             c.Status = EscrowContractStatus.Completed;
             c.ClosedAtUtc = utcNow;
             hv.PaidAtUtc = utcNow;
+            c.PaymentConfirmedByHand = confirmedByHand;
             hv.PaymentTxId = string.IsNullOrEmpty(normalizedTxId) ? $"HOST-{Guid.NewGuid():N}"[..16] : normalizedTxId;
             hv.DisputeWindowEndsUtc = utcNow.AddHours(Math.Max(1, this._cfg.HostVndDisputeWindowHours));
             var payoutDue = utcNow.AddDays(Math.Max(0, this._cfg.HostVndPayoutDays));
@@ -604,6 +611,40 @@ public sealed partial class EscrowHostVndEngine
         });
     }
 
+    /// <summary>The host sent a payment of <see cref="EscrowContract.LatePayments"/> back; the sale's own payout stays as it is.</summary>
+    /// <param name="contractId">Contract identifier.</param>
+    /// <param name="latePaymentId">The payment.</param>
+    /// <param name="refundRef">Bank refund reference code.</param>
+    /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <returns>Error code and the payment.</returns>
+    public (string Error, EscrowLatePayment? Payment) MarkLatePaymentRefunded(string contractId, string latePaymentId, string refundRef, DateTime utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(refundRef))
+        {
+            return ("BankReferenceRequired", null);
+        }
+
+        return this._store.Mutate(data =>
+        {
+            var payment = data.Contracts
+                .FirstOrDefault(x => string.Equals(x.ContractId, contractId, StringComparison.OrdinalIgnoreCase))?
+                .LatePayments.FirstOrDefault(p => string.Equals(p.Id, latePaymentId, StringComparison.OrdinalIgnoreCase));
+            if (payment is null)
+            {
+                return (false, ("NotFound", (EscrowLatePayment?)null));
+            }
+
+            if (payment.RefundedAtUtc is not null)
+            {
+                return (false, ("RefundNotOwed", (EscrowLatePayment?)payment));
+            }
+
+            payment.RefundedAtUtc = utcNow;
+            payment.RefundReference = refundRef.Trim();
+            return (true, ("Ok", (EscrowLatePayment?)payment));
+        });
+    }
+
     /// <summary>Admin resolves a Host-mediated dispute: either clear seller payout or cancel payout for buyer bank refund.</summary>
     /// <param name="contractId">Contract identifier.</param>
     /// <param name="releasePayoutToSeller">True to resume payout to seller; false to mark buyer refund owed.</param>
@@ -693,6 +734,11 @@ public sealed partial class EscrowHostVndEngine
                     else
                     {
                         c.Status = EscrowContractStatus.Open;
+                        if (!string.IsNullOrWhiteSpace(c.HostVnd.PaymentReference))
+                        {
+                            c.LapsedBuyers[c.HostVnd.PaymentReference] = c.AcceptedByLogin;
+                        }
+
                         c.AcceptedByLogin = string.Empty;
                         c.AcceptedByCharacter = string.Empty;
                         c.HostVnd.ReservedAtUtc = null;
@@ -728,6 +774,69 @@ public sealed partial class EscrowHostVndEngine
             Jewels = contract.EscrowedJewels.ToList(),
             CreatedAtUtc = utcNow,
         });
+    }
+
+    /// <summary>Notes money which carries a code of the contract but isn't its sale's payment. The sale's own fields are never touched.</summary>
+    private static (bool Changed, (string Error, EscrowContract? Contract) Result) NoteLatePaymentLocked(
+        EscrowStoreData data,
+        EscrowContract contract,
+        string reference,
+        long amountVnd,
+        string txId,
+        bool enteredByHand,
+        DateTime utcNow,
+        string code)
+    {
+        if (IsKnownTransferLocked(data, txId))
+        {
+            return (false, ("AlreadyProcessed", contract));
+        }
+
+        var known = contract.LatePayments.Where(p => string.Equals(p.PaymentReference, reference, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (enteredByHand && known.Count > 0)
+        {
+            return (false, ("AlreadyProcessed", contract));
+        }
+
+        if (!enteredByHand && txId.Length > 0 && known.FirstOrDefault(p => p.EnteredByHand) is { } byHand)
+        {
+            // The provider's message about the money which the host had entered already: its amount is the real one.
+            byHand.EnteredByHand = false;
+            byHand.TxId = txId;
+            byHand.AmountVnd = amountVnd;
+            return (true, ("AlreadyProcessed", contract));
+        }
+
+        // Without an id, or from the other provider (both can watch one bank account), the same amount is the same transfer.
+        if (known.Any(p => p.AmountVnd == amountVnd && (txId.Length == 0 || p.TxId.Length == 0 || !IsSameProvider(p.TxId, txId))))
+        {
+            return (false, ("AlreadyProcessed", contract));
+        }
+
+        contract.LatePayments.Add(new EscrowLatePayment
+        {
+            PaymentReference = reference,
+            BuyerLogin = contract.LapsedBuyers.TryGetValue(reference, out var lapsed) ? lapsed
+                : string.Equals(contract.HostVnd?.PaymentReference, reference, StringComparison.OrdinalIgnoreCase) ? contract.AcceptedByLogin
+                : string.Empty,
+            AmountVnd = amountVnd,
+            TxId = txId,
+            EnteredByHand = enteredByHand,
+            ReceivedAtUtc = utcNow,
+        });
+        return (true, (code, contract));
+    }
+
+    private static bool IsKnownTransferLocked(EscrowStoreData data, string txId) =>
+        txId.Length > 0
+        && data.Contracts.Any(c => string.Equals(c.HostVnd?.PaymentTxId, txId, StringComparison.OrdinalIgnoreCase)
+            || c.LatePayments.Any(p => string.Equals(p.TxId, txId, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>Whether two ids (<c>provider:id</c>) come from the same bank provider, so that different ids are different transfers.</summary>
+    private static bool IsSameProvider(string first, string second)
+    {
+        var colon = first.IndexOf(':');
+        return colon > 0 && second.StartsWith(first[..(colon + 1)], StringComparison.OrdinalIgnoreCase);
     }
 
     private static string NormalizeExternalTxId(string? externalTxId)

@@ -53,12 +53,9 @@ public sealed class AccountReadOperations(
             throw new AdminResourceNotFoundException("Account not found. Use accounts_search to find its exact login name.", nameof(loginName));
         }
 
-        ICollection<Character> characters = account.Characters;
         using var realmContext = persistence.CreateNewPlayerContext(config);
-        if (await realmContext.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false) is { } realmAccount)
-        {
-            characters = realmAccount.Characters;
-        }
+        var realmAccount = await realmContext.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
+        ICollection<Character> characters = realmAccount?.Characters ?? [];
 
         var online = await loginServer.GetSnapshotAsync().ConfigureAwait(false);
         return AdminReadResult.From(new

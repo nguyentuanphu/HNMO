@@ -1,5 +1,4 @@
-﻿@using HNMO.DataModel.Entities
-@using HNMO.Web.Map.Properties
+﻿@using HNMO.Web.Map.Properties
 
 @implements IDisposable
 
@@ -18,8 +17,14 @@
             <td>@player.Name</td>
             <td>@player.Id</td>
             <td class="d-flex gap-1">
-                <button type="button" class="btn btn-secondary btn-sm" @onclick:stopPropagation="true" @onclick=@(async () => await player.DisconnectAsync()) title="@(Resources.Disconnect)"><i class="oi oi-account-logout"></i></button>
-                <button type="button" class="btn btn-secondary btn-sm" @onclick:stopPropagation="true" @onclick=@(async () => { if (player.Account is not null) { player.Account.State = AccountState.TemporarilyBanned; } await player.DisconnectAsync(); }) title="@(Resources.TemporarilyBan)"><i class="oi oi-ban"></i></button>
+                @if (this.OnDisconnectPlayer.HasDelegate && player.Account?.LoginName is { Length: > 0 } loginName)
+                {
+                    <button type="button" class="btn btn-secondary btn-sm" @onclick:stopPropagation="true" @onclick="() => this.OnDisconnectPlayer.InvokeAsync(loginName)" title="@(Resources.Disconnect)"><i class="oi oi-account-logout"></i></button>
+                }
+                @if (this.OnBanPlayer.HasDelegate && player.SelectedCharacter?.Name is { Length: > 0 } characterName)
+                {
+                    <button type="button" class="btn btn-secondary btn-sm" @onclick:stopPropagation="true" @onclick="() => this.OnBanPlayer.InvokeAsync(characterName)" title="@(Resources.TemporarilyBan)"><i class="oi oi-ban"></i></button>
+                }
                 @if (!string.IsNullOrEmpty(this.NetworkAnalyzerRoute) && !string.IsNullOrEmpty(player.Name))
                 {
                     <a class="btn btn-secondary btn-sm" @onclick:stopPropagation="true" title="@(Resources.AnalyzeTraffic)"
@@ -40,6 +45,8 @@
 </table>
 
 @code {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
 
     /// <summary>
     /// Gets or sets the map controller.
@@ -77,6 +84,18 @@
     /// </summary>
     [Parameter]
     public EventCallback<string?> OnFollowPlayer { get; set; }
+
+    /// <summary>
+    /// Gets or sets the callback invoked with the login name when the disconnect button is clicked. Without it there's no button.
+    /// </summary>
+    [Parameter]
+    public EventCallback<string> OnDisconnectPlayer { get; set; }
+
+    /// <summary>
+    /// Gets or sets the callback invoked with the character name when the ban button is clicked. Without it there's no button.
+    /// </summary>
+    [Parameter]
+    public EventCallback<string> OnBanPlayer { get; set; }
 
     /// <summary>
     /// Gets or sets the callback invoked when a player row is clicked to select the object on the map.
@@ -123,6 +142,6 @@
 
     private void OnPlayersChanged(object? sender, EventArgs e)
     {
-        _ = this.InvokeAsync(this.StateHasChanged);
+        _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
     }
 }

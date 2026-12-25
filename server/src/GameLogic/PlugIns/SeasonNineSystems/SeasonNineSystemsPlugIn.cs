@@ -10,6 +10,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using HNMO.GameLogic;
+using HNMO.GameLogic.DropRules;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.Properties;
 using HNMO.Interfaces;
@@ -27,6 +28,7 @@ public sealed class SeasonNineSystemsPlugIn :
     IPeriodicTaskPlugIn,
     IPlayerStateChangedPlugIn,
     IAttackableGotKilledPlugIn,
+    IExtraKillDrop,
     ISupportCustomConfiguration<SeasonNineSystemsConfiguration>,
     ISupportDefaultCustomConfiguration,
     IDisabledByDefault
@@ -73,6 +75,56 @@ public sealed class SeasonNineSystemsPlugIn :
         this.IsActive() && this.Configuration is { } cfg
             ? System.Text.Json.JsonSerializer.Serialize(new { v = 1, minimap = cfg.SeasonNineMinimapEnabled })
             : null;
+
+    /// <summary>
+    /// Builds the live client realm feature flags (<c>F5 59</c>) for Classic, Season 6.3, or Season 9.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>Plain-ASCII JSON payload.</returns>
+    public static string BuildRealmClientStateJson(IGameContext gameContext)
+    {
+        var payments = BankTopUpPlugIn.IsOffered(gameContext.FeaturePlugIns.GetPlugIn<BankTopUpPlugIn>()?.Configuration);
+        if (Get(gameContext) is { } s9 && s9.IsActive() && s9.Configuration is { } cfg)
+        {
+            return System.Text.Json.JsonSerializer.Serialize(new
+            {
+                v = 2,
+                season = HnmoSeasonInstance.SeasonNine,
+                isClassic = false,
+                minimap = cfg.SeasonNineMinimapEnabled,
+                cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null,
+                payments,
+                muHelper = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>()?.Configuration?.Enabled ?? true,
+                masterLevel = gameContext.Configuration.MaximumMasterLevel > 0,
+                sdShield = true,
+                gens = gameContext.FeaturePlugIns.GetPlugIn<Gens.GensFeaturePlugIn>() is not null,
+                sockets = true,
+                windowsOff = HnmoWindowSwitches.Off(gameContext),
+            });
+        }
+
+        var isClassic = ClassicRules.Active;
+        var cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null;
+        var muHelperPlugin = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>();
+        var muHelper = muHelperPlugin?.Configuration?.Enabled ?? !isClassic;
+        var masterLevel = !isClassic && gameContext.Configuration.MaximumMasterLevel > 0;
+        var gens = !isClassic && gameContext.FeaturePlugIns.GetPlugIn<Gens.GensFeaturePlugIn>() is not null;
+        return System.Text.Json.JsonSerializer.Serialize(new
+        {
+            v = 2,
+            season = isClassic ? HnmoSeasonInstance.Classic : HnmoSeasonInstance.SeasonSix,
+            isClassic,
+            minimap = false,
+            cashShop,
+            payments,
+            muHelper,
+            masterLevel,
+            sdShield = !isClassic,
+            gens,
+            sockets = !isClassic,
+            windowsOff = HnmoWindowSwitches.Off(gameContext),
+        });
+    }
 
     /// <summary>Sends the realm's Season 9 client settings to the player (the answer to the web client's request).</summary>
     /// <param name="player">The player.</param>
@@ -196,6 +248,11 @@ public sealed class SeasonNineSystemsPlugIn :
         return ValueTask.CompletedTask;
     }
 
+    /// <inheritdoc />
+    /// <remarks>A pentagram or an errtel, with the chances of the settings.</remarks>
+    public Item? RollExtraDrop(IGameContext gameContext, MonsterDefinition monster, IRandomizer randomizer)
+        => this.RollPentagramDrop(gameContext, monster, max => randomizer.NextInt(0, max));
+
     /// <summary>
     /// Drops a pentagram or an errtel from a killed monster with the admin's chances (off by default). A pentagram gets
     /// a random element; an errtel a random kind and element, with one option of rank 1 at level 0.
@@ -205,18 +262,22 @@ public sealed class SeasonNineSystemsPlugIn :
     /// <returns>A task.</returns>
     public async ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)
     {
-        if (killed is not NPC.Monster monster || killer is not Player player || !this.IsActive()
-            || this.Configuration is not { PentagramEnabled: true } cfg
-            || monster.Definition[Attributes.Stats.Level] < cfg.PentagramDropMinimumMonsterLevel
-            || monster.CurrentMap is not { } map)
+        if (killed is not NPC.Monster monster || killer is not Player player || monster.CurrentMap is not { } map)
         {
             return;
         }
 
-        if (PentagramDrops.Roll(player.GameContext, cfg) is { } item)
+        if (this.RollPentagramDrop(player.GameContext, monster.Definition, PentagramActions.NextRandom) is { } item)
         {
             var owners = player.Party?.PartyList.AsEnumerable() ?? player.GetAsEnumerable();
             await map.AddAsync(new DroppedItem(item, monster.Position, map, null, owners)).ConfigureAwait(false);
         }
     }
+
+    private Item? RollPentagramDrop(IGameContext gameContext, MonsterDefinition monster, Func<int, int> nextRandom)
+        => this.IsActive()
+           && this.Configuration is { PentagramEnabled: true } cfg
+           && monster[Attributes.Stats.Level] >= cfg.PentagramDropMinimumMonsterLevel
+            ? PentagramDrops.Roll(gameContext, cfg, nextRandom)
+            : null;
 }

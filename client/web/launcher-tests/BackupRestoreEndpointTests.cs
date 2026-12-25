@@ -1,5 +1,7 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using HNMO.Interfaces;
 using Microsoft.AspNetCore.Builder;
@@ -20,7 +22,7 @@ using NUnit.Framework;
 [TestFixture]
 public class BackupRestoreEndpointTests
 {
-    private const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static readonly string Secret = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
     private const string OldInstallId = "0123456789abcdef0123456789abcdef";
     private const string ThisInstallId = "fedcba9876543210fedcba9876543210";
 
@@ -180,6 +182,111 @@ public class BackupRestoreEndpointTests
         }
     }
 
+    /// <summary>A failed backup is kept until one works, told once a day while it goes on, and each window tells it once.</summary>
+    [Test]
+    public void AFailedBackupIsToldOnce()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-alarm-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        try
+        {
+            Assert.That(BackupAlarm.Read(save), Is.Null);
+            var first = new DateTimeOffset(2026, 12, 22, 14, 0, 0, TimeSpan.Zero);
+            BackupAlarm.Failed(save, automatic: true, first);
+            BackupAlarm.Failed(save, automatic: true, first.AddMinutes(15));
+            Assert.That(BackupAlarm.Read(save), Is.EqualTo(new BackupFailure(first, true)), "the same failure on the same day");
+
+            string? told = null;
+            string? Alert(string language)
+            {
+                using var summary = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(new { backupFailure = BackupAlarm.Read(save) is { } f ? new { at = f.At, automatic = f.Automatic } : null }));
+                return HNMO.Tray.TrayState.NewBackupAlert(root, summary.RootElement, ref told, language);
+            }
+
+            Assert.That(Alert("en"), Does.StartWith("The automatic backup failed"));
+            Assert.That(Alert("en"), Is.Null);
+            told = null;
+            Assert.That(Alert("en"), Is.Null, "a window opened later knows it too");
+            BackupAlarm.Failed(save, automatic: true, first.AddDays(1));
+            Assert.That(Alert("vi"), Does.StartWith("Sao lưu tự động thất bại"), "told again the next day");
+            BackupAlarm.Failed(save, automatic: false, first.AddDays(1).AddHours(1));
+            Assert.That(Alert("en"), Does.StartWith("The backup failed"));
+            BackupAlarm.Worked(save);
+            Assert.That(BackupAlarm.Read(save), Is.Null);
+            Assert.That(Alert("en"), Is.Null);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    /// <summary>A note which can't be read or written never breaks a backup.</summary>
+    /// <param name="content">What is in the note's place; <c>null</c> for a folder.</param>
+    [TestCase("not json")]
+    [TestCase("[1]")]
+    [TestCase("")]
+    [TestCase(null)]
+    public void ADamagedNoteNeverBreaksABackup(string? content)
+    {
+        var save = Path.Combine(Path.GetTempPath(), "hnmo-alarm-" + Guid.NewGuid().ToString("N"));
+        var note = Path.Combine(save, "logs", "backup-failure.json");
+        try
+        {
+            Directory.CreateDirectory(content is null ? note : Path.GetDirectoryName(note)!);
+            if (content is not null)
+            {
+                File.WriteAllText(note, content);
+            }
+
+            Assert.That(BackupAlarm.Read(save), Is.Null);
+            Assert.That(() => BackupAlarm.Failed(save, automatic: true), Throws.Nothing);
+            Assert.That(BackupAlarm.Read(save)?.Automatic, Is.EqualTo(content is null ? null : true));
+            Assert.That(() => BackupAlarm.Worked(save), Throws.Nothing);
+            Assert.That(BackupAlarm.Read(save), Is.Null);
+        }
+        finally
+        {
+            Directory.Delete(save, true);
+        }
+    }
+
+    /// <summary>The daily backup without the players' data counts as failed, though its zip is there.</summary>
+    [Test]
+    public async Task ADailyBackupWithoutTheDatabaseCountsAsFailedAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-daily-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(save);
+        try
+        {
+            // No database program in this folder: nothing can save the players' data.
+            var options = new LauncherOptions { HostSetupToken = Secret, SavePath = save };
+            var launcher = new GameLauncher(options, root, new NoLifetime(), NullLogger<GameLauncher>.Instance);
+            using var maintenance = new ControlMaintenanceService(launcher, options, root, NullLogger<ControlMaintenanceService>.Instance);
+            await maintenance.RunMaintenanceCycleAsync(forceBackup: true, forceVacuum: false, CancellationToken.None);
+            Assert.That(Directory.GetFiles(Path.Combine(save, "backups"), "*.zip"), Has.Length.EqualTo(1), "the settings are saved");
+            Assert.That(BackupAlarm.Read(save)?.Automatic, Is.True);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private sealed class NoLifetime : Microsoft.Extensions.Hosting.IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication()
+        {
+        }
+    }
+
     /// <summary>A restore that needs the choice only once the game is stopped answers 409, as the check before does.</summary>
     [Test]
     public void AChoiceNeededAfterTheStopIsAConflict()
@@ -187,5 +294,148 @@ public class BackupRestoreEndpointTests
         var conflict = ControlEndpoints.RestoreFailure(new InstallIdChoiceRequiredException(), NullLogger.Instance);
         Assert.That(((IStatusCodeHttpResult)conflict).StatusCode, Is.EqualTo(StatusCodes.Status409Conflict));
         Assert.That(((IStatusCodeHttpResult)ControlEndpoints.RestoreFailure(new IOException("disk"), NullLogger.Instance)).StatusCode, Is.EqualTo(StatusCodes.Status400BadRequest));
+    }
+
+    /// <summary>
+    /// A real 1.0.7 format-1 backup (no EntrySha256 manifest) returns 409 legacyBackupUnverified with an EN/VI prompt,
+    /// restores cleanly once confirmed (via HTTP and DatabaseRestoreCoordinator), while a forged format-1 archive with
+    /// partial EntrySha256 is always rejected with 400 even when allowLegacyUnverified is true.
+    /// </summary>
+    [Test]
+    public async Task ALegacyFormat1BackupNeedsConfirmationAndRestoresAfterConfirmAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-legacy-restore-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        var backups = Path.Combine(save, "backups");
+        Directory.CreateDirectory(backups);
+        File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{\"live\":true}");
+
+        const string legacyName = "hnmo-backup-107-legacy.zip";
+        using (var zip = ZipFile.Open(Path.Combine(backups, legacyName), ZipArchiveMode.Create))
+        {
+            using (var w = new StreamWriter(zip.CreateEntry("save/hnmo-state.json").Open()))
+            {
+                w.Write("{\"from\":\"1.0.7\"}");
+            }
+
+            using (var w = new StreamWriter(zip.CreateEntry("database.sql").Open()))
+            {
+                w.Write("SELECT 1;");
+            }
+
+            using (var s = zip.CreateEntry(ControlOperations.BackupContentsEntryName).Open())
+            {
+                JsonSerializer.Serialize(s, new BackupContents(BackupContents.LegacyFormatVersion, ["hnmo"]));
+            }
+        }
+
+        const string forgedName = "hnmo-backup-forged-downgrade.zip";
+        var benignBytes = "{\"forged\":true}"u8.ToArray();
+        using (var zip = ZipFile.Open(Path.Combine(backups, forgedName), ZipArchiveMode.Create))
+        {
+            using (var s = zip.CreateEntry("save/hnmo-state.json").Open())
+            {
+                s.Write(benignBytes);
+            }
+
+            using (var s = zip.CreateEntry("database.sql").Open())
+            {
+                s.Write("DROP TABLE evil;"u8.ToArray());
+            }
+
+            using (var s = zip.CreateEntry(ControlOperations.BackupContentsEntryName).Open())
+            {
+                JsonSerializer.Serialize(
+                    s,
+                    new BackupContents(
+                        BackupContents.LegacyFormatVersion,
+                        ["hnmo"],
+                        new Dictionary<string, string>
+                        {
+                            ["save/hnmo-state.json"] = Convert.ToHexStringLower(SHA256.HashData(benignBytes)),
+                        }));
+            }
+        }
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddHttpClient();
+        await using var app = builder.Build();
+        using var http = new HttpClient();
+        var options = new LauncherOptions { HostSetupToken = Secret, SavePath = save };
+        ControlEndpoints.Map(app, null, null, options, root, root, http, NullLogger.Instance);
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var host = new HttpClient { BaseAddress = new Uri(address) };
+            host.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+
+            // Unconfirmed restore of real 1.0.7 format-1 backup pauses with 409 legacyBackupUnverified (EN/VI).
+            var paused = await host.PostAsJsonAsync("/api/control/restore", new { fileName = legacyName });
+            Assert.That(paused.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            var pausedJson = await paused.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.That(pausedJson.GetProperty("messageKey").GetString(), Is.EqualTo("legacyBackupUnverified"));
+            Assert.That(pausedJson.GetProperty("message").GetString(), Does.Contain("older backup, not checksum-verified").And.Contain("bản sao lưu cũ"));
+            Assert.That(File.ReadAllText(Path.Combine(save, "hnmo-state.json")), Is.EqualTo("{\"live\":true}"));
+
+            // Confirmed restore via API succeeds.
+            var confirmed = await host.PostAsJsonAsync("/api/control/restore", new { fileName = legacyName, allowLegacyUnverified = true });
+            Assert.That(confirmed.StatusCode, Is.EqualTo(HttpStatusCode.OK), await confirmed.Content.ReadAsStringAsync());
+            Assert.That(File.ReadAllText(Path.Combine(save, "hnmo-state.json")), Is.EqualTo("{\"from\":\"1.0.7\"}"));
+
+            // Direct DatabaseRestoreCoordinator path honors allowLegacyUnverified as well.
+            File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{\"live\":2}");
+            Assert.ThrowsAsync<LegacyBackupUnverifiedException>(() => HNMO.Web.DatabaseRestoreCoordinator.ExecuteBackupRestoreAfterStopAsync(
+                save,
+                legacyName,
+                InstallIdChoice.NotGiven,
+                hasDatabaseSql: false,
+                psql: null,
+                pgDump: null,
+                ensureDatabaseRunningAsync: null,
+                databasePort: 5432,
+                databasePassword: string.Empty,
+                restrictDirectory: null,
+                restrictFile: null,
+                onActiveRunChanged: null,
+                NullLogger.Instance,
+                CancellationToken.None,
+                allowMissingRealms: false,
+                allowLegacyUnverified: false));
+            Assert.That(File.ReadAllText(Path.Combine(save, "hnmo-state.json")), Is.EqualTo("{\"live\":2}"));
+
+            await HNMO.Web.DatabaseRestoreCoordinator.ExecuteBackupRestoreAfterStopAsync(
+                save,
+                legacyName,
+                InstallIdChoice.NotGiven,
+                hasDatabaseSql: false,
+                psql: null,
+                pgDump: null,
+                ensureDatabaseRunningAsync: null,
+                databasePort: 5432,
+                databasePassword: string.Empty,
+                restrictDirectory: null,
+                restrictFile: null,
+                onActiveRunChanged: null,
+                NullLogger.Instance,
+                CancellationToken.None,
+                allowMissingRealms: false,
+                allowLegacyUnverified: true);
+            Assert.That(File.ReadAllText(Path.Combine(save, "hnmo-state.json")), Is.EqualTo("{\"from\":\"1.0.7\"}"));
+
+            // Forged format-1 downgrade with partial EntrySha256 is always rejected (400), even with allowLegacyUnverified = true.
+            var forged = await host.PostAsJsonAsync("/api/control/restore", new { fileName = forgedName, allowLegacyUnverified = true });
+            Assert.That(forged.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            var forgedJson = await forged.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.That(forgedJson.GetProperty("messageKey").GetString(), Is.EqualTo("restoreFailed"));
+            Assert.That(File.ReadAllText(Path.Combine(save, "hnmo-state.json")), Is.EqualTo("{\"from\":\"1.0.7\"}"));
+        }
+        finally
+        {
+            await app.StopAsync();
+            try { Directory.Delete(root, true); } catch (IOException) { }
+        }
     }
 }

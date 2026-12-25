@@ -47,9 +47,9 @@ else if (this._configuration is { } c)
                     <label class="form-label" for="al-retention" title="@L("Days before log entries move to archive", "Số ngày giữ trước khi chuyển lưu trữ")">@L("Retention (days)", "Lưu trữ (ngày)")</label>
                     <input class="form-control form-control-sm" id="al-retention" type="number" min="1" max="3650" @bind="c.RetentionDays" />
                 </div>
-                <div class="col-md-3 d-flex gap-2">
-                    <button type="button" class="btn btn-sm btn-primary" id="al-save" disabled="@this._isSaving" title="@L("Save activity log settings", "Lưu cài đặt nhật ký")" @onclick="this.SaveAsync">@Resources.Save</button>
-                </div>
+            </div>
+            <div class="mt-3">
+                <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn)]" Id="al-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
             </div>
         </div>
     </section>

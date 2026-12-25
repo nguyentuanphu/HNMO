@@ -26,6 +26,7 @@ internal class ClientListener
     private Listener? _listener;
     private BridgeListenerHost? _bridgeListener;
     private IDisposable? _registration;
+    private bool _closedPortReported;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ClientListener" /> class.
@@ -38,8 +39,8 @@ internal class ClientListener
         this._loggerFactory = loggerFactory;
         this._connectServerSettings = connectServer.Settings;
         this._logger = this._loggerFactory.CreateLogger<ClientListener>();
-        this._packetHandler = new ClientPacketHandler(connectServer, loggerFactory);
         this._preAuthIpGate = new PreAuthIpGate(preAuthGateOptions ?? ResolveDefaultPreAuthGateOptions());
+        this._packetHandler = new ClientPacketHandler(connectServer, loggerFactory, this._preAuthIpGate);
         this.Clients = new List<Client>();
         this.ClientSocketAcceptPlugins = new List<IAfterSocketAcceptPlugin>();
         this.ClientSocketDisconnectPlugins = new List<IAfterDisconnectPlugin>();
@@ -80,6 +81,7 @@ internal class ClientListener
     public ICollection<IAfterDisconnectPlugin> ClientSocketDisconnectPlugins { get; }
 
     /// <summary>Gets or sets the delays between bounded bind retries when the primary port is temporarily in use.</summary>
+    /// <remarks>68 seconds together: longer than the minute for which Linux keeps the port of a closed connection.</remarks>
     internal static IReadOnlyList<TimeSpan> BindRetryDelays { get; set; } =
     [
         TimeSpan.FromMilliseconds(250),
@@ -87,6 +89,11 @@ internal class ClientListener
         TimeSpan.FromSeconds(1),
         TimeSpan.FromSeconds(2),
         TimeSpan.FromSeconds(4),
+        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(5),
         TimeSpan.FromSeconds(5),
         TimeSpan.FromSeconds(5),
         TimeSpan.FromSeconds(5),
@@ -127,6 +134,7 @@ internal class ClientListener
         for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
             var listener = new Listener(port, null, null, this._loggerFactory, timeout);
+            listener.ClientAccepting += this.OnRawClientAcceptingAsync;
             listener.ClientEndpointAccepting += this.OnClientAcceptingAsync;
             listener.ClientAccepted += this.OnClientAcceptedAsync;
             try
@@ -135,9 +143,15 @@ internal class ClientListener
                 this._listener = listener;
                 break;
             }
-            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse && attempt < delays.Count)
+            catch (SocketException ex) when (LaterStart.IsPortTaken(ex) && attempt < delays.Count)
             {
                 listener.Stop();
+                cancellationToken.ThrowIfCancellationRequested();
+                if (attempt == 0)
+                {
+                    this.ReportClosedPort();
+                }
+
                 var delay = delays[attempt];
                 this._logger.LogWarning(
                     ex,
@@ -158,6 +172,7 @@ internal class ClientListener
         this._bridgeListener?.Stop();
         this._bridgeListener = this.StartBridgeListener();
         this._registration?.Dispose();
+        this._closedPortReported = false;
         this._registration = this.RegisterEndpoint(this._listener!, this._bridgeListener);
 
         this._logger.LogInformation("Client Listener started, Port {0}", port);
@@ -173,6 +188,7 @@ internal class ClientListener
         this._bridgeListener = null;
         this._registration?.Dispose();
         this._registration = null;
+        this._closedPortReported = false;
         this._logger.LogInformation("Client Listener stopped");
     }
 
@@ -200,6 +216,7 @@ internal class ClientListener
             bridgePort =>
             {
                 var listener = new Listener(bridgePort, null, null, this._loggerFactory, bridge: true, idleTimeout: timeout);
+                listener.ClientAccepting += this.OnRawClientAcceptingAsync;
                 listener.ClientEndpointAccepting += this.OnClientAcceptingAsync;
                 listener.ClientAccepted += this.OnClientAcceptedAsync;
                 return listener;
@@ -210,15 +227,44 @@ internal class ClientListener
         return host;
     }
 
+    private string? ClientVariant => this._connectServerSettings.Client is { } client ? $"{client.Season}.{client.Episode} {client.Description}".TrimEnd() : null;
+
+    /// <summary>Shows in <see cref="EndpointRegistry"/> that the players' port is closed, until it opens or the listener is stopped.</summary>
+    private void ReportClosedPort()
+    {
+        var settings = this._connectServerSettings;
+        if (this._closedPortReported)
+        {
+            return; // it stays shown between two tries, without a gap
+        }
+
+        this._closedPortReported = true;
+        this._registration?.Dispose();
+        this._registration = EndpointRegistry.Register(() => new EndpointSnapshot(
+            "ConnectServer",
+            settings.ServerId,
+            this.ClientVariant,
+            "0.0.0.0",
+            settings.ClientListenerPort,
+            EndpointBindState.Stopped,
+            null,
+            settings.ClientListenerPort,
+            "127.0.0.1",
+            ProxyHeader.BridgePortFor(settings.ClientListenerPort),
+            ProxyHeader.BridgePortOffset == 0 ? EndpointBindState.Off : EndpointBindState.Stopped,
+            null,
+            0,
+            null,
+            "another program uses the port"));
+    }
+
     private IDisposable RegisterEndpoint(Listener primary, BridgeListenerHost bridge)
     {
         var settings = this._connectServerSettings;
-        var client = settings.Client;
-        var variant = client is null ? null : $"{client.Season}.{client.Episode} {client.Description}".TrimEnd();
         return EndpointRegistry.Register(() => new EndpointSnapshot(
             "ConnectServer",
             settings.ServerId,
-            variant,
+            this.ClientVariant,
             "0.0.0.0",
             settings.ClientListenerPort,
             primary.IsBound ? EndpointBindState.Bound : EndpointBindState.Stopped,
@@ -251,6 +297,21 @@ internal class ClientListener
                 ExemptIps = hostSettings.PreAuthExemptIps ?? [],
             };
         return PreAuthGateOptions.ApplyEnvironmentOverrides(baseOptions);
+    }
+
+    private ValueTask OnRawClientAcceptingAsync(ClientAcceptingEventArgs e)
+    {
+        for (var i = 0; i < this.ClientSocketAcceptPlugins.Count; ++i)
+        {
+            if (this.ClientSocketAcceptPlugins[i] is CheckMaximumConnectionsPlugin maxConnectionsPlugin
+                && !maxConnectionsPlugin.OnAfterSocketAccept(e))
+            {
+                e.Cancel = true;
+                break;
+            }
+        }
+
+        return ValueTask.CompletedTask;
     }
 
     private async ValueTask OnClientAcceptingAsync(ClientAcceptingEventArgs e)

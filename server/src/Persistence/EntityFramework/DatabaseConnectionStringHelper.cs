@@ -74,6 +74,18 @@ public static partial class DatabaseConnectionStringHelper
         return connectionString;
     }
 
+    /// <summary>
+    /// Gets the address the server dials for a configured database host. "localhost" becomes 127.0.0.1: Windows tries ::1
+    /// first, and the packaged database listens on 127.0.0.1 only, so every new connection waited two seconds for the refusal.
+    /// </summary>
+    /// <param name="configuredHost">The host of the settings.</param>
+    /// <returns>The host to dial.</returns>
+    public static string DialedHost(string? configuredHost)
+    {
+        var host = configuredHost?.Trim() ?? string.Empty;
+        return host.Length == 0 || host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ? "127.0.0.1" : host;
+    }
+
     [GeneratedRegex("Server=[^;]+;")]
     private static partial Regex ServerRegex();
 }

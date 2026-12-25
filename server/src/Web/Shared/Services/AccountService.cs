@@ -87,6 +87,11 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
     {
         try
         {
+            if (this.SeparateSource is { } separateSource)
+            {
+                return await this.GetSharedAsync(separateSource, offset, count).ConfigureAwait(false);
+            }
+
             var playerContext = (IPlayerContext)await this._dataSource.GetContextAsync().ConfigureAwait(false);
             var filter = this.SearchFilter.Trim();
             if (string.IsNullOrWhiteSpace(filter))
@@ -160,7 +165,11 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
                             throw new AdminOperationException(string.Format(Resources.NameRestrictedByRule, match.MatchedTerm, match.MatchMode), AdminOperationErrorKind.InvalidInput);
                         }
 
-                        var context = await this._dataSource.GetContextAsync().ConfigureAwait(false);
+                        // A new account belongs to all seasons, so it is made in the shared database.
+                        using var sharedContext = this.SeparateSource is { } separateSource
+                            ? await separateSource.CreateSharedContextAsync().ConfigureAwait(false)
+                            : null;
+                        var context = sharedContext ?? await this._dataSource.GetContextAsync().ConfigureAwait(false);
                         if (context is IPlayerContext playerContext
                             && await playerContext.GetAccountByLoginNameAsync(accountParameters.LoginName).ConfigureAwait(false) is not null)
                         {
@@ -175,7 +184,15 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
                         item.State = accountParameters.State;
                         item.SecurityCode = accountParameters.SecurityCode;
                         item.RegistrationDate = DateTime.UtcNow;
+                        var welcome = context is IPlayerContext newAccountContext
+                            ? await HNMO.Web.AdminPanel.Services.WelcomeCoins.AddToNewAccountAsync(newAccountContext, item).ConfigureAwait(false)
+                            : null;
                         await context.SaveChangesAsync().ConfigureAwait(false);
+                        if (welcome is { CoinsFailed: true })
+                        {
+                            this._toastService.ShowWarning(string.Format(Resources.AccountCreatedWithoutWelcomeCoins, item.LoginName));
+                        }
+
                         this.DataChanged?.Invoke(this, EventArgs.Empty);
                         return true;
                     },
@@ -188,10 +205,57 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
         }
     }
 
+    /// <summary>
+    /// Gets the address of the page which edits an account of the list. The list holds the shared accounts, whose ids
+    /// aren't those of another season's own database: there the account is looked up by its login name.
+    /// </summary>
+    /// <param name="account">An account of the list.</param>
+    /// <returns>The address.</returns>
+    public string GetEditRoute(Account account) => this.SeparateSource is null
+        ? AdminRoutes.EditAccount(account.GetId())
+        : AdminRoutes.EditSeasonAccount(account.LoginName);
+
     /// <inheritdoc />
     public void Dispose()
     {
         this._debouncer.Dispose();
+    }
+
+    /// <summary>Gets the data source, when the shared accounts are in another database than this season's characters.</summary>
+    private AccountDataSource? SeparateSource => this._dataSource is AccountDataSource { HasSeparateSharedAccounts: true } source ? source : null;
+
+    /// <summary>
+    /// Gets a page of the shared accounts. A search also finds the characters of this season, whose names only its own
+    /// database knows.
+    /// </summary>
+    private async Task<List<Account>> GetSharedAsync(AccountDataSource source, int offset, int count)
+    {
+        using var shared = await source.CreateSharedContextAsync().ConfigureAwait(false);
+        var filter = this.SearchFilter.Trim();
+        if (string.IsNullOrWhiteSpace(filter))
+        {
+            return (await shared.GetAccountsOrderedByLoginNameAsync(offset, count).ConfigureAwait(false)).ToList();
+        }
+
+        // Both lists are read from their start: only then the page is the same one in the joined list.
+        using var season = await source.CreateSeasonContextAsync().ConfigureAwait(false);
+        var found = (await shared.SearchAccountsAsync(filter, 0, offset + count).ConfigureAwait(false)).ToList();
+        var known = found.Select(a => a.LoginName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var own in await season.SearchAccountsAsync(filter, 0, offset + count).ConfigureAwait(false))
+        {
+            if (known.Add(own.LoginName))
+            {
+                // The state and the e-mail come from the shared account; bots only exist in the season.
+                found.Add((await shared.SearchAccountsAsync(own.LoginName, 0, count).ConfigureAwait(false))
+                    .FirstOrDefault(a => string.Equals(a.LoginName, own.LoginName, StringComparison.OrdinalIgnoreCase))
+                    ?? await shared.GetAccountByLoginNameAsync(own.LoginName).ConfigureAwait(false)
+                    ?? own);
+            }
+        }
+
+        var ordered = found.OrderBy(a => a.LoginName, StringComparer.OrdinalIgnoreCase).ToList();
+        var page = ordered.Skip(offset).Take(count).ToList();
+        return page.Count == 0 && offset > 0 ? ordered.Take(count).ToList() : page;
     }
 
     private Task RaiseDataChangedAsync()

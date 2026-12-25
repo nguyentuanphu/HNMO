@@ -84,19 +84,40 @@ public class LoggingConfigurationPageTests
 
         cut.Find("#defaultLogLevel").Change("Debug");
         cut.WaitForState(() => cut.Find("#defaultLogLevel").GetAttribute("value") == "Debug");
-        cut.FindAll("button").First(b => b.TextContent.Contains(Resources.AddNew)).Click();
-        cut.WaitForState(() => cut.FindAll("tbody input").Count == 2);
-        cut.FindAll("tbody input")[1].Change("HNMO.GameLogic");
-        cut.WaitForState(() => cut.FindAll("tbody input")[1].GetAttribute("value") == "HNMO.GameLogic");
-        cut.FindAll("tbody select")[1].Change("Verbose");
-        cut.WaitForState(() => cut.FindAll("tbody select")[1].GetAttribute("value") == "Verbose");
-        cut.FindAll("button").First(b => b.TextContent.Contains(Resources.Save)).Click();
+        cut.Find("#logging-add").Click();
+        cut.WaitForState(() => cut.FindAll(".part-source").Count == 2);
+        cut.FindAll(".part-source")[1].Change("HNMO.GameLogic");
+        cut.WaitForState(() => cut.FindAll(".part-source")[1].GetAttribute("value") == "HNMO.GameLogic");
+        cut.FindAll(".part-level")[1].Change("Verbose");
+        cut.WaitForState(() => cut.FindAll(".part-level")[1].GetAttribute("value") == "Verbose");
+        cut.Find("#logging-save").Click();
 
         cut.WaitForAssertion(() => this._toastService.Verify(t => t.ShowSuccess(Resources.LoggingConfigurationSaved, null)));
         var minimumLevel = JsonNode.Parse(File.ReadAllText(this._filePath))!["Serilog"]!["MinimumLevel"]!;
         Assert.That(minimumLevel["Default"]?.ToString(), Is.EqualTo("Debug"));
         Assert.That(minimumLevel["Override"]?["Microsoft"]?.ToString(), Is.EqualTo("Fatal"));
         Assert.That(minimumLevel["Override"]?["HNMO.GameLogic"]?.ToString(), Is.EqualTo("Verbose"));
+    }
+
+    /// <summary>
+    /// The page names the parts and levels in plain words, and says which parts write a lot.
+    /// </summary>
+    /// <param name="language">The language.</param>
+    /// <param name="row">The expected line.</param>
+    /// <param name="normal">A part of the expected sentence at normal levels.</param>
+    /// <param name="detailed">A part of the expected sentence with extra details.</param>
+    [TestCase("en", "The web server below the admin panel: Only what stops the server", "normal size", "fill the disk: The web server below the admin panel.")]
+    [TestCase("vi", "Máy chủ web của trang quản trị: Chỉ lỗi làm dừng máy chủ", "mức bình thường", "đầy ổ đĩa: Máy chủ web của trang quản trị.")]
+    public void SaysInPlainWordsWhatIsWritten(string language, string row, string normal, string detailed)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var cut = this._context.Render<LoggingConfiguration>();
+        cut.WaitForState(() => cut.FindAll(".part-level").Count == 1);
+        Assert.That(cut.Find(".edit-row__text strong").TextContent, Is.EqualTo(row));
+        Assert.That(cut.Find("#logging-summary").TextContent, Does.Contain(normal));
+
+        cut.Find(".part-level").Change("Debug");
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#logging-summary").TextContent, Does.Contain(detailed)));
     }
 
     /// <summary>
@@ -107,11 +128,11 @@ public class LoggingConfigurationPageTests
     {
         var content = File.ReadAllText(this._filePath);
         var cut = this._context.Render<LoggingConfiguration>();
-        cut.WaitForState(() => cut.FindAll("tbody tr").Count == 1);
+        cut.WaitForState(() => cut.FindAll(".part-source").Count == 1);
 
-        cut.FindAll("button").First(b => b.TextContent.Contains(Resources.AddNew)).Click();
-        cut.WaitForState(() => cut.FindAll("tbody tr").Count == 2);
-        cut.FindAll("button").First(b => b.TextContent.Contains(Resources.Save)).Click();
+        cut.Find("#logging-add").Click();
+        cut.WaitForState(() => cut.FindAll(".part-source").Count == 2);
+        cut.Find("#logging-save").Click();
 
         cut.WaitForAssertion(() => this._toastService.Verify(t => t.ShowError(Resources.LogLevelOverridesInvalid, null)));
         Assert.That(File.ReadAllText(this._filePath), Is.EqualTo(content));
@@ -125,15 +146,113 @@ public class LoggingConfigurationPageTests
     {
         var content = File.ReadAllText(this._filePath);
         var cut = this._context.Render<LoggingConfiguration>();
-        cut.WaitForState(() => cut.FindAll("button.nav-link").Count == 2);
-
-        cut.FindAll("button.nav-link")[1].Click();
+        cut.WaitForElement("#logging-as-text").Click();
         cut.WaitForElement("textarea");
         cut.Find("textarea").Change("{ \"MinimumLevel\": ");
         cut.WaitForState(() => cut.Find("textarea").GetAttribute("value") == "{ \"MinimumLevel\": ");
-        cut.FindAll("button").First(b => b.TextContent.Contains(Resources.Save)).Click();
+        cut.Find("#logging-save").Click();
 
         cut.WaitForAssertion(() => this._toastService.Verify(t => t.ShowError(It.Is<string>(m => m.StartsWith("The JSON is invalid")), null)));
         Assert.That(File.ReadAllText(this._filePath), Is.EqualTo(content));
+    }
+
+    /// <summary>i326: remote admins see only the logging config file name, while host computer sees full path only in <c>&lt;details&gt;</c>.</summary>
+    /// <param name="isHost">Whether the request originates from the host computer.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ConfigurationFilePathIsHiddenFromRemoteAdminsAndBehindDetailsOnHost(bool isHost)
+    {
+        var parentDir = Path.Combine(Path.GetTempPath(), $"hnmo-logging-secret-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(parentDir);
+        var configPath = Path.Combine(parentDir, "appsettings.log.json");
+        File.WriteAllText(configPath, """{ "Serilog": { "MinimumLevel": { "Default": "Information" } } }""");
+        try
+        {
+            var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+            http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+            if (!isHost)
+            {
+                http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
+            }
+
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton(AdminOperationTestServices.CreateExecutor());
+            ctx.Services.AddSingleton(new LoggingConfigurationService(configPath));
+            ctx.Services.AddSingleton(Mock.Of<IToastService>());
+            ctx.Services.AddSingleton(Mock.Of<ILogger<LoggingConfiguration>>());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+            ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+            var cut = ctx.Render<LoggingConfiguration>();
+            cut.WaitForState(() => cut.FindAll("#logging-config-description").Count > 0);
+
+            Assert.That(cut.Find("#logging-config-description").TextContent, Does.Contain("appsettings.log.json").And.Not.Contain(parentDir));
+            if (isHost)
+            {
+                var details = cut.Find("#logging-config-path-details");
+                Assert.That(details.QuerySelector("summary")!.TextContent, Is.EqualTo("Show details"));
+                Assert.That(details.QuerySelector("code")!.TextContent, Is.EqualTo(configPath));
+            }
+            else
+            {
+                Assert.Multiple(() =>
+                {
+                    Assert.That(cut.Markup, Does.Not.Contain(parentDir));
+                    Assert.That(cut.Markup, Does.Not.Contain(configPath));
+                    Assert.That(cut.FindAll("#logging-config-path-details"), Is.Empty);
+                });
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(parentDir))
+            {
+                Directory.Delete(parentDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>i326: remote admins do not see parent directory segments in <c>IOException</c> load errors.</summary>
+    [Test]
+    public void RemoteLoadIoErrorScrubsFullPathFromAlert()
+    {
+        var parentDir = Path.Combine(Path.GetTempPath(), $"hnmo-logging-io-{Guid.NewGuid():N}");
+        var lockedPath = Path.Combine(parentDir, "appsettings.log.json");
+        Directory.CreateDirectory(parentDir);
+        File.WriteAllText(lockedPath, """{ "Serilog": { "MinimumLevel": { "Default": "Information" } } }""");
+        try
+        {
+            using var fileLock = new FileStream(lockedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+            http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+            http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
+
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton(AdminOperationTestServices.CreateExecutor());
+            ctx.Services.AddSingleton(new LoggingConfigurationService(lockedPath));
+            ctx.Services.AddSingleton(Mock.Of<IToastService>());
+            ctx.Services.AddSingleton(Mock.Of<ILogger<LoggingConfiguration>>());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+            ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+            var cut = ctx.Render<LoggingConfiguration>();
+            cut.WaitForState(() => cut.FindAll("#logging-load-error").Count > 0);
+            Assert.Multiple(() =>
+            {
+                Assert.That(cut.Find("#logging-load-error").TextContent, Does.Contain("appsettings.log.json"));
+                Assert.That(cut.Markup, Does.Not.Contain(parentDir));
+                Assert.That(cut.Markup, Does.Not.Contain(lockedPath));
+                Assert.That(cut.FindAll("#logging-load-error-details"), Is.Empty);
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(parentDir))
+            {
+                Directory.Delete(parentDir, recursive: true);
+            }
+        }
     }
 }

@@ -1460,13 +1460,13 @@
     <value>Apakah Anda ingin menggabungkan item Anda?</value>
   </data>
   <data name="Valhalla" xml:space="preserve">
-    <value>Valhalla</value>
+    <value>Dunia 1</value>
   </data>
   <data name="Helheim" xml:space="preserve">
-    <value>Helheim</value>
+    <value>Dunia 2</value>
   </data>
   <data name="Midgard" xml:space="preserve">
-    <value>Midgard</value>
+    <value>Dunia 3</value>
   </data>
   <data name="Kara" xml:space="preserve">
     <value>Kara</value>
@@ -1526,7 +1526,7 @@
     <value>oleh karena itu, kehilangan data dapat terjadi.</value>
   </data>
   <data name="Since Helheim server" xml:space="preserve">
-    <value>Sejak server Helheim</value>
+    <value>Karena server PvP</value>
   </data>
   <data name="tends to be crowded" xml:space="preserve">
     <value>cenderung ramai</value>

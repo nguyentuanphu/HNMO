@@ -4,20 +4,40 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Models;
 using HNMO.Web.Shared.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Page which shows the details of a single guild, including its members.
 /// </summary>
-public partial class Guild : ComponentBase
+public partial class Guild : ComponentBase, IDisposable
 {
+    private readonly PageLanguage _language = new();
+
     private GuildListItem? _guild;
 
     private IReadOnlyList<GuildMemberViewItem> _members = [];
 
     private bool _isLoading = true;
+
+    private AdminUserUiPreferencesService? _uiPrefs;
+
+    private string? _currentUserKey;
+
+    private bool _isAdministrator;
+
+    private bool _showAdvancedTools;
+
+    private bool _isDisposed;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
     /// <summary>
     /// Gets or sets the persistent identifier of the guild.
@@ -37,10 +57,35 @@ public partial class Guild : ComponentBase
     [Inject]
     public LoadingOverlayService LoadingService { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this._isDisposed = true;
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed -= this.OnUiPreferencesChanged;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        this._uiPrefs = this.ServiceProvider.GetService<AdminUserUiPreferencesService>();
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed += this.OnUiPreferencesChanged;
+        }
+    }
+
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
         await base.OnParametersSetAsync().ConfigureAwait(true);
+        await this.RefreshAdvancedToolsPreferenceAsync().ConfigureAwait(true);
         using var loading = this.LoadingService.ShowLoadingIndicator();
         this._isLoading = true;
         this._guild = null;
@@ -55,5 +100,44 @@ public partial class Guild : ComponentBase
 
         this._isLoading = false;
         await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+    }
+
+    private async Task RefreshAdvancedToolsPreferenceAsync()
+    {
+        var authTask = this.AuthenticationStateTask
+            ?? this.ServiceProvider.GetService<AuthenticationStateProvider>()?.GetAuthenticationStateAsync();
+        if (authTask is null)
+        {
+            this._currentUserKey = null;
+            this._isAdministrator = false;
+            this._showAdvancedTools = false;
+            return;
+        }
+
+        var state = await authTask.ConfigureAwait(true);
+        var authorization = this.ServiceProvider.GetService<IAuthorizationService>();
+        this._isAdministrator = state.User.Identity?.IsAuthenticated is true
+            && authorization is not null
+            && (await authorization.AuthorizeAsync(state.User, null, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded;
+        this._currentUserKey = AdminUserUiPreferencesService.ResolveUserKey(state.User);
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(this._currentUserKey) ?? false);
+    }
+
+    private void OnUiPreferencesChanged(string userKey)
+    {
+        if (this._isDisposed || !string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
+        try
+        {
+            _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The circuit was closed before the callback ran.
+        }
     }
 }

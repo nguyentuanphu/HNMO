@@ -112,7 +112,8 @@ public static class AdminNavHints
         ["server-control"] = ("Services, backups, stop", "Dịch vụ, sao lưu, tắt HNMO"),
         ["seasons"] = ("Turn Season 9 & Arena on/off", "Bật/tắt Season 9 & Arena"),
         ["host-settings"] = ("Ports, addresses, database", "Cổng, địa chỉ, cơ sở dữ liệu"),
-        ["host-profile"] = ("Name, website, Discord, logo", "Tên, website, Discord, logo"),
+        ["brand"] = ("Shared name, logo & colors", "Tên chung, logo & màu sắc"),
+        ["host-profile"] = ("Email, address & phone QR", "Email, địa chỉ, QR điện thoại"),
         ["website-appearance"] = ("Website theme, six previews", "Giao diện website, sáu mẫu"),
         ["server-plan"] = ("Your plan and its limits", "Gói đang dùng và giới hạn"),
         ["crash-watch"] = ("Crashes and restarts", "Sự cố và khởi động lại"),
@@ -126,6 +127,7 @@ public static class AdminNavHints
         ["create-game-server"] = ("Add a game server", "Thêm máy chủ game"),
         ["create-connect-server"] = ("Add a connect server", "Thêm máy chủ kết nối"),
         ["email-settings"] = ("Sign-up email (SMTP)", "Email đăng ký (SMTP)"),
+        ["finish-setup"] = ("Step-by-step host setup", "Thiết lập từng bước"),
     };
 
     /// <summary>Gets all hints, for tests.</summary>
