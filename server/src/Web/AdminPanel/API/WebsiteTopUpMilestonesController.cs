@@ -154,7 +154,8 @@ public sealed class WebsiteTopUpMilestonesController(
     private async Task<TopUpMilestoneEngine?> EngineAsync(CancellationToken cancellationToken)
     {
         var configuration = await PlugInSettings.ReadActiveAsync<TopUpMilestonesConfiguration>(persistence, typeof(TopUpMilestonesPlugIn), () => new TopUpMilestonesConfiguration(), cancellationToken).ConfigureAwait(false);
-        return configuration is null ? null : new TopUpMilestoneEngine(configuration, TopUpMilestoneStore.Open(configuration.FileName), enabled: true);
+        return configuration is null ? null : new TopUpMilestoneEngine(configuration, TopUpMilestoneStore.Open(configuration.FileName), enabled: true)
+            .CountPaid(HNMO.GameLogic.PlugIns.BankTopUpOutbox.For(HNMO.Interfaces.HnmoStateOwnership.PaidTopUpsSection));
     }
 
     private async Task<Func<short, short, string?>> ItemNamesAsync(CancellationToken cancellationToken)

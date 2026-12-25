@@ -8,7 +8,7 @@
 // Leaving, disbanding and releasing ask for the account's password, as the desktop does.
 
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { editorCellColor, GuildStatus, markCellColor, MARK_CELLS, type Guild } from '../game/guild.js';
+import { editorCellColor, GuildStatus, markCellColor, MARK_CELLS, type Guild, type GuildMark } from '../game/guild.js';
 import { askInGame, noticeInGame, promptInGame } from './socialDialogs.js';
 import { MessageBox } from './gameDialogs.js';
 import { fitTextPx, measureText, nativeTextPx, uiScale, dockTop } from './nativeText.js';
@@ -462,5 +462,120 @@ export class GuildMakeWindow extends DockedWindow<GuildMakeModel> {
     m.selected = editorCellColor(this.color);
     m.mark_cells = this.cells.map(markCellColor);
     this.doc?.update();
+  }
+}
+
+// ---------- guild war / battle soccer score HUD (CBattleSoccerScore, battle_soccer_score.rml) ----------
+
+const SCORE_HUD_WIDTH = 131;
+const SCORE_HUD_HEIGHT = 70;
+const SCORE_HUD_SLOT_LEFT = 509;
+const SCORE_HUD_SLOT_TOP = 359;
+
+export interface BattleSoccerTeamRow {
+  red: boolean;
+  score: string;
+  name: string;
+  mark: string[];
+}
+
+interface BattleSoccerScoreModel extends RmlModel {
+  bold_text_px: number;
+  teams: BattleSoccerTeamRow[];
+}
+
+/** Places the 131x70 battle_soccer_score panel at (509, 359) on desktop and keeps it inside 390px viewports. */
+export function computeScoreHudPlacement(
+  viewportWidth: number,
+  viewportHeight: number,
+  scale: number,
+): { width: number; height: number; screenLeft: number; panelLeft: number; panelTop: number } {
+  const safeScale = scale > 0 ? scale : 1;
+  const width = viewportWidth / safeScale;
+  const height = viewportHeight / safeScale;
+  const screenLeft = (width - 640) / 2;
+  const minPanelLeft = 4 - screenLeft;
+  const maxPanelLeft = width - screenLeft - SCORE_HUD_WIDTH - 4;
+  const panelLeft = maxPanelLeft >= minPanelLeft
+    ? Math.max(minPanelLeft, Math.min(SCORE_HUD_SLOT_LEFT, maxPanelLeft))
+    : minPanelLeft;
+  const maxPanelTop = Math.max(4, height - SCORE_HUD_HEIGHT - 4);
+  const panelTop = Math.max(4, Math.min(SCORE_HUD_SLOT_TOP, maxPanelTop));
+  return { width, height, screenLeft, panelLeft, panelTop };
+}
+
+function markColors(mark: GuildMark | null): string[] {
+  return mark ? mark.cells.map(markCellColor) : [];
+}
+
+/** Builds the two team rows matching CBattleSoccerScore::SyncTeams(). */
+export function buildGuildWarScoreTeams(guild: Guild): BattleSoccerTeamRow[] {
+  const war = guild.war;
+  if (!war) return [];
+  const redFirst = war.team === 0;
+  const heroMark = guild.heroMark;
+  const enemyMark = guild.markOfGuildName(war.enemyGuild);
+  return [
+    { red: redFirst, score: String(war.ownScore), name: heroMark?.name ?? '', mark: markColors(heroMark) },
+    { red: !redFirst, score: String(war.enemyScore), name: war.enemyGuild, mark: markColors(enemyMark) },
+  ];
+}
+
+/** CBattleSoccerScore: renders battle_soccer_score.rml using the game's own pictures while a guild war is active. */
+export class GuildWarScoreHud {
+  private doc: RmlDocument | null = null;
+  private opening: Promise<void> | null = null;
+  private shown = false;
+  private readonly model: BattleSoccerScoreModel = { bold_text_px: nativeTextPx(), teams: [] };
+
+  constructor(private readonly guild: Guild) {
+    prepareDocument('battle_soccer_score').catch((error: unknown) => console.warn('Interface', error));
+    window.addEventListener('resize', () => { if (this.doc) this.place(this.doc); });
+    guild.onChange((what) => {
+      if (what === 'war' || what === 'players' || what === 'left') this.sync();
+    });
+  }
+
+  get isOpen(): boolean { return this.doc !== null; }
+
+  sync(): void {
+    const active = this.guild.war !== null;
+    this.shown = active;
+    if (!active) {
+      this.doc?.close();
+      this.doc = null;
+      return;
+    }
+    this.model.bold_text_px = nativeTextPx();
+    this.model.teams = buildGuildWarScoreTeams(this.guild);
+    if (this.doc) {
+      this.place(this.doc);
+      return;
+    }
+    if (this.opening) return;
+    this.opening = openDocument('battle_soccer_score', this.model, { parent: document.body }).then((doc) => {
+      if (!this.shown) { doc.close(); return; }
+      this.doc = doc;
+      doc.host.style.zIndex = '12';
+      doc.host.style.pointerEvents = 'none';
+      this.place(doc);
+    }).catch((error: unknown) => console.warn('Interface', error)).finally(() => { this.opening = null; });
+  }
+
+  private place(doc: RmlDocument): void {
+    const scale = uiScale();
+    const { width, height, screenLeft, panelLeft, panelTop } = computeScoreHudPlacement(window.innerWidth, window.innerHeight, scale);
+    doc.setScale(scale);
+    Object.assign(doc.root.style, {
+      width: `${width}px`, height: `${height}px`, transform: `scale(${scale})`, transformOrigin: 'left top', pointerEvents: 'none',
+    });
+    doc.root.style.setProperty('--ui-scale', '1');
+    doc.root.style.setProperty('--hud-scale', '1');
+    doc.root.style.setProperty('--board-scale', String(scale));
+    const screen = doc.$('.screen');
+    if (screen) Object.assign(screen.style, { left: `${screenLeft}px`, top: '0px' });
+    const panel = doc.$('#panel');
+    if (panel) Object.assign(panel.style, { left: `${panelLeft}px`, top: `${panelTop}px` });
+    doc.update();
   }
 }

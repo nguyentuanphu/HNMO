@@ -8,6 +8,7 @@
 @using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Components
 @using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.Shared.Components.GamePictures
 
 <AdminPageTitle>@Resources.CastleSiege</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.CastleSiege" />
@@ -210,7 +211,12 @@ else
                             @foreach (var npc in snapshot.Npcs)
                             {
                                 <tr>
-                                    <td>@npc.MonsterNumber</td>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <GamePicture Kind="GamePictureKind.Monster" Number="npc.MonsterNumber" Size="40" KeepSpace="true" />
+                                            <span>@this.GetNpcName(npc.MonsterNumber)</span>
+                                        </div>
+                                    </td>
                                     <td>@npc.InstanceId</td>
                                     <td>@npc.DefenseLevel</td>
                                     <td>@npc.RegenerationLevel</td>

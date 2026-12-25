@@ -61,7 +61,7 @@ public partial class AccountLinks : ComponentBase
         this._isLoading = true;
         try
         {
-            this._gameConfiguration ??= await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
+            this._gameConfiguration ??= await this.GameConfigurationSource.GetOwnerUnlessSharedHostAsync().ConfigureAwait(true);
             using var context = this.CreateContext();
             if (await context.GetAccountByLoginNameAsync(this.LoginName).ConfigureAwait(true) is { } account)
             {

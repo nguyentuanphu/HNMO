@@ -218,7 +218,9 @@ public class MonsterAttributeHolder : IAttributeSystem
     {
         return monsterDefinition.Attributes.ToDictionary(
             m => m.AttributeDefinition ?? throw Error.NotInitializedProperty(m, nameof(m.AttributeDefinition)),
-            m => m.Value);
+            m => m.AttributeDefinition is { } def && Stats.ElementResistanceToDamageBonus.ContainsKey(def)
+                ? MathF.Round(m.Value * 255f)
+                : m.Value);
     }
 
     private IDictionary<AttributeDefinition, IComposableAttribute> GetAttributeDictionary()

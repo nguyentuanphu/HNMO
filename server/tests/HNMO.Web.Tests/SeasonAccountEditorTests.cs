@@ -362,7 +362,7 @@ public sealed class SeasonAccountEditorTests
         ISharedPersistenceContextProvider? shared = null;
         if (!isSix)
         {
-            var mock = new Mock<ISharedPersistenceContextProvider>();
+            var mock = new Mock<ISharedPersistenceContextProvider> { CallBase = true };
             var setup = mock.Setup(s => s.CreateNewPlayerContext(It.IsAny<GameConfiguration>()));
             if (failingStore)
             {
