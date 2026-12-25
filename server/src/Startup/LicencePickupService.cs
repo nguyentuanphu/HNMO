@@ -92,6 +92,12 @@ internal sealed class LicencePickupService : BackgroundService
             installedByHub = true;
         }
 
+        // After the licence, whose answer brings the switches of the hub too.
+        if (this._isPrimaryHub() && DeveloperHub.Url.Length > 0 && DeveloperHub.IsHostPolicyCheckDue(nowUtc))
+        {
+            await DeveloperHub.FetchHostPolicyAsync(nowUtc).ConfigureAwait(false);
+        }
+
         var configuredPath = this._resolveConfiguredPath();
         var current = this._readState(configuredPath);
         if (this._seenState is null || installedByHub)

@@ -86,7 +86,7 @@ public static partial class DeveloperHub
             ["haveRevision"] = LicenceRevisionOf(LicenceFile) ?? 0,
         };
         AddFolder(ask);
-        var (ok, status, answer, _, _, _) = await PostWithStatusAndDateAsync("api/account/host-licence", ask, client, accountToken: token).ConfigureAwait(false);
+        var (ok, status, answer, _, _, serverDateUtc) = await PostWithStatusAndDateAsync("api/account/host-licence", ask, client, accountToken: token).ConfigureAwait(false);
 
         // Not signed in, not linked or an older hub: asking every hour wouldn't change it.
         var wait = ok || status == 0 || status >= 500 ? GivenLicenceInterval : GivenLicenceRefusedInterval;
@@ -106,6 +106,12 @@ public static partial class DeveloperHub
                 s.HostAccountToken = renewed ?? token;
                 NoteAccountAnswer(s, ok, status, nowUtc);
             }
+
+            if (ok && answer?["featurePolicy"] is JsonObject)
+            {
+                ApplyFeaturePolicy(s, answer, nowUtc, serverDateUtc);
+                s.HostPolicyNextUtc = nowUtc + GivenLicenceInterval + GivenLicenceSoonPause;
+            }
         });
         if (!ok)
         {
@@ -122,6 +128,42 @@ public static partial class DeveloperHub
 
         // Also when the purchase was started while the hub answered.
         return ReadState().Purchase is null ? new(GivenLicenceOutcome.Given, licence) : new(GivenLicenceOutcome.NothingNew);
+    }
+
+    /// <summary>
+    /// Whether to ask for the hub's switches for this server (folder limit, functions, seasons). They come with the given
+    /// licence too; a server without an account, or whose sign-in ended, asks for them alone.
+    /// </summary>
+    /// <param name="nowUtc">The time now.</param>
+    /// <returns>Whether to ask.</returns>
+    public static bool IsHostPolicyCheckDue(DateTime nowUtc)
+        => ReadState().HostPolicyNextUtc is not { } next || nowUtc >= next || next - nowUtc > TimeSpan.FromDays(1);
+
+    /// <summary>Asks the hub for its switches for this server, so that one changed there takes effect within minutes.</summary>
+    /// <param name="nowUtc">The time now.</param>
+    /// <param name="client">The HTTP client (tests).</param>
+    /// <returns>Whether the hub answered with them.</returns>
+    public static async Task<bool> FetchHostPolicyAsync(DateTime nowUtc, HttpClient? client = null)
+    {
+        var (ok, status, answer, _, _, serverDateUtc) = await PostWithStatusAndDateAsync("api/host-policy", new JsonObject(), client).ConfigureAwait(false);
+        var isPolicy = ok && answer?["featurePolicy"] is JsonObject;
+
+        // An older hub doesn't know the question: the switches come with the weekly report then.
+        var wait = isPolicy || status == 0 || status >= 500 ? GivenLicenceInterval : GivenLicenceRefusedInterval;
+        if (answer?["retryAfterSeconds"] is JsonValue retry && retry.TryGetValue<int>(out var seconds) && seconds is > 0 and <= 86_400)
+        {
+            wait = TimeSpan.FromSeconds(seconds);
+        }
+
+        ChangeState(s =>
+        {
+            s.HostPolicyNextUtc = nowUtc + wait;
+            if (isPolicy)
+            {
+                ApplyFeaturePolicy(s, answer, nowUtc, serverDateUtc);
+            }
+        });
+        return isPolicy;
     }
 
     /// <summary>Whether the host has to sign in with the hub account once more before the hub gives or takes anything for this server.</summary>
