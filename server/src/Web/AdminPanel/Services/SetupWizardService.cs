@@ -1856,7 +1856,10 @@ public sealed class SetupWizardService : ISetupWizardService
                     existing.CustomConfiguration = json;
                 }
 
-                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    return false;
+                }
                 await configurations.InvalidateAsync().ConfigureAwait(false);
                 try
                 {

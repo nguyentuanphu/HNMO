@@ -75,12 +75,24 @@ public static class PentagramData
         return SeasonNineSystemsEngine.CalculateErrtelExtractionRate(rank, level, bonus);
     }
 
-    /// <summary>Gets the element of a monster (none unless the admin set one).</summary>
+    /// <summary>Gets the elemental configuration entry for a monster (or <c>null</c> if none).</summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="monsterNumber">The monster definition number.</param>
+    /// <returns>The monster elemental entry, or <c>null</c>.</returns>
+    public static PentagramMonsterElement? MonsterElementEntry(SeasonNineSystemsConfiguration? configuration, int monsterNumber)
+    {
+        var list = configuration?.MonsterElements is { Count: > 0 } configured
+            ? (IReadOnlyList<PentagramMonsterElement>)configured
+            : SeasonNineSystemsCatalog.MonsterElements;
+        return list.FirstOrDefault(m => m.MonsterNumber == monsterNumber);
+    }
+
+    /// <summary>Gets the element of a monster (none unless configured or in the Season 9 catalog).</summary>
     /// <param name="configuration">The configuration.</param>
     /// <param name="monsterNumber">The monster definition number.</param>
     /// <returns>The element.</returns>
     public static PentagramElement MonsterElement(SeasonNineSystemsConfiguration? configuration, int monsterNumber)
-        => configuration?.MonsterElements?.FirstOrDefault(m => m.MonsterNumber == monsterNumber)?.Element ?? PentagramElement.Undefined;
+        => MonsterElementEntry(configuration, monsterNumber)?.Element ?? PentagramElement.Undefined;
 
     /// <summary>
     /// Gets the Zen cost to level up an errtel from <paramref name="currentLevel"/> to <paramref name="currentLevel"/> + 1:

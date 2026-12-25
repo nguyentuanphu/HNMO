@@ -510,7 +510,7 @@ public sealed class AccountWriteOperations(
                 using var contextScope = context;
                 var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
                 var leftoversDeleted = true;
-                if (account is not null)
+                if (account is not null && (record.DeletedAccountId is null || account.GetId() == record.DeletedAccountId.Value))
                 {
                     if (IsOldNoteOfTheCleanUp(record))
                     {
@@ -531,13 +531,23 @@ public sealed class AccountWriteOperations(
                     var accountId = account.GetId();
                     var charIds = account.Characters.Select(c => c.GetId()).ToList();
                     var charNames = account.Characters.Select(c => c.Name).Where(n => !string.IsNullOrEmpty(n)).ToList();
+                    record.DeletedAccountId = accountId;
+                    record.DeletedCharacterIds = charIds;
+                    record.DeletedCharacterNames = charNames;
+                    AccountDeletionStore.Upsert(record);
+
                     await context.DeleteAsync(account).ConfigureAwait(false);
                     await SaveAsync(context, cancellationToken).ConfigureAwait(false);
                     leftoversDeleted = await this.TryDeleteLeftoversAsync(record.LoginName, accountId, charIds, charNames, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    leftoversDeleted = await this.TryDeleteLeftoversAsync(record.LoginName, Guid.Empty, [], [], cancellationToken).ConfigureAwait(false);
+                    leftoversDeleted = await this.TryDeleteLeftoversAsync(
+                        record.LoginName,
+                        record.DeletedAccountId ?? Guid.Empty,
+                        record.DeletedCharacterIds ?? [],
+                        record.DeletedCharacterNames ?? [],
+                        cancellationToken).ConfigureAwait(false);
                 }
 
                 AccountDeletionStore.RecordPurgedTombstone(record.LoginName, now);
@@ -582,7 +592,7 @@ public sealed class AccountWriteOperations(
                 foreach (var record in expired)
                 {
                     var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
-                    if (account is not null)
+                    if (account is not null && (record.DeletedAccountId is null || account.GetId() == record.DeletedAccountId.Value))
                     {
                         if (IsOldNoteOfTheCleanUp(record))
                         {
@@ -605,6 +615,11 @@ public sealed class AccountWriteOperations(
                         var accountId = account.GetId();
                         var charIds = account.Characters.Select(c => c.GetId()).ToList();
                         var charNames = account.Characters.Select(c => c.Name).Where(n => !string.IsNullOrEmpty(n)).ToList();
+                        record.DeletedAccountId = accountId;
+                        record.DeletedCharacterIds = charIds;
+                        record.DeletedCharacterNames = charNames;
+                        AccountDeletionStore.Upsert(record);
+
                         await context.DeleteAsync(account).ConfigureAwait(false);
                         await SaveAsync(context, cancellationToken).ConfigureAwait(false);
                         var leftoversDeleted = await this.TryDeleteLeftoversAsync(record.LoginName, accountId, charIds, charNames, cancellationToken).ConfigureAwait(false);
@@ -619,7 +634,12 @@ public sealed class AccountWriteOperations(
                         continue;
                     }
 
-                    var retryOk = await this.TryDeleteLeftoversAsync(record.LoginName, Guid.Empty, [], [], cancellationToken).ConfigureAwait(false);
+                    var retryOk = await this.TryDeleteLeftoversAsync(
+                        record.LoginName,
+                        record.DeletedAccountId ?? Guid.Empty,
+                        record.DeletedCharacterIds ?? [],
+                        record.DeletedCharacterNames ?? [],
+                        cancellationToken).ConfigureAwait(false);
                     AccountDeletionStore.RecordPurgedTombstone(record.LoginName, now);
                     if (retryOk)
                     {

@@ -299,6 +299,60 @@ public class CharacterMoveTest
     }
 
     /// <summary>
+    /// Tests that a walk which is requested during a teleport is ignored, so that the player arrives exactly at the target.
+    /// </summary>
+    [Test]
+    public async ValueTask WalkDuringTeleportIsIgnoredAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        await player.MoveAsync(StartPoint).ConfigureAwait(false);
+        var teleportTarget = new Point(140, 125);
+
+        var teleport = player.TeleportAsync(teleportTarget, new HNMO.Persistence.BasicModel.Skill { Number = 6 });
+        Assert.That(player.IsTeleporting, Is.True);
+        Assert.That(player.Position, Is.EqualTo(teleportTarget));
+
+        foreach (var from in new[] { StartPoint, teleportTarget })
+        {
+            var to = new Point((byte)(from.X + 1), from.Y);
+            await player.WalkToAsync(to, new WalkingStep[] { new() { From = from, To = to, Direction = from.GetDirectionTo(to) } }).ConfigureAwait(false);
+            Assert.That(player.IsWalking, Is.False);
+            Assert.That(player.Position, Is.EqualTo(teleportTarget));
+        }
+
+        await teleport.ConfigureAwait(false);
+
+        Assert.That(player.IsTeleporting, Is.False);
+        Assert.That(player.Position, Is.EqualTo(teleportTarget));
+    }
+
+    /// <summary>
+    /// Tests that an area skill during a teleport finds the player at the target, and not anymore at the place which it left.
+    /// </summary>
+    [Test]
+    public async ValueTask AreaDuringTeleportFindsThePlayerAtTheTargetAsync()
+    {
+        const int range = 4;
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        await player.MoveAsync(StartPoint).ConfigureAwait(false);
+        var map = player.CurrentMap!;
+        var teleportTarget = new Point(140, 125);
+        Assert.That(map.GetAttackablesInRange(StartPoint, range), Does.Contain(player));
+        Assert.That(map.GetAttackablesInRange(teleportTarget, range), Does.Not.Contain(player));
+
+        var teleport = player.TeleportAsync(teleportTarget, new HNMO.Persistence.BasicModel.Skill { Number = 6 });
+
+        Assert.That(player.IsTeleporting, Is.True);
+        Assert.That(map.GetAttackablesInRange(StartPoint, range), Does.Not.Contain(player));
+        Assert.That(map.GetAttackablesInRange(teleportTarget, range), Does.Contain(player));
+
+        await teleport.ConfigureAwait(false);
+
+        Assert.That(map.GetAttackablesInRange(StartPoint, range), Does.Not.Contain(player));
+        Assert.That(map.GetAttackablesInRange(teleportTarget, range), Does.Contain(player));
+    }
+
+    /// <summary>
     /// Gets every position the player's current walk passes through, from its start to its target.
     /// </summary>
     /// <param name="player">The walking player.</param>

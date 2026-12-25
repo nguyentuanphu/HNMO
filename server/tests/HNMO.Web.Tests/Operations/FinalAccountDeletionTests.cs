@@ -169,6 +169,9 @@ public sealed class FinalAccountDeletionTests
             var acc = pctx.CreateNew<Account>();
             acc.LoginName = Logins[0];
             acc.State = AccountState.Banned;
+            var ch = pctx.CreateNew<Character>();
+            ch.Name = "RetryHero";
+            acc.Characters.Add(ch);
             await pctx.SaveChangesAsync().ConfigureAwait(false);
         }
 
@@ -179,8 +182,8 @@ public sealed class FinalAccountDeletionTests
         deletion.SetupSequence(d => d.DeleteLeftoversAsync(
                 Logins[0],
                 It.IsAny<Guid>(),
-                It.IsAny<IReadOnlyList<Guid>>(),
-                It.IsAny<IReadOnlyList<string>>(),
+                It.Is<IReadOnlyList<Guid>>(ids => ids.Count == 1),
+                It.Is<IReadOnlyList<string>>(names => names.Contains("RetryHero")),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("transient db failure"))
             .Returns(ValueTask.CompletedTask);
@@ -189,22 +192,32 @@ public sealed class FinalAccountDeletionTests
         login.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
         var ops = new AccountWriteOperations(provider, cfgSource.Object, login.Object, AdminOperationTestServices.CreateExecutor(), null, deletion.Object);
 
-        // First run: account is deleted, DeleteLeftoversAsync fails -> logs & continues, tombstone recorded, record kept for retry.
+        // First run: account is deleted, DeleteLeftoversAsync fails -> logs & continues, tombstone recorded, record kept with char ids/names.
         await ops.PermanentlyDeleteAccountAsync(Logins[0], default).ConfigureAwait(false);
         Assert.That(AccountDeletionStore.IsPurgedTombstone(Logins[0]), Is.True);
-        Assert.That(AccountDeletionStore.FindByLogin(Logins[0]), Is.Not.Null);
+        var pending = AccountDeletionStore.FindByLogin(Logins[0]);
+        Assert.That(pending, Is.Not.Null);
+        Assert.That(pending!.DeletedAccountId, Is.Not.Null);
+        Assert.That(pending.DeletedCharacterNames, Does.Contain("RetryHero"));
 
-        // Second run: account is already gone, DeleteLeftoversAsync is retried and record is removed.
+        // Second run: account is already gone, DeleteLeftoversAsync is retried with saved account/char ids & names, and record is removed.
         await ops.PermanentlyDeleteAccountAsync(Logins[0], default).ConfigureAwait(false);
         Assert.That(AccountDeletionStore.FindByLogin(Logins[0]), Is.Null);
         deletion.Verify(
             d => d.DeleteLeftoversAsync(
                 Logins[0],
-                It.IsAny<Guid>(),
-                It.IsAny<IReadOnlyList<Guid>>(),
-                It.IsAny<IReadOnlyList<string>>(),
+                pending.DeletedAccountId!.Value,
+                It.Is<IReadOnlyList<Guid>>(ids => ids.Count == 1),
+                It.Is<IReadOnlyList<string>>(names => names.Contains("RetryHero")),
                 It.IsAny<CancellationToken>()),
             Times.Exactly(2));
+
+        // Legacy record without the new fields still deserializes cleanly.
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<AccountDeletionStore.DeletedAccountRecord>(
+            """{"loginName":"legacyuser","deletedAtUtc":"2026-01-01T00:00:00Z","purgeAfterUtc":"2026-02-01T00:00:00Z","deletedBy":"admin","reason":"old","previousState":0}""",
+            new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
+        Assert.That(legacy?.LoginName, Is.EqualTo("legacyuser"));
+        Assert.That(legacy?.DeletedAccountId, Is.Null);
     }
 
     private static AccountWriteOperations Create(IFinalAccountDeletion? deletion)
