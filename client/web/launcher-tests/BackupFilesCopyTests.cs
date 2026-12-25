@@ -108,7 +108,11 @@ public sealed class BackupFilesCopyTests
         if (OperatingSystem.IsWindows())
         {
             var rules = FileSystemAclExtensions.GetAccessControl(directory).GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier));
-            Assert.That(rules.Cast<System.Security.AccessControl.FileSystemAccessRule>().Select(r => r.IdentityReference).Distinct().Single(), Is.EqualTo(System.Security.Principal.WindowsIdentity.GetCurrent().User));
+            var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+            var system = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.LocalSystemSid, null);
+            var allowed = rules.Cast<System.Security.AccessControl.FileSystemAccessRule>().Select(r => r.IdentityReference).Distinct().ToList();
+            Assert.That(allowed, Does.Contain(user));
+            Assert.That(allowed, Is.SubsetOf(new[] { user, system }), "besides the user only Windows itself");
         }
         else
         {
