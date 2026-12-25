@@ -1632,6 +1632,11 @@ public partial class MainForm : Form
             // Preserve cached news/notices while transitioning unreachable HTTP/TCP servers to offline.
             entry.Status = "offline";
         }
+        else if (entry.PingMs.HasValue && string.Equals(entry.Status, "offline", StringComparison.OrdinalIgnoreCase))
+        {
+            // Game port responded after an earlier outage, so do not leave the server stuck as offline.
+            entry.Status = "online";
+        }
 
         if (entry.Port != initialPort)
         {
