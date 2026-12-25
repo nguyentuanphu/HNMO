@@ -6,7 +6,8 @@
 
 import { coinName } from '../coinNames.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
-import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import type { HnmoPanel } from './hnmoPanel.js';
+import { createSeasonNinePanel } from './seasonNineLook.js';
 import { escapeHtml } from './escapeHtml.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { loadingLine, refusedInArena } from './serverAnswer.js';
@@ -237,7 +238,7 @@ export class GremoryCaseWindow {
   private keepClaimError = false;
 
   constructor(private readonly options: { message: (text: string) => void; send: SendPacket; claimTimeoutMs?: number }) {
-    this.panel = createHnmoPanel('hnmo-gremory-panel', tx('Gremory Case (Alt+K)', 'Kho Thưởng Gremory (Alt+K)'));
+    this.panel = createSeasonNinePanel('hnmo-gremory-panel', tx('Gremory Case (Alt+K)', 'Kho Thưởng Gremory (Alt+K)'));
     onLanguageChange(() => {
       this.panel.setTitle(tx('Gremory Case (Alt+K)', 'Kho Thưởng Gremory (Alt+K)'));
       if (this.panel.isOpen()) this.render();
@@ -415,7 +416,7 @@ export class EventInventoryRummyWindow {
   private lastReward = '';
 
   constructor(private readonly options: { message: (text: string) => void; send: SendPacket }) {
-    this.panel = createHnmoPanel('hnmo-rummy-panel', tx('Event Inventory & MU Rummy', 'Túi Sự Kiện & MU Rummy'));
+    this.panel = createSeasonNinePanel('hnmo-rummy-panel', tx('Event Inventory & MU Rummy', 'Túi Sự Kiện & MU Rummy'));
     onLanguageChange(() => {
       this.panel.setTitle(tx('Event Inventory & MU Rummy', 'Túi Sự Kiện & MU Rummy'));
       if (this.panel.isOpen()) this.render();
@@ -550,6 +551,8 @@ export class EventInventoryRummyWindow {
         const color = RUMMY_COLORS[card.color] ?? { text: '#ffffff', en: '?', vi: '?' };
         const colorName = currentLanguage() === 'vi' ? color.vi : color.en;
         btn.style.color = color.text;
+        btn.dataset.card = String(card.number);
+        btn.dataset.color = String(card.color);
         btn.textContent = `#${i} ${colorName} ${card.number}`;
       } else {
         btn.textContent = `#${i} —`;
@@ -601,7 +604,7 @@ export class MatchingWindow {
   private status = '';
 
   constructor(private readonly options: { level: () => number; message: (text: string) => void; send: SendPacket }) {
-    this.panel = createHnmoPanel('hnmo-matching-panel', tx('Party / Guild Matching', 'Tìm Nhóm / Bang Hội'));
+    this.panel = createSeasonNinePanel('hnmo-matching-panel', tx('Party / Guild Matching', 'Tìm Nhóm / Bang Hội'));
     onLanguageChange(() => {
       this.panel.setTitle(tx('Party / Guild Matching', 'Tìm Nhóm / Bang Hội'));
       if (this.panel.isOpen()) this.render();
@@ -787,7 +790,7 @@ export class StoreSearchWindow {
     openStore: (playerId: number) => void;
     send: SendPacket;
   }) {
-    this.panel = createHnmoPanel('hnmo-store-search-panel', tx('Personal Store Search', 'Tìm Cửa Hàng Cá Nhân'));
+    this.panel = createSeasonNinePanel('hnmo-store-search-panel', tx('Personal Store Search', 'Tìm Cửa Hàng Cá Nhân'));
     onLanguageChange(() => {
       this.panel.setTitle(tx('Personal Store Search', 'Tìm Cửa Hàng Cá Nhân'));
       if (this.panel.isOpen()) this.render();

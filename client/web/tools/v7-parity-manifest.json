@@ -91,6 +91,7 @@
     "screenshot.ts": { "kind": "web-only", "reason": "Browser WebGL canvas screenshot helper; desktop uses OS capture" },
     "serverAnswer.ts": { "kind": "helper", "note": "Tells when a window's system isn't available (the Arena, a switched-off feature); no window of its own" },
     "seasonColumns.ts": { "kind": "helper", "note": "Season feature column helper" },
+    "seasonNineLook.ts": { "kind": "helper", "note": "Season 9 pictures for the windows only that season has" },
     "seasonNinePictures.ts": { "kind": "helper", "note": "Reads the pictures of the Season 9 interface; no window of its own" },
     "seasonPlanWindow.ts": { "kind": "planned", "group": 6, "targetRml": "season_plan_window.rml" },
     "serverSelectWindow.ts": { "kind": "desktop", "desktopRml": "server_select.rml" },

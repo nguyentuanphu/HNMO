@@ -1,0 +1,177 @@
+// The look of the windows which only Season 9 has (Muun, Gremory Case, the card game, matching, shop search): the
+// pictures of that season's own interface. They stand on the frame of HNMO's windows (hnmoPanel.ts), which keeps the
+// older look until the pictures are there, and in the other seasons.
+
+import { currentSeason } from '../dataRoot.js';
+import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { getUiScalePercent } from './nativeText.js';
+import { seasonNinePicture } from './seasonNinePictures.js';
+
+/** A window's size in the pixels of the season's own layout, which was drawn for a screen 768 high. */
+const SIZE = { width: 327, height: 639 };
+const LAYOUT_HEIGHT = 768;
+const LOOK_CLASS = 'hnmo-s9';
+
+/** Pictures which only make sense together: the parts from left to right and top to bottom, and the size of each part. */
+const JOINED: Record<string, { parts: string[]; columns: number; widths: number[]; heights: number[] }> = {
+  box: { parts: Array.from({ length: 9 }, (_, i) => `textbg0${i + 1}`), columns: 3, widths: [10, 10, 10], heights: [10, 10, 10] },
+  field: { parts: ['textfield01', 'textfield02', 'textfield03'], columns: 3, widths: [8, 8, 8], heights: [24] },
+};
+
+const single = (names: string): string[] => names.split(' ');
+/** Every picture the sheet below names. */
+const PICTURES = [
+  ...single('popup_01_1 popup_bg01 popup_bg03 btn_close01 btn_close02 btn_close03 btn_s01 btn_s02 btn_s03 btn_s04'),
+  ...single('miniwindow_tap01 miniwindow_tap02 scroll_bg02 scroll01 scroll02 scroll_btn01 scroll_btn02 scroll_btn05 scroll_btn06'),
+  ...single('Gremory_ItemBtn00 Gremory_ItemBtn01 event_cardslot item_select'),
+  ...Array.from({ length: 9 }, (_, i) => `card0${i + 1}_1`),
+];
+
+/** The scale of these windows: as large as the season's own on this screen, but never too small to read. */
+export function seasonNineScale(width = window.innerWidth, height = window.innerHeight): number {
+  return Math.min(Math.max(height / LAYOUT_HEIGHT, 0.9) * getUiScalePercent() / 100, (width - 4) / SIZE.width);
+}
+
+async function pictureElement(name: string): Promise<HTMLImageElement> {
+  const image = new Image();
+  image.src = await seasonNinePicture(name);
+  await image.decode();
+  return image;
+}
+
+/** Joins the parts to one picture, so that a box or field can grow by its middle. */
+async function joined(name: string): Promise<string> {
+  const { parts, columns, widths, heights } = JOINED[name]!;
+  const images = await Promise.all(parts.map(pictureElement));
+  const canvas = document.createElement('canvas');
+  canvas.width = widths.reduce((sum, value) => sum + value, 0);
+  canvas.height = heights.reduce((sum, value) => sum + value, 0);
+  const context = canvas.getContext('2d')!;
+  images.forEach((image, i) => {
+    const column = i % columns, row = Math.floor(i / columns);
+    const before = (sizes: number[], count: number) => sizes.slice(0, count).reduce((sum, value) => sum + value, 0);
+    context.drawImage(image, before(widths, column), before(heights, row), widths[column]!, heights[row]!);
+  });
+  return canvas.toDataURL();
+}
+
+/** The sheet. A length is a pixel of the season's own layout; the pictures' files are scaled to powers of two, so cuts are in percent. */
+function sheet(at: (name: string) => string): string {
+  const W = `.${LOOK_CLASS}`, P = `${W} .hnmo-panel`;
+  const button = (name: string) => `border-image: ${at(name)} 0 23% fill / 0 16px stretch;`;
+  const tab = (name: string) => `border-image: ${at(name)} 0 11% fill / 0 12px stretch;`;
+  return `
+${W} { --hnmo-window-scale: var(--hnmo-s9-scale); }
+${P} {
+  width: ${SIZE.width}px; min-width: 0; height: min(${SIZE.height}px, calc((100dvh - var(--hnmo-keyboard-inset, 0px)) / var(--hnmo-window-scale) - 4px));
+  max-height: none; padding: 0; color: #d8d0c0; font-size: 12px; line-height: 15px; border: 0; border-image: none;
+  background: ${at('popup_01_1')} center top / 327px 73px no-repeat,
+    ${at('popup_bg01')} center 73px / 321px min(180px, calc(100% - 110px)) no-repeat,
+    ${at('popup_bg03')} center bottom / 327px min(386px, calc(100% - 73px)) no-repeat;
+}
+${P}::before { display: none; }
+${P}-head { height: 73px; min-height: 0; }
+${P}-title {
+  position: absolute; left: 50px; right: 50px; top: 45px; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: #ffe0a0; font-size: 12px; line-height: 17px; text-align: center;
+}
+/* A finger or a mouse gets more room than the small cross. */
+${P}-close { right: 12px; top: 36px; width: 36px; height: 36px; zoom: 1; border: 0; border-image: none; background: ${at('btn_close01')} center / 19px 19px no-repeat; }
+${P}-close:hover { background-image: ${at('btn_close02')}; }
+${P}-close:active { background-image: ${at('btn_close03')}; }
+${P}-body { margin: 10px 20px 22px 26px; padding: 0 4px 0 0; gap: 6px; border: 0; border-image: none; }
+${P} .hnmo-tabs { flex-wrap: nowrap; gap: 0; border-bottom: 0; }
+${P} .hnmo-tab { flex: 1 1 0; max-width: 130px; height: 31px; padding: 0; border: 0 solid transparent; border-width: 0 8px; background: none; color: #d8c8a0; line-height: 31px; ${tab('miniwindow_tap01')} }
+${P} .hnmo-tab.active { color: #ffffff; ${tab('miniwindow_tap02')} }
+${P} .hnmo-btn { min-width: 70px; height: 30px; border-width: 0 10px; background: none; color: #d8c8a0; font-weight: normal; line-height: 30px; ${button('btn_s01')} }
+${P} .hnmo-btn:hover:not(:disabled) { color: #ffffff; ${button('btn_s02')} }
+${P} .hnmo-btn:active:not(:disabled) { ${button('btn_s03')} }
+${P} .hnmo-btn:disabled { color: #8f8a80; opacity: 1; ${button('btn_s04')} }
+${P} :is(input:not([type="checkbox"], [type="radio"]), select) {
+  height: 24px; padding: 0 2px; border: 0 solid transparent; border-width: 0 6px; background: none; color: #ffffff; font-size: 12px;
+  border-image: ${at('field')} 0 8 fill / 0 8px stretch;
+}
+${P} .hnmo-card, ${P} .hnmo-box {
+  padding: 2px 0; border: 5px solid transparent; background: none; border-image: ${at('box')} 10 fill / 10px stretch;
+}
+/* A name or title in one long word goes on in the next line. */
+${P}-body { overflow-wrap: anywhere; }
+${P} .hnmo-muted { color: #a89f8c; }
+${P} .hnmo-gremory-row { min-height: 63px; box-sizing: border-box; padding: 3px 6px 3px 8px; border: 0; border-image: none; background: ${at('Gremory_ItemBtn00')} 0 0 / 100% 100% no-repeat; }
+${P} .hnmo-gremory-row:hover { background-image: ${at('Gremory_ItemBtn01')}; }
+${P} .hnmo-gremory-row strong { display: block; padding-left: 16px; line-height: 20px; }
+/* The card game: five places with the game's cards; red, blue and yellow are the same cards in a tint, as on the desktop. */
+${P} #rummy-slots { flex-wrap: nowrap; justify-content: center; gap: 2px; }
+${P} .rummy-slot, ${P} .rummy-slot:is(:hover, :active, :disabled):is(:not(:disabled), :disabled) {
+  position: relative; min-width: 0; max-width: none; width: 52px; height: 70px; zoom: 1; padding: 54px 0 0; border: 0; border-image: none; font-size: 10px; line-height: 14px;
+  background: ${at('event_cardslot')} center top / 44px 52px no-repeat;
+}
+${P} .rummy-slot[data-card]::before {
+  content: ""; position: absolute; left: 8px; top: 4px; width: 36px; height: 44px; background: var(--card) 0 0 / 100% 100% no-repeat, var(--tint); background-blend-mode: multiply;
+}
+${P} .rummy-slot[data-color="1"] { --tint: #ff8878; }
+${P} .rummy-slot[data-color="2"] { --tint: #88b8ff; }
+${P} .rummy-slot[data-color="3"] { --tint: #ffe070; }
+${Array.from({ length: 9 }, (_, i) => `${P} .rummy-slot[data-card="${i + 1}"] { --card: ${at(`card0${i + 1}_1`)}; }`).join('\n')}
+${P} .rummy-slot[aria-pressed="true"]::after { content: ""; position: absolute; left: 8px; top: 4px; width: 36px; height: 45px; background: ${at('item_select')} 0 0 / 100% 100% no-repeat; }
+${P}-body::-webkit-scrollbar { width: 22px; }
+${P}-body::-webkit-scrollbar-track { border: 0; border-image: none; background: ${at('scroll_bg02')} center top / 15px 8px repeat-y; }
+${P}-body::-webkit-scrollbar-thumb { min-height: 41px; border: 0; border-image: none; background: ${at('scroll01')} center / 16px 41px no-repeat; }
+${P}-body::-webkit-scrollbar-thumb:hover { background-image: ${at('scroll02')}; }
+${P}-body::-webkit-scrollbar-button:single-button { display: block; width: 22px; height: 14px; }
+${P}-body::-webkit-scrollbar-button:single-button:vertical:decrement { background: ${at('scroll_btn01')} center / 22px 14px no-repeat; }
+${P}-body::-webkit-scrollbar-button:single-button:vertical:increment { background: ${at('scroll_btn05')} center / 22px 14px no-repeat; }
+@media (pointer: coarse) {
+  /* A finger needs 44 pixels of the screen, also where the window is drawn smaller. */
+  ${P}-close { width: calc(44px / var(--hnmo-window-scale)); height: calc(44px / var(--hnmo-window-scale)); right: 8px; top: calc(54px - 22px / var(--hnmo-window-scale)); }
+  ${P} :is(.hnmo-btn:not(.rummy-slot), .hnmo-tab, input:not([type="checkbox"], [type="radio"]), select) { zoom: 1; height: calc(44px / var(--hnmo-window-scale)); font-size: 13px; line-height: calc(44px / var(--hnmo-window-scale)); }
+}
+`;
+}
+
+let preparing: Promise<void> | null = null;
+
+/** Loads the pictures once; a failed try is made again at the next opening. */
+function prepare(): Promise<void> {
+  preparing ??= (async () => {
+    const names = [...PICTURES, ...Object.keys(JOINED)];
+    const urls = await Promise.all(names.map((name) => (JOINED[name] ? joined(name) : seasonNinePicture(name))));
+    const known = new Map(names.map((name, i) => [name, `url("${urls[i]!}")`]));
+    const style = document.createElement('style');
+    style.id = 'hnmo-s9-look';
+    style.textContent = sheet((name) => {
+      const url = known.get(name);
+      if (!url) throw new Error(`${name} is not in the list of pictures`);
+      return url;
+    });
+    const scale = () => { document.documentElement.style.setProperty('--hnmo-s9-scale', seasonNineScale().toFixed(3)); };
+    scale();
+    window.addEventListener('resize', scale);
+    document.head.append(style);
+  })();
+  preparing.catch(() => { preparing = null; });
+  return preparing;
+}
+
+/** A window of Season 9: HNMO's shared frame, which gets the season's own pictures in a Season 9 realm. */
+export function createSeasonNinePanel(id: string, title: string, onClose?: () => void): HnmoPanel {
+  const shared = createHnmoPanel(id, title, onClose);
+  let drawn = false;
+  const draw = (wanted: boolean): void => {
+    if (drawn === wanted) return;
+    drawn = wanted;
+    shared.backdrop.classList.toggle(LOOK_CLASS, wanted);
+  };
+  return {
+    ...shared,
+    open: () => {
+      const seasonNine = currentSeason() === 's9';
+      if (!seasonNine) draw(false);
+      else {
+        prepare().then(() => { draw(currentSeason() === 's9'); })
+          .catch((error: unknown) => { console.warn('Season 9 interface', error); });
+      }
+      shared.open();
+    },
+  };
+}
