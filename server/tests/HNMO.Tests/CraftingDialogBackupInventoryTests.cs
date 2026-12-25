@@ -15,7 +15,7 @@ using HNMO.GameLogic.PlayerActions;
 
 /// <summary>
 /// Tests for the backup of the inventory which is taken when a crafting NPC (Chaos Goblin, Pet
-/// Trainer, ...) is opened, and restored when the player disconnects before the mix.
+/// Trainer, ...) is opened, and used when the player disconnects before the mix.
 /// </summary>
 [TestFixture]
 public class CraftingDialogBackupInventoryTests
@@ -68,20 +68,24 @@ public class CraftingDialogBackupInventoryTests
     }
 
     /// <summary>
-    /// Verifies that a disconnect while the crafting dialog is still open restores the backup, which
-    /// puts the item in the machine back into its inventory slot.
+    /// Verifies that a disconnect while the crafting dialog is still open puts the item in the
+    /// machine back into its inventory slot, and changes nothing else.
     /// </summary>
     [Test]
-    public async ValueTask DisconnectWhileTheCraftingDialogIsOpenRestoresTheBackupAsync()
+    public async ValueTask DisconnectWhileTheCraftingDialogIsOpenGivesTheItemBackAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         var inventory = InventoryOf(player).ItemStorage;
         var ingredient = CreateItem();
         Assert.That(await InventoryOf(player).AddItemAsync(ingredient).ConfigureAwait(false), Is.True);
+        inventory.Money = 500;
         var ingredientSlot = ingredient.ItemSlot;
         await new TalkNpcAction().TalkToNpcAsync(player, CreateCraftingNpc()).ConfigureAwait(false);
         await PutIntoTheMachineAsync(player, ingredient).ConfigureAwait(false);
         Assert.That(player.BackupInventory, Is.Not.Null);
+        var loot = CreateItem();
+        Assert.That(await InventoryOf(player).AddItemAsync((byte)(ingredientSlot + 1), loot).ConfigureAwait(false), Is.True);
+        inventory.Money += GainedMoney;
 
         await player.RemoveFromGameAsync().ConfigureAwait(false);
 
@@ -89,6 +93,8 @@ public class CraftingDialogBackupInventoryTests
         {
             Assert.That(inventory.Items.Count(item => ReferenceEquals(item, ingredient)), Is.EqualTo(1));
             Assert.That(ingredient.ItemSlot, Is.EqualTo(ingredientSlot));
+            Assert.That(inventory.Items, Does.Contain(loot), "what came in the meantime stays");
+            Assert.That(inventory.Money, Is.EqualTo(500 + GainedMoney));
             Assert.That(player.BackupInventory, Is.Null);
         });
     }

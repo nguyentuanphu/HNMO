@@ -3528,6 +3528,9 @@
   <data name="OnboardingGuideEnabled" xml:space="preserve">
     <value>Hiện hướng dẫn cho nhân vật mới</value>
   </data>
+  <data name="OnboardingGiftsPerAccount" xml:space="preserve">
+    <value>Quà của hướng dẫn chỉ tặng một lần mỗi tài khoản (nhân vật mới không nhận lại)</value>
+  </data>
   <data name="OnboardingNewMaxLevel" xml:space="preserve">
     <value>Mới tới cấp</value>
   </data>

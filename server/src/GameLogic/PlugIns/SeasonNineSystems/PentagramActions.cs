@@ -17,6 +17,9 @@ using HNMO.GameLogic.Views.Inventory;
 /// </summary>
 public static class PentagramActions
 {
+    /// <summary>How far the player may stand from the mix NPC.</summary>
+    private const int MixNpcRange = 6;
+
     /// <summary>Gets or sets the random number source: a value in [0, max) (tests replace it).</summary>
     internal static Func<int, int> NextRandom { get; set; } = static max => Rand.NextInt(0, max);
 
@@ -448,7 +451,7 @@ public static class PentagramActions
     {
         if (configuration.PentagramMixNpcNumber > 0)
         {
-            return player.OpenedNpc?.Definition.Number == configuration.PentagramMixNpcNumber;
+            return player.CurrentMap?.GetNpcsInRange(player.Position, MixNpcRange).Any(npc => npc.Definition.Number == configuration.PentagramMixNpcNumber) is true;
         }
 
         return player.CurrentMap is not { } map || map.Terrain.SafezoneMap[player.Position.X, player.Position.Y];

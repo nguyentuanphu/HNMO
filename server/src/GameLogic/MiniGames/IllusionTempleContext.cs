@@ -166,6 +166,12 @@ public sealed class IllusionTempleContext : MiniGameContext
     private readonly ConcurrentDictionary<Player, byte> _skillPoints = new();
 
     /// <summary>
+    /// The team and the skill points of the characters who left during the match, for those who come back after losing
+    /// the connection.
+    /// </summary>
+    private readonly ConcurrentDictionary<Guid, (IllusionTempleTeam Team, byte SkillPoints)> _leftTeams = new();
+
+    /// <summary>
     /// The experience granted to a winner, so that it can be reported back in the result packet.
     /// </summary>
     private readonly ConcurrentDictionary<Player, int> _grantedExperience = new();
@@ -198,6 +204,11 @@ public sealed class IllusionTempleContext : MiniGameContext
     /// target of the map's spawn gates 154 to 159, one per temple.
     /// </summary>
     private readonly Point _illusionForcesCoordinates = new Point(194, 124);
+
+    /// <summary>
+    /// If the teams are made. Before, a player who leaves the waiting room doesn't end the event for the others.
+    /// </summary>
+    private volatile bool _isMatchStarted;
 
     /// <summary>
     /// The time which is left until the match ends.
@@ -506,6 +517,61 @@ public sealed class IllusionTempleContext : MiniGameContext
 
     /// <inheritdoc />
     /// <remarks>
+    /// Who comes back after losing the connection is in the same team again, with the same skill points.
+    /// </remarks>
+    internal override async ValueTask<bool> TryRejoinAsync(Player player)
+    {
+        // Before the player is registered: the match may end right after that, and then only a member of a team wins.
+        var hasTeam = this._leftTeams.TryRemove(player.SelectedCharacter?.Id ?? Guid.Empty, out var left);
+        if (hasTeam)
+        {
+            this._teams[player] = left.Team;
+            this._skillPoints[player] = left.SkillPoints;
+        }
+
+        if (await base.TryRejoinAsync(player).ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        this._teams.TryRemove(player, out _);
+        this._skillPoints.TryRemove(player, out _);
+        return false;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// A player who has a team when he appears on the map came back during the match: his client doesn't know yet that
+    /// the battle is on, and his team mates' party doesn't have him any more.
+    /// </remarks>
+    protected override async ValueTask OnObjectAddedToMapAsync((GameMap Map, ILocateable Object) args)
+    {
+        await base.OnObjectAddedToMapAsync(args).ConfigureAwait(false);
+        if (args.Object is not Player player || !this._teams.TryGetValue(player, out var team))
+        {
+            return;
+        }
+
+        if (player.Party is null && this._teams.FirstOrDefault(entry => entry.Value == team && entry.Key != player).Key is { } teamMate)
+        {
+            var party = teamMate.Party;
+            if (party is null)
+            {
+                party = player.GameContext.PartyManager.CreateParty();
+                await party.AddAsync(teamMate).ConfigureAwait(false);
+            }
+
+            await party.AddAsync(player).ConfigureAwait(false);
+        }
+
+        await player.InvokeViewPlugInAsync<IIllusionTempleEventStateViewPlugIn>(
+            p => p.ChangeEventStateAsync((byte)this.Definition.GameLevel, IllusionTempleEventStatus.BattleStarted)).ConfigureAwait(false);
+        await player.InvokeViewPlugInAsync<IIllusionTempleSkillPointUpdateViewPlugin>(
+            p => p.UpdateSkillPointsAsync(this._skillPoints.GetValueOrDefault(player, InitialSkillPoints))).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
     /// Split the players into the two teams and place them at their team's spawn point.
     /// </remarks>
     protected override async ValueTask OnGameStartAsync(ICollection<Player> players)
@@ -514,9 +580,12 @@ public sealed class IllusionTempleContext : MiniGameContext
         {
             // Not enough players made it into the arena (e.g. some left again during the countdown) -
             // there's nobody to split into two teams, so the match can't be played.
+            await this.ReturnEntranceCostsAsync().ConfigureAwait(false);
             this.FinishEvent();
             return;
         }
+
+        this._isMatchStarted = true;
 
         var playersArray = players.ToArray();
 
@@ -684,8 +753,12 @@ public sealed class IllusionTempleContext : MiniGameContext
             }
 
             // Otherwise he'd keep showing up as an alive team mate on the mini map of his former team.
-            this._teams.TryRemove(player, out _);
-            this._skillPoints.TryRemove(player, out _);
+            var hadTeam = this._teams.TryRemove(player, out var team);
+            var hadPoints = this._skillPoints.TryRemove(player, out var skillPoints);
+            if (hadTeam && player.SelectedCharacter is { } character)
+            {
+                this._leftTeams[character.Id] = (team, hadPoints ? skillPoints : InitialSkillPoints);
+            }
         }
 
         await base.OnObjectRemovedFromMapAsync(args).ConfigureAwait(false);
@@ -699,7 +772,7 @@ public sealed class IllusionTempleContext : MiniGameContext
             await this.SpawnRandomStatueAsync().ConfigureAwait(false);
         }
 
-        if (args.Object is Player && this.PlayerCount < this.MinimumPlayerCount)
+        if (args.Object is Player && this._isMatchStarted && this.PlayerCount < this.MinimumPlayerCount)
         {
             this.FinishEvent();
         }

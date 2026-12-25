@@ -8,6 +8,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns;
 
 /// <summary>
 /// The shared progression rules of server-side bots: how a bot of a given class invests its stat
@@ -23,6 +24,12 @@ internal static class BotProgression
     /// to exactly this assignment (see <c>QuestCompletionAction</c>), so bots take the direct route.
     /// </summary>
     public const int ClassEvolutionLevel = 200;
+
+    /// <summary>The first number of HNMO's own skills (four for each class).</summary>
+    private const short FirstHnmoSkillNumber = 700;
+
+    /// <summary>The last number of HNMO's own skills.</summary>
+    private const short LastHnmoSkillNumber = 727;
 
     /// <summary>The item group of skill orbs.</summary>
     internal const byte SkillOrbItemGroup = 12;
@@ -399,7 +406,18 @@ internal static class BotProgression
     /// </summary>
     /// <param name="number">The skill number.</param>
     /// <returns><c>true</c> for a trial quest skill.</returns>
-    public static bool IsTrialQuestSkill(int number) => number is >= 700 and <= 727 && (number - 700) % 4 == 3;
+    public static bool IsTrialQuestSkill(int number) => number is >= FirstHnmoSkillNumber and <= LastHnmoSkillNumber && (number - FirstHnmoSkillNumber) % 4 == 3;
+
+    /// <summary>
+    /// Whether players can learn the skill in this realm. HNMO's own skills come only by level
+    /// (<see cref="LearnSkillsByLevelPlugIn"/>): where that is switched off (as in Classic), bots don't get them either.
+    /// </summary>
+    /// <param name="skill">The skill.</param>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns><c>true</c>, unless it's a skill by level and these are switched off.</returns>
+    public static bool IsLearnableByPlayers(Skill skill, IGameContext gameContext)
+        => skill.Number is < FirstHnmoSkillNumber or > LastHnmoSkillNumber
+            || gameContext.PlugInManager.IsPlugInActive(typeof(LearnSkillsByLevelPlugIn));
 
     /// <summary>
     /// Determines whether the skill is one a bot may own at all: an actual attack skill, or a
