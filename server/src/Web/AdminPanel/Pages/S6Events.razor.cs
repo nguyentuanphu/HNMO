@@ -72,6 +72,10 @@ public partial class S6Events : ComponentBase
 
     private string ZoneHint => string.Format(this.L("In {0}.", "Theo {0}."), EventText.Zone(this._configuration?.TimeZone));
 
+    private IReadOnlyList<(string Name, string Time)> MissedEvents => this._state.MissedSlots
+        .Select(missed => (missed.Key == "lms" ? this.L("Last Man Standing", "Chiến Trường Sinh Tử") : this.L("Loren Deep Assault", "Quái Xâm Lăng Loren Deep"), missed.Value))
+        .ToList();
+
     private string LmsSummary
     {
         get
@@ -226,6 +230,10 @@ public partial class S6Events : ComponentBase
                     this._statusIsError = true;
                     this._statusMessage = this.L("An LMS round is already active.", "Vòng đấu LMS hiện đang diễn ra.");
                     break;
+                case "ChannelOff":
+                    this._statusIsError = true;
+                    this._statusMessage = this.L("The channel for these events is off. Turn it on or choose another one.", "Kênh dành cho các sự kiện này đang tắt. Hãy bật kênh hoặc chọn kênh khác.");
+                    break;
                 default:
                     this._statusIsError = true;
                     this._statusMessage = this.L("Turn Last Man Standing on and save first.", "Hãy bật Chiến Trường Sinh Tử và lưu trước.");
@@ -333,6 +341,10 @@ public partial class S6Events : ComponentBase
                 case "AlreadyRunning":
                     this._statusIsError = true;
                     this._statusMessage = this.L("A Loren Deep assault is already active.", "Sự kiện Loren Deep đang diễn ra.");
+                    break;
+                case "ChannelOff":
+                    this._statusIsError = true;
+                    this._statusMessage = this.L("The channel for these events is off. Turn it on or choose another one.", "Kênh dành cho các sự kiện này đang tắt. Hãy bật kênh hoặc chọn kênh khác.");
                     break;
                 default:
                     this._statusIsError = true;
