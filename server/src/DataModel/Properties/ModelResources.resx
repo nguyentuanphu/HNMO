@@ -769,6 +769,12 @@
   <data name="CharacterQuestState_LastFinishedQuest_Description" xml:space="preserve">
     <value></value>
   </data>
+  <data name="CharacterQuestState_FinishedQuestNumbers_Caption" xml:space="preserve">
+    <value>Finished One-time Quests</value>
+  </data>
+  <data name="CharacterQuestState_FinishedQuestNumbers_Description" xml:space="preserve">
+    <value>The numbers of the finished quests of this group which can be done only once, separated by commas. Remove a number to allow the quest again; the last finished quest counts too.</value>
+  </data>
   <data name="CharacterQuestState_ActiveQuest_Caption" xml:space="preserve">
     <value>Active Quest</value>
   </data>
