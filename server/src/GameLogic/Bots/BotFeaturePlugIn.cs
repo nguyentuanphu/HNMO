@@ -353,7 +353,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
 
         // The proof-of-concept accounts remain an optional extra hook to animate existing (non-bot)
         // accounts. They are not part of the partitioned population, so only one server animates them.
-        // A host without a linked account can't use them, else they would go around the limit.
+        // A host with a limit can't use them, else they would go around it.
         if (partition.IsGenerator && !BotLimit.IsLimited)
         {
             foreach (var loginName in configuration.ParseProofOfConceptAccounts())

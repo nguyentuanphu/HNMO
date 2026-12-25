@@ -197,7 +197,7 @@ public sealed class AdminPanelConsolidationTests
     [Test]
     public async Task BotsSettingsLimitsAHostWithoutAccountAsync()
     {
-        BotLimit.LinkCheck = () => false;
+        BotLimit.MaximumForTests = () => 10;
         try
         {
             var provider = new InMemoryPersistenceContextProvider();
@@ -232,7 +232,7 @@ public sealed class AdminPanelConsolidationTests
         }
         finally
         {
-            BotLimit.LinkCheck = () => true;
+            BotLimit.MaximumForTests = () => null;
         }
     }
 
