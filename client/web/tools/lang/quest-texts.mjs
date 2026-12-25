@@ -135,8 +135,9 @@ export function check(texts, translation) {
 export function load(repository = REPOSITORY) {
   const sources = QUEST_FILES.map((file) => readFileSync(path.join(repository, SERVER, file), 'utf8'));
   const quests = sources.flatMap(questsOf), kills = sources.flatMap(killsOf);
+  // The name which stands over the monster in the Vietnamese game.
   const { monsters } = JSON.parse(readFileSync(path.join(repository, DATA_FOLDERS[0], 'Monsters/Monsters.json'), 'utf8'));
-  const monsterNames = new Map(monsters.flatMap(({ name, numbers }) => numbers.map(({ number }) => [number, name.en])));
+  const monsterNames = new Map(monsters.flatMap(({ name, numbers }) => numbers.map(({ number }) => [number, name.vi || name.en])));
   const texts = new Map(), without = [];
   for (const folder of DATA_FOLDERS) {
     const local = path.join(repository, folder, 'Local'), words = path.join(local, 'Eng/QuestWords_eng.bmd');

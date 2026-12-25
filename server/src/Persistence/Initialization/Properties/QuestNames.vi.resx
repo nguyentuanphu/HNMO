@@ -187,39 +187,39 @@
   <data name="ClearingAPathToIcarusRageFighter" xml:space="preserve"><value>Mở đường đến Icarus (Thiết Binh)</value></data>
   <data name="ClearingAPathToIcarusDarkLord" xml:space="preserve"><value>Mở đường đến Icarus (Chúa Tể)</value></data>
   <data name="ClearingAPathToIcarusMagicGladiator" xml:space="preserve"><value>Mở đường đến Icarus (Đấu Sĩ)</value></data>
-  <data name="ContinuingAttacksOnBarriers3Summoner" xml:space="preserve"><value>Kết giới liên tục bị tấn công (3) (Thuật Sĩ)</value></data>
-  <data name="ContinuingAttacksOnBarriers3BloodySummoner" xml:space="preserve"><value>Kết giới liên tục bị tấn công (3) (Thuật Sư)</value></data>
-  <data name="ContinuingAttacksOnBarriers3FairyElf" xml:space="preserve"><value>Kết giới liên tục bị tấn công (3) (Tiên Nữ)</value></data>
-  <data name="ContinuingAttacksOnBarriers3MuseElf" xml:space="preserve"><value>Kết giới liên tục bị tấn công (3) (Thánh Nữ)</value></data>
-  <data name="ContinuingAttacksOnBarriers3DarkKnight" xml:space="preserve"><value>Kết giới liên tục bị tấn công (3) (Chiến Binh)</value></data>
-  <data name="ContinuingAttacksOnBarriers3BladeKnight" xml:space="preserve"><value>Kết giới liên tục bị tấn công (3) (Kỵ Sĩ)</value></data>
-  <data name="ContinuingAttacksOnBarriers3DarkWizard" xml:space="preserve"><value>Kết giới liên tục bị tấn công (3) (Phù Thủy)</value></data>
-  <data name="ContinuingAttacksOnBarriers3SoulMaster" xml:space="preserve"><value>Kết giới liên tục bị tấn công (3) (Pháp Sư)</value></data>
-  <data name="ContinuingAttacksOnBarriers3RageFighter" xml:space="preserve"><value>Kết giới liên tục bị tấn công (3) (Thiết Binh)</value></data>
-  <data name="ContinuingAttacksOnBarriers3DarkLord" xml:space="preserve"><value>Kết giới liên tục bị tấn công (3) (Chúa Tể)</value></data>
-  <data name="ContinuingAttacksOnBarriers3MagicGladiator" xml:space="preserve"><value>Kết giới liên tục bị tấn công (3) (Đấu Sĩ)</value></data>
-  <data name="ContinuingAttacksOnBarriers2Summoner" xml:space="preserve"><value>Kết giới liên tục bị tấn công (2) (Thuật Sĩ)</value></data>
-  <data name="ContinuingAttacksOnBarriers2BloodySummoner" xml:space="preserve"><value>Kết giới liên tục bị tấn công (2) (Thuật Sư)</value></data>
-  <data name="ContinuingAttacksOnBarriers2FairyElf" xml:space="preserve"><value>Kết giới liên tục bị tấn công (2) (Tiên Nữ)</value></data>
-  <data name="ContinuingAttacksOnBarriers2MuseElf" xml:space="preserve"><value>Kết giới liên tục bị tấn công (2) (Thánh Nữ)</value></data>
-  <data name="ContinuingAttacksOnBarriers2DarkKnight" xml:space="preserve"><value>Kết giới liên tục bị tấn công (2) (Chiến Binh)</value></data>
-  <data name="ContinuingAttacksOnBarriers2BladeKnight" xml:space="preserve"><value>Kết giới liên tục bị tấn công (2) (Kỵ Sĩ)</value></data>
-  <data name="ContinuingAttacksOnBarriers2DarkWizard" xml:space="preserve"><value>Kết giới liên tục bị tấn công (2) (Phù Thủy)</value></data>
-  <data name="ContinuingAttacksOnBarriers2SoulMaster" xml:space="preserve"><value>Kết giới liên tục bị tấn công (2) (Pháp Sư)</value></data>
-  <data name="ContinuingAttacksOnBarriers2RageFighter" xml:space="preserve"><value>Kết giới liên tục bị tấn công (2) (Thiết Binh)</value></data>
-  <data name="ContinuingAttacksOnBarriers2DarkLord" xml:space="preserve"><value>Kết giới liên tục bị tấn công (2) (Chúa Tể)</value></data>
-  <data name="ContinuingAttacksOnBarriers2MagicGladiator" xml:space="preserve"><value>Kết giới liên tục bị tấn công (2) (Đấu Sĩ)</value></data>
-  <data name="ContinuingAttacksOnBarriers1Summoner" xml:space="preserve"><value>Kết giới liên tục bị tấn công (1) (Thuật Sĩ)</value></data>
-  <data name="ContinuingAttacksOnBarriers1BloodySummoner" xml:space="preserve"><value>Kết giới liên tục bị tấn công (1) (Thuật Sư)</value></data>
-  <data name="ContinuingAttacksOnBarriers1FairyElf" xml:space="preserve"><value>Kết giới liên tục bị tấn công (1) (Tiên Nữ)</value></data>
-  <data name="ContinuingAttacksOnBarriers1MuseElf" xml:space="preserve"><value>Kết giới liên tục bị tấn công (1) (Thánh Nữ)</value></data>
-  <data name="ContinuingAttacksOnBarriers1DarkKnight" xml:space="preserve"><value>Kết giới liên tục bị tấn công (1) (Chiến Binh)</value></data>
-  <data name="ContinuingAttacksOnBarriers1BladeKnight" xml:space="preserve"><value>Kết giới liên tục bị tấn công (1) (Kỵ Sĩ)</value></data>
-  <data name="ContinuingAttacksOnBarriers1DarkWizard" xml:space="preserve"><value>Kết giới liên tục bị tấn công (1) (Phù Thủy)</value></data>
-  <data name="ContinuingAttacksOnBarriers1SoulMaster" xml:space="preserve"><value>Kết giới liên tục bị tấn công (1) (Pháp Sư)</value></data>
-  <data name="ContinuingAttacksOnBarriers1RageFighter" xml:space="preserve"><value>Kết giới liên tục bị tấn công (1) (Thiết Binh)</value></data>
-  <data name="ContinuingAttacksOnBarriers1DarkLord" xml:space="preserve"><value>Kết giới liên tục bị tấn công (1) (Chúa Tể)</value></data>
-  <data name="ContinuingAttacksOnBarriers1MagicGladiator" xml:space="preserve"><value>Kết giới liên tục bị tấn công (1) (Đấu Sĩ)</value></data>
+  <data name="ContinuingAttacksOnBarriers3Summoner" xml:space="preserve"><value>Kết giới bị tấn công (3) (Thuật Sĩ)</value></data>
+  <data name="ContinuingAttacksOnBarriers3BloodySummoner" xml:space="preserve"><value>Kết giới bị tấn công (3) (Thuật Sư)</value></data>
+  <data name="ContinuingAttacksOnBarriers3FairyElf" xml:space="preserve"><value>Kết giới bị tấn công (3) (Tiên Nữ)</value></data>
+  <data name="ContinuingAttacksOnBarriers3MuseElf" xml:space="preserve"><value>Kết giới bị tấn công (3) (Thánh Nữ)</value></data>
+  <data name="ContinuingAttacksOnBarriers3DarkKnight" xml:space="preserve"><value>Kết giới bị tấn công (3) (Chiến Binh)</value></data>
+  <data name="ContinuingAttacksOnBarriers3BladeKnight" xml:space="preserve"><value>Kết giới bị tấn công (3) (Kỵ Sĩ)</value></data>
+  <data name="ContinuingAttacksOnBarriers3DarkWizard" xml:space="preserve"><value>Kết giới bị tấn công (3) (Phù Thủy)</value></data>
+  <data name="ContinuingAttacksOnBarriers3SoulMaster" xml:space="preserve"><value>Kết giới bị tấn công (3) (Pháp Sư)</value></data>
+  <data name="ContinuingAttacksOnBarriers3RageFighter" xml:space="preserve"><value>Kết giới bị tấn công (3) (Thiết Binh)</value></data>
+  <data name="ContinuingAttacksOnBarriers3DarkLord" xml:space="preserve"><value>Kết giới bị tấn công (3) (Chúa Tể)</value></data>
+  <data name="ContinuingAttacksOnBarriers3MagicGladiator" xml:space="preserve"><value>Kết giới bị tấn công (3) (Đấu Sĩ)</value></data>
+  <data name="ContinuingAttacksOnBarriers2Summoner" xml:space="preserve"><value>Kết giới bị tấn công (2) (Thuật Sĩ)</value></data>
+  <data name="ContinuingAttacksOnBarriers2BloodySummoner" xml:space="preserve"><value>Kết giới bị tấn công (2) (Thuật Sư)</value></data>
+  <data name="ContinuingAttacksOnBarriers2FairyElf" xml:space="preserve"><value>Kết giới bị tấn công (2) (Tiên Nữ)</value></data>
+  <data name="ContinuingAttacksOnBarriers2MuseElf" xml:space="preserve"><value>Kết giới bị tấn công (2) (Thánh Nữ)</value></data>
+  <data name="ContinuingAttacksOnBarriers2DarkKnight" xml:space="preserve"><value>Kết giới bị tấn công (2) (Chiến Binh)</value></data>
+  <data name="ContinuingAttacksOnBarriers2BladeKnight" xml:space="preserve"><value>Kết giới bị tấn công (2) (Kỵ Sĩ)</value></data>
+  <data name="ContinuingAttacksOnBarriers2DarkWizard" xml:space="preserve"><value>Kết giới bị tấn công (2) (Phù Thủy)</value></data>
+  <data name="ContinuingAttacksOnBarriers2SoulMaster" xml:space="preserve"><value>Kết giới bị tấn công (2) (Pháp Sư)</value></data>
+  <data name="ContinuingAttacksOnBarriers2RageFighter" xml:space="preserve"><value>Kết giới bị tấn công (2) (Thiết Binh)</value></data>
+  <data name="ContinuingAttacksOnBarriers2DarkLord" xml:space="preserve"><value>Kết giới bị tấn công (2) (Chúa Tể)</value></data>
+  <data name="ContinuingAttacksOnBarriers2MagicGladiator" xml:space="preserve"><value>Kết giới bị tấn công (2) (Đấu Sĩ)</value></data>
+  <data name="ContinuingAttacksOnBarriers1Summoner" xml:space="preserve"><value>Kết giới bị tấn công (1) (Thuật Sĩ)</value></data>
+  <data name="ContinuingAttacksOnBarriers1BloodySummoner" xml:space="preserve"><value>Kết giới bị tấn công (1) (Thuật Sư)</value></data>
+  <data name="ContinuingAttacksOnBarriers1FairyElf" xml:space="preserve"><value>Kết giới bị tấn công (1) (Tiên Nữ)</value></data>
+  <data name="ContinuingAttacksOnBarriers1MuseElf" xml:space="preserve"><value>Kết giới bị tấn công (1) (Thánh Nữ)</value></data>
+  <data name="ContinuingAttacksOnBarriers1DarkKnight" xml:space="preserve"><value>Kết giới bị tấn công (1) (Chiến Binh)</value></data>
+  <data name="ContinuingAttacksOnBarriers1BladeKnight" xml:space="preserve"><value>Kết giới bị tấn công (1) (Kỵ Sĩ)</value></data>
+  <data name="ContinuingAttacksOnBarriers1DarkWizard" xml:space="preserve"><value>Kết giới bị tấn công (1) (Phù Thủy)</value></data>
+  <data name="ContinuingAttacksOnBarriers1SoulMaster" xml:space="preserve"><value>Kết giới bị tấn công (1) (Pháp Sư)</value></data>
+  <data name="ContinuingAttacksOnBarriers1RageFighter" xml:space="preserve"><value>Kết giới bị tấn công (1) (Thiết Binh)</value></data>
+  <data name="ContinuingAttacksOnBarriers1DarkLord" xml:space="preserve"><value>Kết giới bị tấn công (1) (Chúa Tể)</value></data>
+  <data name="ContinuingAttacksOnBarriers1MagicGladiator" xml:space="preserve"><value>Kết giới bị tấn công (1) (Đấu Sĩ)</value></data>
   <data name="ContinuingRequestsForHelp4Summoner" xml:space="preserve"><value>Những lời cầu viện tiếp nối (4) (Thuật Sĩ)</value></data>
   <data name="ContinuingRequestsForHelp4BloodySummoner" xml:space="preserve"><value>Những lời cầu viện tiếp nối (4) (Thuật Sư)</value></data>
   <data name="ContinuingRequestsForHelp4FairyElf" xml:space="preserve"><value>Những lời cầu viện tiếp nối (4) (Tiên Nữ)</value></data>
@@ -359,7 +359,7 @@
   <data name="DisposeOfTheTownPlunderersMagicGladiator" xml:space="preserve"><value>Diệt lũ cướp phá thành! (Đấu Sĩ)</value></data>
   <data name="DisposeOfTheTownPlunderersDarkKnight" xml:space="preserve"><value>Diệt lũ cướp phá thành! (Chiến Binh)</value></data>
   <data name="DisposeOfTheTownPlunderersDarkWizard" xml:space="preserve"><value>Diệt lũ cướp phá thành! (Phù Thủy)</value></data>
-  <data name="SpiderHunt" xml:space="preserve"><value>Săn Spider!</value></data>
+  <data name="SpiderHunt" xml:space="preserve"><value>Săn Nhện!</value></data>
   <data name="IntoTheDarknessZone" xml:space="preserve"><value>Vào vùng 'bóng tối'</value></data>
   <data name="InfiltrateTheBarracksOfBalgass" xml:space="preserve"><value>Xâm nhập doanh trại Balgass</value></data>
   <data name="EvidenceOfStrength" xml:space="preserve"><value>Bằng chứng về sức mạnh</value></data>

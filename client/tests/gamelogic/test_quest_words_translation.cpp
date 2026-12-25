@@ -3,6 +3,7 @@
 #include "GameLogic/Quests/QuestWordsTranslation.h"
 
 using GameLogic::Quests::TranslateWords;
+using GameLogic::Quests::WithoutLineMarks;
 
 TEST_CASE("the quest words get their translation by the English text")
 {
@@ -14,6 +15,13 @@ TEST_CASE("the quest words get their translation by the English text")
     REQUIRE(translated.size() == 2);
     CHECK(translated.at(1) == L"V\u00e2ng.");
     CHECK(translated.at(2) == L"H\u1ea1 10 Spider.;R\u1ed3i quay l\u1ea1i.");
+}
+
+TEST_CASE("an answer shows no line marks, which only the windows that cut their own lines know")
+{
+    CHECK(WithoutLineMarks(L"I know.;To each his own!") == L"I know. To each his own!");
+    CHECK(WithoutLineMarks(L"Yes.") == L"Yes.");
+    CHECK(WithoutLineMarks(nullptr).empty());
 }
 
 TEST_CASE("a word without a translation is left out, so that it stays English")

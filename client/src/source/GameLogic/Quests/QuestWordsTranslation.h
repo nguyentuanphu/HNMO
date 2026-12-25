@@ -3,6 +3,7 @@
 #include "Core/Utilities/StringUtils.h"
 #include "json.hpp"
 
+#include <algorithm>
 #include <map>
 #include <string>
 #include <string_view>
@@ -28,5 +29,13 @@ inline std::map<int, std::wstring> TranslateWords(const std::map<int, std::wstri
             translated.emplace(index, StringUtils::NarrowToWide(text));
     }
     return translated;
+}
+
+// A text for a window which wraps it itself: ';' is the line break of the windows which cut their lines on their own.
+inline std::wstring WithoutLineMarks(const wchar_t* words)
+{
+    std::wstring text = words != nullptr ? words : L"";
+    std::replace(text.begin(), text.end(), L';', L' ');
+    return text;
 }
 } // namespace GameLogic::Quests
