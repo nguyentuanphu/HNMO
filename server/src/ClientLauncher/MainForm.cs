@@ -2686,6 +2686,7 @@ public partial class MainForm : Form
         this._passwordUsernameLabel.Text = LauncherLocalization.Get("Username", this._language);
         this._passwordLabel.Text = LauncherLocalization.Get("Password", this._language);
         this._rememberMeCheckBox.Text = LauncherLocalization.Get("RememberMe", this._language);
+        this._serverMenuButton.AccessibleName = LauncherLocalization.Get("ServerActionsMenu", this._language);
         this._repairButton.Text = LauncherLocalization.Get("RepairFiles", this._language);
         this._reportProblemButton.Text = LauncherLocalization.Get("ReportProblem", this._language);
         this._developerCreditLabel.Text = LauncherLocalization.Get("DeveloperCredit", this._language);

@@ -1548,6 +1548,16 @@ internal sealed class HostWindowForm : Form
         };
         SetPill(pill, text, isOn is true ? onBack : NeutralBadgeBg, isOn is true ? onFore : TextMuted);
         this.SetActionText(key, isOn is true ? "Turn off" : "Turn on", isOn is true ? "Tắt" : "Bật");
+        if (this._actionButtons.TryGetValue(key, out var switchBtns))
+        {
+            foreach (var b in switchBtns)
+            {
+                if (!b.IsDisposed)
+                {
+                    b.AccessibleDescription = text;
+                }
+            }
+        }
     }
 
     private CardPanel SwitchRow(string en, string vi, Label pill, Button button, Label explanation)
@@ -2947,7 +2957,6 @@ internal sealed class HostWindowForm : Form
 
         list.RemoveAll(b => b.IsDisposed);
         list.Add(button);
-        button.AccessibleName ??= key;
     }
 
     private void ClearDynamicActions(string prefix)
@@ -3574,7 +3583,6 @@ internal sealed class HostWindowForm : Form
             this._localized[btn] = (en, vi);
         }
 
-        btn.AccessibleName = key;
         this.RegisterAction(key, btn);
         return btn;
     }
