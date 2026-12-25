@@ -85,6 +85,9 @@ internal sealed record UpdateStatus(
 /// <summary>Checks for, downloads and starts the installation of HNMO updates (the launcher's side).</summary>
 internal sealed class HnmoUpdater
 {
+    /// <summary>What the host reads when a downloaded file isn't the one of the signed update.</summary>
+    private const string WrongFileMessage = "A downloaded file doesn't match its hash; nothing was changed. Try again later.";
+
     /// <summary>The name of the HTTP client for update downloads: it follows no redirect (a token never goes elsewhere).</summary>
     public const string DownloadClientName = "hnmo-updates";
 
@@ -1076,7 +1079,7 @@ internal sealed class HnmoUpdater
         }
         catch (Exception ex)
         {
-            const string safeDownloadFailure = "The update download failed; nothing was changed.";
+            var safeDownloadFailure = ex is DownloadedFileException ? WrongFileMessage : "The update download failed; nothing was changed.";
             this._logger.LogWarning(ex, "HNMO update download failed; nothing was changed.");
             lock (this._gate)
             {
@@ -1342,7 +1345,9 @@ internal sealed class HnmoUpdater
             UpdateApplier.AppendUpdateLog(this._saveDir, $"The update failed before installing; nothing was changed: {ex.Message}");
             var safeMessage = ex is UserFacingUpdateException
                 ? ex.Message
-                : "The update failed before installing; nothing was changed. See save/logs/update.log for details.";
+                : ex is DownloadedFileException
+                    ? WrongFileMessage
+                    : "The update failed before installing; nothing was changed. See save/logs/update.log for details.";
             lock (this._gate)
             {
                 this._state = "failed";
@@ -1389,6 +1394,9 @@ internal sealed class HnmoUpdater
     }
 
     private sealed class UserFacingUpdateException(string message) : InvalidOperationException(message);
+
+    /// <summary>A downloaded file isn't the one of the signed update.</summary>
+    private sealed class DownloadedFileException(string message) : InvalidDataException(message);
 
     private bool IsBackupRestoreActive() =>
         GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress || (this._isRestoreBlocked?.Invoke() ?? false);
@@ -1466,7 +1474,7 @@ internal sealed class HnmoUpdater
 
                 if (!string.Equals(await HashAsync(part).ConfigureAwait(false), sha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new InvalidDataException($"A downloaded file doesn't match its hash ({sha256}).");
+                    throw new DownloadedFileException($"A downloaded file doesn't match its hash ({sha256}).");
                 }
 
                 File.Move(part, target, true);

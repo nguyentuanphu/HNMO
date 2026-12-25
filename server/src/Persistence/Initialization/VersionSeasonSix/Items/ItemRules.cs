@@ -326,6 +326,7 @@ public class ItemRules : InitializerBase
         Rule(14, 109, Blocked.Repair), // Complete Secromicon
         Rule(14, 112, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Silver Key
         Rule(14, 113, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Gold Key
+        Rule(14, 120, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Goblin Gold Coin
         Rule(14, 121, Blocked.Drop, Blocked.Repair), // Sealed Golden Box
         Rule(14, 122, Blocked.Drop, Blocked.Repair), // Sealed Silver Box
         Rule(14, 123, Blocked.Trade, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Golden Box
