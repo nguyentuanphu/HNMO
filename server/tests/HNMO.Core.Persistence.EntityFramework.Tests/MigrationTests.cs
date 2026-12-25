@@ -90,6 +90,7 @@ public class MigrationTests
         Assert.That(await this.GetTextAsync($"{Tables}'friend'").ConfigureAwait(false), Is.EqualTo("1"));
         Assert.That(await this.GetTextAsync("SELECT string_agg(\"MigrationId\", ',') FROM public.\"__EFMigrationsHistory\"").ConfigureAwait(false), Does.EndWith("_GameBaseline"));
         Assert.That(await this.GetTextAsync("SELECT count(*) FROM pg_constraint WHERE contype = 'f'").ConfigureAwait(false), Is.EqualTo("258"));
+        Assert.That(await this.GetTextAsync("SELECT count(*) FROM pg_indexes WHERE schemaname IN ('config', 'data', 'guild', 'friend') AND indexname ILIKE 'ix_%'").ConfigureAwait(false), Is.EqualTo("254"));
     }
 
     /// <summary>CONN-23: a role has all rights in its schema, and only a few in the one with the data of the players.</summary>

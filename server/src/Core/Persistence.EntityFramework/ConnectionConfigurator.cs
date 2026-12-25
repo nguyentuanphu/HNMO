@@ -85,7 +85,14 @@ public static class ConnectionConfigurator
             throw new NotImplementedException($"The database engine {setting.DatabaseEngine} isn't supported.");
         }
 
-        var builder = new DbContextOptionsBuilder().UseNpgsql(ResolveConnectionString(contextType));
+        var builder = new DbContextOptionsBuilder();
+        if (contextType == typeof(AdminPanelContext))
+        {
+            // The administration has its own history of migrations, so that it doesn't matter which realm shares its database.
+            return builder.UseNpgsql(ResolveConnectionString(contextType), x => x.MigrationsHistoryTable(AdminPanelContext.HistoryTableName, AdminPanelContext.SchemaName)).Options;
+        }
+
+        builder.UseNpgsql(ResolveConnectionString(contextType));
         if (contextType == typeof(EntityDataContext))
         {
             // Only the owner of the database creates tables, and with them the logins of the other roles.
