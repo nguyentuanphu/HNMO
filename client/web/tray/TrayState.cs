@@ -1069,6 +1069,14 @@ public static class TrayState
             "The update failed before installing; nothing was changed. See save/logs/update.log for details.",
             "Cập nhật thất bại trước khi cài đặt; chưa có gì thay đổi. Xem chi tiết trong save/logs/update.log.",
             language),
+        "rolledBack" => L(
+            "The update did not finish; HNMO returned to the previous version and save game. See save/logs/update.log.",
+            "Bản cập nhật chưa hoàn tất; HNMO đã quay lại phiên bản và dữ liệu game trước đó. Xem save/logs/update.log.",
+            language),
+        "hubRefused" => L(
+            "The update server refused this check. HNMO stays on the installed version.",
+            "Máy chủ cập nhật đã từ chối yêu cầu kiểm tra này. HNMO giữ nguyên phiên bản đã cài.",
+            language),
         _ => fallback,
     };
 

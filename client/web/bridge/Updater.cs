@@ -349,7 +349,8 @@ internal sealed class HnmoUpdater
                 this.ReadLastResult();
             }
 
-            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused", this._messageKey);
+            var messageKey = this._messageKey ?? (this.LastCheck.Kind == "refused" ? "hubRefused" : null);
+            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused", messageKey);
         }
     }
 
@@ -1623,6 +1624,11 @@ internal sealed class HnmoUpdater
             var newState = root.TryGetProperty("state", out var state) ? state.GetString() ?? "idle" : "idle";
             var newMessage = root.TryGetProperty("message", out var message) ? message.GetString() : null;
             var newMessageKey = root.TryGetProperty("messageKey", out var mk) ? mk.GetString() : null;
+            if (string.IsNullOrWhiteSpace(newMessageKey) && string.Equals(newState, "rolled-back", StringComparison.Ordinal))
+            {
+                newMessageKey = "rolledBack";
+            }
+
             this._state = newState;
             this._message = newMessage;
             this._messageKey = newMessageKey;
@@ -4163,14 +4169,15 @@ internal static class UpdateApplier
         }
     }
 
-    private static void WriteResult(string saveDir, string state, string message)
+    private static void WriteResult(string saveDir, string state, string message, string? messageKey = null)
     {
         var folder = Path.Combine(saveDir, "updates");
         Directory.CreateDirectory(folder);
         // Whole or not at all: the running HNMO may read it at any moment (ReadLastResult).
         var file = Path.Combine(folder, "last.json");
         var temporary = file + "." + Environment.ProcessId + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(new { state, message, at = DateTimeOffset.UtcNow }));
+        var effectiveKey = messageKey ?? (string.Equals(state, "rolled-back", StringComparison.Ordinal) ? "rolledBack" : null);
+        File.WriteAllText(temporary, JsonSerializer.Serialize(new { state, message, messageKey = effectiveKey, at = DateTimeOffset.UtcNow }));
         File.Move(temporary, file, overwrite: true);
     }
 }

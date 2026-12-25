@@ -578,7 +578,7 @@ public class TrayStateTests
         Assert.That(wrongEn, Does.Contain("hash"));
         Assert.That(wrongVi, Does.Contain("không khớp").And.Contain("hash"));
 
-        foreach (var key in new[] { "prefetching", "prefetched", "downloadFailed", "checkingFiles", "backingUp", "installing", "installerStillFinishing", "restoreInProgress", "backupFailed", "backupNotCreated", "backupMissingDb", "updateFailed" })
+        foreach (var key in new[] { "prefetching", "prefetched", "downloadFailed", "checkingFiles", "backingUp", "installing", "installerStillFinishing", "restoreInProgress", "backupFailed", "backupNotCreated", "backupMissingDb", "updateFailed", "rolledBack", "hubRefused" })
         {
             var en = TrayState.UpdateStatusMessage(key, "fallback", "en");
             var vi = TrayState.UpdateStatusMessage(key, "fallback", "vi");
