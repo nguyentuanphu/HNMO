@@ -858,7 +858,6 @@ async function loadDashboardRealms(): Promise<void> {
     switcher.className = 'langs';
     switcher.setAttribute('role', 'group');
     switcher.setAttribute('aria-label', language === 'vi' ? 'Chọn cụm máy chủ' : 'Choose realm');
-    switcher.style.cssText = 'display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center';
     const currentSeason = getWebsitePortalSeason() ?? 's6';
     for (const s of seasons) {
       const id = String(s.id || 's6').toLowerCase();

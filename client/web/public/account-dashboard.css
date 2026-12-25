@@ -24,10 +24,13 @@
 #accountMessage { color: var(--muted); overflow-wrap: anywhere; }
 #accountMessage.error { color: var(--error); }
 #accountMessage.ok { color: var(--ok); }
+#accountRealmSwitcher { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
 @media (max-width: 600px) {
   #accountDashboard.authenticated { grid-template-columns: minmax(0, 1fr); }
   #accountNav { display: none; }
+  #accountRealmSwitcher { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-column: 1 / -1; width: 100%; }
+  #accountRealmSwitcher button { min-width: 0; width: 100%; }
   #accountDashboard.authenticated #accountMobileNav { display: grid; }
   body:has(#accountDashboard.authenticated:not([hidden])) { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
   #accountSignIn input { min-width: 0; max-width: 100%; box-sizing: border-box; }
