@@ -34,6 +34,7 @@ public partial class S9Events : ComponentBase
     private List<(S9InvasionScheduleEntry Entry, EventSwitch Switch)> _invasions = [];
     private GameConfiguration? _game;
     private EventSwitches _switches = new();
+    private IReadOnlyList<(string Name, string Time)> _missedEvents = [];
     private EventSwitch _acheron = null!;
     private EventSwitch _arca = null!;
     private EventSwitch _ccs = null!;
@@ -165,6 +166,15 @@ public partial class S9Events : ComponentBase
     private string Name(GamePictureKind kind, int group, int number) =>
         (this._game is null ? null : GameObjectChoice.Find(this._game, kind, group, number)?.DisplayName) ?? L("something unknown in this season", "thứ không có trong mùa này");
 
+    private string EventName(string key) => key switch
+    {
+        "acheron" => L("Acheron Guardian", "Hộ Vệ Acheron"),
+        "arca" => L("Arca Battle", "Chiến Trường Arca"),
+        "ccs" => L("Chaos Castle Survival", "Hỗn Nguyên Lâu Sinh Tồn"),
+        "tsquare" => L("Tormented Square", "Quảng Trường Đau Khổ"),
+        _ => this._configuration?.Invasions.FirstOrDefault(entry => key == $"invasion:{entry.Id}") is { } invasion ? L(invasion.NameEn, invasion.NameVi) : L("Invasion", "Xâm lăng"),
+    };
+
     private void CreateSwitches(SeasonNineEventsConfiguration cfg)
     {
         this._switches = new EventSwitches((() => this._isActive, isOn => this._isActive = isOn), (() => cfg.Enabled, isOn => cfg.Enabled = isOn));
@@ -194,6 +204,8 @@ public partial class S9Events : ComponentBase
                 ?? new SeasonNineEventsConfiguration();
             this._game = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
             this.CreateSwitches(this._configuration);
+            this._missedEvents = SeasonNineEventsStore.Open(string.IsNullOrWhiteSpace(this._configuration.FileName) ? new SeasonNineEventsConfiguration().FileName : this._configuration.FileName)
+                .Snapshot().MissedSlots.Select(missed => (this.EventName(missed.Key), missed.Value)).ToList();
         }
         catch (Exception ex)
         {
@@ -231,6 +243,10 @@ public partial class S9Events : ComponentBase
                 case "SeasonMismatch":
                     this._statusIsError = true;
                     this._statusMessage = L("This panel belongs to another season, and \"Only in Season 9\" is on.", "Bảng này thuộc mùa khác và \"Chỉ trong Season 9\" đang bật.");
+                    break;
+                case "ChannelOff":
+                    this._statusIsError = true;
+                    this._statusMessage = L("The channel for these events is off. Turn it on or choose another one.", "Kênh dành cho các sự kiện này đang tắt. Hãy bật kênh hoặc chọn kênh khác.");
                     break;
                 default:
                     this._statusIsError = true;

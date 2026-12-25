@@ -43,6 +43,7 @@ else
         <ChildContent>
             <div class="event-fields mb-3">
                 <AmountField Id="onboarding-level" Label="@L("Also for older characters up to level", "Cả nhân vật cũ đến cấp")" Hint="@Resources.OnboardingNewMaxLevelHint" Min="0" Max="1000" @bind-Value="c.NewCharacterMaxLevel" />
+                <label class="event-fields__all form-check form-switch" title="@L("Otherwise a player could collect them again by creating and deleting characters.", "Nếu tắt, người chơi có thể nhận lại bằng cách tạo rồi xóa nhân vật.")"><input class="form-check-input" type="checkbox" role="switch" id="onboarding-gifts-account" @bind="c.GiftsPerAccount" /><span class="form-check-label">@Resources.OnboardingGiftsPerAccount</span></label>
                 <div class="event-fields__wide">
                     <label class="form-label" for="onboarding-file" title="@L("The server keeps here how far each player is. Leave it as it is, otherwise everybody starts again.", "Máy chủ lưu tại đây tiến độ của mỗi người chơi. Hãy giữ nguyên, nếu không mọi người sẽ bắt đầu lại.")">@Resources.OnboardingFile</label>
                     <input class="form-control form-control-sm" id="onboarding-file" @bind="c.FileName" />

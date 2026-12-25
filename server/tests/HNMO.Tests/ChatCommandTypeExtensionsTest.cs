@@ -257,6 +257,32 @@ public class ChatCommandTypeExtensionsTest
         Assert.That(describedCommands, Has.No.Member("/list"));
     }
 
+    /// <summary>
+    /// Tests that <c>/help</c> without arguments lists available commands rather than failing
+    /// with an empty command name, and <c>/help /help</c> describes its parameter.
+    /// </summary>
+    [Test]
+    public async ValueTask HelpCommandWithoutArgumentsListsCommandsAndDescribesParameterAsync()
+    {
+        var player = await CreateGameMasterAsync(listCommandActive: true).ConfigureAwait(false);
+        var messages = new List<string>();
+        Moq.Mock.Get(player.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!)
+            .Setup(v => v.ShowMessageAsync(Moq.It.IsAny<string>(), HNMO.Interfaces.MessageType.BlueNormal))
+            .Callback<string, HNMO.Interfaces.MessageType>((msg, _) => messages.Add(msg))
+            .Returns(ValueTask.CompletedTask);
+
+        var help = new HelpCommand();
+        await help.HandleCommandAsync(player, "/help").ConfigureAwait(false);
+        await help.HandleCommandAsync(player, "/help /help").ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(messages, Has.Count.EqualTo(2));
+            Assert.That(messages[0], Does.Contain("/help").And.Contain("/list"));
+            Assert.That(messages[1], Does.Contain("/help {").And.Not.EqualTo("/help "));
+        });
+    }
+
     private static List<Type> GetChatCommandTypes()
     {
         return typeof(ListCommand).Assembly.GetTypes()

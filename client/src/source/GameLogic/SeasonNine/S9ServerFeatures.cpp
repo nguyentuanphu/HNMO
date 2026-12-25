@@ -833,6 +833,13 @@ bool ParseMuRummyState(std::string_view text, MuRummyState& out)
     return true;
 }
 
+bool ChangesRummyHand(const MuRummyState& answer)
+{
+    return !answer.active || answer.error == "stale_revision" ||
+           (answer.ok && (answer.action == "match" || answer.action == "throw" || answer.action == "finish" ||
+                          answer.action == "start"));
+}
+
 std::vector<MenuWindow> SeasonNineMenuRows(bool seasonNineRealm)
 {
     if (!seasonNineRealm)

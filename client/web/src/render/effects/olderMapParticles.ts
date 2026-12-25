@@ -4,8 +4,9 @@
 // Followed C++ (client/src/source/Render/Effects/ZzzEffectParticle.cpp, CreateParticle / MoveParticles /
 // DescribeParticle); the callers are the maps' UpdateObjectEffects (World/GameMaps, GameLogic/Events, GameLogic/Quests).
 
-import { randInt } from './core.js';
-import { EXTRA_PARTICLES, type ExtraParticle } from './extraEffects.js';
+import * as THREE from 'three';
+import { randInt, rotateByAngle } from './core.js';
+import { EXTRA_EFFECTS, EXTRA_JOINTS, EXTRA_PARTICLES, type ExtraParticle } from './extraEffects.js';
 import type { BitmapName } from './core.js';
 import type { Particle } from './types.js';
 
@@ -363,5 +364,216 @@ EXTRA_PARTICLES.risingLight = {
     o.scale = Math.max(0, o.scale - (ends ? 0.01 : 0.001));
     o.alpha = Math.min(1, Math.max(0, o.alpha + (ends ? -0.1 : 0.1)));
     o.light.copy(o.turningForce).multiplyScalar(o.alpha);
+  },
+};
+
+// BITMAP_BUBBLE: 0 Atlans's bubbles, 5 Kanturu's, larger ones which burst at the water's surface.
+EXTRA_PARTICLES.bubble = {
+  texture: 'bubble',
+  init: (o) => {
+    if (o.subType !== 0 && o.subType !== 5) return false;
+    o.lifeTime = 30 + randInt(10);
+    o.scale = (randInt(6) + 4) * (o.subType === 5 ? 0.04 : 0.03);
+    o.light.set(1, 1, 1);
+    return true;
+  },
+  move: (o) => {
+    o.frame += 1;
+    const step = 2.5 * o.scale;
+    o.position.x += (randInt(20) - 10) * step;
+    o.position.y += (randInt(20) - 10) * step;
+    o.position.z += (randInt(20) + 10) * step;
+    if (o.subType === 5 && o.position.z > 550) o.live = false;
+  },
+  draw: (o, system, width, height, blend) => {
+    // Its frames are quarters of the sheet, three in a row: the size is a frame's, as Width and Height are on the desktop.
+    const frame = Math.trunc(o.frame) % 9;
+    system.quads.billboard(o.texture, blend, o.position, width, height, o.light, 0,
+      (frame % 3) * 0.25 + 0.005, Math.trunc(frame / 3) * 0.25 + 0.005, 0.24, 0.24);
+  },
+};
+
+// BITMAP_SMOKE: 4 a brown puff, 6 Tarkan's dust, swaying where it lies (the desktop keeps it while its box is in view; here it lives
+// DUST_TICKS and the box makes another), 7 sand pouring down, 8 a vent's burst.
+export const DUST_TICKS = 300;
+EXTRA_PARTICLES.ventSmoke = {
+  texture: 'smoke',
+  init: (o, scale) => {
+    switch (o.subType) {
+      case 4:
+        o.lifeTime = 16;
+        o.scale = (randInt(32) + 48) * 0.01;
+        o.rotation = randInt(360);
+        return true;
+      case 6:
+        o.lifeTime = DUST_TICKS;
+        o.gravity = randInt(1000);
+        o.scale = (randInt(20) + 180) * 0.01;
+        o.position.x += (randInt(200) - 100) * scale;
+        o.position.y += (randInt(200) - 100) * scale;
+        o.position.z += randInt(20) + 20;
+        o.startPosition.copy(o.position);
+        o.light.set(0, 0, 0);
+        return true;
+      case 7:
+        o.lifeTime = 30;
+        o.velocity.set(0, (randInt(4) + 6) * scale, 0);
+        o.gravity = randInt(200) / 200;
+        o.scale = scale * (randInt(20) + 120) * 0.01;
+        o.rotation = randInt(360);
+        return true;
+      case 8:
+        o.lifeTime = 24;
+        o.velocity.set(0, -(randInt(8) + 32) * 0.3, 0);
+        o.scale = scale * 0.8;
+        o.rotation = randInt(360);
+        return true;
+      default:
+        return false;
+    }
+  },
+  move: (o, system) => {
+    if (o.subType === 4) {
+      const l = o.lifeTime / 8;
+      o.light.set(l * 0.47, l * 0.395, l * 0.314);
+      o.gravity += 0.2;
+      o.position.z += o.gravity;
+      o.scale += 0.05;
+    } else if (o.subType === 6) {
+      o.position.z = o.startPosition.z + Math.sin((system.time + o.gravity) / 5000) * 20;
+      o.scale = Math.sin(((Math.trunc(o.gravity + system.time) % 1800) * 0.1 * Math.PI) / 180) * 0.5 + 1.8;
+      const shown = 0.6 * Math.min(1, o.lifeTime / 25, (DUST_TICKS - o.lifeTime) / 25);
+      o.light.set(shown * 0.6, shown * 0.5, shown * 0.4);
+    } else if (o.subType === 7) {
+      o.scale += 0.03;
+      o.gravity += 1;
+      o.velocity.y -= 0.1;
+      o.position.z -= o.gravity;
+      if (o.lifeTime < 5) o.scale = Math.max(0, o.scale - 0.1);
+      const l = o.lifeTime < 5 ? o.lifeTime / 8 : 1;
+      o.light.set(l * 0.725, l * 0.572, l * 0.333);
+    } else {
+      o.gravity += 0.02;
+      if (o.lifeTime > 5) {
+        o.scale += o.gravity;
+        o.position.z += o.gravity * 20;
+        o.velocity.multiplyScalar(0.42);
+        o.light.setScalar(o.lifeTime / 24);
+      } else {
+        o.light.multiplyScalar(0.5);
+        o.velocity.set(0, 0, 0);
+      }
+    }
+  },
+};
+
+// BITMAP_WATERFALL_2 SubType 6: Vulcanus's geyser, a jet thrown out along the box's own direction, widening and fading.
+EXTRA_PARTICLES.geyser = {
+  texture: 'waterfall2',
+  init: (o, scale) => {
+    o.lifeTime = randInt(50) + 20;
+    o.gravity = randInt(20) + 10;
+    o.scale = scale * 0.2;
+    o.startPosition.copy(o.position);
+    o.velocity.set(0, 0, -(randInt(3) + 3));
+    return true;
+  },
+  move: (o) => {
+    const life = Math.max(1, o.lifeTime);
+    o.velocity.x += 1 - 100 * (20 / life);
+    o.rotation += 50;
+    o.position.copy(o.startPosition).add(rotateByAngle(o.velocity, o.angle));
+    o.scale += 2 / life;
+    o.light.set(o.light.x * 0.8, o.light.y * 0.77, o.light.z * 0.77);
+    if (o.light.x < 0.01) o.live = false;
+  },
+};
+
+// BITMAP_JOINT_THUNDER+1: 8 a bolt falling from 1100 above, 9 one from the west and 10 one from the south into the
+// machine, 11 a short bolt along the box's own direction. Laid anew each tick; it stops for its last ten.
+const BOLT_WAY: Record<number, readonly [number, number, number]> = { 8: [0, 0, -20], 9: [21, 0, 0], 10: [0, 20, 0] };
+const jitter = (n: number): number => randInt(n * 2) - n;
+EXTRA_JOINTS.mapBolt = {
+  init: (o) => {
+    o.createTails = false;
+    if (o.subType === 11) {
+      o.lifeTime = 5;
+      o.maxTails = 30;
+      o.startPosition.copy(o.position);
+      return true;
+    }
+    if (!(o.subType in BOLT_WAY)) return false;
+    o.lifeTime = 20;
+    o.maxTails = 50;
+    if (o.subType === 8) o.position.add(new THREE.Vector3(jitter(5), jitter(5), 1100));
+    else if (o.subType === 9) o.position.x -= 50;
+    else o.position.y -= 350;
+    o.angle.set(0, 0, 0);
+    o.startPosition.copy(o.position);
+    return true;
+  },
+  move: (o, system) => {
+    o.position.copy(o.startPosition);
+    if (o.subType === 11) {
+      const step = rotateByAngle(new THREE.Vector3(0, o.scale / 1.3, 0), o.angle);
+      const wide = Math.max(1, Math.trunc(o.scale / 8));
+      for (let i = 0; i < o.maxTails - 5; i++) {
+        o.position.add(step);
+        o.position.add(new THREE.Vector3(jitter(wide), jitter(wide), jitter(wide)));
+        system.layTail(o, o.angle);
+      }
+      return;
+    }
+    if (o.lifeTime <= 10) o.light.multiplyScalar(1 / 1.2);
+    const way = BOLT_WAY[o.subType];
+    for (let i = 0; i < o.maxTails - 5; i++) {
+      o.position.add(new THREE.Vector3(...way));
+      if (o.subType === 8) o.position.add(new THREE.Vector3(jitter(5), jitter(5), 0));
+      system.layTail(o, o.angle);
+    }
+    const rest = o.targetPosition.clone().sub(o.position).multiplyScalar(0.2);
+    for (let i = 0; i < 4; i++) {
+      o.position.add(rest);
+      if (o.subType === 8) o.position.add(new THREE.Vector3(jitter(5), jitter(5), 0));
+      else if (o.subType === 9) o.position.add(new THREE.Vector3(0, jitter(10), jitter(10)));
+      else o.position.add(new THREE.Vector3(jitter(10), 0, jitter(10)));
+      system.layTail(o, o.angle);
+    }
+    o.position.copy(o.targetPosition);
+    system.layTail(o, o.angle);
+  },
+};
+
+// MODEL_BUTTERFLY01: it flies in circles between 50 and 150 over the ground for ten seconds, with a glow in the colour
+// of its SubType (0 green, 1 blue, 2 yellow; 3 the large ones, here without their small sparks).
+const BUTTERFLY_LIGHT: readonly (readonly [number, number, number])[] = [[0.4, 0.8, 0.6], [0.4, 0.6, 0.8], [0.6, 0.8, 0.4], [0.7, 0.9, 0.5]];
+EXTRA_EFFECTS.butterfly = {
+  model: ['Object1', 'Butterfly01.bmd'],
+  create: (o) => {
+    if (!(o.subType in BUTTERFLY_LIGHT)) return false;
+    o.lifeTime = 250;
+    o.velocity = 0.3;
+    o.kind = randInt(2);
+    o.direction.set(0, -5 * o.scale, 0); // the box's size sets its speed
+    o.scale = o.subType === 3 ? 0.9 : 0.25;
+    return true;
+  },
+  move: (o, system) => {
+    o.angle.z += o.kind > 0 ? randInt(10) : -randInt(10);
+    if (randInt(32) === 0) o.direction.z = randInt(15) - 7;
+    o.direction.z += (randInt(15) - 7) * 0.2;
+    const height = o.position.z - system.heightAt(o.position.x, o.position.y);
+    if (height < 50) o.direction.z = o.direction.z * 0.8 + 1;
+    if (height > 150) o.direction.z = o.direction.z * 0.8 - 1;
+    o.position.z += (randInt(15) - 7) * 0.3;
+    // Its wings beat without end.
+    const keys = o.model?.skeleton.actions[0]?.numKeys ?? 1;
+    if (o.animationFrame + o.velocity >= keys - 1) o.animationFrame = 0;
+    return true;
+  },
+  sprites: (o, system) => {
+    const [r, g, b] = BUTTERFLY_LIGHT[o.subType];
+    const l = (randInt(32) + 64) * 0.01;
+    system.createSprite('light', o.position, 1, new THREE.Vector3(r * l, g * l, b * l));
   },
 };

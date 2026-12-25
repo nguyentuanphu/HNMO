@@ -952,6 +952,7 @@ public class GameContext : AsyncDisposable, IGameContext
 
         try
         {
+            EventChannels.Register(this);
             if (this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>() is { } plugInPoint)
             {
                 await plugInPoint.ExecuteTaskAsync(this).ConfigureAwait(false);
