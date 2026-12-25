@@ -104,10 +104,7 @@
         }
         else
         {
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
-                <h2 class="h5 card-title mb-0">@Resources.TwoFactorTitle</h2>
-                <HNMO.Web.AdminPanel.Components.Layout.LanguageSwitch />
-            </div>
+            <h2 class="h5 card-title mb-1">@Resources.TwoFactorTitle</h2>
             <p class="text-secondary small mb-3">@Resources.TwoFactorPrompt</p>
             <EditForm Model="@this._twoFactorInput" OnValidSubmit="@this.OnTwoFactorSubmittedAsync" FormName="admin-login-2fa">
                 <DataAnnotationsValidator />
