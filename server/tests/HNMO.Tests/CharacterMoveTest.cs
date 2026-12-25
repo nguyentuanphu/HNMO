@@ -299,6 +299,34 @@ public class CharacterMoveTest
     }
 
     /// <summary>
+    /// Tests that a walk which is requested during a teleport is ignored, so that the player neither walks
+    /// at the target before arriving there, nor leaves the old position.
+    /// </summary>
+    [Test]
+    public async ValueTask WalkDuringTeleportIsIgnoredAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        await player.MoveAsync(StartPoint).ConfigureAwait(false);
+        var teleportTarget = new Point(140, 125);
+
+        var teleport = player.TeleportAsync(teleportTarget, new HNMO.Persistence.BasicModel.Skill { Number = 6 });
+        Assert.That(player.IsTeleporting, Is.True);
+        Assert.That(player.Position, Is.EqualTo(StartPoint));
+
+        foreach (var from in new[] { StartPoint, teleportTarget })
+        {
+            var to = new Point((byte)(from.X + 1), from.Y);
+            await player.WalkToAsync(to, new WalkingStep[] { new() { From = from, To = to, Direction = from.GetDirectionTo(to) } }).ConfigureAwait(false);
+            Assert.That(player.IsWalking, Is.False);
+        }
+
+        await teleport.ConfigureAwait(false);
+
+        Assert.That(player.IsTeleporting, Is.False);
+        Assert.That(player.Position, Is.EqualTo(teleportTarget));
+    }
+
+    /// <summary>
     /// Gets every position the player's current walk passes through, from its start to its target.
     /// </summary>
     /// <param name="player">The walking player.</param>
