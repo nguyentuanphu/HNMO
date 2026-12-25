@@ -1,0 +1,241 @@
+{
+  "v": 1,
+  "enabled": true,
+  "exchangeNpcNumber": 546,
+  "effectiveMaxBoxLevel": 3,
+  "configuredMaxBoxLevel": 4,
+  "seasonMaxBoxLevel": 3,
+  "zen": 2000000,
+  "notice": {
+    "status": "ok",
+    "messageEn": "Combined.",
+    "messageVi": "\u0110\u00E3 gh\u00E9p."
+  },
+  "recipes": [
+    {
+      "id": "box-1-to-2",
+      "nameEn": "Box \u002B1 x2 \u002B JoL \u002B JoC -\u003E Box \u002B2",
+      "nameVi": "H\u1ED9p \u002B1 x2 \u002B Sinh M\u1EC7nh \u002B S\u00E1ng T\u1EA1o -\u003E H\u1ED9p \u002B2",
+      "enabled": true,
+      "successRatePercent": 100,
+      "zenCost": 500000,
+      "outputGroup": 14,
+      "outputNumber": 11,
+      "outputLevel": 9,
+      "requiredStageBoxLevel": 2,
+      "blockedBySeasonStage": false,
+      "blockedByAdminCap": false,
+      "lockReason": "",
+      "playerBlockReason": "materials",
+      "canCombine": false,
+      "inputs": [
+        {
+          "group": 14,
+          "number": 11,
+          "exactLevel": 8,
+          "count": 2,
+          "nameEn": "Box of Kundun \u002B1",
+          "nameVi": "H\u1ED9p Kundun \u002B1",
+          "have": 0
+        },
+        {
+          "group": 14,
+          "number": 16,
+          "exactLevel": -1,
+          "count": 1,
+          "nameEn": "Jewel of Life",
+          "nameVi": "Ng\u1ECDc Sinh M\u1EC7nh",
+          "have": 1
+        },
+        {
+          "group": 14,
+          "number": 22,
+          "exactLevel": -1,
+          "count": 1,
+          "nameEn": "Jewel of Creation",
+          "nameVi": "Ng\u1ECDc S\u00E1ng T\u1EA1o",
+          "have": 1
+        }
+      ]
+    },
+    {
+      "id": "box-2-to-3",
+      "nameEn": "Box \u002B2 x2 \u002B JoL \u002B JoC -\u003E Box \u002B3",
+      "nameVi": "H\u1ED9p \u002B2 x2 \u002B Sinh M\u1EC7nh \u002B S\u00E1ng T\u1EA1o -\u003E H\u1ED9p \u002B3",
+      "enabled": true,
+      "successRatePercent": 90,
+      "zenCost": 1000000,
+      "outputGroup": 14,
+      "outputNumber": 11,
+      "outputLevel": 10,
+      "requiredStageBoxLevel": 3,
+      "blockedBySeasonStage": false,
+      "blockedByAdminCap": false,
+      "lockReason": "",
+      "playerBlockReason": "",
+      "canCombine": true,
+      "inputs": [
+        {
+          "group": 14,
+          "number": 11,
+          "exactLevel": 9,
+          "count": 2,
+          "nameEn": "Box of Kundun \u002B2",
+          "nameVi": "H\u1ED9p Kundun \u002B2",
+          "have": 2
+        },
+        {
+          "group": 14,
+          "number": 16,
+          "exactLevel": -1,
+          "count": 1,
+          "nameEn": "Jewel of Life",
+          "nameVi": "Ng\u1ECDc Sinh M\u1EC7nh",
+          "have": 1
+        },
+        {
+          "group": 14,
+          "number": 22,
+          "exactLevel": -1,
+          "count": 1,
+          "nameEn": "Jewel of Creation",
+          "nameVi": "Ng\u1ECDc S\u00E1ng T\u1EA1o",
+          "have": 1
+        }
+      ]
+    },
+    {
+      "id": "box-3-to-4",
+      "nameEn": "Box \u002B3 x2 \u002B JoL \u002B JoC -\u003E Box \u002B4",
+      "nameVi": "H\u1ED9p \u002B3 x2 \u002B Sinh M\u1EC7nh \u002B S\u00E1ng T\u1EA1o -\u003E H\u1ED9p \u002B4",
+      "enabled": true,
+      "successRatePercent": 85,
+      "zenCost": 2000000,
+      "outputGroup": 14,
+      "outputNumber": 11,
+      "outputLevel": 11,
+      "requiredStageBoxLevel": 4,
+      "blockedBySeasonStage": true,
+      "blockedByAdminCap": false,
+      "lockReason": "seasonCap",
+      "playerBlockReason": "seasonCap",
+      "canCombine": false,
+      "inputs": [
+        {
+          "group": 14,
+          "number": 11,
+          "exactLevel": 10,
+          "count": 2,
+          "nameEn": "Box of Kundun \u002B3",
+          "nameVi": "H\u1ED9p Kundun \u002B3",
+          "have": 0
+        },
+        {
+          "group": 14,
+          "number": 16,
+          "exactLevel": -1,
+          "count": 1,
+          "nameEn": "Jewel of Life",
+          "nameVi": "Ng\u1ECDc Sinh M\u1EC7nh",
+          "have": 1
+        },
+        {
+          "group": 14,
+          "number": 22,
+          "exactLevel": -1,
+          "count": 1,
+          "nameEn": "Jewel of Creation",
+          "nameVi": "Ng\u1ECDc S\u00E1ng T\u1EA1o",
+          "have": 1
+        }
+      ]
+    },
+    {
+      "id": "box-4-to-5",
+      "nameEn": "Box \u002B4 x2 \u002B JoL \u002B JoC -\u003E Box \u002B5",
+      "nameVi": "H\u1ED9p \u002B4 x2 \u002B Sinh M\u1EC7nh \u002B S\u00E1ng T\u1EA1o -\u003E H\u1ED9p \u002B5",
+      "enabled": true,
+      "successRatePercent": 80,
+      "zenCost": 3000000,
+      "outputGroup": 14,
+      "outputNumber": 11,
+      "outputLevel": 12,
+      "requiredStageBoxLevel": 5,
+      "blockedBySeasonStage": false,
+      "blockedByAdminCap": true,
+      "lockReason": "adminCap",
+      "playerBlockReason": "adminCap",
+      "canCombine": false,
+      "inputs": [
+        {
+          "group": 14,
+          "number": 11,
+          "exactLevel": 11,
+          "count": 2,
+          "nameEn": "Box of Kundun \u002B4",
+          "nameVi": "H\u1ED9p Kundun \u002B4",
+          "have": 0
+        },
+        {
+          "group": 14,
+          "number": 16,
+          "exactLevel": -1,
+          "count": 1,
+          "nameEn": "Jewel of Life",
+          "nameVi": "Ng\u1ECDc Sinh M\u1EC7nh",
+          "have": 1
+        },
+        {
+          "group": 14,
+          "number": 22,
+          "exactLevel": -1,
+          "count": 1,
+          "nameEn": "Jewel of Creation",
+          "nameVi": "Ng\u1ECDc S\u00E1ng T\u1EA1o",
+          "have": 1
+        }
+      ]
+    }
+  ],
+  "offers": [
+    {
+      "id": "ex-rena",
+      "nameEn": "5 \u00D7 Rena -\u003E 25 Goblin Points",
+      "nameVi": "\u0110\u1ED5i 5 Rena -\u003E 25 Goblin Points",
+      "enabled": true,
+      "inputGroup": 14,
+      "inputNumber": 21,
+      "inputLevel": 0,
+      "inputCount": 5,
+      "have": 5,
+      "rewardCoins": 25,
+      "rewardCoinType": "GoblinPoints",
+      "rewardZen": 0,
+      "rewardItemCount": 0,
+      "rewardGroup": 0,
+      "rewardNumber": 0,
+      "rewardLevel": 0,
+      "canExchange": true
+    },
+    {
+      "id": "ex-sign",
+      "nameEn": "5 \u00D7 Sign of Lord -\u003E 40 Goblin Points",
+      "nameVi": "\u0110\u1ED5i 5 Huy hi\u1EC7u Ch\u00FAa T\u1EC3 -\u003E 40 Goblin Points",
+      "enabled": true,
+      "inputGroup": 14,
+      "inputNumber": 21,
+      "inputLevel": 3,
+      "inputCount": 5,
+      "have": 0,
+      "rewardCoins": 40,
+      "rewardCoinType": "GoblinPoints",
+      "rewardZen": 0,
+      "rewardItemCount": 0,
+      "rewardGroup": 0,
+      "rewardNumber": 0,
+      "rewardLevel": 0,
+      "canExchange": false
+    }
+  ],
+  "recentLogs": []
+}

@@ -50,21 +50,17 @@ else if (this._configuration is { } cfg)
                     </div>
                 </div>
                 <div class="col-md-3 text-md-end">
-                    <button type="button" class="btn btn-primary btn-sm"
-                            disabled="@this._isSaving"
-                            title="@L("Save custom rank settings and tiers.", "Lưu cấu hình và danh sách danh hiệu.")"
-                            @onclick="this.SaveAsync">
-                        @L("Save Settings", "Lưu Cài Đặt")
-                    </button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm ms-1"
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="custom-ranks-starter"
                             title="@L("Restore starter rank tier presets.", "Khôi phục danh hiệu mẫu mặc định.")"
                             @onclick="this.RestoreDefaults">
-                        @L("Defaults", "Mặc Định")
+                        @L("Load the starter tiers", "Nạp danh hiệu mẫu")
                     </button>
                 </div>
             </div>
         </div>
     </div>
+
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.CustomRanks.CustomRanksPlugIn)]" Id="custom-ranks-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
     <div class="card mb-3">
         <div class="card-header d-flex align-items-center justify-content-between">

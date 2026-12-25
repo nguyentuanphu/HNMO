@@ -191,7 +191,8 @@ gets lost, delete the key and create a new one.
 The list shows each key by its name and its first characters, so you can tell
 them apart without knowing them.
 
-**Disable** stops a key from working without deleting it, which is the quickest
+The switch of a key shows whether it is **On** or **Off**. Turning it off stops a
+key from working without deleting it, which is the quickest
 reaction when you suspect a key has leaked and you don't want to touch the
 application's configuration yet. **Delete** removes it for good.
 

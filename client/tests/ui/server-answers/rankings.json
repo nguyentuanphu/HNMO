@@ -1,0 +1,89 @@
+{
+  "enableRankings": true,
+  "enableBulkAddStats": true,
+  "showOnline": true,
+  "showGuilds": true,
+  "showEvents": true,
+  "topCount": 10,
+  "updatedAtUtc": "2026-12-25T01:02:03.0000000\u002B00:00",
+  "myRank": {
+    "name": "RankHero",
+    "rank": 1,
+    "level": 0,
+    "masterLevel": 0,
+    "resets": 0,
+    "levelUpPoints": 0
+  },
+  "characters": [
+    {
+      "rank": 1,
+      "name": "RankHero",
+      "className": "Blade Knight",
+      "level": 400,
+      "masterLevel": 50,
+      "resets": 2,
+      "online": true
+    },
+    {
+      "rank": 2,
+      "name": "Second",
+      "className": "Blade Knight",
+      "level": 350,
+      "masterLevel": 0,
+      "resets": 1,
+      "online": false
+    }
+  ],
+  "online": [
+    {
+      "rank": 1,
+      "name": "RankHero",
+      "className": "",
+      "level": 0,
+      "masterLevel": 0,
+      "resets": 0,
+      "mapName": ""
+    }
+  ],
+  "guilds": [
+    {
+      "rank": 1,
+      "name": "Heroes",
+      "score": 1200,
+      "memberCount": 0,
+      "alliance": "Rivals"
+    },
+    {
+      "rank": 2,
+      "name": "Rivals",
+      "score": 5,
+      "memberCount": 0,
+      "alliance": ""
+    }
+  ],
+  "events": [
+    {
+      "eventType": "DevilSquare",
+      "entries": []
+    },
+    {
+      "eventType": "BloodCastle",
+      "entries": [
+        {
+          "rank": 1,
+          "name": "RankHero",
+          "className": "Blade Knight",
+          "totalScore": 12500,
+          "gameCount": 1
+        },
+        {
+          "rank": 2,
+          "name": "Second",
+          "className": "Blade Knight",
+          "totalScore": 900,
+          "gameCount": 1
+        }
+      ]
+    }
+  ]
+}

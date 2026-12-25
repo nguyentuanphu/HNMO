@@ -9,7 +9,8 @@
         "de": "Leichter Speer",
         "es": "Jabalina de Luz",
         "pl": "Lekka włócznia",
-        "pt": "Lança de luz"
+        "pt": "Lança de luz",
+        "vi": "Giáo Ánh Sáng"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -42,7 +43,8 @@
         "de": "Speer",
         "es": "Jabalina",
         "pl": "Włócznia",
-        "pt": "Lança"
+        "pt": "Lança",
+        "vi": "Giáo"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -74,7 +76,8 @@
         "de": "Drachenlanze",
         "es": "Lanza Dragón",
         "pl": "Smocza lanca",
-        "pt": "Lança do dragão"
+        "pt": "Lança do dragão",
+        "vi": "Thương Rồng"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -106,7 +109,8 @@
         "de": "Riesendreizack",
         "es": "Tridente Gigante",
         "pl": "Trójząb olbrzyma",
-        "pt": "Tridente gigante"
+        "pt": "Tridente gigante",
+        "vi": "Đinh Ba Khổng Lồ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -138,7 +142,8 @@
         "de": "Schlangenspeer",
         "es": "Jabalina Serpiente",
         "pl": "Wężowa włócznia",
-        "pt": "Lança da serpente"
+        "pt": "Lança da serpente",
+        "vi": "Giáo Rắn"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -171,7 +176,8 @@
         "de": "Doppelstangenaxt",
         "es": "Hacha Doble de Mástil",
         "pl": "Podwójny czekan",
-        "pt": "Gadanha dupla"
+        "pt": "Gadanha dupla",
+        "vi": "Rìu Cán Dài Đôi"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -203,7 +209,8 @@
         "de": "Hellebarde",
         "es": "Alabarda",
         "pl": "Halabarda",
-        "pt": "Alabarda"
+        "pt": "Alabarda",
+        "vi": "Kích"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -268,7 +275,8 @@
         "de": "Großartige Sense",
         "es": "Gran Guadaña",
         "pl": "Wielka kosa",
-        "pt": "Grande foice"
+        "pt": "Grande foice",
+        "vi": "Lưỡi hái lớn"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -301,7 +309,8 @@
         "de": "Hippe des Balrog",
         "es": "Pico de Balrog",
         "pl": "Gizarma Balroga",
-        "pt": "Gancho de Balrog"
+        "pt": "Gancho de Balrog",
+        "vi": "Giáo Balrog"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -334,7 +343,8 @@
         "de": "Drachenspeer",
         "es": "Jabalina Dragón",
         "pl": "Smocza włócznia",
-        "pt": "Lança do dragão"
+        "pt": "Lança do dragão",
+        "vi": "Giáo Rồng"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -365,7 +375,8 @@
         "de": "Brova",
         "es": "Brova",
         "pl": "Brova",
-        "pt": "Brova"
+        "pt": "Brova",
+        "vi": "Beuroba"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,

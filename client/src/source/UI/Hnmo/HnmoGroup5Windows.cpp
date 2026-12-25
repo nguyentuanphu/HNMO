@@ -4,6 +4,7 @@
 #include "Engine/Object/ZzzCharacter.h"
 #include "Network/Server/WSclient.h"
 #include "UI/Hnmo/HnmoGroup4Windows.h"
+#include "UI/Hnmo/HnmoMoneyAnswer.h"
 #include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
@@ -1127,12 +1128,6 @@ ArenaSectionItem ShopSection(const nlohmann::json& shop)
                             "Bạn có %s điểm Đấu trường (xếp hạng 1v1: thắng 5, thua 2; đấu đội: thắng 8, thua 3; sinh tồn: người "
                             "thắng 20, còn lại 2; tối đa 100 mỗi ngày)."),
                          {Count(shop, "points")});
-    for (const auto& item : JsonList(shop, "items"))
-    {
-        const std::string vietnamese = JsonStr(item, "NameVi");
-        section.lines.push_back({(IsVietnamese() && !vietnamese.empty() ? vietnamese : JsonStr(item, "NameEn")) + " - "
-                                 + Fill(Tx("%s points", "%s điểm"), {Count(item, "Price")})});
-    }
     return section;
 }
 } // namespace
@@ -1151,13 +1146,83 @@ void CHnmoArenaWindow::Open()
     SyncField(m_View.Binder(), &ArenaRmlModel::answerText, "answer_text", Rml::String());
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
     m_AskedAt = std::chrono::steady_clock::now();
-    if (SocketClient != nullptr)
-        SocketClient->ToGameServer()->SendHnmoArenaTravelRequest(0, 0);
+    Send(0);
+}
+
+void CHnmoArenaWindow::Send(std::uint8_t action, std::uint8_t index)
+{
+    if (m_CommandSenderForTesting)
+        m_CommandSenderForTesting(action, index);
+    else if (SocketClient != nullptr)
+        SocketClient->ToGameServer()->SendHnmoArenaTravelRequest(action, index);
+}
+
+void CHnmoArenaWindow::PressShopItem(int index)
+{
+    if (!m_ShopReady || index < 0 || index >= static_cast<int>(m_Shop.size()) || m_Shop[index].price > m_Points)
+        return;
+    m_Buying = index;
+    ShowShop();
+}
+
+void CHnmoArenaWindow::Confirm()
+{
+    if (!m_ShopReady || m_Buying < 0)
+        return;
+    const auto index = static_cast<std::uint8_t>(m_Buying);
+    m_ShopReady = false; // one purchase at a time
+    m_Buying = -1;
+    ShowShop();
+    Send(4, index);
+}
+
+void CHnmoArenaWindow::Back()
+{
+    m_Buying = -1;
+    ShowShop();
+}
+
+// Whether every item, its price and the points were there; nothing is for sale otherwise.
+bool CHnmoArenaWindow::ReadShop(const nlohmann::json& shop)
+{
+    MoneyAnswer read;
+    m_Points = read.Number(shop, "points");
+    m_Shop.clear();
+    for (const auto& entry : read.List(shop, "items"))
+    {
+        ShopItem item{read.Both(entry, "Name"), read.Number(entry, "Price")};
+        if (const auto level = read.Number(entry, "Level"); level > 0)
+            item.name += " +" + std::to_string(level);
+        // A purchase names the item by one byte, its place in this list.
+        if (read.Number(entry, "index") != static_cast<std::int64_t>(m_Shop.size()) || m_Shop.size() > 255)
+            read.Refuse();
+        m_Shop.push_back(std::move(item));
+    }
+    if (!read.Readable())
+        m_Shop.clear();
+    return read.Readable();
+}
+
+void CHnmoArenaWindow::ShowShop()
+{
+    auto& b = m_View.Binder();
+    std::vector<ArenaShopRowItem> rows;
+    for (const ShopItem& item : m_Shop)
+        rows.push_back({static_cast<int>(rows.size()), item.name, Fill(Tx("%s points", "%s điểm"), {Grouped(item.price)}),
+                        m_ShopReady && item.price <= m_Points});
+    SyncField(b, &ArenaRmlModel::confirming, "confirming", m_Buying >= 0);
+    SyncField(b, &ArenaRmlModel::confirmText, "confirm_text",
+              m_Buying < 0 ? Rml::String()
+                           : Rml::String(Fill(Tx("Buy %s for %s Arena points?", "Mua %s với giá %s điểm Đấu trường?"),
+                                              {m_Shop[m_Buying].name, Grouped(m_Shop[m_Buying].price)})));
+    SyncField(b, &ArenaRmlModel::shop, "shop", std::move(rows));
 }
 
 void CHnmoArenaWindow::Close()
 {
     m_Open = false;
+    m_Buying = -1;
+    ShowShop();
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), false);
 }
 
@@ -1166,8 +1231,7 @@ void CHnmoArenaWindow::Tick(std::chrono::steady_clock::time_point now)
     if (!m_Open || !m_InArena || now - m_AskedAt < std::chrono::seconds(2))
         return;
     m_AskedAt = now;
-    if (SocketClient != nullptr)
-        SocketClient->ToGameServer()->SendHnmoArenaTravelRequest(0, 0);
+    Send(0);
 }
 
 void CHnmoArenaWindow::BindModel(Rml::DataModelConstructor& c, ArenaRmlModel& model)
@@ -1182,6 +1246,12 @@ void CHnmoArenaWindow::BindModel(Rml::DataModelConstructor& c, ArenaRmlModel& mo
     sectionStruct.RegisterMember("enabled", &ArenaSectionItem::enabled);
     sectionStruct.RegisterMember("lines", &ArenaSectionItem::lines);
     c.RegisterArray<std::vector<ArenaSectionItem>>();
+    auto shopStruct = c.RegisterStruct<ArenaShopRowItem>();
+    shopStruct.RegisterMember("index", &ArenaShopRowItem::index);
+    shopStruct.RegisterMember("name", &ArenaShopRowItem::name);
+    shopStruct.RegisterMember("price", &ArenaShopRowItem::price);
+    shopStruct.RegisterMember("enabled", &ArenaShopRowItem::enabled);
+    c.RegisterArray<std::vector<ArenaShopRowItem>>();
 
     c.Bind("loading", &model.loading);
     c.Bind("title", &model.title);
@@ -1191,12 +1261,23 @@ void CHnmoArenaWindow::BindModel(Rml::DataModelConstructor& c, ArenaRmlModel& mo
     c.Bind("travel_text", &model.travelText);
     c.Bind("close_label", &model.closeLabel);
     c.Bind("sections", &model.sections);
+    c.Bind("confirming", &model.confirming);
+    c.Bind("confirm_text", &model.confirmText);
+    c.Bind("buy_label", &model.buyLabel);
+    c.Bind("back_label", &model.backLabel);
+    c.Bind("shop", &model.shop);
 
-    c.BindEventCallback("ar_act", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+    c.BindEventCallback("ar_buy", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (!args.empty())
+            PressShopItem(args[0].Get<int>(-1));
+    });
+    c.BindEventCallback("ar_confirm", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Confirm(); });
+    c.BindEventCallback("ar_back", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Back(); });
+    c.BindEventCallback("ar_act", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         const int action = args.empty() ? 0 : args[0].Get<int>();
-        // Only joining and leaving: travelling (1) and buying (4) aren't this window's.
-        if (SocketClient != nullptr && (action == 2 || action == 3 || (action >= 5 && action <= 10)))
-            SocketClient->ToGameServer()->SendHnmoArenaTravelRequest(static_cast<std::uint8_t>(action), 0);
+        // Only joining and leaving: travelling (1) isn't this window's, and buying (4) asks first.
+        if (action == 2 || action == 3 || (action >= 5 && action <= 10))
+            Send(static_cast<std::uint8_t>(action));
     });
     c.BindEventCallback("ar_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }
@@ -1211,6 +1292,8 @@ void CHnmoArenaWindow::RefreshLabels()
                  "Đấu giữa các server và season. Mọi người dùng nhân vật đấu trường cùng class với cùng cấp, chỉ số và trang bị; "
                  "nhân vật và đồ của bạn ở lại máy chủ nhà."));
     SyncField(b, &ArenaRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &ArenaRmlModel::buyLabel, "buy_label", Tx("Buy", "Mua"));
+    SyncField(b, &ArenaRmlModel::backLabel, "back_label", Tx("Back", "Quay lại"));
     SyncField(b, &ArenaRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
@@ -1242,6 +1325,11 @@ bool CHnmoArenaWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
         sections.push_back(RankedSection(j["ranked"]));
     if (part("shop"))
         sections.push_back(ShopSection(j["shop"]));
+    m_Buying = -1;
+    m_ShopReady = part("shop") && ReadShop(j["shop"]);
+    if (!m_ShopReady)
+        m_Shop.clear();
+    ShowShop();
     SyncField(b, &ArenaRmlModel::loading, "loading", false);
     SyncField(b, &ArenaRmlModel::travelText, "travel_text",
               m_InArena ? Tx("To go home, leave the game and choose your own server in the server list.",
@@ -1250,6 +1338,8 @@ bool CHnmoArenaWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
                              "Để thi đấu, hãy thoát ra và chọn Đấu trường trong danh sách máy chủ khi Đấu trường mở."));
     if (const std::string message = JsonStr(j, "message"); !message.empty())
         SyncField(b, &ArenaRmlModel::answerText, "answer_text", Rml::String(message));
+    else if (part("shop") && !m_ShopReady)
+        SyncField(b, &ArenaRmlModel::answerText, "answer_text", UnreadableAnswer());
     SyncField(b, &ArenaRmlModel::sections, "sections", std::move(sections));
     return true;
 }

@@ -45,7 +45,7 @@ TEST_CASE("V7 Group 2 shared RML documents load cleanly in legacy and modern the
                                     "leftovers_window", "gift_box_window",
                                     "hnmo_community", "hnmo_guild_levels", "marriage_window",
                                     "party_options_window", "arena_window",
-                                    "season_plan_window", "mount_chain_window", "vip_window",
+                                    "season_plan_window", "mount_chain_window", "ranking_window", "vip_window",
                                     "bug_report_window", "news_window", "settings_window"})
         {
             auto* doc = fixture.Load(theme, docName);

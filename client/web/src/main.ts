@@ -2625,7 +2625,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   // The chaos machine and the other mix NPCs (CMixInventory).
   state.chaosMachine = new ChaosMachine({ connection, inventory, itemWindows, message: (text) => chat.add(text, 'system'),
-    confirm: (text) => confirmInGame(text), level: () => stats.level, play: (id) => sounds.audio.play(id) });
+    confirm: (text) => confirmInGame(text), level: () => stats.level, play: (id) => sounds.audio.play(id),
+    character: () => ({ classIndex: character.classIndex, level: stats.level, strength: stats.strength, agility: stats.agility, vitality: stats.vitality, energy: stats.energy, leadership: stats.leadership, maxLife: stats.maxLife, maxMana: stats.maxMana }) });
   installExtraNpcWindows({
     inventory,
     send: (name, fields) => connection.send('ClientToServer', name, fields),

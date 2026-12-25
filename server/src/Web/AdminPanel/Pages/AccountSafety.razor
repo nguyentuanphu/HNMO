@@ -120,9 +120,7 @@ else
         </div>
     </section>
 
-    <p>
-        <button title="@HelpResources.PageHelpHintSave" class="btn btn-primary" id="safety-save" disabled="@this._isSaving" @onclick="this.SaveAsync">@T("Save", "Lưu")</button>
-    </p>
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.AccountSafety.AccountSafetyPlugIn)]" Id="safety-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
     </SharedSettings>
 
     <SeasonData Id="safety-in-seasons" Route="account-safety" Text="@T("Second passwords, lockouts, locked items and the histories of an account are kept by each season. Open the season the player asks about:", "Mật khẩu cấp 2, khóa tạm, vật phẩm bị khóa và lịch sử của tài khoản do từng mùa giữ. Hãy mở mùa mà người chơi hỏi:")">

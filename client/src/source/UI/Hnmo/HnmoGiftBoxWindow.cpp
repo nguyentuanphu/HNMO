@@ -20,33 +20,6 @@ constexpr std::uint8_t kStateSubCode = 0x28;
 constexpr std::size_t kJsonOffset = 9;       // C2, length (2), F5, sub code, request number (4)
 constexpr std::size_t kMaxRequestBytes = 247; // the packet's length is one byte
 
-// "2026-12-24T09:15:00Z" of the server in the time of this computer; the text itself when it isn't one.
-std::string LocalTime(const std::string& utc)
-{
-    int year = 0;
-    int month = 0;
-    int day = 0;
-    int hour = 0;
-    int minute = 0;
-    int second = 0;
-    if (std::sscanf(utc.c_str(), "%d-%d-%dT%d:%d:%d", &year, &month, &day, &hour, &minute, &second) != 6)
-        return utc;
-    const std::chrono::year_month_day date{std::chrono::year(year), std::chrono::month(static_cast<unsigned>(month)),
-                                           std::chrono::day(static_cast<unsigned>(day))};
-    if (!date.ok())
-        return utc;
-    // The calendar of <chrono>: the C library has no function for a UTC time on every system.
-    const std::time_t time = std::chrono::system_clock::to_time_t(
-        std::chrono::sys_days(date) + std::chrono::hours(hour) + std::chrono::minutes(minute) + std::chrono::seconds(second));
-    std::tm local{};
-    if (localtime_s(&local, &time) != 0)
-        return utc;
-    char text[32];
-    std::snprintf(text, sizeof(text), "%02d/%02d/%04d %02d:%02d", local.tm_mday, local.tm_mon + 1,
-                  local.tm_year + 1900, local.tm_hour, local.tm_min);
-    return text;
-}
-
 Rml::String StatusMessage(const std::string& status)
 {
     if (status.empty())
@@ -319,7 +292,7 @@ bool CHnmoGiftBoxWindow::HandlePacket(const std::uint8_t* data, std::size_t size
         row.state = JsonBool(letter, "collected") ? Tx("Collected", "Đã nhận")
                     : JsonBool(letter, "expired") ? Tx("Expired", "Hết hạn")
                                                   : Tx("Ready", "Chờ nhận");
-        row.sent = LocalTime(JsonStr(letter, "sentAtUtc"));
+        row.sent = LocalTimeOfText(JsonStr(letter, "sentAtUtc"));
         row.chosen = !row.id.empty() && row.id == m_LetterId;
         rows.push_back(std::move(row));
     }
@@ -335,9 +308,9 @@ bool CHnmoGiftBoxWindow::HandlePacket(const std::uint8_t* data, std::size_t size
             rewards.push_back({RewardLine(item)});
     }
 
-    std::string times = Tx("Sent: ", "Ngày gửi: ") + LocalTime(JsonStr(detail, "sentAtUtc"));
+    std::string times = Tx("Sent: ", "Ngày gửi: ") + LocalTimeOfText(JsonStr(detail, "sentAtUtc"));
     if (const std::string expires = JsonStr(detail, "expiresAtUtc"); !expires.empty())
-        times += Tx("   Expires: ", "   Hết hạn: ") + LocalTime(expires);
+        times += Tx("   Expires: ", "   Hết hạn: ") + LocalTimeOfText(expires);
     if (const std::string receiver = JsonStr(detail, "collectedBy"); !receiver.empty())
         times += Tx("   Collected by ", "   Đã nhận bởi ") + receiver;
 

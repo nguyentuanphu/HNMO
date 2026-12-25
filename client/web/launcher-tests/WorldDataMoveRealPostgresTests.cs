@@ -301,6 +301,72 @@ public sealed class WorldDataMoveRealPostgresTests
         Assert.That(host.Events().Take(2), Is.EqualTo(new[] { "START shared", "MOVE s6 1" }));
     }
 
+    /// <summary>The state file can't be written: nothing is stopped or moved, and the host gets the reason.</summary>
+    [Test]
+    public async Task WithoutItsFileTheWayBackDoesntBeginAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true).ConfigureAwait(false);
+        await host.StartAsync().ConfigureAwait(false);
+        var file = Path.Combine(host.SaveDir, WorldDataMoveState.FileName);
+        File.Delete(file);
+        Directory.CreateDirectory(file); // refuses the file on every system
+        host.ClearEvents();
+        var outcome = await host.Launcher.BringWorldDataBackAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Ok, Is.False);
+            Assert.That(outcome.MessageEn, Does.Contain(WorldDataMoveState.FileName));
+            Assert.That(host.Events(), Is.Empty);
+            Assert.That(host.Settings().StandaloneSharedHostMode, Is.True);
+        });
+    }
+
+    /// <summary>The data was moved, but the state file couldn't say so: the games open, and the next start corrects the file.</summary>
+    [Test]
+    public async Task TheDataIsMovedAlsoWithoutItsFileAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true).ConfigureAwait(false);
+        var file = Path.Combine(host.SaveDir, WorldDataMoveState.FileName);
+        host.Launcher.IsUpdateConfirmedForTests = () =>
+        {
+            if (!Directory.Exists(file))
+            {
+                File.Delete(file);
+                Directory.CreateDirectory(file); // refuses the file on every system
+            }
+
+            return true;
+        };
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.That(host.Events().Take(2), Is.EqualTo(new[] { "START shared", "MOVE s6 1" }));
+        Assert.That(host.Events(), Does.Contain("START s6").And.Contain("START s9"));
+        await host.StopAsync().ConfigureAwait(false);
+
+        Directory.Delete(file);
+        host.Launcher.IsUpdateConfirmedForTests = null;
+        host.ClearEvents();
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.That(host.Events(), Is.EquivalentTo(new[] { "START shared", "START s6", "START s9" }));
+    }
+
+    /// <summary>The data is back, but HNMO ended before it noted that: it isn't moved again without the host's "Try again".</summary>
+    [Test]
+    public async Task ReturnedDataStaysAlsoWithoutItsNoteAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true).ConfigureAwait(false);
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.That((await host.Launcher.BringWorldDataBackAsync(CancellationToken.None).ConfigureAwait(false)).Ok, Is.True);
+        await host.StopAsync().ConfigureAwait(false);
+        new WorldDataMoveState(WorldDataMoveState.Returning, 1, null).Write(host.SaveDir);
+        host.ClearEvents();
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.Events(), Is.EquivalentTo(new[] { "START s6", "START s9" }));
+            Assert.That(WorldDataMoveState.Read(host.SaveDir)?.IsMovedBack, Is.True);
+        });
+    }
+
     /// <summary>When the data can't be brought back, the games open in the new mode again, and the host gets the reason.</summary>
     /// <param name="behavior">What the server program does.</param>
     [TestCase("disk-full")]
@@ -696,6 +762,85 @@ public sealed class WorldDataMoveRealPostgresTests
         await host.ExecAsync($"ALTER DATABASE {copy} RENAME TO hnmo;").ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// The installer of the old version waits for the admin port of a season which ran there. Without a world of Season 6.3
+    /// that season waits for the installer's confirmation, so the Shared Host answers for it until then.
+    /// </summary>
+    /// <param name="seasonNine">Whether Season 9 is on.</param>
+    /// <param name="classic">Whether Classic is on.</param>
+    /// <param name="hasSeasonSixData">Whether there's an old world of Season 6.3, which is off.</param>
+    /// <param name="portOffset">The offset of the admin port which the installer waits for.</param>
+    [TestCase(true, false, true, 1)]
+    [TestCase(true, false, false, 1)]
+    [TestCase(false, true, true, 3)]
+    [TestCase(false, true, false, 3)]
+    [TestCase(true, true, false, 1)]
+    [TestCase(true, true, false, 3)]
+    public async Task TheInstallerSeesAnUpdateWithoutSeasonSixAsync(bool seasonNine, bool classic, bool hasSeasonSixData, int portOffset)
+    {
+        InstallerAdminPort.ResetForTest();
+        await using var host = await Host.CreateAsync(seasonSix: false, newInstall: !hasSeasonSixData, seasonNine, classic).ConfigureAwait(false);
+        InstallerAdminPort.ResetForTest(); // A save of the old mode was started above; the update starts a new launcher.
+        var root = Path.GetFullPath(Path.Combine(host.SaveDir, ".."));
+        await File.WriteAllTextAsync(Path.Combine(root, "version.json"), "{\"version\":\"9.9.9\"}").ConfigureAwait(false);
+        var admin = new Uri(host.Options.AdminUrl).Port;
+        var folder = Directory.CreateDirectory(Path.Combine(host.SaveDir, "updates", "9.9.9")).FullName;
+        var plan = new UpdatePlan(root, "9.9.8", "9.9.9", Path.Combine(folder, "files"), Path.Combine(folder, "backup"), [], [], null, host.Options.WebPort, admin + portOffset);
+        await File.WriteAllTextAsync(Path.Combine(folder, "plan.json"), System.Text.Json.JsonSerializer.Serialize(plan)).ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(folder, UpdateApplier.JournalFileName), string.Empty).ConfigureAwait(false);
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true));
+        using var runner = UpdateApplier.HoldRunnerLock(Directory.CreateDirectory(Path.Combine(host.SaveDir, "updates", UpdateApplier.RunnerFolderName)).FullName);
+        Assert.That(UpdateApplier.FindStartedByInstaller(root), Is.EqualTo(folder));
+
+        using var web = new System.Net.HttpListener();
+        web.Prefixes.Add($"http://127.0.0.1:{host.Options.WebPort}/");
+        web.Start();
+        _ = Task.Run(async () =>
+        {
+            while (web.IsListening)
+            {
+                var context = await web.GetContextAsync().ConfigureAwait(false);
+                context.Response.StatusCode = 200;
+                context.Response.Close();
+            }
+        });
+
+        string[] games = [.. new[] { seasonNine ? "START s9" : null, classic ? "START classic" : null }.OfType<string>()];
+        using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        var confirming = UpdateApplier.ConfirmWhenHealthyAsync(root, host.Options.WebPort, () => new Uri(host.Launcher.PrimaryAdminUrl).Port, stop.Token, host.Launcher.AdminPortsOfSeasonsWhichShouldRun);
+        var start = host.Launcher.StartGameDetailedAsync(stop.Token);
+        try
+        {
+            var seen = false;
+            for (var i = 0; i < 90 && !seen; i++)
+            {
+                await Task.Delay(1000).ConfigureAwait(false);
+                seen = await UpdateApplier.IsHealthyAsync(plan.WebPort, plan.AdminPort, null, null).ConfigureAwait(false);
+            }
+
+            Assert.That(seen, Is.True, string.Join(", ", host.Events()));
+            if (!hasSeasonSixData)
+            {
+                Assert.That(host.Events(), Is.EqualTo(new[] { "START shared" }), "until the installer has confirmed it, the update can be taken back");
+            }
+
+            // What the installer does now.
+            UpdateApplier.Confirm(plan);
+            var (ok, error) = await start.WaitAsync(TimeSpan.FromMinutes(2)).ConfigureAwait(false);
+            Assert.That(ok, Is.True, error);
+            Assert.That(host.Events().Where(e => e.StartsWith("START ", StringComparison.Ordinal) && e != "START shared"), Is.EquivalentTo(games), "each season has got its port");
+            Assert.That(host.Events().Contains("MOVE s6 1"), Is.EqualTo(!hasSeasonSixData));
+            await confirming.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        }
+        finally
+        {
+            await stop.CancelAsync().ConfigureAwait(false);
+            web.Stop();
+            await Task.WhenAny(Task.WhenAll(start, confirming), Task.Delay(TimeSpan.FromSeconds(30))).ConfigureAwait(false);
+            InstallerAdminPort.ResetForTest();
+        }
+    }
+
     private sealed class StubLifetime : IHostApplicationLifetime
     {
         public CancellationToken ApplicationStarted => CancellationToken.None;
@@ -738,7 +883,7 @@ public sealed class WorldDataMoveRealPostgresTests
 
         public string SettingsPath => Path.Combine(this.SaveDir, HostSettingsStore.FileName);
 
-        public static async Task<Host> CreateAsync(bool seasonSix, bool newInstall = false)
+        public static async Task<Host> CreateAsync(bool seasonSix, bool newInstall = false, bool seasonNine = true, bool classic = false)
         {
             var bin = Lifecycle.PostgresBin();
             var folder = Lifecycle.NewTempFolder("hnmo-move");
@@ -757,7 +902,8 @@ public sealed class WorldDataMoveRealPostgresTests
                 AdminPort = admin,
                 DatabasePort = database,
                 SeasonSixEnabled = seasonSix,
-                SeasonNineEnabled = true,
+                SeasonNineEnabled = seasonNine,
+                ClassicEnabled = classic,
             });
             var options = new LauncherOptions
             {
@@ -773,7 +919,8 @@ public sealed class WorldDataMoveRealPostgresTests
                 AdminUrl = $"http://127.0.0.1:{admin}",
                 ConnectServerPort = connect,
                 SeasonSixEnabled = seasonSix,
-                SeasonNineEnabled = true,
+                SeasonNineEnabled = seasonNine,
+                ClassicEnabled = classic,
                 SeasonNineDataAvailable = true,
             };
             var host = new Host(bin, folder, options);
