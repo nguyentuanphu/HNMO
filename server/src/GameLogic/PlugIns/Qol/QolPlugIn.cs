@@ -252,6 +252,7 @@ public sealed class QolPlugIn :
             {
                 var item = player.PersistenceContext.CreateNew<Item>();
                 item.Definition = def;
+                item.OpenAllSockets();
                 item.Durability = Math.Max(1, (int)def.Durability);
                 if (inventory.CheckInvSpace(item) is not { } slot || !await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
                 {

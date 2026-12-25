@@ -240,6 +240,7 @@ public static class S6EventsEngine
                     var persisted = player.PersistenceContext.CreateNew<Item>();
                     persisted.Definition = definition;
                     persisted.Level = level;
+                    persisted.OpenAllSockets();
                     persisted.Durability = persisted.IsStackable() ? 1 : persisted.GetMaximumDurabilityOfOnePiece();
                     if (inventory.CheckInvSpace(persisted) is not { } slot
                         || !await inventory.AddItemAsync(slot, persisted).ConfigureAwait(false))

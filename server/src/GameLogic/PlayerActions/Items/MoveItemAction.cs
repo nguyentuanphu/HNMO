@@ -390,7 +390,10 @@ public class MoveItemAction
                     return Movement.None;
                 }
 
-                return Movement.Normal;
+                if (!itemDefinition.IsForbiddenSecondWeapon(storage, toSlot, player.SelectedCharacter?.CharacterClass))
+                {
+                    return Movement.Normal;
+                }
             }
 
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.YouCantWearThisItem)).ConfigureAwait(false);

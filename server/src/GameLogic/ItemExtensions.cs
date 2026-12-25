@@ -173,6 +173,44 @@ public static class ItemExtensions
     }
 
     /// <summary>
+    /// Opens all sockets the item can have. An item which is made without its sockets could never get a seed sphere.
+    /// </summary>
+    /// <param name="item">The item; its definition must be set.</param>
+    public static void OpenAllSockets(this Item item)
+    {
+        item.SocketCount = item.Definition?.MaximumSockets ?? 0;
+    }
+
+    /// <summary>
+    /// Determines whether equipping an item of this definition into the given hand slot would give a weapon for each hand
+    /// to a class which can't fight with two weapons. The classes are the ones of the clients: Dark Knight, Magic Gladiator
+    /// and Rage Fighter. The book of a Summoner belongs into the right hand and is no second weapon, neither is ammunition.
+    /// </summary>
+    /// <param name="itemDefinition">The definition of the item which would be equipped.</param>
+    /// <param name="inventory">The inventory to check the other hand in.</param>
+    /// <param name="toSlot">The hand slot the item would be equipped into.</param>
+    /// <param name="characterClass">The class of the character.</param>
+    /// <returns><c>true</c> if the class can't hold both weapons; otherwise, <c>false</c>.</returns>
+    public static bool IsForbiddenSecondWeapon(this ItemDefinition itemDefinition, IStorage inventory, byte toSlot, CharacterClass? characterClass)
+    {
+        if ((toSlot != InventoryConstants.LeftHandSlot && toSlot != InventoryConstants.RightHandSlot)
+            || (characterClass?.Number / 4) is 1 or 3 or 6)
+        {
+            return false;
+        }
+
+        static bool IsWeapon(ItemDefinition definition) =>
+            definition.Group < ShieldItemGroup
+            && !definition.IsAmmunition
+            && !(definition.Group == StaffItemGroup && definition.ItemSlot?.ItemSlots.Contains(InventoryConstants.LeftHandSlot) is false);
+
+        var otherSlot = toSlot == InventoryConstants.LeftHandSlot ? InventoryConstants.RightHandSlot : InventoryConstants.LeftHandSlot;
+        return IsWeapon(itemDefinition)
+            && inventory.GetItem(otherSlot)?.Definition is { } otherDefinition
+            && IsWeapon(otherDefinition);
+    }
+
+    /// <summary>
     /// Determines whether equipping an item of this definition into the given hand slot would conflict
     /// with what the other hand already holds: a two-handed item needs the other hand free (ammunition
     /// aside), and nothing but ammunition fits next to an already equipped two-handed item.
