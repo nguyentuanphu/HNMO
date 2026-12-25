@@ -63,6 +63,7 @@ internal sealed class PlayerMapTransitions
             await this._movement.StopWalkingAsync().ConfigureAwait(false);
             await this._movement.ResetMovementStateAsync().ConfigureAwait(false);
 
+            // Meanwhile, area skills hit the player at the target, not at the place which it already left.
             var previous = player.Position;
             player.Position = target;
 
@@ -76,7 +77,7 @@ internal sealed class PlayerMapTransitions
 
             if (player.IsAlive)
             {
-                await player.InvokeViewPlugInAsync<ITeleportPlugIn>(p => p.ShowTeleportedAsync()).ConfigureAwait(false);
+                await player.InvokeViewPlugInAsync<ITeleportPlugIn>(p => p.ShowTeleportedAsync(target)).ConfigureAwait(false);
 
                 // We need to restore the previous position to make the Moving on the map data structure work correctly.
                 player.Position = previous;

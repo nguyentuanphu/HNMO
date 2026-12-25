@@ -130,6 +130,42 @@ internal class BuffItemsDataTest
         AssertBuffItems(gameConfiguration);
     }
 
+    /// <summary>
+    /// Tests that the Seals of Wealth and Divinity and the Master Seal of Wealth raise the item drop rate by 50 %, in a new
+    /// database and after the update of an existing one, and that applying the update twice doesn't add it twice.
+    /// </summary>
+    [Test]
+    public async Task SealsRaiseItemDropRateAsync()
+    {
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var seals = gameConfiguration.Items.Where(i => i is { Group: 13, Number: 44 or 63 or 94 }).Select(i => i.ConsumeEffect!).ToList();
+        AssertDropRate();
+
+        foreach (var seal in seals)
+        {
+            seal.PowerUpDefinitions.Remove(seal.PowerUpDefinitions.Single(p => p.TargetAttribute == Stats.BonusItemDropRate));
+        }
+
+        gameConfiguration.Attributes.Remove(gameConfiguration.Attributes.Single(a => a == Stats.BonusItemDropRate));
+
+        var update = new SealItemDropRateUpdatePlugIn();
+        await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        AssertDropRate();
+        Assert.That(gameConfiguration.Attributes.Count(a => a == Stats.BonusItemDropRate), Is.EqualTo(1));
+
+        void AssertDropRate()
+        {
+            Assert.That(seals, Has.Count.EqualTo(3));
+            foreach (var seal in seals)
+            {
+                Assert.That(seal.PowerUpDefinitions.Single(p => p.TargetAttribute == Stats.BonusItemDropRate).Boost!.ConstantValue.Value, Is.EqualTo(0.5f));
+            }
+        }
+    }
+
     private static void RemoveBuffItems(GameConfiguration gameConfiguration)
     {
         foreach (var item in gameConfiguration.Items.Where(IsBuffItem).ToList())
@@ -149,14 +185,14 @@ internal class BuffItemsDataTest
         Assert.Multiple(() =>
         {
             AssertEffect(gameConfiguration, 13, 43, "Seal of Ascension", 1, 1, 0x1D, 24, 1800, (Stats.ExperienceRate, 1.5f, AggregateType.Multiplicate));
-            AssertEffect(gameConfiguration, 13, 44, "Seal of Wealth", 1, 1, 0x1E, 24, 1800, (Stats.ExperienceRate, 2f, AggregateType.Multiplicate));
+            AssertEffect(gameConfiguration, 13, 44, "Seal of Wealth", 1, 1, 0x1E, 24, 1800, (Stats.ExperienceRate, 2f, AggregateType.Multiplicate), (Stats.BonusItemDropRate, 0.5f, AggregateType.AddRaw));
             AssertEffect(gameConfiguration, 13, 45, "Seal of Sustenance", 1, 1, 0x1F, 24, 1800, (Stats.ExperienceRate, 0f, AggregateType.Multiplicate), (Stats.MasterExperienceRate, 0f, AggregateType.Multiplicate), (Stats.BonusExperienceRate, 0f, AggregateType.Multiplicate));
             AssertEffect(gameConfiguration, 13, 62, "Seal of Healing", 1, 1, 87, 24, 1800, (Stats.ExperienceRate, 1.5f, AggregateType.Multiplicate), (Stats.HealthRecoveryMultiplier, 0.05f, AggregateType.AddRaw));
-            AssertEffect(gameConfiguration, 13, 63, "Seal of Divinity", 1, 1, 88, 13, 1800, (Stats.ManaRecoveryMultiplier, 0.05f, AggregateType.AddRaw));
+            AssertEffect(gameConfiguration, 13, 63, "Seal of Divinity", 1, 1, 88, 13, 1800, (Stats.ManaRecoveryMultiplier, 0.05f, AggregateType.AddRaw), (Stats.BonusItemDropRate, 0.5f, AggregateType.AddRaw));
             AssertEffect(gameConfiguration, 13, 81, "Talisman of Guardian", 1, 1, 0x63, 77, 1800, (Stats.DeathPenaltyProtection, 1f, AggregateType.AddRaw));
             AssertEffect(gameConfiguration, 13, 82, "Talisman of Item Protection", 1, 1, 0x64, 78, 1800, (Stats.ItemDurabilityProtection, 1f, AggregateType.AddRaw));
             AssertEffect(gameConfiguration, 13, 93, "Master Seal of Ascension", 1, 1, 101, 24, 1800, (Stats.MasterExperienceRate, 1.5f, AggregateType.Multiplicate));
-            AssertEffect(gameConfiguration, 13, 94, "Master Seal of Wealth", 1, 1, 102, 24, 1800, (Stats.MasterExperienceRate, 2f, AggregateType.Multiplicate));
+            AssertEffect(gameConfiguration, 13, 94, "Master Seal of Wealth", 1, 1, 102, 24, 1800, (Stats.MasterExperienceRate, 2f, AggregateType.Multiplicate), (Stats.BonusItemDropRate, 0.5f, AggregateType.AddRaw));
             AssertEffect(gameConfiguration, 14, 72, "Scroll of Quickness", 2, 2, 0x2C, 67, 1800, (Stats.AttackSpeedAny, 15f, AggregateType.AddRaw));
             AssertEffect(gameConfiguration, 14, 73, "Scroll of Defense", 2, 2, 0x2D, 68, 1800, (Stats.DefenseFinal, 30f, AggregateType.AddFinal));
             AssertEffect(gameConfiguration, 14, 74, "Scroll of Wrath", 2, 2, 0x2E, 69, 1800, (Stats.PhysicalBaseDmg, 30f, AggregateType.AddFinal));
