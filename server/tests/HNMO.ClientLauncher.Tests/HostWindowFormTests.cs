@@ -1350,6 +1350,38 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>A start which failed is named as such and shows its reason; once a season runs, HNMO counts as started again.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void AFailedStartIsNamedAndShowsItsReason(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var startup = new { stage = "failed", percent = 10, phase = "creatingDatabase", text = string.Empty, firstRun = true, elapsedSeconds = 3, error = "The disk is full." };
+            form.UpdateStatus(TrayStatus.Starting);
+            form.ApplySummary(JsonSerializer.SerializeToElement(new { gameName = "HNMO", version = "1.0.9", hostAccountReady = false, startup }));
+
+            Assert.That(form.StartupFailed, Is.True);
+            Assert.That(GetPrivateField<Control>(form, "_startupProgressTitle").Text, Is.EqualTo(language == "vi" ? "HNMO chưa khởi động được" : "HNMO did not start"));
+            Assert.That(GetPrivateField<Label>(form, "_startupProgressStepLabel").Text, Does.Contain("The disk is full."));
+
+            form.ApplySummary(JsonSerializer.SerializeToElement(new
+            {
+                gameName = "HNMO",
+                version = "1.0.9",
+                hostAccountReady = true,
+                startup,
+                realmStatuses = new[] { new { season = "s6", name = "Season 6.3", state = "ready", onlineCount = 0 } },
+            }));
+            Assert.That(form.StartupFailed, Is.False);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
     /// <summary>i349: AdminPanel opens in browser ONLY when the host clicks Sign up / Đăng ký or Offline host sign-up, carrying #host=&lt;token&gt;.</summary>
     [TestCase("en")]
     [TestCase("vi")]

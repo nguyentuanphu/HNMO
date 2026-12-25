@@ -6,12 +6,15 @@ namespace HNMO.Persistence.Initialization.Tests;
 
 using System.Globalization;
 using System.Linq;
+using System.Text.Json;
 using HNMO.DataModel.Attributes;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using HNMO.Persistence.Initialization.Updates;
 using HNMO.Persistence.Initialization.Updates.SeasonNine;
+using HNMO.PlugIns;
 
 /// <summary>
 /// Verifies <see cref="SeasonNineSystemsUpdatePlugIn"/> updates Master Level cap to 330 and registers skills 618-621
@@ -137,6 +140,58 @@ internal class SeasonNineSystemsDataTest
             Assert.That(medusa!.Designation.Value, Does.Contain("Medusa"));
             Assert.That(swamp, Is.Not.Null);
             Assert.That(swamp!.MonsterSpawns.Any(s => s.MonsterDefinition?.Number == 561), Is.True, "Medusa (561) spawn must exist on Swamp of Calmness");
+        });
+    }
+
+    /// <summary>Verifies Season 9 update seeds all 47 monster elements while preserving host-edited entries.</summary>
+    [Test]
+    public async Task MonsterElementsUpdateSeedsCatalogAndPreservesHostEditsAsync()
+    {
+        var (context, config) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        var hostConfig = new SeasonNineSystemsConfiguration
+        {
+            Enabled = true,
+            MonsterElements =
+            [
+                new PentagramMonsterElement
+                {
+                    MonsterNumber = 586,
+                    Element = PentagramElement.Fire,
+                    DamageMin = 999,
+                    DamageMax = 1111,
+                    AttackRate = 777,
+                    DefenseRate = 333,
+                    Defense = 444,
+                },
+            ],
+        };
+        var existingPlugIn = config.PlugInConfigurations.FirstOrDefault(c => c.TypeId == typeof(SeasonNineSystemsPlugIn).GUID);
+        if (existingPlugIn is null)
+        {
+            existingPlugIn = context.CreateNew<PlugInConfiguration>();
+            existingPlugIn.TypeId = typeof(SeasonNineSystemsPlugIn).GUID;
+            config.PlugInConfigurations.Add(existingPlugIn);
+        }
+
+        existingPlugIn.IsActive = true;
+        existingPlugIn.CustomConfiguration = JsonSerializer.Serialize(hostConfig);
+
+        var plugin = new SeasonNineSystemsUpdatePlugIn(() => true);
+        await plugin.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+
+        var savedJson = config.PlugInConfigurations.Single(c => c.TypeId == typeof(SeasonNineSystemsPlugIn).GUID).CustomConfiguration!;
+        var saved = JsonSerializer.Deserialize<SeasonNineSystemsConfiguration>(savedJson)!;
+        var devilFairy = saved.MonsterElements.Single(m => m.MonsterNumber == 586);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved.MonsterElements, Has.Count.EqualTo(47));
+            Assert.That(devilFairy.Element, Is.EqualTo(PentagramElement.Fire));
+            Assert.That(devilFairy.DamageMin, Is.EqualTo(999));
+            Assert.That(devilFairy.DamageMax, Is.EqualTo(1111));
+            Assert.That(devilFairy.AttackRate, Is.EqualTo(777));
+            Assert.That(devilFairy.DefenseRate, Is.EqualTo(333));
+            Assert.That(devilFairy.Defense, Is.EqualTo(444));
         });
     }
 

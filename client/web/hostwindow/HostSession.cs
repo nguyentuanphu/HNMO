@@ -252,6 +252,13 @@ internal sealed class HostSession : IDisposable
             return;
         }
 
+        if (window.StartupFailed)
+        {
+            // It answers, but no season runs: the window shows the reason, and nothing says "ready".
+            this.SetStatus(TrayStatus.Error);
+            return;
+        }
+
         var first = this.Status == TrayStatus.Starting;
         this.SetStatus(TrayStatus.Ready);
         if (first && this._alerted.Add("ready"))
@@ -315,6 +322,10 @@ internal sealed class HostSession : IDisposable
         {
             window.ShowError(notice);
         }
+        else if (TrayState.ReadStartError(this.Root, this._since, new CultureInfo(this.Settings.Language)) is { } reason)
+        {
+            window.ShowError(reason);
+        }
         else
         {
             // Not waited for: HNMO may come back while the question is open.
@@ -358,7 +369,8 @@ internal sealed class HostSession : IDisposable
 
             this.SetStatus(TrayStatus.Error, stopped: true);
             TrayLog.Write(this.Root, $"HNMO did not start (code {script.ExitCode}).");
-            var (text, log) = TrayState.StoppedMessage(script.ExitCode, new CultureInfo(this.Settings.Language));
+            var culture = new CultureInfo(this.Settings.Language);
+            var (text, log) = TrayState.StoppedMessage(script.ExitCode, TrayState.ReadStartError(this.Root, this._since, culture), culture);
             window.ShowAgain();
             await window.AskForLogAsync(text, log).ConfigureAwait(true);
         }

@@ -88,7 +88,8 @@ public abstract class UpdatePlugInBase : IConfigurationUpdatePlugIn
     /// <returns><c>true</c> if the attribute was added; otherwise, <c>false</c>.</returns>
     protected bool AddStatIfNotExists(IContext context, GameConfiguration gameConfiguration, AttributeDefinition attribute)
     {
-        if (gameConfiguration.Attributes.Contains(attribute))
+        // The collection only contains persistent attributes, so its Contains method never finds one of the Stats.
+        if (gameConfiguration.Attributes.Any(a => a.Id == attribute.Id))
         {
             return false;
         }

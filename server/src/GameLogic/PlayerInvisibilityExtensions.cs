@@ -39,7 +39,8 @@ public static class PlayerInvisibilityExtensions
     /// Removes the invisible effect.
     /// </summary>
     /// <param name="player">The player.</param>
-    public static async ValueTask RemoveInvisibleEffectAsync(this Player player)
+    /// <param name="respawn">If set to <c>true</c>, the player is respawned on its current map, so that the other players see it again. It must be <c>false</c> when the player just leaves the map.</param>
+    public static async ValueTask RemoveInvisibleEffectAsync(this Player player, bool respawn = true)
     {
         var invisibleEffect = player.GameContext.Configuration.MagicEffects.FirstOrDefault(e => e.PowerUpDefinitions.Any(e => e.TargetAttribute == Stats.IsInvisible));
         if (invisibleEffect is null)
@@ -53,7 +54,7 @@ public static class PlayerInvisibilityExtensions
         }
 
         await activeEffect.DisposeAsync().ConfigureAwait(false);
-        if (player.CurrentMap is { } currentMap)
+        if (respawn && player.CurrentMap is { } currentMap)
         {
             await currentMap.RespawnAsync(player).ConfigureAwait(false);
         }

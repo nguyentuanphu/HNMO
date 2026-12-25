@@ -7,9 +7,10 @@
     <div class="objects-field__list">
         @foreach (var (group, number) in this.Objects)
         {
-            var name = this._configuration is null ? (this.Kind == GamePictureKind.Item ? $"{group}/{number}" : $"{number}") : GameObjectChoice.Find(this._configuration, this.Kind, group, number)?.DisplayName;
-            var hint = string.Format(EventText.L("Remove {0}", "Bỏ {0}"), name);
-            <span class="objects-field__one" title="@(this.Kind == GamePictureKind.Item ? string.Format(EventText.L("Item group {0}, number {1}", "Nhóm {0}, số {1}"), group, number) : string.Format(EventText.L("Number {0}", "Số {0}"), number))">
+            var name = this._configuration is null ? string.Empty : GameObjectChoice.Find(this._configuration, this.Kind, group, number)?.DisplayName;
+            var displayName = string.IsNullOrEmpty(name) ? EventText.L("Unknown in this season", "Không có trong mùa này") : name;
+            var hint = string.Format(EventText.L("Remove {0}", "Bỏ {0}"), displayName);
+            <span class="objects-field__one" title="@displayName">
                 <GamePicture Kind="this.Kind" Group="group" Number="number" Size="40" />
                 <span class="@(name is null ? "text-warning-emphasis" : null)">@(name ?? EventText.L("Unknown in this season", "Không có trong mùa này"))</span>
                 <button type="button" class="btn btn-sm btn-link objects-field__remove" title="@hint" aria-label="@hint" @onclick="() => this.OnRemove.InvokeAsync((group, number))">&times;</button>

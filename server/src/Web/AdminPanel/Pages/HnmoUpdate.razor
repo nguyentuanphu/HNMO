@@ -5,6 +5,12 @@
 <div class="card mb-3" id="hnmo-update-card">
     <div class="card-body">
         <p class="mb-1">@L("This HNMO", "HNMO đang chạy"): <strong id="hnmo-update-current">@(this._status?.Current ?? "…")</strong></p>
+        @if (this._isChecking)
+        {
+            <p class="small text-body-secondary mb-1" role="status" id="hnmo-update-checking">
+                <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>@L("Checking for a newer version…", "Đang kiểm tra bản mới…")
+            </p>
+        }
         @if (this._error is { } error)
         {
             <div class="alert alert-warning py-2" id="hnmo-update-error">@error</div>

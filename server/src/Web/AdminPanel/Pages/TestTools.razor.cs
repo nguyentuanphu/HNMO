@@ -80,6 +80,12 @@ public partial class TestTools : ComponentBase
             return;
         }
 
+        if (HNMO.GameLogic.Bots.BotLimit.IsLimited)
+        {
+            this._message = L("Link an HNMO account first (page Host profile).", "Hãy liên kết tài khoản HNMO trước (trang Hồ sơ máy chủ).");
+            return;
+        }
+
         var count = this._service.StartBots(this._botCount, [this._botMap], this._botBehaviour);
         this._message = L($"Started {count} bot(s).", $"Đã bật {count} bot.");
     }
