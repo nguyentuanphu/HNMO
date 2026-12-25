@@ -155,9 +155,10 @@ test('markerEmitters keeps the marker places and skips the rest', () => {
 /** A stand-in for the effect system that counts what it is asked to make. */
 function fakeEffects(particles = 0) {
   return {
-    root: { visible: true }, time: 0, made: [], effects: [], sprites: 0, lights: 0, particles,
+    root: { visible: true }, time: 0, made: [], effects: [], joints: [], sprites: 0, lights: 0, particles,
     createParticle(type, position, angle, light, subType, scale) { this.made.push({ type, subType, scale }); },
     createEffect(type, position, angle, light, subType) { this.effects.push({ type, subType }); return null; },
+    createJoint(type, position, target, angle, subType) { this.joints.push({ type, subType }); return null; },
     createSprite() { this.sprites++; },
     groundLight() { this.lights++; },
     counts() { return { particles: this.particles + this.made.length }; },
@@ -231,7 +232,7 @@ test('every marker kind\'s particles are made, live and die in the real effect s
     }
     for (const type of ['particle:cloud', 'particle:ghostCloud', 'particle:torchFire', 'particle:waterfall1', 'particle:waterfall2',
       'particle:waterfall3', 'particle:smoke', 'particle:trueFire', 'particle:trueBlue', 'particle:mapSmoke', 'particle:mapCloud',
-      'particle:mapFall', 'particle:mapSpray', 'particle:iceFlame', 'particle:lowFlame', 'particle:risingLight', 'sprite:light']) assert.ok(types.has(type), `${type} made`);
+      'particle:mapFall', 'particle:mapSpray', 'particle:iceFlame', 'particle:lowFlame', 'particle:bubble', 'particle:ventSmoke', 'joint:mapBolt', 'particle:risingLight', 'sprite:light']) assert.ok(types.has(type), `${type} made`);
     assert.ok(['particle:fireHik1', 'particle:fireCursedLich', 'particle:fireHik3'].some((t) => types.has(t)), 'fire box flames');
     assert.ok(peak > 0);
     for (let i = 0; i < 25 * 30; i++) fx.update(0.04); // 30 seconds with no new ones
