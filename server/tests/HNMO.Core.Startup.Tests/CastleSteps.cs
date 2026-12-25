@@ -161,20 +161,4 @@ internal static class CastleSteps
     }
 
     private static bool IsWeapon(Item item) => item.Definition is { Group: 13, Number: 19 };
-
-    private static async Task GoToAsync(TestClient client, Player player, Point target)
-    {
-        while (GetDistance(player.Position, target) > 1)
-        {
-            await client.PingAsync().ConfigureAwait(false);
-            Assert.That(await ApproachAsync(client, player, target).ConfigureAwait(false), Is.True, $"There is no way from {player.Position} to {target}.");
-        }
-    }
-
-    private static async Task ComeBackAsync(TestClient client, Player player, GameMapDefinition map)
-    {
-        await WaitForPhaseAsync(client, () => player.CurrentMiniGame is null, "The character is still in the event.").ConfigureAwait(false);
-        await client.WaitForAsync("1C").ConfigureAwait(false);
-        await ArriveAsync(client, player, map.SafezoneMap!.Number).ConfigureAwait(false);
-    }
 }

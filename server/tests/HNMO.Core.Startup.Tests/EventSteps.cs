@@ -179,4 +179,32 @@ internal static class EventSteps
 
         return false;
     }
+
+    /// <summary>Goes to a place, until it's beside it.</summary>
+    /// <param name="client">The client.</param>
+    /// <param name="player">Its player.</param>
+    /// <param name="target">The place.</param>
+    /// <param name="act">What happens meanwhile.</param>
+    /// <returns>The task.</returns>
+    public static async Task GoToAsync(TestClient client, Player player, Point target, Func<Task>? act = null)
+    {
+        while (GetDistance(player.Position, target) > 1)
+        {
+            await client.PingAsync().ConfigureAwait(false);
+            await (act?.Invoke() ?? Task.CompletedTask).ConfigureAwait(false);
+            Assert.That(await ApproachAsync(client, player, target).ConfigureAwait(false), Is.True, $"There is no way from {player.Position} to {target}.");
+        }
+    }
+
+    /// <summary>Waits until the event has let the character go, and until that one is back at the usual place.</summary>
+    /// <param name="client">The client.</param>
+    /// <param name="player">Its player.</param>
+    /// <param name="map">The map of the event.</param>
+    /// <returns>The task.</returns>
+    public static async Task ComeBackAsync(TestClient client, Player player, GameMapDefinition map)
+    {
+        await WaitForPhaseAsync(client, () => player.CurrentMiniGame is null, "The character is still in the event.").ConfigureAwait(false);
+        await client.WaitForAsync("1C").ConfigureAwait(false);
+        await ArriveAsync(client, player, map.SafezoneMap!.Number).ConfigureAwait(false);
+    }
 }

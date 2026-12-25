@@ -283,6 +283,42 @@ internal class GameContextTests : GameContextTestBase
         Assert.That(target.Hits, Is.Not.Empty);
     }
 
+    /// <summary>Each stored behaviour of a trap is another one.</summary>
+    /// <param name="intelligence">The stored behaviour.</param>
+    /// <param name="before">Whether the target in front of the trap, and the one behind it, are hit while nobody stands on it.</param>
+    /// <param name="after">The same when somebody stands on it, and whether that one is hit.</param>
+    [TestCase(null, "True True", "True True True")]
+    [TestCase("RandomAttackInRangeTrapIntelligence", "True False", "True False False")]
+    [TestCase("AttackAreaWhenPressedTrapIntelligence", "False False", "True True True")]
+    [TestCase("AttackSingleWhenPressedTrapIntelligence", "False False", "False False True")]
+    [TestCase("AttackAreaTargetInDirectionTrapIntelligence", "True False", "True False False")]
+    public async Task TrapBehaviourAsync(string? intelligence, string before, string after)
+    {
+        var definition = Map(5);
+        var npc = Npc(1, (Stats.AttackRatePvm, 1000), (Stats.MinimumPhysBaseDmg, 5), (Stats.MaximumPhysBaseDmg, 5));
+        (npc.ObjectKind, npc.IntelligenceTypeName, npc.ViewRange, npc.AttackRange) = (NpcObjectKind.Trap, intelligence is null ? null : "HNMO.GameLogic.NPC." + intelligence, 5, 3);
+        npc.AttackDelay = TimeSpan.FromMilliseconds(1000);
+        definition.MonsterSpawns.Add(new Model.MonsterSpawnArea { Id = Guid.NewGuid(), MonsterDefinition = npc, X1 = 60, X2 = 60, Y1 = 60, Y2 = 60, Direction = new Point(60, 60).GetDirectionTo(new Point(61, 60)), Quantity = 1 });
+        var map = await this.Game.GetMapAsync(definition).ConfigureAwait(false);
+        var targets = new List<TestTarget> { new(61, 60) { CurrentMap = map }, new(58, 60) { CurrentMap = map } };
+        foreach (var target in targets)
+        {
+            await map!.AddAsync(target).ConfigureAwait(false);
+        }
+
+        Assert.That(await GetHitsAsync().ConfigureAwait(false), Is.EqualTo(before));
+        targets.Add(new(60, 60) { CurrentMap = map });
+        await map!.AddAsync(targets[^1]).ConfigureAwait(false);
+        Assert.That(await GetHitsAsync().ConfigureAwait(false), Is.EqualTo(after));
+
+        async Task<string> GetHitsAsync()
+        {
+            targets.ForEach(x => x.Hits.Clear());
+            await this.PassAsync(4000).ConfigureAwait(false);
+            return string.Join(' ', targets.Select(x => !x.Hits.IsEmpty));
+        }
+    }
+
     /// <summary>Plug-ins hear of everything which comes and goes.</summary>
     [Test]
     public async Task MapPlugInsAsync()

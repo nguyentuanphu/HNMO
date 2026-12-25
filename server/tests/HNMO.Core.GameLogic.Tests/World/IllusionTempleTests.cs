@@ -105,6 +105,26 @@ internal class IllusionTempleTests : MiniGameRunTestBase
         Assert.That(this.World.Logger.Errors, Is.Empty);
     }
 
+    /// <summary>The doors are closed in the terrain, and open for both teams when the battle begins.</summary>
+    [Test]
+    public async Task DoorsAsync()
+    {
+        const int headerLength = 3;
+        const int sideLength = 256;
+        var terrain = new byte[headerLength + (sideLength * sideLength)];
+        var doors = (from x in Enumerable.Range(141, 4) from y in Enumerable.Range(51, 3) select (X: x, Y: y))
+            .Concat(from x in Enumerable.Range(195, 4) from y in Enumerable.Range(117, 4) select (X: x, Y: y)).ToList();
+        doors.ForEach(tile => terrain[headerLength + (tile.Y * sideLength) + tile.X] = (byte)TerrainAttributeType.Water);
+        this.EventMap.TerrainData = terrain;
+        var (game, all) = await this.JoinAllAsync(2).ConfigureAwait(false);
+        await this.BeginAsync(game, TempleTime).ConfigureAwait(false);
+        Assert.That(doors.Select(tile => game.Map.Terrain.WalkMap[tile.X, tile.Y]), Has.All.False);
+        await this.PassAsync(20_000).ConfigureAwait(false);
+        await this.UntilWaitingAsync(1000).ConfigureAwait(false);
+        Assert.That(doors.Select(tile => game.Map.Terrain.WalkMap[tile.X, tile.Y]), Has.All.True);
+        Assert.That(all.Select(x => x.Views.TakeLog()), Has.All.Contains("-Water (141, 51, 144, 53) (195, 117, 198, 120)"));
+    }
+
     /// <summary>The order of the players is mixed, and the statue is at one of two places.</summary>
     [Test]
     public async Task MixAsync()
@@ -253,11 +273,15 @@ internal class IllusionTempleTests : MiniGameRunTestBase
         await victim.Player.MoveAsync(new(100, 100)).ConfigureAwait(false);
         killer.Views.TakeLog();
         await KillAsync(victim.Player, killer.Player).ConfigureAwait(false);
-        await this.UntilAsync(() => Drops(game).Length == 1 && game.GetSkillPoints(killer.Player) == 11).ConfigureAwait(false);
+        var log = new List<string>();
+        await this.UntilAsync(() =>
+        {
+            log.AddRange(killer.Views.TakeLog());
+            return Drops(game).Length == 1 && log.Contains("temple points 11");
+        }).ConfigureAwait(false);
         Assert.That((HasRelic(victim.Player), Drops(game).Single().Position), Is.EqualTo((false, new Point(100, 100))));
-        var log = killer.Views.TakeLog();
         Assert.That(log, Does.Contain("GoldenCenter: " + string.Format(PlayerMessage.Culture, PlayerMessage.IllusionTempleRelicDroppedFormat, "P2")));
-        Assert.That(log, Does.Contain("temple points 11"));
+        Assert.That(game.GetSkillPoints(killer.Player), Is.EqualTo(11));
 
         await this.PassAsync(Player.ReturnDelay.TotalMilliseconds).ConfigureAwait(false);
         await this.UntilAsync(() => victim.Player.IsAlive).ConfigureAwait(false);
