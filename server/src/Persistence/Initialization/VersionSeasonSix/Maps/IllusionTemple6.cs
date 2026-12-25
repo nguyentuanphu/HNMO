@@ -60,7 +60,13 @@ internal class IllusionTemple6 : BaseMapInitializer
         yield return this.CreateMonsterSpawn(112, this.NpcDictionary[383], 141, 059, Direction.Undefined, SpawnTrigger.AutomaticDuringEvent); // Alliance Item Storage
         yield return this.CreateMonsterSpawn(113, this.NpcDictionary[384], 194, 113, Direction.Undefined, SpawnTrigger.AutomaticDuringEvent); // Illusion Item Storage
 
-        // Temple 6 has no roaming "Illusion Sorc. Spirit" monsters.
+        // Roaming "Illusion Sorc. Spirit" monsters (401-403) - killing them grants skill points for the
+        // event's special skills. They stand at the same positions as in the other temples.
+        for (var i = 0; i < IllusionTemple5.SorcererSpiritPositions.Length; i++)
+        {
+            var (x, y) = IllusionTemple5.SorcererSpiritPositions[i];
+            yield return this.CreateMonsterSpawn((short)(120 + i), this.NpcDictionary[(short)(401 + (i % 3))], x, y, Direction.Undefined, SpawnTrigger.AutomaticDuringEvent);
+        }
     }
 
     /// <inheritdoc/>

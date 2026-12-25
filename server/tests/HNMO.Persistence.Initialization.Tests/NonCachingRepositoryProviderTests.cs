@@ -36,6 +36,21 @@ public class NonCachingRepositoryProviderTests
     }
 
     /// <summary>
+    /// Tests that the gates come from the cached game configuration, like the maps to which they belong. Loaded from the database
+    /// instead, a second object of the same gate failed to be tracked when a changed configuration was published.
+    /// </summary>
+    /// <param name="gateType">The type of the gate.</param>
+    /// <param name="repositoryType">The expected type of the repository.</param>
+    [TestCase(typeof(DataModel.Configuration.EnterGate), typeof(ConfigurationTypeRepository<EntityFramework.Model.EnterGate>))]
+    [TestCase(typeof(DataModel.Configuration.ExitGate), typeof(ConfigurationTypeRepository<EntityFramework.Model.ExitGate>))]
+    public void GatesComeFromTheCachedConfiguration(Type gateType, Type repositoryType)
+    {
+        var provider = new CacheAwareRepositoryProvider(NullLoggerFactory.Instance, null);
+
+        Assert.That(provider.GetRepository(gateType), Is.InstanceOf(repositoryType));
+    }
+
+    /// <summary>
     /// Tests that concurrent first accesses, e.g. of players logging in right after the start
     /// of the server, don't fail with an already registered repository.
     /// </summary>

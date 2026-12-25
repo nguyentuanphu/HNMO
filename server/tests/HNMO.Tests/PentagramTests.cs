@@ -377,6 +377,36 @@ public class PentagramTests
         Assert.That(Pentagram.ReadErrtel(errtel!).Options, Has.Count.EqualTo(1));
     }
 
+    /// <summary>A pentagram or an errtel which the host switched off doesn't drop.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SwitchedOffPiecesDontDropAsync()
+    {
+        var (player, _, _) = await CreateAsync(seasonNine: true).ConfigureAwait(false);
+        var configuration = SeasonNineSystemsPlugIn.Get(player.GameContext)!.Configuration!;
+        var first = player.GameContext.Configuration.Items.First(Pentagram.IsPentagram);
+        first.IsActive = false;
+        configuration.PentagramDropChance = 10;
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 3, _ => 0)?.Definition, Is.Not.SameAs(first));
+
+        // Monster 611 drops the pentagram 210 with a roll of 100 (208 and 209 come before it with 50 each).
+        configuration.PentagramDropChance = 0;
+        configuration.PentagramDropsOfMonsters = true;
+        var ofTheTable = player.GameContext.Configuration.Items.First(i => i.Group == 12 && i.Number == 210);
+        ofTheTable.IsActive = true;
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 611, max => 100 % max)?.Definition, Is.SameAs(ofTheTable));
+        ofTheTable.IsActive = false;
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 611, max => 100 % max), Is.Null);
+
+        configuration.ErrtelDropChance = 10;
+        foreach (var errtel in player.GameContext.Configuration.Items.Where(Pentagram.IsErrtel))
+        {
+            errtel.IsActive = false;
+        }
+
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 3, _ => 0), Is.Null);
+    }
+
     /// <summary>The admin's tables replace the built-in ones: an option's values and a monster's element.</summary>
     /// <returns>A task.</returns>
     [Test]

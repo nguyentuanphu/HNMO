@@ -48,7 +48,7 @@ public static class GameMapDefinitionExtensions
         {
             if (player.Attributes is null || player.Attributes[requirement.Attribute] < requirement.MinimumValue)
             {
-                errorMessage = player.GetLocalizedMessage(PlayerMessage.MissingMapRequirement, requirement.Attribute?.Description);
+                errorMessage = player.GetLocalizedMessage(nameof(PlayerMessage.MissingMapRequirement), requirement.Attribute?.Description);
                 return true;
             }
         }

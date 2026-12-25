@@ -236,6 +236,7 @@ internal static class BotGearPlanner
             (characterClass, BotBuild.GetVariant(characterName)),
             _ => configuration.Items
                 .Where(d => d.DropsFromMonsters
+                            && d.IsActive
                             && d.QualifiedCharacters.Contains(characterClass)
                             && IsPlannedGear(d, includeShields: false)
                             && (d.Group > LastWeaponGroup || BotProgression.IsPreferredWeaponGroup(characterClass, characterName, (byte)d.Group)))
