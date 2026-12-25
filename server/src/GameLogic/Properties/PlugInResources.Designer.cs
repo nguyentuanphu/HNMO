@@ -6413,6 +6413,24 @@ namespace HNMO.GameLogic.Properties {
             }
         }
 
+        /// <summary>
+        ///   Looks up a localized string similar to Pentagram mix NPC.
+        /// </summary>
+        public static string PentagramMixNpcPlugIn_Name {
+            get {
+                return ResourceManager.GetString("PentagramMixNpcPlugIn_Name", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Talking to the pentagram NPC (Adniel) makes bunches of full stacks of fragments and opens the pentagram mixes.
+        /// </summary>
+        public static string PentagramMixNpcPlugIn_Description {
+            get {
+                return ResourceManager.GetString("PentagramMixNpcPlugIn_Description", resourceCulture);
+            }
+        }
+
         /// <summary>Gets the localized Spell of Protection skill plug-in name.</summary>
         public static string SpellOfProtectionSkillPlugIn_Name => ResourceManager.GetString("SpellOfProtectionSkillPlugIn_Name", resourceCulture)!;
 

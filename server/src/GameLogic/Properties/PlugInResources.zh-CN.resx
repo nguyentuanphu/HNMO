@@ -1999,4 +1999,10 @@
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>开启第 9 赛季系统及技能时将施法者传送到目标身旁。</value>
   </data>
+  <data name="PentagramMixNpcPlugIn_Name" xml:space="preserve">
+    <value>五芒星合成 NPC</value>
+  </data>
+  <data name="PentagramMixNpcPlugIn_Description" xml:space="preserve">
+    <value>与五芒星 NPC(Adniel)对话会把满堆的碎片合成一束,并打开五芒星合成窗口。</value>
+  </data>
 </root>

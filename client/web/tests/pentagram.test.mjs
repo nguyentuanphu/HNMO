@@ -123,7 +123,7 @@ test('the terms-changed result has a text', () => {
   assert.notEqual(window.pentagramResultText('TermsChanged'), '');
 });
 
-// ---- the F5 5B sender (7 bytes for 1-4, 11 bytes only for 5-7) and the card lifecycle ----
+// ---- the F5 5B sender (7 bytes for 1-4, 11 bytes only for 5-8) and the card lifecycle ----
 const u32 = (bytes, at) => new DataView(bytes.buffer, bytes.byteOffset).getUint32(at, true);
 
 test('the actions 1 to 4 send exactly 7 bytes with their own header length', () => {
@@ -134,8 +134,8 @@ test('the actions 1 to 4 send exactly 7 bytes with their own header length', () 
   }
 });
 
-test('the actions 5 to 7 send exactly 11 bytes with the token as a little-endian uint32', () => {
-  for (const action of [5, 6, 7]) {
+test('the actions 5 to 8 send exactly 11 bytes with the token as a little-endian uint32', () => {
+  for (const action of [5, 6, 7, 8]) {
     const bytes = pentagram.encodePentagramCommand(action, 12, 3, 0xdeadbeef);
     assert.equal(bytes.length, 11);
     assert.equal(bytes[1], 11);
@@ -147,7 +147,7 @@ test('the actions 5 to 7 send exactly 11 bytes with the token as a little-endian
 
 test('no packet for a bad action, a bad byte, or a missing or invalid token', () => {
   assert.equal(pentagram.encodePentagramCommand(0, 0, 0), null);
-  assert.equal(pentagram.encodePentagramCommand(8, 0, 0), null);
+  assert.equal(pentagram.encodePentagramCommand(9, 0, 0, 1), null);
   assert.equal(pentagram.encodePentagramCommand(2, 256, 0), null);
   assert.equal(pentagram.encodePentagramCommand(2, 0, -1), null);
   assert.equal(pentagram.encodePentagramCommand(5, 0, 0), null, 'a mix without a token');

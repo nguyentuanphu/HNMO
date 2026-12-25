@@ -24,7 +24,7 @@ using BasicModel = HNMO.Persistence.BasicModel;
 [NonParallelizable]
 public class PentagramTests
 {
-    private const byte FirstBagSlot = 12;
+    internal const byte FirstBagSlot = 12;
 
     private Func<int, int> _random = null!;
 
@@ -639,7 +639,7 @@ public class PentagramTests
         }
     }
 
-    private static void BindForTest(Item item)
+    internal static void BindForTest(Item item)
         => HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, GiftId: Guid.NewGuid(), Source: "GiftBox", GrantedBy: "host", Reason: "test", CreatedAtUtc: DateTimeOffset.UtcNow));
 
     private static void Wear(Player player, PentagramElement element, params ErrtelInfo[] errtels)
@@ -656,7 +656,7 @@ public class PentagramTests
         inventory.Items.Add(pentagram);
     }
 
-    private static async Task<Item> AddAsync(Player player, ItemDefinition definition, int slot, PentagramElement element)
+    internal static async Task<Item> AddAsync(Player player, ItemDefinition definition, int slot, PentagramElement element)
     {
         var item = player.PersistenceContext.CreateNew<Item>();
         item.Definition = definition;
@@ -666,9 +666,10 @@ public class PentagramTests
         return item;
     }
 
-    private static async Task<(Player Attacker, Player Defender, (ItemDefinition Pentagram, ItemDefinition Anger, ItemDefinition Blessing) Definitions)> CreateAsync(bool seasonNine, Action<SeasonNineSystemsConfiguration>? tweak = null)
+    // The tests of this class are about the actions without materials; PentagramMaterialsTests covers them.
+    internal static async Task<(Player Attacker, Player Defender, (ItemDefinition Pentagram, ItemDefinition Anger, ItemDefinition Blessing) Definitions)> CreateAsync(bool seasonNine, Action<SeasonNineSystemsConfiguration>? tweak = null)
     {
-        var settings = new SeasonNineSystemsConfiguration { Enabled = true, PentagramEnabled = true };
+        var settings = new SeasonNineSystemsConfiguration { Enabled = true, PentagramEnabled = true, PentagramMaterialsEnabled = false };
         tweak?.Invoke(settings);
         var configuration = new PlugInConfiguration
         {

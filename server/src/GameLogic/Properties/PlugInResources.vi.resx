@@ -2586,4 +2586,10 @@
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>Dịch chuyển người thi triển tới cạnh mục tiêu khi bật hệ thống và kỹ năng Season 9.</value>
   </data>
+  <data name="PentagramMixNpcPlugIn_Name" xml:space="preserve">
+    <value>NPC ghép Pentagram</value>
+  </data>
+  <data name="PentagramMixNpcPlugIn_Description" xml:space="preserve">
+    <value>Nói chuyện với NPC Pentagram (Adniel) sẽ gộp đủ 5 mảnh thành một bó và mở cửa sổ ghép Pentagram.</value>
+  </data>
 </root>

@@ -2205,4 +2205,10 @@
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>Teleportiert den Zaubernden neben das Ziel, wenn Season-9-Systeme und -Fertigkeiten aktiv sind.</value>
   </data>
+  <data name="PentagramMixNpcPlugIn_Name" xml:space="preserve">
+    <value>NPC für Pentagramm-Mischungen</value>
+  </data>
+  <data name="PentagramMixNpcPlugIn_Description" xml:space="preserve">
+    <value>Ein Gespräch mit dem Pentagramm-NPC (Adniel) macht aus vollen Stapeln von Fragmenten Bündel und öffnet die Pentagramm-Mischungen.</value>
+  </data>
 </root>

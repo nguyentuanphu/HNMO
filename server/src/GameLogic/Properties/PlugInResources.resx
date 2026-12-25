@@ -2357,4 +2357,10 @@
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>Warps the caster next to the target when Season 9 systems and skills are active.</value>
   </data>
+  <data name="PentagramMixNpcPlugIn_Name" xml:space="preserve">
+    <value>Pentagram mix NPC</value>
+  </data>
+  <data name="PentagramMixNpcPlugIn_Description" xml:space="preserve">
+    <value>Talking to the pentagram NPC (Adniel) makes bunches of full stacks of fragments and opens the pentagram mixes.</value>
+  </data>
 </root>
