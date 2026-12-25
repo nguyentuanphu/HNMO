@@ -1,6 +1,7 @@
 // HNMO In-Game Escrow Contracts window (Shift+F6, /contract, or the phone menu).
 // Uses F5 4C (HnmoEscrowCommand) and F5 4D (HnmoEscrowState).
 
+import { coinName } from '../coinNames.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { buildVietQrPayload, renderVietQrSvgDataUrl } from '../vietqr.js';
@@ -225,8 +226,8 @@ const BANK_PRESETS: ReadonlyArray<{ bin: string; name: string }> = [
 ];
 
 export function currencyLabel(raw: number | string): string {
-  if (typeof raw === 'number') return CURRENCY_BY_INDEX[raw] ?? String(raw);
-  return raw;
+  if (typeof raw === 'number') return coinName(CURRENCY_BY_INDEX[raw] ?? String(raw));
+  return coinName(raw);
 }
 
 export function statusLabel(raw: number | string): string {
@@ -946,7 +947,7 @@ export class EscrowWindow {
       row3.append(vndWrap);
       if (this.createMode === 'DirectVnd') {
         const bondWrap = this.labeledInput(
-          this.t(`Seller Bond (${s.directVndServiceFeeCurrency ?? 'WCoinC'})`, `Cọc người bán (${s.directVndServiceFeeCurrency ?? 'WCoinC'})`),
+          this.t(`Seller Bond (${currencyLabel(s.directVndServiceFeeCurrency ?? 'WCoinC')})`, `Cọc người bán (${currencyLabel(s.directVndServiceFeeCurrency ?? 'WCoinC')})`),
           this.sellerBondInput,
           'number',
           (v) => { this.sellerBondInput = v; },
@@ -964,7 +965,7 @@ export class EscrowWindow {
       for (const c of s.allowedCurrencies ?? ['WCoinC', 'Zen']) {
         const opt = document.createElement('option');
         opt.value = c;
-        opt.textContent = c;
+        opt.textContent = currencyLabel(c);
         opt.selected = this.priceCurrency === c;
         cSel.append(opt);
       }
@@ -1061,8 +1062,8 @@ export class EscrowWindow {
     const feeBox = document.createElement('div');
     feeBox.style.cssText = 'font-size:12px;color:#f1cf7a;padding:6px 8px;border:1px dashed #6b5528;border-radius:5px;background:#151412;';
     feeBox.textContent = this.t(
-      `Fee (${s.feePercent}%, paid by ${s.feePayer}): ${feePreview.totalFee.toLocaleString()} ${this.priceCurrency} | Buyer pays: ${feePreview.buyerTotalDebit.toLocaleString()} | You receive: ${feePreview.netSellerProceeds.toLocaleString()}`,
-      `Phí (${s.feePercent}%, bên trả: ${s.feePayer}): ${feePreview.totalFee.toLocaleString()} ${this.priceCurrency} | Người mua trả: ${feePreview.buyerTotalDebit.toLocaleString()} | Thực nhận: ${feePreview.netSellerProceeds.toLocaleString()}`,
+      `Fee (${s.feePercent}%, paid by ${s.feePayer}): ${feePreview.totalFee.toLocaleString()} ${currencyLabel(this.priceCurrency)} | Buyer pays: ${feePreview.buyerTotalDebit.toLocaleString()} | You receive: ${feePreview.netSellerProceeds.toLocaleString()}`,
+      `Phí (${s.feePercent}%, bên trả: ${s.feePayer}): ${feePreview.totalFee.toLocaleString()} ${currencyLabel(this.priceCurrency)} | Người mua trả: ${feePreview.buyerTotalDebit.toLocaleString()} | Thực nhận: ${feePreview.netSellerProceeds.toLocaleString()}`,
     );
     form.append(feeBox);
 
@@ -1200,7 +1201,7 @@ export class EscrowWindow {
       const convBtn = document.createElement('button');
       convBtn.type = 'button';
       convBtn.className = 'hnmo-btn';
-      convBtn.textContent = this.t(`Convert to WCoinC (1->${s.tradeCreditToCoinRate ?? 1})`, `Đổi sang WCoinC (1->${s.tradeCreditToCoinRate ?? 1})`);
+      convBtn.textContent = this.t(`Convert to ${coinName('WCoinC')} (1->${s.tradeCreditToCoinRate ?? 1})`, `Đổi sang ${coinName('WCoinC')} (1->${s.tradeCreditToCoinRate ?? 1})`);
       convBtn.style.cssText = 'padding:4px 10px;border-radius:4px;border:1px solid #4895ef;background:#172236;color:#cde4ff;cursor:pointer;font:inherit;';
       convBtn.addEventListener('click', () => this.sendAction(14, { units: Math.max(1, Number.parseInt(this.tcUnitsInput || '0', 10) || 0), pin: this.pinInput }));
 

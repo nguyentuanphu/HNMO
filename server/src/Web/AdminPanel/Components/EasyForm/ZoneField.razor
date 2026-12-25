@@ -1,0 +1,33 @@
+@* The time zone of a page's times as a list; a saved zone this computer doesn't know stays and is shown. *@
+<div>
+    <label class="form-label" for="@this.Id" title="@this.Hint">@EventText.L("Times are in", "Giờ tính theo")</label>
+    <select id="@this.Id" class="form-select form-select-sm" value="@this.Value" @onchange="args => this.ValueChanged.InvokeAsync(args.Value?.ToString() ?? this.Value)" title="@this.Hint">
+        @if (!Zones.Contains(this.Value)) { <option value="@this.Value">@(string.IsNullOrWhiteSpace(this.Value) ? "UTC" : this.Value)</option> }
+        @foreach (var zone in Zones)
+        {
+            <option value="@zone">@zone.Replace('_', ' ')</option>
+        }
+    </select>
+</div>
+
+@code {
+    private static readonly IReadOnlyList<string> Zones = HNMO.Interfaces.HnmoTime.GetSystemTimeZones()
+        .Select(zone => zone.HasIanaId ? zone.Id : TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out var id) ? id! : zone.Id)
+        .Distinct().OrderBy(id => id, StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>Gets or sets the id of the field.</summary>
+    [Parameter]
+    public string Id { get; set; } = "zone";
+
+    /// <summary>Gets or sets the explanation.</summary>
+    [Parameter]
+    public string? Hint { get; set; }
+
+    /// <summary>Gets or sets the stored time zone.</summary>
+    [Parameter]
+    public string Value { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the callback for a new time zone.</summary>
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+}

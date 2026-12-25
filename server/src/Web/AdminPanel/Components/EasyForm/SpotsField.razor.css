@@ -1,0 +1,4 @@
+.spots-field__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: .75rem; margin-bottom: .5rem; }
+.spots-field__item { display: flex; align-items: flex-end; gap: .25rem; min-width: 0; }
+.spots-field__item ::deep .map-place { flex: 1 1 auto; }
+.spots-field__remove { flex: 0 0 auto; padding: .3rem .5rem; font-size: 1.2rem; text-decoration: none; }

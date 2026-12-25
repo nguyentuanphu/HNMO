@@ -109,12 +109,28 @@ public sealed class WorldBossesRankingsPageTests
         var cut = this._context.Render<WorldBossesRankings>();
         cut.WaitForState(() => cut.FindAll(".wb-boss").Count == 3, LoadTimeout);
         Assert.That(cut.Markup, Does.Contain("Red Dragon").And.Contain("Rồng Đỏ"));
-        Assert.That(cut.Find("#rank-bloodcastle-ranks").GetAttribute("value"), Is.EqualTo("1:200, 2:120, 3:80, 4:30, 5:30, 6:30, 7:30, 8:30, 9:30, 10:30"));
+        Assert.That(cut.FindAll("#rank-bloodcastle-ranks .coin-steps__coins").Select(i => i.GetAttribute("value")), Is.EqualTo(new[] { "200", "120", "80", "30", "30", "30", "30", "30", "30", "30" }));
 
-        cut.Find("#wb-1-times").Change("8:00; 21:30");
-        cut.Find("#wb-1-day-6").Change(true);
+        while (cut.FindAll("#wb-1-times .daily-times__remove").Count > 2)
+        {
+            cut.FindAll("#wb-1-times .daily-times__remove")[^1].Click();
+        }
+
+        while (cut.FindAll("#wb-1-times input").Count < 2)
+        {
+            cut.Find("#wb-1-times .btn-outline-secondary").Click();
+        }
+
+        cut.FindAll("#wb-1-times input")[0].Change("08:00");
+        cut.FindAll("#wb-1-times input")[1].Change("21:30");
+        foreach (var other in new[] { 0, 1, 2, 3, 4, 6 })
+        {
+            cut.FindAll("#wb-1-days .days-field__day")[other].Click();
+        }
+
         cut.Find("#wb-1-points").Change("25");
-        cut.Find("#rank-bosshunt-ranks").Change("1:500, 2:250");
+        cut.FindAll("#rank-bosshunt-ranks .coin-steps__coins")[0].Change("500");
+        cut.FindAll("#rank-bosshunt-ranks .coin-steps__remove")[2].Click();
         cut.Find("#rank-castlesiege-coins").Change("150");
         cut.Find("#wb-add").Click();
         cut.Find("#wb-save").Click();
@@ -133,6 +149,61 @@ public sealed class WorldBossesRankingsPageTests
     }
 
     /// <summary>
+    /// Saving without another change keeps every value, also what this season doesn't have.
+    /// </summary>
+    [Test]
+    public void SavingKeepsEverythingElse()
+    {
+        var before = JsonSerializer.Deserialize<WorldBossesConfiguration>(this._plugin.CustomConfiguration ?? "{}")!;
+        var boss = before.Bosses.First();
+        boss.MonsterNumber = 9999;
+        boss.GameServerId = 77;
+        boss.SpawnSpots = "10,20; 30,40";
+        boss.Days = [DayOfWeek.Monday, DayOfWeek.Sunday];
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(before);
+        var cut = this._context.Render<WorldBossesRankings>();
+        cut.WaitForState(() => cut.FindAll(".wb-boss").Count == before.Bosses.Count, LoadTimeout);
+        cut.Find("#rank-castlesiege-coins").Change("151");
+        cut.Find("#wb-save").Click();
+        before.CastleSiege.CoinsPerMember = 151;
+        cut.WaitForState(() => this._plugin.CustomConfiguration!.Contains("151", StringComparison.Ordinal), LoadTimeout);
+        var saved = JsonSerializer.Deserialize<WorldBossesConfiguration>(this._plugin.CustomConfiguration!)!;
+        Assert.That(JsonSerializer.Serialize(saved), Is.EqualTo(JsonSerializer.Serialize(before)));
+    }
+
+    /// <summary>
+    /// The places and the area of a boss are chosen on the map; they are saved in the format which the game reads, and nothing else changes.
+    /// </summary>
+    [Test]
+    public void PlacesKeepTheirFormat()
+    {
+        var before = JsonSerializer.Deserialize<WorldBossesConfiguration>(this._plugin.CustomConfiguration ?? "{}")!;
+        before.Bosses.ElementAt(0).SpawnSpots = "10,20; 30,40";
+        before.Bosses.ElementAt(1).SpawnSpots = string.Empty;
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(before);
+        var cut = this._context.Render<WorldBossesRankings>();
+        cut.WaitForState(() => cut.FindAll(".wb-boss").Count == before.Bosses.Count, LoadTimeout);
+
+        cut.Find("#wb-0-spots-1 .map-place__value").Click();
+        cut.Find("#wb-0-spots-1-y").Change("41");
+        cut.Find(".map-place__close").Click();
+        cut.Find("#wb-0-spots-add button").Click();
+        cut.Find("#wb-0-spots-add-x").Change("50");
+        cut.Find("#wb-0-spots-add-y").Change("60");
+        cut.Find(".map-place__take").Click();
+        cut.Find("#wb-1-area .map-place__value").Click();
+        cut.Find("#wb-1-area-x2").Change("99");
+        cut.Find(".map-place__close").Click();
+        cut.Find("#wb-save").Click();
+
+        before.Bosses.ElementAt(0).SpawnSpots = "10,20; 30,41; 50,60";
+        before.Bosses.ElementAt(1).AreaX2 = 99;
+        cut.WaitForState(() => this._plugin.CustomConfiguration!.Contains("30,41", StringComparison.Ordinal), LoadTimeout);
+        var saved = JsonSerializer.Deserialize<WorldBossesConfiguration>(this._plugin.CustomConfiguration!)!;
+        Assert.That(JsonSerializer.Serialize(saved), Is.EqualTo(JsonSerializer.Serialize(before)));
+    }
+
+    /// <summary>
     /// Invalid entries are listed and nothing is saved.
     /// </summary>
     [Test]
@@ -141,8 +212,12 @@ public sealed class WorldBossesRankingsPageTests
         var before = this._plugin.CustomConfiguration;
         var cut = this._context.Render<WorldBossesRankings>();
         cut.WaitForState(() => cut.FindAll(".wb-boss").Count == 3, LoadTimeout);
-        cut.Find("#wb-1-times").Change("25:99");
-        cut.Find("#rank-devilsquare-ranks").Change("11:5");
+        while (cut.FindAll("#wb-1-times .daily-times__remove").Count > 0)
+        {
+            cut.Find("#wb-1-times .daily-times__remove").Click();
+        }
+
+        cut.Find("#wb-0-id").Change("not valid");
         cut.Find("#wb-save").Click();
         cut.WaitForState(() => cut.FindAll("#wb-errors li").Count >= 2, LoadTimeout);
         Assert.That(cut.Find("#wb-errors").TextContent, Does.Contain(string.Format(CultureInfo.CurrentCulture, Resources.WorldBossesErrorTimes, "red-dragon")));

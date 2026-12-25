@@ -11,7 +11,7 @@
   <data name="Poisoned" xml:space="preserve"><value>Bị đầu độc</value></data>
   <data name="Cold" xml:space="preserve"><value>tot</value></data>
   <data name="InfinityArrowSkillEffect" xml:space="preserve"><value>Hiệu ứng kỹ năng mũi tên vô cực</value></data>
-  <data name="ElfSoldierBuff" xml:space="preserve"><value>Người lính yêu tinh được hỗ trợ</value></data>
+  <data name="ElfSoldierBuff" xml:space="preserve"><value>Hỗ trợ của Nữ Binh Tiên</value></data>
   <data name="CastleSiegeAttack3" xml:space="preserve"><value>Cuộc tấn công bao vây lâu đài3</value></data>
   <data name="CastleSiegeAttack2" xml:space="preserve"><value>Cuộc tấn công bao vây lâu đài2</value></data>
   <data name="CastleSiegeAttack1" xml:space="preserve"><value>Cuộc tấn công bao vây lâu đài1</value></data>

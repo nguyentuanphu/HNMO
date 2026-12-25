@@ -89,12 +89,14 @@ public sealed class MissionsRewardsPageTests
     public void EditsAreSavedIntoThePlugInConfiguration()
     {
         var cut = this._context.Render<MissionsRewards>();
-        cut.WaitForState(() => cut.FindAll("#missions-table tbody tr").Count == 9, LoadTimeout);
+        cut.WaitForState(() => cut.FindAll(".mission").Count == 9, LoadTimeout);
         Assert.That(cut.Markup, Does.Contain("Defeat 300 monsters").And.Contain("Hạ gục 300 quái vật"));
-        Assert.That(cut.Find("#milestone-levels").GetAttribute("value"), Is.EqualTo("100:20, 200:30, 300:50, 400:80"));
+        Assert.That(cut.FindAll("#milestone-levels input").Select(i => i.GetAttribute("value")), Is.EqualTo(new[] { "100", "20", "200", "30", "300", "50", "400", "80" }));
 
         cut.Find("#missions-cap").Change("250");
-        cut.Find("#calendar-days").Change("7:25, 28:70");
+        cut.FindAll("#calendar-days .coin-steps__coins")[0].Change("25");
+        cut.FindAll("#calendar-days .coin-steps__remove")[1].Click();
+        cut.FindAll("#calendar-days .coin-steps__coins")[1].Change("70");
         cut.Find("#missions-add").Click();
         cut.Find("#missions-save").Click();
 
@@ -106,6 +108,44 @@ public sealed class MissionsRewardsPageTests
         Assert.That(saved.LoginCalendar.CoinsOf(14), Is.EqualTo(saved.LoginCalendar.DefaultCoins), "Day 14 was taken out.");
     }
 
+    /// <summary>A mission changed elsewhere stays when the daily cap is changed here; the same mission isn't overwritten.</summary>
+    [Test]
+    public void AMissionChangedElsewhereStays()
+    {
+        var settings = new MissionsConfiguration();
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(settings);
+        var cut = this._context.Render<MissionsRewards>();
+        cut.WaitForState(() => cut.FindAll(".mission").Count == 9, LoadTimeout);
+        settings.Missions.First().MonsterNumber = 9999;
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(settings);
+
+        cut.Find("#missions-cap").Change("251");
+        cut.Find("#missions-save").Click();
+        settings.EarnedDailyCap = 251;
+        cut.WaitForState(() => this._plugin.CustomConfiguration!.Contains("251", StringComparison.Ordinal), LoadTimeout);
+        Assert.That(JsonSerializer.Serialize(JsonSerializer.Deserialize<MissionsConfiguration>(this._plugin.CustomConfiguration!)), Is.EqualTo(JsonSerializer.Serialize(settings)));
+    }
+
+    /// <summary>
+    /// Saving without another change keeps every value, also the names of things this season doesn't have.
+    /// </summary>
+    [Test]
+    public void SavingKeepsEverythingElse()
+    {
+        var before = new MissionsConfiguration();
+        before.Missions.First().MonsterNumber = 9999;
+        before.Missions.First().Reward.Items.Add(new MissionItemReward { Group = 15, Number = 498, Level = 3, Count = 4 });
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(before);
+        var cut = this._context.Render<MissionsRewards>();
+        cut.WaitForState(() => cut.FindAll(".mission").Count == 9, LoadTimeout);
+        cut.Find("#missions-cap").Change("251");
+        cut.Find("#missions-save").Click();
+        before.EarnedDailyCap = 251;
+        cut.WaitForState(() => this._plugin.CustomConfiguration!.Contains("251", StringComparison.Ordinal), LoadTimeout);
+        var saved = JsonSerializer.Deserialize<MissionsConfiguration>(this._plugin.CustomConfiguration!)!;
+        Assert.That(JsonSerializer.Serialize(saved), Is.EqualTo(JsonSerializer.Serialize(before)));
+    }
+
     /// <summary>
     /// Invalid entries are listed and nothing is saved.
     /// </summary>
@@ -114,11 +154,11 @@ public sealed class MissionsRewardsPageTests
     {
         var before = this._plugin.CustomConfiguration;
         var cut = this._context.Render<MissionsRewards>();
-        cut.WaitForState(() => cut.FindAll("#missions-table tbody tr").Count == 9, LoadTimeout);
-        cut.Find("#calendar-days").Change("40:5");
+        cut.WaitForState(() => cut.FindAll(".mission").Count == 9, LoadTimeout);
+        cut.Find(".mission-id").Change("not valid");
         cut.Find("#missions-save").Click();
         cut.WaitForState(() => cut.FindAll("#missions-errors li").Count > 0, LoadTimeout);
-        Assert.That(cut.Find("#missions-errors").TextContent, Does.Contain(Resources.MissionsErrorDays));
+        Assert.That(cut.Find("#missions-errors").TextContent, Does.Contain(string.Format(Resources.MissionsErrorId, "not valid")));
         Assert.That(this._plugin.CustomConfiguration, Is.EqualTo(before));
     }
 }

@@ -1,0 +1,114 @@
+@* The top of the website with the name, logo, texts, links and colours of the host. The parts and their fixed texts follow
+   client/web/public/home.html and client/web/src/website.ts, the rules for the host's own parts
+   client/web/src/websiteBrand.ts; PlayerTextsTests checks these files. The picture is the website's own one of the theme. *@
+@using HNMO.Interfaces
+@using HNMO.Persistence.Worlds
+@using HNMO.Web.AdminPanel.Services
+@inject IServiceProvider Services
+<PlayerPreview Id="website-banner-preview"
+               Note="@EventText.L("The website uses larger letters, and each theme places things a little differently.", "Website dùng chữ lớn hơn và mỗi giao diện sắp xếp hơi khác nhau.")">
+    @{
+        var website = PlayerTexts.WebsiteLink(this.Brand.WebsiteLink);
+        var discord = PlayerTexts.WebsiteLink(this.Brand.DiscordLink);
+        var description = this.Brand.EffectiveShortDescription;
+        var badge = WorldSeasonExtensions.ParseSeasonKey(AdminPanelSeason.Of(this.Services)).ToBadge();
+    }
+    <div class="banner-preview" style="@this.Colors" lang="@context.Culture.Name">
+        <div class="banner-preview__header">
+            @if (!string.IsNullOrEmpty(this.LogoUrl))
+            {
+                <img class="banner-preview__logo" src="@this.LogoUrl" alt="" referrerpolicy="no-referrer" />
+            }
+            else
+            {
+                <span class="banner-preview__crest" aria-hidden="true">H</span>
+            }
+            <strong>@this.Brand.EffectiveName</strong>
+        </div>
+        <div class="banner-preview__hero">
+            @if (!string.IsNullOrEmpty(this.PictureUrl))
+            {
+                <img class="banner-preview__picture" src="@this.PictureUrl" alt="" width="1440" height="960" loading="lazy" decoding="async" onerror="this.hidden=true" />
+            }
+            <div class="banner-preview__text">
+                <p class="banner-preview__accent">@context.L("A world worth returning to", "Thế giới luôn chờ bạn trở lại")</p>
+                <p class="banner-preview__name">@this.Brand.EffectiveName <span class="pp-badge">@badge</span></p>
+                <p class="banner-preview__title">@context.L("Your legend.\nYour next chapter.", "Huyền thoại của bạn.\nHành trình mới.")</p>
+                <p>@context.L("Gather your party, explore the world, and begin a new adventure. Your journey starts here.", "Lập tổ đội, khám phá thế giới và bắt đầu cuộc phiêu lưu mới. Hành trình của bạn bắt đầu từ đây.")</p>
+                @if (description.Length > 0)
+                {
+                    <p id="website-banner-preview-description">@description</p>
+                }
+                @if (website is not null || discord is not null)
+                {
+                    <p id="website-banner-preview-links">
+                        @if (website is not null) { <span class="banner-preview__link">@website</span> }
+                        @if (discord is not null) { <span class="banner-preview__link">@discord</span> }
+                    </p>
+                }
+                <div>
+                    <span class="pp-button banner-preview__main">@context.L("Enter the game →", "Vào trò chơi →")</span>
+                    <span class="pp-button">@context.L("Explore the realm", "Khám phá máy chủ")</span>
+                    <span class="pp-button">@context.L("Download PC client", "Tải bản PC")</span>
+                </div>
+                <p class="banner-preview__caption">@context.L("Play directly in your browser with the game launcher.", "Chơi ngay trên trình duyệt thông qua trình khởi chạy.")</p>
+            </div>
+        </div>
+    </div>
+    @if (this.Missing() is { Count: > 0 } missing)
+    {
+        <ul class="small text-muted mt-2 mb-0" id="website-banner-preview-missing">
+            @foreach (var line in missing)
+            {
+                <li>@line</li>
+            }
+        </ul>
+    }
+</PlayerPreview>
+
+@code {
+    /// <summary>Gets or sets the name, texts, links and colours as they are in the fields now.</summary>
+    [Parameter]
+    [EditorRequired]
+    public HostBrandSettings Brand { get; set; } = new();
+
+    /// <summary>Gets or sets the colours of the theme; they count where the host has no own colour.</summary>
+    [Parameter]
+    public WebsiteThemePalette Palette { get; set; } = WebsiteThemePalette.All[0];
+
+    /// <summary>Gets or sets the address of the logo, if there is one.</summary>
+    [Parameter]
+    public string? LogoUrl { get; set; }
+
+    /// <summary>Gets or sets the address of the picture of the theme, if the panel has it.</summary>
+    [Parameter]
+    public string? PictureUrl { get; set; }
+
+    // Only checked colours get in here: PlayerTexts.Color lets nothing but #rrggbb through.
+    private string Colors =>
+        $"--bp-accent:{PlayerTexts.Color(this.Brand.AccentColor, this.Palette.Accent)};--bp-bg:{PlayerTexts.Color(this.Brand.BackgroundColor, this.Palette.Background)};--bp-panel:{PlayerTexts.Color(this.Brand.PanelColor, this.Palette.Panel)};--bp-text:{PlayerTexts.Color(this.Brand.TextColor, this.Palette.Text)}";
+
+    private List<string> Missing()
+    {
+        var lines = new List<string>();
+        if (this.Brand.EffectiveShortDescription.Length == 0)
+        {
+            lines.Add(EventText.L("Players don't see a description, because it is empty.", "Người chơi không thấy mô tả vì đang để trống."));
+        }
+
+        foreach (var (link, name) in new[] { (this.Brand.WebsiteLink, EventText.L("your website", "website của bạn")), (this.Brand.DiscordLink, "Discord") })
+        {
+            if (!string.IsNullOrWhiteSpace(link) && PlayerTexts.WebsiteLink(link) is null)
+            {
+                lines.Add(string.Format(EventText.L("Players don't see the link to {0}, because it isn't a complete https:// address.", "Người chơi không thấy liên kết tới {0} vì đó không phải địa chỉ https:// đầy đủ."), name));
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(this.Brand.ZaloLink) || !string.IsNullOrWhiteSpace(this.Brand.FacebookLink))
+        {
+            lines.Add(EventText.L("Zalo and Facebook aren't in this part of the website.", "Zalo và Facebook không nằm ở phần này của website."));
+        }
+
+        return lines;
+    }
+}

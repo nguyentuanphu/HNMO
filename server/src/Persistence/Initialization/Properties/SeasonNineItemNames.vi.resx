@@ -26,19 +26,19 @@
   <data name="LazyWindHelm" xml:space="preserve"><value>Mũ Gió Lười</value></data>
   <data name="DarkDevilHelm" xml:space="preserve"><value>Mũ Ác Quỷ Bóng Tối</value></data>
   <data name="StickyHelm" xml:space="preserve"><value>Mũ Bám Dính</value></data>
-  <data name="AmbitionMask" xml:space="preserve"><value>Mặt nạ Tham Vọng</value></data>
+  <data name="AmbitionMask" xml:space="preserve"><value>Mặt Nạ Tham Vọng</value></data>
   <data name="StormwingHelm" xml:space="preserve"><value>Mũ Cánh Bão</value></data>
   <data name="LightLordHelmet" xml:space="preserve"><value>Mũ Chúa Tể Ánh Sáng</value></data>
   <data name="BloodyDragonHelm" xml:space="preserve"><value>Mũ Rồng Đẫm Máu</value></data>
-  <data name="LazyWindArmor" xml:space="preserve"><value>Áo giáp Gió Lười</value></data>
-  <data name="DarkDevilArmor" xml:space="preserve"><value>Áo giáp Ác Quỷ Bóng Tối</value></data>
-  <data name="StickyArmor" xml:space="preserve"><value>Áo giáp Bám Dính</value></data>
-  <data name="HellNightArmor" xml:space="preserve"><value>Áo giáp Đêm Địa Ngục</value></data>
-  <data name="AmbitionArmor" xml:space="preserve"><value>Áo giáp Tham Vọng</value></data>
-  <data name="StormwingArmor" xml:space="preserve"><value>Áo giáp Cánh Bão</value></data>
-  <data name="LightLordArmor" xml:space="preserve"><value>Áo giáp Chúa Tể Ánh Sáng</value></data>
-  <data name="MagicKnightArmor" xml:space="preserve"><value>Áo giáp Hiệp Sĩ Phép Thuật</value></data>
-  <data name="BloodyDragonArmor" xml:space="preserve"><value>Áo giáp Rồng Đẫm Máu</value></data>
+  <data name="LazyWindArmor" xml:space="preserve"><value>Giáp Gió Lười</value></data>
+  <data name="DarkDevilArmor" xml:space="preserve"><value>Giáp Ác Quỷ Bóng Tối</value></data>
+  <data name="StickyArmor" xml:space="preserve"><value>Giáp Bám Dính</value></data>
+  <data name="HellNightArmor" xml:space="preserve"><value>Giáp Đêm Địa Ngục</value></data>
+  <data name="AmbitionArmor" xml:space="preserve"><value>Giáp Tham Vọng</value></data>
+  <data name="StormwingArmor" xml:space="preserve"><value>Giáp Cánh Bão</value></data>
+  <data name="LightLordArmor" xml:space="preserve"><value>Giáp Chúa Tể Ánh Sáng</value></data>
+  <data name="MagicKnightArmor" xml:space="preserve"><value>Giáp Hiệp Sĩ Phép Thuật</value></data>
+  <data name="BloodyDragonArmor" xml:space="preserve"><value>Giáp Rồng Đẫm Máu</value></data>
   <data name="LazyWindPants" xml:space="preserve"><value>Quần Gió Lười</value></data>
   <data name="DarkDevilPants" xml:space="preserve"><value>Quần Ác Quỷ Bóng Tối</value></data>
   <data name="StickyPants" xml:space="preserve"><value>Quần Bám Dính</value></data>
@@ -48,24 +48,24 @@
   <data name="LightLordPants" xml:space="preserve"><value>Quần Chúa Tể Ánh Sáng</value></data>
   <data name="MagicKnightPants" xml:space="preserve"><value>Quần Hiệp Sĩ Phép Thuật</value></data>
   <data name="BloodyDragonPants" xml:space="preserve"><value>Quần Rồng Đẫm Máu</value></data>
-  <data name="LazyWindGloves" xml:space="preserve"><value>Găng tay Gió Lười</value></data>
-  <data name="DarkDevilGloves" xml:space="preserve"><value>Găng tay Ác Quỷ Bóng Tối</value></data>
-  <data name="StickyGloves" xml:space="preserve"><value>Găng tay Bám Dính</value></data>
-  <data name="HellNightGloves" xml:space="preserve"><value>Găng tay Đêm Địa Ngục</value></data>
-  <data name="AmbitionGloves" xml:space="preserve"><value>Găng tay Tham Vọng</value></data>
-  <data name="StormwingGloves" xml:space="preserve"><value>Găng tay Cánh Bão</value></data>
-  <data name="LightLordGloves" xml:space="preserve"><value>Găng tay Chúa Tể Ánh Sáng</value></data>
-  <data name="MagicKnightGloves" xml:space="preserve"><value>Găng tay Hiệp Sĩ Phép Thuật</value></data>
-  <data name="BloodyDragonGloves" xml:space="preserve"><value>Găng tay Rồng Đẫm Máu</value></data>
-  <data name="LazyWindBoots" xml:space="preserve"><value>Ủng Gió Lười</value></data>
-  <data name="DarkDevilBoots" xml:space="preserve"><value>Ủng Ác Quỷ Bóng Tối</value></data>
-  <data name="StickyBoots" xml:space="preserve"><value>Ủng Bám Dính</value></data>
-  <data name="HellNightBoots" xml:space="preserve"><value>Ủng Đêm Địa Ngục</value></data>
-  <data name="AmbitionBoots" xml:space="preserve"><value>Ủng Tham Vọng</value></data>
-  <data name="StormwingBoots" xml:space="preserve"><value>Ủng Cánh Bão</value></data>
-  <data name="LightLordBoots" xml:space="preserve"><value>Ủng Chúa Tể Ánh Sáng</value></data>
-  <data name="MagicKnightBoots" xml:space="preserve"><value>Ủng Hiệp Sĩ Phép Thuật</value></data>
-  <data name="BloodyDragonBoots" xml:space="preserve"><value>Ủng Rồng Đẫm Máu</value></data>
+  <data name="LazyWindGloves" xml:space="preserve"><value>Găng Tay Gió Lười</value></data>
+  <data name="DarkDevilGloves" xml:space="preserve"><value>Găng Tay Ác Quỷ Bóng Tối</value></data>
+  <data name="StickyGloves" xml:space="preserve"><value>Găng Tay Bám Dính</value></data>
+  <data name="HellNightGloves" xml:space="preserve"><value>Găng Tay Đêm Địa Ngục</value></data>
+  <data name="AmbitionGloves" xml:space="preserve"><value>Găng Tay Tham Vọng</value></data>
+  <data name="StormwingGloves" xml:space="preserve"><value>Găng Tay Cánh Bão</value></data>
+  <data name="LightLordGloves" xml:space="preserve"><value>Găng Tay Chúa Tể Ánh Sáng</value></data>
+  <data name="MagicKnightGloves" xml:space="preserve"><value>Găng Tay Hiệp Sĩ Phép Thuật</value></data>
+  <data name="BloodyDragonGloves" xml:space="preserve"><value>Găng Tay Rồng Đẫm Máu</value></data>
+  <data name="LazyWindBoots" xml:space="preserve"><value>Giày Gió Lười</value></data>
+  <data name="DarkDevilBoots" xml:space="preserve"><value>Giày Ác Quỷ Bóng Tối</value></data>
+  <data name="StickyBoots" xml:space="preserve"><value>Giày Bám Dính</value></data>
+  <data name="HellNightBoots" xml:space="preserve"><value>Giày Đêm Địa Ngục</value></data>
+  <data name="AmbitionBoots" xml:space="preserve"><value>Giày Tham Vọng</value></data>
+  <data name="StormwingBoots" xml:space="preserve"><value>Giày Cánh Bão</value></data>
+  <data name="LightLordBoots" xml:space="preserve"><value>Giày Chúa Tể Ánh Sáng</value></data>
+  <data name="MagicKnightBoots" xml:space="preserve"><value>Giày Hiệp Sĩ Phép Thuật</value></data>
+  <data name="BloodyDragonBoots" xml:space="preserve"><value>Giày Rồng Đẫm Máu</value></data>
   <data name="GemOfSecret" xml:space="preserve"><value>Ngọc Bí Mật</value></data>
   <data name="MithrilFragment" xml:space="preserve"><value>Mảnh Mithril</value></data>
   <data name="Mithril" xml:space="preserve"><value>Mithril</value></data>
@@ -76,7 +76,7 @@
   <data name="JewelCombinationFrame" xml:space="preserve"><value>Khung Kết Hợp Ngọc</value></data>
   <data name="SpiritPowder" xml:space="preserve"><value>Bột Linh Hồn</value></data>
   <data name="MurensBookOfMagic" xml:space="preserve"><value>Sách Ma Pháp của Muren</value></data>
-  <data name="ScrollOfEtramu" xml:space="preserve"><value>Cuộn Giấy của Etramu</value></data>
+  <data name="ScrollOfEtramu" xml:space="preserve"><value>Cuộn Etramu</value></data>
   <data name="LorenciaKnightsIronShield" xml:space="preserve"><value>Khiên Sắt Hiệp Sĩ Lorencia</value></data>
   <data name="IronShieldOfTheMagic" xml:space="preserve"><value>Khiên Sắt Ma Pháp</value></data>
   <data name="HeroElixir" xml:space="preserve"><value>Tiên Dược Anh Hùng</value></data>
@@ -96,7 +96,7 @@
   <data name="ErrtelOfDivinity" xml:space="preserve"><value>Errtel Thần Thánh</value></data>
   <data name="ErrtelOfGale" xml:space="preserve"><value>Errtel Cuồng Phong</value></data>
   <data name="CloakOfDeath" xml:space="preserve"><value>Áo Choàng Tử Thần</value></data>
-  <data name="WingsOfChaos" xml:space="preserve"><value>Cánh Hỗn Mang</value></data>
+  <data name="WingsOfChaos" xml:space="preserve"><value>Cánh Hỗn Nguyên</value></data>
   <data name="WingsOfMagic" xml:space="preserve"><value>Cánh Phép Thuật</value></data>
   <data name="WingsOfLife" xml:space="preserve"><value>Cánh Sự Sống</value></data>
   <data name="WingsOfConqueror" xml:space="preserve"><value>Cánh Chinh Phục</value></data>
@@ -132,7 +132,7 @@
   <data name="SolidSymbol" xml:space="preserve"><value>Biểu Tượng Vững Chắc</value></data>
   <data name="RingOfUltimatum" xml:space="preserve"><value>Nhẫn Tối Hậu Thư</value></data>
   <data name="RingOfBlock" xml:space="preserve"><value>Nhẫn Phòng Thủ</value></data>
-  <data name="ProtectorProtectionRing" xml:space="preserve"><value>Nhẫn Bảo Hộ Hộ Vệ</value></data>
+  <data name="ProtectorProtectionRing" xml:space="preserve"><value>Nhẫn Bảo Hộ Của Hộ Vệ</value></data>
   <data name="ProtectionRing" xml:space="preserve"><value>Nhẫn Bảo Hộ</value></data>
   <data name="TalismanOfAscension1" xml:space="preserve"><value>Bùa Thăng Hoa I</value></data>
   <data name="TalismanOfAscension2" xml:space="preserve"><value>Bùa Thăng Hoa II</value></data>
@@ -225,7 +225,7 @@
   <data name="LoorEvolved" xml:space="preserve"><value>Loor (Tiến hóa)</value></data>
   <data name="Purssil" xml:space="preserve"><value>Purssil</value></data>
   <data name="PurssilEvolved" xml:space="preserve"><value>Purssil (Tiến hóa)</value></data>
-  <data name="RoomyEgg" xml:space="preserve"><value>Trứng Rộng Rãi</value></data>
+  <data name="RoomyEgg" xml:space="preserve"><value>Trứng Roomy</value></data>
   <data name="AncientMetal" xml:space="preserve"><value>Kim Loại Cổ Đại</value></data>
   <data name="Lv2LetterOfRequest" xml:space="preserve"><value>Thư Yêu Cầu Cấp 2</value></data>
   <data name="Lv2CompletionCertificate" xml:space="preserve"><value>Chứng Chỉ Hoàn Thành Cấp 2</value></data>
