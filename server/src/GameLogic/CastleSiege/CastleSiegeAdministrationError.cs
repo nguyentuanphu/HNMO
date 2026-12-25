@@ -88,4 +88,19 @@ public enum CastleSiegeAdministrationError
     /// The Castle Siege plug-in is inactive.
     /// </summary>
     PlugInInactive,
+
+    /// <summary>
+    /// One or more reward values are invalid.
+    /// </summary>
+    RewardOutOfRange,
+
+    /// <summary>
+    /// The selected reward item does not exist in this season.
+    /// </summary>
+    RewardItemNotFound,
+
+    /// <summary>
+    /// The database did not save the changes.
+    /// </summary>
+    SaveFailed,
 }
