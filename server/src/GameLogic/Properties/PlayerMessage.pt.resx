@@ -1302,4 +1302,7 @@ Extensões de inventário: {18}</value>
   <data name="PrizeOnTheGround" xml:space="preserve">
     <value>Sua mochila está cheia. Seu prêmio está no chão ao seu lado: pegue-o antes de sair.</value>
   </data>
+  <data name="AccountCharacterSlotsFull" xml:space="preserve">
+    <value>Sua conta atingiu o número máximo de personagens.</value>
+  </data>
 </root>

@@ -3581,5 +3581,14 @@ namespace HNMO.GameLogic.Properties {
                 return ResourceManager.GetString("ItemRegistrationNotAvailable", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Your account has reached the maximum number of characters..
+        /// </summary>
+        public static string AccountCharacterSlotsFull {
+            get {
+                return ResourceManager.GetString("AccountCharacterSlotsFull", resourceCulture);
+            }
+        }
     }
 }
