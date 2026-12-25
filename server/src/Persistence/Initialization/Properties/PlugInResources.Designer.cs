@@ -1067,6 +1067,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized GoldenMonstersUpdatePlugIn097d_Description text.</summary>
         public static string GoldenMonstersUpdatePlugIn097d_Description => ResourceManager.GetString("GoldenMonstersUpdatePlugIn097d_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized TrialQuestsUpdatePlugIn097d_Name text.</summary>
+        public static string TrialQuestsUpdatePlugIn097d_Name => ResourceManager.GetString("TrialQuestsUpdatePlugIn097d_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized TrialQuestsUpdatePlugIn097d_Description text.</summary>
+        public static string TrialQuestsUpdatePlugIn097d_Description => ResourceManager.GetString("TrialQuestsUpdatePlugIn097d_Description", resourceCulture)!;
+
         /// <summary>Gets the localized RespawnUpdatePlugIn097d_Name text.</summary>
         public static string RespawnUpdatePlugIn097d_Name => ResourceManager.GetString("RespawnUpdatePlugIn097d_Name", resourceCulture)!;
 
