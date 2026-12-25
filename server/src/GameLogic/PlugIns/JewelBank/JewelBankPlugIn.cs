@@ -21,7 +21,7 @@ using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
-/// Jewel Bank + in-game Master Skill Reset plug-in (OFF by default, hotkey <kbd>F7</kbd>).
+/// Jewel Bank + in-game Master Skill Reset plug-in (OFF by default, hotkey <kbd>Shift+B</kbd>).
 /// Deposits single or all loose jewels into account-wide integer counters and withdraws them cleanly to the bag,
 /// with optional Master Skill clearing integrated with <see cref="ResetApplier"/>.
 /// </summary>

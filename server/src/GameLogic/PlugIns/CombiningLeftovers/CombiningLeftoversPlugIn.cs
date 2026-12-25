@@ -19,7 +19,7 @@ using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
-/// Combining Leftovers &amp; Surplus Material Exchange plug-in (OFF by default, hotkey <kbd>F10</kbd> or Exchange NPC):
+/// Combining Leftovers &amp; Surplus Material Exchange plug-in (OFF by default, hotkey <kbd>Shift+O</kbd> or Exchange NPC):
 /// lets players upgrade leftover Kundun boxes using jewels + Zen, and trade surplus boss/event items for coins/Zen/items.
 /// </summary>
 [PlugIn]
@@ -86,8 +86,8 @@ public sealed class CombiningLeftoversPlugIn :
         eventArgs.LeavesDialogOpen = false;
         await this.SendStateAsync(player, requested: true).ConfigureAwait(false);
         await player.ShowBlueMessageAsync(IsVietnamese(player)
-            ? "Mở bảng Đổi đồ dư & Nâng cấp Hộp (F10)."
-            : "Opened Combining Leftovers & Surplus Exchange (F10).").ConfigureAwait(false);
+            ? "Mở bảng Đổi đồ dư & Nâng cấp Hộp (Shift+O)."
+            : "Opened Combining Leftovers & Surplus Exchange (Shift+O).").ConfigureAwait(false);
     }
 
     /// <summary>Sends the player's current recipes, offers, bag item counts, and optional action notice.</summary>

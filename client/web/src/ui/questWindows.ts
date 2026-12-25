@@ -25,6 +25,7 @@ import { divideStringByPixel, loadQuestScripts, reduceStringByPixel, setMeasureF
 import { LEGACY_DIALOGS, type LegacyDialog } from '../game/legacyQuestDialog.generated.js';
 import { QuestLog, formatText, monsterName, type QuestEvents, type QuestHero, type RewardRow } from '../game/quests.js';
 import { fitElementLine, fittedDockTop, fittedPanelScale, panelTextPx } from './nativeText.js';
+import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 const PANEL_WIDTH = 190, PANEL_HEIGHT = 429;
 
@@ -738,11 +739,11 @@ export class QuestWindows implements QuestEvents {
       for (const bytes of this.pending.splice(0)) this.log.handle(bytes);
     }).catch((error: unknown) => console.warn('Quest data', error));
     window.addEventListener('keydown', (event) => {
-      if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+      if (isTyping(event)) return;
       if (event.key === 'Escape') {
         const open = this.windows().find((w) => w.view.isOpen);
         if (open) this.hide(open);
-      } else if (event.key.toLowerCase() === 't' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      } else if (isPlainKey(event, 'T')) {
         event.preventDefault();
         this.toggleMyQuest();
       }

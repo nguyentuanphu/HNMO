@@ -15,6 +15,7 @@ import type { TooltipCharacter, TooltipLine } from '../game/itemTooltip.js';
 import { isHighValue, isSellingBan } from '../game/itemUse.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { nativeTextPxInBox, panelTextPx, textScale, uiScale, dockTop, fittedPanelScale, fittedDockTop } from './nativeText.js';
+import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 const CELL = 20; // the grid's cell pitch in reference pixels (item_grid.rcss --item-cell)
 const PANEL = { width: 190, height: 429 };
@@ -1065,10 +1066,10 @@ export class ItemWindows {
       this.refresh();
     });
     window.addEventListener('keydown', (event) => {
-      if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+      if (isTyping(event)) return;
       const key = event.key.toLowerCase();
-      if (key === 'i' || key === 'v') { event.preventDefault(); this.toggle(); }
-      if (key === 'k' && this.bag.isOpen && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void this.toggleExtension(); }
+      if (isPlainKey(event, 'I') || isPlainKey(event, 'V')) { event.preventDefault(); this.toggle(); }
+      if (isPlainKey(event, 'K') && this.bag.isOpen) { event.preventDefault(); void this.toggleExtension(); }
       if (key === 'escape' && (this.bag.isOpen || this.extension.isOpen || this.vault.isOpen || this.shop.isOpen || this.trade.isOpen || this.docked.some((d) => d.window.isOpen))) this.closeAll();
       // L: the repair mode of a repair shop; Shift + L repairs everything (CNPCShop::UpdateKeyEvent).
       if (key === 'l' && this.shop.isOpen && this.shop.repairShop) {

@@ -98,7 +98,7 @@ public sealed class WebsiteJewelBankController(
         }
     }
 
-    /// <summary>Withdraws banked jewels into the player's pending in-game claim queue (delivered automatically on next login or F7).</summary>
+    /// <summary>Withdraws banked jewels into the player's pending in-game claim queue (delivered automatically on next login or Shift+B).</summary>
     /// <param name="request">Credentials, jewel key, and quantity.</param>
     /// <returns>Updated account state and result code.</returns>
     [HttpPost("withdraw")]
@@ -207,7 +207,7 @@ public sealed class WebsiteJewelBankController(
             logger.LogInformation("Jewel Bank (website): {Login} queued {Qty} x {Key} for in-game delivery.", account.LoginName, qty, key);
             await this.RefreshOnlineSafeAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
             return this.Content(
-                await this.SerializeAccountResponseAsync(engine, account, cancellationToken, "Queued", $"Withdrew {qty} × {key}! Claim automatically on next login or press F7.", $"Đã rút {qty} × {key}! Tự động nhận khi vào game hoặc bấm F7.").ConfigureAwait(false),
+                await this.SerializeAccountResponseAsync(engine, account, cancellationToken, "Queued", $"Withdrew {qty} × {key}! Claim automatically on next login or press Shift+B.", $"Đã rút {qty} × {key}! Tự động nhận khi vào game hoặc bấm Shift+B.").ConfigureAwait(false),
                 "application/json");
         }
         catch (AccountLoginCaseConflictException ex)

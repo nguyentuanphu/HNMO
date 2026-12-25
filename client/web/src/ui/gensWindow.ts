@@ -13,6 +13,7 @@ import { GENS_DUPRIAN, GENS_VANERT, GensText, gensMarkCell, gensTitle, type Gens
 import type { Character } from '../game/characters.js';
 import { FONT_FAMILY, fitTextPx, nativeTextPx, uiScale, dockTop } from './nativeText.js';
 import { cachedRect } from './layoutCache.js';
+import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 const PANEL_WIDTH = 190;
 const TEXT_PX = 12;
@@ -43,9 +44,9 @@ export class GensRankingWindow {
     options.gens.onChange(() => this.sync());
     window.addEventListener('resize', () => this.place());
     window.addEventListener('keydown', (event) => {
-      if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+      if (isTyping(event)) return;
       if (event.key === 'Escape' && this.isOpen) { this.close(); return; }
-      if (event.key.toLowerCase() === 'b' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void this.toggle(); }
+      if (isPlainKey(event, 'B')) { event.preventDefault(); void this.toggle(); }
     });
   }
 

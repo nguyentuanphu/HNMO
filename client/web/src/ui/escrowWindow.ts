@@ -1,4 +1,4 @@
-// HNMO In-Game Escrow Contracts window (Shift+F6, /contract, or the phone menu).
+// HNMO In-Game Escrow Contracts window (Shift+C, /contract, or the phone menu).
 // Uses F5 4C (HnmoEscrowCommand) and F5 4D (HnmoEscrowState).
 
 import { coinName } from '../coinNames.js';
@@ -364,9 +364,9 @@ export class EscrowWindow {
   private pendingRequestIds = new Map<string, string>();
 
   constructor(private readonly options: EscrowWindowOptions) {
-    this.panel = createHnmoPanel('hnmo-escrow-panel', this.t('Escrow Contracts (Shift+F6)', 'Hợp đồng Ký gửi (Shift+F6)'));
+    this.panel = createHnmoPanel('hnmo-escrow-panel', this.t('Escrow Contracts (Shift+C)', 'Hợp đồng Ký gửi (Shift+C)'));
     onLanguageChange(() => {
-      this.panel.setTitle(this.t('Escrow Contracts (Shift+F6)', 'Hợp đồng Ký gửi (Shift+F6)'));
+      this.panel.setTitle(this.t('Escrow Contracts (Shift+C)', 'Hợp đồng Ký gửi (Shift+C)'));
       if (this.panel.isOpen()) this.render();
     });
   }
@@ -572,8 +572,8 @@ export class EscrowWindow {
       help.style.cssText = 'margin-bottom:8px;';
       help.classList.add('hnmo-box');
       help.textContent = this.t(
-        'Open with Shift+F6, /contract, or 📜 in the phone menu. Goods lock safely in escrow; buyer payment and item delivery swap atomically. Cancel or expired items arrive under History & Owed.',
-        'Mở bằng Shift+F6, /contract, hoặc 📜 trong menu điện thoại. Đồ được khóa an toàn; thanh toán và giao đồ hoàn tất nguyên tử. Đồ hủy/hết hạn nhận tại Lịch sử & Chờ nhận.',
+        'Open with Shift+C, /contract, or the phone menu. Goods lock safely in escrow; buyer payment and item delivery swap atomically. Cancel or expired items arrive under History & Owed.',
+        'Mở bằng Shift+C, /contract, hoặc trong menu điện thoại. Đồ được khóa an toàn; thanh toán và giao đồ hoàn tất nguyên tử. Đồ hủy/hết hạn nhận tại Lịch sử & Chờ nhận.',
       );
       root.append(help);
     }

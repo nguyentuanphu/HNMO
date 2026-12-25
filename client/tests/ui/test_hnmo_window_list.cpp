@@ -138,7 +138,7 @@ TEST_CASE("the HNMO boxes of the window menu stay on the screen in every theme [
     std::vector<mu::ui::window::WindowMenuRowEntry> left;
     std::vector<mu::ui::window::WindowMenuRowEntry> right;
     for (const HnmoWindow& window : HnmoWindows())
-        (left.size() <= right.size() ? left : right).push_back({window.vi, 200});
+        (left.size() <= right.size() ? left : right).push_back({mu::ui::hnmo::MenuLabel(window), 200});
 
     std::vector<mu::ui::window::WindowMenuRowEntry> rows{{"System (Esc)", 0}};
     std::vector<mu::ui::window::WindowMenuRowEntry> none;

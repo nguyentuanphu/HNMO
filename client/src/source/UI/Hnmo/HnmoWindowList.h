@@ -40,6 +40,9 @@ constexpr bool Offers(const HnmoWindow& window, GameLogic::SeasonNine::RealmKey 
 // The same for the realm the player is in now.
 bool OffersNow(const HnmoWindow& window);
 
+// The window's row in the window menu: its name, and its key when it has one.
+std::string MenuLabel(const HnmoWindow& window);
+
 // Opens the window, or closes it when it is open.
 void ToggleHnmoWindow(const HnmoWindow& window);
 

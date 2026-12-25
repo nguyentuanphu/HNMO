@@ -162,7 +162,9 @@ mu_add_test(
 
 mu_add_test(
     NAME help_pages_tests
-    SOURCES test_help_pages.cpp
+    SOURCES
+        test_help_pages.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient
 )
 

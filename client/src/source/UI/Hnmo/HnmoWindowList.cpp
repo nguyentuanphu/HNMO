@@ -9,6 +9,8 @@
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
 #include "UI/Hnmo/HnmoRankingWindow.h"
+#include "UI/Hnmo/HnmoShortcuts.h"
+#include "UI/Hnmo/HnmoWindowCommon.h"
 
 namespace mu::ui::hnmo
 {
@@ -27,7 +29,7 @@ constexpr HnmoWindow Entry(const char* name, const char* document, const char* e
 const HnmoWindow kWindows[] = {
     Entry<CHnmoMissionsWindow>("missions", "hnmo_missions", "Missions", "Nhiệm vụ ngày", true, false),
     Entry<CHnmoMountChainWindow>("mountChain", "mount_chain_window", "Mount chain", "Bộ sưu tập thú cưỡi", false, false),
-    Entry<CHnmoGiftBoxWindow>("giftBox", "gift_box_window", "Mailbox (Alt+G)", "Hộp thư (Alt+G)", true, false),
+    Entry<CHnmoGiftBoxWindow>("giftBox", "gift_box_window", "Mailbox", "Hộp thư", true, false),
     Entry<CHnmoCommunityWindow>("community", "hnmo_community", "Community", "Cộng đồng", true, false),
     Entry<CHnmoGuildLevelsWindow>("guildLevels", "hnmo_guild_levels", "Guild level", "Cấp bang hội", true, false),
     Entry<CHnmoPartyOptionsWindow>("partyOptions", "party_options_window", "Quick party", "Tổ đội nhanh", true, false),
@@ -37,7 +39,7 @@ const HnmoWindow kWindows[] = {
     Entry<CHnmoJewelBankWindow>("jewelBank", "jewel_bank_window", "Jewel bank", "Ngân hàng ngọc", false, false),
     Entry<CHnmoLeftoversWindow>("leftovers", "leftovers_window", "Leftovers", "Đồ thừa", false, false),
     Entry<CHnmoGiftCodesWindow>("giftCodes", "hnmo_gift_codes", "Gift code", "Mã quà", true, false),
-    Entry<CHnmoVipWindow>("vip", "vip_window", "VIP (Alt+U)", "VIP (Alt+U)", false, false),
+    Entry<CHnmoVipWindow>("vip", "vip_window", "VIP", "VIP", false, false),
     Entry<CHnmoTimetableWindow>("timetable", "timetable_window", "Events", "Sự kiện", true, false),
     Entry<CHnmoWorldBossWindow>("worldBosses", "hnmo_world_bosses", "World bosses", "Boss thế giới", true, false),
     Entry<CHnmoLuckyNumberWindow>("luckyNumber", "lucky_number_window", "Lucky number", "Số may mắn", true, false),
@@ -62,6 +64,14 @@ bool OffersNow(const HnmoWindow& window)
 {
     using namespace GameLogic::SeasonNine;
     return Offers(window, RealmSessionCache::Instance().ActiveRealm(), ClientState().HnmoWindowOff(window.name));
+}
+
+std::string MenuLabel(const HnmoWindow& window)
+{
+    std::string label = Tx(window.en, window.vi);
+    if (const std::string_view key = KeyOfWindow(window.name); !key.empty())
+        label.append(" (").append(key).append(")");
+    return label;
 }
 
 void ToggleHnmoWindow(const HnmoWindow& window)

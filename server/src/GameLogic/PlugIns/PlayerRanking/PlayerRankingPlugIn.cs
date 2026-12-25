@@ -15,7 +15,7 @@ using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
-/// In-game Player Ranking panel (<c>Shift+R</c> / <c>/rank</c>) and bulk Add Stats window (<c>Shift+A</c>) plug-in.
+/// In-game Player Ranking panel (<c>Shift+H</c> / <c>/rank</c>) and bulk Add Stats window (<c>Shift+A</c>) plug-in.
 /// </summary>
 [PlugIn]
 [Display(Name = "HNMO Player Ranking & Add Stats", Description = "Provides the in-game Player Ranking panel (Top Characters, Online, Guilds, Events) and bulk Add Stats distribution window.")]

@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-test('guide documents Player Rankings (Shift+R) and Add Stats (Shift+A) and packet codecs round-trip F5 46 / F5 47', async ({ page }) => {
+test('guide documents Player Rankings (Shift+H) and Add Stats (Shift+A) and packet codecs round-trip F5 46 / F5 47', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
   await page.goto('/guide.html');
-  await expect(page.locator('body')).toContainText('Shift+R');
+  await expect(page.locator('body')).toContainText('Shift+H');
   await expect(page.locator('body')).toContainText('Shift+A');
 
   await page.goto('/index.html');

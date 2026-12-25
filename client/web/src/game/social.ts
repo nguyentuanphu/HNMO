@@ -19,6 +19,7 @@ import type { Connection } from '../net/connection.js';
 import type { Character } from './characters.js';
 import type { Chat } from './chat.js';
 import type { MessageKind } from './online.js';
+import { isTyping } from './windowKeys.js';
 
 const ID_MASK = 0x7fff;
 const FRIEND_LEVEL = 6;
@@ -146,8 +147,8 @@ export function setupSocial(options: SocialOptions): Social {
 
   // G: the guild window; F: the friend window from level 6 (CHotKey).
   window.addEventListener('keydown', (event) => {
-    if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.repeat) return;
+    if (isTyping(event)) return;
     const key = event.key.toLowerCase();
     if (key === 'g') { event.preventDefault(); void guildWindow.toggle(); }
     else if (key === 'f') {
