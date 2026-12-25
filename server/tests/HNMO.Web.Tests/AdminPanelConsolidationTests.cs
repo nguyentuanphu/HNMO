@@ -226,6 +226,14 @@ public sealed class AdminPanelConsolidationTests
         page.Find("#bots-allow-anc").Change(false);
         page.Find("#bots-auto-wings").Change(true);
         page.Find("#bots-include-load").Change(false);
+
+        // Both are on without a saved value.
+        foreach (var id in new[] { "#bots-answers", "#bots-guilds" })
+        {
+            Assert.That(page.Find(id).HasAttribute("checked"), Is.True, id);
+            page.Find(id).Change(false);
+        }
+
         await page.Find("#bots-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
 
         page.WaitForAssertion(() =>
@@ -240,6 +248,8 @@ public sealed class AdminPanelConsolidationTests
             Assert.That(json["AllowAncientGear"]?.GetValue<bool>(), Is.False);
             Assert.That(json["AutoEquipMilestoneWings"]?.GetValue<bool>(), Is.True);
             Assert.That(json["IncludeBotsInLoadIndicators"]?.GetValue<bool>(), Is.False);
+            Assert.That(json["AnswerPlayers"]?.GetValue<bool>(), Is.False);
+            Assert.That(json["BotGuilds"]?.GetValue<bool>(), Is.False);
 
             var cfgSource = bunit.Services.GetRequiredService<IDataSource<GameConfiguration>>();
             var typedCfg = row.GetConfiguration<BotConfiguration>(new ByDataSourceReferenceHandler(cfgSource));
