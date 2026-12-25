@@ -32,6 +32,7 @@ else
             <div class="card-body">
                 <div class="row g-3">
                     <div class="col-lg-7">
+                        <div class="table-responsive">
                         <table class="table table-sm align-middle" id="bank-accounts">
                             <thead>
                                 <tr>
@@ -72,6 +73,7 @@ else
                                 }
                             </tbody>
                         </table>
+                        </div>
                         <button type="button" class="btn btn-sm btn-outline-primary mb-3" id="bank-add" title="@L("Add a bank account players can transfer to", "Thêm tài khoản ngân hàng để người chơi chuyển khoản")" @onclick="this.AddAccount">+ @L("Add an account", "Thêm tài khoản")</button>
                         <div class="row g-2">
                             <div class="col-md-6">
