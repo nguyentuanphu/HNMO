@@ -882,6 +882,7 @@
 .s9w-event_inventory .s9-body > *:nth-child(4) .s9-btn-row { position: absolute; left: 53px; top: 26px; width: 221px; flex-wrap: nowrap; }
 .s9w-event_inventory .s9-body > *:nth-child(4) .s9-btn-row:nth-child(3) { left: 108px; top: 80px; width: 111px; }
 .s9w-event_inventory .s9-btn-row:nth-child(2) .s9-btn, .s9w-event_inventory .s9-btn-row:nth-child(2) .s9-btn:hover, .s9w-event_inventory .s9-btn-row:nth-child(2) .s9-btn.disabled { width: 44px; height: 52px; decorator: image(s9tex://event_cardslot.png fill); }
+.s9w-event_inventory .s9-body > *:nth-child(4) .s9-btn-row:nth-child(3) .s9-btn { position: absolute; left: 0px; top: 0px; } /* match (3 cards) or throw away (1), never both */
 .s9w-event_inventory .s9-btn-row:nth-child(2) .s9-btn-label { line-height: 52px; }
 .s9w-event_inventory .s9-btn.occupied .s9-btn-label { display: none; }
 .s9w-event_inventory .s9-card-art { position: absolute; left: 4px; top: 4px; width: 36px; height: 44px; }

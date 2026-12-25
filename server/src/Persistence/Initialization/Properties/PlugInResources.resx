@@ -462,6 +462,8 @@
   <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Moves the walkable ground of Karutan 1 and Karutan 2 by one column, so that it is where the game shows it. A map whose ground was edited is kept.</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: ground of Blood Castle, Chaos Castle, Loren Market and Uruk Mountain</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Closes the ground outside of these Season 9 maps and corrects the walkable cells of Loren Market, so that they are where the game shows them. A map whose ground was edited is kept.</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPCs without a function</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Takes Deruvish (Acheron) and Ellin (Loren Market) off their maps, because there is nothing to do with them yet. An NPC which you moved or changed stays.</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>Fix Kanturu Ruins 3 landing area</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Description" xml:space="preserve"><value>Narrows the original Kanturu Ruins 3 warp landing area to walkable terrain. Customized destinations and unrelated settings are kept.</value></data>
   <data name="AdjustIceArrowFreezeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Adjust Ice Arrow freeze duration</value></data>
@@ -526,6 +528,8 @@
   <data name="AuditDataFixesUpdatePlugIn_Description" xml:space="preserve"><value>Fixes data the 25 Nov 2026 audit corrected for new servers only: Hanzo the Blacksmith's store (two weapons in one slot, a Morning Star in the Mace's slot); in Season 6 also the excellent damage chance of the Kantata set (every hit was excellent) and the SD of the Guardian option on boots (700) and, in Season 6, the normal items of the Blue Chocolate Box and the Deep Blue Candy Box (they gave only Zen or excellent items).</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Name" xml:space="preserve"><value>Potion of Bless only for the siege</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>The Potion of Bless no longer raises the damage against monsters and players; it only does against Castle Siege gates and statues.</value></data>
+  <data name="EffectNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamese effect names</value></data>
+  <data name="EffectNamesUpdatePlugIn_Description" xml:space="preserve"><value>Replaces the machine-translated Vietnamese names of the magic effects with corrected ones. Names the host changed are kept.</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>Add Chaos Card items and mixes</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>Adds the four Chaos Cards (14-54, 14-92, 14-93, 14-95), wires the Chaos Card Master combination (MixType 40), and activates their in-game shop packages.</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: Episode 1/2 quests and Episode 19 rewards</value></data>
@@ -536,6 +540,8 @@
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Converts the chosen excellent options of the saved rules once, because a chosen option now gives exactly itself. New items get the same options as before.</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Name" xml:space="preserve"><value>Corrected Vietnamese names</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Description" xml:space="preserve"><value>Gives items, monsters, maps and other game data the corrected Vietnamese names. Names which you changed yourself stay as they are.</value></data>
+  <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>Monsters of ten quests</value></data>
+  <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>Ten quests of the Elf Soldier ask for the right monsters and counts (Summoner 15 to 25; levels 80 to 100, 141 to 160 and 206 to 209). Quests the host changed are kept.</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>Item sets, quest rewards and mixes of the reference data</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>Corrects the ancient sets Karis and Berserker, adds the set bonuses of the lucky armors, and corrects quest rewards, the shown values of eight Master skills, the place of one Master skill, and the excellent option chance of the 3rd level wings (not in Season 9). Values the host changed are kept.</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: ancient sets 50 to 63</value></data>
