@@ -369,6 +369,13 @@ public static class TimetableSourceCollector
         bool isLiveNow = false)
     {
         var (nameEn, nameVi, mapEn, mapVi, dropsEn, dropsVi) = DescribeMiniGame(type, gameConfiguration);
+        var prize = (configuration as IllusionTempleStartConfiguration)?.WinnerPrize;
+        if (prize is not null)
+        {
+            dropsEn = DescribePrize(prize, gameConfiguration, dropsEn, English);
+            dropsVi = DescribePrize(prize, gameConfiguration, dropsVi, Vietnamese);
+        }
+
         return new TimetableSourceItem
         {
             Id = $"event-{type.ToString().ToLowerInvariant()}",
@@ -379,6 +386,7 @@ public static class TimetableSourceCollector
             MapsVi = mapVi,
             DropsEn = dropsEn,
             DropsVi = dropsVi,
+            WinnerReward = prize is { Zen: > 0 } ? (0, default, prize.Zen) : null,
             DailyTimes = configuration.Timetable.ToList(),
             Duration = configuration.TaskDuration > TimeSpan.Zero ? configuration.TaskDuration : TimeSpan.FromMinutes(20),
             ExplicitNextStartUtc = explicitNextStartUtc,
@@ -479,6 +487,19 @@ public static class TimetableSourceCollector
         }
 
         return (string.Join(", ", en.Distinct()), string.Join(", ", vi.Distinct()));
+    }
+
+    /// <summary>The Zen, what the event gives else, and one item of each group as an example.</summary>
+    private static string DescribePrize(PrizeBag prize, GameConfiguration? gameConfiguration, string others, CultureInfo culture)
+    {
+        var examples = prize.Groups
+            .Where(group => group.Chance > 0)
+            .Select(group => group.Items
+                .Select(item => gameConfiguration?.Items?.FirstOrDefault(definition => definition.IsActive && definition.Group == item.Group && definition.Number == item.Number))
+                .FirstOrDefault(definition => definition is not null))
+            .OfType<ItemDefinition>().Distinct().Take(4)
+            .Select(definition => definition.Name.GetTranslation(culture));
+        return string.Join(", ", new[] { prize.Zen > 0 ? $"{prize.Zen.ToString("N0", culture)} Zen" : string.Empty, others }.Concat(examples).Where(text => !string.IsNullOrEmpty(text)));
     }
 
     private static (string NameEn, string NameVi, string MapEn, string MapVi, string DropsEn, string DropsVi) DescribeMiniGame(

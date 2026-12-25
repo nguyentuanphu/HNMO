@@ -4,6 +4,9 @@
 
 namespace HNMO.GameLogic.PlugIns.PeriodicTasks;
 
+using System.ComponentModel;
+using HNMO.GameLogic.MiniGames;
+
 /// <summary>
 /// The Illusion temple start configuration.
 /// </summary>
@@ -21,4 +24,11 @@ public class IllusionTempleStartConfiguration : MiniGameStartConfiguration
             TaskDuration = TimeSpan.FromMinutes(15),
             Timetable = PeriodicTaskConfiguration.GenerateTimeSequence(TimeSpan.FromMinutes(120)).ToList(),
         };
+
+    /// <summary>
+    /// Gets or sets what each member of the winning team gets. It's edited on the page of the timetable, where the items
+    /// have their pictures and names; settings which were saved before it existed get the original prize.
+    /// </summary>
+    [Browsable(false)]
+    public PrizeBag WinnerPrize { get; set; } = PrizeBag.CreateIllusionTemple();
 }
