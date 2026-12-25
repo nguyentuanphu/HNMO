@@ -53,7 +53,7 @@ test('website prefetches html links on hover, respects reduced motion, and does 
 
   // Simulate browser without CSSViewTransitionRule + prevented click (e.g. Play button)
   await page.evaluate(() => {
-    delete (window as Record<string, unknown>).CSSViewTransitionRule;
+    delete (window as unknown as Record<string, unknown>).CSSViewTransitionRule;
     const link = document.querySelector('a[href*="account.html"]');
     link?.addEventListener('click', (e) => e.preventDefault(), { once: true });
   });
