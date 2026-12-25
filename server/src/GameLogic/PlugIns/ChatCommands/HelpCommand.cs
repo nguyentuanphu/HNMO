@@ -35,6 +35,19 @@ public class HelpCommand : IChatCommandPlugIn
             }
 
             var commandName = arguments.CommandName?.TrimStart('/');
+            if (string.IsNullOrWhiteSpace(commandName))
+            {
+                var commands = player.GetAvailableChatCommands()
+                    .Select(c => c.Command)
+                    .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                if (commands.Count > 0)
+                {
+                    await player.ShowBlueMessageAsync(string.Join(", ", commands)).ConfigureAwait(false);
+                    return;
+                }
+            }
+
             var commandPluginAttribute = player.GetAvailableChatCommands()
                 .FirstOrDefault(x => x.Command.Equals("/" + commandName, StringComparison.InvariantCultureIgnoreCase));
             if (commandPluginAttribute is null)
@@ -54,6 +67,7 @@ public class HelpCommand : IChatCommandPlugIn
 
     private class Arguments
     {
+        [Argument("command", false)]
         public string? CommandName { get; set; }
     }
 }

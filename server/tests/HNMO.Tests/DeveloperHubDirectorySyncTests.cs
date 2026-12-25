@@ -121,6 +121,32 @@ public class DeveloperHubDirectorySyncTests
         Assert.That(DeveloperHub.ReadState().DirectorySeasons, Is.EqualTo(running));
     }
 
+    /// <summary>
+    /// When every season has its own program, the Shared Host carries the key of Season 6.3 too: only the season's program
+    /// reports, and the Shared Host still hides the entry when no season runs.
+    /// </summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task SharedHostLeavesTheReportToTheSeasonsAsync()
+    {
+        Assert.That(PublicServerListService.ReporterKey(false, "s6"), Is.EqualTo("s6"));
+        var sharedHost = this.CreateService(PublicServerListService.ReporterKey(true, "s6"));
+        this.WriteHost();
+        foreach (var running in new string[][] { ["s6", "s9", "arena", "classic"], ["s6"], ["s9"], ["classic"] })
+        {
+            this._running = running;
+            Assert.That(await this.SettleAsync(sharedHost).ConfigureAwait(false), Is.EqualTo(PublicServerListService.LookResult.OtherReports), string.Join(' ', running));
+        }
+
+        Assert.That(this._sent, Is.Empty);
+        this.WriteListed("s6");
+        this._running = [];
+        Assert.That(await this.SettleAsync(sharedHost).ConfigureAwait(false), Is.EqualTo(PublicServerListService.LookResult.Settling));
+        this._now += PublicServerListService.NothingRunsWait;
+        Assert.That(await this.LookAsync(sharedHost).ConfigureAwait(false), Is.EqualTo(PublicServerListService.LookResult.Hidden));
+        this.AssertHides(this._sent.Single());
+    }
+
     /// <summary>A season which the host switched off isn't listed any more, even while its program still runs.</summary>
     /// <returns>Async task.</returns>
     [Test]

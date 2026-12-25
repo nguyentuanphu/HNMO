@@ -7,6 +7,7 @@ using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using HNMO.Interfaces;
 
 /// <summary>One endpoint of a Realm's snapshot.</summary>
 internal sealed record RealmEndpointInfo(
@@ -47,6 +48,9 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
     /// <summary>How old a snapshot may be for the relay's allowlist; an older one (the program stopped) isn't used.</summary>
     public static readonly TimeSpan MaximumAge = TimeSpan.FromMinutes(2);
 
+    /// <summary>The key of the Shared Host's snapshot (the standalone layout), which is not a Realm.</summary>
+    public const string SharedHostKey = "shared";
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { NumberHandling = JsonNumberHandling.AllowReadingFromString };
 
     private readonly ConcurrentDictionary<string, RealmEndpointSnapshot> _snapshots = new(StringComparer.Ordinal);
@@ -54,9 +58,11 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
     private readonly Func<IReadOnlyList<RealmSource>> _sources;
     private readonly HttpClient? _http;
     private readonly Func<string?> _token;
+    private readonly Func<RealmSource?>? _sharedHost;
 
-    public RealmEndpointCatalog(Func<IReadOnlyList<RealmSource>> sources, HttpClient? http, Func<string?> token)
+    public RealmEndpointCatalog(Func<IReadOnlyList<RealmSource>> sources, HttpClient? http, Func<string?> token, Func<RealmSource?>? sharedHost = null)
     {
+        this._sharedHost = sharedHost;
         this._sources = sources;
         this._http = http;
         this._token = token;
@@ -73,8 +79,19 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
     /// <summary>The snapshot of a Realm, if one was read.</summary>
     public RealmEndpointSnapshot? Get(string realm) => this._snapshots.TryGetValue(realm, out var snapshot) ? snapshot : null;
 
-    /// <summary>All fresh snapshots currently held in the catalog.</summary>
-    public IReadOnlyList<RealmEndpointSnapshot> CurrentSnapshots() => [.. this.Current()];
+    /// <summary>All fresh snapshots currently held in the catalog; each Realm's with its connect servers on the Shared Host.</summary>
+    public IReadOnlyList<RealmEndpointSnapshot> CurrentSnapshots()
+    {
+        var current = this.Current().ToList();
+        var shared = current.FirstOrDefault(s => s.Realm == SharedHostKey);
+        return [.. current.Select(s => s == shared ? s : s with { Endpoints = this.WithSharedHost(s, shared) })];
+    }
+
+    /// <summary>The endpoints of a Realm: those of its own program and, in the standalone layout, its connect servers on the Shared Host.</summary>
+    /// <param name="realm">The Realm.</param>
+    /// <returns>The endpoints; empty as long as the Realm's own program didn't answer.</returns>
+    public IReadOnlyList<RealmEndpointInfo> EndpointsOf(string realm)
+        => this.Get(realm) is { } snapshot ? this.WithSharedHost(snapshot, this.Get(SharedHostKey)) : [];
 
     /// <summary>Why the last read of a Realm's snapshot failed, if it did.</summary>
     public string? ErrorOf(string realm) => this._errors.TryGetValue(realm, out var error) ? error : null;
@@ -103,13 +120,17 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
             {
                 if (endpoint.AdvertisedPort == advertisedPort)
                 {
-                    return new RelayEndpoint(snapshot.Realm, endpoint.Role, endpoint.AdvertisedPort, endpoint.PrimaryPort, endpoint.BridgePort);
+                    return new RelayEndpoint(this.RealmOf(snapshot, advertisedPort), endpoint.Role, endpoint.AdvertisedPort, endpoint.PrimaryPort, endpoint.BridgePort);
                 }
             }
         }
 
         return null;
     }
+
+    /// <summary>The endpoint the Shared Host holds on a port (a Realm's connect server in the standalone layout).</summary>
+    public RealmEndpointInfo? FindOnSharedHost(int advertisedPort) =>
+        this.Get(SharedHostKey)?.Endpoints.FirstOrDefault(e => e.AdvertisedPort == advertisedPort);
 
     /// <summary>Reads the snapshots of the enabled Realms again (a disabled one is forgotten).</summary>
     public async Task RefreshAsync(CancellationToken cancellationToken)
@@ -119,7 +140,17 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
             return;
         }
 
-        foreach (var source in this._sources())
+        var sources = this._sources().ToList();
+        if (this._sharedHost?.Invoke() is { } sharedHost)
+        {
+            sources.Add(sharedHost);
+        }
+        else
+        {
+            this.Remove(SharedHostKey);
+        }
+
+        foreach (var source in sources)
         {
             if (!source.Enabled)
             {
@@ -170,6 +201,24 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
             }
         }
     }
+
+    private IReadOnlyList<RealmEndpointInfo> WithSharedHost(RealmEndpointSnapshot own, RealmEndpointSnapshot? shared)
+        => shared is null ? own.Endpoints : [.. own.Endpoints, .. shared.Endpoints.Where(e => this.OwnerOf(e.PrimaryPort) == own.Realm)];
+
+    // Each season has its connect port, the one before it and the port of the classic client. A connect server which the
+    // host added on another port is in the database of Season 6.3.
+    private string OwnerOf(int port)
+        => this._sources().FirstOrDefault(s =>
+               port == s.ConnectServerPort
+               || port == s.ConnectServerPort - 1
+               || port == PortReservation.ClassicClientPort + HnmoSeasonInstance.PortOffsetFor(s.Realm))?.Realm
+           ?? HnmoSeasonInstance.SeasonSix;
+
+    // A connect server on the Shared Host belongs to the Realm whose connect port it listens on.
+    private string RealmOf(RealmEndpointSnapshot snapshot, int advertisedPort) =>
+        snapshot.Realm == SharedHostKey
+            ? this._sources().FirstOrDefault(s => s.ConnectServerPort == advertisedPort)?.Realm ?? snapshot.Realm
+            : snapshot.Realm;
 
     private IEnumerable<RealmEndpointSnapshot> Current()
     {

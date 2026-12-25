@@ -87,11 +87,12 @@ public static class AdminOperationsExtensions
     /// The worlds list lives with the other saved state in the package's <c>save</c> folder, not in the program folder,
     /// which a new version of the package replaces. Older copies in the program folder are taken once at start
     /// (<see cref="HnmoSaveFolder.MoveOldStateFiles"/>). Season 9's and the Arena's programs keep their own list (in
-    /// <c>save/s9</c> or <c>save/arena</c>), because their server ids start at 0 too.
+    /// <c>save/s9</c> or <c>save/arena</c>), because their server ids start at 0 too. So does Season 6.3 in <c>save/s6</c>
+    /// next to a Shared Host, which keeps the list in <c>save</c>: two programs never write one file.
     /// </summary>
-    private static string ResolveWorldsFile() => Path.Combine(
+    internal static string ResolveWorldsFile() => Path.Combine(
         HnmoSaveFolder.Default.Directory,
-        HnmoSeasonInstance.SaveFileFor(HnmoSeasonInstance.Current, HnmoSaveFolder.WorldsFileName));
+        HnmoSeasonInstance.SaveFileFor(HnmoSeasonInstance.Current, HnmoSaveFolder.WorldsFileName, HnmoSeasonInstance.IsSplitSeasonSixEnabled()));
 
     private sealed class FallbackServerProvider(IList<IManageableServer>? servers) : IServerProvider
     {

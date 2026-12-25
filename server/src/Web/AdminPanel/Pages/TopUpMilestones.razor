@@ -22,7 +22,10 @@
     "启用后即可在游戏内和网站领取充值奖励。添加或编辑 VND 等级后保存。经 Casso 或 SePay 确认的银行转账会自动计入总额，也可在下方使用唯一转账编号确认手动转账。")
 </PageHelp>
 
-<TestTopUpSettingsPanel />
+@if (!HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
+{
+    <TestTopUpSettingsPanel />
+}
 
 @if (this._isLoading)
 {
@@ -46,6 +49,7 @@ else
         </div>
     }
 
+    <SharedSettings Route="topup-milestones">
     <SaveBar Id="topup-milestones-save" IsSaving="this._isSaving" OnSave="this.SaveSettingsAsync" />
 
     <EventCard Id="topup-milestones-settings" Title="@L("Top-up milestones", "Thưởng mốc nạp", "Aufladestufen", "充值里程碑")" About="@L("A thank-you gift for everything an account has topped up so far.", "Quà cảm ơn theo tổng số tiền tài khoản đã nạp.", "Ein Dankeschön für alles, was ein Konto bisher aufgeladen hat.", "根据账户累计充值金额赠送的礼物。")" @bind-IsOn="this._isActive" Summary="@this.Summary(c)">
@@ -95,7 +99,9 @@ else
     </section>
 
     <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.TopUpMilestones.TopUpMilestonesPlugIn)]" IsSaving="this._isSaving" OnSave="this.SaveSettingsAsync" />
+    </SharedSettings>
 
+    <SeasonData Id="topup-milestones-in-seasons" Route="topup-milestones" Text="@L("What each account has topped up and claimed is kept by each season. Open a season to see it or to record a transfer:", "Số đã nạp và mốc đã nhận của tài khoản do từng mùa giữ. Hãy mở một mùa để xem hoặc ghi nhận chuyển khoản:", "Was ein Konto aufgeladen und abgeholt hat, führt jede Saison selbst. Öffnen Sie eine Saison, um es zu sehen oder eine Überweisung zu erfassen:", "每个账号的充值和领取记录由各赛季保存。请打开一个赛季查看或登记转账：")">
     <section class="card mb-3" id="topup-milestones-manual">
         <div class="card-body">
             <h2 class="h5">@L("Confirm bank transfer / record VND", "Xác nhận chuyển khoản / cộng mốc VND", "Überweisung bestätigen / VND erfassen", "确认银行转账或登记 VND")</h2>
@@ -157,4 +163,5 @@ else
             }
         </div>
     </section>
+    </SeasonData>
 }

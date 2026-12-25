@@ -68,6 +68,8 @@ export const TRY_TIMEOUT_MS = 2500;
 export const BACKOFF_MS: readonly number[] = [250, 750];
 export const FRESH_TTL_MS = 5000;
 export const STALE_DISPLAY_MS = 60_000;
+/** How often a player who waits for the host's data move asks again. */
+export const MOVING_DATA_POLL_MS = 3000;
 /** While a UI is open the answer is asked again every 10 to 15 s. */
 export const WATCH_MIN_MS = 10_000;
 export const WATCH_SPREAD_MS = 5000;
@@ -102,6 +104,22 @@ export function parseSeasonSix(data: unknown): RealmObservation {
   if (validPort(record.s6)) return { kind: 'active', port: record.s6 };
   if (!('s6' in record)) return { kind: 'disabled' };
   return { kind: 'unknown', reason: { kind: 'bad-port' } };
+}
+
+/**
+ * How much of the host's data is moved, in percent, while every game stays closed for it (the first start after an
+ * update); null otherwise. The games' ports are in the answer meanwhile, but nothing listens there yet.
+ */
+export function parseMovingData(data: unknown): number | null {
+  const value = typeof data === 'object' && data !== null ? (data as { movingData?: unknown }).movingData : undefined;
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : null;
+}
+
+/** The player's text for it. */
+export function movingDataText(percent: number, vi: boolean): string {
+  return vi
+    ? `Máy chủ đang chuyển dữ liệu game sau bản cập nhật (${percent}%). Mọi game tạm đóng và sẽ tự mở lại khi xong.`
+    : `The server is moving its game data after an update (${percent}%). All games are closed and open again when it's done.`;
 }
 
 /**
@@ -142,6 +160,7 @@ interface Outcome {
   ok: boolean;
   realms?: Partial<Record<RealmKey, RealmObservation>>;
   seasonSix?: RealmObservation;
+  movingData?: number | null;
   reason?: RealmReason;
 }
 
@@ -266,6 +285,26 @@ export class RealmDiscovery {
     return { state: 'unknown', stale: false, reason: reasonOf() };
   }
 
+  /** The percent of the host's data move of the last answer, or null when the games aren't closed for one. */
+  movingData(): number | null {
+    return this.outcome?.movingData ?? null;
+  }
+
+  /**
+   * Resolves when the games aren't closed for a data move (any more): at once in every normal start. A web server which
+   * can't be reached for a moment (HNMO restarts) doesn't end the wait.
+   */
+  async whenDataMoved(onProgress: (percent: number) => void): Promise<void> {
+    let percent = this.movingData();
+    if (percent === null) return;
+    while (percent !== null) {
+      onProgress(percent);
+      await new Promise<void>((resolve) => { this.clock.after(MOVING_DATA_POLL_MS, resolve); });
+      await this.refresh({ force: true });
+      if (this.outcome?.ok) percent = this.movingData();
+    }
+  }
+
   /** True once a refresh has ended (well or not). */
   get settled(): boolean {
     return this.outcome !== null && !this.inFlight;
@@ -355,7 +394,7 @@ export class RealmDiscovery {
     for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
       const result = await this.tryOnce();
       if (!('kind' in result)) {
-        this.record(result.realms, result.seasonSix);
+        this.record(result.realms, result.seasonSix, result.movingData);
         return;
       }
       reason = result;
@@ -365,9 +404,9 @@ export class RealmDiscovery {
     this.outcome = { at: this.clock.now(), ok: false, reason };
   }
 
-  private record(realms: Partial<Record<RealmKey, RealmObservation>>, seasonSix: RealmObservation): void {
+  private record(realms: Partial<Record<RealmKey, RealmObservation>>, seasonSix: RealmObservation, movingData: number | null): void {
     const at = this.clock.now();
-    this.outcome = { at, ok: true, realms, seasonSix };
+    this.outcome = { at, ok: true, realms, seasonSix, movingData };
     if (seasonSix.kind === 'unknown') this.seasonSixGood = null;
     else this.seasonSixGood = { at, observation: seasonSix };
     for (const key of REALM_KEYS) {
@@ -378,7 +417,7 @@ export class RealmDiscovery {
   }
 
   /** One try: the parsed realms, or why it failed. */
-  private async tryOnce(): Promise<{ realms: Partial<Record<RealmKey, RealmObservation>>; seasonSix: RealmObservation } | RealmReason> {
+  private async tryOnce(): Promise<{ realms: Partial<Record<RealmKey, RealmObservation>>; seasonSix: RealmObservation; movingData: number | null } | RealmReason> {
     if (!this.isOnline()) return { kind: 'offline' };
     const controller = new AbortController();
     let timedOut = false;
@@ -386,7 +425,7 @@ export class RealmDiscovery {
     const timeout = new Promise<RealmReason>((resolve) => {
       cancel = this.clock.after(TRY_TIMEOUT_MS, () => { timedOut = true; controller.abort(); resolve({ kind: 'timeout' }); });
     });
-    const work = (async (): Promise<{ realms: Partial<Record<RealmKey, RealmObservation>>; seasonSix: RealmObservation } | RealmReason> => {
+    const work = (async (): Promise<{ realms: Partial<Record<RealmKey, RealmObservation>>; seasonSix: RealmObservation; movingData: number | null } | RealmReason> => {
       this.fetches++;
       let response: Response;
       try {
@@ -403,7 +442,7 @@ export class RealmDiscovery {
       }
       const parsed = parseSeasons(body);
       if ('kind' in parsed) return parsed;
-      return { realms: parsed, seasonSix: parseSeasonSix(body) };
+      return { realms: parsed, seasonSix: parseSeasonSix(body), movingData: parseMovingData(body) };
     })();
     try {
       return await Promise.race([work, timeout]);

@@ -46,9 +46,14 @@ internal class AccountRepository : CachingGenericRepository<Account>
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        (this.RepositoryProvider as ICacheAwareRepositoryProvider)?.EnsureCachesForCurrentGameConfiguration();
-
         using var context = this.GetContext();
+        if (context.Context is EntityDataContext { CurrentGameConfiguration: null })
+        {
+            return context.Context.ChangeTracker.Entries<Account>().FirstOrDefault(a => a.Entity.Id == id)?.Entity
+                ?? await context.Context.Set<Account>().FirstOrDefaultAsync(a => a.Id == id, cancellationToken).ConfigureAwait(false);
+        }
+
+        (this.RepositoryProvider as ICacheAwareRepositoryProvider)?.EnsureCachesForCurrentGameConfiguration();
         await context.Context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         try
         {

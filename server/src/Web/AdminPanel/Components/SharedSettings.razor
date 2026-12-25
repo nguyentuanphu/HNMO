@@ -1,0 +1,42 @@
+@* The settings on a page which every season shares: they are changed on the Shared Host's panel only. In a season's own
+   panel next to one they are shown, but can't be changed there; everywhere else this changes nothing. *@
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Services
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+
+@if (this._sharedHost is { } sharedHost)
+{
+    <div class="alert alert-info d-flex flex-wrap align-items-center gap-2" role="status" id="shared-settings-note">
+        <span>@L("These settings are the same for every season. They are changed on the Shared Host's panel.", "Cài đặt này dùng chung cho mọi mùa, chỉ đổi được ở trang của máy chủ dùng chung.")</span>
+        <a class="btn btn-primary btn-sm" id="shared-settings-link" href="@(sharedHost.Url + this.Route)" target="_top"
+           title="@L("Open the settings on the Shared Host's panel", "Mở cài đặt ở trang của máy chủ dùng chung")">@L("Change the settings", "Đổi cài đặt")</a>
+    </div>
+    <fieldset disabled id="shared-settings">
+        @this.ChildContent
+    </fieldset>
+}
+else
+{
+    @this.ChildContent
+}
+
+@code {
+    private SeasonPanel? _sharedHost;
+
+    /// <summary>Gets or sets the page, relative to the panel's address.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Route { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the settings.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+        => this._sharedHost = SeasonPanels.SharedHostOfSeason(SeasonPanels.ForServices(this.Services, this.Navigation.BaseUri, this.Navigation.Uri));
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}

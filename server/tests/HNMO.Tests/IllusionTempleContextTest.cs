@@ -17,8 +17,10 @@ using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.MiniGames;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views.NPC;
 using HNMO.Pathfinding;
+using HNMO.PlugIns;
 
 /// <summary>
 /// Tests the illusion temple event: team assignment, the statue/relic loop, scoring, and the
@@ -443,6 +445,71 @@ public class IllusionTempleContextTest
     }
 
     /// <summary>
+    /// Every winner gets the Zen and the drawn item right when the game ends, without closing the result, and only once.
+    /// A losing player gets nothing.
+    /// </summary>
+    [Test]
+    public async ValueTask GameEndGivesThePrizeToEveryWinnerOnceAsync()
+    {
+        var gameContext = CreateGameContext();
+        var jewel = AddPrizeJewel(gameContext);
+        SetPrize(gameContext, new PrizeBag { Zen = 1234, Groups = [new PrizeGroup { Chance = 100, Items = [new PrizeItem { Group = 14, Number = 13 }] }] });
+        await using var illusionTemple = await CreateContextAsync(gameContext, CreateDefinition(gameContext, minimumPlayerCount: 2)).ConfigureAwait(false);
+        var players = await EnterPlayersAsync(illusionTemple, gameContext, 4).ConfigureAwait(false);
+        await StartGameAsync(illusionTemple, players).ConfigureAwait(false);
+        var winners = players.Where(p => GetTeamOf(illusionTemple, p) == IllusionTempleTeam.AlliedForces).ToList();
+        var losers = players.Except(winners).ToList();
+        illusionTemple.Score.IncreaseScore(IllusionTempleTeam.AlliedForces, 2);
+        var moneyBefore = players.ToDictionary(p => p, p => p.Money);
+
+        await InvokeProtectedAsync(illusionTemple, "GameEndedAsync", [(ICollection<Player>)players]).ConfigureAwait(false);
+
+        Assert.That(winners, Has.Count.EqualTo(2));
+        AssertPrizes();
+        foreach (var player in players)
+        {
+            await illusionTemple.ClaimRewardAsync(player).ConfigureAwait(false);
+        }
+
+        AssertPrizes();
+
+        void AssertPrizes()
+        {
+            Assert.That(winners.Select(p => p.Money - moneyBefore[p]), Is.All.EqualTo(1234));
+            Assert.That(winners.Select(p => p.Inventory!.Items.Count(i => i.Definition == jewel)), Is.All.EqualTo(1));
+            Assert.That(losers.Select(p => p.Money - moneyBefore[p]), Is.All.EqualTo(0));
+            Assert.That(losers.Select(p => p.Inventory!.Items.Count(i => i.Definition == jewel)), Is.All.EqualTo(0));
+        }
+    }
+
+    /// <summary>
+    /// A host who takes all items off the list leaves only the Zen; the original prize gives 300,000.
+    /// </summary>
+    /// <param name="isOriginal">Whether the settings are the original ones.</param>
+    /// <param name="zen">The expected Zen.</param>
+    [TestCase(true, 300_000)]
+    [TestCase(false, 0)]
+    public async ValueTask ThePrizeIsWhatTheHostSetAsync(bool isOriginal, int zen)
+    {
+        var gameContext = CreateGameContext();
+        if (!isOriginal)
+        {
+            SetPrize(gameContext, new PrizeBag());
+        }
+
+        await using var illusionTemple = await CreateContextAsync(gameContext, CreateDefinition(gameContext, minimumPlayerCount: 2)).ConfigureAwait(false);
+        var players = await EnterPlayersAsync(illusionTemple, gameContext, 2).ConfigureAwait(false);
+        await StartGameAsync(illusionTemple, players).ConfigureAwait(false);
+        var winner = players.First(p => GetTeamOf(illusionTemple, p) == IllusionTempleTeam.AlliedForces);
+        illusionTemple.Score.IncreaseScore(IllusionTempleTeam.AlliedForces, 2);
+        var before = (winner.Money, winner.Inventory!.Items.Count());
+
+        await InvokeProtectedAsync(illusionTemple, "GameEndedAsync", [(ICollection<Player>)players]).ConfigureAwait(false);
+
+        Assert.That((winner.Money, winner.Inventory!.Items.Count()), Is.EqualTo((before.Money + zen, before.Item2)));
+    }
+
+    /// <summary>
     /// Talking to the entrance npc opens the illusion temple dialog and reports how many players are
     /// currently in each temple, so the client can show it next to the invite.
     /// </summary>
@@ -582,6 +649,21 @@ public class IllusionTempleContextTest
         var npc = new NonPlayerCharacter(spawnArea, spawnArea.MonsterDefinition!, context.Map);
         npc.Initialize();
         return npc;
+    }
+
+    private static ItemDefinition AddPrizeJewel(IGameContext gameContext)
+    {
+        var jewel = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel of Bless", Width = 1, Height = 1, Durability = 1, IsActive = true };
+        gameContext.Configuration.Items.Add(jewel);
+        return jewel;
+    }
+
+    private static void SetPrize(IGameContext gameContext, PrizeBag prize)
+    {
+        var plugIn = gameContext.PlugInManager.GetStrategy<MiniGameType, IPeriodicMiniGameStartPlugIn>(MiniGameType.IllusionTemple);
+        var settings = IllusionTempleStartConfiguration.Default;
+        settings.WinnerPrize = prize;
+        ((ISupportCustomConfiguration<IllusionTempleStartConfiguration>)plugIn!).Configuration = settings;
     }
 
     private static async ValueTask StartGameAsync(IllusionTempleContext context, IReadOnlyCollection<Player> players)

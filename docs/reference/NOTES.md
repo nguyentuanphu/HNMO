@@ -668,6 +668,18 @@ Fixes on `feat/bound-lifecycle-hardening` after the round-3 re-review; each has 
   200, 123 at 150, 81 at 100). At 300 one program may keep its large pools (75 + 3 x 55 = 240), so two of three restart,
   Season 6.3 last. With a limit of 350 none would (291 of 297). `SeasonSwitchRestarts.Get` decides it for the launcher and
   for the questions in the host windows and on the Seasons page. Pool sizes a host sets are not counted.
+- With a Shared Host (each season in a program and a database of its own), counted from the constants at the limit of 300:
+  - The Shared Host is a program of its own with small pools of its own, always the same: 10 + 5 + 3 x 2 + 6 = 27. It
+    never restarts because of a season switch. Season 6.3 is a season like the others: 80, or 55 with small pools.
+  - Budget for all pools together: 247 (300 minus 3 reserved minus 50 free). Two seasons: up to 187. Three: 242, one of
+    them with small pools, nothing restarts. Four: 247, all with small pools, so the fourth restarts the large ones.
+  - When seasons start together, the small pools go to the Arena first, then Classic, then Season 9, and Season 6.3
+    last, whatever the order in which they start (`SeasonSwitchRestarts.PlanStarts`).
+  - Outside the pools, out of the 50 kept free: one connection per running season as its mark for the others (4) and up
+    to 2 for settling open coin changes. The peak of the programs is therefore up to 253. The connections of a backup
+    count apart from that and also come out of the 50.
+  - Below 300 everything is smaller in proportion. At PostgreSQL's default of 100 four seasons need up to 89 of the 97
+    connections, so only 8 stay free instead of 16.
 - A full pool waits for a free connection up to 60 s (Npgsql `Timeout`, set by `Effective` and for the shared database
   by `ConnectionConfigurator.SharedDatabaseConnectionString`; Npgsql's default is 15 s).
   Checked: 300 saves at once (each a 1.2 s transaction) through the account pool of 20 all complete (about 18 s); with
