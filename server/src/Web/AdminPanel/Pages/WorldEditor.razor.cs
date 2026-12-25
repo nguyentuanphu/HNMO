@@ -394,6 +394,15 @@ public partial class WorldEditor : IAsyncDisposable
             ? $"{L("Full 3D World", "Thế giới 3D đầy đủ")} ({info.ObjectCount})"
             : L("3D Terrain Grid", "Lưới địa hình 3D");
         this._totalWorldObjects = info?.ObjectCount ?? 0;
+        if (info is { Mode: not "full-3d-world" })
+        {
+            this._statusMessage = L(
+                "The 3D files of this map could not be loaded, so only its grid is shown. Wait one minute, then choose the map again.",
+                "Không tải được dữ liệu 3D của bản đồ này nên chỉ hiện lưới. Hãy chờ một phút rồi chọn lại bản đồ.");
+            this._statusError = true;
+            this._statusDetails = [];
+        }
+
         await this.RefreshObjectsListAsync().ConfigureAwait(true);
         this.StateHasChanged();
     }

@@ -14,10 +14,10 @@
   <data name="DamageIncrease1stAnd3rdWings" xml:space="preserve"><value>Tăng sát thương (Cánh thứ 1 và thứ 3)</value></data>
   <data name="DefenseBonus1stAnd2ndWings" xml:space="preserve"><value>Tiền thưởng phòng thủ (Cánh thứ 1 và thứ 2)</value></data>
   <data name="WingAbsorb" xml:space="preserve"><value>Cánh hấp thụ</value></data>
-  <data name="DamageIncreasePercentBoltsArrows" xml:space="preserve"><value>% tăng sát thương (Bu lông/Mũi tên)</value></data>
+  <data name="DamageIncreasePercentBoltsArrows" xml:space="preserve"><value>Tăng sát thương % (mũi tên nỏ/mũi tên)</value></data>
   <data name="ScepterRiseEven" xml:space="preserve"><value>Vương trượng trỗi dậy (thậm chí)</value></data>
   <data name="ScepterRiseOdd" xml:space="preserve"><value>Vương trượng trỗi dậy (lẻ)</value></data>
-  <data name="ManaLossAfterHitBoltsArrows" xml:space="preserve"><value>Mất năng lượng sau khi đánh (Bu lông/Mũi tên)</value></data>
+  <data name="ManaLossAfterHitBoltsArrows" xml:space="preserve"><value>Mất mana sau khi đánh (mũi tên nỏ/mũi tên)</value></data>
   <data name="DefenseBonus3rdWings" xml:space="preserve"><value>Tiền thưởng phòng thủ (Cánh thứ 3)</value></data>
   <data name="DamageIncrease2ndWings" xml:space="preserve"><value>Tăng sát thương (Cánh thứ 2)</value></data>
   <data name="TransformationRingSkinsSkeletonTransformationRing" xml:space="preserve"><value>Skins Nhẫn Biến Hình (Nhẫn Biến Hình Bộ Xương)</value></data>

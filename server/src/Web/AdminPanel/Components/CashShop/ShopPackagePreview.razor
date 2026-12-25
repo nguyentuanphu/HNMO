@@ -1,0 +1,92 @@
+@* A package of the cash shop as the website lists it. Which products are listed comes from WebsiteServerGuideProjection,
+   which the website gets its list from; the table follows client/web/src/websiteServerGuide.ts (catalog) and
+   websiteServerGuideCopy.ts; PlayerTextsTests checks these files. *@
+@using HNMO.DataModel.Configuration
+@using HNMO.GameLogic.CashShop
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.API
+@using HNMO.Web.AdminPanel.Components.PlayerPreviews
+@using HNMO.Web.AdminPanel.Services
+@inject IServiceProvider Services
+@{
+    var products = this.Package.Products.Count == 0 ? [] : WebsiteServerGuideProjection.OfferedProducts(this.Package, this.CanDeliverHere).ToList();
+}
+<PlayerPreview Id="@this.Id" HiddenReason="_ => this.WhyHidden()" NothingReason="_ => this.WhyNothing(products.Count)"
+               Note="@EventText.L("This is the list on the website. The shop window in the game takes names and prices from the game's own files.", "Đây là danh sách trên website. Cửa hàng trong game lấy tên và giá từ tệp của chính game.")">
+    <div class="pp-box" lang="@context.Culture.Name">
+        <p class="pp-title">@context.L("Currently offered shop items", "Vật phẩm cửa hàng đang bán")</p>
+        <table class="pp-table">
+            <thead>
+                <tr>
+                    <th scope="col">@context.L("Item", "Vật phẩm")</th>
+                    <th scope="col">@context.L("Quantity", "Số lượng")</th>
+                    <th scope="col">@context.L("Coin price", "Giá coin")</th>
+                    <th scope="col">@context.L("Duration", "Thời hạn")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var product in products)
+                {
+                    <tr>
+                        <td><GamePicture Kind="GamePictureKind.Item" Group="product.ItemDefinition!.Group" Number="product.ItemDefinition.Number" Size="32" /> @product.ItemDefinition.Name.GetTranslation(context.Culture) +@product.ItemLevel</td>
+                        <td>@product.Quantity</td>
+                        <td>@(this.Package.IsBundle ? this.Package.Price : product.Price) @PlayerTexts.CoinName(this.Package.CoinType)@(this.Package.IsBundle ? context.L(" (Whole bundle price)", " (Giá cả gói)") : string.Empty)</td>
+                        <td>@PlayerTexts.ShopDuration(product.Duration, context)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <p class="pp-muted">@context.L("A bundle price covers its whole package, not each listed item separately. Final availability and price are checked by the existing shop.", "Giá gói áp dụng cho toàn bộ gói, không phải từng món được liệt kê. Cửa hàng hiện có kiểm tra lại giá và tình trạng bán.")</p>
+    </div>
+    @if (products.Count < this.Package.Products.Count)
+    {
+        <p class="small mt-2 mb-0" id="@($"{this.Id}-left-out")">@string.Format(EventText.L("Players don't see {0} more item(s) of this package, because they can't be sold in this season or have a wrong price.", "Người chơi không thấy thêm {0} vật phẩm của gói này vì không bán được ở mùa này hoặc giá sai."), this.Package.Products.Count - products.Count)</p>
+    }
+    <p class="small text-muted mt-2 mb-0">@EventText.L("The item pictures are only for you; the website lists the names.", "Hình vật phẩm chỉ để bạn dễ nhận ra; website chỉ ghi tên.")</p>
+</PlayerPreview>
+
+@code {
+    /// <summary>Gets or sets the package as it is in the fields now.</summary>
+    [Parameter]
+    [EditorRequired]
+    public CashShopPackage Package { get; set; } = null!;
+
+    /// <summary>Gets or sets the id of the card; needed when a page shows more than one package.</summary>
+    [Parameter]
+    public string Id { get; set; } = "shop-package-preview";
+
+    /// <summary>Gets or sets the delivery check of the running game server; without it the usual one counts.</summary>
+    [Parameter]
+    public Func<CashShopProduct, bool>? CanDeliver { get; set; }
+
+    private bool IsClassic => CashShopCatalogCheck.IsClassic097dConfiguration(AdminPanelSeason.Of(this.Services));
+
+    private bool CanDeliverHere(CashShopProduct product) =>
+        (this.CanDeliver?.Invoke(product) ?? product.CanBeDelivered())
+        && (!this.IsClassic || CashShopCatalogCheck.IsAllowedInClassic097d(product.ItemDefinition));
+
+    private string? WhyHidden() =>
+        WebsiteServerGuideProjection.IsOffered(this.Package) ? null : EventText.L("Players don't see this now, because the package isn't for sale.", "Người chơi hiện không thấy phần này vì gói chưa được bán.");
+
+    private string? WhyNothing(int count)
+    {
+        if (count > 0)
+        {
+            return null;
+        }
+
+        if (this.Package.Products.Count == 0)
+        {
+            return EventText.L("Players don't see this package, because there is no item in it.", "Người chơi không thấy gói này vì chưa có vật phẩm nào.");
+        }
+
+        if (this.Package.IsBundle ? this.Package.Price < 0 : this.Package.Products.All(product => product.Price < 0))
+        {
+            return EventText.L("Players don't see this package, because its price is below zero.", "Người chơi không thấy gói này vì giá nhỏ hơn 0.");
+        }
+
+        return this.Package.IsBundle
+            ? EventText.L("Players don't see this package, because at least one of its items can't be sold in this season.", "Người chơi không thấy gói này vì có ít nhất một vật phẩm không bán được ở mùa này.")
+            : EventText.L("Players don't see this package, because none of its items can be sold in this season.", "Người chơi không thấy gói này vì không vật phẩm nào bán được ở mùa này.");
+    }
+}

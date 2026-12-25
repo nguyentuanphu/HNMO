@@ -16,4 +16,7 @@ public sealed class MountChainStoreData
 
     /// <summary>Gets or sets owed mount items keyed by character ID when bag was full.</summary>
     public Dictionary<string, List<GiftCodeOwedReward>> Owed { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gets or sets the crafts and salvages, keyed by login name, whose database write isn't confirmed here yet.</summary>
+    public Dictionary<string, MountPendingOperation> Pending { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

@@ -21,6 +21,7 @@ using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.Shared.Components.Toast;
@@ -612,5 +613,233 @@ public class EscrowPageTests
                 }
             }
         }
+    }
+
+    /// <summary>Changing one value and saving keeps every other setting, also those which the page doesn't show.</summary>
+    /// <returns>Test task.</returns>
+    [Test]
+    public async Task SavingOneChangedValueKeepsTheRestAsync()
+    {
+        var prevCulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        var file = Path.Combine(Path.GetTempPath(), $"hnmo-escrow-keep-{Guid.NewGuid():N}.json");
+        try
+        {
+            var cfg = new EscrowConfiguration
+            {
+                Enabled = true,
+                FileName = file,
+                FeePercent = 3.5,
+                MinFee = 2,
+                MaxFee = 900,
+                FeePayer = EscrowFeePayer.Split,
+                AllowedCurrencies = [EscrowCurrency.Zen, EscrowCurrency.JewelSoul],
+                DefaultDeadlineHours = 48,
+                BannedItems = ["13:20", "Some Sword", "14/13"],
+                MinAccountAgeDays = 9,
+                RequireSecondPassword = false,
+                DirectVndComplianceAcknowledged = true,
+                DirectVndServiceFeePercent = 1.5,
+                DirectVndMaxReceiptBytes = 1234,
+                HostVndBankAccountNumber = "000111",
+                HostVndPaymentWindowMinutes = 44,
+                TradeCreditCashOutFeePercent = 7.5,
+            };
+            var (context, plugin) = await CreatePageContextAsync(cfg).ConfigureAwait(false);
+            using var disposable = context;
+            var page = context.Render<EscrowContracts>();
+            page.WaitForState(() => page.FindAll("#escrow-save").Count == 1, TimeSpan.FromSeconds(10));
+
+            await page.Find("#escrow-max-open").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "7" }).ConfigureAwait(false);
+            await page.Find("#escrow-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
+            page.WaitForState(() => Saved(plugin).MaxOpenContractsPerAccount == 7, TimeSpan.FromSeconds(10));
+
+            cfg.MaxOpenContractsPerAccount = 7;
+            Assert.That(JsonSerializer.Serialize(Saved(plugin)), Is.EqualTo(JsonSerializer.Serialize(cfg)));
+            Assert.That(plugin.IsActive, Is.True);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = prevCulture;
+            DeleteStore(file);
+        }
+    }
+
+    /// <summary>The banned items are chosen with pictures; names and the other entries stay, and all are saved in one list.</summary>
+    /// <returns>Test task.</returns>
+    [Test]
+    public async Task BannedItemsAreChosenByPictureAndKeepTheirNamesAsync()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"hnmo-escrow-banned-{Guid.NewGuid():N}.json");
+        try
+        {
+            var (context, plugin) = await CreatePageContextAsync(new EscrowConfiguration { Enabled = true, FileName = file, BannedItems = ["13:20", "Some Sword"] }).ConfigureAwait(false);
+            using var disposable = context;
+            var page = context.Render<EscrowContracts>();
+            page.WaitForState(() => page.FindAll("#escrow-banned").Count == 1, TimeSpan.FromSeconds(10));
+            ObjectsField Field() => page.FindComponents<ObjectsField>().Single(field => field.Instance.Id == "escrow-banned-items").Instance;
+
+            Assert.That(page.Find("#escrow-banned").GetAttribute("value"), Is.EqualTo("Some Sword"));
+            Assert.That(Field().Objects, Is.EqualTo(new[] { (13, 20) }));
+
+            await page.Find("#escrow-banned").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "Some Sword, Some Shield; 14/13" }).ConfigureAwait(false);
+            Assert.That(Field().Objects, Is.EqualTo(new[] { (13, 20), (14, 13) }), "a typed number becomes a picture");
+            await page.InvokeAsync(() => Field().OnRemove.InvokeAsync((13, 20))).ConfigureAwait(false);
+            await page.InvokeAsync(() => Field().OnAdd.InvokeAsync((0, 1))).ConfigureAwait(false);
+            await page.InvokeAsync(() => Field().OnAdd.InvokeAsync((0, 1))).ConfigureAwait(false);
+            Assert.That(page.Find("#escrow-banned").GetAttribute("value"), Is.EqualTo("Some Sword, Some Shield"));
+
+            await page.Find("#escrow-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
+            page.WaitForState(() => Saved(plugin).BannedItems.Contains("0:1"), TimeSpan.FromSeconds(10));
+            Assert.That(Saved(plugin).BannedItems, Is.EqualTo(new[] { "Some Sword", "Some Shield", "14/13", "0:1" }));
+        }
+        finally
+        {
+            DeleteStore(file);
+        }
+    }
+
+    /// <summary>The real-money switches stay locked until the host has ticked the law notice.</summary>
+    /// <returns>Test task.</returns>
+    [Test]
+    public async Task RealMoneySwitchesNeedTheLawNoticeAsync()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"hnmo-escrow-law-{Guid.NewGuid():N}.json");
+        try
+        {
+            var (context, _) = await CreatePageContextAsync(new EscrowConfiguration { Enabled = true, FileName = file }).ConfigureAwait(false);
+            using var disposable = context;
+            var page = context.Render<EscrowContracts>();
+            page.WaitForState(() => page.FindAll("#escrow-save").Count == 1, TimeSpan.FromSeconds(10));
+            foreach (var kind in new[] { "direct", "host", "tc" })
+            {
+                Assert.That(page.Find($"#escrow-{kind}-enabled").HasAttribute("disabled"), Is.True, kind);
+                await page.Find($"#escrow-{kind}-understand").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true }).ConfigureAwait(false);
+                Assert.That(page.Find($"#escrow-{kind}-enabled").HasAttribute("disabled"), Is.False, kind);
+            }
+        }
+        finally
+        {
+            DeleteStore(file);
+        }
+    }
+
+    /// <summary>The page says in both languages what the fee does, who sells what and whom the host has to pay, without a table.</summary>
+    /// <param name="language">The language.</param>
+    /// <param name="feeText">The words about the fee.</param>
+    /// <param name="contractText">The words about a contract.</param>
+    /// <param name="payoutText">The words about a payout.</param>
+    /// <param name="ledgerText">The words about a line of the credit book.</param>
+    /// <returns>Test task.</returns>
+    [TestCase("en", "The fee is 2.5% of the price, at least 1, paid by the seller. For a price of 1,000 the buyer pays 1,000 and the seller gets 975.", "seller1 (S1) sells Blade +7 and 3 × Jewel of Bless for 500,000 VND", "Pay 475,000 VND to seller1", "alice: +50 credits (50,000 VND), Bought")]
+    [TestCase("vi", "Phí là 2.5% giá bán, ít nhất 1, người bán trả. Với giá 1,000, người mua trả 1,000 và người bán nhận 975.", "seller1 (S1) bán Kiếm thử +7 và 3 × Ngọc Ước Nguyện với giá 500,000 VND", "Trả 475,000 VND cho seller1", "alice: +50 tín dụng (50,000 VND), Nạp tiền")]
+    public async Task SaysInPlainWordsWhatHappensAsync(string language, string feeText, string contractText, string payoutText, string ledgerText)
+    {
+        var prevCulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var file = Path.Combine(Path.GetTempPath(), $"hnmo-escrow-words-{Guid.NewGuid():N}.json");
+        var holder = Guid.NewGuid();
+        try
+        {
+            EscrowStore.Open(file).Mutate(data =>
+            {
+                var blade = new EscrowItemSnapshot { Group = 0, Number = 1, Level = 7, NameEn = "Blade", NameVi = "Kiếm thử" };
+                data.Contracts.Add(new EscrowContract
+                {
+                    ContractId = "HV-WORDS",
+                    Mode = EscrowHostVndEngine.ModeName,
+                    Status = EscrowContractStatus.Completed,
+                    SellerLogin = "seller1",
+                    SellerCharacter = "S1",
+                    AcceptedByLogin = "buyer1",
+                    Items = [blade],
+                    EscrowedJewels = [new EscrowJewelLine { JewelKey = "bless", Quantity = 3 }],
+                    PriceCurrency = EscrowCurrency.Zen,
+                    PriceAmount = 500_000,
+                    FeeAmount = 25_000,
+                    BuyerTotalDebit = 500_000,
+                    NetSellerProceeds = 475_000,
+                    HostVnd = new EscrowHostVndDetails { PayoutStatus = "Queued", HostFeeVnd = 25_000, NetSellerPayoutVnd = 475_000 },
+                });
+                data.FeeLedger.Add(new EscrowFeeLedgerEntry { ContractId = "HV-WORDS", Mode = EscrowHostVndEngine.ModeName, Currency = "VND", FeeAmount = 25_000 });
+                data.StuckBoundItems.Add(new EscrowOwedDelivery { ContractId = "C-STUCK", Items = [blade] });
+                data.StuckBoundItems.Add(new EscrowOwedDelivery { ContractId = "C-NOLOGIN", Items = [new EscrowItemSnapshot { Group = 0, Number = 1, HeldByAccountId = holder }] });
+                data.StuckBoundItems.Add(new EscrowOwedDelivery { ContractId = "C-LOGIN", Items = [new EscrowItemSnapshot { Group = 0, Number = 1, HeldByAccountId = holder, HeldByLogin = "alice" }] });
+                data.Reputations["seller1"] = new EscrowReputationEntry { LoginName = "seller1", Completed = 2, Score = 20 };
+                data.TradeCreditCashOuts.Add(new TradeCreditCashOutRequest { AccountLogin = "alice", GrossUnits = 10, FeeUnits = 5, NetUnits = 5, NetVnd = 5_000 });
+                data.TradeCreditLedger.Add(new TradeCreditLedgerEntry { AccountLogin = "alice", Kind = "TopUp", Units = 50, VndAmount = 50_000, Reference = "REF-1" });
+                return (true, true);
+            });
+
+            var (context, _) = await CreatePageContextAsync(new EscrowConfiguration { Enabled = true, FileName = file });
+            using var disposable = context;
+            var page = context.Render<EscrowContracts>();
+            page.WaitForState(() => page.FindAll("#escrow-contracts-table .edit-row").Count == 1, TimeSpan.FromSeconds(10));
+
+            Assert.That(page.Find("#escrow-fee-card .event-card__summary").TextContent, Does.Contain(feeText));
+            Assert.That(page.Find("#escrow-contracts-table summary").TextContent, Does.Contain(contractText).And.Contain("HV-WORDS"));
+            Assert.That(page.Find("#escrow-host-payouts-table").TextContent, Does.Contain(payoutText));
+            Assert.That(page.Find("#escrow-tc-ledger-table").TextContent, Does.Contain(ledgerText));
+            Assert.That(page.FindAll("#escrow-tc-cashouts-table button"), Has.Count.EqualTo(3), "paid, refuse and correct the bank account");
+            Assert.That(page.Find("[data-escrow-stuck] button").HasAttribute("disabled"), Is.True, "without a known account nothing can be returned");
+            Assert.That(page.Find("#escrow-stuck-bound").TextContent, Does.Contain(language == "vi" ? "Người ký gửi: tài khoản không rõ" : "Put in by: unknown account").And.Contain("alice").And.Not.Contain(holder.ToString()));
+            Assert.That(page.Find("#escrow-fee-ledger-table").TextContent, Does.Contain("25,000 VND"));
+            Assert.That(page.Find("#escrow-reputation-table").TextContent, Does.Contain("seller1"));
+            Assert.That(page.FindAll("table"), Is.Empty);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = prevCulture;
+            DeleteStore(file);
+        }
+    }
+
+    private static EscrowConfiguration Saved(PlugInConfiguration plugin) => JsonSerializer.Deserialize<EscrowConfiguration>(plugin.CustomConfiguration!)!;
+
+    private static void DeleteStore(string file)
+    {
+        foreach (var f in new[] { file, file + ".bak" })
+        {
+            if (File.Exists(f))
+            {
+                File.Delete(f);
+            }
+        }
+    }
+
+    private static async Task<(BunitContext Context, PlugInConfiguration PlugIn)> CreatePageContextAsync(EscrowConfiguration configuration)
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var config = setup.CreateNew<GameConfiguration>();
+        var plugin = setup.CreateNew<PlugInConfiguration>();
+        plugin.TypeId = typeof(EscrowContractsPlugIn).GUID;
+        plugin.IsActive = true;
+        plugin.CustomConfiguration = JsonSerializer.Serialize(configuration);
+        config.PlugInConfigurations.Add(plugin);
+        await setup.SaveChangesAsync().ConfigureAwait(false);
+
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+        source.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => provider.CreateNewContext());
+        var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+        manager.RegisterPlugIn<HNMO.GameLogic.PlugIns.IPeriodicTaskPlugIn, EscrowContractsPlugIn>();
+        var executor = AdminOperationTestServices.CreateExecutor();
+        var writes = new PluginWriteOperations(provider, source.Object, manager, executor, new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false });
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.SetupGet(s => s.Servers).Returns([]);
+
+        var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.Services.AddSingleton<IPersistenceContextProvider>(provider);
+        context.Services.AddSingleton(source.Object);
+        context.Services.AddSingleton(serverProvider.Object);
+        context.Services.AddSingleton(writes);
+        context.Services.AddSingleton(executor);
+        context.Services.AddSingleton(Mock.Of<IToastService>());
+        context.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<EscrowContracts>>(NullLogger<EscrowContracts>.Instance);
+        context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+        context.AddAdministratorAuthorization();
+        return (context, plugin);
     }
 }

@@ -5,11 +5,14 @@
 namespace HNMO.Web.Tests;
 
 using System.Text.Json;
+using Bunit;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.BufferNpc;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.Tests.Pages;
 
 /// <summary>
 /// Configuration persistence tests for <see cref="BufferNpc"/> and <see cref="BufferNpcPlugIn"/>.
@@ -71,4 +74,37 @@ public class BufferNpcPageTests
         Assert.That(savedAfter.NpcNumbers, Is.EqualTo(new short[] { 257, 240 }));
         Assert.That(savedAfter.BuffEffectNumbers, Is.EqualTo(new short[] { 3, 1, 2, 4 }));
     }
+
+    /// <summary>What this season doesn't have, and the order of the blessings, stay when another value is changed.</summary>
+    [Test]
+    public void SavingKeepsEverythingElse()
+    {
+        using var page = CreatePage();
+        var cut = page.Render<BufferNpc>("#buf-zen");
+        cut.Find("#buf-zen").Change("4321");
+        page.SaveAndCompare(cut, "#buf-save", c => c.ZenCost = 4321);
+    }
+
+    /// <summary>NPCs are chosen by name, blessings with switches, and the sentence follows.</summary>
+    [Test]
+    public void ChoosesNpcsAndBlessings()
+    {
+        using var page = CreatePage();
+        page.AddNpc(257, "Elf Soldier");
+        var cut = page.Render<BufferNpc>("#buf-zen");
+        page.Choose(cut, "buf-npcs-add", "Elf Soldier");
+        cut.Find("#buf-eff-777").Change(false);
+        cut.Find("#buf-eff-5").Change(true);
+        cut.Find("#buf-limitresets").Change(false);
+        cut.Find("#buf-duration").Change("1800");
+        Assert.That(cut.Find(".event-card__summary").TextContent, Does.Contain("up to level 90").And.Contain("Elf Soldier").And.Contain("3 blessing(s) for 30 minute(s)"));
+
+        page.Save(cut, "#buf-save");
+        Assert.That(page.Saved.NpcNumbers, Is.EqualTo(new short[] { 9999, 257 }));
+        Assert.That(page.Saved.BuffEffectNumbers, Is.EqualTo(new short[] { 2, 1, 5 }));
+        Assert.That(page.Saved.MaxResets, Is.EqualTo(-1));
+    }
+
+    private static EasyPageHarness<IPlayerTalkToNpcPlugIn, BufferNpcPlugIn, BufferNpcConfiguration> CreatePage() =>
+        new(_ => new BufferNpcConfiguration { MaxLevel = 90, MaxResets = 3, DurationSeconds = 77, ZenCost = 5, NpcNumbers = [9999], BuffEffectNumbers = [777, 2, 1] });
 }
