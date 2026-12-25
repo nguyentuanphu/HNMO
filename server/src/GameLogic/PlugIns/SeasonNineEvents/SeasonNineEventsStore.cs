@@ -67,6 +67,27 @@ public sealed class SeasonNineEventsStore
             }
 
             state.LastSlotByEvent[eventKey] = slotKey;
+            state.MissedSlots.Remove(eventKey);
+            this._stateStore.WriteSection(SectionKey, state, JsonOptions);
+            return true;
+        }
+    }
+
+    /// <summary>Writes down that an event didn't take place because its channel was off.</summary>
+    /// <param name="eventKey">The key of the event.</param>
+    /// <param name="slotKey">The time of the event.</param>
+    /// <returns><see langword="true"/> if it wasn't written down before.</returns>
+    public bool RecordMissedSlot(string eventKey, string slotKey)
+    {
+        lock (this._stateStore.SyncRoot)
+        {
+            var state = this._stateStore.ReadSection<SeasonNineEventsState>(SectionKey, JsonOptions) ?? new SeasonNineEventsState();
+            if (state.MissedSlots.GetValueOrDefault(eventKey) == slotKey)
+            {
+                return false;
+            }
+
+            state.MissedSlots[eventKey] = slotKey;
             this._stateStore.WriteSection(SectionKey, state, JsonOptions);
             return true;
         }

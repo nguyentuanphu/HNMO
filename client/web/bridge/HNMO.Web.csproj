@@ -31,6 +31,10 @@
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.4.0" />
     <PackageReference Include="Npgsql" Version="10.0.0" />
     <Compile Include="$(HnmoServerSource)/src/Persistence/EntityFramework/Pre108RealmDatabaseProbe.cs" Link="Pre108RealmDatabaseProbe.cs" />
+    <Compile Include="$(HnmoServerSource)/src/Persistence/EntityFramework/RealmWorldContent.cs" Link="RealmWorldContent.cs" />
+    <Compile Include="$(HnmoServerSource)/src/Persistence/EntityFramework/RealmWorldProbe.cs" Link="RealmWorldProbe.cs" />
+    <Compile Include="$(HnmoServerSource)/src/Persistence/EntityFramework/RealmWorldState.cs" Link="RealmWorldState.cs" />
+    <Compile Include="$(HnmoServerSource)/src/Persistence/EntityFramework/SnapshotCopyNames.cs" Link="SnapshotCopyNames.cs" />
   </ItemGroup>
 
   <ItemGroup>

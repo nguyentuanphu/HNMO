@@ -94,7 +94,7 @@ public class QuestCompletionAction
             return;
         }
 
-        questState!.LastFinishedQuest = activeQuest;
+        questState!.SetFinished(activeQuest);
         await ItemCosts.TakeAsync(player, requiredPieces).ConfigureAwait(false);
 
         // K3: a bound item handed in makes the item rewards bound (the tag outlives the destroyed item).
@@ -104,7 +104,7 @@ public class QuestCompletionAction
             await AddRewardAsync(player, reward, activeQuest, boundSource).ConfigureAwait(false);
         }
 
-        await questState.ClearAsync(player.PersistenceContext).ConfigureAwait(false);
+        await questState!.ClearAsync(player.PersistenceContext).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IQuestCompletionResponsePlugIn>(p => p.QuestCompletedAsync(activeQuest)).ConfigureAwait(false);
 
         // The attributes are built for the class when the character enters the game. Without entering again,

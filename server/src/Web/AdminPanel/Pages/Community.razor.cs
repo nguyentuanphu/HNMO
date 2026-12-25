@@ -361,8 +361,8 @@ public partial class Community : ComponentBase
             this._events.AddRange(configuration.Events.Select(e => new EventRow(e, this._nextKey++)));
             this._dropItemsText = string.Join("; ", configuration.Drops.Items);
             this._dropMapsText = string.Join(", ", configuration.Drops.Maps);
-            this._engine = new CommunityEngine(configuration, CommunityStore.Open(configuration.FileName));
-            this._words = new GameWords(await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true));
+            this._engine = HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled() ? null : new CommunityEngine(configuration, CommunityStore.Open(configuration.FileName));
+            this._words = await GameWords.LoadAsync(this.ConfigurationSource).ConfigureAwait(true);
         }
         catch (Exception ex)
         {

@@ -88,7 +88,7 @@ public class TopUpMilestonesPlugIn :
         }
 
         var json = TopUpMilestoneStateWriter.WriteAccountState(
-            this.GetEngine(),
+            this.GetEngine().CountPaid(BankTopUpOutbox.For(HNMO.Interfaces.HnmoStateOwnership.PaidTopUpsSection)),
             login,
             ItemNames(player.GameContext.Configuration),
             actionResult,
@@ -108,7 +108,7 @@ public class TopUpMilestonesPlugIn :
             return null;
         }
 
-        var engine = this.GetEngine();
+        var engine = this.GetEngine().CountPaid(BankTopUpOutbox.For(HNMO.Interfaces.HnmoStateOwnership.PaidTopUpsSection));
         var outcome = engine.Claim(login, stepId, DateTime.UtcNow);
         if (outcome.Result == TopUpClaimResult.Ok)
         {

@@ -56,7 +56,8 @@ public sealed class WebsiteResetsController(
             return this.Content("{\"v\":1,\"enabled\":false}", "application/json");
         }
 
-        return this.Content(ResetStateWriter.WritePublic(engine, DateTime.UtcNow), "application/json");
+        var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        return this.Content(ResetStateWriter.WritePublic(engine, DateTime.UtcNow, configuration.MaximumLevel), "application/json");
     }
 
     /// <summary>Gets the characters of an account with their reset state, after checking its password.</summary>
@@ -88,7 +89,7 @@ public sealed class WebsiteResetsController(
             loginName = account.LoginName,
             busy,
             options = Options(engine.Configuration),
-            characters = account.Characters.OrderBy(c => c.CharacterSlot).Select(c => Character(engine, account, c, busy, names, isLocked)).ToList(),
+            characters = account.Characters.OrderBy(c => c.CharacterSlot).Select(c => Character(engine, account, c, configuration.MaximumLevel, busy, names, isLocked)).ToList(),
         }), "application/json");
     }
 
@@ -153,7 +154,7 @@ public sealed class WebsiteResetsController(
                 return this.BadRequest(new { error = "character" });
             }
 
-            engine.SetDelegated(SubjectOf(account, character), action == "delegated-on");
+            engine.SetDelegated(SubjectOf(account, character, configuration.MaximumLevel), action == "delegated-on");
             Save(engine);
             logger.LogInformation("Resets: {Login} switched the delegated reset of {Character} {State} on the website.", login, character.Name, action == "delegated-on" ? "on" : "off");
             return await this.AnswerAsync(engine, configuration, login, character.Name, nameof(ResetResult.Ok), null, names, cancellationToken).ConfigureAwait(false);
@@ -299,7 +300,7 @@ public sealed class WebsiteResetsController(
         allowDelegated = configuration.Website.AllowDelegatedSwitch && configuration.Delegated.Enabled,
     };
 
-    private static object Character(ResetEngine engine, Account account, Character character, string? busy, Func<short, short, string?> names, Func<Item, bool> isLocked) => new
+    private static object Character(ResetEngine engine, Account account, Character character, int maximumLevel, string? busy, Func<short, short, string?> names, Func<Item, bool> isLocked) => new
     {
         cls = character.CharacterClass?.Number ?? 0,
         className = character.CharacterClass?.Name.ValueInNeutralLanguage ?? string.Empty,
@@ -310,10 +311,10 @@ public sealed class WebsiteResetsController(
         stats = ResetApplier.IncreasableStats(character).Where(s => ResetApplier.StatKey(s.Attribute!) is not null)
             .ToDictionary(s => ResetApplier.StatKey(s.Attribute!)!, s => (int)Get(character, s.Attribute!)),
         busy,
-        state = ResetStateWriter.State(engine, SubjectOf(account, character, isLocked), DateTime.UtcNow, names),
+        state = ResetStateWriter.State(engine, SubjectOf(account, character, maximumLevel, isLocked), DateTime.UtcNow, names),
     };
 
-    private static ResetSubject SubjectOf(Account account, Character character, Func<Item, bool>? isLocked = null)
+    private static ResetSubject SubjectOf(Account account, Character character, int maximumLevel, Func<Item, bool>? isLocked = null)
     {
         var items = character.Inventory?.Items.ToList() ?? new List<Item>();
         return new ResetSubject
@@ -323,6 +324,7 @@ public sealed class WebsiteResetsController(
             Login = account.LoginName,
             Class = character.CharacterClass?.Number ?? 0,
             Level = (int)Get(character, Stats.Level),
+            MaximumLevel = maximumLevel,
             Resets = (int)Get(character, Stats.Resets),
             Zen = character.Inventory?.Money ?? 0,
             Coins = ResetApplier.CoinsOf(account),
@@ -430,7 +432,7 @@ public sealed class WebsiteResetsController(
     private async Task<(string Result, object? Plan, Action? PostSave)> ResetAsync(ResetEngine engine, GameConfiguration configuration, IContext context, Account account, Character character, bool relife, Func<short, short, string?> names)
     {
         var isLocked = await this.ItemLockCheckAsync(account.LoginName, default).ConfigureAwait(false);
-        var subject = SubjectOf(account, character, isLocked);
+        var subject = SubjectOf(account, character, configuration.MaximumLevel, isLocked);
         var now = DateTime.UtcNow;
         var catchupCfg = await PlugInSettings.ReadActiveAsync<CatchupCapConfiguration>(persistence, typeof(CatchupCapPlugIn), () => new CatchupCapConfiguration(), default).ConfigureAwait(false);
         var catchupEngine = catchupCfg is null ? null : new CatchupCapEngine(catchupCfg, CatchupCapStore.Open(catchupCfg.FileName), enabled: true);
@@ -505,7 +507,7 @@ public sealed class WebsiteResetsController(
             v = 1,
             result,
             plan,
-            character = account is null || character is null ? null : Character(engine, account, character, busy, names, isLocked),
+            character = account is null || character is null ? null : Character(engine, account, character, configuration.MaximumLevel, busy, names, isLocked),
         }), "application/json");
     }
 
