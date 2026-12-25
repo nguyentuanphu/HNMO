@@ -9,14 +9,11 @@
 }
 
 .packet-message {
-    /* The message of a packet is kept on one line, so that the rows keep their height - the
-       virtualization of the grid depends on it. The whole content is shown in the details of
-       the selected packet. */
+    /* Wrap packet summaries cleanly instead of clipping on narrow viewports. */
     display: inline-block;
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
     vertical-align: bottom;
 }
 
