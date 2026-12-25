@@ -927,6 +927,10 @@ public sealed partial class MainWindow : Window
             {
                 this._statusFeedbackText.Text = this._lastErrorOrInfo;
             }
+            else if (this._selectedServer is { Status: "offline" })
+            {
+                this._statusFeedbackText.Text = LauncherFailureMessages.ServerOffline(this._language);
+            }
             else if (this._selectedServer is not null && cta == PrimaryCtaAction.UpdateAndPlay)
             {
                 var reqVer = this._selectedServer.MinClientVersion ?? "latest";
@@ -1247,7 +1251,7 @@ public sealed partial class MainWindow : Window
         {
             if (!this._isClosed)
             {
-                this._lastErrorOrInfo = exception.Message;
+                this._lastErrorOrInfo = LauncherFailureMessages.FormatException(exception, this._language);
             }
 
             return false;
@@ -1472,7 +1476,7 @@ public sealed partial class MainWindow : Window
         {
             if (!this._isClosed)
             {
-                this._lastErrorOrInfo = exception.Message;
+                this._lastErrorOrInfo = LauncherFailureMessages.FormatException(exception, this._language);
                 this.RenderPrimaryActions();
             }
         }
