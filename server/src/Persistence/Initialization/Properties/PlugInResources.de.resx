@@ -278,6 +278,8 @@
   <data name="ConfigureCastleSiegeRegistrationUpdatePlugIn_Description" xml:space="preserve">
     <value>Diese Aktualisierung konfiguriert den Gegenstand, der für die Castle-Siege-Registrierung mit dem Sign of Lord verwendet wird.</value>
   </data>
+  <data name="BotGearLevelUpdatePlugIn_Name" xml:space="preserve"><value>Bots tragen Gegenstände bis +15</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Description" xml:space="preserve"><value>Bots tragen Gegenstände bis +15 und werten sie damit auch von +10 bis +15 auf. Jede andere vom Betreiber eingestellte Stufe bleibt erhalten.</value></data>
   <data name="AddKanturuMapContentUpdatePlugIn_Name" xml:space="preserve">
     <value>Karteninhalte von Kanturu hinzufügen</value>
   </data>

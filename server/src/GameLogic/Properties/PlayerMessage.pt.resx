@@ -1335,4 +1335,7 @@ Extensões de inventário: {18}</value>
   <data name="TalismanAlreadyInUse" xml:space="preserve">
     <value>Outro talismã da mobilidade já está em uso.</value>
   </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>Este vendedor não tem mais nada para você hoje (no máximo {0} itens por dia).</value>
+  </data>
 </root>

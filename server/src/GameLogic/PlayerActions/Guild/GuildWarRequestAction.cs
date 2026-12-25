@@ -69,6 +69,13 @@ public class GuildWarRequestAction
             return;
         }
 
+        if (Bots.BotFairnessRules.IsBot(targetGuildMaster))
+        {
+            // It never answers, so the player isn't kept waiting.
+            await player.InvokeViewPlugInAsync<IShowShowGuildWarRequestResultPlugIn>(p => p.ShowResultAsync(GuildWarRequestResult.Failed)).ConfigureAwait(false);
+            return;
+        }
+
         if (targetGuildMaster.GuildWarContext is not null || player.GuildWarContext is not null)
         {
             await player.InvokeViewPlugInAsync<IShowShowGuildWarRequestResultPlugIn>(p => p.ShowResultAsync(GuildWarRequestResult.AlreadyInWar)).ConfigureAwait(false);

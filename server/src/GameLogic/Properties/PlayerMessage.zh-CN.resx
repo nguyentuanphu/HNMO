@@ -69,4 +69,7 @@
   <data name="TalismanAlreadyInUse" xml:space="preserve">
     <value>另一个移动护身符正在使用中。</value>
   </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>该卖家今天不再卖给你了（每天最多 {0} 件）。</value>
+  </data>
 </root>

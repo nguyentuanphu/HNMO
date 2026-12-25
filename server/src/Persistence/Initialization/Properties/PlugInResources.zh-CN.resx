@@ -579,6 +579,8 @@
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>将机器翻译的越南语技能名称替换为修正后的名称。主机修改过的名称保持不变。</value></data>
   <data name="DarkSideMasteryRangeUpdatePlugIn_Name" xml:space="preserve"><value>Dark Side Mastery 射程（Season 6.3 / Arena）</value></data>
   <data name="DarkSideMasteryRangeUpdatePlugIn_Description" xml:space="preserve"><value>在 Season 6.3 和 Arena 中将 Dark Side Mastery（563）射程从 5 更新为 6，同时保留自定义值并将 Season 9 保持为 5。</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Name" xml:space="preserve"><value>机器人可穿戴+15以内的装备</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Description" xml:space="preserve"><value>机器人可穿戴+15以内的装备，因此也会将装备从+10强化到+15。主机设置的其他等级保持不变。</value></data>
   <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>昆顿宝箱+3和+4的物品</value></data>
   <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>+3宝箱给出复活之杖而不是闪电杖，+4宝箱不再给出四件大天使神器。您修改过物品的宝箱保持不变。</value></data>
   <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>幸运币</value></data>

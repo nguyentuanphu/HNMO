@@ -200,13 +200,20 @@ public sealed class BotManager
 
     /// <summary>
     /// Stops one randomly chosen bot (used by the presence rotation, so the population ebbs and flows
-    /// like a real player base). The bot leaves its party cleanly first, then disconnects - which also
+    /// like a real player base). A bot in a party with a player stays: nobody leaves their group just like that. The bot leaves its party cleanly first, then disconnects - which also
     /// saves its progress, like a regular logout.
     /// </summary>
-    /// <returns>The name of the stopped bot's character, or null if no bot was active.</returns>
-    public async ValueTask<string?> StopRandomBotAsync()
+    /// <param name="select">Selects the bot by its account and character slot; every one has the same chance without it.</param>
+    /// <returns>The name of the stopped bot's character, or null if no bot could leave.</returns>
+    public async ValueTask<string?> StopRandomBotAsync(Func<IReadOnlyList<(string Login, byte Slot)>, (string Login, byte Slot)>? select = null)
     {
-        var key = this._bots.Keys.ToList().SelectRandom();
+        var candidates = this._bots
+            .Where(entry => !BotPartyHandler.HasHumanCompanion(entry.Value))
+            .Select(entry => entry.Key)
+            .Select(k => (Login: k[..k.LastIndexOf('/')], Slot: byte.Parse(k.AsSpan(k.LastIndexOf('/') + 1), System.Globalization.CultureInfo.InvariantCulture)))
+            .ToList();
+        var selected = select is null ? candidates.SelectRandom() : select(candidates);
+        var key = selected.Login is null ? null : GetKey(selected.Login, selected.Slot);
         if (key is null || !this._bots.TryRemove(key, out var bot))
         {
             return null;

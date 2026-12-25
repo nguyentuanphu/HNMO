@@ -1226,4 +1226,7 @@ Mở rộng hành trang: {18}</value>
   <data name="TalismanAlreadyInUse" xml:space="preserve">
     <value>Một Bùa hộ mệnh của sự cơ động khác đang được sử dụng.</value>
   </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>Hôm nay người bán này không bán thêm cho bạn nữa (tối đa {0} món mỗi ngày).</value>
+  </data>
 </root>

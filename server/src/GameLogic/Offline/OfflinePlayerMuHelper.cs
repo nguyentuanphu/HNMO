@@ -281,6 +281,18 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         }
 
         await this._healingHandler.PerformHealthRecoveryAsync().ConfigureAwait(false);
+        if (this._player.Caution.IsRetreating)
+        {
+            // A nearly dead bot steps back (the navigator moves it) and only heals itself.
+            return;
+        }
+
+        if (this._player is { Account.IsBot: true, ShopStorage.StoreOpen: true })
+        {
+            // It stands at its store until the navigator closes it.
+            return;
+        }
+
         await this._combatHandler.PerformDrainLifeRecoveryAsync().ConfigureAwait(false);
         await this._itemPickupHandler.PickupItemsAsync().ConfigureAwait(false);
 

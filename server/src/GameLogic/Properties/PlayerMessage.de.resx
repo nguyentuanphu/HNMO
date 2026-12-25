@@ -1087,4 +1087,7 @@ Inventarerweiterungen: {18}</value>
   <data name="TalismanAlreadyInUse" xml:space="preserve">
     <value>Ein anderer Talisman der Mobilität wird bereits benutzt.</value>
   </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>Dieser Verkäufer hat heute nichts mehr für dich (höchstens {0} Gegenstände am Tag).</value>
+  </data>
 </root>

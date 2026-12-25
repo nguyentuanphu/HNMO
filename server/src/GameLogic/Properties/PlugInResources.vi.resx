@@ -1392,6 +1392,22 @@
   <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve">
     <value>Khi bật, bot tự nhận cánh ở mốc cấp 180, 280 và 400 (giới hạn theo Cấp cường hóa trang bị tối đa).</value>
   </data>
+  <data name="BotConfiguration_LongConversations_Name" xml:space="preserve"><value>Trò chuyện lâu hơn</value></data>
+  <data name="BotConfiguration_LongConversations_Description" xml:space="preserve"><value>Mỗi người chơi được cùng một bot trả lời tối đa 15 lần trong 10 phút. Tắt: 5 lần.</value></data>
+  <data name="BotConfiguration_TeamPlay_Name" xml:space="preserve"><value>Phối hợp với người chơi</value></data>
+  <data name="BotConfiguration_TeamPlay_Description" xml:space="preserve"><value>Khi chung nhóm với người chơi, bot đánh cùng con quái với người đó, và chờ tối đa 2 phút khi người dẫn nhóm bị chết.</value></data>
+  <data name="BotConfiguration_CarefulFighting_Name" xml:space="preserve"><value>Đánh cẩn thận</value></data>
+  <data name="BotConfiguration_CarefulFighting_Description" xml:space="preserve"><value>Bot lùi lại khi gần chết, bỏ chỗ đông bot, và tránh chỗ hoặc bản đồ mà quái đã giết nó nhiều lần trong một thời gian.</value></data>
+  <data name="BotConfiguration_OwnNature_Name" xml:space="preserve"><value>Tính cách riêng</value></data>
+  <data name="BotConfiguration_OwnNature_Description" xml:space="preserve"><value>Mỗi bot có giờ chơi quen của mình, và thiên về luyện cấp, đánh nhau hoặc nói chuyện. Số bot trực tuyến không đổi.</value></data>
+  <data name="BotConfiguration_PersonalStores_Name" xml:space="preserve"><value>Quầy bán cá nhân</value></data>
+  <data name="BotConfiguration_PersonalStores_Description" xml:space="preserve"><value>Thỉnh thoảng bot mở quầy trong thành và bán đồ thường nhặt được, lấy zen. Giá ít nhất bằng cửa hàng NPC, và luôn cao hơn giá NPC mua lại.</value></data>
+  <data name="BotConfiguration_MaximumPurchasesPerDay_Name" xml:space="preserve"><value>Số món mua từ bot mỗi ngày</value></data>
+  <data name="BotConfiguration_MaximumPurchasesPerDay_Description" xml:space="preserve"><value>Mỗi tài khoản mua được bao nhiêu món từ bot trong một ngày.</value></data>
+  <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>Bot trả lời người chơi</value></data>
+  <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>Bot trả lời tin nhắn riêng và lời mời giao dịch, đấu tay đôi hoặc kết bạn bằng một tin nhắn riêng ngắn.</value></data>
+  <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>Bang hội của bot</value></data>
+  <data name="BotConfiguration_BotGuilds_Description" xml:space="preserve"><value>Bot tự lập các bang nhỏ (tối đa 10 thành viên) và lần lượt vào bang theo thời gian. Các bang này không tham gia chiến bang hội, liên minh hay công thành, và người chơi không vào được. Bang đã có vẫn giữ nguyên khi tắt mục này.</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
     <value>Tính bot vào chỉ số tải server</value>
   </data>

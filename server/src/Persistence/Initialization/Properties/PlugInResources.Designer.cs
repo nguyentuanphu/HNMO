@@ -443,6 +443,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized FinishSummonerMasterTreePlugIn_Description text.</summary>
         public static string FinishSummonerMasterTreePlugIn_Description => ResourceManager.GetString("FinishSummonerMasterTreePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized BotGearLevelUpdatePlugIn_Name text.</summary>
+        public static string BotGearLevelUpdatePlugIn_Name => ResourceManager.GetString("BotGearLevelUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotGearLevelUpdatePlugIn_Description text.</summary>
+        public static string BotGearLevelUpdatePlugIn_Description => ResourceManager.GetString("BotGearLevelUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized AddMaximumAllianceSizeUpdatePlugInSeason6_Name text.</summary>
         public static string AddMaximumAllianceSizeUpdatePlugInSeason6_Name => ResourceManager.GetString("AddMaximumAllianceSizeUpdatePlugInSeason6_Name", resourceCulture)!;
 

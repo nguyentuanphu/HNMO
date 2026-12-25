@@ -110,6 +110,14 @@ public class BuyRequestAction
             return;
         }
 
+        using var botPurchase = Bots.BotStore.BeginPurchase(requestedPlayer, player);
+        if (botPurchase is { IsAllowed: false })
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.StoreSellsNoMoreToday), botPurchase.MaximumPerDay).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
+            return;
+        }
+
         if (price.Kind != ShopPriceKind.Zen && !player.SupportsShopCurrencies())
         {
             // The client can't show such items, so it should never request them.
@@ -175,6 +183,13 @@ public class BuyRequestAction
             {
                 // The seller can't change prices while the store is open, but the slot may contain another item by now.
                 player.Logger.LogDebug("The price of the item changed, Slot {0}", slot);
+                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.NameMismatchOrPriceMissing, null)).ConfigureAwait(false);
+                return;
+            }
+
+            if (botPurchase?.IsPriceAllowed(item, currentPrice) is false)
+            {
+                player.Logger.LogDebug("The merchants pay more for the item in slot {0} by now.", slot);
                 await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.NameMismatchOrPriceMissing, null)).ConfigureAwait(false);
                 return;
             }
@@ -247,6 +262,8 @@ public class BuyRequestAction
                     return;
                 }
 
+                // Right after the save, before any message: the sale is done, also when a message fails.
+                botPurchase?.Complete(price);
                 if (price.Kind == ShopPriceKind.AccountCoin)
                 {
                     PlayerStorePendingSaleStore.Remove(purchase.OperationId, player.Logger);

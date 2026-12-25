@@ -90,6 +90,11 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     public bool IsAvailableToPick => this._availableToPick;
 
     /// <summary>
+    /// Gets a value indicating whether a monster dropped the item when it died.
+    /// </summary>
+    public bool IsMonsterDrop { get; init; }
+
+    /// <summary>
     /// Gets the item.
     /// </summary>
     public Item Item { get; }

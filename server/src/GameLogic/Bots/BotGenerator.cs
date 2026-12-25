@@ -539,6 +539,11 @@ internal sealed class BotGenerator
                 return BotAccountDeleteOutcome.NotFound;
             }
 
+            foreach (var character in account.Characters)
+            {
+                await BotGuildHandler.LeaveAsync(this._gameContext, character.Name).ConfigureAwait(false);
+            }
+
             var deleteQueued = await context.DeleteAsync(account).ConfigureAwait(false);
 
             // Save per account, so a single failure does not roll back the accounts already deleted.

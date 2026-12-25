@@ -192,6 +192,8 @@
   <data name="FinishSummonerMasterTreePlugIn_Description" xml:space="preserve">
     <value>Bản cập nhật này hoàn thiện cây Master của Summoner và sửa một số giá trị kỹ năng.</value>
   </data>
+  <data name="BotGearLevelUpdatePlugIn_Name" xml:space="preserve"><value>Bot mặc đồ tới +15</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Description" xml:space="preserve"><value>Bot mặc đồ tới +15, nhờ vậy bot cũng ép đồ từ +10 đến +15. Mức khác do chủ máy đặt được giữ nguyên.</value></data>
   <data name="AddMaximumAllianceSizeUpdatePlugInSeason6_Name" xml:space="preserve">
     <value>Thêm thuộc tính số guild tối đa trong liên minh (Season 6)</value>
   </data>

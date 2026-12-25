@@ -182,6 +182,7 @@ public partial class BotsSettings : ComponentBase
         cfg.MinOnlineSharePercent = Math.Clamp(cfg.MinOnlineSharePercent, 0, 100);
         cfg.JewelStockPerKind = cfg.GetEffectiveJewelStockPerKind();
         cfg.PotionStockCharges = cfg.GetEffectivePotionStockCharges();
+        cfg.MaximumPurchasesPerDay = Math.Clamp(cfg.MaximumPurchasesPerDay, 0, 100);
         cfg.MaxWearItemLevel = cfg.GetEffectiveMaxWearItemLevel();
         cfg.ProofOfConceptAccounts = cfg.ProofOfConceptAccounts?.Trim() ?? string.Empty;
 
