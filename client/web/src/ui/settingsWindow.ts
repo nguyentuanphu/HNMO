@@ -289,7 +289,7 @@ export class SettingsWindow {
         this.setQuality({ hideWingsPets: enable });
         this.update();
         this.showPerfToast('Hide wings & pets', 'Ẩn cánh và thú cưng', enable);
-      } else if (key === 'e') {
+      } else if (key === 'r') {
         event.preventDefault();
         const enable = !this.settings.quality.reducedEffects;
         this.setQuality({ reducedEffects: enable });
@@ -557,7 +557,7 @@ export class SettingsWindow {
         this.update();
       });
       hideWingsPets.row.id = 'hnmo_hide_wings_pets';
-      const reducedEffects = checkboxRow('Fewer skill and item effects (Alt+E)', () => {
+      const reducedEffects = checkboxRow('Fewer skill and item effects (Alt+R)', () => {
         this.setQuality({ reducedEffects: !this.settings.quality.reducedEffects });
         this.update();
       });

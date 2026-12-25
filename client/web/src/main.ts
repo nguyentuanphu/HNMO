@@ -3784,6 +3784,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       gremoryCase: () => gremoryCase.toggle(),
       matching: () => matchingWindow.toggle(),
       storeSearch: () => storeSearch.toggle(),
+      eventInventory: () => rummyWindow.toggle(),
     },
     offered: ({ name, classic, season9 }) => {
       if (name === 'vip') return vipEnabled;

@@ -25,17 +25,19 @@ test('no key opens two windows, and none is a key of the game itself', () => {
   const keys = WINDOW_KEYS.map(({ key }) => key);
   assert.equal(new Set(keys).size, keys.length);
   assert.equal(new Set(WINDOW_KEYS.map(({ name }) => name)).size, keys.length);
-  // Letters of the game's own windows and potions, the auto play's tabs and the switches of the settings (Alt+E only on the web).
-  const own = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'I', 'M', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Z', 'Shift+Z', 'Alt+Z', 'Shift+L', 'Alt+P', 'Alt+O', 'Alt+W'];
+  // Letters of the game's own windows and potions, the auto play's tabs and the switches of the settings.
+  const own = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'I', 'M', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Z', 'Shift+Z', 'Alt+Z', 'Shift+L', 'Alt+P', 'Alt+O', 'Alt+W', 'Alt+R'];
   assert.deepEqual(keys.filter((key) => own.includes(key)), []);
-  assert.equal(windowForKey(press('Alt+E')), undefined);
   for (const old of Object.keys(OLD_WINDOW_KEYS)) assert.ok(!keys.includes(old), old);
 });
 
 test('the desktop has the same windows on the same keys', () => {
   const desktop = [...read('../../src/source/UI/Hnmo/HnmoShortcuts.h').matchAll(/\{"(\w+)", "([^"]+)"\}/g)].map((found) => `${found[1]}: ${found[2]}`);
   const web = WINDOW_KEYS.filter(({ only }) => only !== 'web').map(({ name, key }) => `${name}: ${key}`);
-  assert.deepEqual(desktop.sort(), web.sort());
+  assert.deepEqual(desktop, web); // in the same order, too
+  const group = ({ key }) => ['', 'Shift', 'Alt', 'Ctrl'].indexOf(key.includes('+') ? key.split('+')[0] : '');
+  const groups = WINDOW_KEYS.map(group);
+  assert.deepEqual(groups, [...groups].sort());
 });
 
 test('a window has the same names and seasons as in the desktop menu', () => {

@@ -12,16 +12,16 @@ struct WindowShortcut
 };
 
 // The same keys as in the web game: client/web/src/game/windowKeys.ts holds the same list, and
-// client/web/tests/window-keys.test.mjs compares the two.
+// client/web/tests/window-keys.test.mjs compares the two. Sorted as the help shows them: single keys, Shift, Alt, Ctrl.
 inline constexpr WindowShortcut kWindowShortcuts[] = {
     {"missions", "J"},
-    {"chatCommands", "Shift+J"},
     {"timetable", "H"},
     {"worldBosses", "N"},
     {"onboarding", "Y"},
     {"settings", "O"},
     {"community", "K"},
     {"luckyNumber", "L"},
+    {"chatCommands", "Shift+J"},
     {"market", "Shift+T"},
     {"escrow", "Shift+C"},
     {"jewelBank", "Shift+B"},
@@ -39,12 +39,12 @@ inline constexpr WindowShortcut kWindowShortcuts[] = {
     {"vip", "Alt+U"},
     {"arena", "Alt+A"},
     {"bugReport", "Alt+B"},
-    {"pentagram", "Ctrl+P"},
     {"muun", "Alt+N"},
     {"gremoryCase", "Alt+K"},
     {"matching", "Alt+L"},
     {"storeSearch", "Alt+S"},
     {"eventInventory", "Alt+E"},
+    {"pentagram", "Ctrl+P"},
 };
 
 constexpr char LetterOf(const WindowShortcut& shortcut)

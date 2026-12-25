@@ -18,41 +18,41 @@ export interface WindowKey {
   only?: 'web' | 'desktop';
 }
 
+// Sorted as the help shows them: single keys, Shift, Alt, Ctrl.
 export const WINDOW_KEYS: readonly WindowKey[] = [
   { name: 'missions', key: 'J', en: 'Missions', vi: 'Nhiệm vụ ngày', classic: true },
-  { name: 'chatCommands', key: 'Shift+J', en: 'Chat commands', vi: 'Lệnh chat', classic: true },
   { name: 'timetable', key: 'H', en: 'Events', vi: 'Sự kiện', classic: true },
   { name: 'worldBosses', key: 'N', en: 'World bosses', vi: 'Boss thế giới', classic: true },
   { name: 'onboarding', key: 'Y', en: 'New-player guide', vi: 'Hướng dẫn tân thủ', classic: true },
   { name: 'settings', key: 'O', en: 'Settings', vi: 'Cài đặt', classic: true },
   { name: 'community', key: 'K', en: 'Community', vi: 'Cộng đồng', classic: true, bagClosed: true },
   { name: 'luckyNumber', key: 'L', en: 'Lucky number', vi: 'Số may mắn', classic: true, bagClosed: true },
+  { name: 'chatCommands', key: 'Shift+J', en: 'Chat commands', vi: 'Lệnh chat', classic: true },
   { name: 'market', key: 'Shift+T', en: 'Market', vi: 'Chợ', classic: false },
   { name: 'escrow', key: 'Shift+C', en: 'Escrow', vi: 'Ký quỹ', classic: false },
   { name: 'jewelBank', key: 'Shift+B', en: 'Jewel bank', vi: 'Ngân hàng ngọc', classic: false },
   { name: 'seasonPlan', key: 'Shift+V', en: 'Season plan', vi: 'Lộ trình mùa', classic: false },
   { name: 'topRaces', key: 'Shift+D', en: 'Top races', vi: 'Đua top', classic: true },
-  { name: 'leftovers', key: 'Shift+O', en: 'Leftovers', vi: 'Đồ thừa', classic: false },
+  { name: 'leftovers', key: 'Shift+O', en: 'Leftovers', vi: 'Đổi đồ dư', classic: false },
   { name: 'rankings', key: 'Shift+H', en: 'Rankings', vi: 'Bảng xếp hạng', classic: true },
   { name: 'giftCodes', key: 'Shift+X', en: 'Gift code', vi: 'Mã quà', classic: true },
   { name: 'guildLevels', key: 'Shift+G', en: 'Guild level', vi: 'Cấp bang hội', classic: true },
   { name: 'partyOptions', key: 'Shift+P', en: 'Quick party', vi: 'Tổ đội nhanh', classic: true },
   { name: 'mountChain', key: 'Shift+U', en: 'Mount chain', vi: 'Bộ sưu tập thú cưỡi', classic: false },
   { name: 'marriage', key: 'Shift+M', en: 'Marriage', vi: 'Kết hôn', classic: false },
+  { name: 'addStats', key: 'Shift+A', en: 'Add stats', vi: 'Cộng điểm', classic: true, only: 'web' },
+  { name: 'news', key: 'Shift+N', en: 'News', vi: 'Tin tức', classic: true, only: 'desktop' },
   { name: 'giftBox', key: 'Alt+G', en: 'Mailbox', vi: 'Hộp thư', classic: true },
   { name: 'vip', key: 'Alt+U', en: 'VIP', vi: 'VIP', classic: false },
   { name: 'arena', key: 'Alt+A', en: 'Arena', vi: 'Đấu trường', classic: true },
   { name: 'bugReport', key: 'Alt+B', en: 'Report a bug', vi: 'Báo lỗi', classic: true },
-  { name: 'addStats', key: 'Shift+A', en: 'Add stats', vi: 'Cộng điểm', classic: true, only: 'web' },
   { name: 'topUpMilestones', key: 'Alt+T', en: 'Top-up milestones', vi: 'Thưởng mốc nạp', classic: true, only: 'web' },
-  { name: 'news', key: 'Shift+N', en: 'News', vi: 'Tin tức', classic: true, only: 'desktop' },
-  { name: 'pentagram', key: 'Ctrl+P', en: 'Pentagram', vi: 'Pentagram', classic: false, season9: true },
   { name: 'muun', key: 'Alt+N', en: 'Muun', vi: 'Muun', classic: false, season9: true },
   { name: 'gremoryCase', key: 'Alt+K', en: 'Gremory Case', vi: 'Kho Thưởng Gremory', classic: false, season9: true },
   { name: 'matching', key: 'Alt+L', en: 'Party and guild matching', vi: 'Tìm tổ đội và bang hội', classic: false, season9: true },
   { name: 'storeSearch', key: 'Alt+S', en: 'Store search', vi: 'Tìm cửa hàng', classic: false, season9: true },
-  // Alt+E turns the effects down in the web game (settingsWindow.ts); this window opens from the settings there.
-  { name: 'eventInventory', key: 'Alt+E', en: 'Event bag', vi: 'Túi sự kiện', classic: false, season9: true, only: 'desktop' },
+  { name: 'eventInventory', key: 'Alt+E', en: 'Event bag', vi: 'Túi sự kiện', classic: false, season9: true },
+  { name: 'pentagram', key: 'Ctrl+P', en: 'Pentagram', vi: 'Pentagram', classic: false, season9: true },
 ];
 
 /** The web game's keys before 1.0.9: pressing one names the new key. Shift+R, once the rankings, drinks R's potion. */
