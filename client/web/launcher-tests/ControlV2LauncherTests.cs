@@ -343,8 +343,8 @@ public sealed class ControlV2LauncherTests
         var (_, options) = this.CreateFakeLauncher(s6: true, s9: false);
         await File.WriteAllTextAsync(this.SettingsFile, "{ broken");
 
-        // What the start of HNMO does with the file.
-        HostSettingsStore.LoadOrMigrate(this.SettingsFile, null, null);
+        // The start of HNMO refuses the file and leaves it as it is.
+        Assert.That(() => HostSettingsStore.LoadOrMigrate(this.SettingsFile, null, null), Throws.TypeOf<HostSettingsUnreadableException>());
         Assert.That(await File.ReadAllTextAsync(this.SettingsFile), Is.EqualTo("{ broken"));
 
         await using var api = await this.StartApiAsync(launcher: null, options);

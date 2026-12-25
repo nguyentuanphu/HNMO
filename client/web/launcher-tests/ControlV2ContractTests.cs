@@ -394,6 +394,9 @@ public sealed class ControlV2ContractTests
                 ArenaEnabled = false,
                 ClassicEnabled = false,
                 AdminUrl = "http://127.0.0.1:18095",
+
+                // Nothing listens there; a database on the usual port would count as kept up.
+                DatabasePort = 1,
             };
 
             var observed = new List<string>();
