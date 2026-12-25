@@ -321,13 +321,15 @@ public class BankTopUpService
                 return BankTopUpResult.WrongRecipientOrCurrency;
             }
 
-            var coins = CoinsFor(parked.AmountVnd, configuration.VndPerCoin);
+            var written = (targetLogin ?? string.Empty).Trim();
+            var requested = string.IsNullOrWhiteSpace(parked.PendingId) ? null : this.Pending.Find(parked.PendingId);
+            var isForRequester = string.Equals(requested?.Login, written, StringComparison.OrdinalIgnoreCase);
+            var coins = CoinsOf(isForRequester ? requested : null, parked.AmountVnd, configuration);
             if (coins < 1)
             {
                 return BankTopUpResult.BelowMinimum;
             }
 
-            var written = (targetLogin ?? string.Empty).Trim();
             if (written.Length is < 3 or > 10)
             {
                 return BankTopUpResult.AccountNotFound;
@@ -444,6 +446,16 @@ public class BankTopUpService
         }
     }
 
+    /// <summary>
+    /// The coins of a transfer: the number the player was shown, when the transfer pays a waiting top-up with exactly its
+    /// amount, whatever the rate is by now. Any other transfer, also a second one with the code of a credited top-up, is
+    /// counted with today's rate.
+    /// </summary>
+    private static int CoinsOf(BankTopUpPending? requested, long amountVnd, BankTopUpConfiguration configuration)
+        => requested is not null && requested.Status != BankTopUpPendingStatus.Credited && requested.AmountVnd == amountVnd
+            ? requested.Coins
+            : CoinsFor(amountVnd, configuration.VndPerCoin);
+
     private static string ProviderReferenceOf(BankTransfer transfer) =>
         !string.IsNullOrWhiteSpace(transfer.ProviderId)
             ? $"topup:{transfer.Provider.Trim().ToLowerInvariant()}:{transfer.ProviderId.Trim()}"
@@ -461,6 +473,12 @@ public class BankTopUpService
             Details = $"Bank top-up confirmed via {source}: {amountVnd:N0} VND -> {coins:N0} {coinType} (ref {reference}).",
         });
     }
+
+    /// <summary>The top-up whose code is in the message of a transfer.</summary>
+    private BankTopUpPending? FindRequested(BankTransfer transfer, BankTopUpConfiguration configuration)
+        => BankTopUpPendingStore.CodesIn(transfer.Message, configuration.TransferPrefix)
+            .Select(this.Pending.FindByCode)
+            .FirstOrDefault(p => p is not null);
 
     private async ValueTask<BankTopUpResult> CreditLockedAsync(BankTransfer transfer, BankTopUpConfiguration configuration, CancellationToken cancellationToken)
     {
@@ -496,14 +514,12 @@ public class BankTopUpService
             }
 
             this._logger.LogWarning("Top-up {Provider} {Id}: {Amount} VND is below the minimum of {Minimum} VND; parked for review.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, configuration.MinimumVnd);
-            var requested = BankTopUpPendingStore.CodesIn(transfer.Message, configuration.TransferPrefix)
-                .Select(this.Pending.FindByCode)
-                .FirstOrDefault(p => p is not null);
+            var requested = this.FindRequested(transfer, configuration);
             this.ParkTransfer(transfer, reference, BankTopUpResult.BelowMinimum, requested, requested?.Login ?? FindAccountName(transfer.Message, configuration.TransferPrefix));
             return BankTopUpResult.BelowMinimum;
         }
 
-        var coins = CoinsFor(transfer.AmountVnd, configuration.VndPerCoin);
+        var coins = CoinsOf(this.FindRequested(transfer, configuration), transfer.AmountVnd, configuration);
         if (coins < 1)
         {
             this._logger.LogWarning("Top-up {Provider} {Id}: {Amount} VND yields {Coins} coins at rate {Rate}; parked for review.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, coins, configuration.VndPerCoin);
