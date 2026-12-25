@@ -1271,6 +1271,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized SkillEnergyRequirementsUpdatePlugIn_Description text.</summary>
         public static string SkillEnergyRequirementsUpdatePlugIn_Description => ResourceManager.GetString("SkillEnergyRequirementsUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized EventMonsterValuesUpdatePlugIn_Name text.</summary>
+        public static string EventMonsterValuesUpdatePlugIn_Name => ResourceManager.GetString("EventMonsterValuesUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EventMonsterValuesUpdatePlugIn_Description text.</summary>
+        public static string EventMonsterValuesUpdatePlugIn_Description => ResourceManager.GetString("EventMonsterValuesUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized SkillEnergyAndShieldDecreaseUpdatePlugIn_Name text.</summary>
         public static string SkillEnergyAndShieldDecreaseUpdatePlugIn_Name => ResourceManager.GetString("SkillEnergyAndShieldDecreaseUpdatePlugIn_Name", resourceCulture)!;
 
