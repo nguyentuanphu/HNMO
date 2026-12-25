@@ -4,10 +4,14 @@
 
 namespace HNMO.Persistence.Initialization.Tests;
 
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.Persistence.Initialization.Updates;
+using HNMO.Persistence.Initialization.Updates.SeasonNine;
 using HNMO.Persistence.Initialization.VersionSeasonSix.Items;
 using HNMO.Persistence.InMemory;
 
@@ -17,6 +21,17 @@ using HNMO.Persistence.InMemory;
 [TestFixture]
 internal class ItemRulesDataTest
 {
+    /// <summary>
+    /// Season 9's eggs and reward boxes can't be traded, so the client doesn't put them on the ground, where another player
+    /// could take them. The server allows it; that is an open question.
+    /// </summary>
+    private static readonly (byte Group, short Number)[] KeptByTheClient =
+    [
+        (13, 210), (13, 220), (13, 221), (13, 222), (13, 350),
+        (14, 236), (14, 237), (14, 238), (14, 239), (14, 240), (14, 241),
+        (14, 248), (14, 249), (14, 250), (14, 251), (14, 252), (14, 253),
+    ];
+
     private GameConfiguration _season6 = null!;
 
     /// <summary>
@@ -104,6 +119,55 @@ internal class ItemRulesDataTest
             var expectedItem = GetItem(expected, item.Group, item.Number);
             Assert.That(Flags(item), Is.EqualTo(Flags(expectedItem)), $"Item ({item.Group},{item.Number})");
         }
+    }
+
+    /// <summary>
+    /// The clients ask the server to put an item on the ground only when their item file allows it. It says the same as the
+    /// server of every season; the reward boxes and eggs are the exception, see <see cref="KeptByTheClient"/>.
+    /// </summary>
+    /// <param name="isClassic">If set, the data of Classic, else of Season 6.3 and Season 9.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ClientItemFileAllowsTheSameDropsAsync(bool isClassic)
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        IDataInitializationPlugIn initialization = isClassic
+            ? new Version097d.DataInitialization(contextProvider, new NullLoggerFactory())
+            : new VersionSeasonSix.DataInitialization(contextProvider, new NullLoggerFactory());
+        await initialization.CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var context = contextProvider.CreateNewContext();
+        var gameConfiguration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        if (!isClassic)
+        {
+            // All items of Season 6.3 are in Season 9, too.
+            await new SeasonNineOnlyItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        }
+
+        var client = ReadClientDropRules();
+        var different = gameConfiguration.Items
+            .Where(item => client.TryGetValue((item.Group, item.Number), out var isDroppable) && isDroppable != item.IsDroppable)
+            .Select(item => (item.Group, item.Number))
+            .OrderBy(item => item)
+            .ToList();
+        Assert.That(different, Is.EqualTo(isClassic ? [] : KeptByTheClient));
+    }
+
+    private static Dictionary<(byte Group, short Number), bool> ReadClientDropRules([CallerFilePath] string path = "")
+    {
+        var folder = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, "..", "..", "..", "client", "src", "bin", "Data", "Items"));
+        var rules = new Dictionary<(byte, short), bool>();
+        foreach (var file in Directory.EnumerateFiles(folder, "Group*.json"))
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(file));
+            var group = document.RootElement.GetProperty("group").GetByte();
+            foreach (var item in document.RootElement.GetProperty("items").EnumerateArray())
+            {
+                rules.Add((group, item.GetProperty("number").GetInt16()), !item.TryGetProperty("droppable", out var value) || value.GetBoolean());
+            }
+        }
+
+        return rules;
     }
 
     private static (bool, bool, bool, bool, bool, bool) Flags(ItemDefinition item)
