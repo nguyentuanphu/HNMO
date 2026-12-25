@@ -48,4 +48,13 @@ public enum PentagramActionResult
 
     /// <summary>The Zen, chance, place or items differ from what the window showed (or it sent no terms); nothing changed.</summary>
     TermsChanged,
+
+    /// <summary>A material is missing (or locked) in the bag.</summary>
+    MissingMaterials,
+
+    /// <summary>A trade or a mix window is open.</summary>
+    Busy,
+
+    /// <summary>The pentagram still holds errtels.</summary>
+    ErrtelsInside,
 }

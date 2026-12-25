@@ -97,6 +97,11 @@ public class ObservableGameServerAdapter : Disposable, IObservableGameServer
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
+        if (!disposing)
+        {
+            return;
+        }
+
         this._gameContext.GameMapCreated -= this.OnGameMapCreated;
         this._gameContext.GameMapRemoved -= this.OnGameMapRemoved;
 

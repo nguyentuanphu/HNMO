@@ -3320,6 +3320,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     sendBytes: (bytes) => connection.sendBytes(bytes),
     message: (text) => chat.add(text, 'system'),
     elementalHit: (targetId, damage, element) => state.combat?.showElementalHit(targetId, damage, elementColor(element)),
+    inventory, itemWindows,
   });
   connection.onPacket((bytes) => { pentagram.handle(bytes); });
   window.addEventListener('keydown', (event) => {
