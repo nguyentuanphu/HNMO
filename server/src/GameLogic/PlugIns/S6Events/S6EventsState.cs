@@ -27,6 +27,9 @@ public sealed class S6EventsState
     /// <summary>Gets or sets last Loren Deep schedule key triggered (<c>yyyy-MM-dd HH:mm</c>).</summary>
     public string LastLorenTriggeredSlotKey { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the last time of each event at which it didn't take place because its channel was off.</summary>
+    public Dictionary<string, string> MissedSlots { get; set; } = new(StringComparer.Ordinal);
+
     /// <summary>Gets or sets per-character UTC timestamps of last Snowman (467) / <c>/xmas</c> gift claim.</summary>
     public Dictionary<string, DateTime> LastXMasGiftUtcByCharacter { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

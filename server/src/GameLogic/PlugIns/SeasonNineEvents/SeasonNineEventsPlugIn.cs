@@ -96,30 +96,31 @@ public sealed class SeasonNineEventsPlugIn :
     /// <summary>Triggers a Season 9 event or Uruk guard wave immediately from the Admin Panel.</summary>
     /// <param name="gameContexts">Running game server contexts.</param>
     /// <param name="eventKey">Key: <c>acheron</c>, <c>arca</c>, <c>ccs</c>, <c>tsquare</c>, <c>uruk</c>, or <c>invasion:&lt;id&gt;</c>.</param>
-    /// <returns>Status code (<c>Ok</c>, <c>AlreadyRunning</c>, <c>SeasonMismatch</c>, or <c>Disabled</c>).</returns>
+    /// <returns>Status code (<c>Ok</c>, <c>AlreadyRunning</c>, <c>SeasonMismatch</c>, <c>ChannelOff</c>, or <c>Disabled</c>).</returns>
     public static async ValueTask<string> TriggerEventNowAsync(IEnumerable<IGameContext> gameContexts, string eventKey)
     {
-        foreach (var ctx in gameContexts)
+        var contexts = gameContexts.ToList();
+        if (contexts.Select(Get).FirstOrDefault(p => p?.Configuration is { Enabled: true }) is not { Configuration: { } cfg } first)
         {
-            if (Get(ctx) is not { } plugin || plugin.Configuration is not { Enabled: true } cfg)
-            {
-                continue;
-            }
-
-            if (cfg.SeasonNineOnly && !plugin.IsSeasonNineRealm())
-            {
-                return "SeasonMismatch";
-            }
-
-            if (plugin.IsEventLive(eventKey))
-            {
-                return "AlreadyRunning";
-            }
-
-            return await plugin.StartEventByKeyAsync(ctx, cfg, eventKey, manual: true).ConfigureAwait(false);
+            return "Disabled";
         }
 
-        return "Disabled";
+        if (cfg.SeasonNineOnly && !first.IsSeasonNineRealm())
+        {
+            return "SeasonMismatch";
+        }
+
+        if (contexts.Any(c => Get(c)?.IsEventLive(eventKey) is true))
+        {
+            return "AlreadyRunning";
+        }
+
+        if (EventChannels.PickHost(contexts, cfg.GameServerId) is not { } ctx || Get(ctx) is not { } plugin)
+        {
+            return "ChannelOff";
+        }
+
+        return await plugin.StartEventByKeyAsync(ctx, cfg, eventKey, manual: true).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -160,6 +161,7 @@ public sealed class SeasonNineEventsPlugIn :
             var store = this.GetStore(cfg);
             if (cfg.AcheronGuardianEnabled
                 && SeasonNineEventsEngine.ResolveDueScheduleSlot(cfg.AcheronGuardianDailyTimes, cfg.TimeZone, nowUtc, cfg.AcheronGuardianActiveDays) is { } acheronSlot
+                && this.IsHeldHere(gameContext, cfg, "acheron", acheronSlot)
                 && store.TryClaimScheduleSlot("acheron", acheronSlot))
             {
                 await this.StartEventByKeyAsync(gameContext, cfg, "acheron", manual: false).ConfigureAwait(false);
@@ -167,6 +169,7 @@ public sealed class SeasonNineEventsPlugIn :
 
             if (cfg.ArcaBattleEnabled
                 && SeasonNineEventsEngine.ResolveDueScheduleSlot(cfg.ArcaBattleDailyTimes, cfg.TimeZone, nowUtc, cfg.ArcaBattleActiveDays) is { } arcaSlot
+                && this.IsHeldHere(gameContext, cfg, "arca", arcaSlot)
                 && store.TryClaimScheduleSlot("arca", arcaSlot))
             {
                 await this.StartEventByKeyAsync(gameContext, cfg, "arca", manual: false).ConfigureAwait(false);
@@ -174,6 +177,7 @@ public sealed class SeasonNineEventsPlugIn :
 
             if (cfg.ChaosCastleSurvivalEnabled
                 && SeasonNineEventsEngine.ResolveDueScheduleSlot(cfg.ChaosCastleSurvivalDailyTimes, cfg.TimeZone, nowUtc) is { } ccsSlot
+                && this.IsHeldHere(gameContext, cfg, "ccs", ccsSlot)
                 && store.TryClaimScheduleSlot("ccs", ccsSlot))
             {
                 await this.StartEventByKeyAsync(gameContext, cfg, "ccs", manual: false).ConfigureAwait(false);
@@ -181,6 +185,7 @@ public sealed class SeasonNineEventsPlugIn :
 
             if (cfg.TormentedSquareEnabled
                 && SeasonNineEventsEngine.ResolveDueScheduleSlot(cfg.TormentedSquareDailyTimes, cfg.TimeZone, nowUtc) is { } tsSlot
+                && this.IsHeldHere(gameContext, cfg, "tsquare", tsSlot)
                 && store.TryClaimScheduleSlot("tsquare", tsSlot))
             {
                 await this.StartEventByKeyAsync(gameContext, cfg, "tsquare", manual: false).ConfigureAwait(false);
@@ -191,6 +196,7 @@ public sealed class SeasonNineEventsPlugIn :
                 foreach (var inv in cfg.Invasions.Where(i => i.Enabled && !string.IsNullOrWhiteSpace(i.Id)))
                 {
                     if (SeasonNineEventsEngine.ResolveDueScheduleSlot(inv.DailyTimes, cfg.TimeZone, nowUtc, null, inv.DayOfWeek) is { } invSlot
+                        && this.IsHeldHere(gameContext, cfg, $"invasion:{inv.Id}", invSlot)
                         && store.TryClaimScheduleSlot($"invasion:{inv.Id}", invSlot))
                     {
                         await this.StartInvasionAsync(gameContext, cfg, inv).ConfigureAwait(false);
@@ -435,6 +441,14 @@ public sealed class SeasonNineEventsPlugIn :
 
         var tz = TimetableEngine.ResolveTimeZone(cfg.TimeZone);
         var localNow = TimeZoneInfo.ConvertTimeFromUtc(this.UtcNow(), tz);
+        if (!this.IsEventLive(eventKey)
+            && EventChannels.Running(player.GameContext).FirstOrDefault(c => c != player.GameContext && Get(c)?.IsEventLive(eventKey) is true) is { } channel)
+        {
+            var name = EventChannels.NameOf(channel);
+            await this.SendLocalizedBlueAsync(player, $"This event runs on the channel {name}. Change to it to take part.", $"Sự kiện này đang diễn ra ở kênh {name}. Hãy chuyển sang kênh đó để tham gia.").ConfigureAwait(false);
+            return;
+        }
+
         switch (eventKey)
         {
             case "acheron":
@@ -584,7 +598,7 @@ public sealed class SeasonNineEventsPlugIn :
                     }
                 }
 
-                await this.BroadcastGoldenAsync(
+                await EventChannels.AnnounceAsync(
                     gameContext,
                     "[Acheron Guardian] Obelisks are under attack! Defend Alkmaar & Debenter (/acheron)!",
                     "[Hộ Vệ Acheron] Tháp Ánh Sáng đang bị tấn công! Hãy bảo vệ Alkmaar & Debenter (/acheron)!").ConfigureAwait(false);
@@ -614,7 +628,7 @@ public sealed class SeasonNineEventsPlugIn :
                     }
                 }
 
-                await this.BroadcastGoldenAsync(
+                await EventChannels.AnnounceAsync(
                     gameContext,
                     "[Arca Battle] Guild elemental war has begun! Enter via /arcabattle!",
                     "[Chiến Trường Arca] Đại chiến Guild nguyên tố đã bắt đầu! Vào bằng /arcabattle!").ConfigureAwait(false);
@@ -640,7 +654,7 @@ public sealed class SeasonNineEventsPlugIn :
                     }
                 }
 
-                await this.BroadcastGoldenAsync(
+                await EventChannels.AnnounceAsync(
                     gameContext,
                     $"[Chaos Castle Survival] Portal is OPEN (Lv.{cfg.ChaosCastleSurvivalMinLevel}+)! Type /ccs to enter!",
                     $"[Hỗn Nguyên Lâu Sinh Tồn] Cổng đã MỞ (Cấp {cfg.ChaosCastleSurvivalMinLevel}+)! Gõ /ccs để tham gia!").ConfigureAwait(false);
@@ -665,7 +679,7 @@ public sealed class SeasonNineEventsPlugIn :
                     await this.SpawnEventMobsAsync(gameContext, tsMap, "tsquare", roundOne.MonsterNumber, 20, null, null, tsMatch).ConfigureAwait(false);
                 }
 
-                await this.BroadcastGoldenAsync(
+                await EventChannels.AnnounceAsync(
                     gameContext,
                     "[Tormented Square] Survival waves OPEN! Form a party and type /tsquare!",
                     "[Quảng Trường Đau Khổ] Chiến trường sinh tồn ĐÃ MỞ! Lập tổ đội và gõ /tsquare!").ConfigureAwait(false);
@@ -700,7 +714,7 @@ public sealed class SeasonNineEventsPlugIn :
             }
         }
 
-        await this.BroadcastGoldenAsync(
+        await EventChannels.AnnounceAsync(
             gameContext,
             $"[Invasion] {entry.NameEn} has started across {entry.MapNumbers.Count} map(s)!",
             $"[Xâm Lăng] {entry.NameVi} đã xuất hiện tại {entry.MapNumbers.Count} bản đồ!").ConfigureAwait(false);
@@ -803,7 +817,7 @@ public sealed class SeasonNineEventsPlugIn :
 
     private async ValueTask CancelForTooFewPlayersAsync(ActiveEventMatch match, SeasonNineEventsConfiguration cfg, string nameEn, string nameVi, string neededEn, string neededVi)
     {
-        await this.BroadcastGoldenAsync(
+        await EventChannels.AnnounceAsync(
             match.GameContext,
             $"[{nameEn}] No prize this time: it needs {neededEn}.",
             $"[{nameVi}] Lần này không có thưởng: cần {neededVi}.").ConfigureAwait(false);
@@ -973,7 +987,7 @@ public sealed class SeasonNineEventsPlugIn :
                     $"s9-acheron-{match.RunId}-{login}").ConfigureAwait(false);
             }
 
-            await this.BroadcastGoldenAsync(
+            await EventChannels.AnnounceAsync(
                 match.GameContext,
                 "[Acheron Guardian] Obelisks defended! Defenders received their victory rewards!",
                 "[Hộ Vệ Acheron] Tháp Ánh Sáng đã được bảo vệ! Chiến binh tham chiến đã nhận thưởng!").ConfigureAwait(false);
@@ -988,7 +1002,7 @@ public sealed class SeasonNineEventsPlugIn :
         }
         else
         {
-            await this.BroadcastGoldenAsync(
+            await EventChannels.AnnounceAsync(
                 match.GameContext,
                 "[Acheron Guardian] Time expired before the elemental invasion was cleared.",
                 "[Hộ Vệ Acheron] Hết thời gian bảo vệ trước khi quái nguyên tố bị tiêu diệt hết.").ConfigureAwait(false);
@@ -1037,7 +1051,7 @@ public sealed class SeasonNineEventsPlugIn :
         }
 
         var label = winners.Count > 0 ? $"{winners[0].SelectedCharacter?.Name ?? winners[0].Name}" : "No winner";
-        await this.BroadcastGoldenAsync(
+        await EventChannels.AnnounceAsync(
             match.GameContext,
             winners.Count > 0
                 ? $"[Arca Battle] Victory claimed ({winners.Count} winner(s), lead: {label})!"
@@ -1173,7 +1187,7 @@ public sealed class SeasonNineEventsPlugIn :
                     $"s9-ccs-badge-{match.RunId}-{login}").ConfigureAwait(false);
             }
 
-            await this.BroadcastGoldenAsync(
+            await EventChannels.AnnounceAsync(
                 match.GameContext,
                 $"[Chaos Castle Survival] {charName} won ({stage})!",
                 $"[Hỗn Nguyên Lâu Sinh Tồn] {charName} đã chiến thắng ({stage})!").ConfigureAwait(false);
@@ -1289,7 +1303,7 @@ public sealed class SeasonNineEventsPlugIn :
         var leadName = winners.Count > 0 ? winners[0].SelectedCharacter?.Name ?? winners[0].Name : "None";
         var windowNoteEn = inClaimWindow ? " (Tournament claim window open)" : string.Empty;
         var windowNoteVi = inClaimWindow ? " (Đang mở ngày nhận thưởng giải đấu)" : string.Empty;
-        await this.BroadcastGoldenAsync(
+        await EventChannels.AnnounceAsync(
             match.GameContext,
             winners.Count > 0
                 ? $"[Tormented Square] Finished at Round {match.CurrentRound}! Winner: {leadName}{windowNoteEn}."
@@ -1673,6 +1687,20 @@ public sealed class SeasonNineEventsPlugIn :
         }
 
         await player.WarpToAsync(new ExitGate { Map = mapDef, X1 = x, X2 = x, Y1 = y, Y2 = y }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Finds out whether a due event takes place on this channel. When the chosen channel is off, it's written down.
+    /// </summary>
+    private bool IsHeldHere(IGameContext gameContext, SeasonNineEventsConfiguration cfg, string eventKey, string slotKey)
+    {
+        var role = EventChannels.RoleOf(gameContext, cfg.GameServerId);
+        if (role == EventChannels.Role.ReportChannelOff && this.GetStore(cfg).RecordMissedSlot(eventKey, slotKey))
+        {
+            gameContext.LoggerFactory.CreateLogger<SeasonNineEventsPlugIn>().LogWarning("The event {Event} of {Slot} didn't take place, because its channel {Channel} is off.", eventKey, slotKey, cfg.GameServerId);
+        }
+
+        return role == EventChannels.Role.Host;
     }
 
     private async ValueTask BroadcastGoldenAsync(IGameContext gameContext, string en, string vi)

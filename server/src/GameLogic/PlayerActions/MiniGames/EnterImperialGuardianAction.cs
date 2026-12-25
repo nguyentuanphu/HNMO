@@ -4,8 +4,8 @@
 
 namespace HNMO.GameLogic.PlayerActions.MiniGames;
 
-using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.MiniGames.ImperialGuardian;
 using HNMO.GameLogic.Views.Inventory;
 

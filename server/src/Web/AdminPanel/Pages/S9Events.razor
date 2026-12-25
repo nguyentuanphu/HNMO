@@ -37,6 +37,9 @@ else
             <div class="event-fields__wide">
                 <ZoneField Id="s9Zone" Hint="@L("All times on this page are in this time zone.", "Mọi giờ trên trang này theo múi giờ này.")" @bind-Value="this._configuration.TimeZone" />
             </div>
+            <div class="event-fields__wide">
+                <ChannelField Id="s9-channel" Missed="this._missedEvents" @bind-Value="this._configuration.GameServerId" />
+            </div>
         </div>
     </div>
 

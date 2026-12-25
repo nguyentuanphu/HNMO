@@ -27,7 +27,11 @@ internal sealed class MiniGameTickets
     {
         if (player.SelectedCharacter is { } character && ticket.Definition is { } definition)
         {
-            player.CurrentMiniGame?.Tickets._usedTickets.TryAdd(character.Id, new UsedTicket(ticket, definition, ticket.Level, BoundItemInheritance.FindBound([ticket])));
+            if (player.CurrentMiniGame is { } game)
+            {
+                // Who left the waiting room and entered again gets the ticket of the last time back.
+                game.Tickets._usedTickets[character.Id] = new UsedTicket(ticket, definition, ticket.Level, BoundItemInheritance.FindBound([ticket]));
+            }
         }
 
         if (ticket.Durability > 0)

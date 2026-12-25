@@ -73,14 +73,14 @@ else
                     <div><label class="form-label" for="@($"{p}-en")">@Resources.WorldBossesNameEn</label><input class="form-control form-control-sm" id="@($"{p}-en")" @bind="b.NameEn" /></div>
                     <div><label class="form-label" for="@($"{p}-vi")">@Resources.WorldBossesNameVi</label><input class="form-control form-control-sm" id="@($"{p}-vi")" @bind="b.NameVi" /></div>
                     <div>
-                        <label class="form-label" for="@($"{p}-server")">@L("On which server", "Ở máy chủ nào")</label>
+                        <label class="form-label" for="@($"{p}-server")">@L("On which channel", "Ở kênh nào")</label>
                         <select id="@($"{p}-server")" class="form-select form-select-sm" @bind="b.GameServerId">
-                            <option value="-1">@L("The first one", "Máy chủ đầu tiên")</option>
+                            <option value="-1">@L("The first one", "Kênh đầu tiên")</option>
                             @foreach (var (id, name) in this._servers)
                             {
                                 <option value="@id">@name</option>
                             }
-                            @if (b.GameServerId >= 0 && this._servers.All(server => server.Id != b.GameServerId)) { <option value="@b.GameServerId">@L("A server which isn't there now", "Máy chủ hiện không có")</option> }
+                            @if (b.GameServerId >= 0 && this._servers.All(server => server.Id != b.GameServerId)) { <option value="@b.GameServerId">@L("A channel which isn't there now", "Kênh hiện không có")</option> }
                         </select>
                     </div>
                     <div class="event-fields__all"><SpotsField Id="@($"{p}-spots")" Label="@L("Places where it can appear", "Những vị trí có thể xuất hiện")" Hint="@L("One of them is taken by chance.", "Chọn ngẫu nhiên một vị trí.")" MapNumber="b.MapNumber" @bind-Value="b.SpawnSpots" /></div>

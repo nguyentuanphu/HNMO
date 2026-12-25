@@ -107,6 +107,27 @@ public sealed class S6EventsStore
             }
 
             state.LastTriggeredSlotKey = slotKey;
+            state.MissedSlots.Remove("lms");
+            this._stateStore.WriteSection(SectionKey, state, JsonOptions);
+            return true;
+        }
+    }
+
+    /// <summary>Writes down that an event didn't take place because its channel was off.</summary>
+    /// <param name="eventKey">The key of the event.</param>
+    /// <param name="slotKey">The time of the event.</param>
+    /// <returns><see langword="true"/> if it wasn't written down before.</returns>
+    public bool RecordMissedSlot(string eventKey, string slotKey)
+    {
+        lock (this._stateStore.SyncRoot)
+        {
+            var state = this._stateStore.ReadSection<S6EventsState>(SectionKey, JsonOptions) ?? new S6EventsState();
+            if (state.MissedSlots.GetValueOrDefault(eventKey) == slotKey)
+            {
+                return false;
+            }
+
+            state.MissedSlots[eventKey] = slotKey;
             this._stateStore.WriteSection(SectionKey, state, JsonOptions);
             return true;
         }
@@ -152,6 +173,7 @@ public sealed class S6EventsStore
             }
 
             state.LastLorenTriggeredSlotKey = slotKey;
+            state.MissedSlots.Remove("loren");
             this._stateStore.WriteSection(SectionKey, state, JsonOptions);
             return true;
         }

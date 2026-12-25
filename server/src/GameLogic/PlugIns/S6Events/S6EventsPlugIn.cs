@@ -110,46 +110,52 @@ public sealed class S6EventsPlugIn :
 
     /// <summary>Immediately starts a Loren Deep assault event from the Admin Panel if enabled.</summary>
     /// <param name="gameContexts">Running game server contexts.</param>
-    /// <returns>Status code (<c>Ok</c>, <c>AlreadyRunning</c>, <c>Disabled</c>).</returns>
+    /// <returns>Status code (<c>Ok</c>, <c>AlreadyRunning</c>, <c>Disabled</c>, <c>ChannelOff</c>).</returns>
     public static async ValueTask<string> TriggerLorenDeepNowAsync(IEnumerable<IGameContext> gameContexts)
     {
-        foreach (var ctx in gameContexts)
+        var contexts = gameContexts.ToList();
+        if (contexts.Select(Get).FirstOrDefault(p => p?.Configuration is { Enabled: true, LorenDeepEnabled: true })?.Configuration is not { } cfg)
         {
-            if (Get(ctx) is { } plugin && plugin.Configuration is { Enabled: true, LorenDeepEnabled: true } cfg)
-            {
-                if (plugin._lorenActive)
-                {
-                    return "AlreadyRunning";
-                }
-
-                await plugin.StartLorenDeepAsync(ctx, cfg, DateTime.UtcNow).ConfigureAwait(false);
-                return "Ok";
-            }
+            return "Disabled";
         }
 
-        return "Disabled";
+        if (contexts.Any(c => Get(c) is { } other && other._lorenActive))
+        {
+            return "AlreadyRunning";
+        }
+
+        if (EventChannels.PickHost(contexts, cfg.GameServerId) is not { } ctx || Get(ctx) is not { } plugin)
+        {
+            return "ChannelOff";
+        }
+
+        await plugin.StartLorenDeepAsync(ctx, cfg, DateTime.UtcNow).ConfigureAwait(false);
+        return "Ok";
     }
 
     /// <summary>Immediately opens LMS registration from the Admin Panel if enabled.</summary>
     /// <param name="gameContexts">Running game server contexts.</param>
-    /// <returns>Status code (<c>Ok</c>, <c>AlreadyRunning</c>, <c>Disabled</c>).</returns>
+    /// <returns>Status code (<c>Ok</c>, <c>AlreadyRunning</c>, <c>Disabled</c>, <c>ChannelOff</c>).</returns>
     public static async ValueTask<string> TriggerLmsNowAsync(IEnumerable<IGameContext> gameContexts)
     {
-        foreach (var ctx in gameContexts)
+        var contexts = gameContexts.ToList();
+        if (contexts.Select(Get).FirstOrDefault(p => p?.Configuration is { Enabled: true, LmsEnabled: true })?.Configuration is not { } cfg)
         {
-            if (Get(ctx) is { } plugin && plugin.Configuration is { Enabled: true, LmsEnabled: true } cfg)
-            {
-                if (plugin._lmsPhase != LmsPhase.Idle)
-                {
-                    return "AlreadyRunning";
-                }
-
-                await plugin.StartLmsRegistrationAsync(ctx, cfg).ConfigureAwait(false);
-                return "Ok";
-            }
+            return "Disabled";
         }
 
-        return "Disabled";
+        if (contexts.Any(c => Get(c) is { } other && other._lmsPhase != LmsPhase.Idle))
+        {
+            return "AlreadyRunning";
+        }
+
+        if (EventChannels.PickHost(contexts, cfg.GameServerId) is not { } ctx || Get(ctx) is not { } plugin)
+        {
+            return "ChannelOff";
+        }
+
+        await plugin.StartLmsRegistrationAsync(ctx, cfg).ConfigureAwait(false);
+        return "Ok";
     }
 
     /// <inheritdoc />
@@ -185,7 +191,7 @@ public sealed class S6EventsPlugIn :
                 if (this._lmsPhase == LmsPhase.Idle)
                 {
                     var slotKey = S6EventsEngine.ResolveDueScheduleSlot(cfg.LmsDailyTimes, cfg.TimeZone, nowUtc);
-                    if (slotKey is not null && this.GetStore(cfg).TryClaimScheduleSlot(slotKey))
+                    if (slotKey is not null && this.IsHeldHere(gameContext, cfg, "lms", slotKey) && this.GetStore(cfg).TryClaimScheduleSlot(slotKey))
                     {
                         await this.StartLmsRegistrationAsync(gameContext, cfg).ConfigureAwait(false);
                     }
@@ -360,6 +366,11 @@ public sealed class S6EventsPlugIn :
 
         if (this._lmsPhase == LmsPhase.Idle)
         {
+            if (await this.TellOtherChannelAsync(player, other => other.IsLmsActive).ConfigureAwait(false))
+            {
+                return;
+            }
+
             var next = string.Join(", ", cfg.LmsDailyTimes);
             await this.SendLocalizedBlueAsync(
                 player,
@@ -453,6 +464,11 @@ public sealed class S6EventsPlugIn :
                 player,
                 $"Loren Deep active ({typeEn}) — Wave {this._lorenWave}/3 on Valley of Loren!",
                 $"Loren Deep đang diễn ra ({typeVi}) — Đợt {this._lorenWave}/3 tại Thung Lũng Loren!").ConfigureAwait(false);
+            return;
+        }
+
+        if (await this.TellOtherChannelAsync(player, other => other.IsLorenDeepActive).ConfigureAwait(false))
+        {
             return;
         }
 
@@ -1123,7 +1139,7 @@ public sealed class S6EventsPlugIn :
 
         var typeEn = this._lorenType == LorenDeepEngine.AssaultType.SpecialRaid ? "Special Raid" : "Common Assault";
         var typeVi = this._lorenType == LorenDeepEngine.AssaultType.SpecialRaid ? "Tập Kích Đặc Biệt" : "Tổng Tấn Công";
-        await this.BroadcastGoldenAsync(
+        await EventChannels.AnnounceAsync(
             gameContext,
             $"Loren Deep ({typeEn}) has begun in Valley of Loren — Wave 1!",
             $"Loren Deep ({typeVi}) đã bắt đầu tại Thung Lũng Loren — Đợt 1!").ConfigureAwait(false);
@@ -1142,7 +1158,7 @@ public sealed class S6EventsPlugIn :
             this._lmsPhase = LmsPhase.Idle;
             var contestants = this._lmsContestants.Keys.ToList();
             this._lmsContestants.Clear();
-            await this.BroadcastGoldenAsync(
+            await EventChannels.AnnounceAsync(
                 gameContext,
                 "Last Man Standing cancelled due to insufficient contestants.",
                 "Chiến Trường Sinh Tử bị hủy do chưa đủ số người tham gia.").ConfigureAwait(false);
@@ -1166,7 +1182,7 @@ public sealed class S6EventsPlugIn :
         this._lmsPaidFees.Clear();
         this._lmsPhase = LmsPhase.Fighting;
         this._phaseDeadlineUtc = DateTime.UtcNow.AddMinutes(Math.Clamp(cfg.LmsDurationMinutes, 1, 60));
-        await this.BroadcastGoldenAsync(
+        await EventChannels.AnnounceAsync(
             gameContext,
             $"Last Man Standing BEGINS! {this._lmsContestants.Count} fighters — last survivor wins!",
             $"Chiến Trường Sinh Tử BẮT ĐẦU! {this._lmsContestants.Count} chiến binh — người cuối cùng sẽ chiến thắng!").ConfigureAwait(false);
@@ -1252,7 +1268,7 @@ public sealed class S6EventsPlugIn :
             this._phaseDeadlineUtc = DateTime.UtcNow.AddMinutes(Math.Clamp(cfg.LmsRegistrationMinutes, 1, 15));
         }
 
-        await this.BroadcastGoldenAsync(
+        await EventChannels.AnnounceAsync(
             gameContext,
             $"Last Man Standing registration is OPEN for {cfg.LmsRegistrationMinutes} min(s)! Type /lms to join!",
             $"Chiến Trường Sinh Tử (LMS) ĐÃ MỞ đăng ký trong {cfg.LmsRegistrationMinutes} phút! Gõ /lms để tham gia!").ConfigureAwait(false);
@@ -1308,7 +1324,7 @@ public sealed class S6EventsPlugIn :
 
         if (survivors.Length == 0)
         {
-            await this.BroadcastGoldenAsync(
+            await EventChannels.AnnounceAsync(
                 gameContext,
                 "Last Man Standing ended with no survivors.",
                 "Chiến Trường Sinh Tử kết thúc không có người sống sót.").ConfigureAwait(false);
@@ -1348,7 +1364,7 @@ public sealed class S6EventsPlugIn :
             RewardSummary = $"{cfg.LmsRewardCoins} {cfg.LmsRewardCoinType}, {cfg.LmsRewardZen:N0} Zen",
         });
 
-        await this.BroadcastGoldenAsync(
+        await EventChannels.AnnounceAsync(
             gameContext,
             $"[LMS] {charName} is the Last Man Standing champion ({kills} KOs)!",
             $"[LMS] {charName} đã vô địch Chiến Trường Sinh Tử ({kills} hạ gục)!").ConfigureAwait(false);
@@ -1535,6 +1551,35 @@ public sealed class S6EventsPlugIn :
         await player.WarpToAsync(new ExitGate { Map = mapDef, X1 = cfg.LmsReturnX, X2 = cfg.LmsReturnX, Y1 = cfg.LmsReturnY, Y2 = cfg.LmsReturnY }).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Finds out whether a due event takes place on this channel. When the chosen channel is off, it's written down.
+    /// </summary>
+    private bool IsHeldHere(IGameContext gameContext, S6EventsConfiguration cfg, string eventKey, string slotKey)
+    {
+        var role = EventChannels.RoleOf(gameContext, cfg.GameServerId);
+        if (role == EventChannels.Role.ReportChannelOff && this.GetStore(cfg).RecordMissedSlot(eventKey, slotKey))
+        {
+            gameContext.LoggerFactory.CreateLogger<S6EventsPlugIn>().LogWarning("The event {Event} of {Slot} didn't take place, because its channel {Channel} is off.", eventKey, slotKey, cfg.GameServerId);
+        }
+
+        return role == EventChannels.Role.Host;
+    }
+
+    /// <summary>
+    /// Tells a player that an event runs on another channel.
+    /// </summary>
+    private async ValueTask<bool> TellOtherChannelAsync(Player player, Func<S6EventsPlugIn, bool> isRunning)
+    {
+        if (EventChannels.Running(player.GameContext).FirstOrDefault(c => c != player.GameContext && Get(c) is { } other && isRunning(other)) is not { } channel)
+        {
+            return false;
+        }
+
+        var name = EventChannels.NameOf(channel);
+        await this.SendLocalizedBlueAsync(player, $"This event runs on the channel {name}. Change to it to take part.", $"Sự kiện này đang diễn ra ở kênh {name}. Hãy chuyển sang kênh đó để tham gia.").ConfigureAwait(false);
+        return true;
+    }
+
     private async ValueTask BroadcastGoldenAsync(IGameContext gameContext, string en, string vi)
     {
         await gameContext.ForEachPlayerAsync(async recipient =>
@@ -1623,7 +1668,7 @@ public sealed class S6EventsPlugIn :
         if (!this._lorenActive)
         {
             var slotKey = S6EventsEngine.ResolveDueScheduleSlot(cfg.LorenDeepDailyTimes, cfg.TimeZone, nowUtc);
-            if (slotKey is not null && this.GetStore(cfg).TryClaimLorenScheduleSlot(slotKey))
+            if (slotKey is not null && this.IsHeldHere(gameContext, cfg, "loren", slotKey) && this.GetStore(cfg).TryClaimLorenScheduleSlot(slotKey))
             {
                 await this.StartLorenDeepAsync(gameContext, cfg, nowUtc).ConfigureAwait(false);
             }
@@ -1719,7 +1764,7 @@ public sealed class S6EventsPlugIn :
             }
         }
 
-        await this.BroadcastGoldenAsync(
+        await EventChannels.AnnounceAsync(
             gameContext,
             "Loren Deep assault has ended.",
             "Sự kiện Quái Xâm Lăng Loren Deep đã kết thúc.").ConfigureAwait(false);
