@@ -47,6 +47,7 @@ if (args.Length >= 2 && args[0] == "--roll-back")
 }
 
 var hnmoFolder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
+HNMO.Web.StartFailure.Watch(hnmoFolder);
 var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || WorldDataMoveBackCli.IsCommand(args) || RescueCli.IsRescueCommand(args) || (args.Length > 0 && args[0].StartsWith("--pack", StringComparison.Ordinal));
 
 // An update installed but never seen running, whose installer is gone (killed, or the computer restarted while it waited
@@ -243,6 +244,12 @@ var settingsPath = !string.IsNullOrWhiteSpace(settingsFileEnv)
     ? Path.GetFullPath(settingsFileEnv)
     : Path.Combine(configuredSaveDir, HostSettingsStore.FileName);
 HostSettings? hostSettings = null;
+if (launcherOptions.Enabled && Directory.Exists(Path.GetDirectoryName(configuredSaveDir)))
+{
+    Directory.CreateDirectory(configuredSaveDir);
+    HNMO.Web.FolderRights.EnsureForCurrentUser(configuredSaveDir);
+}
+
 if (launcherOptions.Enabled || File.Exists(settingsPath))
 {
     var legacyAppSettings = Path.Combine(bridgeRoot, "appsettings.json");
@@ -355,6 +362,8 @@ int ResolvePrimaryConnectPort() =>
 
 portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
 portalOptions.ResolveSecondaryApiBaseUrl = BuildSecondaryApiBaseUrlResolver(LoadLiveSettings, launcherOptions, AdminAt);
+portalOptions.ResolveSecondaryApiKey = season =>
+    Portal.ResolveSecondaryApiKeyFile(season, portalOptions, builder.Environment.ContentRootPath);
 portalOptions.ResolveConnectServerPort = ResolvePrimaryConnectPort;
 
 var headlessNoBrowser = GameLauncher.ShouldSuppressBrowserHeadless(args, Environment.GetEnvironmentVariable("HNMO_NO_BROWSER"));

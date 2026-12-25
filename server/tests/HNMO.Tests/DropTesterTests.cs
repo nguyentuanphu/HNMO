@@ -154,6 +154,47 @@ public class DropTesterTests
         Assert.That(result.Items.FirstOrDefault(item => item.Definition.Number == 215)?.Count ?? 0, Is.EqualTo(isOn ? 10 : 0));
     }
 
+    /// <summary>
+    /// A golden monster drops a Lucky Coin in 10 % of the kills, besides its sure box. Other monsters, a chance of 0,
+    /// a switched off exchange and switched off events give none.
+    /// </summary>
+    /// <param name="monsterNumber">The number of the monster.</param>
+    /// <param name="chance">The chance per 10,000 kills; -1: the default.</param>
+    /// <param name="isOn">Whether the events are on.</param>
+    /// <param name="exchangeIsOn">Whether the exchange of the coins is on.</param>
+    /// <param name="expected">The expected coins in 1000 kills.</param>
+    /// <returns>The async task.</returns>
+    [TestCase((short)43, -1, true, true, 100)]
+    [TestCase((short)83, -1, true, true, 100)]
+    [TestCase((short)502, -1, true, true, 100)]
+    [TestCase((short)43, 5000, true, true, 500)]
+    [TestCase((short)43, 0, true, true, 0)]
+    [TestCase((short)43, -1, false, true, 0)]
+    [TestCase((short)43, -1, true, false, 0)]
+    [TestCase((short)44, -1, true, true, 0)]
+    public async Task GoldenMonstersDropLuckyCoinsAsync(short monsterNumber, int chance, bool isOn, bool exchangeIsOn, int expected)
+    {
+        var game = new TestGame();
+        game.Configuration.Items.Add(TestGame.CreateItem(14, 100));
+        var box = TestGame.CreateItem(14, 11);
+        game.Configuration.Items.Add(box);
+        var boxGroup = new BasicModel.DropItemGroup { Chance = 1 };
+        boxGroup.PossibleItems.Add(box);
+        var monster = TestGame.CreateMonster(1, monsterNumber);
+        monster.DropItemGroups.Add(boxGroup);
+        var settings = new S6EventsConfiguration { Enabled = isOn, LuckyCoinEnabled = exchangeIsOn, MuRummyEnabled = false };
+        settings.LuckyCoinDropRatePer10k = chance < 0 ? settings.LuckyCoinDropRatePer10k : chance;
+        game.PlugIns.RegisterPlugInAtPlugInPoint<IAttackableGotKilledPlugIn>(new S6EventsPlugIn { Configuration = settings });
+
+        var result = await new DropTester(game.Context, CreateSeededRandomizer(7)).RunAsync(monster, game.Map, 10).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Items.FirstOrDefault(item => item.Definition.Number == 100)?.Count ?? 0, Is.EqualTo(expected).Within(expected == 0 ? 0 : 45));
+            Assert.That(result.Items.Single(item => item.Definition == box).Count, Is.EqualTo(1000));
+        });
+    }
+
     /// <summary>A Devil Square gives no Zen, and in Chaos Castle single kills can't be tried.</summary>
     /// <returns>The async task.</returns>
     [Test]

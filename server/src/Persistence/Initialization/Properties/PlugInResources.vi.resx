@@ -354,6 +354,12 @@
   <data name="SpawnFixesUpdatePlugIn_Description" xml:space="preserve">
     <value>Bản cập nhật này sửa điểm xuất hiện của NPC. 1) Sửa tượng Crywolf. 2) Thương nhân lang thang và Marlon. 3) Điều kiện xuất hiện ở Hỗn Nguyên Lâu 1</value>
   </data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>Vật phẩm trong Hộp Kundun +3 và +4</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>Hộp +3 cho Trượng Phục Sinh thay vì Trượng Sấm Sét, và hộp +4 không còn cho bốn vũ khí thần của Đại Thiên Sứ. Hộp nào bạn đã đổi vật phẩm thì giữ nguyên.</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>Lucky Coin</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>Thêm Lucky Coin (xu may mắn) vào danh sách vật phẩm; việc đổi xu ở Delgado và lệnh /luckycoin cần vật phẩm này.</value></data>
+  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>Đồ rơi của trùm, Quà tặng GM và quái vàng</value></data>
+  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>Cho chín trùm (từ Kundun đến Medusa) đồ rơi riêng, thêm vật phẩm vào hộp Quà tặng GM đang trống và thêm các quái vàng 493 đến 502. Trùm và hộp đã có đồ rơi thì giữ nguyên.</value></data>
   <data name="FixJeweleryPetsDamageCalcsPlugInSeason6_Name" xml:space="preserve">
     <value>Sửa tính sát thương của trang sức và thú cưng</value>
   </data>
@@ -390,6 +396,14 @@
   <data name="AddCashShopUpdatePlugIn_Description" xml:space="preserve">
     <value>Bản cập nhật này thêm cấu hình cửa hàng tiền mặt với các gói của script cửa hàng 512.2012.084 của game client, và các vật phẩm được áp dụng khi dùng từ kho cửa hàng tiền mặt (thẻ nhân vật, mở rộng kho đồ và hành trang).</value>
   </data>
+  <data name="KundunAncientItemsUpdatePlugIn_Name" xml:space="preserve"><value>Vật phẩm cổ xưa của Kundun</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>Kundun rơi một vật phẩm cổ xưa trong 60 % số lần bị hạ, ngoài các đồ rơi khác. Đồ rơi do chủ máy đặt được giữ nguyên.</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>Quái vàng 493 đến 502 xuất hiện</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>Mười quái vàng 493 đến 502 đến cùng đợt Quái Vàng Xâm Lược, mỗi loại ở bản đồ riêng, và rơi Hộp Kundun. Người Lính Vàng, Vepar Vàng và Bánh xe vàng rơi hộp như quái vàng khác cùng bản đồ. Đồ rơi và cài đặt của chủ máy được giữ nguyên.</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Người Lính Vàng rơi hộp</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>Người Lính Vàng rơi cùng loại Hộp Kundun như Titan vàng. Đồ rơi do chủ máy đặt được giữ nguyên.</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>Hộp Hoa Anh Đào có tỉ lệ</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>Hộp Hoa Anh Đào cho vật phẩm trong 10 % số lần mở, thường nhất là Nhánh hoa anh đào vàng, còn lại là 30.000 Zen. Hộp đã được chủ máy chỉnh sẽ giữ nguyên.</value></data>
   <data name="FixAttackSpeedCalculationUpdate_Name" xml:space="preserve">
     <value>Sửa cách tính tốc độ đánh</value>
   </data>
@@ -854,6 +868,8 @@
   <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve">
     <value>Đóng phần đất bên ngoài các bản đồ Season 9 này và sửa các ô đi được của Loren Market, để khớp với bản đồ trong game. Bản đồ đã được chỉnh nền đất thì giữ nguyên.</value>
   </data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: vật phẩm chưa có tác dụng</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Tắt 12 vật phẩm Season 9 chưa làm xong: bộ Bloody Dragon và bảy món chưa có tác dụng, ví dụ Magic Backpack. Quái không còn rơi ra nữa. Món người chơi đang giữ vẫn còn. Bạn có thể bật lại từng món trong danh sách vật phẩm.</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPC chưa có chức năng</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Bỏ Deruvish (Acheron) và Ellin (Chợ Loren) khỏi bản đồ vì hiện chưa có gì để làm với họ. NPC bạn đã dời chỗ hoặc đã đổi thì giữ nguyên.</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve">
@@ -948,6 +964,18 @@
   <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung các bước nhiệm vụ tân thủ Episode 1 và chuẩn bị Hỗn Nguyên Lâu Episode 2 tại NPC 257 còn thiếu, đồng thời đồng bộ phần thưởng Kinh nghiệm và Zen của toàn bộ 120 nhiệm vụ ngẫu nhiên Episode 19 theo gói Season 6.</value></data>
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Name" xml:space="preserve"><value>Bổ sung danh sách tên dành riêng 1.0.8 cho bộ lọc từ bị cấm</value></data>
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung một lần các từ khóa quản trị chỉ áp dụng cho tên theo chế độ WholeOrPrefix và Substring trên cơ sở dữ liệu hiện có mà không tự bật lại bộ lọc đã tắt.</value></data>
+  <data name="FixCrywolfGateTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Sửa lối vào Pháo Đài Sói ở Thung lũng Loren</value></data>
+  <data name="FixCrywolfGateTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Cho phép đi qua lối vào phía nam của cổng sang Pháo Đài Sói ở Thung lũng Loren, là lối người chơi dùng ngoài giờ Công Thành Chiến. Lối vào phía bắc và mọi ô khác được giữ nguyên.</value></data>
+  <data name="AddIllusionTempleArenaMonstersUpdatePlugIn_Name" xml:space="preserve"><value>Ngôi Đền Ảo Ảnh: bổ sung quái đấu trường còn thiếu của đền 5 và 6</value></data>
+  <data name="AddIllusionTempleArenaMonstersUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung quái đấu trường của Ngôi Đền Ảo Ảnh 6 và biến thể thứ ba của đền 5 để người chơi kiếm được điểm kỹ năng tại đó. Các điểm xuất hiện do chủ máy chủ đã chỉnh sửa được giữ nguyên.</value></data>
+  <data name="FlameOfCondorDropLevelUpdatePlugIn_Name" xml:space="preserve"><value>Ngọn lửa thần điêu rơi tại Doanh trại Balgass</value></data>
+  <data name="FlameOfCondorDropLevelUpdatePlugIn_Description" xml:space="preserve"><value>Cho phép Ngọn lửa thần điêu rơi từ quái ở Doanh trại Balgass. Trước đây cấp rơi của vật phẩm cao hơn cấp của quái nên không bao giờ rơi. Cấp rơi do bạn tự chỉnh được giữ nguyên.</value></data>
+  <data name="SealItemDropRateUpdatePlugIn_Name" xml:space="preserve"><value>Tỉ lệ rơi vật phẩm của Con dấu của cải và Dấu ấn thần thánh</value></data>
+  <data name="SealItemDropRateUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 50 % tỉ lệ rơi vật phẩm, đúng như mô tả trong game, cho Con dấu của cải, Dấu ấn thần thánh và Con dấu của sự giàu có. Lượng Zen rơi ra không đổi.</value></data>
+  <data name="MasterSkillDisplayValuesUpdatePlugIn_Name" xml:space="preserve"><value>Sửa số hiển thị của kỹ năng Master</value></data>
+  <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>Hiển thị đúng phần trăm trong mô tả của các kỹ năng tinh thông Chùy, Thương, Sách Lửa, Sách Gió, Sách Sét và Cường Hóa Quái Triệu Hồi. Trước đây hiện 0,09 thay vì 9. Hiệu quả của kỹ năng không đổi.</value></data>
+  <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>Táo hồi máu ở mọi cấp độ</value></data>
+  <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>Táo hồi 10 % máu tối đa như trong game gốc. Trước đây từ cấp 50 trở lên táo không hồi máu. Các thiết lập bạn đã chỉnh được giữ nguyên.</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Cố định dòng trang bị: giữ nguyên các dòng hoàn hảo</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Chuyển đổi một lần các dòng hoàn hảo đã chọn trong quy tắc đã lưu, vì chọn dòng nào giờ ra đúng dòng đó. Vật phẩm mới vẫn có các dòng như trước.</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Name" xml:space="preserve"><value>Sửa tên tiếng Việt</value></data>

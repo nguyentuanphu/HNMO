@@ -68,6 +68,8 @@ The *Bots* feature plugin, in the "Feature Plugins" section of the
 
 - **`Enabled`** — spawns the bots after the server has started. Off by default.
 - **`Number of accounts`** — how many bot accounts to maintain.
+  A host who hasn't linked an HNMO account can have up to 10 bots online; accounts
+  beyond that are kept and wait.
 - **`Characters per account`** — how many characters each account animates at
   once (at most five).
 - **`Bot capacity %`** — the share of a game server's maximum player count its
