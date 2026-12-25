@@ -106,6 +106,17 @@ internal sealed class ChatCommandArgumentsTests : ChatCommandTestBase
     private static string Describe(ChatCommandArgumentProperty property)
         => $"{property.Name} {property.Type} {property.Argument?.ShortName} {property.Argument?.IsRequired} {string.Join(',', property.ValidValues?.ValidValues ?? [])} {property.Range?.Minimum} {property.Range?.Maximum} {property.ValueReference?.Kind} {property.ValueReference?.GroupWith}";
 
+    /// <summary>The numbers of the references are fixed.</summary>
+    [Test]
+    public void References()
+        => Assert.That(
+            Enum.GetValues<ChatCommandValueReference>().Select(x => $"{x} {(int)x}"),
+            Is.EqualTo(new[]
+            {
+                "None 0", "CharacterName 1", "AccountName 2", "GuildName 3", "Map 4", "MapCoordinateX 5", "MapCoordinateY 6", "ItemGroup 7", "ItemNumber 8", "MonsterNumber 9", "ObjectId 10",
+                "SkillNumber 11", "LanguageIsoCode 12",
+            }));
+
     /// <summary>Values of all kinds.</summary>
     public class TestArgs : ArgumentsBase
     {

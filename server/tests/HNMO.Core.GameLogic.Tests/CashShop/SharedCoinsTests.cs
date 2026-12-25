@@ -69,10 +69,11 @@ internal class SharedCoinsTests : CashShopTestBase
     [TestCase(true, true, "bot", true)]
     [TestCase(true, true, "template", true)]
     [TestCase(true, false, "nameless", true)]
+    [TestCase(true, false, "short", false)]
     public async Task StoreAsync(bool hasStore, bool canPrepare, string account, bool isSaved)
     {
         var stored = this.Player.Account!;
-        (stored.IsBot, stored.IsTemplate, stored.LoginName) = (account == "bot", account == "template", account == "nameless" ? string.Empty : "login");
+        (stored.IsBot, stored.IsTemplate, stored.LoginName) = (account == "bot", account == "template", account switch { "nameless" => string.Empty, "short" => "x", _ => "login" });
         SharedAccountStore.Current = !hasStore ? null : canPrepare ? DispatchProxy.Create<ICoordinatedSharedCoinStore, NoStore>() : DispatchProxy.Create<ISharedAccountStore, NoStore>();
         var saves = 0;
         var result = await SharedCoins.Instance.SaveAsync(this.Player, () =>

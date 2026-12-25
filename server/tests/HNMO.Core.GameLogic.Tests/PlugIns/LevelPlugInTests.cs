@@ -135,6 +135,17 @@ internal sealed class LevelPlugInTests : ActionTestBase
         Assert.That(this.Views.TakeLog().Where(x => x.StartsWith("pet", StringComparison.Ordinal)), Is.EqualTo(new[] { "pet 8 +2 InventoryPetSlot", "pet 8 +2 InventoryPetSlot", "pet 1 +1 InventoryPetSlot" }));
     }
 
+    /// <summary>A pet with its last bit of health still learns.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WeakPetAsync()
+    {
+        var horse = await this.WearAsync(4, InventoryConstants.PetSlot).ConfigureAwait(false);
+        horse.Durability = 1;
+        await new PetExperiencePlugIn().PlayerGainedExperienceAsync(this.Player, 100, null).ConfigureAwait(false);
+        Assert.That((horse.PetExperience, horse.Level), Is.EqualTo((20, 0)));
+    }
+
     /// <summary>Only a whole pet below its highest level learns; then the other one gets the whole share.</summary>
     /// <param name="durability">The health of the raven.</param>
     /// <param name="level">The level of the raven.</param>

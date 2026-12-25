@@ -478,6 +478,26 @@ internal class GameContextTests : GameContextTestBase
         Assert.That(this.Game.DropCatalog, Is.Not.SameAs(before));
     }
 
+    /// <summary>The list of servers counts bots, unless the host leaves them out. Who hasn't logged in yet doesn't count.</summary>
+    [Test]
+    public async Task ShownPlayersAsync()
+    {
+        await this.EnterAsync("Human").ConfigureAwait(false);
+        foreach (var name in new[] { "Bot1", "Bot2" })
+        {
+            (await this.EnterAsync(name).ConfigureAwait(false)).Account!.IsBot = true;
+        }
+
+        Assert.That(this.Game.TryAddPlayer(new(this.Game, new PlayerViews())), Is.True);
+        Assert.That((this.Game.PlayerCount, this.Game.WaitingForLoginCount, this.Game.LoggedInPlayerCount, this.Game.HumanLoggedInPlayerCount, this.Game.LoadIndicatorPlayerCount), Is.EqualTo((4, 1, 3, 1, 3)));
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IFeaturePlugIn>(new HNMO.GameLogic.Bots.BotFeaturePlugIn { Configuration = new() { IncludeBotsInLoadIndicators = false } });
+        Assert.That(this.Game.LoadIndicatorPlayerCount, Is.EqualTo(1));
+
+        // A server which doesn't count its players shows nobody.
+        IGameServerContext other = this.World;
+        Assert.That((other.WaitingForLoginCount, other.LoadIndicatorPlayerCount), Is.EqualTo((0, 0)));
+    }
+
     /// <summary>A feature is found by its type as long as it's switched on.</summary>
     [Test]
     public void Features()

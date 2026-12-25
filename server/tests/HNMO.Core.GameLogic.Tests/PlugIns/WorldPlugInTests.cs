@@ -46,6 +46,11 @@ internal sealed class WorldPlugInTests : GameContextTestBase
         Assert.That((map.GetObjects().OfType<Monster>().Count(), map.GetObjects().OfType<NonPlayerCharacter>().Count(x => x is not AttackableNpcBase)), Is.EqualTo((monsters, 1)));
     }
 
+    /// <summary>What a new line of the settings begins with.</summary>
+    [Test]
+    public void NewLines()
+        => Assert.That((new MonsterAmountConfiguration.MapAmount().Multiplier, new MonsterAttributeScalerConfiguration.MapPercentage().Percentage), Is.EqualTo((1.0, 25f)));
+
     /// <summary>The monsters get stronger once, and have their whole health.</summary>
     /// <param name="all">The percentage for all values.</param>
     /// <param name="ofMap">The percentage of the map, if it has one.</param>
@@ -53,6 +58,7 @@ internal sealed class WorldPlugInTests : GameContextTestBase
     /// <param name="defense">The defense of 50.</param>
     /// <returns>The task.</returns>
     [TestCase(0f, null, 140f, 55f)]
+    [TestCase(1f, null, 101f, 50.5f)]
     [TestCase(20f, null, 120f, 60f)]
     [TestCase(20f, 50f, 150f, 75f)]
     [TestCase(20f, 0f, 100f, 50f)]

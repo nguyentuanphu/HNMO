@@ -12,6 +12,7 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.Pathfinding;
 using Guild = HNMO.DataModel.Entities.Guild;
 using Model = HNMO.Persistence.BasicModel;
@@ -279,5 +280,23 @@ internal class CastleSiegeEquipmentTests : CastleSiegeBattleTestBase
         Assert.That((await guilds.GetByIdAsync<Guild>(ally).ConfigureAwait(false))!.Score, Is.EqualTo(30));
         await this.TickAsync(3).ConfigureAwait(false);
         Assert.That((Count(guard), scores.Count), Is.EqualTo((1, 1)));
+    }
+
+    /// <summary>The score of a guild from which nobody is there is really stored.</summary>
+    [Test]
+    public async Task ScoreIsStoredAsync()
+    {
+        var saves = this.WatchSaves();
+        saves.HasTypedContexts = true;
+        await this.ReplaceGameAsync(0).ConfigureAwait(false);
+        (this.Settings.GuildScoreCastleSiege, this.Settings.GuildScoreCastleSiegeMembers) = (1, 0);
+        await this.BeginAsync().ConfigureAwait(false);
+        this.World.Servers.Answers["GetGuildIdAsync"] = _ => 0u;
+        saves.Log.Clear();
+        await this.EndAsync().ConfigureAwait(false);
+        Assert.That(
+            saves.Log.SkipWhile(x => x != nameof(IPersistenceContextProvider.CreateNewGuildContext)).TakeWhile(x => x != nameof(IDisposable.Dispose)),
+            Is.EqualTo(new[] { "CreateNewGuildContext", "GetByIdAsync", "SaveChangesAsync" }));
+        Assert.That(saves.Log.Count(x => x == nameof(IPersistenceContextProvider.CreateNewGuildContext)), Is.EqualTo(1), "The other guilds get nothing.");
     }
 }
