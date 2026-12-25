@@ -149,7 +149,43 @@ const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
 .s9w-storage:has(#btn_expand.hidden) :is(#btn_insert, #btn_take, #btn_lock) { width: 80px !important; }
 .s9w-storage:has(#btn_expand.hidden) #btn_insert { left: 38.5px !important; }
 .s9w-storage:has(#btn_expand.hidden) #btn_take { left: 123.5px !important; }
-.s9w-storage:has(#btn_expand.hidden) #btn_lock { left: 208.5px !important; }`;
+.s9w-storage:has(#btn_expand.hidden) #btn_lock { left: 208.5px !important; }
+/* Character stat labels: give the label room toward the right-aligned value so all five stay one readable size. */
+.s9w-character_info .attr-label { width: 74px !important; }
+.s9w-character_info .attr-value { left: 108px !important; width: 32px !important; text-align: right !important; }
+/* Short landscape viewports (e.g. 844x390): keep all text >= 11px on screen without stretching glyphs. */
+.s9w-party_info.s9-short-readable :is(#title, .party-name, .party-map, .party-coord, .party-hp-text, .party-empty-msg, .party-empty-msg span) {
+  font-size: var(--s9-min-font, 19px) !important;
+  line-height: 1.15 !important;
+  transform: scaleX(var(--s9-text-scale-x, 1)) !important;
+  transform-origin: left top !important;
+}
+.s9w-party_info.s9-short-readable .party-coord { transform-origin: right top !important; left: 170px !important; width: 105px !important; }
+.s9w-party_info.s9-short-readable #title { width: 254px !important; }
+.s9w-party_info.s9-short-readable #btn_exit { left: 259px !important; }
+.s9w-party_info.s9-short-readable .party-list,
+.s9w-party_info.s9-short-readable .party-row,
+.s9w-party_info.s9-short-readable .gbox-content-fill { width: 280px !important; }
+.s9w-party_info.s9-short-readable .party-row { height: 82px !important; }
+.s9w-party_info.s9-short-readable .gbox-content-fill { height: 62px !important; }
+.s9w-party_info.s9-short-readable .party-name { top: 2px !important; width: 225px !important; }
+.s9w-party_info.s9-short-readable .party-hp-bar { top: 25px !important; width: 250px !important; }
+.s9w-party_info.s9-short-readable .party-hp-text { top: 33px !important; width: 250px !important; }
+.s9w-party_info.s9-short-readable .party-map { top: 56px !important; width: 162px !important; }
+.s9w-party_info.s9-short-readable .party-coord { top: 56px !important; }
+.s9w-party_info.s9-short-readable .party-kick-btn { left: 258px !important; }
+.s9w-party_info.s9-short-readable .party-empty-msg { width: 264px !important; }
+.s9w-character_info.s9-short-readable :is(#name, #classname, #servername, .level-label, .level-value, .resets-text, .levelup-point-label, .levelup-point-value, .exp-text, .point-probability-text, .point-text, .attr-label, .attr-value, .attr-lines span) {
+  font-size: var(--s9-min-font, 19px) !important;
+  line-height: 1.05 !important;
+  transform: scaleX(var(--s9-text-scale-x, 1)) !important;
+  transform-origin: left top !important;
+}
+.s9w-character_info.s9-short-readable .attr-lines span { width: calc(100% / var(--s9-text-scale-x, 1)) !important; }
+.s9w-character_info.s9-short-readable :is(#name, #classname, #servername) { transform-origin: center top !important; }
+.s9w-character_info.s9-short-readable .s9-caption-words { display: inline-block; transform: scaleX(var(--s9-text-scale-x, 1)) !important; transform-origin: center center !important; }
+.s9w-character_info.s9-short-readable .attr-value { transform-origin: right top !important; }
+.s9w-character_info.s9-short-readable .attr-label { width: 100px !important; }`;
 
 /**
  * Lays a parsed document out on its frame; returns the window's size in canvas units and the CSS of its bitmaps.
@@ -293,7 +329,9 @@ export function fitSeasonNineTexts(root: ParentNode): void {
     if (fitted.get(element) === state) continue;
     fitted.set(element, state);
 
-    const field = Number(element.dataset.s9Fit);
+    const rawField = Number(element.dataset.s9Fit);
+    const minFloor = parseFloat(style.getPropertyValue('--s9-min-font')) || 0;
+    const field = Math.max(rawField, minFloor);
     const width = (value: string): number => {
       ruler!.font = `${style.fontWeight} ${field}px ${style.fontFamily}`;
       return ruler!.measureText(value).width;
@@ -301,7 +339,7 @@ export function fitSeasonNineTexts(root: ParentNode): void {
     const padding = element.dataset.s9Padding ??= `${element.style.paddingTop} ${element.style.paddingRight} 0 ${element.style.paddingLeft}`;
     element.style.padding = padding;
     const room = element.clientWidth - parseFloat(element.style.paddingLeft) - parseFloat(element.style.paddingRight);
-    const oneLine = Math.max(Math.min(SMALLEST_FONT, field), field * Math.min(1, room / width(text)));
+    const oneLine = Math.max(Math.min(SMALLEST_FONT, field), minFloor, field * Math.min(1, room / width(text)));
     const lines = words !== element || style.textAlign === 'center' ? captionLines(text) : null;
     if (lines && oneLine < field * SMALLEST_SHARE) {
       const side = element.clientWidth * 0.04, height = element.clientHeight;

@@ -205,7 +205,17 @@ export class CharacterWindow {
 
   get dockedWidth(): number {
     const frame = this.doc?.seasonNine;
-    return frame ? frame.width * SEASON_NINE_UNIT : PANEL_WIDTH;
+    if (!frame) return PANEL_WIDTH;
+    const width = frame.width * SEASON_NINE_UNIT;
+    const height = frame.height * SEASON_NINE_UNIT;
+    const total = Math.max(width, this.options.totalWidth?.() ?? 0);
+    const scale = fittedPanelScale(total, height);
+    const scaleY = scale * SEASON_NINE_UNIT;
+    if (scaleY < 0.85 && window.innerWidth > window.innerHeight * 1.3) {
+      const scaleX = Math.max(scaleY, Math.min(0.95, (window.innerWidth - 20) / frame.width));
+      return (frame.width * scaleX) / scale;
+    }
+    return width;
   }
 
   async toggle(): Promise<void> {
@@ -275,13 +285,25 @@ export class CharacterWindow {
     const right = this.options.dockRight?.() ?? 0;
     const total = Math.max(right + width, this.options.totalWidth?.() ?? 0);
     const scale = fittedPanelScale(total, height);
+    const scaleY = scale * unit;
+    const scaleX = frame && scaleY < 0.85 && window.innerWidth > window.innerHeight * 1.3
+      ? Math.max(scaleY, Math.min(0.95, (window.innerWidth - right * scale - 20) / frame.width))
+      : scaleY;
+    this.panel.classList.toggle('s9-short-readable', Boolean(frame && scaleY < 0.85));
+    if (frame && scaleY < 0.85) {
+      this.panel.style.setProperty('--s9-min-font', `${Math.ceil(11 / scaleY)}px`);
+      this.panel.style.setProperty('--s9-text-scale-x', (scaleY / scaleX).toFixed(4));
+    } else {
+      this.panel.style.removeProperty('--s9-min-font');
+      this.panel.style.removeProperty('--s9-text-scale-x');
+    }
     Object.assign(this.panel.style, {
-      left: `${window.innerWidth - (right + width) * scale}px`,
+      left: `${window.innerWidth - right * scale - (frame ? frame.width * scaleX : width * scale)}px`,
       top: `${frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(429, scale)}px`,
-      transform: `scale(${scale * unit})`,
+      transform: scaleX > scaleY ? `scale(${scaleX}, ${scaleY})` : `scale(${scaleY})`,
       transformOrigin: 'left top',
     });
-    this.doc.setScale(scale * unit);
+    this.doc.setScale(scaleY);
     this.model.text_px = nativeTextPx();
     this.doc.update();
   }

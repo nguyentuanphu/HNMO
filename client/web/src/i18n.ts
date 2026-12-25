@@ -85,8 +85,8 @@ function buildPatterns(entries: Record<string, string>): Pattern[] {
     if (parts.length < 2) continue;
     const literal = parts.join('').replace(/\W/g, '');
     if (literal.length < 3) continue; // "%d", "%s %s": too general to recognise
-    const source = parts.map(escapeRegex).join('(.+?)');
-    list.push({ regex: new RegExp(`^${source}$`), template: vietnamese });
+    const source = parts.map((part) => escapeRegex(part.replaceAll('%%', '%'))).join('(.+?)');
+    list.push({ regex: new RegExp(`^${source}$`), template: vietnamese.replaceAll('%%', '%') });
   }
   // Longer texts first, so "Level: %d (%d)" wins over "Level: %d".
   return list.sort((a, b) => b.regex.source.length - a.regex.source.length);

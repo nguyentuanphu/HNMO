@@ -262,7 +262,7 @@ for (const missing of ['InventoryFrame.ozg', 'popup_bg03.ozd', 'btn_s02.ozd']) {
   });
 }
 
-async function openCharacterAndBag(page: Page, season: string, language: string): Promise<{ isS9: boolean; overlap: boolean; outOfScreen: boolean; statBtns: number }> {
+async function openCharacterAndBag(page: Page, season: string, language: string): Promise<{ isS9: boolean; overlap: boolean; outOfScreen: boolean; statBtns: number; labelSizes: number[]; text: string }> {
   await page.route('**/data/s9/Interface/GFx/*', (route) => {
     const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
     return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
@@ -283,7 +283,7 @@ async function openCharacterAndBag(page: Page, season: string, language: string)
     const windows = new (await load('ui/itemWindows')).ItemWindows({ inventory, parent: document.body });
     const { CharacterWindow } = await load('ui/characterWindow');
     const charWin = new CharacterWindow({
-      connection, stats, inventory, classIndex: 4, name: 'DarkLordHN', serverName: 'World 1', parent: document.body,
+      connection, stats, inventory, classIndex: 4, name: 'DarkLordHN', serverName: 'Season 9', parent: document.body,
       totalWidth: () => windows.columnsWidth,
       onToggle: (open: boolean) => {
         windows.dockedRight = open ? 1 : 0;
@@ -297,15 +297,19 @@ async function openCharacterAndBag(page: Page, season: string, language: string)
     windows.dockedRightWidth = charWin.dockedWidth;
     windows.placeAll();
     charWin.place();
+    await new Promise((resolve) => setTimeout(resolve, 150));
     const charPanel = (charWin as any).doc.$('#panel') as HTMLElement;
     const bagPanel = windows.bag.panel as HTMLElement;
     const cr = charPanel.getBoundingClientRect();
     const br = bagPanel.getBoundingClientRect();
+    const scaleY = cr.height / charPanel.offsetHeight;
     return {
       isS9: charPanel.classList.contains('s9-frame') && charPanel.classList.contains('s9w-character_info'),
       overlap: br.right > cr.left + 0.5,
       outOfScreen: cr.left < -0.5 || cr.top < -0.5 || cr.right > innerWidth + 0.5 || cr.bottom > innerHeight + 0.5 || br.left < -0.5 || br.bottom > innerHeight + 0.5,
       statBtns: charPanel.querySelectorAll('.stat-btn:not(.hidden)').length,
+      labelSizes: [...charPanel.querySelectorAll<HTMLElement>('.attr-label')].map((el) => parseFloat(getComputedStyle(el).fontSize) * scaleY),
+      text: charPanel.textContent ?? '',
     };
   }, { season, language });
 }
@@ -315,7 +319,17 @@ for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390',
     test(`character_info stands in CharacterFrame beside open bag (${label}, ${language})`, async ({ page }) => {
       await page.setViewportSize(vp);
       const res = await openCharacterAndBag(page, 's9', language);
-      expect(res).toEqual({ isS9: true, overlap: false, outOfScreen: false, statBtns: 5 });
+      expect({ isS9: res.isS9, overlap: res.overlap, outOfScreen: res.outOfScreen, statBtns: res.statBtns }).toEqual({
+        isS9: true, overlap: false, outOfScreen: false, statBtns: 5,
+      });
+      expect(Math.max(...res.labelSizes) - Math.min(...res.labelSizes)).toBeLessThan(0.5);
+      if (vp.width === 1366 || vp.width === 844) {
+        for (const px of res.labelSizes) expect(px).toBeGreaterThanOrEqual(10.8);
+      }
+      if (language === 'vi') {
+        expect(res.text).not.toContain('Critical damage rate');
+        expect(res.text).not.toContain('Kỹ năng Damage');
+      }
     });
   }
 }
@@ -324,11 +338,13 @@ for (const season of ['s6', 'arena', 'classic']) {
   test(`another season keeps its own character_info (${season})`, async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
     const res = await openCharacterAndBag(page, season, 'vi');
-    expect(res).toEqual({ isS9: false, overlap: false, outOfScreen: false, statBtns: 5 });
+    expect({ isS9: res.isS9, overlap: res.overlap, outOfScreen: res.outOfScreen, statBtns: res.statBtns }).toEqual({
+      isS9: false, overlap: false, outOfScreen: false, statBtns: 5,
+    });
   });
 }
 
-async function openParty(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; rows: number; kickBtns: number }> {
+async function openParty(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; rows: number; kickBtns: number; textSizes: number[] }> {
   await page.route('**/data/s9/Interface/GFx/*', (route) => {
     const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
     return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
@@ -351,11 +367,14 @@ async function openParty(page: Page, season: string, language: string): Promise<
     await win.open();
     const panel = (win as any).doc.$('#panel') as HTMLElement;
     const r = panel.getBoundingClientRect();
+    const scaleY = r.height / panel.offsetHeight;
     return {
       isS9: panel.classList.contains('s9-frame') && panel.classList.contains('s9w-party_info'),
       outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
       rows: panel.querySelectorAll('.party-row').length,
       kickBtns: panel.querySelectorAll('.party-kick-btn').length,
+      textSizes: [...panel.querySelectorAll<HTMLElement>('.party-name, .party-map, .party-coord, .party-hp-text')]
+        .map((el) => parseFloat(getComputedStyle(el).fontSize) * scaleY),
     };
   }, { season, language });
 }
@@ -365,7 +384,12 @@ for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390',
     test(`party_info stands in PartyFrame (${label}, ${language})`, async ({ page }) => {
       await page.setViewportSize(vp);
       const res = await openParty(page, 's9', language);
-      expect(res).toEqual({ isS9: true, outOfScreen: false, rows: 2, kickBtns: 2 });
+      expect({ isS9: res.isS9, outOfScreen: res.outOfScreen, rows: res.rows, kickBtns: res.kickBtns }).toEqual({
+        isS9: true, outOfScreen: false, rows: 2, kickBtns: 2,
+      });
+      if (vp.width === 844) {
+        for (const px of res.textSizes) expect(px).toBeGreaterThanOrEqual(10.8);
+      }
     });
   }
 }
@@ -374,7 +398,9 @@ for (const season of ['s6', 'arena', 'classic']) {
   test(`another season keeps its own party_info (${season})`, async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
     const res = await openParty(page, season, 'vi');
-    expect(res).toEqual({ isS9: false, outOfScreen: false, rows: 2, kickBtns: 2 });
+    expect({ isS9: res.isS9, outOfScreen: res.outOfScreen, rows: res.rows, kickBtns: res.kickBtns }).toEqual({
+      isS9: false, outOfScreen: false, rows: 2, kickBtns: 2,
+    });
   });
 }
 

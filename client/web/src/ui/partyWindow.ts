@@ -142,11 +142,23 @@ export class PartyWindow {
     const width = (frame ? frame.width : PANEL_WIDTH) * unit;
     const height = (frame ? frame.height : 429) * unit;
     const scale = fittedPanelScale(width, height);
-    this.doc.setScale(scale * unit);
+    const scaleY = scale * unit;
+    const shortReadable = Boolean(frame && scaleY < 0.85 && window.innerWidth > window.innerHeight * 1.3);
+    const canvasW = shortReadable ? 280 : (frame ? frame.width : width);
+    const scaleX = shortReadable ? Math.max(scaleY, Math.min(0.95, (window.innerWidth - 20) / canvasW)) : scaleY;
+    this.doc.setScale(scaleY);
+    panel.classList.toggle('s9-short-readable', shortReadable);
+    if (shortReadable) {
+      panel.style.setProperty('--s9-min-font', `${Math.ceil(11 / scaleY)}px`);
+      panel.style.setProperty('--s9-text-scale-x', (scaleY / scaleX).toFixed(4));
+    } else {
+      panel.style.removeProperty('--s9-min-font');
+      panel.style.removeProperty('--s9-text-scale-x');
+    }
     Object.assign(panel.style, {
-      left: `${window.innerWidth - width * scale}px`,
+      left: `${window.innerWidth - (frame ? canvasW * scaleX : width * scale)}px`,
       top: `${frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(429, scale)}px`,
-      transform: `scale(${scale * unit})`,
+      transform: scaleX > scaleY ? `scale(${scaleX}, ${scaleY})` : `scale(${scaleY})`,
       transformOrigin: 'left top',
     });
     this.model.text_px = nativeTextPx();
