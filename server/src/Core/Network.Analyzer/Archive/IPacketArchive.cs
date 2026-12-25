@@ -19,6 +19,13 @@ public interface IPacketArchive
     /// <returns>Writes the packets; <c>null</c> if the archive is off, or if the files can't be made.</returns>
     ArchivedSessionWriter? BeginSession(string accountName, int serverId, EndPoint? remoteEndPoint);
 
+    /// <summary>
+    /// Ends the sessions which an earlier run of a server left open, because it crashed. A server calls it when it starts.
+    /// Sessions of other servers aren't touched.
+    /// </summary>
+    /// <param name="serverId">The identifier of the server.</param>
+    void EndInterruptedSessions(int serverId);
+
     /// <summary>Gets the sessions.</summary>
     /// <param name="accountFilter">Only those of accounts with this in their name.</param>
     /// <returns>The sessions, the newest first.</returns>

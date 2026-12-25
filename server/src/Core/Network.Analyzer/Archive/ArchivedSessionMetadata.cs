@@ -19,6 +19,9 @@ public class ArchivedSessionMetadata
     /// <summary>Gets or sets the identifier of the server.</summary>
     public int ServerId { get; set; }
 
+    /// <summary>Gets or sets the identifier of the run of the server; <c>null</c> in sessions which were written before there was one.</summary>
+    public Guid? RunId { get; set; }
+
     /// <summary>Gets or sets the address of the client.</summary>
     public string? RemoteEndPoint { get; set; }
 
@@ -30,6 +33,12 @@ public class ArchivedSessionMetadata
 
     /// <summary>Gets or sets the time at which it ended, in UTC; <c>null</c> while it's running.</summary>
     public DateTime? EndTimestamp { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the server stopped before the session ended. Then the end is the time of the last packet,
+    /// or the start if there is none.
+    /// </summary>
+    public bool WasInterrupted { get; set; }
 
     /// <summary>Gets or sets the number of packets in the files.</summary>
     public long PacketCount { get; set; }

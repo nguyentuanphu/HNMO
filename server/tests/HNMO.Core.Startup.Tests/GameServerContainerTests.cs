@@ -197,7 +197,10 @@ internal sealed class GameServerContainerTests : IGameServerFactory
         await this._container.InitializeGameServerAsync(0).ConfigureAwait(false);
         Assert.That(this._log, Is.EqualTo(new[] { "0: ShutdownAsync" }));
         Assert.That(this._gameServers[0], Is.SameAs(this._made[0].Server));
+        var removed = this._made[1];
+        Assert.That(removed.IsDisposed, Is.False);
         await this._container.RemoveGameServerAsync(1).ConfigureAwait(false);
+        Assert.That(removed.IsDisposed, Is.True);
         await this._container.RemoveGameServerAsync(7).ConfigureAwait(false);
         await this._container.InitializeGameServerAsync(7).ConfigureAwait(false);
         Assert.That(this._servers.Servers.Select(x => x.Id), Is.EqualTo(new[] { 5, 0 }));

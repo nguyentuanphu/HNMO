@@ -22,6 +22,21 @@ public sealed class NetworkObservationHandler(int serverId, IPacketArchive? arch
     private readonly ConcurrentDictionary<Guid, WatchedConnection> _connections = new();
     private readonly ConcurrentDictionary<Task, bool> _endings = new();
 
+    /// <summary>Ends the sessions in the archive which this server left open when it crashed.</summary>
+    public void EndInterruptedSessions()
+    {
+        try
+        {
+            archive?.EndInterruptedSessions(serverId);
+        }
+#pragma warning disable CA1031 // The archive must not stop anything else.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            logger.LogError(exception, "The interrupted sessions of server {Id} couldn't be ended.", serverId);
+        }
+    }
+
     /// <summary>Follows a player until the connection ends.</summary>
     /// <param name="player">The player.</param>
     public void Watch(RemotePlayer player)

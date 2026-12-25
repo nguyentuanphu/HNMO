@@ -160,6 +160,7 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
             this.ServerState = ServerState.Starting;
             try
             {
+                this._observation.EndInterruptedSessions();
                 foreach (var listener in this._listeners)
                 {
                     await listener.StartAsync().ConfigureAwait(false);

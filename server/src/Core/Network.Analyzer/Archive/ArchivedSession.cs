@@ -67,15 +67,7 @@ public sealed class ArchivedSession : ICapturedConnection
     }
 
     private static Packet? ReadPacket(string line, PacketAnalyzer? analyzer, int? version)
-        => line.Split(';') is { Length: >= 4 } fields
-            && long.TryParse(fields[0], CultureInfo.InvariantCulture, out var ticks)
-            && bool.TryParse(fields[1], out var toServer)
-            && int.TryParse(fields[2], CultureInfo.InvariantCulture, out var size)
-            && size >= SessionFiles.MinimumPacketSize
-            && fields[3].TryParseArray() is { } data
-            && data.Length == size
-            ? new Packet(TimeSpan.FromTicks(ticks), data, toServer, analyzer, version)
-            : null;
+        => SessionFiles.ReadLine(line) is { } packet ? new Packet(packet.Time, packet.Data, packet.ToServer, analyzer, version) : null;
 
     private static int? ReadVersion(string? text)
         => text?.Split('.') is [var season, var episode]

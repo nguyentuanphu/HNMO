@@ -326,6 +326,63 @@ internal class PacketArchiveTests
     }
 
     [Test]
+    public async Task InterruptedSessionsAsync()
+    {
+        var before = this.Create();
+        var writer = before.BeginSession("crash", 1, null)!;
+        var other = before.BeginSession("other", 2, null)!;
+        var archive = this.Create();
+        this.WriteLines(writer, ["", "100;True;3;C1 03 00;1", "900;False;4;C1 04 00 01;2", "800;True;3;C1 03 00;3", "5000;True;3;C1 0"], ["", $"{long.MaxValue};True;3;C1 03 00;9"]);
+        this.WriteLines(other, ["", "100;True;3;C1 03 00;1"]);
+        var running = archive.BeginSession("new", 1, null)!;
+        archive.EndInterruptedSessions(3);
+        Assert.That(archive.GetSessions().Select(x => x.IsRunning), Is.All.True);
+
+        archive.EndInterruptedSessions(1);
+        var ended = this.ReadMetadata(writer.DirectoryPath);
+        Assert.That((ended.EndTimestamp, ended.WasInterrupted), Is.EqualTo((Start.AddTicks(900), true)));
+        Assert.That((ended.PacketCount, ended.TotalBytes), Is.EqualTo((4, 13)));
+        Assert.That((ended.SessionId, ended.AccountName, ended.ServerId), Is.EqualTo((writer.GetMetadata().SessionId, "crash", 1)));
+        var untouched = this.ReadMetadata(other.DirectoryPath);
+        Assert.That((untouched.EndTimestamp, untouched.WasInterrupted, untouched.PacketCount), Is.EqualTo(((DateTime?)null, false, 0)));
+        Assert.That(archive.GetSession(running.GetMetadata().SessionId)!.IsRunning);
+
+        archive.EndInterruptedSessions(2);
+        Assert.That(this.ReadMetadata(other.DirectoryPath).EndTimestamp, Is.EqualTo(Start.AddTicks(100)));
+        await running.CompleteAsync().ConfigureAwait(false);
+        Assert.That((this.ReadMetadata(running.DirectoryPath).WasInterrupted, this.ReadMetadata(running.DirectoryPath).RunId), Is.EqualTo((false, running.GetMetadata().RunId)));
+        Assert.That(running.GetMetadata().RunId, Is.Not.Null.And.Not.EqualTo(writer.GetMetadata().RunId));
+    }
+
+    [Test]
+    public void InterruptedSessionWithoutPackets()
+    {
+        // Sessions which were written before there were runs count as those of an earlier one. What has ended stays.
+        this.WriteSession("a/1", Start.AddDays(-1), null);
+        this.WriteSession("b/1", Start.AddDays(-1), Start);
+        var archive = this.Create();
+        archive.EndInterruptedSessions(0);
+        Assert.That(archive.GetSessions().Select(x => (x.Metadata.EndTimestamp, x.Metadata.WasInterrupted)), Is.EquivalentTo(new (DateTime?, bool)[] { (Start.AddDays(-1), true), (Start, false) }));
+    }
+
+    [Test]
+    public void InterruptedSessionsAreCleanedUp()
+    {
+        this._options.RetentionDays = 30;
+        this.WriteSession("a/1", Start.AddDays(-31), null);
+        this.WriteSession("b/1", Start.AddDays(-29), null);
+        var archive = this.Create();
+        archive.RunHousekeeping();
+        Assert.That(archive.GetSessions(), Has.Count.EqualTo(2), "They count as running.");
+        this._options.ArchiveEnabled = false;
+        archive.EndInterruptedSessions(0);
+        Assert.That(archive.GetSessions().Select(x => x.Metadata.SessionId), Is.EqualTo(new[] { "b/1" }));
+
+        this._options.ArchivePath = Path.Combine(this._folder, "missing");
+        Assert.DoesNotThrow(() => archive.EndInterruptedSessions(0));
+    }
+
+    [Test]
     public async Task WriteErrorAsync()
     {
         this.Create();
@@ -379,6 +436,19 @@ internal class PacketArchiveTests
     private PacketArchive Create() => new(Options.Create(this._options), NullLogger<PacketArchive>.Instance, this._clock);
 
     private ArchivedSessionMetadata ReadMetadata(string folder) => JsonSerializer.Deserialize<ArchivedSessionMetadata>(File.ReadAllText(Path.Combine(folder, "session.json")))!;
+
+    /// <summary>Writes what a crashed server leaves. Its writer doesn't touch the files, because it gets no packets.</summary>
+    private void WriteLines(ArchivedSessionWriter writer, params string[][] parts)
+    {
+        var metadata = this.ReadMetadata(writer.DirectoryPath);
+        foreach (var (index, lines) in parts.Index())
+        {
+            metadata.Parts.Add($"part-{index:D3}.mucap");
+            File.WriteAllLines(Path.Combine(writer.DirectoryPath, metadata.Parts[^1]), lines);
+        }
+
+        File.WriteAllText(Path.Combine(writer.DirectoryPath, "session.json"), JsonSerializer.Serialize(metadata));
+    }
 
     private ArchivedSessionInfo WriteSession(string id, params (string Name, List<string> Lines)[] parts) => this.WriteSession(id, Start, null, parts);
 

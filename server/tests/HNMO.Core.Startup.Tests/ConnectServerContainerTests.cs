@@ -102,6 +102,7 @@ internal sealed class ConnectServerContainerTests
     /// <returns>The task.</returns>
     [TestCase(false, null, 10000)]
     [TestCase(true, 100, 100)]
+    [TestCase(true, 1, 1)]
     [TestCase(true, 0, 10000)]
     [TestCase(true, 20000, 10000)]
     public async Task SettingsOfTheHostAsync(bool hasSettings, int? limit, int expected)

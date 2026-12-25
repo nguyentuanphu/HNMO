@@ -10,7 +10,7 @@ using HNMO.Interfaces;
 
 /// <summary>A server which only notes what is asked of it.</summary>
 /// <typeparam name="T">The kind of the server.</typeparam>
-internal class FakeServer<T> : DispatchProxy
+internal class FakeServer<T> : DispatchProxy, IAsyncDisposable
     where T : class, IManageableServer
 {
     /// <summary>Gets the server for the program.</summary>
@@ -24,6 +24,9 @@ internal class FakeServer<T> : DispatchProxy
 
     /// <summary>Gets or sets the identifier of the settings.</summary>
     public Guid ConfigurationId { get; set; }
+
+    /// <summary>Gets a value indicating whether it was freed.</summary>
+    public bool IsDisposed { get; private set; }
 
     /// <summary>Gets or sets how the state is found.</summary>
     public Func<ServerState> State { get; set; } = () => ServerState.Stopped;
@@ -56,6 +59,13 @@ internal class FakeServer<T> : DispatchProxy
             return Task.CompletedTask;
         };
         return result;
+    }
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync()
+    {
+        this.IsDisposed = true;
+        return default;
     }
 
     /// <inheritdoc />

@@ -63,6 +63,7 @@ public sealed class ArchivedSessionWriter : IPacketCaptureSink, IAsyncDisposable
                 AccountName = this._metadata.AccountName,
                 CharacterNames = [.. this._metadata.CharacterNames],
                 ServerId = this._metadata.ServerId,
+                RunId = this._metadata.RunId,
                 RemoteEndPoint = this._metadata.RemoteEndPoint,
                 ClientVersion = this._metadata.ClientVersion,
                 StartTimestamp = this._metadata.StartTimestamp,

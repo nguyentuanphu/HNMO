@@ -103,6 +103,29 @@ internal sealed class NetworkObservationTests : GameServerTestBase
         }
     }
 
+    /// <summary>When a server starts, the sessions which it left open end.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task StartAfterACrashAsync()
+    {
+        var before = this.CreateArchive(true);
+        var (crashed, other) = (before.BeginSession("crashed", 7, null)!, before.BeginSession("other", 8, null)!);
+        await using (crashed.ConfigureAwait(false))
+        {
+            await using (other.ConfigureAwait(false))
+            {
+                var archive = this.CreateArchive(true);
+                var server = this.CreateServer(this.CreateDefinition(7), archive);
+                await using (server.ConfigureAwait(false))
+                {
+                    Assert.That(archive.GetSessions().Select(x => x.IsRunning), Is.All.True);
+                    await server.StartAsync().ConfigureAwait(false);
+                    Assert.That(archive.GetSessions().Where(x => x.IsRunning).Select(x => x.Metadata.AccountName), Is.EqualTo(new[] { "other" }));
+                }
+            }
+        }
+    }
+
     /// <summary>If the archive is off, nothing is written.</summary>
     /// <param name="hasArchive">Whether there is an archive.</param>
     /// <returns>The task.</returns>
@@ -213,6 +236,8 @@ internal sealed class NetworkObservationTests : GameServerTestBase
     private sealed class SlowArchive(ArchivedSessionWriter writer) : IPacketArchive
     {
         public bool IsEnabled => true;
+
+        public void EndInterruptedSessions(int serverId) => throw new InvalidOperationException("The server starts nevertheless.");
 
         public ArchivedSessionWriter BeginSession(string accountName, int serverId, EndPoint? remoteEndPoint) => writer;
 

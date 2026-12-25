@@ -24,6 +24,7 @@ public sealed class PacketArchive : IPacketArchive
 
     private readonly ConcurrentDictionary<string, ArchivedSessionWriter> _writers = new();
     private readonly Lock _syncRoot = new();
+    private readonly Guid _runId = Guid.NewGuid();
     private readonly NetworkObservationOptions _options;
     private readonly ILogger<PacketArchive> _logger;
     private readonly TimeProvider _timeProvider;
@@ -66,6 +67,7 @@ public sealed class PacketArchive : IPacketArchive
                     SessionId = id,
                     AccountName = string.IsNullOrWhiteSpace(accountName) ? UnknownAccount : accountName,
                     ServerId = serverId,
+                    RunId = this._runId,
                     RemoteEndPoint = remoteEndPoint?.ToString(),
                     StartTimestamp = start,
                 };
@@ -77,6 +79,32 @@ public sealed class PacketArchive : IPacketArchive
         {
             this._logger.LogError(ex, "The packets of the session {session} aren't archived.", id);
             return null;
+        }
+    }
+
+    /// <inheritdoc />
+    public void EndInterruptedSessions(int serverId)
+    {
+        lock (this._syncRoot)
+        {
+            var open = this.ReadSessions().Where(x => x.IsRunning && x.Metadata.ServerId == serverId && x.Metadata.RunId != this._runId).ToList();
+            foreach (var session in open)
+            {
+                try
+                {
+                    SessionFiles.EndInterrupted(session);
+                    this._logger.LogWarning("The session {session} was interrupted. It ended at {end} UTC.", session.Metadata.SessionId, session.Metadata.EndTimestamp);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    this._logger.LogError(ex, "The interrupted session {session} can't be ended.", session.Metadata.SessionId);
+                }
+            }
+
+            if (open.Count > 0)
+            {
+                this.RunHousekeeping();
+            }
         }
     }
 
@@ -113,7 +141,6 @@ public sealed class PacketArchive : IPacketArchive
     {
         lock (this._syncRoot)
         {
-            // Unconfirmed: a session which didn't end because the server crashed counts as running, and stays forever.
             var sessions = this.ReadSessions().OrderBy(x => x.Metadata.StartTimestamp).ToList();
             var finished = sessions.Where(x => !x.IsRunning && !this._writers.ContainsKey(x.Metadata.SessionId)).ToList();
             if (this._options.RetentionDays > 0)

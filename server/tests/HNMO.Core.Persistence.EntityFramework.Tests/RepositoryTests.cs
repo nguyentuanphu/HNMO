@@ -266,10 +266,10 @@ public class RepositoryTests
 
     /// <summary>The context for one type tracks its objects of the memory, and loads the others with the ones of the database.</summary>
     /// <param name="isCaching">If set to <c>true</c>, the objects come from the memory.</param>
+    /// <param name="usesAll">If set to <c>true</c>, all objects are loaded, else only the one which changes.</param>
     /// <returns>The task.</returns>
-    [TestCase(false)]
-    [TestCase(true)]
-    public async Task TypedContextStoresAsync(bool isCaching)
+    [Test]
+    public async Task TypedContextStoresAsync([Values] bool isCaching, [Values] bool usesAll)
     {
         var provider = this.CreateCachingProvider();
         var database = TypedContext.Create(typeof(MonsterDefinition), this._database!.Options);
@@ -277,7 +277,9 @@ public class RepositoryTests
             ? new CachingEntityFrameworkContext(database, provider, NullLogger<CachingEntityFrameworkContext>.Instance)
             : new EntityFrameworkContext(database, provider, NullLogger<EntityFrameworkContext>.Instance);
         var id = this._configuration.RawMonsters.First().Id;
-        var monster = await context.GetByIdAsync<MonsterDefinition>(id).ConfigureAwait(false);
+        var monster = usesAll
+            ? (MonsterDefinition)(await context.GetAsync<HNMO.DataModel.Configuration.MonsterDefinition>().ConfigureAwait(false)).First(x => x.GetId() == id)
+            : await context.GetByIdAsync<MonsterDefinition>(id).ConfigureAwait(false);
         Assert.That(context.HasChanges, Is.False);
         Assert.That(ReferenceEquals(monster, provider.LoadedGameConfiguration!.RawMonsters.First(x => x.Id == id)), Is.EqualTo(isCaching));
         Assert.That(monster!.RawAttackSkill.Name.ToString(), Is.Not.Empty);

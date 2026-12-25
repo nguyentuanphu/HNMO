@@ -44,6 +44,46 @@ internal static class SessionFiles
         return File.Exists(path) ? new(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), Encoding.UTF8) : null;
     }
 
+    /// <summary>Reads a line with a packet.</summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The time since the start, the direction and the packet; <c>null</c> if the line is broken.</returns>
+    public static (TimeSpan Time, bool ToServer, byte[] Data)? ReadLine(string line)
+        => line.Split(';') is { Length: >= 4 } fields
+            && long.TryParse(fields[0], CultureInfo.InvariantCulture, out var ticks)
+            && bool.TryParse(fields[1], out var toServer)
+            && int.TryParse(fields[2], CultureInfo.InvariantCulture, out var size)
+            && size >= MinimumPacketSize
+            && fields[3].TryParseArray() is { } data
+            && data.Length == size
+            ? (TimeSpan.FromTicks(ticks), toServer, data)
+            : null;
+
+    /// <summary>Ends a session whose server crashed. The numbers come from the files, because the last ones weren't written.</summary>
+    /// <param name="session">The session.</param>
+    public static void EndInterrupted(ArchivedSessionInfo session)
+    {
+        var metadata = session.Metadata;
+        var (count, size, last) = (0L, 0L, TimeSpan.Zero);
+        foreach (var part in metadata.Parts)
+        {
+            using var reader = OpenPart(session, part);
+            reader?.ReadLine();
+            while (reader?.ReadLine() is { } line)
+            {
+                if (ReadLine(line) is { } packet)
+                {
+                    count++;
+                    size += packet.Data.Length;
+                    last = packet.Time > last && packet.Time < DateTime.MaxValue - metadata.StartTimestamp ? packet.Time : last;
+                }
+            }
+        }
+
+        (metadata.PacketCount, metadata.TotalBytes) = (count, size);
+        (metadata.EndTimestamp, metadata.WasInterrupted) = (metadata.StartTimestamp + last, true);
+        WriteMetadata(session.DirectoryPath, metadata);
+    }
+
     /// <summary>Reads what is known about a session.</summary>
     /// <param name="directory">The folder.</param>
     /// <returns>The metadata; <c>null</c> if they are missing or broken.</returns>
