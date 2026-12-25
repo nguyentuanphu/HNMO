@@ -13,7 +13,7 @@
 #include "Core/Platform/ProcessLocale.h"
 #include "Data/GameData/SkillData/SkillStructs.h"
 #include "Engine/Object/ZzzCharacter.h"
-#include "GameLogic/Character/CharacterManager.h"
+#include "Character/CharacterManager.h"
 #include "GameLogic/Quests/QuestMng.h"
 #include "GameLogic/Skills/HnmoSkills.h"
 #include "I18N/All.h"
