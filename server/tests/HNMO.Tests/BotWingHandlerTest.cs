@@ -152,6 +152,32 @@ public class BotWingHandlerTest
     }
 
     /// <summary>
+    /// Q047: when <see cref="BotConfiguration.MaxWearItemLevel"/> is below 9, a second-tier cape is
+    /// granted at the capped level once and is NOT re-granted on subsequent ticks.
+    /// </summary>
+    /// <param name="maxWearItemLevel">The configured max wear item level.</param>
+    [TestCase(8)]
+    [TestCase(0)]
+    public async ValueTask DoesNotRegrantCapeRepeatedlyWhenMaxWearItemLevelIsBelowNineAsync(int maxWearItemLevel)
+    {
+        var regular = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var bot = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(regular.GameContext).ConfigureAwait(false);
+        var botPlugIn = new BotFeaturePlugIn { Configuration = new BotConfiguration { Enabled = true, MaxWearItemLevel = maxWearItemLevel } };
+        bot.GameContext.FeaturePlugIns.AddPlugIn(botPlugIn, true);
+
+        var cape = AddWingDefinition(bot, CapeNumber, Stats.PhysicalBaseDmg, CapeGroup);
+        await WearWingsAsync(bot, cape, 0).ConfigureAwait(false);
+        bot.Attributes![Stats.Level] = 280;
+
+        await BotWingHandler.TryAdvanceWingsAsync(bot).ConfigureAwait(false);
+
+        var equipped = bot.Inventory!.GetItem(InventoryConstants.WingsSlot);
+        Assert.That(equipped, Is.Not.Null);
+        Assert.That(equipped!.Level, Is.EqualTo((byte)maxWearItemLevel));
+        Assert.That(BotWingHandler.PlanNextGrant(bot), Is.Null);
+    }
+
+    /// <summary>
     /// When a class qualifies for more than one pair (the Magic Gladiator may wear both Wings of
     /// Heaven and Satan), the pair whose option matches the fighting style wins.
     /// </summary>
