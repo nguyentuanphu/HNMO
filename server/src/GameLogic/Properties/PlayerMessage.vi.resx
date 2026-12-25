@@ -57,6 +57,9 @@
   <data name="AwardMoneyFailByFullInventory" xml:space="preserve">
     <value>Không thể nhận zen thưởng, hành trang đã đầy.</value>
   </data>
+  <data name="PrizeOnTheGround" xml:space="preserve">
+    <value>Hành trang đã đầy. Phần thưởng nằm dưới đất cạnh bạn, hãy nhặt trước khi rời đi.</value>
+  </data>
   <data name="TradeMoneyExceedsMaximum" xml:space="preserve">
     <value>Giao dịch đã bị hủy: một người sẽ mang nhiều zen hơn mức hành trang cho phép.</value>
   </data>
@@ -1189,5 +1192,8 @@ Mở rộng hành trang: {18}</value>
   </data>
   <data name="MessageCommandUsage" xml:space="preserve">
     <value>Cách dùng: {0} [nội dung tin nhắn]</value>
+  </data>
+  <data name="AccountCharacterSlotsFull" xml:space="preserve">
+    <value>Tài khoản đã đạt số lượng nhân vật tối đa.</value>
   </data>
 </root>

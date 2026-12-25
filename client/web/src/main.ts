@@ -41,7 +41,7 @@ import { applyPixelRatio, frameDue, isBatterySaver, performanceFlags, type HudMo
 import { findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem } from './game/itemUse.js';
 import { loadSkillData, masterSkillToBaseSkill, parseServerCooldownsPacket, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
 import { skillTooltipLines } from './game/skillTooltip.js';
-import { loadItemValueData, repairAllCost } from './game/itemValue.js';
+import { isRepairedWithAll, loadItemValueData, repairAllCost } from './game/itemValue.js';
 import { CharacterWindow } from './ui/characterWindow.js';
 import { PetInfoWindow } from './ui/petInfoWindow.js';
 import { setupMasterLevel } from './ui/masterLevelWindow.js';
@@ -157,7 +157,7 @@ import type { Character } from './game/characters.js';
 import type { EquipmentAppearance, EquipmentSlotName } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
 import { Connection, ConnectionError } from './net/connection.js';
-import { effectiveSeasonSixConnect, hasOpenRealm, homeReturnRealm, realmDiscovery, refreshInitialDiscovery, routeOf, travelFallbackRealm, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
+import { effectiveSeasonSixConnect, hasOpenRealm, homeReturnRealm, movingDataText, realmDiscovery, refreshInitialDiscovery, routeOf, travelFallbackRealm, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
 import { attemptAfterLoss, clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
 import { gaveUpLines, LOSS_TEXTS, refusalOf } from './net/connectionLoss.js';
@@ -1915,6 +1915,11 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   const discovery = realmDiscovery();
   await refreshInitialDiscovery(discovery);
   await languageReady;
+  // The host's first start after an update may move the game data: every game opens when that's done.
+  if (discovery.movingData() !== null) {
+    await discovery.whenDataMoved((percent) => { setStatus(movingDataText(percent, currentLanguage() === 'vi'), percent / 100); });
+    setStatus('Asking the connect server for game servers…');
+  }
   const s6View = discovery.seasonSixView();
   const s6Disabled = s6View.state === 'disabled';
   const effectiveConnect = effectiveSeasonSixConnect(s6View, connectServer);
@@ -2664,7 +2669,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   };
   itemWindows.bag.onDropOnItem = onBagDropOnItem;
   itemWindows.extension.onDropOnItem = onBagDropOnItem;
-  // What repairing everything costs at a repair shop (RepairAllGold, the NPC's price).
+  // What "repair all" costs at a repair shop (RepairAllGold, the NPC's price).
   void loadItemValueData().then(() => { itemWindows.shop.repairAllCost = () => repairAllCost(inventory.items, false); itemWindows.refresh(); })
     .catch((error: unknown) => console.warn('Item prices', error));
   // The smiths and weapon merchants also repair (SetRepairShop: Eo, Zienna, Hanzo, Rhea, Bolo).
@@ -2841,7 +2846,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     worn: () => {
       const result: { slot: number; percent: number; cost: number }[] = [];
       for (let slot = 0; slot < 12; slot++) {
-        if (slot === 8) continue; // pet slot cannot be self-repaired away from an NPC
+        if (!isRepairedWithAll(slot)) continue; // the pet cannot be self-repaired away from an NPC
         const item = inventory.items.get(slot);
         if (!item) continue;
         try {
@@ -4029,7 +4034,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       }
       const slots: number[] = [];
       for (let slot = 0; slot < 12; slot++) {
-        if (slot === 8) continue; // pet slot cannot be self-repaired away from an NPC
+        if (!isRepairedWithAll(slot)) continue; // the pet cannot be self-repaired away from an NPC
         const item = inventory.items.get(slot);
         if (!item) continue;
         try {

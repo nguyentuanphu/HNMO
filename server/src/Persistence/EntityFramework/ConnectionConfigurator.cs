@@ -143,7 +143,7 @@ public static class ConnectionConfigurator
     /// </summary>
     /// <param name="contextType">The type of the context.</param>
     /// <returns>The pool size.</returns>
-    public static int PoolSizeFor(Type contextType) => DatabaseConnectionLimits.PoolSize(ShippedPoolSizeFor(contextType, HnmoSeasonInstance.IsSecondary));
+    public static int PoolSizeFor(Type contextType) => DatabaseConnectionLimits.PoolSize(ShippedPoolSizeFor(contextType, HnmoSeasonInstance.UsesSeparateSharedDatabase()));
 
     /// <summary>
     /// Gets the pool size of the specified context type at <see cref="DatabaseConnectionLimits.ServerMaxConnections"/>.
@@ -153,7 +153,26 @@ public static class ConnectionConfigurator
     /// database: a pool of its own (<see cref="ConfigFileDatabaseConnectionStringProvider"/>).</param>
     /// <returns>The pool size.</returns>
     public static int ShippedPoolSizeFor(Type contextType, bool secondaryProgram)
-        => ShippedPoolSizeFor(contextType, secondaryProgram, DatabaseConnectionLimits.ActiveProgramCount);
+        => DatabaseConnectionLimits.IsSharedHostProgram
+            ? SharedHostPoolSizeFor(contextType)
+            : ShippedPoolSizeFor(contextType, secondaryProgram, DatabaseConnectionLimits.ActiveProgramCount);
+
+    /// <summary>Gets the pool size of the specified context type in the Shared Host, which has the same small pools for any number of seasons.</summary>
+    /// <param name="contextType">The type of the context.</param>
+    /// <returns>The pool size at <see cref="DatabaseConnectionLimits.ServerMaxConnections"/>.</returns>
+    public static int SharedHostPoolSizeFor(Type contextType)
+    {
+        if (contextType.IsAssignableTo(typeof(AccountContext)) || contextType.IsAssignableTo(typeof(TradeContext)))
+        {
+            return DatabaseConnectionLimits.SharedHostAccountPoolSize;
+        }
+
+        return contextType.IsAssignableTo(typeof(ConfigurationContext))
+            || contextType.IsAssignableTo(typeof(FriendContext))
+            || contextType.IsAssignableTo(typeof(GuildContext))
+                ? DatabaseConnectionLimits.SharedHostSmallPoolSize
+                : DatabaseConnectionLimits.SharedHostMainPoolSize;
+    }
 
     /// <summary>
     /// Gets the pool size of the specified context type for <paramref name="programCount"/> enabled server programs.
@@ -206,11 +225,16 @@ public static class ConnectionConfigurator
     public static string SharedDatabaseConnectionString(string ownerConnectionString, bool hostSetsPoolSize)
     {
         var builder = new NpgsqlConnectionStringBuilder(DatabaseConnectionLimits.WithPoolWait(ownerConnectionString));
-        builder.Database = HnmoSeasonInstance.SharedDatabaseName(builder.Database ?? string.Empty);
+        var overrideDb = Environment.GetEnvironmentVariable("HNMO_SHARED_DB_NAME");
+        builder.Database = !string.IsNullOrWhiteSpace(overrideDb)
+            ? overrideDb.Trim()
+            : HnmoSeasonInstance.SharedDatabaseName(builder.Database ?? string.Empty);
         if (!hostSetsPoolSize)
         {
             builder.MaxPoolSize = DatabaseConnectionLimits.PoolSize(
-                DatabaseConnectionLimits.SharedDatabasePoolSizeFor(DatabaseConnectionLimits.ActiveProgramCount));
+                DatabaseConnectionLimits.IsSharedHostProgram
+                    ? DatabaseConnectionLimits.SharedHostSharedDatabasePoolSize
+                    : DatabaseConnectionLimits.SharedDatabasePoolSizeFor(DatabaseConnectionLimits.ActiveProgramCount));
         }
 
         return WithLockTimeout(builder.ToString());
@@ -289,6 +313,139 @@ public static class ConnectionConfigurator
     }
 
     /// <summary>
+    /// Parses a PostgreSQL <c>SHOW max_prepared_transactions</c> value.
+    /// </summary>
+    /// <param name="value">The raw value returned by PostgreSQL.</param>
+    /// <param name="maxPreparedTransactions">The parsed non-negative integer when valid.</param>
+    /// <returns><see langword="true"/> if <paramref name="value"/> parsed to an integer greater than or equal to zero.</returns>
+    public static bool TryParsePreparedTransactions(string? value, out int maxPreparedTransactions)
+    {
+        if (int.TryParse(
+                value?.Trim(),
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var parsed)
+            && parsed >= 0)
+        {
+            maxPreparedTransactions = parsed;
+            return true;
+        }
+
+        maxPreparedTransactions = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Queries PostgreSQL's <c>SHOW max_prepared_transactions</c> setting without pooling.
+    /// </summary>
+    /// <param name="connectionString">The connection string to probe.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The parsed <c>max_prepared_transactions</c> value (0 or greater); <see langword="null"/> if it could not be read.</returns>
+    public static async Task<int?> DetectPreparedTransactionsAsync(string connectionString, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return null;
+        }
+
+        try
+        {
+            var builder = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false, Timeout = 5 };
+            foreach (var database in new[] { builder.Database, "postgres" }.Where(d => !string.IsNullOrEmpty(d)).Distinct())
+            {
+                builder.Database = database;
+                try
+                {
+                    await using var connection = new NpgsqlConnection(builder.ConnectionString);
+                    await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                    await using var command = connection.CreateCommand();
+                    command.CommandText = "SHOW max_prepared_transactions";
+                    var value = Convert.ToString(
+                        await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
+                        System.Globalization.CultureInfo.InvariantCulture);
+                    return TryParsePreparedTransactions(value, out var parsed) ? parsed : null;
+                }
+                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
+                {
+                    // The target database does not exist yet; fall back to the maintenance database.
+                }
+            }
+
+            return null;
+        }
+        catch (Exception ex) when (ex is NpgsqlException or ArgumentException or InvalidOperationException or TimeoutException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Returns whether PostgreSQL <c>max_prepared_transactions &gt;= 1</c> preflight is required for the given season configuration.
+    /// Limited to split Season 6.3 or standalone Shared Host deployments so existing all-in-one external PostgreSQL upgrades
+    /// with <c>max_prepared_transactions = 0</c> do not regress.
+    /// </summary>
+    /// <param name="season">Optional season key; defaults to <see cref="HnmoSeasonInstance.Current"/>.</param>
+    /// <param name="splitSeasonSix">Optional override for <see cref="HnmoSeasonInstance.IsSplitSeasonSixEnabled()"/>.</param>
+    /// <param name="standaloneSharedHost">Optional override for <see cref="HnmoSeasonInstance.IsStandaloneSharedHostEnabled(HostSettings?, string?)"/>.</param>
+    /// <returns><see langword="true"/> when running split/standalone mode with a separate shared database.</returns>
+    public static bool RequiresPreparedTransactionsPreflight(
+        string? season = null,
+        bool? splitSeasonSix = null,
+        bool? standaloneSharedHost = null)
+    {
+        var splitEnabled = splitSeasonSix ?? HnmoSeasonInstance.IsSplitSeasonSixEnabled();
+        var standaloneEnabled = standaloneSharedHost ?? HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
+        if (!splitEnabled && !standaloneEnabled)
+        {
+            return false;
+        }
+
+        return HnmoSeasonInstance.UsesSeparateSharedDatabase(season, splitEnabled);
+    }
+
+    /// <summary>
+    /// Verifies that PostgreSQL supports prepared transactions (<c>max_prepared_transactions &gt;= 1</c>).
+    /// Throws <see cref="InvalidOperationException"/> when PostgreSQL explicitly reports <c>0</c>.
+    /// </summary>
+    /// <param name="connectionString">The connection string to probe.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The detected <c>max_prepared_transactions</c> value, or <see langword="null"/> if unknown.</returns>
+    public static Task<int?> EnsurePreparedTransactionsSupportedAsync(string connectionString, CancellationToken cancellationToken = default)
+        => EnsurePreparedTransactionsSupportedAsync(connectionString, DetectPreparedTransactionsAsync, logger: null, cancellationToken);
+
+    /// <summary>
+    /// Verifies prepared transaction support using an injectable detector delegate.
+    /// </summary>
+    /// <param name="connectionString">The connection string to probe.</param>
+    /// <param name="detectAsync">Delegate querying PostgreSQL's <c>max_prepared_transactions</c> setting.</param>
+    /// <param name="logger">Optional logger for warnings when the setting cannot be read.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The detected <c>max_prepared_transactions</c> value, or <see langword="null"/> if unknown.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when PostgreSQL reports <c>max_prepared_transactions == 0</c>.</exception>
+    public static async Task<int?> EnsurePreparedTransactionsSupportedAsync(
+        string connectionString,
+        Func<string, CancellationToken, Task<int?>> detectAsync,
+        ILogger? logger = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(detectAsync);
+        var value = await detectAsync(connectionString, cancellationToken).ConfigureAwait(false);
+        if (value == 0)
+        {
+            throw new InvalidOperationException(
+                "PostgreSQL reports max_prepared_transactions = 0, which disables two-phase shared-coin commits required for split/secondary realms. " +
+                "Configure max_prepared_transactions >= 1 in postgresql.conf and restart PostgreSQL.");
+        }
+
+        if (value is null)
+        {
+            logger?.LogWarning("Could not read PostgreSQL max_prepared_transactions; continuing without preflight verification.");
+        }
+
+        return value;
+    }
+
+    /// <summary>
     /// Logs the chosen PostgreSQL connection pool profile and per-role pool sizes for the current server startup.
     /// </summary>
     /// <param name="logger">The destination logger.</param>
@@ -296,8 +453,20 @@ public static class ConnectionConfigurator
     public static void LogPoolConfiguration(ILogger logger, bool? secondaryProgramOverride = null)
     {
         ArgumentNullException.ThrowIfNull(logger);
-        var programCount = DatabaseConnectionLimits.ActiveProgramCount;
         var serverConnections = DatabaseConnectionLimits.ServerConnections;
+        if (secondaryProgramOverride is null && DatabaseConnectionLimits.IsSharedHostProgram)
+        {
+            logger.LogInformation(
+                "PostgreSQL connection pools (Shared Host): serverMaxConnections={MaxConnections} sizes=[Main={MainPool}, Account={AccountPool}, Small={SmallPool}, Shared={SharedPool}], the same for any number of seasons.",
+                serverConnections,
+                DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedHostMainPoolSize),
+                DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedHostAccountPoolSize),
+                DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedHostSmallPoolSize),
+                DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedHostSharedDatabasePoolSize));
+            return;
+        }
+
+        var programCount = DatabaseConnectionLimits.ActiveProgramCount;
         var isSecondary = secondaryProgramOverride ?? HnmoSeasonInstance.IsSecondary;
         var isCompact = DatabaseConnectionLimits.IsCompactForProgramCount(programCount);
         var mainPool = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.MainPoolSizeFor(programCount));

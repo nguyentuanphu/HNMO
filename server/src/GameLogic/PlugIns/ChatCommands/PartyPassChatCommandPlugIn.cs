@@ -30,6 +30,9 @@ public class PartyPassChatCommandPlugIn : ChatCommandPlugInBase<AccountSafetyCha
     {
         if (PartyOptionsPlugIn.Get(player.GameContext) is not { Configuration: not null } plugIn)
         {
+            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(
+                isVi ? "Mật khẩu nhóm chưa được bật trên máy chủ này." : "Party password is not enabled on this server.").ConfigureAwait(false);
             return;
         }
 

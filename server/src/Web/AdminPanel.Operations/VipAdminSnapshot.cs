@@ -11,4 +11,5 @@ using HNMO.GameLogic.PlugIns.Vip;
 /// <param name="IsActive">Whether the plug-in is registered as active.</param>
 /// <param name="Accounts">At most fifty proved subscriptions; searching an exact login also rebuilds a missing index entry.</param>
 /// <param name="HasMore">Whether the shared index has more accounts than this bounded page.</param>
-public sealed record VipAdminSnapshot(VipConfiguration Configuration, bool IsActive, IReadOnlyList<VipAdminAccount> Accounts, bool HasMore);
+/// <param name="IsPerSeason">Whether this is the Shared Host, where only the settings are: the VIP of an account is kept by each season.</param>
+public sealed record VipAdminSnapshot(VipConfiguration Configuration, bool IsActive, IReadOnlyList<VipAdminAccount> Accounts, bool HasMore, bool IsPerSeason = false);
