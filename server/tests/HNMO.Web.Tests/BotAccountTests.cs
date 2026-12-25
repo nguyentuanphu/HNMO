@@ -20,6 +20,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.GameServer.RemoteView;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -35,6 +36,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Npgsql;
 using NUnit.Framework;
+using NUnit.Framework.Constraints;
 
 /// <summary>
 /// Tests of the test with real accounts. The whole test needs a running server: see <see cref="WholeTestAsync"/>.
@@ -198,12 +200,14 @@ public sealed class BotAccountTests
     }
 
     /// <summary>
-    /// A character of the page with the test tools has what the game needs to let it in, as one which a player makes.
+    /// The characters of the page with the test tools have what the game needs to let them in, as one which a player makes, and
+    /// wear what the page says.
     /// </summary>
-    /// <param name="preset">What the character gets.</param>
-    /// <param name="level">Its level.</param>
+    /// <param name="preset">What the characters get.</param>
+    /// <param name="level">Their level.</param>
     [TestCase(TestAccountPreset.Lv1Empty, 1)]
     [TestCase(TestAccountPreset.Lv400StarterKit, 400)]
+    [TestCase(TestAccountPreset.Lv400FullSet, 400)]
     public async Task ACharacterOfTheTestToolsCanEnterTheGameAsync(TestAccountPreset preset, int level)
     {
         var (persistence, configuration) = await CreateSeasonAsync();
@@ -212,22 +216,95 @@ public sealed class BotAccountTests
         try
         {
             using var service = new TestToolsService(persistence, configuration, Path.Combine(this._directory, "tools.json"));
-            await service.CreateTestAccountsAsync("qa", 1, preset);
+            var classes = BotTestSettings.GetClasses(configuration);
+
+            // The names of the first and the tenth account were the same with a long beginning.
+            await service.CreateTestAccountsAsync("quality", 10, preset);
             using var context = persistence.CreateNewPlayerContext(configuration);
-            var account = (await context.GetAsync<Account>()).Single();
-            var character = account.Characters.Single();
+            var accounts = (await context.GetAsync<Account>()).ToList();
+            Assert.That(accounts.Select(a => a.Characters.Single().Name).Distinct().Count(), Is.EqualTo(10));
+            Assert.That(accounts.Select(a => a.Characters.Single().CharacterClass!.HomeMap).Distinct().Count(), Is.GreaterThan(1));
+            foreach (var (account, index) in accounts.OrderBy(a => a.LoginName.Length).ThenBy(a => a.LoginName, StringComparer.Ordinal).Select((a, i) => (a, i)))
+            {
+                var character = account.Characters.Single();
+                var name = character.CharacterClass!.Name.ToString();
+                Assert.That(character.CharacterClass, Is.SameAs(TestCharacterGear.GetClassOfLevel(classes[index % classes.Count], level)));
 
-            using var attributes = new ItemAwareAttributeSystem(account, character, configuration);
+                using var attributes = new ItemAwareAttributeSystem(account, character, configuration);
+                Assert.That(attributes[Stats.Level], Is.EqualTo(level), name);
+                Assert.That(attributes[Stats.MaximumHealth], Is.GreaterThan(0), name);
+                Assert.That(character.Experience, level == 1 ? (Constraint)Is.Zero : Is.GreaterThan(1_000_000), name);
 
-            Assert.That(attributes[Stats.Level], Is.EqualTo(level));
-            Assert.That(attributes[Stats.MaximumHealth], Is.GreaterThan(0));
-            Assert.That(character.LevelUpPoints, Is.EqualTo((level - 1) * 5));
-            Assert.That(character.Experience, level == 1 ? Is.Zero : Is.GreaterThan(1_000_000));
-            Assert.That(character.CurrentMap, Is.SameAs(character.CharacterClass!.HomeMap));
+                var worn = character.Inventory!.Items.Where(i => i.ItemSlot < BotAccountClient.FirstBagSlot).ToList();
+                if (preset == TestAccountPreset.Lv1Empty)
+                {
+                    Assert.That(character.Inventory.Items, Is.Empty, name);
+                    continue;
+                }
+
+                Assert.That(worn.Select(i => i.ItemSlot), Is.Unique, name);
+                Assert.That(worn, Has.Count.GreaterThanOrEqualTo(5), name);
+                Assert.That(worn.Max(i => (int)i.Definition!.DropLevel) > 80, Is.EqualTo(preset == TestAccountPreset.Lv400FullSet), name);
+                Assert.That(worn.Select(i => i.Definition!.QualifiedCharacters.Contains(character.CharacterClass)), Has.All.True, name);
+                foreach (var requirement in worn.SelectMany(i => i.GetRequirements(configuration)))
+                {
+                    Assert.That(attributes[requirement.Item1], Is.GreaterThanOrEqualTo(requirement.Item2), $"{name}: {requirement.Item1}");
+                }
+            }
         }
         finally
         {
             AdminPanelEnvironment.AreTestToolsAvailable = areTestToolsAvailable;
+        }
+    }
+
+    /// <summary>
+    /// Characters of the page with the test tools enter a running server with the items which are saved. See <see cref="WholeTestAsync"/> for
+    /// what has to be set.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CharactersOfTheTestToolsEnterARunningServerAsync()
+    {
+        if (!int.TryParse(Environment.GetEnvironmentVariable("HNMO_TEST_GAME_PORT"), CultureInfo.InvariantCulture, out var port)
+            || Environment.GetEnvironmentVariable("HNMO_TEST_GAME_DATABASE") is not { Length: > 0 } database)
+        {
+            Assert.Ignore("Set HNMO_TEST_GAME_PORT and HNMO_TEST_GAME_DATABASE to run the test against a running server.");
+            return;
+        }
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var shared = Environment.GetEnvironmentVariable("HNMO_TEST_SHARED_DATABASE") is { Length: > 0 } value ? value : database;
+        using var settings = ConnectionConfigurator.UseTemporarily(new OneDatabaseSettingProvider(database));
+        var persistence = new PersistenceContextProvider(new NullLoggerFactory(), null);
+        var source = new GameConfigurationDataSource(new NullLogger<GameConfigurationDataSource>(), persistence);
+        var sharedStore = shared == database ? null : new PostgresSharedAccountStore(shared);
+        var store = new BotAccountStore(persistence, sharedStore, null, null, this.RegisterPath);
+        AdminPanelEnvironment.AreTestToolsAvailable = true;
+        using var service = new TestToolsService(persistence, registryPath: Path.Combine(this._directory, "tools.json"), sharedPersistence: sharedStore, configurationSource: source);
+        try
+        {
+            var configuration = (GameConfiguration)await source.GetOwnerAsync();
+            foreach (var preset in new[] { TestAccountPreset.Lv1Empty, TestAccountPreset.Lv400StarterKit, TestAccountPreset.Lv400FullSet })
+            {
+                foreach (var created in await service.CreateTestAccountsAsync("qa" + (int)preset, BotTestSettings.GetClasses(configuration).Count, preset, timeout.Token))
+                {
+                    var saved = await store.ReadAsync(configuration, new(created.LoginName, created.Password, created.CharacterName), timeout.Token);
+                    NUnit.Framework.TestContext.Out.WriteLine($"{created.Kind}: {string.Join(", ", saved.Bag.Select(i => $"{i.Group}:{i.Number}+{i.Level}"))}");
+                    Assert.That(saved.Bag, preset == TestAccountPreset.Lv1Empty ? (Constraint)Is.Empty : Has.Count.GreaterThanOrEqualTo(7), created.Kind);
+
+                    await using var client = await BotAccountClient.ConnectAsync(port, timeout.Token);
+                    Assert.That(await client.TryEnterAsync(created.LoginName, created.Password, created.CharacterName, timeout.Token), Is.True, created.Kind);
+
+                    // The server may give a new character something at its first visit.
+                    Assert.That(saved.Bag, Is.SubsetOf(client.GetItems()), created.Kind);
+                }
+            }
+        }
+        finally
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3), CancellationToken.None);
+            await service.DeleteAllTestDataAsync(CancellationToken.None);
         }
     }
 

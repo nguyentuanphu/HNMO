@@ -11,6 +11,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -70,6 +71,7 @@ public sealed class TestToolsService : IDisposable
     private readonly IPersistenceContextProvider _persistence;
     private readonly ISharedPersistenceContextProvider? _sharedPersistence;
     private readonly GameConfiguration? _gameConfiguration;
+    private readonly IDataSource<GameConfiguration>? _configurationSource;
     private readonly string? _registryPath;
     private readonly IHubFeatureGate _featureGate;
     private readonly object _botGate = new();
@@ -84,14 +86,17 @@ public sealed class TestToolsService : IDisposable
     /// <param name="registryPath">Optional test account registry file override.</param>
     /// <param name="featureGate">Optional Hub feature gate override.</param>
     /// <param name="sharedPersistence">The accounts of all seasons, when they are in another database.</param>
+    /// <param name="configurationSource">The game settings the server runs with, used without <paramref name="gameConfiguration"/>.</param>
     public TestToolsService(
         IPersistenceContextProvider persistence,
         GameConfiguration? gameConfiguration = null,
         string? registryPath = null,
         IHubFeatureGate? featureGate = null,
-        ISharedPersistenceContextProvider? sharedPersistence = null)
+        ISharedPersistenceContextProvider? sharedPersistence = null,
+        IDataSource<GameConfiguration>? configurationSource = null)
     {
         this._persistence = persistence;
+        this._configurationSource = configurationSource;
         this._sharedPersistence = sharedPersistence is not null && SharedPersistenceResolver.IsSeparateProvider(persistence, sharedPersistence) ? sharedPersistence : null;
         this._gameConfiguration = gameConfiguration;
         this._registryPath = registryPath;
@@ -169,13 +174,16 @@ public sealed class TestToolsService : IDisposable
         var created = new List<GeneratedTestCredential>(clamped);
         var accounts = new List<Account>(clamped);
 
-        var config = this._gameConfiguration ?? (await this._persistence.CreateNewContext().GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault() ?? new GameConfiguration();
+        var config = await this.GetConfigurationAsync(cancellationToken).ConfigureAwait(false);
         using var context = this._persistence.CreateNewPlayerContext(config);
         var existingAccounts = (await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false))
             .Select(a => a.LoginName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         await this.AddSharedLoginsAsync(config, existingAccounts, cancellationToken).ConfigureAwait(false);
-        var dkClass = config.CharacterClasses?.FirstOrDefault(c => c.Number == 4) ?? config.CharacterClasses?.FirstOrDefault();
+
+        // One class after the other, so that every class of the season can be tried.
+        var classes = config.CharacterClasses is null ? [] : BotTestSettings.GetClasses(config);
+        var level = (short)Math.Clamp((int)config.MaximumLevel, 1, preset == TestAccountPreset.Lv1Empty ? 1 : 400);
 
         var suffix = 1;
         for (var i = 0; i < clamped; i++)
@@ -196,14 +204,22 @@ public sealed class TestToolsService : IDisposable
             account.EMail = $"{login}@test.local";
             account.Vault = context.CreateNew<ItemStorage>();
 
-            var charName = Truncate10($"c_{login}");
+            // Never cut: the names of the accounts 1 and 10 would become the same.
+            var charName = login.Length <= 8 ? $"c_{login}" : login;
             var character = context.CreateNew<Character>();
             character.Name = charName;
-            if (dkClass is not null)
+            var characterClass = classes.Count > 0 ? TestCharacterGear.GetClassOfLevel(classes[i % classes.Count], level) : null;
+            if (characterClass is not null)
             {
                 // As the game itself does it. The base values of the class are no attributes of a character: with those, it couldn't
                 // enter the game.
-                context.InitializeNewCharacter(character, dkClass);
+                context.InitializeNewCharacter(character, characterClass);
+                if (preset != TestAccountPreset.Lv1Empty)
+                {
+                    character.Attributes.First(a => a.Definition == Stats.Level).Value = level;
+                    character.Experience = GameContext.BuildExperienceTable(config.ExperienceFormula, level)[level];
+                    TestCharacterGear.Give(context, config, character, level, preset == TestAccountPreset.Lv400FullSet);
+                }
             }
 
             character.Inventory ??= context.CreateNew<ItemStorage>();
@@ -214,18 +230,13 @@ public sealed class TestToolsService : IDisposable
                 _ => 0,
             };
 
-            if (preset != TestAccountPreset.Lv1Empty)
-            {
-                SetLevel(character, config, 400);
-            }
-
-            if (dkClass is not null)
+            if (characterClass is not null)
             {
                 context.FillVitalAttributes(account, character, config);
             }
 
             account.Characters.Add(character);
-            created.Add(new GeneratedTestCredential(login, password, $"Test ({preset})", charName));
+            created.Add(new GeneratedTestCredential(login, password, characterClass is null ? $"Test ({preset})" : $"Test ({preset}, {characterClass.Name})", charName));
         }
 
         await this.CreateSharedAccountsAsync(config, accounts, cancellationToken).ConfigureAwait(false);
@@ -237,20 +248,6 @@ public sealed class TestToolsService : IDisposable
         TestAccountRegistry.Register(created.Select(c => c.LoginName), this._registryPath);
         RecordAudit($"Created {created.Count} test account(s) (prefix='{prefix}', preset={preset}).");
         return created;
-    }
-
-    private static void SetLevel(Character character, GameConfiguration configuration, short level)
-    {
-        if (character.Attributes.FirstOrDefault(a => a.Definition == Stats.Level) is not { } attribute)
-        {
-            return;
-        }
-
-        level = configuration.MaximumLevel > 0 ? Math.Min(level, configuration.MaximumLevel) : level;
-        attribute.Value = level;
-        character.Experience = GameContext.BuildExperienceTable(configuration.ExperienceFormula, level)[level];
-        var pointsPerLevel = character.CharacterClass?.StatAttributes.FirstOrDefault(a => a.Attribute == Stats.PointsPerLevelUp)?.BaseValue ?? 0;
-        character.LevelUpPoints = (int)((level - 1) * pointsPerLevel);
     }
 
     /// <summary>Creates bulk GM / Helper accounts.</summary>
@@ -266,7 +263,7 @@ public sealed class TestToolsService : IDisposable
         var created = new List<GeneratedTestCredential>(clamped);
         var accounts = new List<Account>(clamped);
 
-        var config = this._gameConfiguration ?? new GameConfiguration();
+        var config = await this.GetConfigurationAsync(cancellationToken).ConfigureAwait(false);
         using var context = this._persistence.CreateNewPlayerContext(config);
         var existingAccounts = (await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false))
             .Select(a => a.LoginName)
@@ -414,7 +411,7 @@ public sealed class TestToolsService : IDisposable
         var deleted = 0;
         if (testLogins.Count > 0)
         {
-            var config = this._gameConfiguration ?? new GameConfiguration();
+            var config = await this.GetConfigurationAsync(cancellationToken).ConfigureAwait(false);
             await this.DeleteSharedAccountsAsync(config, testLogins, cancellationToken).ConfigureAwait(false);
             using var context = this._persistence.CreateNewPlayerContext(config);
             var accounts = (await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false)).ToList();
@@ -551,6 +548,22 @@ public sealed class TestToolsService : IDisposable
         {
             throw new InvalidOperationException("Test tools are disabled by Hub feature policy (scale-bots:test-bots).");
         }
+    }
+
+    private async ValueTask<GameConfiguration> GetConfigurationAsync(CancellationToken cancellationToken)
+    {
+        if (this._gameConfiguration is { } configuration)
+        {
+            return configuration;
+        }
+
+        if (this._configurationSource is { } source)
+        {
+            return await source.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+
+        using var context = this._persistence.CreateNewContext();
+        return (await context.GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault() ?? new GameConfiguration();
     }
 
     private static string SanitizePrefix(string? raw, string fallback)
