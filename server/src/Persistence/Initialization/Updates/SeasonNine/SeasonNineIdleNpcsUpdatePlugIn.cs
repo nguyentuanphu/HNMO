@@ -22,6 +22,9 @@ public class SeasonNineIdleNpcsUpdatePlugIn : SeasonNineUpdatePlugInBase
     [
         (91, 581, 29, 210),
         (79, 669, 113, 132),
+        (79, 643, 113, 127),
+        (79, 643, 113, 132),
+        (79, 643, 113, 119),
     ];
 
     /// <summary>
@@ -48,6 +51,12 @@ public class SeasonNineIdleNpcsUpdatePlugIn : SeasonNineUpdatePlugInBase
 
     /// <inheritdoc />
     public override DateTime CreatedAt => new(2026, 12, 24, 23, 0, 0, DateTimeKind.Utc);
+
+    /// <inheritdoc />
+    public override int Version => 2;
+
+    /// <inheritdoc />
+    public override DateTime UpdatedAt => new(2026, 12, 25, 17, 45, 0, DateTimeKind.Utc);
 
     /// <inheritdoc />
     /// <remarks>An NPC which the host moved, or gave a window, a shop or quests, stays.</remarks>

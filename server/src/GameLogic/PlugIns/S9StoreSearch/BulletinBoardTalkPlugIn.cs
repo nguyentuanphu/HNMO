@@ -1,0 +1,34 @@
+// <copyright file="BulletinBoardTalkPlugIn.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.PlugIns.S9StoreSearch;
+
+using System.Runtime.InteropServices;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlayerActions;
+using HNMO.PlugIns;
+
+/// <summary>
+/// Private Store Bulletin Board (Loren Market, NPC 651, Season 9) opens the Personal Store search window.
+/// </summary>
+[PlugIn]
+[Display(Name = "Private Store Bulletin Board (NPC 651)", Description = "Opens the Personal Store search window when talking to the Private Store Bulletin Board in Loren Market.")]
+[Guid("B2C84E91-3D5A-4F62-9E17-8A4C6B2D9E10")]
+public sealed class BulletinBoardTalkPlugIn : IPlayerTalkToNpcPlugIn
+{
+    private const short BulletinBoardNumber = 651;
+
+    /// <inheritdoc />
+    public async ValueTask PlayerTalksToNpcAsync(Player player, NonPlayerCharacter npc, NpcTalkEventArgs eventArgs)
+    {
+        if (eventArgs.HasBeenHandled || npc.Definition.Number != BulletinBoardNumber)
+        {
+            return;
+        }
+
+        eventArgs.HasBeenHandled = true;
+        eventArgs.LeavesDialogOpen = false;
+        await S9StoreSearchService.OpenBoardAsync(player).ConfigureAwait(false);
+    }
+}
