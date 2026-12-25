@@ -533,10 +533,16 @@ function loadLegacy(id: string): void {
   loadedLegacy.add(prefix);
 }
 
+const isLiveAddress = () => /^#live-view(\/|$)/.test(location.hash);
+const readLiveTab = () => (isLiveAddress() ? location.hash.split('/')[1] ?? '' : '');
+const writeLiveTab = (tab: string) => { history.replaceState(null, '', `${location.pathname}${location.search}#live-view${tab ? `/${tab}` : ''}`); };
+
 async function openSection(id: string): Promise<void> {
   const sections = visibleAccountSections();
   if (!sections.some(s => s.id === id)) id = sections[0]?.id ?? 'overview';
   active = id; renderNavigation(); loadLegacy(id);
+  // A reload opens the live view again, with its tab.
+  if (id === 'live-view') writeLiveTab(readLiveTab()); else if (isLiveAddress()) history.replaceState(null, '', `${location.pathname}${location.search}#${id}`);
   if (credentials && snapshot) {
     try { await integrations.refresh(id); } catch (error) { showError(error); }
     await missions.open(id);
@@ -590,7 +596,7 @@ async function showSignedIn(): Promise<void> {
   element('registerForm').hidden = true;
   element('playLogin').hidden = true; element('playSignedIn').hidden = false; element('playSignedName').textContent = snapshot?.loginName ?? '';
   if (new URLSearchParams(location.search).get('play') === '1') { await enterGame().catch(() => showMessage('serverError')); return; }
-  const hash = location.hash.slice(1);
+  const hash = isLiveAddress() ? 'live-view' : location.hash.slice(1);
   const requested = ({ gift: 'rewards', safety: 'security', play: 'overview' } as Readonly<Record<string, string>>)[hash] ?? hash;
   await openSection(visibleAccountSections().some(s => s.id === requested) ? requested : 'overview');
 }
@@ -640,6 +646,7 @@ function mount(): void {
   const liveHost = node('div');
   liveSection.append(liveHost);
   liveView = mountLiveCharacterView(liveHost, {
+    loadWatch: () => import('./ui/liveWatch.js'),
     getLanguage: () => language,
     getCharacters: () => (snapshot?.characters ?? []).map(c => c.name),
     fetchState: async (season, characterName) => {
@@ -668,7 +675,7 @@ function mount(): void {
       };
       if (!stateRes.ok) {
         return {
-          ...emptyLiveSnapshot(shownSeason, effectiveChar, formatLiveErrorMessage(stateRes.errorCode, 'en', stateRes), formatLiveErrorMessage(stateRes.errorCode, 'vi', stateRes)),
+          ...emptyLiveSnapshot(shownSeason, effectiveChar, formatLiveErrorMessage(stateRes.errorCode, 'en', stateRes), formatLiveErrorMessage(stateRes.errorCode, 'vi', stateRes), stateRes.errorCode),
           ...alerts,
           history30d: historyRes.ok ? normalizeLiveHistoryDays(historyRes.data, shownSeason, effectiveChar) : [],
         };
@@ -678,6 +685,7 @@ function mount(): void {
         ask<LiveApiMinimapResponse>('minimap'),
         ask<LiveApiLootResponse>('loot', { filter: 'all', limit: 200 }),
       ]);
+      const own = snapshot?.characters.find(c => isSameName(c.name));
       return normalizeLivePortalState({
         ...alerts,
         state: stateRes.data,
@@ -685,7 +693,9 @@ function mount(): void {
         loot: lootRes.ok ? lootRes.data : null,
         history: historyRes.ok ? historyRes.data : null,
         seasonFallback: shownSeason,
-        resets: snapshot?.characters.find(c => isSameName(c.name))?.resets,
+        resets: own?.resets,
+        className: own?.className,
+        classNameVi: own?.classNameVi,
         canSeeMap: minimapRes.ok || minimapRes.status !== 403,
       });
     },
@@ -750,6 +760,17 @@ function mount(): void {
       if (!res.ok) {
         throw new Error(formatLiveErrorMessage(res.errorCode, language, res));
       }
+    },
+    getSeasonName: season => dashboardRealmNames.get(season) ?? '',
+    readTab: readLiveTab,
+    writeTab: writeLiveTab,
+    checkWatch: async (season, characterName) => {
+      const res = await requestLiveJson<{ ok?: boolean }>(buildLivePortalUrl('spectate', { season, characterName }));
+      return res.ok ? { ok: true } : {
+        ok: false,
+        messageEn: formatLiveErrorMessage(res.errorCode, 'en', res),
+        messageVi: formatLiveErrorMessage(res.errorCode, 'vi', res),
+      };
     },
     subscribeStream: (season, characterName, events) => {
       if (typeof EventSource !== 'function') return () => {};
@@ -818,6 +839,8 @@ function mount(): void {
 }
 
 let loadedDashboardRealms = false;
+const dashboardRealmNames = new Map<string, string>();
+
 async function loadDashboardRealms(): Promise<void> {
   if (loadedDashboardRealms) return;
   loadedDashboardRealms = true;
@@ -826,6 +849,7 @@ async function loadDashboardRealms(): Promise<void> {
     if (!res.ok) return;
     const info = await res.json() as { classicEnabled?: boolean; seasons?: { id?: string; name?: string; badge?: string }[] };
     const seasons = Array.isArray(info?.seasons) ? info.seasons.filter(s => s?.id) : [];
+    for (const s of seasons) dashboardRealmNames.set(String(s.id).toLowerCase(), String(s.name || s.badge || ''));
     if (seasons.length < 2) return;
     const toolbar = document.getElementById('accountToolbar');
     if (!toolbar || document.getElementById('accountRealmSwitcher')) return;

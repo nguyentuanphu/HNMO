@@ -55,6 +55,8 @@ public static class SpectatorPacketAllowlist
         0x48, // ShowEffect (e.g. a level up seen by others)
         0x4A, // RageAttack
         0x4B, // RageAttackRange
+        0xA8, // Attack of a Dark Raven
+        0xBF, // Chain lightning (subcode 0x0A only)
         0xD4, // ObjectWalked (Season 6+)
         0xD7, // ObjectWalked (Korean/Thai instant-move/walk variant)
     ];
@@ -65,6 +67,9 @@ public static class SpectatorPacketAllowlist
         0xFE, // MaximumHealthAndShield / MaximumStatsExtended
         0xFF, // CurrentHealthAndShield / CurrentStatsExtended
     ];
+
+    /// <summary>The only allowed subcode of <c>0xBF</c>: the targets of chain lightning. The others belong to events and own states.</summary>
+    private const byte ChainLightningSubCode = 0x0A;
 
     /// <summary>
     /// Explicitly blocked sensitive ServerToClient packet codes (defense-in-depth double guard).
@@ -111,7 +116,7 @@ public static class SpectatorPacketAllowlist
     /// <summary>
     /// Returns <see langword="true"/> only when the frame is a ServerToClient packet allowed by
     /// <see cref="AllowedServerToClientCodes"/> and passes subcode filtering (for <c>0x26</c>, only
-    /// <c>0xFE</c> and <c>0xFF</c> are allowed; <c>0xFD</c> and missing subcodes are refused).
+    /// <c>0xFE</c> and <c>0xFF</c> are allowed, for <c>0xBF</c> only <c>0x0A</c>; missing subcodes are refused).
     /// </summary>
     /// <param name="direction">Packet direction.</param>
     /// <param name="packetCode">Primary opcode byte.</param>
@@ -127,6 +132,11 @@ public static class SpectatorPacketAllowlist
         if (packetCode == 0x26)
         {
             return subCode is { } sc && AllowedHealthSubCodes.Contains(sc);
+        }
+
+        if (packetCode == 0xBF)
+        {
+            return subCode == ChainLightningSubCode;
         }
 
         return true;

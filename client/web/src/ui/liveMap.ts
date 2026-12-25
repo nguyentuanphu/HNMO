@@ -17,6 +17,8 @@ export interface LiveMapState {
   heroX: number;
   heroY: number;
   entities: readonly LiveMapEntity[];
+  /** The square in which the auto play looks for monsters. */
+  hunting?: { x: number; y: number; range: number } | null;
 }
 
 export interface LiveMapView {
@@ -25,11 +27,12 @@ export interface LiveMapView {
 }
 
 const MAP_CELLS = 256;
-const COLORS: Readonly<Record<LiveMapEntity['kind'] | 'hero', string>> = {
+const COLORS: Readonly<Record<LiveMapEntity['kind'] | 'hero' | 'hunting', string>> = {
   hero: '#ffd76a',
   player: '#ffffff',
   monster: '#ff6a5e',
   drop: '#6ce6c4',
+  hunting: '#8fb4ff',
 };
 
 /** Where a cell lies on the game's map picture, in parts of its width and height: the picture shows y to the right and x downwards. */
@@ -87,6 +90,7 @@ export function createLiveMap(): LiveMapView {
         ['monster', `${tx('Monsters', 'Quái')}: ${count('monster')}`],
         ['drop', `${tx('Items on the ground', 'Đồ dưới đất')}: ${count('drop')}`],
         ['player', `${tx('Other players', 'Người chơi khác')}: ${count('player')}`],
+        ...(state.hunting ? [['hunting', tx('Where it looks for monsters', 'Vùng săn quái')] as [keyof typeof COLORS, string]] : []),
       ];
       for (const [kind, text] of rows) {
         const row = document.createElement('li');
@@ -112,6 +116,14 @@ export function createLiveMap(): LiveMapView {
         pen.strokeStyle = '#000000';
         pen.stroke();
       };
+      if (state.hunting) {
+        const { x, y, range } = state.hunting;
+        const cell = canvas.width / MAP_CELLS;
+        const side = (2 * range + 1) * cell;
+        pen.lineWidth = 3;
+        pen.strokeStyle = COLORS.hunting;
+        pen.strokeRect((y - range) * cell, (x - range) * cell, side, side);
+      }
       for (const entity of state.entities) point(entity.x, entity.y, 6, COLORS[entity.kind]);
       point(state.heroX, state.heroY, 10, COLORS.hero);
     },
