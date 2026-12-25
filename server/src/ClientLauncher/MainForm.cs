@@ -1420,7 +1420,7 @@ public partial class MainForm : Form
                 if (!ok || string.IsNullOrWhiteSpace(gameTicket))
                 {
                     this.ShowMessageBoxOrCapture(
-                        errorMsg ?? "Sign-in ticket rejected.",
+                        errorMsg ?? LauncherFailureMessages.SignInRefused(string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase) ? LauncherLanguage.Vietnamese : LauncherLanguage.English),
                         LauncherLocalization.Get("AppTitle", this._language),
                         MessageBoxIcon.Warning);
                     return;
@@ -1467,9 +1467,10 @@ public partial class MainForm : Form
         {
             return (false, null, null);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            return (false, null, null);
+            var lang = string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase) ? LauncherLanguage.Vietnamese : LauncherLanguage.English;
+            return (false, null, LauncherFailureMessages.FormatException(ex, lang));
         }
     }
 
