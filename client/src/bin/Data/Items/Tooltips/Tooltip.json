@@ -929,6 +929,7 @@
       "ru": "Талисман Крыльев Сатаны",
       "tl": "Talisman of Wings of Satanas",
       "uk": "Талісман крил сатани",
+      "vi": "Bùa Cánh Satan",
       "zh-TW": "撒旦之翼護身符"
     },
     "talismanOfWingsOfHeaven": {
@@ -942,6 +943,7 @@
       "ru": "Талисман Крыльев Небес",
       "tl": "Talisman of Wings of Heaven",
       "uk": "Талісман Крила Неба",
+      "vi": "Bùa Cánh Thiên Đường",
       "zh-TW": "天之翼護符"
     },
     "talismanOfWingsOfElf": {
@@ -955,6 +957,7 @@
       "ru": "Талисман Крыльев эльфа",
       "tl": "Talisman ng Wings of Elf",
       "uk": "Талісман Крила Ельфа",
+      "vi": "Bùa Cánh Tiên Nữ",
       "zh-TW": "精靈之翼護身符"
     },
     "talismanOfWingOfCurse": {
@@ -968,6 +971,7 @@
       "ru": "Талисман Крыла Проклятия",
       "tl": "Talisman ng Wing of Curse",
       "uk": "Талісман Крила Прокляття",
+      "vi": "Bùa Cánh Nguyền Rủa",
       "zh-TW": "詛咒之翼護符"
     },
     "talismanOfCapeOfEmperor": {
@@ -981,6 +985,7 @@
       "ru": "Талисман Мыса Императора",
       "tl": "Talisman ng Cape of Emperor",
       "uk": "Талісман накидки імператора",
+      "vi": "Bùa Áo Choàng Hoàng Đế",
       "zh-TW": "帝披風護身符"
     },
     "talismanOfWingsOfDragon": {
@@ -994,6 +999,7 @@
       "ru": "Талисман Крыльев Дракона",
       "tl": "Talisman ng Wings of Dragon",
       "uk": "Талісман Крила Дракона",
+      "vi": "Bùa Cánh Rồng",
       "zh-TW": "龍翼護符"
     },
     "talismanOfWingsOfSoul": {
@@ -1007,6 +1013,7 @@
       "ru": "Талисман Крыльев Души",
       "tl": "Talisman ng Wings of Soul",
       "uk": "Талісман Крила Душі",
+      "vi": "Bùa Cánh Linh Hồn",
       "zh-TW": "靈魂之翼護符"
     },
     "talismanOfWingsOfSpirits": {
@@ -1020,6 +1027,7 @@
       "ru": "Талисман Крыльев Духов",
       "tl": "Talisman of Wings of Spirits",
       "uk": "Талісман Крила Духів",
+      "vi": "Bùa Cánh Tinh Linh",
       "zh-TW": "靈魂之翼護符"
     },
     "talismanOfWingOfDespair": {
@@ -1033,6 +1041,7 @@
       "ru": "Талисман Крыла Отчаяния",
       "tl": "Talisman of Wing of Despair",
       "uk": "Талісман Крила Відчаю",
+      "vi": "Bùa Cánh Tuyệt Vọng",
       "zh-TW": "絕望之翼護符"
     },
     "talismanOfWingsOfDarkness": {
@@ -1046,6 +1055,7 @@
       "ru": "Талисман Крыльев Тьмы",
       "tl": "Talisman of Wings of Darkness",
       "uk": "Талісман крил темряви",
+      "vi": "Bùa Cánh Bóng Tối",
       "zh-TW": "黑暗之翼護身符"
     },
     "attackRateAndDefenseRateIncrease": {
@@ -1255,6 +1265,7 @@
       "ru": "Лучник",
       "tl": "mamamana",
       "uk": "лучник",
+      "vi": "Cung thủ",
       "zh-TW": "射手"
     },
     "spearman": {
@@ -1268,6 +1279,7 @@
       "ru": "Копейщик",
       "tl": "Spearman",
       "uk": "Списоносець",
+      "vi": "Lính giáo",
       "zh-TW": "斯皮爾曼"
     },
     "scrollOfGuardian": {
@@ -1281,6 +1293,7 @@
       "ru": "Свиток Стража",
       "tl": "Scroll ng Tagapangalaga",
       "uk": "Сувій Охоронця",
+      "vi": "Cuộn Hộ Vệ",
       "zh-TW": "守護者捲軸"
     },
     "placeLifeStone": {
@@ -1294,6 +1307,7 @@
       "ru": "Поместите Камень Жизни",
       "tl": "Place Life Stone",
       "uk": "Помістіть камінь життя",
+      "vi": "Đặt Đá Hồi Sinh",
       "zh-TW": "放置生命石"
     },
     "oliveOfLove": {
@@ -1307,6 +1321,7 @@
       "ru": "Оливка любви",
       "tl": "Olibo ng pag-ibig",
       "uk": "Оливка кохання",
+      "vi": "Rượu tình",
       "zh-TW": "愛的橄欖"
     },
     "cannotBeSold": {
