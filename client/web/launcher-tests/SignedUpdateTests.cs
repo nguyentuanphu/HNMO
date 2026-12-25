@@ -2291,7 +2291,7 @@ public class SignedUpdateTests
                     }
                     string cmd = "";
                     for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-c") cmd = args[i + 1];
-                    if (cmd.IndexOf("datname", StringComparison.OrdinalIgnoreCase) >= 0) Console.WriteLine("hnmo");
+                    if (cmd.IndexOf("datname", StringComparison.OrdinalIgnoreCase) >= 0) Console.Write("");
                     else if (cmd.IndexOf("SELECT 1 FROM pg_database", StringComparison.OrdinalIgnoreCase) >= 0) Console.WriteLine("1");
                     return 0;
                 }

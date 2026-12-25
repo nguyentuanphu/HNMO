@@ -69,7 +69,7 @@ test('in-game Item Market window opens with bag sell list, browse filter, buy an
   });
 
   await expect(page.locator('#hnmo-market-panel')).toContainText('Jewel of Bless');
-  await expect(page.locator('#hnmo-market-panel')).toContainText('250 WCoinC');
+  await expect(page.locator('#hnmo-market-panel')).toContainText('250 W Coin (C)');
   await expect(page.locator('#market-claim-btn')).toBeVisible();
 
   await page.locator('#hnmo-market-panel').getByRole('button', { name: 'Buy' }).click();
@@ -118,6 +118,6 @@ test('public website #market section renders active listings and handles disable
 
   await page.goto('/home.html#market');
   await expect(page.locator('#market-table')).toContainText('Jewel of Chaos');
-  await expect(page.locator('#market-table')).toContainText('1,200 WCoinC');
+  await expect(page.locator('#market-table')).toContainText('1,200 W Coin (C)');
   expect(errors).toEqual([]);
 });

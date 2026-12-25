@@ -1087,6 +1087,12 @@ Mở rộng hành trang: {18}</value>
   <data name="MapIsNotActive" xml:space="preserve">
     <value>Bản đồ này hiện không mở.</value>
   </data>
+  <data name="PentagramSystemIsOff" xml:space="preserve">
+    <value>Hệ thống Ngũ Hành đang tắt trên máy chủ này.</value>
+  </data>
+  <data name="PentagramWindowHint" xml:space="preserve">
+    <value>Đây là nơi ghép Errtel. Cửa sổ Ngũ Hành cũng mở bằng Ctrl+P.</value>
+  </data>
   <data name="MossGambleDisabled" xml:space="preserve">
     <value>Thương nhân Moss hiện đang đóng cửa.</value>
   </data>
@@ -1183,5 +1189,8 @@ Mở rộng hành trang: {18}</value>
   </data>
   <data name="MessageCommandUsage" xml:space="preserve">
     <value>Cách dùng: {0} [nội dung tin nhắn]</value>
+  </data>
+  <data name="AccountCharacterSlotsFull" xml:space="preserve">
+    <value>Tài khoản đã đạt số lượng nhân vật tối đa.</value>
   </data>
 </root>

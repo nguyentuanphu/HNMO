@@ -13,7 +13,7 @@ using HNMO.Interfaces;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// Implementation of a <see cref="IDataSource{Account}"/>.
+/// Implementation of a <see cref="IDataSource{Account}"/> for the editor of an account with its characters, storages and items.
 /// </summary>
 /// <remarks>
 /// It holds the account of this program's own season: its characters, vault, items and stats. The accounts themselves
@@ -69,11 +69,6 @@ public sealed class AccountDataSource : DataSourceBase<Account>
     /// </summary>
     public bool HasSeparateSharedAccounts => SharedPersistenceResolver.IsSeparateProvider(this.ContextProvider, this._sharedPersistence);
 
-    /// <summary>Creates a context for the accounts which all seasons share. The caller disposes it.</summary>
-    /// <returns>The new context.</returns>
-    public async ValueTask<IPlayerContext> CreateSharedContextAsync()
-        => this._sharedPersistence.CreateNewPlayerContext(await this._gameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false));
-
     /// <summary>Creates a context for the accounts of this season. The caller disposes it.</summary>
     /// <returns>The new context.</returns>
     public async ValueTask<IPlayerContext> CreateSeasonContextAsync()
@@ -100,7 +95,7 @@ public sealed class AccountDataSource : DataSourceBase<Account>
             return await store.FindAsync(loginName, cancellationToken).ConfigureAwait(false);
         }
 
-        using var context = await this.CreateSharedContextAsync().ConfigureAwait(false);
+        using var context = await this.CreateSharedContextAsync(cancellationToken).ConfigureAwait(false);
         return await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is { } account
             ? new SharedAccount(account.LoginName, account.PasswordHash, account.SecurityCode, account.EMail, account.State, account.LanguageIsoCode, account.ChatBanUntil, CoinBalances.Of(account))
             : null;
@@ -109,7 +104,15 @@ public sealed class AccountDataSource : DataSourceBase<Account>
     /// <inheritdoc />
     protected override IReadOnlyDictionary<Type, Func<Account, IEnumerable>> TypeToEnumerables => Enumerables;
 
+    /// <summary>Creates a context of the database with the accounts of all seasons.</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The context; the caller disposes it.</returns>
+    public async ValueTask<IPlayerContext> CreateSharedContextAsync(CancellationToken cancellationToken = default)
+        => this._sharedPersistence.CreateSharedPlayerContext(await this._gameConfigurationSource.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false));
+
     /// <inheritdoc />
     protected override async ValueTask<IContext> CreateNewContextAsync()
-        => await this.CreateSeasonContextAsync().ConfigureAwait(false);
+        => this.HasSeparateSharedAccounts
+            ? await this.CreateSeasonContextAsync().ConfigureAwait(false)
+            : await this.CreateSharedContextAsync().ConfigureAwait(false);
 }

@@ -18,7 +18,6 @@ using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
-using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Auth;
 using Microsoft.Extensions.Logging;
 
@@ -55,7 +54,11 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
 
         var saved = await this.ReadSettingsAsync<VipConfiguration>(typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
         var configuration = saved.Settings ?? new();
-        var game = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false) is not { } game)
+        {
+            return new(configuration, saved.Active, [], false, IsPerSeason: true);
+        }
+
         using var context = persistence.CreateNewPlayerContext(game);
         var now = clock.GetUtcNow().UtcDateTime;
         var known = this.State.KnownAccountIds(now);
@@ -110,9 +113,13 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
             return null;
         }
 
+        if (await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false) is not { } game)
+        {
+            return null;
+        }
+
         var saved = await this.ReadSettingsAsync<VipConfiguration>(typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
         var configuration = saved.Settings ?? new();
-        var game = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(game);
         if (await context.GetAccountByLoginNameAsync(loginName.Trim(), cancellationToken).ConfigureAwait(false) is not { } account)
         {
@@ -167,7 +174,8 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
         {
             try
             {
-                var game = await configurations.GetOwnerAsync(cancellationToken: token).ConfigureAwait(false);
+                var game = await configurations.GetOwnerUnlessSharedHostAsync(token).ConfigureAwait(false)
+                    ?? throw new AdminOperationException("The VIP of an account is kept by each season. Open that season's admin panel.", AdminOperationErrorKind.InvalidInput);
                 using var initial = persistence.CreateNewPlayerContext(game);
                 var subject = await initial.GetAccountByLoginNameAsync(normalized, token).ConfigureAwait(false)
                     ?? throw new AdminOperationException("Account not found.", AdminOperationErrorKind.InvalidInput);
@@ -280,56 +288,10 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
     private async ValueTask<(bool Active, T? Settings)> ReadSettingsAsync<T>(Type plugInType, CancellationToken cancellationToken)
         where T : class
     {
-        using var context = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
-        var configurations = await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false);
-        var saved = configurations.SingleOrDefault(value => value.TypeId == plugInType.GUID);
-        return (saved?.IsActive == true, ReadWithoutReferences<T>(saved));
-    }
-
-    /// <summary>
-    /// Reads the saved settings. The data initialization stores every object with an empty "$id" (and lists as "$values"),
-    /// which the reference handler of the JSON serializer rejects as a duplicate identifier; so the markers are dropped.
-    /// </summary>
-    private static T? ReadWithoutReferences<T>(PlugInConfiguration? saved)
-        where T : class
-    {
-        if (saved is null || string.IsNullOrWhiteSpace(saved.CustomConfiguration))
-        {
-            return null;
-        }
-
-        var plain = new PlugInConfiguration { CustomConfiguration = StripReferences(JsonNode.Parse(saved.CustomConfiguration))?.ToJsonString() };
-        return plain.GetConfiguration<T>(null);
-    }
-
-    private static JsonNode? StripReferences(JsonNode? node)
-    {
-        switch (node)
-        {
-            case JsonObject obj when obj["$values"] is JsonArray values:
-                return StripReferences(values.DeepClone());
-            case JsonObject obj:
-                var result = new JsonObject();
-                foreach (var (key, value) in obj)
-                {
-                    if (key is not ("$id" or "$ref"))
-                    {
-                        result[key] = StripReferences(value?.DeepClone());
-                    }
-                }
-
-                return result;
-            case JsonArray array:
-                var list = new JsonArray();
-                foreach (var item in array)
-                {
-                    list.Add(StripReferences(item?.DeepClone()));
-                }
-
-                return list;
-            default:
-                return node;
-        }
+        var (exists, isActive, settings) = await SharedPlugInSettingsAccess
+            .ReadStoredAsync<T>(persistence, plugInType, null, cancellationToken)
+            .ConfigureAwait(false);
+        return (exists && isActive, settings);
     }
 
     private async ValueTask RecordActivityAsync(string account, AdminActor actor, Guid operationId, bool remove, string status, string reason, CancellationToken cancellationToken)

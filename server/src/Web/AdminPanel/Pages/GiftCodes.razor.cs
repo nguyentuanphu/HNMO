@@ -209,6 +209,9 @@ public partial class GiftCodes : ComponentBase
         await base.OnInitializedAsync().ConfigureAwait(true);
     }
 
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
     private static GiftCodeDefinition Copy(GiftCodeDefinition code) =>
         JsonSerializer.Deserialize<GiftCodeDefinition>(JsonSerializer.Serialize(code)) ?? new GiftCodeDefinition();
 
@@ -334,7 +337,7 @@ public partial class GiftCodes : ComponentBase
 
             // The codes live in the store; a copy of the settings, so that an unsaved edit doesn't change it.
             var live = JsonSerializer.Deserialize<GiftCodesConfiguration>(JsonSerializer.Serialize(configuration)) ?? new GiftCodesConfiguration();
-            this._engine = new GiftCodeEngine(live, GiftCodeStore.Open(live.FileName));
+            this._engine = HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled() ? null : new GiftCodeEngine(live, GiftCodeStore.Open(live.FileName));
 
             using var context = this.PersistenceContextProvider.CreateNewContext();
             this._gameConfiguration = (await context.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(true)).FirstOrDefault();

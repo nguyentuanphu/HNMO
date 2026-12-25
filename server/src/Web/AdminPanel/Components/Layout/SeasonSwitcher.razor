@@ -13,7 +13,7 @@
 <nav class="hn-season-switch" id="season-switcher" aria-label="@L("Season", "Mùa")">
     @foreach (var panel in this._panels)
     {
-        var name = NameOf(panel.Season);
+        var name = SeasonPanels.NameOf(panel.Season);
         if (panel.Url is null)
         {
             <span class="hn-season-switch__option is-off" id="season-switch-@panel.Season" aria-disabled="true"
@@ -59,34 +59,15 @@
         _ => Resources.SeasonNineOff,
     };
 
-    private static string NameOf(string season) => season switch
-    {
-        HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton,
-        HnmoSeasonInstance.Arena => Resources.ArenaButton,
-        HnmoSeasonInstance.Classic => Resources.ClassicButton,
-        _ => Resources.SeasonSixButton,
-    };
-
     /// <inheritdoc />
     protected override void OnInitialized() => this.LoadPanels();
 
     private void LoadPanels()
     {
-        // Host settings may be missing (a panel without the host's settings service, e.g. in tests): the defaults then.
-        HostSettings settings;
-        try
-        {
-            settings = (this.Services.GetService(typeof(IHostSettingsService)) as IHostSettingsService)?.Load() ?? new HostSettings();
-        }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            settings = new HostSettings();
-        }
-
         // Same addresses as the Dashboard's season buttons: website paths behind a domain, ports on the host computer.
         // The links carry target="_top" so that a season under the same website path loads its own panel instead of
         // being taken over by this panel's router.
-        this._panels = SeasonPanels.ForRequest(AdminPanelSeason.Of(this.Services), settings, this.Navigation.BaseUri, this.Navigation.Uri);
+        this._panels = SeasonPanels.ForServices(this.Services, this.Navigation.BaseUri, this.Navigation.Uri);
     }
 
     /// <inheritdoc />

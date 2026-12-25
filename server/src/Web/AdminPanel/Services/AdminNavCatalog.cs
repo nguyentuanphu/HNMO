@@ -231,8 +231,10 @@ public static class AdminNavCatalog
         ["logging-configuration"] = AdminNavScope.Shared,
         ["updates"] = AdminNavScope.ThisSeason,
         ["db-log-retention"] = AdminNavScope.ThisSeason,
+        ["stripe"] = AdminNavScope.ThisSeason,
         ["topup-milestones"] = AdminNavScope.ThisSeason,
         ["vip"] = AdminNavScope.ThisSeason,
+        ["bug-reports"] = AdminNavScope.ThisSeason,
         ["coins-currencies"] = AdminNavScope.ThisSeason,
     };
 

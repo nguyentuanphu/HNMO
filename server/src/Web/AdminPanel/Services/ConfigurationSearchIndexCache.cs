@@ -128,6 +128,12 @@ public class ConfigurationSearchIndexCache : IDisposable
 
     private async Task<IReadOnlyList<ConfigurationSearchEntry>> LoadEntriesAsync(CancellationToken cancellationToken)
     {
+        if (HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
+        {
+            // The Shared Host has no world; its database may still have the old copy of one which has moved.
+            return Array.Empty<ConfigurationSearchEntry>();
+        }
+
         var stopwatch = Stopwatch.StartNew();
         try
         {

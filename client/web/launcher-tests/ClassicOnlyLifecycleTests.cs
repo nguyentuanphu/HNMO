@@ -622,9 +622,7 @@ public sealed class ClassicOnlyLifecycleTests
             CopyFakeRuntime(fakeBuildDir, fakePgDir, "initdb");
             CopyFakeRuntime(fakeBuildDir, fakePgDir, "psql");
 
-            var baseConnectPort = ReserveFreePortBlock([0, 300], 47000, 4900);
-            var baseAdminPort = ReserveFreePortBlock([0, 3], 53000, 3900);
-            var dbPort = ReserveFreePortBlock([0], 57500, 2000);
+            var (baseConnectPort, baseAdminPort, dbPort) = TestPorts.FindForAllSeasons();
             var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
             HostSettingsStore.Save(settingsPath, new HostSettings
             {
@@ -720,8 +718,8 @@ public sealed class ClassicOnlyLifecycleTests
 
     private static string LocateFakeRealmHostBuildDir()
     {
-        var assemblyDir = AppContext.BaseDirectory;
-        var current = new DirectoryInfo(assemblyDir);
+        var program = OperatingSystem.IsWindows() ? "FakeRealmHost.exe" : "FakeRealmHost";
+        var current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current is not null)
         {
             var candidate = Path.Combine(current.FullName, "FakeRealmHost");
@@ -729,7 +727,11 @@ public sealed class ClassicOnlyLifecycleTests
             {
                 foreach (var dll in Directory.GetFiles(candidate, "FakeRealmHost.dll", SearchOption.AllDirectories))
                 {
-                    return Path.GetDirectoryName(dll)!;
+                    // The obj folder has the library too, but not the program.
+                    if (File.Exists(Path.Combine(Path.GetDirectoryName(dll)!, program)))
+                    {
+                        return Path.GetDirectoryName(dll)!;
+                    }
                 }
             }
 
@@ -754,51 +756,5 @@ public sealed class ClassicOnlyLifecycleTests
         var exeExt = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
         var srcExe = Path.Combine(fakeBuildDir, "FakeRealmHost" + exeExt);
         File.Copy(srcExe, Path.Combine(destDir, targetBaseName + exeExt), overwrite: true);
-    }
-
-    private static int ReserveFreePortBlock(int[] offsets, int minStart, int span)
-    {
-        for (var attempt = 0; attempt < 200; attempt++)
-        {
-            var basePort = minStart + Random.Shared.Next(0, span);
-            if (basePort + offsets.Max() > 65500)
-            {
-                continue;
-            }
-
-            var held = new List<TcpListener>();
-            var ok = true;
-            try
-            {
-                foreach (var offset in offsets)
-                {
-                    try
-                    {
-                        var l = new TcpListener(IPAddress.Loopback, basePort + offset);
-                        l.Start();
-                        held.Add(l);
-                    }
-                    catch
-                    {
-                        ok = false;
-                        break;
-                    }
-                }
-            }
-            finally
-            {
-                foreach (var l in held)
-                {
-                    l.Stop();
-                }
-            }
-
-            if (ok)
-            {
-                return basePort;
-            }
-        }
-
-        throw new InvalidOperationException("Failed to reserve free port block.");
     }
 }
