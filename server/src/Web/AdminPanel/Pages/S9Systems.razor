@@ -199,8 +199,8 @@ else
         <ChildContent>
             <div class="event-fields">
                 <div class="form-check form-switch event-fields__all mb-2">
-                    <input class="form-check-input" type="checkbox" id="pentagram-monster-damage" @bind="c.PentagramMonstersDealElementalDamage" />
-                    <label class="form-check-label" for="pentagram-monster-damage">@this.T("Season 9 monsters deal elemental damage", "Quái Season 9 gây sát thương ngũ hành")</label>
+                    <input class="form-check-input" type="checkbox" id="pentagram-monster-damage" @bind="c.PentagramMonstersHaveElements" />
+                    <label class="form-check-label" for="pentagram-monster-damage">@this.T("Monsters have elements", "Quái có ngũ hành")</label>
                 </div>
                 <AmountField TValue="double" Label="@this.T("Elemental damage", "Sát thương ngũ hành")" Unit="×" Step="0.1" Min="0.1" Max="10d" @bind-Value="c.PentagramElementalDamageMultiplier" />
                 <AmountField TValue="int" Label="@this.T("More against the weaker element", "Thêm khi khắc hệ")" Unit="%" Min="0" Max="100" @bind-Value="c.PentagramElementalAdvantageBonusPct" />

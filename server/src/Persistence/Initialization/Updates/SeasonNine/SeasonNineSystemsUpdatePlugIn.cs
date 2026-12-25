@@ -175,10 +175,11 @@ public class SeasonNineSystemsUpdatePlugIn : SeasonNineUpdatePlugInBase
         {
             try
             {
-                cfg = JsonSerializer.Deserialize<SeasonNineSystemsConfiguration>(plugInConfig.CustomConfiguration);
+                cfg = plugInConfig.GetConfiguration<SeasonNineSystemsConfiguration>(null);
             }
-            catch (JsonException)
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
             {
+                System.Diagnostics.Trace.TraceWarning($"Could not read SeasonNineSystemsConfiguration while seeding monster elements: {ex.Message}");
                 return;
             }
         }
@@ -209,7 +210,7 @@ public class SeasonNineSystemsUpdatePlugIn : SeasonNineUpdatePlugInBase
 
         if (added)
         {
-            plugInConfig.CustomConfiguration = JsonSerializer.Serialize(cfg);
+            plugInConfig.SetConfiguration(cfg, null);
         }
     }
 }

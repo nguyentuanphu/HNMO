@@ -150,7 +150,7 @@ public static class Pentagram
     public static PentagramElement RollMonsterElement(HNMO.PlugIns.PlugInManager? plugInManager, int monsterNumber)
     {
         var plugIn = plugInManager?.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<SeasonNineSystemsPlugIn>().FirstOrDefault();
-        if (plugIn is null || !plugIn.IsActive() || plugIn.Configuration is not { PentagramEnabled: true } configuration)
+        if (plugIn is null || !plugIn.IsActive() || plugIn.Configuration is not { PentagramEnabled: true, PentagramMonstersHaveElements: true } configuration)
         {
             return PentagramElement.Undefined;
         }
@@ -170,6 +170,11 @@ public static class Pentagram
     /// <returns>The resolved element.</returns>
     public static PentagramElement ResolveMonsterElement(SeasonNineSystemsConfiguration? configuration, NPC.Monster monster)
     {
+        if (configuration is { PentagramMonstersHaveElements: false })
+        {
+            return PentagramElement.Undefined;
+        }
+
         if (monster.ActiveElement is >= PentagramElement.Fire and <= PentagramElement.Darkness)
         {
             return monster.ActiveElement;
@@ -222,7 +227,24 @@ public static class Pentagram
 
         var attackerElement = (PentagramElement)pentagram.PentagramElement;
         var defenderPentagram = defender is Player defenderPlayer ? Worn(defenderPlayer) : null;
-        var defenderMonsterEntry = defender is NPC.Monster dm ? PentagramData.MonsterElementEntry(configuration, dm.Definition.Number) : null;
+        var defenderMonsterEntry = defender is NPC.Monster dm && configuration.PentagramMonstersHaveElements
+            ? PentagramData.MonsterElementEntry(configuration, dm.Definition.Number)
+            : null;
+        if (defenderMonsterEntry is { DefenseRate: > 0 })
+        {
+            var attackRateBonusPct = SumPercent(configuration, pentagram, 100);
+            var baseAttackRate = Math.Max(0, (int)(attackerPlayer.Attributes?[Attributes.Stats.AttackRatePvm] ?? 0));
+            var playerAttackRate = baseAttackRate > 0
+                ? (int)Math.Round(baseAttackRate * (1 + (attackRateBonusPct / 100.0)))
+                : 0;
+            if (playerAttackRate > 0
+                && Rand.NextInt(0, playerAttackRate) < defenderMonsterEntry.DefenseRate
+                && Rand.NextInt(0, 100) >= 5)
+            {
+                return 0;
+            }
+        }
+
         var defenderElement = defender switch
         {
             Player => (PentagramElement)(defenderPentagram?.PentagramElement ?? 0),
@@ -273,7 +295,7 @@ public static class Pentagram
 
     private static int MonsterElementalDamage(SeasonNineSystemsConfiguration configuration, NPC.Monster monster, Player defender)
     {
-        if (!configuration.PentagramMonstersDealElementalDamage)
+        if (!configuration.PentagramMonstersHaveElements)
         {
             return 0;
         }

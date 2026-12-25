@@ -29,36 +29,77 @@ using BasicModel = HNMO.Persistence.BasicModel;
 public class MonsterElementsTests
 {
 
-    /// <summary>Verifies the built-in catalog holds all 47 Season 9 elemental monsters with expected attributes.</summary>
+    /// <summary>Verifies the built-in catalog holds all 47 Season 9 elemental monsters with exact table values.</summary>
     [Test]
     public void CatalogHasAll47Season9ElementalMonsters()
     {
-        Assert.That(SeasonNineSystemsCatalog.MonsterElements, Has.Count.EqualTo(47));
+        (int Number, PentagramElement Element, int DamageMin, int DamageMax, int AttackRate, int DefenseRate, int Defense)[] expected =
+        [
+            (586, PentagramElement.Random, 318, 342, 587, 195, 216),
+            (587, PentagramElement.Random, 345, 368, 550, 185, 245),
+            (588, PentagramElement.Random, 365, 389, 590, 220, 277),
+            (589, PentagramElement.Random, 385, 417, 750, 235, 306),
+            (590, PentagramElement.Random, 422, 446, 830, 240, 336),
+            (591, PentagramElement.Random, 456, 481, 860, 255, 351),
+            (592, PentagramElement.Water, 472, 499, 950, 315, 240),
+            (593, PentagramElement.Fire, 463, 486, 950, 315, 255),
+            (594, PentagramElement.Wind, 495, 512, 950, 315, 275),
+            (595, PentagramElement.Earth, 458, 485, 950, 315, 225),
+            (596, PentagramElement.Darkness, 467, 483, 950, 315, 235),
+            (608, PentagramElement.Random, 486, 511, 890, 270, 371),
+            (609, PentagramElement.Random, 516, 541, 920, 285, 391),
+            (610, PentagramElement.Random, 546, 571, 950, 300, 411),
+            (611, PentagramElement.Fire, 495, 523, 997, 330, 252),
+            (612, PentagramElement.Water, 486, 510, 997, 330, 267),
+            (613, PentagramElement.Wind, 519, 537, 997, 330, 288),
+            (614, PentagramElement.Earth, 480, 509, 997, 330, 236),
+            (615, PentagramElement.Darkness, 490, 507, 997, 330, 246),
+            (627, PentagramElement.Fire, 0, 0, 0, 0, 200),
+            (628, PentagramElement.Water, 0, 0, 0, 0, 200),
+            (629, PentagramElement.Earth, 0, 0, 0, 0, 200),
+            (630, PentagramElement.Wind, 0, 0, 0, 0, 200),
+            (631, PentagramElement.Darkness, 0, 0, 0, 0, 200),
+            (632, PentagramElement.Water, 594, 627, 1196, 396, 302),
+            (633, PentagramElement.Fire, 583, 612, 1196, 396, 320),
+            (634, PentagramElement.Wind, 622, 644, 1196, 396, 345),
+            (635, PentagramElement.Earth, 576, 610, 1196, 396, 283),
+            (636, PentagramElement.Darkness, 588, 608, 1196, 396, 295),
+            (637, PentagramElement.Fire, 712, 752, 1435, 475, 362),
+            (638, PentagramElement.Water, 699, 734, 1435, 475, 384),
+            (639, PentagramElement.Wind, 746, 772, 1435, 475, 414),
+            (640, PentagramElement.Earth, 691, 732, 1435, 475, 339),
+            (641, PentagramElement.Darkness, 705, 729, 1435, 475, 354),
+            (652, PentagramElement.Random, 100, 200, 500, 300, 100),
+            (653, PentagramElement.Random, 200, 500, 1000, 500, 300),
+            (654, PentagramElement.Random, 400, 600, 1500, 700, 700),
+            (655, PentagramElement.Random, 500, 650, 1500, 800, 700),
+            (656, PentagramElement.Random, 550, 750, 1500, 1000, 800),
+            (657, PentagramElement.Random, 650, 850, 1600, 1200, 1000),
+            (670, PentagramElement.Random, 318, 342, 587, 195, 216),
+            (671, PentagramElement.Random, 318, 342, 587, 195, 216),
+            (672, PentagramElement.Random, 318, 342, 587, 195, 216),
+            (673, PentagramElement.Random, 318, 342, 587, 195, 216),
+            (678, PentagramElement.Random, 318, 342, 587, 195, 216),
+            (679, PentagramElement.Random, 318, 342, 587, 195, 216),
+            (680, PentagramElement.Random, 318, 342, 587, 195, 216),
+        ];
 
-        var devilFairy = SeasonNineSystemsCatalog.MonsterElements.Single(m => m.MonsterNumber == 586);
-        Assert.Multiple(() =>
+        Assert.That(SeasonNineSystemsCatalog.MonsterElements, Has.Count.EqualTo(expected.Length));
+        for (var i = 0; i < expected.Length; i++)
         {
-            Assert.That(devilFairy.Element, Is.EqualTo(PentagramElement.Random));
-            Assert.That(devilFairy.DamageMin, Is.EqualTo(318));
-            Assert.That(devilFairy.DamageMax, Is.EqualTo(342));
-            Assert.That(devilFairy.AttackRate, Is.EqualTo(587));
-            Assert.That(devilFairy.DefenseRate, Is.EqualTo(195));
-            Assert.That(devilFairy.Defense, Is.EqualTo(216));
-        });
-
-        var tower = SeasonNineSystemsCatalog.MonsterElements.Single(m => m.MonsterNumber == 627);
-        Assert.Multiple(() =>
-        {
-            Assert.That(tower.Element, Is.EqualTo(PentagramElement.Fire));
-            Assert.That(tower.DamageMin, Is.EqualTo(0));
-            Assert.That(tower.DamageMax, Is.EqualTo(0));
-            Assert.That(tower.Defense, Is.EqualTo(200));
-        });
-
-        var silvester = SeasonNineSystemsCatalog.MonsterElements.Single(m => m.MonsterNumber == 673);
-        Assert.That(silvester.Element, Is.EqualTo(PentagramElement.Random));
-        Assert.That(silvester.DamageMax, Is.EqualTo(2300));
-        Assert.That(silvester.Defense, Is.EqualTo(700));
+            var actual = SeasonNineSystemsCatalog.MonsterElements[i];
+            var exp = expected[i];
+            Assert.Multiple(() =>
+            {
+                Assert.That(actual.MonsterNumber, Is.EqualTo(exp.Number), $"Row {i} MonsterNumber");
+                Assert.That(actual.Element, Is.EqualTo(exp.Element), $"Row {i} ({exp.Number}) Element");
+                Assert.That(actual.DamageMin, Is.EqualTo(exp.DamageMin), $"Row {i} ({exp.Number}) DamageMin");
+                Assert.That(actual.DamageMax, Is.EqualTo(exp.DamageMax), $"Row {i} ({exp.Number}) DamageMax");
+                Assert.That(actual.AttackRate, Is.EqualTo(exp.AttackRate), $"Row {i} ({exp.Number}) AttackRate");
+                Assert.That(actual.DefenseRate, Is.EqualTo(exp.DefenseRate), $"Row {i} ({exp.Number}) DefenseRate");
+                Assert.That(actual.Defense, Is.EqualTo(exp.Defense), $"Row {i} ({exp.Number}) Defense");
+            });
+        }
     }
 
     /// <summary>Verifies a monster configured with Random (6) rolls 1..5 on spawn in Season 9.</summary>
@@ -87,9 +128,16 @@ public class MonsterElementsTests
 
         Assert.That(damage, Is.EqualTo(318));
 
-        // Host switch off: monster deals 0 elemental damage even in Season 9.
-        SeasonNineSystemsPlugIn.Get(context)!.Configuration!.PentagramMonstersDealElementalDamage = false;
-        Assert.That(Pentagram.ElementalDamage(monster, player, isPvp: false), Is.EqualTo(0));
+        // Host switch off: monster has no element, deals 0 elemental damage, and has 0 elemental defense.
+        var cfg = SeasonNineSystemsPlugIn.Get(context)!.Configuration!;
+        cfg.PentagramMonstersHaveElements = false;
+        monster.OnSpawn();
+        Assert.Multiple(() =>
+        {
+            Assert.That(monster.ActiveElement, Is.EqualTo(PentagramElement.Undefined));
+            Assert.That(Pentagram.ResolveMonsterElement(cfg, monster), Is.EqualTo(PentagramElement.Undefined));
+            Assert.That(Pentagram.ElementalDamage(monster, player, isPvp: false), Is.EqualTo(0));
+        });
     }
 
     /// <summary>Verifies strong vs weak pentagram elements scale monster-to-player elemental damage.</summary>
@@ -168,6 +216,20 @@ public class MonsterElementsTests
         // Cursed Fire Tower (627): Defense = 200, Fire; Fire vs Fire = 1.0x -> (336 - 200) = 136.
         var tower = CreateMonster(context, player.CurrentMap!, 627);
         Assert.That(Pentagram.ElementalDamage(player, tower, isPvp: false), Is.EqualTo(136));
+
+        // Monster DefenseRate dodge with 5% minimum hit floor:
+        // 586 Devilfairy DefenseRate = 195; player AttackRatePvm = 500 -> roll 10 < 195 and 50 >= 5 => dodge (0 dmg).
+        player.Attributes!.AddElement(new SimpleElement(500, AggregateType.AddRaw), Stats.AttackRatePvm);
+        using (Rand.UseRandomForTests(new SequenceRandom(10, 50)))
+        {
+            Assert.That(Pentagram.ElementalDamage(player, monster, isPvp: false), Is.EqualTo(0));
+        }
+
+        // 5% minimum hit floor: roll 10 < 195, but second roll 2 < 5 => hits (138 dmg).
+        using (Rand.UseRandomForTests(new SequenceRandom(10, 2)))
+        {
+            Assert.That(Pentagram.ElementalDamage(player, monster, isPvp: false), Is.EqualTo(138));
+        }
     }
 
     /// <summary>Verifies Season 6.3, Arena, and Classic 0.97d realms remain unaffected by monster elements.</summary>

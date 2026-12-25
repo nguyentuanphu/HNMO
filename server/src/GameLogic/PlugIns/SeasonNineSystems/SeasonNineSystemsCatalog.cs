@@ -472,13 +472,13 @@ public static class SeasonNineSystemsCatalog
         MonsterElement(655, PentagramElement.Random, 500, 650, 1500, 800, 700), // Golden Erohim
         MonsterElement(656, PentagramElement.Random, 550, 750, 1500, 1000, 800), // Golden Hell Maine
         MonsterElement(657, PentagramElement.Random, 650, 850, 1600, 1200, 1000), // Golden Kundun
-        MonsterElement(670, PentagramElement.Random, 700, 730, 1200, 400, 420), // Uruk Devil Fairy
-        MonsterElement(671, PentagramElement.Random, 740, 770, 1300, 415, 440), // Uruk Elemental Beast
-        MonsterElement(672, PentagramElement.Random, 780, 810, 1400, 430, 460), // Uruk Elemental Knight
-        MonsterElement(673, PentagramElement.Random, 1700, 2300, 3000, 550, 700), // Lord Silvester
-        MonsterElement(678, PentagramElement.Random, 400, 500, 400, 500, 350), // Lord Devil Fairy
-        MonsterElement(679, PentagramElement.Random, 700, 800, 700, 500, 400), // Lord Elemental Beast
-        MonsterElement(680, PentagramElement.Random, 1000, 1100, 800, 500, 450), // Lord Elemental Knight
+        MonsterElement(670, PentagramElement.Random, 318, 342, 587, 195, 216), // Uruk Devil Fairy
+        MonsterElement(671, PentagramElement.Random, 318, 342, 587, 195, 216), // Uruk Elemental Beast
+        MonsterElement(672, PentagramElement.Random, 318, 342, 587, 195, 216), // Uruk Elemental Knight
+        MonsterElement(673, PentagramElement.Random, 318, 342, 587, 195, 216), // Lord Silvester
+        MonsterElement(678, PentagramElement.Random, 318, 342, 587, 195, 216), // Lord Devil Fairy
+        MonsterElement(679, PentagramElement.Random, 318, 342, 587, 195, 216), // Lord Elemental Beast
+        MonsterElement(680, PentagramElement.Random, 318, 342, 587, 195, 216), // Lord Elemental Knight
     ];
 
     private static PentagramMonsterElement MonsterElement(

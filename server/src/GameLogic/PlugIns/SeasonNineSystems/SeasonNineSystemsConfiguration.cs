@@ -82,8 +82,8 @@ public sealed class SeasonNineSystemsConfiguration
     /// <summary>Gets or sets a value indicating whether the Pentagram / Elemental combat system is enabled.</summary>
     public bool PentagramEnabled { get; set; } = true;
 
-    /// <summary>Gets or sets a value indicating whether Season 9 elemental monsters deal elemental damage to players.</summary>
-    public bool PentagramMonstersDealElementalDamage { get; set; } = true;
+    /// <summary>Gets or sets a value indicating whether Season 9 monsters have elemental affinities, defense, and elemental damage.</summary>
+    public bool PentagramMonstersHaveElements { get; set; } = true;
 
     /// <summary>Gets or sets elemental damage scaling multiplier (default 1.0).</summary>
     public double PentagramElementalDamageMultiplier { get; set; } = 1.0;
