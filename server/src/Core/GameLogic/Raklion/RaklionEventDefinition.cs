@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.Raklion;
 
+using System.Text.Json.Serialization;
+
 /// <summary>The settings of the hatchery of Raklion. All names are stored. <see cref="CreateDefault"/> fills the lists.</summary>
 public class RaklionEventDefinition
 {
@@ -35,7 +37,8 @@ public class RaklionEventDefinition
     public TimeSpan HatcheryOpenDelay { get; set; } = TimeSpan.FromHours(12);
 
     /// <summary>Gets or sets until when the hatchery is closed after a fight.</summary>
-    /// <remarks>Missing: it isn't used yet. It isn't known who sets it, probably the server for its next start.</remarks>
+    /// <remarks>The event itself sets it, so that the hatchery stays closed when the server starts again.</remarks>
+    [JsonConverter(typeof(LenientUtcTimeConverter))]
     public DateTime? HatcheryClosedUntilUtc { get; set; }
 
     /// <summary>Gets or sets when the players have to go after the fight.</summary>

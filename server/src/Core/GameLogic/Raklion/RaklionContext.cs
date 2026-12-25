@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
@@ -35,6 +36,7 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
     private volatile string? _winner;
     private DateTime _nextState;
     private DateTime _removal;
+    private DateTime? _closedUntil;
     private bool _hasBegun;
     private bool _hasNotified;
     private bool _isMissingLogged;
@@ -43,10 +45,15 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
     /// <param name="gameContext">The running game.</param>
     /// <param name="settings">The settings.</param>
     /// <param name="hatchery">The hatchery.</param>
-    public RaklionContext(GameContext gameContext, RaklionEventDefinition settings, GameMap hatchery)
+    /// <param name="closedUntil">Until when the hatchery is still closed after a fight before the server started; <c>null</c> for a normal start.</param>
+    public RaklionContext(GameContext gameContext, RaklionEventDefinition settings, GameMap hatchery, DateTime? closedUntil = null)
     {
         (this._gameContext, this._settings, this._hatchery) = (gameContext, settings, hatchery);
         hatchery.DeathObserver = this;
+        if (closedUntil is { } end && end > gameContext.Clock.UtcNow)
+        {
+            (this._state, this._nextState, this._closedUntil) = (RaklionState.Notify4, end, end);
+        }
     }
 
     /// <summary>Gets how far the event is.</summary>
@@ -80,6 +87,45 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
             : Format(PlayerMessage.RaklionDurationMinutes, minutes);
     }
 
+    /// <summary>Tells a player why it can't enter.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="remaining">The time until the hatchery opens again, if it's known.</param>
+    public static void ShowRefusal(Player player, TimeSpan? remaining)
+    {
+        player.ShowMessage(() => PlayerMessage.RaklionHatcheryIsClosed);
+        if (remaining is { } time)
+        {
+            player.ShowMessage(() => Format(PlayerMessage.RaklionHatcheryOpensIn, GetText(time)));
+        }
+    }
+
+    /// <summary>Stores until when the hatchery is closed. If that fails, the event goes on, and only the next start doesn't know the time.</summary>
+    /// <param name="gameContext">The running game.</param>
+    /// <param name="settings">The settings. They get the time in each case.</param>
+    /// <param name="closedUntil">The time; <c>null</c> if it's open.</param>
+    /// <returns>The task.</returns>
+    public static async ValueTask SaveClosedTimeAsync(IGameContext gameContext, RaklionEventDefinition settings, DateTime? closedUntil)
+    {
+        settings.HatcheryClosedUntilUtc = closedUntil;
+        Exception? error = null;
+        try
+        {
+            var text = closedUntil is { } time ? LenientUtcTimeConverter.ToText(time) : null;
+            if (await StoredPlugInSettings.SaveValueAsync(gameContext, typeof(RaklionPlugIn), settings, nameof(settings.HatcheryClosedUntilUtc), text).ConfigureAwait(false))
+            {
+                return;
+            }
+        }
+#pragma warning disable CA1031 // The event must go on.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            error = ex;
+        }
+
+        gameContext.LoggerFactory.CreateLogger<RaklionContext>().LogWarning(error, "It couldn't be stored until when the hatchery of Raklion is closed. The next start doesn't know it.");
+    }
+
     /// <inheritdoc />
     public bool IsSpawnWaveActive(byte waveNumber)
         => waveNumber == this._settings.SpiderEggWaveNumber ? this._hasBegun && this._state is RaklionState.Idle or RaklionState.Notify1
@@ -110,14 +156,7 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
 
     /// <summary>Tells a player why it can't enter.</summary>
     /// <param name="player">The player.</param>
-    public void ShowRefusal(Player player)
-    {
-        player.ShowMessage(() => PlayerMessage.RaklionHatcheryIsClosed);
-        if (this._state == RaklionState.Notify4)
-        {
-            player.ShowMessage(() => Format(PlayerMessage.RaklionHatcheryOpensIn, GetText(this.RemainingTime)));
-        }
-    }
+    public void ShowRefusal(Player player) => ShowRefusal(player, this._state == RaklionState.Notify4 ? this.RemainingTime : null);
 
     /// <summary>Shows a player who has come to one of the two maps how far the event is.</summary>
     /// <param name="player">The player.</param>
@@ -220,6 +259,26 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
             await this.UpdateStateAsync(now).ConfigureAwait(false);
         }
         while (before != (this._state, this._hasBegun) && this._state != RaklionState.End);
+
+        await this.StoreClosedTimeAsync(now).ConfigureAwait(false);
+    }
+
+    /// <summary>Stores until when the hatchery is closed, or that it's open again.</summary>
+    /// <remarks>
+    /// Several game servers have the same settings, but each one has its own event. So the latest end stays, and nobody takes out
+    /// the one of another server before it's over.
+    /// </remarks>
+    private async ValueTask StoreClosedTimeAsync(DateTime now)
+    {
+        var (settings, before) = (this._settings, this._closedUntil);
+        var stored = settings.HatcheryClosedUntilUtc;
+        this._closedUntil = this._state == RaklionState.Notify4 ? this._nextState : null;
+        if (this._closedUntil is { } end ? stored >= end : stored is null || (stored > now && stored != before))
+        {
+            return;
+        }
+
+        await SaveClosedTimeAsync(this._gameContext, settings, this._closedUntil).ConfigureAwait(false);
     }
 
     private async ValueTask UpdateStateAsync(DateTime now)

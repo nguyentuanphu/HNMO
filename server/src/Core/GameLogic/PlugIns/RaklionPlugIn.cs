@@ -54,12 +54,18 @@ public class RaklionPlugIn : IPeriodicTaskPlugIn, IWarpGateEnteringPlugIn, IObje
         }
 
         var forcedStarts = Volatile.Read(ref this._forcedStarts);
-        var world = Worlds.GetValue(gameContext, _ => new() { SeenForcedStarts = forcedStarts });
+        var world = Worlds.GetValue(gameContext, _ => new() { SeenForcedStarts = forcedStarts, ClosedUntil = this.Settings.HatcheryClosedUntilUtc });
         var isForced = world.SeenForcedStarts != forcedStarts;
         (world.Settings, world.SeenForcedStarts) = (this.Settings, forcedStarts);
+        if (isForced && world is { Context: null, ClosedUntil: not null })
+        {
+            world.ClosedUntil = null;
+            await RaklionContext.SaveClosedTimeAsync(gameContext, this.Settings, null).ConfigureAwait(false);
+        }
+
         if (world.Context is null && gameContext.Maps.FirstOrDefault(x => x.Definition.Number == this.Settings.HatcheryMapNumber) is { } hatchery)
         {
-            world.Context = new(gameContext, this.Settings, hatchery);
+            world.Context = new(gameContext, this.Settings, hatchery, world.ClosedUntil);
         }
 
         await (world.Context?.UpdateAsync(this.Settings, isForced) ?? default).ConfigureAwait(false);
@@ -72,10 +78,25 @@ public class RaklionPlugIn : IPeriodicTaskPlugIn, IWarpGateEnteringPlugIn, IObje
     /// <inheritdoc />
     public ValueTask WarpGateEnteringAsync(WarpGateEnteringArgs args)
     {
-        if (!args.Cancel && args.Gate.Map?.Number == this.Settings.HatcheryMapNumber && GetContext(args.Player.GameContext) is { CanEnterHatchery: false } context)
+        if (args.Cancel || args.Gate.Map?.Number != this.Settings.HatcheryMapNumber)
         {
+            return default;
+        }
+
+        var game = args.Player.GameContext;
+        if (GetContext(game) is { } context)
+        {
+            if (!context.CanEnterHatchery)
+            {
+                args.Cancel = true;
+                context.ShowRefusal(args.Player);
+            }
+        }
+        else if ((Worlds.TryGetValue(game, out var world) ? world.ClosedUntil : this.Settings.HatcheryClosedUntilUtc) - game.Clock.UtcNow is { Ticks: > 0 } remaining)
+        {
+            // Nobody has been in the hatchery since the server started, so the event isn't there yet.
             args.Cancel = true;
-            context.ShowRefusal(args.Player);
+            RaklionContext.ShowRefusal(args.Player, remaining);
         }
 
         return default;
@@ -113,5 +134,8 @@ public class RaklionPlugIn : IPeriodicTaskPlugIn, IWarpGateEnteringPlugIn, IObje
         public RaklionEventDefinition Settings { get; set; } = Defaults;
 
         public int SeenForcedStarts { get; set; }
+
+        /// <summary>Gets or sets until when the hatchery is closed after a fight before the server started. It counts until the event is there.</summary>
+        public DateTime? ClosedUntil { get; set; }
     }
 }
