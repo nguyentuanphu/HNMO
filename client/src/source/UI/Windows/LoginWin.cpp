@@ -486,26 +486,9 @@ void CLoginWin::SyncRmlModel()
     if (!m_RmlView.Document()) return;
 
     auto& model = m_RmlView.GetModel();
-    bool userInvalid = false;
-    bool passInvalid = false;
-    std::string filteredUser = UI::Login::FilterAccountNameUtf8(model.username, MAX_USERNAME_SIZE, userInvalid);
-    std::string filteredPass = UI::Login::FilterPasswordUtf8(model.password, MAX_PASSWORD_SIZE, passInvalid);
-    if (userInvalid || filteredUser != model.username)
-    {
-        model.username = std::move(filteredUser);
-        m_RmlView.MarkDirty("username");
-        if (Rml::Element* field = m_RmlView.Document()->GetElementById("input_account"))
-            field->SetAttribute("value", model.username);
-    }
-    if (passInvalid || filteredPass != model.password)
-    {
-        model.password = std::move(filteredPass);
-        m_RmlView.MarkDirty("password");
-        if (Rml::Element* field = m_RmlView.Document()->GetElementById("input_password"))
-            field->SetAttribute("value", model.password);
-    }
-    if (userInvalid || passInvalid)
-        m_showCredentialWarning = true;
+    const bool userInvalid = UI::Login::HasDisallowedAccountByte(model.username);
+    const bool passInvalid = UI::Login::HasDisallowedPasswordByte(model.password);
+    m_showCredentialWarning = userInvalid || passInvalid;
 
     const bool rememberChecked = m_bRememberMeChecked;
     if (m_RmlView.GetModel().rememberMeChecked != rememberChecked)

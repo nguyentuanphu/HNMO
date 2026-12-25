@@ -53,7 +53,48 @@ test('sanitizePassword keeps printable ASCII up to 20 chars and flags accented c
   assert.deepEqual(sanitizePassword('Pass@123 '), { value: 'Pass@123 ', rejected: false });
 });
 
-test('desktop login box, website sign-up, and website sign-in share the same EN/VI warning and guards', () => {
+test('sign-in keeps underscore and accents while warning; sign-up strips and refuses them', () => {
+  const makeInput = () => {
+    const listeners = [];
+    return {
+      value: '',
+      addEventListener(type, fn) { if (type === 'input') listeners.push(fn); },
+      trigger(val) { this.value = val; listeners.forEach(fn => fn()); },
+    };
+  };
+
+  function guard(input, kind, onRejected, strip = true) {
+    input.addEventListener('input', () => {
+      const result = kind === 'account' ? sanitizeAccountName(input.value) : sanitizePassword(input.value);
+      if (strip && result.value !== input.value) input.value = result.value;
+      if (result.rejected) onRejected();
+    });
+  }
+
+  let signInWarnings = 0;
+  const signInUser = makeInput();
+  const signInPass = makeInput();
+  guard(signInUser, 'account', () => { signInWarnings++; }, false);
+  guard(signInPass, 'password', () => { signInWarnings++; }, false);
+  signInUser.trigger('user_01');
+  signInPass.trigger('mật khẩu');
+  assert.equal(signInUser.value, 'user_01');
+  assert.equal(signInPass.value, 'mật khẩu');
+  assert.equal(signInWarnings, 2);
+
+  let signUpWarnings = 0;
+  const signUpUser = makeInput();
+  const signUpPass = makeInput();
+  guard(signUpUser, 'account', () => { signUpWarnings++; }, true);
+  guard(signUpPass, 'password', () => { signUpWarnings++; }, true);
+  signUpUser.trigger('user_01');
+  signUpPass.trigger('mật khẩu');
+  assert.equal(signUpUser.value, 'user01');
+  assert.equal(signUpPass.value, 'mt khu');
+  assert.equal(signUpWarnings, 2);
+});
+
+test('desktop login box, website sign-up, and website sign-in share the same EN/VI warning and rules', () => {
   const expectedEn = 'Account name uses only A-Z and 0-9; password uses only unaccented characters (turn off Vietnamese typing).';
   const expectedVi = 'Tên tài khoản chỉ dùng chữ A-Z, số 0-9; mật khẩu chỉ dùng ký tự không dấu (hãy tắt bộ gõ tiếng Việt).';
 
@@ -64,11 +105,11 @@ test('desktop login box, website sign-up, and website sign-in share the same EN/
 
   assert.ok(accountRegTs.includes("guardCredentialInput(el<HTMLInputElement>('loginName'), 'account'"));
   assert.ok(accountRegTs.includes("guardCredentialInput(el<HTMLInputElement>('password'), 'password'"));
-  assert.ok(accountPageTs.includes("guardCredentialInput(element<HTMLInputElement>('accountUser'), 'account'"));
-  assert.ok(accountPageTs.includes("guardCredentialInput(element<HTMLInputElement>('accountSecret'), 'password'"));
-  assert.ok(loginFilterH.includes('FilterAccountNameUtf8'));
-  assert.ok(loginFilterH.includes('FilterPasswordUtf8'));
-  assert.ok(loginWinCpp.includes('FilterAccountNameUtf8'));
-  assert.ok(loginWinCpp.includes('FilterPasswordUtf8'));
+  assert.ok(accountPageTs.includes("guardCredentialInput(element<HTMLInputElement>('accountUser'), 'account', () => { signInNotice = 'credentialRule'; showMessage('credentialRule'); }, false)"));
+  assert.ok(accountPageTs.includes("guardCredentialInput(element<HTMLInputElement>('accountSecret'), 'password', () => { signInNotice = 'credentialRule'; showMessage('credentialRule'); }, false)"));
+  assert.ok(loginFilterH.includes('HasDisallowedAccountByte'));
+  assert.ok(loginFilterH.includes('HasDisallowedPasswordByte'));
+  assert.ok(loginWinCpp.includes('HasDisallowedAccountByte'));
+  assert.ok(loginWinCpp.includes('HasDisallowedPasswordByte'));
   assert.ok(loginWinCpp.includes('LoginCredentialAsciiOnly'));
 });

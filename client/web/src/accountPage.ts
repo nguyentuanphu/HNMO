@@ -586,8 +586,8 @@ function mount(): void {
     translate();
     if (credentials) void openSection(active);
   });
-  guardCredentialInput(element<HTMLInputElement>('accountUser'), 'account', () => { signInNotice = 'credentialRule'; showMessage('credentialRule'); });
-  guardCredentialInput(element<HTMLInputElement>('accountSecret'), 'password', () => { signInNotice = 'credentialRule'; showMessage('credentialRule'); });
+  guardCredentialInput(element<HTMLInputElement>('accountUser'), 'account', () => { signInNotice = 'credentialRule'; showMessage('credentialRule'); }, false);
+  guardCredentialInput(element<HTMLInputElement>('accountSecret'), 'password', () => { signInNotice = 'credentialRule'; showMessage('credentialRule'); }, false);
   element<HTMLFormElement>('accountSignIn').addEventListener('submit', async event => {
     event.preventDefault(); if (loading) return;
     const epoch = ++authEpoch;

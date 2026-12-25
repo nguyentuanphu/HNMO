@@ -34,11 +34,12 @@ export function guardCredentialInput(
   input: HTMLInputElement | null,
   kind: 'account' | 'password',
   onRejected: () => void,
+  strip = true,
 ): void {
   if (!input) return;
   input.addEventListener('input', () => {
     const result = kind === 'account' ? sanitizeAccountName(input.value) : sanitizePassword(input.value);
-    if (result.value !== input.value) input.value = result.value;
+    if (strip && result.value !== input.value) input.value = result.value;
     if (result.rejected) onRejected();
   });
 }

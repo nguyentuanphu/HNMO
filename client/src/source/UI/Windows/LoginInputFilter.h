@@ -18,6 +18,30 @@ inline bool IsAllowedPasswordByte(unsigned char ch)
     return ch >= 0x20 && ch <= 0x7E;
 }
 
+inline bool HasDisallowedAccountByte(std::string_view input)
+{
+    for (unsigned char ch : input)
+    {
+        if (!IsAllowedAccountByte(ch))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+inline bool HasDisallowedPasswordByte(std::string_view input)
+{
+    for (unsigned char ch : input)
+    {
+        if (!IsAllowedPasswordByte(ch))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 inline std::string FilterAccountNameUtf8(std::string_view input, std::size_t maxLength, bool& strippedInvalid)
 {
     strippedInvalid = false;
