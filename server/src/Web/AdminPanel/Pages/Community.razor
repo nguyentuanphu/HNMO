@@ -36,6 +36,7 @@ else
         </div>
     }
 
+    <SharedSettings Route="community">
     <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
     <EventCard Id="community-active" Title="@L("Community rewards and posts", "Thưởng và tin cộng đồng")" @bind-IsOn="this._isActive" Summary="@this.GeneralSentence(c)">
@@ -66,48 +67,6 @@ else
             <p class="form-text mb-0">@L("The player gets a code in the game and posts it in your Zalo group.", "Người chơi lấy mã trong game và đăng mã đó vào nhóm Zalo của bạn.")</p>
         </EventCard>
     </div>
-
-    <h2 class="h5 mt-4">@Resources.CommunityZaloClaims</h2>
-    <p class="text-muted small">@L("Look for the code in your Zalo group. When a member has posted it, approve it: the coins come within a minute. This is saved at once.", "Tìm mã trong nhóm Zalo. Nếu một thành viên đã đăng mã đó thì duyệt: coin vào trong vòng một phút. Việc duyệt được lưu ngay.")</p>
-    @if (this._engine is { } claimsEngine)
-    {
-        var pending = claimsEngine.PendingZalo();
-        @if (pending.Count == 0)
-        {
-            <p class="text-muted" id="community-zalo-empty">@Resources.CommunityNoZaloClaims</p>
-        }
-        else
-        {
-            <div class="edit-rows" id="community-zalo">
-                @foreach (var claim in pending)
-                {
-                    <div class="edit-row zalo-claim" data-login="@claim.Login" @key="claim.Login">
-                        <div class="edit-row__head">
-                            <span class="edit-row__text">
-                                <strong>@string.Format(L("{0} in Zalo, code {1}", "{0} trên Zalo, mã {1}"), claim.ZaloName, claim.ZaloCode)</strong>
-                                <small>@string.Format(L("Account {0}, character {1}, asked {2}", "Tài khoản {0}, nhân vật {1}, gửi lúc {2}"), claim.Login, claim.ZaloCharacter, this.Local(claim.ZaloRequestedAtUtc))</small>
-                            </span>
-                            <span class="edit-row__buttons">
-                                <button title="@L("The code is in the Zalo group: pay the coins", "Mã có trong nhóm Zalo: trả coin")" type="button" class="btn btn-sm btn-success zalo-approve" @onclick="() => this.DecideZalo(claim.Login, true)">@Resources.CommunityApprove</button>
-                                <button title="@L("No coins for this claim", "Không trả coin cho yêu cầu này")" type="button" class="btn btn-sm btn-outline-danger zalo-reject" @onclick="() => this.DecideZalo(claim.Login, false)">@Resources.CommunityReject</button>
-                            </span>
-                        </div>
-                    </div>
-                }
-            </div>
-        }
-
-        var decided = claimsEngine.DecidedZalo(10);
-        @if (decided.Count > 0)
-        {
-            <ul class="small mt-2" id="community-zalo-decided">
-                @foreach (var claim in decided)
-                {
-                    <li>@this.Local(claim.ZaloDecidedAtUtc): @claim.Login (@claim.ZaloName), @(claim.ZaloStatus == ZaloClaimStatus.Approved ? (claim.ZaloPaidAtUtc is null ? Resources.CommunityApprovedWaiting : Resources.CommunityApprovedPaid) : Resources.CommunityRejected)</li>
-                }
-            </ul>
-        }
-    }
 
     <h2 class="h5 mt-4">@Resources.CommunityEvents</h2>
     <p class="text-muted small">@L("Players type the code word in the community window (key K), or you write down who has won. Click an event to change it.", "Người chơi nhập mã trong cửa sổ cộng đồng (phím K), hoặc bạn ghi tên người thắng. Bấm vào sự kiện để sửa.")</p>
@@ -222,6 +181,62 @@ else
             <div class="event-fields">
                 <AmountField TValue="int" Id="community-highlights-shown" Label="@L("Posts shown", "Số tin hiện ra")" Min="1" Max="100" @bind-Value="c.HighlightsShown" />
             </div>
+        </EventCard>
+    </div>
+
+    <div class="mt-3">
+        <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.Community.CommunityPlugIn)]" Id="community-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
+            <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-outline-secondary" disabled="@this._isSaving" @onclick="this.LoadAsync">@Resources.GuildsReload</button>
+        </SaveBar>
+    </div>
+    </SharedSettings>
+
+    <SeasonData Id="community-in-seasons" Route="community" Text="@L("Zalo claims, event entries and highlights are kept by each season. Open a season to decide its claims:", "Yêu cầu Zalo, người tham gia sự kiện và tin nổi bật do từng mùa giữ. Hãy mở một mùa để duyệt yêu cầu của mùa đó:")">
+    <h2 class="h5 mt-4">@Resources.CommunityZaloClaims</h2>
+    <p class="text-muted small">@L("Look for the code in your Zalo group. When a member has posted it, approve it: the coins come within a minute. This is saved at once.", "Tìm mã trong nhóm Zalo. Nếu một thành viên đã đăng mã đó thì duyệt: coin vào trong vòng một phút. Việc duyệt được lưu ngay.")</p>
+    @if (this._engine is { } claimsEngine)
+    {
+        var pending = claimsEngine.PendingZalo();
+        @if (pending.Count == 0)
+        {
+            <p class="text-muted" id="community-zalo-empty">@Resources.CommunityNoZaloClaims</p>
+        }
+        else
+        {
+            <div class="edit-rows" id="community-zalo">
+                @foreach (var claim in pending)
+                {
+                    <div class="edit-row zalo-claim" data-login="@claim.Login" @key="claim.Login">
+                        <div class="edit-row__head">
+                            <span class="edit-row__text">
+                                <strong>@string.Format(L("{0} in Zalo, code {1}", "{0} trên Zalo, mã {1}"), claim.ZaloName, claim.ZaloCode)</strong>
+                                <small>@string.Format(L("Account {0}, character {1}, asked {2}", "Tài khoản {0}, nhân vật {1}, gửi lúc {2}"), claim.Login, claim.ZaloCharacter, this.Local(claim.ZaloRequestedAtUtc))</small>
+                            </span>
+                            <span class="edit-row__buttons">
+                                <button title="@L("The code is in the Zalo group: pay the coins", "Mã có trong nhóm Zalo: trả coin")" type="button" class="btn btn-sm btn-success zalo-approve" @onclick="() => this.DecideZalo(claim.Login, true)">@Resources.CommunityApprove</button>
+                                <button title="@L("No coins for this claim", "Không trả coin cho yêu cầu này")" type="button" class="btn btn-sm btn-outline-danger zalo-reject" @onclick="() => this.DecideZalo(claim.Login, false)">@Resources.CommunityReject</button>
+                            </span>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+
+        var decided = claimsEngine.DecidedZalo(10);
+        @if (decided.Count > 0)
+        {
+            <ul class="small mt-2" id="community-zalo-decided">
+                @foreach (var claim in decided)
+                {
+                    <li>@this.Local(claim.ZaloDecidedAtUtc): @claim.Login (@claim.ZaloName), @(claim.ZaloStatus == ZaloClaimStatus.Approved ? (claim.ZaloPaidAtUtc is null ? Resources.CommunityApprovedWaiting : Resources.CommunityApprovedPaid) : Resources.CommunityRejected)</li>
+                }
+            </ul>
+        }
+    }
+
+    <section class="card mt-3" id="community-highlights-card">
+        <div class="card-body">
+            <h2 class="h5">@L("News which the website shows", "Tin đang hiện trên website")</h2>
             @if (this._engine is { } engine)
             {
                 var highlights = engine.Highlights(30);
@@ -242,12 +257,7 @@ else
                     </ul>
                 }
             }
-        </EventCard>
-    </div>
-
-    <div class="mt-3">
-        <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.Community.CommunityPlugIn)]" Id="community-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
-            <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-outline-secondary" disabled="@this._isSaving" @onclick="this.LoadAsync">@Resources.GuildsReload</button>
-        </SaveBar>
-    </div>
+        </div>
+    </section>
+    </SeasonData>
 }

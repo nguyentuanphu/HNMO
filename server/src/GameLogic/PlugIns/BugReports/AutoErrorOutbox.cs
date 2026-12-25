@@ -164,7 +164,9 @@ public static class AutoErrorOutbox
     {
         var path = HnmoStateStore.ResolveStateFilePath(HnmoStateStore.StateFileName)!;
         var directory = Path.GetDirectoryName(path)!;
-        var shared = HnmoSeasonInstance.IsSecondary ? Path.GetDirectoryName(directory)! : directory;
+        var shared = HnmoSeasonInstance.IsSecondary || HnmoSeasonInstance.UsesSeparateSharedDatabase()
+            ? Path.GetDirectoryName(directory)!
+            : directory;
         return Path.Combine(shared, "auto-error-outbox");
     }
 }

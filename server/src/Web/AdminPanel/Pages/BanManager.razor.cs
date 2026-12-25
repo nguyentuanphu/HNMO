@@ -15,6 +15,8 @@ public partial class BanManager
     private readonly Dictionary<string, string> _unbanReasons = new(StringComparer.Ordinal);
     private IReadOnlyList<BanRecord> _records = Array.Empty<BanRecord>();
     private int _total;
+    private static bool SharedHost => HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
+
     private BanTargetKind _kind = BanTargetKind.AccountBan;
     private string _target = string.Empty;
     private bool _permanent;

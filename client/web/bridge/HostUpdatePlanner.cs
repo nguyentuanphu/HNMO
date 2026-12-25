@@ -390,6 +390,12 @@ internal static class HostUpdatePlanner
     /// <param name="actions">What to do.</param>
     /// <returns>The new state.</returns>
     public static HostUpdateState Step(HostUpdateState state, DateTime nowUtc, string currentVersion, TimeOnly quiet, TimeZoneInfo zone, bool atStart, string? lastInstallResult, bool updaterBusy, List<HostUpdateAction> actions)
+        => Step(state, nowUtc, currentVersion, quiet, zone, atStart, lastInstallResult, updaterBusy, actions, hasPlayableRealms: true);
+
+    /// <summary>
+    /// One step of the flow with explicit playable-realm awareness (0-season Shared Host skips in-game player countdown notices).
+    /// </summary>
+    public static HostUpdateState Step(HostUpdateState state, DateTime nowUtc, string currentVersion, TimeOnly quiet, TimeZoneInfo zone, bool atStart, string? lastInstallResult, bool updaterBusy, List<HostUpdateAction> actions, bool hasPlayableRealms)
     {
         if (state.LatestVersion is not { } latest || state.Phase == HostUpdatePhases.None)
         {
@@ -514,6 +520,25 @@ internal static class HostUpdatePlanner
             if (updaterBusy)
             {
                 return WatchRunning(state, nowUtc, currentVersion, actions);
+            }
+
+            if (!hasPlayableRealms)
+            {
+                if (nowUtc < scheduled)
+                {
+                    return state;
+                }
+
+                actions.Add(HostUpdateAction.LogOf($"Installing the update to {latest} on Shared Host (0 playable seasons; try {state.Attempts + 1} of {MaxAttempts}): backing up the save game, then HNMO restarts."));
+                actions.Add(new HostUpdateAction(HostUpdateAction.Install));
+                return state with
+                {
+                    Phase = HostUpdatePhases.Installing,
+                    Attempts = state.Attempts + 1,
+                    InstallStartedUtc = nowUtc,
+                    InstallFromVersion = currentVersion,
+                    NoticesSent = [],
+                };
             }
 
             if (nowUtc < scheduled - Countdown)

@@ -121,6 +121,24 @@ public sealed class TopUpMilestoneEngine
         }
     }
 
+    /// <summary>Counts the payments which the Shared Host wrote down for this season (<see cref="BankTopUpOutbox"/>), each once.</summary>
+    /// <param name="paid">The payments of this season.</param>
+    /// <returns>This engine.</returns>
+    public TopUpMilestoneEngine CountPaid(IEnumerable<BankPaidEntry> paid)
+    {
+        lock (this.Store.Lock)
+        {
+            foreach (var entry in paid)
+            {
+                this.RecordTopUp(entry.Login, entry.AmountVnd, entry.Reference, entry.Note, entry.PaidUtc);
+            }
+
+            this.Store.SaveIfChanged();
+        }
+
+        return this;
+    }
+
     /// <summary>
     /// Claims a milestone step once for <paramref name="loginName"/>.
     /// </summary>

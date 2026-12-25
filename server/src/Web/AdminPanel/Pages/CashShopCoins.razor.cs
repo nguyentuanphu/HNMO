@@ -16,6 +16,7 @@ using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -42,6 +43,9 @@ public partial class CashShopCoins : ComponentBase
     private IDataSource<GameConfiguration> GameConfigurationSource { get; set; } = null!;
 
     [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
     private IToastService ToastService { get; set; } = null!;
 
     [Inject]
@@ -56,7 +60,7 @@ public partial class CashShopCoins : ComponentBase
     [Inject]
     private CashShopCoinDelivery CoinDelivery { get; set; } = null!;
 
-    private CashShopCoinService CoinService => new(this.PersistenceContextProvider, this.GameConfigurationSource);
+    private CashShopCoinService CoinService => new(this.PersistenceContextProvider, this.GameConfigurationSource, this.Services.GetService<ISharedPersistenceContextProvider>());
 
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()

@@ -39,7 +39,11 @@
         {
             var isVi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
             <h2 class="h5 card-title mb-3">@Resources.Login</h2>
-            @if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
+            @if (this._sharedHostLoginNote is { } sharedHostNote)
+            {
+                <div class="alert alert-info py-2 small" id="shared-host-login-note">@sharedHostNote</div>
+            }
+            else if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
             {
                 <div class="alert alert-info py-2 small" id="secondary-login-note">
                     @(isVi
