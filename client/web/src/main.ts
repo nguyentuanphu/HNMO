@@ -2387,7 +2387,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // The map's lamps, torches and bonfires burn every tick near the hero (CreateFire in the objects' animation).
   effects.schedule((tick) => {
     if (state.objectFires?.length && state.hero) tickObjectFires(effects, state.objectFires, state.hero.position.x, state.hero.position.y);
-    // The Season 9 maps' fog, smoke and fire boxes give off theirs near the hero, within the effects budget.
+    // The maps' fog, smoke, fire and water boxes give off theirs near the hero, within the effects budget.
     if (state.markerEffects && state.hero) {
       state.markerEffects.tick(effects, state.hero.position.x, state.hero.position.y, tick,
         performanceFlags().reducedEffects ? REDUCED_BUDGET : FULL_BUDGET);

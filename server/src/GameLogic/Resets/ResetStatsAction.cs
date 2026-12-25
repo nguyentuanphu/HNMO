@@ -72,9 +72,10 @@ public class ResetStatsAction
             return;
         }
 
-        if (this._player.Level < configuration.RequiredLevel)
+        var requiredLevel = ResetLevel.Limit(configuration.RequiredLevel, this._player.GameContext.Configuration.MaximumLevel);
+        if (this._player.Level < requiredLevel)
         {
-            await this.ShowMessageAsync(nameof(PlayerMessage.RequiredLevelForStatReset), configuration.RequiredLevel).ConfigureAwait(false);
+            await this.ShowMessageAsync(nameof(PlayerMessage.RequiredLevelForStatReset), requiredLevel).ConfigureAwait(false);
             return;
         }
 

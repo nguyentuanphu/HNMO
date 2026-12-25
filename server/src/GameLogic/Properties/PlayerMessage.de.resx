@@ -1027,6 +1027,12 @@ Inventarerweiterungen: {18}</value>
   <data name="MapIsNotActive" xml:space="preserve">
     <value>Diese Karte ist nicht verfügbar.</value>
   </data>
+  <data name="PentagramSystemIsOff" xml:space="preserve">
+    <value>Das Pentagramm-System ist auf diesem Server deaktiviert.</value>
+  </data>
+  <data name="PentagramWindowHint" xml:space="preserve">
+    <value>Hier werden Errtel kombiniert. Das Pentagramm-Fenster öffnet sich auch mit Strg+P.</value>
+  </data>
   <data name="MossGambleDisabled" xml:space="preserve">
     <value>Moss der Händler ist derzeit geschlossen.</value>
   </data>

@@ -6,7 +6,10 @@ namespace HNMO.Persistence.Initialization.Tests;
 
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.Persistence.Initialization.Updates;
+using HNMO.Persistence.Initialization.Updates.SeasonNine;
 using HNMO.Persistence.InMemory;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -49,16 +52,27 @@ internal class BoxOfKundunAndLuckyCoinDataTest
     }
 
     /// <summary>
-    /// The Lucky Coin exists in new databases, and an existing one gets it by the update, with its name in each language.
+    /// The Lucky Coin exists in new databases, and an existing one gets it by the update, with its name in each language
+    /// and the price of 300 Zen for each piece.
     /// </summary>
+    /// <param name="seasonNine">Whether the updates of Season 9 change the items as well.</param>
     /// <returns>A task.</returns>
-    [Test]
-    public async Task LuckyCoinExistsAsync()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task LuckyCoinExistsAsync(bool seasonNine)
     {
         var (context, configuration) = await CreateAsync(classic: false).ConfigureAwait(false);
+        if (seasonNine)
+        {
+            await new SeasonNineSharedItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+            await new SeasonNineExtendedSharedItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+            await new SeasonNineOnlyItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+        }
+
         var coin = configuration.Items.Single(i => i.Group == 14 && i.Number == 100);
         Assert.That(coin.DropsFromMonsters, Is.False);
         Assert.That(coin.PriceDefinition?.BasePriceFormula, Is.EqualTo("300"));
+        AssertPrice(context, coin);
         configuration.Items.Remove(coin);
 
         await new LuckyCoinItemUpdatePlugIn().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
@@ -69,8 +83,20 @@ internal class BoxOfKundunAndLuckyCoinDataTest
             Assert.That(coin.Name.ValueInNeutralLanguage, Is.EqualTo("Lucky Coin"));
             Assert.That(coin.Name.GetTranslation(System.Globalization.CultureInfo.GetCultureInfo("vi")), Is.EqualTo("Lucky Coin"));
             Assert.That(coin.PriceDefinition?.BasePriceFormula, Is.EqualTo("300"));
+            AssertPrice(context, coin);
             Assert.That((coin.Width, coin.Height, coin.Durability), Is.EqualTo(((byte)1, (byte)1, (byte)255)));
         });
+    }
+
+    private static void AssertPrice(IContext context, ItemDefinition coin)
+    {
+        var stack = context.CreateNew<Item>();
+        stack.Definition = coin;
+        foreach (var (pieces, price) in new[] { (1, 300), (10, 3_000), (255, 76_500) })
+        {
+            stack.Durability = pieces;
+            Assert.That(new ItemPriceCalculator().CalculateFinalBuyingPrice(stack), Is.EqualTo(price), $"{pieces} pieces");
+        }
     }
 
     private static void AssertCorrected(ItemDropItemGroup plus3, ItemDropItemGroup plus4)
