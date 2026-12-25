@@ -93,7 +93,8 @@ public sealed partial class LoginNameStatesTests
         "gmManager: ASSIGNMENTS.{}", "jewelBank: ACCOUNTS.*.{}", "marriage: REMARRYCOOLDOWNUNTILUTC.{}", "missions: CHARACTERS.{}",
         "missions: CHARACTERS.*.DAILY.{}", "missions: CHARACTERS.*.WEEKLY.{}", "missions.char: DAILY.{}", "missions.char: WEEKLY.{}",
         "mountChain: ACCOUNTS.*.UNLOCKED.{}", "mountChain: OWED.{}", "onboarding: CHARACTERS.{}", "onboarding: OWED.{}", "resets: CHARACTERS.{}",
-        "resets: MONTHS.{}", "resets: MONTHS.*.{}", "s6Events: LASTXMASGIFTUTCBYCHARACTER.{}", "s6Events: MURUMMYGAMES.{}", "s9Events: LASTSLOTBYEVENT.{}",
+        "resets: MONTHS.{}", "resets: MONTHS.*.{}", "s6Events: LASTXMASGIFTUTCBYCHARACTER.{}", "s6Events: MISSEDSLOTS.{}", "s6Events: MURUMMYGAMES.{}",
+        "s9Events: LASTSLOTBYEVENT.{}", "s9Events: MISSEDSLOTS.{}",
         "topRaces: RUNS.{}", "topRaces: RUNS.*.ENTRIES.{}", "topRaces: SEEN.{}", "topRaces: OWED.{}", "topRaces.run: ENTRIES.{}", "worldBosses: BOSSES.{}",
         "worldBosses: ALIVE[].DAMAGE.{}", "worldBosses: OWED.{}", "worldBosses: WEEK.*.{}",
     ];

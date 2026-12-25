@@ -130,7 +130,7 @@ public static class LoginNameStates
         new("playerStore.pendingSale", Own("buyerLogin"), Own("sellerLogin")),
         new("resets", Own("Characters.*.Login"), Log("Log[].Login")),
         new("resets.char", Own("Login")),
-        new("s6Events", Own("OwedRewards[].LoginName"), Log("LmsHistory[].LoginName")),
+        new("s6Events", Keys("XMasGiftsOfDayByAccount"), Own("OwedRewards[].LoginName"), Log("LmsHistory[].LoginName")),
         new("s9Events", Own("OwedRewards[].LoginName")),
         new("storage.overflow.corrupt") { RowKey = Key("{}|*", Lower) },
         new("storage.overflow.items") { RowKey = Key("{}|*", Lower) },
