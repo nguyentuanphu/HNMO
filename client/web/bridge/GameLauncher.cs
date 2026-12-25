@@ -1094,9 +1094,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             decision.ReasonVi);
     }
 
-    private DetailedLifecycleOutcome? CheckStartBlockedLifecycleFailure()
+    private DetailedLifecycleOutcome? CheckStartBlockedLifecycleFailure(bool finishesLoginRenames = false)
     {
-        if (this.CheckStartBlockedErrorLocalizedInternal() is not { } blocked)
+        if (this.CheckStartBlockedErrorLocalizedInternal(finishesLoginRenames) is not { } blocked)
         {
             return null;
         }
@@ -2255,7 +2255,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             ? $"{localized.En} / {localized.Vi}"
             : null;
 
-    private (string Key, string En, string Vi)? CheckStartBlockedErrorLocalizedInternal()
+    private (string Key, string En, string Vi)? CheckStartBlockedErrorLocalizedInternal(bool finishesLoginRenames = false)
     {
         if (this.IsRestoreInProgress)
         {
@@ -2268,6 +2268,12 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         if (this.CheckPendingRestoreErrorLocalized() is { } pending)
         {
             return ("saveRestorePending", pending.En, pending.Vi);
+        }
+
+        // Only a start of HNMO finishes it, so a single season must not open before.
+        if (!finishesLoginRenames && LoginRenameRequests.IsUnfinished(this.SaveFullPath))
+        {
+            return this.DescribeUnfinishedLoginRenames();
         }
 
         return null;
@@ -4191,6 +4197,11 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 allowMissingRealms: allowMissingRealms,
                 allowLegacyUnverified: allowLegacyUnverified).ConfigureAwait(false);
 
+            if (dbRestored && !allowMissingRealms)
+            {
+                LoginRenameRequests.EndInterrupted(fullSaveDir, DateTime.UtcNow);
+            }
+
             return new RestoreExecutionOutcome(true, dbRestored, StatusCodes.Status200OK, null, null);
         }
         finally
@@ -4769,7 +4780,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
     internal async Task<DetailedLifecycleOutcome> StartGameCoreAsync(CancellationToken cancellationToken = default)
     {
-        if (this.CheckStartBlockedLifecycleFailure() is { } earlyBlocked)
+        if (this.CheckStartBlockedLifecycleFailure(finishesLoginRenames: true) is { } earlyBlocked)
         {
             this.LastError = earlyBlocked.Error;
             logger.LogWarning("{Message}", earlyBlocked.Error);
@@ -4779,7 +4790,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (this.CheckStartBlockedLifecycleFailure() is { } blockedOutcome)
+            if (this.CheckStartBlockedLifecycleFailure(finishesLoginRenames: true) is { } blockedOutcome)
             {
                 // M1: never this version's game server on the database of the newer one it went back from, an installer's
                 // Start either (nit a): the restore marks the save as back first (UpdateApplier.SaveRestored).
@@ -4912,7 +4923,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
     internal async Task<DetailedLifecycleOutcome> RestartGameCoreAsync(CancellationToken cancellationToken = default)
     {
-        if (this.CheckStartBlockedLifecycleFailure() is { } earlyBlocked)
+        if (this.CheckStartBlockedLifecycleFailure(finishesLoginRenames: true) is { } earlyBlocked)
         {
             this.LastError = earlyBlocked.Error;
             logger.LogWarning("{Message}", earlyBlocked.Error);
@@ -4929,7 +4940,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (this.CheckStartBlockedLifecycleFailure() is { } blockedOutcome)
+            if (this.CheckStartBlockedLifecycleFailure(finishesLoginRenames: true) is { } blockedOutcome)
             {
                 this.LastError = blockedOutcome.Error;
                 logger.LogWarning("{Message}", blockedOutcome.Error);
@@ -6597,7 +6608,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (this.CheckStartBlockedLifecycleFailure() is { } blockedOutcome)
+            if (this.CheckStartBlockedLifecycleFailure(finishesLoginRenames: true) is { } blockedOutcome)
             {
                 this.LastError = blockedOutcome.Error;
                 logger.LogWarning("{Message}", blockedOutcome.Error);
@@ -6735,6 +6746,15 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 this.RememberWorldDataMove(WorldDataMoveState.Done, new WorldDataMoveReportResult(true, "already-done"));
                 this._startsInOtherMode = true;
                 return DetailedLifecycleOutcome.Success();
+            }
+
+            if (!await this.CarryOutLoginRenamesUnlockedAsync(progress, cancellationToken).ConfigureAwait(false)
+                && this.CheckStartBlockedLifecycleFailure() is { } unfinished)
+            {
+                await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+                this.LastError = unfinished.Error;
+                this._stage = (int)StartupStage.Failed;
+                return unfinished;
             }
 
             if (this.OverrideAdmissionServiceForTest is null

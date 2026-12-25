@@ -5,7 +5,6 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -99,9 +98,11 @@ public partial class EditAccount : EditBase
             {
                 [nameof(AutoForm<object>.Model)] = this.Model,
             };
-            if (this.Type == typeof(Account) && (this._sharedAccount is not null || this._sharedAccountFailed))
+            if (this.Type == typeof(Account))
             {
-                parameters[nameof(AutoForm<object>.HiddenProperties)] = SharedProperties;
+                parameters[nameof(AutoForm<object>.HiddenProperties)] = this._sharedAccount is not null || this._sharedAccountFailed
+                    ? SharedProperties
+                    : new[] { nameof(Account.LoginName) };
             }
 
             if (this.CanWrite)
@@ -282,23 +283,8 @@ public partial class EditAccount : EditBase
 
         if (!string.Equals(account.LoginName, before.LoginName, StringComparison.Ordinal))
         {
-            if (string.IsNullOrWhiteSpace(account.LoginName) || !Regex.IsMatch(account.LoginName, @"^[A-Za-z0-9]{3,10}$"))
-            {
-                throw new InvalidOperationException("Account login name must be 3 to 10 ASCII letters or digits.");
-            }
-
-            var match = BannedWordsPlugIn.EvaluateForAdminOrRegistration(account.LoginName, gameConfig);
-            if (match.IsMatched)
-            {
-                throw new InvalidOperationException($"Account login name '{account.LoginName}' matches restricted rule '{match.MatchedTerm}' ({match.MatchMode}).");
-            }
-
-            if (context is IPlayerContext playerContext
-                && !string.Equals(account.LoginName, before.LoginName, StringComparison.OrdinalIgnoreCase)
-                && await playerContext.AccountLoginNameExistsAsync(account.LoginName, account.GetId()).ConfigureAwait(true))
-            {
-                throw new InvalidOperationException($"An account named '{account.LoginName}' already exists.");
-            }
+            // It's in the data of all seasons: only the start of HNMO can change it everywhere.
+            throw new InvalidOperationException("Use \"Change login name\" for another login name. / Hãy dùng nút \"Đổi tên đăng nhập\" để đổi tên đăng nhập.");
         }
 
         foreach (var character in account.Characters)
