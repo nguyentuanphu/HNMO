@@ -2004,7 +2004,7 @@
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:capeDamageAbsorb3rd"}
+          "values": {"percent": "table:wingDamageAbsorb3rd"}
         },
         {
           "text": "@increaseSpeed"
