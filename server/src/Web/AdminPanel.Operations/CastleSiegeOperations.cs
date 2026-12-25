@@ -42,6 +42,11 @@ public sealed class CastleSiegeOperations(CastleSiegeManagementService siege, Ad
                 snapshot.StoreTax,
                 snapshot.HuntTax,
                 snapshot.TributeMoney,
+                snapshot.RewardItemGroup,
+                snapshot.RewardItemNumber,
+                snapshot.GuildScoreCastleSiege,
+                snapshot.GuildScoreCastleSiegeMembers,
+                snapshot.ParticipantRewardMinSeconds,
                 registrations = snapshot.Registrations.Take(100),
                 npcs = snapshot.Npcs.Take(100),
             },
@@ -189,6 +194,49 @@ public sealed class CastleSiegeOperations(CastleSiegeManagementService siege, Ad
             {
                 AccountWriteOperations.ValidateReason(reason);
                 var result = await siege.RemoveRegistrationAsync(serverId, guildId).ConfigureAwait(false);
+                if (!result.IsSuccess)
+                {
+                    throw new AdminOperationException("Castle Siege refused the action: " + result.Error);
+                }
+
+                return AdminReadResult.From(new { succeeded = true });
+            },
+            cancellationToken);
+
+    /// <summary>SetRewards through the existing Castle Siege administration rules.</summary>
+    /// <param name="serverId">The serverId parameter.</param>
+    /// <param name="rewardItemGroup">The rewardItemGroup parameter.</param>
+    /// <param name="rewardItemNumber">The rewardItemNumber parameter.</param>
+    /// <param name="guildScoreCastleSiege">The guildScoreCastleSiege parameter.</param>
+    /// <param name="guildScoreCastleSiegeMembers">The guildScoreCastleSiegeMembers parameter.</param>
+    /// <param name="participantRewardMinSeconds">The participantRewardMinSeconds parameter.</param>
+    /// <param name="reason">The reason parameter.</param>
+    /// <param name="cancellationToken">The cancellationToken parameter.</param>
+    /// <returns>The operation status.</returns>
+    [AdminOperation(AdminRole.Operator, ReadOnly = false)]
+    public ValueTask<JsonObject> SetRewardsAsync(
+        int serverId,
+        byte? rewardItemGroup,
+        short? rewardItemNumber,
+        int guildScoreCastleSiege,
+        int guildScoreCastleSiegeMembers,
+        int participantRewardMinSeconds,
+        string reason,
+        CancellationToken cancellationToken)
+        => executor.ExecuteAsync(
+            AdminRoles.Operator,
+            "castle_siege_set_rewards",
+            new { serverId, rewardItemGroup, rewardItemNumber, guildScoreCastleSiege, guildScoreCastleSiegeMembers, participantRewardMinSeconds, reason },
+            async _ =>
+            {
+                AccountWriteOperations.ValidateReason(reason);
+                var result = await siege.SetRewardsAsync(
+                    serverId,
+                    rewardItemGroup,
+                    rewardItemNumber,
+                    guildScoreCastleSiege,
+                    guildScoreCastleSiegeMembers,
+                    participantRewardMinSeconds).ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
                     throw new AdminOperationException("Castle Siege refused the action: " + result.Error);
