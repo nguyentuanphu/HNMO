@@ -62,12 +62,12 @@
   "load": {
     "bar": {"base": "default", "full": "default", "empty": "default"},
     "full": {
-      "text": {"en": "(Full)", "de": "(Voll)", "es": "(Lleno)", "id": "(Penuh)", "ja": "(満員)", "pl": "(Pełny)", "pt": "(Completo)", "ru": "(Полный)", "tl": "(Puno)", "uk": "(Повний)", "zh-CN": "（已满）", "zh-TW": "（已滿）"},
+      "text": {"en": "(Full)", "de": "(Voll)", "es": "(Lleno)", "id": "(Penuh)", "ja": "(満員)", "pl": "(Pełny)", "pt": "(Completo)", "ru": "(Полный)", "tl": "(Puno)", "uk": "(Повний)", "vi": "(Đầy)", "zh-CN": "（已满）", "zh-TW": "（已滿）"},
       "color": "loadRed",
       "bold": true
     },
     "overloaded": {
-      "text": {"en": "Overloaded", "de": "Überlastet", "es": "Sobrecargado", "id": "Kelebihan beban", "ja": "過負荷", "pl": "Przeciążony", "pt": "Sobrecarregado", "ru": "Перегружен", "tl": "Sobrang puno", "uk": "Перевантажений", "zh-CN": "过载", "zh-TW": "過載"},
+      "text": {"en": "Overloaded", "de": "Überlastet", "es": "Sobrecargado", "id": "Kelebihan beban", "ja": "過負荷", "pl": "Przeciążony", "pt": "Sobrecarregado", "ru": "Перегружен", "tl": "Sobrang puno", "uk": "Перевантажений", "vi": "Quá tải", "zh-CN": "过载", "zh-TW": "過載"},
       "color": "loadRed",
       "bold": true,
       "italic": true
