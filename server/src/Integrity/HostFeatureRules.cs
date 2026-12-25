@@ -25,7 +25,7 @@ public sealed class HostFeatureRules
     public const int DefaultOfflineBotLimit = 10;
 
     /// <summary>The days a server which already existed keeps everything after the update.</summary>
-    public const int NoticeDays = 14;
+    public const int NoticeDays = HNMO.Interfaces.HostRulesNotice.Days;
 
     private static readonly Dictionary<string, HostFeature> Catalogue = CreateCatalogue();
 
