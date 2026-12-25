@@ -9,7 +9,7 @@
 // sometimes killed it first ("You died."), back in town with no monster near, and the hunt timed out.
 import { expect, type Locator, type Page } from '@playwright/test';
 import { enterWorld, expectNoPageErrors, moveAndLand } from './helpers.js';
-import { formValues, injectConfigFault, openAdmin, requireIsolatedDemo, saveAdmin, test, withAdminPage } from './server-config-fixture.js';
+import { injectConfigFault, openAdmin, openRow, requireIsolatedDemo, saveAdmin, test, withAdminPage } from './server-config-fixture.js';
 
 const missionPath = '/missions-rewards';
 const saveButton = '#missions-save';
@@ -30,9 +30,10 @@ interface LiveGame {
 type Win = Window & { __game: LiveGame };
 
 async function targetInput(page: Page): Promise<Locator> {
-  const ids = await formValues(page.locator('#missions-table tbody tr td:nth-child(2) input'));
-  expect(ids.filter(id => id === missionId), 'one daily-kill mission').toHaveLength(1);
-  return page.locator('#missions-table tbody tr').nth(ids.indexOf(missionId)).locator('td:nth-child(5) input');
+  const row = page.locator(`details.mission[data-mission="${missionId}"]`);
+  await expect(row, 'one daily-kill mission').toHaveCount(1);
+  // The first amount of an open mission is how much of it is needed; the amounts of the reward come later.
+  return (await openRow(row)).locator('.event-fields > .amount-field input[type="number"]').first();
 }
 
 async function setKillTarget(page: Page, target: string): Promise<void> {
@@ -99,7 +100,7 @@ test('a mission set in the admin panel is done in the game and its claim pays', 
   page.on('pageerror', error => errors.push(error.message));
   const initial = await withAdminPage(browser, async admin => {
     await openAdmin(admin, missionPath, saveButton);
-    await expect(admin.locator('#missions-active')).toBeChecked();
+    await expect(admin.locator('#missions-on')).toBeChecked();
     return (await targetInput(admin)).inputValue();
   });
   serverConfig.register(() => withAdminPage(browser, async admin => {
