@@ -1402,6 +1402,20 @@
       }
     },
     {
+      "number": 77,
+      "file": "Data/s9/Item/ArmorMail_bloody_dragon.bmd",
+      "textureFolders": ["s9/Item", "Effect"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -100
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -100
+      }
+    },
+    {
       "number": 78,
       "file": "Data/s9/Item/ArmorMale02.bmd",
       "textureFolders": ["s9/Item"],

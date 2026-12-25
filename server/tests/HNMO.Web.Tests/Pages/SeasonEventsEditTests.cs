@@ -78,6 +78,25 @@ public sealed class SeasonEventsEditTests
         Assert.That(this.Saved<S6EventsConfiguration>().XMasBuffDurationSeconds, Is.EqualTo(2700));
     }
 
+    /// <summary>
+    /// The chance of a Lucky Coin is edited in per cent. Settings saved before it existed show 10 %, and stay as they are
+    /// until the host changes something; then only the changed value is written.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheChanceOfALuckyCoinIsEditedInPercentAsync()
+    {
+        var cut = await this.OpenAsync<S6Events>(typeof(S6EventsPlugIn), new { FileName = this._file, Enabled = true, XMasMinReset = 3 }).ConfigureAwait(false);
+        Assert.That(cut.Find("#s6-luckycoin-drop").GetAttribute("value"), Is.EqualTo("10"));
+        this.SaveUnchanged(cut);
+
+        cut.Find("#s6-luckycoin-drop").Change("2.5");
+        this.Save(cut);
+        var saved = this.Saved<S6EventsConfiguration>();
+        Assert.That((saved.LuckyCoinDropRatePer10k, saved.XMasMinReset), Is.EqualTo((250, 3)));
+        Assert.That(this._plugin.CustomConfiguration, Does.Not.Contain(nameof(S6EventsConfiguration.XMasBuffDurationSeconds)));
+    }
+
     /// <summary>In Vietnamese an invasion without a Vietnamese name has its English one, and the time zone is chosen from a list.</summary>
     /// <returns>The task.</returns>
     [Test]
