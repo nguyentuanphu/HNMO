@@ -8,6 +8,12 @@
     display: flex;
 }
 
+@media (max-width: 767.98px) {
+    .mu-item-storage {
+        --boxSize: min(42px, calc((100vw - 4.5rem) / 8));
+    }
+}
+
 .storage-rows4 {
     height: calc(var(--boxSize) * 4);
 }

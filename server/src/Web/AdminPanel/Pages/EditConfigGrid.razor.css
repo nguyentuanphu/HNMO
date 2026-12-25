@@ -37,3 +37,10 @@
 .add-new-bar hr {
     display: none;
 }
+
+@media (max-width: 767.98px) {
+    .add-new-bar {
+        margin: 1rem 0 0 0;
+        padding: 0.5rem 0.75rem;
+    }
+}
