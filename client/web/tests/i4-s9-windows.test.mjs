@@ -260,6 +260,20 @@ test('EventInventoryRummyWindow wires F5 6C commands and F5 6D state updates end
     assert.equal(buttons['#rummy-throw'].disabled, false);
     buttons['#rummy-throw'].onclick();
     assert.deepEqual(JSON.parse(sent.at(-1).fields.Json), { action: 'throw', slots: [3], rev: 3 });
+
+    // Its place then holds another card: nothing stays selected, or a second click would throw that one away too.
+    const answer = (fields) => win.handle(write('ServerToClient', 'HnmoMuRummyState', {
+      Json: JSON.stringify({ ok: true, enabled: true, active: true, rev: 4, hand: [{ color: 1, number: 1 }, { color: 2, number: 2 }, { color: 3, number: 3 }], ...fields }),
+    }));
+    answer({ action: 'throw' });
+    assert.equal(buttons['#rummy-throw'].disabled, true);
+    fakeSlotsList.at(-5).onclick();
+    assert.equal(buttons['#rummy-throw'].disabled, false);
+    answer({ action: 'throw', ok: false, error: 'stale_revision', rev: 5 });
+    assert.equal(buttons['#rummy-throw'].disabled, true, 'nor when the hand was an older one');
+    fakeSlotsList.at(-5).onclick();
+    answer({ action: 'combine', ok: false, error: 'pieces', rev: 5 });
+    assert.equal(buttons['#rummy-throw'].disabled, false, 'other answers leave the choice');
   } finally {
     globalThis.document = prevDoc;
     globalThis.window = prevWin;

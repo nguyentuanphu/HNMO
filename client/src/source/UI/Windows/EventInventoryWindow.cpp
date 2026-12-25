@@ -94,12 +94,8 @@ bool CEventInventoryWindow::HandlePacket(const std::uint8_t* data, std::size_t s
     m_HasState = true;
     m_InFlight = false;
 
-    if (!m_State.active ||
-        (m_State.ok && (m_State.action == "match" || m_State.action == "finish" || m_State.action == "start")) ||
-        m_State.error == "stale_revision")
-    {
+    if (Features::ChangesRummyHand(m_State))
         m_SelectedSlots.clear();
-    }
 
     if (!m_State.message.empty() && m_State.action != "status")
         s9::ChatMessage(m_State.message);

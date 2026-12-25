@@ -461,7 +461,8 @@ export class EventInventoryRummyWindow {
       reward: typeof data.reward === 'string' ? data.reward : null,
     };
     this.state = next;
-    if (!next.active || (next.action === 'match' && next.ok)) {
+    // After an accepted match or throw, or when the server's hand is another one, the places hold other cards.
+    if (!next.active || (next.ok && (next.action === 'match' || next.action === 'throw')) || next.error === 'stale_revision') {
       this.selected = [];
     } else {
       this.selected = this.selected.filter((idx) => idx >= 1 && idx <= next.hand.length);
