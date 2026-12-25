@@ -50,12 +50,8 @@
     const anchor = target.closest('a[href]');
     const url = resolveInternalHtml(anchor);
     if (!url) return;
-    if (typeof document.startViewTransition === 'function' || reducedMotion()) return;
-    e.preventDefault();
+    if ('CSSViewTransitionRule' in window || reducedMotion()) return;
     document.documentElement.classList.add('hn-leaving');
-    window.setTimeout(() => {
-      window.location.href = url.href;
-    }, 110);
   });
 
   window.addEventListener('pageshow', () => {

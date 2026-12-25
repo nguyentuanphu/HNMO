@@ -13,11 +13,23 @@ using NUnit.Framework;
 public sealed class SeasonPanelsRouteTests
 {
     [Test]
-    public void PanelUrlForRoute_PreservesPerSeasonRouteAcrossSeasons()
+    public void PanelUrlForRoute_PreservesListRouteAndStripsQueryAcrossSeasons()
     {
         var panel = new SeasonPanel(HnmoSeasonInstance.SeasonNine, "http://127.0.0.1:8096/", false);
         Assert.That(SeasonPanels.PanelUrlForRoute(panel, "bots"), Is.EqualTo("http://127.0.0.1:8096/bots"));
-        Assert.That(SeasonPanels.PanelUrlForRoute(panel, "/s6-events?tab=1"), Is.EqualTo("http://127.0.0.1:8096/s6-events?tab=1"));
+        Assert.That(SeasonPanels.PanelUrlForRoute(panel, "/s6-events?tab=1"), Is.EqualTo("http://127.0.0.1:8096/s6-events"));
+    }
+
+    [Test]
+    public void PanelUrlForRoute_MapsIdRoutesToListOrStartPage()
+    {
+        var seasonPanel = new SeasonPanel(HnmoSeasonInstance.SeasonNine, "http://127.0.0.1:8096/", false);
+        var sharedPanel = new SeasonPanel(SeasonPanels.SharedHost, "http://127.0.0.1:8095/", false);
+
+        Assert.That(SeasonPanels.PanelUrlForRoute(seasonPanel, "guild/11111111-1111-1111-1111-111111111111"), Is.EqualTo("http://127.0.0.1:8096/guilds"));
+        Assert.That(SeasonPanels.PanelUrlForRoute(seasonPanel, "gameServer/1/map/11111111-1111-1111-1111-111111111111"), Is.EqualTo("http://127.0.0.1:8096/"));
+        Assert.That(SeasonPanels.PanelUrlForRoute(sharedPanel, "accounts/alice/season"), Is.EqualTo("http://127.0.0.1:8095/accounts"));
+        Assert.That(SeasonPanels.PanelUrlForRoute(seasonPanel, "accounts/alice/season"), Is.EqualTo("http://127.0.0.1:8096/"));
     }
 
     [Test]
