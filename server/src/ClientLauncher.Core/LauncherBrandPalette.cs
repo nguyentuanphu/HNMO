@@ -33,6 +33,8 @@ public sealed class LauncherBrandPalette
 
     private static readonly BrandRgb SafeDarkText = new(0x11, 0x16, 0x13);
     private static readonly BrandRgb SafeLightText = new(0xF7, 0xFA, 0xF8);
+    private static readonly BrandRgb PureBlack = new(0x00, 0x00, 0x00);
+    private static readonly BrandRgb PureWhite = new(0xFF, 0xFF, 0xFF);
 
     private LauncherBrandPalette(
         BrandRgb bgWindow,
@@ -194,6 +196,9 @@ public sealed class LauncherBrandPalette
         var accentInk = EnsureContrast(DefaultDarkInk, accent);
         var textOnWindow = EnsureContrast(rawText, bgWindow);
         var textPrimary = EnsureContrastOnSurfaces(rawText, bgCard, bgInner, bgButton);
+        bgInner = MoveSurfaceForContrast(bgInner, bgCard, textPrimary);
+        bgButton = MoveSurfaceForContrast(bgButton, bgCard, textPrimary);
+        bgChipSelected = MoveSurfaceForContrast(bgChipSelected, bgCard, textPrimary);
         var accentOnPanel = EnsureContrastOnSurfaces(accent, bgCard, bgInner, bgChipSelected);
 
         var targetMuted = hasText || hasPanel || hasBg
@@ -286,7 +291,13 @@ public sealed class LauncherBrandPalette
 
         var darkContrast = ContrastRatio(SafeDarkText, background);
         var lightContrast = ContrastRatio(SafeLightText, background);
-        return darkContrast >= lightContrast ? SafeDarkText : SafeLightText;
+        var bestSafe = darkContrast >= lightContrast ? SafeDarkText : SafeLightText;
+        if (Math.Max(darkContrast, lightContrast) >= MinimumTextContrast)
+        {
+            return bestSafe;
+        }
+
+        return ContrastRatio(PureBlack, background) >= ContrastRatio(PureWhite, background) ? PureBlack : PureWhite;
     }
 
     private static BrandRgb EnsureContrastOnSurfaces(BrandRgb candidate, BrandRgb primary, BrandRgb secondary, BrandRgb tertiary)
@@ -298,13 +309,44 @@ public sealed class LauncherBrandPalette
             return candidate;
         }
 
-        var darkMin = Math.Min(
-            ContrastRatio(SafeDarkText, primary),
-            Math.Min(ContrastRatio(SafeDarkText, secondary), ContrastRatio(SafeDarkText, tertiary)));
-        var lightMin = Math.Min(
-            ContrastRatio(SafeLightText, primary),
-            Math.Min(ContrastRatio(SafeLightText, secondary), ContrastRatio(SafeLightText, tertiary)));
-        return darkMin >= lightMin ? SafeDarkText : SafeLightText;
+        var darkMin = MinContrast(SafeDarkText, primary, secondary, tertiary);
+        var lightMin = MinContrast(SafeLightText, primary, secondary, tertiary);
+        if (Math.Max(darkMin, lightMin) >= MinimumTextContrast)
+        {
+            return darkMin >= lightMin ? SafeDarkText : SafeLightText;
+        }
+
+        var blackMin = MinContrast(PureBlack, primary, secondary, tertiary);
+        var whiteMin = MinContrast(PureWhite, primary, secondary, tertiary);
+        if (Math.Max(blackMin, whiteMin) >= MinimumTextContrast)
+        {
+            return blackMin >= whiteMin ? PureBlack : PureWhite;
+        }
+
+        // If the panel color itself makes 4.5 impossible across all three, pick the best on primary; surfaces will move toward primary.
+        return ContrastRatio(PureBlack, primary) >= ContrastRatio(PureWhite, primary) ? PureBlack : PureWhite;
+    }
+
+    private static double MinContrast(BrandRgb fg, BrandRgb a, BrandRgb b, BrandRgb c)
+        => Math.Min(ContrastRatio(fg, a), Math.Min(ContrastRatio(fg, b), ContrastRatio(fg, c)));
+
+    private static BrandRgb MoveSurfaceForContrast(BrandRgb surface, BrandRgb panel, BrandRgb text)
+    {
+        if (ContrastRatio(text, surface) >= MinimumTextContrast)
+        {
+            return surface;
+        }
+
+        for (var step = 1; step <= 10; step++)
+        {
+            var moved = Blend(surface, panel, step / 10.0);
+            if (ContrastRatio(text, moved) >= MinimumTextContrast)
+            {
+                return moved;
+            }
+        }
+
+        return panel;
     }
 
     private static BrandRgb EnsureMutedContrast(BrandRgb muted, BrandRgb primaryText, BrandRgb bgCard, BrandRgb bgWindow)

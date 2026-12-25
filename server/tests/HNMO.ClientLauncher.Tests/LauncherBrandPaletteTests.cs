@@ -65,6 +65,33 @@ public sealed class LauncherBrandPaletteTests
         Assert.That(LauncherBrandPalette.ContrastRatio(palette.AccentInk, palette.Accent), Is.GreaterThanOrEqualTo(4.5));
     }
 
+    /// <summary>Every grey (#000000..#FFFFFF) and middle red/green/blue reaches >= 4.5:1 text contrast.</summary>
+    [Test]
+    public void AllGreysAndMiddleColors_MeetMinimumContrast()
+    {
+        for (var g = 0; g <= 255; g++)
+        {
+            var hex = $"#{g:X2}{g:X2}{g:X2}";
+            var palette = LauncherBrandPalette.FromBrand(hex, hex, hex, hex);
+            Assert.That(LauncherBrandPalette.ContrastRatio(palette.TextOnWindow, palette.BgWindow), Is.GreaterThanOrEqualTo(4.5), hex);
+            Assert.That(LauncherBrandPalette.ContrastRatio(palette.TextPrimary, palette.BgCard), Is.GreaterThanOrEqualTo(4.5), hex);
+            Assert.That(LauncherBrandPalette.ContrastRatio(palette.TextPrimary, palette.BgInner), Is.GreaterThanOrEqualTo(4.5), hex);
+            Assert.That(LauncherBrandPalette.ContrastRatio(palette.TextPrimary, palette.BgButton), Is.GreaterThanOrEqualTo(4.5), hex);
+            Assert.That(LauncherBrandPalette.ContrastRatio(palette.TextMuted, palette.BgCard), Is.GreaterThanOrEqualTo(4.5), hex);
+            Assert.That(LauncherBrandPalette.ContrastRatio(palette.AccentInk, palette.Accent), Is.GreaterThanOrEqualTo(4.5), hex);
+        }
+
+        foreach (var hex in new[] { "#993333", "#B04040", "#339933", "#40A040", "#333399", "#4060C0", "#757575" })
+        {
+            var palette = LauncherBrandPalette.FromBrand(hex, hex, hex, hex);
+            Assert.That(LauncherBrandPalette.ContrastRatio(palette.TextOnWindow, palette.BgWindow), Is.GreaterThanOrEqualTo(4.5), hex);
+            Assert.That(LauncherBrandPalette.ContrastRatio(palette.TextPrimary, palette.BgCard), Is.GreaterThanOrEqualTo(4.5), hex);
+            Assert.That(LauncherBrandPalette.ContrastRatio(palette.TextPrimary, palette.BgInner), Is.GreaterThanOrEqualTo(4.5), hex);
+            Assert.That(LauncherBrandPalette.ContrastRatio(palette.TextPrimary, palette.BgButton), Is.GreaterThanOrEqualTo(4.5), hex);
+            Assert.That(LauncherBrandPalette.ContrastRatio(palette.AccentInk, palette.Accent), Is.GreaterThanOrEqualTo(4.5), hex);
+        }
+    }
+
     /// <summary>Selecting different servers switches the launcher's active colors while keeping credit visible.</summary>
     [Test]
     public void SwitchingServers_UpdatesMainFormColors()
@@ -135,8 +162,8 @@ public sealed class LauncherBrandPaletteTests
             TextColor = text,
             Seasons =
             [
-                new ServerSeasonOption { Id = "s6", Name = "Season 6.3", Port = 44406, Online = true },
-                new ServerSeasonOption { Id = "classic", Name = "Classic 0.97d", Port = 44706, Online = true },
+                new ServerSeasonOption { Id = "s6", Name = "Season 6.3", Badge = "S6.3", Port = 44406, Online = true },
+                new ServerSeasonOption { Id = "classic", Name = "Classic 0.97d", Badge = "0.97d", Port = 44706, Online = true },
             ],
         };
 }

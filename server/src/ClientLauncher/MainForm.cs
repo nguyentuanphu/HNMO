@@ -237,6 +237,8 @@ public partial class MainForm : Form
             this._playButton.Invalidate();
         };
         this.RefreshServerList(selected ?? this._servers.FirstOrDefault());
+        this._signInWebsiteButton.Paint += this.SecondaryButtonPaint;
+        this._playInBrowserButton.Paint += this.SecondaryButtonPaint;
         this.ApplyLocalization();
         this.RelayoutShellContent();
         this.LayoutHeroActionsRow();
@@ -384,6 +386,8 @@ public partial class MainForm : Form
     {
         this._language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
         this.ClearTransientProgress();
+        this._signInWebsiteButton.Paint += this.SecondaryButtonPaint;
+        this._playInBrowserButton.Paint += this.SecondaryButtonPaint;
         this.ApplyLocalization();
     }
 
@@ -2111,9 +2115,10 @@ public partial class MainForm : Form
 
         foreach (var btn in new[] { this._settingsButton, this._supportButton, this._langToggleButton, this._viewAllNewsButton, this._serverMenuButton, this._signInWebsiteButton, this._playInBrowserButton, this._usePasswordButton, this._repairButton, this._reportProblemButton })
         {
-            btn.BackColor = this.BgButton;
-            btn.ForeColor = this.TextLight;
+            btn.BackColor = btn.Enabled ? this.BgButton : this.PlayButtonDisabledBackColor;
+            btn.ForeColor = btn.Enabled ? this.TextLight : this.PlayButtonDisabledForeColor;
             btn.FlatAppearance.BorderColor = this.BorderMuted;
+            btn.Invalidate();
         }
 
         this._newsPreviewCard.BackColor = this.BgCard;
@@ -2252,10 +2257,27 @@ public partial class MainForm : Form
         var hasSite = !string.IsNullOrWhiteSpace(s.WebsiteUrl);
         this._signInWebsiteButton.Enabled = hasSite && isOnlineOrMaint;
         this._playInBrowserButton.Enabled = hasSite && isOnlineOrMaint;
+        this._signInWebsiteButton.BackColor = this._signInWebsiteButton.Enabled ? this.BgButton : this.PlayButtonDisabledBackColor;
+        this._signInWebsiteButton.ForeColor = this._signInWebsiteButton.Enabled ? this.TextLight : this.PlayButtonDisabledForeColor;
+        this._playInBrowserButton.BackColor = this._playInBrowserButton.Enabled ? this.BgButton : this.PlayButtonDisabledBackColor;
+        this._playInBrowserButton.ForeColor = this._playInBrowserButton.Enabled ? this.TextLight : this.PlayButtonDisabledForeColor;
+        this._signInWebsiteButton.Invalidate();
+        this._playInBrowserButton.Invalidate();
     }
 
     private void BindHeroBanner(SavedServerEntry? s, bool needsUpdate)
     {
+        var hasBrand = s is not null && (
+            (!string.IsNullOrWhiteSpace(s.Name) && !string.Equals(s.Name.Trim(), "HNMO", StringComparison.OrdinalIgnoreCase))
+            || !string.IsNullOrWhiteSpace(s.LogoUrl)
+            || !string.IsNullOrWhiteSpace(s.AccentColor)
+            || !string.IsNullOrWhiteSpace(s.BackgroundColor)
+            || !string.IsNullOrWhiteSpace(s.PanelColor)
+            || !string.IsNullOrWhiteSpace(s.TextColor));
+        var heroName = s is not null && !string.IsNullOrWhiteSpace(s.Name) ? s.Name.Trim() : "HNMO";
+        this._heroHeadlineLabel.Text = hasBrand
+            ? string.Format(CultureInfo.CurrentCulture, LauncherLocalization.Get("HeroHeadlineBranded", this._language), heroName)
+            : LauncherLocalization.Get("HeroHeadline", this._language);
         if (s is null)
         {
             this._heroBadgeLabel.Text = $"● {LauncherLocalization.Get("Offline", this._language)}";
@@ -2466,6 +2488,32 @@ public partial class MainForm : Form
         var isSelected = card.Tag is true;
         using var pen = new Pen(isSelected ? Gold : BorderMuted, isSelected ? 1.5F : 1F);
         e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
+    }
+
+    private void SecondaryButtonPaint(object? sender, PaintEventArgs e)
+    {
+        if (sender is not Button btn || btn.Enabled)
+        {
+            return;
+        }
+
+        var bounds = btn.ClientRectangle;
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return;
+        }
+
+        using var bgBrush = new SolidBrush(this.PlayButtonDisabledBackColor);
+        e.Graphics.FillRectangle(bgBrush, bounds);
+        ControlPaint.DrawBorder(e.Graphics, bounds, this.BorderMuted, ButtonBorderStyle.Solid);
+        var textBounds = Rectangle.Inflate(bounds, -6, -2);
+        TextRenderer.DrawText(
+            e.Graphics,
+            btn.Text,
+            btn.Font,
+            textBounds,
+            this.PlayButtonDisabledForeColor,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 
     private void HeroPanelPaint(object? sender, PaintEventArgs e)
@@ -2815,6 +2863,12 @@ public partial class MainForm : Form
         var bottomPad = (int)Math.Round(20F * scale);
         var baseInnerTop = (int)Math.Round(152F * scale);
         var minInnerH = (int)Math.Round(94F * scale);
+        var leftW = this._leftColumnPanel.ClientSize.Width;
+        if (leftW > 0 && this._newsPreviewCard.Width != leftW)
+        {
+            this._newsPreviewCard.Width = leftW;
+        }
+
         var cardW = Math.Max(0, this._newsPreviewCard.ClientSize.Width);
         var innerW = Math.Max(120, cardW - (padX * 2));
 
@@ -2855,6 +2909,18 @@ public partial class MainForm : Form
         if (this._newsPreviewInnerPanel.Top != innerTop)
         {
             this._newsPreviewInnerPanel.Top = innerTop;
+        }
+
+        var innerLeft = (int)Math.Round(16F * scale);
+        var innerWidth = Math.Max(80, cardW - (2 * innerLeft));
+        if (this._newsPreviewInnerPanel.Left != innerLeft)
+        {
+            this._newsPreviewInnerPanel.Left = innerLeft;
+        }
+
+        if (this._newsPreviewInnerPanel.Width != innerWidth)
+        {
+            this._newsPreviewInnerPanel.Width = innerWidth;
         }
 
         var innerH = Math.Max(minInnerH, this._newsPreviewCard.ClientSize.Height - bottomPad - innerTop);
