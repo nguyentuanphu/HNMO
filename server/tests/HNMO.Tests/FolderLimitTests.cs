@@ -712,7 +712,7 @@ public class FolderLimitTests
         hub.Policy = null;
         Assert.That(await DeveloperHub.FetchHostPolicyAsync(now, client).ConfigureAwait(false), Is.False);
         Assert.That(DeveloperHub.FolderLimitEnforced(now), Is.False);
-        Assert.That(DeveloperHub.IsHostPolicyCheckDue(now.AddHours(5)), Is.False, "an older hub is asked seldom");
+        Assert.That(DeveloperHub.IsHostPolicyCheckDue(now.AddHours(23)), Is.False, "an older hub is asked seldom");
     }
 
     /// <summary>Exempt developer machine: 3 distinct folders all return Off, write no seat file, and log the info line once.</summary>

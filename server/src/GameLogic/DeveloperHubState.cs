@@ -24,6 +24,12 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets when this server asks the hub for its switches next.</summary>
     public DateTime? HostPolicyNextUtc { get; set; }
 
+    /// <summary>Gets or sets the hub's mark of the last change this server fetched.</summary>
+    public string? HostMark { get; set; }
+
+    /// <summary>Gets or sets when this server looks at the hub's mark next.</summary>
+    public DateTime? HostMarkNextUtc { get; set; }
+
     /// <summary>
     /// Gets or sets the acceptances of the host agreement the hub stored (account, computer and id of the acceptance), and
     /// when they were sent (UTC).

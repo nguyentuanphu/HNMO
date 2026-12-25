@@ -83,7 +83,13 @@ internal sealed class LicencePickupService : BackgroundService
             }
         }
 
-        // A plan given or changed on the hub is in use within minutes, without a press by the host.
+        // Something changed on the hub for this server: the two questions below are due then.
+        if (this._isPrimaryHub() && DeveloperHub.Url.Length > 0 && DeveloperHub.IsHostMarkCheckDue(nowUtc))
+        {
+            await DeveloperHub.CheckHostMarkAsync(nowUtc).ConfigureAwait(false);
+        }
+
+        // A plan given or changed on the hub is in use without a press by the host.
         if (this._isPrimaryHub() && DeveloperHub.Url.Length > 0
             && (DeveloperHub.IsGivenLicenceCheckDue(nowUtc) || DeveloperHub.IsSignInRenewalDue(nowUtc))
             && await DeveloperHub.FetchGivenLicenceAsync(nowUtc).ConfigureAwait(false) is { Licence: { } given }
