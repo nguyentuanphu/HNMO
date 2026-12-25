@@ -193,8 +193,11 @@ public class DropTestCardTests
 
         var field = cut.FindComponent<LookupNumberField>();
         field.Find("button").Click();
+        field.WaitForState(() => field.FindAll(".lookup-number__search").Count > 0, Timeout);
         field.Find(".lookup-number__search").Input("Poison");
+        field.WaitForState(() => field.FindAll(".lookup-number__choice").Count > 0, Timeout);
         field.Find(".lookup-number__choice").Click();
+        cut.WaitForState(() => cut.FindAll("#drop-test-result").Count == 0, Timeout);
         Assert.That(cut.FindAll("#drop-test-result"), Is.Empty);
 
         cut.Find("#drop-test-run").Click();
