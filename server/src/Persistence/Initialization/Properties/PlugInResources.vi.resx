@@ -930,6 +930,8 @@
   <data name="AuditDataFixesUpdatePlugIn_Description" xml:space="preserve"><value>Áp các chỗ sửa dữ liệu của audit ngày 25/11/2026 (trước chỉ có trên server mới): cửa hàng Hanzo the Blacksmith (hai vũ khí chung một ô, Morning Star nằm ở ô của Mace); ở Season 6 thêm tỉ lệ sát thương hoàn hảo của bộ Kantata (mọi đòn đều hoàn hảo) và SD của dòng Guardian trên giày (700); ở Season 6 còn có vật phẩm thường của Hộp Sô-cô-la Xanh và Hộp Kẹo Xanh Đậm (trước chỉ ra Zen hoặc đồ excellent).</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Name" xml:space="preserve"><value>Thuốc Ước Nguyện chỉ dùng cho công thành</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>Thuốc Ước Nguyện không còn tăng sát thương lên quái và người chơi; chỉ tăng khi đánh cổng và tượng trong Công thành chiến.</value></data>
+  <data name="EffectNamesUpdatePlugIn_Name" xml:space="preserve"><value>Tên hiệu ứng tiếng Việt</value></data>
+  <data name="EffectNamesUpdatePlugIn_Description" xml:space="preserve"><value>Thay các tên hiệu ứng tiếng Việt do máy dịch bằng tên đã sửa. Tên chủ máy đã đổi được giữ nguyên.</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>Thêm Thẻ Hỗn Nguyên và công thức kết hợp</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>Thêm bốn loại Thẻ Hỗn Nguyên (14-54, 14-92, 14-93, 14-95), gắn công thức cho Bậc Thầy Thẻ Hỗn Nguyên (#375, MixType 40) và mở bán các gói tương ứng trong cửa hàng.</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: nhiệm vụ Episode 1/2 và thưởng Episode 19</value></data>
@@ -946,6 +948,4 @@
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 14 bộ thần của Season 9 và ngừng rơi hai món không dùng đến (Gem of Secret và Blind Parchment).</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Tên kỹ năng tiếng Việt</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Thay các tên kỹ năng tiếng Việt do máy dịch bằng tên đã sửa. Tên chủ máy đã đổi được giữ nguyên.</value></data>
-  <data name="EffectNamesUpdatePlugIn_Name" xml:space="preserve"><value>Tên hiệu ứng tiếng Việt</value></data>
-  <data name="EffectNamesUpdatePlugIn_Description" xml:space="preserve"><value>Thay các tên hiệu ứng tiếng Việt do máy dịch bằng tên đã sửa. Tên chủ máy đã đổi được giữ nguyên.</value></data>
 </root>
