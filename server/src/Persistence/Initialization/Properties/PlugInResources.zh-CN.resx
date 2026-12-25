@@ -219,6 +219,8 @@
   <data name="FixSummonerCurseSkillsPlugIn_Description" xml:space="preserve"><value>为召唤术师魔法书诅咒技能和烈光闪补充缺失的范围技能配置。</value></data>
   <data name="AddAreaSkillSettingsUpdatePlugIn_Name" xml:space="preserve"><value>添加范围技能配置</value></data>
   <data name="AddAreaSkillSettingsUpdatePlugIn_Description" xml:space="preserve"><value>为黑龙波等技能添加新的范围技能配置，使其恢复正常工作。</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Name" xml:space="preserve"><value>机器人可穿戴+15以内的装备</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Description" xml:space="preserve"><value>机器人可穿戴+15以内的装备，因此也会将装备从+10强化到+15。主机设置的其他等级保持不变。</value></data>
   <data name="FinishDarkWizardMasterTreePlugIn_Name" xml:space="preserve"><value>补全魔法师大师技能树</value></data>
   <data name="FinishDarkWizardMasterTreePlugIn_Description" xml:space="preserve"><value>补全魔法师大师技能树中的魔法效果扩展。</value></data>
   <data name="RemoveJewelDropLevelGapPlugInBase_Name" xml:space="preserve"><value>移除宝石掉落等级差限制</value></data>
@@ -561,6 +563,18 @@
   <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：罗兰市场商人（683–688）</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>在以第 9 赛季运行时为罗兰市场的六位商人（683–688）配置商店并放置在地图上。</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>将机器翻译的越南语技能名称替换为修正后的名称。主机修改过的名称保持不变。</value></data>
-  <data name="BotGearLevelUpdatePlugIn_Name" xml:space="preserve"><value>机器人可穿戴+15以内的装备</value></data>
-  <data name="BotGearLevelUpdatePlugIn_Description" xml:space="preserve"><value>机器人可穿戴+15以内的装备，因此也会将装备从+10强化到+15。主机设置的其他等级保持不变。</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>昆顿宝箱+3和+4的物品</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>+3宝箱给出复活之杖而不是闪电杖，+4宝箱不再给出四件大天使神器。您修改过物品的宝箱保持不变。</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>幸运币</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>将幸运币加入物品列表；德尔加多处的兑换和 /luckycoin 需要它。</value></data>
+  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>首领掉落、GM礼物宝箱和黄金怪物</value></data>
+  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>为九个首领（从昆顿到美杜莎）添加专属掉落，为空的GM礼物宝箱添加物品，并添加黄金怪物493至502。已有掉落的首领和宝箱保持不变。</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Name" xml:space="preserve"><value>昆顿的远古物品</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>击杀昆顿有 60% 的几率额外掉落一件远古物品。主机设置的掉落保持不变。</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>黄金怪物493至502出现</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>十种黄金怪物493至502随黄金入侵出现，各自位于自己的地图，并掉落昆顿宝箱。黄金士兵、黄金美人鱼和黄金铁轮战士获得同地图另一黄金怪物的宝箱。主机设置的掉落和设置保持不变。</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>黄金士兵掉落宝箱</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>黄金士兵与黄金泰坦掉落相同的昆顿宝箱。主机设置的掉落保持不变。</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>樱花游戏箱的几率</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>樱花游戏箱有 10% 的几率给出物品，最常见的是黄色樱花树枝，否则给出 30,000 金币。主机修改过的箱子保持不变。</value></data>
 </root>

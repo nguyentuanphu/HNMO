@@ -181,6 +181,8 @@ else
                 </ChildContent>
             </EventCard>
         }
+        @if (!HNMO.Interfaces.HnmoSeasonInstance.IsClassic)
+        {
         <EventCard Id="rank-castlesiege" Title="@Resources.WorldBossesCastleSiege" @bind-IsOn="c.CastleSiege.Enabled" Summary="@string.Format(L("Each member of the winning guild gets {0}, the guild master {1} more.", "Mỗi thành viên bang thắng nhận {0}, bang chủ thêm {1}."), Coins(c.CastleSiege.CoinsPerMember, c.CastleSiege.CoinType), Coins(c.CastleSiege.GuildMasterBonus, c.CastleSiege.CoinType))">
             <ChildContent>
                 <div class="event-fields">
@@ -190,6 +192,7 @@ else
                 </div>
             </ChildContent>
         </EventCard>
+        }
     </div>
 
     <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.WorldBosses.WorldBossesPlugIn)]" Id="wb-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">

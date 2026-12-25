@@ -2145,6 +2145,31 @@
       }
     },
     {
+      "number": 77,
+      "name": {
+        "en": "Bloody Dragon Boots",
+        "de": "Blutiger Drache-Stiefel",
+        "vi": "Giày Rồng Đẫm Máu",
+        "zh-CN": "血龙靴子"
+      },
+      "options": ["luck", "defenseOption", "excellentDefense"],
+      "width": 2,
+      "height": 2,
+      "slot": "boots",
+      "statProfile": "armor",
+      "level": 140,
+      "durability": 90,
+      "defense": 39,
+      "requirements": {
+        "level": 400,
+        "strength": 95,
+        "vitality": 83
+      },
+      "classRequirements": {
+        "rageFighter": 3
+      }
+    },
+    {
       "number": 78,
       "name": {
         "en": "Dragon Boots-J"

@@ -17,7 +17,7 @@ export const portalCopy = {
   signedIn: ['Signed in as Explorer', 'Đã đăng nhập: Explorer'], sessionReady: ['Your shared session is ready.', 'Phiên đăng nhập dùng chung đã sẵn sàng.'],
   needLogin: ['Sign in here once to continue.', 'Đăng nhập một lần tại đây để tiếp tục.'],
   worlds: ['Choose your world', 'Chọn thế giới'], worldNote: ['Example worlds · status is not live', 'Thế giới mẫu · trạng thái chưa trực tiếp'],
-  classic: ['Season 6.3 · Atlas', 'Season 6.3 · Atlas'], seasonNine: ['Season 9 · Aurora', 'Season 9 · Aurora'],
+  classic: ['Classic 0.97d', 'Classic 0.97d'], seasonNine: ['Season 9 · Aurora', 'Season 9 · Aurora'],
   news: ['News from the continent', 'Tin từ lục địa'], newsTitle: ['Weekend expedition', 'Viễn chinh cuối tuần'], newsNote: ['Example announcement · party up, explore and collect rewards.', 'Thông báo mẫu · lập tổ đội, khám phá và nhận thưởng.'],
   guide: ['New adventurer guide', 'Hướng dẫn tân thủ'], sydney: ['All times: Sydney', 'Thời gian: Sydney'],
   overview: ['Your adventure, at a glance.', 'Hành trình của anh, trong tầm mắt.'], summary: ['Characters, belongings and account notices in one place.', 'Nhân vật, tài sản và thông báo tài khoản trong một trang.'],

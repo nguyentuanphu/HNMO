@@ -545,6 +545,20 @@
       "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0, 2]}
     },
     {
+      "number": 38,
+      "file": "Data/s9/Item/PrickleGlove.bmd",
+      "textureFolders": ["s9/Item", "Effect"],
+      "inventory": {
+        "anchor": [0.55, 0.6],
+        "offset": [-0.005, 0.015],
+        "rotation": [0, 0, 0],
+        "scale": 0.003
+      },
+      "ground": {
+        "rotation": [60, 0, -45]
+      }
+    },
+    {
       "number": 39,
       "model": "sword15"
     },
