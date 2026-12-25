@@ -106,6 +106,7 @@ export const ADMIN_NAV_ROUTES = Object.freeze([
   'top-races',
   'missions-rewards',
   'onboarding-starter-kit',
+  'live-view',
   'community',
   'guilds-levels-ladder',
   'lucky-number',

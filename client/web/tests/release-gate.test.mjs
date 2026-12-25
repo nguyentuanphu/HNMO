@@ -227,7 +227,7 @@ test('AdminNavCatalog routes stay in sync with C# catalog', () => {
     `ADMIN_NAV_ROUTES in release-gate.mjs is out of sync with AdminNavCatalog.cs: missing=${JSON.stringify(missingInScript)} extra=${JSON.stringify(extraInScript)}`,
   );
   assert.deepEqual(ADMIN_NAV_ROUTES, catalog.routes);
-  assert.equal(catalog.routes.length, 111);
+  assert.equal(catalog.routes.length, 112);
 
   const s6Routes = visibleRoutesForSeason(catalog.routes, 's6', { seasonOnly: catalog.seasonOnly });
   assert.ok(!s6Routes.includes('arena'), 'arena-only route hidden on s6');
