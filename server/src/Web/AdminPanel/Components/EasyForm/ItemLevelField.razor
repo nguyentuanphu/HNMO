@@ -1,0 +1,45 @@
+@* The level of an item; the levels which make another item of it (boxes) have their names. *@
+<div>
+    <label class="form-label" for="@this.Id">@this.Label</label>
+    <select id="@this.Id" class="form-select form-select-sm" @bind="this.Value" @bind:after="() => this.ValueChanged.InvokeAsync(this.Value)">
+        @if (this.AllowsAny || this.Value < 0)
+        {
+            <option value="-1">@EventText.L("Any level", "Cấp bất kỳ")</option>
+        }
+        @for (var i = 0; i <= Math.Max(15, this.Value); i++)
+        {
+            var level = i;
+            <option value="@level">+@level@(GameWords.NamesAtLevel(this.Group, this.Number, level) is { } names ? $": {EventText.L(names.En, names.Vi)}" : null)</option>
+        }
+    </select>
+</div>
+
+@code {
+    /// <summary>Gets or sets the id.</summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string Label { get; set; } = EventText.L("Item level", "Cấp vật phẩm");
+
+    /// <summary>Gets or sets the item group.</summary>
+    [Parameter]
+    public int Group { get; set; }
+
+    /// <summary>Gets or sets the item number.</summary>
+    [Parameter]
+    public int Number { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether -1 stands for any level.</summary>
+    [Parameter]
+    public bool AllowsAny { get; set; }
+
+    /// <summary>Gets or sets the level.</summary>
+    [Parameter]
+    public int Value { get; set; }
+
+    /// <summary>Gets or sets the callback for the level.</summary>
+    [Parameter]
+    public EventCallback<int> ValueChanged { get; set; }
+}

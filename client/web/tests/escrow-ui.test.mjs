@@ -220,3 +220,68 @@ test('EscrowWindow opens on openWindow=true (/contract) without notice, and stay
     undoDom();
   }
 });
+
+test('A contract with five items, a price and a buyer fits into the packet, without its empty fields', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const undoDom = installFakeDom();
+  try {
+    const sent = [];
+    const win = new EscrowWindow({ send: (name, fields) => sent.push({ name, fields }), message: () => {} });
+    win.open('create');
+    win.handlePacket(statePacket(baseState()));
+    sent.length = 0;
+    win.selectedSlots = new Set([71, 72, 73, 74, 75]);
+    win.targetPrefill = 'BuyerHero1';
+    win.priceAmountInput = '2000000000';
+    win.pinInput = '1234567890';
+    win.confirmHighValue = true;
+    win.render();
+    win.panel.body.findButtons('Lock Goods & Create Contract')[0].click();
+    assert.equal(sent.length, 1);
+    const bytes = packets.write('ClientToServer', sent[0].name, sent[0].fields);
+    assert.ok(bytes.length <= 255, `${bytes.length} bytes`);
+    assert.equal(bytes[1], bytes.length);
+    const payload = JSON.parse(packets.read('ClientToServer', sent[0].name, bytes).Payload);
+    assert.deepEqual(payload.slots, [71, 72, 73, 74, 75]);
+    assert.equal(payload.priceAmount, 2000000000);
+    assert.equal(payload.targetBuyer, 'BuyerHero1');
+    assert.equal(payload.pin, '1234567890');
+    assert.equal(payload.confirmHighValue, true);
+    assert.ok(!('escrowedZen' in payload) && !('escrowedJewelQty' in payload));
+  } finally {
+    undoDom();
+  }
+});
+
+test('A command which is too long is not sent, says so, and leaves the buttons usable', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const undoDom = installFakeDom();
+  try {
+    const sent = [];
+    const messages = [];
+    const win = new EscrowWindow({ send: (name, fields) => sent.push({ name, fields }), message: (m) => messages.push(m) });
+    win.open('create');
+    win.handlePacket(statePacket(baseState()));
+    sent.length = 0;
+    win.priceAmountInput = '100';
+    // 90 letters, but 270 bytes.
+    win.targetPrefill = 'ệ'.repeat(90);
+    win.render();
+    win.panel.body.findButtons('Lock Goods & Create Contract')[0].click();
+    assert.equal(sent.length, 0);
+    assert.match(messages.at(-1), /too long/);
+    assert.equal(win.panel.body.findButtons('Lock Goods & Create Contract')[0].disabled, false);
+
+    // A receipt picture never fits: it's dropped with a message, and the next press goes out without it.
+    win.pendingReceiptMime = 'image/png';
+    win.pendingReceiptBase64 = 'A'.repeat(5000);
+    const pay = () => win.sendAction(8, { contractId: 'ESC-1', receiptMime: win.pendingReceiptMime, receiptBase64: win.pendingReceiptBase64 });
+    pay();
+    assert.equal(sent.length, 0);
+    assert.match(messages.at(-1), /receipt picture/);
+    pay();
+    assert.deepEqual(JSON.parse(sent[0].fields.Payload), { contractId: 'ESC-1' });
+  } finally {
+    undoDom();
+  }
+});

@@ -128,7 +128,17 @@ public class TradeAcceptAction : BaseTradeAction
     /// before the trader transitions to <see cref="PlayerState.TradeOpened"/>.
     /// </summary>
     /// <param name="trader">Trader for which the trade should be prepared.</param>
-    internal async ValueTask PrepareTradeAsync(ITrader trader)
+    /// <returns>A task.</returns>
+    /// <remarks>
+    /// It runs under the trader's own persistence lock, so the backup never holds a half finished change of the bag or the money.
+    /// The save took the lock of both traders before, one after the other, so the order of the locks is the same.
+    /// </remarks>
+    internal ValueTask PrepareTradeAsync(ITrader trader)
+        => trader is Player player
+            ? player.RunPersistenceExclusiveAsync(() => PrepareTradeCoreAsync(trader))
+            : PrepareTradeCoreAsync(trader);
+
+    private static async ValueTask PrepareTradeCoreAsync(ITrader trader)
     {
         // first make sure that all items which could be transferred are already present in the database
         await trader.SaveProgressAsync().ConfigureAwait(false);

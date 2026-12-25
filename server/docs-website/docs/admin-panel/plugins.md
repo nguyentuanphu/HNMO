@@ -22,14 +22,15 @@ This page lists every plugin the server knows and lets you turn it on and off.
 | Extension point | The interface this plugin implements. Hover for its description. |
 | Plugin name / Help | The display name. Hover over the name or expand Help to read the description. |
 | Plugin type | The .NET type. Hover for its type id (a GUID). |
-| Action | Activate/Deactivate and, if the plugin has one, its configuration |
+| Action | A switch which shows whether the plugin is on or off and, if the plugin has one, its configuration |
 
 Above the list you can filter by extension point, by name or description, and by
 type. The name search highlights matching words in the expanded help text.
 
-## Activating and deactivating
+## Turning plugins on and off
 
-**Deactivate** disables a plugin, **Activate** enables it again. This is how you
+The switch shows the present state: **On** or **Off**. Click it to change the
+state. This is how you
 
 * switch off a feature you do not want on your server,
 * replace a built-in behaviour by your own plugin: deactivate the original,

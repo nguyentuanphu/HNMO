@@ -13,7 +13,7 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Bots & AI Population", "Bot & Người chơi AI")" />
 
 <h1>@L("Bots & AI Population", "Bot & Người chơi AI")</h1>
-<PageHelp Text="@L("One place to configure server-side AI bots (population, daily online curve, server player slot cap, startup/reset behavior, jewel & potion stocks, forbidden maps, and existing proof-of-concept accounts) and monitor live bot players.", "Một nơi để cấu hình toàn bộ bot AI phía máy chủ (số lượng, lịch online theo giờ, giới hạn slot chừa chỗ cho người thật, khởi tạo/reset, lượng ngọc & bình máu, bản đồ cấm, tài khoản thử nghiệm có sẵn) và theo dõi danh sách bot đang online.")" />
+<PageHelp Text="@L("Players run by the server: how many there are, when they are online, what they may wear and where they may go. At the end you see who is online now.", "Người chơi do máy chủ điều khiển: có bao nhiêu, online lúc nào, được mặc đồ gì và đi đâu. Cuối trang cho biết bot nào đang online.")" />
 
 @if (this._isLoading || this._configuration is not { } cfg)
 {
@@ -23,16 +23,17 @@ else
 {
     <section class="card mb-3" id="bots-scaling">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <h2 class="h5 mb-0">@L("1. Activation, Scaling & Daily Schedule", "1. Kích hoạt, Quy mô & Lịch Online")</h2>
+            <h2 class="h5 mb-0">@L("1. How many bots, and when", "1. Số lượng bot và giờ online")</h2>
             <span class="badge @(this._savedActive && cfg.Enabled ? "text-bg-success" : "text-bg-secondary")" id="bots-status-badge">
                 @(this._savedActive && cfg.Enabled ? L("On now", "Đang bật") : L("Off now", "Đang tắt"))
             </span>
         </div>
         <div class="card-body">
+            <p class="event-card__summary" id="bots-summary" aria-live="polite">@this.Summary(cfg)</p>
             <div class="d-flex flex-wrap gap-3 mb-3">
                 <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" id="bots-plugin-active" @bind="this._isActive" />
-                    <label class="form-check-label" for="bots-plugin-active">@L("Plug-in Active", "Kích hoạt Plug-in")</label>
+                    <label class="form-check-label" for="bots-plugin-active">@L("Bots on", "Bật bot")</label>
                 </div>
                 <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" id="bots-enabled" @bind="cfg.Enabled" />
@@ -40,7 +41,7 @@ else
                 </div>
                 <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" id="bots-rotation" @bind="cfg.PresenceRotation" />
-                    <label class="form-check-label" for="bots-rotation">@L("Rotate presence over 24h (fewer at night, peak evening)", "Luân phiên online theo 24h (ít về đêm, đông buổi tối)")</label>
+                    <label class="form-check-label" for="bots-rotation">@L("Fewer bots at night, most in the evening", "Ban đêm ít bot, buổi tối đông nhất")</label>
                 </div>
             </div>
 
@@ -54,14 +55,14 @@ else
                     <input id="bots-chars-per-account" type="number" min="1" max="@BotConfiguration.MaxCharactersPerAccountLimit" class="form-control form-control-sm" @bind="cfg.MaxCharactersPerAccount" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="bots-capacity-percent">@L("Max server capacity share (%)", "Tỉ lệ slot tối đa của server (%)")</label>
+                    <label class="form-label" for="bots-capacity-percent">@L("Places bots may take (%)", "Số chỗ bot được chiếm (%)")</label>
                     <input id="bots-capacity-percent" type="number" min="1" max="100" class="form-control form-control-sm" @bind="cfg.BotCapacityPercent" />
-                    <div class="form-text">@L("Reserves remaining server slots for real players.", "Chừa phần slot còn lại cho người chơi thật.")</div>
+                    <div class="form-text">@L("The other places stay free for real players.", "Các chỗ còn lại dành cho người chơi thật.")</div>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="bots-min-share">@L("Min online share at night (%)", "Tỉ lệ online tối thiểu ban đêm (%)")</label>
+                    <label class="form-label" for="bots-min-share">@L("Bots online at the quietest hour (%)", "Bot online lúc vắng nhất (%)")</label>
                     <input id="bots-min-share" type="number" min="0" max="100" class="form-control form-control-sm" @bind="cfg.MinOnlineSharePercent" />
-                    <div class="form-text">@L("100 keeps all bots online 24/7.", "100 = giữ toàn bộ bot online 24/7.")</div>
+                    <div class="form-text">@L("100 keeps all bots online day and night.", "100 = mọi bot online cả ngày đêm.")</div>
                 </div>
             </div>
         </div>
@@ -69,42 +70,42 @@ else
 
     <section class="card mb-3" id="bots-lifecycle">
         <div class="card-header">
-            <h2 class="h5 mb-0">@L("2. Character Lifecycle, Resets & Stocks", "2. Vòng đời nhân vật, Reset & Hành trang")</h2>
+            <h2 class="h5 mb-0">@L("2. New characters, resets and supplies", "2. Nhân vật mới, reset và đồ mang theo")</h2>
         </div>
         <div class="card-body">
             <div class="row g-3 mb-3">
                 <div class="col-md-6">
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" id="bots-fresh-chars" @bind="cfg.StartAsFreshCharacters" />
-                        <label class="form-check-label" for="bots-fresh-chars">@L("Newly generated bots start at Level 1 with starter gear", "Bot mới tạo bắt đầu ở cấp 1 với đồ tân thủ")</label>
+                        <label class="form-check-label" for="bots-fresh-chars">@L("New bots start at level 1 with beginner items", "Bot mới tạo bắt đầu ở cấp 1 với đồ tân thủ")</label>
                     </div>
                 </div>
                 <div class="col-md-6">
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" id="bots-pay-reset" @bind="cfg.BotsPayResetCosts" />
-                        <label class="form-check-label" for="bots-pay-reset">@L("Bots pay configured reset costs (Zen & items)", "Bot trả chi phí reset (Zen & vật phẩm)")</label>
+                        <label class="form-check-label" for="bots-pay-reset">@L("Bots pay for a reset like players (Zen and items)", "Bot trả phí reset như người chơi (Zen và vật phẩm)")</label>
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="bots-jewel-stock">@L("Jewel stock per kind (0–100)", "Số ngọc giữ mỗi loại (0–100)")</label>
+                    <label class="form-label" for="bots-jewel-stock">@L("Jewels a bot keeps of each kind (0–100)", "Số ngọc giữ mỗi loại (0–100)")</label>
                     <input id="bots-jewel-stock" type="number" min="0" max="100" class="form-control form-control-sm" @bind="cfg.JewelStockPerKind" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="bots-potion-stock">@L("Potion target charges (10–255)", "Số bình máu/mana giữ (10–255)")</label>
+                    <label class="form-label" for="bots-potion-stock">@L("Potions a bot buys up to (10–255)", "Số bình máu/mana giữ (10–255)")</label>
                     <input id="bots-potion-stock" type="number" min="10" max="255" class="form-control form-control-sm" @bind="cfg.PotionStockCharges" />
                 </div>
             </div>
 
             <div class="border rounded p-2 bg-light-subtle">
-                <div class="small fw-semibold mb-2">@L("One-shot population actions (run on next server start and clear automatically):", "Thao tác một lần cho quần thể bot (chạy khi khởi động lại server và tự tắt):")</div>
+                <div class="small fw-semibold mb-2">@L("Once, at the next start of the server:", "Làm một lần, khi máy chủ khởi động lần tới:")</div>
                 <div class="d-flex flex-wrap gap-3">
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="bots-reset-flag" @bind="cfg.ResetBots" />
-                        <label class="form-check-label" for="bots-reset-flag">@L("Reset & regenerate all bots on next start", "Xóa và tạo lại toàn bộ bot ở lần khởi động tới")</label>
+                        <label class="form-check-label" for="bots-reset-flag">@L("Delete all bots and make new ones", "Xóa mọi bot và tạo bot mới")</label>
                     </div>
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="bots-purge-flag" @bind="cfg.PurgeBots" />
-                        <label class="form-check-label text-danger" for="bots-purge-flag">@L("Purge all bots and disable bot spawning", "Xóa sạch toàn bộ bot và tắt tính năng bot")</label>
+                        <label class="form-check-label text-danger" for="bots-purge-flag">@L("Delete all bots and make no new ones", "Xóa mọi bot và không tạo nữa")</label>
                     </div>
                 </div>
             </div>
@@ -113,11 +114,11 @@ else
 
     <section class="card mb-3" id="bots-maps-poc">
         <div class="card-header">
-            <h2 class="h5 mb-0">@L("3. Forbidden Maps & Proof-of-Concept Accounts", "3. Bản đồ cấm & Tài khoản thử nghiệm")</h2>
+            <h2 class="h5 mb-0">@L("3. Maps without bots, and accounts of your own", "3. Bản đồ không có bot và tài khoản có sẵn")</h2>
         </div>
         <div class="card-body">
             <div class="mb-3">
-                <label class="form-label fw-semibold">@L("Maps bots never warp to", "Các bản đồ bot không bao giờ dịch chuyển tới")</label>
+                <label class="form-label fw-semibold">@L("Bots never go to these maps", "Bot không bao giờ đến các bản đồ này")</label>
                 @if (this._availableMaps.Count == 0)
                 {
                     <p class="small text-muted mb-0">@L("No maps loaded in configuration.", "Chưa có bản đồ trong cấu hình.")</p>
@@ -134,7 +135,7 @@ else
                                     <input class="form-check-input" type="checkbox" id="bots-map-@mapNumber"
                                            checked="@isChecked"
                                            @onchange="e => this.ToggleForbiddenMap(map, e.Value is true)" />
-                                    <label class="form-check-label small" for="bots-map-@mapNumber">@mapNumber — @map.Name.ToString()</label>
+                                    <label class="form-check-label small" for="bots-map-@mapNumber"><GamePicture Kind="GamePictureKind.Map" Number="mapNumber" Size="32" /> @map.Name.ToString()</label>
                                 </div>
                             </div>
                         }
@@ -143,28 +144,28 @@ else
             </div>
 
             <div class="mb-3">
-                <label class="form-label" for="bots-poc-accounts">@L("Proof-of-concept account logins (comma-separated, optional)", "Tên đăng nhập tài khoản điều khiển bởi bot (cách nhau dấu phẩy, tùy chọn)")</label>
+                <label class="form-label" for="bots-poc-accounts">@L("Accounts which bots play as well (login names, separated by commas)", "Tài khoản có sẵn cho bot chơi (tên đăng nhập, cách nhau bằng dấu phẩy)")</label>
                 <input id="bots-poc-accounts" class="form-control form-control-sm" placeholder="Ann, Bob" @bind="cfg.ProofOfConceptAccounts" />
-                <div class="form-text">@L("Animates existing accounts alongside the generated bot population. Leave blank for normal servers.", "Điều khiển nhân vật đầu tiên của các tài khoản có sẵn. Để trống với máy chủ thông thường.")</div>
+                <div class="form-text">@L("A bot plays the first character of each account. Normally this stays empty.", "Bot chơi nhân vật đầu tiên của mỗi tài khoản. Bình thường để trống.")</div>
             </div>
         </div>
     </section>
 
     <section class="card mb-3" id="bots-fairness">
         <div class="card-header">
-            <h2 class="h5 mb-0">@L("4. Fairness, Gear Caps & Public Visibility", "4. Công bằng, Giới hạn đồ & Hiển thị công khai")</h2>
+            <h2 class="h5 mb-0">@L("4. Fair play: items, bosses and the player count", "4. Công bằng: trang bị, boss và số người chơi")</h2>
         </div>
         <div class="card-body">
             <div class="row g-3 mb-3">
                 <div class="col-md-4">
-                    <label class="form-label" for="bots-max-wear-level">@L("Max bot item upgrade level (0–15)", "Cấp cường hóa trang bị tối đa cho bot (0–15)")</label>
+                    <label class="form-label" for="bots-max-wear-level">@L("Highest item level a bot may wear (0–15)", "Cấp cường hóa trang bị tối đa cho bot (0–15)")</label>
                     <input id="bots-max-wear-level" type="number" class="form-control form-control-sm" min="0" max="15" @bind="cfg.MaxWearItemLevel" />
-                    <div class="form-text">@L("Caps what upgrade level bots can equip or bless/soul to.", "Giới hạn cấp độ nâng cấp tối đa bot được mặc và tự ép ngọc.")</div>
+                    <div class="form-text">@L("Bots don't upgrade their items above it either.", "Bot cũng không tự nâng đồ quá cấp này.")</div>
                 </div>
                 <div class="col-md-8 d-flex flex-column gap-2 pt-md-2">
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="bots-forbid-boss-golden" @bind="cfg.ForbidBossAndGoldenTargets" />
-                        <label class="form-check-label" for="bots-forbid-boss-golden">@L("Forbid World Boss & Golden Monster targets (yield spots to real players)", "Cấm bot đánh Boss Thế Giới & Quái Hoàng Kim (nhường bãi cho người chơi thật)")</label>
+                        <label class="form-check-label" for="bots-forbid-boss-golden">@L("Bots leave world bosses and golden monsters to real players", "Cấm bot đánh Boss Thế Giới & Quái Hoàng Kim (nhường bãi cho người chơi thật)")</label>
                     </div>
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="bots-allow-exc" @bind="cfg.AllowExcellentGear" />
@@ -180,28 +181,26 @@ else
                     </div>
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="bots-include-load" @bind="cfg.IncludeBotsInLoadIndicators" />
-                        <label class="form-check-label" for="bots-include-load">@L("Include bots in public server load indicators & online count", "Tính bot vào chỉ báo tải máy chủ & số lượng online công khai")</label>
+                        <label class="form-check-label" for="bots-include-load">@L("Count bots in the server load and the online number which players see", "Tính bot vào chỉ báo tải máy chủ & số lượng online công khai")</label>
                         <div class="form-text">@L("Bots are always hidden from public rankings, website player counts, activity tracker, and Discord /char.", "Bot luôn được ẩn khỏi bảng xếp hạng công khai, số người chơi trên website, lịch sử hoạt động và lệnh Discord /char.")</div>
                     </div>
                 </div>
             </div>
 
-            <div class="d-flex flex-wrap gap-2 align-items-center">
-                <button type="button" class="btn btn-primary" id="bots-save" title="@Resources.PageHelpHintSave" disabled="@this._isSaving" @onclick="this.SaveAsync">
-                    @(this._isSaving ? L("Saving...", "Đang lưu...") : Resources.Save)
-                </button>
+            @* Only undo here: the settings hold the one-time orders to delete or renew all bots, which another season must never take over, and maps, which are stored as links into this season's data. *@
+            <SaveBar DefaultsOf="[]" Id="bots-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
                 @if (AdminPanelEnvironment.AreTestToolsAvailable)
                 {
                     <a href="test-tools" class="btn btn-outline-secondary btn-sm" id="bots-link-test-tools">@L("Open Test Tools (50 simulated bots)", "Mở Công cụ thử nghiệm (50 bot giả lập)")</a>
                 }
-            </div>
+            </SaveBar>
         </div>
     </section>
 }
 
 <section class="card mb-3" id="bots-monitor">
     <div class="card-header d-flex justify-content-between align-items-center">
-        <h2 class="h5 mb-0">@L("5. Live Bot Players Online", "5. Bot đang trực tuyến")</h2>
+        <h2 class="h5 mb-0">@L("5. Bots online now", "5. Bot đang trực tuyến")</h2>
         <a href="logged-in" class="btn btn-sm btn-outline-secondary" id="bots-link-logged-in">@L("Open Online Accounts", "Mở Tài khoản online")</a>
     </div>
     <div class="card-body">
