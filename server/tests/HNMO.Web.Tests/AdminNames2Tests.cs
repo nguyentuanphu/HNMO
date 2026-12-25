@@ -32,9 +32,9 @@ public class AdminNames2Tests
     [TearDown]
     public void TearDown() => CultureInfo.CurrentUICulture = this._culture;
 
-    /// <summary>LookupNumberField ValueHint shows the localized object name instead of raw "Number {0}" or "Item group {0}, number {1}".</summary>
+    /// <summary>LookupNumberField shows the name of the object; its tooltip keeps the number, for a host who needs it.</summary>
     [Test]
-    public void LookupNumberFieldValueHintShowsDisplayNameInsteadOfRawNumber()
+    public void LookupNumberFieldShowsTheNameAndKeepsTheNumberInTheTooltip()
     {
         var config = new GameConfiguration();
         config.Maps.Add(new GameMapDefinition { Number = 0, Name = "Lorencia" });
@@ -61,15 +61,17 @@ public class AdminNames2Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(mapField.Find(".lookup-number__value").GetAttribute("title"), Is.EqualTo("Lorencia"));
-            Assert.That(itemField.Find(".lookup-number__value").GetAttribute("title"), Is.EqualTo("Jewel of Bless"));
-            Assert.That(missingField.Find(".lookup-number__value").GetAttribute("title"), Is.EqualTo("Unknown in this season"));
+            Assert.That(mapField.Find(".lookup-number__value").TextContent, Does.Contain("Lorencia"));
+            Assert.That(itemField.Find(".lookup-number__value").TextContent, Does.Contain("Jewel of Bless"));
+            Assert.That(mapField.Find(".lookup-number__value").GetAttribute("title"), Is.EqualTo("Number 0"));
+            Assert.That(itemField.Find(".lookup-number__value").GetAttribute("title"), Is.EqualTo("Item group 14, number 13"));
+            Assert.That(missingField.Find(".lookup-number__value").GetAttribute("title"), Is.EqualTo("Number 999"));
         });
     }
 
-    /// <summary>LookupNumberField ValueHint uses Vietnamese fallback when an unknown number is shown in vi culture.</summary>
+    /// <summary>LookupNumberField keeps an unknown number in its tooltip, in Vietnamese.</summary>
     [Test]
-    public void LookupNumberFieldValueHintShowsVietnameseFallbackForUnknown()
+    public void UnknownNumberStaysInTheVietnameseTooltip()
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
         var config = new GameConfiguration();
@@ -83,6 +85,6 @@ public class AdminNames2Tests
             .Add(x => x.Kind, GamePictureKind.Map)
             .Add(x => x.Number, 999));
 
-        Assert.That(missingField.Find(".lookup-number__value").GetAttribute("title"), Is.EqualTo("Không có trong mùa này"));
+        Assert.That(missingField.Find(".lookup-number__value").GetAttribute("title"), Is.EqualTo("Số 999"));
     }
 }
