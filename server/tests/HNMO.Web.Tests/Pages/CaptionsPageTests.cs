@@ -61,6 +61,7 @@ public class CaptionsPageTests
         this._context.Services.AddSingleton(new SetupService(this._persistenceContextProvider, plugInManager));
         this._context.Services.AddSingleton(new ConfigurationCaptionService(this._persistenceContextProvider, plugInManager, NullLoggerFactory.Instance));
         this._context.Services.AddScoped<NavigationHistory>();
+        this._context.Renderer.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
     }
 
     /// <summary>
