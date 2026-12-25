@@ -41,6 +41,11 @@ public sealed class Monster : AttackableNpcBase, IAttackable, IAttacker, ISuppor
     private bool _isReadyToWalk;
 
     /// <summary>
+    /// Gets or sets the active Season 9 elemental affinity rolled for this monster instance on spawn.
+    /// </summary>
+    public PlugIns.SeasonNineSystems.PentagramElement ActiveElement { get; set; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="Monster" /> class.
     /// </summary>
     /// <param name="spawnInfo">The spawn information.</param>
@@ -129,6 +134,7 @@ public sealed class Monster : AttackableNpcBase, IAttackable, IAttacker, ISuppor
     {
         base.OnSpawn();
         this._isReadyToWalk = true;
+        this.ActiveElement = PlugIns.SeasonNineSystems.Pentagram.RollMonsterElement(this.PlugInManager, this.Definition.Number);
     }
 
     /// <summary>
