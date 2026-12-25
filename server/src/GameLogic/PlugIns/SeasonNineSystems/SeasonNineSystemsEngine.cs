@@ -29,6 +29,9 @@ public enum PentagramElement
 
     /// <summary>Darkness element.</summary>
     Darkness = 5,
+
+    /// <summary>Random element (1-5) rolled each time a monster spawns.</summary>
+    Random = 6,
 }
 
 /// <summary>

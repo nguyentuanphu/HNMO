@@ -224,6 +224,7 @@ else
             <div class="s9-list">
                 <h3 class="h6 mb-0">@this.T($"Elements of monsters ({this._monsterElements.Count})", $"Hệ của quái ({this._monsterElements.Count})")</h3>
                 <button type="button" id="element-add" class="btn btn-sm btn-outline-primary" title="@this.T("Give a monster an element", "Gán hệ cho một quái")" @onclick="this.AddMonsterElement">+ @this.T("Add a monster", "Thêm quái")</button>
+                <button type="button" id="element-reset" class="btn btn-sm btn-outline-warning" title="@this.T("Put the built-in list back; it counts after saving", "Đưa danh sách gốc trở lại; có hiệu lực sau khi lưu")" @onclick="this.ResetMonsterElementsToDefault">@this.T("Built-in list", "Danh sách gốc")</button>
             </div>
             @if (this._monsterElements.Count == 0) { <p class="text-muted small">@this.T("No monster has an element of its own.", "Chưa quái nào được gán hệ riêng.")</p> }
             <div class="s9-cards">
@@ -239,6 +240,13 @@ else
                                 }
                             </select>
                             <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this monster from the list", "Bỏ quái này khỏi danh sách")" @onclick="() => this._monsterElements.Remove(me)">@this.T("Remove", "Bỏ")</button>
+                        </div>
+                        <div class="s9-card__fields">
+                            <AmountField TValue="int" Label="@this.T("Min damage", "Sát thương tối thiểu")" Min="0" @bind-Value="me.DamageMin" />
+                            <AmountField TValue="int" Label="@this.T("Max damage", "Sát thương tối đa")" Min="0" @bind-Value="me.DamageMax" />
+                            <AmountField TValue="int" Label="@this.T("Attack rate", "Tỉ lệ đánh trúng")" Min="0" @bind-Value="me.AttackRate" />
+                            <AmountField TValue="int" Label="@this.T("Defense rate", "Tỉ lệ né")" Min="0" @bind-Value="me.DefenseRate" />
+                            <AmountField TValue="int" Label="@this.T("Defense", "Phòng thủ")" Min="0" @bind-Value="me.Defense" />
                         </div>
                     </div>
                 }

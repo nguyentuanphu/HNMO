@@ -428,4 +428,74 @@ public static class SeasonNineSystemsCatalog
         new(6, "Resistance against stronger element +5%%", "errtel=1:minRank=3:minLv=6;errtel=2:minRank=3:minLv=6"),
         new(7, "Resistance against elemental attack +5%%", "errtel=1:minRank=3:minLv=6;errtel=2:minRank=3:minLv=6;errtel=3:minRank=3:minLv=6"),
     ];
+
+    /// <summary>Gets the 47 Season 9 monsters that have elemental attributes.</summary>
+    public static IReadOnlyList<PentagramMonsterElement> MonsterElements { get; } =
+    [
+        MonsterElement(586, PentagramElement.Random, 318, 342, 587, 195, 216), // Devilfairy
+        MonsterElement(587, PentagramElement.Random, 345, 368, 550, 185, 245), // Elemental Beast
+        MonsterElement(588, PentagramElement.Random, 365, 389, 590, 220, 277), // Elemental Knight
+        MonsterElement(589, PentagramElement.Random, 385, 417, 750, 235, 306), // Ubaid Devilfairy
+        MonsterElement(590, PentagramElement.Random, 422, 446, 830, 240, 336), // Ubaid Elemental Beast
+        MonsterElement(591, PentagramElement.Random, 456, 481, 860, 255, 351), // Ubaid Elemental Knight
+        MonsterElement(592, PentagramElement.Water, 472, 499, 950, 315, 240), // Undine
+        MonsterElement(593, PentagramElement.Fire, 463, 486, 950, 315, 255), // Salamander
+        MonsterElement(594, PentagramElement.Wind, 495, 512, 950, 315, 275), // Sylphid
+        MonsterElement(595, PentagramElement.Earth, 458, 485, 950, 315, 225), // Gnome
+        MonsterElement(596, PentagramElement.Darkness, 467, 483, 950, 315, 235), // Hellraiser
+        MonsterElement(608, PentagramElement.Random, 486, 511, 890, 270, 371), // Debenter Devilfairy
+        MonsterElement(609, PentagramElement.Random, 516, 541, 920, 285, 391), // Deventer Elemental Beast
+        MonsterElement(610, PentagramElement.Random, 546, 571, 950, 300, 411), // Debenter Elemental Knight
+        MonsterElement(611, PentagramElement.Fire, 495, 523, 997, 330, 252), // Sellihoden
+        MonsterElement(612, PentagramElement.Water, 486, 510, 997, 330, 267), // Ukanva
+        MonsterElement(613, PentagramElement.Wind, 519, 537, 997, 330, 288), // Silla
+        MonsterElement(614, PentagramElement.Earth, 480, 509, 997, 330, 236), // Normus
+        MonsterElement(615, PentagramElement.Darkness, 490, 507, 997, 330, 246), // Muff
+        MonsterElement(627, PentagramElement.Fire, 0, 0, 0, 0, 200), // Cursed Fire Tower
+        MonsterElement(628, PentagramElement.Water, 0, 0, 0, 0, 200), // Cursed Water Tower
+        MonsterElement(629, PentagramElement.Earth, 0, 0, 0, 0, 200), // Cursed Earth Tower
+        MonsterElement(630, PentagramElement.Wind, 0, 0, 0, 0, 200), // Cursed Wind Tower
+        MonsterElement(631, PentagramElement.Darkness, 0, 0, 0, 0, 200), // Cursed Darkness Tower
+        MonsterElement(632, PentagramElement.Water, 594, 627, 1196, 396, 302), // Cursed Undine
+        MonsterElement(633, PentagramElement.Fire, 583, 612, 1196, 396, 320), // Cursed Salamander
+        MonsterElement(634, PentagramElement.Wind, 622, 644, 1196, 396, 345), // Cursed Sylphid
+        MonsterElement(635, PentagramElement.Earth, 576, 610, 1196, 396, 283), // Cursed Gnome
+        MonsterElement(636, PentagramElement.Darkness, 588, 608, 1196, 396, 295), // Cursed Hellraiser
+        MonsterElement(637, PentagramElement.Fire, 712, 752, 1435, 475, 362), // Cursed Sellihoden
+        MonsterElement(638, PentagramElement.Water, 699, 734, 1435, 475, 384), // Cursed Ukanva
+        MonsterElement(639, PentagramElement.Wind, 746, 772, 1435, 475, 414), // Cursed Silla
+        MonsterElement(640, PentagramElement.Earth, 691, 732, 1435, 475, 339), // Cursed Normus
+        MonsterElement(641, PentagramElement.Darkness, 705, 729, 1435, 475, 354), // Cursed Muff
+        MonsterElement(652, PentagramElement.Random, 100, 200, 500, 300, 100), // Golden Goblin
+        MonsterElement(653, PentagramElement.Random, 200, 500, 1000, 500, 300), // Golden Titan
+        MonsterElement(654, PentagramElement.Random, 400, 600, 1500, 700, 700), // Golden Tantalos
+        MonsterElement(655, PentagramElement.Random, 500, 650, 1500, 800, 700), // Golden Erohim
+        MonsterElement(656, PentagramElement.Random, 550, 750, 1500, 1000, 800), // Golden Hell Maine
+        MonsterElement(657, PentagramElement.Random, 650, 850, 1600, 1200, 1000), // Golden Kundun
+        MonsterElement(670, PentagramElement.Random, 700, 730, 1200, 400, 420), // Uruk Devil Fairy
+        MonsterElement(671, PentagramElement.Random, 740, 770, 1300, 415, 440), // Uruk Elemental Beast
+        MonsterElement(672, PentagramElement.Random, 780, 810, 1400, 430, 460), // Uruk Elemental Knight
+        MonsterElement(673, PentagramElement.Random, 1700, 2300, 3000, 550, 700), // Lord Silvester
+        MonsterElement(678, PentagramElement.Random, 400, 500, 400, 500, 350), // Lord Devil Fairy
+        MonsterElement(679, PentagramElement.Random, 700, 800, 700, 500, 400), // Lord Elemental Beast
+        MonsterElement(680, PentagramElement.Random, 1000, 1100, 800, 500, 450), // Lord Elemental Knight
+    ];
+
+    private static PentagramMonsterElement MonsterElement(
+        int monsterNumber,
+        PentagramElement element,
+        int damageMin,
+        int damageMax,
+        int attackRate,
+        int defenseRate,
+        int defense) => new()
+        {
+            MonsterNumber = monsterNumber,
+            Element = element,
+            DamageMin = damageMin,
+            DamageMax = damageMax,
+            AttackRate = attackRate,
+            DefenseRate = defenseRate,
+            Defense = defense,
+        };
 }
