@@ -21074,7 +21074,7 @@ public readonly struct HnmoPentagramCommand
     public C1HeaderWithSubCode Header => new (this._data);
 
     /// <summary>
-    /// Gets or sets 1 = Request state, 2 = Wear the pentagram of a bag slot, 3 = Take off the pentagram, 4 = Put the errtel of a bag slot into an errtel slot, 5 = Take the errtel of an errtel slot out, 6 = Level up the errtel of a bag slot, 7 = Rank up the errtel of a bag slot with a second one.
+    /// Gets or sets 1 = Request state, 2 = Wear the pentagram of a bag slot, 3 = Take off the pentagram, 4 = Put the errtel of a bag slot into an errtel slot, 5 = Take the errtel of an errtel slot out, 6 = Level up the errtel of a bag slot, 7 = Rank up the errtel of a bag slot, 8 = Do a pentagram mix.
     /// </summary>
     public byte Action
     {
@@ -21083,7 +21083,7 @@ public readonly struct HnmoPentagramCommand
     }
 
     /// <summary>
-    /// Gets or sets the bag slot of the pentagram or errtel.
+    /// Gets or sets the bag slot of the pentagram or errtel; 0 for a mix without a pentagram.
     /// </summary>
     public byte Slot
     {
@@ -21092,7 +21092,7 @@ public readonly struct HnmoPentagramCommand
     }
 
     /// <summary>
-    /// Gets or sets the errtel slot of the pentagram (0..4), or the bag slot of the second errtel of a rank-up.
+    /// Gets or sets the errtel slot of the pentagram (0..4), the bag slot of the second errtel of a rank-up without materials, or the number of the mix (F5 5C: mixes "mix").
     /// </summary>
     public byte Index
     {
@@ -21101,7 +21101,7 @@ public readonly struct HnmoPentagramCommand
     }
 
     /// <summary>
-    /// Gets or sets for the mixes and the extraction (actions 5, 6 and 7): the terms token of the state entry the player confirmed (F5 5C: levelUp, rankUp or worn.extract "terms"). The server refuses the action when the Zen, chance, place or items no longer match. Packets of 7 bytes (no token) are refused for these actions.
+    /// Gets or sets for the mixes and the extraction (actions 5 to 8): the terms token of the state entry the player confirmed (F5 5C: levelUp, rankUp, mixes or worn.extract "terms"). The server refuses the action when the Zen, chance, place or items no longer match. Packets of 7 bytes (no token) are refused for these actions.
     /// </summary>
     public uint Terms
     {

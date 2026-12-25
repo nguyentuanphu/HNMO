@@ -865,7 +865,19 @@
       }
     },
     {
-      "number": 20
+      "number": 20,
+      "name": {
+        "en": "Gem of Secret",
+        "de": "Juwel des Geheimnisses",
+        "vi": "Ngọc Bí Mật",
+        "zh-CN": "神秘宝石"
+      },
+      "width": 1,
+      "height": 1,
+      "durability": 1,
+      "classRequirements": {
+        "fairyElf": 2
+      }
     },
     {
       "number": 21,
