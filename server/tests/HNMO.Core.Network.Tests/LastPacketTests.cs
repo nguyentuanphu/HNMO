@@ -81,9 +81,13 @@ internal class LastPacketTests
         connection.Output.Write(new byte[20_000_000]);
         _ = connection.Output.FlushAsync().AsTask();
         var watch = Stopwatch.StartNew();
-        await connection.DisconnectAsync().WaitAsync(Patience).ConfigureAwait(false);
-        Assert.That(watch.Elapsed, Is.InRange(TimeSpan.FromSeconds(0.95), TimeSpan.FromSeconds(3)));
-        Assert.That(isClosed, Is.True);
+        var end = connection.DisconnectAsync();
+
+        // Another timer tells what is too long, so that a slow machine delays both.
+        var isInTime = await Task.WhenAny(end, Task.Delay(TimeSpan.FromSeconds(1.9))).ConfigureAwait(false) == end;
+        await end.WaitAsync(Patience).ConfigureAwait(false);
+        Assert.That(watch.Elapsed, Is.GreaterThan(TimeSpan.FromSeconds(0.95)));
+        Assert.That((isInTime, isClosed), Is.EqualTo((true, true)));
     }
 
     /// <summary>Nobody waits for a client which is gone.</summary>
