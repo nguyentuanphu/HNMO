@@ -166,6 +166,8 @@ public partial class GameConfiguration
     /// Gets or sets the maximum length of the password.
     /// </summary>
     /// <remarks>Default value is 20.</remarks>
+    // Nothing reads it (the account pages have their own limits), so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public int MaximumPasswordLength { get; set; }
 
     /// <summary>
