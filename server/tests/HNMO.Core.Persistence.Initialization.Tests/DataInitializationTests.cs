@@ -238,12 +238,26 @@ public class DataInitializationTests
             Assert.That(bless.RepairTargetItems.Select(x => (x.Group, x.Number)), Is.EqualTo(new[] { (13, 37) }));
             Assert.That((bless.MinimumLevel, bless.MaximumLevel, bless.SuccessRatePercentage, bless.SuccessRateBonusWithLuckPercentage), Is.EqualTo((0, 5, 100, 0)));
             Assert.That(currencies.PriceItems.Select(x => (x.Group, x.Number)), Is.EqualTo(new[] { (14, 13), (14, 14), (12, 15), (14, 22), (14, 16) }));
-            Assert.That(doppelganger.IceWalker, Is.SameAs(configuration.Monsters.Single()));
+            Assert.That(doppelganger.IceWalker, Is.SameAs(configuration.Monsters.Single(x => x.Number == 531)));
         });
 
         T Read<T>(Type type)
             where T : class
             => configuration.PlugInConfigurations.Single(x => x.TypeId == type.GUID).GetConfiguration<T>(new ByDataSourceReferenceHandler(source))!;
+    }
+
+    /// <summary>Each version has the base groups of drops, and the Arena Herald isn't there in Classic.</summary>
+    /// <param name="classic">Whether it's Classic.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task BaseContentAsync(bool classic)
+    {
+        await this.InitializeAsync(classic).ConfigureAwait(false);
+        var configuration = (await this.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        Assert.That(configuration.DropItemGroups, Has.Count.EqualTo(4));
+        Assert.That(configuration.Maps.Select(x => x.DropItemGroups.Count), Is.All.EqualTo(4));
+        Assert.That(configuration.Monsters.Single(x => x.Number == BaseContent.ArenaHeraldNumber).IsActive, Is.EqualTo(!classic));
     }
 
     /// <summary>In Classic, the plug-ins for later things are switched off, and the helper, too.</summary>

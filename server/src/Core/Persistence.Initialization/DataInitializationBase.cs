@@ -56,6 +56,8 @@ public abstract class DataInitializationBase(IPersistenceContextProvider context
 
         GlobalSettings.Apply(configuration);
         await content.AddToAsync(context, configuration, this.UseClassicPvp).ConfigureAwait(false);
+        BaseContent.AddDropGroups(context, configuration);
+        BaseContent.AddArenaHerald(context, configuration);
         this.OnContentAdded(configuration);
         content.SetVersions(configuration);
         this.OnVersionsSet(configuration);
