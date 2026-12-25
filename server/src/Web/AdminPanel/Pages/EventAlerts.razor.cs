@@ -51,6 +51,9 @@ public partial class EventAlerts : ComponentBase
     [Inject]
     private IServiceProvider Services { get; set; } = null!;
 
+    /// <summary>Gets a value indicating whether this is the Shared Host's panel. While the settings have no keys, each season uses its own.</summary>
+    private static bool SharedHost => HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
+
     private static bool IsVi =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
@@ -106,11 +109,11 @@ public partial class EventAlerts : ComponentBase
             return;
         }
 
-        var store = EventAlertStore.Open(this._configuration.FileName);
-        var (pub, priv) = store.RegenerateVapidKeys();
+        // The Shared Host only has the settings: each season takes the new keys from them.
+        var (pub, priv) = SharedHost ? WebPushCrypto.GenerateVapidKeyPair() : EventAlertStore.Open(this._configuration.FileName).RegenerateVapidKeys();
         this._configuration.VapidPublicKey = pub;
         this._configuration.VapidPrivateKey = priv;
-        this.ToastService.ShowSuccess(this.L("Generated new VAPID P-256 keypair (click Save Settings to persist).", "Đã tạo cặp khóa VAPID P-256 mới (bấm Lưu Cài Đặt để áp dụng)."));
+        this.ToastService.ShowSuccess(this.L("Generated new VAPID P-256 keypair (click Save to apply).", "Đã tạo cặp khóa VAPID P-256 mới (bấm Lưu để áp dụng)."));
     }
 
     private void StageRemoveDiscordWebhook()
@@ -176,14 +179,21 @@ public partial class EventAlerts : ComponentBase
                 this.PersistenceContextProvider,
                 typeof(EventAlertsPlugIn),
                 default).ConfigureAwait(true);
-            this._isActive = isActive;
             var cfg = saved ?? new EventAlertsConfiguration();
+
+            // The settings have a switch of their own, which isn't on the page: it can come in with copied settings.
+            this._isActive = isActive && cfg.Enabled;
             this._configuration = JsonSerializer.Deserialize<EventAlertsConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new EventAlertsConfiguration();
             this._hasDiscordWebhook = !string.IsNullOrWhiteSpace(this._configuration.DiscordWebhookUrl);
             this._configuration.DiscordWebhookUrl = string.Empty;
             this._newDiscordWebhookUrl = string.Empty;
             this._removeDiscordWebhook = false;
+
+            if (SharedHost)
+            {
+                return;
+            }
 
             var store = EventAlertStore.Open(this._configuration.FileName);
             var (pub, priv) = store.EnsureVapidKeys(this._configuration.VapidPublicKey, this._configuration.VapidPrivateKey);
@@ -216,10 +226,12 @@ public partial class EventAlerts : ComponentBase
             cfg.Enabled = this._isActive;
             cfg.LeadTimeMinutes = Math.Clamp(cfg.LeadTimeMinutes, 0, 30);
             cfg.VapidSubject = string.IsNullOrWhiteSpace(cfg.VapidSubject) ? "mailto:admin@hnmo.local" : cfg.VapidSubject.Trim();
-            var store = EventAlertStore.Open(cfg.FileName);
-            var (pub, priv) = store.EnsureVapidKeys(cfg.VapidPublicKey, cfg.VapidPrivateKey);
-            cfg.VapidPublicKey = pub;
-            cfg.VapidPrivateKey = priv;
+            if (!SharedHost)
+            {
+                var (pub, priv) = EventAlertStore.Open(cfg.FileName).EnsureVapidKeys(cfg.VapidPublicKey, cfg.VapidPrivateKey);
+                cfg.VapidPublicKey = pub;
+                cfg.VapidPrivateKey = priv;
+            }
 
             var protector = this.Services?.GetService(typeof(IWebhookSecretProtector)) as IWebhookSecretProtector;
             var (_, _, existingSaved) = await PlugInSettings.ReadStoredAsync<EventAlertsConfiguration>(

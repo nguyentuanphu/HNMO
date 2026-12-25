@@ -19,10 +19,25 @@ public interface ISharedPersistenceContextProvider
     /// <summary>Gets the optional shared feature-row backend (<c>hnmo.player_feature_state</c> in shared DB).</summary>
     IHnmoPlayerStateRowBackend? RowBackend => null;
 
+    /// <summary>
+    /// Gets a value indicating whether this provider targets a separate database from the process's primary database.
+    /// Returns <see langword="false"/> when both point at the same database (e.g. standalone Shared Host on <c>hnmo</c>).
+    /// </summary>
+    bool IsSeparateDatabase => true;
+
     /// <summary>Creates a player context against the shared account database.</summary>
     /// <param name="gameConfiguration">The game configuration.</param>
     /// <returns>The player context.</returns>
     IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration);
+
+    /// <summary>
+    /// Creates a player context against the shared account database, optionally without a seeded world <see cref="GameConfiguration"/>.
+    /// Defaults to forwarding to <see cref="CreateNewPlayerContext(GameConfiguration)"/>.
+    /// </summary>
+    /// <param name="gameConfiguration">The optional game configuration.</param>
+    /// <returns>The player context.</returns>
+    IPlayerContext CreateSharedPlayerContext(GameConfiguration? gameConfiguration)
+        => this.CreateNewPlayerContext(gameConfiguration!);
 }
 
 /// <summary>Resolves the effective shared-account persistence provider for primary, secondary, and test hosts.</summary>
@@ -62,15 +77,15 @@ public static class SharedPersistenceResolver
 
         if (SharedAccountStore.Current is IPersistenceContextProvider sharedProvider)
         {
-            return new PersistenceAdapter(sharedProvider, fallbackRows);
+            return new PersistenceAdapter(sharedProvider, fallbackRows, isSeparateDatabase: !ReferenceEquals(sharedProvider, realmPersistence));
         }
 
-        if (isSecondary && !realmPersistence.IsInMemory)
+        if ((isSecondary || HnmoSeasonInstance.UsesSeparateSharedDatabase()) && !realmPersistence.IsInMemory)
         {
-            throw new InvalidOperationException("Shared account store is unavailable on secondary realms; refusing fallback to realm database.");
+            throw new InvalidOperationException("Shared account store is unavailable for a realm using a separate shared database; refusing fallback to realm database.");
         }
 
-        return new PersistenceAdapter(realmPersistence, fallbackRows);
+        return new PersistenceAdapter(realmPersistence, fallbackRows, isSeparateDatabase: false);
     }
 
     /// <summary>
@@ -226,14 +241,16 @@ public static class SharedPersistenceResolver
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The task.</returns>
     public static async ValueTask SyncMirrorIfPresentAsync(
-        IPersistenceContextProvider realmPersistence,
+        IPersistenceContextProvider? realmPersistence,
         ISharedPersistenceContextProvider sharedPersistence,
-        GameConfiguration gameConfiguration,
+        GameConfiguration? gameConfiguration,
         string loginName,
         Action<Account> apply,
         CancellationToken cancellationToken = default)
     {
-        if (ReferenceEquals(realmPersistence, sharedPersistence)
+        if (realmPersistence is null
+            || gameConfiguration is null
+            || ReferenceEquals(realmPersistence, sharedPersistence)
             || (sharedPersistence is PersistenceAdapter adapter && ReferenceEquals(adapter.Inner, realmPersistence)))
         {
             return;
@@ -265,7 +282,7 @@ public static class SharedPersistenceResolver
     {
         ArgumentNullException.ThrowIfNull(realmPersistence);
         ArgumentNullException.ThrowIfNull(sharedPersistence);
-        if (ReferenceEquals(realmPersistence, sharedPersistence))
+        if (ReferenceEquals(realmPersistence, sharedPersistence) || !sharedPersistence.IsSeparateDatabase)
         {
             return false;
         }
@@ -273,11 +290,13 @@ public static class SharedPersistenceResolver
         return sharedPersistence is not PersistenceAdapter adapter || !ReferenceEquals(adapter.Inner, realmPersistence);
     }
 
-    private sealed class PersistenceAdapter(IPersistenceContextProvider inner, IHnmoPlayerStateRowBackend? rows) : ISharedPersistenceContextProvider
+    private sealed class PersistenceAdapter(IPersistenceContextProvider inner, IHnmoPlayerStateRowBackend? rows, bool isSeparateDatabase) : ISharedPersistenceContextProvider
     {
         internal IPersistenceContextProvider Inner => inner;
 
         public IHnmoPlayerStateRowBackend? RowBackend => rows;
+
+        public bool IsSeparateDatabase => isSeparateDatabase;
 
         public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration) => inner.CreateNewPlayerContext(gameConfiguration);
     }

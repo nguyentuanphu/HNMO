@@ -387,6 +387,14 @@
   </data>
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Name" xml:space="preserve"><value>配置攻城战守卫</value></data>
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Description" xml:space="preserve"><value>攻城战地图桥边的守卫打开报名窗口，魔炼之地入口的守卫变为被动NPC，并打开魔炼之地对话框。</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Name" xml:space="preserve"><value>怪物的雷电抗性（Classic）</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Description" xml:space="preserve"><value>47 种怪物的雷电抗性被保存为水抗性，因此雷电技能忽略了它。主机修改过的数值保持不变。</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Name" xml:space="preserve"><value>Classic 中不再有较新的技能</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Description" xml:space="preserve"><value>新魔剑士不再获得 Mana Rays，角色也不再按等级自动学会 HNMO 自有技能：两者都晚于 Classic 版本。已学会的技能保留；主机可以重新开启这两个插件。</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Name" xml:space="preserve"><value>Classic 的黄金怪物</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Description" xml:space="preserve"><value>黄金哥布林、黄金巫师王、黄金美人鱼、黄金破坏骑士和黄金铁轮战士会在 Classic 的黄金入侵中出现。</value></data>
+  <data name="RespawnUpdatePlugIn097d_Name" xml:space="preserve"><value>Classic 的怪物重生时间</value></data>
+  <data name="RespawnUpdatePlugIn097d_Description" xml:space="preserve"><value>魔鬼戈登和天魔菲尼斯在150秒后重生。您修改过的时间会保留。</value></data>
   <data name="AddItemStatProfilesUpdatePlugIn_Name" xml:space="preserve">
     <value>添加物品属性配置</value>
   </data>
@@ -473,6 +481,8 @@
   <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve"><value>将卡鲁坦 1 和卡鲁坦 2 的可行走地面移动一格，使其与游戏中显示的一致。已编辑过地面的地图保持不变。</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>第九季：血色城堡、赤色要塞、罗兰市集和乌鲁克山脉的地面</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>封闭这些第九季地图外围的地面，并修正罗兰市集的可行走格子，使其与游戏中显示的一致。已编辑过地面的地图保持不变。</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：没有功能的NPC</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>将德鲁维什（阿卡伦）和艾琳（罗兰市集）从地图上移除，因为目前与他们交谈没有任何功能。您移动或修改过的NPC会保留。</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>修正坎特鲁废墟 3 的传送落点区域</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Description" xml:space="preserve"><value>将坎特鲁废墟 3 的原始传送落点区域缩小至可行走地形。自定义目的地和无关设置保持不变。</value></data>
   <data name="FieldMonsterSpawnsUpdatePlugInSeason6_Name" xml:space="preserve"><value>冰风谷、仙踪林和幻术园的第六季怪物刷新点</value></data>
@@ -535,12 +545,34 @@
   <data name="AuditDataFixesUpdatePlugIn_Description" xml:space="preserve"><value>将2026年11月25日审计的数据修正应用到已有服务器（之前只对新服务器生效）：铁匠汉佐的商店（两件武器占同一格，晨星占了钉锤的格子）；第6季另修正坎塔塔套装的卓越伤害几率（每次攻击都是卓越）和靴子守护选项的SD（700）；在第6季还补上了蓝色巧克力盒和深蓝糖果盒的普通物品（以前只开出金币或卓越物品）。</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Name" xml:space="preserve"><value>祝福药水仅用于攻城</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>祝福药水不再提高对怪物和玩家的伤害，只对攻城战的城门和雕像有效。</value></data>
+  <data name="EffectNamesUpdatePlugIn_Name" xml:space="preserve"><value>越南语效果名称</value></data>
+  <data name="EffectNamesUpdatePlugIn_Description" xml:space="preserve"><value>将机器翻译的越南语魔法效果名称替换为修正后的名称。主机修改过的名称保持不变。</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>添加玛雅卡片与合成配方</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>添加四种玛雅卡片（14-54、14-92、14-93、14-95），接入玛雅卡片大师合成（MixType 40），并启用商城中的对应礼包。</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>第 6 赛季：第 1/2 章任务与第 19 章奖励</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>为 NPC 257 补充缺失的第 1 章新手引导/补给任务与第 2 章赤色要塞准备任务，并将全部 120 个第 19 章随机任务的经验与金币奖励同步至第 6 赛季服务端套件。</value></data>
+  <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>十个任务的怪物</value></data>
+  <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>精灵士兵的十个任务现在要求正确的怪物和数量（召唤师 15 至 25 级；80 至 100 级、141 至 160 级和 206 至 209 级）。主机修改过的任务保持不变。</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>套装、任务奖励与合成的参考数据</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>修正古代套装 Karis 与 Berserker，添加幸运防具的套装加成，并修正任务奖励、八个大师技能的显示数值、一个大师技能的位置以及三代翅膀的卓越属性几率（第 9 赛季除外）。主机修改过的数值保持不变。</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：古代套装 50 至 63</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>添加第 9 赛季的 14 个古代套装，并停止掉落两件未使用的物品（Gem of Secret 与 Blind Parchment）。</value></data>
+  <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>越南语技能名称</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：罗兰市场商人（683–688）</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>在以第 9 赛季运行时为罗兰市场的六位商人（683–688）配置商店并放置在地图上。</value></data>
+  <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>将机器翻译的越南语技能名称替换为修正后的名称。主机修改过的名称保持不变。</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>昆顿宝箱+3和+4的物品</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>+3宝箱给出复活之杖而不是闪电杖，+4宝箱不再给出四件大天使神器。您修改过物品的宝箱保持不变。</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>幸运币</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>将幸运币加入物品列表；德尔加多处的兑换和 /luckycoin 需要它。</value></data>
+  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>首领掉落、GM礼物宝箱和黄金怪物</value></data>
+  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>为九个首领（从昆顿到美杜莎）添加专属掉落，为空的GM礼物宝箱添加物品，并添加黄金怪物493至502。已有掉落的首领和宝箱保持不变。</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Name" xml:space="preserve"><value>昆顿的远古物品</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>击杀昆顿有 60% 的几率额外掉落一件远古物品。主机设置的掉落保持不变。</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>黄金怪物493至502出现</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>十种黄金怪物493至502随黄金入侵出现，各自位于自己的地图，并掉落昆顿宝箱。黄金士兵、黄金美人鱼和黄金铁轮战士获得同地图另一黄金怪物的宝箱。主机设置的掉落和设置保持不变。</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>黄金士兵掉落宝箱</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>黄金士兵与黄金泰坦掉落相同的昆顿宝箱。主机设置的掉落保持不变。</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>樱花游戏箱的几率</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>樱花游戏箱有 10% 的几率给出物品，最常见的是黄色樱花树枝，否则给出 30,000 金币。主机修改过的箱子保持不变。</value></data>
 </root>

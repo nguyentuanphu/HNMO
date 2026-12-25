@@ -4,6 +4,7 @@
 // - Party / Guild Matching: search/filter & quick-post helpers for Party and Guild matching.
 // - Personal Store Search: live search across nearby open personal stores with one-click inspect/buy.
 
+import { coinName } from '../coinNames.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 import { escapeHtml } from './escapeHtml.js';
@@ -174,7 +175,7 @@ export interface MuRummyState {
   reward: string | null;
 }
 
-export type MuRummyAction = 'status' | 'combine' | 'start' | 'match' | 'finish';
+export type MuRummyAction = 'status' | 'combine' | 'start' | 'match' | 'throw' | 'finish';
 
 /** Evaluates a 3-card MU Rummy meld matching MuRummyEngine.EvaluateMeldScore (0 when not a valid meld). */
 export function evaluateRummyMeld(cards: readonly MuRummyCard[]): number {
@@ -198,6 +199,10 @@ export function rummyCommand(action: MuRummyAction, fields?: { slots?: readonly 
       payload.slots = unique;
       if (typeof fields.rev === 'number' && Number.isInteger(fields.rev)) payload.rev = fields.rev;
     }
+  }
+  if (action === 'throw' && fields?.slots?.length === 1 && Number.isInteger(fields.slots[0]) && fields.slots[0]! >= 1 && fields.slots[0]! <= 5) {
+    payload.slots = [fields.slots[0]!];
+    if (typeof fields.rev === 'number' && Number.isInteger(fields.rev)) payload.rev = fields.rev;
   }
   return JSON.stringify(payload);
 }
@@ -456,7 +461,8 @@ export class EventInventoryRummyWindow {
       reward: typeof data.reward === 'string' ? data.reward : null,
     };
     this.state = next;
-    if (!next.active || (next.action === 'match' && next.ok)) {
+    // After an accepted match or throw, or when the server's hand is another one, the places hold other cards.
+    if (!next.active || (next.ok && (next.action === 'match' || next.action === 'throw')) || next.error === 'stale_revision') {
       this.selected = [];
     } else {
       this.selected = this.selected.filter((idx) => idx >= 1 && idx <= next.hand.length);
@@ -499,7 +505,10 @@ export class EventInventoryRummyWindow {
       <div style="font-size:12px;opacity:0.85;">${escapeHtml(tx('Select 3 hand cards (1–5) to form a set or sequence:', 'Chọn 3 lá bài trên tay (1–5) cùng số khác màu hoặc dãy liên tiếp:'))}</div>
       <div id="rummy-slots" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
       <div id="rummy-meld-preview" style="font-size:12px;min-height:18px;opacity:0.9;"></div>
-      <div><button type="button" id="rummy-match">${escapeHtml(tx('Match Selected 3 Cards', 'Ghép 3 Lá Đã Chọn'))}</button></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        <button type="button" id="rummy-match">${escapeHtml(tx('Match Selected 3 Cards', 'Ghép 3 Lá Đã Chọn'))}</button>
+        <button type="button" id="rummy-throw" title="${escapeHtml(tx('Throws the selected card away for the next one of the deck. It gives no points.', 'Bỏ lá đã chọn để lấy lá kế tiếp trong bộ bài. Không được điểm.'))}">${escapeHtml(tx('Throw Away 1 Card', 'Bỏ 1 Lá'))}</button>
+      </div>
     `;
     if (!state) loadingLine(body.querySelector<HTMLElement>('#rummy-line')!);
 
@@ -573,6 +582,13 @@ export class EventInventoryRummyWindow {
     matchBtn.onclick = () => {
       if (!state?.active || this.selected.length !== 3) return;
       this.command('match', { slots: this.selected, rev: state.rev });
+    };
+
+    const throwBtn = body.querySelector<HTMLButtonElement>('#rummy-throw')!;
+    styleBtn(throwBtn, Boolean(state?.enabled && state.active && this.selected.length === 1 && chosenCards.length === 1));
+    throwBtn.onclick = () => {
+      if (!state?.active || this.selected.length !== 1) return;
+      this.command('throw', { slots: this.selected, rev: state.rev });
     };
   }
 }
@@ -846,7 +862,7 @@ export class StoreSearchWindow {
       row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border:1px solid #59441e;margin-bottom:6px;';
       const info = document.createElement('div');
       const name = document.createElement('strong');
-      name.textContent = `${hit.name} · ${hit.price.toLocaleString()} ${hit.currency}`;
+      name.textContent = `${hit.name} · ${hit.price.toLocaleString()} ${coinName(hit.currency)}`;
       if (hit.excellent) name.style.color = '#7cfc7c';
       const where = document.createElement('div');
       where.style.cssText = 'font-size:12px;opacity:0.8;';

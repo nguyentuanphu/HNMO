@@ -78,6 +78,18 @@ public partial class ImportServer : ComponentBase
         this.ServiceProvider.GetService<IHttpContextAccessor>()?.HttpContext is { } http
         && HostComputerRequest.IsFromHostComputer(http);
 
+    /// <summary>
+    /// Gets a value indicating whether the logins are in another database than this season's characters. Imported accounts
+    /// would only be in this season's, so nobody could sign in with them, and they could take the characters with them later.
+    /// </summary>
+    private bool HasSeparateAccounts =>
+        this.ServiceProvider.GetService<ISharedPersistenceContextProvider>() is { } shared
+        && SharedPersistenceResolver.IsSeparateProvider(this.PersistenceContextProvider, shared);
+
+    private string NoAccountImport => this.L(
+        "Accounts, characters and guilds can't be imported here, because this season's accounts are in the shared account list. Everything else can be imported.",
+        "Không nhập được tài khoản, nhân vật và guild ở đây, vì tài khoản của mùa này nằm trong danh sách tài khoản chung. Các mục khác vẫn nhập được.");
+
     private static bool IsVi =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
@@ -121,6 +133,17 @@ public partial class ImportServer : ComponentBase
         }
     }
 
+    private bool RefuseAccountImport()
+    {
+        if (!this._options.ImportDatabaseEntities || !this.HasSeparateAccounts)
+        {
+            return false;
+        }
+
+        this.SetStatusError(this.NoAccountImport);
+        return true;
+    }
+
     private async Task RunDryRunAsync()
     {
         if (!this.IsHostComputer)
@@ -131,6 +154,11 @@ public partial class ImportServer : ComponentBase
         this._statusMessage = null;
         this._statusDetail = null;
         this._statusIsError = false;
+
+        if (this.RefuseAccountImport())
+        {
+            return;
+        }
 
         var hasFolder = !string.IsNullOrWhiteSpace(this._options.FolderPath);
         var hasDb = this._options.ImportDatabaseEntities && !string.IsNullOrWhiteSpace(this._options.MssqlConnectionString);
@@ -204,7 +232,7 @@ public partial class ImportServer : ComponentBase
 
     private async Task ApplyImportAsync()
     {
-        if (!this.IsHostComputer || this._preview is null)
+        if (!this.IsHostComputer || this._preview is null || this.RefuseAccountImport())
         {
             return;
         }

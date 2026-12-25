@@ -14,6 +14,7 @@ using HNMO.Persistence.AdminAuth;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
@@ -29,9 +30,11 @@ public partial class BankTopUps
 {
     private readonly List<string> _errors = [];
     private readonly Dictionary<string, string> _parkedTargetLogins = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _seasons = new(StringComparer.Ordinal);
     private BankTopUpConfiguration? _config;
     private List<BankTopUpPending> _topUps = [];
     private List<BankTopUpParkedTransfer> _parked = [];
+    private PlugInSettingsEdit? _edit;
     private bool _active;
     private bool _loading = true;
     private bool _saving;
@@ -71,6 +74,9 @@ public partial class BankTopUps
     private ILogger<BankTopUps> Logger { get; set; } = null!;
 
     [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
+
+    [Inject]
     private IServiceProvider Services { get; set; } = null!;
 
     private static string HelpText => L(
@@ -91,7 +97,15 @@ public partial class BankTopUps
     protected override async Task OnInitializedAsync()
     {
         this._isAdministrator = await this.PolicyGuard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(true);
+        await this.LoadSettingsAsync().ConfigureAwait(true);
+        this.Reload();
+        this._loading = false;
+    }
+
+    private async Task LoadSettingsAsync()
+    {
         var (_, active, saved) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
+        this._edit = PlugInSettingsEdit.Of(typeof(BankTopUpPlugIn), saved, active);
         this._config = saved ?? new BankTopUpConfiguration();
         this._hasCassoToken = !string.IsNullOrWhiteSpace(this._config.CassoSecureToken);
         this._hasSepayKey = !string.IsNullOrWhiteSpace(this._config.SepayApiKey);
@@ -104,8 +118,6 @@ public partial class BankTopUps
         this._config.MigrateLegacyAccounts();
         this._active = active;
         this.UpdatePreview();
-        this.Reload();
-        this._loading = false;
     }
 
     /// <summary>Gets the text which says why a waiting top-up wasn't credited.</summary>
@@ -152,6 +164,12 @@ public partial class BankTopUps
             .Where(t => search.Length == 0 || t.Login.Contains(search, StringComparison.OrdinalIgnoreCase) || t.Code.Contains(search, StringComparison.OrdinalIgnoreCase))
             .Take(300);
     }
+
+    /// <summary>Gets a value indicating whether the list has the top-ups of every season.</summary>
+    private static bool SharedHost => HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
+
+    /// <summary>Gets a value indicating whether the list says the season; after the way back it can have other seasons' too.</summary>
+    private bool ShowSeason => SharedHost || this._topUps.Any(static t => t.Season.Length > 0);
 
     private void Reload()
     {
@@ -272,9 +290,9 @@ public partial class BankTopUps
         }
 
         this._saving = true;
+        using var pageSave = PageSave.Begin(this.Services, this.Navigation);
         try
         {
-            var id = typeof(BankTopUpPlugIn).GUID;
             var protector = this.Services?.GetService(typeof(HNMO.Interfaces.IWebhookSecretProtector)) as HNMO.Interfaces.IWebhookSecretProtector;
             var (_, _, existingSaved) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
             var toStore = System.Text.Json.JsonSerializer.Deserialize<BankTopUpConfiguration>(System.Text.Json.JsonSerializer.Serialize(this._config)) ?? new BankTopUpConfiguration();
@@ -288,14 +306,7 @@ public partial class BankTopUps
                 : (this._removeSepayKey
                     ? string.Empty
                     : HNMO.Interfaces.WebhookSecretProtection.ProtectIfLegacyOrKeepStored(existingSaved?.SepayApiKey, HNMO.Interfaces.WebhookSecretProtection.BankTopUpSepayContext, protector));
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(toStore, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, true, token, default).ConfigureAwait(true);
-            }
+            var hasOtherChanges = await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, toStore, this._active).ConfigureAwait(true);
 
             this._hasCassoToken = !string.IsNullOrWhiteSpace(toStore.CassoSecureToken);
             this._hasSepayKey = !string.IsNullOrWhiteSpace(toStore.SepayApiKey);
@@ -304,18 +315,16 @@ public partial class BankTopUps
             this._removeCassoToken = false;
             this._removeSepayKey = false;
 
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
-            if (active != this._active)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._active, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._active, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
-
             this.UpdatePreview();
             this.ToastService.ShowSuccess(L("Saved.", "Đã lưu."));
+            if (hasOtherChanges)
+            {
+                await this.LoadSettingsAsync().ConfigureAwait(true);
+            }
+        }
+        catch (AdminOperationException ex)
+        {
+            this._errors.Add(ex.Message);
         }
         catch (Exception ex)
         {
@@ -328,6 +337,23 @@ public partial class BankTopUps
         }
     }
 
+    /// <summary>What happens to a parked transfer when the host picks no season.</summary>
+    private string SeasonHint(BankTopUpParkedTransfer transfer)
+    {
+        var season = transfer.PendingId is { Length: > 0 } id ? this.Service.Pending.Find(id)?.Season : null;
+        return season is null or BankTopUpOutbox.UnknownSeason
+            ? this.Service.HasDefaultSeason
+                ? SeasonPanels.NameOf(HNMO.Interfaces.HnmoSeasonInstance.SeasonSix)
+                : season is null && this.Service.OnlySeason is { } only
+                    ? SeasonPanels.NameOf(only)
+                    : L("Pick a season", "Chọn mùa")
+            : SeasonPanels.NameOf(BankTopUpOutbox.SeasonOf(season));
+    }
+
+    private string GetSeason(string id) => this._seasons.GetValueOrDefault(id, string.Empty);
+
+    private void SetSeason(string id, string? season) => this._seasons[id] = season ?? string.Empty;
+
     private async Task ConfirmAsync(string id)
     {
         this._busy = true;
@@ -338,8 +364,8 @@ public partial class BankTopUps
             var result = await this.Executor.ExecuteAsync(
                 AdminRoles.CashShop,
                 "bank_topup_confirm",
-                new { id },
-                actor => this.Service.ConfirmPendingAsync(id, config, actor.Name),
+                new { id, season = this.GetSeason(id) },
+                actor => this.Service.ConfirmPendingAsync(id, config, actor.Name, season: this.GetSeason(id)),
                 default,
                 value => value is BankTopUpResult.Credited or BankTopUpResult.AlreadyCredited).ConfigureAwait(true);
             switch (result)
@@ -349,6 +375,9 @@ public partial class BankTopUps
                     break;
                 case BankTopUpResult.AlreadyCredited:
                     this.ToastService.ShowInfo(L("Already credited: nothing added again.", "Đã cộng trước đó: không cộng thêm."));
+                    break;
+                case BankTopUpResult.SeasonRequired:
+                    this.ToastService.ShowError(L("Pick the season this payment is for first.", "Hãy chọn mùa của khoản nạp này trước."));
                     break;
                 default:
                     this.ToastService.ShowError(ConfirmFailureText(result));
@@ -402,7 +431,9 @@ public partial class BankTopUps
         nameof(BankTopUpResult.WrongRecipientOrCurrency) => L("Wrong recipient/currency", "Sai TK nhận/tiền tệ"),
         nameof(BankTopUpResult.BelowRequested) => L("Underpaid", "Chuyển thiếu tiền"),
         nameof(BankTopUpResult.MissingTransferId) => L("Missing transfer id", "Thiếu mã giao dịch"),
-        nameof(BankTopUpResult.BelowMinimum) => L("Below 1 coin", "Chưa đủ 1 coin"),
+        nameof(BankTopUpResult.SeasonRequired) => L("Which season?", "Chưa rõ mùa"),
+        nameof(BankTopUpResult.CodeUsedTwice) => L("Two seasons used this code", "Hai mùa dùng cùng mã nạp"),
+        nameof(BankTopUpResult.BelowMinimum) => L("Below the minimum", "Dưới mức tối thiểu"),
         _ => reason,
     };
 
@@ -428,8 +459,8 @@ public partial class BankTopUps
             var result = await this.Executor.ExecuteAsync(
                 AdminRoles.CashShop,
                 "bank_topup_resolve_parked",
-                new { id, targetLogin },
-                actor => this.Service.ResolveParkedAsync(id, targetLogin, config, actor.Name),
+                new { id, targetLogin, season = this.GetSeason(id) },
+                actor => this.Service.ResolveParkedAsync(id, targetLogin, config, actor.Name, season: this.GetSeason(id)),
                 default,
                 value => value is BankTopUpResult.Credited or BankTopUpResult.AlreadyCredited).ConfigureAwait(true);
             switch (result)
@@ -442,6 +473,9 @@ public partial class BankTopUps
                     break;
                 case BankTopUpResult.ReferenceConflict:
                     this.ToastService.ShowError(L("Conflict: this bank reference was already credited to another grant. Check history and dismiss if duplicate.", "Xung đột: mã giao dịch này đã được cộng trước đó. Kiểm tra lịch sử và bỏ qua nếu bị trùng."));
+                    break;
+                case BankTopUpResult.SeasonRequired:
+                    this.ToastService.ShowError(L("Pick the season this payment is for first.", "Hãy chọn mùa của khoản nạp này trước."));
                     break;
                 case BankTopUpResult.BelowMinimum:
                     this.ToastService.ShowError(L("Amount yields less than 1 coin at the current rate.", "Số tiền không đủ 1 coin theo tỉ giá hiện tại."));

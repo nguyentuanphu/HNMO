@@ -16,6 +16,45 @@ using HNMO.Interfaces;
 public static class ConfigurationCaptions
 {
     /// <summary>
+    /// Compares all captions of the configuration in a single pass.
+    /// </summary>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <returns>The comparison result.</returns>
+    public static CaptionComparison Compare(GameConfiguration gameConfiguration)
+    {
+        var linkedCaptions = 0;
+        var changes = new List<CaptionChange>();
+        var unresolved = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var caption in LocalizedCaption.FindAll(gameConfiguration))
+        {
+            if (caption.Value.SourceKey is not null)
+            {
+                linkedCaptions++;
+            }
+
+            if (caption.Value.GetFromSource() is { } source)
+            {
+                changes.AddRange(DetermineChanges(caption, source));
+            }
+            else if (caption.Value.SourceKey is { } key)
+            {
+                unresolved.Add(key);
+            }
+        }
+
+        var orderedChanges = changes
+            .OrderBy(change => change.OwnerType, StringComparer.Ordinal)
+            .ThenBy(change => change.NeutralText, StringComparer.CurrentCulture)
+            .ThenBy(change => change.PropertyName, StringComparer.Ordinal)
+            .ThenBy(change => change.CultureName, StringComparer.Ordinal)
+            .ToList();
+        var orderedUnresolved = unresolved.Order(StringComparer.Ordinal).ToList();
+
+        return new CaptionComparison(linkedCaptions, orderedChanges, orderedUnresolved);
+    }
+
+    /// <summary>
     /// Determines the differences between the captions of the configuration and their sources.
     /// </summary>
     /// <param name="gameConfiguration">The game configuration.</param>
@@ -98,6 +137,31 @@ public static class ConfigurationCaptions
         }
 
         return applied;
+    }
+
+    /// <summary>
+    /// Takes over the current texts of the sources for the captions whose text in the given culture has changed there.
+    /// Captions which were edited since they were taken from their source are left alone.
+    /// </summary>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <param name="culture">The culture.</param>
+    /// <returns>The number of updated captions.</returns>
+    public static int UpdateUnchangedCaptions(GameConfiguration gameConfiguration, CultureInfo culture)
+    {
+        var updated = 0;
+        foreach (var caption in LocalizedCaption.FindAll(gameConfiguration).ToList())
+        {
+            // All texts are taken over together, so that the caption counts as unchanged for the next update as well.
+            if (caption.Value.IsUnchangedSinceSourceStamp
+                && caption.Value.GetFromSource() is { } source
+                && source.GetOwnTranslation(culture) != caption.Value.GetOwnTranslation(culture))
+            {
+                caption.SetValue(source);
+                updated++;
+            }
+        }
+
+        return updated;
     }
 
     /// <summary>

@@ -3,6 +3,7 @@
 // Potions, scrolls, event tickets and keys stack for everybody; jewels, boxes and quest items and crafting
 // materials after the account unlocked them (the server decides; this only shows it and asks).
 
+import { coinName } from '../coinNames.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { currentLanguage } from '../i18n.js';
 import { confirmInGame } from './confirmDialog.js';
@@ -111,8 +112,8 @@ export class ItemStacks {
     if (!state || kind.unlocked || kind.price <= 0) return;
     const vi = this.vi();
     const question = vi
-      ? `Mở khoá chồng "${kind.name}" (tối đa ${kind.limit} món một ô) với ${kind.price.toLocaleString()} ${state.coinType}? (Bạn có ${state.balance.toLocaleString()}.)`
-      : `Unlock stacking "${kind.name}" (up to ${kind.limit} in one slot) for ${kind.price.toLocaleString()} ${state.coinType}? (You have ${state.balance.toLocaleString()}.)`;
+      ? `Mở khoá chồng "${kind.name}" (tối đa ${kind.limit} món một ô) với ${kind.price.toLocaleString()} ${coinName(state.coinType)}? (Bạn có ${state.balance.toLocaleString()}.)`
+      : `Unlock stacking "${kind.name}" (up to ${kind.limit} in one slot) for ${kind.price.toLocaleString()} ${coinName(state.coinType)}? (You have ${state.balance.toLocaleString()}.)`;
     if (!(await confirmInGame(question))) return;
     this.options.send('HnmoItemStackCommand', { Action: 2, Storage: 0, Slot: 0, Count: 0, Kind: kind.key });
   }

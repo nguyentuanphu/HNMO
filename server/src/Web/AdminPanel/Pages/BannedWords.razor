@@ -23,8 +23,8 @@
 
 <p class="text-muted">
     @this.L(
-        "Filter English and Vietnamese profanity in game chat (/post, /world, whisper, party, guild) and names, plus dedicated reserved staff/admin terms for account, character, and guild names only (never filtered in chat). Active by default on fresh installs with per-entry WholeOrPrefix or Substring match modes.",
-        "Lọc từ ngữ thô tục tiếng Anh và tiếng Việt trong trò chuyện (/post, /world, mật, nhóm, hội) và tên, cùng danh sách từ khóa dành riêng cho quản trị chỉ áp dụng cho tên tài khoản, nhân vật, hội (không lọc trong trò chuyện). Mặc định BẬT trên cài đặt mới với chế độ so khớp riêng cho từng từ (WholeOrPrefix hoặc Substring).")
+        "Keeps bad words out of the chat and out of names. A second list holds words like “admin”, which only names may not use; the chat may.",
+        "Chặn từ xấu trong trò chuyện và trong tên. Danh sách thứ hai gồm các từ như “admin”: chỉ cấm đặt tên, trò chuyện vẫn dùng được.")
 </p>
 
 @if (this._isLoading)
@@ -43,8 +43,8 @@ else
             <div>
                 <strong>@this.L("Name rules updated (1.0.8):", "Cập nhật quy tắc đặt tên (1.0.8):")</strong>
                 @this.L(
-                    "Added name-only reserved staff/admin terms separated into WholeOrPrefix and Substring match modes while keeping your existing filter enable/disable state intact. Review or customize the rules below anytime.",
-                    "Đã bổ sung danh sách từ khóa quản trị chỉ áp dụng cho tên (chia theo chế độ WholeOrPrefix và Substring) và giữ nguyên trạng thái bật/tắt hiện có của bộ lọc. Bạn có thể xem hoặc tùy chỉnh danh sách bên dưới bất cứ lúc nào.")
+                    "Names may no longer use words like “admin”. Whether the filter is on stays as you set it. You can change the lists below at any time.",
+                    "Tên không còn được dùng các từ như “admin”. Trạng thái bật/tắt bộ lọc giữ nguyên như bạn đã đặt. Bạn có thể sửa danh sách bên dưới bất cứ lúc nào.")
             </div>
             <button type="button" class="btn btn-sm btn-outline-primary" id="bw-dismiss-notice" title="@this.L("Dismiss this one-time update notice", "Ẩn thông báo cập nhật một lần này")" @onclick="this.DismissMigrationNoticeAsync">
                 @this.L("Dismiss", "Đã hiểu")
@@ -88,19 +88,19 @@ else
                 <div class="col-md-4">
                     <div class="form-check" title="@this.L("Strip Vietnamese accents before comparing (may catch everyday words like 'các' or 'lớn').", "Bỏ dấu tiếng Việt khi so khớp (cẩn thận vì có thể nhầm từ bình thường như 'các', 'lớn').")">
                         <input class="form-check-input" type="checkbox" id="bw-diacritics" @bind="c.IgnoreVietnameseDiacritics" />
-                        <label class="form-check-label" for="bw-diacritics">@this.L("Ignore Vietnamese diacritics", "Bỏ dấu tiếng Việt khi so khớp")</label>
+                        <label class="form-check-label" for="bw-diacritics">@this.L("Find Vietnamese words without their accents too", "Tìm cả từ tiếng Việt viết không dấu")</label>
                     </div>
                 </div>
                 <div class="col-md-4">
                     <div class="form-check" title="@this.L("Detect banned words of length 4+ embedded inside character or guild names without spaces.", "Phát hiện từ cấm dài từ 4 ký tự nằm liền trong tên nhân vật hoặc tên hội.")">
                         <input class="form-check-input" type="checkbox" id="bw-substrings" @bind="c.CheckNameSubstrings" />
-                        <label class="form-check-label" for="bw-substrings">@this.L("Check substrings in names", "Kiểm tra từ con trong tên")</label>
+                        <label class="form-check-label" for="bw-substrings">@this.L("Find words hidden inside a name", "Tìm từ cấm nằm giữa tên")</label>
                     </div>
                 </div>
                 <div class="col-md-4">
                     <div class="form-check" title="@this.L("Allow Game Masters to bypass the chat filter for moderation notices.", "Cho phép Game Master bỏ qua bộ lọc khi gửi thông báo.")">
                         <input class="form-check-input" type="checkbox" id="bw-gm" @bind="c.ExemptGameMasters" />
-                        <label class="form-check-label" for="bw-gm">@this.L("Exempt Game Masters", "Miễn trừ Game Master")</label>
+                        <label class="form-check-label" for="bw-gm">@this.L("Game masters may write anything", "Game Master không bị lọc")</label>
                     </div>
                 </div>
             </div>
@@ -134,7 +134,7 @@ else
                 <div class="col-md-6">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <label class="form-label mb-0" for="bw-reserved-en" title="@this.L("Reserved English staff and system terms enforced on account, character, and guild names only — never censored or blocked in chat.", "Từ khóa dành riêng tiếng Anh chỉ kiểm tra khi đặt tên tài khoản, nhân vật, hội — không bao giờ che hay chặn trong trò chuyện.")">
-                            @this.L("Reserved English name terms (names only)", "Từ khóa dành riêng — Tiếng Anh (chỉ chặn tên)")
+                            @this.L("English words only names may not use", "Từ khóa dành riêng — Tiếng Anh (chỉ chặn tên)")
                         </label>
                         <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="this.ResetReservedEnglishDefaults" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintReset">
                             @this.L("Restore defaults", "Khôi phục mặc định")
@@ -145,7 +145,7 @@ else
                 <div class="col-md-6">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <label class="form-label mb-0" for="bw-reserved-vi" title="@this.L("Reserved Vietnamese staff and system terms enforced on account, character, and guild names only — never censored or blocked in chat.", "Từ khóa dành riêng tiếng Việt chỉ kiểm tra khi đặt tên tài khoản, nhân vật, hội — không bao giờ che hay chặn trong trò chuyện.")">
-                            @this.L("Reserved Vietnamese name terms (names only)", "Từ khóa dành riêng — Tiếng Việt (chỉ chặn tên)")
+                            @this.L("Vietnamese words only names may not use", "Từ khóa dành riêng — Tiếng Việt (chỉ chặn tên)")
                         </label>
                         <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="this.ResetReservedVietnameseDefaults" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintReset">
                             @this.L("Restore defaults", "Khôi phục mặc định")
@@ -156,11 +156,11 @@ else
             </div>
 
             <div class="mb-3" id="bw-entry-modes">
-                <h2 class="h6 mb-1">@this.L("Per-entry name match mode", "Chế độ so khớp tên cho từng từ")</h2>
+                <h2 class="h6 mb-1">@this.L("How each word is found in a name", "Cách tìm từng từ trong tên")</h2>
                 <p class="small text-muted mb-2">
                     @this.L(
-                        "WholeOrPrefix matches exact words or typed boundaries (digit, _, CamelCase after lowercase) while allowing Hostel/Model/Moody. Substring matches anywhere with repeated-letter collapse.",
-                        "WholeOrPrefix chỉ khớp từ nguyên vẹn hoặc tiền tố có ranh giới (chữ số, _, chữ hoa sau chữ thường) giúp tên như Hostel/Model/Moody hợp lệ. Substring khớp mọi vị trí và gộp ký tự lặp.")
+                        "As a word of its own: “host” stops Host1 and Host_A, but not Hostel. Anywhere: stops every name which holds the word, also with repeated letters.",
+                        "Từ đứng riêng: “host” chặn Host1 và Host_A nhưng không chặn Hostel. Mọi vị trí: chặn mọi tên có chứa từ đó, kể cả khi lặp chữ cái.")
                 </p>
                 <div class="border rounded p-2" style="max-height: 15rem; overflow-y: auto;">
                     @foreach (var entry in this.GetEditableWordModes())
@@ -171,23 +171,15 @@ else
                                     data-word="@entry.Word"
                                     value="@entry.Mode"
                                     @onchange="e => this.OnEntryModeChanged(entry.Word, e.Value?.ToString())">
-                                <option value="@nameof(BannedWordMatchMode.WholeOrPrefix)">@this.L("Whole word or prefix (WholeOrPrefix)", "Nguyên từ hoặc tiền tố (WholeOrPrefix)")</option>
-                                <option value="@nameof(BannedWordMatchMode.Substring)">@this.L("Substring (anywhere)", "Chuỗi con (mọi vị trí)")</option>
+                                <option value="@nameof(BannedWordMatchMode.WholeOrPrefix)">@this.L("As a word of its own", "Từ đứng riêng")</option>
+                                <option value="@nameof(BannedWordMatchMode.Substring)">@this.L("Anywhere in the name", "Mọi vị trí trong tên")</option>
                             </select>
                         </div>
                     }
                 </div>
             </div>
 
-            <div class="d-flex gap-2 mb-3">
-                <button type="button"
-                        class="btn btn-primary"
-                        id="bw-save"
-                        disabled="@this._isSaving"
-                        title="@this.L("Save banned word lists and apply immediately", "Lưu danh sách từ cấm và áp dụng ngay")"
-                        @onclick="this.SaveAsync">
-                    @this.L("Save changes", "Lưu thay đổi")
-                </button>
+            <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.BannedWords.BannedWordsPlugIn)]" Id="bw-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
                 <button type="button"
                         class="btn btn-outline-secondary"
                         disabled="@this._isSaving"
@@ -195,7 +187,7 @@ else
                         @onclick="this.LoadAsync">
                     @this.L("Reload", "Tải lại")
                 </button>
-            </div>
+            </SaveBar>
 
             <div class="border-top pt-3">
                 <h2 class="h6 mb-2">@this.L("Live filter tester", "Kiểm thử bộ lọc trực tiếp")</h2>
@@ -227,7 +219,7 @@ else
                                 <strong>@this.L("Matched:", "Khớp quy tắc:")</strong> <code>@preview.MatchedTerm</code>
                                 @if (preview.MatchMode is { } matchMode)
                                 {
-                                    <span class="badge text-bg-secondary ms-1">@matchMode</span>
+                                    <span class="badge text-bg-secondary ms-1">@(matchMode == BannedWordMatchMode.Substring ? this.L("anywhere", "mọi vị trí") : this.L("as a word", "từ đứng riêng"))</span>
                                 }
                                 — <strong>@this.L("Output:", "Kết quả:")</strong> <code>@preview.FilteredText</code>
                             </span>

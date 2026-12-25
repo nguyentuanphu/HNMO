@@ -10,6 +10,7 @@
   <data name="HeartOfDarkLordMoney" xml:space="preserve"><value>Trái tim của Chúa tể - Tiền</value></data>
   <data name="HeartOfDarkLord" xml:space="preserve"><value>Trái tim Chúa tể</value></data>
   <data name="BoxOfKundunPlus5Money" xml:space="preserve"><value>Hộp Kundun+5 - Tiền</value></data>
+  <data name="GMGiftMoney" xml:space="preserve"><value>Quà tặng GM - Tiền</value></data>
   <data name="BoxOfKundunPlus5" xml:space="preserve"><value>Hộp Kundun+5</value></data>
   <data name="BoxOfKundunPlus4Money" xml:space="preserve"><value>Hộp Kundun+4 - Tiền</value></data>
   <data name="BoxOfKundunPlus4" xml:space="preserve"><value>Hộp Kundun+4</value></data>
@@ -38,9 +39,9 @@
   <data name="BlueRibbonBoxMoney" xml:space="preserve"><value>Hộp Ruy Băng Xanh - Tiền</value></data>
   <data name="BlueRibbonBoxExcellentItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh - Vật Phẩm Tuyệt Vời</value></data>
   <data name="BlueRibbonBoxNormalItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh - Vật Phẩm Thông Thường</value></data>
-  <data name="GreenRibbonBoxMoney" xml:space="preserve"><value>Hộp Ruy Băng Xanh - Tiền</value></data>
-  <data name="GreenRibbonBoxExcellentItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh - Vật Phẩm Tuyệt Vời</value></data>
-  <data name="GreenRibbonBoxNormalItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh - Vật Phẩm Thông Thường</value></data>
+  <data name="GreenRibbonBoxMoney" xml:space="preserve"><value>Hộp Ruy Băng Xanh Lá - Tiền</value></data>
+  <data name="GreenRibbonBoxExcellentItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh Lá - Vật Phẩm Tuyệt Vời</value></data>
+  <data name="GreenRibbonBoxNormalItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh Lá - Vật Phẩm Thông Thường</value></data>
   <data name="RedRibbonBoxMoney" xml:space="preserve"><value>Hộp Ruy Băng Đỏ - Tiền</value></data>
   <data name="DeepBlueCandyBoxMoney" xml:space="preserve"><value>Hộp Kẹo Xanh Đậm - Tiền</value></data>
   <data name="DeepBlueCandyBoxNormalItems" xml:space="preserve"><value>Hộp Kẹo Xanh Đậm - Vật Phẩm Thông Thường</value></data>
@@ -73,4 +74,5 @@
   <data name="SilverBoxExcellentItems" xml:space="preserve"><value>Hộp Bạc - Vật Phẩm Tuyệt Vời</value></data>
   <data name="SilverBoxJewels" xml:space="preserve"><value>Hộp Bạc - Trang Sức</value></data>
   <data name="SilverBoxMoney" xml:space="preserve"><value>Hộp Bạc - Tiền</value></data>
+  <data name="CherryBlossomPlayBoxMoney" xml:space="preserve"><value>Hộp Hoa Anh Đào - Tiền</value></data>
 </root>

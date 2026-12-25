@@ -28,6 +28,9 @@ public sealed class ResetSubject
     /// <summary>Gets or sets the level.</summary>
     public int Level { get; set; }
 
+    /// <summary>Gets or sets the highest level of the realm; no reset or relife asks for more. 0 when it isn't known.</summary>
+    public int MaximumLevel { get; set; }
+
     /// <summary>Gets or sets the resets.</summary>
     public int Resets { get; set; }
 

@@ -15,8 +15,8 @@ using HNMO.Persistence.EntityFramework;
 /// <summary>
 /// The account safety store on its row backend: a failed write is kept for the retry
 /// (<see cref="HnmoFeatureRowSync{T}"/>), and what two independent stores (two processes) on one backend do to each
-/// other's changes (none is lost: append-only logins, versioned account rows). The PostgreSQL cases run only with <c>HNMO_TEST_ACCOUNT_SAFETY_PG</c> set to the connection string of
-/// a disposable database.
+/// other's changes (none is lost: append-only logins, versioned account rows). The PostgreSQL cases run only with <c>HNMO_TEST_POSTGRES</c> (or
+/// <c>HNMO_TEST_ACCOUNT_SAFETY_PG</c>) set to the connection string of a disposable database.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -452,10 +452,11 @@ public sealed class AccountSafetyStoreConcurrencyTest
 
     private string NewPostgresFile(out AccountSafetyTestBackend backend)
     {
-        var connectionString = Environment.GetEnvironmentVariable("HNMO_TEST_ACCOUNT_SAFETY_PG");
+        var connectionString = Environment.GetEnvironmentVariable("HNMO_TEST_ACCOUNT_SAFETY_PG")
+            ?? Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES");
         if (string.IsNullOrWhiteSpace(connectionString))
         {
-            Assert.Ignore("Set HNMO_TEST_ACCOUNT_SAFETY_PG to the connection string of a disposable PostgreSQL database.");
+            Assert.Ignore("Set HNMO_TEST_POSTGRES to the connection string of a disposable PostgreSQL database.");
         }
 
         (var file, backend) = this.NewFile(new PostgresHnmoPlayerStateRowBackend(connectionString!));

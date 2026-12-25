@@ -17,7 +17,7 @@
     #paymentsBetaNotice { margin: 0; border-color: rgba(201, 162, 74, .5); overflow-wrap: break-word; }
     h2 { margin: 0; font-size: 18px; }
     a { color: var(--gold); }
-    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: grid; gap: 14px; align-content: start; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: grid; gap: 14px; align-content: start; min-width: 0; }
     .panel p { margin: 0; color: var(--muted); font-size: 14px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 20px; }
     label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
@@ -28,20 +28,20 @@
     .choices { display: flex; flex-wrap: wrap; gap: 8px; }
     .qr { display: grid; justify-items: center; gap: 8px; }
     .qr img { width: min(320px, 100%); aspect-ratio: 1; border-radius: 10px; background: #fff; object-fit: contain; }
-    dl { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; margin: 0; align-items: center; font-size: 14px; }
+    dl { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 12px; margin: 0; align-items: center; font-size: 14px; }
     dt { color: var(--muted); }
     dd { margin: 0; font-weight: 600; word-break: break-all; }
     .copy { padding: 4px 10px; font-size: 12px; }
     .coins { font-size: 18px; color: var(--ok); font-weight: 700; }
     .warn { color: var(--gold); font-size: 14px; }
     .off { color: var(--muted); }
-    .lang { display: flex; gap: 6px; }
+    .lang { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .primary { border-color: var(--gold); background: var(--gold); color: #1a1408; font-weight: 600; }
     .primary[disabled] { opacity: .5; cursor: default; }
     .state { font-weight: 600; }
     .state.pending { color: var(--gold); } .state.credited { color: var(--ok); } .state.rejected, .state.expired { color: var(--error); }
     .history-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
-    @media (max-width: 480px) { body { padding-top: 16px; } .panel { padding: 14px; } dl { grid-template-columns: auto 1fr; } dl > button, dl > span { grid-column: 2; justify-self: start; } }
+    @media (max-width: 480px) { body { padding-top: 16px; } .panel { padding: 14px; } dl { grid-template-columns: auto minmax(0, 1fr); } dl > button, dl > span { grid-column: 2; justify-self: start; } }
     .milestone-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255, 255, 255, .03); }
     .milestone-row span { color: var(--gold); font-size: 14px; }
   </style>
@@ -78,7 +78,7 @@
       </section>
       <section class="panel">
         <h2 data-t="step3">3. Scan with your banking app</h2>
-        <div class="qr"><img id="qr" alt="VietQR"><p id="needAccount" class="warn" data-t="needAccount">Enter your account name first.</p></div>
+        <div class="qr"><img id="qr" alt="VietQR" hidden><p id="needAccount" class="warn" data-t="needAccount">Enter your account name first.</p></div>
         <dl id="details">
           <dt data-t="bank">Bank</dt><dd id="bankName"></dd><span></span>
           <dt data-t="number">Account number</dt><dd id="bankAccount"></dd><button type="button" class="copy" data-copy="bankAccount" data-t="copy">Copy</button>

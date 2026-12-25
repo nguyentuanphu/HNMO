@@ -176,9 +176,9 @@ public class ShieldAndBridgeHardeningTests
     }
 
     [TestCase(true, false, false, false, new int[0], new[] { 44406, 55432 })]
-    [TestCase(false, true, false, false, new[] { 18096 }, new[] { 44406, 44506, 55432 })]
+    [TestCase(false, true, false, false, new int[0], new[] { 44506, 55432 })]
     [TestCase(true, false, true, false, new[] { 18097 }, new[] { 44406, 44606, 55432 })]
-    [TestCase(false, false, false, true, new[] { 18098 }, new[] { 44406, 44706, 55432 })]
+    [TestCase(false, false, false, true, new int[0], new[] { 44706, 55432 })]
     public void UpdaterResolvesExtraSeasonPortsPerSingleSeasonConfiguration(
         bool s6,
         bool s9,
@@ -204,6 +204,12 @@ public class ShieldAndBridgeHardeningTests
                 ClassicEnabled = classic,
             };
             File.WriteAllText(Path.Combine(save, "hnmo-settings.json"), JsonSerializer.Serialize(settings));
+
+            // Without Season 6.3 the first season which is on has the main panel; the update checks that one on its own,
+            // so it isn't among the extra ones. Together they are every season's panel.
+            var topology = UpdateApplier.TryResolveHostPortTopology(save, 18095)!;
+            Assert.That(topology.PrimaryAdminPort, Is.EqualTo(s6 ? 18095 : s9 ? 18096 : 18098));
+            Assert.That(topology.ExtraAdminPorts.Append(topology.PrimaryAdminPort), Is.EquivalentTo(topology.Realms.Select(r => r.AdminPort)));
 
             var (tcp, admin) = UpdateApplier.ResolveExtraHostPorts(save, 18095);
             Assert.That(admin, Is.EqualTo(expectedAdminPorts));

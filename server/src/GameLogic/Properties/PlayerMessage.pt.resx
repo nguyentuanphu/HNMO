@@ -1144,6 +1144,12 @@ Extensões de inventário: {18}</value>
   <data name="MapIsNotActive" xml:space="preserve">
     <value>Este mapa não está disponível.</value>
   </data>
+  <data name="PentagramSystemIsOff" xml:space="preserve">
+    <value>O sistema de pentagrama está desativado neste servidor.</value>
+  </data>
+  <data name="PentagramWindowHint" xml:space="preserve">
+    <value>Aqui os errtels são combinados. A janela do pentagrama também abre com Ctrl+P.</value>
+  </data>
   <data name="IllusionTempleBattleStartedMessage" xml:space="preserve">
     <value>A batalha começou!</value>
   </data>
@@ -1292,5 +1298,11 @@ Extensões de inventário: {18}</value>
   </data>
   <data name="GiftBoxGiftsWaiting" xml:space="preserve">
     <value>Presentes esperando por você: {0}. Abra a Caixa de Presentes (Alt+G) para recebê-los.</value>
+  </data>
+  <data name="PrizeOnTheGround" xml:space="preserve">
+    <value>Sua mochila está cheia. Seu prêmio está no chão ao seu lado: pegue-o antes de sair.</value>
+  </data>
+  <data name="AccountCharacterSlotsFull" xml:space="preserve">
+    <value>Sua conta atingiu o número máximo de personagens.</value>
   </data>
 </root>

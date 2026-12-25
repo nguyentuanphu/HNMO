@@ -57,6 +57,9 @@ public sealed class ArenaRoyale
         }
     }
 
+    /// <summary>Gets or sets how long a client may load the field before its player is out.</summary>
+    internal TimeSpan LoadingLimit { get; set; } = TimeSpan.FromSeconds(60);
+
     /// <summary>Gets the next start (UTC), if one is planned.</summary>
     public DateTime? NextStartUtc
     {
@@ -216,7 +219,9 @@ public sealed class ArenaRoyale
     /// <param name="fallen">The fallen player.</param>
     /// <param name="killer">The killer, if any.</param>
     /// <returns>The task.</returns>
-    public async ValueTask FellAsync(Player fallen, Player? killer)
+    public ValueTask FellAsync(Player fallen, Player? killer) => this.FellAsync(fallen, killer, left: false);
+
+    private async ValueTask FellAsync(Player fallen, Player? killer, bool left)
     {
         int alive;
         List<Player> fighters;
@@ -242,6 +247,8 @@ public sealed class ArenaRoyale
         {
             var (en, vi) = killer is not null && killer != fallen
                 ? ($"{killer.Name} knocked out {fallen.Name}. {alive} left.", $"{killer.Name} hạ {fallen.Name}. Còn {alive} người.")
+                : left
+                ? ($"{fallen.Name} left the field and is out. {alive} left.", $"{fallen.Name} đã rời sân đấu nên bị loại. Còn {alive} người.")
                 : ($"{fallen.Name} fell outside the safe zone. {alive} left.", $"{fallen.Name} gục ngoài vùng an toàn. Còn {alive} người.");
             await TellAsync(p, en, vi).ConfigureAwait(false);
         }
@@ -539,9 +546,31 @@ public sealed class ArenaRoyale
         var zone = this.ZoneAt(match, nowUtc);
         var share = ArenaRoyaleEngine.DamageShare(nowUtc - match.StartUtc, this._configuration.RoyaleSettings());
         List<Player> alive;
+        List<Player> left = [];
         lock (this._gate)
         {
+            foreach (var (player, fighter) in match.Fighters.Where(e => e.Value.Alive))
+            {
+                if (player.CurrentMap?.Definition.Number == this._configuration.RoyaleMapNumber)
+                {
+                    fighter.AwaySinceUtc = null;
+                    continue;
+                }
+
+                // Without a map the client still loads the field, but nobody can wait there until the others have fallen.
+                fighter.AwaySinceUtc ??= nowUtc;
+                if (player.CurrentMap is not null || nowUtc - fighter.AwaySinceUtc >= this.LoadingLimit)
+                {
+                    left.Add(player);
+                }
+            }
+
             alive = match.Fighters.Where(e => e.Value.Alive).Select(e => e.Key).ToList();
+        }
+
+        foreach (var p in left)
+        {
+            await this.FellAsync(p, null, left: true).ConfigureAwait(false);
         }
 
         foreach (var p in alive)
@@ -634,6 +663,8 @@ public sealed class ArenaRoyale
         public bool Alive { get; set; } = true;
 
         public int Kills { get; set; }
+
+        public DateTime? AwaySinceUtc { get; set; }
     }
 
     private sealed class Match(DateTime startUtc, DateTime endsUtc, (double X, double Y) finalCentre)

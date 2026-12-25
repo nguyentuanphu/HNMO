@@ -309,7 +309,7 @@ public static class AttackableExtensions
         dmg += (int)attacker.Attributes[Stats.FinalDamageBonus];
 
         // Season 9: the elemental damage of the attacker's pentagram and errtels (none outside Season 9 realms).
-        var elemental = PlugIns.SeasonNineSystems.Pentagram.ElementalDamage(attacker, defender, isPvp);
+        var elemental = PlugIns.SeasonNineSystems.Pentagram.ElementalDamage(attacker, defender, isPvp, dmg);
         if (elemental > 0 && attacker is Player elementalAttacker && PlugIns.SeasonNineSystems.Pentagram.Worn(elementalAttacker) is { } worn)
         {
             dmg += elemental;
@@ -709,20 +709,7 @@ public static class AttackableExtensions
             return 0;
         }
 
-        var targetLevel = killedObject.Attributes[Stats.Level];
-        var tempExperience = (targetLevel + 25) * targetLevel / 3.0;
-
-        if (killerLevel > targetLevel + 10)
-        {
-            tempExperience *= (targetLevel + 10) / killerLevel;
-        }
-
-        if (killedObject.Attributes[Stats.Level] >= 65)
-        {
-            tempExperience += (targetLevel - 64) * (targetLevel / 4);
-        }
-
-        return Math.Max(tempExperience, 0) * 1.25;
+        return KillExperience.CalculateBase(killedObject.Attributes[Stats.Level], killerLevel);
     }
 
     /// <summary>

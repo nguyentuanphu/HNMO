@@ -111,6 +111,11 @@ public class ClientConnectionCountTest
                 listener.StopListener();
                 gate.Set();
             }
+            else
+            {
+                // Before the client is counted, the count is zero, too.
+                await entered.Task.WaitAsync(Timeout).ConfigureAwait(false);
+            }
 
             await WaitUntilAsync(() => counter.GetConnectionCount(expectedAddress) == 0).ConfigureAwait(false);
             Assert.That(counter.GetConnectionCount(Raw), Is.Zero);

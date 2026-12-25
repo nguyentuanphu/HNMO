@@ -514,6 +514,7 @@ public sealed class OnboardingEngine
     /// <returns>The rewards.</returns>
     public List<OnboardingOwedReward> TakeOwed(string characterId)
     {
+        this.DropGiftsOfOtherCharacters(characterId);
         lock (this.Store.Lock)
         {
             if (!this.Store.Data.Owed.Remove(characterId, out var list))
@@ -558,6 +559,22 @@ public sealed class OnboardingEngine
                 : ([], []);
         }
     }
+
+    /// <summary>
+    /// Determines whether another character of the account got the gift of a step (or the final one) before.
+    /// </summary>
+    /// <param name="characterId">The character.</param>
+    /// <param name="stepId">The step; <c>null</c> for the final gift.</param>
+    /// <returns><c>true</c>, if the character gets no gift for it.</returns>
+    public bool IsGiftGivenBefore(string characterId, string? stepId)
+    {
+        lock (this.Store.Lock)
+        {
+            return this.Store.Data.Characters.TryGetValue(characterId, out var state) && this.IsGiftGivenBefore(state, characterId, stepId);
+        }
+    }
+
+    private static string GiftClaimKey(string login, string? stepId) => "guide|" + login.ToLowerInvariant() + "|" + (stepId ?? "*final");
 
     private static string KitClaimKey(string characterId) => "kit|" + characterId;
 
@@ -685,7 +702,7 @@ public sealed class OnboardingEngine
         if (rewarded)
         {
             completed.Add(step);
-            if (!step.Reward.IsEmpty)
+            if (!step.Reward.IsEmpty && !this.IsGiftGivenBefore(state, characterId, step.Id))
             {
                 this.AddOwed(characterId, new OnboardingOwedReward
                 {
@@ -713,7 +730,7 @@ public sealed class OnboardingEngine
         state.Status = OnboardingStatus.Done;
         state.EndedUtc = nowUtc;
         var final = this.Configuration.FinalReward;
-        if (!final.IsEmpty)
+        if (!final.IsEmpty && !this.IsGiftGivenBefore(state, characterId, null))
         {
             this.AddOwed(characterId, new OnboardingOwedReward
             {
@@ -732,6 +749,47 @@ public sealed class OnboardingEngine
         }
 
         return true;
+    }
+
+    private bool IsGiftGivenBefore(OnboardingCharacterState state, string characterId, string? stepId) =>
+        this.Configuration.GiftsPerAccount
+        && !string.IsNullOrEmpty(state.Account)
+        && this.Store.Data.Characters.Any(c => c.Key != characterId
+            && string.Equals(c.Value.Account, state.Account, StringComparison.OrdinalIgnoreCase)
+            && (stepId is null
+                ? c.Value.Status == OnboardingStatus.Done
+                : c.Value.Completed.Contains(stepId) && !c.Value.SkippedSteps.Contains(stepId)));
+
+    /// <summary>
+    /// The gifts of the guide are claimed for the account before they are handed out, also against another process on the
+    /// same database. Without the lock, because each claim is a round trip to the database. When it fails, all rewards wait.
+    /// </summary>
+    /// <param name="characterId">The character.</param>
+    private void DropGiftsOfOtherCharacters(string characterId)
+    {
+        if (!this.Configuration.GiftsPerAccount)
+        {
+            return;
+        }
+
+        var lost = this.Owed(characterId)
+            .Where(r => r.Kind is "step" or "final" && r.Login.Length > 0)
+            .Where(r => this.Store.TryClaim(GiftClaimKey(r.Login, r.StepId), characterId, r.EarnedAtUtc) == OnboardingClaim.HeldByOther)
+            .Select(r => r.Reference)
+            .ToHashSet(StringComparer.Ordinal);
+        if (lost.Count == 0)
+        {
+            return;
+        }
+
+        lock (this.Store.Lock)
+        {
+            if (this.Store.Data.Owed.TryGetValue(characterId, out var list))
+            {
+                list.RemoveAll(r => lost.Contains(r.Reference));
+                this.Store.Changed();
+            }
+        }
     }
 
     private void AddOwed(string characterId, OnboardingOwedReward reward)

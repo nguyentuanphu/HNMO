@@ -4,15 +4,15 @@
 
 @using HNMO.DataModel.Configuration
 @using HNMO.GameLogic.PlugIns.Guilds
+@using HNMO.Web.AdminPanel.Components.Missions
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Services
+@using static HNMO.Web.AdminPanel.Components.EasyForm.EventText
 
 <AdminPageTitle>@Resources.GuildsLevelsAndLadder</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.GuildsLevelsAndLadder" />
 <h1>@Resources.GuildsLevelsAndLadder</h1>
 <PageHelp Text="@HelpResources.PageHelpTextGuildsLevelsLadder" />
-
-<p class="text-muted">@Resources.GuildsPageDescription</p>
 
 @if (this._isLoading)
 {
@@ -36,39 +36,18 @@ else
         </div>
     }
 
-    <section class="card mb-3">
-        <div class="card-body">
-            <h2 class="h5">@Resources.GuildsGeneral</h2>
-            <div class="form-check form-switch mb-2">
-                <input class="form-check-input" type="checkbox" id="guilds-active" @bind="this._isActive" />
-                <label class="form-check-label" for="guilds-active">@Resources.GuildsActive</label>
-            </div>
-            <div class="form-check form-switch mb-2">
-                <input class="form-check-input" type="checkbox" id="guilds-announce" @bind="c.AnnounceInGame" />
-                <label class="form-check-label" for="guilds-announce">@Resources.GuildsAnnounceInGame</label>
-            </div>
-            <div class="row g-2">
-                <div class="col-sm-3">
-                    <label class="form-label" for="guilds-cap">@Resources.GuildsDailyCap</label>
-                    <input class="form-control" type="number" min="0" id="guilds-cap" @bind="c.DailyCapPerMember" />
-                </div>
-                <div class="col-sm-3">
-                    <label class="form-label" for="guilds-zone">@Resources.GuildsTimeZone</label>
-                    <input class="form-control" id="guilds-zone" @bind="c.TimeZone" />
-                </div>
-                <div class="col-sm-5">
-                    <label class="form-label" for="guilds-file">@Resources.GuildsFile</label>
-                    <input class="form-control" id="guilds-file" @bind="c.FileName" />
-                </div>
-            </div>
-            <p class="form-text mb-0">@Resources.GuildsDailyCapHint</p>
-        </div>
-    </section>
+    <SaveBar Id="guilds-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-    <section class="card mb-3">
-        <div class="card-body">
-            <h2 class="h5">@Resources.GuildsSources</h2>
-            <p class="form-text">@Resources.GuildsSourcesHint</p>
+    <EventCard Id="guilds" Title="@Resources.GuildsLevelsAndLadder" About="@Resources.GuildsSourcesHint" @bind-IsOn="this._isActive" Summary="@SourcesSentence(c)">
+        <div class="event-fields">
+            <AmountField TValue="int" Id="guilds-cap" Label="@L("Most points a member can earn a day", "Mỗi thành viên kiếm tối đa mỗi ngày")" Hint="@Resources.GuildsDailyCapHint" Unit="@(c.DailyCapPerMember == 0 ? L("no limit", "không giới hạn") : null)" Min="0" @bind-Value="c.DailyCapPerMember" />
+            <ZoneField Id="guilds-zone" @bind-Value="c.TimeZone" />
+            <div class="event-fields__wide">
+                <label class="form-label" for="guilds-file">@L("Points are kept in", "Điểm lưu ở")</label>
+                <input class="form-control form-control-sm" id="guilds-file" title="@L("Leave it as it is. With another name every guild starts again at level 1.", "Giữ nguyên. Đổi tên khác thì mọi bang hội bắt đầu lại từ cấp 1.")" @bind="c.FileName" />
+            </div>
+            <div class="event-fields__all"><label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="guilds-announce" @bind="c.AnnounceInGame" /><span class="form-check-label">@L("Tell the members in the game when their guild reaches a level", "Báo cho thành viên trong game khi bang lên cấp")</span></label></div>
+        </div>
             <table class="table table-sm align-middle" id="guilds-sources" style="max-width: 40rem">
                 <thead>
                 <tr>
@@ -82,44 +61,27 @@ else
                 {
                     var setting = c.Source(source);
                     <tr data-source="@source">
-                        <td><input class="form-check-input source-on" type="checkbox" @bind="setting.Enabled" aria-label="@Resources.MissionsOn" /></td>
+                        <td class="form-switch ps-5"><input class="form-check-input source-on" type="checkbox" role="switch" @bind="setting.Enabled" aria-label="@Resources.MissionsOn" /></td>
                         <td>@SourceCaption(source)</td>
                         <td><input class="form-control form-control-sm source-xp" style="width: 7rem" type="number" min="0" @bind="setting.Xp" aria-label="@Resources.GuildsXp" /></td>
                     </tr>
                 }
                 </tbody>
             </table>
-            <div class="row g-2">
-                <div class="col-sm-4">
-                    <label class="form-label" for="guilds-online-minutes">@Resources.GuildsOnlineMinutes</label>
-                    <input class="form-control" type="number" min="1" id="guilds-online-minutes" @bind="c.OnlineMinutes" />
-                </div>
-                <div class="col-sm-4">
-                    <label class="form-label" for="guilds-siege-bonus">@Resources.GuildsSiegeLadderBonus</label>
-                    <input class="form-control" type="number" min="0" id="guilds-siege-bonus" @bind="c.CastleSiegeLadderBonus" />
-                </div>
-            </div>
+        <div class="event-fields mt-3">
+            <AmountField TValue="int" Id="guilds-online-minutes" Label="@L("Points for playing, every", "Điểm khi chơi, mỗi")" Unit="@L("minutes", "phút")" Min="1" Max="1440" @bind-Value="c.OnlineMinutes" />
+            @if (!HNMO.Interfaces.HnmoSeasonInstance.IsClassic)
+            {
+                <AmountField TValue="int" Id="guilds-siege-bonus" Label="@L("Castle siege winner, extra in the weekly ladder", "Bang thắng công thành, cộng thêm trong bảng tuần")" Min="0" @bind-Value="c.CastleSiegeLadderBonus" />
+            }
         </div>
-    </section>
+    </EventCard>
 
-    <section class="card mb-3">
-        <div class="card-body">
-            <h2 class="h5">@Resources.GuildsLevels</h2>
-            <p class="form-text">@Resources.GuildsLevelsHint</p>
-            <div class="form-check form-switch mb-2">
-                <input class="form-check-input" type="checkbox" id="guilds-buffs" @bind="c.BuffsEnabled" />
-                <label class="form-check-label" for="guilds-buffs">@Resources.GuildsBuffsEnabled</label>
-            </div>
-            <div class="row g-2 mb-2">
-                <div class="col-sm-4">
-                    <label class="form-label" for="guilds-buff-en">@Resources.GuildsBuffNameEn</label>
-                    <input class="form-control" id="guilds-buff-en" @bind="c.BuffNameEn" />
-                </div>
-                <div class="col-sm-4">
-                    <label class="form-label" for="guilds-buff-vi">@Resources.GuildsBuffNameVi</label>
-                    <input class="form-control" id="guilds-buff-vi" @bind="c.BuffNameVi" />
-                </div>
-            </div>
+    <EventCard Id="guilds-buffs" Title="@Resources.GuildsLevels" About="@L("Members who are playing get the help of their guild's level. It ends a few minutes after they leave the guild.", "Thành viên đang chơi nhận hỗ trợ theo cấp bang. Hết hiệu lực vài phút sau khi rời bang.")" @bind-IsOn="c.BuffsEnabled" Summary="@this.LevelsSentence()">
+        <div class="event-fields mb-2">
+            <div><label class="form-label" for="guilds-buff-en">@L("Its name in the game, English", "Tên trong game, tiếng Anh")</label><input class="form-control form-control-sm" id="guilds-buff-en" @bind="c.BuffNameEn" /></div>
+            <div><label class="form-label" for="guilds-buff-vi">@L("Its name in the game, Vietnamese", "Tên trong game, tiếng Việt")</label><input class="form-control form-control-sm" id="guilds-buff-vi" @bind="c.BuffNameVi" /></div>
+        </div>
             <table class="table table-sm align-middle" id="guilds-levels" style="max-width: 50rem">
                 <thead>
                 <tr>
@@ -145,71 +107,35 @@ else
                 }
                 </tbody>
             </table>
-            <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-outline-primary btn-sm" id="guilds-add-level" @onclick="this.AddLevel">@Resources.GuildsAddLevel</button>
-        </div>
-    </section>
+        <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-outline-primary btn-sm mt-2" id="guilds-add-level" @onclick="this.AddLevel">+ @Resources.GuildsAddLevel</button>
+    </EventCard>
 
-    <section class="card mb-3">
-        <div class="card-body">
-            <h2 class="h5">@Resources.GuildsLadder</h2>
-            <p class="form-text">@Resources.GuildsLadderHint</p>
-            <div class="form-check form-switch mb-2">
-                <input class="form-check-input" type="checkbox" id="guilds-ladder-on" @bind="c.LadderEnabled" />
-                <label class="form-check-label" for="guilds-ladder-on">@Resources.GuildsLadderEnabled</label>
-            </div>
-            <div class="row g-2 mb-2">
-                <div class="col-sm-4">
-                    <label class="form-label" for="guilds-ladder-min">@Resources.GuildsLadderMinimumXp</label>
-                    <input class="form-control" type="number" min="0" id="guilds-ladder-min" @bind="c.LadderMinimumXp" />
-                </div>
-            </div>
-            <div class="table-responsive">
-                <table class="table table-sm align-middle" id="guilds-rewards">
-                    <thead>
-                    <tr>
-                        <th>@Resources.GuildsRankFrom</th>
-                        <th>@Resources.GuildsRankTo</th>
-                        <th>@Resources.GuildsCoinsPerMember</th>
-                        <th>@Resources.GuildsMasterBonus</th>
-                        <th>@Resources.CashShopCoinType</th>
-                        <th>@Resources.GuildsZenPerMember</th>
-                        <th>@Resources.MissionsItems</th>
-                        <th></th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    @foreach (var row in this._rewards)
-                    {
-                        var r = row.Reward;
-                        <tr data-rank="@r.RankFrom">
-                            <td><input class="form-control form-control-sm reward-from" style="width: 5rem" type="number" min="1" @bind="r.RankFrom" aria-label="@Resources.GuildsRankFrom" /></td>
-                            <td><input class="form-control form-control-sm reward-to" style="width: 5rem" type="number" min="1" @bind="r.RankTo" aria-label="@Resources.GuildsRankTo" /></td>
-                            <td><input class="form-control form-control-sm reward-coins" style="width: 7rem" type="number" min="0" @bind="r.CoinsPerMember" aria-label="@Resources.GuildsCoinsPerMember" /></td>
-                            <td><input class="form-control form-control-sm reward-master" style="width: 7rem" type="number" min="0" @bind="r.MasterBonusCoins" aria-label="@Resources.GuildsMasterBonus" /></td>
-                            <td>
-                                <select class="form-select form-select-sm reward-coin-type" style="width: auto" @bind="r.CoinType" aria-label="@Resources.CashShopCoinType">
-                                    @foreach (var coinType in Enum.GetValues<CashShopCoinType>())
-                                    {
-                                        <option value="@coinType">@CashShopCoinCaption.Get(coinType)</option>
-                                    }
-                                </select>
-                            </td>
-                            <td><input class="form-control form-control-sm reward-zen" style="width: 8rem" type="number" min="0" @bind="r.ZenPerMember" aria-label="@Resources.GuildsZenPerMember" /></td>
-                            <td><input class="form-control form-control-sm reward-items" style="min-width: 10rem" @bind="row.Items.ItemsText" placeholder="14 13 0 1" title="@Resources.MissionsItemsHint" aria-label="@Resources.MissionsItems" /></td>
-                            <td><button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RemoveReward(row)">@Resources.Remove</button></td>
-                        </tr>
-                    }
-                    </tbody>
-                </table>
-            </div>
-            <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-outline-primary btn-sm" id="guilds-add-reward" @onclick="this.AddReward">@Resources.GuildsAddReward</button>
+    <EventCard Id="guilds-ladder-prizes" Title="@Resources.GuildsLadder" About="@Resources.GuildsLadderHint" @bind-IsOn="c.LadderEnabled" Summary="@this.LadderSentence(c)">
+        <div class="event-fields mb-2">
+            <AmountField TValue="int" Id="guilds-ladder-min" Label="@Resources.GuildsLadderMinimumXp" Min="0" @bind-Value="c.LadderMinimumXp" />
         </div>
-    </section>
+        <div id="guilds-rewards">
+            @foreach (var row in this._rewards)
+            {
+                var r = row.Reward;
+                <EditRow @key="row" CssClass="guild-reward" data-rank="@r.RankFrom" IsLazy="true" IsOpen="row.IsNew" Title="@RankTitle(r)" Detail="@this.RewardSentence(row)">
+                    <Picture><GamePicture Kind="GamePictureKind.Item" Group="@row.Picture.Group" Number="@row.Picture.Number" Size="56" KeepSpace="true" /></Picture>
+                    <ChildContent>
+                        <div class="event-fields">
+                            <div class="reward-from"><AmountField TValue="int" Label="@L("From place", "Từ hạng")" Min="1" Max="100" @bind-Value="r.RankFrom" /></div>
+                            <div class="reward-to"><AmountField TValue="int" Label="@L("To place", "Đến hạng")" Min="1" Max="100" @bind-Value="r.RankTo" /></div>
+                            <div class="reward-master"><AmountField TValue="int" Label="@L("Extra coins for the guild master", "Coin thêm cho chủ bang")" Min="0" @bind-Value="r.MasterBonusCoins" /></div>
+                            <div class="event-fields__all"><strong>@L("Every member gets", "Mỗi thành viên nhận")</strong><RewardEditor Reward="row.Money" Row="row.Items" MostCoins="int.MaxValue" Changed="row.TakeMoney" /></div>
+                            <div class="event-fields__all"><button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RemoveReward(row)">@L("Remove these places", "Bỏ các hạng này")</button></div>
+                        </div>
+                    </ChildContent>
+                </EditRow>
+            }
+        </div>
+        <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-outline-primary btn-sm mt-2" id="guilds-add-reward" @onclick="this.AddReward">+ @Resources.GuildsAddReward</button>
+    </EventCard>
 
-    <div class="d-flex gap-2 mb-4">
-        <button title="@HelpResources.PageHelpHintSave" type="button" class="btn btn-primary" id="guilds-save" disabled="@this._isSaving" @onclick="this.SaveAsync">@Resources.Save</button>
-        <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-outline-secondary" disabled="@this._isSaving" @onclick="this.LoadAsync">@Resources.GuildsReload</button>
-    </div>
+    <div class="mt-3 mb-3"><SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn)]" IsSaving="this._isSaving" OnSave="this.SaveAsync" /></div>
 
     @if (this._engine is { } engine)
     {

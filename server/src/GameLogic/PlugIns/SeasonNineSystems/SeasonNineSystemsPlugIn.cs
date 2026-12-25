@@ -10,6 +10,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using HNMO.GameLogic;
+using HNMO.GameLogic.DropRules;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.Properties;
 using HNMO.Interfaces;
@@ -27,6 +28,7 @@ public sealed class SeasonNineSystemsPlugIn :
     IPeriodicTaskPlugIn,
     IPlayerStateChangedPlugIn,
     IAttackableGotKilledPlugIn,
+    IExtraKillDrop,
     ISupportCustomConfiguration<SeasonNineSystemsConfiguration>,
     ISupportDefaultCustomConfiguration,
     IDisabledByDefault
@@ -174,6 +176,12 @@ public sealed class SeasonNineSystemsPlugIn :
         }
 
         await player.InvokeViewPlugInAsync<Views.IHnmoPentagramViewPlugIn>(p => p.ShowPentagramAsync(PentagramStateWriter.Write(player))).ConfigureAwait(false);
+        if (previousState != PlayerState.CharacterSelection)
+        {
+            // Back from an NPC, a trade or another map: the greeting was shown already.
+            return;
+        }
+
         var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
         await player.ShowBlueMessageAsync(
             isVi
@@ -246,27 +254,42 @@ public sealed class SeasonNineSystemsPlugIn :
         return ValueTask.CompletedTask;
     }
 
+    /// <inheritdoc />
+    /// <remarks>A pentagram or an errtel, with the chances of the settings.</remarks>
+    public Item? RollExtraDrop(IGameContext gameContext, MonsterDefinition monster, IRandomizer randomizer)
+        => this.RollPentagramDrops(gameContext, monster, max => randomizer.NextInt(0, max)).FirstOrDefault();
+
+    /// <inheritdoc />
+    /// <remarks>A pentagram or an errtel, and materials of the pentagram mixes.</remarks>
+    public IEnumerable<Item> RollExtraDrops(IGameContext gameContext, MonsterDefinition monster, IRandomizer randomizer)
+        => this.RollPentagramDrops(gameContext, monster, max => randomizer.NextInt(0, max));
+
     /// <summary>
-    /// Drops a pentagram or an errtel from a killed monster with the admin's chances (off by default). A pentagram gets
-    /// a random element; an errtel a random kind and element, with one option of rank 1 at level 0.
+    /// Drops a pentagram or an errtel and the materials of the pentagram mixes from a killed monster
+    /// (<see cref="PentagramDrops"/>). A pentagram gets a random element; an errtel a random kind and element, with one
+    /// option of rank 1 at level 0.
     /// </summary>
     /// <param name="killed">The killed object.</param>
     /// <param name="killer">The killer.</param>
     /// <returns>A task.</returns>
     public async ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)
     {
-        if (killed is not NPC.Monster monster || killer is not Player player || !this.IsActive()
-            || this.Configuration is not { PentagramEnabled: true } cfg
-            || monster.Definition[Attributes.Stats.Level] < cfg.PentagramDropMinimumMonsterLevel
-            || monster.CurrentMap is not { } map)
+        if (killed is not NPC.Monster monster || killer is not Player player || monster.CurrentMap is not { } map)
         {
             return;
         }
 
-        if (PentagramDrops.Roll(player.GameContext, cfg) is { } item)
+        foreach (var item in this.RollPentagramDrops(player.GameContext, monster.Definition, PentagramActions.NextRandom))
         {
             var owners = player.Party?.PartyList.AsEnumerable() ?? player.GetAsEnumerable();
             await map.AddAsync(new DroppedItem(item, monster.Position, map, null, owners)).ConfigureAwait(false);
         }
     }
+
+    private IReadOnlyList<Item> RollPentagramDrops(IGameContext gameContext, MonsterDefinition monster, Func<int, int> nextRandom)
+        => this.IsActive()
+           && this.Configuration is { PentagramEnabled: true } cfg
+           && monster[Attributes.Stats.Level] >= cfg.PentagramDropMinimumMonsterLevel
+            ? PentagramDrops.RollAll(gameContext, cfg, monster.Number, nextRandom)
+            : [];
 }

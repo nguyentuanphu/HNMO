@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.CatchupCap;
 using HNMO.GameLogic.Views.Character;
@@ -96,19 +97,11 @@ internal sealed class PlayerExperience
             experience = args.Experience;
         }
 
-        var minMultiplier = attributes[Stats.RandomExperienceMinMultiplier];
-        var maxMultiplier = attributes[Stats.RandomExperienceMaxMultiplier];
-        if (minMultiplier > 0 && maxMultiplier > 0)
-        {
-            var minimumExperience = (int)(experience * minMultiplier);
-            var maximumExperience = (int)(experience * maxMultiplier);
-            if (minimumExperience < maximumExperience)
-            {
-                return Rand.NextInt(minimumExperience, maximumExperience);
-            }
-        }
-
-        return (int)experience;
+        return KillExperience.Randomize(
+            experience,
+            attributes[Stats.RandomExperienceMinMultiplier],
+            attributes[Stats.RandomExperienceMaxMultiplier],
+            Rand.GetRandomizer());
     }
 
     /// <summary>

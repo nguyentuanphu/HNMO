@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 /// <summary>
 /// Persistence context which is used by in-game players.
 /// </summary>
-internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
+internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, ISettledAssetOperationReader
 {
     private readonly ILogger _logger;
 
@@ -468,6 +468,23 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
         return await this.Context.Set<AssetOperation>().AsNoTracking()
             .FirstOrDefaultAsync(operation => operation.Id == operationId, cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<DataModel.Entities.AssetOperation?> GetSettledAssetOperationAsync(Guid operationId, CancellationToken cancellationToken = default)
+    {
+        using (await this.LockAsync(cancellationToken).ConfigureAwait(false))
+        {
+            await using var transaction = await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            await SettledAssetOperationProbe.WaitForOpenWriterAsync(
+                this.Context.Database.GetDbConnection(),
+                transaction.GetDbTransaction(),
+                operationId,
+                cancellationToken).ConfigureAwait(false);
+            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return await this.GetAssetOperationAsync(operationId, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

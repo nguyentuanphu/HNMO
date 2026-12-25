@@ -126,6 +126,33 @@ public class RealmReadinessTests
         Assert.That(RealmReadinessState.DescribeClosedPorts([44606, 55902])!.Value.En, Does.Contain("Ports 44606, 55902"));
     }
 
+    /// <summary>
+    /// In the standalone layout the Shared Host holds the connect servers: a closed one is named at its own season, and a
+    /// season's list has all its ports, so that the router opens the connect ports as well.
+    /// </summary>
+    [Test]
+    public async Task AConnectServerOnTheSharedHostBelongsToItsSeasonAsync()
+    {
+        await using var game0 = FakeGameServer.Start();
+        await using var connect = FakeConnectServer.Start(game0.Port);
+        var (readiness, _, catalog) = Create(connect.Port, Chat("Bound"));
+        catalog.Set(RelayRoutingTests.Snapshot(
+            RealmEndpointCatalog.SharedHostKey,
+            10_000,
+            Closed("ConnectServer", 44405),
+            RelayRoutingTests.Endpoint("ConnectServer", connect.Port, connect.Port, connect.Port + 1)));
+
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        var state = readiness.Get("s6");
+        Assert.Multiple(() =>
+        {
+            Assert.That(state.WebReady, Is.True, state.Reason);
+            Assert.That(state.DesktopReady, Is.False, "the classic client can't connect");
+            Assert.That(state.ClosedPorts, Is.EqualTo(new[] { 44405 }));
+            Assert.That(catalog.CurrentSnapshots().Single(s => s.Realm == "s6").Endpoints.Select(e => e.PrimaryPort), Does.Contain(connect.Port).And.Contain(44405));
+        });
+    }
+
     /// <summary>The start waits for every season, not only the first one, but not for ever.</summary>
     [Test]
     public async Task TheStartWaitsForAllSeasonsAsync()
