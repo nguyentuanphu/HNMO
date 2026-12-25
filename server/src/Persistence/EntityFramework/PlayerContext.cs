@@ -305,7 +305,7 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
-    public async ValueTask<IReadOnlyList<(string Character, string Account, DataModel.Entities.AccountState State)>> ReadRankingOwnersAsync(
+    public async ValueTask<IReadOnlyList<(Guid CharacterId, string Character, string Account, DataModel.Entities.AccountState State)>> ReadRankingOwnersAsync(
         IEnumerable<string> characterNames, CancellationToken cancellationToken = default)
     {
         var names = characterNames.Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToArray();
@@ -313,9 +313,28 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
         var owners = await this.Context.Set<Account>().AsNoTracking()
             .Where(account => !account.IsBot && !account.IsTemplate)
             .SelectMany(account => account.RawCharacters.Where(character => names.Contains(character.Name)),
-                (account, character) => new { character.Name, account.LoginName, account.State })
+                (account, character) => new { character.Id, character.Name, account.LoginName, account.State })
             .Take(100).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return owners.Select(owner => (owner.Name, owner.LoginName, owner.State)).ToArray();
+        return owners.Select(owner => (owner.Id, owner.Name, owner.LoginName, owner.State)).ToArray();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<(Guid CharacterId, string Character, string Account, DataModel.Entities.AccountState State)>> ReadCharactersByIdsAsync(
+        IEnumerable<Guid> characterIds, CancellationToken cancellationToken = default)
+    {
+        var ids = characterIds.Where(id => id != Guid.Empty).Distinct().Take(100).ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        var owners = await this.Context.Set<Account>().AsNoTracking()
+            .Where(account => !account.IsBot && !account.IsTemplate)
+            .SelectMany(account => account.RawCharacters.Where(character => ids.Contains(character.Id)),
+                (account, character) => new { character.Id, character.Name, account.LoginName, account.State })
+            .Take(100).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return owners.Select(owner => (owner.Id, owner.Name, owner.LoginName, owner.State)).ToArray();
     }
 
     /// <inheritdoc />
