@@ -10,6 +10,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions.Character;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -18,7 +19,7 @@ using HNMO.PlugIns;
 /// In-game Player Ranking panel (<c>Shift+R</c> / <c>/rank</c>) and bulk Add Stats window (<c>Shift+A</c>) plug-in.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Player Ranking & Add Stats", Description = "Provides the in-game Player Ranking panel (Top Characters, Online, Guilds, Events) and bulk Add Stats distribution window.")]
+[Display(Name = nameof(PlugInResources.PlayerRankingPlugIn_Name), Description = nameof(PlugInResources.PlayerRankingPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8B5C1F42-9E04-4A7D-B621-3C8F9D0E2A45")]
 public sealed class PlayerRankingPlugIn :
     IFeaturePlugIn,

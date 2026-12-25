@@ -16,6 +16,7 @@ using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameLogic.Properties;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -26,7 +27,7 @@ using HNMO.PlugIns;
 /// with optional Master Skill clearing integrated with <see cref="ResetApplier"/>.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Jewel Bank", Description = "Deposit and withdraw Bless, Soul, Life, Creation, Chaos, and custom jewels per account, plus Master Skill clearing (OFF by default).")]
+[Display(Name = nameof(PlugInResources.JewelBankPlugIn_Name), Description = nameof(PlugInResources.JewelBankPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("B918E2F4-40A9-4D17-9F1C-8A0E5B4C2391")]
 public sealed class JewelBankPlugIn :
     IPlayerStateChangedPlugIn,

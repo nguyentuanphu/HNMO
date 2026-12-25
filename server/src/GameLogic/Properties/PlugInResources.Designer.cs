@@ -6526,5 +6526,17 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized Private Store Bulletin Board talk plug-in description.</summary>
         public static string BulletinBoardTalkPlugIn_Description => ResourceManager.GetString("BulletinBoardTalkPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Jewel Bank plug-in name.</summary>
+        public static string JewelBankPlugIn_Name => ResourceManager.GetString("JewelBankPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Jewel Bank plug-in description.</summary>
+        public static string JewelBankPlugIn_Description => ResourceManager.GetString("JewelBankPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Player Ranking &amp; Add Stats plug-in name.</summary>
+        public static string PlayerRankingPlugIn_Name => ResourceManager.GetString("PlayerRankingPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Player Ranking &amp; Add Stats plug-in description.</summary>
+        public static string PlayerRankingPlugIn_Description => ResourceManager.GetString("PlayerRankingPlugIn_Description", resourceCulture)!;
     }
 }
