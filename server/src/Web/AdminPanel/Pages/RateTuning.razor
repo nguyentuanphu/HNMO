@@ -110,11 +110,18 @@ else
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var entry in this._configuration.ClassDamageRates.Where(e =>
-                        !HNMO.Interfaces.HnmoSeasonInstance.IsClassic
-                        || (!e.NameEn.Contains("Dark Lord", StringComparison.OrdinalIgnoreCase)
-                            && !e.NameEn.Contains("Summoner", StringComparison.OrdinalIgnoreCase)
-                            && !e.NameEn.Contains("Rage Fighter", StringComparison.OrdinalIgnoreCase))))
+                    @{
+                        var classRates = this._configuration.ClassDamageRates.Where(e =>
+                            !HNMO.Interfaces.HnmoSeasonInstance.IsClassic
+                            || (!e.NameEn.Contains("Dark Lord", StringComparison.OrdinalIgnoreCase)
+                                && !e.NameEn.Contains("Summoner", StringComparison.OrdinalIgnoreCase)
+                                && !e.NameEn.Contains("Rage Fighter", StringComparison.OrdinalIgnoreCase))).ToList();
+                    }
+                    @if (classRates.Count == 0)
+                    {
+                        <tr><td colspan="3" class="text-muted text-center py-3">@L("Per-class damage multipliers appear here once loaded or restored with Reset Class Rates to 100%.", "Hệ số sát thương theo phái sẽ hiện ở đây khi được nạp hoặc khôi phục bằng nút Đặt Lại Tất Cả 100%.")</td></tr>
+                    }
+                    @foreach (var entry in classRates)
                     {
                         <tr>
                             <td>@(IsVi ? entry.NameVi : entry.NameEn)</td>

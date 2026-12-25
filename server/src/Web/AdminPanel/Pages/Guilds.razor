@@ -40,5 +40,8 @@
                 <AllianceLink AllianceId="@item.AllianceGuildId" AllianceName="@item.AllianceName" EmptyText="@Resources.EmptyValue" />
             </td>
         </ItemTemplate>
+        <EmptyTemplate>
+            <td colspan="4" class="text-center text-muted py-3">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Bang hội sẽ hiện ở đây sau khi người chơi lập bang tại NPC Chủ Hội ở Devias." : "Player guilds appear here once created in-game at the Guild Master in Devias.")</td>
+        </EmptyTemplate>
     </DataTable>
 </div>

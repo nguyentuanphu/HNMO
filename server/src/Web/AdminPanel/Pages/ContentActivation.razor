@@ -82,7 +82,12 @@ else if (this._entries is null)
         </tr>
         </thead>
         <tbody>
-        @foreach (var entry in this.ShownEntries)
+        @{ var entries = this.ShownEntries.ToList(); }
+        @if (entries.Count == 0)
+        {
+            <tr><td colspan="4" class="text-muted text-center py-3">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Danh sách mục nội dung sẽ hiện ở đây khi chọn danh mục hoặc xóa từ khóa lọc phía trên." : "Content entries appear here once you pick a category or clear the search filter above.")</td></tr>
+        }
+        @foreach (var entry in entries)
         {
             <tr @key="entry.Id">
                 <td>

@@ -33,6 +33,10 @@ else if (this._alliance is { } alliance)
                 </tr>
             </thead>
             <tbody>
+                @if (!alliance.Guilds.Any())
+                {
+                    <tr><td colspan="3" class="text-muted text-center py-3">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Các bang hội trong liên minh sẽ hiện ở đây khi chủ bang kết nối liên minh bằng lệnh /union trong game." : "Allied guilds appear here once a guild master forms an alliance with /union in-game.")</td></tr>
+                }
                 @foreach (var guild in alliance.Guilds)
                 {
                     <tr @key="guild.Id">

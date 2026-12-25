@@ -94,6 +94,9 @@
                 </AuthorizeView>
             </td>
         </ItemTemplate>
+        <EmptyTemplate>
+            <td colspan="5" class="text-center text-muted py-3">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Tài khoản người chơi sẽ hiện ở đây sau khi tạo bằng nút Tạo phía dưới hoặc đăng ký trên trang web." : "Player accounts appear here once created with the Create button below or registered on the website.")</td>
+        </EmptyTemplate>
         <TableFooter>
             <AuthorizeView Policy="@AdminPolicies.Administrator"><td></td></AuthorizeView>
             <td><button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-primary" @onclick="@this._accountService.CreateNewInModalDialogAsync">@Resources.Create</button></td>
