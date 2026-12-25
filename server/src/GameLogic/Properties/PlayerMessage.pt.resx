@@ -738,6 +738,9 @@
   <data name="CommandExtensionsArgumentInvalidType" xml:space="preserve">
     <value>O argumento {0} recebeu um tipo inválido; o valor deve ser do tipo {1}.</value>
   </data>
+  <data name="CommandExtensionsArgumentOutOfRange" xml:space="preserve">
+    <value>O argumento {0} deve estar entre {1} e {2}.</value>
+  </data>
   <data name="CommandExtensionsInvalidArgumentCount" xml:space="preserve">
     <value>O comando precisa de {0} argumentos, mas recebeu {1}.</value>
   </data>

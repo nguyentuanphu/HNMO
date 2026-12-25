@@ -17373,5 +17373,8 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string CastleSiegeErrorSaveFailed => ResourceManager.GetString("CastleSiegeErrorSaveFailed", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string WebsiteAdminPanelClosedNotice => ResourceManager.GetString("WebsiteAdminPanelClosedNotice", resourceCulture)!;
     }
 }

@@ -2912,6 +2912,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     busy: () => mapsLoading > 0,
     enter: (gate) => connection.send('ClientToServer', 'EnterGateRequest', { GateNumber: gate, TeleportTargetX: 0, TeleportTargetY: 0 }),
     message: (text) => chat.add(text, 'system'),
+    realm: columnOf(server),
   });
   // The mini map (Tab): the whole map with its NPCs and gates, the hero's arrow in the middle.
   const miniMap = new MiniMap({

@@ -556,7 +556,7 @@ internal sealed class Portal(
     private HttpRequestMessage ApiRequest(HttpMethod method, string path, object? body = null, string? apiKey = null, string? baseUrl = null)
     {
         var request = new HttpRequestMessage(method, new Uri(new Uri(baseUrl ?? options.EffectiveApiBaseUrl), path));
-        request.Headers.Add("X-Api-Key", apiKey ?? this.ApiKey);
+        request.Headers.Add("X-Api-Key", apiKey ?? this.ResolveApiKeyForBaseUrl(baseUrl));
         if (body is not null)
         {
             request.Content = JsonContent.Create(body);
@@ -1165,9 +1165,25 @@ internal sealed class Portal(
 
     private async Task<HttpResponseMessage> SendLiveRequestAsync(LiveTarget target, string path, object body, CancellationToken cancellationToken)
     {
-        using var request = this.ApiRequest(HttpMethod.Post, path, body, apiKey: target.ApiKey, baseUrl: target.BaseUrl);
-        request.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, "google");
-        return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        var response = await SendAsync(target.ApiKey).ConfigureAwait(false);
+        if (response.StatusCode is not HttpStatusCode.Unauthorized
+            || string.IsNullOrEmpty(this.ApiKey)
+            || string.Equals(target.ApiKey, this.ApiKey, StringComparison.Ordinal)
+            || !IsUpstreamKeyRejected(response, await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)))
+        {
+            return response;
+        }
+
+        // The season's own key file is out of date, like in ForwardSignedJsonAsync.
+        response.Dispose();
+        return await SendAsync(this.ApiKey).ConfigureAwait(false);
+
+        async Task<HttpResponseMessage> SendAsync(string apiKey)
+        {
+            using var request = this.ApiRequest(HttpMethod.Post, path, body, apiKey: apiKey, baseUrl: target.BaseUrl);
+            request.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, "google");
+            return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     // Read-only watch-live WebSocket. Binary messages are the game's own packets (one per message), text messages are JSON
@@ -2671,6 +2687,22 @@ internal sealed class Portal(
             return true;
         }
 
+        var candidate = this.ResolveSecondaryBaseUrlCandidate(canonical);
+
+        if (string.IsNullOrWhiteSpace(candidate)
+            || !Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
+            || uri.Scheme is not ("http" or "https"))
+        {
+            errorResult = Results.NotFound(new { error = "season-not-connected", season = canonical });
+            return false;
+        }
+
+        baseUrlOverride = candidate;
+        return true;
+    }
+
+    private string? ResolveSecondaryBaseUrlCandidate(string canonical)
+    {
         var candidate = options.ResolveSecondaryApiBaseUrl?.Invoke(canonical)
             ?? resolveSecondaryApiBaseUrl?.Invoke(canonical);
         if (string.IsNullOrWhiteSpace(candidate) && options.SecondaryApiBaseUrls is not null)
@@ -2691,16 +2723,26 @@ internal sealed class Portal(
             };
         }
 
-        if (string.IsNullOrWhiteSpace(candidate)
-            || !Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
-            || uri.Scheme is not ("http" or "https"))
+        return candidate;
+    }
+
+    private string? ResolveApiKeyForBaseUrl(string? baseUrl)
+    {
+        if (!string.IsNullOrWhiteSpace(baseUrl))
         {
-            errorResult = Results.NotFound(new { error = "season-not-connected", season = canonical });
-            return false;
+            var normalized = baseUrl.Trim().TrimEnd('/');
+            foreach (var season in new[] { HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic })
+            {
+                var candidate = this.ResolveSecondaryBaseUrlCandidate(season);
+                if (!string.IsNullOrWhiteSpace(candidate)
+                    && string.Equals(candidate.Trim().TrimEnd('/'), normalized, StringComparison.OrdinalIgnoreCase))
+                {
+                    return this.ResolveApiKeyForSeason(season);
+                }
+            }
         }
 
-        baseUrlOverride = candidate;
-        return true;
+        return this.ApiKey;
     }
 
     private string? ResolveApiKeyForSeason(string? canonicalSeason)
@@ -2728,7 +2770,31 @@ internal sealed class Portal(
         return this.ApiKey;
     }
 
-    private async Task<IResult> ForwardSignedJsonAsync(HttpContext context, string apiPath, string label, bool allowSecondary = false)
+    /// <summary>
+    /// Resolves a per-season API key from the season's own save folder (<c>save/s9/api-key.txt</c>,
+    /// <c>save/arena/api-key.txt</c>, <c>save/classic/api-key.txt</c>) when present and header-safe.
+    /// Returns <c>null</c> when no per-season file exists so <see cref="PortalOptions.SecondaryApiKeys"/>
+    /// or the primary key file can apply as fallback.
+    /// </summary>
+    /// <param name="season">Raw or canonical season key.</param>
+    /// <param name="options">Portal options supplying <see cref="PortalOptions.ApiKeyFile"/>.</param>
+    /// <param name="contentRoot">Bridge content root directory.</param>
+    /// <returns>The trimmed per-season API key, or <c>null</c>.</returns>
+    internal static string? ResolveSecondaryApiKeyFile(string? season, PortalOptions options, string contentRoot)
+    {
+        if (!HnmoSeasonInstance.TryParse(season, out var canonical) || canonical == HnmoSeasonInstance.SeasonSix)
+        {
+            return null;
+        }
+
+        var primaryKeyPath = Path.GetFullPath(Path.Combine(contentRoot, options.ApiKeyFile));
+        var seasonKeyPath = HnmoSeasonInstance.SaveFileFor(canonical, primaryKeyPath);
+        return string.Equals(seasonKeyPath, primaryKeyPath, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : ReadValidKey(seasonKeyPath);
+    }
+
+    internal async Task<IResult> ForwardSignedJsonAsync(HttpContext context, string apiPath, string label, bool allowSecondary = false)
     {
         if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary, out var baseUrlOverride, out var resolvedSeason, out var seasonError))
         {
@@ -2763,34 +2829,57 @@ internal sealed class Portal(
 
         try
         {
-            using var outbound = this.ApiRequest(HttpMethod.Post, apiPath, body, apiKey: effectiveApiKey, baseUrl: targetBaseUrl);
-            if (context.Request.Headers.TryGetValue(WebsiteSessions.AuthMethodHeaderName, out var authMethodVals)
-                && authMethodVals.FirstOrDefault() is { Length: > 0 } authMethod)
+            HttpRequestMessage CreateRequest(string? apiKey)
             {
-                outbound.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, authMethod);
+                var outbound = this.ApiRequest(HttpMethod.Post, apiPath, body, apiKey: apiKey, baseUrl: targetBaseUrl);
+                if (context.Request.Headers.TryGetValue(WebsiteSessions.AuthMethodHeaderName, out var authMethodVals)
+                    && authMethodVals.FirstOrDefault() is { Length: > 0 } authMethod)
+                {
+                    outbound.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, authMethod);
+                }
+
+                return outbound;
             }
 
-            using var response = await http.SendAsync(outbound, context.RequestAborted).ConfigureAwait(false);
+            using var response = await http.SendAsync(CreateRequest(effectiveApiKey), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
-            if (IsUpstreamKeyRejected(response, text))
+            var activeResponse = response;
+            HttpResponseMessage? fallbackResponse = null;
+            try
             {
-                return Results.Json(new { error = "temporary" }, statusCode: 503);
-            }
+                if (IsUpstreamKeyRejected(activeResponse, text)
+                    && !string.IsNullOrEmpty(this.ApiKey)
+                    && !string.Equals(effectiveApiKey, this.ApiKey, StringComparison.Ordinal))
+                {
+                    fallbackResponse = await http.SendAsync(CreateRequest(this.ApiKey), context.RequestAborted).ConfigureAwait(false);
+                    activeResponse = fallbackResponse;
+                    text = await activeResponse.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+                }
 
-            if (response.StatusCode is HttpStatusCode.OK
-                or HttpStatusCode.Unauthorized
-                or HttpStatusCode.Forbidden
-                or HttpStatusCode.NotFound
-                or HttpStatusCode.Conflict
-                or HttpStatusCode.TooManyRequests
-                or HttpStatusCode.BadRequest && text.StartsWith('{'))
+                if (IsUpstreamKeyRejected(activeResponse, text))
+                {
+                    return Results.Json(new { error = "temporary" }, statusCode: 503);
+                }
+
+                if (activeResponse.StatusCode is HttpStatusCode.OK
+                    or HttpStatusCode.Unauthorized
+                    or HttpStatusCode.Forbidden
+                    or HttpStatusCode.NotFound
+                    or HttpStatusCode.Conflict
+                    or HttpStatusCode.TooManyRequests
+                    or HttpStatusCode.BadRequest && text.StartsWith('{'))
+                {
+                    context.Response.Headers.CacheControl = "no-store";
+                    return Results.Content(text, "application/json", statusCode: (int)activeResponse.StatusCode);
+                }
+
+                logger.LogWarning("{Feature} on the website failed: {Status}", label, activeResponse.StatusCode);
+                return Results.Json(new { error = "server" }, statusCode: 502);
+            }
+            finally
             {
-                context.Response.Headers.CacheControl = "no-store";
-                return Results.Content(text, "application/json", statusCode: (int)response.StatusCode);
+                fallbackResponse?.Dispose();
             }
-
-            logger.LogWarning("{Feature} on the website failed: {Status}", label, response.StatusCode);
-            return Results.Json(new { error = "server" }, statusCode: 502);
         }
         catch (HttpRequestException)
         {

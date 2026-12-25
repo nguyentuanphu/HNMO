@@ -7,6 +7,7 @@ void loadWebsiteSettings();
 import { mountBonusText, mountTierName, mountTooltip } from "./mountChainText.js";
 import { loadGameName, showCommunityLinks } from "./gameName.js";
 import { appendSeasonToUrl, parseLaunchSeason } from "./launchSeason.js";
+import { resolveWebsiteCopy, shouldHideMasterForSeason } from "./websiteSeasonCopy.js";
 import { movingDataText, parseMovingData } from "./net/realmDiscovery.js";
 import { renderVietQrSvgDataUrl } from "./vietqr.js";
 
@@ -1071,7 +1072,7 @@ function refreshSeasonFeeds(): void {
 }
 const REFRESH_MS = 30000;
 function t(key: CopyKey): string {
-  return copy[language][key];
+  return resolveWebsiteCopy(copy, language, activeSeason(), key);
 }
 function element(id: string): HTMLElement {
   return document.getElementById(id)!;
@@ -1139,7 +1140,8 @@ function empty(id: string): void {
 }
 function renderStats(realm: Realm): void {
   const stats = clear("stats");
-  const isClassic = (realm.season ?? activeSeason()) === "classic";
+  const season = realm.season ?? activeSeason();
+  const hideMaster = shouldHideMasterForSeason(season);
   const accessLabel = realm.vipOnly ? `🔒 ${t("vipOnlyBadge")}` : t("openAccessBadge");
   const pvpLabel = realm.pvpEnabled === false ? "Non-PvP" : "PvP";
   const fields: [string, string][] = [
@@ -1150,7 +1152,7 @@ function renderStats(realm: Realm): void {
     [`${pvpLabel} · ${accessLabel}`, t("pvpAccessLabel")],
     [String(realm.maximumLevel), t("maxLevel")],
     [String(realm.maximumPartySize), t("party")],
-    ...(isClassic ? [] as [string, string][] : [
+    ...(hideMaster ? [] as [string, string][] : [
       [`${realm.masterExperienceRate}×`, t("master")] as [string, string],
       [String(realm.maximumMasterLevel), t("maxMaster")] as [string, string],
     ]),
@@ -1582,9 +1584,9 @@ function renderDetails(): void {
   for (const event of events ?? []) upcomingTarget.append(renderUpcomingEvent(event));
   // Character ranking.
   const characters = details?.characters;
-  const isClassicDetails = activeSeason() === "classic";
+  const hideMasterDetails = shouldHideMasterForSeason(activeSeason());
   if (characters === null || characters === undefined) table("ranking", [], [], details ? t("partUnavailable") : "");
-  else if (isClassicDetails) {
+  else if (hideMasterDetails) {
     table("ranking", [[t("rank"), false], [t("character"), false], [t("className"), false], [t("level"), true], [t("resets"), true]],
       characters.map((c) => [c.rank, c.name ?? "—", localized(c.className), c.level, c.resets]), t("noRanking"));
   } else {

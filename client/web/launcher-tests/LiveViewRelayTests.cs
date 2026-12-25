@@ -24,6 +24,8 @@ using NUnit.Framework;
 [NonParallelizable]
 public sealed class LiveViewRelayTests
 {
+    private const string OldKey = "old-season-key";
+
     private readonly ConcurrentQueue<string> _requests = new();
     private Func<string, bool>? _previousGate;
     private string _folder = string.Empty;
@@ -57,19 +59,37 @@ public sealed class LiveViewRelayTests
         this._gameServer.MapPost("/api/website/account/live/update", async (HttpContext context) =>
         {
             await this.RememberAsync(context);
+            if (context.Request.Headers["X-Api-Key"] == OldKey)
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return;
+            }
+
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(this._update(Interlocked.Increment(ref this._updates)));
+        });
+        this._gameServer.MapPost("/api/website/account/live/state", async (HttpContext context) =>
+        {
+            await this.RememberAsync(context);
+            if (context.Request.Headers["X-Api-Key"] == OldKey)
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return;
+            }
+
+            await context.Response.WriteAsJsonAsync(new { ok = true });
         });
         await this._gameServer.StartAsync();
 
         this._http = new HttpClient();
-        var options = new PortalOptions { ApiBaseUrl = this._gameServer.Urls.First(), ApiKeyFile = "api-key.txt" };
+        var options = new PortalOptions { ApiBaseUrl = this._gameServer.Urls.First(), ApiKeyFile = "api-key.txt", ArenaApiBaseUrl = () => this._gameServer.Urls.First(), ResolveSecondaryApiKey = _ => OldKey };
         this._portal = new Portal(options, this._folder, this._http, NullLogger<Portal>.Instance);
         this._token = this._portal.Sessions.Create("alice", string.Empty, WebsiteAuthMethod.Google, DateTimeOffset.UtcNow)!;
         this._website = CreateApp();
         this._website.UseWebSockets();
         this._website.Map("/spectate", (RequestDelegate)this._portal.LiveSpectateAsync);
         this._website.Map("/stream", (RequestDelegate)this._portal.LiveStreamAsync);
+        this._website.MapPost("/state", (Func<HttpContext, Task<IResult>>)(context => this._portal.ForwardSignedJsonAsync(context, "api/website/account/live/state", "state", allowSecondary: true)));
         await this._website.StartAsync();
         this._address = new Uri(this._website.Urls.First());
     }
@@ -255,6 +275,30 @@ public sealed class LiveViewRelayTests
         });
         var third = this._requests.ElementAt(2);
         Assert.That(third, Does.Contain("\"lootAfter\":7").And.Contain("\"alertsAfter\":1").And.Contain("\"sessionId\":\"abc\""));
+    }
+
+    /// <summary>
+    /// When the season's own key is out of date, the request is sent again with the website's key, and the game server still
+    /// learns how the player signed in.
+    /// </summary>
+    [Test]
+    public async Task KeepsTheSignInWhenTheSeasonKeyIsOldAsync()
+    {
+        using var state = new HttpRequestMessage(HttpMethod.Post, new Uri(this._address, "/state?season=arena")) { Content = new StringContent("{\"character\":\"Hero\"}", Encoding.UTF8, "application/json") };
+        state.Headers.Add(WebsiteSessions.AuthMethodHeaderName, "google");
+        using var answer = await this._http.SendAsync(state);
+        Assert.That(answer.IsSuccessStatusCode, Is.True);
+        Assert.That(this._requests, Has.Count.EqualTo(2).And.All.StartsWith("google|"));
+
+        this._requests.Clear();
+        this._update = _ => "{\"state\":{\"character\":{\"level\":10}}}";
+        using var stream = new HttpRequestMessage(HttpMethod.Get, new Uri(this._address, "/stream?character=Hero&season=arena"));
+        stream.Headers.Add("Cookie", $"{WebsiteSessions.CookieName}={this._token}");
+        stream.Headers.Add("Sec-Fetch-Site", "same-origin");
+        using var response = await this._http.SendAsync(stream, HttpCompletionOption.ResponseHeadersRead);
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
+        Assert.That(await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(20)), Is.EqualTo("event: state"));
+        Assert.That(this._requests.Take(2), Has.All.StartsWith("google|"));
     }
 
     private static WebApplication CreateApp()

@@ -119,9 +119,9 @@
 
 .typeahead-selected-value-text {
     flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .typeahead-single-value-remove {

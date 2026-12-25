@@ -60,7 +60,7 @@ public static class PentagramDrops
             {
                 if (drop.MonsterNumber == monster
                     && nextRandom(FullChance) < drop.Chance
-                    && gameContext.Configuration.Items.FirstOrDefault(d => d.Group == 12 && d.Number == drop.ItemNumber) is { } definition)
+                    && gameContext.Configuration.Items.FirstOrDefault(d => d.IsActive && d.Group == 12 && d.Number == drop.ItemNumber) is { } definition)
                 {
                     items.Add(new TemporaryItem { Definition = definition, Durability = 1 });
                 }
@@ -80,7 +80,7 @@ public static class PentagramDrops
     {
         if (configuration.PentagramDropChance > 0 && nextRandom(FullChance) < configuration.PentagramDropChance)
         {
-            var pentagrams = gameContext.Configuration.Items.Where(Pentagram.IsPentagram).ToList();
+            var pentagrams = gameContext.Configuration.Items.Where(item => item.IsActive && Pentagram.IsPentagram(item)).ToList();
             if (pentagrams.Count > 0)
             {
                 return CreatePentagram(pentagrams[nextRandom(pentagrams.Count)], nextRandom);
@@ -95,7 +95,7 @@ public static class PentagramDrops
         if (configuration.ErrtelDropChance > 0 && nextRandom(FullChance) < configuration.ErrtelDropChance)
         {
             var number = ErrtelNumbers[nextRandom(ErrtelNumbers.Length)];
-            var errtel = gameContext.Configuration.Items.FirstOrDefault(d => d.Group == 12 && d.Number == number);
+            var errtel = gameContext.Configuration.Items.FirstOrDefault(d => d.IsActive && d.Group == 12 && d.Number == number);
             if (errtel is not null && FirstOptions(configuration, number).Count > 0)
             {
                 var item = new TemporaryItem { Definition = errtel, Durability = 1 };
@@ -136,7 +136,7 @@ public static class PentagramDrops
         {
             if (roll < chance)
             {
-                return gameContext.Configuration.Items.FirstOrDefault(d => d.Number == pentagram && Pentagram.IsPentagram(d));
+                return gameContext.Configuration.Items.FirstOrDefault(d => d.IsActive && d.Number == pentagram && Pentagram.IsPentagram(d));
             }
 
             roll -= chance;

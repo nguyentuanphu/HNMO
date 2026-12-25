@@ -43,6 +43,44 @@ public class DataSourceBaseTests
     }
 
     /// <summary>
+    /// Opening another account loads it with a new context, so going back to the first one doesn't show old data.
+    /// </summary>
+    [Test]
+    public async Task AnotherOwnerIsLoadedWithANewContextAsync()
+    {
+        var (source, contexts, first, second) = CreateSourceWithTwoAccounts(hasChanges: false);
+        using (source)
+        {
+            Assert.That(await source.GetOwnerAsync(first).ConfigureAwait(false), Is.InstanceOf<Account>());
+            await source.GetOwnerAsync(first).ConfigureAwait(false);
+            Assert.That(contexts, Has.Count.EqualTo(1), "the same account keeps its context");
+
+            await source.GetOwnerAsync(second).ConfigureAwait(false);
+            await source.GetOwnerAsync(first).ConfigureAwait(false);
+
+            Assert.That(contexts, Has.Count.EqualTo(3));
+            contexts[0].Verify(c => c.Dispose(), Times.Once);
+        }
+    }
+
+    /// <summary>
+    /// Pending changes are not thrown away when another account is opened.
+    /// </summary>
+    [Test]
+    public async Task AnotherOwnerKeepsAContextWithPendingChangesAsync()
+    {
+        var (source, contexts, first, second) = CreateSourceWithTwoAccounts(hasChanges: true);
+        using (source)
+        {
+            await source.GetOwnerAsync(first).ConfigureAwait(false);
+            await source.GetOwnerAsync(second).ConfigureAwait(false);
+
+            Assert.That(contexts, Has.Count.EqualTo(1));
+            contexts[0].Verify(c => c.Dispose(), Times.Never);
+        }
+    }
+
+    /// <summary>
     /// A failing load throws the context away too, and the original exception arrives at the caller.
     /// </summary>
     [Test]
@@ -68,6 +106,24 @@ public class DataSourceBaseTests
         Assert.That(owner, Is.Not.Null);
         Assert.That(contexts, Has.Count.EqualTo(2));
         contexts[0].Verify(c => c.Dispose(), Times.Once);
+    }
+
+    private static (TestDataSource Source, List<Mock<IContext>> Contexts, Guid First, Guid Second) CreateSourceWithTwoAccounts(bool hasChanges)
+    {
+        var first = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid() };
+        var second = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid() };
+        var contexts = new List<Mock<IContext>>();
+        var provider = new Mock<IPersistenceContextProvider>();
+        provider.Setup(p => p.CreateNewContext()).Returns(() =>
+        {
+            var context = new Mock<IContext>();
+            context.SetupGet(c => c.HasChanges).Returns(hasChanges);
+            context.Setup(c => c.GetByIdAsync<Account>(first.Id, It.IsAny<CancellationToken>())).ReturnsAsync(first);
+            context.Setup(c => c.GetByIdAsync<Account>(second.Id, It.IsAny<CancellationToken>())).ReturnsAsync(second);
+            contexts.Add(context);
+            return context.Object;
+        });
+        return (new TestDataSource(provider.Object), contexts, first.Id, second.Id);
     }
 
     private sealed class TestDataSource : DataSourceBase<Account>
