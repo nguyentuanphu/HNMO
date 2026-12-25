@@ -6145,4 +6145,46 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="PageHelpTextSeasonAccount" xml:space="preserve">
     <value>Trang này mở nhân vật, kho đồ, vật phẩm và chỉ số mà tài khoản có ở mùa của trang quản trị này. Tên đăng nhập, mật khẩu, e-mail, trạng thái và coin dùng chung cho mọi mùa và được đổi trong khung riêng.</value>
   </data>
+  <data name="CastleSiegeRewards" xml:space="preserve">
+    <value>Phần thưởng Công Thành Chiến</value>
+  </data>
+  <data name="CastleSiegeNoRewardsConfigured" xml:space="preserve">
+    <value>Chưa cấu hình phần thưởng Công Thành Chiến. Mặc định bên thắng không nhận vật phẩm và nhận 0 điểm guild.</value>
+  </data>
+  <data name="CastleSiegeRewardItem" xml:space="preserve">
+    <value>Vật phẩm thưởng tham gia</value>
+  </data>
+  <data name="CastleSiegeNoRewardItem" xml:space="preserve">
+    <value>Không tặng vật phẩm</value>
+  </data>
+  <data name="CastleSiegeAddRewardItem" xml:space="preserve">
+    <value>Chọn vật phẩm thưởng</value>
+  </data>
+  <data name="CastleSiegeClearRewardItem" xml:space="preserve">
+    <value>Bỏ vật phẩm</value>
+  </data>
+  <data name="CastleSiegeWinnerGuildScore" xml:space="preserve">
+    <value>Điểm guild thắng thành</value>
+  </data>
+  <data name="CastleSiegeAllianceGuildScore" xml:space="preserve">
+    <value>Điểm guild liên minh thắng</value>
+  </data>
+  <data name="CastleSiegeParticipantMinSeconds" xml:space="preserve">
+    <value>Thời gian tham gia tối thiểu (giây)</value>
+  </data>
+  <data name="CastleSiegeSaveRewards" xml:space="preserve">
+    <value>Lưu phần thưởng</value>
+  </data>
+  <data name="CastleSiegeRewardsUpdated" xml:space="preserve">
+    <value>Đã lưu phần thưởng Công Thành Chiến.</value>
+  </data>
+  <data name="CastleSiegeErrorRewardOutOfRange" xml:space="preserve">
+    <value>Giá trị phần thưởng không được âm.</value>
+  </data>
+  <data name="CastleSiegeErrorRewardItemNotFound" xml:space="preserve">
+    <value>Không tìm thấy vật phẩm thưởng đã chọn trong mùa này.</value>
+  </data>
+  <data name="CastleSiegeErrorSaveFailed" xml:space="preserve">
+    <value>Cơ sở dữ liệu chưa lưu được thay đổi.</value>
+  </data>
 </root>

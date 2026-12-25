@@ -145,6 +145,49 @@ else
             </div>
         </div>
 
+        <div class="card mb-3" id="castle-siege-rewards">
+            <div class="card-body">
+                <h2 class="h5">@Resources.CastleSiegeRewards</h2>
+                @if (snapshot.RewardItemGroup is null && snapshot.GuildScoreCastleSiege == 0 && snapshot.GuildScoreCastleSiegeMembers == 0)
+                {
+                    <div class="alert alert-info py-2" role="status" id="castle-siege-no-rewards">
+                        @Resources.CastleSiegeNoRewardsConfigured
+                    </div>
+                }
+                <div class="mb-3">
+                    @if (this._hasRewardItem)
+                    {
+                        <div class="d-flex flex-wrap align-items-end gap-3">
+                            <LookupNumberField Id="castle-siege-reward-item" Kind="GamePictureKind.Item" Label="@Resources.CastleSiegeRewardItem" PictureSize="56" Group="this._rewardItemGroup" GroupChanged="group => this._rewardItemGroup = (byte)group" Number="this._rewardItemNumber" NumberChanged="number => this._rewardItemNumber = (short)number" Disabled="this._isWorking" />
+                            <button type="button" id="castle-siege-clear-reward-item" class="btn btn-sm btn-outline-secondary" @onclick="this.ClearRewardItem" disabled="@this._isWorking">@Resources.CastleSiegeClearRewardItem</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="text-muted" id="castle-siege-no-reward-item">@Resources.CastleSiegeNoRewardItem</span>
+                            <button type="button" id="castle-siege-add-reward-item" class="btn btn-sm btn-outline-secondary" @onclick="this.AddRewardItem" disabled="@this._isWorking">+ @Resources.CastleSiegeAddRewardItem</button>
+                        </div>
+                    }
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <label for="castle-siege-winner-score" class="form-label">@Resources.CastleSiegeWinnerGuildScore</label>
+                        <input id="castle-siege-winner-score" type="number" min="0" class="form-control" @bind="this._guildScoreWinner" disabled="@this._isWorking" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="castle-siege-alliance-score" class="form-label">@Resources.CastleSiegeAllianceGuildScore</label>
+                        <input id="castle-siege-alliance-score" type="number" min="0" class="form-control" @bind="this._guildScoreMembers" disabled="@this._isWorking" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="castle-siege-participant-min-seconds" class="form-label">@Resources.CastleSiegeParticipantMinSeconds</label>
+                        <input id="castle-siege-participant-min-seconds" type="number" min="0" class="form-control" @bind="this._participantRewardMinSeconds" disabled="@this._isWorking" />
+                    </div>
+                </div>
+                <button id="castle-siege-save-rewards" title="@HelpResources.PageHelpHintSave" type="button" class="btn btn-primary" @onclick="this.SaveRewardsAsync" disabled="@this._isWorking">@Resources.CastleSiegeSaveRewards</button>
+            </div>
+        </div>
+
         <div class="card mb-3">
             <div class="card-body">
                 <h2 class="h5">@Resources.CastleSiegeRegisteredGuilds</h2>
