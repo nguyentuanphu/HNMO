@@ -74,18 +74,19 @@ public sealed class EscrowContractsPlugIn :
     /// </summary>
     /// <param name="login">The login name.</param>
     /// <returns><c>true</c>, if it has.</returns>
-    public bool HasSomethingFor(string login)
-    {
-        var utcNow = DateTime.UtcNow;
-        var credit = this.GetTradeCreditEngine().GetAccount(login);
-        return credit.SpendableUnits > 0
-            || credit.LockedCashOutUnits > 0
-            || this.GetEngine().Store.Read(data =>
-                data.OwedDeliveries.Any(o => string.Equals(o.RecipientLogin, login, StringComparison.OrdinalIgnoreCase))
-                || data.Contracts.Any(c => EscrowDirectVndEngine.FindLapsedReservation(c, login, utcNow) is not null
-                    || (c.Status is EscrowContractStatus.Open or EscrowContractStatus.Frozen or EscrowContractStatus.ReservedForPayment or EscrowContractStatus.BuyerMarkedPaid or EscrowContractStatus.Disputed
-                        && (string.Equals(c.SellerLogin, login, StringComparison.OrdinalIgnoreCase) || string.Equals(c.AcceptedByLogin, login, StringComparison.OrdinalIgnoreCase)))));
-    }
+    public bool HasSomethingFor(string login) => HasSomethingFor(this.GetEngine().Store, login, DateTime.UtcNow);
+
+    /// <summary>The same as <see cref="HasSomethingFor(string)"/>, for a store which is read without the plug-in.</summary>
+    /// <param name="store">The escrow store.</param>
+    /// <param name="login">The login name.</param>
+    /// <param name="utcNow">The time.</param>
+    /// <returns><c>true</c>, if it has.</returns>
+    public static bool HasSomethingFor(EscrowStore store, string login, DateTime utcNow) => store.Read(data =>
+        (data.TradeCreditAccounts.TryGetValue(login, out var credit) && (credit.SpendableUnits > 0 || credit.LockedCashOutUnits > 0))
+        || data.OwedDeliveries.Any(o => string.Equals(o.RecipientLogin, login, StringComparison.OrdinalIgnoreCase))
+        || data.Contracts.Any(c => EscrowDirectVndEngine.FindLapsedReservation(c, login, utcNow) is not null
+            || (c.Status is EscrowContractStatus.Open or EscrowContractStatus.Frozen or EscrowContractStatus.ReservedForPayment or EscrowContractStatus.BuyerMarkedPaid or EscrowContractStatus.Disputed
+                && (string.Equals(c.SellerLogin, login, StringComparison.OrdinalIgnoreCase) || string.Equals(c.AcceptedByLogin, login, StringComparison.OrdinalIgnoreCase)))));
 
     /// <summary>Checks whether <paramref name="item"/> is blocked from re-trading or re-escrowing due to post-escrow cooldown.</summary>
     /// <param name="player">Holding player.</param>

@@ -2759,6 +2759,8 @@ interface PublicMarketListing {
   item: { NameEn: string; NameVi: string; Level: number };
 }
 interface PublicMarket {
+  /** Set when the server's own rules don't allow the market. */
+  feature?: string;
   v: number;
   enabled: boolean;
   listings?: PublicMarketListing[];
@@ -2805,6 +2807,10 @@ function renderMarketSeasons(): void {
 function renderMarket(): void {
   const notice = element("market-notice");
   const data = marketData;
+  // The host may not use the market: the page doesn't show it at all. A market which is only switched off says so.
+  const locked = data !== null && !data.enabled && typeof data.feature === "string";
+  element("market").hidden = locked;
+  element("market-nav").hidden = locked;
   const vi = language === "vi";
   if (data === null) notice.textContent = t("marketOffline");
   else if (!data.enabled) notice.textContent = t("marketOff");
