@@ -6,7 +6,8 @@
 import { isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import type { Party } from '../game/party.js';
 import type { Connection } from '../net/connection.js';
-import { nativeTextPx, fittedPanelScale, fittedDockTop } from './nativeText.js';
+import { nativeTextPx, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
+import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 interface MemberRow {
   index: number; name: string; map_text: string; coord_text: string; hp_text: string; hp_percent: number;
@@ -136,10 +137,17 @@ export class PartyWindow {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
-    const scale = fittedPanelScale(PANEL_WIDTH, 429);
-    this.doc.setScale(scale);
+    const frame = this.doc.seasonNine;
+    const unit = frame ? SEASON_NINE_UNIT : 1;
+    const width = (frame ? frame.width : PANEL_WIDTH) * unit;
+    const height = (frame ? frame.height : 429) * unit;
+    const scale = fittedPanelScale(width, height);
+    this.doc.setScale(scale * unit);
     Object.assign(panel.style, {
-      left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${fittedDockTop(429, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
+      left: `${window.innerWidth - width * scale}px`,
+      top: `${frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(429, scale)}px`,
+      transform: `scale(${scale * unit})`,
+      transformOrigin: 'left top',
     });
     this.model.text_px = nativeTextPx();
     this.doc.update();

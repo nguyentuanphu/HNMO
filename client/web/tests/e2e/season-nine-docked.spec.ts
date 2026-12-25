@@ -327,3 +327,53 @@ for (const season of ['s6', 'arena', 'classic']) {
     expect(res).toEqual({ isS9: false, overlap: false, outOfScreen: false, statBtns: 5 });
   });
 }
+
+async function openParty(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; rows: number; kickBtns: number }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ season, language }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    (await load('dataRoot')).setSeason(season);
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const connection = new Proxy({}, { get: () => () => undefined });
+    const { Party } = await load('game/party');
+    const party = new Party(connection);
+    party.members = [
+      { index: 0, number: 0, name: 'LeaderHN', map: 0, x: 130, y: 128, life: 900, maxLife: 1000 },
+      { index: 1, number: 1, name: 'MemberTwo', map: 2, x: 210, y: 45, life: 450, maxLife: 800 },
+    ];
+    const { PartyWindow } = await load('ui/partyWindow');
+    const win = new PartyWindow({ connection, party, heroName: 'LeaderHN', mapName: (m: number) => m === 0 ? 'Lorencia' : 'Devias', parent: document.body });
+    await win.open();
+    const panel = (win as any).doc.$('#panel') as HTMLElement;
+    const r = panel.getBoundingClientRect();
+    return {
+      isS9: panel.classList.contains('s9-frame') && panel.classList.contains('s9w-party_info'),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      rows: panel.querySelectorAll('.party-row').length,
+      kickBtns: panel.querySelectorAll('.party-kick-btn').length,
+    };
+  }, { season, language });
+}
+
+for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+  for (const language of ['en', 'vi'] as const) {
+    test(`party_info stands in PartyFrame (${label}, ${language})`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      const res = await openParty(page, 's9', language);
+      expect(res).toEqual({ isS9: true, outOfScreen: false, rows: 2, kickBtns: 2 });
+    });
+  }
+}
+
+for (const season of ['s6', 'arena', 'classic']) {
+  test(`another season keeps its own party_info (${season})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const res = await openParty(page, season, 'vi');
+    expect(res).toEqual({ isS9: false, outOfScreen: false, rows: 2, kickBtns: 2 });
+  });
+}
