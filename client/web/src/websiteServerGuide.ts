@@ -64,7 +64,7 @@ function storage(facts: ServerGuideFacts): HTMLElement {
   if (facts.inventory) line(result, 'bagExtensions', facts.inventory.maximumExtensions);
   if (facts.vault) {
     line(result, 'vaultPages', facts.vault.defaultVaultCount, facts.vault.vipExtraVaults, facts.vault.maxVaultsPerAccount);
-    if (facts.vault.purchaseExtraVaultCost > 0) line(result, 'vaultBuy', facts.vault.purchaseExtraVaultCost, facts.vault.purchaseCoinType);
+    if (facts.vault.purchaseExtraVaultCost > 0) line(result, 'vaultBuy', facts.vault.purchaseExtraVaultCost, coinName(facts.vault.purchaseCoinType));
     else line(result, 'vaultBuyOff');
   }
   return result;
@@ -78,8 +78,8 @@ function vipLevel(level: GuideVip): HTMLElement {
   const result = node('div'); result.className = 'server-guide-offer'; result.append(node('h4', name(level)));
   if (level.experiencePercent > 0) line(result, 'expBenefit', level.experiencePercent);
   if (level.zenPercent > 0) line(result, 'zenBenefit', level.zenPercent);
-  if (level.dailyCoins > 0) line(result, 'dailyBenefit', level.dailyCoins, level.dailyCoinType);
-  for (const offer of level.offers) line(result, 'offer', offer.days, offer.price, offer.coinType);
+  if (level.dailyCoins > 0) line(result, 'dailyBenefit', level.dailyCoins, coinName(level.dailyCoinType));
+  for (const offer of level.offers) line(result, 'offer', offer.days, offer.price, coinName(offer.coinType));
   return result;
 }
 function vip(facts: ServerGuideFacts): HTMLElement {

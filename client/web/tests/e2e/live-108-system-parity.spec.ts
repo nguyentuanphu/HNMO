@@ -353,7 +353,8 @@ test('Escrow + TradeCredit + Admin CashShop/GiftBox -> Website #txHistory parity
     await openAdmin(admin, '/escrow-contracts', '#escrow-trade-credit-config');
     await expect(admin.locator('#escrow-trade-credit-warning')).toBeVisible();
     await expect(admin.locator('#escrow-tc-enabled')).not.toBeChecked();
-    await expect(admin.locator('#escrow-contracts-table')).toBeVisible();
+    // Without a contract the list is an empty box, which has no height and so doesn't count as visible.
+    await expect(admin.locator('#escrow-contracts-table')).toBeAttached();
     await expect(admin.locator('#escrow-fee-breakdown-card')).toBeVisible();
 
     if (canGrantCoins) {

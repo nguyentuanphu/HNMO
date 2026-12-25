@@ -960,4 +960,6 @@
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 14 bộ thần của Season 9 và ngừng rơi hai món không dùng đến (Gem of Secret và Blind Parchment).</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Tên kỹ năng tiếng Việt</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Thay các tên kỹ năng tiếng Việt do máy dịch bằng tên đã sửa. Tên chủ máy đã đổi được giữ nguyên.</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: thương nhân Chợ Loren (683–688)</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Trang bị cửa hàng Season 9 và đặt sáu thương nhân (683–688) trên bản đồ Chợ Loren khi chạy Season 9.</value></data>
 </root>
