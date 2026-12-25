@@ -307,6 +307,7 @@ public class BuyRequestAction
             {
                 if (!hasRemaining && offTrader.OffTradeStopWhenSoldOut && offTrader.AccountLoginName is { } offLogin)
                 {
+                    offTrader.LiveSessionTracker.StopReason = LiveStopReason.SoldOut;
                     await requestedPlayer.GameContext.OfflinePlayerManager.StopAsync(offLogin).ConfigureAwait(false);
                 }
                 else

@@ -5140,6 +5140,9 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="PageHelpTextEscrowContracts" xml:space="preserve">
     <value>Kiểm tra và xử lý hợp đồng ký gửi giữa người chơi, tạm giữ Trade Credit, trạng thái giao dịch VND, khiếu nại và giải ngân. Chế độ tiền thật mặc định TẮT cho tới khi quản trị bật.</value>
   </data>
+  <data name="PageHelpTextLiveView" xml:space="preserve">
+    <value>Chọn cho từng mùa những phần xem nhân vật trực tiếp mà người chơi được dùng trên website, từ cấp VIP nào, và bao nhiêu người được xem cùng lúc.</value>
+  </data>
   <data name="PageHelpTextEventAlerts" xml:space="preserve">
     <value>Cấu hình nhắc lịch trước giờ sự kiện qua Web Push trình duyệt và kênh Discord, bao gồm số phút báo trước và nhóm sự kiện.</value>
   </data>

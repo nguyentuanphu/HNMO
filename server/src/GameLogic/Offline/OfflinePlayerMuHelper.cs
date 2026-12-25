@@ -84,7 +84,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         {
             if (!HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
             {
-                this.TriggerStopOfSession();
+                this.TriggerStopOfSession(LiveStopReason.Unavailable);
                 return;
             }
 
@@ -92,7 +92,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             {
                 if (!HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
                 {
-                    this.TriggerStopOfSession();
+                    this.TriggerStopOfSession(LiveStopReason.Unavailable);
                 }
             };
             HubFeatureGate.Default.FeatureAvailabilityChanged += this._featureGateHandler;
@@ -149,13 +149,15 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     /// <summary>
     /// Ends the session, once, outside of the tick: the end waits until the tick loop is done, so a tick which waits for the end never finishes.
     /// </summary>
-    private void TriggerStopOfSession()
+    /// <param name="reason">The reason which the player is told.</param>
+    private void TriggerStopOfSession(LiveStopReason reason)
     {
         if (Interlocked.CompareExchange(ref this._stopRequested, 1, 0) != 0)
         {
             return;
         }
 
+        this._player.LiveSessionTracker.StopReason = reason;
         _ = DetachedTask.Run(this.StopSessionAsync);
     }
 
@@ -249,7 +251,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             && !this._player.IsOffTrade
             && !HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
         {
-            this.TriggerStopOfSession();
+            this.TriggerStopOfSession(LiveStopReason.Unavailable);
             return;
         }
 
@@ -260,7 +262,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
         if (!await this._zenHandler.DeductZenAsync().ConfigureAwait(false))
         {
-            this.TriggerStopOfSession();
+            this.TriggerStopOfSession(LiveStopReason.NoZen);
             return;
         }
 
@@ -322,7 +324,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             if (this._player.Account?.LoginName is { } loginName)
             {
                 this._player.Logger.LogInformation("Offline player died and successfully respawned. Stopping session for {0}.", loginName);
-                this.TriggerStopOfSession();
+                this.TriggerStopOfSession(LiveStopReason.Died);
             }
 
             return true;

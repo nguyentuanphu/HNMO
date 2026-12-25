@@ -114,6 +114,8 @@ public static class LoginNameStates
             ]),
         new("itemStacks.account") { RowKey = Key("{}") },
         new("jewelBank", Keys("Accounts"), Own("PendingWithdrawals[].LoginName"), Log("Log[].LoginName")),
+        new("liveViewAlerts", Own("[].LoginName")),
+        new("liveViewHistory", Own("LoginName", Lower)) { RowKey = Key("{}|*", Lower) },
         new("luckyNumber", Keys("OwedByAccount"), Own("Rounds[].Picks[].LoginName"), Own("Rounds[].Winners[].LoginName")),
         new("marriage", Own("Couples[].PartnerALogin"), Own("Couples[].PartnerBLogin")),
         new("missions", Keys("Accounts"), Own("Accounts.*.InvitedBy"), Reference("Accounts.*.Owed[].Reference"), Own("Characters.*.Account")),
@@ -172,7 +174,7 @@ public static class LoginNameStates
     {
         "bankEscrowPaid", "bankTopUpTaken", "bootstrap.nameDuplicates", "catchupCap", "customRanks", "customRanks.character", "eventAlerts",
         "giftBox.activity", "giftBox.letter", "giftBox.send", "guilds", "guilds.guild", "guilds.owed", "guilds.today", "host.setupChecklist",
-        "hostFeaturePauses", "hostPhoneReach", "hostWindow", "itemDefinitionsMeta", "moderation.salt", "moneyGates", "news", "news.post",
+        "hostFeaturePauses", "hostPhoneReach", "hostWindow", "itemDefinitionsMeta", "liveViewConfig", "moderation.salt", "moneyGates", "news", "news.post",
         "offlineWhispers", "offlineWhispers.queue", "partyOptions", "playerStore.pendingLock", "qol", "s9.muun", "seasonPlan",
         "server.rates", "serverRates", "stateRetention", "talismans", "talismans.character", "timetable", "topRaces.owed", "topRaces.seen",
         "websiteMail", "websiteStripeTestCheckout", "websiteTestTopUp", "websiteTestTopUpOrders",

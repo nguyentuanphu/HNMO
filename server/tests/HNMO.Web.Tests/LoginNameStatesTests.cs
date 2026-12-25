@@ -46,6 +46,8 @@ public sealed partial class LoginNameStatesTests
         ["gmManager"] = "GmPermissionStore+StoredState",
         ["itemMarket"] = "MarketStoreData",
         ["jewelBank"] = "JewelBankStoreData",
+        ["liveViewAlerts"] = "LiveAlertSubscription[]",
+        ["liveViewHistory"] = "LiveCharacterHistoryEntry",
         ["luckyNumber"] = "LuckyNumberStoreData",
         ["marriage"] = "MarriageStoreData",
         ["missions"] = "MissionStoreData",
