@@ -308,12 +308,29 @@
                     <a class="btn btn-sm btn-light ms-2" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
                 </div>
             }
+            @if (this._isAdministrator && HostFeatureSource.Current() is { IsNoticeTime: true } && DeveloperHub.HostRulesNoticeEndsUtc() is { } noticeEnds)
+            {
+                <div class="alert alert-warning" role="status" id="host-rules-notice">
+                    @L(
+                        $"This server has no Google account yet. From {noticeEnds.ToLocalTime():d MMM yyyy} it keeps 3 players, 1 season and 10 bots, and some functions close. Sign in with Google to keep everything.",
+                        $"Máy chủ này chưa có tài khoản Google. Từ ngày {noticeEnds.ToLocalTime():dd/MM/yyyy} chỉ còn 3 người chơi, 1 season, 10 bot, và một số chức năng sẽ khoá. Đăng nhập Google để giữ tất cả.")
+                    <a class="btn btn-sm btn-primary ms-2" href="host-profile">@L("Host profile", "Hồ sơ máy chủ")</a>
+                </div>
+            }
             @if (this._isTwoFactorSetupPending)
             {
                 <div class="alert alert-warning" role="alert">
                     <h2 class="h5">@Resources.TwoFactorRequiredTitle</h2>
                     <p class="mb-2">@Resources.TwoFactorRequiredDescription</p>
                     <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-primary btn-sm" href="account/security">@Resources.SetUpAuthenticator</a>
+                </div>
+            }
+            else if (this.BlockedFeatureId is { } hostFeature && hostFeature.StartsWith(HostFeatureSource.IdPrefix, StringComparison.Ordinal))
+            {
+                <div class="alert alert-info" role="status" id="host-feature-route-guard">
+                    <h2 class="h5">@L("Sign in with Google to use this page", "Đăng nhập Google để dùng trang này")</h2>
+                    <p class="mb-2">@L("This function is for servers with a Google account. What you set here before is kept.", "Chức năng này dành cho máy chủ có tài khoản Google. Những gì bạn đã cài ở đây vẫn được giữ nguyên.")</p>
+                    <a class="btn btn-primary btn-sm" href="host-profile">@L("Host profile", "Hồ sơ máy chủ")</a>
                 </div>
             }
             else if (this.BlockedFeatureId is { } blockedFeature)

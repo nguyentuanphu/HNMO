@@ -42,6 +42,12 @@ public sealed class DeveloperHubState
     /// </summary>
     public DateTime? GraceStartedUtc { get; set; }
 
+    /// <summary>
+    /// Gets or sets when the notice time of a host without a linked account began (UTC), see
+    /// <see cref="DeveloperHub.NoteHostRulesStart"/>. For a new server it lies so far back that the time is over.
+    /// </summary>
+    public DateTime? HostRulesNoticeStartedUtc { get; set; }
+
     /// <summary>Gets or sets when the first-setup report was taken by the hub (UTC); none: not yet.</summary>
     public DateTime? SetupReportedUtc { get; set; }
 

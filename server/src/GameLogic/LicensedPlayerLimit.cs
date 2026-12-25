@@ -406,7 +406,7 @@ public static class LicensedPlayerLimit
             }
         }
 
-        var effectiveCap = FolderSeat.IsBlocked ? 0 : effective;
+        var effectiveCap = FolderSeat.IsBlocked ? 0 : BoundForHost(effective, hasEntitlement);
         NotifyMaximumChanged(effectiveCap);
 
         // Without a seat the folder allows nobody; kept apart from the stored maximum, so a free seat gives it back.
@@ -448,12 +448,16 @@ public static class LicensedPlayerLimit
 
     private static int ResolveEffectiveMaximum(DateTime nowUtc)
     {
-        var derived = EvaluateSource(nowUtc).Maximum;
+        var limits = EvaluateSource(nowUtc);
         lock (LimitSync)
         {
-            return FolderSeat.IsBlocked ? 0 : Bound(_maximum, derived);
+            return FolderSeat.IsBlocked ? 0 : BoundForHost(Bound(_maximum, limits.Maximum), limits.HasEntitlement);
         }
     }
+
+    /// <summary>A host without a linked account and without a licence has fewer places than the free plan.</summary>
+    private static int BoundForHost(int maximum, bool hasEntitlement)
+        => !hasEntitlement && HostFeatureSource.Current()?.PlayerLimit is { } limit ? Math.Min(maximum, limit) : maximum;
 
     /// <summary>
     /// The limit in force. One that was derived here follows the licence in both directions, so it comes back by itself when the
@@ -533,7 +537,8 @@ public static class LicensedPlayerLimit
         var isOwnCheck = (_licenseEvaluator is not null || _boundLicenseEvaluator is not null) && !EntitlementAuthority.IsAnsweredByTests;
         if (bytes is null or { Length: 0 })
         {
-            // Hard rule: no licence = free 10 players + all features offline forever. Never touch grace or high-water stores.
+            // No licence = the free plan, also without internet. Never touch grace or high-water stores. What a host without a
+            // linked account has of it is decided apart from the licence (HostFeatureSource).
             return SourceLimits.Free(_wasLicenceUnreadable && !_isLicenceFileGone ? EntitlementReason.LicenceUnreadable : EntitlementReason.NoLicence) with { Query = isOwnCheck ? null : query };
         }
 
