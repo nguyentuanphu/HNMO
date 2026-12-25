@@ -775,7 +775,7 @@ public sealed class WorldDataMoveRealPostgresTests
     [TestCase(false, true, true, 3)]
     [TestCase(false, true, false, 3)]
     [TestCase(true, true, false, 1)]
-    [TestCase(true, true, false, 3)]
+    [TestCase(true, true, false, 5)]
     public async Task TheInstallerSeesAnUpdateWithoutSeasonSixAsync(bool seasonNine, bool classic, bool hasSeasonSixData, int portOffset)
     {
         InstallerAdminPort.ResetForTest();
