@@ -65,7 +65,7 @@ function render(): void {
   link.textContent = heading;
   text('h2', heading);
   if (!guide?.enabled) {
-    text('p', label('Combat rules are temporarily unavailable.', 'Quy tắc chiến đấu tạm thời không có.'));
+    text('p', label('Combat rules are temporarily unavailable.', 'Tạm thời chưa đọc được quy tắc chiến đấu.'));
     return;
   }
 
