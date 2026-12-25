@@ -2986,7 +2986,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     huntingRange: () => autoPlayConfig.huntingRange,
     setOrigin: (cell) => autoPlay.setOrigin(cell),
     applyUltimateHooks: (hooks) => autoPlay.setUltimateHooks(hooks),
-  });
+  }, playedServer?.column);
   state.autoPlayExtras = autoPlayExtras;
   const onAutoPickSkills = () => {
     const learned = [...skills.skills.values()];
