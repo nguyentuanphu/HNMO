@@ -139,6 +139,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// </summary>
     private volatile MonsterHit? _lastMonsterHit;
 
+    private volatile MonsterHit? _attackedMonster;
+
     /// <summary>
     /// The first hit which took the last health, until its death is handled (see <see cref="OnDeathAsync"/>).
     /// </summary>
@@ -1891,6 +1893,41 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                && hit.Monster.IsAlive
             ? hit.Monster
             : null;
+    }
+
+    /// <summary>
+    /// Gets the monster this player fights, if it was attacked within the specified time and is still alive.
+    /// The bots in the party of the player fight it, too.
+    /// </summary>
+    /// <param name="maximumAge">How long ago the attack may have been.</param>
+    /// <returns>The monster, or <c>null</c>.</returns>
+    internal Monster? GetRecentlyAttackedMonster(TimeSpan maximumAge)
+    {
+        return this._attackedMonster is { } attack
+               && DateTime.UtcNow - attack.AtUtc <= maximumAge
+               && attack.Monster.IsAlive
+            ? attack.Monster
+            : null;
+    }
+
+    /// <summary>
+    /// Remembers an attack on a monster. An area skill hits many monsters at once, so the first one stays the one this
+    /// player fights as long as it's attacked again within a short time.
+    /// </summary>
+    /// <param name="monster">The attacked monster.</param>
+    internal void RememberAttackedMonster(Monster monster)
+    {
+        var now = DateTime.UtcNow;
+        if (this._attackedMonster is { } last
+            && !ReferenceEquals(last.Monster, monster)
+            && last.Monster.IsAlive
+            && ReferenceEquals(last.Monster.CurrentMap, monster.CurrentMap)
+            && now - last.AtUtc < TimeSpan.FromSeconds(1.5))
+        {
+            return;
+        }
+
+        this._attackedMonster = new MonsterHit(monster, now);
     }
 
     /// <summary>

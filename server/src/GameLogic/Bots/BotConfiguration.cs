@@ -193,6 +193,13 @@ public class BotConfiguration
     public bool LongConversations { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether a bot in the party of a player fights the same monster as the player and
+    /// waits for the player after a death (see <see cref="BotTeamPlay"/>).
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_TeamPlay_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_TeamPlay_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool TeamPlay { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets a value indicating whether bots found small guilds of their own and join them
     /// (see <see cref="BotGuildHandler"/>). Guilds which exist already stay when it's switched off.
     /// </summary>

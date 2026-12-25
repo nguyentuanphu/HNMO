@@ -300,6 +300,8 @@ internal sealed class BotNavigator : AsyncDisposable
 
     private readonly OfflinePlayer _player;
     private readonly TimeProvider _timeProvider;
+
+    private readonly BotTeamPlay _teamPlay;
     private readonly CancellationTokenSource _cts = new();
 
     private Timer? _timer;
@@ -378,6 +380,7 @@ internal sealed class BotNavigator : AsyncDisposable
     {
         this._player = player;
         this._timeProvider = timeProvider;
+        this._teamPlay = new BotTeamPlay(player, timeProvider);
     }
 
     /// <summary>
@@ -826,6 +829,18 @@ internal sealed class BotNavigator : AsyncDisposable
         this._emptyGroundSince = null;
     }
 
+    private async ValueTask WaitForLeaderAsync(GameMap map, Point place, CancellationToken cancellationToken)
+    {
+        if (this._player.GetDistanceTo(place) > HuntingRange)
+        {
+            await this.TravelTowardAsync(map, place, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        this._hasDestination = false;
+        this._emptyGroundSince = null;
+    }
+
     /// <inheritdoc />
     protected override async ValueTask DisposeAsyncCore()
     {
@@ -1033,7 +1048,9 @@ internal sealed class BotNavigator : AsyncDisposable
 
         // Followers hunt around their leader and never pick an independent ground. Dropping a claim
         // from before the bot joined the party also keeps it from blocking other bots.
-        if (leaderToFollow is not null)
+        // While the player who leads the party is dead and on the way back, the bot holds the place.
+        var waitingPlace = this._teamPlay.GetWaitingPlace(map);
+        if (leaderToFollow is not null || waitingPlace is not null)
         {
             this._player.HuntingSpot = null;
         }
@@ -1045,7 +1062,9 @@ internal sealed class BotNavigator : AsyncDisposable
         // make the bot stand in town swinging at monsters just outside (which it can't damage from a safezone) -
         // it should simply walk out of town instead. The same goes for a bot which gives way to a human hunter: it
         // leaves the monsters on its way alone, and only fights back when one attacks it.
-        this._player.HuntingOrigin = isTetheredToLeader
+        this._player.HuntingOrigin = waitingPlace is { } place
+            ? place
+            : isTetheredToLeader
             ? leaderToFollow!.Position
             : (inSafezone || this._isGivingWay) && this._hasDestination ? this._destination : this._player.Position;
 
@@ -1082,6 +1101,13 @@ internal sealed class BotNavigator : AsyncDisposable
             // the party hunts.
             this._lastMoveUtc = DateTime.UtcNow;
             this._emptyGroundSince = null;
+            if (waitingPlace is not null)
+            {
+                // It waits, so standing still is no sign of a problem.
+                await this.WaitForLeaderAsync(map, waitingPlace.Value, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
             if (leaderToFollow is not null && ReferenceEquals(leaderToFollow.CurrentMap, map))
             {
                 await this.TravelTowardAsync(map, leaderToFollow.Position, cancellationToken).ConfigureAwait(false);
@@ -1095,6 +1121,12 @@ internal sealed class BotNavigator : AsyncDisposable
         // A walk (travel hop or local combat move) is already in progress.
         if (this._player.IsWalking)
         {
+            return;
+        }
+
+        if (waitingPlace is not null)
+        {
+            await this.WaitForLeaderAsync(map, waitingPlace.Value, cancellationToken).ConfigureAwait(false);
             return;
         }
 

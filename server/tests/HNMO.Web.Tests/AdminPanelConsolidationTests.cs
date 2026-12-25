@@ -228,7 +228,7 @@ public sealed class AdminPanelConsolidationTests
         page.Find("#bots-include-load").Change(false);
 
         // These are on without a saved value.
-        foreach (var id in new[] { "#bots-long-talks", "#bots-answers", "#bots-guilds" })
+        foreach (var id in new[] { "#bots-long-talks", "#bots-team-play", "#bots-answers", "#bots-guilds" })
         {
             Assert.That(page.Find(id).HasAttribute("checked"), Is.True, id);
             page.Find(id).Change(false);
@@ -250,6 +250,7 @@ public sealed class AdminPanelConsolidationTests
             Assert.That(json["IncludeBotsInLoadIndicators"]?.GetValue<bool>(), Is.False);
             Assert.That(json["AnswerPlayers"]?.GetValue<bool>(), Is.False);
             Assert.That(json["LongConversations"]?.GetValue<bool>(), Is.False);
+            Assert.That(json["TeamPlay"]?.GetValue<bool>(), Is.False);
             Assert.That(json["BotGuilds"]?.GetValue<bool>(), Is.False);
 
             var cfgSource = bunit.Services.GetRequiredService<IDataSource<GameConfiguration>>();

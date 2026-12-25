@@ -1413,6 +1413,8 @@
   </data>
   <data name="BotConfiguration_LongConversations_Name" xml:space="preserve"><value>更长的对话</value></data>
   <data name="BotConfiguration_LongConversations_Description" xml:space="preserve"><value>同一机器人在10分钟内最多回复同一玩家15次。关闭时为5次。</value></data>
+  <data name="BotConfiguration_TeamPlay_Name" xml:space="preserve"><value>与玩家配合</value></data>
+  <data name="BotConfiguration_TeamPlay_Description" xml:space="preserve"><value>与玩家组队时，机器人攻击玩家正在攻击的怪物；队长玩家死亡时，最多等待2分钟。</value></data>
   <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>机器人回复玩家</value></data>
   <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>机器人会用简短的私聊回复私聊消息以及交易、决斗或好友请求。</value></data>
   <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>机器人战盟</value></data>

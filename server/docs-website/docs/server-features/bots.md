@@ -325,6 +325,10 @@ says so. It never claims to be a person. A player gets at most 15 answers from t
 when the host switches the longer conversations off; the last one says that the bot is busy. The host can also switch all
 answers off.
 
+In a party with a player, a bot attacks the monster the player attacks, if it is one the bot can fight. When the player who
+leads the party dies, the bot says so and holds the place for up to two minutes, until the player is back. The host can switch
+this off.
+
 Bots found small guilds of their own, at most one for every 15 bots of the population and up to 10 members each, and join
 them over the hours. These guilds take no part in guild wars, alliances or the castle siege, and
 players can't join them. The host can switch this off; guilds which exist already stay.

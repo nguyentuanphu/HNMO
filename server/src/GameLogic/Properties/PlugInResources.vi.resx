@@ -1394,6 +1394,8 @@
   </data>
   <data name="BotConfiguration_LongConversations_Name" xml:space="preserve"><value>Trò chuyện lâu hơn</value></data>
   <data name="BotConfiguration_LongConversations_Description" xml:space="preserve"><value>Mỗi người chơi được cùng một bot trả lời tối đa 15 lần trong 10 phút. Tắt: 5 lần.</value></data>
+  <data name="BotConfiguration_TeamPlay_Name" xml:space="preserve"><value>Phối hợp với người chơi</value></data>
+  <data name="BotConfiguration_TeamPlay_Description" xml:space="preserve"><value>Khi chung nhóm với người chơi, bot đánh cùng con quái với người đó, và chờ tối đa 2 phút khi người dẫn nhóm bị chết.</value></data>
   <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>Bot trả lời người chơi</value></data>
   <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>Bot trả lời tin nhắn riêng và lời mời giao dịch, đấu tay đôi hoặc kết bạn bằng một tin nhắn riêng ngắn.</value></data>
   <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>Bang hội của bot</value></data>

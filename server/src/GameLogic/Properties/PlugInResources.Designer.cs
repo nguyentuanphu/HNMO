@@ -4702,6 +4702,12 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized BotConfiguration_LongConversations_Description text.</summary>
         public static string BotConfiguration_LongConversations_Description => ResourceManager.GetString("BotConfiguration_LongConversations_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized BotConfiguration_TeamPlay_Name text.</summary>
+        public static string BotConfiguration_TeamPlay_Name => ResourceManager.GetString("BotConfiguration_TeamPlay_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_TeamPlay_Description text.</summary>
+        public static string BotConfiguration_TeamPlay_Description => ResourceManager.GetString("BotConfiguration_TeamPlay_Description", resourceCulture)!;
+
         /// <summary>Gets the localized BotConfiguration_AnswerPlayers_Name text.</summary>
         public static string BotConfiguration_AnswerPlayers_Name => ResourceManager.GetString("BotConfiguration_AnswerPlayers_Name", resourceCulture)!;
 

@@ -164,6 +164,9 @@ internal static class BotReplies
         /// <summary>A letter.</summary>
         Letter,
 
+        /// <summary>The bot waits for the player, who died.</summary>
+        Waiting,
+
         /// <summary>A word of thanks.</summary>
         Thanks,
 
@@ -256,6 +259,8 @@ internal static class BotReplies
         (Topic.Guild, false) => ["our guild is full, sorry", "only old friends in this guild", "we don't take new members"],
         (Topic.Letter, true) => ["hộp thư đầy rồi, nhắn riêng nhé", "mình không đọc thư đâu, cứ nhắn là được"],
         (Topic.Letter, false) => ["my mailbox is full, just write me here", "I never read letters, send a message"],
+        (Topic.Waiting, true) => ["mình chờ ở đây nhé", "cứ về từ từ, mình giữ chỗ cho", "mình đứng đây chờ nhé"],
+        (Topic.Waiting, false) => ["I'll wait here", "take your time, I hold the spot", "waiting here for you"],
         (Topic.Thanks, true) => ["không có gì", "ok bạn", "có gì đâu"],
         (Topic.Thanks, false) => ["np", "sure", "you're welcome"],
         (Topic.Bye, true) => ["bye", "ok, gặp sau nhé", "chơi vui nhé"],

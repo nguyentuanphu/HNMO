@@ -365,6 +365,16 @@ public sealed class CombatHandler
         }
 
         var targets = this.GetAttackableTargetsInHuntingRange().ToList();
+        if (this.IsBot
+            && Bots.BotTeamPlay.GetSharedTarget(this._player) is { } sharedTarget
+            && !ReferenceEquals(sharedTarget, this._currentTarget)
+            && targets.Contains(sharedTarget)
+            && (sharedTarget.Id != this._unreachableTargetId || DateTime.UtcNow >= this._unreachableTargetUntilUtc))
+        {
+            // A group fights one monster after the other: the one the player fights comes first.
+            this._currentTarget = sharedTarget;
+        }
+
         if (this._currentTarget is null
             && this.GetCounterAttackTarget() is { } counterAttackTarget
             && (counterAttackTarget.Id != this._unreachableTargetId || DateTime.UtcNow >= this._unreachableTargetUntilUtc))
