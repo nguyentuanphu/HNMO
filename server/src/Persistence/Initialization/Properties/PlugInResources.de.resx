@@ -1058,4 +1058,6 @@
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Ersetzt die maschinell übersetzten vietnamesischen Namen der Fertigkeiten durch korrigierte. Vom Betreiber geänderte Namen bleiben erhalten.</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Loren-Markt-Händler (683–688)</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Stattet die sechs Händler im Loren-Markt (683–688) im Season-9-Betrieb mit ihren Läden aus und stellt sie auf die Karte.</value></data>
+  <data name="MapGroundsUpdatePlugIn_Name" xml:space="preserve"><value>Begehbaren Boden der Karten korrigieren</value></data>
+  <data name="MapGroundsUpdatePlugIn_Description" xml:space="preserve"><value>Charaktere können dort gehen, wo das Spiel offenen Boden zeigt, und der Server schließt die Wände des Spiels: Elvenland, Lorencia, Devias, Tarkan und zehn weitere Karten. Eine Karte mit bearbeitetem Boden bleibt unverändert.</value></data>
 </root>
