@@ -159,7 +159,7 @@ public class PlayerInMemoryContext(InMemoryRepositoryProvider provider, Action<F
             .OrderByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id)
             .Take(maximumCount)
-            .Select(x => new AssetOperationSummary(x.Id, x.Kind, x.Source, x.Detail, x.PendingKey, x.PendingCount, x.CreatedAt))
+            .Select(GetSummary)
             .ToList();
     }
 
@@ -187,6 +187,16 @@ public class PlayerInMemoryContext(InMemoryRepositoryProvider provider, Action<F
         {
             this.Provider.AccountLock.Release();
         }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<AssetOperationSummary?> GetAssetOperationAsync(Guid operationId, CancellationToken cancellationToken = default)
+        => await this.GetByIdAsync<AssetOperation>(operationId, cancellationToken).ConfigureAwait(false) is { } operation ? GetSummary(operation) : null;
+
+    /// <inheritdoc />
+    /// <remarks>In memory, everything is saved at once.</remarks>
+    public void AcceptChangesOfCommittedOperation()
+    {
     }
 
     /// <inheritdoc />
@@ -225,6 +235,9 @@ public class PlayerInMemoryContext(InMemoryRepositoryProvider provider, Action<F
     private static bool IsSameName(string first, string second) => string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsPerson(Account account) => account is { IsBot: false, IsTemplate: false };
+
+    private static AssetOperationSummary GetSummary(AssetOperation operation)
+        => new(operation.Id, operation.Kind, operation.Source, operation.Detail, operation.PendingKey, operation.PendingCount, operation.CreatedAt);
 
     private static CharacterSummary GetSummary(Character character)
     {

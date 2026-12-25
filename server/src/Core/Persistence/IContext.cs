@@ -10,7 +10,6 @@ using System.Threading;
 /// <summary>A context in which objects are created, loaded, changed and saved.</summary>
 /// <remarks>
 /// Unconfirmed: the types of the parameters and results. The spec has only the names, the vectors show some calls.
-/// Left out until their signatures are known: <c>SaveChangesWithItemOriginsAsync</c> and <c>InReadSnapshotAsync</c>.
 /// </remarks>
 public interface IContext : IDisposable
 {
@@ -21,6 +20,32 @@ public interface IContext : IDisposable
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><c>true</c>, if they were saved.</returns>
     ValueTask<bool> SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Saves the changes together with the origins of new items.</summary>
+    /// <param name="origins">The origins.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c>, if the changes were saved.</returns>
+    async ValueTask<bool> SaveChangesWithItemOriginsAsync(IReadOnlyList<ItemOriginRecord> origins, CancellationToken cancellationToken = default)
+    {
+        if (!await this.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (origins.Count > 0)
+        {
+            await ItemTraceRegistry.RecordOriginsAsync(origins, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    /// <summary>Reads several times without changes of others in between, if the storage can do that.</summary>
+    /// <typeparam name="TResult">The type of the result.</typeparam>
+    /// <param name="action">Reads.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The result.</returns>
+    async ValueTask<TResult> InReadSnapshotAsync<TResult>(Func<ValueTask<TResult>> action, CancellationToken cancellationToken = default) => await action().ConfigureAwait(false);
 
     /// <summary>Stops the notifications about changes until the result is disposed.</summary>
     /// <returns>The object which ends the pause.</returns>

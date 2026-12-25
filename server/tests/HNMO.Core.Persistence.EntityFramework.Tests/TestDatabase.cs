@@ -35,6 +35,34 @@ internal sealed class TestDatabase : IAsyncDisposable
         return database;
     }
 
+    /// <summary>Creates the tables for the origins of items and the states of features, as they are in the catalog.</summary>
+    /// <returns>The task.</returns>
+    public async Task CreateHnmoTablesAsync()
+    {
+        await using var context = new EntityDataContext(this.Options);
+        await context.Database.ExecuteSqlRawAsync(
+            """
+            CREATE SCHEMA hnmo;
+            CREATE TABLE hnmo.player_feature_state (feature text NOT NULL, scope_id text NOT NULL, payload_json jsonb NOT NULL, updated_at_utc timestamptz NOT NULL, expires_at_utc timestamptz,
+                version bigint NOT NULL DEFAULT 0, PRIMARY KEY (feature, scope_id));
+            CREATE TABLE hnmo.item_origin (serial uuid PRIMARY KEY, source_kind text NOT NULL, source_detail text NOT NULL DEFAULT '', map_name text, monster_name text, admin_user text, gift_id uuid, reason text,
+                owner_account text, owner_character text, created_at_utc timestamptz NOT NULL, item_group integer NOT NULL, item_number integer NOT NULL, item_level integer NOT NULL, item_name text NOT NULL DEFAULT '');
+            """).ConfigureAwait(false);
+    }
+
+    /// <summary>Gets a value of the database as text.</summary>
+    /// <param name="query">The query.</param>
+    /// <returns>The value.</returns>
+    public async Task<string?> GetTextAsync(string query)
+    {
+        await using var connection = new NpgsqlConnection(this._connectionString);
+        await connection.OpenAsync().ConfigureAwait(false);
+#pragma warning disable CA2100 // The query comes from the test.
+        await using var command = new NpgsqlCommand($"SELECT ({query})::text", connection);
+#pragma warning restore CA2100
+        return await command.ExecuteScalarAsync().ConfigureAwait(false) as string;
+    }
+
     /// <summary>Gets the values of all objects of a context.</summary>
     /// <param name="context">The context.</param>
     /// <returns>The values by the type and the identifier.</returns>

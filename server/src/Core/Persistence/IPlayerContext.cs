@@ -152,6 +152,17 @@ public interface IPlayerContext : IContext
     /// <returns>The result.</returns>
     ValueTask<AssetCommitStatus> SaveChangesWithAssetOperationAsync(AssetOperationRequest request, CancellationToken cancellationToken = default);
 
+    /// <summary>Gets an operation.</summary>
+    /// <param name="operationId">The identifier of the operation.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The operation, if it was stored.</returns>
+    ValueTask<AssetOperationSummary?> GetAssetOperationAsync(Guid operationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Marks the open changes as saved. It's needed when the answer to a save was lost, and another context has found the operation.
+    /// </summary>
+    void AcceptChangesOfCommittedOperation();
+
     /// <summary>Links an account with a user of another service, by a code which works once.</summary>
     /// <param name="provider">The other service.</param>
     /// <param name="codeHash">The hash of the code.</param>

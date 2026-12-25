@@ -47,6 +47,8 @@ public class NonCachingRepositoryProvider(Func<DbContext> createContext) : BaseR
     /// <returns>The repository.</returns>
     protected virtual IRepository CreateRepository(Type type)
         => type == typeof(GameConfiguration) ? new GenericRepository<GameConfiguration>(this, this.ConfigurationLoader)
+            : type == typeof(Account) ? new AccountRepository(this, this.Loader)
+            : type == typeof(LetterBody) ? new LetterBodyRepository(this, this.Loader)
             : type == typeof(GameServerDefinition) ? new GameServerDefinitionRepository(this, this.Loader)
             : (IRepository)Activator.CreateInstance(typeof(GenericRepository<>).MakeGenericType(type), this, this.Loader)!;
 }

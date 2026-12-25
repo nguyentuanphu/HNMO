@@ -13,6 +13,16 @@ public class JsonConverterTests
 {
     private static readonly JsonSerializerOptions Options = new() { Converters = { new BinaryAsHexJsonConverter(), new IntervalAsTimeSpanJsonConverter(), new UtcDateTimeJsonConverter() } };
 
+    /// <summary>A time which was never set is endless in the database.</summary>
+    [Test]
+    public void EndlessTimesAreRead()
+    {
+        Assert.That(JsonSerializer.Deserialize<DateTime>("\"-infinity\"", Options), Is.EqualTo(DateTime.MinValue).And.Property("Kind").EqualTo(DateTimeKind.Utc));
+        Assert.That(JsonSerializer.Deserialize<DateTime>("\"infinity\"", Options), Is.EqualTo(DateTime.MaxValue).And.Property("Kind").EqualTo(DateTimeKind.Utc));
+        Assert.That(() => JsonSerializer.Deserialize<DateTime>("1", Options), Throws.InstanceOf<JsonException>());
+        Assert.That(() => JsonSerializer.Deserialize<DateTime>("\"endless\"", Options), Throws.InstanceOf<JsonException>());
+    }
+
     /// <summary>JSON-01 to JSON-03.</summary>
     /// <param name="hex">The bytes.</param>
     /// <param name="json">The JSON.</param>

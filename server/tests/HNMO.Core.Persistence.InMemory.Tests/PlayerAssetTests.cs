@@ -303,6 +303,9 @@ internal class PlayerAssetTests
         Assert.That(await GetAsync(1).ConfigureAwait(false), Is.EqualTo(new[] { 2 }));
         Assert.That(await GetAsync(10, "LOCK").ConfigureAwait(false), Is.EqualTo(new[] { 2, 1 }));
         Assert.That(() => GetAsync(0), Throws.InstanceOf<ArgumentOutOfRangeException>());
+        var single = (await this._context.GetRecentAssetOperationsAsync(AccountId, 1).ConfigureAwait(false))[0];
+        Assert.That(await this._context.GetAssetOperationAsync(single.OperationId).ConfigureAwait(false), Is.EqualTo(single));
+        Assert.That(await this._context.GetAssetOperationAsync(Guid.NewGuid()).ConfigureAwait(false), Is.Null);
 
         async Task<List<int>> GetAsync(int count, params string[] kinds)
             => (await this._context.GetRecentAssetOperationsAsync(AccountId, count, kinds.Length == 0 ? null : kinds).ConfigureAwait(false)).Select(x => (int)x.OperationId.ToByteArray()[0]).ToList();

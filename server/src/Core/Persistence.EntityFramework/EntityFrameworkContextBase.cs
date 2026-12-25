@@ -6,6 +6,7 @@ namespace HNMO.Persistence.EntityFramework;
 
 using System.Collections;
 using System.Collections.Generic;
+using System.Data;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Microsoft.EntityFrameworkCore;
@@ -15,9 +16,6 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
 /// <summary>A context whose objects are stored in the database (sections 2.3 and 4.3 of the persistence-ef spec).</summary>
-/// <remarks>
-/// Missing: the origins of new items, which are stored with them. Their table is created by a later part.
-/// </remarks>
 public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditContext, ISaveBlockingContext
 {
     private const int MaximumAttempts = 3;
@@ -95,7 +93,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
 
                 try
                 {
-                    changes = await this.SaveOnceAsync(cancellationToken).ConfigureAwait(false);
+                    changes = await this.SaveOnceAsync(this._edit is null, cancellationToken).ConfigureAwait(false);
                     break;
                 }
                 catch (Exception ex) when (attempt < MaximumAttempts && this._edit is null && SaveErrors.IsTransient(ex))
@@ -105,12 +103,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 }
             }
 
-            if (this._edit is { } edit)
-            {
-                await edit.CommitAsync(cancellationToken).ConfigureAwait(false);
-                this._edit = null;
-                await edit.DisposeAsync().ConfigureAwait(false);
-            }
+            await this.EndEditAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -119,6 +112,31 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
 
         await this.PublishAsync(changes).ConfigureAwait(false);
         return true;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The origins are stored by the same transaction, and a save with them isn't tried again (BUG-EF-06, kept as it is). An item which has
+    /// an origin already keeps it.
+    /// </remarks>
+    public async ValueTask<bool> SaveChangesWithItemOriginsAsync(IReadOnlyList<ItemOriginRecord> origins, CancellationToken cancellationToken = default)
+        => origins.Count == 0
+            ? await this.SaveChangesAsync(cancellationToken).ConfigureAwait(false)
+            : await this.SaveInTransactionAsync(null, () => this.AddOriginsAsync(origins, cancellationToken), cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    /// <remarks>Unconfirmed: that the database gives the state of the first request to all of them.</remarks>
+    public async ValueTask<TResult> InReadSnapshotAsync<TResult>(Func<ValueTask<TResult>> action, CancellationToken cancellationToken = default)
+    {
+        if (this.Context.Database.CurrentTransaction is not null)
+        {
+            return await action().ConfigureAwait(false);
+        }
+
+        await using var transaction = await this.Context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken).ConfigureAwait(false);
+        var result = await action().ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return result;
     }
 
     /// <inheritdoc />
@@ -269,6 +287,79 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>Saves the changes together with other statements, all or nothing. It isn't tried again.</summary>
+    /// <param name="prepare">Runs before the changes are saved. If it gives <c>false</c>, nothing is saved.</param>
+    /// <param name="complete">Runs after the changes were sent.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c>, if everything was saved.</returns>
+    /// <exception cref="PersistenceConflictException">The database has certainly stored nothing.</exception>
+    /// <remarks>The objects only count as saved after the database has stored everything. An open edit ends with it.</remarks>
+    protected async ValueTask<bool> SaveInTransactionAsync(Func<Task<bool>>? prepare, Func<Task> complete, CancellationToken cancellationToken)
+    {
+        List<ConfigurationChange> changes;
+        await this._lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (this._savesBlocked)
+            {
+                return false;
+            }
+
+            await using var transaction = this._edit is null ? await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false) : null;
+            try
+            {
+                if (prepare is not null && !await prepare().ConfigureAwait(false))
+                {
+                    return false;
+                }
+
+                changes = await this.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
+                await complete().ConfigureAwait(false);
+                if (transaction is not null)
+                {
+                    await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                    this.Context.ChangeTracker.AcceptAllChanges();
+                }
+                else
+                {
+                    await this.EndEditAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is not PersistenceConflictException && SaveErrors.IsRejected(ex))
+            {
+                throw new PersistenceConflictException("The database has rejected the changes.", ex);
+            }
+        }
+        finally
+        {
+            this._lock.Release();
+        }
+
+        await this.PublishAsync(changes).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Stores the origins of new items.</summary>
+    /// <param name="origins">The origins.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    /// <remarks>The database can't store the character with the code 0.</remarks>
+    protected async Task AddOriginsAsync(IReadOnlyList<ItemOriginRecord> origins, CancellationToken cancellationToken)
+    {
+        foreach (var origin in origins)
+        {
+            await this.Context.Database.ExecuteSqlAsync(
+                $"""
+                 INSERT INTO hnmo.item_origin (serial, source_kind, source_detail, map_name, monster_name, admin_user, gift_id, reason, owner_account, owner_character, created_at_utc, item_group, item_number, item_level, item_name)
+                 VALUES ({origin.Serial}, {Clean(origin.SourceKind)}, {Clean(origin.SourceDetail)}, {Clean(origin.MapName)}, {Clean(origin.MonsterName)}, {Clean(origin.AdminUser)}, {origin.GiftId}, {Clean(origin.Reason)}, {Clean(origin.OwnerAccount)}, {Clean(origin.OwnerCharacter)}, {origin.CreatedAtUtc}, {origin.ItemGroup}, {origin.ItemNumber}, {origin.ItemLevel}, {Clean(origin.ItemName)})
+                 ON CONFLICT (serial) DO NOTHING
+                 """,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        static string? Clean(string? text) => text?.Replace("\0", string.Empty, StringComparison.Ordinal);
+    }
+
     /// <summary>Releases what the context holds.</summary>
     /// <param name="disposing">If set to <c>true</c>, the context is disposed by its owner.</param>
     protected virtual void Dispose(bool disposing)
@@ -326,12 +417,24 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
 
     private IRepository GetRepository(Type type) => this.RepositoryProvider.GetRepository(type) ?? throw new RepositoryNotFoundException(type);
 
-    private async ValueTask<List<ConfigurationChange>> SaveOnceAsync(CancellationToken cancellationToken)
+    /// <summary>Ends an open edit. Only now its objects are the ones of the database.</summary>
+    private async ValueTask EndEditAsync(CancellationToken cancellationToken)
+    {
+        if (this._edit is { } edit)
+        {
+            await edit.CommitAsync(cancellationToken).ConfigureAwait(false);
+            this._edit = null;
+            this.Context.ChangeTracker.AcceptAllChanges();
+            await edit.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask<List<ConfigurationChange>> SaveOnceAsync(bool isStoredAtOnce, CancellationToken cancellationToken)
     {
         var changes = this.CollectChanges();
         try
         {
-            await this.Context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await this.Context.SaveChangesAsync(isStoredAtOnce, cancellationToken).ConfigureAwait(false);
             return changes;
         }
         catch (Exception ex) when (SaveErrors.IsRejected(ex))
