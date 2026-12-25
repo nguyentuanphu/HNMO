@@ -56,7 +56,7 @@ public class SeasonNineIdleNpcsUpdatePlugIn : SeasonNineUpdatePlugInBase
     public override int Version => 2;
 
     /// <inheritdoc />
-    public override DateTime UpdatedAt => new(2026, 12, 25, 17, 45, 0, DateTimeKind.Utc);
+    public override DateTime UpdatedAt => new(2026, 12, 25, 6, 45, 0, DateTimeKind.Utc);
 
     /// <inheritdoc />
     /// <remarks>An NPC which the host moved, or gave a window, a shop or quests, stays.</remarks>
