@@ -21,13 +21,12 @@ TEST_CASE("A fruit works as often as the server rolls it [gamelogic]")
     CHECK(FruitChance(11, 0) == 50);
 }
 
-TEST_CASE("Cometfall reaches 6 cells, in Classic 3 [gamelogic]")
+TEST_CASE("Cometfall reaches 6 cells [gamelogic]")
 {
     using GameLogic::Skills::SkillDistance;
-    CHECK(SkillDistance(AT_SKILL_BLAST, 3, false) == 6);
-    CHECK(SkillDistance(AT_SKILL_BLAST_STR_MG, 3, false) == 6);
-    CHECK(SkillDistance(AT_SKILL_BLAST, 3, true) == 3);
-    CHECK(SkillDistance(AT_SKILL_POISON, 6, false) == 6);
+    CHECK(SkillDistance(AT_SKILL_BLAST, 3) == 6);
+    CHECK(SkillDistance(AT_SKILL_BLAST_STR_MG, 3) == 6);
+    CHECK(SkillDistance(AT_SKILL_POISON, 6) == 6);
 }
 
 TEST_CASE("The attack rate counts above 65535 [gamelogic]")
