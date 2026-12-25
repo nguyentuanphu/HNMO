@@ -34,6 +34,12 @@ public partial class CastleSiegeManagement : ComponentBase
     private byte _chaosTax;
     private byte _storeTax;
     private int _huntTax;
+    private bool _hasRewardItem;
+    private byte _rewardItemGroup = 14;
+    private short _rewardItemNumber = 13;
+    private int _guildScoreWinner;
+    private int _guildScoreMembers;
+    private int _participantRewardMinSeconds;
     private bool _isWorking;
     private GameWords _words = new(null);
 
@@ -108,6 +114,9 @@ public partial class CastleSiegeManagement : ComponentBase
             CastleSiegeAdministrationError.GameServerUnavailable => Resources.CastleSiegeErrorGameServerUnavailable,
             CastleSiegeAdministrationError.AllInOneDeploymentRequired => Resources.CastleSiegeErrorAllInOneDeploymentRequired,
             CastleSiegeAdministrationError.PlugInInactive => Resources.CastleSiegeErrorPlugInInactive,
+            CastleSiegeAdministrationError.RewardOutOfRange => Resources.CastleSiegeErrorRewardOutOfRange,
+            CastleSiegeAdministrationError.RewardItemNotFound => Resources.CastleSiegeErrorRewardItemNotFound,
+            CastleSiegeAdministrationError.SaveFailed => Resources.CastleSiegeErrorSaveFailed,
             _ => Resources.CastleSiegeErrorUnexpected,
         };
     }
@@ -160,6 +169,12 @@ public partial class CastleSiegeManagement : ComponentBase
                 this._chaosTax = snapshot.ChaosTax;
                 this._storeTax = snapshot.StoreTax;
                 this._huntTax = snapshot.HuntTax;
+                this._hasRewardItem = snapshot.RewardItemGroup is not null && snapshot.RewardItemNumber is not null;
+                this._rewardItemGroup = snapshot.RewardItemGroup ?? 14;
+                this._rewardItemNumber = snapshot.RewardItemNumber ?? 13;
+                this._guildScoreWinner = snapshot.GuildScoreCastleSiege;
+                this._guildScoreMembers = snapshot.GuildScoreCastleSiegeMembers;
+                this._participantRewardMinSeconds = snapshot.ParticipantRewardMinSeconds;
             }
         }
         catch (Exception exception)
@@ -215,6 +230,40 @@ public partial class CastleSiegeManagement : ComponentBase
             Resources.CastleSiegeTaxesUpdated);
     }
 
+    private void AddRewardItem()
+    {
+        this._hasRewardItem = true;
+    }
+
+    private void ClearRewardItem()
+    {
+        this._hasRewardItem = false;
+    }
+
+    private Task SaveRewardsAsync()
+    {
+        byte? itemGroup = this._hasRewardItem ? this._rewardItemGroup : null;
+        short? itemNumber = this._hasRewardItem ? this._rewardItemNumber : null;
+        return this.RunOperationAsync(
+            () => this.ManagementService.SetRewardsAsync(
+                this._selectedGameServerId!.Value,
+                itemGroup,
+                itemNumber,
+                this._guildScoreWinner,
+                this._guildScoreMembers,
+                this._participantRewardMinSeconds),
+            Resources.CastleSiegeRewardsUpdated,
+            new
+            {
+                serverId = this._selectedGameServerId,
+                rewardItemGroup = itemGroup,
+                rewardItemNumber = itemNumber,
+                guildScoreCastleSiege = this._guildScoreWinner,
+                guildScoreCastleSiegeMembers = this._guildScoreMembers,
+                participantRewardMinSeconds = this._participantRewardMinSeconds,
+            });
+    }
+
     private async Task ClearTributeAsync()
     {
         if (!await this.ModalService.ShowQuestionAsync(
@@ -267,6 +316,7 @@ public partial class CastleSiegeManagement : ComponentBase
                 nameof(this.SetOwnerAsync) => "castle_siege_set_owner",
                 nameof(this.ResetCycleAsync) => "castle_siege_reset_cycle",
                 nameof(this.SaveTaxesAsync) => "castle_siege_set_taxes",
+                nameof(this.SaveRewardsAsync) => "castle_siege_set_rewards",
                 nameof(this.ClearTributeAsync) => "castle_siege_clear_tribute",
                 nameof(this.RemoveRegistrationAsync) => "castle_siege_remove_registration",
                 _ => throw new InvalidOperationException("Unknown Castle Siege panel action."),
