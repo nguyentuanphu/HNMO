@@ -32,7 +32,7 @@ public sealed class HnmoStateOwnershipTests
         "news", "offlineWhispers", "onboarding", "partyOptions", "playerStore.pendingLock", "playerStore.pendingSale", "qol", "resets",
         "s6Events", "s9.muun", "s9Events", "seasonPlan", "serverRates", "stateRetention", "storage.overflow.corrupt",
         "storage.overflow.items", "storage.overflow.notices", "talismans", "timetable", "topRaces", "topUpMilestones",
-        "websiteStripeTestCheckout", "websiteTestTopUp", "websiteTestTopUpOrders", "websiteTracker.optOut", "worldBosses",
+        "websiteStripeTestCheckout", "websiteTestTopUp", "websiteTestTopUpOrders", "websiteHallOfFame.month", "websiteTracker.optOut", "worldBosses",
     ];
 
     private string? _previousHostMode;

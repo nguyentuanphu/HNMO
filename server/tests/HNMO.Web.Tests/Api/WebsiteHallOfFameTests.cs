@@ -113,4 +113,21 @@ public sealed class WebsiteHallOfFameTests
         Assert.That(rows[1].Name, Is.EqualTo("NewName"));
         Assert.That(rows[1].Wins, Is.EqualTo(2));
     }
+
+    /// <summary>Each season keeps and reads back its own monthly Hall of Fame independently.</summary>
+    [Test]
+    public void KeepsSeparateHallOfFamePerSeason()
+    {
+        var s6Store = new WebsiteHallOfFameStore(HnmoPlayerStateRowStoreRegistry.GetBackend(Path.Combine(this._tempDir, "s6-state.json")));
+        var s9Store = new WebsiteHallOfFameStore(HnmoPlayerStateRowStoreRegistry.GetBackend(Path.Combine(this._tempDir, "s9-state.json")));
+        var month = new DateTime(2026, 12, 1, 1, 0, 0, DateTimeKind.Utc);
+
+        s6Store.TryRecordMonth(month, new("S6Champ", "Blade Knight", 400, 10, 5));
+        s9Store.TryRecordMonth(month, new("S9Champ", "Rage Fighter", 400, 30, 8));
+
+        var s6Rows = s6Store.ReadAll(showNames: true);
+        var s9Rows = s9Store.ReadAll(showNames: true);
+        Assert.That(s6Rows.Select(r => r.Name), Is.EqualTo(new[] { "S6Champ" }));
+        Assert.That(s9Rows.Select(r => r.Name), Is.EqualTo(new[] { "S9Champ" }));
+    }
 }
