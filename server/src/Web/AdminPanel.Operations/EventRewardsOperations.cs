@@ -41,6 +41,15 @@ public sealed class EventRewardsOperations(
             .ToList();
     }
 
+    /// <summary>
+    /// Events whose configuration does not consume <see cref="MiniGameDefinition.Rewards"/>;
+    /// hosts configure optional extra prizes for them on the timetable instead.
+    /// </summary>
+    /// <param name="type">The mini-game type.</param>
+    /// <returns><c>true</c> if excluded from the VaultChaosRewards per-level list; otherwise <c>false</c>.</returns>
+    public static bool UsesExtraPrizeInsteadOfMiniGameRewards(MiniGameType type) =>
+        type is MiniGameType.Doppelganger or MiniGameType.ImperialGuardian or MiniGameType.Kanturu;
+
     /// <summary>Loads mini-game definitions and their configured rewards sorted by type and level.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Definitions with their reward rows and available drop item groups.</returns>
@@ -51,9 +60,13 @@ public sealed class EventRewardsOperations(
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         var owner = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
 
-        var defs = owner.MiniGameDefinitions
+        var eligibleDefinitions = owner.MiniGameDefinitions
+            .Where(d => !UsesExtraPrizeInsteadOfMiniGameRewards(d.Type))
             .OrderBy(d => d.Type)
             .ThenBy(d => d.GameLevel)
+            .ToList();
+
+        var defs = eligibleDefinitions
             .Select(d => (
                 Id: (d as PersistenceIdentifiable)?.Id ?? Guid.Empty,
                 d.Type,
@@ -62,7 +75,7 @@ public sealed class EventRewardsOperations(
             .ToList();
 
         var rows = new List<MiniGameRewardEntryDto>();
-        foreach (var def in owner.MiniGameDefinitions.OrderBy(d => d.Type).ThenBy(d => d.GameLevel))
+        foreach (var def in eligibleDefinitions)
         {
             var defId = (def as PersistenceIdentifiable)?.Id ?? Guid.Empty;
             var defName = def.Name.ValueInNeutralLanguage ?? $"{def.Type} #{def.GameLevel}";
