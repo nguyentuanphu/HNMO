@@ -13,6 +13,10 @@
 {
     <p id="profile-loading">@L("Loading…", "Đang tải…")</p>
 }
+else if (!string.IsNullOrEmpty(this._loadError))
+{
+    <div class="alert alert-danger" id="profile-load-error" role="alert">@this._loadError</div>
+}
 else
 {
     <div class="row g-3">
