@@ -22,6 +22,7 @@ using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Properties;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 
@@ -64,9 +65,6 @@ public partial class HolidayGifts : ComponentBase
 
     [Inject]
     private IEnumerable<IGameServer> GameServers { get; set; } = [];
-
-    [Inject]
-    private ILoginServer LoginServer { get; set; } = null!;
 
     [Inject]
     private ILogger<HolidayGifts> Logger { get; set; } = null!;
@@ -134,7 +132,7 @@ public partial class HolidayGifts : ComponentBase
                 }
 
                 var (displayName, filterName) = ResolveGiftName(item, def);
-                var summary = BuildSummary(item.Key, def, item.Level, isEmpty);
+                var summary = BuildSummary(def, item.Level, isEmpty);
                 this._rows.Add(new GiftRow(item, rule, isEmpty, displayName, filterName, summary));
             }
 
@@ -164,7 +162,7 @@ public partial class HolidayGifts : ComponentBase
             var levelName = item.Level switch
             {
                 0 => L("Box of Luck", "Hộp May Mắn"),
-                1 => L("Star of Sacred Birth", "Ngôi sao Giáng sinh"),
+                1 => L("Star of Sacred Birth", "Ngôi sao may mắn"),
                 2 => L("Heart of Love", "Trái tim tình yêu"),
                 4 => L("Olive of Love", "Nhành Ô-liu tình yêu"),
                 14 => L("Lucky Pouch (Blue)", "Túi may mắn (Xanh)"),
@@ -177,33 +175,61 @@ public partial class HolidayGifts : ComponentBase
         return (baseName, baseName);
     }
 
-    private static string BuildSummary(string key, ItemDefinition? def, byte level, bool isEmpty)
+    private static string BuildSummary(ItemDefinition? def, byte level, bool isEmpty)
     {
         if (isEmpty || def is null)
         {
             return string.Empty;
         }
 
-        return key switch
+        var groups = def.DropItems.Where(d => d.SourceItemLevel == level).ToList();
+        if (groups.Count == 0)
         {
-            "firecracker" => L("5% jewel, else 5,000 to 50,000 zen", "5% ngọc, còn lại 5.000 đến 50.000 zen"),
-            "christmas_star" or "christmas_firecracker" => L("5% jewel (incl. Creation), else 5,000 to 50,000 zen", "5% ngọc (gồm Sáng Tạo), còn lại 5.000 đến 50.000 zen"),
-            "olive_of_love" => L("12.5% jewel, 17.5% gear +7..+9, else 10,000 zen", "12.5% ngọc, 17.5% đồ +7..+9, còn lại 10.000 zen"),
-            "lucky_pouch_blue" => L("7.5% jewel, 5% excellent low/mid gear, else 100,000 zen", "7.5% ngọc, 5% đồ hoàn hảo, còn lại 100.000 zen"),
-            "lucky_pouch_red" => L("10% jewel, 7.5% excellent mid/high gear, else 250,000 zen", "10% ngọc, 7.5% đồ hoàn hảo cao, còn lại 250.000 zen"),
-            "gm_gift" => L("10%/5%/2%/1% gear & jewels, else 5,000,000 zen", "10%/5%/2%/1% trang bị & ngọc, còn lại 5.000.000 zen"),
-            _ => L($"{def.DropItems.Count(d => d.SourceItemLevel == level)} drop group(s)", $"{def.DropItems.Count(d => d.SourceItemLevel == level)} nhóm vật phẩm rớt"),
-        };
+            return string.Empty;
+        }
+
+        var parts = new List<string>();
+        foreach (var group in groups.Where(g => g.ItemType != SpecialItemType.Money).OrderByDescending(g => g.Chance))
+        {
+            var pct = FormatChance(group.Chance);
+            var kind = group.ItemType == SpecialItemType.Excellent
+                ? L("excellent", "hoàn hảo")
+                : group.PossibleItems.Count > 0 && group.PossibleItems.All(IsJewel)
+                    ? L("jewel", "ngọc")
+                    : L("items", "vật phẩm");
+            parts.Add($"{pct} {kind}");
+        }
+
+        var moneyGroups = groups.Where(g => g.ItemType == SpecialItemType.Money).OrderBy(g => g.MoneyAmount).ToList();
+        if (moneyGroups.Count > 0)
+        {
+            var moneyChance = FormatChance(moneyGroups.Sum(g => g.Chance));
+            var minZen = moneyGroups[0].MoneyAmount;
+            var maxZen = moneyGroups[^1].MoneyAmount;
+            var zenRange = minZen == maxZen
+                ? string.Format(CultureInfo.CurrentUICulture, "{0:N0} zen", minZen)
+                : string.Format(CultureInfo.CurrentUICulture, "{0:N0}–{1:N0} zen", minZen, maxZen);
+            parts.Add($"{moneyChance} {zenRange}");
+        }
+
+        return string.Join(", ", parts);
     }
+
+    private static string FormatChance(double chance) => $"{Math.Round(chance * 100.0, 2):0.##}%";
+
+    private static bool IsJewel(ItemDefinition item) =>
+        (item.Group == 12 && item.Number == 15)
+        || (item.Group == 14 && item.Number is 13 or 14 or 16 or 22 or 42)
+        || item.Name.ValueInNeutralLanguage.Contains("Jewel", StringComparison.OrdinalIgnoreCase);
 
     private static string FormatEventName(string eventType) => eventType switch
     {
-        "BloodCastle" => L("Blood Castle", "Huyết Lâu"),
-        "DevilSquare" => L("Devil Square", "Quảng Trường Quỷ"),
-        "ChaosCastle" => L("Chaos Castle", "Hỗn Nguyên Lâu"),
-        "IllusionTemple" => L("Illusion Temple", "Bí Cảnh Ảo Ảnh"),
-        "Doppelganger" => L("Doppelganger", "Phân Thân"),
-        "ImperialGuardian" => L("Imperial Guardian", "Hộ Vệ Hoàng Gia"),
+        "BloodCastle" => Resources.LeaderboardMiniGame_BloodCastle,
+        "DevilSquare" => Resources.LeaderboardMiniGame_DevilSquare,
+        "ChaosCastle" => Resources.LeaderboardMiniGame_ChaosCastle,
+        "IllusionTemple" => Resources.LeaderboardMiniGame_IllusionTemple,
+        "Doppelganger" => Resources.LeaderboardMiniGame_Doppelganger,
+        "ImperialGuardian" => Resources.LeaderboardMiniGame_ImperialGuardian,
         _ => eventType,
     };
 
@@ -307,7 +333,7 @@ public partial class HolidayGifts : ComponentBase
         {
             if (this._plugInConfig is null && this._config is not null)
             {
-                using var context = await this.DataSource.GetContextAsync(CancellationToken.None).ConfigureAwait(true);
+                var context = await this.DataSource.GetContextAsync(CancellationToken.None).ConfigureAwait(true);
                 var cfg = context.CreateNew<PlugInConfiguration>();
                 cfg.TypeId = typeof(HolidayGiftsPlugIn).GUID;
                 cfg.IsActive = true;
@@ -347,7 +373,6 @@ public partial class HolidayGifts : ComponentBase
         this._errorMessage = null;
         try
         {
-            var online = await this.LoginServer.GetSnapshotAsync().ConfigureAwait(true);
             var draft = new GiftBoxSendDraft(
                 Guid.NewGuid(),
                 GiftBoxAudienceKind.Online,
@@ -377,7 +402,8 @@ public partial class HolidayGifts : ComponentBase
             var reason = $"Holiday gift: {row.DisplayName}";
             var preview = await this.GiftBoxOperations.SendAsync(draft, reason, apply: false, confirmationToken: null, CancellationToken.None).ConfigureAwait(true);
             var token = preview["confirmationToken"]?.GetValue<string>();
-            this._pendingGive = new PendingGiveNow(row.DisplayName, online.Count, draft, reason, token);
+            var recipientCount = preview["count"]?.GetValue<int>() ?? 0;
+            this._pendingGive = new PendingGiveNow(row.DisplayName, recipientCount, draft, reason, token);
         }
         catch (Exception ex)
         {

@@ -95,5 +95,54 @@ internal class HolidayBoxContentsTests
         HolidayBoxContentsSeeder.Seed(s6Ctx, s6Config, isClassic: false);
         Assert.That(customBox.DropItems, Has.Count.EqualTo(1));
         Assert.That(((ItemDropItemGroup)customBox.DropItems.First()).MoneyAmount, Is.EqualTo(777));
+
+        // Exact item IDs (Group, Number) per box for Season 6.3 and Classic
+        var fcIds = s6Config.Items.First(i => i.Group == 14 && i.Number == 63)
+            .DropItems.SelectMany(d => d.PossibleItems).Select(i => (i.Group, i.Number)).OrderBy(x => x).ToArray();
+        Assert.That(fcIds, Is.EqualTo(new (byte, short)[] { (12, 15), (14, 13), (14, 14) }));
+
+        var xmasIds = s6Config.Items.First(i => i.Group == 14 && i.Number == 99)
+            .DropItems.SelectMany(d => d.PossibleItems).Select(i => (i.Group, i.Number)).OrderBy(x => x).ToArray();
+        Assert.That(xmasIds, Is.EqualTo(new (byte, short)[] { (12, 15), (14, 13), (14, 14), (14, 22) }));
+
+        var oliveIds = box11.DropItems.Where(d => d.SourceItemLevel == 4)
+            .SelectMany(d => d.PossibleItems).Select(i => (i.Group, i.Number)).Distinct().ToArray();
+        Assert.That(oliveIds, Does.Contain(((byte)12, (short)15)));
+        Assert.That(oliveIds, Does.Contain(((byte)14, (short)13)));
+        Assert.That(oliveIds, Does.Contain(((byte)14, (short)14)));
+        Assert.That(oliveIds, Does.Contain(((byte)14, (short)16)));
+        Assert.That(oliveIds, Does.Contain(((byte)14, (short)22)));
+        Assert.That(oliveIds.Length, Is.GreaterThanOrEqualTo(30));
+
+        var classicFcIds = classicConfig.Items.First(i => i.Group == 14 && i.Number == 63)
+            .DropItems.SelectMany(d => d.PossibleItems).Select(i => (i.Group, i.Number)).OrderBy(x => x).ToArray();
+        Assert.That(classicFcIds, Is.EqualTo(new (byte, short)[] { (12, 15), (14, 13), (14, 14) }));
+
+        // Season 9: apply SeasonNineOnlyItemsUpdatePlugIn then HolidayBoxContentsUpdatePlugInSeason6
+        var s9Provider = new InMemoryPersistenceContextProvider();
+        var s9Init = new VersionSeasonSix.DataInitialization(s9Provider, new NullLoggerFactory());
+        await s9Init.CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var s9Ctx = s9Provider.CreateNewConfigurationContext();
+        var s9Config = (await s9Ctx.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        await new HNMO.Persistence.Initialization.Updates.SeasonNine.SeasonNineOnlyItemsUpdatePlugIn(() => true).ApplyUpdateAsync(s9Ctx, s9Config).ConfigureAwait(false);
+        HolidayBoxContentsSeeder.Seed(s9Ctx, s9Config, isClassic: false);
+
+        foreach (var num in new short[] { 254, 256, 257, 258 })
+        {
+            var box = s9Config.Items.First(i => i.Group == 14 && i.Number == num);
+            var ids = box.DropItems.SelectMany(d => d.PossibleItems).Select(i => (i.Group, i.Number)).OrderBy(x => x).ToArray();
+            Assert.That(ids, Is.EqualTo(new (byte, short)[] { (14, 14), (15, 13), (15, 16) }), $"14,{num}");
+        }
+
+        var devilsBoxIds = s9Config.Items.First(i => i.Group == 14 && i.Number == 259)
+            .DropItems.SelectMany(d => d.PossibleItems).Select(i => (i.Group, i.Number)).ToHashSet();
+        Assert.That(devilsBoxIds, Does.Contain(((byte)14, (short)13)));
+        Assert.That(devilsBoxIds, Does.Contain(((byte)14, (short)14)));
+        Assert.That(devilsBoxIds, Does.Contain(((byte)14, (short)16)));
+        Assert.That(devilsBoxIds.Count, Is.GreaterThanOrEqualTo(40));
+
+        var guardsBoxIds = s9Config.Items.First(i => i.Group == 14 && i.Number == 261)
+            .DropItems.SelectMany(d => d.PossibleItems).Select(i => (i.Group, i.Number)).ToArray();
+        Assert.That(guardsBoxIds, Has.Length.EqualTo(2));
     }
 }

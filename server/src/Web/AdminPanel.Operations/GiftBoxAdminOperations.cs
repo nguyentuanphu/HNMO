@@ -206,7 +206,9 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
 
     private async ValueTask<(IReadOnlyList<Guid> Recipients, Guid? TargetCharacterId)> ResolveWithTargetAsync(IPlayerContext context, GiftBoxSendDraft draft, DateTime now, CancellationToken token)
     {
-        var online = draft.ActiveDays is null ? new Dictionary<string, byte>() : await login.GetSnapshotAsync().AsTask().WaitAsync(token).ConfigureAwait(false);
+        var online = draft.ActiveDays is null && draft.Audience != GiftBoxAudienceKind.Online
+            ? new Dictionary<string, byte>()
+            : await login.GetSnapshotAsync().AsTask().WaitAsync(token).ConfigureAwait(false);
         var observed = draft.ActiveDays is null ? new Dictionary<Guid, DateTime>() : new GiftBoxActivity(this.Rows).Read();
         var accounts = new List<GiftBoxRecipient>();
         Guid? targetCharacterId = null;

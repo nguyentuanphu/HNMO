@@ -167,7 +167,7 @@ else
                                             @onclick="() => this.PreviewGiveNowAsync(row)">
                                         @L("Give now", "Tặng ngay")
                                     </button>
-                                    <a class="btn btn-sm btn-outline-secondary" href="@($"edit-item-drops?filter={Uri.EscapeDataString(row.FilterName)}")">@L("Contents", "Vật phẩm")</a>
+                                    <a class="btn btn-sm btn-outline-secondary" href="@($"edit-item-drops?filter={Uri.EscapeDataString(row.FilterName)}&level={row.Item.Level}")">@L("Contents", "Vật phẩm")</a>
                                 </div>
                             </td>
                         </tr>

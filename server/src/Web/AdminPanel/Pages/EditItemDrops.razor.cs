@@ -106,6 +106,10 @@ public partial class EditItemDrops : ComponentBase, IAsyncDisposable
     [SupplyParameterFromQuery(Name = "filter")]
     public string? InitialFilter { get; set; }
 
+    /// <summary>Gets or sets the optional initial box source item level from query string (?level=...).</summary>
+    [SupplyParameterFromQuery(Name = "level")]
+    public int? InitialLevel { get; set; }
+
     private bool HasFilter => !string.IsNullOrWhiteSpace(this._filter);
 
     /// <summary>
@@ -287,7 +291,10 @@ public partial class EditItemDrops : ComponentBase, IAsyncDisposable
 
     private IReadOnlyList<DropItemGroup> GetBoxGroups(ItemDefinition item)
     {
-        return item.DropItems
+        var groups = this.HasFilter && this.InitialLevel is { } level && item.DropItems.Any(g => g.SourceItemLevel == level)
+            ? item.DropItems.Where(g => g.SourceItemLevel == level)
+            : item.DropItems;
+        return groups
             .OrderBy(g => g.SourceItemLevel)
             .ThenByDescending(g => g.Chance)
             .ToList<DropItemGroup>();
