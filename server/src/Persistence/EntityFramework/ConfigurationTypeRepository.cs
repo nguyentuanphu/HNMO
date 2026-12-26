@@ -172,7 +172,10 @@ internal class ConfigurationTypeRepository<T> : IRepository<T>, IConfigurationTy
     {
         foreach (var (gameConfiguration, cache) in this._cache)
         {
-            if (!cache.TryGetValue(changedInstance.GetId(), out var cachedInstance))
+            // The cache has only the objects of its own collection, for example the formulas for all classes; one of a single
+            // class or skill is found in the configuration.
+            if (!cache.TryGetValue(changedInstance.GetId(), out var cachedInstance)
+                && (cachedInstance = gameConfiguration.GetObjectOfConfig(changedInstance) as T) is null)
             {
                 this._logger.LogDebug("Cached instance '{changedInstance}' couldn't be updated because it wasn't found.", changedInstance);
                 continue;
