@@ -2869,7 +2869,7 @@ internal static class ControlEndpoints
             using var doc = JsonDocument.Parse(File.ReadAllText(settingsPath));
             var root = doc.RootElement;
             options.SettingsFilePath = settingsPath;
-            if (root.TryGetProperty("WebPort", out var wp) && wp.TryGetInt32(out var webPort) && webPort > 0)
+            if (HostAccountCli.TryReadWebPort(root, out var webPort))
             {
                 options.WebPort = webPort;
             }

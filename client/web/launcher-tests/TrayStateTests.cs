@@ -40,6 +40,9 @@ public class TrayStateTests
             File.WriteAllText(Path.Combine(dir, "save", "hnmo-settings.json"), "{\"WebPort\":18081,\"AdminPort\":18095}");
             Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((18081, 18095)));
 
+            File.WriteAllText(Path.Combine(dir, "save", "hnmo-settings.json"), "{\"WebUrls\":\"http://0.0.0.0:18082;http://127.0.0.1:18083\",\"AdminPort\":18095}");
+            Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((18082, 18095)));
+
             File.WriteAllText(Path.Combine(dir, "save", "hnmo-settings.json"), "{bad json");
             Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((8080, 8095)));
         }
