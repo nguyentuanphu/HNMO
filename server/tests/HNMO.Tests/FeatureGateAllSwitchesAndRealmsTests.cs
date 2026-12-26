@@ -399,7 +399,7 @@ public sealed class FeatureGateAllSwitchesAndRealmsTests
 
         // Simulate transient file-lock IOException while developer-hub.json is temporarily locked by another writer:
         // BridgeRuntimeFeaturePolicy retains last valid policy (keeping disabled features disabled rather than resetting to free).
-        using (var exclusiveLock = new FileStream(DeveloperHub.StateFile!, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        using (var exclusiveLock = FolderLimitTests.HoldFile(DeveloperHub.StateFile!))
         {
             Assert.That(exclusiveLock.CanRead, Is.True);
             Assert.That(
