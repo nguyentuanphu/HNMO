@@ -51,7 +51,7 @@ public static class MissionCoinGranter
         CoinGrant grant,
         string? grantedBy = null)
     {
-        if (grant.Amount <= 0 || !Enum.IsDefined(grant.CoinType))
+        if (grant.Amount <= 0 || !Enum.IsDefined(grant.CoinType) || !CashShopFeaturePlugIn.GivesNewCoins)
         {
             return false;
         }
@@ -78,7 +78,7 @@ public static class MissionCoinGranter
     /// <param name="gameContext">The game context.</param>
     /// <returns><c>true</c>, if they are.</returns>
     public static bool CoinRewardsAllowed(IGameContext? gameContext) =>
-        gameContext is not null && CashShopFeaturePlugIn.GetSettings(gameContext) is not null && !CashShopFeaturePlugIn.IsClosing;
+        gameContext is not null && CashShopFeaturePlugIn.GetSettings(gameContext) is not null && CashShopFeaturePlugIn.GivesNewCoins;
 
     /// <summary>
     /// Gives a grant.

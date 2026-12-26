@@ -16,9 +16,12 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlayerActions.CashShop;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.CombiningLeftovers;
 using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.ItemAuction;
 using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.SeasonNineEvents;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Integrity;
 using HNMO.Interfaces;
@@ -26,6 +29,7 @@ using HNMO.Persistence;
 using HNMO.Persistence.EntityFramework;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
@@ -262,6 +266,63 @@ internal class ClosedFunctionsPostgreSqlTests : PlayerPostgreSqlTestBase
         }
     }
 
+    /// <summary>
+    /// No way to new coins is left: an event reward of Season 9 and a leftovers exchange give their Zen without the coins, a
+    /// gift code too, and a new account has no welcome coins. The coins of a code used before the lock are paid, once.
+    /// </summary>
+    [Test]
+    public async Task NoNewCoinsAreWrittenAsync()
+    {
+        var player = await this.LoadAsync("test1").ConfigureAwait(false);
+        var game = player.GameContext;
+        game.FeaturePlugIns.AddPlugIn(new CashShopFeaturePlugIn { Configuration = new CashShopSettings() }, true);
+        var events = new SeasonNineEventsPlugIn { Configuration = new SeasonNineEventsConfiguration { Enabled = true, FileName = Path.Combine(this._folder, "s9.json") } };
+        var jewel = this.Configuration.Items.First(i => i is { Group: 14, Number: 16 });
+        var offer = new LeftoverExchangeOffer { Id = "x", NameEn = "x", NameVi = "x", InputGroup = 14, InputNumber = 16, InputCount = 1, RewardCoins = 40, RewardCoinType = CashShopCoinType.WCoinC, RewardZen = 30 };
+        var leftovers = new CombiningLeftoversPlugIn { Configuration = new CombiningLeftoversConfiguration { FileName = Path.Combine(this._folder, "leftovers.json"), Recipes = [], ExchangeOffers = [offer] } };
+        var codes = new GiftCodesPlugIn { Configuration = new GiftCodesConfiguration { FileName = Path.Combine(this._folder, "codes.json") } };
+        codes.GetEngine().Store.Data.Codes.AddRange(
+        [
+            new GiftCodeDefinition { Id = "a", Code = "BEFORE", Reward = new GiftCodeReward { Coins = 7 } },
+            new GiftCodeDefinition { Id = "b", Code = "DURING", Reward = new GiftCodeReward { Coins = 9, Zen = 500 } },
+        ]);
+        codes.GetEngine().Store.CodesChanged();
+        var who = new GiftCodeRedeemer("test1", player.SelectedCharacter!.Id.ToString(), player.SelectedCharacter.Name, 1, 0, 0);
+
+        // Without the lock each of them gives its coins, so the zeros below mean something.
+        var start = await this.GrantedAsync("test1").ConfigureAwait(false);
+        await RewardAsync("before").ConfigureAwait(false);
+        Assert.That(await this.GrantedAsync("test1").ConfigureAwait(false) - start, Is.EqualTo(100 + 40));
+        var waiting = codes.GetEngine().Redeem("before", who, DateTime.UtcNow, "game").Coins!;
+        await player.SaveProgressAsync().ConfigureAwait(false);
+        var (granted, money) = (await this.GrantedAsync("test1").ConfigureAwait(false), (await this.ReadAsync("test1").ConfigureAwait(false)).Money);
+
+        Lock();
+        await RewardAsync("during").ConfigureAwait(false);
+        Assert.That(codes.GetEngine().Redeem("during", who, DateTime.UtcNow, "game").Coins, Is.Null);
+        await codes.DeliverAsync(player).ConfigureAwait(false);
+        await player.SaveProgressAsync().ConfigureAwait(false);
+        Assert.That(await this.GrantedAsync("test1").ConfigureAwait(false), Is.EqualTo(granted), "no new coins");
+        Assert.That((await this.ReadAsync("test1").ConfigureAwait(false)).Money, Is.EqualTo(money + 20 + 30 + 500), "the Zen is there");
+
+        Assert.That(await codes.GiveCoinsAsync(game, waiting).ConfigureAwait(false), Is.EqualTo(GiftCodeCoinsResult.Given));
+        Assert.That(await codes.GiveCoinsAsync(game, waiting).ConfigureAwait(false), Is.EqualTo(GiftCodeCoinsResult.AlreadyGiven));
+        Assert.That(await this.GrantedAsync("test1").ConfigureAwait(false) - granted, Is.EqualTo(7), "owed from before the lock");
+
+        Assert.That(await this.WelcomeAsync("closednew").ConfigureAwait(false), Is.Zero);
+        HostFeatureSource.Use(null);
+        Assert.That(await this.WelcomeAsync("opennew").ConfigureAwait(false), Is.EqualTo(1000));
+
+        async Task RewardAsync(string name)
+        {
+            await events.DeliverRewardAsync(game, player, "test1", player.SelectedCharacter!.Name, 20, 100, CashShopCoinType.WCoinC, -1, 0, 0, 0, "test", "thử", events.Configuration!, $"s9-{name}-{Guid.NewGuid():N}").ConfigureAwait(false);
+            var item = player.PersistenceContext.CreateNew<Item>();
+            (item.Definition, item.Durability) = (jewel, 1);
+            Assert.That(await player.Inventory!.AddItemAsync(Slot, item).ConfigureAwait(false), Is.True);
+            await leftovers.ExchangeAsync(player, "x").ConfigureAwait(false);
+        }
+    }
+
     private static void Lock() => HostFeatureSource.Use(now => new HostFeatureRules(false, null, now));
 
     private async Task AddItemAsync(Player player, byte slot)
@@ -291,6 +352,29 @@ internal class ClosedFunctionsPostgreSqlTests : PlayerPostgreSqlTestBase
         using var context = this.ContextProvider.CreateNewPlayerContext(this.Configuration);
         var id = await context.GetAccountIdByLoginNameAsync(login).ConfigureAwait(false);
         return (await context.GetAsync<CashShopCoinGrant>().ConfigureAwait(false)).Where(g => g.AccountId == id).Sum(g => g.Amount);
+    }
+
+    /// <summary>Makes an account as the website does and reads its welcome coins back.</summary>
+    private async Task<int> WelcomeAsync(string login)
+    {
+        var before = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
+        var path = Path.Combine(this._folder, "hnmo-settings.json");
+        Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, path);
+        await File.WriteAllTextAsync(path, """{"WelcomeCoins":1000,"WelcomeCoinType":"WCoinC"}""").ConfigureAwait(false);
+        try
+        {
+            using var context = this.ContextProvider.CreateNewPlayerContext(this.Configuration);
+            var account = context.CreateNew<Account>();
+            (account.LoginName, account.PasswordHash, account.RegistrationDate) = (login, "x", DateTime.UtcNow);
+            await WelcomeCoins.AddToNewAccountAsync(context, account).ConfigureAwait(false);
+            Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, before);
+        }
+
+        return await this.GrantedAsync(login).ConfigureAwait(false);
     }
 
     private sealed class Later(TimeSpan by) : TimeProvider

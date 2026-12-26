@@ -286,7 +286,7 @@ public sealed class I313B7B8EconomyAndRealmTests
 
     /// <summary>
     /// B7 (Gifting + Disconnect + Bound Protection): Across all 4 realms (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>),
-    /// verifies gift-box collection credits coins (when cash shop is enabled), Zen, and items once, disconnects safely on
+    /// verifies gift-box collection credits coins, Zen, and items once (a letter with coins waits while the cash shop is off), disconnects safely on
     /// uncertain save, and blocks bound gift items from consignment sale.
     /// </summary>
     /// <returns>Async test task.</returns>
@@ -328,10 +328,10 @@ public sealed class I313B7B8EconomyAndRealmTests
             {
                 Assert.That(firstJson, Is.Not.Null);
                 using var firstDoc = JsonDocument.Parse(firstJson!);
-                Assert.That(firstDoc.RootElement.GetProperty("status").GetString(), Is.EqualTo("Applied"), $"First collect status ({realm}).");
+                Assert.That(firstDoc.RootElement.GetProperty("status").GetString(), Is.EqualTo(cashShopOn ? "Applied" : "CoinsNotAvailable"), $"First collect status ({realm}).");
                 Assert.That(account.WCoinC, Is.EqualTo(cashShopOn ? 60 : 10), $"Coin credit matches realm cash shop ({realm}).");
-                Assert.That(character.Inventory!.Money, Is.EqualTo(1_500), $"Zen credited once ({realm}).");
-                Assert.That(character.Inventory.Items, Has.Count.EqualTo(1), $"Item credited once ({realm}).");
+                Assert.That(character.Inventory!.Money, Is.EqualTo(cashShopOn ? 1_500 : 500), $"Zen credited once ({realm}).");
+                Assert.That(character.Inventory.Items, Has.Count.EqualTo(cashShopOn ? 1 : 0), $"Item credited once ({realm}).");
                 Assert.That(secondJson, Is.Not.Null);
                 using var secondDoc = JsonDocument.Parse(secondJson!);
                 Assert.That(secondDoc.RootElement.GetProperty("status").GetString(), Is.Not.EqualTo("Applied"), $"Duplicate collect rejected ({realm}).");

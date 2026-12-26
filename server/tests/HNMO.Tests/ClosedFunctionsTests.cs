@@ -12,6 +12,7 @@ using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.ItemAuction;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.Missions;
@@ -115,6 +116,44 @@ public sealed class ClosedFunctionsTests
         Lock();
         Assert.That(MissionCoinGranter.CoinRewardsAllowed(player.GameContext), Is.False);
         Assert.That(CashShopFeaturePlugIn.GetSettings(player.GameContext), Is.Not.Null, "coins which are there can be spent");
+    }
+
+    /// <summary>
+    /// A gift code gives its Zen and items without the coins, one with coins alone stays unused for later, and the coins of
+    /// a code which was used before the lock still wait to be paid.
+    /// </summary>
+    [Test]
+    public void AGiftCodeGivesNoNewCoins()
+    {
+        var now = new DateTime(2026, 12, 26, 1, 0, 0, DateTimeKind.Utc);
+        var store = new GiftCodeStore();
+        store.Data.Codes.AddRange(
+        [
+            new GiftCodeDefinition { Id = "early", Code = "EARLY", Reward = new GiftCodeReward { Coins = 5 } },
+            new GiftCodeDefinition { Id = "both", Code = "BOTH", Public = true, Reward = new GiftCodeReward { Coins = 10, Zen = 1000 } },
+            new GiftCodeDefinition { Id = "only", Code = "ONLY", Public = true, Reward = new GiftCodeReward { Coins = 20 } },
+        ]);
+        var engine = new GiftCodeEngine(new GiftCodesConfiguration { FileName = string.Empty }, store);
+        var who = new GiftCodeRedeemer("ann", "c-ann-1", "AnnKnight", 100, 0, 4);
+        Assert.That(engine.Redeem("early", who, now, "game").Coins?.Amount, Is.EqualTo(5));
+
+        Lock();
+        var both = engine.Redeem("both", who, now, "game");
+        Assert.That((both.Result, both.Coins, both.Owed?.Zen, both.CoinsLeftOut), Is.EqualTo((GiftCodeResult.Ok, (GiftCodePendingCoins?)null, (int?)1000, true)));
+        var only = engine.Redeem("only", who, now, "game");
+        Assert.That((only.Result, only.Coins, engine.UsesOf("only")), Is.EqualTo((GiftCodeResult.CoinsNotAvailable, (GiftCodePendingCoins?)null, 0)));
+        Assert.That(engine.PendingCoins().Select(c => c.Reference), Is.EqualTo(new[] { "giftcode:early:a:ann" }));
+
+        Assert.That(GiftCodesPlugIn.ResultText(engine, both, false, null, false), Is.EqualTo("Gift code BOTH accepted: 1,000 zen. Coins aren't available right now, so the code's coins weren't given."));
+        Assert.That(GiftCodesPlugIn.ResultText(engine, both, true, null, false), Is.EqualTo("Đã nhận gift code BOTH: 1,000 zen. Hiện chưa thể phát coin nên phần coin của mã không được trao."));
+        Assert.That(GiftCodesPlugIn.ResultText(engine, only, false, null, false), Does.Contain("wasn't used"));
+        Assert.That(GiftCodesPlugIn.ResultText(engine, only, true, null, false), Does.Contain("chưa bị tính là đã dùng"));
+        Assert.That(GiftCodeStateWriter.WritePublic(engine, now), Does.Contain("BOTH").And.Contain("\"coins\":0").And.Not.Contain("ONLY"));
+        DesktopAnswerFiles.Check("gift-codes-without-coins", GiftCodeStateWriter.WriteState(engine, "ann", "c-ann-1", both, "redeem", null));
+        DesktopAnswerFiles.Check("gift-codes-coins-only", GiftCodeStateWriter.WriteState(engine, "ann", "c-ann-1", only, "redeem", null));
+
+        HostFeatureSource.Use(null);
+        Assert.That(engine.Redeem("only", who, now, "game").Coins?.Amount, Is.EqualTo(20), "the code works once coins are given again");
     }
 
     /// <summary>

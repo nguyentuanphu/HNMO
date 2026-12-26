@@ -19,7 +19,7 @@ internal static class CoinRewardSettings
     /// <returns><c>false</c>, when the host turned it off or may not use it; it's on without a saved row, like every plug-in.</returns>
     public static async Task<bool> AreCoinsGivenAsync(IPersistenceContextProvider persistence, CancellationToken cancellationToken = default)
     {
-        if (!HubFeatureGate.Default.IsFeatureAllowed("payments-vip:cashshop"))
+        if (!CashShopFeaturePlugIn.GivesNewCoins)
         {
             return false;
         }

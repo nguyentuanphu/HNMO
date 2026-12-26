@@ -196,7 +196,7 @@ public class PlugInController : IDataService<PlugInConfigurationViewItem>, ISupp
     /// <summary>
     /// Gets the plug-in by identifier.
     /// </summary>
-    /// <param name="id">The identifier.</param>
+    /// <param name="id">The identifier of the saved settings, or the one of the plug-in itself, which pages use for their links.</param>
     /// <returns>The plug-in view item, if found.</returns>
     public async Task<PlugInConfigurationViewItem?> GetByIdAsync(Guid id)
     {
@@ -205,7 +205,7 @@ public class PlugInController : IDataService<PlugInConfigurationViewItem>, ISupp
             var gameConfiguration = await this._dataSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
             var allPlugIns = GetPluginTypes().ToDictionary(t => t.GUID, t => t);
 
-            var config = gameConfiguration.PlugInConfigurations.FirstOrDefault(c => c.GetId() == id);
+            var config = gameConfiguration.PlugInConfigurations.FirstOrDefault(c => c.GetId() == id || c.TypeId == id);
             if (config != null && allPlugIns.TryGetValue(config.TypeId, out var plugInType))
             {
                 bool? activeOverride = null;

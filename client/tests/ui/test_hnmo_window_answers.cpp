@@ -370,6 +370,14 @@ TEST_CASE("the gift code window shows the accepted code, a wrong one and the las
     REQUIRE(Show(window, 0x1B, "gift-codes-wrong"));
     CHECK_FALSE(model.resultOk);
     CHECK(model.resultText.find("That gift code doesn't exist (") == 0);
+
+    REQUIRE(Show(window, 0x1B, "gift-codes-without-coins"));
+    CHECK(model.resultOk);
+    CHECK(model.resultText.find("Coins aren't available right now") != std::string::npos);
+
+    REQUIRE(Show(window, 0x1B, "gift-codes-coins-only"));
+    CHECK_FALSE(model.resultOk);
+    CHECK(model.resultText.find("This gift code gives only coins") == 0);
 }
 
 TEST_CASE("the season plan shows each stage, what it needs and whether it is open [ui][hnmo]")

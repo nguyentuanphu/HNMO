@@ -7,7 +7,7 @@
 // answers that one in the chat itself), waiting rewards given. The buttons send HnmoGiftCodesAction (F5 1C).
 
 import { deviceId } from '../deviceId.js';
-import { giftCodeIdentityText } from '../giftCodeIdentity.js';
+import { giftCodeCoinsNote, giftCodeIdentityText } from '../giftCodeIdentity.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
@@ -27,7 +27,7 @@ export interface GiftCodesState {
   v: number; on: boolean; website: boolean;
   owed: { code: string; zen: number; items: RewardItem[] }[];
   recent: { code: string; at: number; character: string; source: string }[];
-  event?: { type: 'redeem' | 'command' | 'goods' | 'claim'; result?: string; code?: string; reward?: Reward; waiting?: boolean; triesLeft?: number; retryAt?: number; details?: Rules };
+  event?: { type: 'redeem' | 'command' | 'goods' | 'claim'; result?: string; code?: string; reward?: Reward; coinsLeftOut?: boolean; waiting?: boolean; triesLeft?: number; retryAt?: number; details?: Rules };
 }
 
 export interface GiftCodesWindowOptions {
@@ -199,7 +199,7 @@ export class GiftCodesWindow {
     const d = event.details;
     switch (event.result as GiftCodeResult | undefined) {
       case 'Ok': {
-        const text = tr('Gift code %s accepted: %s.', event.code ?? '', event.reward ? this.reward(event.reward) : '');
+        const text = tr('Gift code %s accepted: %s.', event.code ?? '', event.reward ? this.reward(event.reward) : '') + giftCodeCoinsNote(event.coinsLeftOut, currentLanguage());
         return event.waiting ? `${text} ${tr('Your bag is full: the items wait. Make room, then take them here.')}` : text;
       }
       case 'Invalid': return tr('That gift code doesn\'t exist (%d tries left).', event.triesLeft ?? 0);

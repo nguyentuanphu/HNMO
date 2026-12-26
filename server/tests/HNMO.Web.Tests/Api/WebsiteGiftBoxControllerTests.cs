@@ -24,6 +24,7 @@ using Moq;
 
 /// <summary>Checks own-account mail authentication, lease ownership, actual delivery and replay safety.</summary>
 [TestFixture]
+[NonParallelizable]
 public class WebsiteGiftBoxControllerTests
 {
     private static readonly DateTime Now = new(2026, 11, 18, 6, 0, 0, DateTimeKind.Utc);
@@ -33,6 +34,7 @@ public class WebsiteGiftBoxControllerTests
     private Mock<ILoginServer> _login = null!;
     private WebsiteGiftBoxController _controller = null!;
     private GiftBoxDispatch _box = null!;
+    private PlugInConfiguration _cashShop = null!;
     private Guid _letter;
 
     /// <summary>Creates a real account and owed mail with isolated row persistence.</summary>
@@ -46,7 +48,7 @@ public class WebsiteGiftBoxControllerTests
         game.MaximumInventoryMoney = 2000000000;
 
         // The season's cash shop is on (letters give coins only then).
-        var cashShop = setup.CreateNew<PlugInConfiguration>();
+        var cashShop = this._cashShop = setup.CreateNew<PlugInConfiguration>();
         cashShop.TypeId = typeof(HNMO.GameLogic.CashShop.CashShopFeaturePlugIn).GUID;
         cashShop.IsActive = true;
         await setup.SaveChangesAsync().ConfigureAwait(false);
@@ -102,6 +104,42 @@ public class WebsiteGiftBoxControllerTests
         Assert.That(this._character.Inventory!.Money, Is.EqualTo(100));
         this._login.Verify(login => login.TryReserveAccountAsync("ann", It.Is<int>(id => id > byte.MaxValue)), Times.Exactly(2));
         this._login.Verify(login => login.ReleaseAccountReservationAsync("ann", It.Is<int>(id => id > byte.MaxValue)), Times.Exactly(2));
+    }
+
+    /// <summary>A season without a saved shop setting gives coins, as in the game.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task WithoutASavedShopSettingALetterGivesItsCoinsAsync()
+    {
+        this._cashShop.TypeId = Guid.NewGuid();
+        Assert.That(Content(await this._controller.CollectAsync(this.Request()).ConfigureAwait(false)).GetProperty("status").GetString(), Is.EqualTo("Applied"));
+        Assert.That((this._account.WCoinC, this._character.Inventory!.Money), Is.EqualTo((10, 100)));
+    }
+
+    /// <summary>While the shop only closes, or the host switched it off, a letter with coins waits as a whole, as in the game.</summary>
+    /// <param name="locked">Whether it's locked, or switched off by the host.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ALetterWithCoinsWaitsWhileNoneAreGivenAsync(bool locked)
+    {
+        this._cashShop.IsActive = locked;
+        HNMO.GameLogic.HostFeatureSource.Use(now => new HNMO.Integrity.HostFeatureRules(!locked, null, now));
+        try
+        {
+            var answer = Content(await this._controller.CollectAsync(this.Request()).ConfigureAwait(false));
+            Assert.That(answer.GetProperty("status").GetString(), Is.EqualTo("CoinsNotAvailable"));
+            Assert.That(answer.GetProperty("detail").GetProperty("collected").GetBoolean(), Is.False);
+        }
+        finally
+        {
+            HNMO.GameLogic.HostFeatureSource.Use(null);
+        }
+
+        Assert.That((this._account.WCoinC, this._character.Inventory!.Money), Is.EqualTo((0, 0)));
+        this._cashShop.IsActive = true;
+        Assert.That(Content(await this._controller.CollectAsync(this.Request()).ConfigureAwait(false)).GetProperty("status").GetString(), Is.EqualTo("Applied"));
+        Assert.That((this._account.WCoinC, this._character.Inventory.Money), Is.EqualTo((10, 100)));
     }
 
     /// <summary>Wrong credentials, bans and bots never acquire a collection lease.</summary>

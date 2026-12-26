@@ -87,6 +87,7 @@ public sealed class GiftBoxNoticePlugIn : IPlayerStateChangedPlugIn, IPeriodicTa
 
         state.NextCheckUtc = now + CheckInterval;
         var dispatch = new GiftBoxDispatch(this.Rows);
+        dispatch.NoteCoins(Missions.MissionCoinGranter.CoinRewardsAllowed(gameContext), now);
         var sends = dispatch.ReadLatestSendIds(CheckedLetters);
         if (state.KnownSends is not { } known)
         {

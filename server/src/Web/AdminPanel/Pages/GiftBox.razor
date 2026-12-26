@@ -138,6 +138,20 @@
                         </div>
                     </div>
 
+                    @if (this._coinState is not CoinState.Given)
+                    {
+                        <div id="gift-box-no-coins" class="alert alert-warning py-2" role="status">
+                            @(this._coinState is CoinState.ShopOff
+                                ? string.Format(L("The cash shop of {0} is off, so no coins are given there now.", "Cash shop của {0} đang tắt nên hiện chưa phát coin ở đó."), this.SeasonName)
+                                : string.Format(L("No coins can be given in {0} now.", "Hiện chưa thể phát coin ở {0}."), this.SeasonName))
+                            @L("A letter with coins waits in the mailbox with everything in it, and its deadline stands still until coins are given again.", "Thư có coin sẽ được giữ nguyên trong hộp thư cùng mọi phần quà, và hạn nhận tạm dừng cho đến khi phát coin lại.")
+                            @if (this._coinState is CoinState.ShopOff)
+                            {
+                                <a class="alert-link ms-1" id="gift-box-shop-switch" href="@this.ShopSwitchAddress">@L("Open the cash shop switch", "Mở công tắc cash shop")</a>
+                            }
+                        </div>
+                    }
+
                     @if (this._items.Count > 0)
                     {
                         <div class="mb-3">

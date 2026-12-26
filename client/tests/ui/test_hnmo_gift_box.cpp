@@ -146,6 +146,13 @@ TEST_CASE("the gift box collects once, for the letter on the screen, and says wh
     CHECK(box.Model().statusText.find("bag is too full") != std::string::npos);
     CHECK(box.Model().canClaim); // still owed
 
+    auto waiting = nlohmann::json::parse(Answer("gift-box-full"));
+    waiting["status"] = "CoinsNotAvailable";
+    box.window.Claim();
+    REQUIRE(box.Reply(waiting.dump()));
+    CHECK(box.Model().statusText.find("Coins aren't available right now") == 0);
+    CHECK(box.Model().canClaim); // the letter waits
+
     auto collected = nlohmann::json::parse(Answer("gift-box-letter"));
     REQUIRE(collected["detail"].contains("collected"));
     REQUIRE(collected["detail"].contains("collectedBy"));
@@ -157,7 +164,7 @@ TEST_CASE("the gift box collects once, for the letter on the screen, and says wh
     CHECK_FALSE(box.Model().canClaim);
     CHECK(box.Model().detailTimes.find("AnnHero") != std::string::npos);
     box.window.Claim();
-    CHECK(box.sent.size() == 3);
+    CHECK(box.sent.size() == 4);
 }
 
 TEST_CASE("the gift box leaves alone what isn't its answer, and a silent server ends the wait [ui][hnmo]")

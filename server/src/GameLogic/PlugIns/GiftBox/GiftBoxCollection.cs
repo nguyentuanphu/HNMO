@@ -20,7 +20,7 @@ using HNMO.Persistence;
 /// <param name="dispatch">The existing immutable mailbox.</param>
 /// <param name="configuration">The authoritative inventory limits and item definitions.</param>
 /// <param name="logger">The operational logger; no credentials or private mail bodies are logged.</param>
-/// <param name="coinRewardsAllowed">Whether letters may give coins: not on a season whose cash shop is off (owner 2026-11-28).</param>
+/// <param name="coinRewardsAllowed">Whether this season gives new coins. If not, a letter with coins stays in the box as a whole.</param>
 public sealed class GiftBoxCollection(GiftBoxDispatch dispatch, GameConfiguration configuration, ILogger logger, bool coinRewardsAllowed = true)
 {
     /// <summary>The receipt owner, distinct from arbitrary host coin grants.</summary>
@@ -148,6 +148,11 @@ public sealed class GiftBoxCollection(GiftBoxDispatch dispatch, GameConfiguratio
                 return new("InvalidReward");
             }
 
+            if (reward.Coins > 0 && !coinRewardsAllowed)
+            {
+                return new("CoinsNotAvailable");
+            }
+
             var coins = account.GetCashShopCoins(reward.CoinType);
             if (coins < 0 || inventory.Money < 0 || (long)coins + reward.Coins > int.MaxValue
                 || (long)inventory.Money + reward.Zen > configuration.MaximumInventoryMoney)
@@ -221,7 +226,7 @@ public sealed class GiftBoxCollection(GiftBoxDispatch dispatch, GameConfiguratio
             }
 
             inventory.Money += reward.Zen;
-            if (coinRewardsAllowed && !account.TryAddCashShopCoins(reward.CoinType, reward.Coins))
+            if (!account.TryAddCashShopCoins(reward.CoinType, reward.Coins))
             {
                 foreach (var item in items)
                 {

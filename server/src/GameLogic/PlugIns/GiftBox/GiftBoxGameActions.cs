@@ -57,12 +57,14 @@ public sealed class GiftBoxGameActions(
             var config = player.GameContext.Configuration;
             var dispatch = new GiftBoxDispatch(this.Rows);
             var now = this._clock.GetUtcNow().UtcDateTime;
+            var givesCoins = Missions.MissionCoinGranter.CoinRewardsAllowed(player.GameContext);
+            dispatch.NoteCoins(givesCoins, now);
 
             string? status = null;
             GiftBoxReceipt? confirmedReceipt = null;
             if (request.Action == "collect")
             {
-                var collection = new GiftBoxCollection(dispatch, config, player.Logger, HNMO.GameLogic.PlugIns.Missions.MissionCoinGranter.CoinRewardsAllowed(player.GameContext));
+                var collection = new GiftBoxCollection(dispatch, config, player.Logger, givesCoins);
                 var result = await collection.CollectAsync(
                     context,
                     account,
