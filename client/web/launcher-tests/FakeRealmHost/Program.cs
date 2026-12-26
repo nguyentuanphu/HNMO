@@ -100,6 +100,7 @@ bool IsAuthorizedShutdownCaller(Dictionary<string, string> headers)
 }
 
 var baseConnectPort = 44406;
+var settingsDbPassword = "<missing>";
 if (!string.IsNullOrWhiteSpace(settingsFile) && File.Exists(settingsFile))
 {
     try
@@ -108,6 +109,11 @@ if (!string.IsNullOrWhiteSpace(settingsFile) && File.Exists(settingsFile))
         if (doc.RootElement.TryGetProperty("ConnectServerPort", out var cp) && cp.TryGetInt32(out var port))
         {
             baseConnectPort = port;
+        }
+
+        if (doc.RootElement.TryGetProperty("DatabasePassword", out var dpw) && dpw.ValueKind == JsonValueKind.String)
+        {
+            settingsDbPassword = dpw.GetString() ?? string.Empty;
         }
     }
     catch
@@ -182,6 +188,7 @@ AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"),
 [
     $"STARTED:{Environment.ProcessId}:{connectPort}:{adminPort}",
     $"PROGRAM_COUNT:{Environment.ProcessId}:{Environment.GetEnvironmentVariable("HNMO_DB_PROGRAM_COUNT") ?? "unset"}",
+    $"DB_ENV:{Environment.ProcessId}:{Environment.GetEnvironmentVariable("DB_ADMIN_PW") ?? "<unset>"}:{settingsDbPassword}",
 ]);
 
 // After the lines above: an open port means "started" to the launcher, and a test reads them right after that.

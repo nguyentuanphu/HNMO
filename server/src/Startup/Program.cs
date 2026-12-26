@@ -1,4 +1,4 @@
-﻿// <copyright file="Program.cs" company="HNMO">
+// <copyright file="Program.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -1256,7 +1256,10 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             builder.Services.AddSingleton<IFinalAccountDeletion>(provider => new PostgresFinalAccountDeletion(
                 ConnectionConfigurator.SharedDatabaseConnectionString(databaseConnection, ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>()),
-                provider.GetRequiredService<ILogger<PostgresFinalAccountDeletion>>()));
+                provider.GetRequiredService<ILogger<PostgresFinalAccountDeletion>>(),
+                () => ConnectionConfigurator.SharedDatabaseConnectionString(
+                    PersistenceContextProvider.ResolveConnectionString() ?? databaseConnection,
+                    ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>())));
         }
 
         RegisterDemoAwareHostedServices(builder.Services, isDemo, StartupDevPreset.IsEnabled(args));
@@ -1524,23 +1527,40 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     {
         public async Task UpdatePasswordAsync(HostSettings settings, string newPassword, CancellationToken cancellationToken = default)
         {
+            var effectiveHost = Environment.GetEnvironmentVariable("DB_HOST")?.Trim() is { Length: > 0 } envHost
+                ? envHost
+                : settings.DatabaseHost;
+            var effectiveUser = Environment.GetEnvironmentVariable("DB_ADMIN_USER")?.Trim() is { Length: > 0 } envUser
+                ? envUser
+                : settings.DatabaseUser;
+            var effectivePassword = Environment.GetEnvironmentVariable("DB_ADMIN_PW") is { } envPassword
+                && !string.IsNullOrWhiteSpace(envPassword)
+                ? envPassword
+                : settings.DatabasePassword;
+
             var builder = new Npgsql.NpgsqlConnectionStringBuilder
             {
-                Host = HNMO.Persistence.EntityFramework.DatabaseConnectionStringHelper.DialedHost(settings.DatabaseHost),
+                Host = HNMO.Persistence.EntityFramework.DatabaseConnectionStringHelper.DialedHost(effectiveHost),
                 Port = settings.DatabasePort,
                 Database = settings.DatabaseName,
-                Username = settings.DatabaseUser,
-                Password = settings.DatabasePassword,
+                Username = effectiveUser,
+                Password = effectivePassword,
                 Timeout = 5,
             };
 
             await using var conn = new Npgsql.NpgsqlConnection(builder.ToString());
             await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
-            var safeUser = settings.DatabaseUser.Replace("\"", "\"\"", StringComparison.Ordinal);
+            var safeUser = effectiveUser.Replace("\"", "\"\"", StringComparison.Ordinal);
             var safePassword = newPassword.Replace("'", "''", StringComparison.Ordinal);
             await using var cmd = conn.CreateCommand();
             cmd.CommandText = $"ALTER USER \"{safeUser}\" WITH PASSWORD '{safePassword}';";
             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DB_ADMIN_PW")))
+            {
+                Environment.SetEnvironmentVariable("DB_ADMIN_PW", newPassword);
+            }
+
+            HNMO.Persistence.EntityFramework.ConnectionConfigurator.Reload();
         }
     }
 
@@ -1942,24 +1962,29 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var builder = new Npgsql.NpgsqlConnectionStringBuilder(
             ConnectionConfigurator.SharedDatabaseConnectionString(connectionString, ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>()));
 
+        var initialShared = builder.ToString();
+        string ResolveShared() => ConnectionConfigurator.SharedDatabaseConnectionString(
+            PersistenceContextProvider.ResolveConnectionString() ?? connectionString,
+            ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>());
+
         // The website's login tickets, in the shared database: "Play" works for a server of either season.
-        SharedLoginTicketStore.Current = new PostgresSharedLoginTicketStore(builder.ToString());
+        SharedLoginTicketStore.Current = new PostgresSharedLoginTicketStore(initialShared, ResolveShared);
 
         // The HNMO Arena's points and ratings, in the shared database: earned in the Arena, spent and shown at home.
-        ArenaShared.Current = new PostgresArenaShared(builder.ToString());
+        ArenaShared.Current = new PostgresArenaShared(initialShared, ResolveShared);
 
         // One player limit for the whole folder (owner, 2026-11-21): every program publishes its accounts there.
         LicensedPlayerLimit.StartSharing();
         if (HostMode is HnmoHostMode.Shared or HnmoHostMode.Realm || HnmoSeasonInstance.IsSplitSeasonSixEnabled())
         {
-            SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(builder.ToString()));
+            SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(initialShared, ResolveShared));
         }
 
         var needsSharedStore = HostMode == HnmoHostMode.Shared || HnmoSeasonInstance.UsesSeparateSharedDatabase();
         if (!needsSharedStore)
         {
             // This program's own database is the shared one (Season 6.3 without a Shared Host).
-            this._sharedCoinUpkeep ??= await SharedCoinUpkeep.StartAsync(builder.ToString(), null, null, loggerFactory.CreateLogger<SharedCoinUpkeep>(), cancellationToken).ConfigureAwait(false);
+            this._sharedCoinUpkeep ??= await SharedCoinUpkeep.StartAsync(initialShared, null, null, loggerFactory.CreateLogger<SharedCoinUpkeep>(), cancellationToken, ResolveShared).ConfigureAwait(false);
             return;
         }
 
@@ -1967,22 +1992,24 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (HostMode != HnmoHostMode.Shared && ConnectionConfigurator.RequiresPreparedTransactionsPreflight())
         {
             await ConnectionConfigurator.EnsurePreparedTransactionsSupportedAsync(
-                builder.ToString(),
+                initialShared,
                 ConnectionConfigurator.DetectPreparedTransactionsAsync,
                 loggerFactory.CreateLogger(typeof(ConnectionConfigurator)),
                 cancellationToken).ConfigureAwait(false);
         }
 
-        var sharedStore = new PostgresSharedAccountStore(builder.ToString(), loggerFactory, isSeparateDatabase);
+        var sharedStore = new PostgresSharedAccountStore(initialShared, loggerFactory, isSeparateDatabase, ResolveShared);
         await sharedStore.EnsureSharedSchemaMigratedAsync(cancellationToken).ConfigureAwait(false);
 
         // Before the first coin change of this program: a season marks here that it runs.
         this._sharedCoinUpkeep ??= await SharedCoinUpkeep.StartAsync(
-            builder.ToString(),
+            initialShared,
             isSeparateDatabase ? SharedCoinRealm.Current : null,
             isSeparateDatabase ? connectionString : null,
             loggerFactory.CreateLogger<SharedCoinUpkeep>(),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            ResolveShared,
+            isSeparateDatabase ? () => PersistenceContextProvider.ResolveConnectionString() : null).ConfigureAwait(false);
         SharedAccountStore.Current = sharedStore;
         this._logger.Information("{Season}: accounts and coins are shared via database {Database}.", SeasonLabel, builder.Database);
     }

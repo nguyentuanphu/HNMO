@@ -117,14 +117,25 @@ public sealed class EntityFrameworkAndStoreConcurrencyPostgresTests
         Assert.ThrowsAsync<PersistenceConflictException>(async () =>
             await context.SaveChangesWithItemOriginsAsync([origin], CancellationToken.None).ConfigureAwait(false));
 
-        // Remove the conflicting entity and prove the context/transaction state is completely clean:
-        // a new BeginConfigurationEditAsync + valid SaveChangesWithItemOriginsAsync must succeed without 25P02.
+        // Removing the conflicting entity and retrying a save on the same context without BeginConfigurationEditAsync
+        // must be refused in plain words so no write runs unprotected after the rolled-back transaction.
         await context.DeleteAsync(conflicting).ConfigureAwait(false);
-        await editContext.BeginConfigurationEditAsync(CancellationToken.None).ConfigureAwait(false);
-
         var valid = context.CreateNew<Account>();
         valid.LoginName = "recovered1";
         valid.PasswordHash = "hash";
+
+        var retrySaveEx = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await context.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false));
+        Assert.That(retrySaveEx!.Message, Does.Contain("Begin a new configuration edit"));
+
+        var retryOriginsEx = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await context.SaveChangesWithItemOriginsAsync([origin], CancellationToken.None).ConfigureAwait(false));
+        Assert.That(retryOriginsEx!.Message, Does.Contain("Begin a new configuration edit"));
+
+        // Prove the context/transaction state is completely clean:
+        // a new BeginConfigurationEditAsync + valid SaveChangesWithItemOriginsAsync must succeed without 25P02.
+        await editContext.BeginConfigurationEditAsync(CancellationToken.None).ConfigureAwait(false);
+
         Assert.That(await context.SaveChangesWithItemOriginsAsync([origin], CancellationToken.None).ConfigureAwait(false), Is.True);
 
         var storedOrigin = await new PostgresItemTraceStore(dbConn).TryGetOriginAsync(origin.Serial, CancellationToken.None).ConfigureAwait(false);

@@ -193,6 +193,12 @@ public sealed class HostSettingsService : IHostSettingsService
 
         SyncWebUrlsPort(settings);
         HostSettingsStore.Save(this.SettingsFilePath, settings);
+        if (!string.IsNullOrWhiteSpace(newDatabasePassword)
+            && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DB_ADMIN_PW")))
+        {
+            Environment.SetEnvironmentVariable("DB_ADMIN_PW", newDatabasePassword);
+        }
+
         this._brandState?.Invalidate();
     }
 

@@ -55,6 +55,8 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
 
     private IDbContextTransaction? _configurationEditTransaction;
 
+    private bool _hasFailedConfigurationEdit;
+
     private bool _isDisposed;
 
     private int _notificationSuspensions;
@@ -152,6 +154,7 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
         }
 
         this._configurationEditTransaction = await this.Context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
+        this._hasFailedConfigurationEdit = false;
     }
 
     /// <inheritdoc />
@@ -206,6 +209,11 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
             return true;
         }
 
+        if (this._hasFailedConfigurationEdit)
+        {
+            throw new InvalidOperationException("A previous configuration edit save failed and rolled back its transaction. Begin a new configuration edit before saving again on this context.");
+        }
+
         var ownTransaction = this._configurationEditTransaction is null;
         var transaction = this._configurationEditTransaction ?? await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var committed = false;
@@ -243,6 +251,7 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
             {
                 if (!committed && !ownTransaction)
                 {
+                    this._hasFailedConfigurationEdit = true;
                     this._configurationEditTransaction = null;
                     try
                     {
@@ -778,6 +787,11 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
             return false;
         }
 
+        if (this._hasFailedConfigurationEdit)
+        {
+            throw new InvalidOperationException("A previous configuration edit save failed and rolled back its transaction. Begin a new configuration edit before saving again on this context.");
+        }
+
         // when we have a change publisher attached, we want to get the changed entries before accepting them.
         // Otherwise, we can accept them.
         var acceptChanges = true;
@@ -803,12 +817,40 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
                     this._configurationEditTransaction = null;
                 }
             }
-            catch (Exception exception) when (IsRejectedSave(exception))
+            catch (Exception exception)
             {
-                this.LogConcurrencyConflicts(exception);
+                if (this._configurationEditTransaction is { } failedTransaction)
+                {
+                    this._hasFailedConfigurationEdit = true;
+                    this._configurationEditTransaction = null;
+                    try
+                    {
+                        await failedTransaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (Exception rollbackException)
+                    {
+                        this._logger.LogWarning(rollbackException, "Error while rolling back configuration edit transaction after failed save.");
+                    }
 
-                // Classify only explicit server rejections, never a lost connection during commit.
-                throw new PersistenceConflictException(exception);
+                    try
+                    {
+                        await failedTransaction.DisposeAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception disposeException)
+                    {
+                        this._logger.LogWarning(disposeException, "Error while disposing configuration edit transaction after failed save.");
+                    }
+                }
+
+                if (IsRejectedSave(exception))
+                {
+                    this.LogConcurrencyConflicts(exception);
+
+                    // Classify only explicit server rejections, never a lost connection during commit.
+                    throw new PersistenceConflictException(exception);
+                }
+
+                throw;
             }
 
             if (args is not null)

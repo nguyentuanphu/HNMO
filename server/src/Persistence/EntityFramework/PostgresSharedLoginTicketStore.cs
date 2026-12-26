@@ -9,7 +9,8 @@ using Npgsql;
 
 /// <summary>The shared login tickets in the shared (Season 6.3) database: an unlogged table of hashes.</summary>
 /// <param name="connectionString">The connection string of the shared database.</param>
-public sealed class PostgresSharedLoginTicketStore(string connectionString) : ISharedLoginTicketStore
+/// <param name="resolveConnectionString">Optional resolver returning the current connection string after live credential changes.</param>
+public sealed class PostgresSharedLoginTicketStore(string connectionString, Func<string>? resolveConnectionString = null) : ISharedLoginTicketStore
 {
     private const string CreateTable = """
         CREATE UNLOGGED TABLE IF NOT EXISTS public.hnmo_login_ticket (hash text PRIMARY KEY, login_name text NOT NULL, expires_at timestamptz NOT NULL);
@@ -51,7 +52,7 @@ public sealed class PostgresSharedLoginTicketStore(string connectionString) : IS
 
     private async ValueTask<NpgsqlConnection> OpenAsync(CancellationToken cancellationToken)
     {
-        var connection = new NpgsqlConnection(connectionString);
+        var connection = new NpgsqlConnection(resolveConnectionString?.Invoke() ?? connectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         if (!this._tableReady)
         {

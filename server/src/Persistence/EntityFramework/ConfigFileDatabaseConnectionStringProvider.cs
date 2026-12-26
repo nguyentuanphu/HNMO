@@ -21,7 +21,11 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
 {
     private readonly string _fileName;
 
+    private readonly object _settingsLock = new();
+
     private IDictionary<Type, ConnectionSetting>? _settings;
+
+    private string? _loadedStamp;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ConfigFileDatabaseConnectionStringProvider"/> class.
@@ -43,14 +47,22 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
     /// <inheritdoc />
     public Task? Initialization { get; private set; }
 
-    private IDictionary<Type, ConnectionSetting> Settings => this._settings ??= this.LoadSettings();
-
     /// <inheritdoc />
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
-        this.Initialization = Task.Run(() => this._settings = this.LoadSettings(), cancellationToken);
+        this.Initialization = Task.Run(() => this.GetOrReloadSettings(clearPoolsOnChange: false), cancellationToken);
         await this.Initialization.ConfigureAwait(false);
         ConnectionConfigurator.Initialize(this);
+    }
+
+    /// <inheritdoc />
+    public void Reload()
+    {
+        lock (this._settingsLock)
+        {
+            this._settings = null;
+            this._loadedStamp = null;
+        }
     }
 
     /// <inheritdoc />
@@ -63,12 +75,76 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
     /// <inheritdoc />
     public ConnectionSetting GetConnectionSetting(Type contextType)
     {
-        if (this.Settings.TryGetValue(contextType, out var result))
+        if (this.GetOrReloadSettings(clearPoolsOnChange: true).TryGetValue(contextType, out var result))
         {
             return result;
         }
 
         throw new ArgumentException("DB Configuration not found for type {0}", contextType.FullName);
+    }
+
+    private IDictionary<Type, ConnectionSetting> GetOrReloadSettings(bool clearPoolsOnChange)
+    {
+        var baseDirectory = ResolveBaseDirectory();
+        var settingsPath = HostSettingsStore.ResolveDefaultPath(baseDirectory);
+        var stamp = BuildSettingsStamp(settingsPath);
+        bool clearPools;
+        IDictionary<Type, ConnectionSetting> snapshot;
+        lock (this._settingsLock)
+        {
+            if (this._settings is not null && string.Equals(stamp, this._loadedStamp, StringComparison.Ordinal))
+            {
+                return this._settings;
+            }
+
+            var wasLoaded = this._settings is not null;
+            snapshot = this.LoadSettings(baseDirectory, settingsPath);
+            this._settings = snapshot;
+            this._loadedStamp = stamp;
+            clearPools = clearPoolsOnChange && wasLoaded;
+        }
+
+        if (clearPools)
+        {
+            NpgsqlConnection.ClearAllPools();
+        }
+
+        return snapshot;
+    }
+
+    private static string ResolveBaseDirectory()
+    {
+#pragma warning disable IL3000
+        var assemblyLocation = typeof(ConnectionConfigurator).Assembly.Location;
+#pragma warning restore IL3000
+        return string.IsNullOrEmpty(assemblyLocation)
+            ? AppContext.BaseDirectory
+            : Path.GetDirectoryName(new Uri(assemblyLocation).LocalPath)!;
+    }
+
+    private static string BuildSettingsStamp(string settingsPath)
+    {
+        var exists = File.Exists(settingsPath);
+        var mtimeTicks = exists ? File.GetLastWriteTimeUtc(settingsPath).Ticks : 0L;
+        var length = exists ? new FileInfo(settingsPath).Length : 0L;
+        return string.Concat(
+            HostSettingsStore.SaveSequence.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "|",
+            settingsPath,
+            "|",
+            exists ? "1" : "0",
+            "|",
+            mtimeTicks.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "|",
+            length.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "|",
+            Environment.GetEnvironmentVariable("HNMO_SEASON") ?? string.Empty,
+            "|",
+            Environment.GetEnvironmentVariable("DB_HOST") ?? string.Empty,
+            "|",
+            Environment.GetEnvironmentVariable("DB_ADMIN_USER") ?? string.Empty,
+            "|",
+            Environment.GetEnvironmentVariable("DB_ADMIN_PW") ?? string.Empty);
     }
 
     private static void ApplyHostSettings(ConnectionSetting setting, HostSettings? hostSettings)
@@ -141,7 +217,7 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
         return builder.ToString();
     }
 
-    private IDictionary<Type, ConnectionSetting> LoadSettings()
+    private IDictionary<Type, ConnectionSetting> LoadSettings(string baseDirectory, string settingsPath)
     {
         var settings = new XmlReaderSettings
         {
@@ -153,17 +229,8 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
             XmlResolver = null,
         };
         var result = new Dictionary<Type, ConnectionSetting>();
-
-        // Assembly.Location is empty for a single-file build; fall back to the app base directory,
-        // where the configuration file sits next to the executable.
-#pragma warning disable IL3000
-        var assemblyLocation = typeof(ConnectionConfigurator).Assembly.Location;
-#pragma warning restore IL3000
-        var baseDirectory = string.IsNullOrEmpty(assemblyLocation)
-            ? AppContext.BaseDirectory
-            : Path.GetDirectoryName(new Uri(assemblyLocation).LocalPath)!;
         var configurationFilePath = Path.Combine(baseDirectory, this._fileName);
-        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(baseDirectory));
+        var hostSettings = HostSettingsStore.TryLoad(settingsPath);
         // A file from an earlier HNMO folder names its settings with the earlier namespace: read it the same way.
         var text = System.Text.RegularExpressions.Regex.Replace(
             File.ReadAllText(configurationFilePath),

@@ -638,8 +638,9 @@ public class HostSettingsPageTests
     }
 
     /// <summary>
-    /// B104: the database card states in English and Vietnamese that <c>DB_HOST</c>, <c>DB_ADMIN_USER</c>,
-    /// and <c>DB_ADMIN_PW</c> override the saved database settings when set.
+    /// B104: the database card hides <c>#db-env-override-note</c> when no env var overrides the saved values,
+    /// and shows it with the active override(s) in English and Vietnamese when <c>DB_HOST</c>, <c>DB_ADMIN_USER</c>,
+    /// or <c>DB_ADMIN_PW</c> actually overrides the saved settings.
     /// </summary>
     /// <param name="culture">The admin UI culture.</param>
     [TestCase("en")]
@@ -647,22 +648,46 @@ public class HostSettingsPageTests
     public void HostSettingsDatabaseEnvOverrideNoticeIsShown(string culture)
     {
         var previousCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        var prevHost = Environment.GetEnvironmentVariable("DB_HOST");
+        var prevUser = Environment.GetEnvironmentVariable("DB_ADMIN_USER");
+        var prevPw = Environment.GetEnvironmentVariable("DB_ADMIN_PW");
         System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
         try
         {
+            Environment.SetEnvironmentVariable("DB_HOST", null);
+            Environment.SetEnvironmentVariable("DB_ADMIN_USER", null);
+            Environment.SetEnvironmentVariable("DB_ADMIN_PW", null);
+
             using var ctx = new BunitContext();
             ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService());
             ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
             ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
 
+            // Hidden when unset.
+            Assert.That(ctx.Render<HostSettingsPage>().FindAll("#db-env-override-note"), Is.Empty);
+
+            // Still hidden when set to the same values already saved.
+            Environment.SetEnvironmentVariable("DB_HOST", "localhost");
+            Environment.SetEnvironmentVariable("DB_ADMIN_USER", "postgres");
+            Assert.That(ctx.Render<HostSettingsPage>().FindAll("#db-env-override-note"), Is.Empty);
+
+            // Shown with the active override(s) when at least one actually differs (and never prints the raw password).
+            Environment.SetEnvironmentVariable("DB_HOST", "db.internal");
+            Environment.SetEnvironmentVariable("DB_ADMIN_USER", "hnmo_admin");
+            Environment.SetEnvironmentVariable("DB_ADMIN_PW", "super-secret-override");
+
             var note = ctx.Render<HostSettingsPage>().Find("#db-env-override-note").TextContent;
-            Assert.That(note, Does.Contain("DB_HOST").And.Contain("DB_ADMIN_USER").And.Contain("DB_ADMIN_PW"));
+            Assert.That(note, Does.Contain("DB_HOST = db.internal").And.Contain("DB_ADMIN_USER = hnmo_admin").And.Contain("DB_ADMIN_PW"));
+            Assert.That(note, Does.Not.Contain("super-secret-override"));
             Assert.That(note, culture == "vi"
-                ? Does.Contain("ưu tiên")
-                : Does.Contain("precedence"));
+                ? Does.Contain("đang có hiệu lực")
+                : Does.Contain("in force"));
         }
         finally
         {
+            Environment.SetEnvironmentVariable("DB_HOST", prevHost);
+            Environment.SetEnvironmentVariable("DB_ADMIN_USER", prevUser);
+            Environment.SetEnvironmentVariable("DB_ADMIN_PW", prevPw);
             System.Globalization.CultureInfo.CurrentUICulture = previousCulture;
         }
     }

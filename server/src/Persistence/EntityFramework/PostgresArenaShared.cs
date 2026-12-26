@@ -58,15 +58,18 @@ public sealed class PostgresArenaShared : IArenaShared
 
     private readonly string _connectionString;
     private readonly object _schemaGate = new();
+    private readonly Func<string>? _resolveConnectionString;
     private readonly ConcurrentDictionary<string, int> _ratings = new(StringComparer.OrdinalIgnoreCase);
     private bool _schemaReady;
     private DateTime _ratingsReadUtc = DateTime.MinValue;
 
     /// <summary>Initializes a new instance of the <see cref="PostgresArenaShared"/> class.</summary>
     /// <param name="connectionString">The shared database's connection string.</param>
-    public PostgresArenaShared(string connectionString)
+    /// <param name="resolveConnectionString">Optional resolver returning the current connection string after live credential changes.</param>
+    public PostgresArenaShared(string connectionString, Func<string>? resolveConnectionString = null)
     {
         this._connectionString = connectionString;
+        this._resolveConnectionString = resolveConnectionString;
     }
 
     /// <inheritdoc />
@@ -438,7 +441,7 @@ public sealed class PostgresArenaShared : IArenaShared
 
     private NpgsqlConnection Open()
     {
-        var connection = new NpgsqlConnection(this._connectionString);
+        var connection = new NpgsqlConnection(this._resolveConnectionString?.Invoke() ?? this._connectionString);
         connection.Open();
         if (!this._schemaReady)
         {

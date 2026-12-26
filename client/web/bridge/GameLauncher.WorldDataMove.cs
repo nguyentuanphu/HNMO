@@ -558,7 +558,7 @@ internal sealed partial class GameLauncher
             start.Environment[pair.Key] = pair.Value;
         }
 
-        start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
+        this.ApplyChildDatabaseEnvironment(start.Environment);
         if (!string.IsNullOrWhiteSpace(options.SettingsFilePath))
         {
             start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
@@ -577,7 +577,7 @@ internal sealed partial class GameLauncher
 
         try
         {
-            var value = await RunPsqlAsync(this.PostgresTool("psql"), options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SHOW max_prepared_transactions;"], cancellationToken).ConfigureAwait(false);
+            var value = await RunPsqlAsync(this.PostgresTool("psql"), options.DatabasePort, this.CurrentDatabasePassword(), "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SHOW max_prepared_transactions;"], cancellationToken).ConfigureAwait(false);
             return value.Trim() == "0";
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
@@ -595,7 +595,7 @@ internal sealed partial class GameLauncher
         {
             var psql = this.PostgresTool("psql");
             Task<string> AskAsync(string database, string sql) =>
-                RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, database, ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", sql], cancellationToken);
+                RunPsqlAsync(psql, options.DatabasePort, this.CurrentDatabasePassword(), database, ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", sql], cancellationToken);
             // psql puts no parameters into the text of "-c", so the name is compared here.
             var databases = await AskAsync("postgres", "SELECT datname FROM pg_database;").ConfigureAwait(false);
             if (!databases.Split('\n', StringSplitOptions.TrimEntries).Contains(sharedDatabase, StringComparer.Ordinal))
