@@ -532,7 +532,7 @@ internal sealed partial class HostWindow
     {
         var realms = this._data?.Realms ?? [];
         var switches = this._data?.Switches ?? [];
-        if (this.Changed("realms", $"{this.Language}|{string.Join('\n', realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}").Concat(switches.Select(s => s.ToString()))) + (realms.Count == 0 ? this.WaitingText() : string.Empty)}"))
+        if (this.Changed("realms", $"{this.Language}|{string.Join('\n', realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}|{r.Visible}").Concat(switches.Select(s => s.ToString()))) + (realms.Count == 0 ? this.WaitingText() : string.Empty)}"))
         {
             this.Forget("realm-");
             this._realmStates.Clear();
@@ -580,6 +580,13 @@ internal sealed partial class HostWindow
             this.Action($"realm-restart:{season}", "↻ Restart", "↻ Khởi động lại", () => this.RealmActionAsync(season, name, "restart"), fixedText: true),
             this.Action($"realm-stop:{season}", "■ Stop", "■ Dừng", () => this.RealmActionAsync(season, name, "stop"), ButtonKind.Danger, fixedText: true));
         var rows = new List<Control> { Ui.Flow(this.DynamicText(name, 13.5, bold: true, inline: true), pill, below), buttons };
+        if (realm is { Visible: false })
+        {
+            rows.Add(Ui.Flow(
+                Ui.Text(this.T("Hidden from players", "Đang ẩn với người chơi"), 11.5, Ui.AmberFor(this._theme)),
+                this.Action($"realm-show:{season}", "Show again", "Hiện lại", () => this.ShowRealmAgainAsync(season, name), fixedText: true)));
+        }
+
         var choice = this._data?.Switches.FirstOrDefault(s => Same(s.Season, season));
         if (withSwitch && choice is not null)
         {

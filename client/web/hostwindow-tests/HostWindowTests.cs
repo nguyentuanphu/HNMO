@@ -941,6 +941,26 @@ public sealed class HostWindowTests
         Assert.That(lightBrandBg, Is.EqualTo(expectedBrandBg));
     });
 
+    [Test]
+    public Task HiddenRealm_ShowsNoticeAndShowAgainButton_AndClearsOnceVisibleAsync() => this.RunAsync("vi", async (hnmo, session, window) =>
+    {
+        hnmo.Summary["realmStatuses"] = JsonNode.Parse("""
+            [
+              { "season": "s6", "name": "Season 6.3", "state": "ready", "onlineCount": 2, "visible": true },
+              { "season": "s9", "name": "Season 9", "state": "ready", "onlineCount": 1, "visible": false },
+              { "season": "arena", "name": "Arena", "state": "starting", "onlineCount": 0, "visible": true },
+              { "season": "classic", "name": "Classic 0.97d", "state": "stopped", "onlineCount": 0, "visible": true }
+            ]
+            """);
+        await session.PollAsync();
+        Assert.That(window.Buttons.ContainsKey("realm-show:s9"), Is.True);
+        Assert.That(window.Buttons["realm-show:s9"][0].Content, Is.EqualTo("Hiện lại"));
+        Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text), Has.Some.EqualTo("Đang ẩn với người chơi"));
+
+        Click(window.Buttons["realm-show:s9"][0]);
+        await UntilAsync(() => hnmo.Posts.Any(p => p.Path == "/api/control/realms/s9/visibility" && p.Body.Contains("\"visible\":true", StringComparison.Ordinal)), "unhide posted");
+    });
+
     private Task RunAsync(string language, Func<FakeHnmo, HostSession, HostWindow, Task> test) => this._session.Dispatch(
         async () =>
         {

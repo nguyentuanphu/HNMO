@@ -280,6 +280,20 @@ else
                                     @L("Stop", "Tắt")
                                 </button>
                             </div>
+                            @if (!realm.Visible)
+                            {
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2" id="realm-hidden-@realm.Season">
+                                    <span class="badge bg-warning text-dark">@L("Hidden from players", "Đang ẩn với người chơi")</span>
+                                    @if (this.IsHostComputer)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-primary" id="realm-show-@realm.Season"
+                                                disabled="@(this._busy || !this._status.LauncherEnabled)"
+                                                @onclick="() => this.ShowRealmAgainAsync(realm.Season)">
+                                            @L("Show again", "Hiện lại")
+                                        </button>
+                                    }
+                                </div>
+                            }
                             @if (onlySeason && realm.State is not ("stopped" or "off"))
                             {
                                 <div class="small text-muted mt-2" id="realm-only-season-@realm.Season">@onlySeasonHint</div>

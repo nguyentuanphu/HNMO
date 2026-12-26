@@ -692,7 +692,10 @@ internal static class ControlV2Endpoints
     {
         var faults = new List<ControlV2FaultEntry>();
         var snap = launcher?.GetStartupSnapshot();
-        var lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir);
+        var rawLastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir);
+        var lastShutdown = rawLastShutdown is { Ok: false } && !(healthy || snap is { Stage: StartupStage.Ready })
+            ? rawLastShutdown
+            : null;
         var failedRealms = realms
             .Where(r => r.Enabled && string.Equals(r.State, "failed", StringComparison.OrdinalIgnoreCase))
             .ToList();
@@ -763,7 +766,7 @@ internal static class ControlV2Endpoints
                 "error",
                 "shared",
                 "The shared host program stopped unexpectedly or failed to start.",
-                "Chương trình máy chủ dùng chung đã dừng đột ngột hoặc không khởi động được.",
+                "Server dùng chung đã dừng đột ngột hoặc không khởi động được.",
                 "Check the logs and restart HNMO.",
                 "Hãy xem nhật ký và khởi động lại HNMO."));
         }
@@ -868,7 +871,7 @@ internal static class ControlV2Endpoints
                 true,
                 "SHARED_HOST_FAILED",
                 "The shared host program stopped unexpectedly or failed to start.",
-                "Chương trình máy chủ dùng chung đã dừng đột ngột hoặc không khởi động được.",
+                "Server dùng chung đã dừng đột ngột hoặc không khởi động được.",
                 lastShutdown?.CompletedUtc);
         }
         else if (failedRealms.Count > 0)
@@ -909,7 +912,7 @@ internal static class ControlV2Endpoints
                 true,
                 latestCrash.ExitCode != 0 ? $"EXIT_{latestCrash.ExitCode}" : "EXIT",
                 en.Length > 0 ? en : "A game server process exited unexpectedly.",
-                vi.Length > 0 ? vi : "Một tiến trình máy chủ game đã thoát đột ngột.",
+                vi.Length > 0 ? vi : "Một server game đã thoát đột ngột.",
                 latestCrash.OccurredAtUtc);
         }
         else
@@ -938,6 +941,61 @@ internal static class ControlV2Endpoints
         "needs_google",
         "The host has to link a Google account on the host profile page before other devices can manage this server.",
         "Chủ server cần liên kết tài khoản Google ở trang Hồ sơ máy chủ thì thiết bị khác mới quản lý được server này.");
+
+    internal static IResult SetRealmVisibility(
+        string settingsPath,
+        string? recentEventsSettingsPath,
+        string normalizedRealm,
+        bool visible,
+        ILogger logger,
+        string sourceLabel)
+    {
+        try
+        {
+            var settings = HostSettingsStore.LoadToSave(settingsPath);
+            if (!visible)
+            {
+                string[] allRealms =
+                [
+                    HnmoSeasonInstance.SeasonSix,
+                    HnmoSeasonInstance.SeasonNine,
+                    HnmoSeasonInstance.Arena,
+                    HnmoSeasonInstance.Classic,
+                ];
+                var hasOtherVisibleEnabled = allRealms.Any(s =>
+                    !string.Equals(s, normalizedRealm, StringComparison.OrdinalIgnoreCase)
+                    && HnmoSeasonInstance.IsEnabled(settings, s)
+                    && settings.IsSeasonVisible(s));
+                if (!hasOtherVisibleEnabled)
+                {
+                    return BuildErrorResult(
+                        StatusCodes.Status409Conflict,
+                        "last_visible_season",
+                        "At least one season must stay visible to players.",
+                        "Phải để ít nhất một season hiện với người chơi.");
+                }
+            }
+
+            settings.SetSeasonVisible(normalizedRealm, visible);
+            HostSettingsStore.Save(settingsPath, settings);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HostSettingsUnreadableException)
+        {
+            logger.LogError(ex, "Could not save visibility for realm {Realm}.", normalizedRealm);
+            return BuildErrorResult(
+                StatusCodes.Status503ServiceUnavailable,
+                "settings_not_saved",
+                "This wasn't saved: the settings file can't be written now. Try again.",
+                "Chưa lưu được: tệp cài đặt đang không ghi được. Hãy thử lại.");
+        }
+
+        HostRecentEvents.Record(
+            visible
+                ? $"Made {normalizedRealm.ToUpperInvariant()} visible to players ({sourceLabel})."
+                : $"Hid {normalizedRealm.ToUpperInvariant()} from players ({sourceLabel}).",
+            recentEventsSettingsPath);
+        return Results.Ok(new { apiVersion = ApiVersion, ok = true, realm = normalizedRealm, visible });
+    }
 
     public static void Map(
         WebApplication app,
@@ -1375,28 +1433,7 @@ internal static class ControlV2Endpoints
             var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
                 ? options.SettingsFilePath
                 : Path.Combine(saveDir, HostSettingsStore.FileName);
-            try
-            {
-                var settings = HostSettingsStore.LoadToSave(settingsPath);
-                settings.SetSeasonVisible(normalized, visible);
-                HostSettingsStore.Save(settingsPath, settings);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HostSettingsUnreadableException)
-            {
-                logger.LogError(ex, "Could not save visibility for realm {Realm}.", normalized);
-                return BuildErrorResult(
-                    StatusCodes.Status503ServiceUnavailable,
-                    "settings_not_saved",
-                    "This wasn't saved: the settings file can't be written now. Try again.",
-                    "Chưa lưu được: tệp cài đặt đang không ghi được. Hãy thử lại.");
-            }
-
-            HostRecentEvents.Record(
-                visible
-                    ? $"Made {normalized.ToUpperInvariant()} visible to players via v2 API."
-                    : $"Hid {normalized.ToUpperInvariant()} from players via v2 API.",
-                options.SettingsFilePath);
-            return Results.Ok(new { apiVersion = ApiVersion, ok = true, realm = normalized, visible });
+            return SetRealmVisibility(settingsPath, options.SettingsFilePath, normalized, visible, logger, "via v2 API");
         });
 
         app.MapPost("/api/control/v2/restart", async (HttpContext ctx) =>

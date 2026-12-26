@@ -525,6 +525,16 @@ internal sealed partial class HostWindow
         await this._session.RefreshAsync().ConfigureAwait(true);
     }
 
+    private async Task ShowRealmAgainAsync(string season, string name)
+    {
+        await this.RunAsync(
+            $"realm-show:{season}",
+            this.T($"Showing {name} to players…", $"Đang hiện lại {name} cho người chơi…"),
+            () => this.PostAsync($"/api/control/realms/{Uri.EscapeDataString(season)}/visibility", new { visible = true }),
+            this.T($"{name} is visible to players again.", $"{name} đã hiện lại với người chơi.")).ConfigureAwait(true);
+        await this._session.RefreshAsync().ConfigureAwait(true);
+    }
+
     private async Task ToggleRealmAsync(SwitchRow choice, CheckBox box)
     {
         box.IsChecked = choice.Enabled; // it only moves once HNMO accepted the change

@@ -14,7 +14,7 @@ using System.Windows.Forms;
 
 internal sealed record HostBackupEntry(string FileName, long SizeBytes, string CreatedSydney, bool HasDatabaseDump);
 
-internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false, bool OnlineKnown = true);
+internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false, bool OnlineKnown = true, bool Visible = true);
 
 /// <summary>One realm's "Starts with HNMO" switch, as the bridge evaluated it with the admin panel's rules.</summary>
 internal sealed record HostRealmSwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi, IReadOnlyList<string> Restarts);
@@ -1276,7 +1276,8 @@ internal sealed class HostWindowForm : Form
                 var closedEn = r.TryGetProperty("closedPortsEn", out var closedEnEl) && closedEnEl.ValueKind == JsonValueKind.String ? closedEnEl.GetString() : null;
                 var closedVi = r.TryGetProperty("closedPortsVi", out var closedViEl) && closedViEl.ValueKind == JsonValueKind.String ? closedViEl.GetString() : null;
                 this._realms.Add(new HostRealmRow(season, name, state, online, elapsed, downReason, closedEn, closedVi, r.TryGetProperty("notOpen", out var notOpenEl) && notOpenEl.ValueKind == JsonValueKind.True,
-                    !(r.TryGetProperty("onlineKnown", out var onlineKnownEl) && onlineKnownEl.ValueKind == JsonValueKind.False)));
+                    !(r.TryGetProperty("onlineKnown", out var onlineKnownEl) && onlineKnownEl.ValueKind == JsonValueKind.False),
+                    !(r.TryGetProperty("visible", out var visibleEl) && visibleEl.ValueKind == JsonValueKind.False)));
             }
         }
 
@@ -1949,7 +1950,7 @@ internal sealed class HostWindowForm : Form
 
     private void RenderRealmRows()
     {
-        var rows = this._realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}").Concat(this._switches.Select(s => s.ToString()));
+        var rows = this._realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}|{r.Visible}").Concat(this._switches.Select(s => s.ToString()));
         if (this.RowsChanged("realms", $"{this.CurrentLanguage}|{this._summaryError}|{this._lastSummary is null}\n{string.Join('\n', rows)}"))
         {
             using var pause = new PaintPause(this._sections[this._selectedSection]);
@@ -2102,6 +2103,16 @@ internal sealed class HostWindowForm : Form
         }
 
         row.AddRow(buttons);
+
+        if (realm is { Visible: false })
+        {
+            var hiddenRow = NewFlow();
+            hiddenRow.Controls.Add(NewText(this.T("Hidden from players", "Đang ẩn với người chơi"), 8.75f, AmberAccent));
+            var showBtn = this.ActionButton($"realm-show:{season}", "Show again", "Hiện lại", ButtonKind.Normal, localize: false);
+            showBtn.Click += async (_, _) => await this.ShowRealmAgainAsync(season, display).ConfigureAwait(true);
+            hiddenRow.Controls.Add(showBtn);
+            row.AddRow(hiddenRow);
+        }
 
         var formattedDownReason = TrayState.DownReasonText(realm?.DownReason, this._tray.Settings.Language);
         if (!string.IsNullOrWhiteSpace(formattedDownReason) && realm?.ClosedPortsEn is null) // the ports are named below
@@ -2655,6 +2666,20 @@ internal sealed class HostWindowForm : Form
             _ => (this.T($"Stopping {name}… saving players", $"Đang dừng {name}… đang lưu người chơi"), this.T($"{name} stopped.", $"{name} đã dừng.")),
         };
         await this.RunActionAsync($"realm-{action}:{season}", running, () => this.PostAndFollowOperationAsync($"/api/control/realms/{Uri.EscapeDataString(season)}/{action}", name), ok).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    private async Task ShowRealmAgainAsync(string season, string name)
+    {
+        await this.RunActionAsync(
+            $"realm-show:{season}",
+            this.T($"Showing {name} to players…", $"Đang hiện lại {name} cho người chơi…"),
+            async () =>
+            {
+                var res = await this._tray.PostJsonDetailedAsync($"/api/control/realms/{Uri.EscapeDataString(season)}/visibility", new { visible = true }).ConfigureAwait(true);
+                return (res.IsSuccess, res.ErrorMessage);
+            },
+            this.T($"{name} is visible to players again.", $"{name} đã hiện lại với người chơi.")).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
 

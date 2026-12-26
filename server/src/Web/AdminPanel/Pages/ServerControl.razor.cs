@@ -409,6 +409,17 @@ public partial class ServerControl : ComponentBase, IDisposable
         await this.PostActionAsync($"/api/control/realms/{season}/{action}", label, doneMessage: doneLabel).ConfigureAwait(true);
     }
 
+    private async Task ShowRealmAgainAsync(string season)
+    {
+        var realm = HnmoSeasonInstance.Describe(season);
+        var name = L(realm.DisplayName, realm.DisplayNameVi);
+        await this.PostActionAsync(
+            $"/api/control/realms/{Uri.EscapeDataString(season)}/visibility",
+            L($"Showing {name} to players…", $"Đang hiện lại {name} cho người chơi…"),
+            body: new { visible = true },
+            doneMessage: L($"{name} is visible to players again.", $"{name} đã hiện lại với người chơi.")).ConfigureAwait(true);
+    }
+
     private async Task PostActionAsync(string path, string successMessage, object? body = null, string? doneMessage = null)
     {
         this._busy = true;
@@ -892,7 +903,8 @@ public partial class ServerControl : ComponentBase, IDisposable
         string? WebReason,
         string? LastError,
         string? ClosedPortsEn = null,
-        string? ClosedPortsVi = null);
+        string? ClosedPortsVi = null,
+        bool Visible = true);
 
     private sealed record ControlOperationDto(string? OperationId, string? State, bool Ok, string? Error, string? Message, string? MessageKey = null);
 

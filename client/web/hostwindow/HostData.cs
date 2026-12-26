@@ -8,7 +8,7 @@ using System.Text.Json;
 using HNMO.Tray;
 
 /// <summary>One season as HNMO reports it.</summary>
-internal sealed record RealmRow(string Season, string Name, string State, int Online, int? Elapsed, string? DownReason, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false, bool OnlineKnown = true)
+internal sealed record RealmRow(string Season, string Name, string State, int Online, int? Elapsed, string? DownReason, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false, bool OnlineKnown = true, bool Visible = true)
 {
     /// <summary>Gets a value indicating whether the season runs or is on its way up.</summary>
     public bool IsUp => this.State is "ready" or "starting" or "restarting";
@@ -223,7 +223,7 @@ internal sealed class HostData
         foreach (var r in Items(root, "realmStatuses"))
         {
             var season = Text(r, "season") ?? string.Empty;
-            this.Realms.Add(new RealmRow(season, Text(r, "name") ?? season, Text(r, "state") ?? "off", Number(r, "onlineCount") ?? online.GetValueOrDefault(season), Number(r, "elapsedSeconds"), Text(r, "downReason"), Text(r, "closedPortsEn"), Text(r, "closedPortsVi"), Flag(r, "notOpen") == true, Flag(r, "onlineKnown") != false));
+            this.Realms.Add(new RealmRow(season, Text(r, "name") ?? season, Text(r, "state") ?? "off", Number(r, "onlineCount") ?? online.GetValueOrDefault(season), Number(r, "elapsedSeconds"), Text(r, "downReason"), Text(r, "closedPortsEn"), Text(r, "closedPortsVi"), Flag(r, "notOpen") == true, Flag(r, "onlineKnown") != false, Flag(r, "visible") != false));
         }
 
         foreach (var s in Items(root, "realmSwitches"))

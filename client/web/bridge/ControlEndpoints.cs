@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -783,6 +783,73 @@ internal static class ControlEndpoints
                 HostRecentEvents.Record($"Stopped {normalized.ToUpperInvariant()} realm.", options.SettingsFilePath);
             }
             return ToOperationHttpResult(op);
+        });
+
+        app.MapPost("/api/control/realms/{season}/visibility", async (string season, HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (!HnmoSeasonInstance.TryParse(season, out var normalized))
+            {
+                return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
+            }
+
+            var (tooLarge, bodyBytes) = await ReadBoundedRequestBodyAsync(ctx.Request, 1024, ctx.RequestAborted).ConfigureAwait(false);
+            if (tooLarge)
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status413PayloadTooLarge,
+                    "payload_too_large",
+                    "Request body is too large.",
+                    "Nội dung yêu cầu quá lớn.");
+            }
+
+            bool visible = true;
+            if (bodyBytes.Length > 0 && !bodyBytes.All(b => b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(bodyBytes);
+                    if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                    {
+                        return ControlV2Endpoints.BuildErrorResult(
+                            StatusCodes.Status400BadRequest,
+                            "invalid_json",
+                            "Request body must be a JSON object.",
+                            "Nội dung yêu cầu phải là JSON hợp lệ.");
+                    }
+
+                    if (doc.RootElement.TryGetProperty("visible", out var visEl))
+                    {
+                        if (visEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                        {
+                            return ControlV2Endpoints.BuildErrorResult(
+                                StatusCodes.Status400BadRequest,
+                                "invalid_visibility",
+                                "Set visible to true or false.",
+                                "Hãy đặt visible là true hoặc false.");
+                        }
+
+                        visible = visEl.GetBoolean();
+                    }
+                }
+                catch (JsonException)
+                {
+                    return ControlV2Endpoints.BuildErrorResult(
+                        StatusCodes.Status400BadRequest,
+                        "invalid_json",
+                        "Request body must be a JSON object.",
+                        "Nội dung yêu cầu phải là JSON hợp lệ.");
+                }
+            }
+
+            var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : Path.Combine(saveDir, HostSettingsStore.FileName);
+            return ControlV2Endpoints.SetRealmVisibility(settingsPath, options.SettingsFilePath, normalized, visible, logger, "host window");
         });
 
         app.MapGet("/api/control/host-window/summary", async (HttpContext ctx) =>

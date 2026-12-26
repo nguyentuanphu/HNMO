@@ -158,6 +158,10 @@ public class ControlV2RemoteActionsTests
             Assert.That(saved.SeasonNineEnabled, Is.True);
         });
 
+        // Cannot hide the last visible enabled season while s9 is already hidden.
+        using var lastHide = await client.PostAsJsonAsync("/api/control/v2/realms/s6/visibility", new { visible = false });
+        await AssertErrorAsync(lastHide, HttpStatusCode.Conflict, "last_visible_season");
+
         // Host controls (e.g. broadcast to hidden season) still work when hidden from players.
         using var broadcast = await client.PostAsJsonAsync("/api/control/v2/broadcast", new { message = "Staff check", realm = "s9" });
         Assert.That(broadcast.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -170,7 +174,7 @@ public class ControlV2RemoteActionsTests
         Assert.That(s9Shown.GetProperty("visible").GetBoolean(), Is.True);
     }, ControlDeviceRole.Operator);
 
-    /// <summary>Verifies crashState and faults detect real failures and scrub filesystem paths cleanly.</summary>
+    /// <summary>Verifies crashState and faults detect real failures, scrub filesystem paths, and ignore stale shutdown failures once healthy.</summary>
     [Test]
     public void CrashStateAndFaults_DetectFaultsAndScrubPaths()
     {
@@ -234,6 +238,30 @@ public class ControlV2RemoteActionsTests
             };
             var cleanDir = Path.Combine(dir.FullName, "clean");
             Directory.CreateDirectory(cleanDir);
+            File.WriteAllText(
+                Path.Combine(cleanDir, "last-shutdown.json"),
+                """{"Ok":false,"State":"failed","RealmsSaved":true,"AllRealmsExited":true,"DatabaseStopped":false,"Error":"postgres stopped abnormally","SummaryEn":"Database stopped unexpectedly.","SummaryVi":"Cơ sở dữ liệu dừng đột ngột.","CompletedUtc":"2026-12-26T00:00:00Z"}""");
+
+            // While unhealthy, the failed last-shutdown.json surfaces as crashed + fault.
+            var (unhealthyCrash, unhealthyFaults) = ControlV2Endpoints.BuildCrashStateAndFaults(
+                healthy: false,
+                new LauncherOptions { SavePath = cleanDir, SeasonNineEnabled = false, SeasonNineDataAvailable = true },
+                new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false },
+                launcher: null,
+                cleanDir,
+                new ControlV2DiskSummary(50_000_000_000, 100_000_000_000, 10_000_000, LowDiskWarning: false),
+                [new ControlV2RealmStatus("s6", "Season 6.3", true, false, false, false, "stopped", 0, 44406, 8095)],
+                sharedHost: null,
+                [],
+                probePortOwners: false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(unhealthyCrash.Crashed, Is.True);
+                Assert.That(unhealthyCrash.ReasonCode, Is.EqualTo("DB_START_FAILED"));
+                Assert.That(unhealthyFaults.Select(f => f.Code), Contains.Item("DB_START_FAILED"));
+            });
+
+            // Once HNMO is healthy again, that old last-shutdown.json must not report crashed or any fault.
             var (healthyCrash, healthyFaults) = ControlV2Endpoints.BuildCrashStateAndFaults(
                 healthy: true,
                 new LauncherOptions { SavePath = cleanDir, SeasonNineEnabled = false, SeasonNineDataAvailable = true },

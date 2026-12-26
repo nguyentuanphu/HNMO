@@ -642,6 +642,7 @@ public sealed class HostSettings
         SeasonNineEnabled = this.SeasonNineEnabled,
         ArenaEnabled = this.ArenaEnabled,
         ClassicEnabled = this.ClassicEnabled,
+        HiddenSeasons = this.HiddenSeasons is { Length: > 0 } hs ? [.. hs] : [],
         GrandfatheredMultiSeason = this.GrandfatheredMultiSeason,
         GrandfatheredVersion = this.GrandfatheredVersion,
         GrandfatheredSeasons = this.GrandfatheredSeasons is { } gs ? [.. gs] : null,
