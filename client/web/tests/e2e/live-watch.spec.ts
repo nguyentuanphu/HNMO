@@ -1,5 +1,6 @@
 // The live view of the account page (i311) with a stream this test plays: the game around a character, only to watch.
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
+import { signInWebsiteFixture, websiteAccountFixture } from './fixtures/websiteAccount.js';
 
 const HERO = 0x0201, SPIDER = 0x0301;
 const packet = (...bytes: number[]): Buffer => Buffer.from(bytes);
@@ -154,4 +155,90 @@ test('in Vietnamese on a phone the texts stay inside', async ({ page }) => {
   }
   await page.waitForTimeout(1500);
   if (process.env.LIVE_WATCH_PICTURES) await page.screenshot({ path: `${process.env.LIVE_WATCH_PICTURES}/watch-390.png` });
+});
+
+test('fits 1024x768 and phone sideways (844x390 landscape) cleanly without horizontal overflow', async ({ page }) => {
+  for (const viewport of [
+    { width: 1024, height: 768 },
+    { width: 844, height: 390 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => { localStorage.setItem('test.lang', 'vi'); });
+    await open(page, (socket) => {
+      socket.send(hello);
+      socket.send(map(0, 140, 128));
+      socket.send(addHero(HERO, 140, 128));
+    });
+    const inside = page.frameLocator('iframe');
+    await expect(inside.locator('#liveLine')).toHaveText('Trực tiếp · chỉ xem', { timeout: 60_000 });
+    await expect(inside.locator('#liveTurn')).toHaveText('');
+    await expect.poll(() => watch(page, (w) => w.view?.counts().players ?? 0).catch(() => 0), { timeout: 60_000 }).toBe(1);
+    const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    expect(noOverflow, `no horizontal overflow at ${viewport.width}x${viewport.height}`).toBe(true);
+    for (const id of ['#liveSound', '#liveFullscreen']) {
+      const box = (await inside.locator(id).boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    }
+  }
+});
+
+test('account page Live View tabs fit 1024x768 and phone sideways (844x390) without horizontal overflow', async ({ page }) => {
+  await websiteAccountFixture(page, 'tester', 'fixture-secret');
+  await page.route('**/website/settings', (route) => route.fulfill({ json: { theme: 'classic' } }));
+  await page.route('**/website/gift-codes', (route) => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/website/resets', (route) => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/website/account-safety', (route) => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/game-name.json', (route) => route.fulfill({ json: { name: 'HNMO' } }));
+  await page.route('**/api/website/launcher-info', (route) => route.fulfill({ json: { seasons: [{ id: 's6', name: 'Season 6.3' }, { id: 's9', name: 'Season 9' }] } }));
+  await page.route('**/portal/account/overview', (route) => route.fulfill({
+    json: {
+      loginName: 'tester',
+      accountOnline: true,
+      balances: { wCoinC: 100, wCoinP: 50, goblinPoints: 25 },
+      vipLevel: 1,
+      characters: [{ name: 'Hero', className: 'Blade Master', classNameVi: 'Kiếm Sư', level: 400, resets: 5, map: 0, online: true }],
+      history: [],
+      page: 0,
+      hasMore: false,
+    },
+  }));
+  await page.route('**/portal/account/live/state*', (route) => route.fulfill({
+    json: {
+      realm: 's6',
+      character: {
+        characterName: 'Hero', realm: 's6', mode: 'offlevel', level: 400, masterLevel: 20, mapId: 0, mapName: 'Lorencia',
+        x: 125, y: 130, currentHealth: 4500, maxHealth: 5000, currentMana: 100, maxMana: 200, currentZen: 2000000000,
+        pickupEnabled: true, expPerHour: 1250000, kills: 12, deaths: 0, rareDrops: 2, healingPotions: 150,
+        timeRemainingSeconds: 7200, experiencePercent: 45.2, huntingArea: { x: 125, y: 130, range: 6 },
+      },
+      bag: { cols: 8, rows: 8, usedSlots: 1, totalSlots: 64, full: false, items: [{ slot: 12, gridX: 0, gridY: 0, width: 2, height: 3, group: 0, index: 19, level: 13, nameEn: 'Sword' }] },
+      isAlive: true,
+      vipLevel: 1,
+    },
+  }));
+  await page.route('**/portal/account/live/minimap*', (route) => route.fulfill({ json: { mapId: 0, mapName: 'Lorencia', centerX: 125, centerY: 130, markers: [] } }));
+  await page.route('**/portal/account/live/loot*', (route) => route.fulfill({ json: { filter: 'all', items: [] } }));
+  await page.route('**/portal/account/live/history*', (route) => route.fulfill({
+    json: { realm: 's6', characterName: 'Hero', days: [{ dateSydney: '2026-12-20', expGained: 500000, zenGained: 10000, zenSpent: 1000, kills: 10, deaths: 0, rareDrops: 1, activeSeconds: 3600 }] },
+  }));
+  await page.route('**/portal/account/live/alerts/state*', (route) => route.fulfill({ json: { subscriptions: [], vapidPublicKey: null } }));
+  await page.route('**/portal/account/live/stream*', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' }));
+
+  await page.goto('/account.html#live-view');
+  await signInWebsiteFixture(page, 'tester', 'fixture-secret');
+  await expect(page.locator('#account-live-view .hnmo-live-name')).toHaveText('Hero');
+
+  for (const viewport of [
+    { width: 1024, height: 768 },
+    { width: 844, height: 390 },
+  ]) {
+    await page.setViewportSize(viewport);
+    for (const tab of ['stats', 'loot', 'map', 'controls', 'alerts']) {
+      await page.locator(`#hnmoLiveTab-${tab}`).click();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(overflow, `no horizontal overflow on tab ${tab} at ${viewport.width}x${viewport.height}`).toBe(false);
+    }
+  }
 });

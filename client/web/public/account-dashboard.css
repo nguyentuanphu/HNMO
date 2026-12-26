@@ -215,14 +215,15 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px 10px;
-  background: #151a26;
+  background: var(--bg, #151a26);
   display: grid;
   gap: 6px;
 }
 .hnmo-live-stat-head { display: flex; justify-content: space-between; font-size: 12px; }
-.hnmo-live-bar-track { height: 7px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; }
+.hnmo-live-bar-track { height: 7px; border-radius: 999px; background: rgba(128,128,128,.22); overflow: hidden; }
 .hnmo-live-bar-fill { height: 100%; border-radius: 999px; transition: width .2s ease; }
 .hnmo-live-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.hnmo-live-metrics .coin strong { font-size: clamp(16px, 2vw, 22px); overflow-wrap: anywhere; }
 .hnmo-live-top { display: grid; gap: 10px; }
 .hnmo-live-top > :empty { display: none; }
 .hnmo-live-name { font-size: 18px; overflow-wrap: anywhere; }
@@ -254,6 +255,7 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
 .hnmo-live-tablist button[role="tab"][aria-selected="true"] { color: var(--gold) !important; }
 .hnmo-live-tablist button[role="tab"][aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 0; border-block-end: 3px solid var(--gold); }
 .hnmo-live-tablist button[role="tab"]:focus-visible { outline: 2px solid var(--gold); outline-offset: -4px; }
+.hnmo-live-tabs, .hnmo-live-panel { min-width: 0; }
 .hnmo-live-panel > :not([hidden]):not(:empty):not(:last-child) { margin-bottom: 16px; }
 .hnmo-live-days summary { min-height: 40px; padding: 8px 0; cursor: pointer; font-weight: 600; }
 .hnmo-live-chart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 560px; }
@@ -264,7 +266,11 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
 @media (max-width: 600px) and (orientation: portrait) {
   .hnmo-live-stage { aspect-ratio: 4 / 5; }
 }
-@media (max-width: 760px) {
+@media (max-height: 520px) and (orientation: landscape) {
+  .hnmo-live-stage { max-height: calc(100dvh - 64px); }
+  .hnmo-live-map-frame { max-width: min(480px, calc(100dvh - 80px)); }
+}
+@media (max-width: 760px), (max-width: 960px) and (max-height: 520px) {
   .hnmo-live-control { grid-template-columns: 1fr; }
   .hnmo-live-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -285,7 +291,7 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
 .hnmo-live, .hnmo-live > * { min-width: 0; }
 .hnmo-live > :not([hidden]):not(:empty) { margin-bottom: 12px; }
 .hnmo-live-history th, .hnmo-live-history td { white-space: nowrap; }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 960px) and (max-height: 520px) {
   .hnmo-live-history table, .hnmo-live-history tbody { display: block; }
   .hnmo-live-history thead { display: none; }
   .hnmo-live-history tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; margin-bottom: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
@@ -294,7 +300,7 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
   .hnmo-live-history td:first-child { grid-column: 1 / -1; font-weight: 700; }
   .hnmo-live-history td:first-child::before { content: none; }
 }
-.hnmo-live-item-name { font-size: 10px; line-height: 1.1; color: var(--text); overflow-wrap: anywhere; }
+.hnmo-live-item-name { font-size: 10px; line-height: 1.1; color: inherit; overflow-wrap: anywhere; }
 .hnmo-live-item-level { position: absolute; right: 2px; bottom: 1px; padding: 0 3px; border-radius: 3px; background: rgba(0, 0, 0, .72); color: #fff; font-size: 10px; font-weight: 700; }
 .hnmo-live-inspect p { margin: 2px 0; }
 .hnmo-live-loot-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }

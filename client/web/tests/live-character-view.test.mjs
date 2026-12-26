@@ -767,7 +767,39 @@ test('buildLivePortalUrl, normalizeLivePortalState, and formatLiveErrorMessage a
 test('accountPage.ts uses aligned /portal/account/live/* Portal.cs routes without legacy /portal/live-view/', async () => {
   const accountPageSrc = await fs.readFile(path.resolve(__dirname, '../src/accountPage.ts'), 'utf8');
   assert.equal(accountPageSrc.includes('/portal/live-view/'), false);
-  for (const endpoint of ['state', 'control', 'minimap', 'loot', 'history', 'alerts/state', 'alerts/subscribe', 'alerts/unsubscribe', 'stream']) {
+  for (const endpoint of ['state', 'control', 'minimap', 'loot', 'history', 'alerts/state', 'alerts/subscribe', 'alerts/unsubscribe', 'spectate', 'stream']) {
     assert.ok(accountPageSrc.includes(`'${endpoint}'`), `Expected accountPage.ts to wire live endpoint '${endpoint}'`);
   }
+});
+
+test('Live View CSS and frame handle 1024x768, phone sideways (landscape), and theme contrast safely', async () => {
+  const css = await fs.readFile(path.resolve(__dirname, '../public/account-dashboard.css'), 'utf8');
+  const watchHtml = await fs.readFile(path.resolve(__dirname, '../public/live-watch.html'), 'utf8');
+  const watchPageSrc = await fs.readFile(path.resolve(__dirname, '../src/live/liveWatchPage.ts'), 'utf8');
+
+  // Phone sideways (short landscape viewports like 844x390 / 932x430) collapses 4-col metrics, stacks controls, and converts history to cards.
+  assert.match(css, /@media\s*\(max-width:\s*760px\),\s*\(max-width:\s*960px\)\s+and\s+\(max-height:\s*520px\)\s*\{[\s\S]*?\.hnmo-live-metrics\s*\{\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/);
+  assert.match(css, /@media\s*\(max-width:\s*760px\),\s*\(max-width:\s*960px\)\s+and\s+\(max-height:\s*520px\)\s*\{[\s\S]*?\.hnmo-live-history table/);
+  // Short landscape viewports cap stage and square map height so they fit without overflowing a phone sideways.
+  assert.match(css, /@media\s*\(max-height:\s*520px\)\s+and\s+\(orientation:\s*landscape\)\s*\{[\s\S]*?\.hnmo-live-stage\s*\{\s*max-height:\s*calc\(100dvh - 64px\);/);
+  assert.match(css, /@media\s*\(max-height:\s*520px\)\s+and\s+\(orientation:\s*landscape\)\s*\{[\s\S]*?\.hnmo-live-map-frame\s*\{\s*max-width:\s*min\(480px,\s*calc\(100dvh - 80px\)\);/);
+  // Portrait 4/5 ratio stays gated strictly to narrow portrait phones, not phone sideways or 1024x768.
+  assert.match(css, /@media\s*\(max-width:\s*600px\)\s+and\s+\(orientation:\s*portrait\)\s*\{\s*\.hnmo-live-stage\s*\{\s*aspect-ratio:\s*4 \/ 5;/);
+  // 1024x768 4-col metrics shrink long numeric strings cleanly and stat cards/item names honor theme contrast.
+  assert.match(css, /\.hnmo-live-metrics\s+\.coin\s+strong\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  assert.match(css, /\.hnmo-live-stat-card\s*\{[^}]*background:\s*var\(--bg,\s*#151a26\)/);
+  assert.match(css, /\.hnmo-live-item-name\s*\{[^}]*color:\s*inherit/);
+
+  // Live watch iframe supports safe-area insets and updates orientation prompt on resize as well as orientation change.
+  assert.match(watchHtml, /viewport-fit=cover/);
+  assert.match(watchHtml, /#liveLine\s*\{[^}]*env\(safe-area-inset-left\)[^}]*max-width:\s*calc\(100% - 20px\)/);
+  assert.match(watchHtml, /#liveButtons\s*\{[^}]*env\(safe-area-inset-right\)[^}]*env\(safe-area-inset-bottom\)/);
+  assert.match(watchPageSrc, /window\.addEventListener\('resize',\s*\(\)\s*=>\s*this\.showTexts\(\)\)/);
+
+  // Bag grid tracks use minmax(0, 1fr) so long fallback item names cannot stretch columns.
+  await mounted(async ({ host }) => {
+    const bag = host.querySelectorAll('.hnmo-live-bag')[0];
+    assert.equal(bag.style.gridTemplateColumns, 'repeat(8, minmax(0, 1fr))');
+    assert.equal(bag.style.gridTemplateRows, 'repeat(8, minmax(0, 1fr))');
+  });
 });

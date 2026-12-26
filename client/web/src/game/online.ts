@@ -86,6 +86,8 @@ export interface OnlineWorldOptions {
   world: CharacterWorld;
   hero: Hero;
   playerId: number;
+  /** Whether a spawned player id is the hero (e.g. the watched character in LiveWatchView). */
+  isHero?: (id: number) => boolean;
   onChange?: () => void;
   /** Loads another map and puts the hero at x, y. */
   onMapChanged?: (mapNumber: number, x: number, y: number) => Promise<void> | void;
@@ -100,6 +102,7 @@ export class OnlineWorld {
   world: CharacterWorld;
   hero: Hero;
   playerId: number;
+  isHero?: (id: number) => boolean;
   /** The other characters in view, by object id. */
   characters: Map<number, Character>;
   /** Ids whose characters are still loading. */
@@ -166,7 +169,7 @@ export class OnlineWorld {
   /** Also asked before TalkToNpcRequest: true when the click was handled otherwise (a Crywolf altar's contract). */
   beforeTalk?: (npc: Character) => boolean;
 
-  constructor({ connection, root, world, hero, playerId, onChange, onMapChanged, onMessage }: OnlineWorldOptions) {
+  constructor({ connection, root, world, hero, playerId, isHero, onChange, onMapChanged, onMessage }: OnlineWorldOptions) {
     this.onMapChanged = onMapChanged;
     this.onMessage = onMessage;
     this.connection = connection;
@@ -174,6 +177,7 @@ export class OnlineWorld {
     this.world = world;
     this.hero = hero;
     this.playerId = playerId & ID_MASK;
+    this.isHero = isHero;
     this.characters = new Map();
     this.pending = new Set();
     this.onChange = onChange;
@@ -302,7 +306,7 @@ export class OnlineWorld {
     const count = effects[APPEARANCE_LENGTH] ?? 0;
     if (willSpawn) {
       this.npcTypes.delete(id);
-      this.spawn(id, () => createPlayerCharacter({ id, name: player.Name, bodySet, equipment, mapNumber: this.world.mapNumber }), {
+      this.spawn(id, () => createPlayerCharacter({ id, name: player.Name, bodySet, equipment, mapNumber: this.world.mapNumber, hero: this.isHero?.(id) ?? false }), {
         x: player.CurrentPositionX, y: player.CurrentPositionY, targetX: player.TargetPositionX, targetY: player.TargetPositionY, rotation: player.Rotation,
       });
     }

@@ -52,6 +52,7 @@ class LiveWatchPage {
     this.fullscreen.hidden = !document.fullscreenEnabled;
     this.fullscreen.addEventListener('click', () => { void this.toggleFullscreen().catch(() => undefined); });
     window.matchMedia('(orientation: portrait)').addEventListener('change', () => this.showTexts());
+    window.addEventListener('resize', () => this.showTexts());
     document.addEventListener('fullscreenchange', () => this.showTexts());
     new ResizeObserver(() => view.resize()).observe(byId('view'));
     document.addEventListener('visibilitychange', () => this.sightChanged());

@@ -151,6 +151,18 @@ export class LiveWatchView {
 
   follow(message: CharacterMessage): void {
     this.watchedId = message.objectId & ID_MASK;
+    this.syncOwnHero();
+  }
+
+  private syncOwnHero(): void {
+    if (!this.online) return;
+    for (const character of this.online.characters.values()) {
+      const isWatched = character.id === this.watchedId;
+      if (character.ownHero !== isWatched) {
+        character.ownHero = isWatched;
+        if (this.world) character.update(0, this.world);
+      }
+    }
   }
 
   /** Reads the packets of a new stream (after the page was out of sight); what the old one showed goes away. */
@@ -228,7 +240,7 @@ export class LiveWatchView {
 
     const effects = this.effects ??= this.createEffects(heightAt, center);
     const buffs = new BuffTracker(connection, () => NOBODY);
-    const online = new OnlineWorld({ connection, root, world: this.world!, hero: watcher, playerId: NOBODY });
+    const online = new OnlineWorld({ connection, root, world: this.world!, hero: watcher, playerId: NOBODY, isHero: (id) => id === this.watchedId });
     clearInterval(online.pingTimer); // nobody answers a ping here
     this.online = online;
     online.prepare = (character) => warmObject({ renderer, camera, scene }, character.group);
@@ -238,6 +250,8 @@ export class LiveWatchView {
       return ownerFromCharacter(who, { hasAura: () => [1, 2, 3].some(has), hasBuff: has });
     };
     online.onAdded = (who) => {
+      who.ownHero = who.id === this.watchedId;
+      if (who.ownHero && this.world) who.update(0, this.world);
       if (who.look?.setup.spawnEffects) void playSpawnEffects(effects, who, owner(who));
       showBuffs(who.id);
     };
@@ -333,7 +347,7 @@ export class LiveWatchView {
           shootArrow: (angleOffsetDegrees) => { if (target) for (const kind of kinds) void projectiles.shoot(caster, target, kind, { angleOffsetDegrees }); },
           bowNumbers: { rightHand: right?.number, leftHand: left?.number },
           cell,
-          casterIsHero: false,
+          casterIsHero: caster.id === this.watchedId,
           summonBookLevel: caster.equipment?.leftHand?.glowLevel ?? 0,
           fenrirColor: [1, 0, 2, 3][caster.equipment?.pet?.variant ?? 0] ?? 1,
         });

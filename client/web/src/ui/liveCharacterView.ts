@@ -846,11 +846,11 @@ export function mountLiveCharacterView(container: HTMLElement, transport: LiveCh
     const rows = snapshot.bagRows ?? 8;
     const used = snapshot.bagTotalSlots ? ` (${snapshot.bagUsedSlots ?? 0}/${snapshot.bagTotalSlots}${snapshot.bagFull ? `, ${tx('full', 'đầy')}` : ''})` : '';
     const grid = element('div', 'hnmo-live-bag');
-    grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
     grid.style.aspectRatio = `${cols} / ${rows}`;
     grid.style.backgroundImage = `url("${liveInventoryBackUrl(snapshot.season)}")`;
     grid.style.backgroundSize = `${100 / cols}% ${100 / rows}%`;
-    grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+    grid.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
     for (const item of snapshot.inventory) {
       const tile = createLiveItemTile(item, lang, {
         season: snapshot.season,
