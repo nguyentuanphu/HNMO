@@ -63,11 +63,21 @@ public sealed class HolidayGiftsTests
         firecracker.DropItems.Add(drop);
         config.Items.Add(firecracker);
 
-        // Box of Luck (14,11) with NO drop groups -> empty box
+        // Box of Luck (14,11) with +0 (50% items, 100% 10,000 zen fallback)
         var box11 = cfgCtx.CreateNew<ItemDefinition>();
         box11.Group = 14;
         box11.Number = 11;
         box11.Name = "Box of Luck";
+        var box0Item = cfgCtx.CreateNew<ItemDropItemGroup>();
+        box0Item.SourceItemLevel = 0;
+        box0Item.Chance = 0.5;
+        box11.DropItems.Add(box0Item);
+        var box0Zen = cfgCtx.CreateNew<ItemDropItemGroup>();
+        box0Zen.SourceItemLevel = 0;
+        box0Zen.Chance = 1.0;
+        box0Zen.ItemType = SpecialItemType.Money;
+        box0Zen.MoneyAmount = 10000;
+        box11.DropItems.Add(box0Zen);
         config.Items.Add(box11);
 
         var plugInCfg = cfgCtx.CreateNew<PlugInConfiguration>();
@@ -94,9 +104,13 @@ public sealed class HolidayGiftsTests
         Assert.That(fcSwitch.HasAttribute("disabled"), Is.False);
         Assert.That(fcSwitch.HasAttribute("checked"), Is.False);
 
-        // Olive of Love (14,11 +4) has no drops -> switch disabled
+        // Olive of Love (14,11 +4) has no drops -> switch disabled; Box of Luck shows "else" fallback; level-specific 72px icon
         var oliveSwitch = cut.Find("tr[data-gift-key='olive_of_love'] input[type='checkbox']");
         Assert.That(oliveSwitch.HasAttribute("disabled"), Is.True);
+        Assert.That(cut.Markup, Does.Contain("50% items, else 10,000 zen"));
+        Assert.That(cut.Markup, Does.Not.Contain("100% 10,000 zen"));
+        Assert.That(cut.Markup, Does.Contain("item_14_11_4.png"));
+        Assert.That(cut.Markup, Does.Contain("width:72px;height:72px"));
     }
 
     [Test]

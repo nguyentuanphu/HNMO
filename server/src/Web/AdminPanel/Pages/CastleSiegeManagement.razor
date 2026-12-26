@@ -166,7 +166,7 @@ else
                     @if (this._hasRewardItem)
                     {
                         <div class="d-flex flex-wrap align-items-end gap-3">
-                            <LookupNumberField Id="castle-siege-reward-item" Kind="GamePictureKind.Item" Label="@Resources.CastleSiegeRewardItem" PictureSize="56" Group="this._rewardItemGroup" GroupChanged="group => this._rewardItemGroup = (byte)group" Number="this._rewardItemNumber" NumberChanged="number => this._rewardItemNumber = (short)number" Disabled="this._isWorking" />
+                            <LookupNumberField Id="castle-siege-reward-item" Kind="GamePictureKind.Item" Label="@Resources.CastleSiegeRewardItem" PictureSize="72" Group="this._rewardItemGroup" GroupChanged="group => this._rewardItemGroup = (byte)group" Number="this._rewardItemNumber" NumberChanged="number => this._rewardItemNumber = (short)number" Disabled="this._isWorking" />
                             <button type="button" id="castle-siege-clear-reward-item" class="btn btn-sm btn-outline-secondary" @onclick="this.ClearRewardItem" disabled="@this._isWorking">@Resources.CastleSiegeClearRewardItem</button>
                         </div>
                     }

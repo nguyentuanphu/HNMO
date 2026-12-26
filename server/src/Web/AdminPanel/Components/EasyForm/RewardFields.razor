@@ -28,7 +28,7 @@
         <div class="reward-fields__row reward-fields__row--item">
             @if (this.HasItem)
             {
-                <LookupNumberField Kind="GamePictureKind.Item" Label="@EventText.L("Item", "Vật phẩm")" PictureSize="56" Group="this.ItemGroup" GroupChanged="this.ItemGroupChanged" Number="this.ItemNumber" NumberChanged="value => this.ItemNumberChanged.InvokeAsync((short)value)" />
+                <LookupNumberField Kind="GamePictureKind.Item" Label="@EventText.L("Item", "Vật phẩm")" PictureSize="72" Group="this.ItemGroup" GroupChanged="this.ItemGroupChanged" Number="this.ItemNumber" NumberChanged="value => this.ItemNumberChanged.InvokeAsync((short)value)" />
                 @if (this.ItemCountChanged.HasDelegate)
                 {
                     <AmountField TValue="int" Label="@EventText.L("How many", "Số lượng")" Min="1" Max="this.MostItems" Value="this.ItemCount" ValueChanged="this.ItemCountChanged" />

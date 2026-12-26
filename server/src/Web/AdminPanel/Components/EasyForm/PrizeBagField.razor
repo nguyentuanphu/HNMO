@@ -15,7 +15,7 @@
             var group = entry;
             <EditRow @key="group" IsLazy="true" IsOn="@(group.Chance > 0 && group.Items.Count > 0)" IsOpen="@(group == this._new)" Title="@Title(group)" Detail="@this.Names(group)">
                 <Picture>
-                    @if (group.Items.FirstOrDefault() is { } first) { <GamePicture Kind="GamePictureKind.Item" Group="first.Group" Number="first.Number" Size="48" KeepSpace="true" /> }
+                    @if (group.Items.FirstOrDefault() is { } first) { <GamePicture Kind="GamePictureKind.Item" Group="first.Group" Number="first.Number" Size="72" KeepSpace="true" /> }
                 </Picture>
                 <ChildContent>
                     <div class="prize-bag__chance">
@@ -27,7 +27,7 @@
                         var item = one;
                         var definition = this.Find(item);
                         <div class="prize-bag__item" @key="item">
-                            <LookupNumberField Kind="GamePictureKind.Item" PictureSize="48" Group="item.Group" Number="item.Number" Chosen="choice => this.Choose(item, choice)" />
+                            <LookupNumberField Kind="GamePictureKind.Item" PictureSize="72" Group="item.Group" Number="item.Number" Chosen="choice => this.Choose(item, choice)" />
                             <AmountField TValue="byte" Label="@EventText.L("Level from", "Cấp từ")" Unit="+" Min="(byte)0" Max="(byte)15" Value="item.MinimumLevel" ValueChanged="level => SetLevels(item, level, Math.Max(level, item.MaximumLevel))" />
                             <AmountField TValue="byte" Label="@EventText.L("to", "đến")" Unit="+" Min="(byte)0" Max="(byte)15" Value="item.MaximumLevel" ValueChanged="level => SetLevels(item, Math.Min(level, item.MinimumLevel), level)" />
                             <div class="prize-bag__options">
