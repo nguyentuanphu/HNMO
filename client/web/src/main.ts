@@ -3631,6 +3631,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.quests = quests;
   // The Character button blinks while a quest waits to be taken (legacy RenderCharInfoButton: the quest
   // manager's etc list), held off while the character or quest progress (etc) window is open.
+  // The Season 9 chat bar and the opened skill list stand at the same place: only one of them is open.
+  hud.onSkillListOpen = () => { if (chat.seasonNine) chat.close(); };
+  chat.onOpen = () => { if (chat.seasonNine) hud.closeSkillList(); };
   hud.questBlinkSuppressed = () => characterWindow.isOpen || quests.isProgressEtcOpen;
   quests.onQuestAlert = () => hud.setQuestAvailable(quests.questAvailable);
   earlyPackets.forEach((bytes) => quests.handle(bytes));

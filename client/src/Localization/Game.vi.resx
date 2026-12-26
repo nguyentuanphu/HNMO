@@ -346,6 +346,12 @@
   <data name="Please purchase 'gold channel ticket' to enter." xml:space="preserve">
     <value>Vui lòng mua "vé kênh vàng" để vào kênh này.</value>
   </data>
+  <data name="ChatButtonNormal" xml:space="preserve">
+    <value>Thường</value>
+  </data>
+  <data name="ChatButtonChat" xml:space="preserve">
+    <value>Chat</value>
+  </data>
   <data name="Point - no more dates" xml:space="preserve">
     <value>Số ngày chơi tính theo điểm đã hết</value>
   </data>
