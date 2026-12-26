@@ -36,8 +36,8 @@ public class NewNpcsInScopePlugIn : JsViewPlugInBase, INewNpcsInScopePlugIn
                 return;
             }
 
-            var batch = newObjects.Select(npc => npc.CreateMapObject()).ToArray();
-            if (batch.Length > 0)
+            var batch = newObjects.Select(npc => npc.CreateMapObject()).ToList();
+            if (batch.Count > 0)
             {
                 await this.InvokeAsync(batch).ConfigureAwait(false);
             }

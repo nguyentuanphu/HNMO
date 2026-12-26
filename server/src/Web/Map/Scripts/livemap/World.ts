@@ -125,23 +125,8 @@ export class World extends THREE.Object3D {
      * Adds a new NPC or updates an existing one.
      * @param npcData - The NPC data from the server.
      */
-    public async addOrUpdateNpc(npcData: NpcData): Promise<void> {
-        const obj = this.getObjectById(npcData.id);
-        if (obj === undefined || obj === null) {
-            const waitTimeMs = 50;
-            while (attackableAlphaMapTexture === undefined) {
-                await new Promise((resolve) => setTimeout(resolve, waitTimeMs));
-            }
-
-            logDebug("Adding npc", npcData);
-            this.addNpc(npcData);
-        } else {
-            logDebug("Updating npc", npcData);
-            obj.respawn(npcData);
-            this.applyMonsterFilter(obj);
-        }
-
-        this.markDirty();
+    public addOrUpdateNpc(npcData: NpcData): Promise<void> {
+        return this.addOrUpdateNpcs([npcData]);
     }
 
     /**
@@ -178,22 +163,8 @@ export class World extends THREE.Object3D {
      * Adds a new player or updates an existing one.
      * @param playerData - The player data from the server.
      */
-    public async addOrUpdatePlayer(playerData: PlayerData): Promise<void> {
-        const obj = this.getObjectById(playerData.id);
-        if (obj === undefined || obj === null) {
-            const waitTimeMs = 50;
-            while (attackableAlphaMapTexture === undefined) {
-                await new Promise((resolve) => setTimeout(resolve, waitTimeMs));
-            }
-
-            logDebug("Adding player", playerData);
-            this.addPlayer(playerData);
-        } else {
-            logDebug("Updating player", playerData, obj.data);
-            obj.respawn(playerData);
-        }
-
-        this.markDirty();
+    public addOrUpdatePlayer(playerData: PlayerData): Promise<void> {
+        return this.addOrUpdatePlayers([playerData]);
     }
 
     /**
