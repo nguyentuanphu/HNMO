@@ -1337,6 +1337,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized CapeOfLordAbsorptionUpdatePlugIn_Description text.</summary>
         public static string CapeOfLordAbsorptionUpdatePlugIn_Description => ResourceManager.GetString("CapeOfLordAbsorptionUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized CrestOfMonarchPriceUpdatePlugIn_Name text.</summary>
+        public static string CrestOfMonarchPriceUpdatePlugIn_Name => ResourceManager.GetString("CrestOfMonarchPriceUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized CrestOfMonarchPriceUpdatePlugIn_Description text.</summary>
+        public static string CrestOfMonarchPriceUpdatePlugIn_Description => ResourceManager.GetString("CrestOfMonarchPriceUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized FenrirSecondClassUpdatePlugIn_Name text.</summary>
         public static string FenrirSecondClassUpdatePlugIn_Name => ResourceManager.GetString("FenrirSecondClassUpdatePlugIn_Name", resourceCulture)!;
 

@@ -421,6 +421,24 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Less damage between the sides (%).
+        /// </summary>
+        public static string CastleSiegeServerConfiguration_OpposingSideDamageReductionPercent_Name {
+            get {
+                return ResourceManager.GetString("CastleSiegeServerConfiguration_OpposingSideDamageReductionPercent_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to By how many percent players of different sides damage each other less, only on the siege map and only while the battle runs. 40 is the default, 0 switches it off, 95 is the highest. Players of the same side can't damage each other at all. If the general combat damage limits are switched on with a siege number of their own, that number applies instead..
+        /// </summary>
+        public static string CastleSiegeServerConfiguration_OpposingSideDamageReductionPercent_Description {
+            get {
+                return ResourceManager.GetString("CastleSiegeServerConfiguration_OpposingSideDamageReductionPercent_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Castle Siege.
         /// </summary>
         public static string CastleSiegePlugIn_Name {

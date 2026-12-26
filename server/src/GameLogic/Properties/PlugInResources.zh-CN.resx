@@ -76,6 +76,12 @@
   <data name="CastleSiegePlugIn_Description" xml:space="preserve">
     <value>推进每周攻城战的阶段循环。</value>
   </data>
+  <data name="CastleSiegeServerConfiguration_OpposingSideDamageReductionPercent_Name" xml:space="preserve">
+    <value>双方之间的伤害减少（%）</value>
+  </data>
+  <data name="CastleSiegeServerConfiguration_OpposingSideDamageReductionPercent_Description" xml:space="preserve">
+    <value>不同阵营的玩家之间伤害减少的百分比，仅在攻城战地图上且战斗进行期间有效。默认值为 40，0 表示关闭，最高为 95。同一阵营的玩家之间完全无法造成伤害。如果已启用通用战斗伤害限制并为攻城战设置了单独的数值，则改用该数值。</value>
+  </data>
   <data name="CastleSiegePendingRewardPlugIn_Name" xml:space="preserve">
     <value>攻城战待领奖励发放</value>
   </data>

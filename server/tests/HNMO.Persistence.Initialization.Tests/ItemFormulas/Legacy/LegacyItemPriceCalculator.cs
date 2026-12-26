@@ -118,7 +118,7 @@ internal class LegacyItemPriceCalculator
         { (int)SpecialItems.PackedLowerRefineStone, item => (item.Level + 1) * 18600 * 10 },
         { (int)SpecialItems.PackedHigherRefineStone, item => (item.Level + 1) * 18600 * 10 },
         { (int)SpecialItems.Fruits, _ => 33000000 },
-        { (int)SpecialItems.LochFeather, item => item.Level == 1 ? 7500000 : 180000 },
+        { (int)SpecialItems.LochFeather, item => item.Level == 1 ? 100000 : 180000 },
         { (int)SpecialItems.SiegePotion, item => item.Durability() * (item.Level == 0 ? 900000 : 450000) },
         { (int)SpecialItems.OrderGuardianLifeStone, item => item.Level == 1 ? 2400000 : 1000000 },
         { (int)SpecialItems.ContractSummon, item => item.Level == 0 ? 1500000 : item.Level == 1 ? 1200000 : 0 },

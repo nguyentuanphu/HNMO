@@ -889,7 +889,7 @@ static int64_t PriceOf(const ITEM* ip, int goldType, int64_t pieces)
         switch (Level)
         {
         case 0: Gold = 180000;  break;
-        case 1: Gold = 7500000; break;
+        case 1: Gold = 100000; break;
         }
     }
     else if (ip->Type == ITEM_HORN_OF_DINORANT)

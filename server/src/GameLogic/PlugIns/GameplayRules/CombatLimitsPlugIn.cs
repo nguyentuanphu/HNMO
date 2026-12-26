@@ -68,6 +68,12 @@ public sealed class CombatLimitsPlugIn :
         return adjusted;
     }
 
+    /// <summary>Determines whether the host switched on the siege number of these limits.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns><c>true</c>, if <see cref="ApplyDamageLimits"/> reduces the damage on the siege map.</returns>
+    internal static bool HasOwnSiegeReduction(IGameContext gameContext)
+        => gameContext.FeaturePlugIns.GetPlugIn<CombatLimitsPlugIn>()?.Configuration is { Enabled: true, CastleSiegeDamageReductionPercent: > 0 };
+
     /// <inheritdoc />
     public object CreateDefaultConfig() => new CombatLimitsConfiguration();
 }

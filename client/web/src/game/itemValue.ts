@@ -644,7 +644,7 @@ function priceOf(item: Item, goldType: 0 | 1 | 2, pieces: number, petLevel?: num
   else if (type === ITEM_POTION + 143) gold = 157000 * 3;
   else if (type === ITEM_POTION + 144) gold = 121000 * 3;
   else if (type === ITEM_LOCHS_FEATHER) {
-    gold = level === 0 ? 180000 : level === 1 ? 7500000 : 0;
+    gold = level === 0 ? 180000 : level === 1 ? 100000 : 0;
   } else if (type === ITEM_HORN_OF_DINORANT) {
     gold = 960000;
     for (const slot of slots) {

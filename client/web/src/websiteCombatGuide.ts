@@ -25,6 +25,8 @@ type CombatServer = {
     example: { firstDamage: number; finishingDamage: number; firstShare: number; finishingShare: number };
   };
   limits: { damageCap: number; pvpReduction: number; siegeMapReduction: number } | null;
+  /** What really applies between the sides of the running siege; 0 = nothing, or the number in limits applies instead. */
+  siegeSidesReduction?: number;
   bosses: {
     name: LocalName;
     partyRank: boolean;
@@ -113,12 +115,13 @@ function render(): void {
     `The duel opponent takes ${percent.format(hit.duelFactor)} of the damage at the duel adjustment step. Class tuning, skills, shield, and the following host limits can affect the final damage.`,
     `Ở bước điều chỉnh đấu tay đôi, sát thương lên đối thủ được nhân với ${percent.format(hit.duelFactor)}. Cân bằng lớp, kỹ năng, khiên và giới hạn máy chủ có thể thay đổi sát thương cuối cùng.`,
   ));
-  const limits = server.limits;
-  if (limits) {
+  const { limits, siegeSidesReduction } = server;
+  if (limits || siegeSidesReduction) {
     const list = text('ul', '');
-    if (limits.pvpReduction) text('li', label(`PvP reduction · ${percent.format(limits.pvpReduction / 100)}`, `Giảm PvP · ${percent.format(limits.pvpReduction / 100)}`), list);
-    if (limits.siegeMapReduction) text('li', label(`Siege map reduction · ${percent.format(limits.siegeMapReduction / 100)}`, `Giảm trên bản đồ công thành · ${percent.format(limits.siegeMapReduction / 100)}`), list);
-    if (limits.damageCap) text('li', label(`Cap per hit · ${number.format(limits.damageCap)}`, `Trần mỗi đòn · ${number.format(limits.damageCap)}`), list);
+    if (limits?.pvpReduction) text('li', label(`PvP reduction · ${percent.format(limits.pvpReduction / 100)}`, `Giảm PvP · ${percent.format(limits.pvpReduction / 100)}`), list);
+    if (limits?.siegeMapReduction) text('li', label(`Siege map reduction · ${percent.format(limits.siegeMapReduction / 100)}`, `Giảm trên bản đồ công thành · ${percent.format(limits.siegeMapReduction / 100)}`), list);
+    if (siegeSidesReduction) text('li', label(`Castle Siege: the sides do ${percent.format(siegeSidesReduction / 100)} less damage to each other during the battle`, `Công thành: trong trận, hai phe gây ít sát thương cho nhau hơn ${percent.format(siegeSidesReduction / 100)}`), list);
+    if (limits?.damageCap) text('li', label(`Cap per hit · ${number.format(limits.damageCap)}`, `Trần mỗi đòn · ${number.format(limits.damageCap)}`), list);
     if (!list.children.length) list.remove();
   }
 
