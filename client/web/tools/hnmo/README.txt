@@ -20,13 +20,18 @@ START
            khi bị buộc tắt; hãy dùng "Stop HNMO" ở khay hệ thống hoặc chế độ dịch vụ Windows để lưu xong người chơi.)
   macOS:   extract HNMO-macos.zip and double-click "Start HNMO.app". Your save
            is under Library/Application Support/HNMO in your home folder.
+           Logs: Library/Application Support/HNMO/save/logs/console.log.
            The portable HNMO.zip still supports Start HNMO.command and
            keeps saves inside its HNMO folder.
-           (Tiếng Việt: Giải nén HNMO-macos.zip rồi bấm đúp "Start HNMO.app".)
-  Ubuntu/Debian: open "HNMO-linux.deb" in the software installer, choose Install,
+           (Tiếng Việt: Giải nén HNMO-macos.zip rồi bấm đúp "Start HNMO.app".
+           Dữ liệu lưu tại Library/Application Support/HNMO trong thư mục người dùng.
+           Nhật ký: Library/Application Support/HNMO/save/logs/console.log.
+           Dừng server: chọn "Stop HNMO" trong trang quản trị http://127.0.0.1:8095/server-control
+           hoặc chạy stop-hnmo.sh trong thư mục đó.)
+  Ubuntu/Debian: open "HNMO-linux-x64.deb" (or "HNMO-linux-arm64.deb") in the software installer, choose Install,
            then open HNMO from the applications menu. The first launch copies the
            files to `~/.local/share/HNMO` (or `$XDG_DATA_HOME/HNMO`).
-           (Tiếng Việt: Mở "HNMO-linux.deb" bằng trình cài ứng dụng, chọn Cài đặt,
+           (Tiếng Việt: Mở "HNMO-linux-x64.deb" hoặc "HNMO-linux-arm64.deb" bằng trình cài ứng dụng, chọn Cài đặt,
            rồi mở HNMO từ danh sách ứng dụng.)
   Other compatible Linux desktops: use the extracted HNMO.zip with
            ./start-hnmo.sh. PostgreSQL is included for x64 and ARM64 on Linux
@@ -62,7 +67,7 @@ START
            chạy từ thư mục home không cần chỉnh sửa, còn nếu đặt ở /opt cho
            systemd thì gán nhãn bằng semanage fcontext và restorecon, lưu ý ngữ
            cảnh systemd /opt chưa được kiểm thử trên CI.)
-  To stop on macOS or Linux, choose "Stop HNMO" on the admin panel's Server control page (http://localhost:8095/server-control).
+  To stop on macOS or Linux, choose "Stop HNMO" on the admin panel's Server control page (http://127.0.0.1:8095/server-control).
   The log (what the old window showed): the admin panel's "Server log" page, or
   save/logs (launcher.log, server.log, database.log).
 
@@ -79,9 +84,14 @@ PLAY ON IPHONE (TAILSCALE)
 
   Windows may warn "Windows protected your PC" (the files aren't signed):
   click "More info" and "Run anyway". (Tiếng Việt: Bấm "More info" -> "Run anyway".)
-  macOS may ask you to approve a build downloaded from the official HNMO release.
-  Open System Settings → Privacy & Security and choose Open Anyway for Start HNMO.
-  (Tiếng Việt: Mở Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Vẫn mở cho Start HNMO.)
+  macOS may block an unsigned download from the internet. On macOS 15 (Sequoia),
+  right-click → Open no longer bypasses Gatekeeper: open the app once (click Done),
+  then go to System Settings → Privacy & Security, choose Open Anyway for
+  Start HNMO, and confirm with your password or Touch ID.
+  (Tiếng Việt: macOS có thể chặn bản tải chưa ký từ internet. Trên macOS 15 (Sequoia),
+  chuột phải → Mở không còn bỏ qua Gatekeeper: hãy mở ứng dụng một lần (bấm Xong),
+  sau đó vào Cài đặt hệ thống → Quyền riêng tư & Bảo mật → chọn Vẫn mở cho
+  Start HNMO và xác nhận bằng mật khẩu hoặc Touch ID.)
   Admin panel (Server control): http://127.0.0.1:8095/server-control (Start/Stop/Restart each realm and service, logs, backups, startup).
   On Windows, right-click the HNMO icon next to the clock > Open the admin panel (or click Sign up in the HNMO host window on first run). On first run, the sign-up link opens http://127.0.0.1:8095/create-host-account.
   If a restore or an update stopped halfway and the realms can't start: on Windows press "Get my data back" in the HNMO window; on Linux/macOS run ./start-hnmo.sh --rescue while HNMO is running.

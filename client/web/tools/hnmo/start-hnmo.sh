@@ -64,13 +64,51 @@ print_host_signup_urls() {
   echo "Offline host sign-up: ${admin_url}?offline=1${frag}"
 }
 
+escape_applescript_string() {
+  local s="${1:-}"
+  s="${s//$'\r'/ }"
+  s="${s//$'\n'/ }"
+  s="${s//$'\t'/ }"
+  s="$(printf '%s' "$s" | tr -d '\000-\010\013\014\016-\037')"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  printf '%s' "$s"
+}
+
+detect_is_vi() {
+  case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+    vi*) return 0 ;;
+  esac
+  if [ -z "${LC_ALL:-}${LC_MESSAGES:-}${LANG:-}" ] && [ "$(uname -s)" = "Darwin" ]; then
+    local defaults_bin="${HNMO_DEFAULTS_BIN:-defaults}" first_lang=""
+    if command -v "$defaults_bin" >/dev/null 2>&1 || [ -x "$defaults_bin" ]; then
+      first_lang="$("$defaults_bin" read -g AppleLanguages 2>/dev/null | grep -E '[A-Za-z]' | head -n 1 | sed -n 's/^[[:space:]]*"\{0,1\}\([A-Za-z_-]*\).*/\1/p' || true)"
+      case "$first_lang" in
+        vi|vi-*|vi_*) return 0 ;;
+      esac
+    fi
+  fi
+  return 1
+}
+
+normalize_path_for_match() {
+  local p="${1:-}"
+  if [ "$(uname -s)" = "Darwin" ] && [ -x /usr/bin/perl ]; then
+    /usr/bin/perl -MEncode -MUnicode::Normalize -e '
+      binmode(STDOUT, ":utf8");
+      my $s = Encode::decode("UTF-8", $ARGV[0], Encode::FB_DEFAULT);
+      print NFD($s);
+    ' "$p" 2>/dev/null || printf '%s' "$p"
+    return 0
+  fi
+  printf '%s' "$p"
+}
+
 show_gui_ready_dialog() {
   local admin_port token frag target_url primary_btn later_btn title msg fallback_notice is_vi
   admin_port="$(read_admin_port)"
   is_vi=""
-  case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
-    vi*) is_vi=1 ;;
-  esac
+  if detect_is_vi; then is_vi=1; fi
   title="HNMO"
   if [ -n "$is_vi" ]; then
     later_btn="Để sau"
@@ -81,11 +119,21 @@ show_gui_ready_dialog() {
     target_url="http://127.0.0.1:$admin_port/server-control"
     if [ -n "$is_vi" ]; then
       primary_btn="Mở trang quản trị"
+      msg="HNMO đang chạy. Mở trang quản trị để quản lý server?"
+      if [ "$(uname -s)" = "Darwin" ]; then
+        fallback_notice="HNMO đang chạy. Mở Library/Application Support/HNMO/save/logs/console.log hoặc chạy ./start-hnmo.sh trong Terminal để xem địa chỉ trang quản trị."
+      else
+        fallback_notice="HNMO đang chạy. Hãy chạy 'hnmo' trong terminal để xem địa chỉ trang quản trị."
+      fi
     else
       primary_btn="Open admin panel"
+      msg="HNMO is running. Open the admin panel to manage your server?"
+      if [ "$(uname -s)" = "Darwin" ]; then
+        fallback_notice="HNMO is running. Open Library/Application Support/HNMO/save/logs/console.log or run ./start-hnmo.sh in Terminal to see the admin panel address."
+      else
+        fallback_notice="HNMO is running. Run 'hnmo' in a terminal to see the admin panel address."
+      fi
     fi
-    msg="HNMO is running. Open the admin panel to manage your server? / HNMO đang chạy. Mở trang quản trị để quản lý máy chủ?"
-    fallback_notice="HNMO is running. Run 'hnmo' in a terminal to see the admin panel address. / HNMO đang chạy. Hãy chạy 'hnmo' trong terminal để xem địa chỉ trang quản trị."
   else
     token=""
     if [ -r save/host-setup.token ]; then
@@ -97,19 +145,33 @@ show_gui_ready_dialog() {
     fi
     target_url="http://127.0.0.1:$admin_port/create-host-account${frag}"
     if [ -n "$is_vi" ]; then
-      primary_btn="Đăng ký làm host"
+      primary_btn="Đăng ký làm chủ server"
+      msg="HNMO đang chạy. Đăng ký làm chủ server để hoàn tất thiết lập (Google hoặc tài khoản ngoại tuyến)."
+      if [ "$(uname -s)" = "Darwin" ]; then
+        fallback_notice="HNMO đang chạy. Mở Library/Application Support/HNMO/save/logs/console.log hoặc chạy ./start-hnmo.sh trong Terminal để xem liên kết đăng ký chủ server."
+      else
+        fallback_notice="HNMO đang chạy. Hãy chạy 'hnmo' trong terminal để xem liên kết đăng ký chủ server."
+      fi
     else
       primary_btn="Sign up as host"
+      msg="HNMO is running. Sign up as host to finish setup (Google or offline account)."
+      if [ "$(uname -s)" = "Darwin" ]; then
+        fallback_notice="HNMO is running. Open Library/Application Support/HNMO/save/logs/console.log or run ./start-hnmo.sh in Terminal to print your host sign-up link."
+      else
+        fallback_notice="HNMO is running. Run 'hnmo' in a terminal to print your host sign-up link."
+      fi
     fi
-    msg="HNMO is running. Sign up as host to finish setup (Google or offline account). / HNMO đang chạy. Đăng ký làm host để hoàn tất thiết lập (Google hoặc tài khoản ngoại tuyến)."
-    fallback_notice="HNMO is running. Run 'hnmo' in a terminal to print your host sign-up link. / HNMO đang chạy. Hãy chạy 'hnmo' trong terminal để xem liên kết đăng ký host."
   fi
 
   local osascript_bin="${HNMO_OSASCRIPT:-}"
   if [ -n "$osascript_bin" ] || { [ "$(uname -s)" = "Darwin" ] && command -v osascript >/dev/null 2>&1; }; then
     osascript_bin="${osascript_bin:-osascript}"
-    local choice
-    choice="$("$osascript_bin" -e "button returned of (display dialog \"$msg\" with title \"$title\" buttons {\"$later_btn\", \"$primary_btn\"} default button \"$primary_btn\" cancel button \"$later_btn\")" 2>/dev/null || true)"
+    local choice esc_msg esc_title esc_later esc_primary
+    esc_msg="$(escape_applescript_string "$msg")"
+    esc_title="$(escape_applescript_string "$title")"
+    esc_later="$(escape_applescript_string "$later_btn")"
+    esc_primary="$(escape_applescript_string "$primary_btn")"
+    choice="$("$osascript_bin" -e "button returned of (display dialog \"$esc_msg\" with title \"$esc_title\" buttons {\"$esc_later\", \"$esc_primary\"} default button \"$esc_primary\" cancel button \"$esc_later\" giving up after 60)" 2>/dev/null || true)"
     if [ "$choice" = "$primary_btn" ]; then
       "${HNMO_OPEN_BIN:-open}" "$target_url" >/dev/null 2>&1 || true
     fi
@@ -164,7 +226,10 @@ show_gui_error_dialog() {
   osascript_bin="${HNMO_OSASCRIPT:-}"
   if [ -n "$osascript_bin" ] || { [ "$(uname -s)" = "Darwin" ] && command -v osascript >/dev/null 2>&1; }; then
     osascript_bin="${osascript_bin:-osascript}"
-    "$osascript_bin" -e "display alert \"$title\" message \"$msg\" giving up after 60" >/dev/null 2>&1 || true
+    local esc_title esc_msg
+    esc_title="$(escape_applescript_string "$title")"
+    esc_msg="$(escape_applescript_string "$msg")"
+    "$osascript_bin" -e "display alert \"$esc_title\" message \"$esc_msg\" giving up after 60" >/dev/null 2>&1 || true
     return 0
   fi
 
@@ -190,10 +255,53 @@ fi
 
 # After a restart of the computer the number in save/hnmo.pid can be another program's: HNMO's own runs in this folder.
 pid_is_this_hnmo() {
-  local place
+  local place here_dir cmd="" norm_place="" norm_here="" norm_cmd=""
+  here_dir="$(pwd -P)"
+  if [ -d "/proc/$1" ]; then
+    place="$(readlink "/proc/$1/cwd" 2>/dev/null || true)"
+    [ -n "$place" ] || return 0 # a system which doesn't tell
+    case "$place/" in "$here_dir"/*) return 0 ;; esac
+    return 1
+  fi
+  if [ "$(uname -s)" = "Darwin" ]; then
+    norm_here="$(normalize_path_for_match "$here_dir")"
+    if command -v lsof >/dev/null 2>&1; then
+      place="$(env -u LC_ALL LC_CTYPE=UTF-8 lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 || true)"
+    fi
+    if command -v ps >/dev/null 2>&1; then
+      cmd="$(env -u LC_ALL LC_CTYPE=UTF-8 ps -p "$1" -o args= 2>/dev/null || ps -p "$1" -o args= 2>/dev/null || true)"
+    fi
+    if [ -n "$place" ]; then
+      norm_place="$(normalize_path_for_match "$place")"
+      case "$norm_place/" in
+        "$norm_here"/*)
+          if [ -z "$cmd" ]; then return 0; fi
+          case "$cmd" in
+            *start-hnmo.sh*|*HNMO.dll*|*/HNMO*|*HNMO\ *) return 0 ;;
+            *) return 1 ;;
+          esac
+          ;;
+        *) return 1 ;;
+      esac
+    fi
+    if [ -n "$cmd" ]; then
+      norm_cmd="$(normalize_path_for_match "$cmd")"
+      case "$norm_cmd" in
+        *"$norm_here"*)
+          case "$cmd" in
+            *start-hnmo.sh*|*HNMO.dll*|*/HNMO*|*HNMO\ *) return 0 ;;
+            *) return 1 ;;
+          esac
+          ;;
+        *) return 1 ;;
+      esac
+    fi
+    # Neither lsof nor ps could inspect this PID (rare); keep conservative fallback.
+    return 0
+  fi
   place="$(readlink "/proc/$1/cwd" 2>/dev/null || true)"
   [ -n "$place" ] || return 0 # a system which doesn't tell
-  case "$place/" in "$(pwd -P)"/*) return 0 ;; esac
+  case "$place/" in "$here_dir"/*) return 0 ;; esac
   return 1
 }
 
