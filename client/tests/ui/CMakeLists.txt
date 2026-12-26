@@ -458,6 +458,7 @@ mu_add_test(
     LINK_LIBS MuClient mu_test_rml_layout_fixture
 )
 target_compile_definitions(rml_styling_regression_tests PRIVATE
+    MU_TEST_S9_PLACES="${CMAKE_SOURCE_DIR}/tests/data/s9_window_places.tsv"
     MU_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
     MU_FONT_DIR="${CMAKE_SOURCE_DIR}/src/bin/fonts"
 )

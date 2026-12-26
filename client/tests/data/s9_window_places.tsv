@@ -1,0 +1,335 @@
+# document	frame	root	element	part	x	y	width	height	font	align
+character_info	CharacterFrame	g_mcCharacter			639	40	327	639	-	-
+character_info	CharacterFrame	g_mcCharacter	.docked-header-rail-fill	mcCharacter/btnDrag	649	65	306	50	12	0
+character_info	CharacterFrame	g_mcCharacter	name	mcCharacter/tfTitle	725.45	84.2	156	16.6	12	2
+character_info	CharacterFrame	g_mcCharacter	classname	mcCharacter/tfClassNum	821	131	88	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	servername	mcCharacter/tfServerNum	704	154	205	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	.level-label	mcCharacter/tfLevel	671	131	30	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	.level-value	mcCharacter/tfLevelNum	704.05	131	35	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	.resets-text	mcCharacter/tfClass	777	131	41	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	.exp-text	mcCharacter/taEX	671	175	238	46	12	0
+character_info	CharacterFrame	g_mcCharacter	.point-probability-text	mcCharacter/taEX	671	175	238	46	12	0
+character_info	CharacterFrame	g_mcCharacter	.point-text	mcCharacter/taEX	671	175	238	46	12	0
+character_info	CharacterFrame	g_mcCharacter	.levelup-point-label	mcCharacter/tfPoint	677	227	41	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	.levelup-point-value	mcCharacter/tfPointNum	723.05	227	68	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	.attr-label-str	mcCharacter/tfStr	675	280	44	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	.attr-value-str	mcCharacter/tfStrNum	720	280	59	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	.attr-lines-str	mcCharacter/taStrengthInfo	675	301	254	46	12	0
+character_info	CharacterFrame	g_mcCharacter	btn_stat_str	mcCharacter/btnStrength	780	278	21.05	21	-	-
+character_info	CharacterFrame	g_mcCharacter	.attr-label-agi	mcCharacter/tfDex	675	359	44	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	.attr-value-agi	mcCharacter/tfDexNum	720	359	59	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	.attr-lines-agi	mcCharacter/taDexterityInfo	675	380	254	63	12	0
+character_info	CharacterFrame	g_mcCharacter	btn_stat_agi	mcCharacter/btnDexterity	780	357	21.05	21	-	-
+character_info	CharacterFrame	g_mcCharacter	.attr-label-vit	mcCharacter/tfVit	675	454	44	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	.attr-value-vit	mcCharacter/tfVitNum	720	454	59	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	.attr-lines-vit	mcCharacter/taVitalityInfo	675	475	254	49	12	0
+character_info	CharacterFrame	g_mcCharacter	btn_stat_vit	mcCharacter/btnVitality	780.05	452	21.05	21	-	-
+character_info	CharacterFrame	g_mcCharacter	.attr-label-ene	mcCharacter/tfEng	675	534	44	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	.attr-value-ene	mcCharacter/tfEngNum	720	534	59	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	.attr-lines-ene	mcCharacter/taEnergyInfo	675	555	254	63	12	0
+character_info	CharacterFrame	g_mcCharacter	btn_stat_ene	mcCharacter/btnEnergy	780.05	532	21.05	21	-	-
+character_info	CharacterFrame	g_mcCharacter	.attr-label-cmd	mcCharacter/tfCha	675	629	44	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	.attr-value-cmd	mcCharacter/tfChaNum	720	629	59	16.6	12	0
+character_info	CharacterFrame	g_mcCharacter	btn_stat_cmd	mcCharacter/btnCharisma	780	627	21.05	21	-	-
+character_info	CharacterFrame	g_mcCharacter	btn_exit	mcCharacter/btnClose	911	82	19	19	-	-
+character_info	CharacterFrame	g_mcCharacter	btn_pet	mcCharacter/btnPetInfo	806	220	70	30	12	2
+character_info	CharacterFrame	g_mcCharacter	btn_masterlevel	mcCharacter/btnMasterLevel	875	220	70	30	12	2
+character_info	CharacterFrame	g_mcCharacter	.attr-textbox-cmd	mcCharacter/@57	660	617	284	40	-	-
+my_inventory	InventoryFrame	g_mcInventory			348	40	327	639	-	-
+my_inventory	InventoryFrame	g_mcInventory	.inv-header-rail	mcInventoryFrame/btnDrag	358	65	305.6	49.31	11.83	0
+my_inventory	InventoryFrame	g_mcInventory	title	mcInventoryFrame/tfTitle	434	84	156	16.6	12	2
+my_inventory	InventoryFrame	g_mcInventory	btn_exit	mcInventoryFrame/btnClose	620	82	19	19	-	-
+my_inventory	InventoryFrame	g_mcInventory	btn_repair	mcInventoryFrame/btnRepair	508	363	70	30	12	2
+my_inventory	InventoryFrame	g_mcInventory	btn_myshop	mcInventoryFrame/btnPrivateStore	508	627	70	30	12	2
+my_inventory	InventoryFrame	g_mcInventory	btn_expand	mcInventoryFrame/btnExtensionBag	576	627	70	30	12	2
+my_inventory	InventoryFrame	g_mcInventory	socket_option_label	mcInventoryFrame/btnSocketOption	370	363	70	30	12	2
+my_inventory	InventoryFrame	g_mcInventory	set_option_label	mcInventoryFrame/btnSetOption	439	363	70	30	12	2
+my_inventory	InventoryFrame	g_mcInventory	gold_text	mcInventoryFrame/tfZen	409	634	90	16.6	12	1
+my_inventory	InventoryFrame	g_mcInventory	item_grid	mcInventoryFrame/isSlot0+mcInventoryFrame/isSlot63	408	410	207.98	207.97	-	-
+my_inventory	InventoryFrame	g_mcInventory	item_grid_counts	mcInventoryFrame/isSlot0+mcInventoryFrame/isSlot63	408	410	207.98	207.97	-	-
+my_inventory	InventoryFrame	g_mcInventory	item_view	mcInventoryFrame/@5+mcInventoryFrame/@9	369	112	285	509	-	-
+my_inventory	InventoryFrame	g_mcInventory	slot_helper	mcInventoryFrame/slot_helper	376	125	51.98	51.98	-	-
+my_inventory	InventoryFrame	g_mcInventory	slot_helm	mcInventoryFrame/slot_helm	485	125	51.98	51.98	-	-
+my_inventory	InventoryFrame	g_mcInventory	slot_wing	mcInventoryFrame/slot_wing	558	125	88.96	51.98	-	-
+my_inventory	InventoryFrame	g_mcInventory	slot_weapon_left	mcInventoryFrame/slot_weapon_left	595	187	51.98	77.97	-	-
+my_inventory	InventoryFrame	g_mcInventory	slot_armor	mcInventoryFrame/slot_armor	486	187	51.98	77.97	-	-
+my_inventory	InventoryFrame	g_mcInventory	slot_weapon_right	mcInventoryFrame/slot_weapon_right	376	187	51.98	77.97	-	-
+my_inventory	InventoryFrame	g_mcInventory	slot_gloves	mcInventoryFrame/slot_gloves	376	275	51.98	51.98	-	-
+my_inventory	InventoryFrame	g_mcInventory	slot_pants	mcInventoryFrame/slot_pants	486	275	51.98	51.98	-	-
+my_inventory	InventoryFrame	g_mcInventory	slot_boots	mcInventoryFrame/slot_boots	595	275	51.98	51.98	-	-
+my_inventory	InventoryFrame	g_mcInventory	slot_ring_left	mcInventoryFrame/slot_ring_left	550	294	32.99	32.99	-	-
+my_inventory	InventoryFrame	g_mcInventory	slot_amulet	mcInventoryFrame/slot_amulet	440	144	32.99	32.99	-	-
+my_inventory	InventoryFrame	g_mcInventory	slot_ring_right	mcInventoryFrame/slot_ring_right	441	294	32.99	32.99	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame			50	662	920.59	107.5	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	gauges_left	pbHP+pbSD	206.5	662.5	196.3	89	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	bar_hp	pbHP	206.5	662.5	89	89	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	bar_sd	pbSD	306.8	691	96	14	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	gauges_right	pbAG+pbMP	620	663	186	89	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	bar_ag	pbAG	620	691	96	14	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	bar_mp	pbMP	717	663	89	89	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	buttons	btnIngameShop+btnSystem	111	720.5	799	38	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	btn_cshop	btnIngameShop	111	720.5	35	38	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	btn_chainfo	btnCharacterInfo	147	720.5	35	38	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	btn_myinven	btnInventory	182	720.5	35	38	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	btn_friend	btnCommunity	840	720.5	35	38	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	btn_window	btnSystem	875	720.5	35	38	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	exp	@38	116	757	789.85	10.95	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	exp_track	pbEXP	144	760	734.01	7	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	item_slots	isQuickItemSlot0+isQuickItemSlot3	320	717	156.99	32.49	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	item_slot_0	isQuickItemSlot0	320	718.5	30.99	30.99	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	item_slot_1	isQuickItemSlot1	362	718.5	30.99	30.99	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	item_slot_2	isQuickItemSlot2	404	717	30.99	30.99	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	item_slot_3	isQuickItemSlot3	446	717	30.99	30.99	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	skill_slots	ssUseSkillSlot+ssQuickSlot4	486.5	709.5	201.89	45	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	bar_hp .value-full	tfHP	190	699	120	17	12	2
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	bar_mp .value-full	tfMP	705	699	120	17	12	2
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	bar_sd .value-full	tfSD	307	690	95	16	12	2
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	bar_ag .value-full	tfAG	620	690	95	16	12	2
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	exp_digit	tfEXPLineNum	910	752	17	16	12	2
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	item_slot_0 .item-stack-label	isQuickItemSlot0/qtyFld	333.66	737.88	13.6	9.63	6.21	1
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	item_slot_1 .item-stack-label	isQuickItemSlot1/qtyFld	375.66	737.88	13.6	9.63	6.21	1
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	item_slot_2 .item-stack-label	isQuickItemSlot2/qtyFld	417.66	736.38	13.6	9.63	6.21	1
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	item_slot_3 .item-stack-label	isQuickItemSlot3/qtyFld	459.66	736.38	13.6	9.63	6.21	1
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	current_skill_slot	ssUseSkillSlot	486.5	709.5	35.99	45	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	skill_list	/g_mcMainFrame/mcSkillList	353	594	339	89	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	skill_slot_0	ssQuickSlot0	523.5	709.5	35.99	45	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	skill_slot_1	ssQuickSlot1	555.5	709.5	35.99	45	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	skill_slot_2	ssQuickSlot2	587.5	709.5	35.99	45	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	skill_slot_3	ssQuickSlot3	619.5	709.5	35.99	45	-	-
+main_frame	MainFrame	g_mcMainFrame/mcMainFrame	skill_slot_4	ssQuickSlot4	652.4	709.5	35.99	45	-	-
+npc_shop	NpcShop	g_mcNpcShop			45	21	327	639	-	-
+npc_shop	NpcShop	g_mcNpcShop	.shop-header-rail	mcNPCShop/btnDrag	55	47	306.01	50	12	0
+npc_shop	NpcShop	g_mcNpcShop	title	mcNPCShop/tfTitle	148	64	120	18	12.13	2
+npc_shop	NpcShop	g_mcNpcShop	tax_rate	mcNPCShop/tfTax	116	534	184	16.6	12	2
+npc_shop	NpcShop	g_mcNpcShop	item_grid	mcNPCShop/isSlot0+mcNPCShop/isSlot119	104.5	122.5	207.99	389.97	-	-
+npc_shop	NpcShop	g_mcNpcShop	item_grid_counts	mcNPCShop/isSlot0+mcNPCShop/isSlot119	104.5	122.5	207.99	389.97	-	-
+npc_shop	NpcShop	g_mcNpcShop	item_view	mcNPCShop	45	21	327	639	-	-
+npc_shop	NpcShop	g_mcNpcShop	btn_repair	mcNPCShop/mcRepair/btnRepair	129	598	75	35	12	2
+npc_shop	NpcShop	g_mcNpcShop	btn_repair_all	mcNPCShop/mcRepair/btnRepairAll	210	598	75	35	12	2
+npc_shop	NpcShop	g_mcNpcShop	repair_wallet	mcNPCShop/mcRepair/tfKeepZen	125	563	75	18	12.13	0
+npc_shop	NpcShop	g_mcNpcShop	repair_gold_text	mcNPCShop/mcRepair/tfKeepZenValue	203	563	91	18	12.13	0
+storage	StorageInven	g_mcStorageInven			55	32	327	639	-	-
+storage	StorageInven	g_mcStorageInven	.stor-header-rail	mcStorageInven/btnDrag	65	58	306.06	50	12	0
+storage	StorageInven	g_mcStorageInven	title	mcStorageInven/tfTitle	161	75	120	17.8	12	2
+storage	StorageInven	g_mcStorageInven	item_grid	mcStorageInven/isSlot0+mcStorageInven/isSlot119	115	134	207.99	389.97	-	-
+storage	StorageInven	g_mcStorageInven	item_grid_counts	mcStorageInven/isSlot0+mcStorageInven/isSlot119	115	134	207.99	389.97	-	-
+storage	StorageInven	g_mcStorageInven	item_view	mcStorageInven	55	32	327	639	-	-
+storage	StorageInven	g_mcStorageInven	money_bg	mcStorageInven/mcCharge/tfKeepZen	136	548	75	18.02	12.01	0
+storage	StorageInven	g_mcStorageInven	zen_text	mcStorageInven/mcCharge/tfKeepZenValue	213	548	91	18	12	0
+storage	StorageInven	g_mcStorageInven	fee_label	mcStorageInven/mcCharge/tfCharge	136	573	75	18.01	12.01	0
+storage	StorageInven	g_mcStorageInven	fee_value	mcStorageInven/mcCharge/tfChargeValue	213	573	91	18	12	0
+storage	StorageInven	g_mcStorageInven	btn_insert	mcStorageInven/mcCharge/btnDeposit	78	615.3	70	29.98	11.99	2
+storage	StorageInven	g_mcStorageInven	btn_take	mcStorageInven/mcCharge/btnWithDraw	147	615.3	69.99	29.89	11.96	2
+storage	StorageInven	g_mcStorageInven	btn_lock	mcStorageInven/mcCharge/btnLift	216	615.3	69.99	29.89	11.96	2
+storage	StorageInven	g_mcStorageInven	btn_expand	mcStorageInven/mcCharge/btnExtend	285	615.3	69.99	29.89	11.96	2
+chat_input	ChatWindow	g_mcChatWindow/mcChatWindow/mcChatInput			1	607	418.01	53	-	-
+chat_input	ChatWindow	g_mcChatWindow/mcChatWindow/mcChatInput	btn_type_0	mcBtns/btnNormal	23	607	45	25	12	2
+chat_input	ChatWindow	g_mcChatWindow/mcChatWindow/mcChatInput	btn_type_1	mcBtns/btnParty	68	607	45	25	12	2
+chat_input	ChatWindow	g_mcChatWindow/mcChatWindow/mcChatInput	btn_type_2	mcBtns/btnGuild	113	607	45	25	12	2
+chat_input	ChatWindow	g_mcChatWindow/mcChatWindow/mcChatInput	btn_type_3	mcBtns/btnGens	158	607	45	25	12	2
+chat_input	ChatWindow	g_mcChatWindow/mcChatWindow/mcChatInput	btn_whisper	mcBtns/btnWhisper	203	607	45	25	12	2
+chat_input	ChatWindow	g_mcChatWindow/mcChatWindow/mcChatInput	btn_system	mcBtns/btnSystem	248	607	45	25	12	2
+chat_input	ChatWindow	g_mcChatWindow/mcChatWindow/mcChatInput	btn_chatlog	mcBtns/btnChatting	293	607	45	25	12	2
+chat_input	ChatWindow	g_mcChatWindow/mcChatWindow/mcChatInput	btn_frame	mcBtns/btnFrameOn	347	607	24	24	-	-
+chat_input	ChatWindow	g_mcChatWindow/mcChatWindow/mcChatInput	btn_size	mcBtns/btnSize	371	607	24	24	-	-
+chat_input	ChatWindow	g_mcChatWindow/mcChatWindow/mcChatInput	btn_transparency	mcBtns/btnAlpha	395	607	24	24	-	-
+chat_input	ChatWindow	g_mcChatWindow/mcChatWindow/mcChatInput	whisper_field	@1	22	632	73	28	-	-
+chat_input	ChatWindow	g_mcChatWindow/mcChatWindow/mcChatInput	whisper_block	@1	22	632	73	28	-	-
+chat_input	ChatWindow	g_mcChatWindow/mcChatWindow/mcChatInput	chat_field	@5	95	632	324.01	28	-	-
+trade	Trade	g_mcTrade			55	32	327	639	-	-
+trade	Trade	g_mcTrade	.trade-header-rail	mcTrade/btnDrag	65	58	306	50	12	0
+trade	Trade	g_mcTrade	title	mcTrade/tfTitle	159	75	120	17.8	12	2
+trade	Trade	g_mcTrade	btn_exit	mcTrade/btnClose	327.3	74.3	19	19	-	-
+trade	Trade	g_mcTrade	partner_grid	mcTrade/isSlot0+mcTrade/isSlot31	115	195	207.99	103.99	-	-
+trade	Trade	g_mcTrade	partner_grid_counts	mcTrade/isSlot0+mcTrade/isSlot31	115	195	207.99	103.99	-	-
+trade	Trade	g_mcTrade	item_grid	mcTrade/isSlot32+mcTrade/isSlot63	115	442	207.99	103.99	-	-
+trade	Trade	g_mcTrade	item_grid_counts	mcTrade/isSlot32+mcTrade/isSlot63	115	442	207.99	103.99	-	-
+trade	Trade	g_mcTrade	item_view	mcTrade	55	32	327	639	-	-
+trade	Trade	g_mcTrade	your_id_text	mcTrade/tfTradeOtherValue	156	122	182	17.8	12	0
+trade	Trade	g_mcTrade	your_guild_name	mcTrade/tfGuildValue	127	154	90	17.8	12	2
+trade	Trade	g_mcTrade	your_level_text	mcTrade/tfLevelValue	266	154	72	17.8	12	2
+trade	Trade	g_mcTrade	your_gold_text	mcTrade/tfOtherZen	128	329	89	16.6	12	0
+trade	Trade	g_mcTrade	your_confirm	mcTrade/mcOtherInvenBG	112	193.55	211	106.95	-	-
+trade	Trade	g_mcTrade	my_id_text	mcTrade/tfMyNameValue	127	398	90	17.8	12	2
+trade	Trade	g_mcTrade	my_gold_text	mcTrade/tfMyZen	128	572	89	16.6	12	0
+trade	Trade	g_mcTrade	btn_zen	mcTrade/btnInputZen	273	569	70	30	12	2
+trade	Trade	g_mcTrade	my_confirm	mcTrade/btnTrade	181	613	75	35	12	2
+trade	Trade	g_mcTrade	warning_label	mcTrade/tfCaution	84	369	44	17.8	12	0
+my_shop	PrivateStoreFrame	g_mcPrivateStore			21	40	327	289	-	-
+my_shop	PrivateStoreFrame	g_mcPrivateStore	.modern-header-rail-px	mcPrivateStoreFrame/btnDrag	31	66	305.6	49.31	11.83	0
+my_shop	PrivateStoreFrame	g_mcPrivateStore	title	mcPrivateStoreFrame/tfTitle	125	83	120	17.8	12	2
+my_shop	PrivateStoreFrame	g_mcPrivateStore	btn_exit	mcPrivateStoreFrame/btnClose	293	82	19	19	-	-
+my_shop	PrivateStoreFrame	g_mcPrivateStore	shop_title	mcPrivateStoreFrame/tiShopNameValue	140	130	142.99	17	11.46	0
+my_shop	PrivateStoreFrame	g_mcPrivateStore	item_grid	mcPrivateStoreFrame/isSlot0+mcPrivateStoreFrame/isSlot31	79.5	158.5	207.98	103.98	-	-
+my_shop	PrivateStoreFrame	g_mcPrivateStore	item_grid_counts	mcPrivateStoreFrame/isSlot0+mcPrivateStoreFrame/isSlot31	79.5	158.5	207.98	103.98	-	-
+my_shop	PrivateStoreFrame	g_mcPrivateStore	item_view	mcPrivateStoreFrame	21	40	327	289	-	-
+my_shop	PrivateStoreFrame	g_mcPrivateStore	btn_open	mcPrivateStoreFrame/btnShopOpen	115	274	70	30	12	2
+my_shop	PrivateStoreFrame	g_mcPrivateStore	btn_close	mcPrivateStoreFrame/btnShopClose	182	274	70	30	12	2
+purchase_shop	PurchaseInven	g_mcPurchaseInven			21	40	327	289	-	-
+purchase_shop	PurchaseInven	g_mcPurchaseInven	.pshop-header-rail	mcPurchaseInven/btnDrag	31	66	305.6	49.31	11.83	0
+purchase_shop	PurchaseInven	g_mcPurchaseInven	title	mcPurchaseInven/tfTitle	125	83	120	17.8	12	2
+purchase_shop	PurchaseInven	g_mcPurchaseInven	btn_exit	mcPurchaseInven/btnClose	293	82	19	19	-	-
+purchase_shop	PurchaseInven	g_mcPurchaseInven	shop_owner_text	mcPurchaseInven/tfShopNameValue	140	131	143	16.6	12	2
+purchase_shop	PurchaseInven	g_mcPurchaseInven	item_grid	mcPurchaseInven/isSlot0+mcPurchaseInven/isSlot31	79.5	158.5	207.98	103.98	-	-
+purchase_shop	PurchaseInven	g_mcPurchaseInven	item_grid_counts	mcPurchaseInven/isSlot0+mcPurchaseInven/isSlot31	79.5	158.5	207.98	103.98	-	-
+purchase_shop	PurchaseInven	g_mcPurchaseInven	item_view	mcPurchaseInven	21	40	327	289	-	-
+mix_inventory	MixInventoryFrame	g_mcMixInven			55	32	327	639	-	-
+mix_inventory	MixInventoryFrame	g_mcMixInven	.mix-header-rail	mcMixInventory/btnDrag	65	57	306	50	12	0
+mix_inventory	MixInventoryFrame	g_mcMixInven	title	mcMixInventory/tfTitle	141	76	156	16.6	12	2
+mix_inventory	MixInventoryFrame	g_mcMixInven	btn_exit	mcMixInventory/btnClose	327	74	19	19	-	-
+mix_inventory	MixInventoryFrame	g_mcMixInven	item_grid	mcMixInventory/isSlot0+mcMixInventory/isSlot31	115	232.5	207.97	103.98	-	-
+mix_inventory	MixInventoryFrame	g_mcMixInven	item_grid_counts	mcMixInventory/isSlot0+mcMixInventory/isSlot31	115	232.5	207.97	103.98	-	-
+mix_inventory	MixInventoryFrame	g_mcMixInven	item_view	mcMixInventory	55	32	327	639	-	-
+mix_inventory	MixInventoryFrame	g_mcMixInven	.mix-tax-rate	mcMixInventory/tfMent	82	117	269.98	83.99	12.92	0
+mix_inventory	MixInventoryFrame	g_mcMixInven	.mix-content	mcMixInventory/taGuide01	82	361	270	244	18.3	0
+mix_inventory	MixInventoryFrame	g_mcMixInven	.socket-list-box	mcMixInventory/mcScrollList	75	468	286	131	-	-
+mix_inventory	MixInventoryFrame	g_mcMixInven	socket_list	mcMixInventory/mcScrollList/scrollList	95.01	504.01	237.98	79.99	3.72	0
+mix_inventory	MixInventoryFrame	g_mcMixInven	btn_mix	mcMixInventory/btnMix	181	610	75	35	14	2
+pet_info	PetInfo	g_mcPetInfo			339	55	327	639	-	-
+pet_info	PetInfo	g_mcPetInfo	.docked-header-rail-fill	mcPetInfo/btnDrag	349	81	306	50	12	0
+pet_info	PetInfo	g_mcPetInfo	title	mcPetInfo/tfTitle	442	98	120	17.8	12	2
+pet_info	PetInfo	g_mcPetInfo	btn_exit	mcPetInfo/btnClose	610.8	97.5	19	19	-	-
+pet_info	PetInfo	g_mcPetInfo	.tab-row	mcPetInfo/btnDarkHorse+mcPetInfo/btnDarkSpirit	366	140	219	29.9	12	2
+pet_info	PetInfo	g_mcPetInfo	.tab-btn-darkhorse	mcPetInfo/btnDarkHorse/textField	372	146	99	16.6	12	2
+pet_info	PetInfo	g_mcPetInfo	.tab-btn-darkspirit	mcPetInfo/btnDarkSpirit/textField	481	146	99	16.6	12	2
+pet_info	PetInfo	g_mcPetInfo	.pet-dh-level-label	mcPetInfo/tfLevel	373	194	57	17.4	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-dh-level-value	mcPetInfo/tfLevelValue	440	194	39	16.6	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-dh-life-label	mcPetInfo/tfLife	373	225.5	57	17.4	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-dh-life-value	mcPetInfo/tfLifeValue	440	225.5	83	16.6	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-dh-exp-label	mcPetInfo/tfExp	373	257	57	17.4	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-dh-exp-value	mcPetInfo/tfExpValue	440	257	87	16.6	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-dh-dmg-label	mcPetInfo/tfAttack	373	310	62	17.4	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-dh-dmg-value	mcPetInfo/tfAttackValue	440	309	109	16.6	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-dh-atkspeed-label	mcPetInfo/tfAttackSpeed	373	339	62	17.4	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-dh-atkspeed-value	mcPetInfo/tfAttackSpeedValue	440	338	109	16.6	12	0
+pet_info	PetInfo	g_mcPetInfo	.hp-bar-dh	mcPetInfo/progressExp	371.5	279	262	18	-	-
+pet_info	PetInfo	g_mcPetInfo	.pet-ds-level-label	mcPetInfo/tfLevel	373	194	57	17.4	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-ds-level-value	mcPetInfo/tfLevelValue	440	194	39	16.6	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-ds-life-label	mcPetInfo/tfLife	373	225.5	57	17.4	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-ds-life-value	mcPetInfo/tfLifeValue	440	225.5	83	16.6	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-ds-exp-label	mcPetInfo/tfExp	373	257	57	17.4	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-ds-exp-value	mcPetInfo/tfExpValue	440	257	87	16.6	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-ds-dmg-label	mcPetInfo/tfAttack	373	310	62	17.4	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-ds-dmg-value	mcPetInfo/tfAttackValue	440	309	109	16.6	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-ds-atkspeed-label	mcPetInfo/tfAttackSpeed	373	339	62	17.4	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-ds-atkspeed-value	mcPetInfo/tfAttackSpeedValue	440	338	109	16.6	12	0
+pet_info	PetInfo	g_mcPetInfo	.hp-bar-ds	mcPetInfo/progressExp	371.5	279	262	18	-	-
+pet_info	PetInfo	g_mcPetInfo	.pet-ds-charisma-label	mcPetInfo/mcDarkSpirit/tfCharisma	373	372	93	17.4	12	0
+pet_info	PetInfo	g_mcPetInfo	.pet-ds-charisma-value	mcPetInfo/mcDarkSpirit/tfCharismaValue	469	371	80	16.6	12	0
+pet_info	PetInfo	g_mcPetInfo	.gbox-ds2-content-fill	mcPetInfo/mcDarkSpirit	359	368	286	297	-	-
+pet_info	PetInfo	g_mcPetInfo	.gbox-ds2-title-text	mcPetInfo/mcDarkSpirit/tfCommand	376	410	61	16.6	12	0
+gens_ranking	GensFrame	scene/mcGens			600	25	327	639	-	-
+gens_ranking	GensFrame	scene/mcGens	gr_title	tfTitle	666.25	69.55	196.51	17.8	12	2
+gens_ranking	GensFrame	scene/mcGens	mark	mcMark_V	650	127	50	69	-	-
+gens_ranking	GensFrame	scene/mcGens	gr_gens_label	tfGens	735	119.99	70.01	18	12.03	0
+gens_ranking	GensFrame	scene/mcGens	gr_gens_name	tfGensVar	810	120	75.01	18	12	0
+gens_ranking	GensFrame	scene/mcGens	gr_level_label	tfGrade	735	149	69.96	18	12	0
+gens_ranking	GensFrame	scene/mcGens	gr_title_name	tfGradeVar	810	149	75.01	18	12	0
+gens_ranking	GensFrame	scene/mcGens	gr_rank_label	tfRank	735	178	69.96	18	12	0
+gens_ranking	GensFrame	scene/mcGens	gr_rank_value	tfRankVar+tfRankVarUnit	810	178	75.99	18	12	0
+gens_ranking	GensFrame	scene/mcGens	gr_contrib_label	tfContribution	735	206.99	69.96	18	12.03	0
+gens_ranking	GensFrame	scene/mcGens	gr_contrib_value	tfContributionVar	810	207	75.01	18	12	0
+gens_ranking	GensFrame	scene/mcGens	gr_promo	tfGuide	640	243.99	242.21	50.55	12.03	0
+gens_ranking	GensFrame	scene/mcGens	gr_desc_label	tfGensInfo	640	308.8	56.98	18	12	2
+gens_ranking	GensFrame	scene/mcGens	gr_desc	tfGensInfoMent	640	335.99	242.21	282.91	12.03	0
+gens_ranking	GensFrame	scene/mcGens	btn_exit	btnClose	871.7	67.35	19	19	-	-
+help_window	HelpWindow	g_mcHelpWindow			375	55	327	639	-	-
+help_window	HelpWindow	g_mcHelpWindow	help_title	mcHelpWindow/tfTitle	478	98	120	17.8	12	2
+help_window	HelpWindow	g_mcHelpWindow	help_tab_keys	mcHelpWindow/btnHotKey/textField	406.95	146.3	61.75	17.8	12	2
+help_window	HelpWindow	g_mcHelpWindow	help_tab_chat	mcHelpWindow/btnChatHotKey/textField	477	146	99	16.6	12	2
+help_window	HelpWindow	g_mcHelpWindow	help_head_key	mcHelpWindow/mcHotKey/tfFunction	439	195	60	16.6	12	0
+help_window	HelpWindow	g_mcHelpWindow	help_head_description	mcHelpWindow/mcHotKey/tfFunctionMent	560	195	60	16.6	12	0
+help_window	HelpWindow	g_mcHelpWindow	help_rows	mcHelpWindow/mcHotKey/sbHotKey+mcHelpWindow/mcHotKey/scrollingHotKey	410.01	215	263.99	364	-	-
+help_window	HelpWindow	g_mcHelpWindow	help_close	mcHelpWindow/btnClose	647	98	19	19	-	-
+generic_confirm_dialog	Caution	g_mcCaution/mcCaution			334.97	205	307.97	190	-	-
+generic_confirm_dialog	Caution	g_mcCaution/mcCaution	.gcd-header-title	tfTitle	405.97	220	166.99	16.6	12	2
+generic_confirm_dialog	Caution	g_mcCaution/mcCaution	.gcd-content-row	taMent	360.97	250	250.98	83.97	12	2
+generic_confirm_dialog	Caution	g_mcCaution/mcCaution	gcd_btn_primary	mcBottom/btnCaution1	412.97	351	74.99	35	12	2
+generic_confirm_dialog	Caution	g_mcCaution/mcCaution	gcd_btn_secondary	mcBottom/btnCaution3	452.97	351	74.99	35	12	2
+generic_confirm_dialog	Caution	g_mcCaution/mcCaution	gcd_btn_cancel	mcBottom/btnCaution2	492.96	351	74.99	35	12	2
+command_window	CommandWindow	g_mcCommandWindow			0	0	327	639	-	-
+command_window	CommandWindow	g_mcCommandWindow	title	mcCommand/tfTitle	103	43	120	17.8	12	2
+command_window	CommandWindow	g_mcCommandWindow	btn_exit	mcCommand/btnClose	272	42	19	19	-	-
+option_window	SnsWindow	g_mcSnsWindow			0	0	327	639	-	-
+option_window	SnsWindow	g_mcSnsWindow	.opt-title	tfTitle	86	44	156	16.6	12	2
+option_window	SnsWindow	g_mcSnsWindow	.opt-close	btnClose	271.7	42.4	19	19	-	-
+party_info	PartyFrame	g_mcPartyFrame			872.95	57	149.94	299	-	-
+move_command	MoveCommand	g_mcMoveCommand			0	50	310	412	-	-
+move_command	MoveCommand	g_mcMoveCommand	title	mcMoveCommand/tfTitle	95	65	120	16.6	12	2
+my_quest_info	MyQuestInfo	g_mcMyQuestInfo			330	55	327	639	-	-
+my_quest_info	MyQuestInfo	g_mcMyQuestInfo	title	mcMyQuestInfo/tfTitle	433	98	120	17.8	12	2
+my_quest_info	MyQuestInfo	g_mcMyQuestInfo	btn_exit	mcMyQuestInfo/btnClose	602	98	19	19	-	-
+my_quest_info	MyQuestInfo	g_mcMyQuestInfo	.quest-tab	mcMyQuestInfo/mcMyQuest	343	181	300	487	-	-
+my_quest_info	MyQuestInfo	g_mcMyQuestInfo	.jobchange-tab	mcMyQuestInfo/mcJobChange	343	398	300	228	-	-
+my_quest_info	MyQuestInfo	g_mcMyQuestInfo	.castletemple-tab	mcMyQuestInfo/mcCastleTemple	343	186	300	482	-	-
+npc_dialogue	NpcDialogue	g_mcNpcDialogue			400	60	327	639	-	-
+npc_dialogue	NpcDialogue	g_mcNpcDialogue	title	mcNpcDialogue/tfTitle	503	103	120	17.8	12	2
+npc_dialogue	NpcDialogue	g_mcNpcDialogue	btn_exit	mcNpcDialogue/btnClose	672	102	19	19	-	-
+npc_dialogue	NpcDialogue	g_mcNpcDialogue	.nd-contribute	mcNpcDialogue/mcContributePoint	422	141	283	37	-	-
+quest_progress	NpcQuestProgress	g_mcNpcQuestProgress			400	60	327	639	-	-
+quest_progress	NpcQuestProgress	g_mcNpcQuestProgress	title	mcNpcQuest/tfTitle	503	103	120	17.8	12	2
+quest_progress	NpcQuestProgress	g_mcNpcQuestProgress	btn_exit	mcNpcQuest/btnClose	672	102	19	19	-	-
+guild_make	GuildCreateFrame	g_mcGuildCreate			600	25	327	639	-	-
+guild_make	GuildCreateFrame	g_mcGuildCreate	title	mcGuildCreate/tfTitle	666	69	195	16.6	12	2
+guild_make	GuildCreateFrame	g_mcGuildCreate	frame_corner_close	mcGuildCreate/btnClose	872	67	19	19	-	-
+guild_make	GuildCreateFrame	g_mcGuildCreate	gm_page_mark	mcGuildCreate/mcGuildMark	620	114.01	286	416.04	-	-
+guild_make	GuildCreateFrame	g_mcGuildCreate	gm_page_result	mcGuildCreate/mcGuildCheck	721	145	85	84.99	-	-
+guild_info	GuildInfoFrame	g_mcGuildInfo			600	25	327	639	-	-
+guild_info	GuildInfoFrame	g_mcGuildInfo	btn_exit	mcGuildInfo/btnClose	872	67	19	19	-	-
+guild_info	GuildInfoFrame	g_mcGuildInfo	gi_page_info	mcGuildInfo/mcInfo	620	216	287.05	424	-	-
+guild_info	GuildInfoFrame	g_mcGuildInfo	gi_page_members	mcGuildInfo/mcMember	620	211.97	286	286.9	-	-
+guild_info	GuildInfoFrame	g_mcGuildInfo	gi_page_union	mcGuildInfo/mcUnion	620	211.97	286	284.93	-	-
+inventory_extension	ExtensionBagFrame	g_mcExtensionBag			0	0	327.5	611	-	-
+inventory_extension	ExtensionBagFrame	g_mcExtensionBag	title	mcExtensionBag/tfTitle	103	43	120	17.8	12	2
+inventory_extension	ExtensionBagFrame	g_mcExtensionBag	btn_exit	mcExtensionBag/btnClose	272	42	19	19	-	-
+muun_window	PetInventoryFrame	g_mcPetInventory			348	40	327	639	-	-
+muun_window	PetInventoryFrame	g_mcPetInventory	.s9-title	mcPetInventoryFrame/tfTitle	434	84	156	16.6	12	2
+muun_window	PetInventoryFrame	g_mcPetInventory	btn_exit	mcPetInventoryFrame/btnClose	620	82	19	19	-	-
+muun_window	PetInventoryFrame	g_mcPetInventory	frame_corner_close	mcPetInventoryFrame/btnClose	620	82	19	19	-	-
+pentagram_window	Pentagram	g_mcPentagram			307	62	327	639	-	-
+pentagram_window	Pentagram	g_mcPentagram	.s9-title	mcPentagram/tfTitle	410	105	120	17.8	12	2
+pentagram_window	Pentagram	g_mcPentagram	btn_exit	mcPentagram/btnClose	579	104	19	19	-	-
+pentagram_window	Pentagram	g_mcPentagram	frame_corner_close	mcPentagram/btnClose	579	104	19	19	-	-
+blood_castle_enter	EnterBloodCastle	g_mcEnterBloodCastle			0	0	327	639	-	-
+blood_castle_enter	EnterBloodCastle	g_mcEnterBloodCastle	entry_description	mcEnterBloodCastle/taBloodCastleMent	35	89	254	191	12	0
+blood_castle_enter	EnterBloodCastle	g_mcEnterBloodCastle	entry_levels	mcEnterBloodCastle/btnSelect0+mcEnterBloodCastle/btnSelect7	36	323.01	254	165	11.97	0
+blood_castle_enter	EnterBloodCastle	g_mcEnterBloodCastle	btn_exit	mcEnterBloodCastle/btnClose	272	42.5	19	19	-	-
+blood_castle_enter	EnterBloodCastle	g_mcEnterBloodCastle	frame_corner_close	mcEnterBloodCastle/btnClose	272	42.5	19	19	-	-
+empire_guardian_enter	EnterEmpireGuardian	g_mcEnterEmpireGuardian			0	0	327	639	-	-
+empire_guardian_enter	EnterEmpireGuardian	g_mcEnterEmpireGuardian	entry_item	mcEmpireGuardian/isItem	95	213	49.98	49.98	-	-
+empire_guardian_enter	EnterEmpireGuardian	g_mcEnterEmpireGuardian	entry_item_box	mcEmpireGuardian/@7	87	205	67	67	-	-
+empire_guardian_enter	EnterEmpireGuardian	g_mcEnterEmpireGuardian	frame_corner_close	mcEmpireGuardian/btnClose	272	42.5	19	19	-	-
+duel_watch	DuelWatch	g_mcDuelWatch			0	0	327	639	-	-
+duel_watch	DuelWatch	g_mcDuelWatch	title	mcDuelWatch/tfTitle	103	43	120	17.8	12	2
+duel_watch	DuelWatch	g_mcDuelWatch	subtitle	mcDuelWatch/tfExplain	37	91	260	17.8	12	0
+duel_watch	DuelWatch	g_mcDuelWatch	frame_corner_close	mcDuelWatch/btnClose	272	42	19	19	-	-
+gold_bowman	GoldArcher	g_mcGoldArcher			0	0	327	639	-	-
+gold_bowman	GoldArcher	g_mcGoldArcher	serial_back	mcGoldArcher/@5	109	433	113	24	-	-
+gold_bowman	GoldArcher	g_mcGoldArcher	serial_field	mcGoldArcher/tiCertifyInput	112	436	105	16.6	12	2
+gold_bowman	GoldArcher	g_mcGoldArcher	frame_corner_close	mcGoldArcher/btnClose	272	42.5	19	19	-	-
+mu_helper_config	MacroMain	g_mcMacroMain/mcMacroMain			690	50	327	639	-	-
+mu_helper_config	MacroMain	g_mcMacroMain/mcMacroMain	title	tfTitle	751.35	94.1	200	17.8	12	2
+mu_helper_config	MacroMain	g_mcMacroMain/mcMacroMain	btn_exit	btnClose	961.8	92.5	19	19	-	-
+quick_command	QuickCommand	g_mcQuickCommand			0	0	145	187	-	-
+quick_command	QuickCommand	g_mcQuickCommand	name	mcQuickCommand/tfTitle	24	11	99	17.8	12	2
+friend_shell	SnsWindow	g_mcSnsWindow			0	0	327	639	-	-
+friend_shell	SnsWindow	g_mcSnsWindow	btn_close	btnClose	271.7	42.4	19	19	-	-
+gateman	NpcGateKeeper	g_mcNpcGateKeeper			400	60	327	639	-	-
+gateman	NpcGateKeeper	g_mcNpcGateKeeper	heading	mcGateKeeper/tfTitle	503	103	120	17.8	12	2
+gateman	NpcGateKeeper	g_mcNpcGateKeeper	btn_exit	mcGateKeeper/btnClose	672	102	19	19	-	-
+gateman	NpcGateKeeper	g_mcNpcGateKeeper	frame_corner_close	mcGateKeeper/btnClose	672	102	19	19	-	-
+gremory_case	GremoryCase	g_mcGremoryCase			560	50	327	639	-	-
+gremory_case	GremoryCase	g_mcGremoryCase	.s9-title	mcGremoryCase/tfTitle	621.35	94.1	200	17.8	12	2
+gremory_case	GremoryCase	g_mcGremoryCase	btn_exit	mcGremoryCase/btnClose	831.8	92.5	19	19	-	-
+gremory_case	GremoryCase	g_mcGremoryCase	frame_corner_close	mcGremoryCase/btnClose	831.8	92.5	19	19	-	-
+event_inventory	MiniGameRummy	g_mcMiniGameRummy			390	0	327	387	-	-
+event_inventory	MiniGameRummy	g_mcMiniGameRummy	btn_exit	mcMiniGameRummy/btnClose	662	42	19	19	-	-
+event_inventory	MiniGameRummy	g_mcMiniGameRummy	frame_corner_close	mcMiniGameRummy/btnClose	662	42	19	19	-	-
+matching_window	MatchingParty	g_mcMatchingParty			0	1	327	639	-	-
+matching_window	MatchingParty	g_mcMatchingParty	.s9-title	mcMatchingParty/tfTitle	86	45	156	16.6	12	2
+matching_window	MatchingParty	g_mcMatchingParty	btn_exit	mcMatchingParty/btnClose	271.7	43.4	19	19	-	-
+matching_window	MatchingParty	g_mcMatchingParty	frame_corner_close	mcMatchingParty/btnClose	271.7	43.4	19	19	-	-
+store_search	SearchPrivateStore	g_mcSearchPrivateStore			380	40	327	639	-	-
+store_search	SearchPrivateStore	g_mcSearchPrivateStore	.s9-title	mcSearchPrivateStore/taTitle	474	83	140	17.8	12	2
+store_search	SearchPrivateStore	g_mcSearchPrivateStore	btn_exit	mcSearchPrivateStore/btnClose	651.8	82.45	19	19	-	-
+store_search	SearchPrivateStore	g_mcSearchPrivateStore	frame_corner_close	mcSearchPrivateStore/btnClose	651.8	82.45	19	19	-	-
