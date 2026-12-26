@@ -243,22 +243,29 @@ public class BotTestWorldTests
         Assert.That(HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(key), Is.SameAs(real));
     }
 
-    /// <summary>A bot which picks something up while its bag is being copied doesn't end the run.</summary>
-    /// <param name="fault">What the copy of a list says, which changes at the same moment.</param>
+    /// <summary>A bot which picks something up or sells it while its bag is being copied doesn't end the run.</summary>
+    /// <param name="fault">What the copy of a list says, which changes at the same moment; <c>null</c>: nothing, but a place stays empty.</param>
     /// <param name="times">How often it changes in a row.</param>
     /// <param name="copied">Whether the bag can be read in the end.</param>
     [TestCase(typeof(IndexOutOfRangeException), 1, true)]
     [TestCase(typeof(ArgumentException), 1, true)]
     [TestCase(typeof(InvalidOperationException), 4, true)]
     [TestCase(typeof(IndexOutOfRangeException), 5, false)]
-    public void ABagWhichChangesWhileItIsCopied(Type fault, int times, bool copied)
+    [TestCase(null, 1, true)]
+    [TestCase(null, 5, false)]
+    public void ABagWhichChangesWhileItIsCopied(Type? fault, int times, bool copied)
     {
         var items = new Moq.Mock<ICollection<HNMO.DataModel.Entities.Item>>();
+        var item = new HNMO.DataModel.Entities.Item();
         var tries = 0;
         items.Setup(list => list.Count).Returns(1);
-        items.Setup(list => list.CopyTo(Moq.It.IsAny<HNMO.DataModel.Entities.Item[]>(), Moq.It.IsAny<int>())).Callback(() =>
+        items.Setup(list => list.CopyTo(Moq.It.IsAny<HNMO.DataModel.Entities.Item[]>(), Moq.It.IsAny<int>())).Callback((HNMO.DataModel.Entities.Item[] copy, int index) =>
         {
-            if (++tries <= times)
+            if (++tries > times)
+            {
+                copy[index] = item;
+            }
+            else if (fault is not null)
             {
                 throw (Exception)Activator.CreateInstance(fault)!;
             }
@@ -266,7 +273,7 @@ public class BotTestWorldTests
         var storage = new Moq.Mock<HNMO.DataModel.Entities.ItemStorage>();
         storage.Setup(s => s.Items).Returns(items.Object);
 
-        Assert.That(BotTestParticipant.CopyItems(storage.Object), copied ? Has.Count.EqualTo(1) : Is.Null);
+        Assert.That(BotTestParticipant.CopyItems(storage.Object), copied ? Is.EqualTo(new[] { item }) : Is.Null);
     }
 
     /// <summary>The coins which the seasons share are out of reach for a test world.</summary>
