@@ -1016,19 +1016,21 @@ public sealed class LauncherLayoutAndRefreshTests
             static List<Control> WalkTabOrder(Form f)
             {
                 var visited = new List<Control>();
-                Control? cur = null;
-                for (var i = 0; i < 500; i++)
+                f.ActiveControl = null;
+                for (var i = 0; i < 60; i++)
                 {
-                    cur = f.GetNextControl(cur, forward: true);
-                    if (cur is null || (visited.Count > 0 && ReferenceEquals(cur, visited[0])))
+                    if (!f.SelectNextControl(f.ActiveControl, forward: true, tabStopOnly: true, nested: true, wrap: true))
                     {
                         break;
                     }
 
-                    if (cur.TabStop && cur.Visible && cur.Enabled)
+                    var active = f.ActiveControl;
+                    if (active is null || (visited.Count > 0 && ReferenceEquals(active, visited[0])))
                     {
-                        visited.Add(cur);
+                        break;
                     }
+
+                    visited.Add(active);
                 }
 
                 return visited;
@@ -1058,6 +1060,23 @@ public sealed class LauncherLayoutAndRefreshTests
                 tabOrder,
                 Is.EqualTo(expectedOrder),
                 $"Tab order mismatch. Actual: [{string.Join(" | ", tabOrder.Select(c => c.Text))}]");
+
+            // Focus second server card and send real WM_KEYDOWN Enter: must switch server, keep focus on card, and NOT click Play.
+            var playClicked = false;
+            playBtn.Click += (_, _) => playClicked = true;
+            var secondCard = cardsPanel.Controls[1];
+            secondCard.Focus();
+            Application.DoEvents();
+            Assert.That(form.ActiveControl, Is.SameAs(secondCard));
+
+            const int WmKeyDown = 0x0100;
+            SendMessage(secondCard.Handle, WmKeyDown, new IntPtr((int)Keys.Enter), IntPtr.Zero);
+            Application.DoEvents();
+
+            var selectedServer = GetPrivateField<SavedServerEntry>(form, "_selectedServer");
+            Assert.That(selectedServer.Name, Is.EqualTo("Beta Realm"), "Enter on server card must select Beta Realm.");
+            Assert.That(playClicked, Is.False, "Enter on server card must not press Play.");
+            Assert.That(form.ActiveControl?.AccessibleName, Is.EqualTo("Beta Realm"), "Focus must stay on chosen server card after rebuild.");
 
             using var addDlg = form.CreateAddServerDialog(out _);
             Assert.That(addDlg.CancelButton, Is.Not.Null, "Add server dialog must have CancelButton for Esc.");

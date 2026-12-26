@@ -1916,6 +1916,21 @@ public partial class MainForm : Form
         }
     }
 
+    private sealed class SelectableServerCard : TableLayoutPanel
+    {
+        public SelectableServerCard(SavedServerEntry server)
+        {
+            this.Server = server;
+            this.SetStyle(ControlStyles.Selectable, true);
+            this.TabStop = true;
+        }
+
+        public SavedServerEntry Server { get; }
+
+        protected override bool IsInputKey(Keys keyData) =>
+            (keyData & Keys.KeyCode) is Keys.Enter or Keys.Space || base.IsInputKey(keyData);
+    }
+
     private void RebuildServerCards()
     {
         if (this._isClosingOrDisposed || this.IsDisposed || this.Disposing)
@@ -1923,6 +1938,7 @@ public partial class MainForm : Form
             return;
         }
 
+        var focusedCardServer = (this.ActiveControl as SelectableServerCard)?.Server;
         this._serverCardsPanel.SuspendLayout();
         this.ClearAndDisposeControls(this._serverCardsPanel);
 
@@ -1961,7 +1977,7 @@ public partial class MainForm : Form
             var isSelected = ReferenceEquals(s, this._selectedServer) || AreSameServer(s, this._selectedServer);
             var isLan = !this._servers.Contains(s) && s.IsLanDiscovered;
 
-            var card = new TableLayoutPanel
+            var card = new SelectableServerCard(s)
             {
                 Width = cardWidth,
                 AutoSize = true,
@@ -1974,7 +1990,8 @@ public partial class MainForm : Form
                 Margin = new Padding(0, 0, 0, cardGap),
                 BackColor = isSelected ? BgChipSelected : BgInner,
                 Cursor = Cursors.Hand,
-                TabStop = true,
+                AccessibleRole = AccessibleRole.ListItem,
+                AccessibleName = string.IsNullOrWhiteSpace(s.Name) ? s.Host : s.Name,
                 Tag = isSelected,
             };
             card.GotFocus += (_, _) => card.Invalidate();
@@ -2071,6 +2088,7 @@ public partial class MainForm : Form
             badgeLbl.Click += ClickCard;
             subLbl.Click += ClickCard;
 
+            card.AccessibleDescription = subLbl.Text;
             card.Controls.Add(dotLbl, 0, 0);
             card.Controls.Add(nameLbl, 1, 0);
             card.Controls.Add(badgeLbl, 2, 0);
@@ -2081,6 +2099,14 @@ public partial class MainForm : Form
 
         this._serverCardsPanel.ResumeLayout(true);
         this.RelayoutServerCards();
+        this.ConfigureTabOrder();
+        if (focusedCardServer is not null)
+        {
+            var matching = this._serverCardsPanel.Controls
+                .OfType<SelectableServerCard>()
+                .FirstOrDefault(c => ReferenceEquals(c.Server, focusedCardServer) || AreSameServer(c.Server, focusedCardServer));
+            matching?.Focus();
+        }
     }
 
     private void OnServerCardClicked(SavedServerEntry clicked)
@@ -2591,6 +2617,9 @@ public partial class MainForm : Form
         this._playInBrowserButton.TabIndex = 1;
         this._usePasswordButton.TabIndex = 5;
         this._passwordTable.TabIndex = 6;
+        this._usernameTextBox.TabIndex = 0;
+        this._passwordTextBox.TabIndex = 1;
+        this._rememberMeCheckBox.TabIndex = 2;
     }
 
     private void ServerCardPaint(object? sender, PaintEventArgs e)
