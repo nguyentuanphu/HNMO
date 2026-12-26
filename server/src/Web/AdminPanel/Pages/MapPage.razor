@@ -21,7 +21,12 @@
 
 <Breadcrumb Caption="@Resources.LiveMap" />
 
-@if (this._gameServer is not null)
+@if (this._initError is not null)
+{
+    <div class="alert alert-danger" role="alert">@this._initError</div>
+    <NavLink href="servers" class="btn btn-secondary">&lt; @Resources.Back</NavLink>
+}
+else if (this._gameServer is not null)
 {
     <div>
         <NavLink href="" Match="NavLinkMatch.All">
@@ -78,6 +83,8 @@
 
     private string _banReason = string.Empty;
 
+    private string? _initError;
+
     private string? _status;
 
     private bool _statusIsError;
@@ -132,37 +139,55 @@
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
-        var gameServer = this.Servers.OfType<IGameServer>().First(gs => gs.Id == this.GameServerId);
-        var context = (gameServer as IGameServerContextProvider)?.Context ?? throw new InvalidOperationException("This map page just works in a All-In-One deployment.");
-
-        // We just need the adapter to register the map observer of the shown map, so we can skip
-        // the creation of the map infos - creating them for all maps would be quite expensive.
-        var adapter = new ObservableGameServerAdapter(context);
-        await adapter.InitializeAsync(withMapInfos: false);
-
-        this._gameContext = context;
-        this._gameServer = adapter;
-        this._networkAnalyzerRoute = this.ServiceProvider.GetService(typeof(IPacketCaptureService)) is null
-            ? string.Empty
-            : NetworkAnalyzer.PlayerRoute;
-
-        var maps = await context.GetMapsAsync();
-        this._mapName = maps.FirstOrDefault(m => m.Id == this.MapId)?.Definition.Name.ToString();
-
-        var uri = new Uri(this.NavigationManager.Uri);
-        var query = QueryHelpers.ParseQuery(uri.Query);
-        if (query.TryGetValue("follow", out var followParam))
+        try
         {
-            var player = this._gameContext?.GetPlayerByCharacterName(followParam.ToString());
-            if (player?.CurrentMap?.Id == this.MapId)
+            var gameServer = this.Servers.OfType<IGameServer>().FirstOrDefault(gs => gs.Id == this.GameServerId);
+            if (gameServer is not IGameServerContextProvider contextProvider)
             {
-                this._followedPlayerName = followParam.ToString();
-                _ = this.TryHighlightFollowedPlayerAsync();
-                this._followTimer = new Timer(this.CheckFollowedPlayer, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+                this._initError = string.Equals(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+                    ? "Máy chủ game này hiện không chạy hoặc chưa sẵn sàng."
+                    : "This game server is not currently running or is unavailable.";
+                return;
             }
-        }
 
-        await base.OnInitializedAsync();
+            var context = contextProvider.Context;
+
+            // We just need the adapter to register the map observer of the shown map, so we can skip
+            // the creation of the map infos - creating them for all maps would be quite expensive.
+            var adapter = new ObservableGameServerAdapter(context);
+            await adapter.InitializeAsync(withMapInfos: false);
+
+            this._gameContext = context;
+            this._gameServer = adapter;
+            this._networkAnalyzerRoute = this.ServiceProvider.GetService(typeof(IPacketCaptureService)) is null
+                ? string.Empty
+                : NetworkAnalyzer.PlayerRoute;
+
+            var maps = await context.GetMapsAsync();
+            this._mapName = maps.FirstOrDefault(m => m.Id == this.MapId)?.Definition.Name.ToString();
+
+            var uri = new Uri(this.NavigationManager.Uri);
+            var query = QueryHelpers.ParseQuery(uri.Query);
+            if (query.TryGetValue("follow", out var followParam))
+            {
+                var player = this._gameContext?.GetPlayerByCharacterName(followParam.ToString());
+                if (player?.CurrentMap?.Id == this.MapId)
+                {
+                    this._followedPlayerName = followParam.ToString();
+                    _ = this.TryHighlightFollowedPlayerAsync();
+                    this._followTimer = new Timer(this.CheckFollowedPlayer, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+                }
+            }
+
+            await base.OnInitializedAsync();
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Failed to initialize live map page for server {ServerId} map {MapId}.", this.GameServerId, this.MapId);
+            this._initError = string.Equals(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+                ? "Không thể tải bản đồ trực tiếp. Vui lòng kiểm tra nhật ký máy chủ và thử lại."
+                : "Could not load the live map. Check the server logs and try again.";
+        }
     }
 
     private void HandleFollowPlayer(string? playerName)

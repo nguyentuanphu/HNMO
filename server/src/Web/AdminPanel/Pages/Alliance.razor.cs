@@ -4,9 +4,11 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using System.Globalization;
 using HNMO.Web.Shared.Models;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Page which shows the guilds of an alliance.
@@ -16,6 +18,8 @@ public partial class Alliance : ComponentBase
     private AllianceDetails? _alliance;
 
     private bool _isLoading = true;
+
+    private string? _loadError;
 
     /// <summary>
     /// Gets or sets the persistent identifier of any guild in the alliance.
@@ -35,18 +39,34 @@ public partial class Alliance : ComponentBase
     [Inject]
     public LoadingOverlayService LoadingService { get; set; } = null!;
 
+    [Inject]
+    private ILogger<Alliance> Logger { get; set; } = null!;
+
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
         await base.OnParametersSetAsync().ConfigureAwait(true);
         using var loading = this.LoadingService.ShowLoadingIndicator();
         this._isLoading = true;
+        this._loadError = null;
         this._alliance = null;
         await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
 
-        this._alliance = await this.GuildService.GetAllianceAsync(this.GuildId).ConfigureAwait(true);
-
-        this._isLoading = false;
-        await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+        try
+        {
+            this._alliance = await this.GuildService.GetAllianceAsync(this.GuildId).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Failed to load alliance {GuildId}.", this.GuildId);
+            this._loadError = string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+                ? "Không thể tải thông tin liên minh này. Vui lòng kiểm tra cơ sở dữ liệu và thử lại."
+                : "Could not load this alliance. Check the database and try again.";
+        }
+        finally
+        {
+            this._isLoading = false;
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+        }
     }
 }

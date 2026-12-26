@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Page which shows the details of a single guild, including its members.
@@ -25,6 +26,8 @@ public partial class Guild : ComponentBase, IDisposable
     private IReadOnlyList<GuildMemberViewItem> _members = [];
 
     private bool _isLoading = true;
+
+    private string? _loadError;
 
     private AdminUserUiPreferencesService? _uiPrefs;
 
@@ -60,6 +63,9 @@ public partial class Guild : ComponentBase, IDisposable
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = null!;
 
+    [Inject]
+    private ILogger<Guild> Logger { get; set; } = null!;
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -88,18 +94,31 @@ public partial class Guild : ComponentBase, IDisposable
         await this.RefreshAdvancedToolsPreferenceAsync().ConfigureAwait(true);
         using var loading = this.LoadingService.ShowLoadingIndicator();
         this._isLoading = true;
+        this._loadError = null;
         this._guild = null;
         this._members = [];
         await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
 
-        this._guild = await this.GuildService.GetGuildAsync(this.GuildId).ConfigureAwait(true);
-        if (this._guild is not null)
+        try
         {
-            this._members = await this.GuildService.GetGuildMembersAsync(this.GuildId).ConfigureAwait(true);
+            this._guild = await this.GuildService.GetGuildAsync(this.GuildId).ConfigureAwait(true);
+            if (this._guild is not null)
+            {
+                this._members = await this.GuildService.GetGuildMembersAsync(this.GuildId).ConfigureAwait(true);
+            }
         }
-
-        this._isLoading = false;
-        await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Failed to load guild {GuildId}.", this.GuildId);
+            this._loadError = string.Equals(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+                ? "Không thể tải thông tin bang hội này. Vui lòng kiểm tra cơ sở dữ liệu và thử lại."
+                : "Could not load this guild. Check the database and try again.";
+        }
+        finally
+        {
+            this._isLoading = false;
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+        }
     }
 
     private async Task RefreshAdvancedToolsPreferenceAsync()

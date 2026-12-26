@@ -8,8 +8,16 @@
 @using HNMO.Web.Map
 @using HNMO.Interfaces
 @using HNMO.GameLogic
+@using System.Globalization
 
-@if (this._gameServer is not null)
+@if (this._errorMessage is not null)
+{
+    <AdminPageTitle>@Resources.GameServer @this.GameServerId</AdminPageTitle>
+    <Breadcrumb Caption=@($"{Resources.GameServer} {this.GameServerId}") />
+    <div class="alert alert-danger" role="alert">@this._errorMessage</div>
+    <NavLink href="servers" class="btn btn-secondary">&lt; @Resources.Back</NavLink>
+}
+else if (this._gameServer is not null)
 {
     <AdminPageTitle>@Resources.GameServer @this._gameServer.Id</AdminPageTitle>
 <PageHelp Text="@HelpResources.PageHelpTextGameServer" />
@@ -26,6 +34,8 @@
     private string _liveMapRoute = string.Empty;
 
     private IObservableGameServer? _gameServer;
+
+    private string? _errorMessage;
 
     /// <summary>
     /// Gets or sets the server id on which the map is hosted.
@@ -48,13 +58,29 @@
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
-        var gameServer = this.Servers.OfType<IGameServer>().First(gs => gs.Id == this.GameServerId);
-        var context = (gameServer as IGameServerContextProvider)?.Context ?? throw new InvalidOperationException("This map page just works in an All-In-One deployment.");
-        var adapter = new ObservableGameServerAdapter(context);
-        await adapter.InitializeAsync();
+        try
+        {
+            var gameServer = this.Servers.OfType<IGameServer>().FirstOrDefault(gs => gs.Id == this.GameServerId);
+            if (gameServer is not IGameServerContextProvider contextProvider)
+            {
+                this._errorMessage = string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+                    ? "Máy chủ game này hiện không chạy hoặc chưa sẵn sàng."
+                    : "This game server is not currently running or is unavailable.";
+                return;
+            }
 
-        this._gameServer = adapter;
-        this._liveMapRoute = $"gameServer/{this.GameServerId}/map/";
-        await base.OnInitializedAsync();
+            var adapter = new ObservableGameServerAdapter(contextProvider.Context);
+            await adapter.InitializeAsync();
+
+            this._gameServer = adapter;
+            this._liveMapRoute = $"gameServer/{this.GameServerId}/map/";
+            await base.OnInitializedAsync();
+        }
+        catch (Exception ex)
+        {
+            this._errorMessage = string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+                ? $"Không thể tải máy chủ game này: {ex.GetType().Name}."
+                : "Could not load this game server. Check the server logs and try again.";
+        }
     }
 }
