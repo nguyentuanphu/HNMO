@@ -16,6 +16,7 @@ import { isHighValue, isSellingBan } from '../game/itemUse.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { nativeTextPxInBox, panelTextPx, textScale, uiScale, dockTop, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
 import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 const CELL = 20; // the grid's cell pitch in reference pixels (item_grid.rcss --item-cell)
 const PANEL = { width: 190, height: 429 };
@@ -70,8 +71,6 @@ export interface VaultModel extends ItemWindowModel {
   title_locked: boolean;
   zen_text: string;
   zen_tier: string;
-  fee_label: string;
-  fee_value: string;
   storage_locked: boolean;
   expand_visible: boolean;
   insert_tooltip: string;
@@ -163,7 +162,7 @@ export class PickedItem {
 }
 
 /** What of a window takes a click for itself, in the page's own look and in the Season 9 frames. */
-const BUTTONS = '#btn_exit, #frame_corner_close, #my_confirm, .inv-btn, .stor-btn, .shop-btn, .trade-btn, .modern-icon-btn-px';
+export const BUTTONS = '#btn_exit, #frame_corner_close, #my_confirm, .inv-btn, .stor-btn, .shop-btn, .trade-btn, .modern-icon-btn-px';
 /** The trade partner's name and level share their strip (32 to 178 units) and get smaller where they are too long for it. */
 const PARTNER_NAME_WIDTH = 78;
 const WEB_CSS = `
@@ -257,7 +256,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
 
   private async openDocument(parent: HTMLElement): Promise<void> {
     this.doc = await openDocument(this.documentName, this.model, { parent, scale: uiScale() });
-    addWebStyle(this.doc, WEB_CSS);
+    if (!this.doc.seasonNine) addWebStyle(this.doc, WEB_CSS); // a Season 9 frame has fields of its own
     this.doc.host.style.zIndex = '28';
     this.panel = this.doc.$('#panel')!;
     // The theme leaves pointer events to the game's own hit tests (as the desktop client does them in C++).
@@ -716,7 +715,7 @@ export class VaultWindow extends ItemWindow<VaultModel> {
   }) {
     const model: VaultModel = {
       text_px: 12, title: 'Vault', title_locked: false, zen_text: '0', zen_tier: 'base',
-      fee_label: 'Fee', fee_value: '0', grid_cells: emptyCells(120),
+      grid_cells: emptyCells(120),
       storage_locked: false, expand_visible: false,
       insert_tooltip: 'Deposit zen', take_tooltip: 'Withdraw zen', lock_tooltip: 'Lock', expand_tooltip: 'Expand',
       window_close: () => onClose(),
@@ -960,7 +959,9 @@ export class TradeWindow extends ItemWindow<TradeModel> {
       if (stackCountRule(item) && item.durability > 1) cells[slot + item.width - 1].count = String(item.durability);
     }
     this.model.partner_cells = cells;
-    this.model.big_text_px = nativeTextPxInBox(view.partnerName, PARTNER_NAME_WIDTH * this.scale / textScale(), true, 'big', 5, panelTextPx(this.scale, undefined, 'big'));
+    // A Season 9 frame fits the name into its own field.
+    const bigText = panelTextPx(this.scale, undefined, 'big');
+    this.model.big_text_px = this.doc?.seasonNine ? bigText : nativeTextPxInBox(view.partnerName, PARTNER_NAME_WIDTH * this.scale / textScale(), true, 'big', 5, bigText);
     this.model.your_id_text = view.partnerName;
     const bucket = tradeLevelBucket(view.partnerLevel);
     this.model.your_level_bucket = bucket;
@@ -1096,10 +1097,10 @@ export class ItemWindows {
       this.refresh();
     });
     window.addEventListener('keydown', (event) => {
-      if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+      if (isTyping(event)) return;
       const key = event.key.toLowerCase();
-      if (key === 'i' || key === 'v') { event.preventDefault(); this.toggle(); }
-      if (key === 'k' && this.bag.isOpen && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void this.toggleExtension(); }
+      if (isPlainKey(event, 'I') || isPlainKey(event, 'V')) { event.preventDefault(); this.toggle(); }
+      if (isPlainKey(event, 'K') && this.bag.isOpen) { event.preventDefault(); void this.toggleExtension(); }
       if (key === 'escape' && (this.bag.isOpen || this.extension.isOpen || this.vault.isOpen || this.shop.isOpen || this.trade.isOpen || this.docked.some((d) => d.window.isOpen))) this.closeAll();
       // L: the repair mode of a repair shop; Shift + L repairs everything (CNPCShop::UpdateKeyEvent).
       if (key === 'l' && this.shop.isOpen && this.shop.repairShop) {
@@ -1234,8 +1235,8 @@ export class ItemWindows {
 
   /** Panels docked at the right edge before these windows (the character window): the bag moves left of them. */
   dockedRight = 0;
-  /** Exact width in reference pixels when a Season 9 panel (wider than 190 px) sits at the right edge. */
-  dockedRightWidth = 0;
+  /** How wide one of them is, in reference pixels: a Season 9 frame is wider than the page's own panels. */
+  dockedRightWidth: () => number = () => PANEL.width;
 
   /** The windows that stand left of the bag, one at a time. */
   private get secondary(): ItemWindow<ItemWindowModel>[] {
@@ -1245,12 +1246,11 @@ export class ItemWindows {
   /** How much of the right edge the open windows take, in reference pixels. */
   get columnsWidth(): number {
     const widths = [this.vault, this.shop, this.trade].map((window) => (window.isOpen ? window.dockedWidth : 0));
-    const right = this.dockedRightWidth > 0 ? this.dockedRightWidth : this.dockedRight * PANEL.width;
-    return right + (this.bag.isOpen ? this.bag.dockedWidth : 0) + (this.extension.isOpen ? this.extension.dockedWidth : 0) + Math.max(...widths);
+    return this.dockedRight * this.dockedRightWidth() + (this.bag.isOpen ? this.bag.dockedWidth : 0) + (this.extension.isOpen ? this.extension.dockedWidth : 0) + Math.max(...widths);
   }
 
   placeAll(): void {
-    const right = this.dockedRightWidth > 0 ? this.dockedRightWidth : this.dockedRight * PANEL.width;
+    const right = this.dockedRight * this.dockedRightWidth();
     // Each window has its own width: a Season 9 frame is wider than the page's own panels.
     const bagWidth = this.bag.dockedWidth;
     const extWidth = this.extension.isOpen ? this.extension.dockedWidth : 0;

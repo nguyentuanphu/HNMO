@@ -293,10 +293,6 @@
       "durability": 255,
       "repairable": false,
       "classRequirements": {
-        "darkWizard": 1,
-        "darkKnight": 1,
-        "fairyElf": 1,
-        "magicGladiator": 1,
         "darkLord": 1
       }
     },
@@ -1016,7 +1012,7 @@
       "tooltipLayout": "noDurabilityLine",
       "width": 1,
       "height": 2,
-      "durability": 128,
+      "durability": 1,
       "repairable": false,
       "classRequirements": {
         "darkWizard": 1,
@@ -1052,7 +1048,7 @@
       "tooltipLayout": "noDurabilityLine",
       "width": 1,
       "height": 2,
-      "durability": 128,
+      "durability": 1,
       "repairable": false,
       "classRequirements": {
         "darkWizard": 1,
@@ -1104,7 +1100,7 @@
       "tooltipLayout": "noDurabilityLine",
       "width": 2,
       "height": 2,
-      "durability": 255,
+      "durability": 1,
       "repairable": false,
       "classRequirements": {
         "darkWizard": 1,
@@ -6755,7 +6751,7 @@
         "es": "Boleto Acceso a Doppenganger",
         "pl": "Bilet wolnego wstępu do Doppelganger",
         "pt": "Bilhete Ac. Livre Doppeganger",
-        "vi": "Vé Song Trùng Miễn Phí"
+        "vi": "Vé Doppelganger Miễn Phí"
       },
       "tags": ["cashShop"],
       "description": [

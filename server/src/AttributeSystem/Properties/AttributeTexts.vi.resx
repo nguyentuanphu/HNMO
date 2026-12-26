@@ -88,7 +88,7 @@
     <value>Tốc độ đánh</value>
   </data>
   <data name="Name_AttackSpeedAny" xml:space="preserve">
-    <value>Tốc độ đánh chung</value>
+    <value>Tốc độ đánh</value>
   </data>
   <data name="Description_AttackSpeedAny" xml:space="preserve">
     <value>Tốc độ đánh chung, góp vào cả tốc độ đánh và tốc độ phép.</value>
@@ -799,7 +799,7 @@
     <value>Tăng sát thương vật lý gốc</value>
   </data>
   <data name="Name_PhysicalBaseDamageminandmax" xml:space="preserve">
-    <value>Sát thương vật lý gốc (min và max)</value>
+    <value>Sát thương vật lý gốc (tối thiểu và tối đa)</value>
   </data>
   <data name="Name_PointsperLevelup" xml:space="preserve">
     <value>Điểm mỗi lần lên cấp</value>
@@ -1210,7 +1210,7 @@
     <value>Tăng sát thương phép gốc</value>
   </data>
   <data name="Name_WizardryBaseDamageminandmax" xml:space="preserve">
-    <value>Sát thương phép gốc (min và max)</value>
+    <value>Sát thương phép gốc (tối thiểu và tối đa)</value>
   </data>
   <data name="AggregateType_AddRaw" xml:space="preserve">
     <value>Cộng thô</value>

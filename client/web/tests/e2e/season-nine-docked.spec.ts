@@ -65,9 +65,18 @@ async function open(page: Page, season: string, language = 'vi', broken: () => s
     const item = { group: 14, number: 13, level: 0, durability: 1, luck: false, skill: false, guardian: false, optionLevel: 0, optionType: 0, excellent: 0,
       ancientSet: 0, ancientBonus: 0, harmony: 0, sockets: [], socketBonus: 0, length: 12, width: 1, height: 1 };
     for (const slot of [0, 8, 12, 75]) inventory.storage(0).set(slot, { ...item });
+    inventory.storage(0).set(74, { ...item, number: 6, durability: 240 });
     const w = window as unknown as Shown;
     w.__inventory = inventory;
     w.__windows = new (await load('ui/itemWindows')).ItemWindows({ inventory, parent: document.body });
+    // The windows which their own features make: the chaos machine and the two sides of a personal store.
+    const nothing = (): void => undefined, windows = w.__windows;
+    const options = { inventory, picked: windows.picked, onClose: nothing, onMix: nothing, onOpen: nothing, onCloseStore: nothing };
+    const stores = await load('ui/personalShop');
+    windows.mix = new (await load('ui/mixWindow')).MixWindow(options);
+    windows.store = new stores.MyShopWindow(options);
+    windows.otherStore = new stores.PurchaseShopWindow(options);
+    for (const name of ['mix', 'store', 'otherStore']) windows.dock(windows[name], () => true);
   }, { season, language });
   await show(page);
 }
@@ -104,6 +113,9 @@ const check = (page: Page) => page.evaluate(() => {
     const words = range.getBoundingClientRect(), box = field.getBoundingClientRect();
     if (words.left < box.left - scale || words.right > box.right + scale || words.bottom > box.bottom + 2 * scale) faults.push(`outside its field: ${field.textContent.trim()}`);
   }
+  const counts = [...bag.panel.querySelectorAll('.item-count-text') as NodeListOf<HTMLElement>].filter((count) => count.textContent?.trim());
+  if (!counts.some((count) => count.textContent!.trim() === '240')) faults.push('no number at the stack');
+  for (const count of counts) if (count.scrollWidth > count.clientWidth + 1) faults.push(`cut number: ${count.textContent}`);
   return faults;
 });
 
@@ -138,6 +150,9 @@ const BESIDE = {
   shop: { storage: 5, grids: { item_grid: [120, 0] } },
   trade: { storage: 1, grids: { item_grid: [32, 0] } },
   extension: { storage: 0, grids: { item_grid_1: [32, 76], item_grid_2: [32, 108] } },
+  mix: { storage: 3, grids: { item_grid: [32, 0] } },
+  store: { storage: 0, grids: { item_grid: [32, 204] } },
+  otherStore: { storage: 4, grids: { item_grid: [32, 204] } },
 } as const;
 
 /** Opens a window beside the bag with long names, high amounts and items, and gives what is wrong with it. */
@@ -149,7 +164,10 @@ const beside = (page: Page, name: keyof typeof BESIDE) => page.evaluate(async ({
   Object.assign(windows.trade.view, { partnerName: 'WWWWWWWWWW', partnerLevel: 400, partnerGold: 1999999999, myName: 'WWWWWWWWWW', myGold: 1999999999,
     partner: new Map([[0, item], [31, item]]) });
   if (!windows.bag.isOpen) await windows.bag.open(document.body);
+  if (name === 'mix') { shown.mixType = 12; shown.taxRate = 3; } // a sphere into a socket: the list of sockets shows
+  if (name === 'otherStore') shown.model.shop_owner_text = 'WWWWWWWWWW';
   await shown.open(document.body);
+  if (name === 'store') shown.setStoreOpenState(true);
   windows.placeAll();
   await new Promise((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(resolve); }); });
   const faults: string[] = [], panel = shown.panel as HTMLElement, frame = panel.getBoundingClientRect(), scale = frame.width / panel.offsetWidth;
@@ -166,6 +184,16 @@ const beside = (page: Page, name: keyof typeof BESIDE) => page.evaluate(async ({
     const row = ['btn_insert', 'btn_take', 'btn_lock'].map((id) => panel.querySelector(`#${id}`)!.getBoundingClientRect());
     if (Math.abs((row[0]!.left + row[2]!.right) / 2 - (frame.left + frame.right) / 2) > 2) faults.push('the buttons are not in the middle');
     if (row.some((box, index) => index > 0 && box.left < row[index - 1]!.right)) faults.push('the buttons overlap');
+  }
+  if (name === 'store') {
+    const row = ['hnmo_shop_currency', 'btn_open', 'btn_close', 'hnmo_offtrade_btn'].map((id) => panel.querySelector(`#${id}`)?.getBoundingClientRect());
+    if (row.some((box) => !box?.width || box.left < frame.left || box.right > frame.right || box.bottom > frame.bottom)) faults.push('a button is outside the window');
+    // The frame's own two buttons touch with their see-through edges; ours stand clear of them.
+    if (shown.doc.seasonNine && (row[0]!.right > row[1]!.left || row[2]!.right > row[3]!.left)) faults.push('the buttons overlap');
+  }
+  if (name === 'mix' && shown.doc.seasonNine) {
+    const list = panel.querySelector('#socket_list');
+    if (!list || parseFloat(getComputedStyle(list).fontSize) < 10) faults.push('the sockets are too small to read');
   }
   for (const [id, [count, first]] of Object.entries(grids) as [string, readonly [number, number]][]) {
     const cells = [...panel.querySelectorAll(`#${id} .item-cell`)];
@@ -221,6 +249,70 @@ for (const name of Object.keys(BESIDE) as (keyof typeof BESIDE)[]) {
       expect(result.faults.filter((fault) => !fault.startsWith('outside its field'))).toEqual([]);
     });
   }
+}
+
+/** Opens the character window with the highest numbers and the bag beside it, and gives what is wrong with them. */
+const character = (page: Page, classIndex: number) => page.evaluate(async (classIndex) => {
+  const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+  const { __windows: windows, __inventory: inventory } = window as unknown as Shown, sent: number[] = [], pressed: string[] = [];
+  const stats = { level: 400, resets: 100, levelUpPoints: 12345, experience: 3822160000, nextExperience: 3892250000, strength: 32000, agility: 32000, vitality: 32000,
+    energy: 32000, leadership: 32000, life: 65535, maxLife: 65535, mana: 65535, maxMana: 65535, attackSpeed: 288, magicSpeed: 288, usedFruitPoints: 120,
+    maxFruitPoints: 127, usedNegativeFruitPoints: 10, maxNegativeFruitPoints: 127, onChange: () => () => undefined };
+  const connection = { send: (_: string, __: string, values: { StatType: number }) => { sent.push(values.StatType); } };
+  const shown = new (await load('ui/characterWindow')).CharacterWindow({ connection, stats, inventory, classIndex, classLevel: 3, name: 'WWWWWWWWWW', serverName: 'Server 1',
+    parent: document.body, onQuest: () => { pressed.push('quest'); }, onPet: () => { pressed.push('pet'); } });
+  await shown.open();
+  windows.dockedRight = 1;
+  windows.dockedRightWidth = () => shown.dockedWidth;
+  windows.placeAll();
+  shown.place();
+  await new Promise((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(resolve); }); });
+  const faults: string[] = [], panel = shown.panel as HTMLElement, frame = panel.getBoundingClientRect(), scale = frame.width / panel.offsetWidth;
+  if (Math.abs(frame.right - innerWidth) > 1 || frame.top < -0.5 || frame.bottom > innerHeight + 0.5) faults.push('not at the right edge, or larger than the screen');
+  if (windows.bag.panel.getBoundingClientRect().right > frame.left + 1) faults.push('the bag lies over it');
+  const inside = (element: Element, words = false) => {
+    if (!element.textContent?.trim() || !(element as HTMLElement).offsetParent) return;
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const text = range.getBoundingClientRect(), box = (words ? element : panel).getBoundingClientRect();
+    if (text.left < box.left - scale || text.right > box.right + scale || text.bottom > box.bottom + 3 * scale) faults.push(`outside its field: ${element.textContent.trim()}`);
+  };
+  if (shown.doc.seasonNine) for (const field of panel.querySelectorAll('[data-s9-fit], .attr-lines')) inside(field, true);
+  const buttons = ['btn_stat_str', 'btn_stat_agi', 'btn_stat_vit', 'btn_stat_ene', 'btn_quest', 'btn_pet'];
+  if (classIndex === 4) buttons.push('btn_stat_cmd');
+  for (const id of buttons) {
+    const button = panel.querySelector<HTMLElement>(`#${id}`)!, box = button.getBoundingClientRect();
+    if (!box.width || box.left < frame.left || box.right > frame.right || box.bottom > frame.bottom) faults.push(`${id} is outside`);
+    const top = shown.doc.root.getRootNode().elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) as Element | null;
+    if (!top || !button.contains(top)) faults.push(`${id} can't be reached`);
+    button.click();
+  }
+  const command = panel.querySelector<HTMLElement>('.attr-textbox-cmd')!;
+  if (shown.doc.seasonNine && (command.offsetParent !== null) !== (classIndex === 4)) faults.push('the command row shows for the wrong class');
+  const level = panel.querySelector<HTMLElement>('.level-value')?.textContent, seasonNine = Boolean(shown.doc.seasonNine);
+  if (seasonNine && level !== '400') faults.push(`the level is ${level}`);
+  shown.close();
+  windows.dockedRight = 0;
+  return { faults, seasonNine, sent, pressed };
+}, classIndex);
+
+for (const [width, height] of [[1366, 768], [1024, 600], [844, 390]] as const) {
+  for (const language of ['en', 'vi']) {
+    test(`the character window stands in its Season 9 frame (${width}, ${language})`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page, 's9', language);
+      for (const classIndex of [0, 1, 2, 3, 4, 5, 6]) {
+        await expect.poll(() => character(page, classIndex), `class ${classIndex}`)
+          .toEqual({ faults: [], seasonNine: true, sent: classIndex === 4 ? [0, 1, 2, 3, 4] : [0, 1, 2, 3], pressed: ['quest', 'pet'] });
+      }
+    });
+  }
+}
+for (const season of ['s6', 'classic']) {
+  test(`another season keeps its own character window (${season})`, async ({ page }) => {
+    await open(page, season);
+    expect(await character(page, 4)).toEqual({ faults: [], seasonNine: false, sent: [0, 1, 2, 3, 4], pressed: ['quest', 'pet'] });
+  });
 }
 
 test('a click on a button of a window never reaches the cells behind it', async ({ page }) => {

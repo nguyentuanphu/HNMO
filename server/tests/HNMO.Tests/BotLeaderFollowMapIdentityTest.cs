@@ -49,6 +49,27 @@ public class BotLeaderFollowMapIdentityTest
     }
 
     /// <summary>
+    /// A bot which came to another map in the middle of its walk to a merchant forgets the walk: the same place on
+    /// another map has no merchant.
+    /// </summary>
+    [Test]
+    public async ValueTask AShoppingTripEndsOnAnotherMapAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var bot = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
+        var navigator = new BotNavigator(bot, new ManualTimeProvider(new DateTimeOffset(2026, 8, 31, 1, 0, 0, TimeSpan.Zero)));
+        await bot.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        bot.SetCurrentMapSilently(CreateMap(33, 5));
+        navigator.StartShoppingTrip(new Point(200, 200));
+        await navigator.EvaluateAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.That(bot.IsOnShoppingTrip, Is.True, "still on its way");
+
+        bot.SetCurrentMapSilently(CreateMap(34, 6));
+        await navigator.EvaluateAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.That(bot.IsOnShoppingTrip, Is.False);
+    }
+
+    /// <summary>
     /// Multi-floor maps such as Dungeon and Lost Tower are represented as one game map with several
     /// warp entries into isolated regions. When the leader is on another floor of the same map and
     /// walking cannot reach him, the follower should regroup through a legal warp entry whose landing

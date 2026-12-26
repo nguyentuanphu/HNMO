@@ -346,6 +346,12 @@
   <data name="Please purchase 'gold channel ticket' to enter." xml:space="preserve">
     <value>Vui lòng mua "vé kênh vàng" để vào kênh này.</value>
   </data>
+  <data name="ChatButtonNormal" xml:space="preserve">
+    <value>Thường</value>
+  </data>
+  <data name="ChatButtonChat" xml:space="preserve">
+    <value>Chat</value>
+  </data>
   <data name="Point - no more dates" xml:space="preserve">
     <value>Số ngày chơi tính theo điểm đã hết</value>
   </data>
@@ -684,6 +690,9 @@
   </data>
   <data name="QuestRewardSkill" xml:space="preserve">
     <value>Kỹ năng: %ls</value>
+  </data>
+  <data name="Type at least 3 letters" xml:space="preserve">
+    <value>Hãy nhập ít nhất 3 ký tự</value>
   </data>
   <data name="Attack speed: %d" xml:space="preserve">
     <value>Tốc độ: %d</value>
@@ -3059,7 +3068,7 @@
     <value>Không có người chơi</value>
   </data>
   <data name="[Notice for guild members] %s" xml:space="preserve">
-    <value>[Thông báo của hội] %s</value>
+    <value>Thông báo trong Hội: %s</value>
   </data>
   <data name="Welcome to" xml:space="preserve">
     <value>Chào mừng đến với %s</value>
@@ -4473,6 +4482,18 @@
   </data>
   <data name="DEF rate" xml:space="preserve">
     <value>Đỡ đòn</value>
+  </data>
+  <data name="STR" xml:space="preserve">
+    <value>Sức mạnh</value>
+  </data>
+  <data name="AGI" xml:space="preserve">
+    <value>Nhanh nhẹn</value>
+  </data>
+  <data name="ENG" xml:space="preserve">
+    <value>Năng lượng</value>
+  </data>
+  <data name="STA" xml:space="preserve">
+    <value>Thể lực</value>
   </data>
   <data name="Do you wish to be the guild master?" xml:space="preserve">
     <value>Bạn có muốn làm Chủ Hội không?</value>

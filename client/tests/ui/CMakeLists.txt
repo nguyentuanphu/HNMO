@@ -165,7 +165,9 @@ target_compile_definitions(quest_skill_reward_tests PRIVATE
 
 mu_add_test(
     NAME help_pages_tests
-    SOURCES test_help_pages.cpp
+    SOURCES
+        test_help_pages.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient
 )
 
@@ -491,6 +493,7 @@ mu_add_test(
         test_hnmo_gift_box.cpp
         test_hnmo_money_windows.cpp
         test_hnmo_ranking_window.cpp
+        test_hnmo_stat_windows.cpp
         test_hnmo_window_answers.cpp
         test_hnmo_window_list.cpp
         test_pentagram_texts.cpp

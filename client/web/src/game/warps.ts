@@ -69,9 +69,10 @@ export function canWarp(warp: Warp, check: WarpCheck): boolean {
   if (check.level < warpLevel(warp, check.classIndex) || check.money < warpCost(warp, check.outlaw) || check.outlaw) return false;
   const helper = check.helper;
   if (warp.mapName === 'Icarus') {
-    // Wings, a Dinorant or a Fenrir (not a Uniria) — HasFlightEquipment; the transformation rings that
-    // forbid Icarus come with the rings.
-    const flying = Boolean(check.wings) || (helper?.group === 13 && (helper.number === 3 || helper.number === 37));
+    // Wings, a Dinorant, a Dark Horse or a Fenrir (not a Uniria) — HasFlightEquipment; an item at 0 durability gives
+    // nothing, so it doesn't fly. The transformation rings that forbid Icarus come with the rings.
+    const flying = (check.wings?.durability ?? 0) > 0
+      || (helper?.group === 13 && [3, 4, 37].includes(helper.number) && helper.durability > 0);
     return flying && !(helper?.group === 13 && helper.number === 2);
   }
   if (warp.mapName.startsWith('Atlans')) return !(helper?.group === 13 && (helper.number === 2 || helper.number === 3));

@@ -14,6 +14,7 @@
   <data name="DamageIncrease1stAnd3rdWings" xml:space="preserve"><value>Tăng sát thương (Cánh thứ 1 và thứ 3)</value></data>
   <data name="DefenseBonus1stAnd2ndWings" xml:space="preserve"><value>Tiền thưởng phòng thủ (Cánh thứ 1 và thứ 2)</value></data>
   <data name="WingAbsorb" xml:space="preserve"><value>Cánh hấp thụ</value></data>
+  <data name="CapeOfLordAbsorb" xml:space="preserve"><value>Áo choàng Chúa Tể hấp thụ</value></data>
   <data name="DamageIncreasePercentBoltsArrows" xml:space="preserve"><value>Tăng sát thương % (mũi tên nỏ/mũi tên)</value></data>
   <data name="ScepterRiseEven" xml:space="preserve"><value>Vương trượng trỗi dậy (thậm chí)</value></data>
   <data name="ScepterRiseOdd" xml:space="preserve"><value>Vương trượng trỗi dậy (lẻ)</value></data>

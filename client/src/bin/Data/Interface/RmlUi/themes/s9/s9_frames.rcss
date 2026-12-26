@@ -20,6 +20,8 @@
 .s9-frame .modern-icon-btn-glyph-px {
 	display: none;
 }
+/* The close button of a window whose only one is the corner's (the chaos machine). */
+.s9-frame #frame_corner_close.s9-button { display: block; pointer-events: auto; }
 .s9-frame .modern-header-rail-px, .s9-frame .docked-header-rail-fill, .s9-frame .inv-header-rail {
 	background-color: transparent;
 	decorator: none;
@@ -240,7 +242,7 @@ body { --item-cell: 26px; }
 /* The personal shops: the S9 frame holds the shop's name and cells only, so modern's notice pane (it would
    hang below the frame) and the owner's nameplate strip go; the owner's name sits on its S9 field. */
 .s9-frame #shop_notice, .s9-frame .shop-still-opening { display: none; }
-.s9-frame .pshop-title-strip { background-color: transparent; decorator: none; border-width: 0px; box-shadow: none; }
+.s9-frame .pshop-title-strip { position: static; background-color: transparent; decorator: none; border-width: 0px; box-shadow: none; }
 .s9-frame .my-shop-title-field { padding: 2dp 3dp 0dp 3dp; }
 /* The chaos machine: its tax line and recipe lines on the S9 guide texts, the socket list on S9's list. */
 .s9-frame .socket-list-box { background-color: transparent; decorator: none; border-width: 0px; }
@@ -283,6 +285,9 @@ body { --item-cell: 26px; }
 /* The character's level line: its label, its number (in the S9 level box) and the resets part apart. */
 .s9w-character_info .level-text { display: none; }
 .s9-frame .level-label, .s9-frame .level-value { color: #e8b850; font-weight: bold; }
+/* The Vietnamese names of the attributes are longer than the fields before their numbers: they start
+   further left, up to the frame's edge. The fields' own places are set inline, so the box grows by its least width. */
+.s9-frame.lang-vi .attr-label { min-width: 56px; transform: translateX(-19px); }
 .s9-frame .resets-text { color: #c8c0b0; }
 
 /* The gens info (gens_ranking.rml, themes/s9/gens_ranking.rml): its lines on the S9 fields at their font size,

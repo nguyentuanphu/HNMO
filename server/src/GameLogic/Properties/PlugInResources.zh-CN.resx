@@ -2045,4 +2045,16 @@
   <data name="UnpaidCoinGrantsPlugIn_Description" xml:space="preserve">
     <value>重新发放未能保存的金币，例如数据库断开时。请保持开启：关闭期间，这些金币会一直等待。</value>
   </data>
+  <data name="JewelBankPlugIn_Name" xml:space="preserve">
+    <value>HNMO 宝石银行</value>
+  </data>
+  <data name="JewelBankPlugIn_Description" xml:space="preserve">
+    <value>按账号存取祝福、灵魂、生命、创造、玛雅及自定义宝石，并支持重置大师技能（默认关闭）。</value>
+  </data>
+  <data name="PlayerRankingPlugIn_Name" xml:space="preserve">
+    <value>HNMO 玩家排行榜与快速加点</value>
+  </data>
+  <data name="PlayerRankingPlugIn_Description" xml:space="preserve">
+    <value>提供游戏内玩家排行榜面板（角色排行、在线、战盟、活动）以及批量加点窗口。</value>
+  </data>
 </root>

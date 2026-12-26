@@ -36,6 +36,10 @@ else
         </div>
     }
 
+    <HostFunctionNotice Function="@HNMO.Integrity.HostFeatureKeys.CommunityPages">
+        @L("Showing the races on the website needs a Google account. The races, their prizes and the window in the game go on.", "Hiện đua top trên website cần tài khoản Google. Các cuộc đua, phần thưởng và cửa sổ trong game vẫn chạy.")
+    </HostFunctionNotice>
+
     <SaveBar Id="top-races-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
     <EventCard Id="top-races-main" Title="@Resources.TopRacesPage" About="@L("The main switch. Who does the most in a day, a week or a month wins the prizes.", "Công tắc chính. Ai làm được nhiều nhất trong ngày, tuần hoặc tháng thì nhận thưởng.")" @bind-IsOn="this._isActive" Summary="@this.Summary(c)">

@@ -949,6 +949,12 @@ Inventarerweiterungen: {18}</value>
   <data name="ShopCurrencyGoblinPoints" xml:space="preserve">
     <value>Goblin-Punkte</value>
   </data>
+  <data name="PlayerShopHarmonyItem" xml:space="preserve">
+    <value>{0} hat eine Option des Jewel of Harmony und kann nicht im persönlichen Laden verkauft werden. Nimm den Gegenstand heraus, um den Laden zu öffnen.</value>
+  </data>
+  <data name="PlayerShopItemWithoutPrice" xml:space="preserve">
+    <value>Lege für jeden Gegenstand einen Preis fest, bevor du den Laden öffnest.</value>
+  </data>
   <data name="PlayerShopCurrencyNotAllowed" xml:space="preserve">
     <value>Preise in {0} sind in persönlichen Läden nicht erlaubt.</value>
   </data>
@@ -1089,5 +1095,20 @@ Inventarerweiterungen: {18}</value>
   </data>
   <data name="StoreSellsNoMoreToday" xml:space="preserve">
     <value>Dieser Verkäufer hat heute nichts mehr für dich (höchstens {0} Gegenstände am Tag).</value>
+  </data>
+  <data name="ItemCantBeUsedOnThisMap" xml:space="preserve">
+    <value>Dieser Gegenstand kann auf dieser Karte nicht benutzt werden.</value>
+  </data>
+  <data name="LordsMixOnlyForCastleOwner" xml:space="preserve">
+    <value>Nur der Gildenmeister der Gilde, der die Burg gehört, kann den Lord's Mix verwenden.</value>
+  </data>
+  <data name="LordsMixLimitReached" xml:space="preserve">
+    <value>Das Limit des Lord's Mix ist erreicht; er kann im nächsten Zeitraum wieder verwendet werden.</value>
+  </data>
+  <data name="LordsMixSwitchedOff" xml:space="preserve">
+    <value>Der Lord's Mix ist auf diesem Server abgeschaltet.</value>
+  </data>
+  <data name="CastleSeniorMixBoxNotEmpty" xml:space="preserve">
+    <value>Leere zuerst das Mischfeld des Castle Senior.</value>
   </data>
 </root>

@@ -10,12 +10,13 @@ import type { Inventory, Item } from '../game/inventory.js';
 import { loadTooltipData, socketOptionText } from '../game/itemTooltip.js';
 import type { TooltipCharacter } from '../game/itemTooltip.js';
 import { loadItemValueData } from '../game/itemValue.js';
-import { MIX_STORAGE, MixRecipes, MixType, SourceStatus, format, loadMixRecipes, mixItemsOf, recipeName, recipeText } from '../game/mixRecipes.js';
+import { MIX_STORAGE, MixRecipes, MixType, SourceStatus, format, loadMixRecipes, mixItemsOf, mixRequest, recipeName, recipeText } from '../game/mixRecipes.js';
 import type { MixItem, MixPreview } from '../game/mixRecipes.js';
+import { healPetAtTrainer } from '../game/petHealing.js';
 import { SocketChoice, seedOfSphere } from '../game/socketChoice.js';
 import type { SocketProblem } from '../game/socketChoice.js';
 import type { Connection } from '../net/connection.js';
-import { ItemWindow, emptyCells, formatGold } from './itemWindows.js';
+import { BUTTONS, ItemWindow, emptyCells, formatGold } from './itemWindows.js';
 import { prepareDocument } from './rml.js';
 import { showMenu } from './gameDialogs.js';
 import type { ItemWindowModel, ItemWindows, PickedItem } from './itemWindows.js';
@@ -40,6 +41,7 @@ const TEXT = {
   hasFailed: '%s has failed..', hasFailed2112: '%s has failed.', chaosCardOperation: 'Chaos card combination',
   cherryOperation: 'Cherry blossom branch assembly', level10: 'Must be over level 10 to combine the invitation to Devil Square.',
   level15: 'Must be over level 15 to combine a Cloak of Invisibility.', resurrectionFailed: 'Resurrection failed.',
+  trainer: 'Trainer', restoreLife: 'Restore life (durability)', loseLife: 'The life of the worn Dark Horse or Dark Raven', reviveDead: 'A pet which has lost all its life',
   selectMethod: 'Select method of combination', regularLines: ["Wings(7 types), Fruit, Devil's Invitation", 'Dinorant, +10, +15 items, Cloak of Invisibility', "Fenrir's Horn, Scroll of Blood, Condor's Feather"],
   chaosWeaponLines: ['Chaos Dragon Axe, Chaos Lightning Staff', 'Chaos Nature Bow'], close: 'Close',
   warning: '!! Warning !!', refinery: 'Refinery has started. Refinery is a part of process to change the item to Refining Stone to be reinforced. Refined item will be disapper, make sure to check the item.',
@@ -198,7 +200,7 @@ export class MixWindow extends ItemWindow<MixModel> {
 
   // Items from the grid always move; a bag item only while the machine is ready and it's a source of a recipe.
   override click(event: MouseEvent): void {
-    if (event.target instanceof Element && event.target.closest('#frame_corner_close, #btn_mix, #socket_list')) return;
+    if (event.target instanceof Element && event.target.closest(`${BUTTONS}, #btn_mix, #socket_list`)) return;
     if (this.state === MixState.REQUESTED) return;
     const source = this.picked.source;
     if (source && !isMixStorage(source.storage) && !this.accepts(source.item, source.storage)) return;
@@ -368,6 +370,25 @@ export class ChaosMachine {
       inventory.openWindow = null;
       return;
     }
+    if (npcWindow === 0x07) {
+      // ShowTrainerMenuDialog: heal a living pet, or bring one back in the mix window.
+      const choice = await chooseInGame(TEXT.trainer, [
+        { label: TEXT.restoreLife, lines: [TEXT.loseLife] },
+        { label: TEXT.resurrectSpirit, lines: [TEXT.reviveDead] },
+      ], TEXT.close);
+      if (choice !== 1) {
+        if (choice === 0) {
+          await loadItemValueData();
+          await healPetAtTrainer({
+            items: inventory.items, money: () => inventory.money, choose: chooseInGame,
+            send: (name, fields) => connection.send('ClientToServer', name, fields), onPacket: (listener) => connection.onPacket(listener),
+          });
+        }
+        connection.send('ClientToServer', 'CloseNpcRequest', {});
+        inventory.openWindow = null;
+        return;
+      }
+    }
     if (npcWindow === 0x17) {
       const choice = await chooseInGame('Seed Master', [
         { label: 'Seed Extraction', lines: ['Extract a seed from an excellent/ancient item.'] },
@@ -468,7 +489,8 @@ export class ChaosMachine {
     if (window.mixType !== type || window.recipes?.currentMixId !== id) return;
     if (isSocketMix(type) && (window.socketChoice.selected !== socket || window.socketProblem())) return;
     window.state = MixState.REQUESTED;
-    this.options.connection.send('ClientToServer', 'ChaosMachineMixRequest', { MixType: id, SocketSlot: socket });
+    const request = mixRequest(id, socket);
+    this.options.connection.send('ClientToServer', request.name, request.fields);
     itemWindows.refresh();
   }
 

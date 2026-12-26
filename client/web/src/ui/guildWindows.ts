@@ -179,11 +179,12 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
   protected fit(text: string, box = 0): number { return fitPx(text, this.px, box, this.scale); }
 }
 
+/** The most members a guild can have, whatever its master's level is (the server's GuildLimitsConfiguration.MaximumMembers). */
+const MAXIMUM_GUILD_MEMBERS = 80;
+
 export interface GuildInfoOptions extends DockedWindowOptions {
   guild: Guild;
   heroName: string;
-  /** The hero's level, leadership and whether it is a Dark Lord (the member limit). */
-  hero: () => { level: number; leadership: number; darkLord: boolean };
   heroId: () => number;
   onMessage: (text: string) => void;
 }
@@ -348,9 +349,7 @@ export class GuildInfoWindow extends DockedWindow<GuildInfoModel> {
         m.score = line(`Guild score: ${guild.totalScore}`, 80);
         const count = Math.max(0, guild.memberCount);
         if (master) {
-          const hero = this.options.hero();
-          const limit = hero.darkLord ? Math.min(80, Math.floor(hero.level / 10) + Math.floor(hero.leadership / 10)) : Math.floor(hero.level / 10);
-          m.member_count = line(`Guild members ${count}/${limit}`, 80);
+          m.member_count = line(`Guild members ${count}/${MAXIMUM_GUILD_MEMBERS}`, 80);
         } else m.member_count = line(`Guild member: ${count}`, 80);
         m.rival = line(`Hostility guild : ${guild.rivalName || 'None'}`);
       } else if (this.tab === Tab.MEMBERS) {

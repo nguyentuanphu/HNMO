@@ -5195,7 +5195,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Bật hoặc tắt các lệnh /requests, /srvinfo và /qolmine, và chọn người chơi đào được gì.</value>
   </data>
   <data name="PageHelpTextRankingsSettings" xml:space="preserve">
-    <value>Cấu hình Bảng Xếp Hạng trong game (Shift+R / /rank): chu kỳ làm mới, cột hiển thị và giới hạn tính năng cộng điểm nhanh (Shift+A).</value>
+    <value>Cấu hình Bảng Xếp Hạng trong game (Shift+H / /rank): chu kỳ làm mới, cột hiển thị và giới hạn tính năng cộng điểm nhanh (Shift+A).</value>
   </data>
   <data name="PageHelpTextRateTuning" xml:space="preserve">
     <value>Tinh chỉnh tỉ lệ đập ngọc (Tâm Linh, Ước Nguyện, Sinh Mệnh), tỷ lệ xoay Chaos theo cấp và hệ số cân bằng sát thương PvP/PvM giữa các hệ phái.</value>
@@ -5204,7 +5204,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Chiến Trường Sinh Tử, Quái Xâm Lăng Loren Deep, đổi thưởng, Giáng Sinh, đào khoáng và trò chơi bài: bật tắt, chọn giờ và phần thưởng.</value>
   </data>
   <data name="PageHelpTextSeasonPlan" xml:space="preserve">
-    <value>Thiết lập lộ trình mở tính năng theo mùa (ngày mở theo giờ Sydney cho mốc reset, Cánh, Boss, Ngọc Khảm) hiển thị trực tiếp cho người chơi tại bảng F8.</value>
+    <value>Thiết lập lộ trình mở tính năng theo mùa (ngày mở theo giờ Sydney cho mốc reset, Cánh, Boss, Ngọc Khảm) hiển thị trực tiếp cho người chơi tại bảng Shift+V.</value>
   </data>
   <data name="PageHelpTextStateRetention" xml:space="preserve">
     <value>Kiểm tra dung lượng các bảng trạng thái tính năng PostgreSQL, nén/lưu trữ dữ liệu hết hạn an toàn và theo dõi tình trạng lưu trữ tập trung.</value>
@@ -5801,7 +5801,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>hoặc đăng nhập bằng tên và mật khẩu</value>
   </data>
   <data name="GoogleSignInErrorNotLinked" xml:space="preserve">
-    <value>Tài khoản Google này chưa được liên kết với tài khoản quản trị nào. Hãy nhờ quản trị viên liên kết hoặc mời trước, hoặc đăng nhập bằng tên và mật khẩu.</value>
+    <value>Tài khoản Google này chưa được liên kết. Hãy đăng nhập bằng tên và mật khẩu ở bên dưới trước, rồi mở Hồ sơ máy chủ để liên kết Google; lần sau sẽ đăng nhập được bằng Google.</value>
   </data>
   <data name="GoogleSignInErrorUnavailable" xml:space="preserve">
     <value>Đăng nhập Google hiện không khả dụng. Vui lòng đăng nhập bằng tên và mật khẩu.</value>
@@ -6181,6 +6181,33 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="CastleSiegeSaveRewards" xml:space="preserve">
     <value>Lưu phần thưởng</value>
   </data>
+  <data name="CastleSiegeLordsMix" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeLordsMixHint" xml:space="preserve">
+    <value>Tại Castle Senior, chủ bang đang giữ lâu đài có thể ghép vũ khí hoặc giáp hoàn hảo có hai đến bốn dòng hoàn hảo.</value>
+  </data>
+  <data name="CastleSiegeLordsMixNotInArena" xml:space="preserve">
+    <value>Đấu trường không có Lord's Mix. Lượt ghép này dành cho bang giữ lâu đài, mà Đấu trường không có Công Thành. Trang bị của nhân vật cũng được tạo lại mỗi lần vào, nên đồ ghép ra không giữ được.</value>
+  </data>
+  <data name="CastleSiegeLordsMixEnabled" xml:space="preserve">
+    <value>Cho người chơi dùng Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeLordsMixLimit" xml:space="preserve">
+    <value>Số lần thành công mỗi kỳ (0: không giới hạn)</value>
+  </data>
+  <data name="CastleSiegeLordsMixPeriod" xml:space="preserve">
+    <value>Kỳ tính</value>
+  </data>
+  <data name="CastleSiegeSaveLordsMix" xml:space="preserve">
+    <value>Lưu Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeLordsMixUpdated" xml:space="preserve">
+    <value>Đã lưu Lord's Mix. Có hiệu lực ngay.</value>
+  </data>
+  <data name="CastleSiegeErrorLordsMixOutOfRange" xml:space="preserve">
+    <value>Số lần ghép không được là số âm.</value>
+  </data>
   <data name="CastleSiegeRewardsUpdated" xml:space="preserve">
     <value>Đã lưu phần thưởng Công Thành Chiến.</value>
   </data>
@@ -6195,6 +6222,12 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="AccountCoinHistoryPackageBonus" xml:space="preserve">
     <value>Điểm tặng kèm gói Cash Shop</value>
+  </data>
+  <data name="SocketCountTable" xml:space="preserve">
+    <value>Bảng số lỗ khảm</value>
+  </data>
+  <data name="SocketCountTableHint" xml:space="preserve">
+    <value>Chọn số lỗ khảm cho đồ khảm rơi từ nhóm này, có thể hơn ba lỗ của lần rơi thường, tối đa bằng số lỗ tối đa của vật phẩm. Để trống: dùng bảng của vật phẩm.</value>
   </data>
   <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
     <value>Trang quản trị chưa mở qua website: hãy tạo tài khoản quản trị trước, ngay trên máy chủ ({0}).</value>

@@ -506,7 +506,7 @@ public class EscrowPageTests
         }
     }
 
-    /// <summary>Verifies EscrowContracts renders searchable Trade Credit ledger, updated Shift+F6 help, and player TradeCredit history exposure on /api/website/escrow/account.</summary>
+    /// <summary>Verifies EscrowContracts renders searchable Trade Credit ledger, updated Shift+C help, and player TradeCredit history exposure on /api/website/escrow/account.</summary>
     /// <returns>Test task.</returns>
     [Test]
     public async Task TradeCreditLedgerTableFiltersBySearchAndKindAndAccountApiExposesPlayerHistoryAsync()
@@ -575,7 +575,7 @@ public class EscrowPageTests
 
             var page = context.Render<EscrowContracts>();
             page.WaitForAssertion(() => Assert.That(page.FindAll("#escrow-tc-ledger-table"), Has.Count.EqualTo(1)), TimeSpan.FromSeconds(10));
-            Assert.That(page.Markup, Does.Contain("Shift+F6 or /contract"));
+            Assert.That(page.Markup, Does.Contain("Shift+C or /contract"));
             Assert.That(page.Markup, Does.Not.Contain("D -&gt; Contract"));
 
             var tableText = page.Find("#escrow-tc-ledger-table").TextContent;

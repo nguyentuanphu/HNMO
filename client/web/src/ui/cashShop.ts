@@ -22,6 +22,7 @@ import { onLanguageChange, translate } from '../i18n.js';
 import { fitCentredLines, fitElementLine, fittedPanelScale, measureText, nativeTextPx, themeFontsReady, uiScale } from './nativeText.js';
 import { confirmOpen, dismissConfirm, showConfirm, type DialogLine } from './gameDialogs.js';
 import { ItemTooltipView } from './itemTooltipView.js';
+import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 // The desktop's texts (I18N::Game); the shop's own name is the game's name (gameName.ts).
 export const IGS_TEXT = {
@@ -307,10 +308,10 @@ export class CashShop {
     };
     options.connection.onPacket((bytes) => this.handle(bytes));
     window.addEventListener('keydown', (event) => {
-      if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+      if (isTyping(event)) return;
       if (event.ctrlKey || event.altKey || event.metaKey) return;
       if (event.key === 'Escape' && this.doc && !this.dialog) { this.close(); return; }
-      if (event.key.toLowerCase() === 'x') { event.preventDefault(); void this.toggle(); }
+      if (isPlainKey(event, 'X')) { event.preventDefault(); void this.toggle(); }
     });
     window.addEventListener('resize', () => this.place());
     onLanguageChange(() => this.sync()); // other widths, and so other short words

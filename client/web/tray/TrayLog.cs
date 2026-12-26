@@ -64,7 +64,18 @@ internal static class TrayLog
 
                 if (_suppressedCount > 0 && _lastPath is not null)
                 {
-                    File.AppendAllText(_lastPath, $"{now:yyyy-MM-dd HH:mm:ss zzz} (suppressed {_suppressedCount} repeated message(s)){Environment.NewLine}");
+                    try
+                    {
+                        if (File.Exists(_lastPath))
+                        {
+                            File.AppendAllText(_lastPath, $"{now:yyyy-MM-dd HH:mm:ss zzz} (suppressed {_suppressedCount} repeated message(s)){Environment.NewLine}");
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Best effort flushing prior log path; still write the new message below.
+                    }
+
                     _suppressedCount = 0;
                 }
 

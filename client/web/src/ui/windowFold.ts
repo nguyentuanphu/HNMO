@@ -46,6 +46,7 @@ const FOLDABLE: readonly { selector: string; opener?: string }[] = [
   { selector: '#hnmo-matching-panel' },
   { selector: '#hnmo-mount-chain-panel', opener: 'hnmo-mount-chain-open' },
   { selector: '#hnmo-muun-panel' },
+  { selector: '#hnmo-news-panel', opener: 'hnmo-news-open' },
   { selector: '#hnmo-party-options-panel' },
   { selector: '#hnmo-pentagram-panel' },
   { selector: '#hnmo-ranking-panel', opener: 'hnmo-ranking-open' },

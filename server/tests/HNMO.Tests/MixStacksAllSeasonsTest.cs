@@ -10,6 +10,7 @@ using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlayerActions.Craftings;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns.ItemStacks;
 using HNMO.GameLogic.Views.NPC;
@@ -59,7 +60,9 @@ public class MixStacksAllSeasonsTest
                         var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
                         player.TryAddMoney(2_000_000_000);
                         var jewels = await FillAsync(player, settings, extra, stacks).ConfigureAwait(false);
-                        var handler = string.IsNullOrWhiteSpace(crafting.ItemCraftingHandlerClassName)
+
+                        // The Lord's Mix takes its items like a simple mix. That only the castle owner may use it, and that a stack is taken right for the owner, are tested on their own.
+                        var handler = string.IsNullOrWhiteSpace(crafting.ItemCraftingHandlerClassName) || crafting.ItemCraftingHandlerClassName == typeof(LordsMixCrafting).FullName
                             ? new SimpleItemCraftingHandler(settings)
                             : ItemCraftingHandlerFactory.Create(crafting.ItemCraftingHandlerClassName, settings)!;
                         var name = $"{season}: {crafting.Number} {crafting.Name}, extra {extra}, stacks {stacks}, success {success}";

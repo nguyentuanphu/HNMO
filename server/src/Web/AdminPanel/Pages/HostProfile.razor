@@ -13,6 +13,10 @@
 {
     <p id="profile-loading">@L("Loading…", "Đang tải…")</p>
 }
+else if (!string.IsNullOrEmpty(this._loadError))
+{
+    <div class="alert alert-danger" id="profile-load-error" role="alert">@this._loadError</div>
+}
 else
 {
     <div class="row g-3">
@@ -222,7 +226,10 @@ else
                 <div class="d-flex flex-wrap align-items-center gap-2">
                     @if (!this._hubLinkStatus.IsLinked)
                     {
-                        <a class="btn btn-sm btn-primary" id="hub-link-signin" href="login">
+                        <a class="btn btn-sm btn-primary" id="host-profile-link-google" href="account/security">
+                            @L("Link Google to this admin account", "Liên kết Google với tài khoản quản trị này")
+                        </a>
+                        <a class="btn btn-sm btn-outline-primary" id="hub-link-signin" href="login">
                             @L("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)")
                         </a>
                     }

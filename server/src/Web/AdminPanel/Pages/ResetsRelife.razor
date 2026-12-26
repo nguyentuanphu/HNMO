@@ -231,9 +231,9 @@ else
         <div class="card-body">
             <h2 class="h5">@T("Log", "Nhật ký")</h2>
             <div class="row g-2 mb-2">
-                <div class="col-sm-4"><input class="form-control" id="resets-log-filter" placeholder="@T("Character or account", "Nhân vật hoặc tài khoản")" @bind="this._logFilter" @bind:event="oninput" /></div>
+                <div class="col-sm-4"><input class="form-control" id="resets-log-filter" aria-label="@T("Filter reset log", "Lọc nhật ký reset")" placeholder="@T("Character or account", "Nhân vật hoặc tài khoản")" @bind="this._logFilter" @bind:event="oninput" /></div>
                 <div class="col-sm-3">
-                    <select class="form-select" id="resets-log-source" @bind="this._logSource">
+                    <select class="form-select" id="resets-log-source" aria-label="@T("Reset log source", "Nguồn nhật ký reset")" @bind="this._logSource">
                         <option value="">@T("All", "Tất cả")</option>
                         @foreach (var source in Enum.GetValues<ResetSource>())
                         {

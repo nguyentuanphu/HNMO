@@ -30,6 +30,7 @@ import {
   canPromptInstall, iosInstallInstructions, isIosSafari, isServiceWorkerSupported,
   isStandalonePwa, onInstallPromptChange, triggerInstallPrompt,
 } from './pwaInstall.js';
+import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 const STORAGE_KEY = 'hnmo.settings';
 export const TEXT_SCALES = [0.85, 1, 1.2];
@@ -267,9 +268,9 @@ export class SettingsWindow {
     document.getElementById('settingsButton')?.addEventListener('click', () => { void this.toggle(); });
     window.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && this.doc) { this.close(); return; }
-      if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+      if (isTyping(event)) return;
       const key = event.key.toLowerCase();
-      if (key === 'o' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void this.toggle(); return; }
+      if (isPlainKey(event, 'O')) { event.preventDefault(); void this.toggle(); return; }
       if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (key === 'p') {
         event.preventDefault();
@@ -289,7 +290,7 @@ export class SettingsWindow {
         this.setQuality({ hideWingsPets: enable });
         this.update();
         this.showPerfToast('Hide wings & pets', 'Ẩn cánh và thú cưng', enable);
-      } else if (key === 'e') {
+      } else if (key === 'r') {
         event.preventDefault();
         const enable = !this.settings.quality.reducedEffects;
         this.setQuality({ reducedEffects: enable });
@@ -581,7 +582,7 @@ export class SettingsWindow {
         this.update();
       });
       hideWingsPets.row.id = 'hnmo_hide_wings_pets';
-      const reducedEffects = checkboxRow('Fewer skill and item effects (Alt+E)', () => {
+      const reducedEffects = checkboxRow('Fewer skill and item effects (Alt+R)', () => {
         this.setQuality({ reducedEffects: !this.settings.quality.reducedEffects });
         this.update();
       });

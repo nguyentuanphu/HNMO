@@ -692,7 +692,7 @@
   <data name="SummonerCharacterCard" xml:space="preserve"><value>Thẻ nhân vật Thuật sư</value></data>
   <data name="RageFighterCharacterCard" xml:space="preserve"><value>Thẻ nhân vật Thiết binh</value></data>
   <data name="SignOfDimensions" xml:space="preserve"><value>Dấu Hiệu Không Gian</value></data>
-  <data name="DoppelgangerFreeTicket" xml:space="preserve"><value>Vé Song Trùng Miễn Phí</value></data>
+  <data name="DoppelgangerFreeTicket" xml:space="preserve"><value>Vé Doppelganger Miễn Phí</value></data>
   <data name="ResetFruitStrength" xml:space="preserve"><value>Trái Tẩy Điểm (Sức Mạnh)</value></data>
   <data name="ResetFruitAgility" xml:space="preserve"><value>Trái Tẩy Điểm (Nhanh Nhẹn)</value></data>
   <data name="ResetFruitVitality" xml:space="preserve"><value>Trái Tẩy Điểm (Thể Lực)</value></data>

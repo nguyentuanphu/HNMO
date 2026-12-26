@@ -9,6 +9,7 @@ using System.Text.Json;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.PlayerRanking;
 using HNMO.GameLogic.PlugIns.SeasonNineSystems;
+using HNMO.GameLogic.PlugIns.TopUpMilestones;
 
 /// <summary>
 /// Tests the list of HNMO windows which are off, which the desktop game's window menu leaves out.
@@ -47,6 +48,25 @@ public sealed class HnmoWindowSwitchesTests
         Assert.That(HnmoWindowSwitches.Off(game, true), Does.Not.Contain("rankings"));
         plugIn.Configuration.EnableRankings = false;
         Assert.That(HnmoWindowSwitches.Off(game, false), Does.Contain("rankings"));
+        Assert.That(HnmoWindowSwitches.Off(game, false), Does.Not.Contain("addStats"));
+        plugIn.Configuration.EnableBulkAddStats = false;
+        Assert.That(HnmoWindowSwitches.Off(game, false), Does.Contain("addStats"));
+    }
+
+    /// <summary>The top-up milestones are off until the host switches them on.</summary>
+    [Test]
+    public void TheTopUpMilestonesFollowTheirPlugIn()
+    {
+        var game = GameContextTestHelper.CreateGameContext();
+        if (TopUpMilestonesPlugIn.Get(game) is null)
+        {
+            game.PlugInManager.RegisterPlugIn<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn, TopUpMilestonesPlugIn>();
+            game.PlugInManager.ActivatePlugIn<TopUpMilestonesPlugIn>();
+        }
+
+        Assert.That(HnmoWindowSwitches.Off(game, false), Does.Not.Contain("topUpMilestones"));
+        game.PlugInManager.DeactivatePlugIn<TopUpMilestonesPlugIn>();
+        Assert.That(HnmoWindowSwitches.Off(game, false), Does.Contain("topUpMilestones"));
     }
 
     /// <summary>Classic doesn't have these windows, whatever the host switched on.</summary>

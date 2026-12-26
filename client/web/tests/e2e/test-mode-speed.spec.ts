@@ -32,14 +32,28 @@ const walk = (page: Page, cell: Cell) => page.evaluate(async (cell) => {
   return performance.now() - start;
 }, cell);
 
-/** Two cells of a straight free line in the hero's row or column, the hero's own one and one ten cells away. */
+/**
+ * Two cells of a straight free line, ten cells apart. It starts at the nearest cell which has one and which the hero can walk
+ * to: the server puts a character at a different place of the town each time, and some of them stand between walls.
+ */
 const line = (page: Page) => page.evaluate(() => {
   const g = (window as unknown as { __game: SpeedGame }).__game;
-  const { x, y } = g.online.hero.cell;
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    let free = true;
-    for (let i = 1; i <= 10; i++) free &&= (g.world.flags[(y + dy * i) * 256 + x + dx * i] & 0x0c) === 0;
-    if (free) return { from: { x, y }, to: { x: x + dx * 10, y: y + dy * 10 } };
+  const isFree = (x: number, y: number) => x >= 0 && y >= 0 && x < 256 && y < 256 && (g.world.flags[y * 256 + x] & 0x0c) === 0;
+  const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const cells = [g.online.hero.cell], known = new Set([g.online.hero.cell.y * 256 + g.online.hero.cell.x]);
+  for (let next = 0; next < cells.length && next < 1500; next++) {
+    const { x, y } = cells[next];
+    for (const [dx, dy] of ways) {
+      if (Array.from({ length: 10 }, (_, i) => i + 1).every((i) => isFree(x + dx * i, y + dy * i))) {
+        return { from: { x, y }, to: { x: x + dx * 10, y: y + dy * 10 } };
+      }
+    }
+    for (const [dx, dy] of ways) {
+      const key = (y + dy) * 256 + x + dx;
+      if (!isFree(x + dx, y + dy) || known.has(key)) continue;
+      known.add(key);
+      cells.push({ x: x + dx, y: y + dy });
+    }
   }
   return null;
 });

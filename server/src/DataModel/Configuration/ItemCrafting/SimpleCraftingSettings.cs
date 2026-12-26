@@ -104,4 +104,35 @@ public partial class SimpleCraftingSettings
     /// Gets or sets the maximum excellent options in the random result item.
     /// </summary>
     public byte ResultItemMaxExcOptionCount { get; set; }
+
+    /// <summary>
+    /// Gets or sets the table from which the number of excellent options of a result item is selected,
+    /// when it gets excellent options by <see cref="ResultItemExcellentOptionChance"/>.
+    /// </summary>
+    /// <remarks>
+    /// If <c>null</c>, every further option is added by <see cref="ResultItemExcellentOptionChance"/> up to the maximum
+    /// options per item of the item's excellent option definition. With a table, the selected number of options is added,
+    /// up to the number of options which the definition offers, e.g. 2 to 4 for the Lord's Mix of the castle owner.
+    /// </remarks>
+    public virtual WeightedValueTable? ResultItemExcellentOptionCountTable { get; set; }
+
+    /// <summary>
+    /// Gets or sets the table from which the number of sockets of a socket result item is selected.
+    /// </summary>
+    /// <remarks>
+    /// Values above the <see cref="Items.ItemDefinition.MaximumSockets"/> of the item are never selected.
+    /// If <c>null</c>, the result item gets no sockets.
+    /// </remarks>
+    public virtual WeightedValueTable? ResultItemSocketCountTable { get; set; }
+
+    /// <summary>
+    /// Gets or sets the table from which the level of a result item is selected.
+    /// </summary>
+    /// <remarks>
+    /// Only the levels between <see cref="ItemCraftingResultItem.RandomMinimumLevel"/> and
+    /// <see cref="ItemCraftingResultItem.RandomMaximumLevel"/> of the result item are selected.
+    /// If <c>null</c>, the level is selected uniformly within that range; except for fruits, whose level is their kind:
+    /// without a table, they get every level from 0 to 4 with fixed weights, whatever the range is.
+    /// </remarks>
+    public virtual WeightedValueTable? ResultItemLevelTable { get; set; }
 }

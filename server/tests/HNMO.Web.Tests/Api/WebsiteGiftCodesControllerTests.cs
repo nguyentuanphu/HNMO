@@ -142,6 +142,30 @@ public class WebsiteGiftCodesControllerTests
         Assert.That((wrong.GetProperty("result").GetString(), wrong.GetProperty("triesLeft").GetInt32()), Is.EqualTo(("Invalid", 4)));
     }
 
+    /// <summary>While the shop only closes, the website's answer gives the Zen without the coins, and a code with coins alone isn't used.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NoNewCoinsWhileTheShopClosesAsync()
+    {
+        HNMO.GameLogic.HostFeatureSource.Use(now => new HNMO.Integrity.HostFeatureRules(false, null, now));
+        try
+        {
+            var both = JsonDocument.Parse(((ContentResult)await this._controller.RedeemAsync(new GiftCodeRedeemRequest("ann", "secret", "AnnKnight", "welcome")).ConfigureAwait(false)).Content!).RootElement;
+            Assert.That((both.GetProperty("result").GetString(), both.GetProperty("coinsLeftOut").GetBoolean()), Is.EqualTo(("Ok", true)));
+            Assert.That((both.GetProperty("reward").GetProperty("coins").GetInt32(), both.GetProperty("reward").GetProperty("zen").GetInt32()), Is.EqualTo((0, 1000)));
+            var only = JsonDocument.Parse(((ContentResult)await this._controller.RedeemAsync(new GiftCodeRedeemRequest("ann", "secret", "AnnKnight", "secret")).ConfigureAwait(false)).Content!).RootElement;
+            Assert.That(only.GetProperty("result").GetString(), Is.EqualTo("CoinsNotAvailable"));
+        }
+        finally
+        {
+            HNMO.GameLogic.HostFeatureSource.Use(null);
+        }
+
+        using var players = this._provider.CreateNewPlayerContext(this._configuration);
+        Assert.That(await players.GetCashShopCoinGrantByReferenceAsync("giftcode:w:a:ann").ConfigureAwait(false), Is.Null);
+        Assert.That(await players.GetCashShopCoinGrantByReferenceAsync("giftcode:s:a:ann").ConfigureAwait(false), Is.Null);
+    }
+
     /// <summary>
     /// When the website may not enter codes, the account page's calls are refused.
     /// </summary>

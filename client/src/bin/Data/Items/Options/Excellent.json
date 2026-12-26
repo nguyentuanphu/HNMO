@@ -21,7 +21,7 @@
       "hnmo": {"id": "00000083-0012-0000-0000-000000000000", "name": "Excellent Defense Options"},
       "server": {"addsRandomly": true, "addChance": 0.001, "maximumOptionsPerItem": 2},
       "options": [
-        {"number": 1, "attribute": "moneyAmountRate", "percent": {"values": 30}, "text": "zenAfterKill"},
+        {"number": 1, "attribute": "moneyAmountRate", "percent": {"values": 40}, "text": "zenAfterKill"},
         {"number": 2, "attribute": "defenseRatePvm", "percent": {"values": 10}, "text": "defenseSuccessRate"},
         {"number": 3, "attribute": "damageReflection", "percent": {"values": 5}, "text": "reflectDamage"},
         {"number": 4, "attribute": "armorDamageDecrease", "percent": {"values": 4}, "text": "damageDecrease"},

@@ -41,6 +41,11 @@ public class MoveItemAction
     /// <param name="toStorage">To storage.</param>
     public async ValueTask MoveItemAsync(Player player, byte fromSlot, Storages fromStorage, byte toSlot, Storages toStorage)
     {
+        // No item gets into the mix box of the castle senior while one of its other operations runs.
+        using var seniorBoxLock = toStorage == Storages.ChaosMachine && player.OpenedNpc?.Definition.NpcWindow == NpcWindow.CastleSeniorNPC
+            ? await player.CastleSeniorBoxLock.LockAsync().ConfigureAwait(false)
+            : null;
+
         if (!this.IsMoveAllowed(player, fromStorage, toStorage))
         {
             await player.InvokeViewPlugInAsync<IItemMoveFailedPlugIn>(p => p.ItemMoveFailedAsync(null)).ConfigureAwait(false);
@@ -535,6 +540,16 @@ public class MoveItemAction
             return false;
         }
 
+        // The castle senior only has a mix box when it has craftings. Taking an item out is always possible, because the
+        // host may have removed the craftings while the dialog was open.
+        if (toStorage == Storages.ChaosMachine
+            && fromStorage != Storages.ChaosMachine
+            && player.OpenedNpc?.Definition is { NpcWindow: NpcWindow.CastleSeniorNPC } senior
+            && !senior.ItemCraftings.Any())
+        {
+            return false;
+        }
+
         return this.IsStorageContextAllowed(player, fromStorage)
                && this.IsStorageContextAllowed(player, toStorage);
     }
@@ -552,7 +567,7 @@ public class MoveItemAction
             Storages.PersonalStore => state == PlayerState.EnteredWorld && !(player.ShopStorage?.StoreOpen ?? true),
             Storages.Vault => state == PlayerState.NpcDialogOpened && openedWindow == NpcWindow.VaultStorage,
             Storages.Trade => state == PlayerState.TradeOpened,
-            Storages.ChaosMachine => state == PlayerState.NpcDialogOpened && openedWindow == NpcWindow.ChaosMachine,
+            Storages.ChaosMachine => state == PlayerState.NpcDialogOpened && openedWindow is NpcWindow.ChaosMachine or NpcWindow.CastleSeniorNPC,
             Storages.PetTrainer => state == PlayerState.NpcDialogOpened && openedWindow == NpcWindow.PetTrainer,
             Storages.Refinery => state == PlayerState.NpcDialogOpened && openedWindow == NpcWindow.ElphisRefinery,
             Storages.Smelting => state == PlayerState.NpcDialogOpened && openedWindow == NpcWindow.RefineStoneMaking,

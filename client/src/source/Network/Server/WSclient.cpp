@@ -143,6 +143,7 @@ using namespace mu::ui::window;
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
 #include "UI/Hnmo/HnmoRankingWindow.h"
+#include "UI/Hnmo/HnmoStatWindows.h"
 #include "Network/Server/ServerListManager.h"
 #include "Network/Server/ServerMessageTexts.h"
 #include "Network/Server/GuildRelationshipRequest.h"
@@ -1013,22 +1014,12 @@ CHARACTER_ENABLE g_CharCardEnable;
 void ReceiveCharacterCard_New(const BYTE* ReceiveBuffer)
 {
     auto Data = (LPPHEADER_CHARACTERCARD)ReceiveBuffer;
-    g_CharCardEnable.bCharacterEnable[0] = false;
-    g_CharCardEnable.bCharacterEnable[1] = false;
-    g_CharCardEnable.bCharacterEnable[2] = false;
+    // In the order of the classes from Magic Gladiator on: Magic Gladiator, Dark Lord, Summoner, Rage Fighter.
+    constexpr int kCards[CLASS_CHARACTERCARD_TOTALCNT] = {CLASS_DARK_CARD, CLASS_DARK_LORD_CARD, CLASS_SUMMONER_CARD, CLASS_RAGEFIGHTER_CARD};
+    for (int i = 0; i < CLASS_CHARACTERCARD_TOTALCNT; ++i)
+        g_CharCardEnable.bCharacterEnable[i] = (Data->CharacterCard & kCards[i]) != 0;
 
-    if ((Data->CharacterCard & CLASS_DARK_CARD) == CLASS_DARK_CARD)
-        g_CharCardEnable.bCharacterEnable[0] = true;
-
-    if ((Data->CharacterCard & CLASS_DARK_LORD_CARD) == CLASS_DARK_LORD_CARD)
-        g_CharCardEnable.bCharacterEnable[1] = true;
-
-    if ((Data->CharacterCard & CLASS_SUMMONER_CARD) == CLASS_SUMMONER_CARD)
-        g_CharCardEnable.bCharacterEnable[2] = true;
-
-    g_ConsoleDebug->Write(MCD_NORMAL, L"[BOTH MESSAGE] CharacterCard Recv %d = %d %d %d", Data->CharacterCard,
-                          g_CharCardEnable.bCharacterEnable[0], g_CharCardEnable.bCharacterEnable[1],
-                          g_CharCardEnable.bCharacterEnable[2]);
+    g_ConsoleDebug->Write(MCD_NORMAL, L"[BOTH MESSAGE] CharacterCard Recv %d", Data->CharacterCard);
 }
 
 void ReceiveCreateCharacter(const BYTE* ReceiveBuffer, int Size)
@@ -8370,6 +8361,8 @@ void Receive_Master_LevelUp(const BYTE* ReceiveBuffer, int Size)
     }
 
     CharacterMachine->CalulateMasterLevelNextExperience();
+    // The attack and defense rates count the master level.
+    CharacterMachine->CalculateAll();
 
     OBJECT* o = &Hero->Object;
 
@@ -8440,6 +8433,9 @@ void Receive_Master_Level_Exp(const BYTE* ReceiveBuffer, int Size)
     }
 
     g_ConsoleDebug->Write(MCD_RECEIVE, L"0x50 [Receive_Master_Level_Exp]");
+
+    // The attack and defense rates count the master level.
+    CharacterMachine->CalculateAll();
 }
 
 void Receive_Master_LevelGetSkill(const BYTE* ReceiveBuffer)
@@ -8992,7 +8988,7 @@ void ReceiveEventZoneOpenTime(const BYTE* ReceiveBuffer)
             };
 
             mu_swprintf(szOpenTime1, I18N::Game::YouCanEnterSNow, I18N::Game::ChaosCastle);
-            mu_swprintf(szOpenTime2, I18N::Game::InSCurrentlyDDEntered, I18N::Game::ChaosCastle, Data->KeyM, 100);
+            mu_swprintf(szOpenTime2, I18N::Game::InSCurrentlyDDEntered, I18N::Game::ChaosCastle, Data->KeyM, MAX_CHAOS_CASTLE_MEN);
 
             UI::Dialogs::ConfirmRequest cfg;
             cfg.cancellable = true;
@@ -12096,7 +12092,7 @@ void ReceiveCrywolfAltarContract(const BYTE* ReceiveBuffer)
             UI::Dialogs::ConfirmRequest cfg;
             cfg.lines = {
                 { I18N::Game::DisqualifiedForTheContractRequirement, false },
-                { I18N::Game::OnlyLevelAbove350IsAllowedToMakeAContract, false },
+                { I18N::Game::YourLevelIsTooLowToMakeAContract, false },
             };
             UI::Dialogs::ShowConfirm(std::move(cfg));
             //			M34CryWolf1st::Set_Message_Box(54,0,0);
@@ -14248,6 +14244,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         else if (!bIsC1C3 && subcode == 0x1B)
         {
             mu::ui::hnmo::CHnmoGiftCodesWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x31)
+        {
+            mu::ui::hnmo::CHnmoTopUpMilestonesWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 && subcode == 0x28)
         {

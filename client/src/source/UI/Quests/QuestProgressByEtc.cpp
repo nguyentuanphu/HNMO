@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "UI/Quests/QuestProgressByEtc.h"
+#include "GameLogic/Quests/QuestWordsTranslation.h"
 #include "I18N/All.h"
 
 #include "Audio/DSPlaySound.h"
@@ -383,7 +384,7 @@ void CQuestProgressByEtc::SyncRmlModel()
             if (NULL == pszAnswer)
                 break;
             wchar_t szAnswer[2 * QPE_WORDS_ROW_MAX];
-            mu_swprintf(szAnswer, L"%d.%ls", i + 1, pszAnswer);
+            mu_swprintf(szAnswer, L"%d.%ls", i + 1, GameLogic::Quests::WithoutLineMarks(pszAnswer).c_str());
             model.answers.push_back({ StringUtils::WideToNarrow(szAnswer), i });
         }
     }

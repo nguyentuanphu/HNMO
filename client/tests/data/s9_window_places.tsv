@@ -116,8 +116,6 @@ storage	StorageInven	g_mcStorageInven	item_grid_counts	mcStorageInven/isSlot0+mc
 storage	StorageInven	g_mcStorageInven	item_view	mcStorageInven	55	32	327	639	-	-
 storage	StorageInven	g_mcStorageInven	money_bg	mcStorageInven/mcCharge/tfKeepZen	136	548	75	18.02	12.01	0
 storage	StorageInven	g_mcStorageInven	zen_text	mcStorageInven/mcCharge/tfKeepZenValue	213	548	91	18	12	0
-storage	StorageInven	g_mcStorageInven	fee_label	mcStorageInven/mcCharge/tfCharge	136	573	75	18.01	12.01	0
-storage	StorageInven	g_mcStorageInven	fee_value	mcStorageInven/mcCharge/tfChargeValue	213	573	91	18	12	0
 storage	StorageInven	g_mcStorageInven	btn_insert	mcStorageInven/mcCharge/btnDeposit	78	615.3	70	29.98	11.99	2
 storage	StorageInven	g_mcStorageInven	btn_take	mcStorageInven/mcCharge/btnWithDraw	147	615.3	69.99	29.89	11.96	2
 storage	StorageInven	g_mcStorageInven	btn_lock	mcStorageInven/mcCharge/btnLift	216	615.3	69.99	29.89	11.96	2
@@ -176,7 +174,7 @@ purchase_shop	PurchaseInven	g_mcPurchaseInven	item_view	mcPurchaseInven	21	40	32
 mix_inventory	MixInventoryFrame	g_mcMixInven			55	32	327	639	-	-
 mix_inventory	MixInventoryFrame	g_mcMixInven	.mix-header-rail	mcMixInventory/btnDrag	65	57	306	50	12	0
 mix_inventory	MixInventoryFrame	g_mcMixInven	title	mcMixInventory/tfTitle	141	76	156	16.6	12	2
-mix_inventory	MixInventoryFrame	g_mcMixInven	btn_exit	mcMixInventory/btnClose	327	74	19	19	-	-
+mix_inventory	MixInventoryFrame	g_mcMixInven	frame_corner_close	mcMixInventory/btnClose	327	74	19	19	-	-
 mix_inventory	MixInventoryFrame	g_mcMixInven	item_grid	mcMixInventory/isSlot0+mcMixInventory/isSlot31	115	232.5	207.97	103.98	-	-
 mix_inventory	MixInventoryFrame	g_mcMixInven	item_grid_counts	mcMixInventory/isSlot0+mcMixInventory/isSlot31	115	232.5	207.97	103.98	-	-
 mix_inventory	MixInventoryFrame	g_mcMixInven	item_view	mcMixInventory	55	32	327	639	-	-

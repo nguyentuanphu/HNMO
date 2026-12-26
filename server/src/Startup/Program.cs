@@ -1141,6 +1141,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             using var detectionLoggerFactory = new Serilog.Extensions.Logging.SerilogLoggerFactory(this._logger);
             var poolLogger = detectionLoggerFactory.CreateLogger(typeof(ConnectionConfigurator).FullName!);
             await ConnectionConfigurator.DetectServerConnectionsAsync(poolLogger).ConfigureAwait(false);
+            await ConnectionConfigurator.WarnWithoutPreparedTransactionsAsync(poolLogger).ConfigureAwait(false);
             ConnectionConfigurator.LogPoolConfiguration(poolLogger);
         }
 
@@ -1402,6 +1403,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (!devPresetEnabled && !isDemo)
         {
             services.AddHostedService<DeveloperHubWeeklyService>();
+            services.AddHostedService<HubStatisticsService>();
             services.AddHostedService<PublicServerListService>();
         }
     }
@@ -1954,6 +1956,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     {
         if (PersistenceContextProvider.ResolveConnectionString() is not { Length: > 0 } connectionString)
         {
+            return;
+        }
+
+        if (!HNMO.GameLogic.CashShop.CashShopFeaturePlugIn.GivesNewCoins)
+        {
+            // They are given once: a start without coins mustn't use that up.
+            this._logger.Information("New coins aren't given now, so missed welcome coins wait for a later start.");
             return;
         }
 

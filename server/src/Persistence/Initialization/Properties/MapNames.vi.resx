@@ -60,10 +60,10 @@
   <data name="LaCleonBoss" xml:space="preserve"><value>Hang Boss LaCleon</value></data>
   <data name="Vulcanus" xml:space="preserve"><value>Vulcanus</value></data>
   <data name="DuelArena" xml:space="preserve"><value>Đấu Trường Tay Đôi</value></data>
-  <data name="Doppelgaenger1" xml:space="preserve"><value>Song Trùng 1</value></data>
-  <data name="Doppelgaenger2" xml:space="preserve"><value>Song Trùng 2</value></data>
-  <data name="Doppelgaenger3" xml:space="preserve"><value>Song Trùng 3</value></data>
-  <data name="Doppelgaenger4" xml:space="preserve"><value>Song Trùng 4</value></data>
+  <data name="Doppelgaenger1" xml:space="preserve"><value>Doppelganger 1</value></data>
+  <data name="Doppelgaenger2" xml:space="preserve"><value>Doppelganger 2</value></data>
+  <data name="Doppelgaenger3" xml:space="preserve"><value>Doppelganger 3</value></data>
+  <data name="Doppelgaenger4" xml:space="preserve"><value>Doppelganger 4</value></data>
   <data name="FortressOfImperialGuardian1" xml:space="preserve"><value>Pháo Đài Hộ Vệ Hoàng Gia 1</value></data>
   <data name="FortressOfImperialGuardian2" xml:space="preserve"><value>Pháo Đài Hộ Vệ Hoàng Gia 2</value></data>
   <data name="FortressOfImperialGuardian3" xml:space="preserve"><value>Pháo Đài Hộ Vệ Hoàng Gia 3</value></data>

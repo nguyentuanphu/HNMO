@@ -15,6 +15,9 @@ public enum BotTestEnd
     /// <summary>Its time was over.</summary>
     TimeOver,
 
+    /// <summary>Everything it had to do is done.</summary>
+    Done,
+
     /// <summary>The host stopped it, or may not use it any more.</summary>
     Stopped,
 

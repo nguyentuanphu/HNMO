@@ -16,6 +16,18 @@ public static class HostFeatureMap
     /// <summary>Gets the function of each feature of <see cref="FeatureGateCatalog"/> which stops with it.</summary>
     public static IReadOnlyDictionary<string, string> Features => HostFeatureIds.Keys;
 
+    /// <summary>
+    /// Gets the features which hold goods or coins of players. When this host may not use them any more they are closed, not
+    /// turned off: nothing new begins, but what is in them can be ended, taken back or used up, and their timers go on.
+    /// </summary>
+    public static IReadOnlySet<string> ClosingFeatures { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "payments-vip:bank-topups",
+        "payments-vip:cashshop",
+        "payments-vip:market",
+        "payments-vip:escrow",
+    };
+
     /// <summary>Gets the function of each admin page which closes with it, besides the pages of <see cref="Features"/>.</summary>
     public static IReadOnlyDictionary<string, string> Routes { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -36,6 +48,7 @@ public static class HostFeatureMap
         ["duplicate-items"] = HostFeatureKeys.DuplicateItemsPage,
         ["activity-log"] = HostFeatureKeys.ActivityHistory,
         ["economy-dashboard"] = HostFeatureKeys.Charts,
+        ["auction"] = HostFeatureKeys.ItemAuction,
         ["api-keys"] = HostFeatureKeys.ApiKeys,
         ["rate-tuning"] = HostFeatureKeys.Rates,
         ["events"] = HostFeatureKeys.OwnEvents,

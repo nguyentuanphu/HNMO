@@ -1,5 +1,6 @@
 @using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @page "/castle-siege"
+@inject IServiceProvider Services
 
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
@@ -8,6 +9,7 @@
 @using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Components
 @using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.AdminPanel.Services
 @using HNMO.Web.Shared.Components.GamePictures
 
 <AdminPageTitle>@Resources.CastleSiege</AdminPageTitle>
@@ -21,6 +23,11 @@
     </button>
 </div>
 <p class="text-muted">@Resources.CastleSiegeManualRefreshHint</p>
+
+@if (AdminPanelSeason.Of(this.Services) == HNMO.Interfaces.HnmoSeasonInstance.Arena)
+{
+    <ArenaLordsMixNote />
+}
 
 @if (this._servers.Count == 0)
 {
@@ -98,7 +105,7 @@ else
                                 <select id="castle-siege-state" class="form-select" @bind="this._forcedState" disabled="@this._isWorking">
                                     @foreach (var state in Enum.GetValues<CastleSiegeState>())
                                     {
-                                        <option value="@state">@state</option>
+                                        <option value="@state">@FormatState(state)</option>
                                     }
                                 </select>
                                 <button title="@HelpResources.PageHelpHintForceState" type="button" class="btn btn-warning" @onclick="this.ForceStateAsync" disabled="@this._isWorking">@Resources.CastleSiegeForce</button>
@@ -186,6 +193,33 @@ else
                     </div>
                 </div>
                 <button id="castle-siege-save-rewards" title="@HelpResources.PageHelpHintSave" type="button" class="btn btn-primary" @onclick="this.SaveRewardsAsync" disabled="@this._isWorking">@Resources.CastleSiegeSaveRewards</button>
+            </div>
+        </div>
+
+        <div class="card mb-3" id="castle-siege-lords-mix">
+            <div class="card-body">
+                <h2 class="h5">@Resources.CastleSiegeLordsMix</h2>
+                <p class="text-muted">@Resources.CastleSiegeLordsMixHint</p>
+                <div class="form-check form-switch mb-3">
+                    <input id="castle-siege-lords-mix-enabled" type="checkbox" role="switch" class="form-check-input" @bind="this._lordsMixEnabled" disabled="@this._isWorking" />
+                    <label for="castle-siege-lords-mix-enabled" class="form-check-label">@Resources.CastleSiegeLordsMixEnabled</label>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <label for="castle-siege-lords-mix-limit" class="form-label">@Resources.CastleSiegeLordsMixLimit</label>
+                        <input id="castle-siege-lords-mix-limit" type="number" min="0" class="form-control" @bind="this._lordsMixLimit" disabled="@this._isWorking" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="castle-siege-lords-mix-period" class="form-label">@Resources.CastleSiegeLordsMixPeriod</label>
+                        <select id="castle-siege-lords-mix-period" class="form-select" @bind="this._lordsMixLimitPeriod" disabled="@this._isWorking">
+                            @foreach (var period in Enum.GetValues<LordsMixLimitPeriod>())
+                            {
+                                <option value="@period">@HNMO.DataModel.ModelResourceProvider.GetEnumCaption(typeof(LordsMixLimitPeriod), period)</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <button id="castle-siege-save-lords-mix" title="@HelpResources.PageHelpHintSave" type="button" class="btn btn-primary" @onclick="this.SaveLordsMixAsync" disabled="@this._isWorking">@Resources.CastleSiegeSaveLordsMix</button>
             </div>
         </div>
 

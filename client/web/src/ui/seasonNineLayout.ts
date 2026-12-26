@@ -7,10 +7,11 @@ import { fittedPanelScale, framedTop } from './nativeText.js';
 import { seasonNineFrame, seasonNinePart } from './seasonNinePictures.js';
 
 /** The windows the web draws from their frames so far; any other keeps the look it has. */
-const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window', 'blood_castle_enter', 'empire_guardian_enter', 'duel_watch', 'mu_helper_config', 'gateman']);
+const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'mix_inventory', 'my_shop', 'purchase_shop', 'character_info', 'main_frame', 'chat_input', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window', 'blood_castle_enter', 'empire_guardian_enter', 'duel_watch', 'mu_helper_config', 'gateman']);
 
+export const SEASON_NINE_CANVAS_HEIGHT = 768;
 /** One unit of the frames' canvas (768 high) in reference pixels (480 high). */
-export const SEASON_NINE_UNIT = 480 / 768;
+export const SEASON_NINE_UNIT = 480 / SEASON_NINE_CANVAS_HEIGHT;
 
 /** Whether a Season 9 panel should keep 1:1 readable text and scroll vertically on short landscape screens. */
 export const isShortLandscape = (): boolean => window.innerWidth > window.innerHeight * 1.3 && window.innerHeight < 500;
@@ -177,6 +178,8 @@ export interface SeasonNineSize { width: number; height: number; top: number; ca
 
 /** A button whose words the window's data leaves empty is not shown as an empty plate. */
 const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
+/* As wide in a frame's cell (26 of its units) as in the 20 of the other windows. */
+.s9-frame .item-count-text { width: calc(24px * var(--root-scale, 1)); }
 /* The vault's frame has four buttons in its row: without the last one the three stand in the middle, a little wider for their words. */
 .s9w-storage:has(#btn_expand.hidden) :is(#btn_insert, #btn_take, #btn_lock) { width: 80px !important; }
 .s9w-storage:has(#btn_expand.hidden) #btn_insert { left: 38.5px !important; }
@@ -189,7 +192,15 @@ const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
 .s9w-option_window .opt-nav { gap: 2px !important; }
 .s9w-option_window .opt-nav-item { height: 26px !important; line-height: 26px !important; font-size: 11px !important; }
 .s9w-option_window .opt-pane { top: 156px !important; height: 414px !important; }
-.s9w-option_window .option-row-label { color: #d8d0c0 !important; font-size: 12px !important; flex: 1 !important; }`;
+.s9w-option_window .option-row-label { color: #d8d0c0 !important; font-size: 12px !important; flex: 1 !important; }
+/* The frame's list has no text field to read a size from: the sockets' lines fill it. */
+.s9w-mix_inventory #socket_list { font-size: 11px !important; line-height: normal !important; padding: 0 !important; }
+.s9w-mix_inventory .socket-row { width: 100%; height: 15.8px; }
+/* The stats' Vietnamese names are longer than the fields before their numbers: they start further left. */
+.s9w-character_info .attr-label:lang(vi) { left: 24px !important; width: 56px !important; }
+.s9w-character_info .level-label:lang(vi) { left: 24px !important; width: 39px !important; }
+/* The frame has no Quest button, which the blinking character button leads to: it stands above the lines on a plate of the frame's. */
+.s9w-character_info #btn_quest { left: 236px; top: 229px; bottom: auto; width: 70px; height: 30px; line-height: 30px; text-align: center; font-size: 12px; color: #d8c8a8; }`;
 
 /**
  * Lays a parsed document out on its frame; returns the window's size in canvas units and the CSS of its bitmaps.
@@ -205,7 +216,11 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
   if (places.missing.length) throw new Error(`${name}: no place for ${places.missing.join(', ')}`);
 
   panel.classList.add('s9-frame', `s9w-${name}`);
-  if (theme.get(`S9Static ${name}.rml`)?.has('*')) panel.classList.add('s9-canvas-text');
+  // Bindings the Season 9 look drops: "<element>=<attributes>"; "*" is every element, for texts on the frame's scale.
+  for (const [key, attributes] of theme.get(`S9Static ${name}.rml`) ?? []) {
+    if (key === '*') { panel.classList.add('s9-canvas-text'); continue; }
+    for (const attribute of attributes.split(/\s+/)) findTarget(xml, panel, key)?.removeAttribute(attribute);
+  }
   const dpScale = entry.canvasdp ? SEASON_NINE_UNIT : 1;
   Object.assign(panel.style, { width: px(places.rect.width * dpScale), height: px(places.rect.height * dpScale) });
 
@@ -233,12 +248,72 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
     if (text) setText(target, rect, text);
     const leaf = spec.slice(spec.lastIndexOf('/') + 1);
     if (spec.includes('+') || !leaf || leaf.startsWith('@') || !rect.hasSize) continue;
-    const states = frame.states(anchorPath(entry.root, spec), ['up', 'over', 'down']);
+    const states = frame.states(anchorPath(entry.root, spec), ['up', 'over', 'down', 'selected_up', 'selected_over', 'selected_down']);
     const up = states.get('up');
     if (!up?.length || states.size < 2) continue;
     const over = states.get('over') ?? up;
-    buttons.push({ target, rect, states: new Map([['up', up], ['over', over], ['down', states.get('down') ?? over]]) });
+    const looks = new Map([['up', up], ['over', over], ['down', states.get('down') ?? over]]);
+    const lit = states.get('selected_up');
+    if (lit?.length) { // a toggle, lit while its document marks it .on
+      const litOver = states.get('selected_over') ?? lit;
+      looks.set('selected_up', lit).set('selected_over', litOver).set('selected_down', states.get('selected_down') ?? litOver);
+    }
+    buttons.push({ target, rect, states: looks });
     hidden.add(leaf); // the button draws itself
+  }
+
+  // The gauges: "<fill element>=<progress bar> up|right [<class>=<progress bar shown instead>]". The fill element is
+  // bound to the hero's fraction and clips the bar's full art, which is held at the side it grows from.
+  for (const [key, value] of theme.get(`S9Gauges ${name}.rml`) ?? []) {
+    const [spec = '', direction, ...others] = value.split(/\s+/);
+    const fill = findTarget(xml, panel, key), box = fill?.parentElement;
+    const path = anchorPath(entry.root, spec), rect = frame.find(path), art = frame.gauge(path);
+    if (!fill || !box || !rect?.hasSize || !art) throw new Error(`${name}: no gauge ${key}`);
+    const held = (look: FrameArt, classes: string): HTMLElement => {
+      const element = piece(look, rect, classes);
+      if (direction !== 'right') Object.assign(element.style, { top: 'auto', bottom: px(half(rect.y + rect.height - look.rect.y - look.rect.height)) });
+      return element;
+    };
+    addClass(fill, 's9-gauge');
+    addClass(fill, direction === 'right' ? 's9-gauge-horizontal' : 's9-gauge-vertical');
+    box.prepend(...art.back.map((look) => piece(look, rect, '')));
+    fill.after(...art.front.map((look) => piece(look, rect, '')));
+    fill.prepend(...art.fill.map((look) => held(look, 's9-gauge-main')));
+    for (const other of others) {
+      const [state = '', bar = ''] = other.split('=');
+      const full = frame.gauge(anchorPath(entry.root, bar));
+      if (!full) throw new Error(`${name}: no gauge ${other}`);
+      fill.prepend(...full.fill.map((look) => held(look, `s9-gauge-alt-${state}`)));
+      rules.push(Promise.resolve(`.s9-frame .s9-gauge .s9-gauge-alt-${state}, .s9-frame .s9-gauge.${state} .s9-gauge-main { display: none; }
+.s9-frame .s9-gauge.${state} .s9-gauge-alt-${state} { display: block; }`));
+    }
+    hidden.add(spec.slice(spec.lastIndexOf('/') + 1));
+  }
+
+  // Parts of the frame drawn inside an anchored element, which show and hide with it: "<element>=<path>[+<path>...]".
+  for (const [key, spec] of theme.get(`S9Art ${name}.rml`) ?? []) {
+    const target = findTarget(xml, panel, key), rect = target && targets.get(target);
+    if (!target || !rect) throw new Error(`${name}: no place for the art of ${key}`);
+    const paths = spec.split('+');
+    target.append(...paths.flatMap((path) => frame.art(anchorPath(entry.root, path), hidden)).map((art) => piece(art, rect, 's9-part')));
+    for (const path of paths) hidden.add(path);
+  }
+
+  // Parts the player draws in front of an element: "<path>[+]=<element> [z-index]"; "<path>+" is that part and every
+  // one after it, less what is drawn elsewhere.
+  const fronts = theme.get(`S9Front ${name}.rml`) ?? new Map<string, string>();
+  for (const [key, value] of fronts) {
+    const [id = '', zIndex = ''] = value.split(/\s+/);
+    const element = findTarget(xml, panel, id);
+    if (element?.parentElement !== panel) throw new Error(`${name}: no place in front of ${id}`);
+    const first = key.replace(/\+$/, ''), all = frame.childPaths(entry.root);
+    const paths = key === first ? [first] : all.slice(all.indexOf(first)).filter((path) => !hidden.has(path) && (path === first || !fronts.has(path)));
+    const pieces = paths.flatMap((path) => frame.art(anchorPath(entry.root, path), hidden)).map((art) => piece(art, places.rect, 's9-front'));
+    for (const front of pieces) front.style.zIndex = zIndex;
+    let after: Element = element;
+    while (after.nextElementSibling?.classList.contains('s9-front')) after = after.nextElementSibling;
+    after.after(...pieces);
+    for (const path of paths) hidden.add(path);
   }
 
   panel.prepend(...frame.art(entry.root, hidden).map((art) => piece(art, places.rect, '')));
@@ -255,12 +330,15 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
 
   buttons.forEach(({ target, rect, states }, index) => {
     addClass(target, 's9-button');
+    if (states.has('selected_up')) addClass(target, 's9-toggle');
     const looks = [...states.values()];
     if (looks.every((look) => look.length === 1 && sameRect(look[0]!.rect, rect))) {
       addClass(target, `s9btn-${index}`);
       const selector = `.s9-frame ${target.id ? `#${target.id}` : ''}.s9-button.s9btn-${index}`;
-      for (const [state, when] of [['up', ''], ['over', ':hover'], ['down', ':active']] as const) {
-        rules.push(artCss(states.get(state)![0]!, dpScale).then((css) => `${selector}${when} { ${css} }`));
+      const like = `#${entry.element}.s9-frame .s9-like-${target.id}`; // HNMO's own button beside it, on the same plate
+      for (const [state, when] of [['up', ''], ['over', ':hover'], ['down', ':active'], ['selected_up', '.on'], ['selected_over', '.on:hover'], ['selected_down', '.on:active']] as const) {
+        const look = states.get(state)?.[0];
+        if (look) rules.push(artCss(look, dpScale).then((css) => `${selector}${when}, ${like}${when} { ${css} }`));
       }
       return;
     }

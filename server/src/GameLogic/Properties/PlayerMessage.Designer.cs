@@ -1886,6 +1886,24 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0} has a Jewel of Harmony option and can't be sold in a personal store. Take it out to open the store..
+        /// </summary>
+        public static string PlayerShopHarmonyItem {
+            get {
+                return ResourceManager.GetString("PlayerShopHarmonyItem", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Set a price for every item before you open the store..
+        /// </summary>
+        public static string PlayerShopItemWithoutPrice {
+            get {
+                return ResourceManager.GetString("PlayerShopItemWithoutPrice", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Your store is empty..
         /// </summary>
         public static string PlayerShopIsEmpty {
@@ -3696,6 +3714,51 @@ namespace HNMO.GameLogic.Properties {
         public static string TalismanAlreadyInUse {
             get {
                 return ResourceManager.GetString("TalismanAlreadyInUse", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This item can't be used on this map..
+        /// </summary>
+        public static string ItemCantBeUsedOnThisMap {
+            get {
+                return ResourceManager.GetString("ItemCantBeUsedOnThisMap", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Only the guild master of the guild which owns the castle can use the Lord's Mix..
+        /// </summary>
+        public static string LordsMixOnlyForCastleOwner {
+            get {
+                return ResourceManager.GetString("LordsMixOnlyForCastleOwner", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The Lord's Mix is switched off on this server..
+        /// </summary>
+        public static string LordsMixSwitchedOff {
+            get {
+                return ResourceManager.GetString("LordsMixSwitchedOff", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The limit of the Lord's Mix is reached; it can be used again in the next period..
+        /// </summary>
+        public static string LordsMixLimitReached {
+            get {
+                return ResourceManager.GetString("LordsMixLimitReached", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Take all items out of the Castle Senior&apos;s mix box first..
+        /// </summary>
+        public static string CastleSeniorMixBoxNotEmpty {
+            get {
+                return ResourceManager.GetString("CastleSeniorMixBoxNotEmpty", resourceCulture);
             }
         }
     }

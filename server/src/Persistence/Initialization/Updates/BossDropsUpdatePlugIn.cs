@@ -169,7 +169,10 @@ public class BossDropsUpdatePlugIn : UpdatePlugInBase
         box.DropItems.Add(money);
     }
 
-    private static void AddGoldenMonsters(IContext context, GameConfiguration gameConfiguration)
+    /// <summary>Adds the golden monsters which are missing, and names the values which were saved without their stat.</summary>
+    /// <param name="context">The context.</param>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    internal static void AddGoldenMonsters(IContext context, GameConfiguration gameConfiguration)
     {
         foreach (var golden in GoldenMonsters)
         {

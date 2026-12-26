@@ -37,11 +37,15 @@ public partial class ItemStatTerms
     /// <remarks>
     /// With <see cref="ItemStatTermState.Values"/> and no <see cref="Table"/>, the profile names a table which this configuration doesn't have.
     /// </remarks>
+    // The game does not read it: each item names its level bonus table itself. Only new game data is made with it, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public ItemStatTermState TableState { get; set; }
 
     /// <summary>
     /// Gets or sets the level bonus table: what each item level adds to the stat.
     /// </summary>
+    // The game does not read it: each item names its level bonus table itself. Only new game data is made with it, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public virtual ItemLevelBonusTable? Table { get; set; }
 
     /// <summary>
@@ -93,6 +97,8 @@ public partial class ItemStatTerms
     /// Gets or sets what each item level adds after the magic power is halved. Only for the rises of the magic power;
     /// <c>null</c> means it isn't written by the profile.
     /// </summary>
+    // Nothing reads it: the level bonus tables of the items contain it already, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public int? PerLevelAfterHalving { get; set; }
 
     /// <inheritdoc />

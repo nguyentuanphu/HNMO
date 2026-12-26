@@ -135,7 +135,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
     head.className = 'hnmo-escrow-head';
     const title = document.createElement('h3');
     title.className = 'hnmo-escrow-title';
-    title.textContent = t('Escrow Contracts (Shift+F6)', 'Hợp đồng Ký gửi (Shift+F6)');
+    title.textContent = t('Escrow Contracts (Shift+C)', 'Hợp đồng Ký gửi (Shift+C)');
 
     const controls = document.createElement('div');
     controls.className = 'account-actions';

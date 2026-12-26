@@ -12,7 +12,7 @@
 <PaymentsBetaNotice />
 <PageHelp Text="@Resources.PageHelpTextEscrowContracts">
     <ul class="mb-0 mt-1">
-        <li>@L("Players open Contracts in-game via Shift+F6 or /contract.", "Người chơi mở Hợp đồng trong game bằng Shift+F6 hoặc /contract.")</li>
+        <li>@L("Players open Contracts in-game via Shift+C or /contract.", "Người chơi mở Hợp đồng trong game bằng Shift+C hoặc /contract.")</li>
         <li>@L("The server holds the seller's goods. Payment and delivery happen in the same moment, so nobody can cheat the other. Whoever is offline or has a full bag gets the things later, in the Contracts window.", "Máy chủ giữ hàng của người bán. Trả tiền và giao hàng diễn ra cùng một lúc nên không ai lừa được ai. Ai đang offline hoặc đầy túi sẽ nhận sau, trong cửa sổ Hợp đồng.")</li>
         <li>@L("Freeze stops an open contract while you look into it. Cancel ends it and gives the goods back to the seller.", "Đóng băng để tạm dừng hợp đồng trong lúc bạn kiểm tra. Hủy để kết thúc hợp đồng và trả hàng cho người bán.")</li>
     </ul>
@@ -74,7 +74,7 @@ else if (this._configuration is { } c)
                                 @if (frozen.Items.Count > 0)
                                 {
                                     <span>@L("Goods held by the server", "Hàng máy chủ đang giữ"): <strong>@GoodsText(frozen.Items, frozen.Zen, frozen.Jewels)</strong></span>
-                                    <button type="button" class="btn btn-sm btn-outline-primary ms-2" title="@L("Give the goods back to the account which put them in; it claims them in Contracts (Shift+F6).", "Trả hàng về tài khoản đã ký gửi; tài khoản nhận ở Hợp đồng (Shift+F6).")" @onclick="() => this.ReturnFrozenGoodsAsync(frozen, false)">@L("Return to original account", "Trả về tài khoản gốc")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary ms-2" title="@L("Give the goods back to the account which put them in; it claims them in Contracts (Shift+C).", "Trả hàng về tài khoản đã ký gửi; tài khoản nhận ở Hợp đồng (Shift+C).")" @onclick="() => this.ReturnFrozenGoodsAsync(frozen, false)">@L("Return to original account", "Trả về tài khoản gốc")</button>
                                     @if (this._confirmReturnId == frozen.DeliveryId)
                                     {
                                         <div class="alert alert-warning small mt-1 mb-0 py-1" data-escrow-confirm-return="@frozen.DeliveryId">
@@ -119,7 +119,7 @@ else if (this._configuration is { } c)
                                     <small>@L("Contract", "Hợp đồng") <code>@stuck.ContractId</code></small>
                                 </span>
                                 <span class="edit-row__buttons">
-                                    <button type="button" class="btn btn-sm btn-outline-primary" title="@L("Give the items back to the account which put them in; it claims them in Contracts (Shift+F6).", "Trả vật phẩm về tài khoản đã ký gửi; tài khoản nhận ở Hợp đồng (Shift+F6).")" disabled="@(holder == Guid.Empty)" @onclick="() => this.ReturnStuckBoundAsync(stuck)">@L("Return to original account", "Trả về tài khoản gốc")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" title="@L("Give the items back to the account which put them in; it claims them in Contracts (Shift+C).", "Trả vật phẩm về tài khoản đã ký gửi; tài khoản nhận ở Hợp đồng (Shift+C).")" disabled="@(holder == Guid.Empty)" @onclick="() => this.ReturnStuckBoundAsync(stuck)">@L("Return to original account", "Trả về tài khoản gốc")</button>
                                 </span>
                             </div>
                         </div>

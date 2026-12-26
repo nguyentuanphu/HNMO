@@ -450,6 +450,12 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
                 return;
             }
 
+            if (BotHourReport.Of(gameContext).TakeIfDue(state.Manager.BotCount) is { } hour)
+            {
+                using var scope = logger.BeginScope(gameContext);
+                logger.LogInformation("Bots in the last hour: {Hour}.", hour);
+            }
+
             var hasRespawned = await this.RespawnPendingAsync(gameContext, state).ConfigureAwait(false);
             await this.RestartFaultedBotsAsync(gameContext, state, logger).ConfigureAwait(false);
             await this.EvolveDueMastersAsync(gameContext, state, logger).ConfigureAwait(false);
