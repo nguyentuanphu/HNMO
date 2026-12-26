@@ -137,6 +137,28 @@ public class AbsentGuildMasterTest
         this.VerifyPassed(null);
     }
 
+    /// <summary>The day changes at midnight in the server's configured time zone, not always Sydney time.</summary>
+    [Test]
+    public async Task DayFollowsServerTimeZoneAsync()
+    {
+        this._limits.Configuration = new GuildLimitsConfiguration { AbsentMasterDays = 1 };
+        this._context.ServerTimeZone = TimeZoneInfo.Utc;
+        // 13:01 UTC is already the next day in Sydney (+11), but still the same day in UTC.
+        await this._plugIn.CheckAsync(this._context, new DateTime(2026, 12, 23, 12, 59, 0, DateTimeKind.Utc)).ConfigureAwait(false);
+        await this._plugIn.CheckAsync(this._context, new DateTime(2026, 12, 23, 13, 1, 0, DateTimeKind.Utc)).ConfigureAwait(false);
+        Assert.That(this._store.Data.RunDays, Is.EqualTo(1));
+        this.VerifyPassed(null);
+
+        // Passing UTC midnight counts the new day.
+        await this._plugIn.CheckAsync(this._context, new DateTime(2026, 12, 24, 0, 1, 0, DateTimeKind.Utc)).ConfigureAwait(false);
+        Assert.That(this._store.Data.RunDays, Is.EqualTo(2));
+        this.VerifyPassed(null);
+
+        await this._plugIn.CheckAsync(this._context, new DateTime(2026, 12, 25, 0, 1, 0, DateTimeKind.Utc)).ConfigureAwait(false);
+        Assert.That(this._store.Data.RunDays, Is.EqualTo(3));
+        this.VerifyPassed("Strong");
+    }
+
     private static GuildListEntry Member(string name, GuildPosition position, byte serverId)
         => new() { PlayerName = name, PlayerPosition = position, ServerId = serverId };
 

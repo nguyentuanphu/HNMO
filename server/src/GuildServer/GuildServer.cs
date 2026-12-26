@@ -296,46 +296,53 @@ public class GuildServer : IGuildServer
     /// <inheritdoc/>
     public async ValueTask<bool> PassLeadershipAsync(uint guildId, string masterName, string successorName)
     {
-        using var relationshipLock = await this._relationshipChangeLock.LockAsync().ConfigureAwait(false);
-        if (this.GetGuildContainer(guildId, successorName) is not { } guild
-            || this.FindGuildMember(guild, guildId, masterName) is not { Status: GuildPosition.GuildMaster } master
-            || this.FindGuildMember(guild, guildId, successorName) is not { } successor
-            || successor.Id == master.Id
-            || !guild.Members.TryGetValue(master.Id, out var masterEntry)
-            || !guild.Members.TryGetValue(successor.Id, out var successorEntry)
-            || masterEntry.ServerId != OfflineServerId)
+        byte notifyServerId;
+        string? notifyName;
+        using (await this._relationshipChangeLock.LockAsync().ConfigureAwait(false))
         {
-            return false;
+            if (this.GetGuildContainer(guildId, successorName) is not { } guild
+                || this.FindGuildMember(guild, guildId, masterName) is not { Status: GuildPosition.GuildMaster } master
+                || this.FindGuildMember(guild, guildId, successorName) is not { } successor
+                || successor.Id == master.Id
+                || !guild.Members.TryGetValue(master.Id, out var masterEntry)
+                || !guild.Members.TryGetValue(successor.Id, out var successorEntry)
+                || masterEntry.ServerId != OfflineServerId)
+            {
+                return false;
+            }
+
+            var previousRole = successor.Status;
+            var isSaved = false;
+            try
+            {
+                master.Status = GuildPosition.NormalMember;
+                successor.Status = GuildPosition.GuildMaster;
+                isSaved = await guild.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                this._logger.LogError(ex, "Error when passing guild {GuildId} to another member.", guildId);
+            }
+
+            if (!isSaved)
+            {
+                // Otherwise the next save of this guild would store it silently.
+                master.Status = GuildPosition.GuildMaster;
+                successor.Status = previousRole;
+                return false;
+            }
+
+            masterEntry.PlayerPosition = GuildPosition.NormalMember;
+            successorEntry.PlayerPosition = GuildPosition.GuildMaster;
+            notifyServerId = successorEntry.ServerId;
+            notifyName = successorEntry.PlayerName;
         }
 
-        var previousRole = successor.Status;
-        var isSaved = false;
-        try
-        {
-            master.Status = GuildPosition.NormalMember;
-            successor.Status = GuildPosition.GuildMaster;
-            isSaved = await guild.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            this._logger.LogError(ex, "Error when passing guild {GuildId} to another member.", guildId);
-        }
-
-        if (!isSaved)
-        {
-            // Otherwise the next save of this guild would store it silently.
-            master.Status = GuildPosition.GuildMaster;
-            successor.Status = previousRole;
-            return false;
-        }
-
-        masterEntry.PlayerPosition = GuildPosition.NormalMember;
-        successorEntry.PlayerPosition = GuildPosition.GuildMaster;
-        if (successorEntry.ServerId != OfflineServerId && successorEntry.PlayerName is { } name)
+        if (notifyServerId != OfflineServerId && notifyName is not null)
         {
             try
             {
-                await this._changePublisher.AssignGuildToPlayerAsync(successorEntry.ServerId, name, new GuildMemberStatus(guildId, GuildPosition.GuildMaster)).ConfigureAwait(false);
+                await this._changePublisher.AssignGuildToPlayerAsync(notifyServerId, notifyName, new GuildMemberStatus(guildId, GuildPosition.GuildMaster)).ConfigureAwait(false);
             }
             catch (Exception ex)
             {

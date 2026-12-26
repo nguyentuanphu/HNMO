@@ -88,7 +88,7 @@ public sealed class AbsentGuildMasterPlugIn : IPeriodicTaskPlugIn
         int today;
         lock (this.Store.Lock)
         {
-            today = this.Store.CountDay(utcNow);
+            today = this.Store.CountDay(utcNow, gameContext.ServerTimeZone);
         }
 
         foreach (var guild in players.Where(p => p.GuildStatus is not null && !BotFairnessRules.IsBot(p)).GroupBy(p => p.GuildStatus!.GuildId))

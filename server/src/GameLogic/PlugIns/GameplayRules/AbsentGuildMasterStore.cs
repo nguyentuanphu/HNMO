@@ -43,12 +43,15 @@ public sealed class AbsentGuildMasterStore
     /// <summary>Gets the data.</summary>
     public AbsentGuildMasterData Data { get; private set; }
 
-    /// <summary>Counts the day (Sydney time), when it's another one than at the last call.</summary>
+    /// <summary>Counts the day in the server's time zone, when it's another one than at the last call.</summary>
     /// <param name="utcNow">The current time.</param>
+    /// <param name="timeZone">The server's time zone; Sydney time by default.</param>
     /// <returns>The number of days on which the server ran.</returns>
-    public int CountDay(DateTime utcNow)
+    public int CountDay(DateTime utcNow, TimeZoneInfo? timeZone = null)
     {
-        var today = Clock.Day(utcNow).DayNumber;
+        var today = timeZone is null
+            ? Clock.Day(utcNow).DayNumber
+            : DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utcNow.Kind == DateTimeKind.Utc ? utcNow : utcNow.ToUniversalTime(), timeZone)).DayNumber;
         if (this.Data.LastDay != today)
         {
             this.Data.LastDay = today;
