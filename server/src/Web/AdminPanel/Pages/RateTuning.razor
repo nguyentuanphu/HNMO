@@ -52,10 +52,10 @@ else
                         <input id="rtSoulOv" class="form-check-input" type="checkbox" @bind="this._configuration.OverrideSoulRates" />
                         <label class="form-check-label" for="rtSoulOv" title="@L("Override default Jewel of Soul success and Luck bonus rates.", "Ghi đè tỉ lệ thành công mặc định của Ngọc Tâm Linh (Soul).")">@L("Override Jewel of Soul Rates", "Tùy Chỉnh Tỉ Lệ Soul")</label>
                     </div>
-                    <label class="form-label" title="@L("Base Soul upgrade chance without Luck (0..100%).", "Tỉ lệ ép Soul cơ bản không Luck (0..100%).")">@L("Soul Base Rate (%)", "Tỉ Lệ Soul Cơ Bản (%)")</label>
-                    <input type="number" class="form-control form-control-sm mb-2" min="0" max="100" @bind="this._configuration.SoulSuccessRatePercent" />
-                    <label class="form-label" title="@L("Bonus chance added when the item has Luck (0..100%).", "Tỉ lệ cộng thêm khi trang bị có dòng May Mắn (Luck).")">@L("Soul Luck Bonus (%)", "Cộng Thêm Luck Soul (%)")</label>
-                    <input type="number" class="form-control form-control-sm" min="0" max="100" @bind="this._configuration.SoulLuckBonusPercent" />
+                    <label class="form-label" for="rtSoulBase" title="@L("Base Soul upgrade chance without Luck (0..100%).", "Tỉ lệ ép Soul cơ bản không Luck (0..100%).")">@L("Soul Base Rate (%)", "Tỉ lệ Soul Cơ Bản (%)")</label>
+                    <input id="rtSoulBase" type="number" class="form-control form-control-sm mb-2" min="0" max="100" @bind="this._configuration.SoulSuccessRatePercent" />
+                    <label class="form-label" for="rtSoulLuck" title="@L("Bonus chance added when the item has Luck (0..100%).", "Tỉ lệ cộng thêm khi trang bị có dòng May Mắn (Luck).")">@L("Soul Luck Bonus (%)", "Cộng Thêm Luck Soul (%)")</label>
+                    <input id="rtSoulLuck" type="number" class="form-control form-control-sm" min="0" max="100" @bind="this._configuration.SoulLuckBonusPercent" />
                 </div>
 
                 <div class="col-md-4">
@@ -63,11 +63,11 @@ else
                         <input id="rtLifeOv" class="form-check-input" type="checkbox" @bind="this._configuration.OverrideLifeRate" />
                         <label class="form-check-label" for="rtLifeOv" title="@L("Override default Jewel of Life upgrade success rate.", "Ghi đè tỉ lệ thành công của Ngọc Sinh Mệnh (Life).")">@L("Override Jewel of Life Rate", "Tùy Chỉnh Tỉ Lệ Life")</label>
                     </div>
-                    <label class="form-label" title="@L("Jewel of Life option add/upgrade chance (0..100%).", "Tỉ lệ ép thêm/tăng cấp dòng Ngọc Sinh Mệnh (0..100%).")">@L("Life Success Rate (%)", "Tỉ Lệ Thành Công Life (%)")</label>
-                    <input type="number" class="form-control form-control-sm mb-2" min="0" max="100" @bind="this._configuration.LifeSuccessRatePercent" />
-                    <label class="form-label" title="@L("Max Life +Option tier (4 = +16 dmg/def / 4% rec, 7 = +28 dmg/def / 7% rec).", "Mốc dòng Life tối đa (4 = +16 / 4% hồi, 7 = +28 / 7% hồi).")">@L("Max Life Option Level (1..7)", "Giới Hạn Cấp Option Life (1..7)")</label>
+                    <label class="form-label" for="rtLifeRate" title="@L("Jewel of Life option add/upgrade chance (0..100%).", "Tỉ lệ ép thêm/tăng cấp dòng Ngọc Sinh Mệnh (0..100%).")">@L("Life Success Rate (%)", "Tỉ Lệ Thành Công Life (%)")</label>
+                    <input id="rtLifeRate" type="number" class="form-control form-control-sm mb-2" min="0" max="100" @bind="this._configuration.LifeSuccessRatePercent" />
+                    <label class="form-label" for="rtMaxLifeOpt" title="@L("Max Life +Option tier (4 = +16 dmg/def / 4% rec, 7 = +28 dmg/def / 7% rec).", "Mốc dòng Life tối đa (4 = +16 / 4% hồi, 7 = +28 / 7% hồi).")">@L("Max Life Option Level (1..7)", "Giới Hạn Cấp Option Life (1..7)")</label>
                     <div class="input-group input-group-sm">
-                        <input type="number" class="form-control" min="1" max="7" @bind="this._configuration.MaxLifeOptionLevel" />
+                        <input id="rtMaxLifeOpt" type="number" class="form-control" min="1" max="7" @bind="this._configuration.MaxLifeOptionLevel" />
                         <button type="button" class="btn btn-outline-secondary" title="@L("Standard cap (+16)", "Chuẩn (+16)")" @onclick="() => this._configuration.MaxLifeOptionLevel = 4">+16</button>
                         @if (!HNMO.Interfaces.HnmoSeasonInstance.IsClassic)
                         {
@@ -81,10 +81,10 @@ else
                         <input id="rtBroadcast" class="form-check-input" type="checkbox" @bind="this._configuration.BroadcastHighLevelChaosMix" />
                         <label class="form-check-label" for="rtBroadcast" title="@L("Announce high-level Chaos Machine crafting successes globally in gold text.", "Gửi thông báo toàn máy chủ khi có người ép Chaos lên cấp cao thành công.")">@L("Broadcast High Chaos Mix Success", "Thông Báo Toàn Server Khi Ép Chaos Cấp Cao")</label>
                     </div>
-                    <label class="form-label" title="@L("Minimum resulting item level required to broadcast (default 15).", "Cấp trang bị sau ép tối thiểu để phát thông báo (mặc định +15).")">@L("Broadcast Min Item Level", "Cấp Đồ Ép Tối Thiểu Thông Báo")</label>
-                    <input type="number" class="form-control form-control-sm mb-2" min="10" max="15" @bind="this._configuration.BroadcastMinChaosMixLevel" />
-                    <label class="form-label" title="@L("Global monster Zen drop multiplier (10..1000%, 100 = default).", "Hệ số rớt Zen từ quái toàn máy chủ (10..1000%, 100 = mặc định).")">@L("Zen Drop Multiplier (%)", "Hệ Số Rớt Zen (%)")</label>
-                    <input type="number" class="form-control form-control-sm" min="10" max="1000" @bind="this._configuration.ZenDropMultiplierPercent" />
+                    <label class="form-label" for="rtBroadcastMinLvl" title="@L("Minimum resulting item level required to broadcast (default 15).", "Cấp trang bị sau ép tối thiểu để phát thông báo (mặc định +15).")">@L("Broadcast Min Item Level", "Cấp Đồ Ép Tối Thiểu Thông Báo")</label>
+                    <input id="rtBroadcastMinLvl" type="number" class="form-control form-control-sm mb-2" min="10" max="15" @bind="this._configuration.BroadcastMinChaosMixLevel" />
+                    <label class="form-label" for="rtZenMult" title="@L("Global monster Zen drop multiplier (10..1000%, 100 = default).", "Hệ số rớt Zen từ quái toàn máy chủ (10..1000%, 100 = mặc định).")">@L("Zen Drop Multiplier (%)", "Hệ Số Rớt Zen (%)")</label>
+                    <input id="rtZenMult" type="number" class="form-control form-control-sm" min="10" max="1000" @bind="this._configuration.ZenDropMultiplierPercent" />
                 </div>
             </div>
         </div>
@@ -105,8 +105,8 @@ else
                 <thead>
                     <tr>
                         <th>@L("Class Line", "Hệ Nhân Vật")</th>
-                        <th style="width: 180px;">@L("PvP Damage (%)", "Sát Thương PvP (%)")</th>
-                        <th style="width: 180px;">@L("PvM Damage (%)", "Sát Thương PvM (%)")</th>
+                        <th id="rt-col-pvp" style="width: 180px;">@L("PvP Damage (%)", "Sát Thương PvP (%)")</th>
+                        <th id="rt-col-pvm" style="width: 180px;">@L("PvM Damage (%)", "Sát Thương PvM (%)")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -123,15 +123,18 @@ else
                     }
                     @foreach (var entry in classRates)
                     {
+                        var rowId = $"rt-row-{entry.NameEn.Replace(' ', '-').ToLowerInvariant()}";
                         <tr>
-                            <td>@(IsVi ? entry.NameVi : entry.NameEn)</td>
+                            <td id="@rowId">@(IsVi ? entry.NameVi : entry.NameEn)</td>
                             <td>
                                 <input type="number" class="form-control form-control-sm" min="10" max="500"
+                                       aria-labelledby="@($"{rowId} rt-col-pvp")"
                                        title="@L("Damage multiplier against other players (10..500%).", "Hệ số sát thương lên người chơi khác (10..500%).")"
                                        @bind="entry.PvpDamagePercent" />
                             </td>
                             <td>
                                 <input type="number" class="form-control form-control-sm" min="10" max="500"
+                                       aria-labelledby="@($"{rowId} rt-col-pvm")"
                                        title="@L("Damage multiplier against monsters and bosses (10..500%).", "Hệ số sát thương lên quái vật và boss (10..500%).")"
                                        @bind="entry.PvmDamagePercent" />
                             </td>

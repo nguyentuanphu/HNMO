@@ -23,7 +23,7 @@
             <th colspan="4">
                 <div class="input-group">
                     <span class="input-group-text"><span class="oi oi-magnifying-glass" aria-hidden="true"></span></span>
-                    <input class="form-control small" type="search" autofocus @bind="@this._guildService.SearchFilter" @bind:event="oninput" placeholder="@Resources.Search ..."/>
+                    <input class="form-control small" type="search" autofocus aria-label="@Resources.Search" @bind="@this._guildService.SearchFilter" @bind:event="oninput" placeholder="@Resources.Search ..."/>
                 </div>
             </th>
         </FilterHeader>
