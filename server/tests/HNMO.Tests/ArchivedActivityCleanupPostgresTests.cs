@@ -1,0 +1,239 @@
+// <copyright file="ArchivedActivityCleanupPostgresTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System.IO;
+using System.Threading;
+using HNMO.Persistence.EntityFramework;
+using Npgsql;
+
+/// <summary>
+/// Real PostgreSQL integration tests for <see cref="ArchivedActivityCleanup"/>
+/// (requires <c>HNMO_TEST_POSTGRES</c> pointing to a disposable PostgreSQL instance).
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public sealed class ArchivedActivityCleanupPostgresTests
+{
+    private string _baseConn = string.Empty;
+    private string _backupDir = string.Empty;
+
+    /// <summary>Checks <c>HNMO_TEST_POSTGRES</c> and prepares a temp backup directory.</summary>
+    [OneTimeSetUp]
+    public void OneTimeSetUp()
+    {
+        this._baseConn = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES") ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(this._baseConn) || this._baseConn == "1")
+        {
+            Assert.Ignore("Set HNMO_TEST_POSTGRES to a PostgreSQL connection string to run real-PG archived activity cleanup tests.");
+        }
+
+        this._backupDir = Path.Combine(Path.GetTempPath(), $"hnmo_act_clean_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(this._backupDir);
+    }
+
+    /// <summary>Cleans up the temp backup directory.</summary>
+    [OneTimeTearDown]
+    public void OneTimeTearDown()
+    {
+        if (!string.IsNullOrWhiteSpace(this._backupDir) && Directory.Exists(this._backupDir))
+        {
+            Directory.Delete(this._backupDir, recursive: true);
+        }
+    }
+
+    /// <summary>When backup verification fails, nothing is deleted.</summary>
+    [Test]
+    public async Task CleanupAsync_WhenBackupVerifyFails_DeletesNothing()
+    {
+        var (dbName, connStr) = await this.CreateDisposableDbAsync("s63").ConfigureAwait(false);
+        try
+        {
+            await InsertArchivedRowAsync(connStr, "old-1", """{"status":"settled"}""", DateTime.UtcNow.AddDays(-120)).ConfigureAwait(false);
+            await InsertArchivedRowAsync(connStr, "old-2", """{"status":"settled"}""", DateTime.UtcNow.AddDays(-120)).ConfigureAwait(false);
+
+            Assert.ThrowsAsync<InvalidDataException>(async () =>
+                await ArchivedActivityCleanup.CleanupAsync(
+                    connStr,
+                    "Season 6.3",
+                    this._backupDir,
+                    90,
+                    beforeBackupVerifyAsync: async (path, _) =>
+                    {
+                        await File.WriteAllBytesAsync(path, [1, 2, 3, 4]).ConfigureAwait(false);
+                    }).ConfigureAwait(false));
+
+            Assert.That(await CountArchivedRowsAsync(connStr).ConfigureAwait(false), Is.EqualTo(2));
+        }
+        finally
+        {
+            await this.DropDisposableDbAsync(dbName).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>When cancelled mid-delete, the backup file is complete and remaining rows stay.</summary>
+    [Test]
+    public async Task CleanupAsync_WhenStoppedInMiddle_BackupIsCompleteAndRemainingRowsStay()
+    {
+        var (dbName, connStr) = await this.CreateDisposableDbAsync("s9").ConfigureAwait(false);
+        try
+        {
+            for (var i = 0; i < 5; i++)
+            {
+                await InsertArchivedRowAsync(connStr, $"old-{i}", """{"status":"settled"}""", DateTime.UtcNow.AddDays(-200)).ConfigureAwait(false);
+            }
+
+            using var cts = new CancellationTokenSource();
+            var deletedBatches = 0;
+
+            Assert.CatchAsync<OperationCanceledException>(async () =>
+                await ArchivedActivityCleanup.CleanupAsync(
+                    connStr,
+                    "Season 9",
+                    this._backupDir,
+                    180,
+                    batchSize: 2,
+                    onBatchDeletedAsync: _ =>
+                    {
+                        deletedBatches++;
+                        cts.Cancel();
+                        return Task.CompletedTask;
+                    },
+                    cancellationToken: cts.Token).ConfigureAwait(false));
+
+            Assert.That(deletedBatches, Is.EqualTo(1));
+            Assert.That(await CountArchivedRowsAsync(connStr).ConfigureAwait(false), Is.EqualTo(3));
+
+            var backups = Directory.GetFiles(this._backupDir, "activity-cleanup-season-9-*.jsonl.gz");
+            Assert.That(backups, Has.Length.EqualTo(1));
+            var verifiedCount = await ArchivedActivityCleanup.VerifyBackupAsync(backups[0], CancellationToken.None).ConfigureAwait(false);
+            Assert.That(verifiedCount, Is.EqualTo(5));
+        }
+        finally
+        {
+            await this.DropDisposableDbAsync(dbName).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Open trade, coin, and escrow records and newer rows are preserved.</summary>
+    [Test]
+    public async Task CleanupAsync_PreservesOpenTradeCoinAndEscrowRecords()
+    {
+        var (dbName, connStr) = await this.CreateDisposableDbAsync("pres").ConfigureAwait(false);
+        try
+        {
+            var oldDate = DateTime.UtcNow.AddDays(-400);
+            await InsertArchivedRowAsync(connStr, "del-1", """{"status":"settled"}""", oldDate).ConfigureAwait(false);
+            await InsertArchivedRowAsync(connStr, "open-status", """{"status":"open"}""", oldDate).ConfigureAwait(false);
+            await InsertArchivedRowAsync(connStr, "unsettled", """{"settled":"false"}""", oldDate).ConfigureAwait(false);
+            await InsertArchivedRowAsync(connStr, "escrow-ref", """{"contractId":"c-100"}""", oldDate).ConfigureAwait(false);
+            await InsertArchivedRowAsync(connStr, "recent-1", """{"status":"settled"}""", DateTime.UtcNow.AddDays(-10)).ConfigureAwait(false);
+            await InsertActiveStateAsync(connStr, "escrow.contract", "c-100", """{"state":"open"}""").ConfigureAwait(false);
+
+            var preview = await ArchivedActivityCleanup.PreviewAsync(connStr, "Classic", 365).ConfigureAwait(false);
+            Assert.That(preview.RowCount, Is.EqualTo(1));
+
+            var result = await ArchivedActivityCleanup.CleanupAsync(connStr, "Classic", this._backupDir, 365).ConfigureAwait(false);
+            Assert.That(result.DeletedRows, Is.EqualTo(1));
+            Assert.That(await CountArchivedRowsAsync(connStr).ConfigureAwait(false), Is.EqualTo(4));
+        }
+        finally
+        {
+            await this.DropDisposableDbAsync(dbName).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Cleaning up one season leaves other seasons' databases untouched.</summary>
+    [TestCase("s6_3")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async Task CleanupAsync_OnlyTouchesSelectedSeasonDatabase(string seasonSlug)
+    {
+        var (dbA, connA) = await this.CreateDisposableDbAsync(seasonSlug).ConfigureAwait(false);
+        var (dbB, connB) = await this.CreateDisposableDbAsync("other").ConfigureAwait(false);
+        try
+        {
+            var oldDate = DateTime.UtcNow.AddDays(-120);
+            await InsertArchivedRowAsync(connA, "a-1", """{"status":"settled"}""", oldDate).ConfigureAwait(false);
+            await InsertArchivedRowAsync(connB, "b-1", """{"status":"settled"}""", oldDate).ConfigureAwait(false);
+
+            var result = await ArchivedActivityCleanup.CleanupAsync(connA, seasonSlug, this._backupDir, 90).ConfigureAwait(false);
+            Assert.That(result.DeletedRows, Is.EqualTo(1));
+            Assert.That(await CountArchivedRowsAsync(connA).ConfigureAwait(false), Is.EqualTo(0));
+            Assert.That(await CountArchivedRowsAsync(connB).ConfigureAwait(false), Is.EqualTo(1));
+        }
+        finally
+        {
+            await this.DropDisposableDbAsync(dbA).ConfigureAwait(false);
+            await this.DropDisposableDbAsync(dbB).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<(string DbName, string ConnStr)> CreateDisposableDbAsync(string tag)
+    {
+        var dbName = $"hnmo_cln_{tag}_{Guid.NewGuid():N}"[..28];
+        await this.ExecMaintenanceAsync($"CREATE DATABASE \"{dbName}\"").ConfigureAwait(false);
+        var connStr = new NpgsqlConnectionStringBuilder(this._baseConn) { Database = dbName }.ConnectionString;
+        var backend = new PostgresHnmoPlayerStateRowBackend(connStr);
+        backend.EnsureSchema();
+        return (dbName, connStr);
+    }
+
+    private Task DropDisposableDbAsync(string dbName)
+        => this.ExecMaintenanceAsync(
+            $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{dbName}' AND pid <> pg_backend_pid(); DROP DATABASE IF EXISTS \"{dbName}\";");
+
+    private async Task ExecMaintenanceAsync(string sql)
+    {
+        await using var conn = new NpgsqlConnection(this._baseConn);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = sql;
+        await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+    }
+
+    private static async Task InsertArchivedRowAsync(string connStr, string scopeId, string payloadJson, DateTime archivedAtUtc)
+    {
+        await using var conn = new NpgsqlConnection(connStr);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO hnmo.archived_feature_state (feature, scope_id, payload_json, updated_at_utc, archived_at_utc)
+            VALUES (@f, @s, @p::jsonb, @u, @a);
+            """;
+        cmd.Parameters.AddWithValue("f", ArchivedActivityCleanup.ActivityFeatureKey);
+        cmd.Parameters.AddWithValue("s", scopeId);
+        cmd.Parameters.AddWithValue("p", payloadJson);
+        cmd.Parameters.AddWithValue("u", archivedAtUtc);
+        cmd.Parameters.AddWithValue("a", archivedAtUtc);
+        await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+    }
+
+    private static async Task InsertActiveStateAsync(string connStr, string feature, string scopeId, string payloadJson)
+    {
+        await using var conn = new NpgsqlConnection(connStr);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc)
+            VALUES (@f, @s, @p::jsonb, NOW());
+            """;
+        cmd.Parameters.AddWithValue("f", feature);
+        cmd.Parameters.AddWithValue("s", scopeId);
+        cmd.Parameters.AddWithValue("p", payloadJson);
+        await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+    }
+
+    private static async Task<int> CountArchivedRowsAsync(string connStr)
+    {
+        await using var conn = new NpgsqlConnection(connStr);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*)::int FROM hnmo.archived_feature_state WHERE feature = @f;";
+        cmd.Parameters.AddWithValue("f", ArchivedActivityCleanup.ActivityFeatureKey);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync().ConfigureAwait(false));
+    }
+}

@@ -5,12 +5,15 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using System.IO;
 using System.Text.Json;
+using HNMO.Interfaces;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -32,6 +35,12 @@ public partial class ActivityLog : ComponentBase
     private string _toSydneyText = string.Empty;
     private bool _isLoading = true;
     private bool _isSaving;
+    private int _cleanupOlderThanDays = 90;
+    private bool _isPreviewing;
+    private bool _isCleaning;
+    private string _cleanupConfirmText = string.Empty;
+    private ArchivedActivityCleanupPreview? _cleanupPreview;
+    private ArchivedActivityCleanupResult? _lastCleanupResult;
     private PlugInSettingsEdit? _edit;
 
     /// <summary>Gets or sets optional account query parameter from URL (e.g., linked from Economy Dashboard).</summary>
@@ -53,6 +62,24 @@ public partial class ActivityLog : ComponentBase
 
     [Inject]
     private ILogger<ActivityLog> Logger { get; set; } = null!;
+
+    [Inject]
+    private IHostSettingsService HostSettingsService { get; set; } = null!;
+
+    private bool IsCleanupConfirmed
+    {
+        get
+        {
+            var trimmed = this._cleanupConfirmText.Trim();
+            return string.Equals(trimmed, "CLEANUP", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, "DONDEP", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private bool CanRunCleanup
+        => !this._isCleaning
+            && this._cleanupPreview is { RowCount: > 0 }
+            && this.IsCleanupConfirmed;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
@@ -258,5 +285,90 @@ public partial class ActivityLog : ComponentBase
         {
             this._isSaving = false;
         }
+    }
+
+    private async Task PreviewCleanupAsync()
+    {
+        if (this._configuration is not { } cfg)
+        {
+            return;
+        }
+
+        this._isPreviewing = true;
+        this._lastCleanupResult = null;
+        try
+        {
+            var store = ActivityLogStore.Open(cfg.FileName);
+            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(store.FilePath);
+            var season = HnmoSeasonInstance.Describe(HnmoSeasonInstance.Current).DisplayName;
+            this._cleanupPreview = backend is IArchivedActivityCleanupBackend cleanup
+                ? await cleanup.PreviewArchivedActivityAsync(season, this._cleanupOlderThanDays).ConfigureAwait(true)
+                : new ArchivedActivityCleanupPreview(season, 0, 0);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Error previewing archived activity cleanup.");
+            this.ToastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            this._isPreviewing = false;
+        }
+    }
+
+    private async Task RunCleanupAsync()
+    {
+        if (this._configuration is not { } cfg || !this.CanRunCleanup)
+        {
+            return;
+        }
+
+        this._isCleaning = true;
+        try
+        {
+            var store = ActivityLogStore.Open(cfg.FileName);
+            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(store.FilePath);
+            if (backend is not IArchivedActivityCleanupBackend cleanup)
+            {
+                throw new NotSupportedException(L(
+                    "Archived activity cleanup requires a PostgreSQL database backend.",
+                    "Dọn dẹp nhật ký lưu trữ cần cơ sở dữ liệu PostgreSQL."));
+            }
+
+            var season = HnmoSeasonInstance.Describe(HnmoSeasonInstance.Current).DisplayName;
+            var saveDir = Path.GetDirectoryName(Path.GetFullPath(this.HostSettingsService.SettingsFilePath)) ?? ".";
+            var backupDir = Path.Combine(saveDir, "backups");
+            var result = await cleanup.CleanupArchivedActivityAsync(season, backupDir, this._cleanupOlderThanDays).ConfigureAwait(true);
+            this._lastCleanupResult = result;
+            this._cleanupPreview = null;
+            this._cleanupConfirmText = string.Empty;
+            this.ToastService.ShowSuccess(L(
+                $"Backed up and deleted {result.DeletedRows} archived rows ({result.BackupFileName}).",
+                $"Đã sao lưu và xoá {result.DeletedRows} dòng lưu trữ ({result.BackupFileName})."));
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Error cleaning up archived activity rows.");
+            this.ToastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            this._isCleaning = false;
+        }
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes < 1024)
+        {
+            return $"{bytes} B";
+        }
+
+        if (bytes < 1024 * 1024)
+        {
+            return $"{bytes / 1024.0:F1} KB";
+        }
+
+        return $"{bytes / (1024.0 * 1024.0):F2} MB";
     }
 }
