@@ -163,7 +163,7 @@ export class PickedItem {
 }
 
 /** What of a window takes a click for itself, in the page's own look and in the Season 9 frames. */
-const BUTTONS = '#btn_exit, #frame_corner_close, #my_confirm, .inv-btn, .stor-btn, .shop-btn, .trade-btn, .modern-icon-btn-px';
+export const BUTTONS = '#btn_exit, #frame_corner_close, #my_confirm, .inv-btn, .stor-btn, .shop-btn, .trade-btn, .modern-icon-btn-px';
 
 // One RML window with an item grid (and, for the inventory, equipment slots).
 export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {

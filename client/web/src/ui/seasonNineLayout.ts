@@ -6,7 +6,7 @@ import { anchorPath, type FrameArt, type FrameRect, type FrameText, type SeasonN
 import { seasonNineFrame, seasonNinePart } from './seasonNinePictures.js';
 
 /** The windows the web draws from their frames so far; any other keeps the look it has. */
-const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade']);
+const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'mix_inventory', 'my_shop', 'purchase_shop']);
 
 /** One unit of the frames' canvas (768 high) in reference pixels (480 high). */
 export const SEASON_NINE_UNIT = 480 / 768;
@@ -149,7 +149,10 @@ const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
 .s9w-storage:has(#btn_expand.hidden) :is(#btn_insert, #btn_take, #btn_lock) { width: 80px !important; }
 .s9w-storage:has(#btn_expand.hidden) #btn_insert { left: 38.5px !important; }
 .s9w-storage:has(#btn_expand.hidden) #btn_take { left: 123.5px !important; }
-.s9w-storage:has(#btn_expand.hidden) #btn_lock { left: 208.5px !important; }`;
+.s9w-storage:has(#btn_expand.hidden) #btn_lock { left: 208.5px !important; }
+/* The frame's list has no text field to read a size from: the sockets' lines fill it. */
+.s9w-mix_inventory #socket_list { font-size: 11px !important; line-height: normal !important; padding: 0 !important; }
+.s9w-mix_inventory .socket-row { width: 100%; height: 15.8px; }`;
 
 /**
  * Lays a parsed document out on its frame; returns the window's size in canvas units and the CSS of its bitmaps.
@@ -218,8 +221,9 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
     if (looks.every((look) => look.length === 1 && sameRect(look[0]!.rect, rect))) {
       addClass(target, `s9btn-${index}`);
       const selector = `.s9-frame ${target.id ? `#${target.id}` : ''}.s9-button.s9btn-${index}`;
+      const like = `#${entry.element}.s9-frame .s9-like-${target.id}`; // HNMO's own button beside it, on the same plate
       for (const [state, when] of [['up', ''], ['over', ':hover'], ['down', ':active']] as const) {
-        rules.push(artCss(states.get(state)![0]!).then((css) => `${selector}${when} { ${css} }`));
+        rules.push(artCss(states.get(state)![0]!).then((css) => `${selector}${when}, ${like}${when} { ${css} }`));
       }
       return;
     }

@@ -20,6 +20,8 @@
 .s9-frame .modern-icon-btn-glyph-px {
 	display: none;
 }
+/* The close button of a window whose only one is the corner's (the chaos machine). */
+.s9-frame #frame_corner_close.s9-button { display: block; pointer-events: auto; }
 .s9-frame .modern-header-rail-px, .s9-frame .docked-header-rail-fill, .s9-frame .inv-header-rail {
 	background-color: transparent;
 	decorator: none;
@@ -240,7 +242,7 @@ body { --item-cell: 26px; }
 /* The personal shops: the S9 frame holds the shop's name and cells only, so modern's notice pane (it would
    hang below the frame) and the owner's nameplate strip go; the owner's name sits on its S9 field. */
 .s9-frame #shop_notice, .s9-frame .shop-still-opening { display: none; }
-.s9-frame .pshop-title-strip { background-color: transparent; decorator: none; border-width: 0px; box-shadow: none; }
+.s9-frame .pshop-title-strip { position: static; background-color: transparent; decorator: none; border-width: 0px; box-shadow: none; }
 .s9-frame .my-shop-title-field { padding: 2dp 3dp 0dp 3dp; }
 /* The chaos machine: its tax line and recipe lines on the S9 guide texts, the socket list on S9's list. */
 .s9-frame .socket-list-box { background-color: transparent; decorator: none; border-width: 0px; }
