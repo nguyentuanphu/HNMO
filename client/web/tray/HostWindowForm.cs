@@ -484,6 +484,25 @@ internal sealed class HostWindowForm : Form
             this._bodyScrollPanel.Controls.Add(this._sections[i]);
         }
 
+        this._headerPanel.TabIndex = 0;
+        for (var i = 0; i < this._headerActionsPanel.Controls.Count; i++)
+        {
+            this._headerActionsPanel.Controls[i].TabIndex = i;
+        }
+
+        body.TabIndex = 1;
+        this._navPanel.TabIndex = 0;
+        for (var i = 0; i < this._navButtons.Length; i++)
+        {
+            this._navButtons[i].TabIndex = i;
+        }
+
+        this._bodyScrollPanel.TabIndex = 1;
+        for (var i = 0; i < this._sections.Length; i++)
+        {
+            this._sections[i].TabIndex = i;
+        }
+
         body.Controls.Add(this._navPanel, 0, 0);
         body.Controls.Add(this._bodyScrollPanel, 1, 0);
 
@@ -1906,6 +1925,7 @@ internal sealed class HostWindowForm : Form
                 UseMnemonic = false,
             };
             box.Paint += PaintDisabledCheckText;
+            AttachDarkFocusRing(box);
             box.Click += async (_, _) => await this.ToggleRealmEnabledAsync(sw, box).ConfigureAwait(true);
             this._realmSwitchBoxes[season] = box;
             buttons.Controls.Add(box);
@@ -3655,6 +3675,7 @@ internal sealed class HostWindowForm : Form
         };
         this.Loc(box, en, vi);
         box.Paint += PaintDisabledCheckText;
+        AttachDarkFocusRing(box);
         box.CheckedChanged += (_, _) =>
         {
             apply(box.Checked);
@@ -3936,6 +3957,7 @@ internal sealed class HostWindowForm : Form
             Width = width,
             Margin = margin,
         };
+        AttachDarkFocusRing(combo);
         combo.DrawItem += (_, e) =>
         {
             if (e.Index < 0 || e.Index >= combo.Items.Count)
@@ -3977,7 +3999,22 @@ internal sealed class HostWindowForm : Form
         btn.FlatAppearance.BorderColor = border;
         btn.FlatAppearance.BorderSize = 1;
         btn.Paint += PaintDisabledButton;
+        AttachDarkFocusRing(btn);
         return btn;
+    }
+
+    private static void AttachDarkFocusRing(Control control)
+    {
+        control.GotFocus += (_, _) => control.Invalidate();
+        control.LostFocus += (_, _) => control.Invalidate();
+        control.Paint += (_, e) =>
+        {
+            if (control.Focused)
+            {
+                using var pen = new Pen(GreenAccent, 2F);
+                e.Graphics.DrawRectangle(pen, Rectangle.Inflate(control.ClientRectangle, -2, -2));
+            }
+        };
     }
 
     /// <summary>
