@@ -217,7 +217,6 @@ function renderSlots(): void {
 
     const mkFlag = (lbl: string, checked: boolean, tip: string, onChange: (v: boolean) => void) => {
       const wrap = document.createElement('label');
-      wrap.style.cssText = 'display:flex;align-items:center;gap:3px;cursor:pointer;';
       wrap.title = tip;
       const cb = document.createElement('input');
       cb.type = 'checkbox';
@@ -230,14 +229,20 @@ function renderSlots(): void {
       return wrap;
     };
 
+    const flags = document.createElement('div');
+    flags.className = 'item-flags';
+    flags.append(
+      mkFlag(t('Luck', 'May mắn'), state.luck, t('The item has luck', 'Vật phẩm có dòng may mắn'), (v) => { state.luck = v; }),
+      mkFlag(t('Skill', 'Kỹ năng'), state.skill, t('The weapon has its skill', 'Vũ khí có kỹ năng'), (v) => { state.skill = v; }),
+      mkFlag(t('Excellent', 'Hoàn hảo'), state.exc, t('Excellent damage/defense tier', 'Đồ hoàn hảo'), (v) => { state.exc = v; }),
+    );
+
     row.append(
       label,
       sel,
       lvlIn,
       optIn,
-      mkFlag(t('Luck', 'May mắn'), state.luck, t('The item has luck', 'Vật phẩm có dòng may mắn'), (v) => { state.luck = v; }),
-      mkFlag(t('Skill', 'Kỹ năng'), state.skill, t('The weapon has its skill', 'Vũ khí có kỹ năng'), (v) => { state.skill = v; }),
-      mkFlag(t('Excellent', 'Hoàn hảo'), state.exc, t('Excellent damage/defense tier', 'Đồ hoàn hảo'), (v) => { state.exc = v; }),
+      flags,
     );
     host.append(row);
   }

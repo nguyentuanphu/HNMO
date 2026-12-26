@@ -27,25 +27,44 @@ function card(key: ServerGuideText): HTMLElement { const result = node('article'
 function line(parent: HTMLElement, key: ServerGuideText, ...values: (string | number)[]): void { parent.append(node('p', t(key, ...values))); }
 function name(value: { nameEn: string; nameVi: string }): string { return (vi() ? value.nameVi : value.nameEn) || t('unknown'); }
 const COLLAPSE_ROW_THRESHOLD = 5;
-function table(labels: ServerGuideText[], rows: (string | number | HTMLElement)[][]): HTMLElement {
-  const scroll = node('div'); scroll.className = 'server-guide-scroll'; const table = node('table'); const head = node('tr');
+function buildGuideTable(labels: ServerGuideText[], rows: (string | number | HTMLElement)[][], captionKey?: ServerGuideText): HTMLElement {
+  const scroll = node('div'); scroll.className = 'server-guide-scroll'; scroll.tabIndex = 0; scroll.setAttribute('role', 'region');
+  if (captionKey) scroll.setAttribute('aria-label', t(captionKey));
+  const table = node('table'); const thead = node('thead'); const head = node('tr');
   for (const label of labels) { const cell = node('th', t(label)); cell.scope = 'col'; head.append(cell); }
-  table.append(head);
+  thead.append(head); table.append(thead);
+  const tbody = node('tbody');
   for (const values of rows) {
     const row = node('tr');
-    for (const value of values) {
+    values.forEach((value, index) => {
       const cell = node('td');
-      cell.append(value instanceof HTMLElement ? value : String(value));
+      const labelKey = labels[index];
+      if (labelKey) cell.dataset.label = t(labelKey);
+      cell.append(value instanceof HTMLElement ? value.cloneNode(true) : String(value));
       row.append(cell);
-    }
-    table.append(row);
+    });
+    tbody.append(row);
   }
+  table.append(tbody);
   scroll.append(table);
-  if (rows.length <= COLLAPSE_ROW_THRESHOLD) return scroll;
+  return scroll;
+}
+function table(labels: ServerGuideText[], rows: (string | number | HTMLElement)[][], captionKey?: ServerGuideText): HTMLElement {
+  const full = buildGuideTable(labels, rows, captionKey);
+  if (rows.length <= COLLAPSE_ROW_THRESHOLD) return full;
+  const wrap = node('div');
+  wrap.className = 'server-guide-collapsible';
+  const preview = buildGuideTable(labels, rows.slice(0, COLLAPSE_ROW_THRESHOLD), captionKey);
+  preview.classList.add('server-guide-preview');
   const details = node('details');
   details.className = 'server-guide-details';
-  details.append(node('summary', t('showTableEntries', rows.length)), scroll);
-  return details;
+  const summary = node('summary', t('showMore'));
+  details.addEventListener('toggle', () => {
+    summary.textContent = details.open ? t('showLess') : t('showMore');
+  });
+  details.append(summary, full);
+  wrap.append(preview, details);
+  return wrap;
 }
 function progression(facts: ServerGuideFacts): HTMLElement {
   const result = card('classes');

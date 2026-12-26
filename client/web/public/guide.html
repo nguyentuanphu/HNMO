@@ -16,13 +16,53 @@
     h3 { margin: 18px 0 6px; font-size: 15px; }
     p { margin: 6px 0; }
     a { color: var(--gold); }
-    button:not([hidden]), nav a:not([hidden]) { min-height: 40px; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
+    button:not([hidden]), nav a:not([hidden]) { min-height: 40px; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
     .lead { color: var(--muted); margin-bottom: 18px; }
     nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0; }
     nav a { color: var(--text); text-decoration: none; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
     nav a:hover { border-color: var(--gold); }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    @media (max-width: 600px) { table { table-layout: fixed; width: 100%; } th, td { overflow-wrap: anywhere; } kbd { white-space: normal; } }
+    table tr[hidden] { display: none !important; }
+    @media (max-width: 640px) {
+      table, tbody { display: block; width: 100%; }
+      thead, tr:has(th) { display: none; }
+      tr:not(:has(th)) {
+        display: grid;
+        gap: 6px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        border: 1px solid var(--line);
+        border-radius: var(--theme-radius, 8px);
+        background: var(--panel);
+      }
+      td {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 2px 0;
+        border-bottom: 0;
+        width: 100% !important;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      td[data-label]::before {
+        content: attr(data-label);
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+      }
+      .tag { white-space: nowrap; align-self: flex-start; margin-left: 0; }
+      code, kbd, i, a { overflow-wrap: anywhere; }
+      kbd { white-space: normal; align-self: flex-start; }
+    }
+    @media (max-width: 850px), (pointer: coarse) {
+      button:not([hidden]), nav a:not([hidden]) { min-height: 44px; min-width: 44px; }
+      main > p > a:not([hidden]) { min-height: 44px; display: inline-flex; align-items: center; }
+      #combat-guide select, .class-guide select, .class-guide button, .class-guide summary { min-height: 44px; }
+      .class-guide button { min-width: 44px; }
+    }
     th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
     th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
     kbd { font: 12px/1 ui-monospace, monospace; background: #1d2333; border: 1px solid #333c52; border-bottom-width: 2px; border-radius: 4px; padding: 3px 6px; white-space: nowrap; }
@@ -40,7 +80,7 @@
     .muted { color: var(--muted); }
     .class-guide-fields:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 12px; }
     .class-guide-fields > div { display: grid; gap: 4px; min-width: 0; }
-    .class-guide select, .class-guide button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; max-width: 100%; }
+    .class-guide select, .class-guide button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; max-width: 100%; box-sizing: border-box; }
     .class-guide button, .class-guide summary { cursor: pointer; }
     .class-guide dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; margin: 8px 0; }
     .class-guide dd { margin: 0; overflow-wrap: anywhere; }
@@ -59,17 +99,17 @@
 </head>
 <body data-page-label="Guide" data-website-page="guide">
 <main>
-  <h1><img data-brand-logo alt="" width="48" height="48" hidden><span data-game-name></span> <span data-guide-lang="en">Guide</span><span data-guide-lang="vi" data-no-i18n hidden>Hướng dẫn</span></h1>
+  <h1><img data-brand-logo alt="" width="48" height="48" hidden><span data-game-name></span> <span data-guide-lang="en" data-no-i18n>Guide</span><span data-guide-lang="vi" data-no-i18n hidden>Hướng dẫn</span></h1>
   <span role="group" aria-label="Page language" style="display:inline-flex;gap:6px"><button type="button" data-site-language="en">English</button><button type="button" data-site-language="vi">Tiếng Việt</button></span>
-  <p class="lead" data-guide-lang="en">What to play, how to play it, and what each part of the game does. Features marked <span class="tag ok">works</span> are in the game now; <span class="tag soon">coming</span> ones are being built.</p>
+  <p class="lead" data-guide-lang="en" data-no-i18n>What to play, how to play it, and what each part of the game does. Features marked <span class="tag ok">works</span> are in the game now; <span class="tag soon">coming</span> ones are being built.</p>
   <p class="lead" data-guide-lang="vi" data-no-i18n hidden>Chơi gì, chơi thế nào và từng phần trong game làm gì. Mục có nhãn <span class="tag ok">hoạt động</span> đã có trong game; mục <span class="tag soon">sắp có</span> đang được hoàn thiện.</p>
   <nav>
-    <a href="#start"><span data-guide-lang="en">Getting started</span><span data-guide-lang="vi" data-no-i18n hidden>Bắt đầu</span></a><a href="#controls"><span data-guide-lang="en">Controls</span><span data-guide-lang="vi" data-no-i18n hidden>Điều khiển</span></a><a href="#classes"><span data-guide-lang="en">Classes</span><span data-guide-lang="vi" data-no-i18n hidden>Lớp nhân vật</span></a>
-    <a href="#where"><span data-guide-lang="en">Where to level</span><span data-guide-lang="vi" data-no-i18n hidden>Nơi luyện cấp</span></a><a href="#event-guide" data-event-guide-title data-no-i18n>Events and quests</a><a href="#items"><span data-guide-lang="en">Items and potions</span><span data-guide-lang="vi" data-no-i18n hidden>Vật phẩm &amp; bình máu</span></a><a href="#features"><span data-guide-lang="en">All features</span><span data-guide-lang="vi" data-no-i18n hidden>Tất cả tính năng</span></a><a href="#friends"><span data-guide-lang="en">Playing with friends</span><span data-guide-lang="vi" data-no-i18n hidden>Chơi cùng bạn bè</span></a><a href="#combat-guide" data-combat-guide-link data-no-i18n hidden>PvP and loot rules</a>
+    <a href="#start"><span data-guide-lang="en" data-no-i18n>Getting started</span><span data-guide-lang="vi" data-no-i18n hidden>Bắt đầu</span></a><a href="#controls"><span data-guide-lang="en" data-no-i18n>Controls</span><span data-guide-lang="vi" data-no-i18n hidden>Điều khiển</span></a><a href="#classes"><span data-guide-lang="en" data-no-i18n>Classes</span><span data-guide-lang="vi" data-no-i18n hidden>Lớp nhân vật</span></a>
+    <a href="#where"><span data-guide-lang="en" data-no-i18n>Where to level</span><span data-guide-lang="vi" data-no-i18n hidden>Nơi luyện cấp</span></a><a href="#event-guide" data-event-guide-title data-no-i18n>Events and quests</a><a href="#items"><span data-guide-lang="en" data-no-i18n>Items and potions</span><span data-guide-lang="vi" data-no-i18n hidden>Vật phẩm &amp; bình máu</span></a><a href="#features"><span data-guide-lang="en" data-no-i18n>All features</span><span data-guide-lang="vi" data-no-i18n hidden>Tất cả tính năng</span></a><a href="#friends"><span data-guide-lang="en" data-no-i18n>Playing with friends</span><span data-guide-lang="vi" data-no-i18n hidden>Chơi cùng bạn bè</span></a><a href="#combat-guide" data-combat-guide-link data-no-i18n hidden>PvP and loot rules</a>
   </nav>
 
-  <h2 id="start"><span data-guide-lang="en">Getting started</span><span data-guide-lang="vi" data-no-i18n hidden>Bắt đầu chơi</span></h2>
-  <ol data-guide-lang="en">
+  <h2 id="start"><span data-guide-lang="en" data-no-i18n>Getting started</span><span data-guide-lang="vi" data-no-i18n hidden>Bắt đầu chơi</span></h2>
+  <ol data-guide-lang="en" data-no-i18n>
     <li>Sign in on the <a href="/account.html#play">account page</a> and click <b>Play now</b> (opens straight at server choice with a one-time ticket, no second password), or log in on the game page, then pick the server and a character (or create one with <b>+ Create a character</b>). Your characters stand in a 3D scene: click one to pick it (it lights up), double-click it or press <kbd>Enter</kbd> to play, or use the list at the bottom right.</li>
     <li>You start in town, a <b>safe zone</b>: nobody can attack there and you can't attack either. Weapons go on your back.</li>
     <li>Walk out of town and click a monster to fight it. Kill monsters for experience, money (zen) and items.</li>
@@ -82,8 +122,8 @@
     <li>Nhặt đồ rơi (bấm vào vật phẩm), uống bình bằng <kbd>Q</kbd> <kbd>W</kbd> khi máu hoặc mana xuống thấp, và quay về thành cất đồ vào <b>Kho đồ</b>.</li>
   </ol>
 
-  <h2 id="controls"><span data-guide-lang="en">Controls</span><span data-guide-lang="vi" data-no-i18n hidden>Điều khiển &amp; phím tắt</span></h2>
-  <table data-guide-lang="en">
+  <h2 id="controls"><span data-guide-lang="en" data-no-i18n>Controls</span><span data-guide-lang="vi" data-no-i18n hidden>Điều khiển &amp; phím tắt</span></h2>
+  <table data-guide-lang="en" data-no-i18n>
     <tr><th>Key / mouse</th><th>What it does</th><th>Note</th></tr>
     <tr><td>Left click on the ground</td><td>Walk there</td><td>Finds the way around walls</td></tr>
     <tr><td>Left click on a monster</td><td>Walk into range and attack; keeps attacking (auto attack)</td><td>Bows reach 6 cells, spears 2.2, others 1.8</td></tr>
@@ -206,11 +246,11 @@
 
   <section id="window-keys" data-no-i18n></section>
 
-  <h2 id="classes"><span data-guide-lang="en">Classes</span><span data-guide-lang="vi" data-no-i18n hidden>Các lớp nhân vật</span></h2>
+  <h2 id="classes"><span data-guide-lang="en" data-no-i18n>Classes</span><span data-guide-lang="vi" data-no-i18n hidden>Các lớp nhân vật</span></h2>
   <div id="classGuide" class="class-guide" data-no-i18n></div>
 
-  <h2 id="where"><span data-guide-lang="en">Where to level</span><span data-guide-lang="vi" data-no-i18n hidden>Nơi luyện cấp</span></h2>
-  <ul data-guide-lang="en">
+  <h2 id="where"><span data-guide-lang="en" data-no-i18n>Where to level</span><span data-guide-lang="vi" data-no-i18n hidden>Nơi luyện cấp</span></h2>
+  <ul data-guide-lang="en" data-no-i18n>
     <li><b>Lorencia</b> — the first town. The spiders and budge dragons right outside are for the first levels.</li>
     <li><b>Noria</b> — the elves' town, with easy monsters around it.</li>
     <li><b>Devias</b> — the snow town, for characters that have outgrown the first fields.</li>
@@ -231,9 +271,9 @@
     <script type="module" src="/js/websiteEventGuide.js"></script>
   </section>
 
-  <h2 id="items"><span data-guide-lang="en">Items and potions</span><span data-guide-lang="vi" data-no-i18n hidden>Vật phẩm &amp; bình máu</span></h2>
+  <h2 id="items"><span data-guide-lang="en" data-no-i18n>Items and potions</span><span data-guide-lang="vi" data-no-i18n hidden>Vật phẩm &amp; bình máu</span></h2>
   <p><a href="#item-guide" data-item-guide-title data-no-i18n>Items, drops and mixes</a></p>
-  <ul data-guide-lang="en">
+  <ul data-guide-lang="en" data-no-i18n>
     <li><b>Potions:</b> healing potions go on <kbd>Q</kbd> and mana potions on <kbd>W</kbd> by default. A slot always drinks the best potion of its kind in your bag and shows how many are left.</li>
     <li><b>Wearing items:</b> drag an item onto its slot in the inventory, or right-click it. Item names show their level (+7 …) and extras (+Skill, +Luck, +Option); hover an item for its full tooltip.</li>
     <li><b>Excellent</b> items (green names) and <b>ancient</b> items glow; they can't be dropped by accident.</li>
@@ -262,8 +302,8 @@
     <script type="module" src="/js/websiteItemGuide.js"></script>
   </section>
 
-  <h2 id="features"><span data-guide-lang="en">All features</span><span data-guide-lang="vi" data-no-i18n hidden>Tất cả tính năng</span></h2>
-  <table data-guide-lang="en">
+  <h2 id="features"><span data-guide-lang="en" data-no-i18n>All features</span><span data-guide-lang="vi" data-no-i18n hidden>Tất cả tính năng</span></h2>
+  <table data-guide-lang="en" data-no-i18n>
     <tr><th>Feature</th><th>What it does</th><th>Status</th></tr>
     <tr><td>Fighting</td><td>Attacks with each weapon's own swing, damage numbers, the target's health bar, monsters' attacks and arrows, deaths</td><td><span class="tag ok">works</span></td></tr>
     <tr><td>Life, mana, SD, AG and experience</td><td>The bar at the bottom of the screen</td><td><span class="tag ok">works</span></td></tr>
@@ -416,13 +456,13 @@
     <tr><td>Tự phục hồi máy chủ</td><td>Tự động khởi động lại và cập nhật trạng thái khi máy chủ con gặp sự cố</td><td><span class="tag ok">hoạt động</span></td></tr>
   </table>
 
-  <h2 id="friends"><span data-guide-lang="en">Playing with friends</span><span data-guide-lang="vi" data-no-i18n hidden>Chơi cùng bạn bè</span></h2>
-  <p data-guide-lang="en">Open the game's address shared by the host in any modern browser. Your progress is saved securely on the server.</p>
+  <h2 id="friends"><span data-guide-lang="en" data-no-i18n>Playing with friends</span><span data-guide-lang="vi" data-no-i18n hidden>Chơi cùng bạn bè</span></h2>
+  <p data-guide-lang="en" data-no-i18n>Open the game's address shared by the host in any modern browser. Your progress is saved securely on the server.</p>
   <p data-guide-lang="vi" data-no-i18n hidden>Mở địa chỉ game do chủ server chia sẻ bằng bất kỳ trình duyệt hiện đại nào. Tiến trình của bạn được lưu an toàn trên máy chủ.</p>
   <p data-community-links="Talk to us: " hidden></p>
   <section id="combat-guide" data-no-i18n hidden></section>
-  <h2 id="phone"><span data-guide-lang="en">Play on your phone</span><span data-guide-lang="vi" data-no-i18n hidden>Chơi trên điện thoại</span></h2>
-  <p data-guide-lang="en">Open the game's address in Chrome (Android) or Safari (iPhone). To install it like an app: Android, Chrome's menu ⋮ then <i>Add to Home screen</i> or <i>Install app</i>; iPhone, the share button then <i>Add to Home Screen</i>. Play sideways: tap to walk, ⚔ fights the nearest monster, 1–5 and Q W E R are the skills and potions, ⋯ opens the other windows (missions too), ⛶ goes full screen.</p>
+  <h2 id="phone"><span data-guide-lang="en" data-no-i18n>Play on your phone</span><span data-guide-lang="vi" data-no-i18n hidden>Chơi trên điện thoại</span></h2>
+  <p data-guide-lang="en" data-no-i18n>Open the game's address in Chrome (Android) or Safari (iPhone). To install it like an app: Android, Chrome's menu ⋮ then <i>Add to Home screen</i> or <i>Install app</i>; iPhone, the share button then <i>Add to Home Screen</i>. Play sideways: tap to walk, ⚔ fights the nearest monster, 1–5 and Q W E R are the skills and potions, ⋯ opens the other windows (missions too), ⛶ goes full screen.</p>
   <p data-guide-lang="vi" data-no-i18n hidden>Mở địa chỉ game bằng Chrome (Android) hoặc Safari (iPhone). Để cài như ứng dụng: trên Android bấm menu ⋮ của Chrome rồi chọn <i>Thêm vào màn hình chính</i> hoặc <i>Cài đặt ứng dụng</i>; trên iPhone bấm nút Chia sẻ rồi chọn <i>Thêm vào MH chính</i>. Xoay ngang màn hình để chơi: chạm để đi, ⚔ đánh quái gần nhất, 1–5 và Q W E R dùng kỹ năng và bình, ⋯ mở các cửa sổ khác, ⛶ bật toàn màn hình.</p>
 </main>
   <footer style="margin:24px auto 0;padding:12px 16px;text-align:center;">

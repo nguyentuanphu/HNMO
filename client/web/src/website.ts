@@ -244,6 +244,7 @@ const copy = {
     feeShort: "Fee",
     eventPlayers: "Players",
     showAll: "Show all",
+    showMore: "See more",
     showLess: "Show fewer",
     scheduleTitle: "Starting in the next 24 hours.",
     ttAll: "All",
@@ -726,6 +727,7 @@ const copy = {
     feeShort: "Phí",
     eventPlayers: "Người",
     showAll: "Xem tất cả",
+    showMore: "Xem thêm",
     showLess: "Thu gọn",
     scheduleTitle: "Bắt đầu trong 24 giờ tới.",
     ttAll: "Tất cả",
@@ -1186,6 +1188,11 @@ function renderStats(realm: Realm): void {
     stats.append(item);
   }
 }
+const PREVIEW_ROWS = 5;
+const expandedEvents = new Set<string>();
+const expandedTables = new Set<string>();
+let showAllMaps = false;
+
 function renderEvents(realm: Realm): void {
   const target = clear("event-list");
   // One card per event (its levels in a table), named from the server's translations.
@@ -1207,19 +1214,42 @@ function renderEvents(realm: Realm): void {
     const labels = [t("level"), t("levelRange"), t("minutes"), t("eventPlayers"), ...(withFee ? [t("feeShort")] : [])];
     labels.forEach((label, index) => head.append(node("th", label, index === 0 ? "" : "num")));
     table.append(head);
-    for (const event of [...levels].sort((a, b) => a.level - b.level)) {
+    const extraRows: HTMLTableRowElement[] = [];
+    const sorted = [...levels].sort((a, b) => a.level - b.level);
+    const expanded = expandedEvents.has(key);
+    sorted.forEach((event, rowIndex) => {
       const row = document.createElement("tr");
-      row.append(
-        node("td", String(event.level), "rank"),
-        node("td", `${event.minimumLevel}–${event.maximumLevel}`, "num"),
-        node("td", String(Math.round(event.durationSeconds / 60)), "num"),
-        node("td", String(event.capacity), "num"),
-      );
-      if (withFee) row.append(node("td", event.entranceFee.toLocaleString(language), "num"));
+      const values: [string, string][] = [
+        [String(event.level), "rank"],
+        [`${event.minimumLevel}–${event.maximumLevel}`, "num"],
+        [String(Math.round(event.durationSeconds / 60)), "num"],
+        [String(event.capacity), "num"],
+      ];
+      if (withFee) values.push([event.entranceFee.toLocaleString(language), "num"]);
+      values.forEach(([text, cls], colIndex) => {
+        const td = node("td", text, cls);
+        if (labels[colIndex]) td.dataset.label = labels[colIndex];
+        row.append(td);
+      });
+      if (rowIndex >= PREVIEW_ROWS) {
+        row.hidden = !expanded;
+        extraRows.push(row);
+      }
       table.append(row);
-    }
+    });
     const wrap = node("div", "", "table-wrap");
     wrap.append(table);
+    if (extraRows.length > 0) {
+      const btn = node("button", t(expanded ? "showLess" : "showMore"), "secondary table-more") as HTMLButtonElement;
+      btn.type = "button";
+      btn.addEventListener("click", () => {
+        const next = !expandedEvents.has(key);
+        if (next) expandedEvents.add(key); else expandedEvents.delete(key);
+        for (const r of extraRows) r.hidden = !next;
+        btn.textContent = t(next ? "showLess" : "showMore");
+      });
+      wrap.append(btn);
+    }
     card.append(wrap);
     target.append(card);
   }
@@ -1235,13 +1265,29 @@ function renderMaps(): void {
     localized(map.name).toLocaleLowerCase(language).includes(query),
   );
   const target = clear("maps");
-  for (const map of maps) {
+  const extraRows: HTMLElement[] = [];
+  const expanded = showAllMaps || query.length > 0;
+  maps.forEach((map, index) => {
     const row = node("div", "", "map-row");
     row.append(
       node("span", localized(map.name)),
       node("small", `${map.expMultiplier}×`),
     );
+    if (!query && index >= PREVIEW_ROWS) {
+      row.hidden = !expanded;
+      extraRows.push(row);
+    }
     target.append(row);
+  });
+  if (extraRows.length > 0) {
+    const btn = node("button", t(showAllMaps ? "showLess" : "showMore"), "secondary table-more") as HTMLButtonElement;
+    btn.type = "button";
+    btn.addEventListener("click", () => {
+      showAllMaps = !showAllMaps;
+      for (const r of extraRows) r.hidden = !showAllMaps;
+      btn.textContent = t(showAllMaps ? "showLess" : "showMore");
+    });
+    target.append(btn);
   }
   if (!maps.length) empty("maps");
 }
@@ -1569,6 +1615,8 @@ const EVENT_NAMES: Record<string, [string, string]> = {
 
 function table(id: string, headers: [string, boolean][], rows: (string | number)[][], emptyText: string): void {
   const target = clear(id);
+  const wrap = target.parentElement;
+  wrap?.querySelectorAll(".table-more").forEach((btn) => btn.remove());
   if (!rows.length) {
     const row = document.createElement("tr");
     const cell = node("td", emptyText, "muted") as HTMLTableCellElement;
@@ -1580,10 +1628,32 @@ function table(id: string, headers: [string, boolean][], rows: (string | number)
   const head = document.createElement("tr");
   for (const [label, numeric] of headers) head.append(node("th", label, numeric ? "num" : ""));
   target.append(head);
-  for (const values of rows) {
+  const extraRows: HTMLTableRowElement[] = [];
+  const limitRows = id !== "drop-table";
+  const expanded = expandedTables.has(id);
+  rows.forEach((values, rowIndex) => {
     const row = document.createElement("tr");
-    values.forEach((value, index) => row.append(node("td", String(value), index === 0 ? "rank" : headers[index]?.[1] ? "num" : "")));
+    values.forEach((value, index) => {
+      const td = node("td", String(value), index === 0 ? "rank" : headers[index]?.[1] ? "num" : "");
+      if (headers[index]?.[0]) td.dataset.label = headers[index][0];
+      row.append(td);
+    });
+    if (limitRows && rowIndex >= PREVIEW_ROWS) {
+      row.hidden = !expanded;
+      extraRows.push(row);
+    }
     target.append(row);
+  });
+  if (limitRows && extraRows.length > 0 && wrap) {
+    const btn = node("button", t(expanded ? "showLess" : "showMore"), "secondary table-more") as HTMLButtonElement;
+    btn.type = "button";
+    btn.addEventListener("click", () => {
+      const next = !expandedTables.has(id);
+      if (next) expandedTables.add(id); else expandedTables.delete(id);
+      for (const r of extraRows) r.hidden = !next;
+      btn.textContent = t(next ? "showLess" : "showMore");
+    });
+    wrap.append(btn);
   }
 }
 
@@ -1657,12 +1727,12 @@ function renderDetails(): void {
   const drops = details?.drops;
   if (drops === null || drops === undefined) table("drop-table", [], [], details ? t("partUnavailable") : "");
   else table("drop-table", [[t("dropGroup"), false], [t("chance"), true], [t("monsterLevel"), false], [t("monster"), false], [t("items"), true]],
-    (showAllDrops ? drops : drops.slice(0, 15)).map((d) => [localized(d.name), `${d.chancePercent}%`,
+    (showAllDrops ? drops : drops.slice(0, PREVIEW_ROWS)).map((d) => [localized(d.name), `${d.chancePercent}%`,
       d.minimumMonsterLevel === null && d.maximumMonsterLevel === null ? "—" : `${d.minimumMonsterLevel ?? 0}–${d.maximumMonsterLevel ?? "∞"}`,
       d.monster ? localized(d.monster) : t("anyMonster"), d.itemCount]), t("noRanking"));
   const more = element("drops-more");
-  more.hidden = !drops || drops.length <= 15;
-  more.textContent = t(showAllDrops ? "showLess" : "showAll");
+  more.hidden = !drops || drops.length <= PREVIEW_ROWS;
+  more.textContent = t(showAllDrops ? "showLess" : "showMore");
 }
 
 async function refreshDetails(): Promise<void> {
@@ -1728,7 +1798,7 @@ function renderMissions(): void {
     }
   }
   const minutes = missions?.nextDaily ? Math.max(0, Math.ceil((missions.nextDaily - Date.now()) / 60000)) : null;
-  element("missions-reset").textContent = minutes === null ? "" : `${t("missionsReset")} ${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  element("missions-reset").textContent = minutes === null ? "" : `${t("missionsReset")} ${Math.floor(minutes / 60)} ${language === "vi" ? "giờ" : "h"} ${minutes % 60} ${language === "vi" ? "phút" : "min"}`;
   const extra: string[] = [];
   if (missions?.streak) extra.push(t("missionsStreak").replace("%d", String(missions.streak.bonusDay)).replace("%s", rewardLine(missions.streak.bonus)));
   if (missions?.earnedDailyCap) extra.push(t("missionsCap").replace("%d", String(missions.earnedDailyCap)));
@@ -1887,7 +1957,7 @@ function bossCountdown(at: number): string {
   const seconds = Math.max(0, Math.round((at - (Date.now() + bossesSkew)) / 1000));
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
-  return hours > 0 ? `${hours} h ${String(minutes).padStart(2, "0")} min` : `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+  return hours > 0 ? `${hours} ${language === "vi" ? "giờ" : "h"} ${String(minutes).padStart(2, "0")} ${language === "vi" ? "phút" : "min"}` : `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 function dayName(day: string): string {
@@ -2200,7 +2270,9 @@ function raceCountdown(at: number): string {
   const minutes = Math.max(0, Math.ceil((at - (Date.now() + topRacesSkew)) / 60000));
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
-  return days > 0 ? `${days} d ${hours} h` : `${hours} h ${String(minutes % 60).padStart(2, "0")} min`;
+  return language === "vi"
+    ? (days > 0 ? `${days} ngày ${hours} giờ` : `${hours} giờ ${String(minutes % 60).padStart(2, "0")} phút`)
+    : (days > 0 ? `${days} d ${hours} h` : `${hours} h ${String(minutes % 60).padStart(2, "0")} min`);
 }
 
 function raceTable(kind: RaceKind, lines: PublicRaceLine[]): HTMLElement {
@@ -2208,15 +2280,36 @@ function raceTable(kind: RaceKind, lines: PublicRaceLine[]): HTMLElement {
   const table = document.createElement("table");
   table.className = "table";
   const head = document.createElement("tr");
-  for (const label of ["#", t("racesPlayer"), t("racesValue")]) head.append(node("th", label));
+  const labels = ["#", t("racesPlayer"), t("racesValue")];
+  for (const label of labels) head.append(node("th", label));
   table.append(head);
-  for (const line of lines) {
+  const extraRows: HTMLTableRowElement[] = [];
+  lines.forEach((line, rowIndex) => {
     const row = document.createElement("tr");
-    row.append(node("td", String(line.rank)), node("td", line.name), node("td", raceValue(kind, line.value)));
+    [String(line.rank), line.name, raceValue(kind, line.value)].forEach((val, colIndex) => {
+      const td = node("td", val);
+      if (labels[colIndex]) td.dataset.label = labels[colIndex];
+      row.append(td);
+    });
+    if (rowIndex >= PREVIEW_ROWS) {
+      row.hidden = true;
+      extraRows.push(row);
+    }
     table.append(row);
-  }
+  });
   const wrap = node("div", "", "table-wrap");
   wrap.append(table);
+  if (extraRows.length > 0) {
+    const btn = node("button", t("showMore"), "secondary table-more") as HTMLButtonElement;
+    btn.type = "button";
+    let expanded = false;
+    btn.addEventListener("click", () => {
+      expanded = !expanded;
+      for (const r of extraRows) r.hidden = !expanded;
+      btn.textContent = t(expanded ? "showLess" : "showMore");
+    });
+    wrap.append(btn);
+  }
   return wrap;
 }
 
@@ -2474,7 +2567,7 @@ function renderPublicMilestones(): void {
     if (step.coins > 0) rewards.push(`${step.coins.toLocaleString(vi ? "vi-VN" : "en-AU")} ${coinName(step.coinType)}`);
     if (step.zen > 0) rewards.push(`${step.zen.toLocaleString(vi ? "vi-VN" : "en-AU")} Zen`);
     for (const item of step.items) {
-      rewards.push(`${item.name ? localized(item.name) : `Item ${item.group}:${item.number}`}${item.level > 0 ? ` +${item.level}` : ""} ×${item.quantity}`);
+      rewards.push(`${item.name ? localized(item.name) : `${vi ? "Vật phẩm" : "Item"} ${item.group}:${item.number}`}${item.level > 0 ? ` +${item.level}` : ""} ×${item.quantity}`);
     }
     const p = document.createElement("p");
     p.textContent = rewards.join(" · ");
@@ -2675,7 +2768,7 @@ function renderLuckyNumber(): void {
   const { coins, coinType, jewelCount, jewelName } = luckyData.prizes.exact;
   const exactPrize = [coins > 0 && `${coins} ${coinName(coinType)}`, jewelCount > 0 && `${jewelCount}x ${jewelName}`].filter(Boolean).join(" + ");
   drawTime.textContent = `${luckyData.roundKey} · Sydney ${new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-AU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: luckyData.timeZone || getHostTimeZone() }).format(luckyData.nextDrawAt)}`;
-  summary.textContent = `${luckyData.minNumber}–${luckyData.maxNumber} · ${luckyData.odds.exactPercent}% exact${exactPrize && ` · ${exactPrize}`}`;
+  summary.textContent = `${luckyData.minNumber}–${luckyData.maxNumber} · ${luckyData.odds.exactPercent}% ${language === "vi" ? "đúng số" : "exact"}${exactPrize && ` · ${exactPrize}`}`;
   table(
     "lucky-draws",
     [[t("luckyDate"), false], [t("luckyWinning"), true], [t("luckyWinners"), false]],
@@ -2728,7 +2821,9 @@ function renderMarriage(): void {
   }
 
   notice.textContent = "";
-  rulesEl.textContent = `Lv ${marriageData.rules.minLevel}+ · +${marriageData.rules.partyExpBonusPercent}% EXP · +${marriageData.rules.partyDefenseBonus} Def`;
+  rulesEl.textContent = language === "vi"
+    ? `Cấp ${marriageData.rules.minLevel}+ · +${marriageData.rules.partyExpBonusPercent}% EXP · +${marriageData.rules.partyDefenseBonus} Phòng thủ`
+    : `Lv ${marriageData.rules.minLevel}+ · +${marriageData.rules.partyExpBonusPercent}% EXP · +${marriageData.rules.partyDefenseBonus} Def`;
   table(
     "marriage-couples",
     [[t("marriagePair"), false], [t("marriageCoupleTitle"), false], [t("marriageDate"), false], [t("marriageDays"), true]],
@@ -3075,7 +3170,7 @@ function renderSeasonPlan(): void {
     const parts: string[] = [];
     if (st.unlockAt) parts.push(`${vi ? "Ngày (Sydney)" : "Date (Sydney)"}: ${fmt.format(st.unlockAt)}`);
     if (st.requiredBossId) parts.push(`Boss: ${st.requiredBossId} (${st.currentBossKills}/${Math.max(1, st.requiredBossKills)})`);
-    if (st.requiredPlayerLevel > 0 && st.requiredPlayersCount > 0) parts.push(`Lv.${st.requiredPlayerLevel}: ${st.currentPlayers}/${st.requiredPlayersCount}`);
+    if (st.requiredPlayerLevel > 0 && st.requiredPlayersCount > 0) parts.push(`${vi ? "Cấp" : "Lv."} ${st.requiredPlayerLevel}: ${st.currentPlayers}/${st.requiredPlayersCount}`);
     if (parts.length > 0) card.append(node("p", parts.join(" • ")));
     wrap.append(card);
   }
@@ -3160,7 +3255,7 @@ function renderLeftovers(): void {
     (leftoversData?.offers ?? []).filter((o) => o.enabled).map((o) => [
       isVi ? o.nameVi : o.nameEn,
       String(o.inputCount),
-      `${o.rewardCoins > 0 ? `${o.rewardCoins} Coins ` : ""}${o.rewardZen > 0 ? `${o.rewardZen.toLocaleString()} Zen` : ""}`.trim() || "Reward",
+      `${o.rewardCoins > 0 ? `${o.rewardCoins} ${isVi ? "Xu" : "Coins"} ` : ""}${o.rewardZen > 0 ? `${o.rewardZen.toLocaleString()} Zen` : ""}`.trim() || (isVi ? "Phần thưởng" : "Reward"),
     ]),
     t("empty"),
   );

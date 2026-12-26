@@ -51,8 +51,30 @@ function select(label: string, values: readonly (readonly [string, string])[], c
 function grid(headings: readonly string[], rows: readonly (readonly (string | HTMLElement)[])[]): HTMLElement {
   const wrap = el('div', '', 'preview-scroll'); const table = document.createElement('table'); const thead = document.createElement('thead'); const hr = document.createElement('tr');
   for (const text of headings) hr.append(el('th', text)); thead.append(hr); const tbody = document.createElement('tbody');
-  for (const row of rows) { const tr = document.createElement('tr'); for (const value of row) { const td = document.createElement('td'); if (typeof value === 'string') td.textContent = value; else td.append(value); tr.append(td); } tbody.append(tr); }
-  table.append(thead, tbody); wrap.append(table); return wrap;
+  const extraRows: HTMLTableRowElement[] = [];
+  rows.forEach((row, rowIndex) => {
+    const tr = document.createElement('tr');
+    row.forEach((value, colIndex) => {
+      const td = document.createElement('td');
+      if (headings[colIndex]) td.dataset.label = headings[colIndex];
+      if (typeof value === 'string') td.textContent = value; else td.append(value);
+      tr.append(td);
+    });
+    if (rowIndex >= 5) { tr.hidden = true; extraRows.push(tr); }
+    tbody.append(tr);
+  });
+  table.append(thead, tbody); wrap.append(table);
+  if (extraRows.length > 0) {
+    const vi = document.documentElement.lang === 'vi';
+    const btn = action(vi ? 'Xem thêm' : 'See more', () => {
+      const show = extraRows[0]!.hidden;
+      for (const r of extraRows) r.hidden = !show;
+      btn.textContent = show ? (vi ? 'Thu gọn' : 'Show less') : (vi ? 'Xem thêm' : 'See more');
+    });
+    btn.className = 'table-more';
+    wrap.append(btn);
+  }
+  return wrap;
 }
 function download(name: string, body: string, type: string): void { const url = URL.createObjectURL(new Blob([body], { type })); const link = document.createElement('a'); link.href = url; link.download = name; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 10_000); }
 function csvCell(value: string): string { const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value; return `"${safe.replaceAll('"', '""')}"`; }

@@ -240,13 +240,37 @@ export class AccountTransactionHistory {
     }
     thead.append(headRow);
     const tbody = this.node('tbody');
-    for (const row of rows) {
+    const extraRows: HTMLTableRowElement[] = [];
+    rows.forEach((row, rowIndex) => {
       const tr = this.node('tr');
-      for (const cell of row) tr.append(this.node('td', cell));
+      row.forEach((cell, colIndex) => {
+        const td = this.node('td', cell);
+        if (headers[colIndex]) td.dataset.label = headers[colIndex];
+        tr.append(td);
+      });
+      if (rowIndex >= 5) {
+        tr.hidden = true;
+        extraRows.push(tr);
+      }
       tbody.append(tr);
-    }
+    });
     table.append(thead, tbody);
     wrap.append(table);
+    if (extraRows.length > 0) {
+      let expanded = false;
+      const label = () => expanded ? this.t('Show less', 'Thu gọn') : this.t('See more', 'Xem thêm');
+      const btn = this.node('button', label(), 'table-more');
+      btn.type = 'button';
+      btn.title = label();
+      btn.addEventListener('click', () => {
+        expanded = !expanded;
+        for (const r of extraRows) r.hidden = !expanded;
+        const next = label();
+        btn.textContent = next;
+        btn.title = next;
+      });
+      wrap.append(btn);
+    }
     return wrap;
   }
 

@@ -5,15 +5,29 @@
 .server-guide-card h4 {font-size:1rem;margin:16px 0 8px}
 .server-guide-card p,.server-guide-card li {font-size:1rem;line-height:1.6}
 .server-guide-scroll {max-width:100%;overflow-x:auto}
-.server-guide-scroll table {width:100%;min-width:420px;border-collapse:collapse;font-size:.9rem}
-.server-guide-scroll th,.server-guide-scroll td {min-width:7rem;text-align:left;padding:10px;border-bottom:1px solid var(--line)}
+.server-guide-scroll table {width:100%;border-collapse:collapse;font-size:.875rem}
+.server-guide-scroll th,.server-guide-scroll td {text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:normal;overflow-wrap:break-word;vertical-align:top}
 .server-guide-offer {padding-bottom:16px;border-bottom:1px solid var(--line)}
 #server-guide button {min-height:48px;padding:12px 18px;font:inherit;cursor:pointer}
-@media(max-width:600px){#server-guide .section-head{display:grid;gap:12px}#server-guide .section-head button{width:100%}.server-guide-card{padding:16px}}
+.server-guide-collapsible:has(> .server-guide-details[open]) > .server-guide-preview {display:none}
+.server-guide-details {margin-top:10px}
+.server-guide-details summary {display:inline-flex;align-items:center;cursor:pointer;color:var(--gold);font-weight:600;list-style:none}
+.server-guide-details summary::-webkit-details-marker {display:none}
+.server-guide-scroll tr[hidden] {display:none!important}
+@media(max-width:850px),(pointer:coarse){.server-guide-details summary{min-height:44px;padding:6px 0}}
+@media(max-width:640px){
+  #server-guide .section-head{display:grid;gap:12px}
+  #server-guide .section-head button{width:100%}
+  .server-guide-card{padding:16px}
+  .server-guide-scroll{overflow-x:visible}
+  .server-guide-scroll table,.server-guide-scroll tbody{display:block;width:100%}
+  .server-guide-scroll thead,.server-guide-scroll tr:has(th){display:none}
+  .server-guide-scroll tbody tr{display:grid;gap:6px;padding:10px 12px;margin-bottom:8px;border:1px solid var(--line);border-radius:var(--theme-radius,8px);background:rgba(255,255,255,.025)}
+  .server-guide-scroll td{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;padding:2px 0;border-bottom:0;text-align:left;overflow-wrap:anywhere}
+  .server-guide-scroll td[data-label]::before{content:attr(data-label);color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;flex:0 0 auto}
+}
 
 #upcoming .slot time {font:600 1rem/1.6 system-ui;overflow-wrap:anywhere}
 
 .server-hero-brand {display:flex;align-items:center;flex-wrap:wrap;gap:12px;font:600 1.15rem/1.5 system-ui;color:var(--gold)}
 #server-guide-season:empty {display:none}
-
-.server-guide-scroll th:first-child,.server-guide-scroll td:first-child {min-width:10rem}

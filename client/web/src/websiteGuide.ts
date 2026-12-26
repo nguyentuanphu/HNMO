@@ -49,7 +49,9 @@ function drawWindowKeys(): void {
   };
   const table = element('table');
   const head = table.createTHead().insertRow();
-  head.append(element('th', vi ? 'Phím' : 'Key'), element('th', vi ? 'Cửa sổ' : 'Window'));
+  const keyLabel = vi ? 'Phím' : 'Key';
+  const windowLabel = vi ? 'Cửa sổ' : 'Window';
+  head.append(element('th', keyLabel), element('th', windowLabel));
   const body = table.createTBody();
   for (const entry of WINDOW_KEYS) {
     if (entry.only === 'desktop') continue;
@@ -59,16 +61,35 @@ function drawWindowKeys(): void {
     if (!entry.classic) row.dataset.noClassic = '1';
     if (featureKey) row.dataset.feature = featureKey;
     row.hidden = (!entry.classic && hideClassicRows) || (featureKey ? disabledFeatures.has(featureKey) : false);
-    row.insertCell().append(element('kbd', entry.key));
+    const keyCell = row.insertCell();
+    keyCell.dataset.label = keyLabel;
+    keyCell.append(element('kbd', entry.key));
     const notes = [entry.season9 ? (vi ? 'chỉ Season 9' : 'Season 9 only') : '', entry.bagClosed ? (vi ? 'khi túi đồ đóng' : 'with the inventory closed') : ''].filter(Boolean);
-    row.insertCell().textContent = `${vi ? entry.vi : entry.en}${notes.length ? ` (${notes.join(', ')})` : ''}`;
+    const windowCell = row.insertCell();
+    windowCell.dataset.label = windowLabel;
+    windowCell.textContent = `${vi ? entry.vi : entry.en}${notes.length ? ` (${notes.join(', ')})` : ''}`;
   }
   section.replaceChildren(
     element('h3', vi ? 'Phím mở cửa sổ' : 'Window keys'),
     element('p', vi ? 'Bản web và bản máy tính dùng cùng một phím. Bấm lại để đóng.' : 'The web game and the desktop client use the same keys. Press the key again to close the window.'),
     table,
   );
+  labelStaticGuideTables();
   hideEmptyContainers();
+}
+
+function labelStaticGuideTables(): void {
+  for (const table of document.querySelectorAll<HTMLTableElement>('main table')) {
+    const headerRow = table.querySelector('tr:has(th)');
+    if (!headerRow) continue;
+    const headers = Array.from(headerRow.querySelectorAll('th')).map((th) => th.textContent?.trim() ?? '');
+    for (const row of table.querySelectorAll('tr')) {
+      const cells = row.querySelectorAll('td');
+      cells.forEach((cell, index) => {
+        if (!cell.dataset.label && headers[index]) cell.dataset.label = headers[index];
+      });
+    }
+  }
 }
 
 export function hideEmptyContainers(root: ParentNode = document): void {

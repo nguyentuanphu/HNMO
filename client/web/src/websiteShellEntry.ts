@@ -12,7 +12,7 @@ function language(): void {
   back.title = vi ? 'Về đầu trang chủ website.' : 'Return to the top of the website home page.';
 }
 language();new MutationObserver(language).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-document.body.append(back, status);
+document.body.append(...(document.body.dataset.websitePage === 'home' ? [status] : [back, status]));
 document.addEventListener('click', event => {
   const target = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[data-enter-game]') : null;
   if (!target || event instanceof MouseEvent && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)) return;
