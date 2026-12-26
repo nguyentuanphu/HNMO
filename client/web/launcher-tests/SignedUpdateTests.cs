@@ -2242,6 +2242,9 @@ public class SignedUpdateTests
         Directory.CreateDirectory(dbDir);
         Directory.CreateDirectory(serverDir);
         File.WriteAllText(Path.Combine(dbDir, "PG_VERSION"), "16\n");
+
+        // The stand-in database runs already: the launcher refuses to start one on a taken port.
+        File.WriteAllText(Path.Combine(dbDir, "postmaster.pid"), "12345\n");
         var insideRestoreFlag = Path.Combine(this._root, "inside-restore.flag");
         var releaseRestoreFlag = Path.Combine(this._root, "release-restore.flag");
 

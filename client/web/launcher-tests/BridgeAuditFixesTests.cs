@@ -2017,7 +2017,7 @@ public sealed class BridgeAuditFixesTests
                             Directory.CreateDirectory(dir);
                         }
                         File.WriteAllText(@"{{startedEsc}}", "started");
-                        DateTime deadline = DateTime.UtcNow.AddSeconds(15);
+                        DateTime deadline = DateTime.UtcNow.AddSeconds(90);
                         while (DateTime.UtcNow < deadline && !File.Exists(@"{{releaseEsc}}")) {
                             Thread.Sleep(25);
                         }
@@ -2078,7 +2078,7 @@ public sealed class BridgeAuditFixesTests
                     for (int i = 0; i < args.Length; i++) {
                         if (args[i] == "-d" && i + 1 < args.Length) db = args[i + 1];
                         else if (args[i] == "-f" && i + 1 < args.Length) file = args[i + 1];
-                        else if (args[i] == "-c" && i + 1 < args.Length) cmd = args[i + 1];
+                        else if ((args[i] == "-c" || args[i] == "-tAc") && i + 1 < args.Length) cmd = args[i + 1]; // without a command it would wait for its input
                         else if (args[i] == "-t") tuplesOnly = true;
                     }
                     string stdinText = (file == null && cmd == null) ? Console.In.ReadToEnd() : "";
@@ -2410,14 +2410,15 @@ public sealed class BridgeAuditFixesTests
                 CancellationToken.None);
             await Task.Delay(250);
 
-            using var cts2 = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            // Only ends a deadlock; shorter than the wait of the held initdb, long enough for a slow computer.
+            using var cts2 = new CancellationTokenSource(TimeSpan.FromSeconds(45));
             await env2.Launcher.RestoreDatabaseSqlAsync(
                 () => new MemoryStream(Encoding.UTF8.GetBytes("SELECT 2;\n")),
                 cts2.Token);
 
             await File.WriteAllTextAsync(initRelease, "go");
-            await holdLifecycleTask.WaitAsync(TimeSpan.FromSeconds(10));
-            await restore1Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await holdLifecycleTask.WaitAsync(TimeSpan.FromSeconds(45));
+            await restore1Task.WaitAsync(TimeSpan.FromSeconds(45));
         }
         finally
         {
