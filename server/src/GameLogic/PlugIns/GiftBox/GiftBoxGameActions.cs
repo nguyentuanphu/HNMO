@@ -116,6 +116,17 @@ public sealed class GiftBoxGameActions(
                 }
 
                 this.RecordCollectActivity(account.LoginName, character.Name, confirmedReceipt, now);
+                HNMO.Interfaces.GiftBoxCollectAudit.Record(new HNMO.Interfaces.GiftBoxCollect(
+                    confirmedReceipt.LetterId,
+                    account.LoginName,
+                    character.Name,
+                    null,
+                    confirmedReceipt.ItemIds.Count,
+                    confirmedReceipt.Coins,
+                    confirmedReceipt.Coins > 0 ? confirmedReceipt.CoinType.ToString() : null,
+                    confirmedReceipt.Zen,
+                    confirmedReceipt.TitleEn,
+                    now));
             }
 
             return await GiftBoxStateWriter.WriteAsync(dispatch, config, context, account, request, now, status).ConfigureAwait(false);

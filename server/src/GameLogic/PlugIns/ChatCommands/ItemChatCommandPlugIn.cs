@@ -70,8 +70,9 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
             }
 
             // K3: the host, or a delegate with a reason of at least 10 characters inside the daily limits; logged either way.
+            var targetName = gameMaster.SelectedCharacter?.Name ?? string.Empty;
             var values = $"{arguments.Group}:{arguments.Number}+{arguments.Level}";
-            if (!await GmGiftCommandGate.AuthorizeAsync(gameMaster, Command, gameMaster.SelectedCharacter?.Name ?? string.Empty, values, reason, itemCount: 1, coinCount: 0, hostOnly: false).ConfigureAwait(false))
+            if (!await GmGiftCommandGate.AuthorizeAsync(gameMaster, Command, targetName, values, reason, itemCount: 1, coinCount: 0, hostOnly: false).ConfigureAwait(false))
             {
                 return;
             }
@@ -88,15 +89,26 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
                 GrantedBy: actorLogin,
                 Reason: string.IsNullOrWhiteSpace(reason) ? "Host /item command" : reason,
                 CreatedAtUtc: DateTimeOffset.UtcNow);
-            GiftItemRegistry.Register(giftTag);
+            try
+            {
+                GiftItemRegistry.Register(giftTag);
+            }
+            catch (Exception ex)
+            {
+                await GmGiftCommandGate.RecordOutcomeAsync(gameMaster, Command, targetName, values, reason, itemCount: 1, coinCount: 0, succeeded: false, ex.Message).ConfigureAwait(false);
+                throw;
+            }
+
             var persistent = item.MakePersistent(gameMaster.PersistenceContext);
             if (!await inventory.AddItemAsync(slot, persistent).ConfigureAwait(false))
             {
                 gameMaster.PersistenceContext.Detach(persistent);
+                await GmGiftCommandGate.RecordOutcomeAsync(gameMaster, Command, targetName, values, reason, itemCount: 1, coinCount: 0, succeeded: false, "The bag changed before the item could be added.").ConfigureAwait(false);
                 await gameMaster.ShowBlueMessageAsync($"{Command}: the bag changed before the item could be added. Try again.").ConfigureAwait(false);
                 return;
             }
 
+            await GmGiftCommandGate.RecordOutcomeAsync(gameMaster, Command, targetName, values, reason, itemCount: 1, coinCount: 0, succeeded: true).ConfigureAwait(false);
             AuditCallback?.Invoke(actorLogin, serial, values, reason);
             await gameMaster.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(persistent)).ConfigureAwait(false);
             ActivityLog.ActivityLogPlugIn.Get(gameMaster.GameContext)?.RecordGrant(gameMaster, persistent, "GameMaster");

@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Operations;
 
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Threading;
 using HNMO.GameLogic.Administration;
@@ -28,6 +29,8 @@ public sealed class GmGiftAuthority(IAdminAuditRepository audit, IAdminUserRepos
 {
     /// <summary>The audit operation of an allowed GM command.</summary>
     public const string AuditOperation = "gm_command";
+
+    private readonly ConcurrentDictionary<string, ConcurrentQueue<Guid>> _pendingHostEntries = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Gets or sets the host settings used instead of the saved file (tests).</summary>
     internal HostSettings? SettingsOverride { get; set; }
@@ -60,20 +63,81 @@ public sealed class GmGiftAuthority(IAdminAuditRepository audit, IAdminUserRepos
                 return "Only the host's game accounts or a delegate's game accounts may use this command.";
             }
 
-            // The delegate's own limits, shared with what they give in the admin panel; the row written here is the
-            // command's audit entry and what the limits count.
+            // The delegate's own limits, shared with what they give in the admin panel; the actual command outcome is
+            // written by RecordOutcomeAsync after execution.
             var refusal = await AdminGiftAuthorityService.ReserveDelegateGiftAsync(
                 rule,
                 rule.LoginName,
                 rule.LoginName,
                 "GameChat",
-                AuditOperation,
+                AdminGiftAuthorityService.ReservationOperation,
                 reason,
                 new GiftAmounts(itemCount, coinCount),
                 new { command, target, values, gameAccount = accountLogin },
                 audit,
                 cancellationToken).ConfigureAwait(false);
             return refusal?.Message;
+        }
+
+        var now = DateTime.UtcNow;
+        var isGiftCommand = itemCount > 0 || coinCount > 0;
+        var entry = new AdminAuditEntry
+        {
+            Id = Guid.NewGuid(),
+            StartedAt = now,
+            CompletedAt = now,
+            PrincipalId = accountLogin,
+            PrincipalName = accountLogin,
+            Frontend = "GameChat",
+            Operation = AuditOperation,
+            ArgumentsJson = JsonSerializer.Serialize(new { command, target, values, reason, itemCount, coinCount }),
+            ResultJson = isGiftCommand ? """{"allowed":true,"pending":true}""" : """{"allowed":true}""",
+            Outcome = isGiftCommand ? "Pending" : "Succeeded",
+        };
+        if (isDemo)
+        {
+            logger?.LogWarning("Non-durable demo GM command audit {AuditId}: account {Account}, operation {Operation}, outcome {Outcome}, arguments {ArgumentsJson}.", entry.Id, accountLogin, AuditOperation, entry.Outcome, entry.ArgumentsJson);
+            return null;
+        }
+
+        await audit.AddAsync(entry, cancellationToken).ConfigureAwait(false);
+        if (isGiftCommand)
+        {
+            var queue = this._pendingHostEntries.GetOrAdd(PendingKey(accountLogin, command, target, values), _ => new ConcurrentQueue<Guid>());
+            queue.Enqueue(entry.Id);
+        }
+
+        return null;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask RecordOutcomeAsync(
+        string accountLogin,
+        string command,
+        string target,
+        string values,
+        string? reason,
+        long itemCount,
+        long coinCount,
+        bool succeeded,
+        string? failureReason = null,
+        CancellationToken cancellationToken = default)
+    {
+        var outcome = succeeded ? "Succeeded" : "Failed";
+        var resultJson = succeeded
+            ? """{"allowed":true}"""
+            : JsonSerializer.Serialize(new { allowed = true, failed = true, error = failureReason });
+        if (isDemo)
+        {
+            logger?.LogWarning("Non-durable demo GM command outcome: account {Account}, operation {Operation}, command {Command}, outcome {Outcome}.", accountLogin, AuditOperation, command, outcome);
+            return;
+        }
+
+        if (this._pendingHostEntries.TryGetValue(PendingKey(accountLogin, command, target, values), out var queue)
+            && queue.TryDequeue(out var pendingId))
+        {
+            await audit.CompleteAsync(pendingId, outcome, resultJson, cancellationToken).ConfigureAwait(false);
+            return;
         }
 
         var now = DateTime.UtcNow;
@@ -87,18 +151,15 @@ public sealed class GmGiftAuthority(IAdminAuditRepository audit, IAdminUserRepos
             Frontend = "GameChat",
             Operation = AuditOperation,
             ArgumentsJson = JsonSerializer.Serialize(new { command, target, values, reason, itemCount, coinCount }),
-            ResultJson = """{"allowed":true}""",
-            Outcome = "Succeeded",
+            ResultJson = resultJson,
+            Outcome = outcome,
         };
-        if (isDemo)
-        {
-            logger?.LogWarning("Non-durable demo GM command audit {AuditId}: account {Account}, operation {Operation}, arguments {ArgumentsJson}.", entry.Id, accountLogin, AuditOperation, entry.ArgumentsJson);
-            return null;
-        }
 
         await audit.AddAsync(entry, cancellationToken).ConfigureAwait(false);
-        return null;
     }
+
+    private static string PendingKey(string accountLogin, string command, string target, string values)
+        => $"{accountLogin}\0{command}\0{target}\0{values}";
 }
 
 /// <summary>Connects <see cref="GmGiftAuthority"/> to the game while the admin panel runs.</summary>

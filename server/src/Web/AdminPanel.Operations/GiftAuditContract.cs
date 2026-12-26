@@ -83,6 +83,9 @@ public static class GiftAuditContract
     /// <summary>Gift Box letters sent.</summary>
     public const string GiftBoxSend = "gift_box_send";
 
+    /// <summary>A Gift Box letter collected in game.</summary>
+    public const string GiftBoxCollect = GiftBoxCollectAuditWriter.AuditOperation;
+
     /// <summary>A gift code saved.</summary>
     public const string GiftCodeSave = "gift_code_save";
 
@@ -99,7 +102,7 @@ public static class GiftAuditContract
     public static readonly IReadOnlyCollection<string> Operations =
     [
         PlayersGiveItem, CharactersAddItem, CharactersUpdate, CharacterToolsEditOffline, AdminInventoryEdit, CashShopGrant,
-        CashShopSetBalance, GiftBoxSend, GiftCodeSave, GiftCodeClaim, GmCommand, Reservation,
+        CashShopSetBalance, GiftBoxSend, GiftBoxCollect, GiftCodeSave, GiftCodeClaim, GmCommand, Reservation,
     ];
 
     /// <summary>Reads and validates the amounts of a row according to its operation-specific applicability.</summary>
@@ -165,7 +168,7 @@ public static class GiftAuditContract
                 zen = null;
                 break;
 
-            case GiftCodeClaim or GiftBoxSend or GiftCodeSave:
+            case GiftCodeClaim or GiftBoxSend or GiftBoxCollect or GiftCodeSave:
                 if (items is null && coins is null && zen is null)
                 {
                     incomplete = true;
@@ -210,9 +213,9 @@ public static class GiftAuditContract
         ArgumentNullException.ThrowIfNull(amounts);
         return entry.Operation switch
         {
-            PlayersGiveItem or CharactersAddItem or AdminInventoryEdit or CashShopGrant or GiftCodeClaim => GiftAuditKind.Delivered,
+            PlayersGiveItem or CharactersAddItem or AdminInventoryEdit or CashShopGrant or GiftCodeClaim or GiftBoxCollect => GiftAuditKind.Delivered,
             CashShopSetBalance => amounts.Invalid || (amounts.Coins ?? 0) > 0 ? GiftAuditKind.Delivered : GiftAuditKind.NotAGift,
-            GmCommand => amounts.Invalid || (amounts.Items ?? 0) > 0 || (amounts.Coins ?? 0) > 0 ? GiftAuditKind.Delivered : GiftAuditKind.NotAGift,
+            GmCommand => string.Equals(entry.Outcome, "Succeeded", StringComparison.OrdinalIgnoreCase) && (amounts.Invalid || (amounts.Items ?? 0) > 0 || (amounts.Coins ?? 0) > 0) ? GiftAuditKind.Delivered : GiftAuditKind.NotAGift,
             GiftBoxSend or GiftCodeSave => GiftAuditKind.Obligation,
             Reservation => GiftAuditKind.Reservation,
             _ => GiftAuditKind.NotAGift,
