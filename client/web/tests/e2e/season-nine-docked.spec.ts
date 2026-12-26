@@ -8,6 +8,44 @@ import { test, expect, type Page } from '@playwright/test';
 
 const FILES = fileURLToPath(new URL('../../../src/bin/Data_S9/Interface/GFx', import.meta.url));
 
+/** Checks that no two visible texts in `panel` overlap and no text ends outside `panel`. */
+const LAYOUT_CHECK_JS = `((panel) => {
+  const faults = [];
+  const pr = panel.getBoundingClientRect();
+  const scrolls = panel.scrollHeight > panel.clientHeight + 2;
+  const boxes = [];
+  const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.data.trim()) continue;
+    const el = node.parentElement;
+    if (!el || el.offsetParent === null) continue;
+    const cs = getComputedStyle(el);
+    if (parseFloat(cs.opacity) < 0.1 || cs.visibility === 'hidden') continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const r = range.getBoundingClientRect();
+    if (r.width < 0.5 || r.height < 0.5) continue;
+    const scroller = el.closest('#list_box, #shop_notice, .scroll-pane');
+    if (scroller && scroller.scrollHeight > scroller.clientHeight + 2) {
+      const sr = scroller.getBoundingClientRect();
+      if (r.bottom <= sr.top + 1 || r.top >= sr.bottom - 1) continue;
+    }
+    if (r.left < pr.left - 2 || r.right > pr.right + 2 || (!scrolls && (r.top < pr.top - 2 || r.bottom > pr.bottom + 2))) {
+      faults.push('outside:' + node.data.trim());
+    }
+    boxes.push({ text: node.data.trim(), r });
+  }
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i].r, b = boxes[j].r;
+      if (a.right > b.left + 2 && b.right > a.left + 2 && a.bottom > b.top + 2 && b.bottom > a.top + 2) {
+        faults.push('overlap:' + boxes[i].text + '|' + boxes[j].text);
+      }
+    }
+  }
+  return faults;
+})`;
+
 /* eslint-disable @typescript-eslint/no-explicit-any -- the page's own modules, without their types */
 type Shown = Window & { __windows: any; __inventory: any };
 
@@ -19,7 +57,7 @@ async function open(page: Page, season: string, language = 'vi', broken: () => s
   await page.goto('/index.html');
   await page.evaluate(async ({ season, language }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
-    (await load('dataRoot')).setSeason(season);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
     await (await load('i18n')).setLanguage(language);
     for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
     const connection = new Proxy({}, { get: () => () => undefined });
@@ -352,4 +390,559 @@ for (const missing of ['InventoryFrame.ozg', 'popup_bg03.ozd', 'btn_s02.ozd']) {
     expect(await size(page)).toMatchObject({ width: 327 });
     await expect.poll(() => check(page)).toEqual([]);
   });
+}
+
+async function openParty(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; rows: number; kickBtns: number; textSizes: number[]; textFaults: string[] }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ season, language, LAYOUT_CHECK_JS }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const connection = new Proxy({}, { get: () => () => undefined });
+    const { Party } = await load('game/party');
+    const party = new Party(connection);
+    party.members = [
+      { index: 0, number: 0, name: 'LeaderHN', map: 0, x: 130, y: 128, life: 900, maxLife: 1000 },
+      { index: 1, number: 1, name: 'MemberTwo', map: 2, x: 210, y: 45, life: 450, maxLife: 800 },
+    ];
+    const { PartyWindow } = await load('ui/partyWindow');
+    const win = new PartyWindow({ connection, party, heroName: 'LeaderHN', mapName: (m: number) => m === 0 ? 'Lorencia' : 'Devias', parent: document.body });
+    await win.open();
+    const panel = (win as any).doc.$('#panel') as HTMLElement;
+    const r = panel.getBoundingClientRect();
+    const scaleY = r.height / panel.offsetHeight;
+    return {
+      isS9: panel.classList.contains('s9-frame') && panel.classList.contains('s9w-party_info'),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      rows: panel.querySelectorAll('.party-row').length,
+      kickBtns: panel.querySelectorAll('.party-kick-btn').length,
+      textSizes: [...panel.querySelectorAll<HTMLElement>('.party-name, .party-map, .party-coord, .party-hp-text')]
+        .map((el) => parseFloat(getComputedStyle(el).fontSize) * scaleY),
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel) : [],
+    };
+  }, { season, language, LAYOUT_CHECK_JS });
+}
+
+for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+  for (const language of ['en', 'vi'] as const) {
+    test(`party_info stands in PartyFrame (${label}, ${language})`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      const res = await openParty(page, 's9', language);
+      expect({ isS9: res.isS9, outOfScreen: res.outOfScreen, rows: res.rows, kickBtns: res.kickBtns }).toEqual({
+        isS9: true, outOfScreen: false, rows: 2, kickBtns: 2,
+      });
+      if (vp.width === 844) {
+        for (const px of res.textSizes) expect(px).toBeGreaterThanOrEqual(10.8);
+      }
+      expect(res.textFaults).toEqual([]);
+    });
+  }
+}
+
+for (const season of ['s6', 'arena', 'classic']) {
+  test(`another season keeps its own party_info (${season})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const res = await openParty(page, season, 'vi');
+    expect({ isS9: res.isS9, outOfScreen: res.outOfScreen, rows: res.rows, kickBtns: res.kickBtns }).toEqual({
+      isS9: false, outOfScreen: false, rows: 2, kickBtns: 2,
+    });
+  });
+}
+
+async function openGuild(page: Page, docName: 'guild_info' | 'guild_make', season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; textFaults: string[] }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ docName, season, language, LAYOUT_CHECK_JS }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const connection = new Proxy({}, { get: () => () => undefined });
+    const { Guild } = await load('game/guild');
+    const guild = new Guild(connection);
+    guild.inGuild = true;
+    guild.name = 'HNMO';
+    guild.score = 120;
+    guild.notice = 'Welcome!';
+    guild.members = [
+      { name: 'MasterHN', number: 1, server: 0, status: 128 },
+      { name: 'MemberHN', number: 2, server: 0, status: 0 },
+    ];
+    const gw = await load('ui/guildWindows');
+    const win = docName === 'guild_info'
+      ? new gw.GuildInfoWindow({ connection, guild, heroName: 'MasterHN', hero: () => ({ level: 400, leadership: 100, darkLord: true }), parent: document.body })
+      : new gw.GuildMakeWindow({ connection, guild, parent: document.body });
+    await win.open();
+    const panel = (win as any).doc.$('#panel') as HTMLElement;
+    const r = panel.getBoundingClientRect();
+    return {
+      isS9: panel.classList.contains('s9-frame') && panel.classList.contains(`s9w-${docName}`),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel) : [],
+    };
+  }, { docName, season, language, LAYOUT_CHECK_JS });
+}
+
+for (const docName of ['guild_info', 'guild_make'] as const) {
+  for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+    for (const language of ['en', 'vi'] as const) {
+      test(`${docName} stands in S9 frame (${label}, ${language})`, async ({ page }) => {
+        await page.setViewportSize(vp);
+        const res = await openGuild(page, docName, 's9', language);
+        expect(res).toEqual({ isS9: true, outOfScreen: false, textFaults: [] });
+      });
+    }
+  }
+  for (const season of ['s6', 'arena', 'classic']) {
+    test(`another season keeps its own ${docName} (${season})`, async ({ page }) => {
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const res = await openGuild(page, docName, season, 'vi');
+      expect({ isS9: res.isS9, outOfScreen: res.outOfScreen }).toEqual({ isS9: false, outOfScreen: false });
+    });
+  }
+}
+
+async function openFriendShell(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; canResize: boolean; rows: number; textFaults: string[]; btnSizes: number[] }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ season, language, LAYOUT_CHECK_JS }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const connection = new Proxy({}, { get: () => () => undefined });
+    const { Messenger } = await load('game/messenger');
+    const messenger = new Messenger(connection, { message: () => undefined, sound: () => undefined });
+    messenger.friends = [{ name: 'AllyElf', server: 0 }, { name: 'WizardOld', server: 254 }];
+    const { FriendWindow } = await load('ui/friendWindows');
+    const win = new FriendWindow({ messenger, heroName: 'LeaderHN' });
+    await win.open();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const panel = (win as any).doc.$('#panel') as HTMLElement;
+    const r = panel.getBoundingClientRect();
+    const resize = panel.querySelector('#hnmo_shell_resize') ?? panel.querySelector('#resize');
+    const scaleY = r.height / panel.offsetHeight;
+    return {
+      isS9: panel.classList.contains('s9-frame') && panel.classList.contains('s9w-friend_shell'),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      canResize: resize !== null && getComputedStyle(resize).display !== 'none',
+      rows: panel.querySelectorAll('.row').length,
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel) : [],
+      btnSizes: [...panel.querySelectorAll<HTMLElement>('.actions .btn, #tabs .btn')]
+        .filter((el) => el.offsetParent !== null)
+        .map((el) => parseFloat(getComputedStyle(el).fontSize) * scaleY),
+    };
+  }, { season, language, LAYOUT_CHECK_JS });
+}
+
+for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+  for (const language of ['en', 'vi'] as const) {
+    test(`friend_shell stands in SnsWindow (${label}, ${language})`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      const res = await openFriendShell(page, 's9', language);
+      expect({ isS9: res.isS9, outOfScreen: res.outOfScreen, canResize: res.canResize, rows: res.rows, textFaults: res.textFaults }).toEqual({
+        isS9: true, outOfScreen: false, canResize: false, rows: 2, textFaults: [],
+      });
+      if (vp.width >= 844) {
+        for (const px of res.btnSizes) expect(px).toBeGreaterThanOrEqual(10.8);
+      }
+    });
+  }
+}
+
+for (const season of ['s6', 'arena', 'classic']) {
+  test(`another season keeps its own friend_shell (${season})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const res = await openFriendShell(page, season, 'vi');
+    expect({ isS9: res.isS9, outOfScreen: res.outOfScreen, canResize: res.canResize, rows: res.rows }).toEqual({
+      isS9: false, outOfScreen: false, canResize: true, rows: 2,
+    });
+  });
+}
+
+async function openMove(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; rows: number; textFaults: string[] }> {
+  const DATA = path.resolve(FILES, '../..');
+  await page.route('**/data/s9/**', (route) => {
+    const rel = new URL(route.request().url()).pathname.replace(/^\/data\/s9\//, '');
+    const s9File = path.join(FILES, '../..', rel);
+    const baseFile = path.join(DATA, '..', 'Data', rel);
+    const found = existsSync(s9File) ? s9File : existsSync(baseFile) ? baseFile : '';
+    return found ? route.fulfill({ body: readFileSync(found) }) : route.fulfill({ status: 404 });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ season, language, LAYOUT_CHECK_JS }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const { MoveWindow } = await load('ui/moveWindow');
+    const win = new MoveWindow({
+      check: () => ({ level: 400, zen: 10000000, classIndex: 0, outlaw: false, mountedDino: false, inChaosCastle: false }),
+      warp: () => undefined,
+    });
+    await win.open();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const panel = (win as any).doc.$('#panel') as HTMLElement;
+    const r = panel.getBoundingClientRect();
+    return {
+      isS9: panel.classList.contains('s9-frame') && panel.classList.contains('s9w-move_command'),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      rows: panel.querySelectorAll('.mc-row').length,
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel) : [],
+    };
+  }, { season, language, LAYOUT_CHECK_JS });
+}
+
+for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+  for (const language of ['en', 'vi'] as const) {
+    test(`move_command stands in MoveCommand (${label}, ${language})`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      const res = await openMove(page, 's9', language);
+      expect(res.isS9).toBe(true);
+      expect(res.outOfScreen).toBe(false);
+      expect(res.rows).toBeGreaterThan(5);
+      expect(res.textFaults).toEqual([]);
+    });
+  }
+}
+
+for (const season of ['s6', 'arena', 'classic']) {
+  test(`another season keeps its own move_command (${season})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const res = await openMove(page, season, 'vi');
+    expect(res.isS9).toBe(false);
+    expect(res.outOfScreen).toBe(false);
+    expect(res.rows).toBeGreaterThan(5);
+  });
+}
+
+async function openConfirmDialog(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; textFaults: string[] }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ season, language, LAYOUT_CHECK_JS }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const { showConfirm } = await load('ui/gameDialogs');
+    void showConfirm({ title: 'Notice', lines: ['Do you want to open a store?'], showCancel: true });
+    let panel: HTMLElement | null = null;
+    for (let i = 0; i < 30; i++) {
+      const host = document.querySelector('.rml-generic_confirm_dialog') as HTMLElement | null;
+      panel = host?.shadowRoot?.querySelector('#panel') as HTMLElement | null;
+      if (panel) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const r = panel!.getBoundingClientRect();
+    return {
+      isS9: panel!.classList.contains('s9-frame') && panel!.classList.contains('s9w-generic_confirm_dialog'),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel!) : [],
+    };
+  }, { season, language, LAYOUT_CHECK_JS });
+}
+
+for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+  for (const language of ['en', 'vi'] as const) {
+    test(`generic_confirm_dialog stands in Caution (${label}, ${language})`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      const res = await openConfirmDialog(page, 's9', language);
+      expect(res).toEqual({ isS9: true, outOfScreen: false, textFaults: [] });
+    });
+  }
+}
+
+for (const season of ['s6', 'arena', 'classic']) {
+  test(`another season keeps its own generic_confirm_dialog (${season})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const res = await openConfirmDialog(page, season, 'vi');
+    expect(res).toEqual({ isS9: false, outOfScreen: false, textFaults: [] });
+  });
+}
+
+async function openQuestDoc(
+  page: Page,
+  docName: 'my_quest_info' | 'npc_dialogue' | 'quest_progress',
+  season: string,
+  language: string,
+): Promise<{ isS9: boolean; outOfScreen: boolean; textFaults: string[] }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ docName, season, language, LAYOUT_CHECK_JS }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const { QuestWindows } = await load('ui/questWindows');
+    const conn = { onPacket: () => {}, send: () => {} };
+    const hero = { name: 'Hero', level: 400, classNumber: 0, gens: 0, gensRank: 0, contribution: 100, money: 1000000, bloodCastleTicket: 0, illusionTempleTicket: 0 };
+    const qw = new QuestWindows({ connection: conn, hero, message: () => {} });
+    for (let i = 0; i < 40 && !qw.log; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    if (docName === 'my_quest_info') {
+      qw.toggleMyQuest();
+    } else if (docName === 'npc_dialogue') {
+      qw.log.npcIndex = 257;
+      qw.openDialogue(100);
+    } else {
+      qw.log.npcIndex = 257;
+      await qw.showProgress(0x00010001, false);
+    }
+    let panel: HTMLElement | null = null;
+    for (let i = 0; i < 30; i++) {
+      const host = document.querySelector(`.rml-${docName}`) as HTMLElement | null;
+      panel = host?.shadowRoot?.querySelector('#panel') as HTMLElement | null;
+      if (panel) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const r = panel!.getBoundingClientRect();
+    return {
+      isS9: panel!.classList.contains('s9-frame') && panel!.classList.contains(`s9w-${docName}`),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel!) : [],
+    };
+  }, { docName, season, language, LAYOUT_CHECK_JS });
+}
+
+for (const [docName, frameName] of [['my_quest_info', 'MyQuestInfo'], ['npc_dialogue', 'NpcDialogue'], ['quest_progress', 'NpcQuestProgress']] as const) {
+  for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+    for (const language of ['en', 'vi'] as const) {
+      test(`${docName} stands in ${frameName} (${label}, ${language})`, async ({ page }) => {
+        await page.setViewportSize(vp);
+        const res = await openQuestDoc(page, docName, 's9', language);
+        expect(res).toEqual({ isS9: true, outOfScreen: false, textFaults: [] });
+      });
+    }
+  }
+  for (const season of ['s6', 'arena', 'classic']) {
+    test(`another season keeps its own ${docName} (${season})`, async ({ page }) => {
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const res = await openQuestDoc(page, docName, season, 'vi');
+      expect(res).toEqual({ isS9: false, outOfScreen: false, textFaults: [] });
+    });
+  }
+}
+
+async function openMiscDoc(
+  page: Page,
+  docName: 'pet_info' | 'gens_ranking' | 'command_window' | 'option_window',
+  season: string,
+  language: string,
+): Promise<{ isS9: boolean; outOfScreen: boolean; textFaults: string[] }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ docName, season, language, LAYOUT_CHECK_JS }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const conn = { onPacket: () => {}, send: () => {} };
+    if (docName === 'pet_info') {
+      const { PetInfoWindow } = await load('ui/petInfoWindow');
+      const win = new PetInfoWindow({
+        connection: conn,
+        earlyPackets: [],
+        inventory: { items: new Map(), onChange: () => {} },
+        stats: { strength: 100, leadership: 100 },
+      });
+      await win.open();
+    } else if (docName === 'gens_ranking') {
+      const { GensRankingWindow } = await load('ui/gensWindow');
+      const gens = {
+        family: 1,
+        familyName: 'Duprian',
+        rank: 10,
+        ranking: 5,
+        contribution: 1200,
+        nextContribution: 2000,
+        onChange: () => {},
+      };
+      const win = new GensRankingWindow({ gens, send: () => {}, message: () => {}, click: () => {}, closeOthers: () => {} });
+      await win.open();
+    } else if (docName === 'command_window') {
+      const { CommandWindow } = await load('ui/commandWindow');
+      const win = new CommandWindow({
+        connection: conn,
+        hero: {},
+        playerAt: () => null,
+        allowed: () => true,
+      });
+      await win.open();
+    } else {
+      const { SettingsWindow } = await load('ui/settingsWindow');
+      const canvas = document.createElement('canvas');
+      const win = new SettingsWindow({ renderer: { domElement: canvas, getPixelRatio: () => 1, setPixelRatio: () => {}, getSize: () => ({ width: 800, height: 600 }), setSize: () => {}, shadowMap: {} }, scene: { fog: null, traverse: () => {} }, camera: { far: 1000, updateProjectionMatrix: () => {} } });
+      await win.open();
+    }
+    let panel: HTMLElement | null = null;
+    for (let i = 0; i < 30; i++) {
+      const host = document.querySelector(`.rml-${docName}`) as HTMLElement | null;
+      panel = (host?.shadowRoot?.querySelector('.s9-frame') ?? host?.shadowRoot?.querySelector('#panel')) as HTMLElement | null;
+      if (panel) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const r = panel!.getBoundingClientRect();
+    return {
+      isS9: panel!.classList.contains('s9-frame') && panel!.classList.contains(`s9w-${docName}`),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel!) : [],
+    };
+  }, { docName, season, language, LAYOUT_CHECK_JS });
+}
+
+for (const [docName, frameName] of [['pet_info', 'PetInfo'], ['gens_ranking', 'GensFrame'], ['command_window', 'CommandWindow'], ['option_window', 'SnsWindow']] as const) {
+  for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+    for (const language of ['en', 'vi'] as const) {
+      test(`${docName} stands in ${frameName} (${label}, ${language})`, async ({ page }) => {
+        await page.setViewportSize(vp);
+        const res = await openMiscDoc(page, docName, 's9', language);
+        expect(res).toEqual({ isS9: true, outOfScreen: false, textFaults: [] });
+      });
+    }
+  }
+  for (const season of ['s6', 'arena', 'classic']) {
+    test(`another season keeps its own ${docName} (${season})`, async ({ page }) => {
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const res = await openMiscDoc(page, docName, season, 'vi');
+      expect(res).toEqual({ isS9: false, outOfScreen: false, textFaults: [] });
+    });
+  }
+}
+
+async function openGroup10Doc(
+  page: Page,
+  docName: 'blood_castle_enter' | 'empire_guardian_enter' | 'duel_watch' | 'mu_helper_config' | 'gateman',
+  season: string,
+  language: string,
+): Promise<{ isS9: boolean; outOfScreen: boolean; textFaults: string[] }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ docName, season, language, LAYOUT_CHECK_JS }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const conn = { onPacket: () => {}, send: () => {} };
+    if (docName === 'blood_castle_enter') {
+      const { EventEntryWindow } = await load('ui/eventWindows');
+      const win = new EventEntryWindow({
+        hero: () => ({ level: 400, masterLevel: 0, classIndex: 0 }),
+        enter: () => {},
+        click: () => {},
+        onClose: () => {},
+      });
+      await win.open('bloodCastle');
+    } else if (docName === 'empire_guardian_enter') {
+      const { ItemEntryWindow } = await load('ui/instanceEventWindows');
+      const win = new ItemEntryWindow({
+        document: 'empire_guardian_enter',
+        item: { group: 14, number: 102 },
+        texts: () => [{ text: 'Enter Imperial Guardian?', width: 150 }],
+        enterLocked: () => false,
+        enter: () => {},
+        onClose: () => {},
+        click: () => {},
+      });
+      await win.open();
+    } else if (docName === 'duel_watch') {
+      const { DuelWatchWindow } = await load('ui/duelWindows');
+      const duel = {
+        rooms: [
+          { index: 0, occupied: true, player1: 'HeroA', player2: 'HeroB', score1: 3, score2: 2 },
+          { index: 1, occupied: false, player1: '', player2: '', score1: 0, score2: 0 },
+          { index: 2, occupied: false, player1: '', player2: '', score1: 0, score2: 0 },
+          { index: 3, occupied: false, player1: '', player2: '', score1: 0, score2: 0 },
+        ],
+        onChange: () => {},
+        watch: () => {},
+      };
+      const win = new DuelWatchWindow({ duel, click: () => {}, closeOthers: () => {}, closeNpc: () => {} });
+      await win.open();
+    } else if (docName === 'mu_helper_config') {
+      const { AutoPlaySettingsWindow } = await load('ui/autoPlayWindows');
+      const { initialAutoPlayConfig } = await load('game/autoPlayConfig');
+      const win = new AutoPlaySettingsWindow({
+        skills: { all: () => [], learned: () => [], onChange: () => {} },
+        classIndex: 0,
+        config: () => initialAutoPlayConfig(),
+        onSave: () => {},
+      });
+      await win.open();
+    } else {
+      const { GatekeeperWindow } = await load('ui/castleSiegeWindows');
+      const siege = {
+        gatekeeper: { type: 1, isPublic: true, fee: 1000, maxFee: 10000 },
+        onChange: () => {},
+        togglePublic: () => {},
+        setFee: () => {},
+        enter: () => {},
+      };
+      const win = new GatekeeperWindow({ siege, click: () => {}, closeOthers: () => {}, closeNpc: () => {}, message: () => {} });
+      win.open();
+    }
+    let panel: HTMLElement | null = null;
+    for (let i = 0; i < 30; i++) {
+      const host = document.querySelector(`.rml-${docName}`) as HTMLElement | null;
+      panel = (host?.shadowRoot?.querySelector('.s9-frame') ?? host?.shadowRoot?.querySelector('#panel')) as HTMLElement | null;
+      if (panel) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const r = panel!.getBoundingClientRect();
+    return {
+      isS9: panel!.classList.contains('s9-frame') && panel!.classList.contains(`s9w-${docName}`),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel!) : [],
+    };
+  }, { docName, season, language, LAYOUT_CHECK_JS });
+}
+
+for (const [docName, frameName] of [
+  ['blood_castle_enter', 'EnterBloodCastle'],
+  ['empire_guardian_enter', 'EnterEmpireGuardian'],
+  ['duel_watch', 'DuelWatch'],
+  ['mu_helper_config', 'MacroMain'],
+  ['gateman', 'NpcGateKeeper'],
+] as const) {
+  for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+    for (const language of ['en', 'vi'] as const) {
+      test(`${docName} stands in ${frameName} (${label}, ${language})`, async ({ page }) => {
+        await page.setViewportSize(vp);
+        const res = await openGroup10Doc(page, docName, 's9', language);
+        expect(res).toEqual({ isS9: true, outOfScreen: false, textFaults: [] });
+      });
+    }
+  }
+  for (const season of ['s6', 'arena', 'classic']) {
+    test(`another season keeps its own ${docName} (${season})`, async ({ page }) => {
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const res = await openGroup10Doc(page, docName, season, 'vi');
+      expect(res).toEqual({ isS9: false, outOfScreen: false, textFaults: [] });
+    });
+  }
 }

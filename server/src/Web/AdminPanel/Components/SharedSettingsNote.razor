@@ -1,0 +1,84 @@
+@using Microsoft.Extensions.DependencyInjection
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Operations
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.Extensions.Logging
+@using static HNMO.Web.AdminPanel.Components.EasyForm.EventText
+@implements IDisposable
+@inject IServiceProvider Services
+
+@* On the Shared Host, a page with settings of the whole server says when the games don't use them yet: each season
+   keeps its own until the host saves them here for the first time. *@
+@if (this._isUnsaved)
+{
+    <div class="alert alert-info" role="status" id="shared-settings-note">
+        @L("Each season still uses its own setting until you save here.", "Mỗi mùa vẫn dùng cài đặt riêng cho đến khi bạn lưu ở đây.")
+    </div>
+}
+
+@code {
+    private bool _isUnsaved;
+    private string? _checkedRoute;
+
+    /// <summary>Gets or sets the route of the open page.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Route { get; set; } = string.Empty;
+
+    /// <inheritdoc />
+    public void Dispose() => PluginWriteOperations.PlugInConfigurationChanged -= this.OnSaved;
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => PluginWriteOperations.PlugInConfigurationChanged += this.OnSaved;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        if (this._checkedRoute != this.Route)
+        {
+            this._checkedRoute = this.Route;
+            await this.CheckAsync().ConfigureAwait(true);
+        }
+    }
+
+    private void OnSaved(Guid pluginId)
+    {
+        if (SharedPlugInSettingsCatalog.IsShared(pluginId))
+        {
+            _ = this.InvokeAsync(async () =>
+            {
+                await this.CheckAsync().ConfigureAwait(true);
+                this.StateHasChanged();
+            });
+        }
+    }
+
+    private async Task CheckAsync()
+    {
+        var route = this.Route;
+        var plugIns = SharedPlugInSettingsCatalog.TypeIds.Where(id => string.Equals(PlugInPages.For(id), route, StringComparison.OrdinalIgnoreCase)).ToList();
+        var isUnsaved = false;
+        if (plugIns.Count > 0
+            && SharedPlugInSettingsRegistry.Current is { } store
+            && HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
+        {
+            try
+            {
+                foreach (var plugIn in plugIns)
+                {
+                    isUnsaved |= await store.GetAsync(plugIn).ConfigureAwait(true) is not { IsSavedByHost: true };
+                }
+            }
+            catch (Exception ex)
+            {
+                // The page itself says when the settings can't be read.
+                this.Services.GetService<ILogger<SharedSettingsNote>>()?.LogWarning(ex, "Can't read whether the shared settings of {Route} were saved.", route);
+            }
+        }
+
+        if (route == this.Route)
+        {
+            this._isUnsaved = isUnsaved;
+        }
+    }
+}

@@ -57,7 +57,7 @@ else
     </EventCard>
 
     <div class="event-grid mt-3">
-        <EventCard Id="arena-1v1" Title="@L("Ranked duels, 1 against 1", "Đấu xếp hạng 1 đấu 1")" HasSwitch="false" Summary="@DuelSummary(c)">
+        <EventCard Id="arena-1v1" InitiallyExpanded="false" Title="@L("Ranked duels, 1 against 1", "Đấu xếp hạng 1 đấu 1")" HasSwitch="false" Summary="@DuelSummary(c)">
             <ChildContent>
                 <div class="event-fields">
                     <AmountField Id="arena-win" TValue="int" Label="@L("The winner gets", "Người thắng nhận")" Unit="@L("points", "điểm")" Min="0" Max="1000" @bind-Value="c.PointsPerWin" />
@@ -67,7 +67,7 @@ else
             </ChildContent>
         </EventCard>
 
-        <EventCard Id="arena-team" Title="@L("Team battle", "Đấu đội")" HasSwitch="false" Summary="@TeamSummary(c)">
+        <EventCard Id="arena-team" InitiallyExpanded="false" Title="@L("Team battle", "Đấu đội")" HasSwitch="false" Summary="@TeamSummary(c)">
             <ChildContent>
                 <div class="event-fields">
                     <AmountField Id="arena-team-size" TValue="int" Label="@L("Players in a team", "Số người mỗi đội")" Unit="@L("players", "người")" Min="1" Max="20" @bind-Value="c.TeamSize" />
@@ -81,7 +81,7 @@ else
             </ChildContent>
         </EventCard>
 
-        <EventCard Id="arena-royale" Title="@L("Battle royale", "Đấu sinh tồn")" HasSwitch="false" Summary="@this.RoyaleSummary(c)">
+        <EventCard Id="arena-royale" InitiallyExpanded="false" Title="@L("Battle royale", "Đấu sinh tồn")" HasSwitch="false" Summary="@this.RoyaleSummary(c)">
             <ChildContent>
                 <DailyTimesField Label="@L("Starts at (Sydney time)", "Bắt đầu lúc (giờ Sydney)")" Times="this._royaleTimes" Changed="@(() => c.RoyaleTimes = string.Join(", ", this._royaleTimes))" />
                 <div class="event-fields mt-3">
@@ -97,7 +97,7 @@ else
             </ChildContent>
         </EventCard>
 
-        <EventCard Id="arena-war" Title="@L("Guild war", "Bang chiến")" HasSwitch="false" Summary="@this.WarSummary(c)">
+        <EventCard Id="arena-war" InitiallyExpanded="false" Title="@L("Guild war", "Bang chiến")" HasSwitch="false" Summary="@this.WarSummary(c)">
             <ChildContent>
                 <DaysField Label="@L("On these days", "Vào các ngày")" Value="@c.GuildWarDays" ValueChanged="days => c.GuildWarDays = days" />
                 <div class="mt-3"><DailyTimesField Label="@L("Starts at (Sydney time)", "Bắt đầu lúc (giờ Sydney)")" Times="this._warTimes" Changed="@(() => c.GuildWarTimes = string.Join(", ", this._warTimes))" /></div>

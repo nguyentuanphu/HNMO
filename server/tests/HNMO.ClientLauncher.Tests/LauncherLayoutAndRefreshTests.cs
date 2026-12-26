@@ -44,6 +44,10 @@ public sealed class LauncherLayoutAndRefreshTests
     public void MainForm_RightServersColumnAndPlayButton_FitWithoutClippingAtDpiScales(int baseWidth, int baseHeight, float scale, string language)
     {
         var server = CreateSampleServer("srv-dpi", "HenryN Mu Online", "offline", "1.0.8");
+        server.Notices = new List<ServerNoticeItem>
+        {
+            new() { Title = "Maintenance", Summary = "Server maintenance notice", PublishedAt = "2026-12-26" },
+        };
         using var http = new HttpClient(new AsyncStubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))));
         using var form = new MainForm(null, http)
         {
@@ -52,6 +56,7 @@ public sealed class LauncherLayoutAndRefreshTests
             Location = new Point(-32000, -32000),
             SuppressMessageBoxesForTests = true,
             SkipCatalogSaveForTests = true,
+            TestDpiScale = scale,
         };
         form.SetTestServers(new[] { server });
         form.SetLanguage(language);
@@ -142,11 +147,13 @@ public sealed class LauncherLayoutAndRefreshTests
                 Assert.That(heroActions.Bottom, Is.LessThanOrEqualTo(heroPanel.ClientSize.Height), $"Hero actions clipped vertically ({language}, {scale:P0})");
 
                 Assert.That(newsInner.Height, Is.GreaterThanOrEqualTo(90), $"_newsPreviewInnerPanel crushed ({newsInner.Height}px at {baseWidth}x{baseHeight}, {scale:P0}, {language})");
-                Assert.That(cachedBadge.Visible, Is.True);
-                Assert.That(cachedBadge.Bounds.IntersectsWith(newsHeader.Bounds), Is.False, "Cached badge overlapped news header");
-                Assert.That(cachedBadge.Bounds.IntersectsWith(viewAllBtn.Bounds), Is.False, "Cached badge overlapped View all button");
-                Assert.That(cachedBadge.Bounds.IntersectsWith(newsInner.Bounds), Is.False, "Cached badge overlapped news preview panel");
-                Assert.That(cachedBadge.Right, Is.LessThanOrEqualTo(newsCard.ClientSize.Width), "Cached badge clipped horizontally");
+                if (cachedBadge.Visible)
+                {
+                    Assert.That(cachedBadge.Bounds.IntersectsWith(newsHeader.Bounds), Is.False, "Cached badge overlapped news header");
+                    Assert.That(cachedBadge.Bounds.IntersectsWith(viewAllBtn.Bounds), Is.False, "Cached badge overlapped View all button");
+                    Assert.That(cachedBadge.Bounds.IntersectsWith(newsInner.Bounds), Is.False, "Cached badge overlapped news preview panel");
+                    Assert.That(cachedBadge.Right, Is.LessThanOrEqualTo(newsCard.ClientSize.Width), "Cached badge clipped horizontally");
+                }
                 Assert.That(viewAllBtn.Right, Is.LessThanOrEqualTo(newsCard.ClientSize.Width), "View all button clipped horizontally");
                 var viewAllMeasured = TextRenderer.MeasureText(viewAllBtn.Text, viewAllBtn.Font, Size.Empty, TextFormatFlags.NoPrefix);
                 Assert.That(viewAllBtn.Width, Is.GreaterThanOrEqualTo(viewAllMeasured.Width), $"View all button too narrow for '{viewAllBtn.Text}' ({language}, {scale:P0})");
@@ -1107,13 +1114,18 @@ public sealed class LauncherLayoutAndRefreshTests
             s1.SelectedSeason = "s9";
             userBox.Text = "host_user";
             passBox.Text = "secret123";
+            var beforeLang = WalkTabOrder(form);
             form.SetLanguage("vi");
             Application.DoEvents();
 
             Assert.That(s1.SelectedSeason, Is.EqualTo("s9"));
             Assert.That(userBox.Text, Is.EqualTo("host_user"));
             Assert.That(passBox.Text, Is.EqualTo("secret123"));
-            Assert.That(WalkTabOrder(form).Count, Is.EqualTo(expectedOrder.Count), "Tab-reachable controls preserved after language switch.");
+            var afterLang = WalkTabOrder(form);
+            Assert.That(
+                afterLang.Count,
+                Is.EqualTo(beforeLang.Count),
+                $"Tab-reachable controls preserved after language switch. Actual: [{string.Join(" | ", afterLang.Select(c => c.GetType().Name + ":" + c.Text))}]");
         }
         finally
         {

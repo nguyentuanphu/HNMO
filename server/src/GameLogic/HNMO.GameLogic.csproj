@@ -41,6 +41,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The prices which a game shows when it didn't get the ones of the server. -->
+    <EmbeddedResource Include="..\..\..\client\src\bin\Data\InGameShopScript\512.2012.084\IBSPackage.txt" LogicalName="HNMO.GameLogic.CashShop.IBSPackage.txt" />
+    <EmbeddedResource Include="..\..\..\client\src\bin\Data\InGameShopScript\512.2012.084\IBSProduct.txt" LogicalName="HNMO.GameLogic.CashShop.IBSProduct.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Update="Properties\PlayerMessage.Designer.cs">
       <DesignTime>True</DesignTime>
       <AutoGen>True</AutoGen>

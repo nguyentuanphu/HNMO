@@ -75,8 +75,8 @@ ${P}-title {
   position: absolute; left: 50px; right: 50px; top: 45px; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: #ffe0a0; font-size: 12px; line-height: 17px; text-align: center;
 }
-/* A finger or a mouse gets more room than the small cross. */
-${P}-close { right: 12px; top: 36px; width: 36px; height: 36px; zoom: 1; border: 0; border-image: none; background: ${at('btn_close01')} center / 19px 19px no-repeat; }
+/* A finger or a mouse gets more room than the small cross, while keeping the 19x19 picture at x=272, y=42. */
+${P}-close { left: 263.5px; top: 33.5px; right: auto; width: 36px; height: 36px; zoom: 1; border: 0; border-image: none; background: ${at('btn_close01')} center / 19px 19px no-repeat; }
 ${P}-close:hover { background-image: ${at('btn_close02')}; }
 ${P}-close:active { background-image: ${at('btn_close03')}; }
 ${P}-body { margin: 10px 20px 22px 26px; padding: 0 4px 0 0; gap: 6px; border: 0; border-image: none; }
@@ -100,20 +100,33 @@ ${P} .hnmo-muted { color: #a89f8c; }
 ${P} .hnmo-gremory-row { min-height: 63px; box-sizing: border-box; padding: 3px 6px 3px 8px; border: 0; border-image: none; background: ${at('Gremory_ItemBtn00')} 0 0 / 100% 100% no-repeat; }
 ${P} .hnmo-gremory-row:hover { background-image: ${at('Gremory_ItemBtn01')}; }
 ${P} .hnmo-gremory-row strong { display: block; padding-left: 16px; line-height: 20px; }
-/* The card game: five places with the game's cards; red, blue and yellow are the same cards in a tint, as on the desktop. */
-${P} #rummy-slots { flex-wrap: nowrap; justify-content: center; gap: 2px; }
+/* The card game: five places with the game's cards; red, blue and yellow tint the card face itself, as on the desktop. */
+${P} #rummy-slots { flex-wrap: nowrap; justify-content: center; gap: 6px; }
 ${P} .rummy-slot, ${P} .rummy-slot:is(:hover, :active, :disabled):is(:not(:disabled), :disabled) {
-  position: relative; min-width: 0; max-width: none; width: 52px; height: 70px; zoom: 1; padding: 54px 0 0; border: 0; border-image: none; font-size: 10px; line-height: 14px;
-  background: ${at('event_cardslot')} center top / 44px 52px no-repeat;
+  position: relative; min-width: 0; max-width: none; width: 44px; height: 52px; zoom: 1; padding: 0; border: 0; border-image: none; font-size: 0; line-height: 0; color: transparent;
+  background: ${at('event_cardslot')} 0 0 / 44px 52px no-repeat;
 }
 ${P} .rummy-slot[data-card]::before {
-  content: ""; position: absolute; left: 8px; top: 4px; width: 36px; height: 44px; background: var(--card) 0 0 / 100% 100% no-repeat, var(--tint); background-blend-mode: multiply;
+  content: ""; position: absolute; left: 4px; top: 4px; width: 36px; height: 44px;
+  background-color: var(--tint); background-image: var(--card); background-size: 100% 100%; background-repeat: no-repeat; background-blend-mode: multiply;
+  -webkit-mask: var(--card) 0 0 / 100% 100% no-repeat; mask: var(--card) 0 0 / 100% 100% no-repeat;
 }
 ${P} .rummy-slot[data-color="1"] { --tint: #ff8878; }
 ${P} .rummy-slot[data-color="2"] { --tint: #88b8ff; }
 ${P} .rummy-slot[data-color="3"] { --tint: #ffe070; }
 ${Array.from({ length: 9 }, (_, i) => `${P} .rummy-slot[data-card="${i + 1}"] { --card: ${at(`card0${i + 1}_1`)}; }`).join('\n')}
-${P} .rummy-slot[aria-pressed="true"]::after { content: ""; position: absolute; left: 8px; top: 4px; width: 36px; height: 45px; background: ${at('item_select')} 0 0 / 100% 100% no-repeat; }
+${P} .rummy-slot[aria-pressed="true"]::after { content: ""; position: absolute; left: 4px; top: 4px; width: 36px; height: 45px; background: ${at('item_select')} 0 0 / 100% 100% no-repeat; }
+/* Muun: 20-slot bag grid (4 columns x 5 rows) matching PetInventoryFrame. */
+${P} .muun-grid { display: grid; grid-template-columns: repeat(4, 54px); gap: 6px; justify-content: center; padding: 4px 0; }
+${P} .muun-slot {
+  position: relative; width: 54px; height: 54px; min-width: 0; padding: 3px; border: 5px solid transparent; background: none;
+  border-image: ${at('box')} 10 fill / 10px stretch; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: #e8e0d0; font-size: 10px; line-height: 11px; text-align: center; cursor: pointer;
+}
+${P} .muun-slot[data-empty="true"] { opacity: 0.55; cursor: default; }
+${P} .muun-slot[aria-selected="true"]::after { content: ""; position: absolute; inset: -3px; background: ${at('item_select')} 0 0 / 100% 100% no-repeat; pointer-events: none; }
+${P} .muun-slot-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: bold; color: #ffe0a0; }
+${P} .muun-slot-lv { font-size: 9px; color: #c8c0b0; }
 ${P}-body::-webkit-scrollbar { width: 22px; }
 ${P}-body::-webkit-scrollbar-track { border: 0; border-image: none; background: ${at('scroll_bg02')} center top / 15px 8px repeat-y; }
 ${P}-body::-webkit-scrollbar-thumb { min-height: 41px; border: 0; border-image: none; background: ${at('scroll01')} center / 16px 41px no-repeat; }
@@ -122,9 +135,9 @@ ${P}-body::-webkit-scrollbar-button:single-button { display: block; width: 22px;
 ${P}-body::-webkit-scrollbar-button:single-button:vertical:decrement { background: ${at('scroll_btn01')} center / 22px 14px no-repeat; }
 ${P}-body::-webkit-scrollbar-button:single-button:vertical:increment { background: ${at('scroll_btn05')} center / 22px 14px no-repeat; }
 @media (pointer: coarse) {
-  /* A finger needs 44 pixels of the screen, also where the window is drawn smaller. */
-  ${P}-close { width: calc(44px / var(--hnmo-window-scale)); height: calc(44px / var(--hnmo-window-scale)); right: 8px; top: calc(54px - 22px / var(--hnmo-window-scale)); }
-  ${P} :is(.hnmo-btn:not(.rummy-slot), .hnmo-tab, input:not([type="checkbox"], [type="radio"]), select) { zoom: 1; height: calc(44px / var(--hnmo-window-scale)); font-size: 13px; line-height: calc(44px / var(--hnmo-window-scale)); }
+  /* A finger needs 44 pixels of the screen, also where the window is drawn smaller, while keeping the 19x19 picture centered at (281.5, 51.5). */
+  ${P}-close { width: calc(44px / var(--hnmo-window-scale)); height: calc(44px / var(--hnmo-window-scale)); left: calc(281.5px - 22px / var(--hnmo-window-scale)); top: calc(51.5px - 22px / var(--hnmo-window-scale)); right: auto; }
+  ${P} :is(.hnmo-btn:not(.rummy-slot):not(.muun-slot), .hnmo-tab, input:not([type="checkbox"], [type="radio"]), select) { zoom: 1; height: calc(44px / var(--hnmo-window-scale)); font-size: 13px; line-height: calc(44px / var(--hnmo-window-scale)); }
 }
 `;
 }

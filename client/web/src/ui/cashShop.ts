@@ -12,9 +12,9 @@ import { itemDefinition } from '../game/items.js';
 import type { Item } from '../game/inventory.js';
 import type { Connection } from '../net/connection.js';
 import { read } from '../net/packets.js';
-import { CashShopScript, GIFT_ENABLED, isTopUpLink, productLabel, PACKAGES_PER_PAGE, convertGold, loadCashShopScript, loadHostCashShopBanner, loadTopUpEnabled, OWN_BANNER, sanitizeHostBannerLink, scriptFolder } from '../game/cashShopScript.js';
+import { CashShopScript, GIFT_ENABLED, isTopUpLink, productLabel, PACKAGES_PER_PAGE, convertGold, loadCashShopScript, loadHostCashShopBanner, loadTopUpEnabled, OWN_BANNER, sanitizeHostBannerLink, scriptFolder, ServerShopPrices, shownPrice } from '../game/cashShopScript.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
-import type { ShopCategory, ShopPackage } from '../game/cashShopScript.js';
+import type { ServerPriceList, ShopCategory, ShopPackage } from '../game/cashShopScript.js';
 import { drawItem } from './itemIcons.js';
 import { openDocument } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
@@ -257,6 +257,7 @@ export class CashShop {
   /** The script version the server named (CashShopScriptVersion). */
   scriptVersion: { zone: number; year: number; id: number } | null = null;
   script: CashShopScript | null = null;
+  private readonly serverPrices = new ServerShopPrices();
   /** The coins (SetCashCreditCard, SetCashPrepaid, SetTotalMileage). */
   coins = { wCoinC: 0, wCoinP: 0, goblinPoints: 0 };
   zoneIndex = 0;
@@ -668,11 +669,17 @@ export class CashShop {
     else if (pack.priceCount > 1) void this.openBuyDialog(pack, this.buyOptions(pack));
   }
 
+  /** The price as the server charges it, or the script's until the server told it, with its coin. */
+  private priceOf(pack: ShopPackage, priceSeq = 0): { price: string; cashType: number } {
+    const { price, cashType, unit } = shownPrice(this.script!, this.serverPrices, pack, priceSeq);
+    return { price: `${convertGold(price)} ${local(unit)}`, cashType };
+  }
+
   /** What a package with one price costs and gives (CMsgBoxIGSBuyPackageItem). */
   private singleOption(pack: ShopPackage): BuyOption {
     const period = this.script!.infoByProduct(pack.productSeqs[0] ?? 0, 'period');
     return {
-      priceSeq: 0, cashType: pack.cashType, itemCode: pack.itemCode, name: pack.name, price: `${convertGold(pack.price)} ${local(pack.priceUnit)}`,
+      priceSeq: 0, itemCode: pack.itemCode, name: pack.name, ...this.priceOf(pack),
       period: period && period.value > 0 ? `${period.value} ${local(period.text)}` : '-',
       detail: '',
     };
@@ -688,9 +695,9 @@ export class CashShop {
       const quantity = script.infoByPrice(productSeq, priceSeq, 'count')?.value ?? 0;
       const detail = quantity > 0 ? format(IGS_TEXT.quantityDuration, quantity, period) : period === '-' ? '' : format(IGS_TEXT.durationS, period);
       return {
-        priceSeq, cashType: pack.cashType, itemCode: script.infoByPrice(productSeq, priceSeq, 'itemCode')?.value ?? -1,
+        priceSeq, itemCode: script.infoByPrice(productSeq, priceSeq, 'itemCode')?.value ?? -1,
         name: script.infoByPrice(productSeq, priceSeq, 'name')?.text ?? '',
-        price: `${script.infoByPrice(productSeq, priceSeq, 'price')?.text ?? ''} ${local(pack.priceUnit)}`,
+        ...this.priceOf(pack, priceSeq),
         period, detail,
       };
     });
@@ -977,7 +984,7 @@ export class CashShop {
     const shown = this.displayPackages;
     m.packages = Array.from({ length: PACKAGES_PER_PAGE }, (_, i) => {
       const pack = shown[i];
-      return pack ? { name: pack.name, price: `${convertGold(pack.price)} ${local(pack.priceUnit)}`, shown: true } : { name: '', price: '', shown: false };
+      return pack ? { name: pack.name, price: this.priceOf(pack).price, shown: true } : { name: '', price: '', shown: false };
     });
     m.page = String(this.page);
     m.total_pages = String(this.totalPages);
@@ -1014,12 +1021,14 @@ export class CashShop {
   // ---------- packets (D2) ----------
 
   handle(bytes: Uint8Array): void {
+    if (bytes[0] === 0xc2 && bytes[3] === 0xd2 && bytes[4] === 0x16 && bytes.length >= 15) { this.takeServerPrices(read<ServerPriceList>('ServerToClient', 'CashShopPricesExtended', bytes)); return; }
     if (bytes[0] !== 0xc1 || bytes[2] !== 0xd2) return;
     const sub = bytes[3];
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     if (sub === 0x0c && bytes.length >= 10) {
       // CashShopScriptVersion: the shop can open (ShopOpenUnLock). The server sends it on entering the world only when
       // this season has a cash shop: its buttons show from now on.
+      this.serverPrices.clear();
       this.scriptVersion = { zone: view.getUint16(4, true), year: view.getUint16(6, true), id: view.getUint16(8, true) };
       if (!this.available) return; // the realm's features say off; if they change, main.ts shows the buttons
       document.body.classList.remove(NO_CASH_SHOP_CLASS);
@@ -1055,6 +1064,14 @@ export class CashShop {
     } else if (sub === 0x0b) {
       this.useResult(u(bytes, 4));
     }
+  }
+
+  // The server takes the new prices for a purchase only after this answer, so what still shows an old one ends before.
+  private takeServerPrices(part: ServerPriceList): void {
+    if (!this.serverPrices.add(part)) return;
+    this.cancelChoice();
+    this.sync();
+    this.send('CashShopPricesShownExtended', { ListNumber: part.ListNumber });
   }
 
   // ReceiveIGS_BuyItem.

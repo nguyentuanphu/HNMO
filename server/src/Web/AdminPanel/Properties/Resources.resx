@@ -1943,7 +1943,7 @@
     <value>Cash shop</value>
   </data>
   <data name="CashShopCatalogDescription" xml:space="preserve">
-    <value>The game client shows the packages, names, prices and periods of its own cash shop script. Here you edit the server side of it: which packages are for sale, which items are delivered and which prices are charged. Packages and products are identified by the numbers of the client script, so keep them the same as in the script of the configured version; a different price isn't shown by the client.</value>
+    <value>The game client shows the packages, names and periods of its own cash shop script, with the prices and coins which you set here. Here you edit the server side of it: which packages are for sale, which items are delivered and which prices are charged. Packages and products are identified by the numbers of the client script, so keep them the same as in the script of the configured version.</value>
   </data>
   <data name="CashShopNotConfigured" xml:space="preserve">
     <value>The cash shop isn't configured. Install the configuration update 'Add cash shop' to add the catalog of the game client.</value>

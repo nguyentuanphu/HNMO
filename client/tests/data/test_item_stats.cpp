@@ -160,7 +160,8 @@ TEST_CASE("The shipped item stat file loads without problems and is in the writt
 // The bmd import and the item editor keep a profile the profile rules give; the shipped data
 // follows the same rule, so nothing changes when an item is saved again. The Horn of Fenrir is
 // no helper: its level requirement does not grow, so it names the default. The Season 9 wings 12/262 to 266
-// are of the third tier with the stats of the second, as the server gives them.
+// are of the third tier with the defense of the second, as the server gives them. The Wings of Chaos (263) and
+// the Wings of Magic and Life (264, 265) have a profile of their own, because their damage values differ.
 TEST_CASE("Every shipped item names the stat profile the profile rules give [data][items]")
 {
     ShippedItemAttributes items;
@@ -176,7 +177,9 @@ TEST_CASE("Every shipped item names the stat profile the profile rules give [dat
         const bool ownWing = definition.group == 12 && definition.number >= 262 && definition.number <= 266;
         CHECK(definition.statProfile ==
               (hornOfFenrir ? "default"
-               : ownWing    ? "secondTierWing"
+               : ownWing    ? (definition.number == 263                                ? "wingsOfChaos"
+                               : definition.number == 264 || definition.number == 265 ? "wingsOfMagicAndLife"
+                                                                                      : "secondTierWing")
                             : DeriveStatProfile(g_ItemDatabase.GetStatProfiles(), definition)));
         itemsWithProfile += definition.statProfile.empty() || hornOfFenrir ? 0 : 1;
     }

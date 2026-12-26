@@ -178,6 +178,39 @@ public class PlugInManager
     }
 
     /// <summary>
+    /// Gets the configuration a plugin runs with.
+    /// </summary>
+    /// <param name="plugInId">The plugin identifier.</param>
+    /// <returns>The configuration; <see langword="null"/>, when none was read for it.</returns>
+    public PlugInConfiguration? GetConfiguration(Guid plugInId)
+    {
+        lock (this._activationLock)
+        {
+            return this.FindObservedConfigurationLocked(plugInId);
+        }
+    }
+
+    /// <summary>
+    /// Lets a plugin run with another configuration than the one which was read for it. That one isn't changed, but its
+    /// changes don't count anymore, until the configurations are read again.
+    /// </summary>
+    /// <param name="configuration">The configuration to use instead.</param>
+    public void ReplaceConfiguration(PlugInConfiguration configuration)
+    {
+        this.ReadConfiguration(configuration, []);
+
+        // Only now: when it can't be read, the previous one stays.
+        List<PlugInConfiguration> previous;
+        lock (this._activationLock)
+        {
+            previous = this._observedConfigurations.Where(c => c.TypeId == configuration.TypeId && !ReferenceEquals(c, configuration)).ToList();
+            previous.ForEach(c => this._observedConfigurations.Remove(c));
+        }
+
+        previous.ForEach(c => c.PropertyChanged -= this.OnConfigurationPropertyChanged);
+    }
+
+    /// <summary>
     /// Discovers and registers all plugins of all loaded assemblies.
     /// </summary>
     public void DiscoverAndRegisterPlugIns()

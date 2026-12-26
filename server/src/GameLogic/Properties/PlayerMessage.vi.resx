@@ -1229,6 +1229,15 @@ Mở rộng hành trang: {18}</value>
   <data name="TalismanNotUsableHere" xml:space="preserve">
     <value>Không thể dùng bùa ở đây.</value>
   </data>
+  <data name="CashShopPricesUpdated" xml:space="preserve">
+    <value>Chủ máy chủ vừa đổi cửa hàng nên bạn chưa mua gì. Giá mới đã hiện: hãy xem lại rồi mua.</value>
+  </data>
+  <data name="CashShopOpenAgain" xml:space="preserve">
+    <value>Chủ máy chủ vừa đổi cửa hàng nên bạn chưa mua gì. Hãy đóng cửa hàng, mở lại và xem giá.</value>
+  </data>
+  <data name="CashShopHigherPriceThanShown" xml:space="preserve">
+    <value>Món này trên máy chủ giá {0} {1}, cao hơn giá game của bạn đang hiện, nên bạn chưa mua gì. Hãy cập nhật game.</value>
+  </data>
   <data name="CashShopGoblinPointsReceived" xml:space="preserve">
     <value>Bạn nhận được {0} Goblin Points.</value>
   </data>

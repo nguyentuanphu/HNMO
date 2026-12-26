@@ -21,14 +21,12 @@
 }
 else
 {
-    <section class="card mb-3" id="bots-scaling">
-        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <h2 class="h5 mb-0">@L("1. How many bots, and when", "1. Số lượng bot và giờ online")</h2>
+    <CollapsibleSection Title="@L("1. How many bots, and when", "1. Số lượng bot và giờ online")" StorageKey="bots-scaling" InitiallyExpanded="true">
+        <div class="d-flex justify-content-end mb-2">
             <span class="badge @(this._savedActive && cfg.Enabled ? "text-bg-success" : "text-bg-secondary")" id="bots-status-badge">
                 @(this._savedActive && cfg.Enabled ? L("On now", "Đang bật") : L("Off now", "Đang tắt"))
             </span>
         </div>
-        <div class="card-body">
             @if (BotLimit.IsLimited)
             {
                 <div class="alert alert-info" id="bots-limit" role="status">
@@ -103,8 +101,7 @@ else
                     <div class="form-text">@L("100 keeps all bots online day and night.", "100 = mọi bot online cả ngày đêm.")</div>
                 </div>
             </div>
-        </div>
-    </section>
+    </CollapsibleSection>
 
     <section class="card mb-3" id="bots-lifecycle">
         <div class="card-header">

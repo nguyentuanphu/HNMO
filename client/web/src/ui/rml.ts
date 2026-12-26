@@ -918,7 +918,7 @@ async function compileLook(name: string, look: string): Promise<PreparedDocument
     styles.push(frame.css);
   }
   const css = BASE_CSS + styles.join('\n').replace(/(^|[\s,}])body(?=[\s,{.#:[])/g, '$1.rml-body');
-  return { xml, css, complete: !limit.gaveUp() && pictureFailures === failuresBefore, seasonNine: frame && { width: frame.width, height: frame.height, top: frame.top } };
+  return { xml, css, complete: !limit.gaveUp() && pictureFailures === failuresBefore, seasonNine: frame && { width: frame.width, height: frame.height, top: frame.top, ...(frame.canvasDp ? { canvasDp: true } : {}) } };
 }
 
 /**

@@ -81,7 +81,7 @@ else
         </div>
     </EventCard>
 
-    <EventCard Id="guilds-buffs" Title="@Resources.GuildsLevels" About="@L("Members who are playing get the help of their guild's level. It ends a few minutes after they leave the guild.", "Thành viên đang chơi nhận hỗ trợ theo cấp bang. Hết hiệu lực vài phút sau khi rời bang.")" @bind-IsOn="c.BuffsEnabled" Summary="@this.LevelsSentence()">
+    <EventCard Id="guilds-buffs" InitiallyExpanded="false" Title="@Resources.GuildsLevels" About="@L("Members who are playing get the help of their guild's level. It ends a few minutes after they leave the guild.", "Thành viên đang chơi nhận hỗ trợ theo cấp bang. Hết hiệu lực vài phút sau khi rời bang.")" @bind-IsOn="c.BuffsEnabled" Summary="@this.LevelsSentence()">
         <div class="event-fields mb-2">
             <div><label class="form-label" for="guilds-buff-en">@L("Its name in the game, English", "Tên trong game, tiếng Anh")</label><input class="form-control form-control-sm" id="guilds-buff-en" @bind="c.BuffNameEn" /></div>
             <div><label class="form-label" for="guilds-buff-vi">@L("Its name in the game, Vietnamese", "Tên trong game, tiếng Việt")</label><input class="form-control form-control-sm" id="guilds-buff-vi" @bind="c.BuffNameVi" /></div>
@@ -114,7 +114,7 @@ else
         <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-outline-primary btn-sm mt-2" id="guilds-add-level" @onclick="this.AddLevel">+ @Resources.GuildsAddLevel</button>
     </EventCard>
 
-    <EventCard Id="guilds-ladder-prizes" Title="@Resources.GuildsLadder" About="@Resources.GuildsLadderHint" @bind-IsOn="c.LadderEnabled" Summary="@this.LadderSentence(c)">
+    <EventCard Id="guilds-ladder-prizes" InitiallyExpanded="false" Title="@Resources.GuildsLadder" About="@Resources.GuildsLadderHint" @bind-IsOn="c.LadderEnabled" Summary="@this.LadderSentence(c)">
         <div class="event-fields mb-2">
             <AmountField TValue="int" Id="guilds-ladder-min" Label="@Resources.GuildsLadderMinimumXp" Min="0" @bind-Value="c.LadderMinimumXp" />
         </div>
@@ -147,9 +147,7 @@ else
         var ladder = engine.Ladder(now);
         var last = engine.LastWeek(now);
         var sieges = engine.Sieges();
-        <section class="card mb-3">
-            <div class="card-body">
-                <h2 class="h5">@Resources.GuildsThisWeek</h2>
+        <CollapsibleSection Title="@Resources.GuildsThisWeek" Badge="@ladder.Count.ToString()" StorageKey="guilds-this-week" InitiallyExpanded="false">
                 <p class="form-text">@string.Format(Resources.GuildsWeekEnds, Sydney(engine.Clock.NextWeekStart(now), engine))</p>
                 @if (ladder.Count == 0)
                 {
@@ -201,7 +199,6 @@ else
                         }
                     </ul>
                 }
-            </div>
-        </section>
+        </CollapsibleSection>
     }
 }
