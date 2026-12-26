@@ -1110,6 +1110,9 @@ function loadGameVietnamese(): void {
       gameVietnamese = data?.texts ?? {};
       render();
       renderDetails();
+      renderMissions();
+      renderGiftCodes();
+      renderPublicMilestones();
     })
     .catch(() => { gameVietnamese = {}; });
 }
@@ -2463,7 +2466,7 @@ function renderPublicMilestones(): void {
     if (step.coins > 0) rewards.push(`${step.coins.toLocaleString(vi ? "vi-VN" : "en-AU")} ${coinName(step.coinType)}`);
     if (step.zen > 0) rewards.push(`${step.zen.toLocaleString(vi ? "vi-VN" : "en-AU")} Zen`);
     for (const item of step.items) {
-      rewards.push(`${item.name ?? `Item ${item.group}:${item.number}`}${item.level > 0 ? ` +${item.level}` : ""} ×${item.quantity}`);
+      rewards.push(`${item.name ? localized(item.name) : `Item ${item.group}:${item.number}`}${item.level > 0 ? ` +${item.level}` : ""} ×${item.quantity}`);
     }
     const p = document.createElement("p");
     p.textContent = rewards.join(" · ");

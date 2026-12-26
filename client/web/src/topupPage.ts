@@ -324,6 +324,21 @@ function render(): void {
   }
 }
 
+// The server's item names are English; the web game's own dictionary has the Vietnamese ones, as in the bag.
+let gameVietnamese: Record<string, string> | null = null;
+function itemLabel(name: string | undefined): string {
+  if (!name) return 'Item';
+  if (lang !== 'vi') return name;
+  if (!gameVietnamese) {
+    gameVietnamese = {};
+    void fetch('/data/lang/vi.json', { cache: 'force-cache' })
+      .then((response) => (response.ok ? response.json() as Promise<{ texts?: Record<string, string> }> : null))
+      .then((data) => { gameVietnamese = data?.texts ?? {}; renderMilestones(); })
+      .catch(() => undefined);
+  }
+  return gameVietnamese[name] ?? name;
+}
+
 function renderMilestones(): void {
   const section = byId('milestones');
   if (!milestones?.enabled || !milestones.steps?.length) {
@@ -340,7 +355,7 @@ function renderMilestones(): void {
     if (step.coins > 0) rewardParts.push(`${new Intl.NumberFormat('vi-VN').format(step.coins)} ${coinName(step.coinType)}`);
     if (step.zen > 0) rewardParts.push(`${new Intl.NumberFormat('vi-VN').format(step.zen)} Zen`);
     for (const item of step.items ?? []) {
-      rewardParts.push(`${item.name ?? 'Item'}${item.level > 0 ? ` +${item.level}` : ''} ×${item.quantity}`);
+      rewardParts.push(`${itemLabel(item.name)}${item.level > 0 ? ` +${item.level}` : ''} ×${item.quantity}`);
     }
     const left = document.createElement('strong');
     left.textContent = `${vnd(step.thresholdVnd)} — ${title}`;
