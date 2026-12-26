@@ -42,6 +42,10 @@ else
         </div>
     }
 
+    <HostFunctionNotice Function="@HNMO.Integrity.HostFeatureKeys.CommunityPages">
+        @L("Showing the Arena's ladders on the website needs a Google account. The Arena, its battles and prizes in the game go on.", "Hiện bảng xếp hạng Đấu trường trên website cần tài khoản Google. Đấu trường, các trận đấu và phần thưởng trong game vẫn chạy.")
+    </HostFunctionNotice>
+
     <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
     <EventCard Id="arena" Title="@L("Arena", "Đấu trường")" @bind-IsOn="this._isActive" Summary="@string.Format(L("Everybody fights with a ready-made character of their class and {0} healing potions.", "Mỗi người chiến đấu bằng nhân vật có sẵn của lớp mình và {0} bình máu."), c.HealingPotions)">

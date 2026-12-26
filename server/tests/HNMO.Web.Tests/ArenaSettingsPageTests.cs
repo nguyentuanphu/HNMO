@@ -12,6 +12,7 @@ using HNMO.Web.Tests.Pages;
 
 /// <summary>The admin page "Arena characters &amp; battles": its route, the gear text and the checks before saving.</summary>
 [TestFixture]
+[NonParallelizable]
 public class ArenaSettingsPageTests
 {
     /// <summary>The page answers at /arena.</summary>
@@ -64,6 +65,24 @@ public class ArenaSettingsPageTests
         var errors = ArenaSettings.Apply(bad, wrong.Select(t => (t, "0, 0")).ToList());
         Assert.That(errors, Has.Count.GreaterThanOrEqualTo(3));
         Assert.That(bad.Templates[0].DefensePercent, Is.EqualTo(100), "nothing taken over");
+    }
+
+    /// <summary>A host without the community pages reads that the website doesn't show the ladders; the settings stay open.</summary>
+    [Test]
+    public void SaysWhenTheWebsiteDoesNotShowTheLadders()
+    {
+        HostFeatureSource.Use(now => new HNMO.Integrity.HostFeatureRules(false, null, now));
+        try
+        {
+            using var page = CreatePage();
+            var cut = page.Render<ArenaSettings>(".arena-class");
+            Assert.That(cut.Find("#host-function-community-pages a").GetAttribute("href"), Is.EqualTo("host-profile"));
+            Assert.That(cut.FindAll("#arena-save"), Is.Not.Empty);
+        }
+        finally
+        {
+            HostFeatureSource.Use(null);
+        }
     }
 
     /// <summary>What this season doesn't have stays as it is when another value is changed.</summary>

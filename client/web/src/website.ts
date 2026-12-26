@@ -7,6 +7,7 @@ void loadWebsiteSettings();
 import { mountBonusText, mountTierName, mountTooltip } from "./mountChainText.js";
 import { loadGameName, showCommunityLinks } from "./gameName.js";
 import { appendSeasonToUrl, parseLaunchSeason } from "./launchSeason.js";
+import { isPartShown, showPart } from "./websiteParts.js";
 import { resolveWebsiteCopy, shouldHideMasterForSeason } from "./websiteSeasonCopy.js";
 import { movingDataText, parseMovingData } from "./net/realmDiscovery.js";
 import { renderVietQrSvgDataUrl } from "./vietqr.js";
@@ -1085,7 +1086,10 @@ function refreshSeasonFeeds(): void {
   for (const fn of seasonFeedRefreshers) fn();
 }
 const REFRESH_MS = 30000;
+// The Arena's name for "explore" promises its ladders; without them the usual name stands there.
+let arenaLaddersShown = true;
 function t(key: CopyKey): string {
+  if (key === "explore" && !arenaLaddersShown) return copy[language].explore;
   return resolveWebsiteCopy(copy, language, activeSeason(), key);
 }
 function element(id: string): HTMLElement {
@@ -1542,6 +1546,7 @@ interface DropGroup { name: string | null; chancePercent: number; minimumMonster
 interface HallOfFameEntry { month: string; name: string | null; className: string; level: number; masterLevel: number; resets: number; wins: number; inProgress?: boolean }
 type BannedCharacterEntry = string | { name: string; reasonEn?: string | null; reasonVi?: string | null; expiresAtUtc?: string | null };
 interface Details {
+  shown?: boolean;
   characters: RankedCharacter[] | null;
   eventRankings: EventRanking[] | null;
   hallOfFame?: HallOfFameEntry[] | null;
@@ -1590,6 +1595,7 @@ function renderUpcomingEvent(event: UpcomingEvent): HTMLElement {
 }
 
 function renderDetails(): void {
+  if (details) showPart("rankings", isPartShown(details));
   element("details-notice").textContent = details ? "" : t("detailsOffline");
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   element("timezone").textContent = `${t("yourTime")}: ${zone}`;
@@ -1998,7 +2004,7 @@ setInterval(() => {
 
 interface GuildBonus { level: number; xp: number; exp: number; zen: number; defense: number }
 interface PublicGuilds {
-  enabled: boolean; now?: number; weekEnds?: number; dailyCap?: number; buffsEnabled?: boolean; buffNameEn?: string; buffNameVi?: string;
+  enabled: boolean; shown?: boolean; now?: number; weekEnds?: number; dailyCap?: number; buffsEnabled?: boolean; buffNameEn?: string; buffNameVi?: string;
   levels?: GuildBonus[]; sources?: { source: string; xp: number }[]; onlineMinutes?: number; siegeLadderBonus?: number;
   ladderOn?: boolean; ladderMinimumXp?: number;
   rewards?: { from: number; to: number; coins: number; masterBonus: number; coinType: string; zen: number; items: PublicReward["items"] }[];
@@ -2030,6 +2036,7 @@ function renderGuilds(): void {
   notice.textContent = !data ? t("guildsOffline") : !data.enabled ? t("guildsOff") : "";
   const on = !!data?.enabled;
   const members = (count?: number | null) => (count === null || count === undefined ? "—" : format(count));
+  if (data) showPart("guilds", isPartShown(data));
   element("guilds-week-ends").textContent = on && data?.weekEnds ? `${t("guildsWeekEnds")} ${bossCountdown(data.weekEnds)}` : "";
   table("guilds-ladder", [["#", false], [t("guildsGuild"), false], [t("guildsLevel"), true], [t("guildsMembers"), true], [t("guildsPoints"), true]],
     on ? (data?.ladder ?? []).map((l) => [l.rank, l.name, l.level, members(l.members), format(l.xp)]) : [], on ? t("guildsNone") : "");
@@ -2154,7 +2161,7 @@ interface PublicRacePrize { from: number; to: number; coins: number; coinType: s
 interface PublicRace { id: string; titleEn: string; titleVi: string; kind: RaceKind; event: string; scope: string; cls: number; period: string; minimum: number; prizes: PublicRacePrize[] }
 interface PublicRaceLine { rank: number; name: string; value: number; cls: number }
 interface PublicTopRaces {
-  enabled: boolean; now?: number;
+  enabled: boolean; shown?: boolean; now?: number;
   races?: { race: PublicRace; start: number; end: number; tables: { cls: number; lines: PublicRaceLine[] }[] }[];
   upcoming?: { race: PublicRace; start: number; end: number }[];
   history?: { raceId: string; titleEn: string; titleVi: string; kind: RaceKind; periodKey: string; start: number; end: number; tables: { cls: number; lines: PublicRaceLine[] }[] }[];
@@ -2212,6 +2219,7 @@ function raceTable(kind: RaceKind, lines: PublicRaceLine[]): HTMLElement {
 
 function renderTopRaces(): void {
   const data = topRaces;
+  if (data) showPart("races", isPartShown(data));
   element("races-notice").textContent = !data ? t("racesOffline") : !data.enabled ? t("racesOff") : "";
   const on = !!data?.enabled;
   const running = clear("races-running");
@@ -2891,7 +2899,7 @@ setInterval(() => {
 
 interface ArenaRow { name: string; className: string; rating: number; wins: number; losses: number; weekWins: number; weekLosses: number }
 interface GuildWarRow { name: string; wins: number; losses: number }
-interface PublicArena { enabled: boolean; week?: string; allTime?: ArenaRow[]; thisWeek?: ArenaRow[]; guildChampion?: string | null; guildWeek?: GuildWarRow[] }
+interface PublicArena { enabled: boolean; shown?: boolean; week?: string; allTime?: ArenaRow[]; thisWeek?: ArenaRow[]; guildChampion?: string | null; guildWeek?: GuildWarRow[] }
 let arenaData: PublicArena | null = null;
 
 function renderArena(): void {
@@ -2899,6 +2907,11 @@ function renderArena(): void {
   const on = arenaData?.enabled === true;
   element("arena").hidden = !on;
   element("arena-nav").hidden = !on;
+  if (arenaData) {
+    arenaLaddersShown = isPartShown(arenaData);
+    if (!arenaLaddersShown) showPart("arena", false);
+    for (const label of document.querySelectorAll<HTMLElement>('[data-t="explore"]')) label.textContent = t("explore");
+  }
   if (!on || !arenaData) return;
   const headers: [string, boolean][] = [[t("arenaRank"), true], [t("arenaPlayer"), false], [t("arenaClass"), false], [t("arenaRating"), true], [t("arenaWinsLosses"), true]];
   table("arena-week-table", headers, (arenaData.thisWeek ?? []).map((r, i) => [i + 1, r.name, r.className, r.rating, `${r.weekWins} / ${r.weekLosses}`]), t("arenaNone"));

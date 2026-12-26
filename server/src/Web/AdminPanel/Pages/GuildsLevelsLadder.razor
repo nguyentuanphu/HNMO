@@ -36,6 +36,10 @@ else
         </div>
     }
 
+    <HostFunctionNotice Function="@HNMO.Integrity.HostFeatureKeys.CommunityPages">
+        @L("Showing the guilds on the website needs a Google account. Levels, bonuses, the ladder and its rewards in the game go on.", "Hiện bang hội trên website cần tài khoản Google. Cấp độ, buff, bảng xếp hạng và phần thưởng trong game vẫn chạy.")
+    </HostFunctionNotice>
+
     <SaveBar Id="guilds-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
     <EventCard Id="guilds" Title="@Resources.GuildsLevelsAndLadder" About="@Resources.GuildsSourcesHint" @bind-IsOn="this._isActive" Summary="@SourcesSentence(c)">
