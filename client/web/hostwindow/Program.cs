@@ -5,6 +5,7 @@
 namespace HNMO.HostWindow;
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -14,7 +15,7 @@ using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using HNMO.Tray;
 
-/// <summary>The host window for Linux: <c>HNMO.HostWindow &lt;HNMO folder&gt;</c>. One window per folder.</summary>
+/// <summary>The host window for Linux and macOS: <c>HNMO.HostWindow &lt;HNMO folder&gt;</c>. One window per folder.</summary>
 internal static class Program
 {
     /// <summary>The exit code which tells start-hnmo.sh that no window opened: it goes on with its own dialogs.</summary>
@@ -33,7 +34,14 @@ internal static class Program
 
         try
         {
-            return AppBuilder.Configure(() => new HostWindowApp(root, single, again)).UsePlatformDetect().StartWithClassicDesktopLifetime([], ShutdownMode.OnExplicitShutdown);
+            return AppBuilder.Configure(() => new HostWindowApp(root, single, again))
+                .UsePlatformDetect()
+                .With(new MacOSPlatformOptions
+                {
+                    ShowInDock = true,
+                    DisableDefaultApplicationMenuItems = false,
+                })
+                .StartWithClassicDesktopLifetime([], ShutdownMode.OnExplicitShutdown);
         }
         catch (Exception ex) when (!HostWindowApp.Opened)
         {
@@ -52,8 +60,16 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
 
     public override void Initialize()
     {
-        this.RequestedThemeVariant = ThemeVariant.Dark;
-        this.Styles.Add(new FluentTheme { Palettes = { [ThemeVariant.Dark] = new ColorPaletteResources { Accent = Color.Parse("#4f8a68") } } });
+        // Follow system light/dark appearance by default; HostWindow aligns its own theme variant with the rendered palette.
+        this.RequestedThemeVariant = ThemeVariant.Default;
+        this.Styles.Add(new FluentTheme
+        {
+            Palettes =
+            {
+                [ThemeVariant.Dark] = new ColorPaletteResources { Accent = Color.Parse("#4f8a68") },
+                [ThemeVariant.Light] = new ColorPaletteResources { Accent = Color.Parse("#4f8a68") },
+            },
+        });
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -85,7 +101,55 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
                 }
             };
             desktop.MainWindow = window;
-            desktop.Exit += (_, _) => session.Dispose();
+            DispatcherTimer? asked = null;
+            TrayIcon? trayIcon = null;
+            PosixSignalRegistration? sigTerm = null;
+            PosixSignalRegistration? sigInt = null;
+
+            if (OperatingSystem.IsMacOS() && !string.IsNullOrEmpty(root))
+            {
+                trayIcon = this.SetupMacOsMenuAndTray(session, window);
+            }
+
+            if (this.TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activatable)
+            {
+                activatable.Activated += (_, args) =>
+                {
+                    if (args.Kind == ActivationKind.Reopen)
+                    {
+                        Dispatcher.UIThread.Post(window.ShowAgain);
+                    }
+                };
+            }
+
+            if (!OperatingSystem.IsWindows() && !string.IsNullOrEmpty(root))
+            {
+                void HandleSignal(PosixSignalContext context)
+                {
+                    if (Opened && !session.Leaving)
+                    {
+                        context.Cancel = true;
+                        Dispatcher.UIThread.Post(session.Leave);
+                    }
+                }
+
+                sigTerm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, HandleSignal);
+                sigInt = PosixSignalRegistration.Create(PosixSignal.SIGINT, HandleSignal);
+            }
+
+            desktop.Exit += (_, _) =>
+            {
+                asked?.Stop();
+                sigTerm?.Dispose();
+                sigInt?.Dispose();
+                if (trayIcon is not null)
+                {
+                    trayIcon.IsVisible = false;
+                    trayIcon.Dispose();
+                }
+
+                session.Dispose();
+            };
             window.Opened += (_, _) => Opened = true;
             session.Follow(window);
             if (!again)
@@ -95,7 +159,7 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
 
             if (single is not null)
             {
-                var asked = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+                asked = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
                 asked.Tick += (_, _) =>
                 {
                     if (single.WasAskedFor())
@@ -108,6 +172,65 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private TrayIcon? SetupMacOsMenuAndTray(HostSession session, HostWindow window)
+    {
+        try
+        {
+            var menu = new NativeMenu();
+            var localized = new List<(NativeMenuItem Item, string En, string Vi)>();
+            NativeMenuItem Add(string en, string vi, Action onClick)
+            {
+                var item = new NativeMenuItem(TrayState.L(en, vi, session.Settings.Language));
+                item.Click += (_, _) => onClick();
+                menu.Items.Add(item);
+                localized.Add((item, en, vi));
+                return item;
+            }
+
+            Add("Host window", "Cửa sổ chủ máy", window.ShowAgain);
+            menu.Items.Add(new NativeMenuItemSeparator());
+            Add("Open the game", "Mở game", () => _ = window.OpenGameFromMenuAsync());
+            Add("Open the admin panel", "Mở trang quản trị", () => _ = window.OpenAdminPanelFromMenuAsync());
+            Add("Show the log", "Xem nhật ký", () => _ = window.OpenLogFromMenuAsync());
+            menu.Items.Add(new NativeMenuItemSeparator());
+            Add("Restart HNMO", "Khởi động lại HNMO", () => _ = window.RestartFromMenuAsync());
+            Add("Stop HNMO", "Tắt HNMO", () => _ = window.StopFromMenuAsync());
+            Add("Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)", () => _ = window.QuitFromMenuAsync());
+            menu.Items.Add(new NativeMenuItemSeparator());
+            var credit = new NativeMenuItem(TrayState.DeveloperCreditText(session.Settings.Language)) { IsEnabled = false };
+            menu.Items.Add(credit);
+
+            window.LanguageChanged = () =>
+            {
+                var lang = session.Settings.Language;
+                foreach (var (item, en, vi) in localized)
+                {
+                    item.Header = TrayState.L(en, vi, lang);
+                }
+
+                credit.Header = TrayState.DeveloperCreditText(lang);
+            };
+
+            using var picture = typeof(HostWindow).Assembly.GetManifestResourceStream("HNMO.HostWindow.HNMOIcon.png");
+            var windowIcon = picture is not null ? new WindowIcon(picture) : null;
+            var icon = new TrayIcon
+            {
+                Icon = windowIcon,
+                ToolTipText = "HNMO",
+                Menu = menu,
+                IsVisible = true,
+            };
+            icon.Clicked += (_, _) => window.ShowAgain();
+            TrayIcon.SetIcons(this, new TrayIcons { icon });
+            return icon;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or PlatformNotSupportedException)
+        {
+            TrayLog.Write(root, "Could not create menu bar icon: " + ex.Message);
+            return null;
+        }
     }
 
     private static (long Size, DateTime Written)? StampOf(string? path) =>

@@ -63,9 +63,11 @@ internal sealed partial class HostWindow
             this.SetText(UpdateKey, "⇧ Check for updates", "⇧ Kiểm tra cập nhật");
         }
 
+        var kind = status.Available || status.IsRunning ? ButtonKind.Primary : ButtonKind.Normal;
         foreach (var button in this._buttons[UpdateKey])
         {
-            Ui.Style(button, status.Available || status.IsRunning ? ButtonKind.Primary : ButtonKind.Normal);
+            button.Tag = kind;
+            Ui.Style(button, kind, this._theme);
         }
     }
 
@@ -108,7 +110,7 @@ internal sealed partial class HostWindow
 
     private Button Action(string key, string en, string vi, Func<Task> click, ButtonKind kind = ButtonKind.Normal, bool fixedText = false)
     {
-        var button = Ui.Button(this.T(en, vi), kind);
+        var button = Ui.Button(this.T(en, vi), kind, this._theme);
         if (!fixedText)
         {
             this.Localize(button, en, vi);
@@ -309,6 +311,29 @@ internal sealed partial class HostWindow
         }
 
         return (true, this.T($"{name}: still working in the background; watch the realm status.", $"{name}: vẫn đang xử lý; hãy theo dõi trạng thái realm."));
+    }
+
+    internal Task OpenGameFromMenuAsync() =>
+        this.RunLocalAsync("web-game", this.T("Opened the web game.", "Đã mở game web."), () => HostSystem.OpenAsync(this._session.GameUrl));
+
+    internal Task OpenAdminPanelFromMenuAsync() => this.OpenAdminPanel();
+
+    internal Task OpenLogFromMenuAsync()
+    {
+        this.ShowAgain();
+        return this.ShowLogsAsync();
+    }
+
+    internal Task RestartFromMenuAsync()
+    {
+        this.ShowAgain();
+        return this.RestartHnmoAsync();
+    }
+
+    internal Task StopFromMenuAsync()
+    {
+        this.ShowAgain();
+        return this.StopHnmoAsync();
     }
 
     // ---------- HNMO as a whole ----------

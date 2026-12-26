@@ -6,6 +6,7 @@ namespace HNMO.HostWindow;
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Text;
 using HNMO.Tray;
 
 /// <summary>What the window does with this computer: HNMO's own scripts and process, the browser, folders and desktop alerts.</summary>
@@ -68,17 +69,74 @@ internal static class HostSystem
     {
         try
         {
-            var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("HNMO_NOTIFY_SEND") is { Length: > 0 } own ? own : "notify-send") { UseShellExecute = false };
-            start.ArgumentList.Add("--app-name=HNMO");
-            start.ArgumentList.Add("HNMO");
-            start.ArgumentList.Add(TrayState.TruncateNotice(text, 200));
-            using var process = Process.Start(start);
+            var body = TrayState.TruncateNotice(text, 200);
+            if (Environment.GetEnvironmentVariable("HNMO_NOTIFY_SEND") is { Length: > 0 } notifyOverride)
+            {
+                var start = new ProcessStartInfo(notifyOverride) { UseShellExecute = false };
+                start.ArgumentList.Add("--app-name=HNMO");
+                start.ArgumentList.Add("HNMO");
+                start.ArgumentList.Add(body);
+                using var process = Process.Start(start);
+                return;
+            }
+
+            if (OperatingSystem.IsMacOS())
+            {
+                var osascript = Environment.GetEnvironmentVariable("HNMO_OSASCRIPT") is { Length: > 0 } own ? own : "/usr/bin/osascript";
+                var start = new ProcessStartInfo(osascript) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+                start.ArgumentList.Add("-e");
+                start.ArgumentList.Add(BuildMacNotificationScript("HNMO", body));
+                using var process = Process.Start(start);
+                process?.BeginOutputReadLine();
+                process?.BeginErrorReadLine();
+                return;
+            }
+
+            var linuxStart = new ProcessStartInfo("notify-send") { UseShellExecute = false };
+            linuxStart.ArgumentList.Add("--app-name=HNMO");
+            linuxStart.ArgumentList.Add("HNMO");
+            linuxStart.ArgumentList.Add(body);
+            using var linuxProcess = Process.Start(linuxStart);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
             // A computer without desktop alerts.
         }
     }
+
+    internal static string EscapeAppleScriptString(string value)
+    {
+        var sb = new StringBuilder(value.Length + 8);
+        foreach (var ch in value)
+        {
+            switch (ch)
+            {
+                case '\\':
+                    sb.Append("\\\\");
+                    break;
+                case '"':
+                    sb.Append("\\\"");
+                    break;
+                case '\r':
+                case '\n':
+                case '\t':
+                    sb.Append(' ');
+                    break;
+                default:
+                    if (ch >= ' ' && ch != '\x7f')
+                    {
+                        sb.Append(ch);
+                    }
+
+                    break;
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    internal static string BuildMacNotificationScript(string title, string text) =>
+        $"display notification \"{EscapeAppleScriptString(text)}\" with title \"{EscapeAppleScriptString(title)}\"";
 
     /// <summary>Gets the place of a folder without any link in its path, as the system names the file of a program.</summary>
     /// <param name="folder">An existing folder.</param>
@@ -102,6 +160,11 @@ internal static class HostSystem
     // number may be another program's. The file a process was started from does.
     private static (int Id, DateTimeOffset Started)? ProgramIn(string root, string folder)
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            return ProgramInMacOs(root, folder);
+        }
+
         if (!Directory.Exists("/proc"))
         {
             return null;
@@ -134,6 +197,216 @@ internal static class HostSystem
         }
 
         return null;
+    }
+
+    internal static List<int> ParsePsMatchingPids(string psOutput, IReadOnlyList<string> places, int selfPid, StringComparison comparison, out Dictionary<int, string> candidateArgs)
+    {
+        var matched = new List<int>();
+        candidateArgs = [];
+        foreach (var rawLine in psOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.Trim();
+            var sep = line.IndexOfAny([' ', '\t']);
+            if (sep <= 0 || !int.TryParse(line[..sep], out var pid) || pid <= 0 || pid == selfPid)
+            {
+                continue;
+            }
+
+            var args = line[(sep + 1)..].TrimStart();
+            if (args.Contains("HNMO.HostWindow", comparison))
+            {
+                continue;
+            }
+
+            if (places.Any(place => ContainsPathPrefix(args, place, comparison)))
+            {
+                matched.Add(pid);
+                continue;
+            }
+
+            if (args.Contains("HNMO", comparison) || args.Contains("dotnet", comparison))
+            {
+                candidateArgs[pid] = args;
+            }
+        }
+
+        return matched;
+    }
+
+    internal static bool ContainsPathPrefix(string args, string place, StringComparison comparison)
+    {
+        var index = 0;
+        while ((index = args.IndexOf(place, index, comparison)) >= 0)
+        {
+            if (index == 0 || args[index - 1] is ' ' or '\t' or '"' or '\'')
+            {
+                return true;
+            }
+
+            index += place.Length;
+        }
+
+        return false;
+    }
+
+    internal static List<int> ParseLsofMatchingPids(string lsofOutput, IReadOnlyList<string> places, IReadOnlyDictionary<int, string> candidateArgs, StringComparison comparison)
+    {
+        var matched = new List<int>();
+        var seen = new HashSet<int>();
+        var currentPid = 0;
+        var currentFd = string.Empty;
+        foreach (var rawLine in lsofOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.TrimEnd('\r');
+            if (line.Length < 2)
+            {
+                continue;
+            }
+
+            var tag = line[0];
+            var value = line[1..];
+            if (tag == 'p')
+            {
+                currentPid = int.TryParse(value, out var pid) ? pid : 0;
+                currentFd = string.Empty;
+            }
+            else if (tag == 'f')
+            {
+                currentFd = value;
+            }
+            else if (tag == 'n' && currentPid > 0 && !seen.Contains(currentPid))
+            {
+                var isTxtMatch = string.Equals(currentFd, "txt", StringComparison.Ordinal)
+                    && places.Any(place => value.StartsWith(place, comparison));
+                var isDotnetCwdMatch = string.Equals(currentFd, "cwd", StringComparison.Ordinal)
+                    && candidateArgs.TryGetValue(currentPid, out var args)
+                    && args.Contains("dotnet", comparison)
+                    && args.Contains("HNMO.dll", comparison)
+                    && places.Any(place => string.Equals(Path.TrimEndingDirectorySeparator(value), Path.TrimEndingDirectorySeparator(place), comparison));
+                if (isTxtMatch || isDotnetCwdMatch)
+                {
+                    seen.Add(currentPid);
+                    matched.Add(currentPid);
+                }
+            }
+        }
+
+        return matched;
+    }
+
+    internal static List<string> ExpandMacOsPlaces(string root, string folder, StringComparison comparison)
+    {
+        var places = new List<string>(4);
+        void Add(string value)
+        {
+            if (!places.Any(p => string.Equals(p, value, comparison)))
+            {
+                places.Add(value);
+            }
+        }
+
+        var fullPlace = Path.Combine(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), folder) + "/";
+        var realPlace = Path.Combine(RealPath(root), folder) + "/";
+        Add(realPlace);
+        Add(fullPlace);
+
+        // macOS aliases /var, /tmp and /etc under /private; ps often reports the unprefixed path while RealPath resolves /private.
+        foreach (var existing in places.ToArray())
+        {
+            foreach (var prefix in new[] { "/private/var/", "/private/tmp/", "/private/etc/" })
+            {
+                if (existing.StartsWith(prefix, comparison))
+                {
+                    Add(existing["/private".Length..]);
+                }
+            }
+        }
+
+        return places;
+    }
+
+    private static (int Id, DateTimeOffset Started)? ProgramInMacOs(string root, string folder)
+    {
+        const StringComparison comparison = StringComparison.OrdinalIgnoreCase;
+        var places = ExpandMacOsPlaces(root, folder, comparison);
+
+        // -ww prevents macOS ps from truncating long paths at 80 columns when stdout is redirected.
+        var psOutput = RunToolCapture("/bin/ps", ["-axww", "-o", "pid=,args="]);
+        if (string.IsNullOrEmpty(psOutput))
+        {
+            return null;
+        }
+
+        var matched = ParsePsMatchingPids(psOutput, places, Environment.ProcessId, comparison, out var candidates);
+        if (matched.Count == 0 && candidates.Count > 0)
+        {
+            var pidList = string.Join(',', candidates.Keys);
+            var lsofOutput = RunToolCapture("/usr/sbin/lsof", ["-nP", "-a", "-d", "txt,cwd", "-Fpfn", "-p", pidList]);
+            if (!string.IsNullOrEmpty(lsofOutput))
+            {
+                matched = ParseLsofMatchingPids(lsofOutput, places, candidates, comparison);
+            }
+        }
+
+        foreach (var id in matched)
+        {
+            try
+            {
+                using var process = Process.GetProcessById(id);
+                return (id, new DateTimeOffset(process.StartTime));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or Win32Exception)
+            {
+                // Ended meanwhile, or another user's.
+            }
+        }
+
+        return null;
+    }
+
+    private static string? RunToolCapture(string tool, string[] args)
+    {
+        try
+        {
+            var start = new ProcessStartInfo(tool)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            start.Environment["LC_ALL"] = "C";
+            foreach (var arg in args)
+            {
+                start.ArgumentList.Add(arg);
+            }
+
+            using var process = Process.Start(start);
+            if (process is null)
+            {
+                return null;
+            }
+
+            process.BeginErrorReadLine();
+            var output = process.StandardOutput.ReadToEnd();
+            if (!process.WaitForExit(3000))
+            {
+                try
+                {
+                    process.Kill();
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+                {
+                }
+
+                return null;
+            }
+
+            return output;
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
+        {
+            return null;
+        }
     }
 
     private static Process? RunScript(string root, string name)
