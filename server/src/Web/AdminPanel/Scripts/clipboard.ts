@@ -21,14 +21,20 @@ export async function copyText(text: string): Promise<boolean> {
         textArea.style.top = "0";
         textArea.style.fontSize = "16px";
         document.body.appendChild(textArea);
-        textArea.focus();
+        textArea.focus?.();
         textArea.select();
         textArea.setSelectionRange?.(0, text.length);
         return document.execCommand("copy");
     } catch {
         return false;
     } finally {
-        textArea?.remove();
+        if (textArea) {
+            if (typeof textArea.remove === "function") {
+                textArea.remove();
+            } else if (typeof document.body.removeChild === "function") {
+                document.body.removeChild(textArea);
+            }
+        }
     }
 }
 
