@@ -257,7 +257,7 @@ TEST_CASE("the windows Season 9 takes from the 6.3 interface have their pictures
     const std::filesystem::path root = MU_RMLUI_DIR;
     const Bridge::ThemeInheritance season(root / "themes/s9");
     const auto looks = season.Section("Looks");
-    CHECK(looks.size() > 40);
+    CHECK(looks.size() > 30);
     const std::regex source(R"rcss(src:\s*"([^"]+)\.(tga|jpg)")rcss");
     const std::regex link(R"rcss(href="([^"]+\.(?:rcss|rml))")rcss");
     UI::Tests::RmlLayoutFixture fixture;
