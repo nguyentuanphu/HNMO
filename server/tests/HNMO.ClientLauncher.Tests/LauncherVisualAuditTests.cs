@@ -82,6 +82,58 @@ public sealed class LauncherVisualAuditTests
         }
     }
 
+    /// <summary>Transparent CheckBox inside a dark panel must inherit the dark parent background for its focus ring.</summary>
+    [Test]
+    public void HostWindowForm_TransparentCheckBoxFocusRing_UsesParentBackground()
+    {
+        using var server = CreateHostWindowForm("en", out var tempDir);
+        try
+        {
+            var box = FindFirstCheckBox(server);
+            Assert.That(box, Is.Not.Null);
+            for (Control? p = box; p is not null && p != server; p = p.Parent)
+            {
+                p.Visible = true;
+            }
+
+            box!.BackColor = Color.Transparent;
+            box.Focus();
+            Application.DoEvents();
+
+            using var bmp = new Bitmap(box.Width, box.Height);
+            box.DrawToBitmap(bmp, new Rectangle(0, 0, box.Width, box.Height));
+
+            var ringPixel = bmp.GetPixel(2, box.Height / 2);
+            // GreenAccent is light mint (G > 180), whereas PrimaryBtnFore is dark (G < 40).
+            Assert.That(ringPixel.G, Is.GreaterThan(150), $"Expected light green focus ring on dark parent, got {ringPixel}");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    private static CheckBox? FindFirstCheckBox(Control root)
+    {
+        foreach (Control c in root.Controls)
+        {
+            if (c is CheckBox box && box.Enabled)
+            {
+                return box;
+            }
+
+            if (c.HasChildren && FindFirstCheckBox(c) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
     private static Button? FindFirstButton(Control root)
     {
         foreach (Control c in root.Controls)

@@ -1593,7 +1593,7 @@ internal sealed class HostWindowForm : Form
         var row = new CardPanel(ToColor(this._theme.BgInner), ToColor(this._theme.BgCard), ToColor(this._theme.BorderLine)) { Padding = new Padding(12, 6, 12, 6) };
         var title = NewText(this.T(en, vi), 10f, TextLight, bold: true);
         this._localized[title] = (en, vi);
-        title.UseCompatibleTextRendering = false;
+        title.Padding = new Padding(0, 0, 10, 0);
         title.Margin = new Padding(0, 7, 10, 3);
         pill.Margin = new Padding(0, 6, 10, 2);
         explanation.Margin = new Padding(6, 9, 0, 3);
@@ -4062,6 +4062,20 @@ internal sealed class HostWindowForm : Form
         return btn;
     }
 
+    private static Color ResolveOpaqueBackColor(Control control)
+    {
+        for (Control? current = control; current is not null; current = current.Parent)
+        {
+            var bg = current.BackColor;
+            if (bg != Color.Transparent && bg.A == 255)
+            {
+                return bg;
+            }
+        }
+
+        return BgDark;
+    }
+
     private static void AttachDarkFocusRing(Control control)
     {
         control.GotFocus += (_, _) => control.Invalidate();
@@ -4070,7 +4084,7 @@ internal sealed class HostWindowForm : Form
         {
             if (control.Focused)
             {
-                var bg = control.BackColor;
+                var bg = ResolveOpaqueBackColor(control);
                 var luma = ((0.2126 * bg.R) + (0.7152 * bg.G) + (0.0722 * bg.B)) / 255.0;
                 var ringColor = luma > 0.35 ? PrimaryBtnFore : GreenAccent;
                 using var pen = new Pen(ringColor, 2F);
