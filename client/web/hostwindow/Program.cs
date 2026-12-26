@@ -209,6 +209,15 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
         && (output.Contains("boolean true", StringComparison.OrdinalIgnoreCase)
             || output.Contains("(true,)", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Outcome of probing a D-Bus CLI helper for <c>org.kde.StatusNotifierWatcher</c>.</summary>
+    internal enum DbusProbeOutcome
+    {
+        Unavailable,
+        NotOwned,
+        Owned,
+        TimedOut,
+    }
+
     /// <summary>Returns whether the current Unix desktop offers a tray icon area.</summary>
     /// <returns><c>true</c> on macOS or on Linux when <c>org.kde.StatusNotifierWatcher</c> is active.</returns>
     internal static bool DesktopOffersTray()
@@ -224,15 +233,44 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
             return false;
         }
 
-        return TryProbeDbus(
-                   "dbus-send",
-                   "--session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.kde.StatusNotifierWatcher")
-               || TryProbeDbus(
-                   "gdbus",
-                   "call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner org.kde.StatusNotifierWatcher");
+        return ProbeToolsWithTimeout(
+        [
+            ("dbus-send", "--session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.kde.StatusNotifierWatcher"),
+            ("gdbus", "call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner org.kde.StatusNotifierWatcher"),
+        ],
+        TimeSpan.FromSeconds(1));
     }
 
-    private static bool TryProbeDbus(string tool, string arguments)
+    /// <summary>Runs D-Bus probe tools in order; stops immediately on <see cref="DbusProbeOutcome.Owned"/> or <see cref="DbusProbeOutcome.TimedOut"/>.</summary>
+    /// <param name="tools">Ordered <c>(tool, arguments)</c> candidates.</param>
+    /// <param name="timeout">Maximum duration allowed per probe tool.</param>
+    /// <param name="probeFunc">Optional override probe delegate for tests.</param>
+    /// <returns><c>true</c> when a tool reports the watcher is owned; otherwise <c>false</c>.</returns>
+    internal static bool ProbeToolsWithTimeout(
+        IReadOnlyList<(string Tool, string Arguments)> tools,
+        TimeSpan timeout,
+        Func<string, string, TimeSpan, DbusProbeOutcome>? probeFunc = null)
+    {
+        var runner = probeFunc ?? TryProbeDbus;
+        foreach (var (tool, arguments) in tools)
+        {
+            var outcome = runner(tool, arguments, timeout);
+            if (outcome == DbusProbeOutcome.Owned)
+            {
+                return true;
+            }
+
+            // Do not wait on a second tool when the session bus already timed out.
+            if (outcome == DbusProbeOutcome.TimedOut)
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    internal static DbusProbeOutcome TryProbeDbus(string tool, string arguments, TimeSpan timeout)
     {
         try
         {
@@ -245,28 +283,50 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
             });
             if (process is null)
             {
-                return false;
+                return DbusProbeOutcome.Unavailable;
             }
 
-            var output = process.StandardOutput.ReadToEnd();
-            if (!process.WaitForExit(1000))
+            using var cts = new CancellationTokenSource(timeout);
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
+            try
+            {
+                process.WaitForExitAsync(cts.Token).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException)
             {
                 try
                 {
-                    process.Kill();
+                    process.Kill(entireProcessTree: true);
                 }
-                catch (InvalidOperationException)
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
                 {
                 }
 
-                return false;
+                // Avoid lingering pipes after terminating the timed-out process tree.
+                try
+                {
+                    Task.WhenAll(stdoutTask, stderrTask).Wait(TimeSpan.FromMilliseconds(200));
+                }
+                catch (AggregateException)
+                {
+                }
+
+                return DbusProbeOutcome.TimedOut;
             }
 
-            return process.ExitCode == 0 && ParseStatusNotifierHasOwner(output);
+            Task.WhenAll(stdoutTask, stderrTask).Wait(TimeSpan.FromMilliseconds(200));
+            if (process.ExitCode != 0)
+            {
+                return DbusProbeOutcome.NotOwned;
+            }
+
+            var output = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty;
+            return ParseStatusNotifierHasOwner(output) ? DbusProbeOutcome.Owned : DbusProbeOutcome.NotOwned;
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
-            return false;
+            return DbusProbeOutcome.Unavailable;
         }
     }
 

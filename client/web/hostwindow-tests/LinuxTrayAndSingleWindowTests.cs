@@ -4,6 +4,7 @@
 
 namespace HNMO.HostWindow.Tests;
 
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Themes.Fluent;
@@ -56,6 +57,53 @@ public sealed class LinuxTrayAndSingleWindowTests
     public void ParseStatusNotifierHasOwner_RecognizesDbusSendAndGdbusReplies(string? reply, bool expected)
     {
         Assert.That(HostWindowApp.ParseStatusNotifierHasOwner(reply), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void TryProbeDbus_HungToolTimesOutWithinTwoSecondsAndSkipsFallback()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Pass("Unix shell stand-in test.");
+            return;
+        }
+
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-dbus-hang-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var slowTool = Path.Combine(dir, "slow-dbus.sh");
+        var secondCalled = false;
+        try
+        {
+            File.WriteAllText(slowTool, "#!/bin/sh\nsleep 10\n");
+            File.SetUnixFileMode(slowTool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+            var sw = Stopwatch.StartNew();
+            var result = HostWindowApp.ProbeToolsWithTimeout(
+                [(slowTool, string.Empty), ("second-tool", string.Empty)],
+                TimeSpan.FromSeconds(1),
+                (tool, args, timeout) =>
+                {
+                    if (tool == "second-tool")
+                    {
+                        secondCalled = true;
+                        return HostWindowApp.DbusProbeOutcome.Owned;
+                    }
+
+                    return HostWindowApp.TryProbeDbus(tool, args, timeout);
+                });
+            sw.Stop();
+
+            Assert.That(result, Is.False);
+            Assert.That(secondCalled, Is.False, "Must not run second D-Bus tool when the first timed out.");
+            Assert.That(sw.Elapsed, Is.LessThan(TimeSpan.FromSeconds(2)), $"Hung D-Bus probe blocked for {sw.Elapsed.TotalSeconds:F2}s.");
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
     }
 
     [Test]
