@@ -366,6 +366,49 @@ public class SeasonNineRingsTests
         Assert.That(brownPanda.BasePowerUpAttributes.Single().BaseValue, Is.EqualTo(99f));
     }
 
+    /// <summary>
+    /// A database of an earlier version doesn't have the two new stats. The updates have to add them; otherwise the server doesn't start.
+    /// </summary>
+    /// <param name="hasRings">Whether an earlier version already added the rings, without their stats.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task UpdatesAddTheNewStatsToAnExistingDatabaseAsync(bool hasRings)
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        var dataInit = new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(provider, NullLoggerFactory.Instance);
+        await dataInit.CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        var config = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        var petPanda = config.Items.Single(i => i.Group == 13 && i.Number == 80);
+        if (hasRings)
+        {
+            await new SeasonNineOnlyItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, config).ConfigureAwait(false);
+            config.Items.Single(i => i.Group == 13 && i.Number == 77).BasePowerUpAttributes.Clear();
+        }
+
+        petPanda.BasePowerUpAttributes.Remove(petPanda.BasePowerUpAttributes.Single(a => a.TargetAttribute?.Id == Stats.IsPetPandaEquipped.Id));
+        foreach (var stat in new[] { Stats.IsPetPandaEquipped, Stats.IsBrownPandaRingEquipped })
+        {
+            config.Attributes.Remove(stat.GetPersistent(config));
+        }
+
+        if (!hasRings)
+        {
+            await new SeasonNineOnlyItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        }
+
+        await new SeasonNineRingsUpdatePlugIn(() => true).ApplyUpdateAsync(context, config).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(config.Attributes.Count(a => a.Id == Stats.IsPetPandaEquipped.Id), Is.EqualTo(1));
+            Assert.That(config.Attributes.Count(a => a.Id == Stats.IsBrownPandaRingEquipped.Id), Is.EqualTo(1));
+            Assert.That(petPanda.BasePowerUpAttributes.Any(a => a.TargetAttribute?.Id == Stats.IsPetPandaEquipped.Id), Is.True);
+            Assert.That(config.Items.Single(i => i.Group == 13 && i.Number == 77).BasePowerUpAttributes.Any(a => a.TargetAttribute?.Id == Stats.IsBrownPandaRingEquipped.Id), Is.True);
+        });
+    }
+
     private static Item CreateItem(GameConfiguration config, byte group, short number, byte itemSlot)
     {
         var def = config.Items.Single(i => i.Group == group && i.Number == number);
