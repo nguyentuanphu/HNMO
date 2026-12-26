@@ -10,6 +10,7 @@
 import { loadImage, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { DUEL_ENEMY, DUEL_HERO, DuelText, fill, type Duel } from '../game/duel.js';
 import { nativeLineHeightPx, nativeTextPx, uiScale, dockTop } from './nativeText.js';
+import { placeSeasonNineDocked } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 190; // the docked windows' width
 
@@ -241,6 +242,12 @@ export class DuelWatchWindow {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
+    if (placeSeasonNineDocked(this.doc, panel) !== null) {
+      const px = nativeTextPx();
+      Object.assign(this.model, { text_px: px, bold_text_px: px, subtitle_px: px, label_line_px: nativeLineHeightPx() });
+      this.sync();
+      return;
+    }
     const scale = screenScale();
     this.doc.setScale(scale);
     Object.assign(panel.style, { left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})`, transformOrigin: 'left top' });

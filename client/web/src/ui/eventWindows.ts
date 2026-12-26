@@ -14,6 +14,7 @@ import {
 import type { Connection } from '../net/connection.js';
 import type { Item } from '../game/inventory.js';
 import { nativeLineHeightPx, nativeTextPx, uiScale, dockTop } from './nativeText.js';
+import { placeSeasonNineDocked } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 190;   // the docked windows' width
 
@@ -109,6 +110,13 @@ export class EventEntryWindow {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
+    if (placeSeasonNineDocked(this.doc, panel) !== null) {
+      panel.style.pointerEvents = 'auto';
+      this.model.text_px = nativeTextPx();
+      this.model.bold_text_px = nativeTextPx();
+      this.doc.update();
+      return;
+    }
     const scale = screenScale();
     this.doc.setScale(scale);
     Object.assign(panel.style, {

@@ -738,3 +738,119 @@ for (const [docName, frameName] of [['pet_info', 'PetInfo'], ['gens_ranking', 'G
     });
   }
 }
+
+async function openGroup10Doc(
+  page: Page,
+  docName: 'blood_castle_enter' | 'empire_guardian_enter' | 'duel_watch' | 'mu_helper_config' | 'gateman',
+  season: string,
+  language: string,
+): Promise<{ isS9: boolean; outOfScreen: boolean; textFaults: string[] }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ docName, season, language, LAYOUT_CHECK_JS }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    (await load('dataRoot')).setSeason(season);
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const conn = { onPacket: () => {}, send: () => {} };
+    if (docName === 'blood_castle_enter') {
+      const { EventEntryWindow } = await load('ui/eventWindows');
+      const win = new EventEntryWindow({
+        hero: () => ({ level: 400, masterLevel: 0, classIndex: 0 }),
+        enter: () => {},
+        click: () => {},
+        onClose: () => {},
+      });
+      await win.open('bloodCastle');
+    } else if (docName === 'empire_guardian_enter') {
+      const { ItemEntryWindow } = await load('ui/instanceEventWindows');
+      const win = new ItemEntryWindow({
+        document: 'empire_guardian_enter',
+        item: { group: 14, number: 102 },
+        texts: () => [{ text: 'Enter Imperial Guardian?', width: 150 }],
+        enterLocked: () => false,
+        enter: () => {},
+        onClose: () => {},
+        click: () => {},
+      });
+      await win.open();
+    } else if (docName === 'duel_watch') {
+      const { DuelWatchWindow } = await load('ui/duelWindows');
+      const duel = {
+        rooms: [
+          { index: 0, occupied: true, player1: 'HeroA', player2: 'HeroB', score1: 3, score2: 2 },
+          { index: 1, occupied: false, player1: '', player2: '', score1: 0, score2: 0 },
+          { index: 2, occupied: false, player1: '', player2: '', score1: 0, score2: 0 },
+          { index: 3, occupied: false, player1: '', player2: '', score1: 0, score2: 0 },
+        ],
+        onChange: () => {},
+        watch: () => {},
+      };
+      const win = new DuelWatchWindow({ duel, click: () => {}, closeOthers: () => {}, closeNpc: () => {} });
+      await win.open();
+    } else if (docName === 'mu_helper_config') {
+      const { AutoPlaySettingsWindow } = await load('ui/autoPlayWindows');
+      const { initialAutoPlayConfig } = await load('game/autoPlayConfig');
+      const win = new AutoPlaySettingsWindow({
+        skills: { all: () => [], learned: () => [], onChange: () => {} },
+        classIndex: 0,
+        config: () => initialAutoPlayConfig(),
+        onSave: () => {},
+      });
+      await win.open();
+    } else {
+      const { GatekeeperWindow } = await load('ui/castleSiegeWindows');
+      const siege = {
+        gatekeeper: { type: 1, isPublic: true, fee: 1000, maxFee: 10000 },
+        onChange: () => {},
+        togglePublic: () => {},
+        setFee: () => {},
+        enter: () => {},
+      };
+      const win = new GatekeeperWindow({ siege, click: () => {}, closeOthers: () => {}, closeNpc: () => {}, message: () => {} });
+      win.open();
+    }
+    let panel: HTMLElement | null = null;
+    for (let i = 0; i < 30; i++) {
+      const host = document.querySelector(`.rml-${docName}`) as HTMLElement | null;
+      panel = (host?.shadowRoot?.querySelector('.s9-frame') ?? host?.shadowRoot?.querySelector('#panel')) as HTMLElement | null;
+      if (panel) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const r = panel!.getBoundingClientRect();
+    return {
+      isS9: panel!.classList.contains('s9-frame') && panel!.classList.contains(`s9w-${docName}`),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel!) : [],
+    };
+  }, { docName, season, language, LAYOUT_CHECK_JS });
+}
+
+for (const [docName, frameName] of [
+  ['blood_castle_enter', 'EnterBloodCastle'],
+  ['empire_guardian_enter', 'EnterEmpireGuardian'],
+  ['duel_watch', 'DuelWatch'],
+  ['mu_helper_config', 'MacroMain'],
+  ['gateman', 'NpcGateKeeper'],
+] as const) {
+  for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+    for (const language of ['en', 'vi'] as const) {
+      test(`${docName} stands in ${frameName} (${label}, ${language})`, async ({ page }) => {
+        await page.setViewportSize(vp);
+        const res = await openGroup10Doc(page, docName, 's9', language);
+        expect(res).toEqual({ isS9: true, outOfScreen: false, textFaults: [] });
+      });
+    }
+  }
+  for (const season of ['s6', 'arena', 'classic']) {
+    test(`another season keeps its own ${docName} (${season})`, async ({ page }) => {
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const res = await openGroup10Doc(page, docName, season, 'vi');
+      expect(res).toEqual({ isS9: false, outOfScreen: false, textFaults: [] });
+    });
+  }
+}

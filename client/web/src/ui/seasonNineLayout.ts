@@ -3,10 +3,11 @@
 // bitmaps go behind the document's own elements, and each anchored element gets the frame's place, size and text style.
 
 import { anchorPath, type FrameArt, type FrameRect, type FrameText, type SeasonNineFrame } from './seasonNineFrame.js';
+import { fittedPanelScale, framedTop } from './nativeText.js';
 import { seasonNineFrame, seasonNinePart } from './seasonNinePictures.js';
 
 /** The windows the web draws from their frames so far; any other keeps the look it has. */
-const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window']);
+const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window', 'blood_castle_enter', 'empire_guardian_enter', 'duel_watch', 'mu_helper_config', 'gateman']);
 
 /** One unit of the frames' canvas (768 high) in reference pixels (480 high). */
 export const SEASON_NINE_UNIT = 480 / 768;
@@ -16,6 +17,33 @@ export const isShortLandscape = (): boolean => window.innerWidth > window.innerH
 
 /** Whether `name` is drawn from its Season 9 frame in a Season 9 world. */
 export const hasSeasonNineFrame = (name: string): boolean => DOCUMENTS.has(name);
+
+/** Places a right-docked Season 9 panel with 1:1 scrollable text on short landscape screens; returns its CSS scale or null if not S9. */
+export function placeSeasonNineDocked(
+  doc: { seasonNine?: SeasonNineSize | null; setScale(scale: number): void },
+  panel: HTMLElement,
+  rightPx = 0,
+): number | null {
+  const frame = doc.seasonNine;
+  if (!frame) return null;
+  const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
+  const width = frame.width * unit;
+  const height = frame.height * unit;
+  const scroll = isShortLandscape();
+  const scale = scroll ? (frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit) : fittedPanelScale(rightPx + width, height);
+  const effective = scale * unit;
+  doc.setScale(effective);
+  Object.assign(panel.style, {
+    left: `${window.innerWidth - (rightPx + width) * scale}px`,
+    top: `${scroll ? 10 : framedTop(frame.top * unit, height, scale)}px`,
+    maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+    overflowY: scroll ? 'auto' : '',
+    overflowX: scroll ? 'hidden' : '',
+    transform: `scale(${effective})`,
+    transformOrigin: 'left top',
+  });
+  return effective;
+}
 
 export type ThemeSections = Map<string, Map<string, string>>;
 
