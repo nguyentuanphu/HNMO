@@ -130,6 +130,12 @@
   <data name="Normal" xml:space="preserve">
     <value>Normal</value>
   </data>
+  <data name="ChatButtonNormal" xml:space="preserve">
+    <value>Normal</value>
+  </data>
+  <data name="ChatButtonChat" xml:space="preserve">
+    <value>Chat</value>
+  </data>
   <data name="Fast" xml:space="preserve">
     <value>Fast</value>
   </data>

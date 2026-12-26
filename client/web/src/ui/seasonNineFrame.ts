@@ -20,6 +20,9 @@ export interface FrameArt {
 }
 
 /** How a text field sets its words, on the canvas. */
+/** A progress bar's bitmaps: behind its fill, the full fill, and over it. */
+export interface GaugeArt { back: FrameArt[]; fill: FrameArt[]; front: FrameArt[] }
+
 export interface FrameText {
   fontHeight: number;
   align: number;
@@ -33,7 +36,7 @@ export interface FrameText {
 interface Matrix { sx: number; sy: number; r0: number; r1: number; tx: number; ty: number }
 interface Bounds { xMin: number; yMin: number; xMax: number; yMax: number }
 interface Placement { depth: number; charId: number; name: string; matrix: Matrix; frame: number; hasCharacter: boolean; hasMatrix: boolean; clipDepth: number }
-interface Timeline { placements: Placement[]; removals: { depth: number; frame: number }[]; labels: Map<string, number> }
+interface Timeline { placements: Placement[]; removals: { depth: number; frame: number }[]; labels: Map<string, number>; frames: number }
 interface Fill { bitmap: number; matrix: Matrix; extent: Bounds | null }
 interface Shape { bounds: Bounds; fills: Fill[] }
 interface Picture { name: string; wholeWidth: number; wholeHeight: number; x: number; y: number; width: number; height: number }
@@ -325,7 +328,7 @@ export class SeasonNineFrame {
     const bytes = new Bytes(data, 8, length);
     this.canvas = toRect(readBounds(bytes));
     bytes.skip(4);
-    const main: Timeline = { placements: [], removals: [], labels: new Map() };
+    const main: Timeline = { placements: [], removals: [], labels: new Map(), frames: 0 };
     this.readTags(bytes, main, 0);
     this.roots = displayList(main, 1);
     if (!this.roots.length || this.canvas.width <= 0 || this.canvas.height <= 0) throw new Error('an empty frame');
@@ -342,7 +345,7 @@ export class SeasonNineFrame {
       if (size === 63) size = bytes.u32();
       const body = bytes.part(size);
       if (tag === 0) return;
-      if (tag === 1) frame++;
+      if (tag === 1) timeline.frames = frame++;
       else if (tag === 5 || tag === 28) {
         if (tag === 5) body.skip(2);
         timeline.removals.push({ depth: body.u16(), frame });
@@ -354,7 +357,7 @@ export class SeasonNineFrame {
       } else if (tag === 39) {
         const id = body.u16();
         body.skip(2);
-        const inner: Timeline = { placements: [], removals: [], labels: new Map() };
+        const inner: Timeline = { placements: [], removals: [], labels: new Map(), frames: 0 };
         this.readTags(body, inner, depth + 1);
         this.timelines.set(id, inner);
         this.children.set(id, displayList(inner, 1));
@@ -505,6 +508,46 @@ export class SeasonNineFrame {
     const out: FrameArt[] = [];
     this.collect(node, MAX_NESTING, hidden, hiddenAt, out);
     return out;
+  }
+
+  /** The parts directly under `path`, back to front, as their paths under it ("@<depth>" for one without a name). */
+  childPaths(path: string): string[] {
+    const node = this.resolve(path);
+    return node ? (this.children.get(node.placement.charId) ?? []).map((child) => child.name || `@${child.depth}`) : [];
+  }
+
+  /**
+   * A progress bar's art: what its last frame adds is the full `fill`; the first frame's is `back`, or `front` where it
+   * lies over the fill. Null when the element has no such frames.
+   */
+  gauge(path: string): GaugeArt | null {
+    const node = this.resolve(path);
+    const timeline = node && this.timelines.get(node.placement.charId);
+    if (!node || !timeline || timeline.frames < 2) return null;
+    const grid = this.grids.get(node.placement.charId) ?? null;
+    type Layer = { depth: number; art: FrameArt }[];
+    const collect = (frame: number, open: Layer, masked: Layer): void => {
+      let maskedUpTo = 0;
+      for (const child of displayList(timeline, frame)) {
+        if (child.clipDepth > 0) { maskedUpTo = Math.max(maskedUpTo, child.clipDepth); continue; } // a mask draws nothing
+        const out: FrameArt[] = [];
+        this.collect({ placement: child, world: multiply(node.world, child.matrix), grid }, MAX_NESTING - 1, new Set(), new Set(), out);
+        (child.depth <= maskedUpTo ? masked : open).push(...out.map((art) => ({ depth: child.depth, art })));
+      }
+    };
+    const first: Layer = [], last: Layer = [], fill: Layer = [];
+    collect(1, first, []);
+    collect(timeline.frames, last, fill);
+    const same = (a: FrameArt, b: FrameArt): boolean => a.picture === b.picture && a.x === b.x && a.y === b.y
+      && (['x', 'y', 'width', 'height'] as const).every((side) => Math.abs(a.rect[side] - b.rect[side]) < 0.5);
+    fill.push(...last.filter(({ art }) => !first.some((other) => same(art, other.art))));
+    if (!fill.length) return null;
+    const depth = Math.min(...fill.map((layer) => layer.depth));
+    return {
+      back: first.filter((layer) => layer.depth <= depth).map((layer) => layer.art),
+      fill: fill.map((layer) => layer.art),
+      front: first.filter((layer) => layer.depth > depth).map((layer) => layer.art),
+    };
   }
 
   /** What the element at `path` draws on each of its labelled frames ("up", "over", "down"). */
