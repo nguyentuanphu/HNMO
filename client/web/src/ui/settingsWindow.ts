@@ -17,6 +17,7 @@ import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { currentSeason } from '../dataRoot.js';
 import { audioSystem, MAX_VOLUME_LEVEL } from '../audio/audioSystem.js';
 import { fittedPanelScale, setUiScalePercent, typographyScale } from './nativeText.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { setWordFilter, wordFilterOn } from '../game/chatExtras.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import {
@@ -29,6 +30,7 @@ import {
   canPromptInstall, iosInstallInstructions, isIosSafari, isServiceWorkerSupported,
   isStandalonePwa, onInstallPromptChange, triggerInstallPrompt,
 } from './pwaInstall.js';
+import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 const STORAGE_KEY = 'hnmo.settings';
 export const TEXT_SCALES = [0.85, 1, 1.2];
@@ -266,9 +268,9 @@ export class SettingsWindow {
     document.getElementById('settingsButton')?.addEventListener('click', () => { void this.toggle(); });
     window.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && this.doc) { this.close(); return; }
-      if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+      if (isTyping(event)) return;
       const key = event.key.toLowerCase();
-      if (key === 'o' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void this.toggle(); return; }
+      if (isPlainKey(event, 'O')) { event.preventDefault(); void this.toggle(); return; }
       if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (key === 'p') {
         event.preventDefault();
@@ -288,7 +290,7 @@ export class SettingsWindow {
         this.setQuality({ hideWingsPets: enable });
         this.update();
         this.showPerfToast('Hide wings & pets', 'Ẩn cánh và thú cưng', enable);
-      } else if (key === 'e') {
+      } else if (key === 'r') {
         event.preventDefault();
         const enable = !this.settings.quality.reducedEffects;
         this.setQuality({ reducedEffects: enable });
@@ -364,6 +366,30 @@ export class SettingsWindow {
   private place(): void {
     const panel = this.doc?.root;
     if (!panel) return;
+    const frame = this.doc?.seasonNine;
+    if (frame) {
+      const shell = this.doc?.$('#opt_shell') ?? panel;
+      const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
+      const width = frame.width * unit;
+      const height = frame.height * unit;
+      const scroll = isShortLandscape();
+      const scale = scroll ? (frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit) : fittedPanelScale(width, height, typographyScale());
+      const effective = scale * unit;
+      this.doc?.setScale(effective);
+      Object.assign(shell.style, {
+        position: 'absolute',
+        left: '50%',
+        top: '50%',
+        right: 'auto',
+        bottom: 'auto',
+        maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+        overflowY: scroll ? 'auto' : '',
+        overflowX: scroll ? 'hidden' : '',
+        transform: `translate(-50%, -50%) scale(${effective.toFixed(3)})`,
+        transformOrigin: 'center center',
+      });
+      return;
+    }
     const scale = fittedPanelScale(440, 310, typographyScale());
     this.doc?.setScale(scale);
     panel.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
@@ -556,7 +582,7 @@ export class SettingsWindow {
         this.update();
       });
       hideWingsPets.row.id = 'hnmo_hide_wings_pets';
-      const reducedEffects = checkboxRow('Fewer skill and item effects (Alt+E)', () => {
+      const reducedEffects = checkboxRow('Fewer skill and item effects (Alt+R)', () => {
         this.setQuality({ reducedEffects: !this.settings.quality.reducedEffects });
         this.update();
       });

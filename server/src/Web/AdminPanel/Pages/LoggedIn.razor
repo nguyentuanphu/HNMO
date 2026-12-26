@@ -84,7 +84,7 @@
           </td>
         </ItemTemplate>
         <EmptyTemplate>
-          <td colspan="6" class="text-center text-muted py-3">@L("No players online.", "Không có người chơi nào đang trực tuyến.")</td>
+          <td colspan="6" class="text-center text-muted py-3">@L("No players online. Online player accounts appear here once players sign in to a game server.", "Không có người chơi nào đang online. Tài khoản đang trực tuyến sẽ hiện ở đây khi người chơi đăng nhập vào máy chủ game.")</td>
         </EmptyTemplate>
       </DataTable>
 
@@ -132,7 +132,7 @@
         <ItemTemplate Context="item">
           <td>@item.LoginName</td>
           <td>@(item.CharacterName ?? Resources.EmptyValue)</td>
-          <td>@item.ServerId</td>
+          <td>@HNMO.Web.AdminPanel.Services.ServerDisplayName.Format(this.ServiceProvider, item.ServerId)</td>
           <td>@(item.GuildName ?? Resources.EmptyValue)</td>
           <td><PartyBadge PartyMaster="@item.PartyMaster" PartySize="@item.PartySize" /></td>
           <td>@item.StartedAt.ToString("yyyy-MM-dd HH:mm:ss") UTC</td>
@@ -144,6 +144,9 @@
             </AuthorizeView>
           </td>
         </ItemTemplate>
+        <EmptyTemplate>
+          <td colspan="7" class="text-center text-muted py-3">@L("Accounts in offline leveling appear here once players activate off-leveling in-game.", "Tài khoản đang ủy thác offline sẽ hiện ở đây khi người chơi kích hoạt trong game.")</td>
+        </EmptyTemplate>
       </DataTable>
     </div>
   }
@@ -162,11 +165,14 @@
         <ItemTemplate Context="item">
           <td>@item.LoginName</td>
           <td>@(item.CharacterName ?? Resources.EmptyValue)</td>
-          <td>@item.ServerId</td>
+          <td>@HNMO.Web.AdminPanel.Services.ServerDisplayName.Format(this.ServiceProvider, item.ServerId)</td>
           <td>@(item.GuildName ?? Resources.EmptyValue)</td>
           <td><PartyBadge PartyMaster="@item.PartyMaster" PartySize="@item.PartySize" /></td>
           <td>@item.StartedAt.ToString("yyyy-MM-dd HH:mm:ss") UTC</td>
         </ItemTemplate>
+        <EmptyTemplate>
+          <td colspan="6" class="text-center text-muted py-3">@L("Active bot accounts appear here once configured and started on the Bots page.", "Bot đang hoạt động sẽ hiện ở đây sau khi được cấu hình và bật ở trang Bot.")</td>
+        </EmptyTemplate>
       </DataTable>
     </div>
   }

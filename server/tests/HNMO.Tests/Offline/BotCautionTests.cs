@@ -78,6 +78,26 @@ public class BotCautionTests
     }
 
     /// <summary>
+    /// In a faster test run a bot steps back for a shorter time, so it fights again after the same amount of play.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ATestRunStepsBackForAShorterTimeAsync()
+    {
+        var (bot, _, map) = await BotTeamPlayTests.CreatePartyAsync(true).ConfigureAwait(false);
+        var monster = await BotTeamPlayTests.AddMonsterAsync(bot.GameContext, map, new Point(97, 100), 100).ConfigureAwait(false);
+        await bot.AttackByAsync(monster, null, false).ConfigureAwait(false);
+        bot.Attributes![Stats.CurrentHealth] = bot.Attributes[Stats.MaximumHealth] / 5;
+        var clock = new ManualClock();
+        var caution = new BotCaution(clock);
+
+        Assert.That(caution.BeginRetreat(bot, map, caution.UtcNow), Is.Not.Null);
+        Assert.That(caution.IsRetreating, Is.True);
+        clock.Now += BotCaution.RetreatDuration;
+        Assert.That(caution.IsRetreating, Is.False, "it counts with the clock of the run");
+    }
+
+    /// <summary>
     /// The death by a monster reaches the memory, unless the host switched it off.
     /// </summary>
     /// <param name="carefulFighting">The setting of the host.</param>
@@ -94,8 +114,16 @@ public class BotCautionTests
             await plugIn.AttackableGotKilledAsync(bot, monster).ConfigureAwait(false);
         }
 
+        Assert.That(BotHourReport.Of(bot.GameContext).DeathCount, Is.EqualTo(BotCaution.DeathsUntilMapIsAvoided));
         Assert.That(bot.TryGetDeathSiteToAvoid(map.Definition, out var place), Is.EqualTo(carefulFighting));
         Assert.That(place, Is.EqualTo(carefulFighting ? bot.Position : default));
         Assert.That(bot.Caution.IsMapAvoided(map.Definition.Number, DateTime.UtcNow), Is.EqualTo(carefulFighting));
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 26, 0, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => this.Now;
     }
 }

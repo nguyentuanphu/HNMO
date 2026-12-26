@@ -243,6 +243,16 @@ public class PlayerTextsTests
         Assert.That(file.RootElement.GetProperty("texts").GetProperty(english).GetString(), Is.EqualTo(vietnamese));
     }
 
+    /// <summary>The web game says the same before a message for the guild as the desktop client and the preview.</summary>
+    [Test]
+    public void TheWebGameHasTheSameGuildNotice()
+    {
+        using var file = JsonDocument.Parse(PreviewHarness.ReadRepositoryFile("client", "web", "public", "data", "lang", "vi.json"));
+        Assert.That(
+            file.RootElement.GetProperty("texts").GetProperty(PlayerTexts.GuildNoticeStart + "%s").GetString(),
+            Is.EqualTo(PlayerTexts.GuildNoticeStartVietnamese + "%s"));
+    }
+
     /// <summary>The game client shows the messages of the server as the preview says.</summary>
     [Test]
     public void TheGameClientStillShowsMessagesThisWay()
@@ -261,7 +271,8 @@ public class PlayerTextsTests
 
         var words = $"<value>{PlayerTexts.GuildNoticeStart}%s</value>";
         Assert.That(PreviewHarness.ReadRepositoryFile("client", "src", "Localization", "Game.en.resx"), Does.Contain(words));
-        Assert.That(PreviewHarness.ReadRepositoryFile("client", "src", "Localization", "Game.vi.resx"), Does.Not.Contain("[Notice for guild members] %s"), "Has it Vietnamese words now? Then the preview needs them, too.");
+        var vietnamese = $"<value>{PlayerTexts.GuildNoticeStartVietnamese}%s</value>";
+        Assert.That(PreviewHarness.ReadRepositoryFile("client", "src", "Localization", "Game.vi.resx"), Does.Contain(vietnamese));
     }
 
     private static void AssertContains(string file, string text, params string[] rules)

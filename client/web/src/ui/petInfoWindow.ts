@@ -2,7 +2,8 @@
 // Displays Dark Horse (slot 8, group 13 number 4) and Dark Raven / Dark Spirit (slot 1, group 13
 // number 5) level, life, EXP, calculated damage/speed, charisma requirement, and Dark Raven commands.
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { fittedDockTop, fittedPanelScale, nativeTextPx, panelTextPx } from './nativeText.js';
+import { fittedDockTop, fittedPanelScale, framedTop, nativeTextPx, panelTextPx } from './nativeText.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { Equipment, type Inventory, type Item } from '../game/inventory.js';
 import type { CharacterStats } from '../game/stats.js';
 import type { Connection } from '../net/connection.js';
@@ -72,6 +73,9 @@ function expForNextLevel(level: number): number {
   const next = level + 1;
   return (10 + next) * next * next * next * 100;
 }
+
+/** The attack rate of the Dark Raven, as the server counts it: 1000 and 16/15 for each level. */
+export const ravenAttackRate = (level: number): number => 1000 + Math.floor((level * 16) / 15);
 
 /** CPetInfoWindow (`pet_info.rml`), docked left of CharacterWindow when CharacterWindow's Pet button is clicked. */
 export class PetInfoWindow {
@@ -253,7 +257,7 @@ export class PetInfoWindow {
       const dmgMin = 180 + st.level * 15 + Math.floor(stats.leadership / 8);
       const dmgMax = 200 + st.level * 15 + Math.floor(stats.leadership / 4);
       const speed = 20 + Math.floor((st.level * 4) / 5) + Math.floor(stats.leadership / 50);
-      const rate = 1000 + st.level + st.level * 15;
+      const rate = ravenAttackRate(st.level);
       const life = ravenItem?.durability ?? st.health;
       m.ds_level_text = `Level: ${st.level}`;
       m.ds_life_text = `Life: ${life} / 255`;
@@ -270,6 +274,27 @@ export class PetInfoWindow {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
+    const frame = this.doc.seasonNine;
+    if (frame) {
+      const unit = SEASON_NINE_UNIT;
+      const width = frame.width * unit;
+      const height = frame.height * unit;
+      const scroll = isShortLandscape();
+      const scale = scroll ? 1 / unit : fittedPanelScale(width * 2, height);
+      const effective = scale * unit;
+      this.doc.setScale(effective);
+      Object.assign(panel.style, {
+        left: `${Math.max(0, window.innerWidth - width * 2 * scale)}px`,
+        top: `${scroll ? 10 : framedTop(frame.top * unit, height, scale)}px`,
+        maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+        overflowY: scroll ? 'auto' : '',
+        overflowX: scroll ? 'hidden' : '',
+        transform: `scale(${effective})`,
+        transformOrigin: 'left top',
+      });
+      this.refresh();
+      return;
+    }
     const scale = this.scale = fittedPanelScale(PANEL_WIDTH * 2, PANEL_HEIGHT);
     this.doc.setScale(scale);
     // Docks in slot 2 immediately left of CharacterWindow (slot 1 at right edge).

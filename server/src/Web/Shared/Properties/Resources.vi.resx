@@ -271,6 +271,12 @@ Cấp: {2} - {3}</value>
   <data name="Delete" xml:space="preserve">
     <value>Xóa</value>
   </data>
+  <data name="SwitchOnQuestion" xml:space="preserve">
+    <value>Bật “{0}”?</value>
+  </data>
+  <data name="SwitchOffQuestion" xml:space="preserve">
+    <value>Tắt “{0}”?</value>
+  </data>
   <data name="Change" xml:space="preserve">
     <value>Đổi</value>
   </data>

@@ -137,13 +137,21 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
 
         foreach (var spawn in spawns)
         {
-            if (this.ResolveMonsterDefinition(gameContext, spawn.MonsterId) is { } monsterDefinition)
+            // One monster with wrong data must not keep the rest of the list away.
+            try
             {
-                await this.CreateMonstersAsync(gameContext, logger, gameMap, monsterDefinition, spawn.Count, spawn.AnnounceDeath, spawn.X, spawn.Y).ConfigureAwait(false);
+                if (this.ResolveMonsterDefinition(gameContext, spawn.MonsterId) is { } monsterDefinition)
+                {
+                    await this.CreateMonstersAsync(gameContext, logger, gameMap, monsterDefinition, spawn.Count, spawn.AnnounceDeath, spawn.X, spawn.Y).ConfigureAwait(false);
+                }
+                else
+                {
+                    logger.LogDebug("Skipping monster {MobId}: definition not found.", spawn.MonsterId);
+                }
             }
-            else
+            catch (Exception ex)
             {
-                logger.LogDebug("Skipping monster {MobId}: definition not found.", spawn.MonsterId);
+                logger.LogError(ex, "Monster {MobId} can't be created on map {MapId}. The other monsters of the invasion come without it.", spawn.MonsterId, mapId);
             }
         }
     }
@@ -415,7 +423,8 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
     }
 
     private InvasionSpawnConfiguration SingleMapSource(IList<InvasionSpawnConfiguration> mobs)
-        => (this.AnnouncedMonsterId is { } announcedId ? mobs.FirstOrDefault(mob => mob.MonsterId == announcedId) : null) ?? mobs[0];
+        => (this.AnnouncedMonsterId is { } announcedId ? mobs.FirstOrDefault(mob => mob.MonsterId == announcedId && mob.MapIds.Count > 0) : null)
+            ?? mobs.First(mob => mob.MapIds.Count > 0);
 
     /// <summary>
     /// Iterates the mob configurations and registers the selected spawn maps into the state.
@@ -531,18 +540,23 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
     private IList<InvasionSpawnConfiguration> GetActiveMobs(IGameContext gameContext)
     {
         var gameConfiguration = gameContext.Configuration;
-        return (this.Configuration?.Mobs ?? [])
+        var isSingleMap = this.Configuration?.ForceSingleMap is true;
+        bool IsActive(ushort mapId) => gameConfiguration.Maps.Any(m => m.Number == mapId && m.IsActive);
+        var mobs = (this.Configuration?.Mobs ?? [])
             .Where(mob => !gameConfiguration.Monsters.Any(m => m.Number == mob.MonsterId && !m.IsActive))
+            .Where(mob => mob.MapIds.Any(IsActive) || (isSingleMap && mob.MapIds.Count == 0))
             .Select(mob => new InvasionSpawnConfiguration(
                 mob.MonsterId,
                 mob.Count,
-                mob.MapIds.Where(mapId => gameConfiguration.Maps.Any(m => m.Number == mapId && m.IsActive)).ToList(),
+                mob.MapIds.Where(IsActive).ToList(),
                 mob.MapStrategy,
                 mob.X,
                 mob.Y,
                 mob.AnnounceDeath))
-            .Where(mob => mob.MapIds.Count > 0)
             .ToList();
+
+        // With one map for all, the monsters without maps of their own follow the others. Alone they have nowhere to go.
+        return mobs.Any(mob => mob.MapIds.Count > 0) ? mobs : [];
     }
 
     private bool IsPlayerOnRelevantMap(Player player, InvasionGameServerState state)

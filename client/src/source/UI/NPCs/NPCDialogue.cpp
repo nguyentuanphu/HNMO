@@ -449,9 +449,8 @@ void CNPCDialogue::SetQuestListText(std::span<const std::uint32_t> questIndices)
             pszSelText = g_QuestMng.GetSubject(m_adwQuestIndex[i]);
         }
 
-        if (NULL == pszSelText)
-            break;
-        ::wcscat(szSelText, pszSelText);
+        // A quest without a text of its own still gets its line; the lines after it would be lost otherwise.
+        ::wcscat(szSelText, NULL != pszSelText ? pszSelText : L"?");
 
         m_anSelTextLine[i] = ::DivideStringByPixel(&m_aszSelTexts[nSelTextRow][0],
             2, ND_WORDS_ROW_MAX, szSelText, static_cast<int>(answerWrapWidth), false);

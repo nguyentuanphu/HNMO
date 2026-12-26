@@ -155,6 +155,14 @@ internal sealed class BotNavigator : AsyncDisposable
     private const int MinimumCrowdedChecks = 4;
 
     /// <summary>
+    /// How many times more experience the best monster of the map has to give than the ones here, for the bot to leave them.
+    /// </summary>
+    private const double WorthwhileExperienceFactor = 2;
+
+    /// <summary>How many checks in a row have to find only weak monsters.</summary>
+    private const int MinimumWeakChecks = 2;
+
+    /// <summary>
     /// Distance (tiles) from its leader beyond which a follower walks back even while there are monsters
     /// near the leader. Twice the hunting range: the combat handler only fights targets within
     /// <see cref="HuntingRange"/> of the leader, so no fight keeps a follower further away than that.
@@ -240,6 +248,14 @@ internal sealed class BotNavigator : AsyncDisposable
 
     /// <summary>How often a bot looks if its place is crowded.</summary>
     private static readonly TimeSpan CrowdCheckInterval = TimeSpan.FromSeconds(10);
+
+    /// <summary>The pause between two checks for monsters which are too weak.</summary>
+    private static readonly TimeSpan WeakCheckInterval = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// The pause after a bot left weak monsters. When the better ones aren't there either, it doesn't run around all the time.
+    /// </summary>
+    private static readonly TimeSpan LeaveWeakMonstersCooldown = TimeSpan.FromMinutes(2);
 
     /// <summary>
     /// How long a bot waits after it found no better map, on average. The searches of the bots are spread by a quarter
@@ -335,6 +351,11 @@ internal sealed class BotNavigator : AsyncDisposable
 
     /// <summary>Whether the bot is on its way from the ground of a human hunter to another one.</summary>
     private bool _isGivingWay;
+
+    /// <summary>Whether the bot is on its way from monsters which are too weak for it to better ones.</summary>
+    private bool _isLeavingWeakMonsters;
+    private DateTimeOffset _nextWeakCheckUtc = DateTimeOffset.MinValue;
+    private int _weakChecks;
     private Point _lastPosition;
     private DateTime _lastMoveUtc = DateTime.MinValue;
     private DateTime _nextEquipCheckUtc = DateTime.MinValue;
@@ -342,6 +363,9 @@ internal sealed class BotNavigator : AsyncDisposable
     private int _travelPathIndex;
     private Point _travelPathTarget;
     private Point? _shoppingTarget;
+
+    /// <summary>The map on which the target of the current trip stands.</summary>
+    private GameMap? _tripMap;
 
     /// <summary>Target position of the current buff trip, or null, if there is none.</summary>
     private Point? _buffTarget;
@@ -404,6 +428,9 @@ internal sealed class BotNavigator : AsyncDisposable
         this._teamPlay = new BotTeamPlay(player, timeProvider);
         this._store = new BotStore(player, timeProvider);
     }
+
+    /// <summary>Gets a value indicating whether the bot is just planning or walking its way.</summary>
+    internal bool IsEvaluating => Volatile.Read(ref this._isEvaluating) != 0;
 
     /// <summary>Gets the time the bot plans with; it runs faster in a test run.</summary>
     private DateTime UtcNow => this._timeProvider.GetUtcNow().UtcDateTime;
@@ -726,6 +753,14 @@ internal sealed class BotNavigator : AsyncDisposable
             return false;
         }
 
+        // Weak monsters are only a choice when no better one is in sight.
+        if (this.MasterExperienceFloor() == 0)
+        {
+            var best = candidates.Max(c => HuntableMonsters.LevelOf(c.Monster.Definition));
+            var ownLevel = this.GetBotLevel();
+            candidates.RemoveAll(c => IsTooWeak(HuntableMonsters.LevelOf(c.Monster.Definition), best, ownLevel));
+        }
+
         // Prefer monsters no other bot outside the party is already hunting. If every nearby monster is
         // contested, the ground is saturated - sharing it beats standing around, so the bot still picks one.
         var competitorSpots = HuntingSpotOccupancy.GetCompetitorSpots(this._player, attackables.OfType<Player>(), map.Definition.Number);
@@ -871,7 +906,7 @@ internal sealed class BotNavigator : AsyncDisposable
         }
 
         if (BotFeaturePlugIn.GetConfiguration(this._player.GameContext) is { CarefulFighting: false }
-            || this._player.Caution.BeginRetreat(this._player, map, DateTime.UtcNow) is not { } place)
+            || this._player.Caution.BeginRetreat(this._player, map, this._player.Caution.UtcNow) is not { } place)
         {
             return false;
         }
@@ -914,8 +949,65 @@ internal sealed class BotNavigator : AsyncDisposable
         return true;
     }
 
+    /// <summary>
+    /// Whether a monster gives clearly less experience than another one. A town is surrounded by weak monsters; a bot which
+    /// comes back from the merchant would stay with them, because there is always one near.
+    /// </summary>
+    /// <param name="level">The level of the monster.</param>
+    /// <param name="bestLevel">The level of the best monster which the bot can fight on the map.</param>
+    /// <param name="ownLevel">The level of the bot.</param>
+    /// <returns><c>true</c>, if it's too weak.</returns>
+    internal static bool IsTooWeak(int level, int bestLevel, int ownLevel)
+        => level < bestLevel
+           && KillExperience.CalculateBase(level, ownLevel) * WorthwhileExperienceFactor < KillExperience.CalculateBase(bestLevel, ownLevel);
+
+    /// <summary>Whether the bot has only had monsters around it for a while which are too weak, while the map has better ones.</summary>
+    private bool IsTimeToLeaveWeakMonsters(GameMap map, SafeTargetJudge judge)
+    {
+        var now = this._timeProvider.GetUtcNow();
+        if (now < this._nextWeakCheckUtc)
+        {
+            return false;
+        }
+
+        this._nextWeakCheckUtc = now + WeakCheckInterval;
+        if (BotFeaturePlugIn.GetConfiguration(this._player.GameContext) is { CarefulFighting: false }
+            || this.MasterExperienceFloor() > 0)
+        {
+            // A mastered bot looks for the weakest monsters which give master experience.
+            return false;
+        }
+
+        var monsters = map.GetAttackablesInRange(this._player.Position, HuntingRange)
+            .OfType<Monster>()
+            .Where(monster => monster.IsAlive && monster.SummonedBy is null && judge.IsSafe(monster.Definition))
+            .Select(monster => HuntableMonsters.LevelOf(monster.Definition))
+            .ToList();
+        var best = BestSafeLevel(judge, map.Definition);
+        var ownLevel = this.GetBotLevel();
+        if (monsters.Count == 0 || !monsters.TrueForAll(level => IsTooWeak(level, best, ownLevel)))
+        {
+            this._weakChecks = 0;
+            return false;
+        }
+
+        if (++this._weakChecks < MinimumWeakChecks)
+        {
+            return false;
+        }
+
+        this._weakChecks = 0;
+        this._nextWeakCheckUtc = now + LeaveWeakMonstersCooldown;
+        return true;
+    }
+
+    /// <summary>Picks a hunting ground where no other bot hunts. When all good ones are taken, the bot stays where it is.</summary>
+    private bool TryPickFreeHuntingGround(GameMap map, out Point ground)
+        => this.TryPickHuntingGround(map, out ground, out _)
+           && !HuntingSpotOccupancy.IsSpotOccupied(ground, HuntingSpotOccupancy.GetCompetitorSpots(this._player, map.GetPlayers(), map.Definition.Number));
+
     private bool IsAvoided(GameMapDefinition map)
-        => this._player.Caution.IsMapAvoided(map.Number, DateTime.UtcNow)
+        => this._player.Caution.IsMapAvoided(map.Number, this._player.Caution.UtcNow)
            && map.Number != this._player.SelectedCharacter?.CharacterClass?.HomeMap?.Number;
 
     private async ValueTask WaitForLeaderAsync(GameMap map, Point place, CancellationToken cancellationToken)
@@ -1070,9 +1162,44 @@ internal sealed class BotNavigator : AsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Sends the bot to the merchant.
+    /// </summary>
+    /// <param name="merchantPosition">Where the merchant stands on the current map.</param>
+    internal void StartShoppingTrip(Point merchantPosition)
+    {
+        this._shoppingTarget = merchantPosition;
+        this._tripMap = this._player.CurrentMap;
+        this._player.IsOnShoppingTrip = true;
+    }
+
+    /// <summary>
+    /// Ends a trip to an NPC when the bot came to another map meanwhile, e.g. because it died: the same coordinates
+    /// lead nowhere there.
+    /// </summary>
+    private void ForgetTripOnOtherMap(GameMap map)
+    {
+        if ((this._shoppingTarget is null && this._buffTarget is null && this._chaosMachineTarget is null) || ReferenceEquals(this._tripMap, map))
+        {
+            return;
+        }
+
+        this._shoppingTarget = null;
+        this._buffTarget = null;
+        this._chaosMachineTarget = null;
+        this._player.IsOnShoppingTrip = false;
+        this._player.IsOnBuffTrip = false;
+        this._player.IsOnChaosMachineTrip = false;
+    }
+
+    /// <summary>
+    /// Decides what the bot does next and does it.
+    /// </summary>
+    /// <param name="cancellationToken">The token which ends the walk on shutdown.</param>
     internal async ValueTask EvaluateAsync(CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested
+            || this._player is BotPlayer { IsPaused: true } or BotPlayer { Fight: not null }
             || this._player.PlayerState.CurrentState != PlayerState.EnteredWorld
             || !this._player.IsAlive
             || this._player.CurrentMap is not { } map
@@ -1089,6 +1216,8 @@ internal sealed class BotNavigator : AsyncDisposable
             await this.EvaluateInsideMiniGameAsync(map, cancellationToken).ConfigureAwait(false);
             return;
         }
+
+        this.ForgetTripOnOtherMap(map);
 
         // Party bookkeeping: answer a pending invitation from a player once its human-like delay
         // passed (see BotPartyHandler).
@@ -1210,6 +1339,12 @@ internal sealed class BotNavigator : AsyncDisposable
                 return;
             }
 
+            if (DateTime.UtcNow - this._player.LastAttackUtc > StuckTimeout)
+            {
+                // A bot which fights from one spot isn't meant.
+                BotHourReport.Of(this._player.GameContext).AddStuck(map.Definition);
+            }
+
             if (leaderToFollow is not null && ReferenceEquals(leaderToFollow.CurrentMap, map))
             {
                 await this.TravelTowardAsync(map, leaderToFollow.Position, cancellationToken).ConfigureAwait(false);
@@ -1320,7 +1455,7 @@ internal sealed class BotNavigator : AsyncDisposable
                 return;
             }
 
-            this._isGivingWay = false;
+            this._isGivingWay = this._isLeavingWeakMonsters = false;
         }
 
         if (!inSafezone && BotFairnessRules.ShouldYieldHuntingSpotsToHumans(this._player.GameContext))
@@ -1348,6 +1483,19 @@ internal sealed class BotNavigator : AsyncDisposable
             await this.PickGroundAndTravelAsync(map, cancellationToken).ConfigureAwait(false);
             this._isGivingWay = this._hasDestination;
             return;
+        }
+
+        if (!inSafezone && this.IsTimeToLeaveWeakMonsters(map, judge) && this.TryPickFreeHuntingGround(map, out var betterGround))
+        {
+            this._emptyGroundSince = null;
+            this._player.HuntingSpot = new HuntingSpot(betterGround, map.Definition.Number);
+            this._destination = betterGround;
+            this._hasDestination = await this.TravelTowardAsync(map, betterGround, cancellationToken).ConfigureAwait(false);
+            this._isLeavingWeakMonsters = this._isGivingWay = this._hasDestination;
+            if (this._hasDestination)
+            {
+                return;
+            }
         }
 
         // Inside the safezone the bot can't fight anyway, so it must keep walking out of town instead of
@@ -1423,7 +1571,8 @@ internal sealed class BotNavigator : AsyncDisposable
 
     /// <summary>
     /// Lets the bot walk on to its new hunting ground, past the monsters around the human hunter it gives way to.
-    /// It ends when no hunter is near anymore, when the bot arrived, or when there is no route.
+    /// It ends when no hunter is near anymore, when the bot arrived, or when there is no route. The same way it walks past the
+    /// weak monsters which it leaves.
     /// </summary>
     /// <returns>True, if the bot is still on its way.</returns>
     private async ValueTask<bool> TryContinueGivingWayAsync(GameMap map, CancellationToken cancellationToken)
@@ -1434,7 +1583,7 @@ internal sealed class BotNavigator : AsyncDisposable
         }
 
         var nearbyPlayers = map.GetAttackablesInRange(this._player.Position, HuntingSpotOccupancy.SpotRange).OfType<Player>();
-        if (!HuntingSpotOccupancy.HasNearbyHumanHunter(this._player, nearbyPlayers))
+        if (!this._isLeavingWeakMonsters && !HuntingSpotOccupancy.HasNearbyHumanHunter(this._player, nearbyPlayers))
         {
             return false;
         }
@@ -1494,7 +1643,7 @@ internal sealed class BotNavigator : AsyncDisposable
         }
 
         this._nextShoppingCheckUtc = this.UtcNow + ShoppingCheckInterval;
-        if (!BotShoppingHandler.NeedsShopping(this._player))
+        if (BotTestWorld.IsLeftOut(this._player, BotTestParts.Shop) || !BotShoppingHandler.NeedsShopping(this._player))
         {
             return false;
         }
@@ -1530,8 +1679,7 @@ internal sealed class BotNavigator : AsyncDisposable
             await this._player.WarpToAsync(townGate).ConfigureAwait(false);
         }
 
-        this._shoppingTarget = merchantPosition;
-        this._player.IsOnShoppingTrip = true;
+        this.StartShoppingTrip(merchantPosition);
         this._player.Logger.LogDebug("Bot '{Name}' heads to the merchant for a shopping trip.", this._player.Name);
         return true;
     }
@@ -1637,6 +1785,7 @@ internal sealed class BotNavigator : AsyncDisposable
         }
 
         this._buffTarget = buffNpcPosition;
+        this._tripMap = this._player.CurrentMap;
         this._player.IsOnBuffTrip = true;
         this._player.Logger.LogDebug("Bot '{Name}' heads to the buff NPC for its free buff.", this._player.Name);
         return true;
@@ -1695,7 +1844,8 @@ internal sealed class BotNavigator : AsyncDisposable
         }
 
         this._nextChaosMachineCheckUtc = this.UtcNow + ChaosMachineCheckInterval;
-        if (BotChaosMachineHandler.GetChaosMachine(this._player.GameContext.Configuration) is not { } goblin
+        if (BotTestWorld.IsLeftOut(this._player, BotTestParts.ChaosMachine)
+            || BotChaosMachineHandler.GetChaosMachine(this._player.GameContext.Configuration) is not { } goblin
             || BotChaosMachineHandler.PlanNextMix(this._player, goblin) is not { } plan)
         {
             return false;
@@ -1743,6 +1893,7 @@ internal sealed class BotNavigator : AsyncDisposable
         // The bot leaves its hunting ground for the trip; its claim would keep other bots off it meanwhile.
         this._player.HuntingSpot = null;
         this._chaosMachineTarget = goblinPosition;
+        this._tripMap = this._player.CurrentMap;
         this._chaosMachineStandingPoint = standingPoint;
         this._player.IsOnChaosMachineTrip = true;
         this._player.Logger.LogDebug("Bot '{Name}' heads to the chaos machine.", this._player.Name);
@@ -2221,7 +2372,7 @@ internal sealed class BotNavigator : AsyncDisposable
     /// stacks the first time (covering bots generated before they were granted) and refills them once they
     /// run low, so the bot never goes without a way to heal or to keep casting.
     /// </summary>
-    private async ValueTask EnsurePotionsAsync()
+    internal async ValueTask EnsurePotionsAsync()
     {
         await this.EnsurePotionStackAsync(HealPotionNumber).ConfigureAwait(false);
         await this.EnsurePotionStackAsync(ManaPotionNumber).ConfigureAwait(false);

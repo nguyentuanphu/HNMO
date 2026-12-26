@@ -146,6 +146,69 @@ export class CashShopScript {
   }
 }
 
+/** A price as the server charges it. */
+export interface ServerPrice { price: number; cashType: number }
+
+/** The message CashShopPricesExtended: a part of a list of prices, or all of it. */
+export interface ServerPriceList {
+  ListNumber: number; TotalCount: number; FirstIndex: number;
+  Prices: { PackageSequence: number; PriceSequence: number; Price: number; CoinIndex: number }[];
+}
+
+/** The unit the script writes behind the prices of a cash type. */
+const PRICE_UNITS: Record<number, string> = { 508: 'W Coin(C)', 509: 'W Coin(P)', 0: 'Point' };
+
+/**
+ * The prices the server charges, which the host may have changed. They are shown instead of the ones of the script as soon
+ * as all parts of their list are here; a list with a part missing is never shown.
+ */
+export class ServerShopPrices {
+  private shown = new Map<number, Map<number, ServerPrice>>();
+  private coming = new Map<number, Map<number, ServerPrice>>();
+  private listNumber = -1;
+  private received = 0;
+
+  /** Takes a part of a list. True when the list is whole: it is shown from then on. */
+  add(part: ServerPriceList): boolean {
+    if (part.ListNumber !== this.listNumber) { this.listNumber = part.ListNumber; this.coming = new Map(); this.received = 0; }
+    if (part.FirstIndex !== this.received) return false;
+    for (const { PackageSequence, PriceSequence, Price, CoinIndex } of part.Prices) {
+      const prices = this.coming.get(PackageSequence) ?? new Map<number, ServerPrice>();
+      prices.set(PriceSequence, { price: Price, cashType: CoinIndex });
+      this.coming.set(PackageSequence, prices);
+    }
+    this.received += part.Prices.length;
+    if (this.received !== part.TotalCount) return false;
+    this.shown = this.coming;
+    this.coming = new Map();
+    this.received = 0;
+    return true;
+  }
+
+  clear(): void {
+    this.shown = new Map();
+    this.coming = new Map();
+    this.received = 0;
+    this.listNumber = -1;
+  }
+
+  /** What the server charges for a package and the price option sent with it (0: the package has one price); null: not told. */
+  of(pack: ShopPackage, priceSeq: number): ServerPrice | null {
+    const prices = this.shown.get(pack.seq);
+    if (!prices) return null;
+    return prices.get(priceSeq) ?? prices.get(0) ?? (priceSeq === 0 && prices.size === 1 ? [...prices.values()][0] : null);
+  }
+}
+
+/** The price of a package (the one of its first option, when it has several) or of one option, as the shop shows it. */
+export function shownPrice(script: CashShopScript, server: ServerShopPrices, pack: ShopPackage, priceSeq = 0): ServerPrice & { unit: string } {
+  const option = priceSeq === 0 && pack.priceCount > 1 ? pack.priceSeqs[0] ?? 0 : priceSeq;
+  const told = server.of(pack, option);
+  if (told) return { ...told, unit: told.cashType === pack.cashType ? pack.priceUnit : PRICE_UNITS[told.cashType] ?? pack.priceUnit };
+  const price = priceSeq === 0 ? pack.price : script.infoByPrice(pack.productSeqs[0] ?? 0, priceSeq, 'price')?.value ?? pack.price;
+  return { price, cashType: pack.cashType, unit: pack.priceUnit };
+}
+
 export type ProductAttribute = 'period' | 'available' | 'count' | 'price' | 'itemCode' | 'name' | 'priceSeq';
 
 // CInGameShopSystem::GetProductInfo: the property rows each attribute is read from.

@@ -35,6 +35,9 @@ Rml::String StatusMessage(const std::string& status)
         return Tx("Your Zen or coins are at their limit.", "Số Zen hoặc Xu đã chạm mức tối đa.");
     if (status == "Expired")
         return Tx("This gift has expired.", "Thư quà này đã hết hạn nhận.");
+    if (status == "CoinsNotAvailable")
+        return Tx("Coins aren't available right now. This letter waits with everything in it and doesn't expire meanwhile.",
+                  "Hiện chưa thể phát coin. Thư này được giữ nguyên cùng mọi phần quà và không hết hạn trong lúc chờ.");
     if (status == "Pending")
         return Tx("The delivery is being confirmed. Refresh in a moment.",
                   "Giao dịch đang chờ xác nhận. Vui lòng làm mới sau ít giây.");

@@ -291,7 +291,7 @@ else
                                         <select class="form-select form-select-sm" @bind="spawn.SpawnTrigger">
                                             @foreach (var trigger in Enum.GetValues<SpawnTrigger>())
                                             {
-                                                <option value="@trigger">@trigger</option>
+                                                <option value="@trigger">@FormatSpawnTrigger(trigger)</option>
                                             }
                                         </select>
                                     </div>
@@ -367,7 +367,7 @@ else
                                         <select class="form-select form-select-sm" @bind="gate.Direction">
                                             @foreach (var dir in Enum.GetValues<Direction>())
                                             {
-                                                <option value="@dir">@dir</option>
+                                                <option value="@dir">@FormatDirection(dir)</option>
                                             }
                                         </select>
                                     </div>

@@ -52,6 +52,8 @@ export async function loadSkillData(): Promise<SkillData[]> {
       strength: v.getInt32(96, true), dexterity: v.getInt32(100, true),
     });
   }
+  // The data file says 3 for Cometfall and its two strengthened forms, the server lets them reach 6.
+  for (const number of [13, 382, 484]) if (list[number]) list[number].distance = 6;
   // HNMO's own skills (700-727) from their list.
   for (const [number, data] of await loadNewSkills().catch(() => new Map<number, SkillData>())) list[number] = data;
   // Season 9-only skills (618-621) when running against a Season 9 world.
@@ -186,8 +188,10 @@ export function requiredEnergy(skill: number, classIndex: number): number {
   return 20 + Math.floor(data.energy * data.level * 4 / 100);
 }
 
-// CSkillManager::AreSkillAttributeRequirementsMet: level, strength, agility, energy, leadership.
-export function skillRequirementsMet(skill: number, stats: SkillStats, classIndex: number): boolean {
+// CSkillManager::AreSkillAttributeRequirementsMet: level, strength, agility, energy, leadership. A master skill which
+// strengthens another one asks for what that one asks: the rows of some hold no real level (337, 380).
+export function skillRequirementsMet(learned: number, stats: SkillStats, classIndex: number): boolean {
+  const skill = masterSkillToBaseSkill(learned);
   const data = skillInfo(skill);
   if (!data) return true;
   return data.level <= stats.level && data.strength <= stats.strength && data.dexterity <= stats.agility

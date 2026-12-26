@@ -294,6 +294,7 @@
   * [C1 D2 13 - CashShopEventItemListCount (by server)](C1-D2-13-CashShopEventItemListCount_by-server.md)
   * [C1 D2 14 - CashShopEventItemList (by server)](C1-D2-14-CashShopEventItemList_by-server.md)
   * [C1 D2 15 - CashShopBannerVersion (by server)](C1-D2-15-CashShopBannerVersion_by-server.md)
+  * [C2 D2 16 - CashShopPricesExtended (by server)](C2-D2-16-CashShopPricesExtended_by-server.md)
   * [C1 D4 - ObjectWalked (by server)](C1-D4-ObjectWalked_by-server.md)
   * [C1 D4 - ObjectWalkedExtended (by server)](C1-D4-ObjectWalkedExtended_by-server.md)
   * [C1 DE 00 - CharacterClassCreationUnlock (by server)](C1-DE-00-CharacterClassCreationUnlock_by-server.md)

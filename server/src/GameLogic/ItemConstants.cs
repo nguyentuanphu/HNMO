@@ -275,6 +275,11 @@ public class ItemConstants
     public static ItemIdentifier TalismanOfMobility => new(70, 13);
 
     /// <summary>
+    /// Gets the item identifier for the Talisman of Luck, which raises the success rate of a mix.
+    /// </summary>
+    public static ItemIdentifier TalismanOfLuck => new(53, 14);
+
+    /// <summary>
     /// Gets the identifier for the Goblin Gold Coin, which stands for the Goblin Points of a cash shop package.
     /// </summary>
     public static ItemIdentifier GoblinGoldCoin => new(120, 14);

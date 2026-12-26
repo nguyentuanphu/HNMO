@@ -12,6 +12,7 @@
 #include "UI/Social/SocialWindowBase.h"
 #include "Character/CharacterManager.h"
 #include "GameLogic/Items/ItemCategories.h"
+#include "GameLogic/Items/SocketOptionValues.h"
 #include "Data/GameData/ItemData/ItemModelSlots.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 
@@ -22,6 +23,14 @@ using namespace SEASON4A;
 
 namespace
 {
+// The option's value at a sphere level in the season of the world being played.
+float SphereValue(int option, int sphereLevel, const SOCKET_OPTION_INFO& info)
+{
+    const int valueOfFile = info.m_iOptionValue[std::clamp(sphereLevel, 1, 5) - 1];
+    return static_cast<float>(GameLogic::Items::SocketOptionValue(
+        GameLogic::SeasonNine::ClientState().IsSeasonNineRealm(), option, sphereLevel, valueOfFile));
+}
+
 // The socket option categories' names (a seed's element), in category order from SOC_IMPROVE_ATTACK.
 const wchar_t* const* const kSocketCategoryNames[] = {
     &I18N::Game::Fire,      &I18N::Game::Water, &I18N::Game::Ice,    &I18N::Game::Wind,
@@ -240,7 +249,7 @@ void CSocketItemMgr::CreateSocketOptionText(wchar_t* pszOptionText, int iSeedID,
 
     SOCKET_OPTION_INFO* pInfo = &m_SocketOptionInfo[SOT_SOCKET_ITEM_OPTIONS][iSeedID];
 
-    auto fOptionValue = (float)pInfo->m_iOptionValue[iSphereLv - 1];
+    auto fOptionValue = SphereValue(iSeedID, iSphereLv, *pInfo);
 
     CalcSocketOptionValueText(szOptionValueText, pInfo->m_bOptionType, fOptionValue);
 
@@ -400,7 +409,7 @@ int CSocketItemMgr::AttachToolTipForSeedSphereItem(const ITEM* pItem, int iTextN
 
         wchar_t szOptionValueText[16] = { 0, };
 
-        auto fOptionValue = (float)pInfo->m_iOptionValue[(pItem->Type - (ITEM_SEED_SPHERE_FIRE_1)) / 6];
+        auto fOptionValue = SphereValue(iSocketSeedID, (pItem->Type - (ITEM_SEED_SPHERE_FIRE_1)) / 6 + 1, *pInfo);
         CalcSocketOptionValueText(szOptionValueText, pInfo->m_bOptionType, fOptionValue);
 
         mu_swprintf(TextList[iTextNum], L"%ls %ls", pInfo->m_szOptionName, szOptionValueText);
@@ -513,7 +522,7 @@ int CSocketItemMgr::GetSocketOptionValue(const ITEM* pItem, int iSocketIndex)
     {
         SOCKET_OPTION_INFO* pInfo = NULL;
         pInfo = &m_SocketOptionInfo[SOT_SOCKET_ITEM_OPTIONS][pItem->SocketSeedID[iSocketIndex]];
-        auto fOptionValue = (float)pInfo->m_iOptionValue[pItem->SocketSphereLv[iSocketIndex] - 1];
+        auto fOptionValue = SphereValue(pItem->SocketSeedID[iSocketIndex], pItem->SocketSphereLv[iSocketIndex], *pInfo);
         return CalcSocketOptionValue(pInfo->m_bOptionType, fOptionValue);
     }
     else
@@ -545,7 +554,7 @@ void CSocketItemMgr::CalcSocketStatusBonus()
             if (pItem->SocketSeedID[j] != SOCKET_EMPTY)
             {
                 pInfo = &m_SocketOptionInfo[SOT_SOCKET_ITEM_OPTIONS][pItem->SocketSeedID[j]];
-                auto fOptionValue = (float)pInfo->m_iOptionValue[pItem->SocketSphereLv[j] - 1];
+                auto fOptionValue = SphereValue(pItem->SocketSeedID[j], pItem->SocketSphereLv[j], *pInfo);
                 int iBonus = CalcSocketOptionValue(pInfo->m_bOptionType, fOptionValue);
 
                 switch (pInfo->m_iOptionID)

@@ -538,7 +538,7 @@ constexpr int ITEM_GROUP_ETC = 15;
 //////////////////////////////////////_matchevent start_//////////////////////////////////////////////////////
 
 #define MAX_BLOOD_CASTLE_MEN    10
-#define MAX_CHAOS_CASTLE_MEN    100
+#define MAX_CHAOS_CASTLE_MEN    70
 
 ////////////////////////////////////////_matchevent end_//////////////////////////////////////////////////////
 ////////////////////////////////////_gmbattlecastle start_////////////////////////////////////////////////////
@@ -577,7 +577,7 @@ constexpr int ITEM_GROUP_ETC = 15;
 #define MAX_QUEST_REQUEST   16
 #define MAX_QUEST_TEXT      100
 
-#define NUM_LINE_DA		        ( 1)
+#define NUM_LINE_DA		        ( 2)
 #define MAX_LENGTH_CMB	        ( 38)
 #define NUM_LINE_CMB	        ( 7)
 

@@ -3,13 +3,15 @@
 // </copyright>
 
 #pragma warning disable CA1416
+extern alias launcherCore;
+
 namespace HNMO.ClientLauncher.Tests;
 
 using System.Drawing;
 using System.Runtime.Versioning;
 using NUnit.Framework;
-using BrandRgb = HNMO.ClientLauncher.Core.BrandRgb;
-using LauncherBrandPalette = HNMO.ClientLauncher.Core.LauncherBrandPalette;
+using BrandRgb = launcherCore::HNMO.ClientLauncher.Core.BrandRgb;
+using LauncherBrandPalette = launcherCore::HNMO.ClientLauncher.Core.LauncherBrandPalette;
 
 /// <summary>
 /// Verifies shared <see cref="LauncherBrandPalette"/> resolution, WCAG 4.5:1 text contrast enforcement,

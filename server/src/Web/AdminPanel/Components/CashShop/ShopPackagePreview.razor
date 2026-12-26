@@ -12,7 +12,7 @@
     var products = this.Package.Products.Count == 0 ? [] : WebsiteServerGuideProjection.OfferedProducts(this.Package, this.CanDeliverHere).ToList();
 }
 <PlayerPreview Id="@this.Id" HiddenReason="_ => this.WhyHidden()" NothingReason="_ => this.WhyNothing(products.Count)"
-               Note="@EventText.L("This is the list on the website. The shop window in the game takes names and prices from the game's own files.", "Đây là danh sách trên website. Cửa hàng trong game lấy tên và giá từ tệp của chính game.")">
+               Note="@EventText.L("This is the list on the website. The shop window in the game takes the names from the game's own files and shows the same prices.", "Đây là danh sách trên website. Cửa hàng trong game lấy tên từ tệp của chính game và hiện cùng mức giá này.")">
     <div class="pp-box" lang="@context.Culture.Name">
         <p class="pp-title">@context.L("Currently offered shop items", "Vật phẩm cửa hàng đang bán")</p>
         <table class="pp-table">

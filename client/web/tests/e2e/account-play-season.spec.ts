@@ -17,7 +17,8 @@ async function openPlay(page: Page, seasons: typeof ALL, query = ''): Promise<vo
       if (url.startsWith('hnmo://')) { event.preventDefault(); win.__links.push(url); }
     });
   });
-  await page.goto(`/account.html${query}`);
+  // With #play the page loads its play part at once; otherwise it waits for the sign-in.
+  await page.goto(`/account.html${query}#play`);
   // The play panel is part of the signed-in page; here it's shown without an account.
   await page.evaluate(() => { for (const id of ['accountDashboard', 'accountPanels', 'account-overview', 'play']) { const part = document.getElementById(id); if (part) part.hidden = false; } });
   await expect(page.locator('#desktopSeasonSelect')).toBeVisible();

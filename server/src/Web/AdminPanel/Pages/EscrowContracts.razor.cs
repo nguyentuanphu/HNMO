@@ -819,7 +819,7 @@ public partial class EscrowContracts : ComponentBase
 
         if (executed && ok)
         {
-            this.ToastService.ShowSuccess(L($"Returned to {login}: it claims them in Contracts (Shift+F6).", $"Đã trả về {login}: tài khoản này nhận ở Hợp đồng (Shift+F6)."));
+            this.ToastService.ShowSuccess(L($"Returned to {login}: it claims them in Contracts (Shift+C).", $"Đã trả về {login}: tài khoản này nhận ở Hợp đồng (Shift+C)."));
             await this.LoadAsync().ConfigureAwait(true);
         }
     }
@@ -890,7 +890,7 @@ public partial class EscrowContracts : ComponentBase
             return;
         }
 
-        this.ToastService.ShowSuccess(L($"Returned to {login}: it claims them in Contracts (Shift+F6).", $"Đã trả về {login}: tài khoản này nhận ở Hợp đồng (Shift+F6)."));
+        this.ToastService.ShowSuccess(L($"Returned to {login}: it claims them in Contracts (Shift+C).", $"Đã trả về {login}: tài khoản này nhận ở Hợp đồng (Shift+C)."));
         await this.LoadAsync().ConfigureAwait(true);
     }
 

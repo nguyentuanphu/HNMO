@@ -126,6 +126,9 @@ body.hnmo-modern-hud .hnmo-modal { bottom: auto; }
   .hnmo-table td:nth-child(2) { flex: 1 1 calc(100% - 40px); }
   .hnmo-table td[data-label]::before { content: attr(data-label) ': '; opacity: 0.7; }
 }
+/* The page colours every scrollbar, and a browser which knows those colours leaves the pictures out: take them back here. */
+@supports selector(::-webkit-scrollbar) { .hnmo-panel-body, .hnmo-modal-body { scrollbar-width: auto; scrollbar-color: auto; } }
+:is(.hnmo-panel-body, .hnmo-modal-body)::-webkit-scrollbar-track, :is(.hnmo-panel-body, .hnmo-modal-body)::-webkit-scrollbar-thumb { border: 0; border-radius: 0; background: none; }
 @supports not selector(::-webkit-scrollbar) { .hnmo-panel-body, .hnmo-modal-body { scrollbar-color: #9b7a3c transparent; } }
 `;
 

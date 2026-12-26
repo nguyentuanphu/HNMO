@@ -355,6 +355,12 @@ Nível: {2} - {3}</value>
   <data name="Delete" xml:space="preserve">
     <value>Excluir</value>
   </data>
+  <data name="SwitchOnQuestion" xml:space="preserve">
+    <value>Ligar “{0}”?</value>
+  </data>
+  <data name="SwitchOffQuestion" xml:space="preserve">
+    <value>Desligar “{0}”?</value>
+  </data>
   <data name="Change" xml:space="preserve">
     <value>Mudar</value>
   </data>

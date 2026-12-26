@@ -51,6 +51,8 @@ public sealed class HostAccountCliTests
         Assert.That(HostAccountCli.ReadWebPort(file), Is.EqualTo(8080));
         File.WriteAllText(file, "{ \"WebPort\": 9191 }");
         Assert.That(HostAccountCli.ReadWebPort(file), Is.EqualTo(9191));
+        File.WriteAllText(file, "{ \"WebPort\": 8080, \"WebUrls\": \"http://0.0.0.0:18082;http://127.0.0.1:18083\" }");
+        Assert.That(HostAccountCli.ReadWebPort(file), Is.EqualTo(18082));
         File.WriteAllText(file, "not json");
         Assert.That(HostAccountCli.ReadWebPort(file), Is.EqualTo(8080));
     }

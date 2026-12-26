@@ -19,6 +19,30 @@ using HNMO.Persistence.Initialization.Updates.SeasonNine;
 internal class SeasonNineMapsAndGatesDataTest
 {
     /// <summary>
+    /// The desktop client has its own table of the entrances, because its gate file is Season 6.3's: both must be the same.
+    /// </summary>
+    [Test]
+    public void TheDesktopClientKnowsEveryEntrance()
+    {
+        var folder = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !System.IO.Directory.Exists(System.IO.Path.Combine(folder.FullName, "client", "src", "source")))
+        {
+            folder = folder.Parent;
+        }
+
+        Assert.That(folder, Is.Not.Null);
+        var table = System.IO.File.ReadAllText(System.IO.Path.Combine(folder!.FullName, "client", "src", "source", "World", "MapInfra", "SeasonNineGates.h"));
+        var entrances = System.Text.RegularExpressions.Regex.Matches(table, @"^    \{([\d, ]+)\},\r?$", System.Text.RegularExpressions.RegexOptions.Multiline)
+            .Select(match => string.Join(' ', match.Groups[1].Value.Split(',').Select(value => value.Trim())))
+            .ToList();
+        var exits = SeasonNineMapsCatalog.ExitGates.ToDictionary(gate => (int)gate.Index, gate => gate.MapNumber);
+        var expected = SeasonNineMapsCatalog.EnterGates
+            .Select(gate => FormattableString.Invariant($"{gate.Number} {gate.MapNumber} {gate.X1} {gate.Y1} {gate.X2} {gate.Y2} {gate.TargetGateIndex} {exits[gate.TargetGateIndex]} {gate.LevelRequirement}"))
+            .ToList();
+        Assert.That(entrances, Is.EqualTo(expected));
+    }
+
+    /// <summary>
     /// Verifies Season 9 mode adds the 10 maps with valid 65539-byte terrains, safezones, gates, and spawns.
     /// </summary>
     [Test]

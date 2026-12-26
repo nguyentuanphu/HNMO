@@ -569,8 +569,7 @@ public sealed class SeasonNineEventsPlugIn :
                 return "Disabled";
             }
 
-            await this.StartInvasionAsync(gameContext, cfg, entry).ConfigureAwait(false);
-            return "Ok";
+            return await this.StartInvasionAsync(gameContext, cfg, entry).ConfigureAwait(false) ? "Ok" : "Disabled";
         }
 
         switch (eventKey)
@@ -700,8 +699,20 @@ public sealed class SeasonNineEventsPlugIn :
         }
     }
 
-    private async ValueTask StartInvasionAsync(IGameContext gameContext, SeasonNineEventsConfiguration cfg, S9InvasionScheduleEntry entry)
+    /// <summary>Lets the monsters of an invasion appear and announces it.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="cfg">The settings.</param>
+    /// <param name="entry">The invasion.</param>
+    /// <returns><c>false</c>, if its monster doesn't exist, so that nothing was announced.</returns>
+    internal async ValueTask<bool> StartInvasionAsync(IGameContext gameContext, SeasonNineEventsConfiguration cfg, S9InvasionScheduleEntry entry)
     {
+        if (gameContext.Configuration.Monsters.All(monster => monster.Number != entry.MonsterNumber))
+        {
+            // Don't announce monsters which can't come.
+            gameContext.LoggerFactory.CreateLogger<SeasonNineEventsPlugIn>().LogWarning("The invasion {Invasion} doesn't take place, because the monster {MonsterNumber} doesn't exist.", entry.Id, entry.MonsterNumber);
+            return false;
+        }
+
         var eventKey = $"invasion:{entry.Id}";
         this._activeDeadlinesUtc[eventKey] = DateTime.UtcNow.AddMinutes(Math.Clamp(entry.DurationMinutes, 1, 120));
         var spawnedTotal = 0;
@@ -726,6 +737,7 @@ public sealed class SeasonNineEventsPlugIn :
             Summary = "Invasion Started",
             Count = spawnedTotal,
         });
+        return true;
     }
 
     private async ValueTask SpawnUrukGuardsAsync(IGameContext gameContext, GameMap map, SeasonNineEventsConfiguration cfg, byte centerX, byte centerY)
@@ -743,7 +755,16 @@ public sealed class SeasonNineEventsPlugIn :
             "[Núi Uruk] Chúa Tể Silvester đã triệu hồi Hộ Vệ Nguyên Tố (678-680)!").ConfigureAwait(false);
     }
 
-    private async ValueTask SpawnEventMobsAsync(
+    /// <summary>Lets monsters of an event appear. If their data are wrong, it's written to the log and the event goes on.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="gameMap">The map.</param>
+    /// <param name="eventKey">The key of the event.</param>
+    /// <param name="monsterNumber">The number of the monster.</param>
+    /// <param name="count">The count.</param>
+    /// <param name="x">The x coordinate, or <c>null</c> for a place by chance.</param>
+    /// <param name="y">The y coordinate, or <c>null</c> for a place by chance.</param>
+    /// <param name="match">The match, if there's one.</param>
+    internal async ValueTask SpawnEventMobsAsync(
         IGameContext gameContext,
         GameMap gameMap,
         string eventKey,
@@ -759,6 +780,27 @@ public sealed class SeasonNineEventsPlugIn :
             return;
         }
 
+        // One monster with wrong data must not end the event or keep the others away.
+        try
+        {
+            await this.CreateEventMobsAsync(gameContext, gameMap, eventKey, definition, count, x, y, match).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            gameContext.LoggerFactory.CreateLogger<SeasonNineEventsPlugIn>().LogError(ex, "Monster {MonsterNumber} ({Monster}) of the event {Event} can't be created. The others come without it.", monsterNumber, definition.Designation, eventKey);
+        }
+    }
+
+    private async ValueTask CreateEventMobsAsync(
+        IGameContext gameContext,
+        GameMap gameMap,
+        string eventKey,
+        MonsterDefinition definition,
+        ushort count,
+        byte? x,
+        byte? y,
+        ActiveEventMatch? match)
+    {
         var bucket = this._spawnedMobsByEvent.GetOrAdd(eventKey, _ => []);
         for (var i = 0; i < count; i++)
         {
@@ -1324,7 +1366,7 @@ public sealed class SeasonNineEventsPlugIn :
         await this.DespawnEventMobsAsync(match.GameContext, "tsquare").ConfigureAwait(false);
     }
 
-    private sealed class ActiveEventMatch(string eventKey, IGameContext gameContext, DateTime startedAtUtc, DateTime deadlineUtc)
+    internal sealed class ActiveEventMatch(string eventKey, IGameContext gameContext, DateTime startedAtUtc, DateTime deadlineUtc)
     {
         private readonly object _sync = new();
         private readonly HashSet<Monster> _aliveMobs = [];
@@ -1560,7 +1602,7 @@ public sealed class SeasonNineEventsPlugIn :
 
         if (coins > 0 && !string.IsNullOrWhiteSpace(loginName))
         {
-            await MissionCoinGranter.GrantAsync(
+            await MissionCoinGranter.GrantRewardAsync(
                 gameContext,
                 new CoinGrant(loginName, coinType, coins, reasonEn, reference),
                 GrantedBy).ConfigureAwait(false);

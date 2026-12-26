@@ -397,6 +397,7 @@ public sealed class SharedPlugInSettingsAn4Tests
             Assert.That(item!.IsActive, Is.False);
             Assert.That(localRow.IsActive, Is.True);
         });
+        Assert.That((await controller.GetByIdAsync(typeof(GameNamePlugIn).GUID).ConfigureAwait(false))?.Id, Is.EqualTo(localRow.GetId()), "links of other pages name the plug-in");
     }
 
     /// <summary>

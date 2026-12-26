@@ -5,6 +5,7 @@
 #include <doctest.h>
 
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/S9FrameLayout.h"
 #include "GameLogic/SeasonNine/S9InterfaceImporter.h"
 #include "RmlLayoutFixture.h"
 #include "UI/RmlBridge/RmlTheme.h"
@@ -13,7 +14,10 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <map>
 #include <regex>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -325,6 +329,79 @@ TEST_CASE("every element theme.ini lays on a Season 9 frame is in its document [
         }
         document->Close();
         fixture.Refresh();
+    }
+}
+
+// The web client reads the same frames with a reader of its own (client/web/src/ui/seasonNineFrame.ts) and compares it
+// with the same table (client/web/tests/season-nine-places.test.mjs, which also writes it).
+TEST_CASE("the desktop and the web put the Season 9 windows' elements in the same places [ui][data][season]")
+{
+    using GameLogic::SeasonNine::S9FrameLayout;
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    const SeasonNineTheme theme;
+    const auto bundle = Bridge::ActiveS9BundleDir();
+    REQUIRE(bundle);
+
+    const auto readFile = [](const std::filesystem::path& path) {
+        std::ifstream file(path, std::ios::binary);
+        REQUIRE_MESSAGE(file, path.generic_string());
+        std::ostringstream text;
+        text << file.rdbuf();
+        return text.str();
+    };
+    std::map<std::string, S9FrameLayout> frames;
+    std::map<std::string, size_t> anchors;
+    std::istringstream table(readFile(MU_TEST_S9_PLACES));
+    for (std::string line; std::getline(table, line);)
+    {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        if (line.empty() || line.front() == '#')
+            continue;
+        CAPTURE(line);
+        std::vector<std::string> cells;
+        std::istringstream row(line);
+        for (std::string cell; std::getline(row, cell, '\t');)
+            cells.push_back(cell);
+        REQUIRE(cells.size() == 11);
+
+        auto found = frames.find(cells[1]);
+        if (found == frames.end())
+        {
+            auto parsed = S9FrameLayout::Parse(readFile(*bundle / "gfx" / (cells[1] + ".json")));
+            REQUIRE(parsed);
+            found = frames.emplace(cells[1], std::move(*parsed)).first;
+        }
+        const S9FrameLayout& frame = found->second;
+        const std::string& spec = cells[4];
+        const auto rect = frame.FindAnchor(cells[2], spec);
+        REQUIRE(rect);
+        CHECK(rect->x == doctest::Approx(std::stod(cells[5])).epsilon(0.001).scale(100));
+        CHECK(rect->y == doctest::Approx(std::stod(cells[6])).epsilon(0.001).scale(100));
+        CHECK((rect->hasSize ? rect->width : 0.f) == doctest::Approx(std::stod(cells[7])).epsilon(0.001).scale(100));
+        CHECK((rect->hasSize ? rect->height : 0.f) == doctest::Approx(std::stod(cells[8])).epsilon(0.001).scale(100));
+        if (!spec.empty())
+        {
+            ++anchors[cells[0]];
+            const auto text = frame.TextStyle(S9FrameLayout::AnchorPath(cells[2], spec.substr(0, spec.find('+'))));
+            CHECK(text.has_value() == (cells[9] != "-"));
+            if (text && cells[9] != "-")
+            {
+                CHECK(text->fontHeight == doctest::Approx(std::stod(cells[9])).epsilon(0.001).scale(100));
+                CHECK(text->align == std::stoi(cells[10]));
+            }
+        }
+    }
+
+    // The table has every window of theme.ini, with each of its elements.
+    for (const auto& [document, entry] : Bridge::GetActiveThemeSection("S9Documents"))
+    {
+        CAPTURE(document);
+        size_t expected = 0;
+        for (const auto& [key, value] : Bridge::GetActiveThemeSection("S9Anchors " + document))
+            expected += value.empty() ? 0 : 1;
+        CHECK(anchors[document.substr(0, document.rfind(".rml"))] == expected);
     }
 }
 
