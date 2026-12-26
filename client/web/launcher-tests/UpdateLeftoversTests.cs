@@ -41,6 +41,9 @@ public class UpdateLeftoversTests
         Assert.That(UpdateLeftovers.RemoveOldLicenceFiles(this._root), Is.Zero, "1.0.8 is still there to go back to");
 
         Directory.Delete(Path.Combine(this._updates, "1.0.9"), recursive: true);
+        Assert.That(UpdateLeftovers.RemoveOldLicenceFiles(this._root), Is.Zero, "the second copy isn't written yet");
+
+        FolderLicenceFiles.RenewCopy(state);
         Assert.That(UpdateLeftovers.RemoveOldLicenceFiles(this._root), Is.EqualTo(1));
         Assert.That(File.Exists(file), Is.False);
 
