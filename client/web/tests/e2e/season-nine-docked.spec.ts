@@ -57,7 +57,7 @@ async function open(page: Page, season: string, language = 'vi', broken: () => s
   await page.goto('/index.html');
   await page.evaluate(async ({ season, language }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
-    (await load('dataRoot')).setSeason(season);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
     await (await load('i18n')).setLanguage(language);
     for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
     const connection = new Proxy({}, { get: () => () => undefined });
@@ -400,7 +400,7 @@ async function openParty(page: Page, season: string, language: string): Promise<
   await page.goto('/index.html');
   return page.evaluate(async ({ season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
-    (await load('dataRoot')).setSeason(season);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
     await (await load('i18n')).setLanguage(language);
     for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
     const connection = new Proxy({}, { get: () => () => undefined });
@@ -462,7 +462,7 @@ async function openGuild(page: Page, docName: 'guild_info' | 'guild_make', seaso
   await page.goto('/index.html');
   return page.evaluate(async ({ docName, season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
-    (await load('dataRoot')).setSeason(season);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
     await (await load('i18n')).setLanguage(language);
     for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
     const connection = new Proxy({}, { get: () => () => undefined });
@@ -518,7 +518,7 @@ async function openFriendShell(page: Page, season: string, language: string): Pr
   await page.goto('/index.html');
   return page.evaluate(async ({ season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
-    (await load('dataRoot')).setSeason(season);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
     await (await load('i18n')).setLanguage(language);
     for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
     const connection = new Proxy({}, { get: () => () => undefined });
@@ -583,7 +583,7 @@ async function openMove(page: Page, season: string, language: string): Promise<{
   await page.goto('/index.html');
   return page.evaluate(async ({ season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
-    (await load('dataRoot')).setSeason(season);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
     await (await load('i18n')).setLanguage(language);
     for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
     const { MoveWindow } = await load('ui/moveWindow');
@@ -635,7 +635,7 @@ async function openConfirmDialog(page: Page, season: string, language: string): 
   await page.goto('/index.html');
   return page.evaluate(async ({ season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
-    (await load('dataRoot')).setSeason(season);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
     await (await load('i18n')).setLanguage(language);
     for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
     const { showConfirm } = await load('ui/gameDialogs');
@@ -688,7 +688,7 @@ async function openQuestDoc(
   await page.goto('/index.html');
   return page.evaluate(async ({ docName, season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
-    (await load('dataRoot')).setSeason(season);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
     await (await load('i18n')).setLanguage(language);
     for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
     const { QuestWindows } = await load('ui/questWindows');
@@ -754,7 +754,7 @@ async function openMiscDoc(
   await page.goto('/index.html');
   return page.evaluate(async ({ docName, season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
-    (await load('dataRoot')).setSeason(season);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
     await (await load('i18n')).setLanguage(language);
     for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
     const conn = { onPacket: () => {}, send: () => {} };
@@ -844,7 +844,7 @@ async function openGroup10Doc(
   await page.goto('/index.html');
   return page.evaluate(async ({ docName, season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
-    (await load('dataRoot')).setSeason(season);
+    await load('dataRoot').then((root) => root.setSeason(root.parseSeason(season)));
     await (await load('i18n')).setLanguage(language);
     for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
     const conn = { onPacket: () => {}, send: () => {} };
