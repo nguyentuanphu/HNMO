@@ -189,7 +189,8 @@ public partial class HolidayGifts : ComponentBase
         }
 
         var parts = new List<string>();
-        foreach (var group in groups.Where(g => g.ItemType != SpecialItemType.Money).OrderByDescending(g => g.Chance))
+        var nonMoneyGroups = groups.Where(g => g.ItemType != SpecialItemType.Money).OrderByDescending(g => g.Chance).ToList();
+        foreach (var group in nonMoneyGroups)
         {
             var pct = FormatChance(group.Chance);
             var kind = group.ItemType == SpecialItemType.Excellent
@@ -203,13 +204,21 @@ public partial class HolidayGifts : ComponentBase
         var moneyGroups = groups.Where(g => g.ItemType == SpecialItemType.Money).OrderBy(g => g.MoneyAmount).ToList();
         if (moneyGroups.Count > 0)
         {
-            var moneyChance = FormatChance(moneyGroups.Sum(g => g.Chance));
+            var nonMoneyTotal = nonMoneyGroups.Sum(g => g.Chance);
+            var moneyTotal = moneyGroups.Sum(g => g.Chance);
             var minZen = moneyGroups[0].MoneyAmount;
             var maxZen = moneyGroups[^1].MoneyAmount;
             var zenRange = minZen == maxZen
                 ? string.Format(CultureInfo.CurrentUICulture, "{0:N0} zen", minZen)
                 : string.Format(CultureInfo.CurrentUICulture, "{0:N0}–{1:N0} zen", minZen, maxZen);
-            parts.Add($"{moneyChance} {zenRange}");
+            if (nonMoneyGroups.Count > 0 && nonMoneyTotal < 1.0 && nonMoneyTotal + moneyTotal > 1.001)
+            {
+                parts.Add(L($"else {zenRange}", $"còn lại {zenRange}"));
+            }
+            else
+            {
+                parts.Add($"{FormatChance(moneyTotal)} {zenRange}");
+            }
         }
 
         return string.Join(", ", parts);
