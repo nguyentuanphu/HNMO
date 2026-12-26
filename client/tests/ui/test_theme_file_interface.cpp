@@ -714,7 +714,25 @@ TEST_CASE("DiscoverAvailableThemes merges active PAK themes with loose disk them
     }));
 
     const std::vector<std::string> themes = UI::RmlBridge::DiscoverAvailableThemes();
-    CHECK(themes == std::vector<std::string>{"custom", "legacy", "modern"});
+    // "modern" is drawn by us: it stays a file for the Season 9 look, but nobody can choose it.
+    CHECK(themes == std::vector<std::string>{"custom", "legacy"});
+    CHECK(UI::RmlBridge::ThemeExists("modern"));
+}
+
+TEST_CASE("A saved modern look becomes the look with the game's own pictures [ui][rml-theme]")
+{
+    Fixture fixture;
+    for (const char* theme : {"legacy", "modern", "custom"})
+        fixture.Write(fixture.Theme(theme) / "base.rcss", "body { color: #112233; }\n");
+    fixture.ActivateRoot();
+
+    for (const char* saved : {"modern", "Modern", "MODERN"})
+    {
+        CHECK(UI::RmlBridge::ResolveStartupThemeName(saved) == "legacy");
+        CHECK(UI::RmlBridge::ResolvePlayerThemeName(saved) == "legacy");
+    }
+    CHECK(UI::RmlBridge::ResolveStartupThemeName("custom") == "custom");
+    CHECK(UI::RmlBridge::ResolvePlayerThemeName("custom") == "custom");
 }
 
 TEST_CASE("Desktop Options offer strictly English and Tieng Viet languages and neutral host localization strings [ui][options][u2][u4]")
