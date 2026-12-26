@@ -678,6 +678,7 @@
   "%s Required Zen: %s": "%s Zen cần thiết: %s",
   "%s Status has been reset at %d.": "Điểm %s được reset %d",
   "%s Success rate: %d%%": "Tỉ lệ %s thành công: %d%%",
+  "Combining Success rate: %d%%": "Tỉ lệ ghép thành công: %d%%",
   "%s W Coin": "%s W Coin",
   "%s Warp scroll": "%s bùa về thành",
   "%s alliance is trying to register the official seal now": "Liên minh %s đang phong ấn",

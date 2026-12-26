@@ -24,7 +24,8 @@ import { loadTooltipData } from '../game/itemTooltip.js';
 import { divideStringByPixel, loadQuestScripts, reduceStringByPixel, setMeasureFont, type Letters } from '../game/questData.js';
 import { LEGACY_DIALOGS, type LegacyDialog } from '../game/legacyQuestDialog.generated.js';
 import { QuestLog, formatText, monsterName, type QuestEvents, type QuestHero, type RewardRow } from '../game/quests.js';
-import { fitElementLine, fittedDockTop, fittedPanelScale, panelTextPx, textScale } from './nativeText.js';
+import { fitElementLine, fittedDockTop, fittedPanelScale, framedTop, panelTextPx, textScale } from './nativeText.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 const PANEL_WIDTH = 190, PANEL_HEIGHT = 429;
@@ -121,6 +122,28 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
     if (!this.doc) return;
     const root = this.doc.$(this.rootSelector);
     if (!root) return;
+    const frame = this.doc.seasonNine;
+    if (frame) {
+      const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
+      const width = frame.width * unit;
+      const height = frame.height * unit;
+      const scroll = isShortLandscape();
+      const scale = scroll ? (frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit) : fittedPanelScale(width, height);
+      const effective = scale * unit;
+      this.doc.setScale(effective);
+      Object.assign(root.style, {
+        left: `${window.innerWidth - (this.column + 1) * width * scale}px`,
+        top: `${scroll ? 10 : framedTop(frame.top * unit, height, scale)}px`,
+        maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+        overflowY: scroll ? 'auto' : '',
+        overflowX: scroll ? 'hidden' : '',
+        transform: `scale(${effective})`,
+        transformOrigin: 'left top',
+      });
+      this.model.text_px = panelTextPx(scale, this.doc.root);
+      this.doc.update();
+      return;
+    }
     const scale = fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT);
     this.doc.setScale(scale);
     Object.assign(root.style, {
