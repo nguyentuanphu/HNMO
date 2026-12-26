@@ -16,7 +16,7 @@ using Npgsql;
 /// <param name="loggerFactory">Creates the loggers of the contexts.</param>
 /// <param name="changePublisher">Gets the changes of the configuration after they are stored.</param>
 /// <remarks>The connections come from the <see cref="ConnectionConfigurator"/>, which is asked for each new context.</remarks>
-public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigurationChangePublisher? changePublisher = null) : IMigratableDatabaseContextProvider
+public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigurationChangePublisher? changePublisher = null) : IMigratableDatabaseContextProvider, IInterruptedRestoreRecovery
 {
     private const string SchemasWithTables = """
         SELECT DISTINCT n.nspname::text AS "Value"
@@ -100,6 +100,27 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
     }
 
     /// <inheritdoc />
+    /// <remarks>Both the database of this realm and the one which all realms share are looked up.</remarks>
+    public async Task RecoverInterruptedRestoreAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            foreach (var connectionString in GetDatabases())
+            {
+                await using (await PostgresBootstrap.LockAsync(connectionString, cancellationToken).ConfigureAwait(false))
+                {
+                    await RestoreCopies.RecoverAsync(connectionString, this._logger, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (NpgsqlException ex)
+        {
+            throw new DatabaseCheckFailedException("The database couldn't be checked.", ex) { SqlState = ex.SqlState };
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>A database which refuses connections is there: a restore was interrupted.</remarks>
     /// <exception cref="DatabaseCheckFailedException">The server gave no answer, or an error.</exception>
     public Task<bool> DatabaseExistsAsync(CancellationToken cancellationToken = default) => CheckAsync(
         async context =>
@@ -107,7 +128,12 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
             await context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             return true;
         },
-        state => state is PostgresErrorCodes.InvalidCatalogName ? false : null);
+        state => state switch
+        {
+            PostgresErrorCodes.InvalidCatalogName => false,
+            PostgresErrorCodes.ObjectNotInPrerequisiteState => true,
+            _ => null,
+        });
 
     /// <inheritdoc />
     /// <exception cref="DatabaseCheckFailedException">The server gave no answer, or an error.</exception>
@@ -130,24 +156,7 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
     /// <inheritdoc />
     /// <remarks>The database which all realms share comes first, so that a realm can run without the main one.</remarks>
     /// <exception cref="UnknownDatabaseException">There is a database which something else has made. Nothing was changed.</exception>
-    public async Task ApplyAllPendingUpdatesAsync(CancellationToken cancellationToken = default)
-    {
-        var own = ConnectionConfigurator.ResolveConnectionString(typeof(EntityDataContext));
-        var shared = ConnectionConfigurator.SharedDatabaseConnectionString();
-
-        // Both are checked before anything changes.
-        await EnsureOwnDatabaseAsync(shared, cancellationToken).ConfigureAwait(false);
-        await EnsureOwnDatabaseAsync(own, cancellationToken).ConfigureAwait(false);
-        if (new NpgsqlConnectionStringBuilder(shared).Database != new NpgsqlConnectionStringBuilder(own).Database)
-        {
-            await this.UpdateDatabaseAsync(shared, true, cancellationToken).ConfigureAwait(false);
-            await this.UpdateDatabaseAsync(own, false, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await this.UpdateDatabaseAsync(own, true, cancellationToken).ConfigureAwait(false);
-        }
-    }
+    public Task ApplyAllPendingUpdatesAsync(CancellationToken cancellationToken = default) => this.UpdateDatabasesAsync(false, cancellationToken);
 
     /// <summary>Lets everyone who calls <see cref="WaitForUpdatedDatabaseAsync"/> wait until the result is disposed.</summary>
     /// <returns>The object which ends the waiting.</returns>
@@ -192,7 +201,7 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
     /// <inheritdoc />
     /// <remarks>
     /// Only the database of this realm is deleted. Who waits for the database waits until the result is disposed.
-    /// Without the flag, nothing is deleted, and the database only gets its updates.
+    /// Without the flag, nothing is deleted, and the database only gets its updates. With it, an old database of an interrupted restore stays where it is.
     /// </remarks>
     public async Task<IDisposable> ReCreateDatabaseAsync(bool recreate = true)
     {
@@ -205,7 +214,12 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
                 await PostgresBootstrap.DeleteDatabaseAsync(ConnectionConfigurator.ResolveConnectionString(typeof(EntityDataContext)), CancellationToken.None).ConfigureAwait(false);
             }
 
-            await this.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+            await this.UpdateDatabasesAsync(recreate, CancellationToken.None).ConfigureAwait(false);
+            if (recreate)
+            {
+                await PostgresBootstrap.MarkMissedWelcomeCoinsAsync(ConnectionConfigurator.SharedDatabaseConnectionString(), CancellationToken.None).ConfigureAwait(false);
+            }
+
             this.ResetCache();
             return handle;
         }
@@ -226,6 +240,14 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
     {
         this.ResetCache();
         await this._repositoryProvider.EnsureCachesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Gets the database which all realms share, and the one of this realm, if it's another one.</summary>
+    private static IReadOnlyList<string> GetDatabases()
+    {
+        var own = ConnectionConfigurator.ResolveConnectionString(typeof(EntityDataContext));
+        var shared = ConnectionConfigurator.SharedDatabaseConnectionString();
+        return new NpgsqlConnectionStringBuilder(shared).Database == new NpgsqlConnectionStringBuilder(own).Database ? [own] : [shared, own];
     }
 
     private static EntityDataContext CreateOwnerContext() => new(ConnectionConfigurator.GetOptions(typeof(EntityDataContext)));
@@ -284,13 +306,34 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
         return exception as NpgsqlException;
     }
 
-    private async Task UpdateDatabaseAsync(string connectionString, bool hasAdministration, CancellationToken cancellationToken)
+    private async Task UpdateDatabasesAsync(bool isNew, CancellationToken cancellationToken)
+    {
+        // Both are checked before anything changes.
+        var databases = GetDatabases();
+        foreach (var connectionString in databases)
+        {
+            await EnsureOwnDatabaseAsync(connectionString, cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var (index, connectionString) in databases.Index())
+        {
+            await this.UpdateDatabaseAsync(connectionString, index == 0, isNew && index == databases.Count - 1, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task UpdateDatabaseAsync(string connectionString, bool hasAdministration, bool isNew, CancellationToken cancellationToken)
     {
         var name = new NpgsqlConnectionStringBuilder(connectionString).Database;
         this._logger.LogInformation("The database {Name} is updated.", name);
-        await PostgresBootstrap.CreateDatabaseAsync(connectionString, cancellationToken).ConfigureAwait(false);
         await using (await PostgresBootstrap.LockAsync(connectionString, cancellationToken).ConfigureAwait(false))
         {
+            if (!isNew)
+            {
+                await RestoreCopies.RecoverAsync(connectionString, this._logger, cancellationToken).ConfigureAwait(false);
+            }
+
+            await PostgresBootstrap.CreateDatabaseAsync(connectionString, cancellationToken).ConfigureAwait(false);
+            await CleanUpCopiesAsync().ConfigureAwait(false);
             await using (var context = CreateOwnerContext())
             {
                 context.Database.SetConnectionString(connectionString);
@@ -307,6 +350,17 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
         }
 
         this._logger.LogInformation("The database {Name} is up to date.", name);
+
+        // Copies are only deleted when it's sure that this database has data.
+        async Task CleanUpCopiesAsync()
+        {
+            await using var context = CreateOwnerContext();
+            context.Database.SetConnectionString(connectionString);
+            if ((await context.Database.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any())
+            {
+                await RestoreCopies.CleanUpAsync(connectionString, this._logger, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
 #pragma warning disable VSTHRD200 // It gives the task which others wait for.

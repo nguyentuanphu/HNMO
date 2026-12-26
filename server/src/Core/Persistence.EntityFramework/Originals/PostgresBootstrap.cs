@@ -117,6 +117,7 @@ public static class PostgresBootstrap
     /// <param name="connectionString">The connection to the database.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The lock.</returns>
+    /// <remarks>A lock belongs to the database in which it's taken. It isn't the updated one, because that can be missing, and a restore closes its connections.</remarks>
     public static async Task<IAsyncDisposable> LockAsync(string connectionString, CancellationToken cancellationToken)
     {
         var key = GetLockKey(connectionString);
@@ -125,7 +126,15 @@ public static class PostgresBootstrap
         NpgsqlConnection? connection = null;
         try
         {
-            connection = await OpenAsync(connectionString, null, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                connection = await OpenAsync(connectionString, MaintenanceDatabase, cancellationToken).ConfigureAwait(false);
+            }
+            catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.InvalidCatalogName or PostgresErrorCodes.InsufficientPrivilege or PostgresErrorCodes.InvalidAuthorizationSpecification)
+            {
+                // Some hosts only open the database itself. Then no restore can exchange it.
+                connection = await OpenAsync(connectionString, null, cancellationToken).ConfigureAwait(false);
+            }
 
             // An update of another program may take longer than a usual lock.
             await using var command = new NpgsqlCommand("SET lock_timeout = 0", connection) { CommandTimeout = 0 };
@@ -143,6 +152,23 @@ public static class PostgresBootstrap
             gate.Release();
             throw;
         }
+    }
+
+    /// <summary>Marks that the welcome coins, which some accounts missed once, aren't needed in this database, because it's new.</summary>
+    /// <param name="connectionString">The connection to the database which all realms share, with the login of its owner.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    public static async Task MarkMissedWelcomeCoinsAsync(string connectionString, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(connectionString, null, cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(
+            """
+            CREATE SCHEMA IF NOT EXISTS hnmo;
+            CREATE TABLE IF NOT EXISTS hnmo.one_time_job (name text PRIMARY KEY, done_utc timestamptz NOT NULL, changed_rows integer NOT NULL DEFAULT 0);
+            INSERT INTO hnmo.one_time_job (name, done_utc) VALUES ('missed-welcome-coins-2026-12', now()) ON CONFLICT DO NOTHING;
+            """,
+            connection);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Creates the tables which are missing, all or none.</summary>
