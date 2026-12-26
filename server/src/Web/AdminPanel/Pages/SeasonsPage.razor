@@ -91,11 +91,11 @@
         }
     </div>
 }
-else if (!this._moveDoneDismissed && (this._worldDataMove is { IsDone: true } || this._moveJustFinished))
+else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
 {
     <div id="seasons-data-move-done" class="alert alert-success alert-dismissible w-100 d-flex align-items-center justify-content-between gap-2" role="status">
         <span>@L(WorldDataMoveStatus.DoneTextEn, WorldDataMoveStatus.DoneTextVi)</span>
-        <button type="button" class="btn-close" id="seasons-data-move-done-close" aria-label="@L("Close", "Đóng")" title="@L("Close", "Đóng")" @onclick="() => this._moveDoneDismissed = true"></button>
+        <button type="button" class="btn-close" id="seasons-data-move-done-close" aria-label="@L("Close", "Đóng")" title="@L("Close", "Đóng")" @onclick="this.DismissMoveDoneAsync"></button>
     </div>
 }
 
