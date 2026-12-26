@@ -70,9 +70,9 @@ internal static class PortOwner
         string folder;
         try
         {
-            folder = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            folder = NormalizePathForComparison(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         }
-        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException or PathTooLongException)
         {
             return false;
         }
@@ -100,7 +100,7 @@ internal static class PortOwner
 
             try
             {
-                candidate = Path.GetFullPath(candidate);
+                candidate = NormalizePathForComparison(candidate);
             }
             catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException or PathTooLongException)
             {
@@ -353,6 +353,90 @@ internal static class PortOwner
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CloseHandle(IntPtr hObject);
+
+    /// <summary>
+    /// Normalizes a path for prefix comparison. On Unix, resolves symlinks in parent directories and the leaf
+    /// (for example macOS <c>/var</c> to <c>/private/var</c>) on both sides so comparisons stay accurate and
+    /// links pointing outside the folder are rejected. On Windows, preserves <see cref="Path.GetFullPath(string)"/>.
+    /// </summary>
+    /// <param name="rawPath">The path to normalize.</param>
+    /// <returns>The normalized path.</returns>
+    internal static string NormalizePathForComparison(string rawPath)
+    {
+        var full = Path.GetFullPath(rawPath);
+        if (OperatingSystem.IsWindows())
+        {
+            return full;
+        }
+
+        const int maxHops = 40;
+        var trimmed = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (trimmed.Length == 0)
+        {
+            return Path.DirectorySeparatorChar.ToString();
+        }
+
+        var parts = trimmed.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+        var current = Path.DirectorySeparatorChar.ToString();
+        var hops = 0;
+
+        for (var i = 0; i < parts.Length; i++)
+        {
+            current = Path.Combine(current, parts[i]);
+            if (!Path.Exists(current))
+            {
+                for (var j = i + 1; j < parts.Length; j++)
+                {
+                    current = Path.Combine(current, parts[j]);
+                }
+
+                break;
+            }
+
+            if (hops >= maxHops)
+            {
+                continue;
+            }
+
+            var target = ResolveSingleLink(current);
+            if (target is null)
+            {
+                continue;
+            }
+
+            hops++;
+            var nextTrimmed = Path.GetFullPath(target).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var remaining = parts.Skip(i + 1);
+            parts = nextTrimmed.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)
+                .Concat(remaining)
+                .ToArray();
+            current = Path.DirectorySeparatorChar.ToString();
+            i = -1;
+        }
+
+        return current;
+    }
+
+    private static string? ResolveSingleLink(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (info.LinkTarget is not null)
+            {
+                return info.ResolveLinkTarget(returnFinalTarget: false)?.FullName;
+            }
+
+            var dirInfo = new DirectoryInfo(path);
+            return dirInfo.LinkTarget is not null
+                ? dirInfo.ResolveLinkTarget(returnFinalTarget: false)?.FullName
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
 
     private static string Run(string fileName, string arguments)
     {

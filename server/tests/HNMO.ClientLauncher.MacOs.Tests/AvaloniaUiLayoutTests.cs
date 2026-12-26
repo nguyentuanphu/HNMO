@@ -698,9 +698,13 @@ public sealed class AvaloniaUiLayoutTests
             Assert.That(appAxaml, Does.Contain("DynamicResource HnmoAccentHover"));
             Assert.That(mainAxaml, Does.Contain("Padding=\"0,3,0,1\""));
             Assert.That(mainAxaml, Does.Contain("LineHeight=\"17\""));
+            Assert.That(mainAxaml, Does.Contain("RowDefinitions=\"54,8\""));
+            Assert.That(mainAxaml, Does.Contain("TextWrapping=\"Wrap\" MaxLines=\"3\""));
             Assert.That(settingsAxaml, Does.Contain("Margin=\"0,0,14,0\""));
             Assert.That(supportAxaml, Does.Contain("Margin=\"0,0,14,0\""));
             Assert.That(supportAxaml, Does.Contain("CopyGatekeeperCommandButton"));
+            Assert.That(File.ReadAllText(Path.Combine(macOsDir, "SupportWindow.axaml.cs")), Does.Contain("SupportSaveLogin"));
+            Assert.That(themeCs, Does.Contain("ExpanderHeaderBackground"));
             Assert.That(mainCs, Does.Contain("NoNewsSummaryNotReady"));
             Assert.That(mainCs, Does.Contain("new UpdateConfirmWindow(plan.TargetVersion, sizeMb, this._language, this._palette)"));
             Assert.That(mainCs, Does.Contain("new SettingsWindow(this.ResolveActiveClientRoot(), this._language, this._settings, this._userDataDir, this._palette)"));
