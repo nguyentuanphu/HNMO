@@ -526,6 +526,10 @@ S9ImportRecipe DefaultS9Recipe()
         {"ItemInfo", "ItemInfo.ozg"},
         {"SelectMenu", "SelectMenu.ozg"},
         {"MacroSub", "MacroSub.ozg"},
+        {"CursedTempleMatchMenu", "CursedTempleMatchMenu.ozg"},
+        {"OrdealSquareEnterMenu", "OrdealSquareEnterMenu.ozg"},
+        {"EventMapProgressInfo", "EventMapProgressInfo.ozg"},
+        {"NpcJobChangeQuest", "NpcJobChangeQuest.ozg"},
     };
     return recipe;
 }

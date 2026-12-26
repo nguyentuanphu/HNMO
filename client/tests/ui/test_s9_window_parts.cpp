@@ -288,22 +288,6 @@ TEST_CASE("the windows Season 9 takes from the 6.3 interface have their pictures
         "system_log.rml",
         "united_market_place.rml",
     };
-    static const std::set<std::string> kGroupTwoPendingLooks{
-        "blood_castle_time.rml",
-        "chaos_castle_time.rml",
-        "cursed_temple_enter.rml",
-        "cursed_temple_result.rml",
-        "devil_square_enter.rml",
-        "doppelganger_enter.rml",
-        "doppelganger_frame.rml",
-        "duel_watch_frame.rml",
-        "duel_watch_spectators.rml",
-        "empire_guardian_timer.rml",
-        "gold_bowman_lena.rml",
-        "item_endurance.rml",
-        "npc_quest.rml",
-        "quest_progress_etc.rml",
-    };
     for (const auto& expected : kIntentionalLegacyLooks)
     {
         CAPTURE(expected);
@@ -312,7 +296,7 @@ TEST_CASE("the windows Season 9 takes from the 6.3 interface have their pictures
     for (const auto& [name, look] : looks)
     {
         CAPTURE(name);
-        CHECK((kIntentionalLegacyLooks.contains(name) || kGroupTwoPendingLooks.contains(name)));
+        CHECK(kIntentionalLegacyLooks.contains(name));
     }
     const std::regex source(R"rcss(src:\s*"([^"]+)\.(tga|jpg)")rcss");
     const std::regex link(R"rcss(href="([^"]+\.(?:rcss|rml))")rcss");
