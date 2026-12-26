@@ -168,6 +168,15 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     // Allow up to 10 minutes for cold/crash-recovery PG startup under 3- or 4-realm host CPU contention.
     internal static TimeSpan DatabaseStartTimeout { get; set; } = TimeSpan.FromMinutes(10);
     internal static TimeSpan DatabaseStopTimeout { get; set; } = TimeSpan.FromMinutes(5);
+
+    // How long a start or a shutdown of PostgreSQL is waited for.
+    private static readonly TimeSpan DatabaseAnswerTimeout = TimeSpan.FromMinutes(1);
+
+    // With a closed port it has ended already, and only the system doesn't know it yet.
+    private static readonly TimeSpan DatabaseEndTimeout = TimeSpan.FromSeconds(1);
+
+    // HNMO makes its database with --locale=C, so PostgreSQL says this in English.
+    private static readonly string[] DatabaseIsClosedMessages = ["is shutting down", "is starting up", "not yet accepting connections", "in recovery mode", "Connection refused"];
     private static readonly TimeSpan ServerStartTimeout = TimeSpan.FromMinutes(10);
     private static readonly HttpClient GracefulShutdownClient = new() { Timeout = Timeout.InfiniteTimeSpan };
 
@@ -4142,7 +4151,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 var alive = File.Exists(pgCtl)
                     ? await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false)
                     : await IsPortOpenAsync(options.DatabasePort, cancellationToken).ConfigureAwait(false);
-                if (alive)
+                if (alive && await this.WaitUntilDatabaseAnswersOrEndsAsync(cancellationToken).ConfigureAwait(false))
                 {
                     return;
                 }
@@ -4157,6 +4166,54 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         finally
         {
             this._databaseStartLock.Release();
+        }
+    }
+
+    // PostgreSQL still counts as running for a moment after it was ended, and while it shuts down. Whoever believed that went
+    // on without a database until the next start of HNMO. So wait until it answers, or until it is really gone.
+    private async Task<bool> WaitUntilDatabaseAnswersOrEndsAsync(CancellationToken cancellationToken)
+    {
+        var answerUntil = DateTime.UtcNow + DatabaseAnswerTimeout;
+        DateTime? endUntil = null;
+        while (true)
+        {
+            if (await IsPortOpenAsync(options.DatabasePort, cancellationToken).ConfigureAwait(false))
+            {
+                endUntil = null;
+                if (await this.DoesDatabaseAnswerAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                endUntil ??= DateTime.UtcNow + DatabaseEndTimeout;
+            }
+
+            if (DateTime.UtcNow > (endUntil ?? answerUntil))
+            {
+                return true;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
+            if (!await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+    }
+
+    private async Task<bool> DoesDatabaseAnswerAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await RunPsqlAsync(this.PostgresTool("psql"), options.DatabasePort, options.DatabasePassword, "postgres", ["-tAc", "SELECT 1"], cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Any other refusal (a password, a missing psql) is an answer too, and is reported where the database is used.
+            return !DatabaseIsClosedMessages.Any(m => ex.Message.Contains(m, StringComparison.OrdinalIgnoreCase));
         }
     }
 
@@ -7444,7 +7501,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
 
         this.RemoveDatabasePidOfAnotherProgram();
-        if (File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid")) && await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false))
+        if (File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid"))
+            && await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false)
+            && await this.WaitUntilDatabaseAnswersOrEndsAsync(cancellationToken).ConfigureAwait(false))
         {
             // Still running from an earlier start whose window was closed hard: use it.
             logger.LogInformation("The database is still running from an earlier start; using it.");
