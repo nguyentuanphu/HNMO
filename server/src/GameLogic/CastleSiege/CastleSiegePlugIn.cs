@@ -10,7 +10,9 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CastleSiege.NPC;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.Properties;
 using HNMO.Integrity;
 using HNMO.Interfaces;
@@ -22,7 +24,8 @@ using HNMO.PlugIns;
 /// </summary>
 /// <remarks>
 /// During the battle, the attacks and kills between players of opposing sides are exempted from the player killer penalty.
-/// During the battle, players of the same side can't damage each other.
+/// During the battle, players of the same side can't damage each other, and the damage between different sides is reduced
+/// (<see cref="CastleSiegeServerConfiguration.OpposingSideDamageReductionPercent"/>).
 /// Players can't teleport over a closed gate with a skill.
 /// There is one siege for all game servers of a season: the game server of <see cref="CastleSiegeServerConfiguration.GameServerId"/>
 /// runs it, and the registrations, taxes, structures and the treasury of the players of all other game servers go to it.
@@ -33,6 +36,7 @@ using HNMO.PlugIns;
 public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, IObjectRemovedFromMapPlugIn, IPlayerStateChangedPlugIn, IPlayerSpawnGateSelectionPlugIn, IPlayerKillPenaltyExemptionPlugIn, IPlayerTeleportRestrictionPlugIn, IPlayerAttackRestrictionPlugIn,
     ISupportCustomConfiguration<CastleSiegeServerConfiguration>, ISupportDefaultCustomConfiguration
 {
+    private static readonly CastleSiegeServerConfiguration DefaultConfiguration = new();
     private static readonly TimeSpan EconomySaveInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan NpcSaveInterval = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan ParticipantUpdateInterval = TimeSpan.FromSeconds(5);
@@ -203,6 +207,33 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
         {
             eventArgs.Cancel = true;
         }
+    }
+
+    /// <summary>
+    /// Reduces the damage of a hit between two players of different sides of the running battle.
+    /// </summary>
+    /// <param name="attacker">The attacker: a player, or the pet or the summoned monster of a player.</param>
+    /// <param name="defender">The defender.</param>
+    /// <param name="damage">The calculated damage.</param>
+    /// <returns>The reduced damage; the same damage for every other hit.</returns>
+    /// <remarks>
+    /// When the host switched on the siege number of the general combat limits, that number applies instead: they don't add up.
+    /// </remarks>
+    internal static int ReduceDamageBetweenSides(IAttacker attacker, IAttackable defender, int damage)
+    {
+        if (damage <= 0
+            || defender is not Player defendingPlayer
+            || (attacker as Player ?? (attacker as IPlayerSurrogate)?.Owner ?? (attacker as Monster)?.SummonedBy) is not { } attackingPlayer
+            || CastleSiegeContextResolver.GetPlugIn(attackingPlayer) is not { } plugIn
+            || plugIn.GetContext(attackingPlayer.GameContext)?.AreOnOpposingSides(attackingPlayer, defendingPlayer) is not true
+            || CombatLimitsPlugIn.HasOwnSiegeReduction(attackingPlayer.GameContext))
+        {
+            return damage;
+        }
+
+        var configuration = plugIn.Configuration ?? DefaultConfiguration;
+        var percent = Math.Clamp(configuration.OpposingSideDamageReductionPercent, 0, CastleSiegeServerConfiguration.MaximumDamageReductionPercent);
+        return Math.Max(1, (int)Math.Round(damage * (1 - (percent / 100.0))));
     }
 
     /// <inheritdoc />

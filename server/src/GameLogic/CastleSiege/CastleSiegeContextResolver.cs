@@ -16,12 +16,18 @@ internal static class CastleSiegeContextResolver
     /// </summary>
     /// <param name="player">The player.</param>
     /// <returns>The context, or <see langword="null"/> when Castle Siege is not active.</returns>
-    internal static CastleSiegeContext? GetContext(Player player)
+    internal static CastleSiegeContext? GetContext(Player player) => GetPlugIn(player)?.GetContext(player.GameContext);
+
+    /// <summary>
+    /// Gets the active Castle Siege plug-in of the game of a player.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The plug-in, or <see langword="null"/> when it isn't active.</returns>
+    internal static CastleSiegePlugIn? GetPlugIn(Player player)
     {
         return player.GameContext.PlugInManager
             .GetActivePlugInsOf<IPeriodicTaskPlugIn>()
             .OfType<CastleSiegePlugIn>()
-            .FirstOrDefault()
-            ?.GetContext(player.GameContext);
+            .FirstOrDefault();
     }
 }
