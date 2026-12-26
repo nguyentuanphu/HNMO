@@ -167,6 +167,62 @@ public sealed class LogAndBackupRetentionTests
         Assert.That(File.Exists(dupPath), Is.False);
     }
 
+    /// <summary>
+    /// Backups without the players' data (the database could not be saved) never push out one which holds it, neither a later
+    /// one of the same day nor many days of them.
+    /// </summary>
+    [Test]
+    public void BackupsWithoutPlayerDataNeverPushOutOneWithIt()
+    {
+        const string withData = "{\"Format\":2,\"Databases\":[\"hnmo\"],\"EntrySha256\":{\"database.sql\":\"00\"},\"Manual\":false}";
+        var good = Enumerable.Range(0, 7).Select(d => this.WriteArchive($"hnmo-backup-good{d}.zip", Day.AddDays(-100 - d), withData)).ToList();
+        for (var d = 0; d < 100; d++)
+        {
+            this.WriteArchive($"hnmo-backup-settings{d}.zip", Day.AddDays(-d), AutomaticManifest);
+        }
+
+        this.WriteArchive("hnmo-backup-settings-same-day.zip", Day.AddDays(-100).AddHours(2), AutomaticManifest);
+
+        var summary = ControlOperations.ApplyBackupRetention(this._saveDir, keepDaily: 7, keepWeekly: 4, keepMonthly: 3);
+
+        Assert.That(good.Where(File.Exists), Is.EqualTo(good), "the newest seven days with players' data");
+        Assert.That(summary.TotalKept, Is.LessThanOrEqualTo(7 + 14), "the ones with settings only are still tidied up");
+    }
+
+    /// <summary>
+    /// A folder of 1.0.8 already holds both kinds, and only one complete backup is left. It stays whatever its age, while the
+    /// automatic backups go on failing after the change of version; only a newer complete one may take its place.
+    /// </summary>
+    /// <param name="encrypt">Whether the backups are encrypted, as a host's are.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheNewestCompleteBackupOfAnOlderVersionStaysWhateverItsAge(bool encrypt)
+    {
+        BackupCrypto.EnvKeyOverrideForTests = NewKey();
+        const string withData = "{\"Format\":2,\"Databases\":[\"hnmo\",\"hnmo_s9\"],\"EntrySha256\":{\"database.sql\":\"00\"},\"Manual\":false}";
+        var complete = this.WriteArchive("hnmo-backup-20250101-040000.zip", Day.AddDays(-720), withData, encrypt);
+        for (var d = 1; d <= 30; d++)
+        {
+            this.WriteArchive($"hnmo-backup-old{d}.zip", Day.AddDays(-d), AutomaticManifest, encrypt);
+        }
+
+        for (var d = 0; d < 40; d++)
+        {
+            this.WriteArchive($"hnmo-backup-new{d}.zip", Day.AddDays(d), AutomaticManifest, encrypt);
+            ControlOperations.ApplyBackupRetention(this._saveDir);
+            Assert.That(File.Exists(complete), Is.True, $"{d} days after the change of version");
+        }
+
+        for (var d = 40; d < 160; d++)
+        {
+            this.WriteArchive($"hnmo-backup-good{d}.zip", Day.AddDays(d), withData, encrypt);
+        }
+
+        ControlOperations.ApplyBackupRetention(this._saveDir);
+        Assert.That(File.Exists(complete), Is.False, "newer complete ones took its place");
+        Assert.That(File.Exists(Path.Combine(this._saveDir, "backups", "hnmo-backup-good159.zip")), Is.True);
+    }
+
     /// <summary>Verifies backup zip + restore round-trip and disk usage reporting.</summary>
     [Test]
     public void CreatesBackupRestoresSaveAndReportsDiskUsage()

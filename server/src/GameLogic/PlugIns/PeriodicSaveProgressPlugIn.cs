@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using HNMO.PlugIns;
 
 /// <summary>
-/// Saves the progress of players periodically when their status is 'EnteredWorld'.
+/// Saves the progress of players periodically, see <see cref="Player.SaveProgressWhilePlayingAsync"/>.
 /// </summary>
 [PlugIn]
 [Display(Name = nameof(PlugInResources.PeriodicSaveProgressPlugIn_Name), Description = nameof(PlugInResources.PeriodicSaveProgressPlugIn_Description), ResourceType = typeof(PlugInResources))]
@@ -44,13 +44,9 @@ public class PeriodicSaveProgressPlugIn : IPeriodicTaskPlugIn, ISupportCustomCon
                     ("Character", player.SelectedCharacter?.Name ?? string.Empty));
                 try
                 {
-                    if (player.PlayerState.CurrentState == PlayerState.EnteredWorld)
+                    if (!await player.SaveProgressWhilePlayingAsync().ConfigureAwait(false))
                     {
-                        await player.SaveProgressAsync().ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        player.Logger.LogDebug("Skipping saving the progress periodically for player '{player}' because the state is {state}", player, player.PlayerState.CurrentState);
+                        player.Logger.LogDebug("The progress of player '{player}' wasn't saved periodically, the state is {state}", player, player.PlayerState.CurrentState);
                     }
                 }
                 catch (Exception ex)
