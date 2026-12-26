@@ -36,8 +36,9 @@ public partial class ItemCrafting
     /// Gets or sets the version of the original game which introduced this crafting.
     /// </summary>
     /// <remarks>
-    /// It's informational, like the version of items, skills and other content.
+    /// It's informational, like the version of items, skills and other content. Nothing reads it, so the panel doesn't show it.
     /// </remarks>
+    [System.ComponentModel.Browsable(false)]
     public GameVersion IntroducedIn { get; set; }
 
     /// <summary>
