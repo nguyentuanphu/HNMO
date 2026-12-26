@@ -99,5 +99,5 @@ test('Vietnamese guide tables and lists match English row counts, non-empty cell
     }
   }
 
-  assert.match(html, /Cưỡi Sói Tinh yêu cầu lớp nhân vật cấp 2 trở lên/);
+  assert.match(html, /Cưỡi Sói Tinh \(Horn of Fenrir\) yêu cầu đã chuyển chức lần 2 trở lên/);
 });
