@@ -39,7 +39,7 @@ public sealed class SnowmanInvasionPlugIn : BaseInvasionPlugIn<PeriodicInvasionC
 
         var isBoss = monsterId == InvasionMonsters.CursedSanta;
         var isGoblin = monsterId == InvasionMonsters.CursedGoblin;
-        var clone = new MonsterDefinition
+        var clone = new EventMonsterDefinition
         {
             Number = existing.Number,
             Designation = existing.Designation,
@@ -95,5 +95,16 @@ public sealed class SnowmanInvasionPlugIn : BaseInvasionPlugIn<PeriodicInvasionC
         }
 
         return clone;
+    }
+
+    /// <summary>A monster which exists only for the event. The lists of the plain class are only made by the database.</summary>
+    private sealed class EventMonsterDefinition : MonsterDefinition
+    {
+        public EventMonsterDefinition()
+        {
+            this.Attributes = [];
+            this.DropItemGroups = [];
+            this.ItemCraftings = [];
+        }
     }
 }

@@ -14,6 +14,8 @@ internal class EventMonsterValuesUpdateTest
 {
     private static readonly short[] Numbers = [300, 301, 302, 303, 466];
 
+    private static readonly short[] GoldenMonstersOfSeasonSix = [493, 494, 495, 496, 497, 498, 499, 500, 501, 502];
+
     /// <summary>
     /// Each value belongs to an attribute of the configuration itself. A value with any other definition is saved without one.
     /// </summary>
@@ -42,7 +44,7 @@ internal class EventMonsterValuesUpdateTest
     {
         var (context, configuration) = await CreateAsync(isClassic).ConfigureAwait(false);
         using var _ = context;
-        var monsters = Numbers.Select(n => configuration.Monsters.Single(m => m.Number == n)).ToList();
+        var monsters = Numbers.Concat(isClassic ? [] : GoldenMonstersOfSeasonSix).Select(n => configuration.Monsters.Single(m => m.Number == n)).ToList();
         var before = monsters.Select(Values).ToList();
         foreach (var attribute in monsters.SelectMany(m => m.Attributes))
         {

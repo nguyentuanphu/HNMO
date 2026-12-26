@@ -31,6 +31,12 @@ public abstract class EventMonsterValuesUpdatePlugInBase : UpdatePlugInBase
         if (gameConfiguration.Monsters.Any(m => m.Attributes.Any(a => a.AttributeDefinition is null)))
         {
             S6EventsMonstersAndItemsUpdatePlugIn.ApplyMonsters(context, gameConfiguration);
+
+            // Test versions of 1.0.9 saved the ten golden monsters the same way.
+            if (gameConfiguration.Monsters.Any(m => m.Number is >= 493 and <= 502 && m.Attributes.Any(a => a.AttributeDefinition is null)))
+            {
+                BossDropsUpdatePlugIn.AddGoldenMonsters(context, gameConfiguration);
+            }
         }
 
         return ValueTask.CompletedTask;
