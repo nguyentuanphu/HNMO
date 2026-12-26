@@ -333,13 +333,33 @@ public partial class HolidayGifts : ComponentBase
         {
             if (this._plugInConfig is null && this._config is not null)
             {
-                var context = await this.DataSource.GetContextAsync(CancellationToken.None).ConfigureAwait(true);
-                var cfg = context.CreateNew<PlugInConfiguration>();
-                cfg.TypeId = typeof(HolidayGiftsPlugIn).GUID;
-                cfg.IsActive = true;
-                this._config.PlugInConfigurations.Add(cfg);
-                await context.SaveChangesAsync().ConfigureAwait(true);
-                this._plugInConfig = cfg;
+                var plugInId = typeof(HolidayGiftsPlugIn).GUID;
+                using var writeCtx = this.PersistenceContextProvider.CreateNewConfigurationContext();
+                var owner = await writeCtx.GetByIdAsync<GameConfiguration>(this._config.GetId()).ConfigureAwait(true);
+                if (owner is not null)
+                {
+                    var existing = owner.PlugInConfigurations.FirstOrDefault(p => p.TypeId == plugInId);
+                    if (existing is null)
+                    {
+                        existing = writeCtx.CreateNew<PlugInConfiguration>();
+                        existing.TypeId = plugInId;
+                        existing.IsActive = true;
+                        owner.PlugInConfigurations.Add(existing);
+                        await writeCtx.SaveChangesAsync().ConfigureAwait(true);
+                    }
+
+                    this._plugInConfig = existing;
+                }
+                else
+                {
+                    var context = await this.DataSource.GetContextAsync(CancellationToken.None).ConfigureAwait(true);
+                    var cfg = context.CreateNew<PlugInConfiguration>();
+                    cfg.TypeId = plugInId;
+                    cfg.IsActive = true;
+                    this._config.PlugInConfigurations.Add(cfg);
+                    await context.SaveChangesAsync().ConfigureAwait(true);
+                    this._plugInConfig = cfg;
+                }
             }
 
             if (this._plugInConfig is null)
