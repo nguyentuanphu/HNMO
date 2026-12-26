@@ -702,6 +702,8 @@ public sealed class AvaloniaUiLayoutTests
             Assert.That(supportAxaml, Does.Contain("Margin=\"0,0,14,0\""));
             Assert.That(supportAxaml, Does.Contain("CopyGatekeeperCommandButton"));
             Assert.That(mainCs, Does.Contain("NoNewsSummaryNotReady"));
+            Assert.That(mainCs, Does.Contain("this.GetPrimaryCtaAction() == PrimaryCtaAction.DownloadClient ? \"NoNewsSummaryNotReady\" : \"NoNewsSummary\""));
+            Assert.That(mainCs, Does.Contain("3 => 3,"));
             Assert.That(mainCs, Does.Contain("new UpdateConfirmWindow(plan.TargetVersion, sizeMb, this._language, this._palette)"));
             Assert.That(mainCs, Does.Contain("new SettingsWindow(this.ResolveActiveClientRoot(), this._language, this._settings, this._userDataDir, this._palette)"));
             Assert.That(mainCs, Does.Contain("new NewsModalWindow(this._selectedServer, this._language, this._palette)"));
