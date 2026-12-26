@@ -115,8 +115,8 @@ public sealed class ResetsRelifePageTests
         cut.FindAll(".resets-tier")[3].QuerySelector(".reward-editor__item input")!.Change("2");
         Add(cut.FindComponents<ItemsField>()[3], 22);
         cut.FindAll(".resets-tier .tier-mode")[3].Change(nameof(ResetPointsMode.Add));
-        cut.FindAll(".resets-tier .tier-from-level")[3].Change("380");
-        cut.FindAll(".resets-tier .tier-level")[3].Change("380");
+        cut.FindAll(".resets-tier .tier-from-level input")[3].Change("380");
+        cut.FindAll(".resets-tier .tier-level input")[3].Change("380");
         cut.Find("#resets-vip-level").Change("33");
         cut.Find("#resets-relife-resets").Change("80");
         Add(cut.FindComponents<ItemsField>()[4], 22);
