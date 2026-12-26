@@ -626,10 +626,13 @@ internal sealed class TrayAppContext : ApplicationContext
         return TrayState.ShutdownStoppedHnmo(httpOutcome, ownExited);
     }
 
+    /// <summary>Gets or sets how long the tray waits after a refused shutdown before surfacing the error.</summary>
+    internal static TimeSpan ShutdownWaitLimit { get; set; } = TimeSpan.FromSeconds(210);
+
     // The launcher may take up to 200 seconds to end after its answer.
     private async Task WaitUntilGoneAsync()
     {
-        for (var end = DateTime.UtcNow + TimeSpan.FromSeconds(210); DateTime.UtcNow < end; await Task.Delay(300).ConfigureAwait(true))
+        for (var end = DateTime.UtcNow + ShutdownWaitLimit; DateTime.UtcNow < end; await Task.Delay(300).ConfigureAwait(true))
         {
             if (this._process is { } own ? own.HasExited : !await this.IsHealthyAsync().ConfigureAwait(true))
             {

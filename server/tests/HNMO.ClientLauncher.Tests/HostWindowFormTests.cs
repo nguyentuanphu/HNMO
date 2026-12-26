@@ -834,8 +834,10 @@ public class HostWindowFormTests
     {
         using var form = CreateForm("en", out var tempDir);
         using var live = StartSleeper();
+        var previousWaitLimit = TrayAppContext.ShutdownWaitLimit;
         try
         {
+            TrayAppContext.ShutdownWaitLimit = TimeSpan.FromSeconds(1);
             var tray = WireTray(form, path => path.EndsWith("/api/control/shutdown", StringComparison.Ordinal)
                 ? (HttpStatusCode.Conflict, """{"ok":false,"state":"refused","error":"A restore is running.","summaryEn":"HNMO did not stop: a restore is running.","summaryVi":"HNMO chưa tắt: đang khôi phục."}""")
                 : (HttpStatusCode.OK, "{}"));
@@ -853,6 +855,7 @@ public class HostWindowFormTests
         }
         finally
         {
+            TrayAppContext.ShutdownWaitLimit = previousWaitLimit;
             KillQuietly(live);
             DisposeTrayParts(form);
             TryDeleteDir(tempDir);
@@ -865,8 +868,10 @@ public class HostWindowFormTests
     {
         using var form = CreateForm("en", out var tempDir);
         using var live = StartSleeper();
+        var previousWaitLimit = TrayAppContext.ShutdownWaitLimit;
         try
         {
+            TrayAppContext.ShutdownWaitLimit = TimeSpan.FromSeconds(1);
             var shutdownCalls = 0;
             var tray = WireTray(form, path =>
             {
@@ -898,6 +903,7 @@ public class HostWindowFormTests
         }
         finally
         {
+            TrayAppContext.ShutdownWaitLimit = previousWaitLimit;
             KillQuietly(live);
             DisposeTrayParts(form);
             TryDeleteDir(tempDir);
