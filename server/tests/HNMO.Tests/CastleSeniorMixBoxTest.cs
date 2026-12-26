@@ -17,6 +17,7 @@ using HNMO.GameLogic.CastleSiege.NPC;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameLogic.PlugIns.ItemStacks;
 using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.GameLogic.Views.NPC;
 using HNMO.Persistence;
@@ -103,6 +104,39 @@ internal class CastleSeniorMixBoxTest
         Assert.That(this._player.TemporaryStorage.Items, Has.None.Matches<Item>(ingredients.Contains));
         Assert.That(this._player.Money, Is.EqualTo(money - CastleSeniorTestCastle.LordsMixPrice));
         Assert.That(await this.GetCountAsync().ConfigureAwait(false), Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// Of a stack which is bigger than needed, the mix of the castle's owner takes only the needed jewels.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task LordsMixTakesOnlyTheNeededJewelsOfAStackAsync()
+    {
+        ItemStackRules.Configure(new ItemStackConfiguration());
+        try
+        {
+            var stack = (await this._castle.AddItemsAsync(this._player, 14, 31, 0).ConfigureAwait(false)).Single();
+            stack.Durability = 37;
+            var ingredients = new List<Item> { stack };
+            ingredients.AddRange(await this._castle.AddItemsAsync(this._player, 12, 30, 2).ConfigureAwait(false));
+            ingredients.AddRange(await this._castle.AddItemsAsync(this._player, 12, 31, 2).ConfigureAwait(false));
+            await this._castle.TalkToSeniorAsync(this._player).ConfigureAwait(false);
+            await this._castle.MoveIntoBoxAsync(this._player, ingredients).ConfigureAwait(false);
+
+            await this.MixAsync().ConfigureAwait(false);
+
+            this.VerifyMixResult(CraftingResult.Success);
+            var left = this._player.TemporaryStorage!.Items.ToList();
+            Assert.That(left, Has.Count.EqualTo(2), "the rest of the stack and the made item");
+            Assert.That(left, Does.Contain(stack));
+            Assert.That(stack.Durability, Is.EqualTo(7));
+            Assert.That(left, Has.None.Matches<Item>(ingredients.Skip(1).Contains));
+        }
+        finally
+        {
+            ItemStackRules.Configure(null);
+        }
     }
 
     /// <summary>
