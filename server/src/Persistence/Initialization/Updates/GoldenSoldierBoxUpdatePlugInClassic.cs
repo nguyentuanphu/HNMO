@@ -10,8 +10,8 @@ using HNMO.Persistence.Initialization.Properties;
 using HNMO.PlugIns;
 
 /// <summary>
-/// Gives the Golden Soldier of Classic the box of the Golden Titan, the other golden monster of Devias. A monster with
-/// drops of the host stays as it is. It's the twin of <see cref="GoldenMonstersAppearUpdatePlugIn"/> for Classic.
+/// Gives the Golden Soldier, the Golden Vepar (81) and the Golden Wheel (83) of Classic the box of the other golden monster
+/// of their map. A monster with drops of the host stays as it is. It's the twin of <see cref="GoldenMonstersAppearUpdatePlugIn"/> for Classic.
 /// </summary>
 [PlugIn]
 [Display(Name = nameof(PlugInResources.GoldenSoldierBoxUpdatePlugInClassic_Name), Description = nameof(PlugInResources.GoldenSoldierBoxUpdatePlugInClassic_Description), ResourceType = typeof(PlugInResources))]
@@ -31,6 +31,10 @@ public class GoldenSoldierBoxUpdatePlugInClassic : UpdatePlugInBase
     public override bool IsMandatory => true;
 
     /// <inheritdoc />
+    /// <remarks>Version 2 adds the Golden Vepar and the Golden Wheel.</remarks>
+    public override int Version => 2;
+
+    /// <inheritdoc />
     public override bool RunsOnNewDatabase => true;
 
     /// <inheritdoc />
@@ -39,7 +43,11 @@ public class GoldenSoldierBoxUpdatePlugInClassic : UpdatePlugInBase
     /// <inheritdoc />
     protected override ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration)
     {
-        GoldenMonstersAppearUpdatePlugIn.AddBox(context, gameConfiguration, GoldenMonstersAppearUpdatePlugIn.GoldenSoldier, GoldenMonstersAppearUpdatePlugIn.GoldenSoldierBox);
+        foreach (var (monster, box) in GoldenMonstersAppearUpdatePlugIn.MonstersWithoutBox)
+        {
+            GoldenMonstersAppearUpdatePlugIn.AddBox(context, gameConfiguration, monster, box);
+        }
+
         return ValueTask.CompletedTask;
     }
 }

@@ -466,11 +466,10 @@ void CCastleWindow::UpdateTaxManagingTab(SENATUS_BUTTON button)
         cfg.showCancel = true;
         cfg.lines = {
             { I18N::Game::EnterTheWithdrawalAmount, false },
-            { I18N::Game::Maximum15000000Zen, false },
         };
         cfg.input = mu::ui::window::GenericDialogConfig::InputField{};
         cfg.input->mode = mu::ui::window::GenericDialogConfig::InputField::Mode::Text;
-        cfg.input->maxLength = 8;
+        cfg.input->maxLength = 10;
         cfg.input->numericOnly = true;
         cfg.onPrimary = []
         {

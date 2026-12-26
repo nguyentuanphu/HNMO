@@ -84,7 +84,6 @@ export function setupSocial(options: SocialOptions): Social {
     ...docked, guild, heroName, heroId, onMessage: say,
     onOpen: () => { options.closeDocked(); guildMakeWindow.close(); },
     onToggle: (open: boolean) => { options.dockedChanged(open); options.guildWindowToggled?.(open); },
-    hero: () => { const h = options.hero(); return { level: h.level, leadership: h.leadership, darkLord: h.classIndex === 4 }; },
   });
   const guildMakeWindow: GuildMakeWindow = new GuildMakeWindow({ ...docked, guild, onOpen: () => { options.closeDocked(); guildWindow.close(); } });
   const guildWarScoreHud = new GuildWarScoreHud(guild);

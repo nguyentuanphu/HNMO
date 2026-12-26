@@ -284,7 +284,7 @@ internal sealed class HostSession : IDisposable
             this._since = running.Started;
             if (this.Status == TrayStatus.Ready)
             {
-                this.ReportUnreadable(TrayState.L("HNMO is not answering on this computer", "HNMO không phản hồi trên máy này", this.Settings.Language));
+                this.ReportUnreadable(TrayState.L("HNMO is not answering on this computer — start HNMO if it is closed", "HNMO không phản hồi trên máy này — hãy mở HNMO nếu đang tắt", this.Settings.Language));
             }
 
             return;

@@ -158,13 +158,34 @@ public partial class HostProfile : ComponentBase, IDisposable
         }
     }
 
+    private bool _loadStarted;
+    private string? _loadError;
+
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
+    {
+        this._subscribedGate = this.FeatureGate;
+        this._subscribedGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
+        this._isLoading = true;
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !this._loadStarted)
+        {
+            this._loadStarted = true;
+            _ = this.LoadHostProfileAsync();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadHostProfileAsync()
     {
         try
         {
-            this._subscribedGate = this.FeatureGate;
-            this._subscribedGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
             var settings = this.SettingsService.Load();
             this._publicAddress = settings.PublicAddress;
             this._gameAddress = settings.GameAddress?.Trim() ?? string.Empty;
@@ -187,14 +208,21 @@ public partial class HostProfile : ComponentBase, IDisposable
             this._hubLinkStatus = this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus()
                 ?? DeveloperHub.IsHostLinkedToHub();
         }
-        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or System.Text.Json.JsonException)
         {
+            this._loadError = L(
+                "Host profile settings could not be read. Check the file permissions and reload.",
+                "Không thể đọc tệp cài đặt hồ sơ máy chủ. Hãy kiểm tra quyền truy cập tệp rồi tải lại.");
             this.Logger.LogError(ex, "The host profile could not be loaded.");
             this.ToastService.ShowError(ex.Message);
         }
         finally
         {
             this._isLoading = false;
+            if (!this._disposed)
+            {
+                await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+            }
         }
     }
 

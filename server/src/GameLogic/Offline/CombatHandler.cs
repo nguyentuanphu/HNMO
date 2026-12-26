@@ -655,7 +655,7 @@ public sealed class CombatHandler
         foreach (var slot in this._conditionalSkillSlots)
         {
             var skill = this.EvaluateConditionalSkill(slot);
-            if (skill is not null && this._player.HasEnoughResources(skill))
+            if (skill is not null && this.CanCastNow(skill))
             {
                 return skill;
             }
@@ -664,7 +664,7 @@ public sealed class CombatHandler
         if (this._config.BasicSkillId > 0)
         {
             var basicSkill = this._player.SkillList?.GetSkill((ushort)this._config.BasicSkillId);
-            if (basicSkill is not null && this._player.HasEnoughResources(basicSkill))
+            if (basicSkill is not null && this.CanCastNow(basicSkill))
             {
                 return basicSkill;
             }
@@ -680,6 +680,14 @@ public sealed class CombatHandler
 
         return null;
     }
+
+    /// <summary>
+    /// Whether a cast would go through now: enough mana and ability, and the skill's delay has passed. A skill which is
+    /// chosen although it still has to wait is refused silently, and the character would stand there without an attack.
+    /// </summary>
+    private bool CanCastNow(SkillEntry entry)
+        => this._player.HasEnoughResources(entry)
+           && !PlayerActions.Skills.RealmSkillCooldowns.IsCoolingDown(this._player, entry.Skill?.Number ?? 0, DateTime.UtcNow);
 
     /// <summary>
     /// Picks the strongest attack skill the character has learned and can currently afford (enough mana
@@ -722,7 +730,7 @@ public sealed class CombatHandler
                 // skill picked here would simply not go off - the basic attack only steps in when NO
                 // skill was selected, not when the selected one fails.
                 || !BotProgression.MeetsRequirements(skill, attribute => this._player.Attributes?[attribute])
-                || !this._player.HasEnoughResources(entry))
+                || !this.CanCastNow(entry))
             {
                 continue;
             }

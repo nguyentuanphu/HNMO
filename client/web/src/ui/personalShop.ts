@@ -7,6 +7,7 @@
 // PlayerShopOpen / PlayerShopClose. Other players' stores open with /purchase (PlayerShopItemListRequest);
 // a click on an item asks and buys it (PlayerShopItemBuyRequest).
 
+import { ZEN_DIGITS, parseZenAmount } from '../game/zenAmount.js';
 import { gameArtStyle, gameButtonLook } from './gameArt.js';
 import { BAG, Storage, decodeItem } from '../game/inventory.js';
 import type { Inventory, Item, ItemGrid } from '../game/inventory.js';
@@ -720,17 +721,17 @@ export class PersonalShop {
     this.options.itemWindows.refresh();
   }
 
-  // ShowItemPriceDialog: "Enter selling price." (up to 8 digits, 0 keeps the dialog open); a zen price under the
+  // ShowItemPriceDialog: "Enter selling price." (up to the most zen an inventory holds, 0 keeps the dialog open); a zen price under the
   // item's value asks again (ShowZenPriceConfirmation).
   private async askPrice(item: Item): Promise<{ amount: number; currency: ShopCurrencyOption } | null> {
     const currency = this.myShop.getSelectedCurrency();
     const promptLine = currency.kind === 'zen'
       ? SHOP_TEXT.enterPrice
       : `${SHOP_TEXT.enterPrice} (${currency.label})`;
-    const maxLen = currency.kind === 'item' ? 4 : 8;
+    const maxLen = currency.kind === 'item' ? 4 : currency.kind === 'zen' ? ZEN_DIGITS : 8;
     const text = await askInGame([promptLine], { numeric: true, maxLength: maxLen, keepOpen: (value) => !(Number(value) > 0) });
     if (text === null) return null;
-    const price = Number(text);
+    const price = currency.kind === 'zen' ? parseZenAmount(text) : Number(text);
     if (currency.kind === 'zen') {
       let value = 0;
       try { value = itemValue(item, 2); } catch { value = 0; }

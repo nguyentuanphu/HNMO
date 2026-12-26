@@ -6,6 +6,8 @@ namespace HNMO.Web.Shared.Services;
 
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -209,6 +211,7 @@ public class PlugInController : IDataService<PlugInConfigurationViewItem>, ISupp
             if (config != null && allPlugIns.TryGetValue(config.TypeId, out var plugInType))
             {
                 bool? activeOverride = null;
+                string? settingsOverride = null;
                 if (SharedPlugInSettingsCatalog.IsShared(config.TypeId) && SharedPlugInSettingsRegistry.Current is not null)
                 {
                     var shared = await SharedPlugInSettingsAccess
@@ -217,10 +220,11 @@ public class PlugInController : IDataService<PlugInConfigurationViewItem>, ISupp
                     if (shared.Exists)
                     {
                         activeOverride = shared.IsActive;
+                        settingsOverride = shared.CustomConfiguration;
                     }
                 }
 
-                return BuildConfigurationDto(plugInType, gameConfiguration, config, activeOverride);
+                return BuildConfigurationDto(plugInType, gameConfiguration, config, activeOverride, settingsOverride);
             }
         }
         catch (NotImplementedException)
@@ -308,8 +312,9 @@ public class PlugInController : IDataService<PlugInConfigurationViewItem>, ISupp
     /// <param name="plugInConfiguration">The plugin configuration.</param>
     /// <param name="activeOverride">Optional active state override from the shared plug-in settings store.</param>
     /// <returns>The view item of the plugin configuration.</returns>
-    internal static PlugInConfigurationViewItem BuildConfigurationDto(Type plugInType, GameConfiguration gameConfiguration, PlugInConfiguration plugInConfiguration, bool? activeOverride = null)
+    internal static PlugInConfigurationViewItem BuildConfigurationDto(Type plugInType, GameConfiguration gameConfiguration, PlugInConfiguration plugInConfiguration, bool? activeOverride = null, string? settingsOverride = null)
     {
+        var configurationType = plugInType.GetCustomConfigurationType();
         var plugInAttribute = plugInType.GetCustomAttribute<DisplayAttribute>();
         var plugInPoint = plugInType.GetInterfaces().FirstOrDefault(i => i.GetCustomAttribute<PlugInPointAttribute>() != null)?.GetCustomAttribute<PlugInPointAttribute>();
         var customPlugInContainer = plugInType.GetInterfaces().FirstOrDefault(i => i.GetCustomAttribute<CustomPlugInContainerAttribute>() != null)?.GetCustomAttribute<CustomPlugInContainerAttribute>();
@@ -320,8 +325,8 @@ public class PlugInController : IDataService<PlugInConfigurationViewItem>, ISupp
             GameConfigurationId = gameConfiguration.GetId(),
             CustomPlugInSource = plugInConfiguration.CustomPlugInSource,
             ExternalAssemblyName = plugInConfiguration.ExternalAssemblyName,
-            IsActive = activeOverride ?? plugInConfiguration.IsActive,
-            ConfigurationType = plugInType.GetCustomConfigurationType(),
+            IsActive = (activeOverride ?? plugInConfiguration.IsActive) && IsEnabledInSettings(configurationType, settingsOverride ?? plugInConfiguration.CustomConfiguration),
+            ConfigurationType = configurationType,
             TypeId = plugInConfiguration.TypeId,
             TypeName = plugInType.FullName,
             PlugInName = plugInAttribute?.GetName(),
@@ -346,6 +351,35 @@ public class PlugInController : IDataService<PlugInConfigurationViewItem>, ISupp
         }
 
         return viewItem;
+    }
+
+    private static SharedPlugInSettingRecord? GetShared(PlugInConfiguration configuration, IReadOnlyDictionary<Guid, SharedPlugInSettingRecord>? sharedOverrides)
+        => sharedOverrides is not null && SharedPlugInSettingsCatalog.IsShared(configuration.TypeId) ? sharedOverrides.GetValueOrDefault(configuration.TypeId) : null;
+
+    /// <summary>
+    /// Determines whether the settings of a plug-in leave it on. Some have an "Enabled" of their own, and work only when both are on.
+    /// </summary>
+    /// <param name="configurationType">The type of the settings.</param>
+    /// <param name="settings">The saved settings.</param>
+    /// <returns><c>false</c>, if the settings say that it's off.</returns>
+    private static bool IsEnabledInSettings(Type? configurationType, string? settings)
+    {
+        if (configurationType?.GetProperty("Enabled") is not { } enabledProperty || enabledProperty.PropertyType != typeof(bool) || string.IsNullOrWhiteSpace(settings))
+        {
+            return true;
+        }
+
+        try
+        {
+            return JsonNode.Parse(settings) is not JsonObject values
+                || (values["Enabled"] is JsonValue value && value.TryGetValue<bool>(out var enabled)
+                    ? enabled
+                    : enabledProperty.GetValue(Activator.CreateInstance(configurationType)) is true);
+        }
+        catch (JsonException)
+        {
+            return true;
+        }
     }
 
     private static IEnumerable<Type> GetPluginTypes()
@@ -386,12 +420,8 @@ public class PlugInController : IDataService<PlugInConfigurationViewItem>, ISupp
                     continue;
                 }
 
-                bool? activeOverride = sharedOverrides is not null
-                    && SharedPlugInSettingsCatalog.IsShared(plugInConfiguration.TypeId)
-                    && sharedOverrides.TryGetValue(plugInConfiguration.TypeId, out var sharedRow)
-                    ? sharedRow.IsActive
-                    : null;
-                yield return BuildConfigurationDto(plugInType, gameConfig, plugInConfiguration, activeOverride);
+                var shared = GetShared(plugInConfiguration, sharedOverrides);
+                yield return BuildConfigurationDto(plugInType, gameConfig, plugInConfiguration, shared?.IsActive, shared?.CustomConfiguration);
             }
         }
 
@@ -420,7 +450,7 @@ public class PlugInController : IDataService<PlugInConfigurationViewItem>, ISupp
                               && this.FilterByPoint(plugInType)
                               && this.FilterByName(plugInType)
                               && this.FilterByTypeName(plugInType)
-                              && this.FilterByActiveState(c, sharedOverrides))
+                              && this.FilterByActiveState(plugInType, c, sharedOverrides))
             .OrderBy(p => p.CustomConfiguration is null); // First the ones which can be configured
     }
 
@@ -429,9 +459,14 @@ public class PlugInController : IDataService<PlugInConfigurationViewItem>, ISupp
         try
         {
             var preview = await this._operations.SetActiveAsync(item.TypeId, value, false, null, default).ConfigureAwait(false);
-            if (!await this._modalService.ShowQuestionAsync(Resources.Change, preview["change"]!.ToJsonString()).ConfigureAwait(false))
+            if (!await this._modalService.ShowQuestionAsync(Resources.Change, string.Format(value ? Resources.SwitchOnQuestion : Resources.SwitchOffQuestion, item.PlugInName ?? item.TypeName)).ConfigureAwait(false))
             {
                 return;
+            }
+
+            if (value && await this.SwitchOnInSettingsAsync(item).ConfigureAwait(false))
+            {
+                preview = await this._operations.SetActiveAsync(item.TypeId, value, false, null, default).ConfigureAwait(false);
             }
 
             await this._operations.SetActiveAsync(item.TypeId, value, true, preview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(false);
@@ -441,6 +476,28 @@ public class PlugInController : IDataService<PlugInConfigurationViewItem>, ISupp
         {
             this._toast.ShowError(exception.Message);
         }
+    }
+
+    /// <summary>
+    /// Switches a plug-in on in its settings as well, when its own page saved it as off there. Without this it would stay off.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <returns><c>true</c>, if the settings were changed.</returns>
+    private async ValueTask<bool> SwitchOnInSettingsAsync(PlugInConfigurationViewItem item)
+    {
+        var persisted = await this.GetPersistedConfigurationAsync(item).ConfigureAwait(false);
+        if (IsEnabledInSettings(item.ConfigurationType, persisted.CustomConfiguration))
+        {
+            return false;
+        }
+
+        var values = JsonNode.Parse(persisted.CustomConfiguration!)!.AsObject();
+        values["Enabled"] = true;
+        var json = values.ToJsonString();
+        var configuration = new PlugInConfiguration { CustomConfiguration = json }.GetConfiguration(item.ConfigurationType!, new ByDataSourceReferenceHandler(this._dataSource))!;
+        var preview = await this._operations.ReplaceFromPanelAsync(item.TypeId, configuration, json, false, null, default).ConfigureAwait(false);
+        await this._operations.ReplaceFromPanelAsync(item.TypeId, configuration, json, true, preview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>
@@ -504,13 +561,16 @@ public class PlugInController : IDataService<PlugInConfigurationViewItem>, ISupp
             || (description?.Contains(this.NameFilter, StringComparison.InvariantCultureIgnoreCase) ?? false);
     }
 
-    private bool FilterByActiveState(PlugInConfiguration configuration, IReadOnlyDictionary<Guid, SharedPlugInSettingRecord>? sharedOverrides)
+    private bool FilterByActiveState(Type plugInType, PlugInConfiguration configuration, IReadOnlyDictionary<Guid, SharedPlugInSettingRecord>? sharedOverrides)
     {
-        var isActive = sharedOverrides is not null
-            && SharedPlugInSettingsCatalog.IsShared(configuration.TypeId)
-            && sharedOverrides.TryGetValue(configuration.TypeId, out var sharedRow)
-            ? sharedRow.IsActive
-            : configuration.IsActive;
+        if (this.ActiveFilter is not (PlugInActiveFilter.Active or PlugInActiveFilter.Inactive))
+        {
+            return true;
+        }
+
+        var shared = GetShared(configuration, sharedOverrides);
+        var isActive = (shared?.IsActive ?? configuration.IsActive)
+            && IsEnabledInSettings(plugInType.GetCustomConfigurationType(), shared?.CustomConfiguration ?? configuration.CustomConfiguration);
         return this.ActiveFilter switch
         {
             PlugInActiveFilter.Active => isActive,

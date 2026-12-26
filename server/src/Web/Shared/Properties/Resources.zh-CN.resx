@@ -324,6 +324,12 @@
   <data name="Delete" xml:space="preserve">
     <value>删除</value>
   </data>
+  <data name="SwitchOnQuestion" xml:space="preserve">
+    <value>要开启“{0}”吗？</value>
+  </data>
+  <data name="SwitchOffQuestion" xml:space="preserve">
+    <value>要关闭“{0}”吗？</value>
+  </data>
   <data name="Change" xml:space="preserve">
     <value>修改</value>
   </data>

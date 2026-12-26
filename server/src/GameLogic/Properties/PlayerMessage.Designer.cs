@@ -1886,6 +1886,24 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0} has a Jewel of Harmony option and can't be sold in a personal store. Take it out to open the store..
+        /// </summary>
+        public static string PlayerShopHarmonyItem {
+            get {
+                return ResourceManager.GetString("PlayerShopHarmonyItem", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Set a price for every item before you open the store..
+        /// </summary>
+        public static string PlayerShopItemWithoutPrice {
+            get {
+                return ResourceManager.GetString("PlayerShopItemWithoutPrice", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Your store is empty..
         /// </summary>
         public static string PlayerShopIsEmpty {

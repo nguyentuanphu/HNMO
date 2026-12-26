@@ -48,6 +48,10 @@ else
                         </tr>
                     </thead>
                     <tbody>
+                        @if (this._mapConfig.Rules.Count == 0)
+                        {
+                            <tr><td colspan="7" class="text-muted text-center py-2">@L("Per-map PvP, PK, and drop rules appear here once added with + Add map rule below.", "Luật PvP, PK và tỷ lệ rơi theo từng bản đồ sẽ hiện ở đây sau khi bạn bấm + Thêm bản đồ bên dưới.")</td></tr>
+                        }
                         @for (var i = 0; i < this._mapConfig.Rules.Count; i++)
                         {
                             var idx = i;
@@ -107,6 +111,10 @@ else
                         </tr>
                     </thead>
                     <tbody>
+                        @if (this._bonusConfig.Events.Count == 0)
+                        {
+                            <tr><td colspan="10" class="text-muted text-center py-2">@L("Scheduled bonus event windows appear here once added with + Add bonus event or Load S6 defaults below.", "Các khung giờ vàng sự kiện sẽ hiện ở đây sau khi bạn bấm + Thêm giờ vàng hoặc Nạp mặc định S6 bên dưới.")</td></tr>
+                        }
                         @for (var i = 0; i < this._bonusConfig.Events.Count; i++)
                         {
                             var idx = i;

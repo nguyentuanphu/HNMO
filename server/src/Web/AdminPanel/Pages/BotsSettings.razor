@@ -267,6 +267,9 @@ else
                     <td><PartyBadge PartyMaster="@item.PartyMaster" PartySize="@item.PartySize" /></td>
                     <td>@item.StartedAt.ToString("yyyy-MM-dd HH:mm:ss") UTC</td>
                 </ItemTemplate>
+                <EmptyTemplate>
+                    <td colspan="6" class="text-center text-muted py-3">@L("Active bot accounts appear here once enabled above and started on a game server.", "Tài khoản bot đang chạy sẽ hiện ở đây sau khi bật ở trên và khởi động trên máy chủ game.")</td>
+                </EmptyTemplate>
             </DataTable>
         }
         else

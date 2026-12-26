@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "QuestMng.h"
+#include "TrialQuestTexts.h"
 #include "Data/DataHandler/DataFileIO.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Utilities/FileHandle.h"
@@ -101,6 +102,8 @@ void CQuestMng::LoadQuestProgressScript()
         m_mapQuestProgress.insert(std::make_pair(dwIndex, sQuestProgress));
     }
 
+    GameLogic::Quests::AddTrialQuestSteps(m_mapQuestProgress);
+
     ::fclose(fp);
 }
 
@@ -147,6 +150,8 @@ void CQuestMng::LoadQuestWordsScript()
         std::wstring strWords = szWords;
         m_mapQuestWords.insert(std::make_pair(sQuestWordsHeader.m_nIndex, strWords));
     }
+
+    GameLogic::Quests::AddTrialQuestWords(m_mapQuestWords);
 }
 
 void CQuestMng::SetQuestRequestReward(const BYTE* pbyRequestRewardPacket)
@@ -445,7 +450,8 @@ const wchar_t* CQuestMng::GetSummary(DWORD dwQuestIndex)
 bool CQuestMng::IsRequestRewardQS(DWORD dwQuestIndex)
 {
     QuestProgressMap::const_iterator iter = m_mapQuestProgress.find(dwQuestIndex);
-    _ASSERT(iter != m_mapQuestProgress.end());
+    if (iter == m_mapQuestProgress.end())
+        return false;
 
     if (0 == iter->second.m_anAnswer[0])
         return true;
@@ -877,7 +883,8 @@ bool CQuestMng::IsEPRequestRewardState(DWORD dwQuestIndex)
 bool CQuestMng::IsQuestByEtc(DWORD dwQuestIndex)
 {
     QuestProgressMap::const_iterator iter = m_mapQuestProgress.find(dwQuestIndex);
-    _ASSERT(iter != m_mapQuestProgress.end());
+    if (iter == m_mapQuestProgress.end())
+        return false;
 
     if (iter->second.m_byUIType == 1)
         return true;

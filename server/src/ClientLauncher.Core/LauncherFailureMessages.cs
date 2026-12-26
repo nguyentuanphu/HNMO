@@ -51,8 +51,8 @@ public static class LauncherFailureMessages
             if (cur is IOException ioSharing && IsFileInUse(ioSharing))
             {
                 return isVi
-                    ? "Trò chơi vẫn đang mở. Hãy đóng game rồi thử lại."
-                    : "The game is still open. Close the game and try again.";
+                    ? "Trò chơi vẫn đang mở hoặc chương trình khác đang dùng tệp của game. Hãy đóng game rồi thử lại."
+                    : "The game is still open or another program is using its files. Close the game and try again.";
             }
 
             if (cur is IOException ioDisk && IsDiskFull(ioDisk))
@@ -61,6 +61,10 @@ public static class LauncherFailureMessages
                     ? "Ổ đĩa không đủ dung lượng trống để cập nhật. Hãy dọn thêm chỗ trống rồi thử lại."
                     : "Not enough free disk space to update. Free up space on this drive and try again.";
             }
+        }
+
+        for (Exception? cur = exception; cur is not null; cur = cur.InnerException)
+        {
 
             if (cur is HttpRequestException httpEx)
             {

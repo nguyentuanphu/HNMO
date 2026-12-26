@@ -488,6 +488,16 @@ public sealed class HostWindowTests
         }
     }
 
+    [Test]
+    public Task SwitchingLanguageRefreshesRealmsAndPlayers() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        await session.PollAsync();
+        Assert.That(window.Buttons["realm-start:s6"].Select(b => b.Content?.ToString()), Has.All.EqualTo("▷ Start"));
+
+        window.SetLanguage("vi");
+        Assert.That(window.Buttons["realm-start:s6"].Select(b => b.Content?.ToString()), Has.All.EqualTo("▷ Bật"));
+    });
+
     [TestCase("en")]
     [TestCase("vi")]
     public Task SpecialStatesAreDrawn(string language) => this.RunAsync(language, async (hnmo, session, window) =>
