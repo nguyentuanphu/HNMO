@@ -6538,5 +6538,23 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized HNMO Player Ranking &amp; Add Stats plug-in description.</summary>
         public static string PlayerRankingPlugIn_Description => ResourceManager.GetString("PlayerRankingPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized AuctionChatCommandPlugIn_Name text.</summary>
+        public static string AuctionChatCommandPlugIn_Name => ResourceManager.GetString("AuctionChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized AuctionChatCommandPlugIn_Description text.</summary>
+        public static string AuctionChatCommandPlugIn_Description => ResourceManager.GetString("AuctionChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized ClearMasterCommandPlugIn_Name text.</summary>
+        public static string ClearMasterCommandPlugIn_Name => ResourceManager.GetString("ClearMasterCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized ClearMasterCommandPlugIn_Description text.</summary>
+        public static string ClearMasterCommandPlugIn_Description => ResourceManager.GetString("ClearMasterCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BlossomChatCommandPlugIn_Name text.</summary>
+        public static string BlossomChatCommandPlugIn_Name => ResourceManager.GetString("BlossomChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BlossomChatCommandPlugIn_Description text.</summary>
+        public static string BlossomChatCommandPlugIn_Description => ResourceManager.GetString("BlossomChatCommandPlugIn_Description", resourceCulture)!;
     }
 }
