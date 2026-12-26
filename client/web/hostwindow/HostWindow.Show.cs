@@ -668,7 +668,7 @@ internal sealed partial class HostWindow
             ? string.IsNullOrWhiteSpace(startup!.Error) ? this.T("Start failed. Check save/logs.", "Khởi động thất bại. Xem save/logs.") : startup.Error
             : startup is null
                 ? this.T("Preparing HNMO...", "Đang chuẩn bị HNMO...")
-                : $"{Math.Clamp(startup.Percent, 0, 99)}%  ·  {TrayState.StartupPhaseText(startup.Phase, startup.Text, this.Language)} ({TrayState.FormatDuration(startup.Elapsed)})";
+                : TrayState.StartupStepLabel(startup.Percent, startup.Phase, startup.Text, startup.Elapsed, this.Language);
         this._firstRun.IsVisible = startup?.FirstRun == true || this._data?.HostAccountReady != true;
 
         this._restoreCard.IsVisible = this.HasInterruptedRestore;

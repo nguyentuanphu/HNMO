@@ -2056,7 +2056,7 @@ public class HostWindowFormTests
                 .Where(l => l.Visible && l.Text.Contains("Vận hành bởi HNMO", StringComparison.Ordinal))
                 .ToList();
             Assert.That(footerLabels, Has.Count.GreaterThanOrEqualTo(1));
-            Assert.That(footerLabels.Any(l => l.Text.Contains("chủ máy chủ vận hành", StringComparison.Ordinal)), Is.True);
+            Assert.That(footerLabels.Any(l => l.Text.Contains("chủ server vận hành", StringComparison.Ordinal)), Is.True);
 
             var shotDir = Environment.GetEnvironmentVariable("HNMO_HOSTWINDOW_SHOT_DIR");
             if (!string.IsNullOrWhiteSpace(shotDir))
