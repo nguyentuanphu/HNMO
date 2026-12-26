@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.GiftBox;
 
 using System.IO;
 using System.Text.Json;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
@@ -58,13 +59,14 @@ public sealed class GiftBoxGameActions(
             var dispatch = new GiftBoxDispatch(this.Rows);
             var now = this._clock.GetUtcNow().UtcDateTime;
             var givesCoins = Missions.MissionCoinGranter.CoinRewardsAllowed(player.GameContext);
-            dispatch.NoteCoins(givesCoins, now);
+            var coinsWait = !CashShopFeaturePlugIn.GivesNewCoins;
+            dispatch.NoteCoins(!coinsWait, now);
 
             string? status = null;
             GiftBoxReceipt? confirmedReceipt = null;
             if (request.Action == "collect")
             {
-                var collection = new GiftBoxCollection(dispatch, config, player.Logger, givesCoins);
+                var collection = new GiftBoxCollection(dispatch, config, player.Logger, givesCoins, coinsWait);
                 var result = await collection.CollectAsync(
                     context,
                     account,

@@ -156,7 +156,7 @@ public class GiftBoxPageTests
         Assert.That(new GiftBoxDispatch(this._rows).Read(this._account.GetId()), Is.Empty);
     }
 
-    /// <summary>Where no coins are given the page says that such a letter waits; for a shop the host switched off it leads to the switch.</summary>
+    /// <summary>For a shop the host switched off the page says that the coins of a letter are left out, and leads to the switch; while coins are locked, that such a letter waits.</summary>
     /// <param name="season">The season of the panel.</param>
     /// <param name="language">The admin UI language.</param>
     /// <param name="switchPage">The start of the address of the page with the switch.</param>
@@ -184,14 +184,14 @@ public class GiftBoxPageTests
         var described = HnmoSeasonInstance.Describe(season);
         var name = language == "vi" ? described.DisplayNameVi : described.DisplayName;
         var off = this._context.Render<GiftBox>().WaitForElement("#gift-box-no-coins");
-        Assert.That(off.TextContent, Does.Contain(name).And.Contain(language == "vi" ? "hạn nhận tạm dừng" : "deadline stands still"));
+        Assert.That(off.TextContent, Does.Contain(name).And.Contain(language == "vi" ? "không có coin" : "but not its coins"));
         Assert.That(off.QuerySelector("#gift-box-shop-switch")!.GetAttribute("href"), Does.StartWith(switchPage));
 
         HNMO.GameLogic.HostFeatureSource.Use(now => new HNMO.Integrity.HostFeatureRules(false, null, now));
         try
         {
             var locked = this._context.Render<GiftBox>().WaitForElement("#gift-box-no-coins");
-            Assert.That(locked.TextContent, Does.Contain(name));
+            Assert.That(locked.TextContent, Does.Contain(name).And.Contain(language == "vi" ? "hạn nhận tạm dừng" : "deadline stands still"));
             Assert.That(locked.QuerySelector("a"), Is.Null, "the switch doesn't open what is locked");
         }
         finally

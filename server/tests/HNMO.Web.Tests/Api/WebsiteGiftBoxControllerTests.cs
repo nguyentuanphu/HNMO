@@ -116,15 +116,25 @@ public class WebsiteGiftBoxControllerTests
         Assert.That((this._account.WCoinC, this._character.Inventory!.Money), Is.EqualTo((10, 100)));
     }
 
-    /// <summary>While the shop only closes, or the host switched it off, a letter with coins waits as a whole, as in the game.</summary>
-    /// <param name="locked">Whether it's locked, or switched off by the host.</param>
+    /// <summary>In a season whose shop the host switched off, a letter gives its Zen and items without the coins, as in the game.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task WithTheShopOffALetterGivesNoCoinsAsync()
+    {
+        this._cashShop.IsActive = false;
+        Assert.That(Content(await this._controller.CollectAsync(this.Request()).ConfigureAwait(false)).GetProperty("status").GetString(), Is.EqualTo("Applied"));
+        Assert.That((this._account.WCoinC, this._character.Inventory!.Money), Is.EqualTo((0, 100)));
+    }
+
+    /// <summary>While the host may give no new coins, a letter with coins waits as a whole, as in the game.</summary>
+    /// <param name="shopOn">Whether the shop of the season is switched on.</param>
     /// <returns>The test task.</returns>
     [TestCase(true)]
     [TestCase(false)]
-    public async Task ALetterWithCoinsWaitsWhileNoneAreGivenAsync(bool locked)
+    public async Task ALetterWithCoinsWaitsWhileNoneAreGivenAsync(bool shopOn)
     {
-        this._cashShop.IsActive = locked;
-        HNMO.GameLogic.HostFeatureSource.Use(now => new HNMO.Integrity.HostFeatureRules(!locked, null, now));
+        this._cashShop.IsActive = shopOn;
+        HNMO.GameLogic.HostFeatureSource.Use(now => new HNMO.Integrity.HostFeatureRules(false, null, now));
         try
         {
             var answer = Content(await this._controller.CollectAsync(this.Request()).ConfigureAwait(false));

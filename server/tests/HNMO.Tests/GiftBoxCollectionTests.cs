@@ -128,13 +128,13 @@ public class GiftBoxCollectionTests
     }
 
     /// <summary>
-    /// Where no coins are given, a letter with coins stays as a whole and its deadline stands still; another letter is
+    /// While the host may give no coins, a letter with coins stays as a whole and its deadline stands still; another letter is
     /// collected. Later it gives everything, and expires after the time which was left.
     /// </summary>
     [Test]
     public async Task ALetterWithCoinsWaitsUntilCoinsAreGivenAsync()
     {
-        var closed = new GiftBoxCollection(this._box, this._game, NullLogger.Instance, false);
+        var closed = new GiftBoxCollection(this._box, this._game, NullLogger.Instance, false, true);
         var (letter, late) = (this.Send(), this.Send());
         var withoutCoins = this.Send(new() { Zen = 5 });
         this._box.NoteCoins(false, Now.AddMinutes(10));

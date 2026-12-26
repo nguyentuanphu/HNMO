@@ -100,10 +100,10 @@ public sealed class GiftBoxDispatch(IHnmoPlayerStateRowBackend backend)
     }
 
     /// <summary>
-    /// Notes whether coins are given now. A letter with coins waits as a whole while they aren't, and that time isn't
+    /// Notes whether this host may give new coins now. A letter with coins waits as a whole while it may not, and that time isn't
     /// counted for its deadline.
     /// </summary>
-    /// <param name="given">Whether this season gives new coins.</param>
+    /// <param name="given">Whether this host may give new coins; a season whose cash shop is only switched off counts as given.</param>
     /// <param name="nowUtc">The authoritative UTC instant.</param>
     public void NoteCoins(bool given, DateTime nowUtc)
     {

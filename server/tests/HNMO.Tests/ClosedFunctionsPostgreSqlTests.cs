@@ -277,8 +277,8 @@ internal class ClosedFunctionsPostgreSqlTests : PlayerPostgreSqlTestBase
         var game = player.GameContext;
         game.FeaturePlugIns.AddPlugIn(new CashShopFeaturePlugIn { Configuration = new CashShopSettings() }, true);
         var events = new SeasonNineEventsPlugIn { Configuration = new SeasonNineEventsConfiguration { Enabled = true, FileName = Path.Combine(this._folder, "s9.json") } };
-        var jewel = this.Configuration.Items.First(i => i is { Group: 14, Number: 16 });
-        var offer = new LeftoverExchangeOffer { Id = "x", NameEn = "x", NameVi = "x", InputGroup = 14, InputNumber = 16, InputCount = 1, RewardCoins = 40, RewardCoinType = CashShopCoinType.WCoinC, RewardZen = 30 };
+        var jewel = this.Configuration.Items.First(i => i is { Group: 14, Number: 13 });
+        var offer = new LeftoverExchangeOffer { Id = "x", NameEn = "x", NameVi = "x", InputGroup = 14, InputNumber = 13, InputCount = 1, RewardCoins = 40, RewardCoinType = CashShopCoinType.WCoinC, RewardZen = 30 };
         var leftovers = new CombiningLeftoversPlugIn { Configuration = new CombiningLeftoversConfiguration { FileName = Path.Combine(this._folder, "leftovers.json"), Recipes = [], ExchangeOffers = [offer] } };
         var codes = new GiftCodesPlugIn { Configuration = new GiftCodesConfiguration { FileName = Path.Combine(this._folder, "codes.json") } };
         codes.GetEngine().Store.Data.Codes.AddRange(

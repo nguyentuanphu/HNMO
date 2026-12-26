@@ -80,7 +80,8 @@ public sealed class WebsiteGiftBoxController(IPersistenceContextProvider persist
 
             var now = this._clock.GetUtcNow().UtcDateTime;
             var givesCoins = await CoinRewardSettings.AreCoinsGivenAsync(persistence, token).ConfigureAwait(false);
-            box.NoteCoins(givesCoins, now);
+            var coinsWait = !HNMO.GameLogic.CashShop.CashShopFeaturePlugIn.GivesNewCoins;
+            box.NoteCoins(!coinsWait, now);
             if (!collect)
             {
                 return await this.ReplyAsync(box, game, initial, account, selection).ConfigureAwait(false);
@@ -99,7 +100,7 @@ public sealed class WebsiteGiftBoxController(IPersistenceContextProvider persist
             }
 
             token.ThrowIfCancellationRequested();
-            var collection = new GiftBoxCollection(box, game, logger, givesCoins);
+            var collection = new GiftBoxCollection(box, game, logger, givesCoins, coinsWait);
             var result = await collection.CollectAsync(owned, current, selection.LetterId!.Value, selection.CharacterId!.Value, now, () => owned.SaveChangesAsync(token)).ConfigureAwait(false);
             if (this._injectedRows is null && result.Status == "Applied" && result.Receipt is { } receipt)
             {
