@@ -97,4 +97,17 @@ bool CloseHnmoWindows()
     }
     return closed;
 }
+
+void KeepOneHnmoWindow()
+{
+    static const HnmoWindow* s_Shown = nullptr;
+    const HnmoWindow* newest = nullptr;
+    for (const HnmoWindow& window : kWindows)
+        if (window.isOpen() && (newest == nullptr || newest == s_Shown))
+            newest = &window;
+    for (const HnmoWindow& window : kWindows)
+        if (&window != newest && window.isOpen())
+            window.close();
+    s_Shown = newest;
+}
 } // namespace mu::ui::hnmo

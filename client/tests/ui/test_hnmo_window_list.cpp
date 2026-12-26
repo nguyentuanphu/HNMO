@@ -105,6 +105,38 @@ TEST_CASE("each realm offers its own HNMO windows [ui][hnmo]")
         CHECK_FALSE(Offers(window, RealmKey::SeasonSix, true));
 }
 
+TEST_CASE("opening an HNMO window closes the one before it [ui][hnmo]")
+{
+    using mu::ui::hnmo::KeepOneHnmoWindow;
+    mu::ui::hnmo::CloseHnmoWindows();
+    KeepOneHnmoWindow();
+    const auto windows = HnmoWindows();
+    const auto openNow = [&] {
+        std::vector<std::string> names;
+        for (const HnmoWindow& window : windows)
+            if (window.isOpen())
+                names.push_back(window.name);
+        return names;
+    };
+    // Each after each other one, so the order of the list doesn't matter; add stats and milestones are among them.
+    for (const HnmoWindow& first : windows)
+        for (const HnmoWindow& second : windows)
+        {
+            if (&first == &second)
+                continue;
+            first.open();
+            KeepOneHnmoWindow();
+            second.open();
+            KeepOneHnmoWindow();
+            KeepOneHnmoWindow();
+            CAPTURE(first.name);
+            CHECK(openNow() == std::vector<std::string>{second.name});
+        }
+    CHECK(mu::ui::hnmo::CloseHnmoWindows());
+    KeepOneHnmoWindow();
+    CHECK(openNow().empty());
+}
+
 TEST_CASE("the windows the server names as off are left out [ui][hnmo]")
 {
     auto& state = GameLogic::SeasonNine::ClientState();

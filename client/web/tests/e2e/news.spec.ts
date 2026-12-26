@@ -84,7 +84,15 @@ test('the news window shows the feed of the season, else the post of the notice,
     news.toggle();
     const all = await text();
     await setLanguage('vi');
-    return { empty, closed, notice, all, vi: await text(), tags: document.querySelectorAll('#hnmo-news-panel b').length };
+    const vi = await text();
+    // Another window in the same place: only the newest one stays.
+    const { HnmoModalPanel } = await load<{ HnmoModalPanel: new (id: string) => { open(): void; isOpen: boolean } }>('/js/ui/hnmoPanel.js');
+    const other = new HnmoModalPanel('another-window');
+    other.open();
+    const afterOther = [news.isOpen, other.isOpen];
+    news.toggle();
+    const afterNews = [news.isOpen, other.isOpen];
+    return { empty, closed, notice, all, vi, afterOther, afterNews, tags: document.querySelectorAll('#hnmo-news-panel b').length };
   }, NEWS_FEED);
   expect(steps.empty).toContain('No announcements.');
   expect(steps.closed).toBe(true);
@@ -94,6 +102,8 @@ test('the news window shows the feed of the season, else the post of the notice,
   expect(steps.vi).toContain('Sự kiện x2 EXP cuối tuần');
   expect(steps.vi).toContain('Tin tức & Thông báo (Shift+N)');
   expect(steps.tags).toBe(0);
+  expect(steps.afterOther).toEqual([false, true]);
+  expect(steps.afterNews).toEqual([true, false]);
 });
 
 test('login screen news panel and C2 F5 2A HnmoNewsNotice chat handler work in EN and VI', async ({ page }) => {
