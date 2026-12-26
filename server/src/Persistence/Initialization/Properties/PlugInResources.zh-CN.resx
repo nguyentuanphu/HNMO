@@ -611,4 +611,19 @@
   <data name="DuelSpectatorsUpdatePlugIn_Description" xml:space="preserve"><value>最多 10 名玩家可以观看决斗；此前每个决斗频道都显示已满。</value></data>
   <data name="EventMonsterValuesUpdatePlugIn_Name" xml:space="preserve"><value>五种活动怪物的数值</value></data>
   <data name="EventMonsterValuesUpdatePlugIn_Description" xml:space="preserve"><value>被诅咒的哥布林和罗兰深渊的四种怪物恢复了生命、攻击和防御。</value></data>
+  <data name="AddLordsMixUpdatePlugIn_Name" xml:space="preserve">
+    <value>领主合成</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_MissingItems" xml:space="preserve">
+    <value>领主合成需要的物品不在物品列表中：{0}。请以相同的组和编号重新添加它们，然后再次安装此更新。</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Description" xml:space="preserve">
+    <value>为城堡的长老添加领主合成：每天一次，占领城堡的战盟的盟主可将30个守护宝石、一个祝福宝石组合和一个灵魂宝石组合（各30个宝石）以及1,000,000,000金币合成为一件带有两到四个卓越属性的卓越武器或防具，或一件普通物品。如果还没有限制，则设置每天一次的限制。</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Name" xml:space="preserve">
+    <value>Classic 0.97d：果实等级表</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
+    <value>将果实合成的果实等级（0 到 4）概率从代码移到可在管理面板中修改的表格中。概率保持不变。</value>
+  </data>
 </root>

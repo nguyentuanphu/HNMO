@@ -1084,4 +1084,19 @@
   <data name="DuelSpectatorsUpdatePlugIn_Description" xml:space="preserve"><value>Bis zu 10 Spieler können einem Duell zusehen; vorher war jeder Duellkanal voll.</value></data>
   <data name="EventMonsterValuesUpdatePlugIn_Name" xml:space="preserve"><value>Werte von fünf Event-Monstern</value></data>
   <data name="EventMonsterValuesUpdatePlugIn_Description" xml:space="preserve"><value>Der verfluchte Goblin und vier Monster von Loren Deep haben wieder Leben, Schaden und Verteidigung.</value></data>
+  <data name="AddLordsMixUpdatePlugIn_Name" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_MissingItems" xml:space="preserve">
+    <value>Der Lord's Mix braucht Gegenstände, die in der Gegenstandsliste fehlen: {0}. Füge sie mit derselben Gruppe und Nummer wieder hinzu und installiere dieses Update danach erneut.</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Description" xml:space="preserve">
+    <value>Fügt dem Senior der Burg den Lord's Mix hinzu: einmal pro Tag mischt der Gildenmeister der Gilde, der die Burg gehört, 30 Juwelen des Wächters, ein gepacktes Juwel des Segens und ein gepacktes Juwel der Seele (je 30 Juwelen) und 1 Milliarde Zen zu einer exzellenten Waffe oder Rüstung mit zwei bis vier exzellenten Optionen oder einer normalen. Setzt die Grenze auf einen Mix pro Tag, wenn es noch keine Grenze gibt.</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Name" xml:space="preserve">
+    <value>Classic 0.97d: Tabelle der Fruchtstufen</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
+    <value>Verschiebt die Chancen der Fruchtstufen (0 bis 4) der Fruchtkombination aus dem Code in eine Tabelle, die im Admin-Panel geändert werden kann. Die Chancen bleiben gleich.</value>
+  </data>
 </root>

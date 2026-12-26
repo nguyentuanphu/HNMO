@@ -26,7 +26,7 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
     private readonly CastleSiegeTaxProvider _castleSiegeTaxProvider = new();
 
     /// <summary>Gets the recipe number (<c>ItemCrafting.Number</c>) bound to this handler.</summary>
-    public byte? CraftingNumber { get; internal set; }
+    public short? CraftingNumber { get; internal set; }
 
     /// <inheritdoc/>
     public async ValueTask<(CraftingResult Result, Item? Item)> DoMixAsync(Player player, byte socketSlot)
@@ -35,6 +35,11 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
         if (player.TemporaryStorage is null)
         {
             return (CraftingResult.Failed, null);
+        }
+
+        if (await this.CheckPreconditionsAsync(player).ConfigureAwait(false) is { } preconditionError)
+        {
+            return (preconditionError, null);
         }
 
         var (error, items, successRate, price) = this.GetRequiredItemsAndPrice(player);
@@ -55,46 +60,26 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
             return (CraftingResult.TooManyItems, null);
         }
 
-        player.Logger.LogInformation("Crafting success chance: {successRate} %", successRate);
-
-        if (!await this._castleSiegeTaxProvider.TryPayChaosCostAsync(player, price).ConfigureAwait(false))
+        var (reservationError, release) = await this.ReserveAsync(player).ConfigureAwait(false);
+        if (reservationError is not null)
         {
-            return (CraftingResult.NotEnoughMoney, null);
+            return (reservationError.Value, null);
         }
 
-        await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
-
-        var success = Rand.NextRandomBool(successRate);
-        if (success)
+        var isSuccess = false;
+        try
         {
-            player.Logger.LogInformation("Crafting succeeded with success chance: {successRate} %", successRate);
-            if (await this.DoTheMixAsync(items, player, socketSlot, successRate).ConfigureAwait(false) is { } item)
+            var result = await this.PayAndMixAsync(player, items, socketSlot, successRate, price).ConfigureAwait(false);
+            isSuccess = result.Result == CraftingResult.Success;
+            return result;
+        }
+        finally
+        {
+            if (!isSuccess && release is not null)
             {
-                player.Logger.LogInformation("Crafted item: {item}", item);
-
-                // Reset backup inventory to avoid old items are restored after success and sudden disconnect of the client.
-                // Newly created items are not in the backup inventory, so they won't be restored in case of a disconnect.
-                // So the best solution is to just clear it and rely on the restore mechanism for the temporary storage.
-                player.BackupInventory = null;
-
-                return (CraftingResult.Success, item);
+                await ReleaseAsync(player, release).ConfigureAwait(false);
             }
-
-            player.Logger.LogInformation("Crafting handler failed to mix the items.");
-            return (CraftingResult.Failed, null);
         }
-
-        player.Logger.LogInformation("Crafting failed with success chance: {successRate} %", successRate);
-
-        // Reset backup inventory to avoid items are restored after failure and sudden disconnect of the client.
-        player.BackupInventory = null;
-        var referencedItemsProtected = items.Any(link => link.ItemRequirement.FailResult == MixResult.DisappearAndProtectReferencedItems && link.Items.Any());
-        foreach (var i in items)
-        {
-            await this.RequiredItemChangeAsync(player, i, false, referencedItemsProtected).ConfigureAwait(false);
-        }
-
-        return (CraftingResult.Failed, null);
     }
 
     /// <inheritdoc/>
@@ -120,6 +105,12 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
         var price = this.GetPrice(successRate, items);
         var rate = ApplyCraftingBonus(successRate, player.Attributes?[Stats.CraftingBonusPercentage] ?? 0);
         return (null, items, PlugIns.GameplayRules.ChaosRatesPlugIn.AdjustSuccessRate(player, this.CraftingNumber, rate), price);
+    }
+
+    /// <inheritdoc/>
+    public virtual (byte SuccessRate, int Price)? GetPreview(Player player)
+    {
+        return this.GetRequiredItemsAndPrice(player) is (null, var items, var successRate, var price) ? (this.GetShownSuccessRate(items, successRate), price) : null;
     }
 
     /// <summary>
@@ -188,6 +179,31 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
             .OfType<ItemDefinition>();
 
     /// <summary>
+    /// Checks the preconditions of the crafting which don't depend on the items, before the price is paid,
+    /// e.g. whether the player is allowed to use it at all.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The error, if the player can't do the crafting; otherwise, <c>null</c>.</returns>
+    protected virtual ValueTask<CraftingResult?> CheckPreconditionsAsync(Player player)
+    {
+        return ValueTask.FromResult<CraftingResult?>(null);
+    }
+
+    /// <summary>
+    /// Reserves what the crafting needs besides its items and its price, e.g. one of a limited number of craftings. It's
+    /// called after all checks, directly before the price is paid.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns>
+    /// The error, if the reservation isn't possible; otherwise, <c>null</c> and the function which takes the reservation
+    /// back. It's called when the crafting doesn't succeed.
+    /// </returns>
+    protected virtual ValueTask<(CraftingResult? Error, Func<ValueTask>? Release)> ReserveAsync(Player player)
+    {
+        return ValueTask.FromResult<(CraftingResult? Error, Func<ValueTask>? Release)>((null, null));
+    }
+
+    /// <summary>
     /// Gets the price based on the success rate and the required items.
     /// </summary>
     /// <param name="successRate">The success rate.</param>
@@ -213,6 +229,59 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
     /// <param name="successRate">The success rate of the combination.</param>
     /// <returns>The created or modified items.</returns>
     protected abstract ValueTask<List<Item>> CreateOrModifyResultItemsAsync(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot, byte successRate);
+
+    private static async ValueTask ReleaseAsync(Player player, Func<ValueTask> release)
+    {
+        try
+        {
+            await release().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogError(ex, "Couldn't take back the reservation of a crafting which didn't succeed.");
+        }
+    }
+
+    private async ValueTask<(CraftingResult Result, Item? Item)> PayAndMixAsync(Player player, IList<CraftingRequiredItemLink> items, byte socketSlot, byte successRate, int price)
+    {
+        player.Logger.LogInformation("Crafting success chance: {successRate} %", successRate);
+
+        if (!await this._castleSiegeTaxProvider.TryPayChaosCostAsync(player, price).ConfigureAwait(false))
+        {
+            return (CraftingResult.NotEnoughMoney, null);
+        }
+
+        await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+
+        // From here on, the items change. Reset the backup inventory, so that the old items aren't restored when the client
+        // suddenly disconnects or something fails. The items which are in the temporary storage then, e.g. the created ones,
+        // are returned by the restore mechanism for the temporary storage.
+        player.BackupInventory = null;
+
+        var success = Rand.NextRandomBool(successRate);
+        if (success)
+        {
+            player.Logger.LogInformation("Crafting succeeded with success chance: {successRate} %", successRate);
+            if (await this.DoTheMixAsync(items, player, socketSlot, successRate).ConfigureAwait(false) is { } item)
+            {
+                player.Logger.LogInformation("Crafted item: {item}", item);
+
+                return (CraftingResult.Success, item);
+            }
+
+            player.Logger.LogInformation("Crafting handler failed to mix the items.");
+            return (CraftingResult.Failed, null);
+        }
+
+        player.Logger.LogInformation("Crafting failed with success chance: {successRate} %", successRate);
+        var referencedItemsProtected = items.Any(link => link.ItemRequirement.FailResult == MixResult.DisappearAndProtectReferencedItems && link.Items.Any());
+        foreach (var i in items)
+        {
+            await this.RequiredItemChangeAsync(player, i, false, referencedItemsProtected).ConfigureAwait(false);
+        }
+
+        return (CraftingResult.Failed, null);
+    }
 
     /// <summary>
     /// Performs the crafting with the specified items.
@@ -386,6 +455,17 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
 
                     item.Durability = item.GetMaximumDurabilityOfOnePiece();
                     player.Logger.LogDebug("Item {0} was downgraded from level {1} to {2}. Item option was removed.", item, previousLevel, item.Level);
+                }
+
+                break;
+            case MixResult.LevelLowered:
+                foreach (var item in itemLink.Items.Where(i => i.Level > itemLink.ItemRequirement.LevelAfterFail))
+                {
+                    var previousLevel = item.Level;
+                    var previousMaxDurability = item.GetMaximumDurabilityOfOnePiece();
+                    item.Level = itemLink.ItemRequirement.LevelAfterFail;
+                    item.Durability = item.GetMaximumDurabilityOfOnePiece() * item.Durability / previousMaxDurability;
+                    player.Logger.LogDebug("Item {Item} was lowered from level {PreviousLevel} to {Level}.", item, previousLevel, item.Level);
                 }
 
                 break;

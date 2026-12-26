@@ -8,6 +8,7 @@ using Bunit;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.Tests.Pages;
 
 /// <summary>The admin page "Arena characters &amp; battles": its route, the gear text and the checks before saving.</summary>
@@ -83,6 +84,16 @@ public class ArenaSettingsPageTests
         {
             HostFeatureSource.Use(null);
         }
+    }
+
+    /// <summary>The page of the Arena says why there is no Lord's Mix, because the castle siege page isn't in its menu.</summary>
+    [Test]
+    public void SaysWhyThereIsNoLordsMix()
+    {
+        using var page = CreatePage();
+        var cut = page.Render<ArenaSettings>(".arena-class");
+
+        Assert.That(cut.Find("#castle-siege-lords-mix-arena p").TextContent, Is.EqualTo(Resources.CastleSiegeLordsMixNotInArena));
     }
 
     /// <summary>What this season doesn't have stays as it is when another value is changed.</summary>

@@ -40,6 +40,9 @@ public partial class CastleSiegeManagement : ComponentBase
     private int _guildScoreWinner;
     private int _guildScoreMembers;
     private int _participantRewardMinSeconds;
+    private bool _lordsMixEnabled;
+    private int _lordsMixLimit;
+    private LordsMixLimitPeriod _lordsMixLimitPeriod;
     private bool _isWorking;
     private GameWords _words = new(null);
 
@@ -115,6 +118,7 @@ public partial class CastleSiegeManagement : ComponentBase
             CastleSiegeAdministrationError.AllInOneDeploymentRequired => Resources.CastleSiegeErrorAllInOneDeploymentRequired,
             CastleSiegeAdministrationError.PlugInInactive => Resources.CastleSiegeErrorPlugInInactive,
             CastleSiegeAdministrationError.RewardOutOfRange => Resources.CastleSiegeErrorRewardOutOfRange,
+            CastleSiegeAdministrationError.LordsMixOutOfRange => Resources.CastleSiegeErrorLordsMixOutOfRange,
             CastleSiegeAdministrationError.RewardItemNotFound => Resources.CastleSiegeErrorRewardItemNotFound,
             CastleSiegeAdministrationError.SaveFailed => Resources.CastleSiegeErrorSaveFailed,
             _ => Resources.CastleSiegeErrorUnexpected,
@@ -175,6 +179,9 @@ public partial class CastleSiegeManagement : ComponentBase
                 this._guildScoreWinner = snapshot.GuildScoreCastleSiege;
                 this._guildScoreMembers = snapshot.GuildScoreCastleSiegeMembers;
                 this._participantRewardMinSeconds = snapshot.ParticipantRewardMinSeconds;
+                this._lordsMixEnabled = snapshot.LordsMixEnabled;
+                this._lordsMixLimit = snapshot.LordsMixLimit;
+                this._lordsMixLimitPeriod = snapshot.LordsMixLimitPeriod;
             }
         }
         catch (Exception exception)
@@ -264,6 +271,20 @@ public partial class CastleSiegeManagement : ComponentBase
             });
     }
 
+    private Task SaveLordsMixAsync()
+    {
+        return this.RunOperationAsync(
+            () => this.ManagementService.SetLordsMixAsync(this._selectedGameServerId!.Value, this._lordsMixEnabled, this._lordsMixLimit, this._lordsMixLimitPeriod),
+            Resources.CastleSiegeLordsMixUpdated,
+            new
+            {
+                serverId = this._selectedGameServerId,
+                enabled = this._lordsMixEnabled,
+                limit = this._lordsMixLimit,
+                perSiegeCycle = this._lordsMixLimitPeriod == LordsMixLimitPeriod.SiegeCycle,
+            });
+    }
+
     private async Task ClearTributeAsync()
     {
         if (!await this.ModalService.ShowQuestionAsync(
@@ -317,6 +338,7 @@ public partial class CastleSiegeManagement : ComponentBase
                 nameof(this.ResetCycleAsync) => "castle_siege_reset_cycle",
                 nameof(this.SaveTaxesAsync) => "castle_siege_set_taxes",
                 nameof(this.SaveRewardsAsync) => "castle_siege_set_rewards",
+                nameof(this.SaveLordsMixAsync) => "castle_siege_set_lords_mix",
                 nameof(this.ClearTributeAsync) => "castle_siege_clear_tribute",
                 nameof(this.RemoveRegistrationAsync) => "castle_siege_remove_registration",
                 _ => throw new InvalidOperationException("Unknown Castle Siege panel action."),

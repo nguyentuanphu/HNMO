@@ -1016,4 +1016,19 @@
   <data name="DuelSpectatorsUpdatePlugIn_Description" xml:space="preserve"><value>Tối đa 10 người chơi xem được một trận đấu tay đôi; trước đây kênh nào cũng báo đầy.</value></data>
   <data name="EventMonsterValuesUpdatePlugIn_Name" xml:space="preserve"><value>Chỉ số của năm quái sự kiện</value></data>
   <data name="EventMonsterValuesUpdatePlugIn_Description" xml:space="preserve"><value>Yêu tinh Bị nguyền và bốn quái của Loren Deep có lại máu, sát thương và phòng thủ.</value></data>
+  <data name="AddLordsMixUpdatePlugIn_Name" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_MissingItems" xml:space="preserve">
+    <value>Lord's Mix cần những vật phẩm không còn trong danh sách vật phẩm: {0}. Hãy thêm lại chúng với đúng nhóm và số, rồi cài lại bản cập nhật này.</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Description" xml:space="preserve">
+    <value>Thêm Lord's Mix cho Castle Senior: mỗi ngày một lần, chủ bang đang giữ lâu đài ghép 30 Ngọc Bảo Vệ (Jewel of Guardian), một gói Ngọc Ước Nguyện và một gói Ngọc Tâm Linh (mỗi gói 30 viên) cùng 1 tỷ zen thành vũ khí hoặc giáp hoàn hảo có hai đến bốn dòng hoàn hảo, hoặc đồ thường. Đặt giới hạn một lần mỗi ngày nếu chưa có giới hạn.</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Name" xml:space="preserve">
+    <value>Classic 0.97d: bảng cấp trái cây</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
+    <value>Chuyển tỉ lệ các cấp trái cây (0 đến 4) khi ghép trái cây từ mã nguồn vào một bảng chỉnh được trong trang quản trị. Tỉ lệ giữ nguyên.</value>
+  </data>
 </root>
