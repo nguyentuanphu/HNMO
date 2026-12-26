@@ -14,7 +14,7 @@ using HNMO.PlugIns;
 /// </summary>
 [Guid("E2F4A891-5B7C-4D32-9E10-7A3B2C8D5F19")]
 [PlugIn]
-[Display(Name = "Custom Title Command (/title)", Description = "Lets players view unlocked custom titles or select their active title (/title <id|auto>).")]
+[Display(Name = nameof(PlugInResources.CustomRankChatCommandPlugIn_Name), Description = nameof(PlugInResources.CustomRankChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class CustomRankChatCommandPlugIn : IChatCommandPlugIn
 {

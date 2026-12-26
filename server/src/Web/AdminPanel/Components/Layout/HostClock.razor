@@ -8,7 +8,7 @@
 
 <span class="hn-host-clock" id="host-clock" title="@this.Title">
     <span class="oi oi-clock" aria-hidden="true"></span>
-    <time datetime="@this._now.ToString("yyyy-MM-ddTHH:mmzzz", CultureInfo.InvariantCulture)"><span class="d-none d-md-inline">@FormatDate(this._now, CultureInfo.CurrentUICulture) </span>@this._now.ToString("HH:mm", CultureInfo.InvariantCulture)</time>
+    <time datetime="@this._now.ToString("yyyy-MM-ddTHH:mmzzz", CultureInfo.InvariantCulture)"><span class="d-none d-md-inline">@FormatDate(this._now, CultureInfo.CurrentUICulture)</span> @this._now.ToString("HH:mm", CultureInfo.InvariantCulture)</time>
     <span class="hn-host-clock__zone">@OffsetLabel(this._now.Offset)</span>
 </span>
 

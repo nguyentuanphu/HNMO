@@ -127,7 +127,7 @@
                             <select id="gb-coin-type" class="form-select form-select-sm" @bind="this._coinType" disabled="@(this._review is not null)">
                                 @foreach (var coin in Enum.GetValues<CashShopCoinType>())
                                 {
-                                    <option value="@coin">@coin</option>
+                                    <option value="@coin">@CoinLabel(coin)</option>
                                 }
                             </select>
                         </div>

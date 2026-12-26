@@ -25,7 +25,7 @@ using PersistenceIdentifiable = HNMO.Persistence.IIdentifiable;
 /// (with default free vaults, VIP bonus vaults, and coin-purchased extra vaults) (ROADMAP 14.5).
 /// </summary>
 [PlugIn]
-[Display(Name = "Multi-vault storage", Description = "Extra numbered vaults per account (/vault N and /vault buy) backed by PostgreSQL rows.")]
+[Display(Name = nameof(PlugInResources.MultiVaultPlugIn_Name), Description = nameof(PlugInResources.MultiVaultPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9D1E4F28-7A3B-4C95-B812-6F0E3C7D9A24")]
 public sealed class MultiVaultPlugIn :
     IFeaturePlugIn,

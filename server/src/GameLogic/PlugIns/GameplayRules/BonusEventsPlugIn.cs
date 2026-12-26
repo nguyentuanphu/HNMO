@@ -20,7 +20,7 @@ using HNMO.PlugIns;
 /// with EXP/item/zen bonus multipliers, EN/VI chat notices, and event timetable entries (ROADMAP 14.2).
 /// </summary>
 [PlugIn]
-[Display(Name = "Bonus events (happy hours)", Description = "Scheduled Sydney-time EXP, item drop, and zen bonuses per map or server-wide with chat announcements.")]
+[Display(Name = nameof(PlugInResources.BonusEventsPlugIn_Name), Description = nameof(PlugInResources.BonusEventsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7F3B4D92-1E5C-4B8A-9C64-4E2A9D1F7B50")]
 public sealed class BonusEventsPlugIn :
     IFeaturePlugIn,

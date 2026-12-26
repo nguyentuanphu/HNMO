@@ -2421,4 +2421,463 @@
   <data name="PlayerRankingPlugIn_Description" xml:space="preserve">
     <value>Provides the in-game Player Ranking panel (Top Characters, Online, Guilds, Events) and bulk Add Stats distribution window.</value>
   </data>
+  <data name="BlindSkillPlugIn_Name" xml:space="preserve">
+    <value>Blind skill</value>
+  </data>
+  <data name="BlindSkillPlugIn_Description" xml:space="preserve">
+    <value>Blind (master skill of the Dimension Master): blinds the target and those next to it for 7 seconds, cool time 10 seconds.</value>
+  </data>
+  <data name="BloodHowlingSkillPlugIn_Name" xml:space="preserve">
+    <value>Blood Howling skill</value>
+  </data>
+  <data name="BloodHowlingSkillPlugIn_Description" xml:space="preserve">
+    <value>Blood Howling (master skill of the Fist Master): for 60 seconds, attack skills can make the target bleed; cool time 2 minutes.</value>
+  </data>
+  <data name="CureSkillPlugIn_Name" xml:space="preserve">
+    <value>Cure skill</value>
+  </data>
+  <data name="CureSkillPlugIn_Description" xml:space="preserve">
+    <value>Cure (master skill of the High Elf): removes the debuffs of a player, cool time 3 seconds.</value>
+  </data>
+  <data name="IronDefenseSkillPlugIn_Name" xml:space="preserve">
+    <value>Iron Defense skill</value>
+  </data>
+  <data name="IronDefenseSkillPlugIn_Description" xml:space="preserve">
+    <value>Iron Defense (master skill of the Lord Emperor): more defense and health for 10 seconds, cool time 1 minute.</value>
+  </data>
+  <data name="PartyHealingSkillPlugIn_Name" xml:space="preserve">
+    <value>Party Healing skill</value>
+  </data>
+  <data name="PartyHealingSkillPlugIn_Description" xml:space="preserve">
+    <value>Party Healing (master skill of the High Elf): heals the target and 3 party members around it, 20 % less each time, cool time 10 seconds.</value>
+  </data>
+  <data name="PoisonArrowSkillPlugIn_Name" xml:space="preserve">
+    <value>Poison Arrow skill</value>
+  </data>
+  <data name="PoisonArrowSkillPlugIn_Description" xml:space="preserve">
+    <value>Poison Arrow (master skill of the High Elf): damage and poison for 10 seconds, cool time 10 seconds.</value>
+  </data>
+  <data name="AntiCheatPlugIn_Name" xml:space="preserve">
+    <value>Anti-Cheat Authority &amp; Audit</value>
+  </data>
+  <data name="AntiCheatPlugIn_Description" xml:space="preserve">
+    <value>Per-IP connection cap, agility-aware attack rate authority, safe-zone audit, and violation log.</value>
+  </data>
+  <data name="BannedWordsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Banned Words Filter</value>
+  </data>
+  <data name="BannedWordsPlugIn_Description" xml:space="preserve">
+    <value>Filters banned and reserved English and Vietnamese words in chat and character, guild, and account names (ON by default).</value>
+  </data>
+  <data name="BufferNpcPlugIn_Name" xml:space="preserve">
+    <value>HNMO Buffer NPC</value>
+  </data>
+  <data name="BufferNpcPlugIn_Description" xml:space="preserve">
+    <value>Gives a configurable set of buffs to characters under an admin-configured level (OFF by default).</value>
+  </data>
+  <data name="CatchupCapPlugIn_Name" xml:space="preserve">
+    <value>HNMO Catch-up Level Cap</value>
+  </data>
+  <data name="CatchupCapPlugIn_Description" xml:space="preserve">
+    <value>Rises daily level cap or daily reset cap by N/day after the first player reaches the cap (OFF by default).</value>
+  </data>
+  <data name="AuctionChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Auction chat command (/auction)</value>
+  </data>
+  <data name="AuctionChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Chat command /auction to list, bid, cancel, and claim item auctions.</value>
+  </data>
+  <data name="CustomRankChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Custom Title Command (/title)</value>
+  </data>
+  <data name="CustomRankChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Lets players view unlocked custom titles or select their active title (/title &lt;id|auto&gt;).</value>
+  </data>
+  <data name="GoToPlayerChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Go To Player Command</value>
+  </data>
+  <data name="GoToPlayerChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Moves the Game Master to a target player's map and coordinates.</value>
+  </data>
+  <data name="InspectInventoryChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Inspect Inventory Command</value>
+  </data>
+  <data name="InspectInventoryChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Inspects a target player's Zen, equipped gear, and inventory items.</value>
+  </data>
+  <data name="KickChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Kick Player Command</value>
+  </data>
+  <data name="KickChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Disconnects a target player immediately.</value>
+  </data>
+  <data name="LockChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lock Account Safety Command (/lock)</value>
+  </data>
+  <data name="LockChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Re-locks the second password for vault, trade, and personal shop immediately.</value>
+  </data>
+  <data name="MuteChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Mute Player Command</value>
+  </data>
+  <data name="MuteChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Mutes a target player's chat for the specified minutes.</value>
+  </data>
+  <data name="OfflineTradeChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Offline Trade Command (/offtrade)</value>
+  </data>
+  <data name="OfflineTradeChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Disconnects the client while keeping the character and open personal store alive in town.</value>
+  </data>
+  <data name="PartyPassChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Party password command (/partypass)</value>
+  </data>
+  <data name="PartyPassChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Lets players set a party password or join a party by password with /partypass.</value>
+  </data>
+  <data name="RankingChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Ranking Command (/rank)</value>
+  </data>
+  <data name="RankingChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Displays the top characters in chat and refreshes the in-game Ranking panel.</value>
+  </data>
+  <data name="SpawnMonsterChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Spawn Monster Command</value>
+  </data>
+  <data name="SpawnMonsterChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Spawns a monster or boss at the Game Master's coordinates.</value>
+  </data>
+  <data name="StartEventChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Start Event Command</value>
+  </data>
+  <data name="StartEventChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Starts a mini-game event by short key (bc, cc, ds, it, kanturu).</value>
+  </data>
+  <data name="SummonPlayerChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Summon Player Command</value>
+  </data>
+  <data name="SummonPlayerChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Brings a target player to the Game Master's coordinates.</value>
+  </data>
+  <data name="VaultChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Multi-vault command (/vault)</value>
+  </data>
+  <data name="VaultChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Switch active vault (/vault N) or buy extra vaults (/vault buy).</value>
+  </data>
+  <data name="CombiningLeftoversPlugIn_Name" xml:space="preserve">
+    <value>HNMO Combining Leftovers</value>
+  </data>
+  <data name="CombiningLeftoversPlugIn_Description" xml:space="preserve">
+    <value>Upgrade leftover boxes with jewels and exchange surplus event materials (OFF by default).</value>
+  </data>
+  <data name="CustomRanksPlugIn_Name" xml:space="preserve">
+    <value>HNMO Custom Ranks &amp; Titles</value>
+  </data>
+  <data name="CustomRanksPlugIn_Description" xml:space="preserve">
+    <value>Awards custom titles by level, resets, VIP level, or achievements and shows them next to character names (OFF by default).</value>
+  </data>
+  <data name="EconomyDashboardPlugIn_Name" xml:space="preserve">
+    <value>Economy dashboard</value>
+  </data>
+  <data name="EconomyDashboardPlugIn_Description" xml:space="preserve">
+    <value>Tracks daily zen, coins, jewels, top holders, drop/sink rates, and sudden-jump anomalies.</value>
+  </data>
+  <data name="ContractChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Escrow Contract Command (/contract)</value>
+  </data>
+  <data name="ContractChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Opens the Escrow Contracts window, optionally pre-filling a named buyer.</value>
+  </data>
+  <data name="EscrowContractsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Escrow Contracts</value>
+  </data>
+  <data name="EscrowContractsPlugIn_Description" xml:space="preserve">
+    <value>Atomic escrow contracts for items, Zen, coins, and Jewel Bank jewels (OFF by default).</value>
+  </data>
+  <data name="EventAlertsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Event Alerts (Web Push &amp; Discord)</value>
+  </data>
+  <data name="EventAlertsPlugIn_Description" xml:space="preserve">
+    <value>Sends browser Web Push alerts with host-generated VAPID keys and optional Discord channel posts for events/bosses (OFF by default).</value>
+  </data>
+  <data name="FixedItemOptionsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Fixed Item Options</value>
+  </data>
+  <data name="FixedItemOptionsPlugIn_Description" xml:space="preserve">
+    <value>Lets admins pin Skill, Luck, minimum upgrade/option levels, or Excellent options on chosen items (OFF by default).</value>
+  </data>
+  <data name="BonusEventsPlugIn_Name" xml:space="preserve">
+    <value>Bonus events (happy hours)</value>
+  </data>
+  <data name="BonusEventsPlugIn_Description" xml:space="preserve">
+    <value>Scheduled Sydney-time EXP, item drop, and zen bonuses per map or server-wide with chat announcements.</value>
+  </data>
+  <data name="ChaosRatesPlugIn_Name" xml:space="preserve">
+    <value>Chaos machine rates</value>
+  </data>
+  <data name="ChaosRatesPlugIn_Description" xml:space="preserve">
+    <value>Per-recipe and global Chaos Machine success rate multiplier shown to players.</value>
+  </data>
+  <data name="CombatLimitsPlugIn_Name" xml:space="preserve">
+    <value>Combat damage limits</value>
+  </data>
+  <data name="CombatLimitsPlugIn_Description" xml:space="preserve">
+    <value>Caps maximum hit damage and applies PvP and Castle Siege damage reductions.</value>
+  </data>
+  <data name="MapRulesPlugIn_Name" xml:space="preserve">
+    <value>Per-map gameplay rules</value>
+  </data>
+  <data name="MapRulesPlugIn_Description" xml:space="preserve">
+    <value>Overrides PvP, PK penalty, EXP, item drop, and zen drop percentages per map.</value>
+  </data>
+  <data name="MultiVaultPlugIn_Name" xml:space="preserve">
+    <value>Multi-vault storage</value>
+  </data>
+  <data name="MultiVaultPlugIn_Description" xml:space="preserve">
+    <value>Extra numbered vaults per account (/vault N and /vault buy) backed by PostgreSQL rows.</value>
+  </data>
+  <data name="RateTuningPlugIn_Name" xml:space="preserve">
+    <value>Rate &amp; Balance Tuning</value>
+  </data>
+  <data name="RateTuningPlugIn_Description" xml:space="preserve">
+    <value>Jewel of Soul/Life rates, max Life option cap (+16/+28), +15 Chaos broadcast, Zen multiplier, and class PvP/PvM damage scaling.</value>
+  </data>
+  <data name="GremoryCaseSessionPlugIn_Name" xml:space="preserve">
+    <value>Gremory Case session</value>
+  </data>
+  <data name="GremoryCaseSessionPlugIn_Description" xml:space="preserve">
+    <value>Forgets a player's loaded Gremory Case list when the player leaves the world.</value>
+  </data>
+  <data name="HnmoStateRetentionPlugIn_Name" xml:space="preserve">
+    <value>HNMO Player State Archival</value>
+  </data>
+  <data name="HnmoStateRetentionPlugIn_Description" xml:space="preserve">
+    <value>Archives finished seasons/races and expired gift-code claims after N days.</value>
+  </data>
+  <data name="FindTheGmInvasionPlugIn_Name" xml:space="preserve">
+    <value>Find the GM Event</value>
+  </data>
+  <data name="FindTheGmInvasionPlugIn_Description" xml:space="preserve">
+    <value>Spawns a hidden GameMaster NPC on a map on a schedule; finding and talking to it awards coins and zen (OFF by default).</value>
+  </data>
+  <data name="RabbitInvasionPlugIn_Name" xml:space="preserve">
+    <value>Lunar Rabbit Invasion</value>
+  </data>
+  <data name="RabbitInvasionPlugIn_Description" xml:space="preserve">
+    <value>Spawns Strange Rabbits and Hideous Rabbits on a schedule (OFF by default).</value>
+  </data>
+  <data name="SnowmanInvasionPlugIn_Name" xml:space="preserve">
+    <value>Snowman Invasion</value>
+  </data>
+  <data name="SnowmanInvasionPlugIn_Description" xml:space="preserve">
+    <value>Spawns Transformed Snowmen and Cursed Santa on a schedule (OFF by default).</value>
+  </data>
+  <data name="ItemAuctionPlugIn_Name" xml:space="preserve">
+    <value>HNMO Item Auction</value>
+  </data>
+  <data name="ItemAuctionPlugIn_Description" xml:space="preserve">
+    <value>Per-season Item Auction with escrow, last-minute extension, and Gremory Case delivery (OFF by default).</value>
+  </data>
+  <data name="MarketPlugIn_Name" xml:space="preserve">
+    <value>HNMO Item Market</value>
+  </data>
+  <data name="MarketPlugIn_Description" xml:space="preserve">
+    <value>Atomic escrow marketplace for buying and selling items with Zen or coins in-game and on the website (OFF by default).</value>
+  </data>
+  <data name="ItemStackPlugIn_Name" xml:space="preserve">
+    <value>Item stacks</value>
+  </data>
+  <data name="ItemStackPlugIn_Description" xml:space="preserve">
+    <value>Bigger stacks (up to 255 in one slot): free kinds and kinds an account unlocks with coins.</value>
+  </data>
+  <data name="ClearMasterCommandPlugIn_Name" xml:space="preserve">
+    <value>HNMO Clear Master Command</value>
+  </data>
+  <data name="ClearMasterCommandPlugIn_Description" xml:space="preserve">
+    <value>Lets players run /clearmaster to refund spent master skill points.</value>
+  </data>
+  <data name="LiveViewPlugIn_Name" xml:space="preserve">
+    <value>Live character view</value>
+  </data>
+  <data name="LiveViewPlugIn_Description" xml:space="preserve">
+    <value>Counts what each character earns, keeps the history of the last days and sends the live view's alerts. The settings are on the page 'Live character view'.</value>
+  </data>
+  <data name="LuckyNumberPlugIn_Name" xml:space="preserve">
+    <value>HNMO Daily Lucky Number</value>
+  </data>
+  <data name="LuckyNumberPlugIn_Description" xml:space="preserve">
+    <value>Daily number draw with configurable prizes, odds, website picks, and jewel rewards (OFF by default).</value>
+  </data>
+  <data name="MarriageChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Marriage chat command (/marry)</value>
+  </data>
+  <data name="MarriageChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Propose, accept, decline, warp to spouse, change couple title, or divorce via /marry.</value>
+  </data>
+  <data name="MarriagePlugIn_Name" xml:space="preserve">
+    <value>HNMO Marriage</value>
+  </data>
+  <data name="MarriagePlugIn_Description" xml:space="preserve">
+    <value>Proposals, Devias Church ceremonies, couple titles, party hunting bonus, and divorce rules (OFF by default).</value>
+  </data>
+  <data name="MiniGameSpawnGatePlugIn_Description" xml:space="preserve">
+    <value>Spawns a player of a running mini game at the spot the game assigns to him.</value>
+  </data>
+  <data name="MountChainPlugIn_Name" xml:space="preserve">
+    <value>HNMO Mount Chain</value>
+  </data>
+  <data name="MountChainPlugIn_Description" xml:space="preserve">
+    <value>Golden Boss shard drops, duplicate-mount upgrades, salvage, and PvE collection aura (OFF by default).</value>
+  </data>
+  <data name="NewsPlugIn_Name" xml:space="preserve">
+    <value>HNMO News Manager</value>
+  </data>
+  <data name="NewsPlugIn_Description" xml:space="preserve">
+    <value>Bilingual EN/VI news posts for homepage, login screen news panel, and in-game chat notices.</value>
+  </data>
+  <data name="OfflineTradePlugIn_Name" xml:space="preserve">
+    <value>HNMO Offline Trade (/offtrade)</value>
+  </data>
+  <data name="OfflineTradePlugIn_Description" xml:space="preserve">
+    <value>Lets players leave their personal shop open in town while offline, selling for Zen or coins (OFF by default).</value>
+  </data>
+  <data name="PartyOptionsPlugIn_Name" xml:space="preserve">
+    <value>HNMO Party Options</value>
+  </data>
+  <data name="PartyOptionsPlugIn_Description" xml:space="preserve">
+    <value>Adds /partypass password join and Auto-Party hunting spot finder to the P Party window (OFF by default).</value>
+  </data>
+  <data name="QolMineChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Mining Command (/qolmine)</value>
+  </data>
+  <data name="QolMineChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Excavates Zen or jewels cleanly with cooldown and optional pick requirement.</value>
+  </data>
+  <data name="QolPlugIn_Name" xml:space="preserve">
+    <value>QoL Commands &amp; Mining</value>
+  </data>
+  <data name="QolPlugIn_Description" xml:space="preserve">
+    <value>/requests on|off auto-refuse, /srvinfo rate/VIP summary, and /qolmine excavation system.</value>
+  </data>
+  <data name="RequestsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Requests Toggle Command (/requests)</value>
+  </data>
+  <data name="RequestsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Toggles auto-refusal for incoming trade, party, and duel invites.</value>
+  </data>
+  <data name="SrvInfoChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Server Info Command (/srvinfo)</value>
+  </data>
+  <data name="SrvInfoChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows live server XP/drop/Zen rates, caps, and account coins.</value>
+  </data>
+  <data name="BlossomChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Cherry Blossom Command (/blossom)</value>
+  </data>
+  <data name="BlossomChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Exchanges Golden Cherry Blossom Branches for rewards.</value>
+  </data>
+  <data name="LmsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>LMS Chat Command (/lms)</value>
+  </data>
+  <data name="LmsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Joins or checks the Last Man Standing arena event.</value>
+  </data>
+  <data name="LorenChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Loren Deep Chat Command (/loren)</value>
+  </data>
+  <data name="LorenChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Checks Loren Deep assault schedule and wave status.</value>
+  </data>
+  <data name="LuckyCoinChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lucky Coin Command (/luckycoin)</value>
+  </data>
+  <data name="LuckyCoinChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Exchanges stacked Lucky Coins for weighted rewards.</value>
+  </data>
+  <data name="S6MineChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Mining System Chat Command (/mine)</value>
+  </data>
+  <data name="S6MineChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Repairs the Pandora Pick with Jewels of Bless (/mine repair).</value>
+  </data>
+  <data name="RummyChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Mu Rummy Chat Command (/rummy)</value>
+  </data>
+  <data name="RummyChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Plays Mu Rummy mini-game (/rummy combine|start|status|match i j k|finish).</value>
+  </data>
+  <data name="S6EventsPlugIn_Name" xml:space="preserve">
+    <value>Season 6 Events &amp; Exchanges</value>
+  </data>
+  <data name="S6EventsPlugIn_Description" xml:space="preserve">
+    <value>Last Man Standing arena event (/lms), Cherry Blossom Spirit (/blossom), and Lucky Coin (/luckycoin) exchanges.</value>
+  </data>
+  <data name="XMasChatCommandPlugIn_Name" xml:space="preserve">
+    <value>XMas Chat Command (/xmas)</value>
+  </data>
+  <data name="XMasChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Claims Santa Village Christmas blessings or Snowman seasonal gifts.</value>
+  </data>
+  <data name="S9MatchingSessionPlugIn_Name" xml:space="preserve">
+    <value>HNMO Season 9 matching session</value>
+  </data>
+  <data name="S9MatchingSessionPlugIn_Description" xml:space="preserve">
+    <value>Removes a player's matching listings and requests when the player leaves the world.</value>
+  </data>
+  <data name="MuunExchangeNpcPlugIn_Name" xml:space="preserve">
+    <value>HNMO Muun exchange NPC</value>
+  </data>
+  <data name="MuunExchangeNpcPlugIn_Description" xml:space="preserve">
+    <value>Talking to the Muun exchange NPC (Monica) opens the Wizardry Stone exchange.</value>
+  </data>
+  <data name="SeasonPlanPlugIn_Name" xml:space="preserve">
+    <value>HNMO Season Plan</value>
+  </data>
+  <data name="SeasonPlanPlugIn_Description" xml:space="preserve">
+    <value>Locks and unlocks progression stages (+9, Master, Harmony, Wing 2, Fenrir, 380, Wing 3) on dates, boss kills, or player counts (OFF by default).</value>
+  </data>
+  <data name="TalismanPlugIn_Name" xml:space="preserve">
+    <value>HNMO Talismans &amp; Stat Consumables</value>
+  </data>
+  <data name="TalismanPlugIn_Description" xml:space="preserve">
+    <value>Grants passive bonuses or buffs while carrying talismans/figurines in the bag, and supports stat-point consumables up to a configured cap (OFF by default).</value>
+  </data>
+  <data name="TeleportNpcPlugIn_Name" xml:space="preserve">
+    <value>HNMO Teleport NPC</value>
+  </data>
+  <data name="TeleportNpcPlugIn_Description" xml:space="preserve">
+    <value>Lets players talk to configured NPCs to warp to admin-defined maps for Zen with level requirements (OFF by default).</value>
+  </data>
+  <data name="TimetablePlugIn_Name" xml:space="preserve">
+    <value>HNMO Event &amp; Boss Timetable</value>
+  </data>
+  <data name="TimetablePlugIn_Description" xml:space="preserve">
+    <value>Publishes events, invasions (golden, white wizard, rabbits, snowmen, find the GM) and boss schedules with maps and drops (OFF by default).</value>
+  </data>
+  <data name="TopUpMilestonesPlugIn_Name" xml:space="preserve">
+    <value>HNMO Top-up milestones</value>
+  </data>
+  <data name="TopUpMilestonesPlugIn_Description" xml:space="preserve">
+    <value>Rewards accounts once per milestone step when cumulative VND top-ups pass thresholds (OFF by default).</value>
+  </data>
+  <data name="UltimateAutoPlayPlugIn_Name" xml:space="preserve">
+    <value>HNMO Ultimate Autoplay</value>
+  </data>
+  <data name="UltimateAutoPlayPlugIn_Description" xml:space="preserve">
+    <value>Controls Free vs VIP access and switches for Ultimate Autoplay features.</value>
+  </data>
+  <data name="GuildLimitsPlugIn_Name" xml:space="preserve">
+    <value>Guild limits</value>
+  </data>
+  <data name="GuildLimitsPlugIn_Description" xml:space="preserve">
+    <value>The level needed to create a guild and the most members of a guild.</value>
+  </data>
+  <data name="ActivityLogPlugIn_Name" xml:space="preserve">
+    <value>Player activity log</value>
+  </data>
+  <data name="ActivityLogPlugIn_Description" xml:space="preserve">
+    <value>Records trades, valuable drops/pickups, Chaos mixes, NPC shops, personal store, and Item Market actions.</value>
+  </data>
 </root>

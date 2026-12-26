@@ -34,7 +34,7 @@ using Microsoft.Extensions.Logging;
 /// Cherry Blossom Spirit exchange (<c>/blossom</c>), and Delgado Lucky Coin registration (<c>/luckycoin</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "Season 6 Events & Exchanges", Description = "Last Man Standing arena event (/lms), Cherry Blossom Spirit (/blossom), and Lucky Coin (/luckycoin) exchanges.")]
+[Display(Name = nameof(PlugInResources.S6EventsPlugIn_Name), Description = nameof(PlugInResources.S6EventsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8D5A31E9-72C4-4A18-9F6B-3E2D4C5A6B71")]
 public sealed class S6EventsPlugIn :
     IPeriodicTaskPlugIn,

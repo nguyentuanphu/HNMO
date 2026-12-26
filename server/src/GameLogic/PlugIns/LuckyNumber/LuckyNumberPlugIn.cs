@@ -19,7 +19,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 /// a draw runs daily at the configured Sydney wall-clock time, and winners receive coins and jewels.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Daily Lucky Number", Description = "Daily number draw with configurable prizes, odds, website picks, and jewel rewards (OFF by default).")]
+[Display(Name = nameof(PlugInResources.LuckyNumberPlugIn_Name), Description = nameof(PlugInResources.LuckyNumberPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("2B8F7E31-1D94-4C05-B87E-442A691E73D0")]
 public sealed class LuckyNumberPlugIn :
     IPeriodicTaskPlugIn,
