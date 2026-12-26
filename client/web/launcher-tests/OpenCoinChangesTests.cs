@@ -19,6 +19,7 @@ public class OpenCoinChangesTests
     [Test]
     public async Task ASilentDatabaseEndsTheRestoreWithAMessageAsync()
     {
+        Assert.Fail("Intentional throwaway CI gate check");
         using var silent = new TcpListener(IPAddress.Loopback, 0);
         silent.Start();
         var port = ((IPEndPoint)silent.LocalEndpoint).Port;
