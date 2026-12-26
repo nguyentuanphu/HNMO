@@ -246,8 +246,17 @@ TEST_CASE("SeasonDataRoot InitializePak handles loose mode and rejects partial p
     std::filesystem::remove_all(tmpDir);
 }
 
-TEST_CASE("SeasonDataRoot VerifyClientIntegrity and VerifyPreConnectCreditState enforce Ed25519 client integrity and themes/s9")
+TEST_CASE("[data] SeasonDataRoot VerifyClientIntegrity and VerifyPreConnectCreditState enforce Ed25519 client integrity and themes/s9")
 {
+    // The package layout of this platform (macOS: the root is HNMO.app/Contents/Resources).
+#ifdef __APPLE__
+    const std::string gameRel = "HNMO-game.app/Contents/MacOS/Main";
+    const std::vector<std::string> programs = {gameRel};
+#else
+    const std::string gameRel = "game/HNMO-game.exe";
+    const std::vector<std::string> programs = {"HNMO.exe", gameRel};
+#endif
+
     EVP_PKEY_CTX* kctx = EVP_PKEY_CTX_new_id(EVP_PKEY_ED25519, nullptr);
     REQUIRE(kctx != nullptr);
     REQUIRE(EVP_PKEY_keygen_init(kctx) == 1);
@@ -265,7 +274,7 @@ TEST_CASE("SeasonDataRoot VerifyClientIntegrity and VerifyPreConnectCreditState 
     const auto tmpRoot = std::filesystem::temp_directory_path() / "hnmo_client_integrity_test";
     std::filesystem::remove_all(tmpRoot);
     std::filesystem::create_directories(tmpRoot / "Data");
-    std::filesystem::create_directories(tmpRoot / "game");
+    std::filesystem::create_directories((tmpRoot / gameRel).parent_path());
 
     auto signPayload = [&](std::string_view domain, const std::string& body) -> std::string
     {
@@ -293,9 +302,9 @@ TEST_CASE("SeasonDataRoot VerifyClientIntegrity and VerifyPreConnectCreditState 
     };
 
     // Write minimal loose files + signed hnmo.pak containing credit & themes/s9 entries.
+    for (const auto& program : programs)
     {
-        std::ofstream(tmpRoot / "HNMO.exe", std::ios::binary) << "launcher-bytes";
-        std::ofstream(tmpRoot / "game" / "HNMO-game.exe", std::ios::binary) << "game-bytes";
+        std::ofstream(tmpRoot / program, std::ios::binary) << "game-bytes";
     }
 
     const std::vector<std::pair<std::string, std::string>> pakItems = {
@@ -318,40 +327,51 @@ TEST_CASE("SeasonDataRoot VerifyClientIntegrity and VerifyPreConnectCreditState 
         std::ofstream(tmpRoot / "Data" / "hnmo.pak.manifest.json.sig", std::ios::binary) << "{}";
     }
 
+    auto files = nlohmann::json::array();
+    std::vector<std::string> listed = programs;
+    listed.insert(listed.end(), {"Data/hnmo.pak", "Data/hnmo.pak.manifest.json", "Data/hnmo.pak.manifest.json.sig"});
+    for (const auto& rel : listed)
+    {
+        files.push_back({{"path", rel}, {"sha256", sha256Hex(tmpRoot / rel)}, {"role", "credit"}});
+    }
+
     nlohmann::json integrityDoc = {
         {"schemaVersion", 1},
         {"artifactType", "hnmo-desktop-client-integrity"},
         {"version", "1.0.8"},
         {"commit", "abc1234"},
         {"algorithm", "SHA-256"},
-        {"files", nlohmann::json::array({
-            {{"path", "HNMO.exe"}, {"sha256", sha256Hex(tmpRoot / "HNMO.exe")}, {"role", "credit"}},
-            {{"path", "game/HNMO-game.exe"}, {"sha256", sha256Hex(tmpRoot / "game" / "HNMO-game.exe")}, {"role", "credit"}},
-            {{"path", "Data/hnmo.pak"}, {"sha256", sha256Hex(tmpRoot / "Data" / "hnmo.pak")}, {"role", "credit"}},
-            {{"path", "Data/hnmo.pak.manifest.json"}, {"sha256", sha256Hex(tmpRoot / "Data" / "hnmo.pak.manifest.json")}, {"role", "credit"}},
-            {{"path", "Data/hnmo.pak.manifest.json.sig"}, {"sha256", sha256Hex(tmpRoot / "Data" / "hnmo.pak.manifest.json.sig")}, {"role", "credit"}},
-        })},
+        {"files", files},
     };
-    const auto integrityStr = integrityDoc.dump();
+    auto writeIntegrity = [&](const nlohmann::json& doc)
     {
-        std::ofstream(tmpRoot / "Data" / "hnmo.client.integrity.json", std::ios::binary) << integrityStr;
+        const auto body = doc.dump();
+        std::ofstream(tmpRoot / "Data" / "hnmo.client.integrity.json", std::ios::binary) << body;
         std::ofstream(tmpRoot / "Data" / "hnmo.client.integrity.json.sig", std::ios::binary)
-            << signPayload("HNMO-CLIENT-INTEGRITY-V1\n", integrityStr);
-    }
+            << signPayload("HNMO-CLIENT-INTEGRITY-V1\n", body);
+    };
 
+    // A signed list without this platform's game program is refused.
     std::string err;
+    nlohmann::json withoutGame = integrityDoc;
+    withoutGame["files"].erase(programs.size() - 1);
+    writeIntegrity(withoutGame);
+    REQUIRE_FALSE(Data::SeasonData::VerifyClientIntegrity(err, tmpRoot, publicPem));
+    CHECK(err.find("missing required entry") != std::string::npos);
+
+    writeIntegrity(integrityDoc);
     REQUIRE(Data::SeasonData::VerifyClientIntegrity(err, tmpRoot, publicPem));
     REQUIRE(Data::SeasonData::VerifyPreConnectCreditState(err, tmpRoot, publicPem));
 
-    // Tamper loose HNMO-game.exe -> refused pre-connect
+    // Tamper the game program -> refused pre-connect
     {
-        std::ofstream(tmpRoot / "game" / "HNMO-game.exe", std::ios::binary) << "tampered";
+        std::ofstream(tmpRoot / gameRel, std::ios::binary) << "tampered";
     }
     REQUIRE_FALSE(Data::SeasonData::VerifyPreConnectCreditState(err, tmpRoot, publicPem));
 
-    // Restore HNMO-game.exe, remove themes/s9/tokens.ini from pak -> refused pre-connect
+    // Restore it, remove themes/s9/tokens.ini from pak -> refused pre-connect
     {
-        std::ofstream(tmpRoot / "game" / "HNMO-game.exe", std::ios::binary) << "game-bytes";
+        std::ofstream(tmpRoot / gameRel, std::ios::binary) << "game-bytes";
     }
     REQUIRE(Data::SeasonData::VerifyPreConnectCreditState(err, tmpRoot, publicPem));
 

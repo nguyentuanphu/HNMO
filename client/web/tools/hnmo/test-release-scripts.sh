@@ -553,6 +553,56 @@ if command -v openssl > /dev/null; then
   upload_macos_only "$tmp/dmac_u" 1.0.9
   check "decoupled macOS-only unsigned with REQUIRE_SIGNED_RELEASE=1: exit 5" "$RC" 5
   check "decoupled macOS-only unsigned writes nothing" "$(ls "$FAKE_R2/bkt/releases/1.0.9" 2>/dev/null | wc -l | tr -d ' ')" 0
+
+  # HNMO_MACOS_CLIENT_ONLY=1 adds the macOS game client (legacy or per-arch x64/arm64 zips) and touches nothing else.
+  upload_macos_client() { # <dir> <version> [env...]
+    local dir="$1" version="$2"; shift 2
+    : > "$FAKE_R2/_puts.log"
+    OUT="$(env FAKE_R2="$FAKE_R2" AWS_BIN="$tmp/aws" R2_ACCOUNT_ID=fake R2_BUCKET=bkt AWS_ACCESS_KEY_ID=id AWS_SECRET_ACCESS_KEY=secret-value-xyz \
+      HNMO_CLIENT_PUBLIC_KEY="$tmp/ck1.pub.pem" HNMO_MACOS_CLIENT_ONLY=1 "$@" "$UPLOADER" "$version" "$dir" "$dir" 2>&1)"; RC=$?
+  }
+  mac_client_zip() { # <dir> <stem> <version> <text> [platform] [arch]
+    local dir="$1" stem="$2" version="$3" text="$4" plat="${5:-macos}" arch="${6:-arm64}"
+    mkdir -p "$dir"; printf '%s' "$text" > "$dir/$stem.zip"
+    HNMO_SIGNING_KEY_FILE="$tmp/ck1.pem" python3 "$tools/package-signing.py" sign-client --platform "$plat" --arch "$arch" --zip "$dir/$stem.zip" --version "$version" --commit abc1234 --trusted-public-key "$tmp/ck1.pub.pem" > /dev/null
+  }
+  mac_client() { rm -rf "$1"; mac_client_zip "$1" HNMO-client-macos "$2" "$3" "${4:-macos}" arm64; }
+  stored="$FAKE_R2/bkt/releases/1.0.8"
+  mac_client "$tmp/mc" 1.0.8 "mac client 1.0.8"
+  upload_macos_client "$tmp/mc" 1.0.8
+  check "macOS client: exit 0" "$RC" 0
+  check "macOS client: zip stored last, with its manifest and signature" "$(puts | tr '\n' ' ')" "releases/1.0.8/HNMO-client-macos.manifest.json.sig releases/1.0.8/HNMO-client-macos.manifest.json releases/1.0.8/HNMO-client-macos.zip "
+  check "macOS client: the server file is untouched" "$(cat "$stored/HNMO-macos.zip")" "macos app 1.0.8"
+  upload_macos_client "$tmp/mc" 1.0.8
+  check "macOS client rerun: exit 0, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "0:0"
+  mac_client "$tmp/mc2" 1.0.8 "other mac client"
+  upload_macos_client "$tmp/mc2" 1.0.8
+  check "macOS client with other bytes: exit 3, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "3:0"
+  printf 'tamper' >> "$tmp/mc/HNMO-client-macos.zip"
+  upload_macos_client "$tmp/mc" 1.0.8
+  check "macOS client changed after signing: exit 5, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "5:0"
+  mac_client "$tmp/mc3" 1.0.8 "win client" windows
+  upload_macos_client "$tmp/mc3" 1.0.8
+  check "macOS client signed for another system: exit 5, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "5:0"
+  rm -f "$tmp/mc2/HNMO-client-macos.manifest.json.sig"
+  upload_macos_client "$tmp/mc2" 1.0.8
+  check "macOS client without its signature: exit 2, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "2:0"
+  upload_macos_client "$tmp/mc3" 1.0.8 HNMO_MACOS_ONLY=1
+  check "macOS client mode is used alone: exit 2" "$RC" 2
+
+  # Separate x64 and arm64 macOS client archives with strict arch checks.
+  rm -rf "$tmp/mc_arch"
+  mac_client_zip "$tmp/mc_arch" HNMO-client-macos-x64 1.0.8 "mac x64 1.0.8" macos x64
+  mac_client_zip "$tmp/mc_arch" HNMO-client-macos-arm64 1.0.8 "mac arm64 1.0.8" macos arm64
+  upload_macos_client "$tmp/mc_arch" 1.0.8
+  check "macOS client dual-arch upload: exit 0" "$RC" 0
+  check "macOS client dual-arch order" "$(puts | tr '\n' ' ')" "releases/1.0.8/HNMO-client-macos-x64.manifest.json.sig releases/1.0.8/HNMO-client-macos-x64.manifest.json releases/1.0.8/HNMO-client-macos-x64.zip releases/1.0.8/HNMO-client-macos-arm64.manifest.json.sig releases/1.0.8/HNMO-client-macos-arm64.manifest.json releases/1.0.8/HNMO-client-macos-arm64.zip "
+  rm -rf "$tmp/mc_x64_bad"
+  mac_client_zip "$tmp/mc_x64_bad" HNMO-client-macos-x64 1.0.9 "wrong arch" macos arm64
+  upload_macos_client "$tmp/mc_x64_bad" 1.0.9 HNMO_MACOS_CLIENT_ARCH=x64
+  check "macOS client x64 zip signed as arm64: exit 5, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "5:0"
+  upload_macos_client "$tmp/mc_arch" 1.0.8 HNMO_MACOS_CLIENT_ARCH=ppc
+  check "macOS client invalid HNMO_MACOS_CLIENT_ARCH: exit 2" "$RC" 2
   unset PER_OS_TOOLS UPLOADER
 fi
 
