@@ -420,7 +420,7 @@ public partial class DiscordSetup : IDisposable
         publisher.SetConfiguration(publisherSettings, new ByDataSourceReferenceHandler(this.GameConfigurationSource));
         if (!await context.SaveChangesAsync().ConfigureAwait(true))
         {
-            throw new InvalidOperationException(L("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu."));
+            throw new HNMO.Interfaces.HostVisibleException(L("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu."));
         }
     }
 

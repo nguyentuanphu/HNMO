@@ -5,7 +5,9 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 using System;
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.Extensions.Logging;
 
@@ -24,7 +26,7 @@ public static class AdminHostError
     /// </summary>
     public static string ForHost(Exception ex, ILogger logger, string actionContext, string fallbackEn, string fallbackVi)
     {
-        if (ex is AdminOperationException)
+        if (ex is AdminOperationException or ValidationException or IHostVisibleException)
         {
             logger.LogWarning(ex, "{Action}: {Reason}", actionContext, ex.Message);
             return ex.Message;

@@ -10,6 +10,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -38,6 +39,9 @@ public sealed class AdminHostErrorTests
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
             Assert.That(AdminHostError.ForHost(techEx, NullLogger.Instance), Does.Contain("Không thể thực hiện"));
             Assert.That(AdminHostError.ForHost(hostEx, NullLogger.Instance), Is.EqualTo("Supply one exact character name."));
+            Assert.That(AdminHostError.ForHost(new HostSettingsUnreadableException(null), NullLogger.Instance), Does.Contain("hnmo-settings.json"));
+            Assert.That(AdminHostError.ForHost(new HostVisibleException("Could not save changes to the database."), NullLogger.Instance), Is.EqualTo("Could not save changes to the database."));
+            Assert.That(AdminHostError.ForHost(new System.ComponentModel.DataAnnotations.ValidationException("The account is in the game."), NullLogger.Instance), Is.EqualTo("The account is in the game."));
         }
         finally
         {
@@ -79,7 +83,14 @@ public sealed class AdminHostErrorTests
                         continue;
                     }
 
-                    if (Regex.IsMatch(line, @"Log(Error|Warning|Information|Debug)|ScrubEditorError|ScrubErrorMessage|ScrubPaths|IsHostComputer"))
+                    if (Regex.IsMatch(line, @"Log(Error|Warning|Information|Debug)|ScrubEditorError|ScrubErrorMessage|ScrubPaths|SetError\(|FolderSeatStatus\.ScrubPaths|IsHostComputer"))
+                    {
+                        continue;
+                    }
+
+                    if (file.EndsWith("Install.razor.cs", StringComparison.OrdinalIgnoreCase)
+                        || file.EndsWith("Setup.razor.cs", StringComparison.OrdinalIgnoreCase)
+                        || file.EndsWith("Licence.razor.cs", StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }

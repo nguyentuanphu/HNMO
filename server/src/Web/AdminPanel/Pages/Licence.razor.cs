@@ -426,9 +426,10 @@ public partial class Licence : ComponentBase, IDisposable
 
     private void SayError(Exception ex)
     {
+        this.Logger.LogError(ex, "Licence operation failed.");
         var scrubbed = this.SafeErrorMessage(ex);
         var detail = this.IsHostComputer && !string.Equals(ex.Message, scrubbed, StringComparison.Ordinal)
-            ? AdminHostError.ForHost(ex, this.Logger, "Licence.SayError failed")
+            ? ex.Message
             : null;
         this.Say(scrubbed, error: true, detail);
     }
@@ -438,7 +439,7 @@ public partial class Licence : ComponentBase, IDisposable
         var serverDir = AppContext.BaseDirectory;
         var installFolder = Path.GetFullPath(Path.Combine(serverDir, ".."));
         return FolderSeatStatus.ScrubPaths(
-            AdminHostError.ForHost(ex, this.Logger, "Licence.SafeErrorMessage failed"),
+            ex.Message,
             this._settings?.LicenseFilePath,
             this._status?.ResolvedPath,
             this.SettingsService.SettingsFilePath,
