@@ -81,6 +81,11 @@ public sealed class LauncherLocalizationParityTests
                 Assert.That(macVal.En, Is.EqualTo(winVal.En), $"EN mismatch for Windows '{winKey}' vs macOS '{macKey}'");
                 Assert.That(macVal.Vi, Is.EqualTo(winVal.Vi), $"VI mismatch for Windows '{winKey}' vs macOS '{macKey}'");
             }
+
+            // ResumeSeason uses " {0}" on Windows while macOS appends the season name to ResumePrefix.
+            Assert.That(winMap.ContainsKey("ResumeSeason") && macMap.ContainsKey("ResumePrefix"), Is.True);
+            Assert.That(macMap["ResumePrefix"].En + " {0}", Is.EqualTo(winMap["ResumeSeason"].En), "EN mismatch for ResumeSeason vs ResumePrefix");
+            Assert.That(macMap["ResumePrefix"].Vi + " {0}", Is.EqualTo(winMap["ResumeSeason"].Vi), "VI mismatch for ResumeSeason vs ResumePrefix");
         });
     }
 

@@ -26,7 +26,7 @@ public static class LauncherLocalization
             ["HeroEyebrow"] = ("HNMO REALMS", "HNMO • SERVER"),
             ["HeroHeadlineDefault"] = ("Step back into Lorencia", "Trở lại lục địa Lorencia"),
             ["ViewServerNews"] = ("View server news ›", "Xem tin server ›"),
-            ["ResumePrefix"] = ("↻ Resume", "↻ Chơi tiếp"),
+            ["ResumePrefix"] = ("↻ Resume", "↻ Vào lại"),
             ["SelectedServerEmpty"] = ("Select or add a server", "Chọn hoặc thêm server"),
             ["ServersHeader"] = ("Servers", "Server"),
             ["MenuAddByUrl"] = ("+ Add server by URL", "+ Thêm server bằng URL"),
