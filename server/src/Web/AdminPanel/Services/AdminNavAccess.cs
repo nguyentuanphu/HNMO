@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Services;
 using System.Reflection;
 using System.Security.Claims;
 using HNMO.GameLogic;
+using HNMO.Integrity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 
@@ -41,6 +42,86 @@ public static class AdminNavAccess
         "stripe",
         "test-tools",
     };
+
+    /// <summary>Pages which aren't marked as shared but work on the Shared Host, which has no world.</summary>
+    private static readonly HashSet<string> SharedHostExtraRoutes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        string.Empty,
+        "admin-guide",
+        "db-log-retention",
+        "setup",
+        "updates",
+    };
+
+    /// <summary>
+    /// The pages without a menu entry which work on the Shared Host: sign-in and error pages, old addresses which lead
+    /// to another page, and the parts of an account which every season shares.
+    /// </summary>
+    private static readonly HashSet<string> SharedHostPagesWithoutMenu = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "access-denied",
+        "accounts/{LoginName}/cash-shop",
+        "config-updates",
+        "create-host-account",
+        "error",
+        "hnmo-update",
+        "host",
+        "licence",
+        "logfiles",
+        "login",
+        "not-found",
+        "server-log",
+    };
+
+    /// <summary>
+    /// Whether a page works on the Shared Host's panel: host, accounts and shared settings do; the pages of a world
+    /// (items, maps, events, rates, ...) are in the panel of each season.
+    /// </summary>
+    /// <param name="entry">The menu page.</param>
+    /// <returns><c>true</c> when the page works without a world.</returns>
+    public static bool WorksOnSharedHost(AdminNavEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.Scope == AdminNavScope.Shared
+            || SharedHostExtraRoutes.Contains(entry.Route)
+            || SeasonPanels.IsSharedHostSettingsRoute(entry.Route);
+    }
+
+    /// <summary>
+    /// Whether an address of this panel is a page of a season, on the Shared Host's panel which has no world. Such a
+    /// page isn't opened there: it would fail, or show the old copy of a world which has moved to its own database.
+    /// </summary>
+    /// <param name="url">The base-relative address.</param>
+    /// <returns><c>true</c> on the Shared Host for a page which only works in a season's panel.</returns>
+    public static bool NeedsSeasonPanel(string? url)
+        => HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled()
+            && FindTemplate(url) is { } template
+            && !WorksOnSharedHost(template);
+
+    private static bool WorksOnSharedHost(string template)
+        => AdminNavCatalog.FindByRoute(template) is { } entry
+            ? WorksOnSharedHost(entry)
+            : SharedHostPagesWithoutMenu.Contains(template);
+
+    private static string? FindTemplate(string? url)
+    {
+        var path = url ?? string.Empty;
+        var cut = path.IndexOfAny(['?', '#']);
+        var segments = (cut >= 0 ? path[..cut] : path).Split('/', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var (template, _) in RouteTemplates.Value)
+        {
+            if (Matches(template, segments))
+            {
+                return string.Join('/', template);
+            }
+        }
+
+        return null;
+    }
+
+    private static bool HasRight(string? route, IReadOnlySet<string> allowedPolicies)
+        => IsTestToolRouteAvailable(route)
+           && (PolicyFor(route) is not { } policy || allowedPolicies.Contains(policy));
 
     /// <summary>
     /// Whether a route is available in the current test-tool environment (non-test-tool routes are always available;
@@ -118,9 +199,22 @@ public static class AdminNavAccess
     /// <param name="featureGate">Optional Hub runtime feature gate override.</param>
     /// <returns><c>true</c> when the page can be opened.</returns>
     public static bool CanOpen(string? route, IReadOnlySet<string> allowedPolicies, IHubFeatureGate? featureGate)
-        => IsTestToolRouteAvailable(route)
-           && (PolicyFor(route) is not { } policy || allowedPolicies.Contains(policy))
+        => HasRight(route, allowedPolicies)
            && (featureGate ?? HubFeatureGate.Default).IsRouteAllowed(route);
+
+    /// <summary>
+    /// Whether a page is closed only because this server has no Google account. The menu still shows it, with a lock:
+    /// the host sees what there is, and the page says how to open it. The test bots of the developer aren't named to anybody.
+    /// </summary>
+    /// <param name="route">The page route.</param>
+    /// <param name="featureGate">Optional runtime feature gate override.</param>
+    /// <returns><c>true</c> when signing in with Google opens it.</returns>
+    public static bool NeedsGoogleAccount(string? route, IHubFeatureGate? featureGate)
+        => (featureGate ?? HubFeatureGate.Default) is var gate
+           && !gate.IsRouteAllowed(route)
+           && gate.ResolveRouteFeatureId(route) is { } feature
+           && feature.StartsWith(HostFeatureSource.IdPrefix, StringComparison.Ordinal)
+           && feature != HostFeatureSource.IdPrefix + HostFeatureKeys.TestBots;
 
     /// <summary>
     /// Whether a menu page is shown to a person: they may open it (<see cref="CanOpen"/>), it exists in this deployment
@@ -148,9 +242,11 @@ public static class AdminNavAccess
     public static bool IsVisible(AdminNavEntry entry, IReadOnlySet<string> allowedPolicies, bool networkAnalyzerAvailable, string season, IHubFeatureGate? featureGate)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        return CanOpen(entry.Route, allowedPolicies, featureGate)
+        return HasRight(entry.Route, allowedPolicies)
+            && ((featureGate ?? HubFeatureGate.Default).IsRouteAllowed(entry.Route) || NeedsGoogleAccount(entry.Route, featureGate))
             && ExistsHere(entry.Route, networkAnalyzerAvailable)
-            && entry.IsShownIn(season);
+            && entry.IsShownIn(season)
+            && (!HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled() || WorksOnSharedHost(entry));
     }
 
     /// <summary>
@@ -212,6 +308,12 @@ public static class AdminNavAccess
 
     private static bool Matches(string[] template, string[] segments)
     {
+        if (template is [.., var last] && last.StartsWith("{*", StringComparison.Ordinal))
+        {
+            template = template[..^1];
+            segments = segments[..Math.Min(segments.Length, template.Length)];
+        }
+
         if (template.Length != segments.Length)
         {
             return false;

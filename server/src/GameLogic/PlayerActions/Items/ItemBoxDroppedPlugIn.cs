@@ -41,7 +41,7 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
         var (item, droppedMoneyAmount, dropEffect) = player.GameContext.DropGenerator.GenerateItemDrop(itemDropGroups);
         if (droppedMoneyAmount is not null)
         {
-            var droppedMoney = new DroppedMoney(droppedMoneyAmount.Value, player.Position, player.CurrentMap!);
+            var droppedMoney = new DroppedMoney(droppedMoneyAmount.Value, player.Position, player.CurrentMap!) { IsFromTestSpeedUp = TestModeGameSpeed.IsFromSpeedUp([player]) };
             await player.CurrentMap!.AddAsync(droppedMoney).ConfigureAwait(false);
         }
 
@@ -53,7 +53,9 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
                 item.EnsureSerial();
             }
 
-            var droppedItem = new DroppedItem(item, player.Position, player.CurrentMap!, player);
+            // The opener and the party have the pickup priority, as for the drops of a monster.
+            IEnumerable<object> owners = player.Party?.PartyList.ToList<object>() ?? [player];
+            var droppedItem = new DroppedItem(item, player.Position, player.CurrentMap!, player, owners);
             await player.CurrentMap!.AddAsync(droppedItem).ConfigureAwait(false);
             activity?.RecordLoot(player, item, $"Box={sourceItem.Definition.Name.ValueInNeutralLanguage}");
         }

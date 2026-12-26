@@ -328,7 +328,7 @@ internal sealed class TrayAppContext : ApplicationContext
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
-            var errMsg = TrayState.DescribeRequestFailure(0, ex, (int)limit.TotalSeconds, this.Settings.Language);
+            var errMsg = TrayState.DescribeRequestFailure(0, ex, (int)limit.TotalSeconds, this.Settings.Language, this._rootDir);
             this.LastActionError = errMsg;
             return new TrayPostResult(false, 0, null, errMsg);
         }
@@ -842,7 +842,8 @@ internal sealed class TrayAppContext : ApplicationContext
                 }
                 else if (proc.ExitCode != 0)
                 {
-                    var (text, logName) = TrayState.StoppedMessage(proc.ExitCode);
+                    var culture = new System.Globalization.CultureInfo(this.Settings.Language);
+                    var (text, logName) = TrayState.StoppedMessage(proc.ExitCode, TrayState.ReadStartError(this._rootDir, this._processStartedUtc, culture), culture);
                     var logFile = Path.Combine(this._rootDir, "save", "logs", logName);
                     var answer = MessageBox.Show(
                         text,
@@ -872,7 +873,12 @@ internal sealed class TrayAppContext : ApplicationContext
             if (await this.IsHealthyAsync().ConfigureAwait(true))
             {
                 await this.RefreshHostWindowSummaryAsync(webPort).ConfigureAwait(true);
-                if (!this._controlForm.IsStartupInProgress)
+                if (this._controlForm.StartupFailed)
+                {
+                    // It answers, but no season runs: the window shows the reason, and nothing says "ready".
+                    this.SetStatus(TrayStatus.Error);
+                }
+                else if (!this._controlForm.IsStartupInProgress)
                 {
                     this.SetStatus(TrayStatus.Ready);
                     this.ShowHostUpdateBalloon();
@@ -941,7 +947,7 @@ internal sealed class TrayAppContext : ApplicationContext
             using var res = await this._http.SendAsync(req, cts.Token).ConfigureAwait(true);
             if (!res.IsSuccessStatusCode)
             {
-                this.ReportSummaryError(TrayState.DescribeRequestFailure((int)res.StatusCode, null, (int)limit.TotalSeconds, this.Settings.Language));
+                this.ReportSummaryError(TrayState.DescribeRequestFailure((int)res.StatusCode, null, (int)limit.TotalSeconds, this.Settings.Language, this._rootDir));
                 return;
             }
 
@@ -950,7 +956,7 @@ internal sealed class TrayAppContext : ApplicationContext
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException)
         {
-            this.ReportSummaryError(TrayState.DescribeRequestFailure(0, ex, (int)limit.TotalSeconds, this.Settings.Language));
+            this.ReportSummaryError(TrayState.DescribeRequestFailure(0, ex, (int)limit.TotalSeconds, this.Settings.Language, this._rootDir));
             return;
         }
 
@@ -1147,7 +1153,7 @@ internal sealed class TrayAppContext : ApplicationContext
         }
 
         // Defensive cleanup of realm PID files (Season 6.3, Season 9, Arena, and Classic 0.97d managed by GameLauncher).
-        foreach (var pidRel in new[] { "server.pid", "server-s9.pid", "server-arena.pid", "server-classic.pid" })
+        foreach (var pidRel in new[] { "server.pid", "server-s6.pid", "server-s9.pid", "server-arena.pid", "server-classic.pid" })
         {
             var pidPath = Path.Combine(this._rootDir, "save", pidRel);
             if (!File.Exists(pidPath))

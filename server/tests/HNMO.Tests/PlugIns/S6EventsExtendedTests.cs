@@ -178,6 +178,7 @@ public class S6EventsExtendedTests
         player.GameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
         player.GameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
         var plugIn = S6EventsPlugIn.Get(player.GameContext)!;
+        plugIn.IsSeasonNineRealm = () => true;
         plugIn.Configuration = new S6EventsConfiguration { Enabled = true, MuRummyEnabled = true, FileName = this._statePath };
 
         var combined = await plugIn.HandleRummyCommandAsync(player, "/rummy combine").ConfigureAwait(false);

@@ -1,6 +1,6 @@
 .account-panel { min-width: 0; }
 .account-mission { padding: 12px 0; border-bottom: 1px solid var(--line); }
-.account-calendar { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; padding-left: 24px; }
+.account-calendar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: 8px; padding-left: 24px; }
 .account-calendar [data-claimed] { opacity: .7; }
 #account-referrals a { display: block; overflow-wrap: anywhere; }
 #account-referrals input, #account-missions select, #account-referrals select { max-width: 100%; min-width: 0; box-sizing: border-box; }
@@ -14,14 +14,16 @@
 #accountMobileNav { display: none; }
 #accountHelp { flex-basis: 100%; padding: 16px; border: 1px solid var(--gold); border-radius: 8px; }
 .account-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-.account-balances { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; margin: 0; }
+.account-balances { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr)); gap: 12px; margin: 0; }
 .account-balances > div { border: 1px solid var(--line); padding: 12px; border-radius: 8px; }
 .account-balances dd { margin: 0; font-size: 24px; font-variant-numeric: tabular-nums; }
 .account-scroll { overflow-x: auto; max-width: 100%; }
 .account-scroll table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .account-scroll th, .account-scroll td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .account-panel .panel { padding: 0; border: 0; background: transparent; }
-#accountMessage { color: var(--error); overflow-wrap: anywhere; }
+#accountMessage { color: var(--muted); overflow-wrap: anywhere; }
+#accountMessage.error { color: var(--error); }
+#accountMessage.ok { color: var(--ok); }
 body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
 @media (max-width: 600px) {
   #accountDashboard.authenticated { grid-template-columns: minmax(0, 1fr); }

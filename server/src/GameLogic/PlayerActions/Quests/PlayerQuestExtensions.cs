@@ -48,9 +48,18 @@ public static class PlayerQuestExtensions
                 .Where(q => q.QualifiedCharacter is null || Equals(q.QualifiedCharacter, player.SelectedCharacter?.CharacterClass))
                 .Where(q => !q.EvolvesIntoInactiveClass(player))
                 .Where(q => !q.LeadsToEvolutionOfLastClass(player))
-                .OrderBy(q => q.Number);
+                .OrderBy(q => q.Number)
+                .ToList();
+        if (possibleQuestsOfGroup is null)
+        {
+            return null;
+        }
 
-        return possibleQuestsOfGroup?.FirstOrDefault(q => q.StartingNumber == number || q.Number == number);
+        // Several quests can have the same starting number; then the next one which isn't finished counts.
+        var questState = player.GetQuestState(group);
+        return possibleQuestsOfGroup.Find(q => q.Number == number)
+               ?? possibleQuestsOfGroup.Find(q => q.StartingNumber == number && !questState.HasFinishedForGood(q))
+               ?? possibleQuestsOfGroup.Find(q => q.StartingNumber == number);
     }
 
     /// <summary>
@@ -63,11 +72,36 @@ public static class PlayerQuestExtensions
         return player.OpenedNpc?.Definition.Quests
                    .Where(q => q.QualifiedCharacter is null
                                || Equals(q.QualifiedCharacter, player.SelectedCharacter?.CharacterClass))
-                   .Where(q => q.MinimumCharacterLevel <= player.Level
-                               && (q.MaximumCharacterLevel == default || q.MaximumCharacterLevel >= player.Level))
+                   .Where(q => q.IsInLevelRangeOf(player) || q.IsInProgressFor(player))
+                   .Where(q => !player.GetQuestState(q.Group).HasFinishedForGood(q))
                    .Where(q => !q.EvolvesIntoInactiveClass(player))
                    .Where(q => !q.LeadsToEvolutionOfLastClass(player))
                ?? Enumerable.Empty<QuestDefinition>();
+    }
+
+    /// <summary>
+    /// Determines whether the player is doing the quest already: it's the active quest of its group.
+    /// </summary>
+    /// <param name="quest">The quest.</param>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c>, if the quest is the active quest of the player; Otherwise, <c>false</c>.</returns>
+    public static bool IsInProgressFor(this QuestDefinition quest, Player player)
+    {
+        return Equals(player.GetQuestState(quest.Group)?.ActiveQuest, quest);
+    }
+
+    /// <summary>
+    /// Determines whether the level of the player is in the level range of the quest, which is required to start it.
+    /// A started quest stays available when the player leaves the range, e.g. by the experience of its monster kills,
+    /// so that it can still be completed.
+    /// </summary>
+    /// <param name="quest">The quest.</param>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c>, if the level of the player is in the level range of the quest; Otherwise, <c>false</c>.</returns>
+    public static bool IsInLevelRangeOf(this QuestDefinition quest, Player player)
+    {
+        return quest.MinimumCharacterLevel <= player.Level
+               && (quest.MaximumCharacterLevel == default || quest.MaximumCharacterLevel >= player.Level);
     }
 
     /// <summary>

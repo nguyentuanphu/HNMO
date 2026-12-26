@@ -22,6 +22,7 @@ using HNMO.Network.PlugIns;
 using HNMO.PlugIns;
 using HNMO.Startup;
 using Microsoft.Extensions.Logging;
+using HNMO.Persistence.Initialization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -254,12 +255,20 @@ public class ConnectServerAndChatServerReliabilityTests
     [Test]
     public async Task ChatServer_StartAsync_CleansUpPartialListenersWhenBindFailsAsync()
     {
-        var (port1, bridge1) = GetFreePortPair();
-        var (port2, _) = GetFreePortPair();
+        using var port1Hold = new TcpListener(IPAddress.Any, 0);
+        using var bridge1Hold = new TcpListener(IPAddress.Any, 0);
+        using var blocker = new TcpListener(IPAddress.Any, 0);
+        port1Hold.Start();
+        bridge1Hold.Start();
+        blocker.Start();
+
+        var port1 = ((IPEndPoint)port1Hold.LocalEndpoint).Port;
+        var bridge1 = ((IPEndPoint)bridge1Hold.LocalEndpoint).Port;
+        var port2 = ((IPEndPoint)blocker.LocalEndpoint).Port;
         ProxyHeader.BridgePortOffset = bridge1 - port1;
 
-        using var blocker = new TcpListener(IPAddress.Any, port2);
-        blocker.Start();
+        port1Hold.Stop();
+        bridge1Hold.Stop();
 
         using var chatServer = new ChatServer(new LoopbackIpAddressResolver(), NullLoggerFactory.Instance, new PlugInManager(null, NullLoggerFactory.Instance, null, null));
         var settings = new ChatServerSettings
@@ -497,8 +506,8 @@ public class ConnectServerAndChatServerReliabilityTests
 
     private static (int Port, int BridgePort) GetFreePortPair()
     {
-        using var first = new TcpListener(IPAddress.Loopback, 0);
-        using var second = new TcpListener(IPAddress.Loopback, 0);
+        using var first = new TcpListener(IPAddress.Any, 0);
+        using var second = new TcpListener(IPAddress.Any, 0);
         first.Start();
         second.Start();
         var a = ((IPEndPoint)first.LocalEndpoint).Port;
@@ -556,6 +565,134 @@ public class ConnectServerAndChatServerReliabilityTests
         {
             this.Disconnected?.Invoke(this, EventArgs.Empty);
             return ValueTask.CompletedTask;
+        }
+    }
+
+    /// <summary>
+    /// Verifies that calling <see cref="ChatServer.StartAsync()"/> before initialization on a cold database
+    /// stays safely stopped without throwing or logging errors.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task ChatServer_StartAsync_UninitializedColdStart_RemainsStoppedWithoutErrorAsync()
+    {
+        var recordingLogs = new RecordingLoggerFactory();
+        using var chatServer = new ChatServer(new LoopbackIpAddressResolver(), recordingLogs, new PlugInManager(null, NullLoggerFactory.Instance, null, null));
+
+        await chatServer.StartAsync().ConfigureAwait(false);
+
+        Assert.That(chatServer.ServerState, Is.EqualTo(ServerState.Stopped));
+        Assert.That(recordingLogs.Entries.Where(e => e.Level >= LogLevel.Error), Is.Empty);
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="ChatServer"/> starts non-blocking with a <see cref="ConfigurableIpResolver"/>,
+    /// publishes its initial fallback address in <see cref="EndpointRegistry"/>, and updates it when resolved.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task ChatServer_StartAsync_ConfigurableIpResolver_NonBlockingColdStartAndAdvertisesEndpointAsync()
+    {
+        var (port, bridgePort) = GetFreePortPair();
+        ProxyHeader.BridgePortOffset = bridgePort - port;
+        var resolvedTcs = new TaskCompletionSource<IPAddress>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slowResolver = new Mock<IIpAddressResolver>();
+        slowResolver.Setup(r => r.ResolveIPv4Async()).Returns(() => new ValueTask<IPAddress>(resolvedTcs.Task));
+        var configurable = new ConfigurableIpResolver(
+            IpResolverType.Public,
+            null,
+            NullLoggerFactory.Instance,
+            allowRuntimeReconfiguration: true,
+            resolverFactory: (_, _) => slowResolver.Object)
+        {
+            InitialLookupWaitBudget = TimeSpan.FromMilliseconds(25),
+        };
+
+        using var chatServer = new ChatServer(configurable, NullLoggerFactory.Instance, new PlugInManager(null, NullLoggerFactory.Instance, null, null));
+        var settings = new ChatServerSettings
+        {
+            ClientTimeout = TimeSpan.FromSeconds(30),
+            ClientCleanUpInterval = TimeSpan.FromSeconds(30),
+            RoomCleanUpInterval = TimeSpan.FromSeconds(30),
+        };
+        settings.Endpoints.Add(new HNMO.ChatServer.ChatServerEndpoint { NetworkPort = port, ClientVersion = new ClientVersion(6, 3, ClientLanguage.English) });
+        chatServer.Initialize(settings);
+
+        await chatServer.StartAsync().ConfigureAwait(false);
+        try
+        {
+            Assert.That(chatServer.ServerState, Is.EqualTo(ServerState.Started));
+            var initialEntry = EndpointRegistry.Snapshot().Single(e => e.Role == "ChatServer" && e.PrimaryPort == port);
+            Assert.That(initialEntry.AdvertisedHost, Is.EqualTo(ConfigurableIpResolver.FallbackAddress.ToString()));
+
+            var roomId = await chatServer.CreateChatRoomAsync().ConfigureAwait(false);
+            var auth = await chatServer.RegisterClientAsync(roomId, "ColdPlayer").ConfigureAwait(false);
+            Assert.That(auth, Is.Not.Null);
+            Assert.That(auth!.HostAddress, Is.EqualTo(ConfigurableIpResolver.FallbackAddress.ToString()));
+
+            resolvedTcs.SetResult(IPAddress.Parse("198.51.100.77"));
+            await WaitUntilAsync(() =>
+            {
+                var snap = EndpointRegistry.Snapshot().FirstOrDefault(e => e.Role == "ChatServer" && e.PrimaryPort == port);
+                return snap?.AdvertisedHost == "198.51.100.77";
+            }).ConfigureAwait(false);
+        }
+        finally
+        {
+            resolvedTcs.TrySetCanceled();
+            await chatServer.ShutdownAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="ChatServerContainer"/> adds the chat server to <c>servers</c> during initialization
+    /// and binds listeners cleanly on restart after database creation without leaking contexts.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task ChatServerContainer_ColdStart_RegistersInServersAndBindsOnStartListenersAsync()
+    {
+        var (port, bridgePort) = GetFreePortPair();
+        ProxyHeader.BridgePortOffset = bridgePort - port;
+        var persistence = new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider();
+        using (var init = persistence.CreateNewConfigurationContext())
+        {
+            var client = init.CreateNew<GameClientDefinition>();
+            client.Version = [0, 97, 0, 0, 0];
+            client.Season = 6;
+            client.Episode = 3;
+            client.Language = ClientLanguage.English;
+
+            var def = init.CreateNew<ChatServerDefinition>();
+            def.ServerId = 0;
+            def.Description = "Chat";
+            var ep = init.CreateNew<HNMO.DataModel.Configuration.ChatServerEndpoint>();
+            ep.Client = client;
+            ep.NetworkPort = port;
+            def.Endpoints.Add(ep);
+            await init.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var plugIns = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
+        var setupService = new HNMO.Persistence.SetupService(persistence, plugIns);
+        var servers = new List<IManageableServer>();
+        using var chatServer = new ChatServer(new LoopbackIpAddressResolver(), NullLoggerFactory.Instance, plugIns);
+        var container = new ChatServerContainer(chatServer, persistence, setupService, NullLogger<ChatServerContainer>.Instance, servers)
+        {
+            ShouldStartGameServersOverride = () => true,
+        };
+
+        try
+        {
+            await container.StartAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(servers, Does.Contain(chatServer));
+            Assert.That(chatServer.ServerState, Is.EqualTo(ServerState.Started), "Normal StartAsync starts the initialized chat server.");
+            Assert.That(servers, Does.Contain(chatServer));
+        }
+        finally
+        {
+            await container.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(servers, Does.Not.Contain(chatServer));
         }
     }
 

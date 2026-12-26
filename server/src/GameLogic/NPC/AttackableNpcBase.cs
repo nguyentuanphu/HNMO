@@ -31,7 +31,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
     private readonly Lock _damageLock = new();
     private readonly Dictionary<Player, long> _damageByPlayer = new();
 
-    private int _health;
+    private readonly NpcHealth _health = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AttackableNpcBase" /> class.
@@ -64,7 +64,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
     public MagicEffectsList MagicEffectList { get; }
 
     /// <inheritdoc />
-    public bool IsAlive { get; private set; }
+    public bool IsAlive => this._health.IsAlive;
 
     /// <summary>
     /// Gets a value indicating whether this <see cref="IAttackable" /> is currently teleporting and can't be directly targeted.
@@ -96,10 +96,11 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
     /// <summary>
     /// Gets or sets the current health.
     /// </summary>
+    /// <remarks>An assignment can't revive a dead NPC; only <see cref="Initialize"/> starts a new life.</remarks>
     public int Health
     {
-        get => Math.Max(Volatile.Read(ref this._health), 0);
-        set => Interlocked.Exchange(ref this._health, value);
+        get => this._health.Value;
+        set => this._health.Assign(value);
     }
 
     /// <summary>Gets the plug-in manager for this NPC's game context.</summary>
@@ -124,6 +125,11 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
             && player_.GameContext.Configuration.Skills.FirstOrDefault(s => s.Number == IceSkillNumber) is { } ice)
         {
             skill = new SkillEntry { Skill = ice };
+        }
+
+        if (this is Monster monster && attacker is Player { Party: not null } partyMember)
+        {
+            partyMember.RememberAttackedMonster(monster);
         }
 
         var hitInfo = await attacker.CalculateDamageAsync(this, skill, isCombo, damageFactor).ConfigureAwait(false);
@@ -185,8 +191,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
     public override void Initialize()
     {
         base.Initialize();
-        this.Health = this.SpawnArea.MaximumHealthOverride ?? (int)this.Attributes[Stats.MaximumHealth];
-        this.IsAlive = true;
+        this._health.Initialize(this.SpawnArea.MaximumHealthOverride ?? (int)this.Attributes[Stats.MaximumHealth]);
     }
 
     /// <summary>
@@ -214,7 +219,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
         if (managed)
         {
             this.Died = null;
-            this.IsAlive = false;
+            this._health.Kill();
             lock (this._damageLock)
             {
                 this._damageByPlayer.Clear();
@@ -245,12 +250,17 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
     /// </param>
     protected async ValueTask HitAsync(HitInfo hitInfo, IAttacker attacker, Skill? skill, bool? isFinalStreakHit = null)
     {
-        if (!this.IsAlive)
+        var outcome = this._health.ApplyDamage(hitInfo.TotalDamage);
+        if (outcome == NpcHealth.DamageOutcome.AlreadyDead)
         {
             return;
         }
 
-        var killed = this.TryHit(hitInfo.TotalDamage, attacker);
+        var killed = outcome == NpcHealth.DamageOutcome.Lethal;
+        if (hitInfo.TotalDamage > 0)
+        {
+            this.RegisterHit(attacker);
+        }
 
         var player = this.GetHitNotificationTarget(attacker);
         if (player is not null)
@@ -317,43 +327,23 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
     }
 
     /// <summary>
-    /// Atomically restores health without exceeding the specified maximum.
+    /// Restores health without exceeding the specified maximum or reviving a dead NPC.
     /// </summary>
     /// <param name="amount">The maximum amount of health to restore.</param>
     /// <param name="maximumHealth">The maximum health after the restoration.</param>
     /// <returns>The restored health.</returns>
     protected int RestoreHealth(int amount, int maximumHealth)
     {
-        if (amount <= 0 || maximumHealth <= 0)
+        var restoredHealth = this._health.Restore(amount, maximumHealth);
+        if (restoredHealth > 0 && this.Health >= maximumHealth)
         {
-            return 0;
-        }
-
-        while (true)
-        {
-            var currentHealth = Volatile.Read(ref this._health);
-            if (currentHealth <= 0 || currentHealth >= maximumHealth)
+            lock (this._damageLock)
             {
-                return 0;
-            }
-
-            var restoredHealth = Math.Min(amount, maximumHealth - currentHealth);
-            if (Interlocked.CompareExchange(
-                    ref this._health,
-                    currentHealth + restoredHealth,
-                    currentHealth) == currentHealth)
-            {
-                if (currentHealth + restoredHealth >= maximumHealth)
-                {
-                    lock (this._damageLock)
-                    {
-                        this._damageByPlayer.Clear();
-                    }
-                }
-
-                return restoredHealth;
+                this._damageByPlayer.Clear();
             }
         }
+
+        return restoredHealth;
     }
 
     /// <summary>
@@ -379,7 +369,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
             {
                 try
                 {
-                    await Task.Delay(this.Definition.RespawnDelay).ConfigureAwait(false);
+                    await Task.Delay(TestModeGameSpeed.Scale(this.CurrentMap, this.Definition.RespawnDelay, TestModeGameSpeed.MinimumRespawnDelay)).ConfigureAwait(false);
                     await this.RespawnAsync(logger).ConfigureAwait(false);
                 }
                 catch (Exception ex)
@@ -500,31 +490,6 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
         }
     }
 
-    private bool TryHit(uint damage, IAttacker attacker)
-    {
-        if (damage > 0)
-        {
-            this.RegisterHit(attacker);
-        }
-
-        if (damage >= this.Health)
-        {
-            this.IsAlive = false;
-            this.Health = 0;
-            return true;
-        }
-
-        try
-        {
-            Interlocked.Add(ref this._health, -(int)damage);
-            return false;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
     /// <summary>
     /// Determines whether killing monsters gives zen in the mini game the killer takes part in.
     /// Like in classic MU, the monsters of Devil Square and Chaos Castle give no zen at all; the
@@ -623,7 +588,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
                 this.Definition.Designation.ValueInNeutralLanguage ?? string.Empty,
                 this.CurrentMap.Definition?.Name.ValueInNeutralLanguage);
 
-            var droppedItem = new DroppedItem(item, dropCoordinates, this.CurrentMap, null, owners);
+            var droppedItem = new DroppedItem(item, dropCoordinates, this.CurrentMap, null, owners) { IsMonsterDrop = true };
             await this.CurrentMap.AddAsync(droppedItem).ConfigureAwait(false);
             activity?.RecordLoot(killer, item, $"Monster={this.Definition.Designation.ValueInNeutralLanguage}");
             await killer.GameContext.PlugInManager.NotifyPlugInsAsync<IMonsterItemDroppedPlugIn>(

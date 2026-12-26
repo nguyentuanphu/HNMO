@@ -255,7 +255,7 @@ public class SeasonsPageTests
 
         public LicenseStatusInfo GetLicenseStatus(string? configuredPath) => new(10, "Default license", "TEST-MACHINE", "license.hnmo", false);
 
-        public Task<string> SaveLicenseFileAsync(string? configuredPath, byte[] content, CancellationToken cancellationToken = default) => Task.FromResult("license.hnmo");
+        public Task SaveLicenseAsync(byte[] content, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class FakeRestartService : IServerRestartService
@@ -738,6 +738,77 @@ public class SeasonsPageTests
         finally
         {
             CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    /// <summary>
+    /// After HNMO gave up moving the Season 6.3 data, the page says why; "Try again" asks first and then lets the launcher
+    /// restart HNMO. While the data is moved it shows how much is done.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task TheDataMoveIsShownAndCanBeTriedAgainAsync()
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        var prevPort = Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName);
+        var prevToken = Environment.GetEnvironmentVariable(HostSetupEndpoints.TokenVariableName);
+        var state = "failed";
+        var asked = 0;
+        Microsoft.AspNetCore.Builder.WebApplication? app = null;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls(
+                new UriBuilder(Uri.UriSchemeHttp, System.Net.IPAddress.Loopback.ToString(), 0).Uri.ToString().TrimEnd('/'));
+            app = builder.Build();
+            app.MapGet("/api/control/status", () => Results.Ok(new
+            {
+                hubLinked = true,
+                worldDataMove = new { state, percent = 42, allGamesClosed = true, canTryAgain = state == "failed", textEn = "Why it is so.", textVi = "Lý do như sau." },
+                realmStatuses = Array.Empty<object>(),
+            }));
+            app.MapPost("/api/control/world-data-move/try-again", (HttpContext context) =>
+            {
+                asked += context.Request.Headers["X-HNMO-Host-Token"] == "move-test-token" ? 1 : 100;
+                state = "moving";
+                return Results.Accepted(value: new { ok = true, state = "accepted", operationId = "1" });
+            });
+            await app.StartAsync();
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, new Uri(app.Urls.Single()).Port.ToString(CultureInfo.InvariantCulture));
+            Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, "move-test-token");
+
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService { IsHubLinked = true });
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<IHttpContextAccessor>(HostRequest(forwarded: false));
+            ctx.Services.AddSingleton<NavigationHistory>();
+
+            var cut = ctx.Render<SeasonsPage>();
+            cut.WaitForState(() => cut.FindAll("#seasons-data-move").Count == 1);
+            Assert.That(cut.Find("#seasons-data-move").TextContent, Does.Contain("Lý do như sau.").And.Not.Contain("42%"));
+            cut.Find("#seasons-data-move-again").Click();
+            Assert.That(asked, Is.Zero, "asks before the restart");
+            await cut.InvokeAsync(() => cut.Find("#seasons-data-move-confirm").Click());
+            cut.WaitForState(() => cut.FindAll("#seasons-status").Count == 1);
+            Assert.That(asked, Is.EqualTo(1));
+            Assert.That(cut.Find("#seasons-status").TextContent, Does.Contain("đang khởi động lại"));
+
+            var running = ctx.Render<SeasonsPage>();
+            running.WaitForState(() => running.FindAll("#seasons-data-move .progress-bar").Count == 1);
+            Assert.That(running.Find("#seasons-data-move .progress-bar").TextContent, Is.EqualTo("42%"));
+            Assert.That(running.FindAll("#seasons-data-move-again"), Is.Empty);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, prevPort);
+            Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, prevToken);
+            if (app is not null)
+            {
+                await app.DisposeAsync();
+            }
         }
     }
 

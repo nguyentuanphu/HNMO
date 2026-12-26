@@ -915,6 +915,29 @@ export async function confirmPrimaryDialog(page: Page, timeoutMs = 30_000): Prom
   await okBtn.click({ force: true });
 }
 
+/**
+ * Presses the own OK of the open trade as soon as it may be pressed. Every change of an offer makes the OK of BOTH
+ * traders wait (TRADE_WAIT_MS), each from the moment their own page got the news: a click before that does nothing,
+ * so each page waits for its own button, and the click counts only when the page shows it (or the trade is done).
+ */
+export async function pressTradeOk(page: Page): Promise<void> {
+  const state = () => page.evaluate(() => {
+    const trade = (window as unknown as LiveGameWindow).__game.trade;
+    return { open: trade?.isOpen ?? false, confirmed: trade?.view.myConfirmed ?? false, waits: performance.now() < (trade?.view.waitUntil ?? Infinity) };
+  });
+  const button = page.locator('.rml-trade #my_confirm');
+  await expect(button).toBeVisible({ timeout: 90_000 });
+  await expect(async () => {
+    const before = await state();
+    expect(before.open, 'the trade is still open').toBe(true);
+    if (before.confirmed) return;
+    expect(before.waits, 'the OK button still waits after a change of the offer').toBe(false);
+    await button.click({ timeout: 10_000 });
+    const after = await state();
+    expect(after.confirmed || !after.open, 'the click on OK counted').toBe(true);
+  }).toPass({ timeout: 60_000 });
+}
+
 /** Ensures inventory window is open (pressing 'i' only if closed). */
 export async function ensureInventoryOpen(page: Page): Promise<void> {
   if (await page.locator('.rml-my_inventory #panel').isVisible().catch(() => false)) return;
@@ -987,9 +1010,9 @@ export async function setMiniGameDurationForTest(
     }
     for (const pluginId of enablePlugInIds) {
       await openAdmin(admin, `/plugins?${new URLSearchParams({ id: pluginId })}`, 'article.content table');
-      const row = admin.locator('tr').filter({ has: admin.locator(`td[title="${pluginId}" i]`) }).first();
+      const row = admin.locator('tr').filter({ has: admin.locator(`td[data-plugin-id="${pluginId}" i]`) }).first();
       await expect(row).toBeVisible({ timeout: 20_000 });
-      const wasActive = await row.locator('button.btn-warning').isVisible().catch(() => false);
+      const wasActive = await row.getByRole('switch').isChecked();
       origPlugInStates.push({ id: pluginId, wasActive });
     }
   });
@@ -1008,13 +1031,13 @@ export async function setMiniGameDurationForTest(
       await saveAdmin(admin, 'button[type="submit"]', /saved/i);
       for (const state of origPlugInStates) {
         await openAdmin(admin, `/plugins?${new URLSearchParams({ id: state.id })}`, 'article.content table');
-        const row = admin.locator('tr').filter({ has: admin.locator(`td[title="${state.id}" i]`) }).first();
+        const row = admin.locator('tr').filter({ has: admin.locator(`td[data-plugin-id="${state.id}" i]`) }).first();
         await expect(row).toBeVisible({ timeout: 20_000 });
-        if (!state.wasActive && await row.locator('button.btn-warning').isVisible().catch(() => false)) {
-          await row.locator('button.btn-warning').click();
+        if (!state.wasActive && await row.getByRole('switch').isChecked()) {
+          await row.getByRole('switch').click();
           const confirmYes = admin.locator('.modal button.btn-primary, .blazored-modal button.btn-primary').first();
           await confirmYes.waitFor({ state: 'visible', timeout: 5_000 }).then(() => confirmYes.click()).catch(() => undefined);
-          await expect(row.locator('button.btn-success')).toBeVisible({ timeout: 15_000 });
+          await expect(row.getByRole('switch')).not.toBeChecked({ timeout: 15_000 });
         }
       }
     });
@@ -1035,13 +1058,13 @@ export async function setMiniGameDurationForTest(
       for (const state of origPlugInStates) {
         if (state.wasActive) continue;
         await openAdmin(admin, `/plugins?${new URLSearchParams({ id: state.id })}`, 'article.content table');
-        const row = admin.locator('tr').filter({ has: admin.locator(`td[title="${state.id}" i]`) }).first();
+        const row = admin.locator('tr').filter({ has: admin.locator(`td[data-plugin-id="${state.id}" i]`) }).first();
         await expect(row).toBeVisible({ timeout: 20_000 });
-        if (await row.locator('button.btn-success').isVisible().catch(() => false)) {
-          await row.locator('button.btn-success').click();
+        if (!await row.getByRole('switch').isChecked()) {
+          await row.getByRole('switch').click();
           const confirmYes = admin.locator('.modal button.btn-primary, .blazored-modal button.btn-primary').first();
           await confirmYes.waitFor({ state: 'visible', timeout: 5_000 }).then(() => confirmYes.click()).catch(() => undefined);
-          await expect(row.locator('button.btn-warning')).toBeVisible({ timeout: 15_000 });
+          await expect(row.getByRole('switch')).toBeChecked({ timeout: 15_000 });
         }
       }
     });
@@ -1165,16 +1188,16 @@ export async function configureEscrowForTest(
   let origMinAgeDays = '3';
 
   await withAdminPage(browser, async (admin) => {
-    await openAdmin(admin, '/escrow-contracts', '#escrow-enabled');
-    origEnabled = await admin.locator('#escrow-enabled').isChecked();
+    await openAdmin(admin, '/escrow-contracts', '#escrow-settings-card-on');
+    origEnabled = await admin.locator('#escrow-settings-card-on').isChecked();
     origRequirePin = await admin.locator('#escrow-require-pin').isChecked();
     origMinAgeDays = await admin.locator('#escrow-age-days').inputValue();
   });
 
   serverConfig.register(async () => {
     await withAdminPage(browser, async (admin) => {
-      await openAdmin(admin, '/escrow-contracts', '#escrow-enabled');
-      await admin.locator('#escrow-enabled').setChecked(origEnabled);
+      await openAdmin(admin, '/escrow-contracts', '#escrow-settings-card-on');
+      await admin.locator('#escrow-settings-card-on').setChecked(origEnabled);
       await admin.locator('#escrow-require-pin').setChecked(origRequirePin);
       await admin.locator('#escrow-age-days').fill(origMinAgeDays);
       await saveAdmin(admin, '#escrow-save', /Saved escrow settings|Đã lưu cấu hình hợp đồng ký gửi/i);
@@ -1183,8 +1206,8 @@ export async function configureEscrowForTest(
 
   await serverConfig.write(async () => {
     await withAdminPage(browser, async (admin) => {
-      await openAdmin(admin, '/escrow-contracts', '#escrow-enabled');
-      await admin.locator('#escrow-enabled').setChecked(true);
+      await openAdmin(admin, '/escrow-contracts', '#escrow-settings-card-on');
+      await admin.locator('#escrow-settings-card-on').setChecked(true);
       await admin.locator('#escrow-require-pin').setChecked(false);
       await admin.locator('#escrow-age-days').fill('0');
       await saveAdmin(admin, '#escrow-save', /Saved escrow settings|Đã lưu cấu hình hợp đồng ký gửi/i);

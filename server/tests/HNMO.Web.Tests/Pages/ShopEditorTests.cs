@@ -144,6 +144,19 @@ public sealed class ShopEditorTests
         cut.WaitForAssertion(() => Assert.That(ItemCatalogueFilter.RequiredLevel(cut.Instance.Matches.First()), Is.Zero));
     }
 
+    /// <summary>A switched off item isn't offered; only its exact group:number finds it.</summary>
+    [Test]
+    public void SwitchedOffItemIsNotOffered()
+    {
+        var hidden = this._definitions[0];
+        hidden.IsActive = false;
+        var stocked = new HashSet<(byte Group, short Number)>();
+
+        Assert.That(new ItemCatalogueFilter().Apply(this._definitions, stocked), Has.No.Member(hidden));
+        Assert.That(new ItemCatalogueFilter { Search = hidden.Name.ValueInNeutralLanguage! }.Apply(this._definitions, stocked), Has.No.Member(hidden));
+        Assert.That(new ItemCatalogueFilter { Search = $"{hidden.Group}:{hidden.Number}" }.Apply(this._definitions, stocked), Is.EqualTo(new[] { hidden }));
+    }
+
     /// <summary>A catalogue click uses the first fitting rectangle and never changes the source before save.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -396,5 +409,48 @@ public sealed class ShopEditorTests
         item.Definition = definition;
         item.ItemSlot = slot;
         merchant.MerchantStore!.Items.Add(item);
+    }
+
+    /// <summary>Warns without blocking when an item's price exceeds the maximum Zen a player can carry.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WarnsWhenItemPriceExceedsMaximumInventoryZenAsync()
+    {
+        this._configuration.MaximumInventoryMoney = 1000;
+        var expensive = this.Definition(14, 99, "Expensive Orb", 1, 1, 0, "Ngọc đắt");
+        var priceDef = this._context.CreateNew<ItemPriceDefinition>();
+        priceDef.BasePriceFormula = "5000";
+        expensive.PriceDefinition = priceDef;
+        this._definitions.Add(expensive);
+
+        var cut = this._ui.Render<MerchantShops>();
+        cut.WaitForState(() => cut.FindAll(".shop-open").Count == 2);
+        await cut.Find(".shop-open").ClickAsync(new MouseEventArgs());
+        await AddAsync(cut, "14:99").ConfigureAwait(false);
+
+        cut.WaitForState(() => cut.FindAll(".shop-price-warning").Count == 1);
+        Assert.That(cut.Find(".shop-price-warning").TextContent, Does.Contain("exceeds the maximum Zen"));
+        Assert.That(cut.Find("button.shop-save").HasAttribute("disabled"), Is.False);
+    }
+
+    /// <summary>Warns without blocking when an item's buying price is less than what the merchant pays back.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WarnsWhenItemPriceIsLessThanMerchantPaybackAsync()
+    {
+        var underpriced = this.Definition(14, 98, "Underpriced Orb", 1, 1, 0, "Ngọc rẻ");
+        var priceDef = this._context.CreateNew<ItemPriceDefinition>();
+        priceDef.BasePriceFormula = "-10";
+        underpriced.PriceDefinition = priceDef;
+        this._definitions.Add(underpriced);
+
+        var cut = this._ui.Render<MerchantShops>();
+        cut.WaitForState(() => cut.FindAll(".shop-open").Count == 2);
+        await cut.Find(".shop-open").ClickAsync(new MouseEventArgs());
+        await AddAsync(cut, "14:98").ConfigureAwait(false);
+
+        cut.WaitForState(() => cut.FindAll(".shop-price-warning").Count == 1);
+        Assert.That(cut.Find(".shop-price-warning").TextContent, Does.Contain("less than what the merchant pays back"));
+        Assert.That(cut.Find("button.shop-save").HasAttribute("disabled"), Is.False);
     }
 }

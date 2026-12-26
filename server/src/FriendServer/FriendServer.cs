@@ -9,6 +9,7 @@ using System.Collections.Immutable;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
+using Nito.AsyncEx;
 
 /// <summary>
 /// The friend server which manages the friend list with chat and letter system.
@@ -19,6 +20,11 @@ public class FriendServer : IFriendServer
     private readonly ILogger<FriendServer> _logger;
     private readonly IFriendNotifier _friendNotifier;
     private readonly IChatServer _chatServer;
+
+    /// <summary>
+    /// Serializes friend deletions, so that deleting an already deleted friendship is a no-op.
+    /// </summary>
+    private readonly AsyncLock _friendDeletionLock = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FriendServer" /> class.
@@ -116,6 +122,8 @@ public class FriendServer : IFriendServer
             friend.RemoveSubscriber(player);
         }
 
+        // Two players who remove each other at the same time would delete the same rows, and the second save would fail.
+        using var l = await this._friendDeletionLock.LockAsync().ConfigureAwait(false);
         using var context = this._persistenceContextProvider.CreateNewFriendServerContext();
         await context.DeleteAsync(playerName, friendName).ConfigureAwait(false);
         await context.DeleteAsync(friendName, playerName).ConfigureAwait(false);

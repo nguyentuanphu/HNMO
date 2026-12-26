@@ -278,6 +278,8 @@
   <data name="ConfigureCastleSiegeRegistrationUpdatePlugIn_Description" xml:space="preserve">
     <value>Diese Aktualisierung konfiguriert den Gegenstand, der für die Castle-Siege-Registrierung mit dem Sign of Lord verwendet wird.</value>
   </data>
+  <data name="BotGearLevelUpdatePlugIn_Name" xml:space="preserve"><value>Bots tragen Gegenstände bis +15</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Description" xml:space="preserve"><value>Bots tragen Gegenstände bis +15 und werten sie damit auch von +10 bis +15 auf. Jede andere vom Betreiber eingestellte Stufe bleibt erhalten.</value></data>
   <data name="AddKanturuMapContentUpdatePlugIn_Name" xml:space="preserve">
     <value>Karteninhalte von Kanturu hinzufügen</value>
   </data>
@@ -440,6 +442,12 @@
   <data name="FixSocketSeedCraftingUpdatePlugIn_Description" xml:space="preserve">
     <value>Diese Aktualisierung setzt die richtigen Einstellungen für die Herstellung von Sockel-Samen.</value>
   </data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>Gegenstände der Boxen des Kundun +3 und +4</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>Die Box +3 gibt den Stab der Auferstehung statt des Donnerstabs, und die Box +4 gibt die vier göttlichen Waffen des Erzengels nicht mehr. Eine Box, deren Gegenstände du geändert hast, bleibt, wie sie ist.</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>Glücksmünze</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>Fügt den Gegenständen die Glücksmünze hinzu, die der Tausch bei Delgado und /luckycoin verlangen.</value></data>
+  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>Beute der Bosse, GM-Geschenk und goldene Monster</value></data>
+  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>Gibt neun Bossen (von Kundun bis Medusa) eigene Beute, füllt das leere GM-Geschenk und fügt die goldenen Monster 493 bis 502 hinzu. Bosse und Boxen, die schon Beute haben, bleiben, wie sie sind.</value></data>
   <data name="FixWarriorMorningStarPlugIn_Name" xml:space="preserve">
     <value>Korrektur des Morning Star des Warrior-Sets</value>
   </data>
@@ -476,6 +484,16 @@
   <data name="FixWeaponRisePercentagePlugInBase_Description" xml:space="preserve">
     <value>Diese Aktualisierung korrigiert den Steigerungsprozentsatz von Waffen (Stab)</value>
   </data>
+  <data name="KundunAncientItemsUpdatePlugIn_Name" xml:space="preserve"><value>Antike Gegenstände von Kundun</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>Kundun lässt bei 60 % seiner Tode zusätzlich zur übrigen Beute einen antiken Gegenstand fallen. Vom Betreiber eingestellte Beute bleibt erhalten.</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>Goldene Monster 493 bis 502 erscheinen</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>Die zehn goldenen Monster 493 bis 502 kommen mit der Goldenen Invasion, jedes auf seiner Karte, und lassen eine Box von Kundun fallen. Der goldene Soldat, der goldene Vepar und das goldene Rad erhalten die Box des anderen goldenen Monsters ihrer Karte. Beute und Einstellungen des Betreibers bleiben erhalten.</value></data>
+  <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Name" xml:space="preserve"><value>Geheimnis des Dunklen Steins ab Level 72</value></data>
+  <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Description" xml:space="preserve"><value>Der Dunkle Stein der Quest des Blade Knight fällt ab Monsterlevel 72, wie in neuen Datenbanken. Ein vom Betreiber geändertes Level bleibt erhalten.</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Drei goldene Monster lassen eine Box fallen</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>Der goldene Soldat, der goldene Vepar und das goldene Rad lassen dieselbe Box von Kundun fallen wie das andere goldene Monster ihrer Karte. Vom Betreiber eingestellte Beute bleibt erhalten.</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>Kirschblüten-Spielbox mit Chancen</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>Die Kirschblüten-Spielbox gibt in 10 % der Fälle einen Gegenstand, am häufigsten einen goldenen Kirschblütenzweig, sonst 30.000 Zen. Eine vom Betreiber geänderte Box bleibt erhalten.</value></data>
   <data name="FixItemRequirementsPlugIn_Name" xml:space="preserve">
     <value>Korrektur der Gegenstandsanforderungen (Elfenbögen)</value>
   </data>
@@ -834,6 +852,16 @@
   <data name="AddRageFighterAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Dieses Update fügt die Ancient-Sets Vega und Chamer der Sacred-Gegenstände hinzu.</value></data>
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Name" xml:space="preserve"><value>Wachen von Castle Siege konfigurieren</value></data>
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Description" xml:space="preserve"><value>Die Gardisten an der Brücke der Karte von Castle Siege öffnen das Anmeldefenster, und die Wache am Eingang zum Land der Prüfungen wird zu einem passiven NPC, der den Dialog des Landes der Prüfungen öffnet.</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Name" xml:space="preserve"><value>Blitzresistenz der Monster (Classic)</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Description" xml:space="preserve"><value>Die Blitzresistenz von 47 Monstern war als Wasserresistenz gespeichert, daher ignorierten Blitzfertigkeiten sie. Vom Betreiber geänderte Werte bleiben erhalten.</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Name" xml:space="preserve"><value>Keine neueren Fertigkeiten in Classic</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Description" xml:space="preserve"><value>Neue Magic Gladiators erhalten Mana Rays nicht mehr, und Charaktere lernen HNMOs eigene Fertigkeiten nicht mehr durch Stufen: Beides ist neuer als Classic. Bekannte Fertigkeiten bleiben; der Betreiber kann beide Plug-ins wieder einschalten.</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Name" xml:space="preserve"><value>Goldene Monster in Classic</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Description" xml:space="preserve"><value>Goldener Goblin, Goldener Echsenkönig, Goldener Vepar, Goldener Tantallos und Goldenes Rad erscheinen in der goldenen Invasion von Classic.</value></data>
+  <data name="TrialQuestsUpdatePlugIn097d_Name" xml:space="preserve"><value>Keine Fertigkeiten späterer Versionen in Classic</value></data>
+  <data name="TrialQuestsUpdatePlugIn097d_Description" xml:space="preserve"><value>Neue Charaktere erhalten Crescent Moon Slash, Starfall und Spiral Slash nicht mehr, und die Prüfungsquests lehren die HNMO-Fertigkeiten nicht mehr: Alle sind neuer als Classic. Bekannte Fertigkeiten bleiben erhalten.</value></data>
+  <data name="RespawnUpdatePlugIn097d_Name" xml:space="preserve"><value>Wiederkehrzeiten in Classic</value></data>
+  <data name="RespawnUpdatePlugIn097d_Description" xml:space="preserve"><value>Gorgon und Dunkler Phönix kommen nach 150 Sekunden wieder. Eine Zeit, die du geändert hast, bleibt.</value></data>
   <data name="AddItemStatProfilesUpdatePlugIn_Name" xml:space="preserve">
     <value>Gegenstands-Werteprofile hinzufügen</value>
   </data>
@@ -972,6 +1000,8 @@
   </data>
   <data name="SkillEnergyRequirementsUpdatePlugIn_Name" xml:space="preserve"><value>Energieanforderungen von Recovery und Power Slash korrigieren</value></data>
   <data name="SkillEnergyRequirementsUpdatePlugIn_Description" xml:space="preserve"><value>Setzt die Energieanforderung von Recovery auf 168 (passend zu den Season-6-/Season-9-Serverpaketen und dem Crystal of Recovery) und die von Power Slash auf 100.</value></data>
+  <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Name" xml:space="preserve"><value>Energie von acht Fertigkeiten und die Harmony-Option für den Schild</value></data>
+  <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Description" xml:space="preserve"><value>Acht Fertigkeiten verlangen die Energie, die der Client anzeigt, und die Harmony-Option, die den Anteil des Schilds senkt, zählt in Prozent. Vom Host geänderte Werte bleiben.</value></data>
   <data name="FenrirSecondClassUpdatePlugIn_Name" xml:space="preserve"><value>Horn of Fenrir: ab der zweiten Klasse</value></data>
   <data name="FenrirSecondClassUpdatePlugIn_Description" xml:space="preserve"><value>Beschränkt Horn of Fenrir (13, 37) auf die zweite Klasse und höher (entfernt Dark Wizard, Dark Knight, Fairy Elf und Summoner, solange alle vier noch zugewiesen sind), passend zu den Season-6- und Season-9-Serverpaketen.</value></data>
   <data name="SwellLifeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Swell-Life-Dauer an das Season-6-Serverpaket anpassen</value></data>
@@ -1008,14 +1038,50 @@
   <data name="AuditDataFixesUpdatePlugIn_Description" xml:space="preserve"><value>Übernimmt Datenkorrekturen der Prüfung vom 25.11.2026, die bisher nur für neue Server galten: Laden von Hanzo dem Schmied (zwei Waffen auf einem Platz, ein Morgenstern auf dem Platz des Streitkolbens); in Season 6 außerdem die Chance auf exzellenten Schaden des Kantata-Sets (jeder Treffer war exzellent) und den SD der Guardian-Option auf Stiefeln (700) sowie in Season 6 die normalen Gegenstände der Blauen Schokoladenbox und der Tiefblauen Bonbonbox (sie gaben nur Zen oder exzellente Gegenstände).</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Name" xml:space="preserve"><value>Segenstrank nur für die Belagerung</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>Der Segenstrank erhöht den Schaden gegen Monster und Spieler nicht mehr; nur noch gegen Tore und Statuen der Burgbelagerung.</value></data>
+  <data name="EffectNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamesische Effektnamen</value></data>
+  <data name="EffectNamesUpdatePlugIn_Description" xml:space="preserve"><value>Ersetzt die maschinell übersetzten vietnamesischen Namen der magischen Effekte durch korrigierte. Vom Betreiber geänderte Namen bleiben erhalten.</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>Chaos-Karten und Kombinationen hinzufügen</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die vier Chaos-Karten (14-54, 14-92, 14-93, 14-95) hinzu, verknüpft die Kombination beim Chaos-Karten-Meister (MixType 40) und aktiviert die zugehörigen Shop-Pakete.</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: Episode-1/2-Quests und Episode-19-Belohnungen</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die fehlenden Episode-1-Anfänger- und Episode-2-Chaos-Castle-Quests für NPC 257 hinzu und gleicht alle 120 Episode-19-Zufallsquest-Belohnungen (Erfahrung und Zen) an die Season-6-Serversuite an.</value></data>
+  <data name="FlameOfCondorDropLevelUpdatePlugIn_Name" xml:space="preserve"><value>Kondorflamme fällt in der Balgass-Kaserne</value></data>
+  <data name="FlameOfCondorDropLevelUpdatePlugIn_Description" xml:space="preserve"><value>Lässt die Kondorflamme von den Monstern der Balgass-Kaserne fallen. Ihre Drop-Stufe lag über der Stufe dieser Monster, daher fiel sie nie. Eine von dir geänderte Drop-Stufe bleibt erhalten.</value></data>
+  <data name="SealItemDropRateUpdatePlugIn_Name" xml:space="preserve"><value>Item-Droprate der Siegel des Wohlstands und der Göttlichkeit</value></data>
+  <data name="SealItemDropRateUpdatePlugIn_Description" xml:space="preserve"><value>Gibt dem Siegel des Wohlstands, dem Siegel der Göttlichkeit und dem Meistersiegel des Wohlstands 50 % mehr Item-Drops, wie im Spiel angezeigt. Zen-Drops ändern sich nicht.</value></data>
+  <data name="MasterSkillDisplayValuesUpdatePlugIn_Name" xml:space="preserve"><value>Richtige Werte in den Tooltips der Meisterfertigkeiten</value></data>
+  <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>Zeigt den Prozentwert in den Tooltips der Meisterschaften für Streitkolben, Speer, Feuer-, Wind- und Blitzbuch und der Verstärkung beschworener Monster. Sie zeigten 0,09 statt 9. Die Wirkung der Fertigkeiten ändert sich nicht.</value></data>
+  <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>Äpfel heilen auf jeder Stufe</value></data>
+  <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>Äpfel heilen 10 % der maximalen Gesundheit, wie im Originalspiel. Ab Stufe 50 heilten sie nichts. Von dir geänderte Einstellungen bleiben erhalten.</value></data>
+  <data name="CapeOfLordAbsorptionUpdatePlugIn_Name" xml:space="preserve"><value>Umhang des Lords: 1 % Schadensabsorption pro Level</value></data>
+  <data name="CapeOfLordAbsorptionUpdatePlugIn_Description" xml:space="preserve"><value>Der Umhang des Lords absorbiert 10 % des Schadens und 1 % mehr pro Gegenstandslevel (vorher 2 % pro Level), wie in den Referenzdaten. Flügel und andere Umhänge bleiben, wie sie sind. Von dir geänderte Werte bleiben erhalten.</value></data>
+  <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>Monster von zehn Quests</value></data>
+  <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>Zehn Quests des Elfensoldaten verlangen die richtigen Monster und Anzahlen (Summoner 15 bis 25; Stufen 80 bis 100, 141 bis 160 und 206 bis 209). Vom Betreiber geänderte Quests bleiben erhalten.</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>Item-Sets, Quest-Belohnungen und Kombinationen der Referenzdaten</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>Korrigiert die Ancient-Sets Karis und Berserker, ergänzt die Set-Boni der Glücksrüstungen und korrigiert Quest-Belohnungen, die angezeigten Werte von acht Master-Skills, die Position eines Master-Skills und die Chance auf eine exzellente Option der Flügel der 3. Stufe (nicht in Season 9). Vom Host geänderte Werte bleiben erhalten.</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Ancient-Sets 50 bis 63</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die 14 Ancient-Sets von Season 9 hinzu und beendet den Drop zweier unbenutzter Gegenstände (Gem of Secret und Blind Parchment).</value></data>
+  <data name="SeasonNineKeptItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Eier und Belohnungskisten bleiben in der Tasche</value></data>
+  <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>Die Eier, Reward Jars und Evomon-Kisten sind nicht handelbar und lassen sich deshalb auch nicht auf den Boden legen.</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Gegenstände noch ohne Funktion</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Schaltet 12 unfertige Gegenstände von Season 9 ab: das Bloody-Dragon-Set und sieben Gegenstände ohne Funktion, zum Beispiel die Magic Backpacks. Monster lassen sie nicht mehr fallen. Was Spieler schon haben, bleibt. In der Gegenstandsliste kannst du jeden davon wieder einschalten.</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Name" xml:space="preserve"><value>Vollständige Sets der Season 9</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Description" xml:space="preserve"><value>Season 9: Die neun Rüstungssets, die es nur in Season 9 gibt, erhalten den Bonus eines vollständigen Sets (Verteidigungsrate, und Verteidigung ab Stufe 10).</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPCs ohne Funktion</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Entfernt Deruvish (Acheron) und Ellin (Loren-Markt) von ihren Karten, weil es bei ihnen noch nichts zu tun gibt. Ein NPC, den du versetzt oder geändert hast, bleibt.</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamesische Fertigkeitsnamen</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Ersetzt die maschinell übersetzten vietnamesischen Namen der Fertigkeiten durch korrigierte. Vom Betreiber geänderte Namen bleiben erhalten.</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Loren-Markt-Händler (683–688)</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Stattet die sechs Händler im Loren-Markt (683–688) im Season-9-Betrieb mit ihren Läden aus und stellt sie auf die Karte.</value></data>
+  <data name="MapGroundsUpdatePlugIn_Name" xml:space="preserve"><value>Begehbaren Boden der Karten korrigieren</value></data>
+  <data name="MapGroundsUpdatePlugIn_Description" xml:space="preserve"><value>Charaktere können dort gehen, wo das Spiel offenen Boden zeigt, und der Server schließt die Wände des Spiels: Elvenland, Lorencia, Devias, Tarkan und zehn weitere Karten. Eine Karte mit bearbeitetem Boden bleibt unverändert.</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Name" xml:space="preserve"><value>Dark-Side-Mastery-Reichweite (Season 6.3 / Arena)</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Description" xml:space="preserve"><value>Aktualisiert die Reichweite von Dark Side Mastery (563) in Season 6.3 und Arena von 5 auf 6, behält angepasste Werte bei und lässt Season 9 auf 5.</value></data>
+  <data name="SeasonNineDeathKingUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Todeskönig</value></data>
+  <data name="SeasonNineDeathKingUpdatePlugIn_Description" xml:space="preserve"><value>Fügt den Todeskönig (Stufe 88) hinzu, damit die Skelettkönig-Invasion ihr Monster hat.</value></data>
+  <data name="SeasonNineRingsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Verwandlungs- und Dekorationsringe</value></data>
+  <data name="SeasonNineRingsUpdatePlugIn_Description" xml:space="preserve"><value>Konfiguriert Brown Panda Ring (13/77), Robot Knight Ring (13/163), Mini Robot Ring (13/164), Great Heavenly Mage Ring (13/165), Decoration Ring (13/169) und Pet Panda (13/80) in bestehenden Season-9-Datenbanken und lässt Pink Panda Ring (13/78) inaktiv. Vom Betreiber geänderte Werte bleiben erhalten.</value></data>
+  <data name="DuelSpectatorsUpdatePlugIn_Name" xml:space="preserve"><value>Zuschauer eines Duells</value></data>
+  <data name="DuelSpectatorsUpdatePlugIn_Description" xml:space="preserve"><value>Bis zu 10 Spieler können einem Duell zusehen; vorher war jeder Duellkanal voll.</value></data>
+  <data name="EventMonsterValuesUpdatePlugIn_Name" xml:space="preserve"><value>Werte von fünf Event-Monstern</value></data>
+  <data name="EventMonsterValuesUpdatePlugIn_Description" xml:space="preserve"><value>Der verfluchte Goblin und vier Monster von Loren Deep haben wieder Leben, Schaden und Verteidigung.</value></data>
 </root>

@@ -153,7 +153,10 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
             }
             else
             {
-                <a href="login">@L("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)")</a>
+                <span class="d-inline-flex flex-wrap gap-3">
+                    <a id="checklist-link-google" href="host-profile">@L("Open Host profile to link Google", "Mở Hồ sơ máy chủ để liên kết Google")</a>
+                    <a href="login">@L("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)")</a>
+                </span>
             }
         </div>
         <div class="card-footer py-2 d-flex flex-wrap align-items-center justify-content-between gap-2" id="finish-setup-wizard-cta">
@@ -317,10 +320,13 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 }
             </ChildContent>
         </StatisticCard>
-        <StatisticCard Title="@Resources.Guilds" Icon="oi-flag">
-            <Value>@this.GetStatisticText(this._guildStatistics?.GuildCount)</Value>
-            <ChildContent>@this.GetGuildDetails()</ChildContent>
-        </StatisticCard>
+        @if (!SharedHost)
+        {
+            <StatisticCard Title="@Resources.Guilds" Icon="oi-flag">
+                <Value>@this.GetStatisticText(this._guildStatistics?.GuildCount)</Value>
+                <ChildContent>@this.GetGuildDetails()</ChildContent>
+            </StatisticCard>
+        }
     </div>
 
     <div class="dashboard-grid dashboard-main">
@@ -369,8 +375,11 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 }
                 <div class="d-flex flex-wrap gap-2">
                     <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="accounts">@Resources.Accounts</a>
-                    <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="logged-in">@Resources.OnlineAccounts</a>
-                    <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="guilds">@Resources.Guilds</a>
+                    @if (!SharedHost)
+                    {
+                        <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="logged-in">@Resources.OnlineAccounts</a>
+                        <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="guilds">@Resources.Guilds</a>
+                    }
                     @if (AdminPanelEnvironment.IsHostingEmbedded)
                     {
                         <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="server-logs?tab=files">@Resources.LogFiles</a>
@@ -391,6 +400,14 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 <div class="card-header">
                     <h2 class="h6 mb-0">@Resources.DashboardConfigureGame</h2>
                 </div>
+                @if (SharedHost)
+                {
+                    <div class="card-body">
+                        <SeasonPanelChoice Id="dashboard-seasons" Route="" Text="@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? "Vật phẩm, sự kiện, tỉ lệ và bang hội nằm trong trang quản trị của từng mùa:" : "Items, events, rates and guilds are in each season's own admin panel:")" />
+                    </div>
+                }
+                else
+                {
                 <div class="card-body">
                     <p class="small text-body-secondary mb-3">@Resources.DashboardEverythingEditable</p>
                     <div class="quick-links">
@@ -409,10 +426,17 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                         </div>
                     }
                 </div>
+                }
             </section>
-            <CastleSiegeCard />
+            @if (!SharedHost)
+            {
+                <CastleSiegeCard />
+            }
             <SystemInfoCard />
-            <ConfigurationUpdatesCard />
+            @if (!SharedHost)
+            {
+                <ConfigurationUpdatesCard />
+            }
         </AuthorizeView>
     </div>
 </div>

@@ -12,6 +12,8 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDisposable
 {
+    internal const string NeedsGoogleMessageEn = "Opening ports in the router needs a Google account. Sign in with Google on the Host profile page.";
+    internal const string NeedsGoogleMessageVi = "Cần đăng nhập Google để mở cổng trên router. Hãy đăng nhập ở trang Hồ sơ máy chủ.";
     internal const string DisabledMessageEn = "Automatic port forwarding (UPnP/NAT-PMP) is disabled.";
     internal const string DisabledMessageVi = "Tự động mở cổng (UPnP/NAT-PMP) đang tắt.";
     internal const string IpWarningMessageEn = "Enabling UPnP/NAT-PMP exposes your real public IP address directly to players. Confirm the IP exposure acknowledgement to continue, or use Cloudflare Tunnel instead.";
@@ -22,6 +24,7 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
     internal const string CgnatMessageVi = "Phát hiện CGNAT hoặc NAT kép (IP WAN không công khai). Không thể mở cổng trực tiếp để đón người chơi; nên dùng Cloudflare Tunnel thay thế.";
 
     private readonly Func<HostSettings> _loadSettings;
+    private readonly Func<bool> _isAllowed;
     private readonly Action<HostSettings> _saveSettings;
     private readonly Func<int> _webPortProvider;
     private readonly Func<IReadOnlyList<RealmEndpointSnapshot>> _snapshotsProvider;
@@ -62,8 +65,10 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
         ILogger logger,
         TimeProvider? timeProvider = null,
         Func<int?>? actorPortProvider = null,
-        bool ownsTransport = false)
+        bool ownsTransport = false,
+        Func<bool>? isAllowed = null)
     {
+        this._isAllowed = isAllowed ?? (static () => true);
         this._loadSettings = loadSettings ?? throw new ArgumentNullException(nameof(loadSettings));
         this._saveSettings = saveSettings ?? throw new ArgumentNullException(nameof(saveSettings));
         this._webPortProvider = webPortProvider ?? throw new ArgumentNullException(nameof(webPortProvider));
@@ -85,8 +90,11 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
         }
     }
 
-    /// <summary>Returns whether <see cref="HostSettings.UpnpEnabled"/> is currently true.</summary>
-    public bool IsEnabledInSettings() => this._loadSettings().UpnpEnabled;
+    /// <summary>Whether ports are to be opened: the host switched it on and may use it. The saved switch stays as it is.</summary>
+    private bool IsSwitchedOn(HostSettings settings) => settings.UpnpEnabled && this._isAllowed();
+
+    /// <summary>Returns whether <see cref="HostSettings.UpnpEnabled"/> is currently true and the host may open ports.</summary>
+    public bool IsEnabledInSettings() => this.IsSwitchedOn(this._loadSettings());
 
     /// <summary>Returns the count of currently tracked HNMO-owned mappings.</summary>
     internal int OwnedMappingCount
@@ -124,11 +132,22 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
         try
         {
             this.ThrowIfDisposed();
+            if (options.Enabled && !this._isAllowed())
+            {
+                // What the host chose before stays saved, for the time after the sign-in.
+                return CreateDisabledSnapshot(this._timeProvider.GetUtcNow()) with
+                {
+                    ErrorCode = UpnpErrorCodes.NeedsGoogleAccount,
+                    MessageEn = NeedsGoogleMessageEn,
+                    MessageVi = NeedsGoogleMessageVi,
+                };
+            }
+
             if (options.Enabled && !options.AcknowledgeIpExposure)
             {
                 var current = this.GetSnapshotCopy();
                 return new UpnpStatusSnapshot(
-                    Enabled: this._loadSettings().UpnpEnabled,
+                    Enabled: this.IsSwitchedOn(this._loadSettings()),
                     State: current.State,
                     ActiveProtocol: current.ActiveProtocol,
                     GatewayAddress: current.GatewayAddress,
@@ -171,7 +190,7 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
         {
             this.ThrowIfDisposed();
             var settings = this._loadSettings();
-            if (!settings.UpnpEnabled)
+            if (!this.IsSwitchedOn(settings))
             {
                 // Switched off in the settings file: what HNMO opened in the router is closed as well.
                 return await this.SwitchOffInternalAsync(cancellationToken).ConfigureAwait(false);
@@ -223,7 +242,7 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
             var (removedCount, failures) = await this.ClearOwnedMappingsInternalAsync(cancellationToken).ConfigureAwait(false);
             this._isPaused = true;
             this.TryClosingAgainLater(failures.Count);
-            var enabled = this._loadSettings().UpnpEnabled;
+            var enabled = this.IsSwitchedOn(this._loadSettings());
             var current = this.GetSnapshotCopy();
             var now = this._timeProvider.GetUtcNow();
             var snapshot = failures.Count == 0
@@ -776,16 +795,17 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
     internal async Task<bool> CheckAsync(CancellationToken cancellationToken)
     {
         var settings = this._loadSettings();
+        var isOn = this.IsSwitchedOn(settings);
         var isWaiting = this._timeProvider.GetUtcNow() < this._nextSyncUtc;
-        var isClosing = settings.UpnpEnabled ? this._isPaused : !this.GetSnapshotCopy().Enabled;
-        if (isWaiting && (isClosing || (settings.UpnpEnabled && this._lastEligible.SetEquals(this.ResolveEligible(settings)))))
+        var isClosing = isOn ? this._isPaused : !this.GetSnapshotCopy().Enabled;
+        if (isWaiting && (isClosing || (isOn && this._lastEligible.SetEquals(this.ResolveEligible(settings)))))
         {
             this.ScheduleCheck();
             return false;
         }
 
         this.ForgetExpiredMappings();
-        await (settings.UpnpEnabled && this._isPaused ? this.ClearMappingsAsync(cancellationToken) : this.RefreshAsync(cancellationToken)).ConfigureAwait(false);
+        await (isOn && this._isPaused ? this.ClearMappingsAsync(cancellationToken) : this.RefreshAsync(cancellationToken)).ConfigureAwait(false);
         return true;
     }
 

@@ -63,8 +63,13 @@ internal sealed class BotServerPartition
     /// <returns>The share of this server.</returns>
     public static async ValueTask<BotServerPartition> CreateAsync(IGameContext gameContext, BotConfiguration configuration, ILogger logger)
     {
-        var requestedAccounts = Math.Max(configuration.NumberOfAccounts, 0);
         var charactersPerAccount = configuration.GetEffectiveCharactersPerAccount(gameContext.Configuration.MaximumCharactersPerAccount);
+        var requestedAccounts = Math.Max(BotLimit.GetAccounts(configuration.NumberOfAccounts, charactersPerAccount), 0);
+        if (requestedAccounts < configuration.NumberOfAccounts)
+        {
+            logger.LogWarning("Only {Allowed} of {Configured} bot account(s) come online: this server can have up to {Maximum} bots at once in a season.", requestedAccounts, configuration.NumberOfAccounts, BotLimit.Maximum);
+        }
+
         var capacities = await GetAccountCapacitiesAsync(gameContext, configuration, charactersPerAccount, logger).ConfigureAwait(false);
         if (gameContext is not IGameServerContext serverContext || capacities.Count == 0)
         {

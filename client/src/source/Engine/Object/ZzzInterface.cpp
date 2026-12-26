@@ -44,6 +44,8 @@
 #include "Character/CSParts.h"
 #include "UI/HUD/UIMapName.h"	// rozy
 #include "GameLogic/Events/Cinematic/CDirection.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
+#include "World/MapInfra/SeasonNineGates.h"
 #include "World/MapInfra/MapManager.h"
 #include "GameLogic/Events/Event.h"
 
@@ -2801,10 +2803,12 @@ void CheckGate()
         return;
     }
 
+    const bool isSeasonNine = Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine;
     for (int i = 0; i < MAX_GATES; i++)
     {
         GATE_ATTRIBUTE* gs = &GateAttribute[i];
-        if (gs->Flag == 1 && gs->Map == gMapManager.WorldActive)
+        if (gs->Flag == 1 && gs->Map == gMapManager.WorldActive
+            && (isSeasonNine || !World::SeasonNineGates::IsSeasonNineOnly(i)))
         {
             if ((Hero->PositionX) >= gs->x1 && (Hero->PositionY) >= gs->y1 &&
                 (Hero->PositionX) <= gs->x2 && (Hero->PositionY) <= gs->y2)

@@ -732,6 +732,9 @@
   <data name="CommandExtensionsArgumentInvalidType" xml:space="preserve">
     <value>Das Argument {0} hat einen ungültigen Typ, erwartet wird ein Wert vom Typ {1}.</value>
   </data>
+  <data name="CommandExtensionsArgumentOutOfRange" xml:space="preserve">
+    <value>Das Argument {0} muss zwischen {1} und {2} liegen.</value>
+  </data>
   <data name="CommandExtensionsInvalidArgumentCount" xml:space="preserve">
     <value>Der Befehl benötigt {0} Argumente, es wurden aber {1} angegeben.</value>
   </data>
@@ -946,6 +949,12 @@ Inventarerweiterungen: {18}</value>
   <data name="ShopCurrencyGoblinPoints" xml:space="preserve">
     <value>Goblin-Punkte</value>
   </data>
+  <data name="PlayerShopHarmonyItem" xml:space="preserve">
+    <value>{0} hat eine Option des Jewel of Harmony und kann nicht im persönlichen Laden verkauft werden. Nimm den Gegenstand heraus, um den Laden zu öffnen.</value>
+  </data>
+  <data name="PlayerShopItemWithoutPrice" xml:space="preserve">
+    <value>Lege für jeden Gegenstand einen Preis fest, bevor du den Laden öffnest.</value>
+  </data>
   <data name="PlayerShopCurrencyNotAllowed" xml:space="preserve">
     <value>Preise in {0} sind in persönlichen Läden nicht erlaubt.</value>
   </data>
@@ -1027,6 +1036,12 @@ Inventarerweiterungen: {18}</value>
   <data name="MapIsNotActive" xml:space="preserve">
     <value>Diese Karte ist nicht verfügbar.</value>
   </data>
+  <data name="PentagramSystemIsOff" xml:space="preserve">
+    <value>Das Pentagramm-System ist auf diesem Server deaktiviert.</value>
+  </data>
+  <data name="PentagramWindowHint" xml:space="preserve">
+    <value>Hier werden Errtel kombiniert. Das Pentagramm-Fenster öffnet sich auch mit Strg+P.</value>
+  </data>
   <data name="MossGambleDisabled" xml:space="preserve">
     <value>Moss der Händler ist derzeit geschlossen.</value>
   </data>
@@ -1047,5 +1062,38 @@ Inventarerweiterungen: {18}</value>
   </data>
   <data name="ProtectedItemsKept" xml:space="preserve">
     <value>{0} geschützte Gegenstände wurden behalten (gesperrt, als mögliches Duplikat zurückgehalten, gebunden oder durch das zweite Passwort geschützt).</value>
+  </data>
+  <data name="AccountCharacterSlotsFull" xml:space="preserve">
+    <value>Dein Konto hat die maximale Anzahl an Charakteren erreicht.</value>
+  </data>
+  <data name="TimeLimitedItemEnded" xml:space="preserve">
+    <value>{0} ist abgelaufen.</value>
+  </data>
+  <data name="TimeLimitedItemStaysInBag" xml:space="preserve">
+    <value>Dieser Gegenstand ist zeitlich begrenzt und bleibt bis zum Ablauf bei deinem Charakter.</value>
+  </data>
+  <data name="PurchasedBoostIsActive" xml:space="preserve">
+    <value>Ein Boost aus dem Cash Shop ist noch aktiv und kann nicht ersetzt werden.</value>
+  </data>
+  <data name="TimedBoostStarted" xml:space="preserve">
+    <value>{0} ist aktiv, bis die Zeit abläuft, auch wenn du offline bist.</value>
+  </data>
+  <data name="TalismanPlaceSaved" xml:space="preserve">
+    <value>Der Ort wurde gespeichert. Benutze den Talisman erneut, um dorthin zurückzukehren.</value>
+  </data>
+  <data name="TalismanNoPlaceOfDeath" xml:space="preserve">
+    <value>Es gibt noch keinen Todesort, an den du zurückkehren kannst.</value>
+  </data>
+  <data name="TalismanNotUsableHere" xml:space="preserve">
+    <value>Du kannst den Talisman hier nicht benutzen.</value>
+  </data>
+  <data name="CashShopGoblinPointsReceived" xml:space="preserve">
+    <value>Du hast {0} Goblin-Punkte erhalten.</value>
+  </data>
+  <data name="TalismanAlreadyInUse" xml:space="preserve">
+    <value>Ein anderer Talisman der Mobilität wird bereits benutzt.</value>
+  </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>Dieser Verkäufer hat heute nichts mehr für dich (höchstens {0} Gegenstände am Tag).</value>
   </data>
 </root>

@@ -12,6 +12,23 @@ using HNMO.GameLogic.PlugIns.PeriodicTasks;
 public static class InvasionConfigurationDefaults
 {
     /// <summary>
+    /// Gets the golden monsters 493 to 502, each on its own map. Classic doesn't have them.
+    /// </summary>
+    public static IList<InvasionSpawnConfiguration> GoldenMonstersOfOtherMaps =>
+    [
+        new(493, 5, [InvasionMaps.Dungeon], SpawnMapStrategy.RandomMap),
+        new(494, 5, [InvasionMaps.LostTower], SpawnMapStrategy.RandomMap),
+        new(495, 5, [InvasionMaps.Aida], SpawnMapStrategy.RandomMap),
+        new(496, 5, [InvasionMaps.Icarus], SpawnMapStrategy.RandomMap),
+        new(497, 3, [InvasionMaps.KanturuRuins], SpawnMapStrategy.RandomMap),
+        new(498, 3, [InvasionMaps.KanturuRelics], SpawnMapStrategy.RandomMap),
+        new(499, 3, [InvasionMaps.Raklion], SpawnMapStrategy.RandomMap),
+        new(500, 3, [InvasionMaps.SwampOfCalmness], SpawnMapStrategy.RandomMap),
+        new(501, 3, [InvasionMaps.KanturuRuins, InvasionMaps.Raklion], SpawnMapStrategy.RandomMap),
+        new(502, 5, [InvasionMaps.Elbeland], SpawnMapStrategy.RandomMap),
+    ];
+
+    /// <summary>
     /// Gets the default configuration for the Golden Invasion event.
     /// </summary>
     public static PeriodicInvasionConfiguration Golden => new()
@@ -32,6 +49,7 @@ public static class InvasionConfigurationDefaults
             new(InvasionMonsters.GoldenWheel, 20, [InvasionMaps.Tarkan], SpawnMapStrategy.RandomMap),
             new(InvasionMonsters.GoldenTantallos, 10, [InvasionMaps.Tarkan], SpawnMapStrategy.RandomMap),
             new(InvasionMonsters.GoldenDragon, 10, [InvasionMaps.Lorencia, InvasionMaps.Noria, InvasionMaps.Devias], SpawnMapStrategy.RandomMap),
+            .. ClassicRules.Active ? [] : GoldenMonstersOfOtherMaps,
         ],
     };
 

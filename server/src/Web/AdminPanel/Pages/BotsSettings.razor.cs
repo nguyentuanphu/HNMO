@@ -9,6 +9,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Bots;
 using HNMO.Persistence;
 using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
@@ -25,6 +26,8 @@ public partial class BotsSettings : ComponentBase
     private byte _mostCharactersPerAccount;
     private bool _isActive;
     private bool _savedActive;
+    private PlugInSettingsEdit? _edit;
+    private int _savedAccounts;
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _botMonitorAvailable;
@@ -88,6 +91,15 @@ public partial class BotsSettings : ComponentBase
                 this._configuration = new BotConfiguration();
             }
 
+            this._edit = new PlugInSettingsEdit(
+                typeof(BotFeaturePlugIn),
+                this._configuration,
+                stored => stored.GetConfiguration<BotConfiguration>(new ByDataSourceReferenceHandler(this.GameConfigurationSource)),
+                !string.IsNullOrWhiteSpace(persisted?.CustomConfiguration),
+                this._isActive,
+                new ByDataSourceReferenceHandler(this.GameConfigurationSource));
+
+            this._savedAccounts = this._configuration.NumberOfAccounts;
             if (this.ServiceProvider.GetService(typeof(BotAccountService)) is BotAccountService botService)
             {
                 this._botMonitorAvailable = botService.IsBotFeatureAvailable();
@@ -113,7 +125,8 @@ public partial class BotsSettings : ComponentBase
             return L("No bots come online.", "Không có bot nào online.");
         }
 
-        var most = Math.Clamp(cfg.NumberOfAccounts, 0, 1000) * cfg.GetEffectiveCharactersPerAccount(this._mostCharactersPerAccount);
+        var charactersPerAccount = cfg.GetEffectiveCharactersPerAccount(this._mostCharactersPerAccount);
+        var most = BotLimit.GetAccounts(Math.Clamp(cfg.NumberOfAccounts, 0, 1000), charactersPerAccount) * charactersPerAccount;
         var share = cfg.GetEffectiveBotCapacityPercent();
         if (most == 0)
         {
@@ -157,12 +170,19 @@ public partial class BotsSettings : ComponentBase
             return;
         }
 
-        cfg.NumberOfAccounts = Math.Clamp(cfg.NumberOfAccounts, 0, 1000);
         cfg.MaxCharactersPerAccount = BotConfiguration.ClampCharactersPerAccount(cfg.MaxCharactersPerAccount);
+        cfg.NumberOfAccounts = Math.Clamp(cfg.NumberOfAccounts, 0, 1000);
+        if (cfg.NumberOfAccounts != this._savedAccounts)
+        {
+            // A higher number which was saved before stays, it counts again when the host linked an account.
+            cfg.NumberOfAccounts = BotLimit.GetAccounts(cfg.NumberOfAccounts, cfg.GetEffectiveCharactersPerAccount(this._mostCharactersPerAccount));
+        }
+
         cfg.BotCapacityPercent = cfg.GetEffectiveBotCapacityPercent();
         cfg.MinOnlineSharePercent = Math.Clamp(cfg.MinOnlineSharePercent, 0, 100);
         cfg.JewelStockPerKind = cfg.GetEffectiveJewelStockPerKind();
         cfg.PotionStockCharges = cfg.GetEffectivePotionStockCharges();
+        cfg.MaximumPurchasesPerDay = Math.Clamp(cfg.MaximumPurchasesPerDay, 0, 100);
         cfg.MaxWearItemLevel = cfg.GetEffectiveMaxWearItemLevel();
         cfg.ProofOfConceptAccounts = cfg.ProofOfConceptAccounts?.Trim() ?? string.Empty;
 
@@ -171,24 +191,7 @@ public partial class BotsSettings : ComponentBase
         {
             // The references are resolved by the loaded configuration; a save elsewhere may have unloaded it.
             await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, new ByDataSourceReferenceHandler(this.GameConfigurationSource));
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(BotFeaturePlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            if (this._isActive != this._savedActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             await this.LoadAsync().ConfigureAwait(true);
             this.ToastService.ShowSuccess(L("Saved Bots & AI Population settings.", "Đã lưu cài đặt Bot & Người chơi AI."));

@@ -160,6 +160,34 @@ public sealed class AdminGoogleAuthTests
     }
 
     /// <summary>
+    /// Verifies that <c>/login?error=google-not-linked</c> renders the owner-approved EN and VI guidance
+    /// instructing the host to sign in with username and password first and then open Host profile to link Google.
+    /// </summary>
+    [Test]
+    public async Task NC1b_GoogleNotLinkedErrorMessageInEnAndViAsync()
+    {
+        const string expectedEn = "This Google account is not linked yet. Sign in with your username and password below first, then open Host profile to link Google; next time Google sign-in will work.";
+        const string expectedVi = "Tài khoản Google này chưa được liên kết. Hãy đăng nhập bằng tên và mật khẩu ở bên dưới trước, rồi mở Hồ sơ máy chủ để liên kết Google; lần sau sẽ đăng nhập được bằng Google.";
+
+        await using var harness = await TestHarness.StartAsync(useDirectModelB: true).ConfigureAwait(false);
+        await harness.CreateUserAsync("hostuser", AdminRoles.Administrator).ConfigureAwait(false);
+
+        using var enReq = new HttpRequestMessage(HttpMethod.Get, "/login?error=google-not-linked");
+        enReq.Headers.TryAddWithoutValidation("Cookie", ".AspNetCore.Culture=c%3Den%7Cuic%3Den");
+        var enRes = await harness.Client.SendAsync(enReq).ConfigureAwait(false);
+        var enHtml = WebUtility.HtmlDecode(await enRes.Content.ReadAsStringAsync().ConfigureAwait(false));
+        Assert.That(enRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(enHtml, Does.Contain(expectedEn));
+
+        using var viReq = new HttpRequestMessage(HttpMethod.Get, "/login?error=google-not-linked");
+        viReq.Headers.TryAddWithoutValidation("Cookie", ".AspNetCore.Culture=c%3Dvi%7Cuic%3Dvi");
+        var viRes = await harness.Client.SendAsync(viReq).ConfigureAwait(false);
+        var viHtml = WebUtility.HtmlDecode(await viRes.Content.ReadAsStringAsync().ConfigureAwait(false));
+        Assert.That(viRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(viHtml, Does.Contain(expectedVi));
+    }
+
+    /// <summary>
     /// NC-2: Tampered/missing/replayed <c>state</c>, missing <c>hnmo_admin_oauth</c> cookie (Login CSRF),
     /// wrong PKCE <c>code_verifier</c>, mismatched <c>nonce</c>, and replayed ID token <c>jti</c> all fail closed
     /// (redirecting to <c>/login?error=...</c> with 0 auth cookies and logging non-secret reason codes).

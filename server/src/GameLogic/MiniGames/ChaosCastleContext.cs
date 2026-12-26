@@ -216,7 +216,11 @@ public sealed class ChaosCastleContext : MiniGameContext
         var sortedFinishers = finishers
             .Select(this.GetGameStateOfFinisher)
             .WhereNotNull()
-            .OrderByDescending(state => state.Score)
+            // Players who died stay registered until they leave the map, so the survivors must rank first.
+            // Otherwise a dead player with more points (e.g. from monster kills) outranks the last survivor,
+            // and the survivor gets the "failed" result and the rewards of a lower rank.
+            .OrderByDescending(state => state.Player.IsAlive)
+            .ThenByDescending(state => state.Score)
             .ToList();
 
         var scoreList = new List<(string Name, int Score, int BonusExp, int BonusMoney)>();
@@ -226,13 +230,13 @@ public sealed class ChaosCastleContext : MiniGameContext
             this._winner ??= state.Player;
             rank++;
             state.Rank = rank;
-            var (bonusScore, givenMoney) = await this.GiveRewardsAndGetBonusScoreAsync(state.Player, rank).ConfigureAwait(false);
+            var (bonusScore, givenMoney, givenExperience) = await this.GiveRewardsAndGetBonusScoreAsync(state.Player, rank).ConfigureAwait(false);
             state.AddScore(bonusScore);
 
             scoreList.Add((
                 state.Player.Name,
                 state.Score,
-                this.Definition.Rewards.FirstOrDefault(r => r.RewardType == MiniGameRewardType.Experience && (r.Rank is null || r.Rank == rank))?.RewardAmount ?? 0,
+                givenExperience,
                 givenMoney));
         }
 

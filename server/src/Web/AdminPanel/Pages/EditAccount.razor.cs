@@ -4,8 +4,10 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -99,9 +101,11 @@ public partial class EditAccount : EditBase
             {
                 [nameof(AutoForm<object>.Model)] = this.Model,
             };
-            if (this.Type == typeof(Account) && (this._sharedAccount is not null || this._sharedAccountFailed))
+            if (this.Type == typeof(Account))
             {
-                parameters[nameof(AutoForm<object>.HiddenProperties)] = SharedProperties;
+                parameters[nameof(AutoForm<object>.HiddenProperties)] = this._sharedAccount is not null || this._sharedAccountFailed
+                    ? SharedProperties
+                    : new[] { nameof(Account.LoginName) };
             }
 
             if (this.CanWrite)
@@ -165,8 +169,37 @@ public partial class EditAccount : EditBase
     /// <remarks>
     /// K3: new items, or more money, level-up points or stats than when the page loaded, are a gift. Only the host may
     /// make them here (this editor has no reason field; delegated admins use the Gift Box), and the save is audited.
+    /// The account is reserved while it's saved: the game server holds its own copy of an account which is in the game
+    /// and would overwrite the change with its next save.
     /// </remarks>
     protected override async ValueTask<bool> SaveContextAsync(IContext context)
+    {
+        if (this._snapshot is not { LoginName: { Length: > 0 } loginName }
+            || this.ServiceProvider.GetService(typeof(ILoginServer)) is not ILoginServer loginServer)
+        {
+            return await this.SaveOfflineAccountAsync(context).ConfigureAwait(true);
+        }
+
+        var reservation = RandomNumberGenerator.GetInt32(byte.MaxValue + 1, int.MaxValue);
+        try
+        {
+            if (!await loginServer.TryReserveAccountAsync(loginName, reservation).ConfigureAwait(true))
+            {
+                throw new ValidationException(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+                    ? "Tài khoản đang trong game nên chưa lưu gì. Khi tài khoản đã thoát game, hãy tải lại trang này rồi sửa lại."
+                    : "The account is in the game, so nothing was saved. When it has left the game, refresh this page and make the change again.");
+            }
+
+            return await this.SaveOfflineAccountAsync(context).ConfigureAwait(true);
+        }
+        finally
+        {
+            // Only the own reservation is released, so this is also right when the account wasn't reserved.
+            await loginServer.ReleaseAccountReservationAsync(loginName, reservation).ConfigureAwait(true);
+        }
+    }
+
+    private async ValueTask<bool> SaveOfflineAccountAsync(IContext context)
     {
         if (this._account is not { } account || this._snapshot is not { } before)
         {
@@ -282,23 +315,8 @@ public partial class EditAccount : EditBase
 
         if (!string.Equals(account.LoginName, before.LoginName, StringComparison.Ordinal))
         {
-            if (string.IsNullOrWhiteSpace(account.LoginName) || !Regex.IsMatch(account.LoginName, @"^[A-Za-z0-9]{3,10}$"))
-            {
-                throw new InvalidOperationException("Account login name must be 3 to 10 ASCII letters or digits.");
-            }
-
-            var match = BannedWordsPlugIn.EvaluateForAdminOrRegistration(account.LoginName, gameConfig);
-            if (match.IsMatched)
-            {
-                throw new InvalidOperationException($"Account login name '{account.LoginName}' matches restricted rule '{match.MatchedTerm}' ({match.MatchMode}).");
-            }
-
-            if (context is IPlayerContext playerContext
-                && !string.Equals(account.LoginName, before.LoginName, StringComparison.OrdinalIgnoreCase)
-                && await playerContext.AccountLoginNameExistsAsync(account.LoginName, account.GetId()).ConfigureAwait(true))
-            {
-                throw new InvalidOperationException($"An account named '{account.LoginName}' already exists.");
-            }
+            // It's in the data of all seasons: only the start of HNMO can change it everywhere.
+            throw new InvalidOperationException("Use \"Change login name\" for another login name. / Hãy dùng nút \"Đổi tên đăng nhập\" để đổi tên đăng nhập.");
         }
 
         foreach (var character in account.Characters)
@@ -403,7 +421,7 @@ public partial class EditAccount : EditBase
         }
 
         /// <summary>The state of one item that the account editor can change.</summary>
-        private sealed record ItemState(object? Definition, byte Level, double Durability, bool HasSkill, int SocketCount, string Options, string Sets, string? Errtels)
+        private sealed record ItemState(object? Definition, byte Level, double Durability, bool HasSkill, int SocketCount, string Options, string Sets, string? Errtels, DateTime? ExpiresAtUtc)
         {
             public static ItemState Of(Item item) => new(
                 item.Definition,
@@ -413,7 +431,8 @@ public partial class EditAccount : EditBase
                 item.SocketCount,
                 string.Join(';', item.ItemOptions.Select(o => $"{Ref(o.ItemOption)}:{o.Level}:{o.Index}").Order(StringComparer.Ordinal)),
                 string.Join(';', item.ItemSetGroups.Select(s => $"{Ref(s.ItemSetGroup)}:{Ref(s.ItemDefinition)}").Order(StringComparer.Ordinal)),
-                item.PentagramErrtels);
+                item.PentagramErrtels,
+                item.ExpiresAtUtc);
 
             /// <summary>The identity of a configuration object within the loaded context (the same instance while the page is open).</summary>
             private static int Ref(object? value) => value is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
@@ -427,7 +446,8 @@ public partial class EditAccount : EditBase
                    || this.SocketCount > old.SocketCount
                    || !string.Equals(this.Options, old.Options, StringComparison.Ordinal)
                    || !string.Equals(this.Sets, old.Sets, StringComparison.Ordinal)
-                   || !string.Equals(this.Errtels, old.Errtels, StringComparison.Ordinal);
+                   || !string.Equals(this.Errtels, old.Errtels, StringComparison.Ordinal)
+                   || (this.ExpiresAtUtc ?? DateTime.MaxValue) > (old.ExpiresAtUtc ?? DateTime.MaxValue);
         }
 
         private static IEnumerable<Item> Items(Account account)

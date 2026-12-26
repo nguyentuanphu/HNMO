@@ -7,6 +7,8 @@ void loadWebsiteSettings();
 import { mountBonusText, mountTierName, mountTooltip } from "./mountChainText.js";
 import { loadGameName, showCommunityLinks } from "./gameName.js";
 import { appendSeasonToUrl, parseLaunchSeason } from "./launchSeason.js";
+import { resolveWebsiteCopy, shouldHideMasterForSeason } from "./websiteSeasonCopy.js";
+import { movingDataText, parseMovingData } from "./net/realmDiscovery.js";
 import { renderVietQrSvgDataUrl } from "./vietqr.js";
 
 type Language = "en" | "vi";
@@ -43,6 +45,7 @@ const copy = {
     newOffline: "The new-player guide is unavailable: the server didn't answer.",
     newOff: "The new-player guide and starter kit are switched off on this server.",
     newLevel: "Characters up to level %d count as new too.",
+    newGiftsPerAccount: "Each account gets the gifts of the guide once.",
     bossesNav: "World bosses",
     bossesTitle: "World bosses",
     bossesHint: "Strong bosses appear on a schedule (Sydney time; your own time in brackets). Everyone who deals damage shares the rewards by rank: the top 3, the top 10, everyone with enough damage, and the last hit. No damage, no reward. Kills give boss-hunt points for the weekly ranking.",
@@ -277,6 +280,13 @@ const copy = {
     rankingsTitle: "The realm's best.",
     topCharacters: "Top characters",
     eventRankings: "Event rankings",
+    hallOfFame: "Hall of Fame",
+    inProgress: "In progress",
+    month: "Month",
+    wins: "Wins",
+    banReason: "Reason",
+    banEnds: "Ends",
+    banPermanent: "Permanent",
     dropsNav: "Drops",
     dropsTitle: "What monsters drop.",
     dropsHint: "Configured drop groups: chance per kill",
@@ -389,7 +399,9 @@ const copy = {
     marketExpires: "Expires (Sydney)",
     jbNav: "Jewel Bank",
     jbTitle: "Jewel Bank & Master Skill Clear",
+    jbTitleClassic: "Jewel Bank",
     jbHint: "Deposit Bless, Soul, Life, Creation, Chaos, and more per account (F7 in-game) and withdraw in-game or on your account page. Clear master skill points via F7, /clearmaster, or Resets.",
+    jbHintClassic: "Deposit Bless, Soul, Life, Creation, Chaos, and more per account (F7 in-game) and withdraw in-game or on your account page.",
     jbOffline: "Jewel Bank data is unavailable.",
     jbOff: "Jewel Bank is turned off on this server.",
     jbNone: "No jewels configured.",
@@ -515,6 +527,7 @@ const copy = {
     newOffline: "Không xem được hướng dẫn tân thủ: máy chủ không trả lời.",
     newOff: "Máy chủ này đang tắt hướng dẫn tân thủ và quà tân thủ.",
     newLevel: "Nhân vật tới cấp %d cũng được tính là mới.",
+    newGiftsPerAccount: "Mỗi tài khoản nhận quà của hướng dẫn một lần.",
     bossesNav: "Boss thế giới",
     bossesTitle: "Boss thế giới",
     bossesHint: "Các boss mạnh xuất hiện theo lịch (giờ Sydney; giờ của bạn trong ngoặc). Mọi người gây sát thương đều được chia thưởng theo hạng: top 3, top 10, người đủ sát thương và đòn cuối. Không gây sát thương thì không có thưởng. Hạ boss được điểm săn boss cho bảng xếp hạng tuần.",
@@ -749,6 +762,13 @@ const copy = {
     rankingsTitle: "Những người mạnh nhất.",
     topCharacters: "Nhân vật hàng đầu",
     eventRankings: "Xếp hạng sự kiện",
+    hallOfFame: "Bảng Vàng",
+    inProgress: "Đang diễn ra",
+    month: "Tháng",
+    wins: "Số lần",
+    banReason: "Lý do",
+    banEnds: "Kết thúc",
+    banPermanent: "Vĩnh viễn",
     dropsNav: "Rơi đồ",
     dropsTitle: "Quái vật rơi gì.",
     dropsHint: "Nhóm rơi đồ đã cấu hình: tỷ lệ mỗi lần hạ quái",
@@ -860,7 +880,9 @@ const copy = {
     marketExpires: "Hết hạn (Sydney)",
     jbNav: "Ngân hàng ngọc",
     jbTitle: "Ngân hàng ngọc & Tẩy điểm Master",
+    jbTitleClassic: "Ngân hàng ngọc",
     jbHint: "Gửi Ngọc Ước Nguyện, Tâm Linh, Sinh Mệnh, Sáng Tạo, Hỗn Nguyên theo tài khoản (F7 trong game) và rút bất cứ lúc nào. Hỗ trợ tẩy hoàn điểm Master qua F7, /clearmaster hoặc trang Reset.",
+    jbHintClassic: "Gửi Ngọc Ước Nguyện, Tâm Linh, Sinh Mệnh, Sáng Tạo, Hỗn Nguyên theo tài khoản (F7 trong game) và rút bất cứ lúc nào.",
     jbOffline: "Không xem được Ngân hàng ngọc.",
     jbOff: "Ngân hàng ngọc đang tắt trên máy chủ này.",
     jbNone: "Chưa cấu hình loại ngọc nào.",
@@ -1064,7 +1086,7 @@ function refreshSeasonFeeds(): void {
 }
 const REFRESH_MS = 30000;
 function t(key: CopyKey): string {
-  return copy[language][key];
+  return resolveWebsiteCopy(copy, language, activeSeason(), key);
 }
 function element(id: string): HTMLElement {
   return document.getElementById(id)!;
@@ -1132,7 +1154,8 @@ function empty(id: string): void {
 }
 function renderStats(realm: Realm): void {
   const stats = clear("stats");
-  const isClassic = (realm.season ?? activeSeason()) === "classic";
+  const season = realm.season ?? activeSeason();
+  const hideMaster = shouldHideMasterForSeason(season);
   const accessLabel = realm.vipOnly ? `🔒 ${t("vipOnlyBadge")}` : t("openAccessBadge");
   const pvpLabel = realm.pvpEnabled === false ? "Non-PvP" : "PvP";
   const fields: [string, string][] = [
@@ -1143,7 +1166,7 @@ function renderStats(realm: Realm): void {
     [`${pvpLabel} · ${accessLabel}`, t("pvpAccessLabel")],
     [String(realm.maximumLevel), t("maxLevel")],
     [String(realm.maximumPartySize), t("party")],
-    ...(isClassic ? [] as [string, string][] : [
+    ...(hideMaster ? [] as [string, string][] : [
       [`${realm.masterExperienceRate}×`, t("master")] as [string, string],
       [String(realm.maximumMasterLevel), t("maxMaster")] as [string, string],
     ]),
@@ -1229,13 +1252,17 @@ function render(): void {
   element("community").dataset.communityLinks = t("contact");
   element("social-links").dataset.communityLinks = t("communityJoin");
   showCommunityLinks();
-  for (const item of document.querySelectorAll<HTMLElement>("[data-t]"))
-    item.textContent = t(item.dataset.t as CopyKey);
+  const isClassicCopy = activeSeason() === "classic";
+  for (const item of document.querySelectorAll<HTMLElement>("[data-t]")) {
+    const key = item.dataset.t as CopyKey;
+    const resolvedKey = isClassicCopy && key === "jbTitle" ? "jbTitleClassic" : isClassicCopy && key === "jbHint" ? "jbHintClassic" : key;
+    item.textContent = t(resolvedKey);
+  }
   (element("search") as HTMLInputElement).placeholder = t("search");
   for (const lang of ["en", "vi"])
     element(lang).setAttribute("aria-pressed", String(language === lang));
   element("connection").textContent = t(snapshot ? "online" : "offline");
-  element("notice").textContent = snapshot ? "" : t("unavailable");
+  element("notice").textContent = movingData !== null ? movingDataText(movingData, language === "vi") : snapshot ? "" : t("unavailable");
   const worldsContainer = clear("worlds-group");
   const select = element("server") as HTMLSelectElement;
   select.replaceChildren();
@@ -1375,6 +1402,17 @@ async function refreshItemHistoryLink(): Promise<void> {
   }
 }
 
+/** The percent of the host's data move while every game is closed for it, or null (see net/realmDiscovery.ts). */
+let movingData: number | null = null;
+async function readMovingData(): Promise<number | null> {
+  try {
+    const response = await fetch("/data/seasons.json", { cache: "no-store", signal: AbortSignal.timeout(4000) });
+    return response.ok ? parseMovingData(await response.json()) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function refresh(): Promise<void> {
   const itemHistoryStatus = refreshItemHistoryLink();
   (element("refresh") as HTMLButtonElement).disabled = true;
@@ -1435,6 +1473,7 @@ async function refresh(): Promise<void> {
   } catch {
     snapshot = null;
   } // Clear old numbers rather than present them as live.
+  movingData = await readMovingData();
   render();
   if (selected !== previousSelected && details) renderDetails();
   await itemHistoryStatus;
@@ -1500,10 +1539,13 @@ interface RankedCharacter { rank: number; name: string | null; className: string
 interface EventRanking { type: string; entries: { rank: number; name: string | null; className: string; score: number; games: number }[] }
 interface UpcomingEvent { name: string; nameVi: string; startsAt: string }
 interface DropGroup { name: string | null; chancePercent: number; minimumMonsterLevel: number | null; maximumMonsterLevel: number | null; monster: string | null; itemCount: number }
+interface HallOfFameEntry { month: string; name: string | null; className: string; level: number; masterLevel: number; resets: number; wins: number; inProgress?: boolean }
+type BannedCharacterEntry = string | { name: string; reasonEn?: string | null; reasonVi?: string | null; expiresAtUtc?: string | null };
 interface Details {
   characters: RankedCharacter[] | null;
   eventRankings: EventRanking[] | null;
-  bannedCharacters?: string[] | null;
+  hallOfFame?: HallOfFameEntry[] | null;
+  bannedCharacters?: BannedCharacterEntry[] | null;
   upcoming: { serverId: number; events: UpcomingEvent[] }[] | null;
   drops: DropGroup[] | null;
 }
@@ -1559,9 +1601,9 @@ function renderDetails(): void {
   for (const event of events ?? []) upcomingTarget.append(renderUpcomingEvent(event));
   // Character ranking.
   const characters = details?.characters;
-  const isClassicDetails = activeSeason() === "classic";
+  const hideMasterDetails = shouldHideMasterForSeason(activeSeason());
   if (characters === null || characters === undefined) table("ranking", [], [], details ? t("partUnavailable") : "");
-  else if (isClassicDetails) {
+  else if (hideMasterDetails) {
     table("ranking", [[t("rank"), false], [t("character"), false], [t("className"), false], [t("level"), true], [t("resets"), true]],
       characters.map((c) => [c.rank, c.name ?? "—", localized(c.className), c.level, c.resets]), t("noRanking"));
   } else {
@@ -1578,11 +1620,30 @@ function renderDetails(): void {
   if (!details?.eventRankings) table("event-table", [], [], details ? t("partUnavailable") : "");
   else table("event-table", [[t("rank"), false], [t("character"), false], [t("className"), false], [t("score"), true], [t("games"), true]],
     (board?.entries ?? []).map((e) => [e.rank, e.name ?? "—", localized(e.className), e.score, e.games]), t("noRanking"));
+  const hof = details?.hallOfFame;
+  const hofMonth = (h: HallOfFameEntry) => h.inProgress ? `${h.month} (${t("inProgress")})` : h.month;
+  if (!hof) table("hall-of-fame-table", [], [], details ? t("noRanking") : "");
+  else if (hideMasterDetails) {
+    table("hall-of-fame-table", [[t("month"), false], [t("character"), false], [t("className"), false], [t("level"), true], [t("resets"), true], [t("wins"), true]],
+      hof.map((h) => [hofMonth(h), h.name ?? "—", localized(h.className), h.level, h.resets, h.wins]), t("noRanking"));
+  } else {
+    table("hall-of-fame-table", [[t("month"), false], [t("character"), false], [t("className"), false], [t("level"), true], [t("masterShort"), true], [t("resets"), true], [t("wins"), true]],
+      hof.map((h) => [hofMonth(h), h.name ?? "—", localized(h.className), h.level, h.masterLevel, h.resets, h.wins]), t("noRanking"));
+  }
   element("banned-characters").hidden = !details?.bannedCharacters;
   element("banned-characters-title").textContent = language === "vi" ? "Nhân vật đang bị khóa" : "Active character bans";
-  const banned = clear("banned-characters-list");
-  for (const character of details?.bannedCharacters ?? []) banned.append(node("li", character));
-  element("banned-characters-empty").textContent = details?.bannedCharacters?.length ? "" : language === "vi" ? "Chưa có bản ghi công khai." : "No public records.";
+  const banEmptyText = language === "vi" ? "Chưa có bản ghi công khai." : "No public records.";
+  const banRows = (details?.bannedCharacters ?? []).map((entry) => {
+    if (typeof entry === "string") return [entry, "—", "—"];
+    const reason = (language === "vi" ? entry.reasonVi : entry.reasonEn) || entry.reasonEn || entry.reasonVi || "—";
+    let ends = t("banPermanent");
+    if (entry.expiresAtUtc) {
+      const parsed = new Date(entry.expiresAtUtc);
+      ends = Number.isNaN(parsed.getTime()) ? entry.expiresAtUtc : parsed.toLocaleString(language === "vi" ? "vi-VN" : "en-AU", { dateStyle: "short", timeStyle: "short" });
+    }
+    return [entry.name, reason, ends];
+  });
+  table("banned-characters-table", [[t("character"), false], [t("banReason"), false], [t("banEnds"), false]], banRows, banEmptyText);
   // Drops.
   const drops = details?.drops;
   if (drops === null || drops === undefined) table("drop-table", [], [], details ? t("partUnavailable") : "");
@@ -1691,7 +1752,7 @@ setInterval(() => {
 interface PublicKitItem { group: number; number: number; level: number; count: number; durability: number; skill: boolean; luck: boolean; optionLevel: number; excellent: number; classNumber: number; className?: string | null; name?: string | null }
 interface PublicStep { id: string; kind: string; titleEn: string; titleVi: string; hintEn: string; hintVi: string; target: number; optional: boolean; reward: PublicReward }
 interface PublicOnboarding {
-  enabled: boolean; guideEnabled?: boolean; newCharacterMaxLevel?: number; steps?: PublicStep[] | null; final?: PublicReward | null;
+  enabled: boolean; guideEnabled?: boolean; newCharacterMaxLevel?: number; giftsPerAccount?: boolean; steps?: PublicStep[] | null; final?: PublicReward | null;
   kit?: { perAccount: boolean; moneyPerAccount?: boolean; zen: number; coins: number; coinType: string; points: number; buffMinutes: number; buffName?: string | null; items: PublicKitItem[] } | null;
 }
 let onboarding: PublicOnboarding | null = null;
@@ -1754,6 +1815,7 @@ function renderOnboarding(): void {
   const extra: string[] = [];
   const final = onboarding.final ? rewardLine(onboarding.final) : "";
   if (steps.length && final) extra.push(`${t("newFinal")}: ${final}.`);
+  if (steps.length && onboarding.giftsPerAccount) extra.push(t("newGiftsPerAccount"));
   if (onboarding.newCharacterMaxLevel) extra.push(t("newLevel").replace("%d", String(onboarding.newCharacterMaxLevel)));
   element("newplayers-extra").textContent = extra.join(" ");
 }
@@ -2107,6 +2169,7 @@ function raceTitle(race: { titleEn: string; titleVi: string }): string {
 }
 
 function raceClass(cls: number): string {
+  if (activeSeason() === "classic" && cls > 3) return "";
   const key = RACE_CLASSES[cls];
   return key ? t(key) : "";
 }
@@ -2588,7 +2651,7 @@ function renderLuckyNumber(): void {
   const notice = element("lucky-notice");
   const summary = element("lucky-summary");
   const drawTime = element("lucky-draw-time");
-  if (!luckyData || !luckyData.enabled) {
+  if (!luckyData || !luckyData.enabled || !luckyData.prizes?.exact || !luckyData.odds) {
     notice.textContent = t("luckyOffline");
     summary.textContent = "";
     drawTime.textContent = "";
@@ -2597,10 +2660,11 @@ function renderLuckyNumber(): void {
   }
 
   notice.textContent = "";
-  const exactPrize = `${luckyData.prizes.exact.coins} ${coinName(luckyData.prizes.exact.coinType)}` +
-    (luckyData.prizes.exact.jewelCount > 0 ? ` + ${luckyData.prizes.exact.jewelCount}x ${luckyData.prizes.exact.jewelName}` : "");
+  // A season without a cash shop gives no coins: its prize is only the item.
+  const { coins, coinType, jewelCount, jewelName } = luckyData.prizes.exact;
+  const exactPrize = [coins > 0 && `${coins} ${coinName(coinType)}`, jewelCount > 0 && `${jewelCount}x ${jewelName}`].filter(Boolean).join(" + ");
   drawTime.textContent = `${luckyData.roundKey} · Sydney ${new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-AU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: luckyData.timeZone || getHostTimeZone() }).format(luckyData.nextDrawAt)}`;
-  summary.textContent = `${luckyData.minNumber}–${luckyData.maxNumber} · ${luckyData.odds.exactPercent}% exact · ${exactPrize}`;
+  summary.textContent = `${luckyData.minNumber}–${luckyData.maxNumber} · ${luckyData.odds.exactPercent}% exact${exactPrize && ` · ${exactPrize}`}`;
   table(
     "lucky-draws",
     [[t("luckyDate"), false], [t("luckyWinning"), true], [t("luckyWinners"), false]],
@@ -2645,7 +2709,7 @@ let marriageData: PublicMarriage | null = null;
 function renderMarriage(): void {
   const notice = element("marriage-notice");
   const rulesEl = element("marriage-rules");
-  if (!marriageData || !marriageData.enabled) {
+  if (!marriageData || !marriageData.enabled || !marriageData.rules) {
     notice.textContent = t("marriageOffline");
     rulesEl.textContent = "";
     table("marriage-couples", [], [], "");

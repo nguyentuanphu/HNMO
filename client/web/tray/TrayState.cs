@@ -30,6 +30,8 @@ public enum TrayAction
     CreateShortcuts,
     Restart,
     Stop,
+    OpenSharedHostAdmin,
+    OpenSeasonsSettings,
 }
 
 /// <summary>Pure helper logic for the Windows tray app (ports, URLs, single-instance naming, EN/VI text).</summary>
@@ -58,17 +60,69 @@ public static class TrayState
         TrayAction.Stop,
     ];
 
-    public static string ActionLabel(TrayAction action, CultureInfo? culture = null) => action switch
+    public static IReadOnlyList<TrayAction> ZeroSeasonSharedHostContextMenuActions { get; } =
+    [
+        TrayAction.ControlWindow,
+        TrayAction.OpenSharedHostAdmin,
+        TrayAction.OpenSeasonsSettings,
+        TrayAction.ShowLog,
+        TrayAction.Restart,
+        TrayAction.Stop,
+    ];
+
+    public static IReadOnlyList<TrayAction> ZeroSeasonSharedHostControlWindowActions { get; } =
+    [
+        TrayAction.OpenSharedHostAdmin,
+        TrayAction.OpenSeasonsSettings,
+        TrayAction.ShowLog,
+        TrayAction.CreateShortcuts,
+        TrayAction.Restart,
+        TrayAction.Stop,
+    ];
+
+    public static IReadOnlyList<TrayAction> ContextMenuActionsFor(bool isZeroSeasonSharedHost) =>
+        isZeroSeasonSharedHost ? ZeroSeasonSharedHostContextMenuActions : ContextMenuActions;
+
+    public static IReadOnlyList<TrayAction> ControlWindowActionsFor(bool isZeroSeasonSharedHost) =>
+        isZeroSeasonSharedHost ? ZeroSeasonSharedHostControlWindowActions : ControlWindowActions;
+
+    public static string ActionLabel(TrayAction action, CultureInfo? culture = null) =>
+        ActionLabel(action, IsVietnamese(culture) ? "vi" : "en");
+
+    public static string ActionLabel(TrayAction action, string? language) => action switch
     {
-        TrayAction.ControlWindow => L("Control window", "Cửa sổ điều khiển", culture),
-        TrayAction.OpenGame => L("Open the game", "Mở game", culture),
-        TrayAction.OpenAdminPanel => L("Open the admin panel", "Mở admin panel", culture),
-        TrayAction.ShowLog => L("Show the log", "Xem nhật ký", culture),
-        TrayAction.CreateShortcuts => L("Create Desktop & Start Menu shortcuts", "Tạo lối tắt Desktop & Start Menu", culture),
-        TrayAction.Restart => L("Restart HNMO", "Khởi động lại HNMO", culture),
-        TrayAction.Stop => L("Stop HNMO", "Tắt HNMO", culture),
+        TrayAction.ControlWindow => L("Control window", "Cửa sổ điều khiển", language),
+        TrayAction.OpenGame => L("Open the game", "Mở game", language),
+        TrayAction.OpenAdminPanel => L("Open the admin panel", "Mở admin panel", language),
+        TrayAction.ShowLog => L("Show the log", "Xem nhật ký", language),
+        TrayAction.CreateShortcuts => L("Create Desktop & Start Menu shortcuts", "Tạo lối tắt Desktop & Start Menu", language),
+        TrayAction.Restart => L("Restart HNMO", "Khởi động lại HNMO", language),
+        TrayAction.Stop => L("Stop HNMO", "Tắt HNMO", language),
+        TrayAction.OpenSharedHostAdmin => L("Open Shared Host Admin Panel", "Mở trang quản trị Shared Host", language),
+        TrayAction.OpenSeasonsSettings => L("Configure seasons (Admin Panel)", "Cấu hình các Season (Admin Panel)", language),
         _ => throw new ArgumentOutOfRangeException(nameof(action), action, null),
     };
+
+    public static string ActionLabel(TrayAction action, bool isZeroSeasonSharedHost, CultureInfo? culture = null) =>
+        ActionLabel(action, isZeroSeasonSharedHost, IsVietnamese(culture) ? "vi" : "en");
+
+    public static string ActionLabel(TrayAction action, bool isZeroSeasonSharedHost, string? language)
+    {
+        if (!isZeroSeasonSharedHost)
+        {
+            return ActionLabel(action, language);
+        }
+
+        return action switch
+        {
+            TrayAction.OpenGame => L("Open web portal", "Mở cổng web", language),
+            TrayAction.OpenAdminPanel or TrayAction.OpenSharedHostAdmin => L("Open Shared Host Admin Panel", "Mở trang quản trị Shared Host", language),
+            TrayAction.OpenSeasonsSettings => L("Configure seasons (Admin Panel)", "Cấu hình các Season (Admin Panel)", language),
+            TrayAction.Restart => L("Restart Shared Host", "Khởi động lại Shared Host", language),
+            TrayAction.Stop => L("Stop Shared Host", "Tắt Shared Host", language),
+            _ => ActionLabel(action, language),
+        };
+    }
 
     public static bool IsVietnamese(CultureInfo? culture = null) =>
         (culture ?? CultureInfo.CurrentUICulture).TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
@@ -150,62 +204,206 @@ public static class TrayState
         return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
     }
 
-    public static (int WebPort, int AdminPort) ReadPorts(string rootDir)
+    public const int DefaultConnectServerPort = 44406;
+    public const int DefaultDatabasePort = 55432;
+    public const int SplitSeasonSixAdminPortOffset = 4;
+    public const string SharedHostRealmId = "shared";
+
+    public sealed record TrayHostTopology(
+        int WebPort,
+        int AdminPort,
+        int BaseAdminPort,
+        int ConnectServerPort,
+        int BaseConnectServerPort,
+        int DatabasePort,
+        bool StandaloneSharedHostMode,
+        bool SplitSeasonSixDatabase,
+        IReadOnlyList<string> EnabledPlayableSeasons,
+        IReadOnlyDictionary<string, int> RealmAdminPorts,
+        IReadOnlyDictionary<string, int> RealmGamePortOffsets)
+    {
+        public bool IsZeroSeasonSharedHost => this.StandaloneSharedHostMode && this.EnabledPlayableSeasons.Count == 0;
+
+        public string SharedHostAdminUrl() => AdminUrl(this.AdminPort);
+
+        public string SharedHostSeasonsUrl() => TrayState.SharedHostSeasonsUrl(this.AdminPort);
+
+        public string? RealmAdminUrl(string season) =>
+            this.RealmAdminPorts.TryGetValue(season, out var port) ? AdminUrl(port) : null;
+    }
+
+    public static TrayHostTopology ReadHostTopology(string rootDir, bool? standaloneSharedHostOverride = null)
     {
         var webPort = DefaultWebPort;
-        var adminPort = DefaultAdminPort;
+        var baseAdminPort = DefaultAdminPort;
+        var baseConnectPort = DefaultConnectServerPort;
+        var databasePort = DefaultDatabasePort;
+        var sharedMode = standaloneSharedHostOverride
+            ?? string.Equals(Environment.GetEnvironmentVariable("HNMO_HOST_MODE")?.Trim(), "shared", StringComparison.OrdinalIgnoreCase);
+        var s6On = true;
+        var s9On = false;
+        var arenaOn = false;
+        var classicOn = false;
+
         var settingsFile = Path.Combine(rootDir, "save", "hnmo-settings.json");
-        if (!File.Exists(settingsFile))
+        if (File.Exists(settingsFile))
         {
-            return (webPort, adminPort);
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(settingsFile));
+                var root = doc.RootElement;
+                if (root.TryGetProperty("WebPort", out var wp) && wp.TryGetInt32(out var w) && w is >= 1 and <= 65535)
+                {
+                    webPort = w;
+                }
+
+                if (root.TryGetProperty("WebUrls", out var wu) && wu.ValueKind == JsonValueKind.String)
+                {
+                    var firstUrl = wu.GetString()?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+                    if (firstUrl is not null
+                        && Uri.TryCreate(firstUrl.Replace("://*:", "://localhost:").Replace("://0.0.0.0:", "://localhost:"), UriKind.Absolute, out var webUri)
+                        && webUri.Port is >= 1 and <= 65535)
+                    {
+                        webPort = webUri.Port;
+                    }
+                }
+
+                if (root.TryGetProperty("AdminPort", out var ap) && ap.TryGetInt32(out var a) && a is >= 1 and <= 65535)
+                {
+                    baseAdminPort = a;
+                }
+
+                if (root.TryGetProperty("ConnectServerPort", out var cp) && cp.TryGetInt32(out var c) && c is >= 1 and <= 65535)
+                {
+                    baseConnectPort = c;
+                }
+
+                if (root.TryGetProperty("DatabasePort", out var dp) && dp.TryGetInt32(out var d) && d is >= 1 and <= 65535)
+                {
+                    databasePort = d;
+                }
+
+                if (standaloneSharedHostOverride is null
+                    && root.TryGetProperty("StandaloneSharedHostMode", out var shm)
+                    && shm.ValueKind == JsonValueKind.True)
+                {
+                    sharedMode = true;
+                }
+
+                s6On = !root.TryGetProperty("SeasonSixEnabled", out var s6El) || s6El.ValueKind != JsonValueKind.False;
+                s9On = root.TryGetProperty("SeasonNineEnabled", out var s9El) && s9El.ValueKind == JsonValueKind.True;
+                classicOn = root.TryGetProperty("ClassicEnabled", out var clEl) && clEl.ValueKind == JsonValueKind.True;
+                arenaOn = root.TryGetProperty("ArenaEnabled", out var arEl) && arEl.ValueKind == JsonValueKind.True && (s6On || s9On || classicOn); // as HnmoSeasonInstance.HasArenaDependencies
+            }
+            catch
+            {
+                // Keep defaults if settings file is partially written or unreadable.
+                webPort = DefaultWebPort;
+                baseAdminPort = DefaultAdminPort;
+                baseConnectPort = DefaultConnectServerPort;
+                databasePort = DefaultDatabasePort;
+                s6On = true;
+                s9On = false;
+                arenaOn = false;
+                classicOn = false;
+            }
         }
 
-        try
+        var enabled = new List<string>(4);
+        var realmAdminPorts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var realmGamePortOffsets = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        if (s6On)
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(settingsFile));
-            var root = doc.RootElement;
-            if (root.TryGetProperty("WebPort", out var wp) && wp.TryGetInt32(out var w) && w is >= 1 and <= 65535)
-            {
-                webPort = w;
-            }
+            enabled.Add("s6");
+            var s6Admin = sharedMode && baseAdminPort + SplitSeasonSixAdminPortOffset <= 65535
+                ? baseAdminPort + SplitSeasonSixAdminPortOffset
+                : baseAdminPort;
+            realmAdminPorts["s6"] = s6Admin;
+            realmGamePortOffsets["s6"] = 0;
+        }
 
-            if (root.TryGetProperty("AdminPort", out var ap) && ap.TryGetInt32(out var a) && a is >= 1 and <= 65535)
-            {
-                adminPort = a;
-            }
+        if (s9On)
+        {
+            enabled.Add("s9");
+            realmAdminPorts["s9"] = baseAdminPort + 1 <= 65535 ? baseAdminPort + 1 : baseAdminPort;
+            realmGamePortOffsets["s9"] = 100;
+        }
 
-            var s6On = !root.TryGetProperty("SeasonSixEnabled", out var s6El) || s6El.ValueKind != JsonValueKind.False;
-            var s9On = root.TryGetProperty("SeasonNineEnabled", out var s9El) && s9El.ValueKind == JsonValueKind.True;
-            var classicOn = root.TryGetProperty("ClassicEnabled", out var classicEl) && classicEl.ValueKind == JsonValueKind.True;
-            var adminOffset = 0;
-            if (!s6On && s9On)
+        if (arenaOn)
+        {
+            enabled.Add("arena");
+            realmAdminPorts["arena"] = baseAdminPort + 2 <= 65535 ? baseAdminPort + 2 : baseAdminPort;
+            realmGamePortOffsets["arena"] = 200;
+        }
+
+        if (classicOn)
+        {
+            enabled.Add("classic");
+            realmAdminPorts["classic"] = baseAdminPort + 3 <= 65535 ? baseAdminPort + 3 : baseAdminPort;
+            realmGamePortOffsets["classic"] = 300;
+        }
+
+        var effectiveAdmin = baseAdminPort;
+        var effectiveConnect = baseConnectPort;
+        if (!sharedMode)
+        {
+            if (!s6On && s9On && baseAdminPort + 1 <= 65535)
             {
-                adminOffset = 1;
+                effectiveAdmin = baseAdminPort + 1;
+                effectiveConnect = baseConnectPort + 100 <= 65535 ? baseConnectPort + 100 : baseConnectPort;
             }
-            else if (!s6On && !s9On && classicOn)
+            else if (!s6On && !s9On && classicOn && baseAdminPort + 3 <= 65535)
             {
-                adminOffset = 3;
+                effectiveAdmin = baseAdminPort + 3;
+                effectiveConnect = baseConnectPort + 300 <= 65535 ? baseConnectPort + 300 : baseConnectPort;
             }
 
             // The launcher knows which season runs ("s9 8096"); a season can be on and stay off.
-            var primaryFile = Path.Combine(rootDir, "save", "primary-season");
-            if (File.Exists(primaryFile)
-                && File.ReadAllText(primaryFile).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is [_, var livePort]
-                && int.TryParse(livePort, NumberStyles.None, CultureInfo.InvariantCulture, out var live) && live is >= 1 and <= 65535)
+            if (ReadPrimarySeason(rootDir) is var (season, livePort))
             {
-                adminPort = live;
+                effectiveAdmin = livePort;
+                var offset = season switch { "s9" => 100, "classic" => 300, _ => 0 };
+                effectiveConnect = baseConnectPort + offset <= 65535 ? baseConnectPort + offset : baseConnectPort;
             }
-            else if (adminPort + adminOffset <= 65535)
-            {
-                adminPort += adminOffset;
-            }
-        }
-        catch
-        {
-            // Keep default ports if settings file is partially written or unreadable.
         }
 
-        return (webPort, adminPort);
+        var splitS6 = sharedMode || string.Equals(Environment.GetEnvironmentVariable("HNMO_SPLIT_S6_DB")?.Trim(), "1", StringComparison.OrdinalIgnoreCase);
+        return new TrayHostTopology(
+            webPort,
+            effectiveAdmin,
+            baseAdminPort,
+            effectiveConnect,
+            baseConnectPort,
+            databasePort,
+            sharedMode,
+            splitS6,
+            enabled,
+            realmAdminPorts,
+            realmGamePortOffsets);
+    }
+
+    private static (string Season, int AdminPort)? ReadPrimarySeason(string rootDir)
+    {
+        try
+        {
+            var file = Path.Combine(rootDir, "save", "primary-season");
+            return File.Exists(file)
+                && File.ReadAllText(file).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is [var season, var port]
+                && int.TryParse(port, NumberStyles.None, CultureInfo.InvariantCulture, out var live) && live is >= 1 and <= 65535
+                ? (season, live)
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public static (int WebPort, int AdminPort) ReadPorts(string rootDir)
+    {
+        var topology = ReadHostTopology(rootDir);
+        return (topology.WebPort, topology.AdminPort);
     }
 
     public static string? ReadHostToken(string rootDir)
@@ -268,6 +466,7 @@ public static class TrayState
         "creatingDatabase" => L("Creating the save game database...", "Đang tạo cơ sở dữ liệu game...", language),
         "startingDatabase" => L("Starting the save game database...", "Đang khởi động cơ sở dữ liệu game...", language),
         "startingServer" => L("Starting the game server...", "Đang khởi động máy chủ game...", language),
+        "movingData" => L("Moving the Season 6.3 data into its own database. The games open when it's done...", "Đang chuyển dữ liệu Season 6.3 sang cơ sở dữ liệu riêng. Xong thì các game sẽ mở...", language),
         "waitingPorts" => L("Checking that the web game can connect...", "Đang kiểm tra kết nối game web...", language),
         "ready" => L("HNMO is ready", "HNMO đã sẵn sàng", language),
         "failed" => L("HNMO could not start", "HNMO không khởi động được", language),
@@ -275,6 +474,10 @@ public static class TrayState
     };
 
     public static string AdminUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/";
+
+    public static string SharedHostAdminUrl(int adminPort) => AdminUrl(adminPort);
+
+    public static string SharedHostSeasonsUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/seasons";
 
     public static string LogUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/server-log";
 
@@ -293,6 +496,65 @@ public static class TrayState
         : exitCode == UpdateRollBackStoppedExitCode
         ? (L("HNMO couldn't go back from an update by itself, so it doesn't start. Open the update log to see what to do?", "HNMO không tự quay lại được phiên bản trước bản cập nhật nên không khởi động. Mở nhật ký cập nhật để xem cách xử lý?", culture), "update.log")
         : (L($"HNMO stopped by itself (code {exitCode}). Open the log to see why?", $"HNMO tự dừng (mã {exitCode}). Mở nhật ký để xem lý do?", culture), "launcher.log");
+
+    /// <summary>The launcher's file with the reason of an error which ended it (StartFailure.FileName).</summary>
+    public const string StartErrorFileName = "start-error.json";
+
+    /// <summary>
+    /// The reason HNMO left behind when it ended through an error, from the save folder or, when that couldn't be written,
+    /// from the user's folder for temporary files.
+    /// </summary>
+    /// <param name="rootDir">The HNMO folder.</param>
+    /// <param name="startedUtc">When HNMO was started: an older reason belongs to another start.</param>
+    /// <param name="culture">The language (the current one by default).</param>
+    /// <returns>The reason, or <c>null</c>.</returns>
+    public static string? ReadStartError(string rootDir, DateTimeOffset startedUtc, CultureInfo? culture = null)
+    {
+        foreach (var path in new[] { Path.Combine(rootDir, "save", StartErrorFileName), StartErrorFallbackPath(rootDir) })
+        {
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    continue;
+                }
+
+                using var doc = JsonDocument.Parse(File.ReadAllText(path));
+                var root = doc.RootElement;
+                if (root.TryGetProperty("utc", out var utc) && utc.TryGetDateTimeOffset(out var at) && at >= startedUtc.AddSeconds(-2)
+                    && root.TryGetProperty("en", out var en) && en.GetString() is { Length: > 0 } english
+                    && root.TryGetProperty("vi", out var vi) && vi.GetString() is { Length: > 0 } vietnamese)
+                {
+                    return L(english, vietnamese, culture);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+            {
+                // No readable reason here: the next place, or the code alone.
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The file for the reason when the save folder can't be written (StartFailure.FallbackPath).</summary>
+    /// <param name="rootDir">The HNMO folder.</param>
+    /// <returns>The path.</returns>
+    public static string StartErrorFallbackPath(string rootDir)
+    {
+        var folder = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).ToLowerInvariant();
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(folder)))[..16];
+        return Path.Combine(Path.GetTempPath(), "HNMO", $"start-error-{hash}.json");
+    }
+
+    /// <summary>The question of <see cref="StoppedMessage"/> with the reason HNMO left behind, when there is one.</summary>
+    /// <param name="exitCode">The launcher's exit code.</param>
+    /// <param name="reason">The reason of <see cref="ReadStartError"/>.</param>
+    /// <param name="culture">The language (the current one by default).</param>
+    /// <returns>The text and the log file's name in save/logs.</returns>
+    public static (string Text, string LogFile) StoppedMessage(int exitCode, string? reason, CultureInfo? culture = null) => reason is null
+        ? StoppedMessage(exitCode, culture)
+        : (reason + Environment.NewLine + Environment.NewLine + L("Open the log?", "Mở nhật ký?", culture), "launcher.log");
 
     public static string SingleInstanceKey(string rootDir)
     {
@@ -408,6 +670,67 @@ public static class TrayState
         _ => "HNMO",
     };
 
+    public static string SharedHostStatusText(TrayStatus status, int enabledRealmCount, CultureInfo? culture = null) =>
+        SharedHostStatusText(status, enabledRealmCount, IsVietnamese(culture) ? "vi" : "en");
+
+    public static string SharedHostStatusText(TrayStatus status, int enabledRealmCount, string? language)
+    {
+        if (enabledRealmCount <= 0)
+        {
+            return status switch
+            {
+                TrayStatus.Starting => L("Shared Host is starting (0 playable realms)...", "Shared Host đang khởi động (0 cụm máy chủ khả dụng)...", language),
+                TrayStatus.Ready => L("Shared Host is ready (0 playable realms — enable seasons in Admin Panel)", "Shared Host đã sẵn sàng (0 cụm máy chủ — hãy bật season trong Admin Panel)", language),
+                TrayStatus.Stopping => L("Shared Host is stopping...", "Shared Host đang tắt...", language),
+                TrayStatus.Stopped => L("Shared Host is stopped", "Shared Host đã dừng", language),
+                TrayStatus.Error => L("Shared Host stopped unexpectedly", "Shared Host dừng bất thường", language),
+                _ => "HNMO Shared Host",
+            };
+        }
+
+        return status switch
+        {
+            TrayStatus.Starting => L($"Shared Host is starting ({enabledRealmCount} realm(s))...", $"Shared Host đang khởi động ({enabledRealmCount} cụm máy chủ)...", language),
+            TrayStatus.Ready => L($"Shared Host is ready ({enabledRealmCount} realm(s))", $"Shared Host đã sẵn sàng ({enabledRealmCount} cụm máy chủ)", language),
+            TrayStatus.Stopping => L("Shared Host and realms are stopping...", "Shared Host và các cụm máy chủ đang tắt...", language),
+            TrayStatus.Stopped => L("Shared Host is stopped", "Shared Host đã dừng", language),
+            TrayStatus.Error => L("Shared Host stopped unexpectedly", "Shared Host dừng bất thường", language),
+            _ => "HNMO Shared Host",
+        };
+    }
+
+    public static string SharedHostStatusBadgeText(TrayStatus status, int enabledRealmCount, string? language = null) =>
+        status == TrayStatus.Ready && enabledRealmCount <= 0
+            ? L("Ready (0 seasons)", "Sẵn sàng (0 season)", language)
+            : StatusBadgeText(status, language);
+
+    public static string ZeroSeasonRealmsNotice(CultureInfo? culture = null) =>
+        ZeroSeasonRealmsNotice(IsVietnamese(culture) ? "vi" : "en");
+
+    public static string ZeroSeasonRealmsNotice(string? language = null) => L(
+        "Shared Host is running with 0 playable seasons. Open Admin Panel → Seasons to enable s6, s9, arena, or classic.",
+        "Shared Host đang chạy với 0 season khả dụng. Mở Admin Panel → Các Season để bật s6, s9, arena hoặc classic.",
+        language);
+
+    public static string StopConfirmationText(bool isZeroSeasonSharedHost, CultureInfo? culture = null) =>
+        StopConfirmationText(isZeroSeasonSharedHost, IsVietnamese(culture) ? "vi" : "en");
+
+    public static string StopConfirmationText(bool isZeroSeasonSharedHost, string? language = null) =>
+        isZeroSeasonSharedHost
+            ? L("Stop the HNMO Shared Host?", "Tắt HNMO Shared Host?", language)
+            : L("Stop the game for everyone?", "Tắt game cho mọi người?", language);
+
+    public static string RealmDisplayName(string? season, bool standaloneSharedHost = false, string? language = null) =>
+        (season ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            SharedHostRealmId => L("Shared Host (ConnectServer & Admin)", "Shared Host (ConnectServer & Quản trị)", language),
+            "s6" => standaloneSharedHost ? L("Season 6.3 (Split DB)", "Season 6.3 (CSDL tách riêng)", language) : "Season 6.3",
+            "s9" => "Season 9",
+            "arena" => L("Arena", "Đấu trường (Arena)", language),
+            "classic" => "Classic 0.97d",
+            _ => FormatOrDash(season),
+        };
+
     /// <summary>The notice at the end of a start: "ready" only when every season is open.</summary>
     /// <param name="closedSeasons">The names of the seasons which didn't start or have a closed port.</param>
     /// <param name="language">The host's language.</param>
@@ -496,22 +819,93 @@ public static class TrayState
     /// <param name="timeoutSeconds">The request's time limit.</param>
     /// <param name="language">UI language.</param>
     /// <returns>The reason text.</returns>
-    public static string DescribeRequestFailure(int statusCode, Exception? error, int timeoutSeconds, string? language = null) => error switch
+    public static string DescribeRequestFailure(int statusCode, Exception? error, int timeoutSeconds, string? language = null, string? rootDir = null)
     {
-        TaskCanceledException or OperationCanceledException or TimeoutException =>
-            L($"no answer within {timeoutSeconds} s", $"không phản hồi sau {timeoutSeconds} giây", language),
-        System.Net.Http.HttpRequestException =>
-            L("HNMO is not answering on this computer", "HNMO không phản hồi trên máy này", language),
-        System.Text.Json.JsonException =>
-            L("the answer could not be read", "không đọc được dữ liệu trả về", language),
-        not null => TruncateNotice(error.Message, 120),
-        _ => statusCode switch
+        if (error is not null)
         {
-            401 or 403 => L($"the host key was refused (HTTP {statusCode})", $"khóa máy chủ bị từ chối (HTTP {statusCode})", language),
-            404 => L("this HNMO version has no host window status (HTTP 404)", "phiên bản HNMO này chưa có trạng thái cửa sổ máy chủ (HTTP 404)", language),
-            _ => L($"HTTP {statusCode}", $"HTTP {statusCode}", language),
-        },
-    };
+            TrayLog.Write(rootDir, $"Request failure: {error}");
+        }
+
+        return error switch
+        {
+            TaskCanceledException or OperationCanceledException or TimeoutException =>
+                L(
+                    $"no answer within {timeoutSeconds} s — wait a moment or check that HNMO is running",
+                    $"không phản hồi sau {timeoutSeconds} giây — đợi một lát hoặc kiểm tra HNMO đang chạy",
+                    language),
+            System.Net.Http.HttpRequestException =>
+                L(
+                    "HNMO is not answering on this computer — start HNMO if it is closed",
+                    "HNMO không phản hồi trên máy này — hãy mở HNMO nếu đang tắt",
+                    language),
+            System.Text.Json.JsonException =>
+                L(
+                    "the answer could not be read — update or restart HNMO",
+                    "không đọc được dữ liệu trả về — cập nhật hoặc khởi động lại HNMO",
+                    language),
+            UnauthorizedAccessException =>
+                L(
+                    "no permission to write — check folder permissions or run as administrator",
+                    "không có quyền ghi — kiểm tra quyền thư mục hoặc chạy với quyền quản trị",
+                    language),
+            IOException io when IsDiskFull(io) =>
+                L(
+                    "disk is full — free disk space and try again",
+                    "ổ đĩa đã đầy — giải phóng dung lượng rồi thử lại",
+                    language),
+            IOException io when IsAccessDenied(io) =>
+                L(
+                    "no permission to write — check folder permissions or run as administrator",
+                    "không có quyền ghi — kiểm tra quyền thư mục hoặc chạy với quyền quản trị",
+                    language),
+            IOException io when IsFileInUse(io) =>
+                L(
+                    "a file is in use by another program — close it and try again",
+                    "tệp đang được chương trình khác sử dụng — đóng chương trình đó rồi thử lại",
+                    language),
+            not null =>
+                L(
+                    "unexpected error — see save/logs/tray.log and try again",
+                    "lỗi không xác định — xem save/logs/tray.log rồi thử lại",
+                    language),
+            _ => statusCode switch
+            {
+                401 or 403 => L(
+                    $"the host key was refused (HTTP {statusCode}) — close this window and open HNMO again",
+                    $"khóa máy chủ bị từ chối (HTTP {statusCode}) — đóng cửa sổ này và mở lại HNMO",
+                    language),
+                404 => L(
+                    "this HNMO version has no host window status (HTTP 404) — update HNMO",
+                    "phiên bản HNMO này chưa có trạng thái cửa sổ máy chủ (HTTP 404) — hãy cập nhật HNMO",
+                    language),
+                >= 500 => L(
+                    $"HNMO hit a server error (HTTP {statusCode}) — check save/logs/tray.log and try again",
+                    $"HNMO gặp lỗi máy chủ (HTTP {statusCode}) — kiểm tra save/logs/tray.log rồi thử lại",
+                    language),
+                _ => L(
+                    $"request failed (HTTP {statusCode}) — check HNMO and try again",
+                    $"yêu cầu thất bại (HTTP {statusCode}) — kiểm tra HNMO rồi thử lại",
+                    language),
+            },
+        };
+    }
+
+    private static bool IsDiskFull(IOException ex) =>
+        ex.HResult == unchecked((int)0x80070070)
+        || ex.HResult == unchecked((int)0x80070027)
+        || ex.HResult == 28  // ENOSPC on Linux/POSIX
+        || ex.HResult == 122; // EDQUOT on Linux/POSIX
+
+    private static bool IsAccessDenied(IOException ex) =>
+        ex.HResult == unchecked((int)0x80070005)
+        || ex.HResult == 13  // EACCES on Linux/POSIX
+        || ex.HResult == 1;  // EPERM on Linux/POSIX
+
+    private static bool IsFileInUse(IOException ex) =>
+        ex.HResult == unchecked((int)0x80070020)
+        || ex.HResult == unchecked((int)0x80070021)
+        || ex.HResult == 16  // EBUSY on Linux/POSIX
+        || ex.HResult == 26; // ETXTBSY on Linux/POSIX
 
     /// <summary>Confirmation text for restarting or stopping one realm, naming how many players it disconnects (H6).</summary>
     /// <param name="action"><c>restart</c> or <c>stop</c>.</param>
@@ -669,7 +1063,7 @@ public static class TrayState
     /// <param name="DownloadedBytes">What is downloaded.</param>
     /// <param name="DownloadBytes">What the update downloads.</param>
     /// <param name="CheckFailed">Whether the check got no useful answer, so nobody knows whether there is a newer version.</param>
-    public sealed record TrayUpdateStatus(string Current, string? Latest, bool Available, string State, string? Message, string? OfferProblem, bool Planned, long DownloadedBytes, long DownloadBytes, bool CheckFailed = false)
+    public sealed record TrayUpdateStatus(string Current, string? Latest, bool Available, string State, string? Message, string? OfferProblem, bool Planned, long DownloadedBytes, long DownloadBytes, bool CheckFailed = false, string? MessageKey = null)
     {
         /// <summary>Gets a value indicating whether the update downloads or installs now.</summary>
         public bool IsRunning => this.State is "downloading" or "installing";
@@ -695,8 +1089,78 @@ public static class TrayState
         }
 
         var latest = Str("latest");
-        return new TrayUpdateStatus(current, latest, Flag("available") && !string.IsNullOrWhiteSpace(latest), state, Str("message"), Str("offerProblem"), Flag("planned"), Number("downloadedBytes"), Number("downloadBytes"), Flag("checkFailed"));
+        return new TrayUpdateStatus(current, latest, Flag("available") && !string.IsNullOrWhiteSpace(latest), state, Str("message"), Str("offerProblem"), Flag("planned"), Number("downloadedBytes"), Number("downloadBytes"), Flag("checkFailed"), Str("messageKey"));
     }
+
+    /// <summary>Returns the localized update status message from <paramref name="status"/>.</summary>
+    public static string? UpdateStatusMessage(TrayUpdateStatus status, string? language = null)
+        => UpdateStatusMessage(status.MessageKey, status.Message, language);
+
+    /// <summary>Returns the localized update status message for <paramref name="messageKey"/>, falling back to <paramref name="fallback"/>.</summary>
+    public static string? UpdateStatusMessage(string? messageKey, string? fallback, string? language = null) => messageKey switch
+    {
+        "wrongFile" => L(
+            "A downloaded file doesn't match its hash; nothing was changed. Try again later.",
+            "Tệp tải về không khớp mã băm (hash); chưa có gì thay đổi. Hãy thử lại sau.",
+            language),
+        "prefetching" => L(
+            "Downloading the update (it installs at the host's quiet time)",
+            "Đang tải bản cập nhật (sẽ cài vào giờ ít người chơi)",
+            language),
+        "prefetched" => L(
+            "The update is downloaded; it installs at the host's quiet time.",
+            "Đã tải xong bản cập nhật; sẽ cài vào giờ ít người chơi.",
+            language),
+        "downloadFailed" => L(
+            "The update download failed; nothing was changed.",
+            "Tải bản cập nhật thất bại; chưa có gì thay đổi.",
+            language),
+        "checkingFiles" => L(
+            "Checking the installed files",
+            "Đang kiểm tra các tệp đã cài",
+            language),
+        "backingUp" => L(
+            "Backing up the save game",
+            "Đang sao lưu dữ liệu game",
+            language),
+        "installing" => L(
+            "Installing: HNMO restarts in a moment",
+            "Đang cài đặt: HNMO sẽ khởi động lại trong giây lát",
+            language),
+        "installerStillFinishing" => L(
+            "The installer of the last update is still finishing: try again in a minute.",
+            "Trình cài đặt của bản cập nhật trước vẫn đang chạy: hãy thử lại sau một phút.",
+            language),
+        "restoreInProgress" => L(
+            "Cannot install an update while a backup restore is in progress. Nothing was changed.",
+            "Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu. Chưa có gì thay đổi.",
+            language),
+        "backupFailed" => L(
+            "The save game couldn't be backed up. Nothing was changed. See save/logs/launcher.log, then try again.",
+            "Không sao lưu được dữ liệu game. Chưa có gì thay đổi. Xem save/logs/launcher.log rồi thử lại.",
+            language),
+        "backupNotCreated" => L(
+            "The update didn't start: the save game backup before it wasn't made (no backup file). Nothing was changed. See save/logs/launcher.log, then try again.",
+            "Chưa bắt đầu cập nhật: chưa tạo được bản sao lưu trước đó. Chưa có gì thay đổi. Xem save/logs/launcher.log rồi thử lại.",
+            language),
+        "backupMissingDb" => L(
+            "The update didn't start: the backup before it holds no copy of the database. Nothing was changed. Start HNMO fully, then try again.",
+            "Chưa bắt đầu cập nhật: bản sao lưu trước đó không có bản sao cơ sở dữ liệu. Chưa có gì thay đổi. Hãy bật HNMO đầy đủ rồi thử lại.",
+            language),
+        "updateFailed" => L(
+            "The update failed before installing; nothing was changed. See save/logs/update.log for details.",
+            "Cập nhật thất bại trước khi cài đặt; chưa có gì thay đổi. Xem chi tiết trong save/logs/update.log.",
+            language),
+        "rolledBack" => L(
+            "The update did not finish; HNMO returned to the previous version and save game. See save/logs/update.log.",
+            "Bản cập nhật chưa hoàn tất; HNMO đã quay lại phiên bản và dữ liệu game trước đó. Xem save/logs/update.log.",
+            language),
+        "hubRefused" => L(
+            "The update server refused this check. HNMO stays on the installed version.",
+            "Máy chủ cập nhật đã từ chối yêu cầu kiểm tra này. HNMO giữ nguyên phiên bản đã cài.",
+            language),
+        _ => fallback,
+    };
 
     /// <summary>The question before an update.</summary>
     /// <param name="version">The new version.</param>
@@ -900,6 +1364,23 @@ public static class TrayState
         }
 
         return null;
+    }
+
+    public static (string Text, string Tone) ResolveHostBadge(
+        TrayStatus status,
+        bool? desktopReady,
+        bool webGame,
+        bool maintenanceMode,
+        int enabledRealmCount,
+        bool standaloneSharedHost,
+        string? language = null)
+    {
+        if (standaloneSharedHost && enabledRealmCount <= 0 && status == TrayStatus.Ready && !maintenanceMode)
+        {
+            return (L("Shared Host (0 seasons)", "Shared Host (0 season)", language), "healthy");
+        }
+
+        return ResolveHostBadge(status, desktopReady, webGame, maintenanceMode, language);
     }
 
     public static string FormatControlError(int statusCode, string? responseBody, string? language = null)
@@ -1280,5 +1761,130 @@ public static class TrayState
             409,
             null,
             L("Restore confirmation limit reached.", "Đã đạt giới hạn xác nhận khôi phục.", language));
+    }
+
+    /// <summary>
+    /// Converts a known raw activity/log line into a localized sentence for the host window's Recent Activity list,
+    /// returning <c>null</c> for unknown technical lines (which stay in the log file only).
+    /// </summary>
+    public static string? FormatRecentActivityLine(string? rawMessage, string? language = null)
+    {
+        if (string.IsNullOrWhiteSpace(rawMessage))
+        {
+            return null;
+        }
+
+        var trimmed = rawMessage.Trim();
+        if (string.Equals(trimmed, "HNMO is ready", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "HNMO đã sẵn sàng", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("HNMO is ready for players.", "HNMO đã sẵn sàng đón người chơi.", language);
+        }
+
+        if (trimmed.StartsWith("HNMO is starting", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("HNMO đang khởi động", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("HNMO is starting up.", "HNMO đang khởi động.", language);
+        }
+
+        if (string.Equals(trimmed, "HNMO stopped", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "HNMO đã tắt", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("HNMO stopped.", "HNMO đã tắt.", language);
+        }
+
+        if (trimmed.StartsWith("HNMO is stopping", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("HNMO đang tắt", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("HNMO is stopping.", "HNMO đang tắt.", language);
+        }
+
+        if (trimmed.Contains("restored ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Restored backup and database from ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Restored configuration files from ", StringComparison.OrdinalIgnoreCase))
+        {
+            var zipIdx = trimmed.IndexOf("hnmo-backup-", StringComparison.OrdinalIgnoreCase);
+            if (zipIdx >= 0)
+            {
+                var endIdx = trimmed.IndexOf(".zip", zipIdx, StringComparison.OrdinalIgnoreCase);
+                if (endIdx > zipIdx)
+                {
+                    var fileName = trimmed.Substring(zipIdx, (endIdx + 4) - zipIdx);
+                    return L(
+                        $"Restored save files from backup ({fileName}).",
+                        $"Đã khôi phục dữ liệu từ bản sao lưu ({fileName}).",
+                        language);
+                }
+            }
+
+            return L("Restored save files from backup.", "Đã khôi phục dữ liệu từ bản sao lưu.", language);
+        }
+
+        if (trimmed.Contains("ConnectServer port ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("Web readiness", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Game server connection is not ready yet.", "Kết nối máy chủ game chưa sẵn sàng.", language);
+        }
+
+        if (trimmed.StartsWith("Starting ", StringComparison.OrdinalIgnoreCase) && trimmed.EndsWith(" realm.", StringComparison.OrdinalIgnoreCase))
+        {
+            var realm = trimmed["Starting ".Length..^" realm.".Length];
+            return L($"Starting {realm}.", $"Đang bật {realm}.", language);
+        }
+
+        if (trimmed.StartsWith("Restarting ", StringComparison.OrdinalIgnoreCase) && trimmed.EndsWith(" realm.", StringComparison.OrdinalIgnoreCase))
+        {
+            var realm = trimmed["Restarting ".Length..^" realm.".Length];
+            return L($"Restarting {realm}.", $"Đang khởi động lại {realm}.", language);
+        }
+
+        if (trimmed.StartsWith("Stopped ", StringComparison.OrdinalIgnoreCase) && trimmed.EndsWith(" realm.", StringComparison.OrdinalIgnoreCase))
+        {
+            var realm = trimmed["Stopped ".Length..^" realm.".Length];
+            return L($"Stopped {realm}.", $"Đã tắt {realm}.", language);
+        }
+
+        if (string.Equals(trimmed, "Maintenance mode enabled.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Maintenance mode turned on.", "Đã bật chế độ bảo trì.", language);
+        }
+
+        if (string.Equals(trimmed, "Maintenance mode disabled.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Maintenance mode turned off.", "Đã tắt chế độ bảo trì.", language);
+        }
+
+        if (string.Equals(trimmed, "Weekend boost (2x EXP) enabled.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Weekend 2x EXP boost turned on.", "Đã bật nhân đôi EXP cuối tuần.", language);
+        }
+
+        if (string.Equals(trimmed, "Weekend boost (2x EXP) disabled.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Weekend 2x EXP boost turned off.", "Đã tắt nhân đôi EXP cuối tuần.", language);
+        }
+
+        if (trimmed.StartsWith("Scheduled restart in ", StringComparison.OrdinalIgnoreCase) && trimmed.EndsWith(" min.", StringComparison.OrdinalIgnoreCase))
+        {
+            var mins = trimmed["Scheduled restart in ".Length..^" min.".Length];
+            return L($"Scheduled restart in {mins} min.", $"Đã hẹn khởi động lại sau {mins} phút.", language);
+        }
+
+        if (string.Equals(trimmed, "Scheduled restart cancelled.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Scheduled restart cancelled.", "Đã hủy hẹn khởi động lại.", language);
+        }
+
+        if (trimmed.StartsWith("Backup completed", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Save backup completed.", "Đã sao lưu dữ liệu thành công.", language);
+        }
+
+        if (trimmed.StartsWith("Backup without the players' data", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Saved settings backup only (database was not saved).", "Chỉ sao lưu được cấu hình (chưa lưu cơ sở dữ liệu).", language);
+        }
+
+        return null;
     }
 }

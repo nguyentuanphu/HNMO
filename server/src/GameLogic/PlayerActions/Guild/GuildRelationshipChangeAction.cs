@@ -102,6 +102,13 @@ public class GuildRelationshipChangeAction
             }
         }
 
+        if (Bots.BotFairnessRules.IsBot(targetPlayer))
+        {
+            // It never answers, so the player isn't kept waiting.
+            await player.InvokeViewPlugInAsync<IGuildRelationshipChangeResultPlugIn>(p => p.ShowResultAsync(relationshipType, requestType, GuildRelationshipChangeResultType.RequestCancelled, targetPlayerId)).ConfigureAwait(false);
+            return;
+        }
+
         if (IsAskedForAnAnswer(targetPlayer))
         {
             // The guild master is still asked about another request, whose answer would count for this one then.
@@ -156,6 +163,14 @@ public class GuildRelationshipChangeAction
             }
 
             targetGuildId = await serverContext.GuildServer.GetGuildIdByNameAsync(targetGuildName!).ConfigureAwait(false);
+
+            // Only a guild of the own alliance can be removed.
+            var ownAlliance = await serverContext.GuildServer.GetAllianceGuildsAsync(sourceGuildId).ConfigureAwait(false);
+            if (ownAlliance.All(guild => guild.Id != targetGuildId))
+            {
+                await player.InvokeViewPlugInAsync<IGuildRelationshipChangeResultPlugIn>(p => p.ShowResultAsync(GuildRelationshipType.Alliance, GuildRelationshipRequestType.Leave, GuildRelationshipChangeResultType.NoAuthorization, null)).ConfigureAwait(false);
+                return;
+            }
         }
 
         var removeSuccess = await serverContext.GuildServer.RemoveAllianceAsync(targetGuildId).ConfigureAwait(false);

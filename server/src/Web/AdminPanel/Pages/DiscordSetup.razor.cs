@@ -377,7 +377,12 @@ public partial class DiscordSetup : IDisposable
     {
         try
         {
-            var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
+            if (await this.GameConfigurationSource.GetOwnerUnlessSharedHostAsync().ConfigureAwait(true) is not { } gameConfiguration)
+            {
+                this._isPublisherActive = null;
+                return;
+            }
+
             var publisher = gameConfiguration.PlugInConfigurations.FirstOrDefault(configuration => configuration.TypeId == typeof(GameEventPublisherPlugIn).GUID);
             this._isPublisherActive = publisher?.IsActive ?? false;
             var publisherSettings = publisher?.GetConfiguration<GameEventPublisherConfiguration>(new ByDataSourceReferenceHandler(this.GameConfigurationSource))
@@ -413,7 +418,10 @@ public partial class DiscordSetup : IDisposable
 
         publisher.IsActive = active;
         publisher.SetConfiguration(publisherSettings, new ByDataSourceReferenceHandler(this.GameConfigurationSource));
-        await context.SaveChangesAsync().ConfigureAwait(true);
+        if (!await context.SaveChangesAsync().ConfigureAwait(true))
+        {
+            throw new InvalidOperationException(L("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu."));
+        }
     }
 
     private void RemoveToken()

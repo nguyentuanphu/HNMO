@@ -133,6 +133,13 @@ namespace HNMO.Persistence.Initialization.Properties {
             }
         }
 
+        /// <summary>Gets CapeOfLordAbsorb from the configuration name resources.</summary>
+        public static string CapeOfLordAbsorb {
+            get {
+                return ResourceManager.GetString("CapeOfLordAbsorb", resourceCulture);
+            }
+        }
+
         /// <summary>Gets DamageIncreasePercentBoltsArrows from the configuration name resources.</summary>
         public static string DamageIncreasePercentBoltsArrows {
             get {

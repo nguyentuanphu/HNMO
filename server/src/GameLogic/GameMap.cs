@@ -33,7 +33,11 @@ public class GameMap
     /// <summary>
     /// The registrations which live as long as this map instance, released by <see cref="TearDownAsync"/>.
     /// </summary>
-    private readonly ConcurrentBag<IDisposable> _ownedRegistrations = new();
+    /// <remarks>
+    /// Not a <see cref="ConcurrentBag{T}"/>: it keeps its entries at the thread which added them. They refer to this map, so the
+    /// map and its whole game context would stay in memory as long as that thread runs.
+    /// </remarks>
+    private readonly ConcurrentStack<IDisposable> _ownedRegistrations = new();
 
     /// <summary>
     /// Whether the map has been torn down, see <see cref="TearDownAsync"/>.
@@ -75,6 +79,12 @@ public class GameMap
     /// Occurs when an object was removed from the map.
     /// </summary>
     public event AsyncEventHandler<(GameMap Map, ILocateable Object)>? ObjectRemoved;
+
+    /// <summary>
+    /// Gets or sets how many times faster than normal this map runs. It is only more than 1 in the world of a bot test run
+    /// (see <see cref="Bots.TestRuns.BotTestWorld"/>), which no player can enter.
+    /// </summary>
+    internal int TestSpeed { get; set; } = 1;
 
     /// <summary>
     /// Gets the map identifier.
@@ -331,7 +341,7 @@ public class GameMap
     /// <param name="registration">The registration, e.g. of a configuration change handler.</param>
     public void RegisterOwnedRegistration(IDisposable registration)
     {
-        this._ownedRegistrations.Add(registration);
+        this._ownedRegistrations.Push(registration);
         if (this._isTornDown)
         {
             // Registered while (or after) the map got torn down, e.g. by a spawn which raced the teardown.
@@ -388,7 +398,7 @@ public class GameMap
 
     private void ReleaseOwnedRegistrations()
     {
-        while (this._ownedRegistrations.TryTake(out var registration))
+        while (this._ownedRegistrations.TryPop(out var registration))
         {
             registration.Dispose();
         }

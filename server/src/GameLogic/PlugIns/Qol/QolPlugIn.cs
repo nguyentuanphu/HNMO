@@ -22,10 +22,10 @@ using HNMO.PlugIns;
 /// <summary>
 /// Quality-of-Life &amp; player convenience plug-in (disabled by default):
 /// <c>/requests on|off</c> auto-refusal for trade/party/duel, <c>/srvinfo</c> live server summary,
-/// and <c>/mine</c> excavation mini-system.
+/// and <c>/qolmine</c> excavation mini-system.
 /// </summary>
 [PlugIn]
-[Display(Name = "QoL Commands & Mining", Description = "/requests on|off auto-refuse, /srvinfo rate/VIP summary, and /mine excavation system.")]
+[Display(Name = "QoL Commands & Mining", Description = "/requests on|off auto-refuse, /srvinfo rate/VIP summary, and /qolmine excavation system.")]
 [Guid("6C9E4F12-3A8D-4B7E-9F10-2D5C8E7A1B34")]
 public sealed class QolPlugIn :
     IFeaturePlugIn,
@@ -191,14 +191,14 @@ public sealed class QolPlugIn :
             .ConfigureAwait(false);
     }
 
-    /// <summary>Executes <c>/mine</c> excavation if allowed on current map, off cooldown, and pick requirement met.</summary>
+    /// <summary>Executes <c>/qolmine</c> excavation if allowed on current map, off cooldown, and pick requirement met.</summary>
     /// <param name="player">Mining player.</param>
     /// <returns><see langword="true"/> if mining succeeded and yielded a reward.</returns>
     public async ValueTask<bool> HandleMineCommandAsync(Player player)
     {
         if (this.Configuration is not { Enabled: true, MiningEnabled: true } cfg)
         {
-            await SendLocalizedAsync(player, "Excavation (/mine) is not enabled on this server.", "Tính năng đào khoáng (/mine) hiện đang tắt.").ConfigureAwait(false);
+            await SendLocalizedAsync(player, "Excavation (/qolmine) is not enabled on this server.", "Tính năng đào khoáng (/qolmine) hiện đang tắt.").ConfigureAwait(false);
             return false;
         }
 
@@ -252,6 +252,7 @@ public sealed class QolPlugIn :
             {
                 var item = player.PersistenceContext.CreateNew<Item>();
                 item.Definition = def;
+                item.OpenAllSockets();
                 item.Durability = Math.Max(1, (int)def.Durability);
                 if (inventory.CheckInvSpace(item) is not { } slot || !await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
                 {

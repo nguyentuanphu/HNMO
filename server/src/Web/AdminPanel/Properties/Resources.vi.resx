@@ -970,7 +970,7 @@
     <value>Thuế máy Chaos</value>
   </data>
   <data name="CastleSiegePersonalStoreTax" xml:space="preserve">
-    <value>Thuế cửa hàng cá nhân</value>
+    <value>Thuế cửa hàng NPC</value>
   </data>
   <data name="CastleSiegeLandOfTrialsFee" xml:space="preserve">
     <value>Phí Land of Trials</value>
@@ -1957,7 +1957,7 @@
     <value>Sản phẩm {0} chưa có vật phẩm.</value>
   </data>
   <data name="CashShopIssueTimeLimited" xml:space="preserve">
-    <value>Sản phẩm {0} có thời hạn, hiện chưa được hỗ trợ.</value>
+    <value>Sản phẩm {0} không bán có thời hạn được: chỉ vật phẩm đơn và bùa tăng ích mới bán được, không bán được một chồng nhiều cái.</value>
   </data>
   <data name="CashShopIssueNegativeBundlePrice" xml:space="preserve">
     <value>Giá trọn gói bị âm.</value>
@@ -3527,6 +3527,9 @@
   </data>
   <data name="OnboardingGuideEnabled" xml:space="preserve">
     <value>Hiện hướng dẫn cho nhân vật mới</value>
+  </data>
+  <data name="OnboardingGiftsPerAccount" xml:space="preserve">
+    <value>Quà của hướng dẫn chỉ tặng một lần mỗi tài khoản (nhân vật mới không nhận lại)</value>
   </data>
   <data name="OnboardingNewMaxLevel" xml:space="preserve">
     <value>Mới tới cấp</value>
@@ -5137,6 +5140,9 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="PageHelpTextEscrowContracts" xml:space="preserve">
     <value>Kiểm tra và xử lý hợp đồng ký gửi giữa người chơi, tạm giữ Trade Credit, trạng thái giao dịch VND, khiếu nại và giải ngân. Chế độ tiền thật mặc định TẮT cho tới khi quản trị bật.</value>
   </data>
+  <data name="PageHelpTextLiveView" xml:space="preserve">
+    <value>Chọn cho từng mùa những phần xem nhân vật trực tiếp mà người chơi được dùng trên website, từ cấp VIP nào, và bao nhiêu người được xem cùng lúc.</value>
+  </data>
   <data name="PageHelpTextEventAlerts" xml:space="preserve">
     <value>Cấu hình nhắc lịch trước giờ sự kiện qua Web Push trình duyệt và kênh Discord, bao gồm số phút báo trước và nhóm sự kiện.</value>
   </data>
@@ -5186,7 +5192,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Cấu hình tính năng vào tổ đội bằng mật khẩu (/partypass) và danh sách bãi luyện tự động tìm tổ đội trong cửa sổ Tổ Đội (P).</value>
   </data>
   <data name="PageHelpTextQolSettings" xml:space="preserve">
-    <value>Bật hoặc tắt các lệnh /requests, /srvinfo và /mine, và chọn người chơi đào được gì.</value>
+    <value>Bật hoặc tắt các lệnh /requests, /srvinfo và /qolmine, và chọn người chơi đào được gì.</value>
   </data>
   <data name="PageHelpTextRankingsSettings" xml:space="preserve">
     <value>Cấu hình Bảng Xếp Hạng trong game (Shift+R / /rank): chu kỳ làm mới, cột hiển thị và giới hạn tính năng cộng điểm nhanh (Shift+A).</value>
@@ -5795,7 +5801,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>hoặc đăng nhập bằng tên và mật khẩu</value>
   </data>
   <data name="GoogleSignInErrorNotLinked" xml:space="preserve">
-    <value>Tài khoản Google này chưa được liên kết với tài khoản quản trị nào. Hãy nhờ quản trị viên liên kết hoặc mời trước, hoặc đăng nhập bằng tên và mật khẩu.</value>
+    <value>Tài khoản Google này chưa được liên kết. Hãy đăng nhập bằng tên và mật khẩu ở bên dưới trước, rồi mở Hồ sơ máy chủ để liên kết Google; lần sau sẽ đăng nhập được bằng Google.</value>
   </data>
   <data name="GoogleSignInErrorUnavailable" xml:space="preserve">
     <value>Đăng nhập Google hiện không khả dụng. Vui lòng đăng nhập bằng tên và mật khẩu.</value>
@@ -6092,7 +6098,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Các giá trị này giống nhau ở Season 6.3, Season 9, Arena và Classic. Chúng được lưu vào tài khoản dùng chung, tách riêng với nhân vật và kho đồ của {0} bên dưới. Người chơi phải thoát game.</value>
   </data>
   <data name="SharedAccountLoginNameHint" xml:space="preserve">
-    <value>Không đổi được tên đăng nhập ở đây: các mùa dùng tên này để tìm nhân vật.</value>
+    <value>Giống nhau ở mọi mùa. Muốn đổi thì dùng nút ở đầu trang này.</value>
   </data>
   <data name="SharedAccountChangeCoins" xml:space="preserve">
     <value>Đổi coin</value>
@@ -6144,5 +6150,53 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="PageHelpTextSeasonAccount" xml:space="preserve">
     <value>Trang này mở nhân vật, kho đồ, vật phẩm và chỉ số mà tài khoản có ở mùa của trang quản trị này. Tên đăng nhập, mật khẩu, e-mail, trạng thái và coin dùng chung cho mọi mùa và được đổi trong khung riêng.</value>
+  </data>
+  <data name="CastleSiegeRewards" xml:space="preserve">
+    <value>Phần thưởng Công Thành Chiến</value>
+  </data>
+  <data name="CastleSiegeNoRewardsConfigured" xml:space="preserve">
+    <value>Chưa cấu hình phần thưởng Công Thành Chiến. Mặc định bên thắng không nhận vật phẩm và nhận 0 điểm guild.</value>
+  </data>
+  <data name="CastleSiegeRewardItem" xml:space="preserve">
+    <value>Vật phẩm thưởng tham gia</value>
+  </data>
+  <data name="CastleSiegeNoRewardItem" xml:space="preserve">
+    <value>Không tặng vật phẩm</value>
+  </data>
+  <data name="CastleSiegeAddRewardItem" xml:space="preserve">
+    <value>Chọn vật phẩm thưởng</value>
+  </data>
+  <data name="CastleSiegeClearRewardItem" xml:space="preserve">
+    <value>Bỏ vật phẩm</value>
+  </data>
+  <data name="CastleSiegeWinnerGuildScore" xml:space="preserve">
+    <value>Điểm guild thắng thành</value>
+  </data>
+  <data name="CastleSiegeAllianceGuildScore" xml:space="preserve">
+    <value>Điểm guild liên minh thắng</value>
+  </data>
+  <data name="CastleSiegeParticipantMinSeconds" xml:space="preserve">
+    <value>Thời gian tham gia tối thiểu (giây)</value>
+  </data>
+  <data name="CastleSiegeSaveRewards" xml:space="preserve">
+    <value>Lưu phần thưởng</value>
+  </data>
+  <data name="CastleSiegeRewardsUpdated" xml:space="preserve">
+    <value>Đã lưu phần thưởng Công Thành Chiến.</value>
+  </data>
+  <data name="CastleSiegeErrorRewardOutOfRange" xml:space="preserve">
+    <value>Giá trị phần thưởng không được âm.</value>
+  </data>
+  <data name="CastleSiegeErrorRewardItemNotFound" xml:space="preserve">
+    <value>Không tìm thấy vật phẩm thưởng đã chọn trong mùa này.</value>
+  </data>
+  <data name="CastleSiegeErrorSaveFailed" xml:space="preserve">
+    <value>Cơ sở dữ liệu chưa lưu được thay đổi.</value>
+  </data>
+  <data name="AccountCoinHistoryPackageBonus" xml:space="preserve">
+    <value>Điểm tặng kèm gói Cash Shop</value>
+  </data>
+  <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
+    <value>Trang quản trị chưa mở qua website: hãy tạo tài khoản quản trị trước, ngay trên máy chủ ({0}).</value>
   </data>
 </root>

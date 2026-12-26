@@ -189,6 +189,12 @@ namespace HNMO.Web.Shared.Properties {
             }
         }
 
+        public static string AccountCreationParameters_Password_Invalid {
+            get {
+                return ResourceManager.GetString("AccountCreationParameters_Password_Invalid", resourceCulture);
+            }
+        }
+
         public static string CharacterNameDuplicate {
             get {
                 return ResourceManager.GetString("CharacterNameDuplicate", resourceCulture);
@@ -198,6 +204,12 @@ namespace HNMO.Web.Shared.Properties {
         public static string AccountCreatedWithoutWelcomeCoins {
             get {
                 return ResourceManager.GetString("AccountCreatedWithoutWelcomeCoins", resourceCulture);
+            }
+        }
+
+        public static string NameOfDeletedAccount {
+            get {
+                return ResourceManager.GetString("NameOfDeletedAccount", resourceCulture);
             }
         }
 
@@ -528,6 +540,24 @@ namespace HNMO.Web.Shared.Properties {
         public static string Delete {
             get {
                 return ResourceManager.GetString("Delete", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Switch on “{0}”?.
+        /// </summary>
+        public static string SwitchOnQuestion {
+            get {
+                return ResourceManager.GetString("SwitchOnQuestion", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Switch off “{0}”?.
+        /// </summary>
+        public static string SwitchOffQuestion {
+            get {
+                return ResourceManager.GetString("SwitchOffQuestion", resourceCulture);
             }
         }
 

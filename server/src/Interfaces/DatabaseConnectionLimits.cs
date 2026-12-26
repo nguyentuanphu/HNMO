@@ -59,6 +59,21 @@ public static class DatabaseConnectionLimits
     /// <summary>Standard cross-database admin panel pool size when 3 or fewer programs run.</summary>
     public const int StandardAdminCrossDatabasePoolSize = 5;
 
+    /// <summary>
+    /// The Shared Host's pool of the database owner's role. Without a game world the Shared Host needs few connections,
+    /// so its pools are always these small ones, whatever the number of seasons: it never restarts for a season switch.
+    /// </summary>
+    public const int SharedHostMainPoolSize = 10;
+
+    /// <summary>The Shared Host's pool of the account role.</summary>
+    public const int SharedHostAccountPoolSize = 5;
+
+    /// <summary>The Shared Host's pools of the configuration, friend and guild roles.</summary>
+    public const int SharedHostSmallPoolSize = 2;
+
+    /// <summary>The Shared Host's pool for login tickets, shared accounts and coins.</summary>
+    public const int SharedHostSharedDatabasePoolSize = 6;
+
     /// <summary>The default program count assumed when <see cref="ProgramCountVariableName"/> is not set.</summary>
     public const int DefaultProgramCount = 3;
 
@@ -141,6 +156,19 @@ public static class DatabaseConnectionLimits
     /// (<c>SHOW max_connections</c>), when the launcher passed none; <c>null</c> if not read.
     /// </summary>
     public static int? DetectedServerConnections { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the PostgreSQL of this program can't prepare transactions
+    /// (<c>max_prepared_transactions = 0</c>). HNMO's own PostgreSQL always can; a host's own one may not.
+    /// </summary>
+    public static bool PreparedTransactionsAreOff { get; set; }
+
+    /// <summary>
+    /// Gets what the host reads when <see cref="PreparedTransactionsAreOff"/>, in English and Vietnamese.
+    /// </summary>
+    public static (string En, string Vi) PreparedTransactionsAreOffNotice => (
+        $"Your PostgreSQL has the setting max_prepared_transactions = 0. Coins can't be changed in the seasons with their own database (for example a purchase in the cash shop), and Season 6.3 can't get its own database at the first start of 1.0.9. Set max_prepared_transactions = {ServerMaxPreparedTransactions} in postgresql.conf and restart PostgreSQL.",
+        $"PostgreSQL của anh/chị đang để max_prepared_transactions = 0. Những mùa có cơ sở dữ liệu riêng không đổi được coin (ví dụ mua ở cửa hàng coin), và Season 6.3 không tách được sang cơ sở dữ liệu riêng ở lần chạy đầu của bản 1.0.9. Hãy đặt max_prepared_transactions = {ServerMaxPreparedTransactions} trong postgresql.conf rồi khởi động lại PostgreSQL.");
 
     /// <summary>
     /// Gets whether the launcher passed the <c>max_connections</c> (<see cref="MaxConnectionsVariableName"/>).
@@ -263,6 +291,19 @@ public static class DatabaseConnectionLimits
             + Pool(SharedDatabasePoolSizeFor(programCount))
             + (primary ? 0 : Pool(AdminCrossDatabasePoolSizeFor(programCount)));
     }
+
+    /// <summary>Gets whether this process is the Shared Host.</summary>
+    public static bool IsSharedHostProgram
+        => HnmoHostModeParser.TryParse(Environment.GetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName), out var mode) && mode == HnmoHostMode.Shared;
+
+    /// <summary>The most connections the Shared Host opens.</summary>
+    /// <param name="serverConnections">The server's <c>max_connections</c>.</param>
+    /// <returns>The connections.</returns>
+    public static int SharedHostConnectionsFor(int serverConnections)
+        => ScaledPoolSize(SharedHostMainPoolSize, serverConnections)
+            + ScaledPoolSize(SharedHostAccountPoolSize, serverConnections)
+            + (3 * ScaledPoolSize(SharedHostSmallPoolSize, serverConnections))
+            + ScaledPoolSize(SharedHostSharedDatabasePoolSize, serverConnections);
 
     /// <summary>
     /// The most connections all programs together may open: the server's, without the reserved ones and without

@@ -32,6 +32,7 @@
         <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 mb-3" id="acc-bulk-bar">
             <strong>@this._selectedLogins.Count @L("selected", "đã chọn")</strong>
             <input class="form-control form-control-sm" style="max-width: 24rem;" id="acc-delete-reason"
+                   aria-label="@L("Reason for deletion", "Lý do xóa")"
                    placeholder="@L("Required reason for deletion...", "Lý do xóa (bắt buộc)...")"
                    @bind="this._deleteReason" />
             @if (!this._confirmSoftDelete)
@@ -68,7 +69,7 @@
             <th colspan="5">
                 <div class="input-group">
                     <span class="input-group-text"><span class="oi oi-magnifying-glass" aria-hidden="true"></span></span>
-                    <input class="form-control small" type="search" autofocus @bind="@this._accountService.SearchFilter" @bind:event="oninput" placeholder="@Resources.Search ..."/>
+                    <input class="form-control small" type="search" autofocus aria-label="@Resources.Search" @bind="@this._accountService.SearchFilter" @bind:event="oninput" placeholder="@Resources.Search ..."/>
                 </div>
             </th>
         </FilterHeader>
@@ -76,6 +77,7 @@
             <AuthorizeView Policy="@AdminPolicies.Administrator">
                 <td>
                     <input type="checkbox" class="form-check-input acc-select-cb" data-login="@item.LoginName"
+                           aria-label="@item.LoginName"
                            checked="@this._selectedLogins.Contains(item.LoginName)"
                            @onchange="e => this.ToggleSelected(item.LoginName, e.Value is true)" />
                 </td>
@@ -94,6 +96,9 @@
                 </AuthorizeView>
             </td>
         </ItemTemplate>
+        <EmptyTemplate>
+            <td colspan="5" class="text-center text-muted py-3">@(!string.IsNullOrWhiteSpace(this._accountService.SearchFilter) ? (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Không có tài khoản người chơi nào khớp với từ khóa tìm kiếm." : "No player accounts match your search.") : (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Tài khoản người chơi sẽ hiện ở đây sau khi được tạo hoặc đăng ký trên trang web." : "Player accounts appear here once created or registered on the website."))</td>
+        </EmptyTemplate>
         <TableFooter>
             <AuthorizeView Policy="@AdminPolicies.Administrator"><td></td></AuthorizeView>
             <td><button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-primary" @onclick="@this._accountService.CreateNewInModalDialogAsync">@Resources.Create</button></td>
@@ -144,7 +149,14 @@
                                     <td>@rec.DeletedAtUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
                                     <td>@rec.PurgeAfterUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
                                     <td>
-                                        <button type="button" class="btn btn-sm btn-outline-success me-1" disabled="@this._busy" @onclick="() => this.RestoreAsync(rec.LoginName)">@L("Restore", "Khôi phục")</button>
+                                        @if (rec.FinalDeletionStartedAtUtc is null)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-success me-1" disabled="@this._busy" @onclick="() => this.RestoreAsync(rec.LoginName)">@L("Restore", "Khôi phục")</button>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning text-dark me-1">@L("Partly deleted", "Đã xóa một phần")</span>
+                                        }
                                         @if (DateTime.UtcNow < rec.PurgeAfterUtc)
                                         {
                                             <span class="badge bg-secondary">@L($"Eligible in {Math.Max(1, (int)Math.Ceiling((rec.PurgeAfterUtc - DateTime.UtcNow).TotalDays))}d", $"Chờ {Math.Max(1, (int)Math.Ceiling((rec.PurgeAfterUtc - DateTime.UtcNow).TotalDays))} ngày")</span>
@@ -267,8 +279,27 @@
         }
     }
 
+    private bool TellWhenNothingIsDeletedForGood()
+    {
+        if (this._accountWriteOps.CanDeleteForGood())
+        {
+            return false;
+        }
+
+        this._confirmPermanentLogin = null;
+        this._toastService.ShowError(L(
+            "HNMO can't delete accounts for good while the seasons have their own databases. The account stays in the bin, and nobody can sign in with it.",
+            "Khi mỗi season có cơ sở dữ liệu riêng, HNMO chưa xoá hẳn tài khoản được. Tài khoản vẫn nằm trong thùng rác và không ai đăng nhập được."));
+        return true;
+    }
+
     private async Task PermanentDeleteAsync(string loginName)
     {
+        if (this.TellWhenNothingIsDeletedForGood())
+        {
+            return;
+        }
+
         this._busy = true;
         try
         {
@@ -308,6 +339,11 @@
 
     private async Task PurgeExpiredAsync()
     {
+        if (this.TellWhenNothingIsDeletedForGood())
+        {
+            return;
+        }
+
         this._busy = true;
         try
         {
@@ -319,6 +355,11 @@
                 this._toastService.ShowWarning(L(
                     $"The clean-up marked these accounts, but they may still own characters, so they were not deleted. Please restore them: {names}",
                     $"Công cụ dọn dẹp đã đánh dấu các tài khoản này nhưng chúng có thể vẫn còn nhân vật, nên không bị xóa. Hãy khôi phục chúng: {names}"));
+            }
+
+            foreach (var postponed in result["postponed"] as System.Text.Json.Nodes.JsonArray ?? [])
+            {
+                this._toastService.ShowWarning(postponed!.ToString());
             }
 
             if (result["purged"] is System.Text.Json.Nodes.JsonArray { Count: > 0 })

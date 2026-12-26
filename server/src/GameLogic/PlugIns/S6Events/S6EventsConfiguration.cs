@@ -22,6 +22,11 @@ public sealed class S6EventsConfiguration
     /// <summary>Gets or sets state file path passed to <see cref="HnmoStateStore"/>.</summary>
     public string FileName { get; set; } = "save/hnmo-s6-events.json";
 
+    /// <summary>
+    /// Gets or sets the id of the channel (game server) on which the events take place; -1 is the first one which is on.
+    /// </summary>
+    public int GameServerId { get; set; } = EventChannels.First;
+
     /// <summary>Gets or sets a value indicating whether Last Man Standing scheduled rounds are enabled.</summary>
     public bool LmsEnabled { get; set; } = true;
 
@@ -109,6 +114,9 @@ public sealed class S6EventsConfiguration
     /// <summary>Gets or sets Lucky Coin item number (default 100).</summary>
     public short LuckyCoinItemNumber { get; set; } = 100;
 
+    /// <summary>Gets or sets how often a golden monster drops a Lucky Coin, per 10,000 kills (default 1,000 = 10 %; 0: never).</summary>
+    public int LuckyCoinDropRatePer10k { get; set; } = 1_000;
+
     /// <summary>Gets or sets configured Lucky Coin exchange tiers.</summary>
     public List<S6ExchangeTier> LuckyCoinTiers { get; set; } = CreateDefaultLuckyCoinTiers();
 
@@ -177,6 +185,15 @@ public sealed class S6EventsConfiguration
 
     /// <summary>Gets or sets cooldown in minutes between Snowman (467) gifts per character (default 60).</summary>
     public int XMasGiftCooldownMinutes { get; set; } = 60;
+
+    /// <summary>Gets or sets the first day of the Christmas event as "MM-dd"; empty together with the last day: all year.</summary>
+    public string XMasFirstDay { get; set; } = "12-01";
+
+    /// <summary>Gets or sets the last day of the Christmas event as "MM-dd"; it can lie in the next year.</summary>
+    public string XMasLastDay { get; set; } = "01-06";
+
+    /// <summary>Gets or sets how many Christmas gifts an account gets on one day with all its characters (0: no limit).</summary>
+    public int XMasGiftsPerAccountPerDay { get; set; } = 3;
 
     /// <summary>Creates default Cherry Blossom tiers (10 / 50 / 255 stacked branches).</summary>
     /// <returns>Initialized list of exchange tiers.</returns>

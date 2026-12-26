@@ -64,7 +64,7 @@ internal class EventTicketItems : InitializerBase
             var dropItemGroup = this.Context.CreateNew<DropItemGroup>();
             dropItemGroup.ItemLevel = itemLevel;
             dropItemGroup.Chance = 0.01;
-            dropItemGroup.Description = name + "+" + itemLevel;
+            dropItemGroup.Description = name; // the level is in ItemLevel
             dropItemGroup.PossibleItems.Add(item);
             dropItemGroup.MinimumMonsterLevel = dropLevel;
             this.GameConfiguration.DropItemGroups.Add(dropItemGroup);

@@ -8,6 +8,7 @@ using System.Net.Sockets;
 using HNMO.Interfaces;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
 using NUnit.Framework;
 
 namespace HNMO.Launcher.Tests;
@@ -133,7 +134,7 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
 
     /// <summary>
     /// i273: a backup taken the way the host's Backup button takes it holds all four realm databases (Season 6.3 with the
-    /// shared accounts, Season 9, Arena, Classic), lists them, and a restore puts every one of them back together.
+    /// shared accounts, or its own hnmo_s6 next to a Shared Host, Season 9, Arena, Classic), lists them, and a restore puts every one of them back together.
     /// </summary>
     [Test]
     public async Task BackupOfAllFourRealms_ListsThemAndRestoresEveryOneAsync()
@@ -145,7 +146,7 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
             var launcher = NewLauncher(folder, bin, out var port);
             var saveDir = Path.Combine(folder, "save");
             await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
-            string[] realms = ["hnmo", "hnmo_s9", "hnmo_arena", "hnmo_classic"];
+            string[] realms = ["hnmo", "hnmo_s6", "hnmo_s9", "hnmo_arena", "hnmo_classic"];
             foreach (var db in realms.Skip(1))
             {
                 await ExecSqlAsync(bin, port, "postgres", $"CREATE DATABASE \"{db}\";").ConfigureAwait(false);
@@ -227,6 +228,168 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
         }
     }
 
+    /// <summary>
+    /// Players buy with shared coins while a backup is made: after its restore every item is paid for and no coin is
+    /// lost, and no purchase had to wait as long as a coin change may take.
+    /// </summary>
+    [Test]
+    public async Task BackupDuringPurchases_CoinsAndItemsAgreeAfterRestoreAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewFolder("coins");
+        try
+        {
+            var launcher = NewLauncher(folder, bin, out var port);
+            var saveDir = Path.Combine(folder, "save");
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            await CreateCoinDatabasesAsync(bin, port).ConfigureAwait(false);
+
+            // Makes the dump of the shared database last long enough for many purchases.
+            await ExecSqlAsync(bin, port, "hnmo", "CREATE TABLE data.filler AS SELECT n, repeat(md5(n::text), 20) AS text FROM generate_series(1, 200000) n;").ConfigureAwait(false);
+
+            using var stop = new CancellationTokenSource();
+            var longest = TimeSpan.Zero;
+            var bought = 0;
+            var buyer = Task.Run(async () =>
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    var watch = Stopwatch.StartNew();
+                    await PrepareSpendAsync(port, $"test{bought}").ConfigureAwait(false);
+                    await ExecAsync(port, "hnmo_s9", $"INSERT INTO data.item VALUES ({bought})").ConfigureAwait(false);
+                    await ExecAsync(port, "hnmo", $"COMMIT PREPARED 'test{bought}'").ConfigureAwait(false);
+                    bought++;
+                    longest = watch.Elapsed > longest ? watch.Elapsed : longest;
+                }
+            });
+
+            var dumpPath = Path.Combine(saveDir, "backup-db.sql.tmp");
+            bool coinsAgree;
+            var dumpsWhenFixed = new System.Collections.Generic.List<int>();
+            try
+            {
+                await Task.Delay(300).ConfigureAwait(false);
+                coinsAgree = await ControlEndpoints.RunPgDumpAsync(PgDump(bin), port, TestPassword, dumpPath, CancellationToken.None, stateFixed: () => dumpsWhenFixed.Add(Directory.GetFiles(saveDir, "backup-db.sql.tmp*").Length)).ConfigureAwait(false);
+            }
+            finally
+            {
+                await stop.CancelAsync().ConfigureAwait(false);
+                await buyer.ConfigureAwait(false);
+            }
+
+            Assert.That(coinsAgree, Is.True);
+            Assert.That(dumpsWhenFixed, Is.EqualTo(new[] { 0 }), "the files are copied once, before the first dump is written");
+            Assert.That(longest, Is.LessThan(TimeSpan.FromSeconds(5)));
+            var backup = ControlOperations.CreateBackupZip(saveDir, dumpPath, utcNow: new DateTimeOffset(2026, 12, 24, 3, 0, 0, TimeSpan.Zero));
+            File.Delete(dumpPath);
+
+            var outcome = await launcher.ExecuteBackupRestoreAsync(saveDir, backup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true).ConfigureAwait(false);
+            Assert.That(outcome.Ok, Is.True, outcome.Error);
+            var coins = int.Parse(await QueryScalarAsync(bin, port, "hnmo", "SELECT \"WCoinC\" FROM data.\"Account\";").ConfigureAwait(false));
+            var items = int.Parse(await QueryScalarAsync(bin, port, "hnmo_s9", "SELECT count(*) FROM data.item;").ConfigureAwait(false));
+            Assert.That(items, Is.GreaterThan(0).And.LessThan(bought), "the backup is from the middle of the purchases");
+            Assert.That(coins + items, Is.EqualTo(100000));
+        }
+        finally
+        {
+            Stop(bin, folder);
+            Delete(folder);
+        }
+    }
+
+    /// <summary>
+    /// A coin change that a crashed season left open: the backup is made all the same and says that coins may differ;
+    /// other coin changes go on. Without it, the coins are free again while the dumps still read the fixed states.
+    /// </summary>
+    [Test]
+    public async Task OpenCoinChange_BackupIsStillMadeAndSaysSoAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewFolder("open");
+        try
+        {
+            var launcher = NewLauncher(folder, bin, out var port);
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            await CreateCoinDatabasesAsync(bin, port).ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "hnmo", "INSERT INTO data.\"Account\" VALUES (2, 50);").ConfigureAwait(false);
+            await PrepareSpendAsync(port, "leftover").ConfigureAwait(false);
+
+            var dumpPath = Path.Combine(folder, "open.sql");
+            var limits = new HNMO.Web.BackupBarrierLimits { Total = TimeSpan.FromSeconds(2) };
+            var coinsAgree = await ControlEndpoints.RunPgDumpAsync(PgDump(bin), port, TestPassword, dumpPath, CancellationToken.None, limits).ConfigureAwait(false);
+            Assert.That(coinsAgree, Is.False);
+            var dump = await File.ReadAllTextAsync(dumpPath).ConfigureAwait(false);
+            Assert.That(dump, Does.Contain("-- HNMO_DB_END hnmo_s9").And.Contain("-- HNMO_DB_END hnmo"));
+            await ExecAsync(port, "hnmo", "SET lock_timeout = 1000; UPDATE data.\"Account\" SET \"WCoinC\" = 51 WHERE \"Id\" = 2").ConfigureAwait(false);
+
+            await ExecAsync(port, "hnmo", "ROLLBACK PREPARED 'leftover'").ConfigureAwait(false);
+            await using var snapshots = await HNMO.Web.BackupSnapshots.TakeAsync(port, TestPassword, ["hnmo", "hnmo_s9"], limits, CancellationToken.None).ConfigureAwait(false);
+            Assert.That(snapshots.CoinsAgree, Is.True);
+            Assert.That(snapshots.IdFor("hnmo"), Is.Not.Null);
+            Assert.That(snapshots.IdFor("hnmo_s9"), Is.Not.Null);
+            await ExecAsync(port, "hnmo", "SET lock_timeout = 1000; UPDATE data.\"Account\" SET \"WCoinC\" = 52 WHERE \"Id\" = 2").ConfigureAwait(false);
+        }
+        finally
+        {
+            Stop(bin, folder);
+            Delete(folder);
+        }
+    }
+
+    /// <summary>
+    /// Coin changes which a crashed season left open don't stop a restore: they are settled first, by the receipt. One
+    /// whose outcome can't be read stops it before anything is changed.
+    /// </summary>
+    [Test]
+    public async Task RestoreSettlesOpenCoinChangesFirstAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewFolder("settle");
+        try
+        {
+            var launcher = NewLauncher(folder, bin, out var port);
+            var saveDir = Path.Combine(folder, "save");
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            await CreateCoinDatabasesAsync(bin, port).ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "hnmo_s9", "CREATE TABLE data.\"AssetOperation\" (\"Id\" UUID PRIMARY KEY);").ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "hnmo", "INSERT INTO data.\"Account\" VALUES (2, 50);").ConfigureAwait(false);
+            var dumpPath = Path.Combine(saveDir, "backup-db.sql.tmp");
+            Assert.That(await ControlEndpoints.RunPgDumpAsync(PgDump(bin), port, TestPassword, dumpPath, CancellationToken.None).ConfigureAwait(false), Is.True);
+            var backup = ControlOperations.CreateBackupZip(saveDir, dumpPath, utcNow: new DateTimeOffset(2026, 12, 24, 3, 0, 0, TimeSpan.Zero));
+            File.Delete(dumpPath);
+
+            // An unreadable one: nothing is replaced, and the next start isn't stopped.
+            await PrepareSpendAsync(port, $"hnmo:arena:{Guid.NewGuid():N}").ConfigureAwait(false);
+            await ExecAsync(port, "hnmo", "UPDATE data.\"Account\" SET \"WCoinC\" = 7 WHERE \"Id\" = 2").ConfigureAwait(false);
+            var refused = await CatchRestoreExceptionAsync(() => launcher.ExecuteBackupRestoreAsync(saveDir, backup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true)).ConfigureAwait(false);
+            Assert.That(refused?.Message, Does.Contain("nothing was restored"));
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT \"WCoinC\" FROM data.\"Account\" WHERE \"Id\" = 2;").ConfigureAwait(false), Is.EqualTo("7"));
+            var arena = await QueryScalarAsync(bin, port, "hnmo", "SELECT gid FROM pg_prepared_xacts;").ConfigureAwait(false);
+            await ExecAsync(port, "hnmo", $"ROLLBACK PREPARED '{arena}'").ConfigureAwait(false);
+
+            // The direct check: with a receipt the coins are taken, without one they come back.
+            var bought = Guid.NewGuid();
+            await PrepareSpendAsync(port, $"hnmo:s9:{bought:N}").ConfigureAwait(false);
+            await ExecAsync(port, "hnmo_s9", $"INSERT INTO data.\"AssetOperation\" VALUES ('{bought}')").ConfigureAwait(false);
+            Assert.That(await HNMO.Web.OpenCoinChanges.SettleAsync("127.0.0.1", port, "postgres", TestPassword, ["hnmo", "hnmo_s9"], CancellationToken.None).ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT \"WCoinC\" FROM data.\"Account\" WHERE \"Id\" = 1;").ConfigureAwait(false), Is.EqualTo("99999"));
+            await PrepareSpendAsync(port, $"hnmo:s9:{Guid.NewGuid():N}").ConfigureAwait(false);
+            Assert.That(await HNMO.Web.OpenCoinChanges.SettleAsync("127.0.0.1", port, "postgres", TestPassword, ["hnmo", "hnmo_s9"], CancellationToken.None).ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT \"WCoinC\" FROM data.\"Account\" WHERE \"Id\" = 1;").ConfigureAwait(false), Is.EqualTo("99999"));
+
+            // The whole restore with an open one.
+            await PrepareSpendAsync(port, $"hnmo:s9:{Guid.NewGuid():N}").ConfigureAwait(false);
+            var outcome = await launcher.ExecuteBackupRestoreAsync(saveDir, backup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true).ConfigureAwait(false);
+            Assert.That(outcome.Ok, Is.True, outcome.Error);
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT \"WCoinC\" FROM data.\"Account\" WHERE \"Id\" = 1;").ConfigureAwait(false), Is.EqualTo("100000"));
+        }
+        finally
+        {
+            Stop(bin, folder);
+            Delete(folder);
+        }
+    }
+
     /// <summary>i273: a backup made before HNMO recorded its realms lists none (unknown), not an empty list.</summary>
     [Test]
     public void BackupWithoutContentsEntry_ListsItsRealmsAsUnknown()
@@ -249,6 +412,29 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
         finally
         {
             Delete(folder);
+        }
+    }
+
+    private static string PgDump(string bin) => Path.Combine(bin, OperatingSystem.IsWindows() ? "pg_dump.exe" : "pg_dump");
+
+    private static async Task CreateCoinDatabasesAsync(string bin, int port)
+    {
+        await ExecSqlAsync(bin, port, "postgres", "CREATE DATABASE \"hnmo_s9\";").ConfigureAwait(false);
+        await ExecSqlAsync(bin, port, "hnmo", "CREATE SCHEMA data; CREATE TABLE data.\"Account\" (\"Id\" INT PRIMARY KEY, \"WCoinC\" INT); INSERT INTO data.\"Account\" VALUES (1, 100000);").ConfigureAwait(false);
+        await ExecSqlAsync(bin, port, "hnmo_s9", "CREATE SCHEMA data; CREATE TABLE data.item (id INT PRIMARY KEY);").ConfigureAwait(false);
+    }
+
+    private static Task PrepareSpendAsync(int port, string gid) =>
+        ExecAsync(port, "hnmo", "BEGIN", "UPDATE data.\"Account\" SET \"WCoinC\" = \"WCoinC\" - 1 WHERE \"Id\" = 1", $"PREPARE TRANSACTION '{gid}'");
+
+    private static async Task ExecAsync(int port, string database, params string[] statements)
+    {
+        await using var connection = new NpgsqlConnection($"Host=127.0.0.1;Port={port};Username=postgres;Password={TestPassword};Database={database};Pooling=false");
+        await connection.OpenAsync().ConfigureAwait(false);
+        foreach (var statement in statements)
+        {
+            await using var command = new NpgsqlCommand(statement, connection);
+            await command.ExecuteNonQueryAsync().ConfigureAwait(false);
         }
     }
 

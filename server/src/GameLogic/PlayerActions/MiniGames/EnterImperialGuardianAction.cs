@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerActions.MiniGames;
 
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.MiniGames.ImperialGuardian;
 using HNMO.GameLogic.Views.Inventory;
 
@@ -23,6 +24,8 @@ public class EnterImperialGuardianAction
     private const byte TicketGroup = 14;
     private const short GaionsOrderNumber = 102;
     private const short CompleteSecromiconNumber = 109;
+    private const byte OpenAccessTicketGroup = 13;
+    private const short OpenAccessTicketNumber = 127;
 
     private readonly EnterMiniGameAction _enterAction = new();
 
@@ -82,7 +85,7 @@ public class EnterImperialGuardianAction
         await this._enterAction.TryEnterMiniGameAsync(player, MiniGameType.ImperialGuardian, day, UndefinedTicketSlot).ConfigureAwait(false);
         if (player.CurrentMiniGame is ImperialGuardianContext)
         {
-            await ConsumeTicketAsync(player, ticket).ConfigureAwait(false);
+            await MiniGameTickets.UseAsync(player, ticket).ConfigureAwait(false);
         }
     }
 
@@ -95,31 +98,18 @@ public class EnterImperialGuardianAction
     internal static Item? FindTicket(Player player, byte day)
     {
         var ticketNumber = day == ImperialGuardianEventDefinition.Sunday ? CompleteSecromiconNumber : GaionsOrderNumber;
-        return player.Inventory?.Items.FirstOrDefault(item =>
+        return FindItem(TicketGroup, ticketNumber)
+            ?? (day == ImperialGuardianEventDefinition.Sunday ? FindItem(OpenAccessTicketGroup, OpenAccessTicketNumber) : null);
+
+        Item? FindItem(byte group, short number) => player.Inventory?.Items.FirstOrDefault(item =>
             item.Durability > 0
-            && item.Definition is { Group: TicketGroup } definition
-            && definition.Number == ticketNumber);
+            && item.Definition is { } definition
+            && definition.Group == group
+            && definition.Number == number);
     }
 
     private static ValueTask ShowResultAsync(Player player, ImperialGuardianEnterResult result, byte day)
     {
         return player.InvokeViewPlugInAsync<IImperialGuardianViewPlugIn>(p => p.ShowEnterResultAsync(result, day, 0, ImperialGuardianWeather.Sun, TimeSpan.Zero));
-    }
-
-    private static async ValueTask ConsumeTicketAsync(Player player, Item ticket)
-    {
-        ticket.Durability -= 1;
-        if (ticket.Durability > 0)
-        {
-            await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(ticket, false)).ConfigureAwait(false);
-            return;
-        }
-
-        if (player.Inventory is { } inventory)
-        {
-            await inventory.RemoveItemAsync(ticket).ConfigureAwait(false);
-        }
-
-        await player.DestroyInventoryItemAsync(ticket).ConfigureAwait(false);
     }
 }

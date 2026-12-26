@@ -7,6 +7,7 @@ namespace HNMO.GameLogic;
 using HNMO.AttributeSystem;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.World;
+using HNMO.Interfaces;
 
 /// <summary>
 /// The extra effects of the rank 6-9 proficiencies and masteries of the master tree: when a skill hits, each learned node of
@@ -38,8 +39,8 @@ public static class MasterSkillProcs
         [463] = new(ProcKind.Stun, TimeSpan.FromSeconds(2)), // Blind Strengthener
         [491] = new(ProcKind.Immobilize, TimeSpan.FromSeconds(3)), // Ice Mastery (Duel Master)
         [494] = new(ProcKind.PushBack, TimeSpan.Zero), // Flame Strike Mastery
-        [561] = new(ProcKind.DamageOverTime, TimeSpan.FromSeconds(10), DamagePerSecond: 200), // Dragon Roar Mastery: 100 flame damage every 0.5 s
-        [562] = new(ProcKind.DamageOverTime, TimeSpan.FromSeconds(10), DamagePerSecond: 200), // Chain Drive Mastery: 100 freeze damage every 0.5 s
+        [561] = new(ProcKind.DamageOverTime, TimeSpan.FromSeconds(10), DamagePerSecond: 200), // Dragon Roar Mastery: S9 100/0.5s (200/s), S6/Arena 100/s
+        [562] = new(ProcKind.DamageOverTime, TimeSpan.FromSeconds(10), DamagePerSecond: 200), // Chain Drive Mastery: S9 100/0.5s (200/s), S6/Arena 100/s
         [566] = new(ProcKind.Stun, TimeSpan.FromSeconds(2)), // Dragon Slasher Mastery
 
         // Drain Life Mastery: "a 30% chance of absorbing your target's HP by <value> for 5 seconds", each second.
@@ -71,6 +72,11 @@ public static class MasterSkillProcs
     }
 
     /// <summary>
+    /// Gets or sets the season check (tests); <see cref="HnmoSeasonInstance.IsSeasonNine"/> by default.
+    /// </summary>
+    internal static Func<bool> IsSeasonNineRealm { get; set; } = static () => HnmoSeasonInstance.IsSeasonNine;
+
+    /// <summary>
     /// Gets or sets the random roll (tests); it returns whether an event with the given chance happens.
     /// </summary>
     internal static Func<double, bool> Roll { get; set; } = chance => Rand.NextRandomBool(chance);
@@ -79,6 +85,14 @@ public static class MasterSkillProcs
     /// Gets the skill numbers which have an extra effect.
     /// </summary>
     internal static IEnumerable<short> SkillNumbers => Procs.Keys;
+
+    /// <summary>
+    /// Returns the damage per second for a DoT proc skill in the current season (561/562: 200 in Season 9, 100 in Season 6.3/Arena).
+    /// </summary>
+    internal static float DamagePerSecondForSkill(short skillNumber)
+        => skillNumber is 561 or 562
+            ? (IsSeasonNineRealm() ? 200f : 100f)
+            : Procs[skillNumber].DamagePerSecond;
 
     /// <summary>
     /// Applies the extra effects of the learned proficiencies and masteries of the skill which hit the target.
@@ -99,7 +113,7 @@ public static class MasterSkillProcs
                 && attacker.SkillList?.GetSkill((ushort)skill.Number) is { Skill.MasterDefinition: not null } learned
                 && learned.CalculateValue() is var value and > 0
                 && Roll(proc.FixedChance > 0 ? proc.FixedChance : value)
-                && await ApplyAsync(attacker, target, proc.Kind == ProcKind.Drain ? proc with { DamagePerSecond = value } : proc).ConfigureAwait(false))
+                && await ApplyAsync(attacker, target, EffectiveProc(skill.Number, proc, value)).ConfigureAwait(false))
             {
                 applied.Add(skill.Number);
             }
@@ -118,6 +132,13 @@ public static class MasterSkillProcs
 
         return applied;
     }
+
+    private static Proc EffectiveProc(short skillNumber, Proc proc, float value) => proc.Kind switch
+    {
+        ProcKind.Drain => proc with { DamagePerSecond = value },
+        ProcKind.DamageOverTime when skillNumber is 561 or 562 => proc with { DamagePerSecond = DamagePerSecondForSkill(skillNumber) },
+        _ => proc,
+    };
 
     private static async ValueTask<bool> ApplyAsync(Player attacker, IAttackable target, Proc proc)
     {

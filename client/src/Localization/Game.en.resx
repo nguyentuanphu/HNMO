@@ -1426,6 +1426,9 @@
   <data name="Type more than 4 letters" xml:space="preserve">
     <value>Type more than 4 letters</value>
   </data>
+  <data name="Type at least 3 letters" xml:space="preserve">
+    <value>Type at least 3 letters</value>
+  </data>
   <data name="Cannot use symbols." xml:space="preserve">
     <value>Cannot use symbols.</value>
   </data>
@@ -1620,6 +1623,10 @@
   <data name="LoginTrustWarning" xml:space="preserve">
     <value>Only save the password on a PC you trust.</value>
     <comment>Login screen: warning under the remember-password checkbox.</comment>
+  </data>
+  <data name="LoginCredentialAsciiOnly" xml:space="preserve">
+    <value>Account name uses only A-Z and 0-9; password uses only unaccented characters (turn off Vietnamese typing).</value>
+    <comment>Login screen: warning shown when a disallowed or accented character is typed.</comment>
   </data>
   <data name="LoginSavePasswordWarningTitle" xml:space="preserve">
     <value>WARNING!!!</value>
@@ -2103,8 +2110,8 @@
   <data name="Defense success rate +10%%" xml:space="preserve">
     <value>Defense success rate +10%%</value>
   </data>
-  <data name="Increases acquisition rate of Zen after hunting monsters +30%%" xml:space="preserve">
-    <value>Increases acquisition rate of Zen after hunting monsters +30%%</value>
+  <data name="Increases acquisition rate of Zen after hunting monsters +40%%" xml:space="preserve">
+    <value>Increases acquisition rate of Zen after hunting monsters +40%%</value>
   </data>
   <data name="Excellent Damage rate +10%%" xml:space="preserve">
     <value>Excellent Damage rate +10%%</value>
@@ -5685,8 +5692,8 @@
   <data name="Disqualified for the contract requirement." xml:space="preserve">
     <value>Disqualified for the contract requirement.</value>
   </data>
-  <data name="Only level above 350 is allowed to make a contract." xml:space="preserve">
-    <value>Only level above 350 is allowed to make a contract.</value>
+  <data name="Your level is too low to make a contract." xml:space="preserve">
+    <value>Your level is too low to make a contract.</value>
   </data>
   <data name="Contract can be made for %d times." xml:space="preserve">
     <value>Contract can be made for %d times.</value>
@@ -9525,6 +9532,9 @@
   <data name="QuestRewardItem" xml:space="preserve">
     <value>Item: %ls x %lu</value>
   </data>
+  <data name="QuestRewardSkill" xml:space="preserve">
+    <value>Skill: %ls</value>
+  </data>
   <data name="OperationRefining" xml:space="preserve">
     <value>Refining</value>
   </data>
@@ -9844,10 +9854,13 @@
     <value>Finish &amp; Claim</value>
   </data>
   <data name="S9 Rummy Select" xml:space="preserve">
-    <value>Select 3 hand slots (1-5) to match:</value>
+    <value>Select 3 hand slots (1-5) to match, or 1 to throw away:</value>
   </data>
   <data name="S9 Rummy Match" xml:space="preserve">
     <value>Match Selected 3 Cards</value>
+  </data>
+  <data name="S9 Rummy Throw" xml:space="preserve">
+    <value>Throw Away 1 Card</value>
   </data>
   <data name="DeveloperCredit" xml:space="preserve">
     <value>Powered by HNMO, developed by HenryN</value>

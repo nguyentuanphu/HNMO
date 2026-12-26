@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "QuestMng.h"
+#include "TrialQuestTexts.h"
 #include "Data/DataHandler/DataFileIO.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Utilities/FileHandle.h"
@@ -15,6 +16,8 @@
 
 #include "UI/Core/WindowSystem.h"
 #include "Core/Utilities/UsefulDef.h"
+#include "Character/CharacterManager.h"
+#include "GameLogic/Skills/HnmoSkills.h"
 
 #define	QM_NPCDIALOGUE_FILE			L"Data\\Local\\NPCDialogue.bmd"
 #define	QM_QUESTPROGRESS_FILE		L"Data\\Local\\QuestProgress.bmd"
@@ -99,6 +102,8 @@ void CQuestMng::LoadQuestProgressScript()
         m_mapQuestProgress.insert(std::make_pair(dwIndex, sQuestProgress));
     }
 
+    GameLogic::Quests::AddTrialQuestSteps(m_mapQuestProgress);
+
     ::fclose(fp);
 }
 
@@ -145,6 +150,8 @@ void CQuestMng::LoadQuestWordsScript()
         std::wstring strWords = szWords;
         m_mapQuestWords.insert(std::make_pair(sQuestWordsHeader.m_nIndex, strWords));
     }
+
+    GameLogic::Quests::AddTrialQuestWords(m_mapQuestWords);
 }
 
 void CQuestMng::SetQuestRequestReward(const BYTE* pbyRequestRewardPacket)
@@ -200,6 +207,23 @@ void CQuestMng::SetQuestRequestReward(const BYTE* pbyRequestRewardPacket)
     if (pRewardPacket->m_dwType == QUEST_REWARD_NONE || pRequestRewardPacket->m_byRewardCount == 0)
     {
         sRequestReward.m_byGeneralRewardCount = 1;
+        // Group 40 skill trials have only a non-wire Skill reward on the server (so RewardCount is 0).
+        // Resolve the class's trial D-skill locally so the quest window shows the skill name instead of "None".
+        if (HIWORD(pRequestRewardPacket->m_dwQuestIndex) == 40 && LOWORD(pRequestRewardPacket->m_dwQuestIndex) == 1
+            && Hero != nullptr)
+        {
+            const int baseClass = gCharacterManager.GetBaseClass(Hero->Class);
+            for (const auto& def : GameLogic::Skills::Hnmo::kHnmoSkills)
+            {
+                if (def.requireClass == baseClass && def.level == 250)
+                {
+                    sRequestReward.m_aReward[0].m_dwType = QUEST_REWARD_SKILL;
+                    sRequestReward.m_aReward[0].m_wIndex = static_cast<WORD>(def.number);
+                    sRequestReward.m_aReward[0].m_dwValue = 1;
+                    break;
+                }
+            }
+        }
     }
     else
     {
@@ -426,7 +450,8 @@ const wchar_t* CQuestMng::GetSummary(DWORD dwQuestIndex)
 bool CQuestMng::IsRequestRewardQS(DWORD dwQuestIndex)
 {
     QuestProgressMap::const_iterator iter = m_mapQuestProgress.find(dwQuestIndex);
-    _ASSERT(iter != m_mapQuestProgress.end());
+    if (iter == m_mapQuestProgress.end())
+        return false;
 
     if (0 == iter->second.m_anAnswer[0])
         return true;
@@ -468,6 +493,24 @@ void FormatRewardText(SRequestRewardText& line, const SQuestReward& reward)
     case QUEST_REWARD_NONE:
         FormatRequestRewardText(line, L"%ls", I18N::Game::None);
         break;
+
+    case QUEST_REWARD_SKILL:
+    {
+        const wchar_t* skillName = (SkillAttribute != nullptr && reward.m_wIndex < MAX_SKILLS
+                                    && SkillAttribute[reward.m_wIndex].Name[0] != L'\0')
+            ? SkillAttribute[reward.m_wIndex].Name
+            : L"";
+        if (skillName[0] == L'\0')
+        {
+            if (const auto* def = GameLogic::Skills::Hnmo::FindHnmoSkill(reward.m_wIndex))
+                skillName = def->name;
+        }
+        if (skillName[0] != L'\0')
+            FormatRequestRewardText(line, I18N::Game::QuestRewardSkill, skillName);
+        else
+            FormatRequestRewardText(line, L"%ls", I18N::Game::None);
+        break;
+    }
 
     case QUEST_REWARD_EXP:
         FormatRequestRewardText(line, I18N::Game::QuestRewardExp, static_cast<unsigned long>(reward.m_dwValue));
@@ -840,7 +883,8 @@ bool CQuestMng::IsEPRequestRewardState(DWORD dwQuestIndex)
 bool CQuestMng::IsQuestByEtc(DWORD dwQuestIndex)
 {
     QuestProgressMap::const_iterator iter = m_mapQuestProgress.find(dwQuestIndex);
-    _ASSERT(iter != m_mapQuestProgress.end());
+    if (iter == m_mapQuestProgress.end())
+        return false;
 
     if (iter->second.m_byUIType == 1)
         return true;

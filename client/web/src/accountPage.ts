@@ -4,17 +4,16 @@ import { communityLinks, gameName, loadGameName } from './gameName.js';
 import { mapName } from './mapNames.js';
 import { accountSections, onAccountSectionsChanged, registerAccountSection, type AccountSectionContext } from './accountSections.js';
 import { accountPageTexts, type AccountTextKey } from './accountPageTexts.js';
-import { mountAccountPasswordForm } from './accountPassword.js';
-import { AccountIntegrations } from './accountIntegrations.js';
-import { AccountMissions } from './accountMissions.js';
-import { AccountEmail } from './accountEmail.js';
-import { AccountVip } from './accountVip.js';
-import { AccountGiftBox } from './accountGiftBox.js';
-import { appendStoredItemHistory } from './accountStoredItemHistory.js';
+import { guardCredentialInput } from './credentialInput.js';
+import type { AccountIntegrations } from './accountIntegrations.js';
+import type { AccountMissions } from './accountMissions.js';
+import type { AccountEmail } from './accountEmail.js';
+import type { AccountVip } from './accountVip.js';
+import type { AccountGiftBox } from './accountGiftBox.js';
 import { AccountMobileNavigation } from './accountMobileNavigation.js';
-import { AccountTrackerPrivacy } from './accountTrackerPrivacy.js';
-import { mountEscrowContractsSection, type EscrowAccountHandle } from './escrowAccount.js';
-import { AccountTransactionHistory } from './accountHistory.js';
+import type { AccountTrackerPrivacy } from './accountTrackerPrivacy.js';
+import type { EscrowAccountHandle } from './escrowAccount.js';
+import type { AccountTransactionHistory } from './accountHistory.js';
 import { coinRewardsShown } from './ui/coinRewards.js';
 
 interface Credentials { loginName: string; password: string }
@@ -74,32 +73,169 @@ let loading = false;
 let authEpoch = 0;
 let signInNotice: AccountTextKey | null = null;
 const loadedLegacy = new Set<string>();
-const integrations = new AccountIntegrations({ getCredentials: () => credentials, getLanguage: () => language }, logOut);
-const missions = new AccountMissions({ language: () => language, request, error: showError });
-const email = new AccountEmail({ text: t, language: () => language, request, message: showMessage, error: showError });
-const vip = new AccountVip({
-  language: () => language,
-  accountKey: () => snapshot?.loginName ?? '',
-  realm: () => getWebsitePortalSeason(),
-  request,
-  changed: () => { void refresh(snapshot?.page ?? 0); },
-  error: showError,
-  realms: VIP_REALMS,
-  selectedRealm: () => vipRealm,
-  onSelectRealm: (realm) => { vipRealm = realm; setWebsitePortalSeason(realm); void vip.open(); },
-});
-const giftBox = new AccountGiftBox({ language: () => language, request, changed: () => { void refresh(snapshot?.page ?? 0); }, error: () => showMessage('serverError') });
-const trackerPrivacy = new AccountTrackerPrivacy(request, () => language);
+let integrations: AccountIntegrations | null = null;
+let integrationsPromise: Promise<AccountIntegrations> | null = null;
+let missions: AccountMissions | null = null;
+let missionsPromise: Promise<AccountMissions> | null = null;
+let email: AccountEmail | null = null;
+let vip: AccountVip | null = null;
+let giftBox: AccountGiftBox | null = null;
+let trackerPrivacy: AccountTrackerPrivacy | null = null;
+let securityPromise: Promise<void> | null = null;
+let vipPromise: Promise<AccountVip> | null = null;
+let rewardsPromise: Promise<AccountGiftBox> | null = null;
+let escrowPromise: Promise<EscrowAccountHandle> | null = null;
+let txHistoryPromise: Promise<AccountTransactionHistory> | null = null;
+let playModulePromise: Promise<unknown> | null = null;
+let playModuleLoaded = false;
 const mobileNavigation = new AccountMobileNavigation(() => language, id => { void openSection(id); });
 let escrow: EscrowAccountHandle | null = null;
-const txHistory = new AccountTransactionHistory({
-  language: () => language,
-  loginName: () => snapshot?.loginName ?? '',
-  request,
-  accountHistory: () => (Array.isArray(snapshot?.history) ? snapshot.history : []),
-  accountBankRequests: () => (Array.isArray(snapshot?.bankRequests) ? snapshot.bankRequests : []),
-  showCoinLedger: () => snapshot?.cashShopEnabled !== false && coinRewardsShown(),
-});
+let txHistory: AccountTransactionHistory | null = null;
+
+function ensurePlayModule(): Promise<unknown> {
+  return playModulePromise ??= import('./accountPlay.js').then((module) => { playModuleLoaded = true; return module; }, (error) => {
+    playModulePromise = null;
+    throw error;
+  });
+}
+
+function ensureIntegrations(): Promise<AccountIntegrations> {
+  if (integrations) return Promise.resolve(integrations);
+  return integrationsPromise ??= import('./accountIntegrations.js').then(({ AccountIntegrations }) => {
+    const instance = new AccountIntegrations({ getCredentials: () => credentials, getLanguage: () => language }, logOut);
+    integrations = instance;
+    instance.refreshLanguage();
+    if (snapshot) {
+      renderOverview();
+      renderCoins();
+      renderCommunity();
+    }
+    return instance;
+  }).catch((error) => {
+    integrationsPromise = null;
+    throw error;
+  });
+}
+
+function ensureMissions(): Promise<AccountMissions> {
+  if (missions) return Promise.resolve(missions);
+  return missionsPromise ??= import('./accountMissions.js').then(({ AccountMissions }) => {
+    const instance = new AccountMissions({ language: () => language, request, error: showError });
+    missions = instance;
+    instance.updateCharacters(snapshot?.characters.map(c => c.name) ?? []);
+    const rewardsPanel = document.getElementById('account-rewards');
+    if (rewardsPanel && !instance.rewards.parentElement) {
+      const giftEl = document.getElementById('gift');
+      if (giftEl && giftEl.parentElement === rewardsPanel) rewardsPanel.insertBefore(instance.rewards, giftEl);
+      else rewardsPanel.append(instance.rewards);
+    }
+    if (snapshot) renderCommunity();
+    return instance;
+  }).catch((error) => {
+    missionsPromise = null;
+    throw error;
+  });
+}
+
+function ensureVip(): Promise<AccountVip> {
+  if (vip) return Promise.resolve(vip);
+  return vipPromise ??= import('./accountVip.js').then(({ AccountVip }) => {
+    const instance = new AccountVip({
+      language: () => language,
+      accountKey: () => snapshot?.loginName ?? '',
+      realm: () => getWebsitePortalSeason(),
+      request,
+      changed: () => { void refresh(snapshot?.page ?? 0); },
+      error: showError,
+      realms: VIP_REALMS,
+      selectedRealm: () => vipRealm,
+      onSelectRealm: (realm) => { vipRealm = realm; setWebsitePortalSeason(realm); void instance.open(); },
+    });
+    vip = instance;
+    document.getElementById('account-vip')?.append(instance.root);
+    instance.refreshLanguage(snapshot !== null);
+    return instance;
+  }).catch((error) => {
+    vipPromise = null;
+    throw error;
+  });
+}
+
+function ensureGiftBox(): Promise<AccountGiftBox> {
+  if (giftBox) return Promise.resolve(giftBox);
+  return rewardsPromise ??= import('./accountGiftBox.js').then(({ AccountGiftBox }) => {
+    const instance = new AccountGiftBox({ language: () => language, request, changed: () => { void refresh(snapshot?.page ?? 0); }, error: () => showMessage('serverError') });
+    giftBox = instance;
+    const rewardsPanel = document.getElementById('account-rewards');
+    if (rewardsPanel && !instance.root.parentElement) {
+      const anchor = rewardsPanel.querySelector(':scope > p, #gift');
+      if (anchor) rewardsPanel.insertBefore(instance.root, anchor.nextSibling);
+      else rewardsPanel.append(instance.root);
+    }
+    instance.refreshLanguage(snapshot !== null && active === 'rewards');
+    return instance;
+  }).catch((error) => {
+    rewardsPromise = null;
+    throw error;
+  });
+}
+
+function ensureSecurityModules(): Promise<void> {
+  return securityPromise ??= Promise.all([
+    import('./accountPassword.js'),
+    import('./accountEmail.js'),
+    import('./accountTrackerPrivacy.js'),
+  ]).then(([{ mountAccountPasswordForm }, { AccountEmail }, { AccountTrackerPrivacy }]) => {
+    const security = element('account-security');
+    mountAccountPasswordForm(security, { text: t, request, message: showMessage, error: showError, changed: passwordChanged });
+    email = new AccountEmail({ text: t, language: () => language, request, message: showMessage, error: showError });
+    trackerPrivacy = new AccountTrackerPrivacy(request, () => language);
+    security.append(email.root, trackerPrivacy.root);
+    email.refreshLanguage(snapshot !== null);
+    trackerPrivacy.refreshLanguage(snapshot !== null);
+    element('accountPasswordChange').hidden = !snapshot;
+  }).catch((error) => {
+    securityPromise = null;
+    throw error;
+  });
+}
+
+function ensureEscrow(): Promise<EscrowAccountHandle> {
+  if (escrow) return Promise.resolve(escrow);
+  return escrowPromise ??= import('./escrowAccount.js').then(({ mountEscrowContractsSection }) => {
+    const escrowSection = element('account-escrow');
+    const escrowHost = node('div');
+    escrowSection.append(escrowHost);
+    const handle = mountEscrowContractsSection(escrowHost, { loginName: '', password: 'session', request });
+    escrow = handle;
+    handle.refreshLanguage();
+    return handle;
+  }).catch((error) => {
+    escrowPromise = null;
+    throw error;
+  });
+}
+
+function ensureTxHistory(): Promise<AccountTransactionHistory> {
+  if (txHistory) return Promise.resolve(txHistory);
+  return txHistoryPromise ??= import('./accountHistory.js').then(({ AccountTransactionHistory }) => {
+    const instance = new AccountTransactionHistory({
+      language: () => language,
+      loginName: () => snapshot?.loginName ?? '',
+      request,
+      accountHistory: () => (Array.isArray(snapshot?.history) ? snapshot.history : []),
+      accountBankRequests: () => (Array.isArray(snapshot?.bankRequests) ? snapshot.bankRequests : []),
+      showCoinLedger: () => snapshot?.cashShopEnabled !== false && coinRewardsShown(),
+    });
+    txHistory = instance;
+    element('account-history').append(instance.root);
+    instance.refreshLanguage();
+    return instance;
+  }).catch((error) => {
+    txHistoryPromise = null;
+    throw error;
+  });
+}
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -150,13 +286,28 @@ class AccountRequestError extends Error {
   constructor(readonly key: AccountTextKey) { super(key); }
 }
 
+async function classifyServiceError(response: Response): Promise<AccountTextKey> {
+  if (response.status === 503) {
+    const problem: unknown = await response.json().catch(() => null);
+    if (problem && typeof problem === 'object' && 'error' in problem && problem.error === 'setup') return 'setupError';
+    return 'serverBusy';
+  }
+  if (response.status === 502 || response.status === 504) return 'serverBusy';
+  return response.status === 401 ? 'loginError' : response.status === 429 ? 'rateError' : 'serverError';
+}
+
 async function request<T>(path: string, body: Readonly<Record<string, unknown>> = {}): Promise<T> {
   if (!credentials) throw new AccountRequestError('loginError');
   if (!path.startsWith('/portal/') || path.includes('..') || path.includes('\\')) throw new Error('Account features must use a same-origin portal endpoint.');
-  const response = await fetch(path, {
-    method: 'POST', cache: 'no-store', credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, ...credentials }),
-  });
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method: 'POST', cache: 'no-store', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, ...credentials }),
+    });
+  } catch {
+    throw new AccountRequestError('serverBusy');
+  }
   if (!response.ok) {
     if (path.startsWith('/portal/account/email/')) {
       const problem: unknown = await response.json().catch(() => null);
@@ -165,9 +316,22 @@ async function request<T>(path: string, body: Readonly<Record<string, unknown>> 
     }
     if (path === '/portal/account/password' && response.status === 409) throw new AccountRequestError('passwordOnline');
     if (path === '/portal/account/password' && response.status === 400) throw new AccountRequestError('passwordInvalid');
-    throw new AccountRequestError(response.status === 401 ? 'loginError' : response.status === 429 ? 'rateError' : response.status === 503 ? 'setupError' : 'serverError');
+    throw new AccountRequestError(await classifyServiceError(response));
   }
   return await response.json() as T;
+}
+
+function toneForMessageKey(key: AccountTextKey): 'neutral' | 'ok' | 'error' {
+  if (key === 'checkingSession' || key === 'loadingAccount' || key === 'loggingOut') return 'neutral';
+  if (key === 'passwordChanged' || key === 'emailSent' || key === 'emailChanged') return 'ok';
+  return 'error';
+}
+
+function clearMessage(): void {
+  const message = element('accountMessage');
+  message.textContent = '';
+  delete message.dataset.at;
+  message.className = 'message';
 }
 
 function showError(error: unknown): void {
@@ -176,8 +340,10 @@ function showError(error: unknown): void {
 
 function showMessage(key: AccountTextKey): void {
   const message = element('accountMessage');
+  const tone = toneForMessageKey(key);
   message.dataset.at = key;
   message.textContent = t(key);
+  message.className = tone === 'error' ? 'message error' : tone === 'ok' ? 'message ok' : 'message';
 }
 
 function table(headers: readonly string[], rows: readonly (readonly string[])[]): HTMLElement {
@@ -209,6 +375,7 @@ function balances(): HTMLElement {
 function renderOverview(): void {
   if (!snapshot) return;
   const root = element('account-overview');
+  const playPanel = integrations?.play ?? document.getElementById('play');
   const header = node('div');
   header.className = 'account-profile-banner';
   const realm = node('p', gameName());
@@ -232,7 +399,7 @@ function renderOverview(): void {
     ? ((language === 'vi' ? snapshot.vipNameVi : snapshot.vipNameEn) || `VIP ${snapshot.vipLevel}`)
     : (language === 'vi' ? 'Không' : 'None');
   root.append(node('p', t('lastSeenNote')), node('p', `VIP: ${vipLabel}`));
-  root.append(integrations.play);
+  if (playPanel) root.append(playPanel);
 }
 
 function renderStoredItems(): void {
@@ -315,7 +482,9 @@ function showStoredItem(dialog: HTMLDialogElement, location: AccountTextKey, nam
     value.append(node('code', serial));
     facts.append(node('dt', t('storedItemSerial')), value);
     dialog.append(node('p', t('storedItemHistoryLimit')), itemHistoryLink(t('itemHistory'), serial));
-    appendStoredItemHistory(dialog, serial, language);
+    void import('./accountStoredItemHistory.js').then(({ appendStoredItemHistory }) => {
+      appendStoredItemHistory(dialog, serial, language);
+    });
   } else {
     dialog.append(node('p', t('storedItemNoSerial')));
   }
@@ -337,7 +506,8 @@ function renderCoins(): void {
   const previous = button('previous', 'previousHint', () => { void refresh((snapshot?.page ?? 0) - 1); });
   const next = button('next', 'nextHint', () => { void refresh((snapshot?.page ?? 0) + 1); });
   previous.disabled = loading || snapshot.page === 0; next.disabled = loading || !snapshot.hasMore;
-  actions.append(previous, node('span', String(snapshot.page + 1)), next); root.append(actions, node('h3', t('milestones')), integrations.milestones);
+  actions.append(previous, node('span', String(snapshot.page + 1)), next); root.append(actions, node('h3', t('milestones')));
+  if (integrations) root.append(integrations.milestones);
 }
 
 function historyReason(entry: AccountSnapshot['history'][number]): string {
@@ -346,7 +516,7 @@ function historyReason(entry: AccountSnapshot['history'][number]): string {
   if (entry.vipPurchase) return t('vipPurchaseReason').replace('{0}', language === 'vi' ? entry.vipPurchase.nameVi : entry.vipPurchase.nameEn).replace('{1}', String(entry.vipPurchase.days));
   if (entry.vipDaily) return t('vipDailyReason').replace('{0}', language === 'vi' ? entry.vipDaily.nameVi : entry.vipDaily.nameEn);
   if (entry.balanceChange) {
-    const keys: Readonly<Record<string, AccountTextKey>> = { ExtraVault: 'coinExtraVault', MarketPurchase: 'coinMarketPurchase', MarketSale: 'coinMarketSale', PlayerStorePurchase: 'coinPlayerStorePurchase', PlayerStoreSale: 'coinPlayerStoreSale', Reset: 'coinReset', Relife: 'coinRelife', ClearStats: 'coinClearStats', ClearMaster: 'coinClearMaster', PlayTime: 'coinPlayTime', StackUnlock: 'coinStackUnlock', MarketAccess: 'coinMarketAccess', Trade: 'coinTrade', Escrow: 'coinEscrow' };
+    const keys: Readonly<Record<string, AccountTextKey>> = { ExtraVault: 'coinExtraVault', MarketPurchase: 'coinMarketPurchase', MarketSale: 'coinMarketSale', PlayerStorePurchase: 'coinPlayerStorePurchase', PlayerStoreSale: 'coinPlayerStoreSale', Reset: 'coinReset', Relife: 'coinRelife', ClearStats: 'coinClearStats', ClearMaster: 'coinClearMaster', PlayTime: 'coinPlayTime', StackUnlock: 'coinStackUnlock', MarketAccess: 'coinMarketAccess', Trade: 'coinTrade', Escrow: 'coinEscrow', PackageBonus: 'coinPackageBonus' };
     const key = keys[entry.balanceChange.action];
     if (key) return t(key).replace('{0}', entry.balanceChange.otherCharacter || t('unknown'));
   }
@@ -366,13 +536,15 @@ function renderCommunity(): void {
     const anchor = node('a', { discord: 'Discord', zalo: 'Zalo', facebook: 'Facebook' }[kind] ?? kind);
     anchor.href = url; anchor.target = '_blank'; anchor.rel = 'noopener noreferrer'; anchor.title = t('linkHint'); root.append(anchor);
   }
-  root.append(missions.referrals, node('h3', t('eventAlerts')), integrations.alerts);
+  if (missions) root.append(missions.referrals);
+  root.append(node('h3', t('eventAlerts')));
+  if (integrations) root.append(integrations.alerts);
 }
 
 function translate(): void {
   const statusKey = element('accountMessage').dataset.at as AccountTextKey | undefined;
-  if (statusKey && statusKey in accountPageTexts) element('accountMessage').textContent = t(statusKey);
-  element('accountRetrySession').textContent = t('refresh'); element('accountRetrySession').title = t('refreshHint');
+  if (statusKey && statusKey in accountPageTexts) showMessage(statusKey);
+  element('accountRetrySession').textContent = t('tryAgain'); element('accountRetrySession').title = t('tryAgainHint');
   element('accountRetryLogout').textContent = t('logout'); element('accountRetryLogout').title = t('logoutHint');
   element('accountDashboard').lang = language;
   element('accountLoginPanel').lang = language;
@@ -388,17 +560,18 @@ function translate(): void {
   }
   for (const item of document.querySelectorAll<HTMLElement>('[data-account-language]')) item.setAttribute('aria-pressed', String(item.dataset.accountLanguage === language));
   for (const prefix of ['gift', 'reset', 'safety', 'play']) document.querySelector<HTMLButtonElement>(`[data-${prefix}-lang="${language}"]`)?.click();
-  integrations.refreshLanguage();
-  email.refreshLanguage(snapshot !== null);
-  trackerPrivacy.refreshLanguage(snapshot !== null);
-  vip.refreshLanguage(snapshot !== null);
-  giftBox.refreshLanguage(snapshot !== null && active === 'rewards');
+  integrations?.refreshLanguage();
+  email?.refreshLanguage(snapshot !== null);
+  trackerPrivacy?.refreshLanguage(snapshot !== null);
+  vip?.refreshLanguage(snapshot !== null);
+  giftBox?.refreshLanguage(snapshot !== null && active === 'rewards');
   escrow?.refreshLanguage();
-  txHistory.refreshLanguage();
-  missions.updateCharacters(snapshot?.characters.map(c => c.name) ?? []);
+  txHistory?.refreshLanguage();
+  missions?.updateCharacters(snapshot?.characters.map(c => c.name) ?? []);
   document.title = `${gameName()} — ${t('account')}`;
   renderOverview(); renderCoins(); renderCommunity(); renderStoredItems(); renderNavigation();
-  element('accountPasswordChange').hidden = !snapshot;
+  const pwdForm = document.getElementById('accountPasswordChange');
+  if (pwdForm) pwdForm.hidden = !snapshot;
 }
 
 function visibleAccountSections() {
@@ -438,21 +611,59 @@ function loadLegacy(id: string): void {
   loadedLegacy.add(prefix);
 }
 
+function clearSectionLoadError(id: string): void {
+  document.getElementById(`account-${id}`)?.querySelector('.account-section-load-error')?.remove();
+}
+
+function renderSectionLoadError(id: string): void {
+  const host = document.getElementById(`account-${id}`);
+  if (!host) return;
+  clearSectionLoadError(id);
+  const box = node('div');
+  box.className = 'account-section-load-error message error';
+  box.setAttribute('role', 'alert');
+  box.append(node('p', language === 'vi' ? 'Không tải được mục này.' : 'This section could not be loaded.'));
+  const retry = node('button', t('tryAgain')) as HTMLButtonElement;
+  retry.type = 'button';
+  retry.className = 'secondary';
+  retry.addEventListener('click', () => { void openSection(id); });
+  box.append(retry);
+  host.append(box);
+}
+
 async function openSection(id: string): Promise<void> {
   const sections = visibleAccountSections();
   if (!sections.some(s => s.id === id)) id = sections[0]?.id ?? 'overview';
   active = id; renderNavigation(); loadLegacy(id);
   if (credentials && snapshot) {
-    try { await integrations.refresh(id); } catch (error) { showError(error); }
-    await missions.open(id);
-    if (id === 'security') {
-      void trackerPrivacy.open();
-      try { await email.open(); } catch (error) { showError(error); }
+    clearSectionLoadError(id);
+    if (id === 'overview' || id === 'coins' || id === 'rewards' || id === 'community') {
+      try { const intg = await ensureIntegrations(); await intg.refresh(id); } catch { renderSectionLoadError(id); }
     }
-    if (id === 'vip') await vip.open();
-    if (id === 'rewards') await giftBox.open();
-    if (id === 'escrow') await escrow?.refresh();
-    if (id === 'history') await txHistory.open();
+    if (id === 'rewards' || id === 'community') {
+      try { const m = await ensureMissions(); await m.open(id); } catch { renderSectionLoadError(id); }
+    }
+    if (id === 'security') {
+      try {
+        await ensureSecurityModules();
+        void trackerPrivacy?.open();
+        try { await email?.open(); } catch (error) { showError(error); }
+      } catch {
+        renderSectionLoadError(id);
+      }
+    }
+    if (id === 'vip') {
+      try { const v = await ensureVip(); await v.open(); } catch { renderSectionLoadError(id); }
+    }
+    if (id === 'rewards') {
+      try { const g = await ensureGiftBox(); await g.open(); } catch { renderSectionLoadError(id); }
+    }
+    if (id === 'escrow') {
+      try { const e = await ensureEscrow(); await e.refresh(); } catch { renderSectionLoadError(id); }
+    }
+    if (id === 'history') {
+      try { const h = await ensureTxHistory(); await h.open(); } catch { renderSectionLoadError(id); }
+    }
   }
   const section = sections.find(s => s.id === id);
   if (credentials && snapshot && section?.open) {
@@ -466,7 +677,7 @@ async function refresh(page = 0): Promise<boolean> {
   try {
     const data = await request<AccountSnapshot>('/portal/account/overview', { page });
     if (current !== generation) return false;
-    snapshot = data; signInNotice = null; element('accountMessage').textContent = ''; delete element('accountMessage').dataset.at;
+    snapshot = data; signInNotice = null; clearMessage(); element('accountRetrySession').hidden = true;
     document.body?.classList?.toggle('hnmo-no-cash-shop', data.cashShopEnabled === false);
     const vipDisabled = data.vipEnabled === false;
     for (const vipTab of document.querySelectorAll<HTMLElement>('[data-account-section="vip"], [data-mobile-section="vip"]')) {
@@ -475,7 +686,13 @@ async function refresh(page = 0): Promise<boolean> {
     if (vipDisabled && active === 'vip') active = 'overview';
     void loadDashboardRealms();
     translate(); return true;
-  } catch (error) { if (current === generation) showError(error); return false; }
+  } catch (error) {
+    if (current === generation) {
+      showError(error);
+      if (error instanceof AccountRequestError && error.key === 'serverBusy') element('accountRetrySession').hidden = false;
+    }
+    return false;
+  }
   finally { if (current === generation) { loading = false; renderCoins(); } }
 }
 
@@ -486,6 +703,8 @@ async function showSignedIn(): Promise<void> {
   element('accountDashboard').classList.add('authenticated');
   element('registerForm').hidden = true;
   element('playLogin').hidden = true; element('playSignedIn').hidden = false; element('playSignedName').textContent = snapshot?.loginName ?? '';
+  void ensurePlayModule();
+  void ensureIntegrations();
   if (new URLSearchParams(location.search).get('play') === '1') { await enterGame().catch(() => showMessage('serverError')); return; }
   const hash = location.hash.slice(1);
   const requested = ({ gift: 'rewards', safety: 'security', play: 'overview' } as Readonly<Record<string, string>>)[hash] ?? hash;
@@ -501,38 +720,45 @@ async function restoreSession(): Promise<void> {
     if (epoch !== authEpoch) return;
     if (!authenticated) {
       element('accountLoginPanel').hidden = false;
-      if (signInNotice) showMessage(signInNotice); else { element('accountMessage').textContent = ''; delete element('accountMessage').dataset.at; }
+      if (signInNotice) showMessage(signInNotice); else clearMessage();
       return;
     }
     credentials = { loginName: '', password: 'session' };
+    showMessage('loadingAccount');
     if (await refresh()) { credentials.loginName = snapshot!.loginName; await showSignedIn(); }
     else { credentials = null; element('accountRetrySession').hidden = !element('accountLoginPanel').hidden; }
   } catch {
     if (epoch !== authEpoch) return;
-    showMessage('serverError'); element('accountRetrySession').hidden = false;
+    showMessage('serverBusy'); element('accountRetrySession').hidden = false;
   }
 }
 
 function mount(): void {
-  panel('overview', 'overview').append(integrations.play); panel('coins', 'coins');
-  panel('vip', 'vip').append(vip.root);
-  panel('rewards', 'rewards', 'rewardsNote').append(giftBox.root, missions.rewards, element('gift'));
+  panel('overview', 'overview'); panel('coins', 'coins');
+  panel('vip', 'vip');
+  panel('rewards', 'rewards', 'rewardsNote').append(element('gift'));
   panel('resets', 'resets').append(element('resets'));
-  const security = panel('security', 'security', 'securityNote'); security.append(element('safety'));
-  mountAccountPasswordForm(security, { text: t, request, message: showMessage, error: showError, changed: passwordChanged });
-  security.append(email.root, trackerPrivacy.root);
+  panel('security', 'security', 'securityNote').append(element('safety'));
   panel('community', 'community');
   panel('items', 'storedItems');
-  const escrowSection = panel('escrow', 'escrow', 'escrowNote');
-  const escrowHost = node('div');
-  escrowSection.append(escrowHost);
-  escrow = mountEscrowContractsSection(escrowHost, {
-    loginName: '',
-    password: 'session',
-    request,
-  });
-  panel('history', 'txHistory', 'txHistoryNote').append(txHistory.root);
+  panel('escrow', 'escrow', 'escrowNote');
+  panel('history', 'txHistory', 'txHistoryNote');
   onAccountSectionsChanged(() => { renderNavigation(); });
+  if (new URLSearchParams(location.search).get('play') === '1' || location.hash === '#play') {
+    void ensurePlayModule();
+  }
+  document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    // A click before the play part has arrived isn't lost: the button gets it again as soon as the part listens.
+    const desktop = target.closest<HTMLElement>('#playDesktopButton');
+    if (desktop && !playModuleLoaded) {
+      event.stopImmediatePropagation();
+      void ensurePlayModule().then(() => desktop.click(), () => showMessage('serverError'));
+    } else if (desktop || target.closest('[data-enter-game]')) {
+      void ensurePlayModule();
+    }
+  }, true);
   element('accountHelpButton').addEventListener('click', () => {
     const help = element('accountHelp'); help.hidden = !help.hidden;
     element('accountHelpButton').setAttribute('aria-expanded', String(!help.hidden));
@@ -548,6 +774,8 @@ function mount(): void {
     translate();
     if (credentials) void openSection(active);
   });
+  guardCredentialInput(element<HTMLInputElement>('accountUser'), 'account', () => { signInNotice = 'credentialRule'; showMessage('credentialRule'); }, false);
+  guardCredentialInput(element<HTMLInputElement>('accountSecret'), 'password', () => { signInNotice = 'credentialRule'; showMessage('credentialRule'); }, false);
   element<HTMLFormElement>('accountSignIn').addEventListener('submit', async event => {
     event.preventDefault(); if (loading) return;
     const epoch = ++authEpoch;
@@ -555,13 +783,14 @@ function mount(): void {
     try {
       const response = await signInWebsite(element<HTMLInputElement>('accountUser').value, element<HTMLInputElement>('accountSecret').value);
       if (epoch !== authEpoch) return;
-      if (!response.ok) { showMessage(response.status === 401 ? 'loginError' : response.status === 503 ? 'setupError' : response.status === 429 ? 'rateError' : 'serverError'); return; }
+      if (!response.ok) { showMessage(await classifyServiceError(response)); return; }
       credentials = { loginName: element<HTMLInputElement>('accountUser').value, password: 'session' };
       element('accountLoginPanel').hidden = true;
+      showMessage('loadingAccount');
       if (!await refresh()) { credentials = null; snapshot = null; renderNavigation(); element('accountRetrySession').hidden = !element('accountLoginPanel').hidden; return; }
       element<HTMLFormElement>('accountSignIn').reset();
       translate(); await showSignedIn();
-    } catch { showMessage('serverError'); }
+    } catch { showMessage('serverBusy'); }
     finally { element<HTMLButtonElement>('accountSignInButton').disabled = false; }
 
   });
@@ -582,8 +811,7 @@ async function loadDashboardRealms(): Promise<void> {
     if (!res.ok) return;
     const info = await res.json() as { classicEnabled?: boolean; seasons?: { id?: string; name?: string; badge?: string }[] };
     const seasons = Array.isArray(info?.seasons) ? info.seasons.filter(s => s?.id) : [];
-    const hasClassic = Boolean(info?.classicEnabled) || seasons.some(s => String(s?.id || '').toLowerCase() === 'classic');
-    if (!hasClassic || seasons.length < 2) return;
+    if (seasons.length < 2) return;
     const toolbar = document.getElementById('accountToolbar');
     if (!toolbar || document.getElementById('accountRealmSwitcher')) return;
     const switcher = document.createElement('div');
@@ -606,10 +834,10 @@ async function loadDashboardRealms(): Promise<void> {
           peer.setAttribute('aria-pressed', String(peer.dataset.accountRealm === id));
         }
         loadedLegacy.clear();
-        vip.reset();
-        giftBox.reset();
+        if (vip) vip.reset();
+        giftBox?.reset();
         escrow?.reset();
-        txHistory.reset();
+        txHistory?.reset();
         void refresh(0).then(ok => {
           if (ok && credentials) void openSection(active);
         });
@@ -631,12 +859,12 @@ function logOut(): void {
   });
   authEpoch++;
   element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = true;
-  vip.reset();
-  giftBox.reset();
+  vip?.reset();
+  giftBox?.reset();
   escrow?.reset();
-  txHistory.reset();
+  txHistory?.reset();
   document.body?.classList?.remove('hnmo-no-cash-shop');
-  credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy.reset(); generation++; element<HTMLFormElement>('accountSignIn').reset();
+  credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy?.reset(); generation++; element<HTMLFormElement>('accountSignIn').reset();
   // Reload clears credentials retained by the existing gift/reset/safety modules as well.
 }
 
@@ -649,15 +877,15 @@ function passwordChanged(): void {
 
 mount();
 window.addEventListener('hnmo-account-ready', () => { void restoreSession().catch(() => showMessage('serverError')); });
-window.addEventListener('hnmo-session-expired', () => { escrow?.reset(); txHistory.reset(); credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy.reset(); generation++; element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false; showMessage('loginError'); });
+window.addEventListener('hnmo-session-expired', () => { escrow?.reset(); txHistory?.reset(); credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy?.reset(); generation++; element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false; showMessage('loginError'); });
 window.addEventListener('hnmo-website-session-changed', () => {
-  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); txHistory.reset(); renderStoredItems(); trackerPrivacy.reset();
+  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); txHistory?.reset(); renderStoredItems(); trackerPrivacy?.reset();
   element('accountDashboard').hidden = true; element('accountPanels').hidden = true;
   location.reload();
 });
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return;
-  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); txHistory.reset(); renderStoredItems(); trackerPrivacy.reset(); loadedLegacy.clear();
+  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); txHistory?.reset(); renderStoredItems(); trackerPrivacy?.reset(); loadedLegacy.clear();
   element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false;
   void restoreSession().catch(() => showMessage('serverError'));
 });

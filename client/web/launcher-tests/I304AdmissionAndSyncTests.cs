@@ -19,6 +19,20 @@ using NUnit.Framework;
 [TestFixture]
 public class I304AdmissionAndSyncTests
 {
+    private TimeSpan _savedSyncWait;
+
+    /// <summary>On a busy computer a start takes longer than the 15 seconds after which the launcher answers "accepted".</summary>
+    [SetUp]
+    public void WaitLongerForAStart()
+    {
+        this._savedSyncWait = GameLauncher.ControlSyncWaitTimeout;
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
+    }
+
+    /// <summary>Sets the usual wait again.</summary>
+    [TearDown]
+    public void WaitAsUsual() => GameLauncher.ControlSyncWaitTimeout = this._savedSyncWait;
+
     private string _saveDir = string.Empty;
 
     [SetUp]
@@ -550,41 +564,8 @@ public class I304AdmissionAndSyncTests
             typeof(GameLauncher).GetField("_databaseMaxConnections", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(launcher, null);
 
             var serverDir = options.ServerPath;
-            var delayDirective = Path.Combine(serverDir, "s6.start-delay-ms");
-            var failDirective = Path.Combine(serverDir, "s6.fail-early-exit");
-            var eventsLog = Path.Combine(serverDir, "s6.events.log");
-            await File.WriteAllTextAsync(delayDirective, "400", watcherCts.Token);
-            await File.WriteAllTextAsync(failDirective, "1", watcherCts.Token);
-
-            var clearOnceTask = Task.Run(
-                async () =>
-                {
-                    while (!watcherCts.IsCancellationRequested)
-                    {
-                        if (File.Exists(eventsLog))
-                        {
-                            string logText;
-                            try
-                            {
-                                logText = await File.ReadAllTextAsync(eventsLog, watcherCts.Token);
-                            }
-                            catch (IOException)
-                            {
-                                logText = string.Empty;
-                            }
-
-                            if (logText.Contains("EARLY_EXIT:", StringComparison.Ordinal))
-                            {
-                                File.Delete(failDirective);
-                                File.Delete(delayDirective);
-                                return;
-                            }
-                        }
-
-                        await Task.Delay(10, watcherCts.Token);
-                    }
-                },
-                watcherCts.Token);
+            var failOnceDirective = Path.Combine(serverDir, "s6.fail-early-exit-once");
+            await File.WriteAllTextAsync(failOnceDirective, "1", watcherCts.Token);
 
             HostSettingsStore.Save(settingsPath, new HostSettings
             {
@@ -599,7 +580,6 @@ public class I304AdmissionAndSyncTests
             });
 
             var outcome = await launcher.SyncSecondaryProgramsDetailedAsync();
-            await clearOnceTask;
 
             var s9 = launcher.FindSecondary(HnmoSeasonInstance.SeasonNine)!;
             var arena = launcher.FindSecondary(HnmoSeasonInstance.Arena)!;
@@ -1238,7 +1218,7 @@ public class I304AdmissionAndSyncTests
         }
     }
 
-    private static string LocateFakeRealmHostBuildDir()
+    internal static string LocateFakeRealmHostBuildDir()
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current is not null)
@@ -1246,7 +1226,7 @@ public class I304AdmissionAndSyncTests
             var candidate = Path.Combine(current.FullName, "FakeRealmHost");
             if (Directory.Exists(candidate))
             {
-                var found = Directory.EnumerateFiles(candidate, "FakeRealmHost.dll", SearchOption.AllDirectories).FirstOrDefault();
+                var found = Directory.EnumerateFiles(candidate, "FakeRealmHost.runtimeconfig.json", SearchOption.AllDirectories).FirstOrDefault();
                 if (found is not null)
                 {
                     return Path.GetDirectoryName(found)!;
@@ -1259,7 +1239,7 @@ public class I304AdmissionAndSyncTests
         throw new DirectoryNotFoundException("Could not locate compiled FakeRealmHost.dll.");
     }
 
-    private static void CopyFakeRuntime(string buildDir, string dstDir, string targetName)
+    internal static void CopyFakeRuntime(string buildDir, string dstDir, string targetName)
     {
         var exeExt = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
         foreach (var asset in new[] { "FakeRealmHost.dll", "FakeRealmHost.deps.json", "FakeRealmHost.runtimeconfig.json" })

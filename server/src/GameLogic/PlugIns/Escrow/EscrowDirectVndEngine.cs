@@ -23,6 +23,7 @@ public sealed class EscrowDirectVndEngine
     /// <summary>Mode discriminator for Direct P2P VND contracts.</summary>
     public const string ModeName = "DirectVnd";
 
+    private const string DisputeOpenedBySystem = "SYSTEM";
     private const int MaxStoredNonces = 1000;
     private const long MaxWebhookSkewSeconds = 300;
     private const int MaxFeeLedgerEntries = 500;
@@ -267,12 +268,20 @@ public sealed class EscrowDirectVndEngine
                 ReceiptMime = showReceipt ? contract.DirectVnd.ReceiptMime : string.Empty,
                 ReceiptBase64 = showReceipt && !redactForList ? contract.DirectVnd.ReceiptBase64 : string.Empty,
                 DisputeOpenedAtUtc = contract.DirectVnd.DisputeOpenedAtUtc,
-                DisputeOpenedBy = contract.DirectVnd.DisputeOpenedBy,
+                DisputeOpenedBy = ProjectDisputeOpenedBy(contract.DirectVnd.DisputeOpenedBy, viewerLogin, isAdmin),
                 DisputeReason = contract.DirectVnd.DisputeReason,
                 DisputeResolution = contract.DirectVnd.DisputeResolution,
             },
         };
     }
+
+    /// <summary>A login name is half of an account's credentials: a player sees only the own one (or SYSTEM), an admin every one.</summary>
+    private static string ProjectDisputeOpenedBy(string openedBy, string viewerLogin, bool isAdmin)
+        => isAdmin
+            || openedBy == DisputeOpenedBySystem
+            || (!string.IsNullOrWhiteSpace(viewerLogin) && string.Equals(openedBy, viewerLogin, StringComparison.OrdinalIgnoreCase))
+            ? openedBy
+            : string.Empty;
 
     /// <summary>Creates a Direct P2P VND escrow contract atomically.</summary>
     /// <param name="sellerLogin">Seller account login.</param>
@@ -835,7 +844,51 @@ public sealed class EscrowDirectVndEngine
         });
     }
 
-    /// <summary>Moves a reserved/marked-paid contract into Disputed state for admin adjudication.</summary>
+    /// <summary>
+    /// Finds the last reservation of an account which ran out and still counts: its dispute time runs, or it waits for the admin.
+    /// There is none while the account is the current buyer.
+    /// </summary>
+    /// <param name="contract">The contract.</param>
+    /// <param name="login">The account.</param>
+    /// <param name="utcNow">The current time.</param>
+    /// <returns>The reservation, or <see langword="null"/>.</returns>
+    public static EscrowLapsedReservation? FindLapsedReservation(EscrowContract contract, string login, DateTime utcNow)
+    {
+        // An ended contract keeps the name of its last buyer.
+        var isCurrentBuyer = string.Equals(contract.AcceptedByLogin, login, StringComparison.OrdinalIgnoreCase)
+            && contract.Status is EscrowContractStatus.ReservedForPayment or EscrowContractStatus.BuyerMarkedPaid or EscrowContractStatus.Disputed or EscrowContractStatus.Frozen;
+        return isCurrentBuyer
+            ? null
+            : contract.DirectVnd?.LapsedReservations.LastOrDefault(r =>
+                string.Equals(r.BuyerLogin, login, StringComparison.OrdinalIgnoreCase)
+                && (r.ClaimedAtUtc is not null || r.CanDispute(utcNow)));
+    }
+
+    /// <summary>An admin looked at a dispute of a former buyer which couldn't start on the contract itself.</summary>
+    /// <param name="contractId">Contract identifier.</param>
+    /// <param name="reservationId">The former reservation.</param>
+    /// <param name="adminNote">What the admin decided.</param>
+    /// <returns>The status code.</returns>
+    public string SettleLapsedReservation(string contractId, string reservationId, string adminNote)
+    {
+        if (string.IsNullOrWhiteSpace(adminNote))
+        {
+            return "ReasonRequired";
+        }
+
+        return this._store.Mutate(data =>
+        {
+            var details = data.Contracts.FirstOrDefault(x => string.Equals(x.ContractId, contractId, StringComparison.OrdinalIgnoreCase))?.DirectVnd;
+            var removed = details?.LapsedReservations.RemoveAll(r => r.ClaimedAtUtc is not null && string.Equals(r.Id, reservationId, StringComparison.OrdinalIgnoreCase)) ?? 0;
+            return (removed > 0, removed > 0 ? "Ok" : "NotFound");
+        });
+    }
+
+    /// <summary>
+    /// Moves a reserved/marked-paid contract into Disputed state for admin adjudication. The buyer of a reservation which ran
+    /// out can do it for a while, too: when the contract is free it is disputed, else the admin gets a note
+    /// (<c>ClaimNoted</c>).
+    /// </summary>
     /// <param name="actorLogin">Participant opening dispute.</param>
     /// <param name="contractId">Contract identifier.</param>
     /// <param name="reason">Dispute explanation.</param>
@@ -851,13 +904,18 @@ public sealed class EscrowDirectVndEngine
                 return (false, ("NotFound", (EscrowContract?)null));
             }
 
+            var isParticipant = string.Equals(c.SellerLogin, actorLogin, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(c.AcceptedByLogin, actorLogin, StringComparison.OrdinalIgnoreCase);
+            if (FindLapsedReservation(c, actorLogin, utcNow) is { } lapsed)
+            {
+                return DisputeLapsedReservationLocked(c, lapsed, reason, utcNow);
+            }
+
             if (c.FrozenByAdmin || c.Status == EscrowContractStatus.Frozen)
             {
                 return (false, ("Frozen", (EscrowContract?)null));
             }
 
-            var isParticipant = string.Equals(c.SellerLogin, actorLogin, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(c.AcceptedByLogin, actorLogin, StringComparison.OrdinalIgnoreCase);
             if (!isParticipant)
             {
                 return (false, ("NotParticipant", (EscrowContract?)null));
@@ -889,16 +947,31 @@ public sealed class EscrowDirectVndEngine
         return this._store.Mutate(data =>
         {
             var changed = 0;
+            var removed = 0;
             foreach (var c in data.Contracts.Where(x => x.DirectVnd is not null))
             {
                 var dv = c.DirectVnd!;
+                removed += dv.LapsedReservations.RemoveAll(r => r.ClaimedAtUtc is null && !r.CanDispute(utcNow));
                 if (c.Status == EscrowContractStatus.ReservedForPayment
                     && dv.PaymentDeadlineUtc is { } dl
                     && utcNow >= dl)
                 {
                     // Unpaid window elapsed: release reservation cleanly back to Open (or Expired if outer deadline passed).
                     // Note: buyer's reservation service fee is non-refundable and remains collected in FeeLedger.
-                    if (utcNow >= c.ExpiresAtUtc)
+                    // The buyer may have sent the money without saying so: the old transfer text stays known for a dispute.
+                    dv.LapsedReservations.Add(new EscrowLapsedReservation
+                    {
+                        BuyerLogin = c.AcceptedByLogin,
+                        BuyerCharacter = c.AcceptedByCharacter,
+                        PaymentReference = dv.PaymentReference,
+                        ReservedAtUtc = dv.ReservedAtUtc,
+                        LapsedAtUtc = utcNow,
+                    });
+                    if (dv.LapsedReservations.FirstOrDefault(r => r.ClaimedAtUtc is not null) is { } claimed)
+                    {
+                        StartDisputeOfLapsedReservationLocked(c, claimed, utcNow);
+                    }
+                    else if (utcNow >= c.ExpiresAtUtc)
                     {
                         ExpireDirectSingleLocked(data, c, utcNow);
                     }
@@ -922,13 +995,13 @@ public sealed class EscrowDirectVndEngine
                 {
                     c.Status = EscrowContractStatus.Disputed;
                     dv.DisputeOpenedAtUtc = utcNow;
-                    dv.DisputeOpenedBy = "SYSTEM";
+                    dv.DisputeOpenedBy = DisputeOpenedBySystem;
                     dv.DisputeReason = "Auto-disputed after seller confirmation timeout.";
                     changed++;
                 }
             }
 
-            return (changed > 0, changed);
+            return (changed + removed > 0, changed);
         });
     }
 
@@ -1009,6 +1082,42 @@ public sealed class EscrowDirectVndEngine
 
             return (true, ("Ok", (EscrowContract?)c, loser));
         });
+    }
+
+    private static (bool Save, (string Error, EscrowContract? Contract) Result) DisputeLapsedReservationLocked(EscrowContract contract, EscrowLapsedReservation reservation, string reason, DateTime utcNow)
+    {
+        if (reservation.ClaimedAtUtc is not null)
+        {
+            return (false, ("ClaimNoted", contract));
+        }
+
+        reservation.ClaimedAtUtc = utcNow;
+        reservation.ClaimReason = string.IsNullOrWhiteSpace(reason) ? "Manual dispute opened" : reason.Trim();
+        if (contract.FrozenByAdmin || contract.Status != EscrowContractStatus.Open)
+        {
+            // Somebody else reserved it, or the goods are gone already: the admin decides with the note.
+            return (true, ("ClaimNoted", contract));
+        }
+
+        StartDisputeOfLapsedReservationLocked(contract, reservation, utcNow);
+        return (true, ("Ok", contract));
+    }
+
+    private static void StartDisputeOfLapsedReservationLocked(EscrowContract contract, EscrowLapsedReservation reservation, DateTime utcNow)
+    {
+        var details = contract.DirectVnd!;
+        details.LapsedReservations.Remove(reservation);
+        contract.Status = EscrowContractStatus.Disputed;
+        contract.AcceptedByLogin = reservation.BuyerLogin;
+        contract.AcceptedByCharacter = reservation.BuyerCharacter;
+        details.PaymentReference = reservation.PaymentReference;
+        details.ReservedAtUtc = reservation.ReservedAtUtc;
+        details.PaymentDeadlineUtc = null;
+        details.PaymentDeadlineSydney = string.Empty;
+        details.ExtendedOnce = false;
+        details.DisputeOpenedAtUtc = utcNow;
+        details.DisputeOpenedBy = reservation.BuyerLogin;
+        details.DisputeReason = reservation.ClaimReason;
     }
 
     private static string StripDataPrefix(string base64)

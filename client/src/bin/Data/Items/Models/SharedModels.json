@@ -167,6 +167,11 @@
       "textureFolders": ["Item"]
     },
     {
+      "name": "magicBackpack",
+      "file": "Data/Item/Mbag.bmd",
+      "textureFolders": ["Item"]
+    },
+    {
       "name": "membershipItem",
       "file": "Data/Item/Ingameshop/primium_membership_item.bmd",
       "textureFolders": ["Item/Ingameshop"]
@@ -307,6 +312,11 @@
       "textureFolders": ["s9/Item"]
     },
     {
+      "name": "s9Pandapetringbrown",
+      "file": "Data/s9/Item/PandaPetRing_brown.bmd",
+      "textureFolders": ["s9/Item"]
+    },
+    {
       "name": "s9Pantmail3003",
       "file": "Data/s9/Item/PantMail3003.bmd",
       "textureFolders": ["s9/Item"]
@@ -349,6 +359,11 @@
     {
       "name": "s9Petegg",
       "file": "Data/s9/Item/PetEgg.bmd",
+      "textureFolders": ["s9/Item"]
+    },
+    {
+      "name": "s9Strengamuletblue",
+      "file": "Data/s9/Item/StrengamuletBlue.bmd",
       "textureFolders": ["s9/Item"]
     },
     {

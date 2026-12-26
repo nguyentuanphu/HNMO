@@ -8,8 +8,7 @@
 //   (ITEM::Special) the price reads
 //   AddLinkedOptions, HasExcellentOptions, LinksOptionType (GameLogic/Items/ItemOptions.cpp)
 //   FindItemOptionEffect (Data/GameData/ItemData/ItemOptionEffects.cpp)
-//   COMGEM::CalcItemValue (GameLogic/Items/CComGem.cpp), CSocketItemMgr::CalcSocketBonusItemValue and IsSocketItem
-//   (Network/Server/SocketSystem.cpp), IsRepairBan (GameLogic/Items/ShopRestrictions.cpp) and the tag helpers of
+//   COMGEM::CalcItemValue (GameLogic/Items/CComGem.cpp), IsRepairBan (GameLogic/Items/ShopRestrictions.cpp) and the tag helpers of
 //   GameLogic/Items/ItemCategories.cpp.
 //
 // The item fields come from Data/Items/GroupNN_*.json as the desktop maps them (ItemAttributeConversion.cpp):
@@ -22,7 +21,6 @@
 import { itemDefinition, loadItemCatalog } from './items.js';
 import type { ItemDefinition } from './items.js';
 import type { Item } from './inventory.js';
-import { SOCKET_EMPTY, socketBytes } from './socketBytes.js';
 
 // ---------- item types (Core/Globals/_define.h, _enum.h): group * MAX_ITEM_INDEX + number ----------
 
@@ -54,7 +52,8 @@ const ITEM_WINGS_OF_DESPAIR = t(12, 42);
 const ITEM_WING_OF_DIMENSION = t(12, 43);
 const ITEM_CAPE_OF_FIGHTER = t(12, 49);
 const ITEM_CAPE_OF_OVERRULE = t(12, 50);
-const ITEM_SEED_SPHERE_FIRE_1 = t(12, 100);
+// The wings only Season 9 has: Cloak of Death to Wings of Conqueror.
+const isSeasonNineWing = (type: number): boolean => type >= t(12, 262) && type <= t(12, 268);
 const ITEM_SMALL_CAPE_OF_LORD = t(12, 130);
 const ITEM_SMALL_WING_OF_CURSE = t(12, 131);
 const ITEM_SMALL_WINGS_OF_ELF = t(12, 132);
@@ -161,6 +160,7 @@ const AT_SKILL_MULTI_SHOT = 235;
 const AT_SKILL_CHAOTIC_DISEIER = 238;
 const AT_SKILL_KILLING_BLOW = 260;
 const AT_SKILL_BEAST_UPPERCUT = 261;
+const AT_SKILL_PHOENIX_SHOT = 270;
 const AT_SKILL_CYCLONE_STR = 326;
 const AT_SKILL_SLASH_STR = 327;
 const AT_SKILL_FALLING_SLASH_STR = 328;
@@ -222,16 +222,12 @@ const PRICED_SKILLS = new Set([AT_SKILL_BLOCKING, AT_SKILL_FALLING_SLASH, AT_SKI
   AT_SKILL_SLASH_STR, AT_SKILL_TRIPLE_SHOT, AT_SKILL_TRIPLE_SHOT_STR, AT_SKILL_TRIPLE_SHOT_MASTERY, AT_SKILL_RECOVER,
   AT_SKILL_CHAOTIC_DISEIER, AT_SKILL_MULTI_SHOT, AT_SKILL_POWER_SLASH, AT_SKILL_POWER_SLASH_STR, AT_SKILL_KILLING_BLOW,
   AT_SKILL_KILLING_BLOW_STR, AT_SKILL_KILLING_BLOW_MASTERY, AT_SKILL_BEAST_UPPERCUT, AT_SKILL_BEAST_UPPERCUT_STR,
-  AT_SKILL_BEAST_UPPERCUT_MASTERY]);
+  AT_SKILL_BEAST_UPPERCUT_MASTERY, AT_SKILL_PHOENIX_SHOT]);
 
 // MAX_ITEM_SPECIAL (Core/Globals/_define.h): the slots after it are dropped (ItemOptionSlots.cpp AddSlot).
 const MAX_ITEM_SPECIAL = 16;
 // Data::Items::MaxExcellentOptionNumber
 const MAX_EXCELLENT_OPTION_NUMBER = 6;
-// SEASON4A::MAX_SOCKET_OPTION, MAX_SOCKET_TYPES, MAX_SOCKETS (SOCKET_EMPTY is in socketBytes.ts)
-const MAX_SOCKET_OPTION = 50;
-const MAX_SOCKET_TYPES = 6;
-const MAX_SOCKETS = 5;
 // COMGEM's FIRST: a bundle at level n holds (n + 1) * 10 jewels.
 const COMGEM_FIRST = 10;
 
@@ -532,7 +528,7 @@ function wingOption(type: number, optionType: number, option3: number, add: (opt
   }
 }
 
-// ---------- jewel bundles and sockets ----------
+// ---------- jewel bundles ----------
 
 // COMGEM::Check_Jewel's bundles (group 12) and COMGEM::CalcItemValue's price of one jewel of each.
 const BUNDLE_JEWEL_PRICES = new Map<number, number>([
@@ -547,43 +543,6 @@ const BUNDLE_JEWEL_PRICES = new Map<number, number>([
   [t(12, 142), 18600], // Lower refine stone
   [t(12, 143), 18600], // Higher refine stone
 ]);
-
-// CSocketItemMgr::IsSocketItem: weapons and shields by group, and the armour sets 45 to 53.
-const SOCKET_ITEMS: Record<number, number[]> = { 0: [26, 27, 28], 2: [16, 17], 4: [23], 5: [30, 31, 32], 6: [17, 18, 19, 20] };
-function isSocketItem(item: Item): boolean {
-  if (item.group >= 7 && item.group <= 11) return item.number >= 45 && item.number <= 53;
-  return SOCKET_ITEMS[item.group]?.includes(item.number) ?? false;
-}
-
-/** CSocketItemMgr::CalcSocketBonusItemValue: 80% more per socket, and the price of each socketed seed sphere. */
-function socketBonus(item: Item, gold: number): number {
-  if (!isSocketItem(item)) return 0;
-  const sockets = socketBytes(item.sockets);
-  const count = Math.min(sockets.length, MAX_SOCKETS);
-  // int64 * float: the sum is a float, cast back to int64.
-  let result = Math.trunc(Math.fround(Math.fround(gold) * Math.fround(count * Math.fround(0.8))));
-  for (let i = 0; i < count; i++) {
-    const socket = sockets[i];
-    if (socket === SOCKET_EMPTY) continue;
-    const seed = socket % MAX_SOCKET_OPTION;
-    const sphereLevel = div(socket, MAX_SOCKET_OPTION) + 1;
-    let seedSphereType = 0;
-    if (seed <= 9) seedSphereType = 0;
-    else if (seed <= 15) seedSphereType = 1;
-    else if (seed <= 20) seedSphereType = 2;
-    else if (seed <= 28) seedSphereType = 3;
-    else if (seed <= 33) seedSphereType = 4;
-    else if (seed <= 40) seedSphereType = 5;
-    const sphereType = ITEM_SEED_SPHERE_FIRE_1 + (sphereLevel - 1) * MAX_SOCKET_TYPES + seedSphereType;
-    // The C++ prices an uninitialised ITEM of that type; the spheres the data prices (buyPrice) don't read the rest.
-    // For the others (levels 4 and 5) this takes level, durability and options as 0.
-    const sphere: Item = { group: Math.floor(sphereType / MAX_ITEM_INDEX), number: sphereType % MAX_ITEM_INDEX, level: 0,
-      durability: 0, luck: false, skill: false, guardian: false, optionLevel: 0, optionType: 0, excellent: 0, ancientSet: 0,
-      ancientBonus: 0, harmony: 0, sockets: [], socketBonus: 0, length: 0, width: 1, height: 1 };
-    result += itemValue(sphere, 0);
-  }
-  return result;
-}
 
 // ---------- ItemValue ----------
 
@@ -617,6 +576,30 @@ const FIXED_PRICES: ReadonlyMap<number, number> = new Map([
  * by its level, which comes from the pet's own data: without `petLevel` it is -1, as the desktop's "no pet info".
  */
 export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): number {
+  const standard = standardItemValue(item, goldType, petLevel);
+  const ownPrice = definitionOf(item)?.ownPrice ?? 0;
+  if (ownPrice <= 0 || standard <= 0) return standard;
+  // The host's price (the server's ItemOwnPrice) counts for one piece at +0: everything else grows in proportion.
+  const type = itemTypeOf(item);
+  const isCounted = standardItemValue({ ...item, durability: 1 }, 0, petLevel) !== standardItemValue({ ...item, durability: 2 }, 0, petLevel);
+  // One piece of a stack, but a full bundle of arrows or bolts.
+  const pieces = type === ITEM_BOLT || type === ITEM_ARROWS ? definitionOf(item)?.durability ?? 1 : isCounted ? 1 : item.durability;
+  const piece: Item = { ...item, level: 0, durability: pieces, luck: false, skill: false, guardian: false, optionLevel: 0,
+    optionType: 0, excellent: 0, ancientSet: 0, ancientBonus: 0, harmony: 0, sockets: [], socketBonus: 0 };
+  const base = standardItemValue(piece, 0);
+  return base > 0 ? roundGold(Math.min(2000000000, Math.trunc(standard * ownPrice / base))) : ownPrice;
+}
+
+/** The item's price without a price of the host: a stack costs its pieces (the server's ScaleByQuantity). */
+function standardItemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): number {
+  const p = definitionOf(item);
+  const isStack = item.durability > 1 && (p?.durability ?? 0) <= 1 && (p?.slot ?? '') === '' && !hasTag(p, 'darkLordPet');
+  // The items which always were counted by the piece (potions, Symbol of Kundun, ...) have the pieces in their price.
+  const isCounted = isStack && priceOf(item, 0, 1) !== priceOf({ ...item, durability: 1 }, 0, 1);
+  return priceOf(item, goldType, isStack && !isCounted ? item.durability : 1, petLevel);
+}
+
+function priceOf(item: Item, goldType: 0 | 1 | 2, pieces: number, petLevel?: number): number {
   const type = itemTypeOf(item);
   const p = definitionOf(item);
   const pLevel = p?.level ?? 0;
@@ -626,7 +609,7 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
   // A fixed price (ITEM_ATTRIBUTE::iZen, buyPrice): a third when selling or repairing.
   const buyPrice = p?.buyPrice ?? 0;
   if (buyPrice !== 0) {
-    let gold = buyPrice;
+    let gold = Math.min(buyPrice * pieces, 2000000000);
     if (goldType) gold = div(gold, 3);
     return roundGold(gold) | 0;
   }
@@ -634,7 +617,10 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
   const group = div(type, MAX_ITEM_INDEX);
   const level = item.level;
   const slots = optionSlots(item, p);
-  const excellent = slots.some((slot) => EXCELLENT_SLOTS.has(slot.option));
+  // The attack speed of second wings is one of their own options, no excellent one.
+  const isWing = p?.wingTier !== undefined;
+  const isExcellentSlot = (option: number): boolean => EXCELLENT_SLOTS.has(option) && !(isWing && option === AT_IMPROVE_ATTACK_SPEED);
+  const excellent = slots.some((slot) => isExcellentSlot(slot.option));
   let level2 = pLevel + level * 3;
   // The Lethal Wizard's Ring has fixed bonuses, no excellent options: the server prices it as a plain ring.
   if (excellent && type !== t(13, 107)) level2 += 25;
@@ -735,7 +721,7 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
   else if (type === ITEM_SPIRIT) {
     gold = level === 0 ? 10000000 * 3 : level === 1 ? 5000000 * 3 : 0;
   } else if ((group === 12 && type > ITEM_WINGS_OF_DARKNESS && !(type >= ITEM_WING_OF_STORM && type <= ITEM_WING_OF_DIMENSION)
-    && type !== ITEM_CAPE_OF_OVERRULE) || group === 13 || group === 15) {
+    && type !== ITEM_CAPE_OF_OVERRULE && !isSeasonNineWing(type)) || group === 13 || group === 15) {
     // The other wing-group items, the helpers and the scrolls: 100 + level^3.
     gold = 100 + level2 * level2 * level2;
     for (const slot of slots) {
@@ -746,7 +732,8 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
     const LEVEL_BONUS: Record<number, number> = { 5: 4, 6: 10, 7: 25, 8: 45, 9: 65, 10: 95, 11: 135, 12: 185, 13: 245, 14: 305, 15: 365 };
     level2 += LEVEL_BONUS[level] ?? 0;
     const wing = (group === 12 && type <= ITEM_WINGS_OF_DARKNESS) || type === ITEM_CAPE_OF_LORD
-      || (type >= ITEM_WING_OF_STORM && type <= ITEM_WING_OF_DIMENSION) || type === ITEM_CAPE_OF_OVERRULE;
+      || (type >= ITEM_WING_OF_STORM && type <= ITEM_WING_OF_DIMENSION) || type === ITEM_CAPE_OF_OVERRULE
+      || isSeasonNineWing(type);
     if (wing) {
       // Not in 32 bits, as on the server: the price of wings with a high level passes them.
       gold = 40000000 + (40 + level2) * level2 * level2 * 11;
@@ -758,7 +745,7 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
 
     const wingOptions = (group === 12 && type <= ITEM_WINGS_OF_DARKNESS)
       || (type >= ITEM_WING_OF_STORM && type <= ITEM_WING_OF_DIMENSION)
-      || (type >= ITEM_CAPE_OF_FIGHTER && type <= ITEM_CAPE_OF_OVERRULE);
+      || (type >= ITEM_CAPE_OF_FIGHTER && type <= ITEM_CAPE_OF_OVERRULE) || isSeasonNineWing(type);
     const byStep = (value: number, step: number): void => {
       if (value > 0 && value % step === 0) gold = addAdditionalOptionPrice(gold, value / step);
     };
@@ -775,17 +762,18 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
         byStep(slot.value, 5);
       } else if (option === AT_LUCK) {
         gold += Math.trunc(gold * 25 / 100);
-      } else if (EXCELLENT_SLOTS.has(option) || option === AT_IMPROVE_EVADE) {
+      } else if (isExcellentSlot(option) || option === AT_IMPROVE_EVADE) {
         gold += gold;
       } else if (option === AT_IMPROVE_HP_MAX || option === AT_IMPROVE_MP_MAX || option === AT_ONE_PERCENT_DAMAGE
         || option === AT_IMPROVE_AG_MAX || option === AT_DAMAGE_ABSORB || option === AT_DAMAGE_REFLECTION
-        || option === AT_RECOVER_FULL_LIFE || option === AT_RECOVER_FULL_MANA) {
+        || option === AT_RECOVER_FULL_LIFE || option === AT_RECOVER_FULL_MANA || option === AT_IMPROVE_ATTACK_SPEED) {
         gold += Math.trunc(gold * 25 / 100);
       }
     }
-    gold += socketBonus(item, gold);
+    // The option of the Jewel of Guardian (380). Sockets don't count: the server's price has none.
+    if (item.guardian) gold += Math.trunc(gold * 16 / 100);
   }
-  gold = Math.min(gold, 2000000000);
+  gold = Math.min(gold * pieces, 2000000000);
 
   if (goldType === 2) gold = roundGold(gold);
   if (goldType) gold = div(gold, 3);
@@ -795,8 +783,8 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
   if (type === ITEM_SPLINTER_OF_ARMOR) gold = item.durability * 50 * share;
   else if (type === ITEM_BLESS_OF_GUARDIAN) gold = item.durability * 100 * share;
   else if (type === ITEM_CLAW_OF_BEAST) gold = item.durability * 1000 * share;
-  else if (type === ITEM_FRAGMENT_OF_HORN) gold = 10000 * share;
-  else if (type === ITEM_BROKEN_HORN) gold = 30000 * share;
+  else if (type === ITEM_FRAGMENT_OF_HORN) gold = 10000 * share * pieces;
+  else if (type === ITEM_BROKEN_HORN) gold = 30000 * share * pieces;
   else if (type === ITEM_HORN_OF_FENRIR) gold = 50000 * share;
 
   if (type >= ITEM_PUMPKIN_OF_LUCK && type <= ITEM_JACK_OLANTERN_DRINK) gold = item.durability * 50 * share;
@@ -909,23 +897,19 @@ export function repairCost(item: Item, selfRepair: boolean, petLevel?: number): 
   return calcRepairCost(value, item.durability, max, hasTag(p, 'darkLordPet'), selfRepair);
 }
 
+/** What "repair all" repairs (the server's RepairAllItemsAsync): the worn items, but not the pet and nothing in the bag. */
+export function isRepairedWithAll(slot: number): boolean {
+  return slot >= 0 && slot < 12 && slot !== 8;
+}
+
 /**
- * RepairAllGold: the cost of repairing every item, over the equipment and the bag ([slot, item] pairs). The desktop
- * shows it on the repair NPC's "repair all" button, so it is the NPC's price unless `selfRepair`. `petLevel` prices
- * an equipped Dark Lord pet.
+ * RepairAllGold: what "repair all" costs, from the inventory's [slot, item] pairs. The desktop shows it on the repair
+ * NPC's "repair all" button, so it is the NPC's price unless `selfRepair`.
  */
-export function repairAllCost(items: Iterable<[number, Item]>, selfRepair = false, petLevel?: (item: Item) => number | undefined): number {
+export function repairAllCost(items: Iterable<[number, Item]>, selfRepair = false): number {
   let total = 0;
-  for (const [, item] of items) {
-    if (isRepairBan(item)) continue;
-    const p = definitionOf(item);
-    const max = maxDurability(item);
-    if (item.durability >= max) continue;
-    const value = itemValue(item, 2, petLevel?.(item));
-    if (value < 0) continue;
-    let gold = calcRepairCost(value, item.durability, max, hasTag(p, 'darkLordPet'), selfRepair) | 0;
-    if (hasTag(p, 'luckyItem')) gold = 0;
-    total += gold;
+  for (const [slot, item] of items) {
+    if (isRepairedWithAll(slot)) total += repairCost(item, selfRepair) | 0;
   }
   return total;
 }

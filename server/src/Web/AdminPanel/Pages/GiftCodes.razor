@@ -25,6 +25,7 @@ else if (this._configuration is not { } c)
 }
 else
 {
+    <SharedSettings Route="gift-codes">
     <section class="card mb-3" id="gift-codes-settings">
         <div class="card-body">
             <h2 class="h5">@Resources.GiftCodesSettings</h2>
@@ -69,7 +70,9 @@ else
             </div>
         </div>
     </section>
+    </SharedSettings>
 
+    <SeasonData Id="gift-codes-in-seasons" Route="gift-codes" Text="@L("The codes and who used them are kept by each season. Open a season to create codes for it:", "Mã quà và lịch sử dùng mã do từng mùa giữ. Hãy mở một mùa để tạo mã cho mùa đó:")">
     @if (this._csv is { } csv)
     {
         <div class="alert alert-success" role="status" id="gift-codes-csv">
@@ -333,7 +336,7 @@ else
 
     <section class="mb-3">
         <h2 class="h5">@Resources.GiftCodesLog</h2>
-        <input class="form-control mb-2" style="max-width: 20rem" id="gift-codes-log-filter" placeholder="@Resources.GiftCodesLogFilter" @bind="this._logFilter" @bind:event="oninput" />
+        <input class="form-control mb-2" style="max-width: 20rem" id="gift-codes-log-filter" aria-label="@Resources.GiftCodesLogFilter" placeholder="@Resources.GiftCodesLogFilter" @bind="this._logFilter" @bind:event="oninput" />
         @{ var log = this.Log(); }
         @if (log.Count == 0)
         {
@@ -368,4 +371,5 @@ else
             </div>
         }
     </section>
+    </SeasonData>
 }

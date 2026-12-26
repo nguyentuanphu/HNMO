@@ -10,6 +10,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Threading;
@@ -100,6 +101,23 @@ public sealed class LauncherLayoutAndRefreshTests
                 Assert.That(cardInForm.Right, Is.LessThanOrEqualTo(form.ClientSize.Width), $"_playBoxCard clipped horizontally: {cardInForm} vs {form.ClientSize}");
                 Assert.That(menuInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), "_serverMenuButton clipped inside _playBoxCard");
                 Assert.That(menuInForm.Right, Is.LessThanOrEqualTo(form.ClientSize.Width), "_serverMenuButton clipped outside form");
+                Assert.That(menuBtn.Width, Is.GreaterThanOrEqualTo((int)Math.Round(40F * scale)), "_serverMenuButton width < 40px touch target");
+                Assert.That(menuBtn.Height, Is.GreaterThanOrEqualTo((int)Math.Round(40F * scale)), "_serverMenuButton height < 40px touch target");
+                foreach (var chip in chipsPanel.Controls.OfType<Button>())
+                {
+                    Assert.That(chip.Height, Is.GreaterThanOrEqualTo((int)Math.Round(40F * scale)), $"Season chip '{chip.Text}' height < 40px touch target");
+                }
+
+                var settingsBtn = GetPrivateField<Button>(form, "_settingsButton");
+                var supportBtn = GetPrivateField<Button>(form, "_supportButton");
+                var langBtn = GetPrivateField<Button>(form, "_langToggleButton");
+                var usePasswordBtn = GetPrivateField<Button>(form, "_usePasswordButton");
+                var playInBrowserBtn = GetPrivateField<Button>(form, "_playInBrowserButton");
+                var minTouchH = (int)Math.Round(40F * scale);
+                foreach (var b in new[] { settingsBtn, supportBtn, langBtn, viewNewsBtn, resumeBtn, viewAllBtn, signInBtn, playInBrowserBtn, usePasswordBtn })
+                {
+                    Assert.That(b.Height, Is.GreaterThanOrEqualTo(minTouchH), $"Button '{b.Text}' height {b.Height} < {minTouchH} at {scale:P0} ({language})");
+                }
                 Assert.That(playBtn.Visible, Is.True);
                 Assert.That(playBtn.Text, Is.Not.Empty);
                 Assert.That(playInForm.Left, Is.GreaterThanOrEqualTo(cardInForm.Left));
@@ -813,6 +831,295 @@ public sealed class LauncherLayoutAndRefreshTests
                 },
             ],
         };
+
+    [TestCase(96, "en")]
+    [TestCase(120, "en")]
+    [TestCase(144, "en")]
+    [TestCase(192, "en")]
+    [TestCase(96, "vi")]
+    [TestCase(120, "vi")]
+    [TestCase(144, "vi")]
+    [TestCase(192, "vi")]
+    public void MainForm_WmDpiChanged_FitsWithoutClippingAt100_125_150(int targetDpi, string language)
+    {
+        var server = CreateSampleServer(
+            "srv-wm-dpi",
+            language == "vi" ? "Máy Chủ MU Cổ Điển Siêu Dài Toàn Quốc" : "HenryN Mu Online",
+            "maintenance",
+            "1.0.8");
+        server.MaintenanceNote = language == "vi"
+            ? "Bảo trì nâng cấp hệ thống dữ liệu dự kiến hoàn tất lúc 21 giờ tối"
+            : "Scheduled upgrade";
+        server.Description = language == "vi"
+            ? "Cụm máy chủ ổn định lâu dài dành cho người chơi yêu thích phiên bản cổ điển với tỷ lệ rơi đồ cân bằng."
+            : "Classic balanced realm.";
+        using var http = new HttpClient(new AsyncStubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))));
+        using var form = new MainForm(null, http)
+        {
+            ShowInTaskbar = false,
+            StartPosition = FormStartPosition.Manual,
+            Location = new Point(-32000, -32000),
+            SuppressMessageBoxesForTests = true,
+            SkipCatalogSaveForTests = true,
+        };
+        form.SetTestServers(new[] { server });
+        form.SetLanguage(language);
+        form.Show();
+        try
+        {
+            var scale = targetDpi / 96.0;
+            var suggested = new NativeRect
+            {
+                Left = -32000,
+                Top = -32000,
+                Right = -32000 + (int)Math.Round(980 * scale),
+                Bottom = -32000 + (int)Math.Round(712 * scale),
+            };
+            var rectPtr = Marshal.AllocHGlobal(Marshal.SizeOf<NativeRect>());
+            try
+            {
+                Marshal.StructureToPtr(suggested, rectPtr, false);
+                var wParam = new IntPtr((targetDpi << 16) | (targetDpi & 0xFFFF));
+                SendMessage(form.Handle, 0x02E0, wParam, rectPtr);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(rectPtr);
+            }
+
+            form.PerformLayout();
+            Application.DoEvents();
+
+            var bodyHost = GetPrivateField<Panel>(form, "_bodyScrollHost");
+            var playCard = GetPrivateField<Panel>(form, "_playBoxCard");
+            var menuBtn = GetPrivateField<Button>(form, "_serverMenuButton");
+            var cardsPanel = GetPrivateField<FlowLayoutPanel>(form, "_serverCardsPanel");
+            var playBtn = GetPrivateField<Button>(form, "_playButton");
+            var secTable = GetPrivateField<TableLayoutPanel>(form, "_secondaryWebTable");
+            var newsCard = GetPrivateField<Panel>(form, "_newsPreviewCard");
+
+            var cardInForm = ToAncestorClientRect(playCard, form);
+            var menuInForm = ToAncestorClientRect(menuBtn, form);
+            var playInForm = ToAncestorClientRect(playBtn, form);
+            var secInForm = ToAncestorClientRect(secTable, form);
+            var newsInForm = ToAncestorClientRect(newsCard, form);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(bodyHost.HorizontalScroll.Visible, Is.False, $"Horizontal scrollbar appeared at {targetDpi} DPI ({language})");
+                Assert.That(cardsPanel.HorizontalScroll.Visible, Is.False, $"Server cards horizontal scrollbar appeared at {targetDpi} DPI ({language})");
+                Assert.That(cardInForm.Right, Is.LessThanOrEqualTo(form.ClientSize.Width), $"_playBoxCard clipped at {targetDpi} DPI ({language})");
+                Assert.That(menuInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), $"_serverMenuButton clipped at {targetDpi} DPI ({language})");
+                Assert.That(playInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), $"_playButton clipped at {targetDpi} DPI ({language})");
+                Assert.That(secInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), $"_secondaryWebTable clipped at {targetDpi} DPI ({language})");
+                Assert.That(newsInForm.Right, Is.LessThanOrEqualTo(cardInForm.Left), $"_newsPreviewCard overlaps right column at {targetDpi} DPI ({language})");
+            });
+
+            var shotDir = Environment.GetEnvironmentVariable("HNMO_LAUNCHER_SHOT_DIR");
+            if (!string.IsNullOrWhiteSpace(shotDir))
+            {
+                Directory.CreateDirectory(shotDir);
+                var pct = (int)Math.Round(targetDpi * 100.0 / 96.0);
+                using var shot = new Bitmap(form.Width, form.Height);
+                form.DrawToBitmap(shot, new Rectangle(0, 0, form.Width, form.Height));
+                shot.Save(Path.Combine(shotDir, $"launcher-{language}-{pct}.png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
+        finally
+        {
+            form.Close();
+        }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [TestCase("en", "Paste")]
+    [TestCase("vi", "Dán")]
+    public void CreateAddServerDialog_PasteButton_TrimsAndValidatesWithoutPreReadingClipboard(string language, string expectedPasteText)
+    {
+        using var http = new HttpClient(new AsyncStubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))));
+        var reads = 0;
+        var nextClipboard = "   not a valid url   ";
+        using var form = new MainForm(null, http)
+        {
+            ShowInTaskbar = false,
+            StartPosition = FormStartPosition.Manual,
+            Location = new Point(-32000, -32000),
+            SuppressMessageBoxesForTests = true,
+            SkipCatalogSaveForTests = true,
+            ReadClipboardTextForTests = () =>
+            {
+                reads++;
+                return nextClipboard;
+            },
+        };
+        form.SetLanguage(language);
+
+        using var dialog = form.CreateAddServerDialog(out var urlBox);
+        dialog.Show();
+        try
+        {
+            Application.DoEvents();
+            Assert.That(reads, Is.EqualTo(0), "Opening dialog must not read clipboard before Paste is pressed.");
+
+            var pasteBtn = dialog.Controls.Find("PasteServerUrlButton", searchAllChildren: true).OfType<Button>().Single();
+            var errorLbl = dialog.Controls.Find("InvalidUrlErrorLabel", searchAllChildren: true).OfType<Label>().Single();
+            Assert.That(pasteBtn.Text, Is.EqualTo(expectedPasteText));
+            Assert.That(pasteBtn.Height, Is.GreaterThanOrEqualTo(40));
+
+            pasteBtn.PerformClick();
+            Application.DoEvents();
+            Assert.That(reads, Is.EqualTo(1));
+            Assert.That(urlBox.Text, Is.EqualTo("not a valid url"));
+            Assert.That(errorLbl.Visible, Is.True);
+
+            nextClipboard = "  https://play.example.com:8080  ";
+            pasteBtn.PerformClick();
+            Application.DoEvents();
+            Assert.That(reads, Is.EqualTo(2));
+            Assert.That(urlBox.Text, Is.EqualTo("https://play.example.com:8080"));
+            Assert.That(errorLbl.Visible, Is.False);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [Test]
+    public void MainForm_KeyboardNavigation_TabOrderEnterEscAndLanguageSwitch()
+    {
+        var s1 = CreateSampleServer("srv-1", "Alpha Realm", "online", "1.0.9");
+        var s2 = CreateSampleServer("srv-2", "Beta Realm", "online", "1.0.9");
+        using var http = new HttpClient(new AsyncStubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))));
+        using var form = new MainForm(null, http)
+        {
+            ShowInTaskbar = false,
+            StartPosition = FormStartPosition.Manual,
+            Location = new Point(-32000, -32000),
+            SuppressMessageBoxesForTests = true,
+            SkipCatalogSaveForTests = true,
+        };
+        form.SetTestServers(new[] { s1, s2 });
+        form.SetLanguage("en");
+        form.Show();
+        try
+        {
+            form.ConfigureTabOrder();
+            Application.DoEvents();
+
+            var settingsBtn = GetPrivateField<Button>(form, "_settingsButton");
+            var supportBtn = GetPrivateField<Button>(form, "_supportButton");
+            var langBtn = GetPrivateField<Button>(form, "_langToggleButton");
+            var viewNewsBtn = GetPrivateField<Button>(form, "_viewServerNewsButton");
+            var viewAllBtn = GetPrivateField<Button>(form, "_viewAllNewsButton");
+            var menuBtn = GetPrivateField<Button>(form, "_serverMenuButton");
+            var cardsPanel = GetPrivateField<FlowLayoutPanel>(form, "_serverCardsPanel");
+            var chipsPanel = GetPrivateField<FlowLayoutPanel>(form, "_realmChipsPanel");
+            var playBtn = GetPrivateField<Button>(form, "_playButton");
+            var signInBtn = GetPrivateField<Button>(form, "_signInWebsiteButton");
+            var playWebBtn = GetPrivateField<Button>(form, "_playInBrowserButton");
+            var usePwdBtn = GetPrivateField<Button>(form, "_usePasswordButton");
+            var userBox = GetPrivateField<TextBox>(form, "_usernameTextBox");
+            var passBox = GetPrivateField<TextBox>(form, "_passwordTextBox");
+
+            Assert.That(form.AcceptButton, Is.SameAs(playBtn), "Enter must trigger Play button.");
+
+            static List<Control> WalkTabOrder(Form f)
+            {
+                var visited = new List<Control>();
+                f.ActiveControl = null;
+                for (var i = 0; i < 60; i++)
+                {
+                    if (!f.SelectNextControl(f.ActiveControl, forward: true, tabStopOnly: true, nested: true, wrap: true))
+                    {
+                        break;
+                    }
+
+                    var active = f.ActiveControl;
+                    if (active is null || (visited.Count > 0 && ReferenceEquals(active, visited[0])))
+                    {
+                        break;
+                    }
+
+                    visited.Add(active);
+                }
+
+                return visited;
+            }
+
+            var tabOrder = WalkTabOrder(form);
+            var expectedOrder = new List<Control> { settingsBtn, supportBtn, langBtn, viewNewsBtn };
+            var resumeBtn = GetPrivateField<Button>(form, "_resumeButton");
+            if (resumeBtn.Visible && resumeBtn.Enabled)
+            {
+                expectedOrder.Add(resumeBtn);
+            }
+
+            expectedOrder.Add(viewAllBtn);
+            expectedOrder.Add(menuBtn);
+            expectedOrder.AddRange(cardsPanel.Controls.Cast<Control>().Where(c => c.TabStop && c.Visible && c.Enabled));
+            expectedOrder.AddRange(chipsPanel.Controls.Cast<Control>().Where(c => c.TabStop && c.Visible && c.Enabled));
+            foreach (var c in new Control[] { playBtn, signInBtn, playWebBtn, usePwdBtn })
+            {
+                if (c.TabStop && c.Visible && c.Enabled)
+                {
+                    expectedOrder.Add(c);
+                }
+            }
+
+            Assert.That(
+                tabOrder,
+                Is.EqualTo(expectedOrder),
+                $"Tab order mismatch. Actual: [{string.Join(" | ", tabOrder.Select(c => c.Text))}]");
+
+            // Focus second server card and send real WM_KEYDOWN Enter: must switch server, keep focus on card, and NOT click Play.
+            var playClicked = false;
+            playBtn.Click += (_, _) => playClicked = true;
+            var secondCard = cardsPanel.Controls[1];
+            secondCard.Focus();
+            Application.DoEvents();
+            Assert.That(form.ActiveControl, Is.SameAs(secondCard));
+
+            const int WmKeyDown = 0x0100;
+            SendMessage(secondCard.Handle, WmKeyDown, new IntPtr((int)Keys.Enter), IntPtr.Zero);
+            Application.DoEvents();
+
+            var selectedServer = GetPrivateField<SavedServerEntry>(form, "_selectedServer");
+            Assert.That(selectedServer.Name, Is.EqualTo("Beta Realm"), "Enter on server card must select Beta Realm.");
+            Assert.That(playClicked, Is.False, "Enter on server card must not press Play.");
+            Assert.That(form.ActiveControl?.AccessibleName, Is.EqualTo("Beta Realm"), "Focus must stay on chosen server card after rebuild.");
+
+            using var addDlg = form.CreateAddServerDialog(out _);
+            Assert.That(addDlg.CancelButton, Is.Not.Null, "Add server dialog must have CancelButton for Esc.");
+
+            // Verify nothing is lost after switching language
+            s1.SelectedSeason = "s9";
+            userBox.Text = "host_user";
+            passBox.Text = "secret123";
+            form.SetLanguage("vi");
+            Application.DoEvents();
+
+            Assert.That(s1.SelectedSeason, Is.EqualTo("s9"));
+            Assert.That(userBox.Text, Is.EqualTo("host_user"));
+            Assert.That(passBox.Text, Is.EqualTo("secret123"));
+            Assert.That(WalkTabOrder(form).Count, Is.EqualTo(expectedOrder.Count), "Tab-reachable controls preserved after language switch.");
+        }
+        finally
+        {
+            form.Close();
+        }
+    }
 
     private static Rectangle ToAncestorClientRect(Control control, Control ancestor)
     {

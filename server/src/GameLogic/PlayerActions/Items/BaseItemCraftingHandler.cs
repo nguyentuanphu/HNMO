@@ -123,6 +123,15 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
     }
 
     /// <summary>
+    /// Gets the success rate which the clients show. It only differs from the rate of the crafting itself, when the
+    /// crafting always happens and each item then has a chance of its own.
+    /// </summary>
+    /// <param name="items">The required items.</param>
+    /// <param name="successRate">The success rate of the crafting.</param>
+    /// <returns>The success rate to show.</returns>
+    public virtual byte GetShownSuccessRate(IList<CraftingRequiredItemLink> items, byte successRate) => successRate;
+
+    /// <summary>
     /// Applies the <see cref="Stats.CraftingBonusPercentage"/> of the player to the success rate of a crafting.
     /// </summary>
     /// <remarks>

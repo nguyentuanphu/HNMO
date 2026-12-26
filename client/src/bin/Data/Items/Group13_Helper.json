@@ -286,10 +286,6 @@
       "durability": 255,
       "repairable": false,
       "classRequirements": {
-        "darkWizard": 1,
-        "darkKnight": 1,
-        "fairyElf": 1,
-        "magicGladiator": 1,
         "darkLord": 1
       }
     },
@@ -989,7 +985,7 @@
       "tooltipLayout": "noDurabilityLine",
       "width": 1,
       "height": 2,
-      "durability": 128,
+      "durability": 1,
       "repairable": false,
       "classRequirements": {
         "darkWizard": 1,
@@ -1025,7 +1021,7 @@
       "tooltipLayout": "noDurabilityLine",
       "width": 1,
       "height": 2,
-      "durability": 128,
+      "durability": 1,
       "repairable": false,
       "classRequirements": {
         "darkWizard": 1,
@@ -1076,7 +1072,7 @@
       "tooltipLayout": "noDurabilityLine",
       "width": 2,
       "height": 2,
-      "durability": 255,
+      "durability": 1,
       "repairable": false,
       "classRequirements": {
         "darkWizard": 1,
@@ -4268,7 +4264,8 @@
         "de": "Talisman der Wiederbelebung",
         "es": "Talismán de Resurrección",
         "pl": "Talizman Wskrzeszenia",
-        "pt": "Talismã da ressurreição"
+        "pt": "Talismã da ressurreição",
+        "vi": "Bùa Hồi Sinh"
       },
       "tags": ["cashShop"],
       "tooltipLayout": "noClassLines",
@@ -4296,7 +4293,8 @@
         "de": "Talisman der Mobilität",
         "es": "Talismán de Movilidad",
         "pl": "Talizman Mobilności",
-        "pt": "Talismã da mobilidade"
+        "pt": "Talismã da mobilidade",
+        "vi": "Bùa Dịch Chuyển"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5392,11 +5390,34 @@
         "de": "Ehre des Gladiators",
         "es": "Honor de Gladiador",
         "pl": "Honor Gladiatora",
-        "pt": "Honra do Gladiador"
+        "pt": "Honra do Gladiador",
+        "vi": "Vinh Quang Đấu Sĩ"
       },
+      "tags": ["cashShop"],
+      "description": [
+        {
+          "text": "@increasesExperienceAndDrops",
+          "color": "blue"
+        },
+        {
+          "text": "@onlyInVulcanus",
+          "color": "blue"
+        },
+        {
+          "text": "@noMasterExperience",
+          "color": "yellow"
+        }
+      ],
+      "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
-      "durability": 255,
+      "durability": 1,
+      "tradable": false,
+      "droppable": false,
+      "storable": false,
+      "sellable": false,
+      "personalShopSellable": false,
+      "repairable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -6603,7 +6624,6 @@
       "height": 1,
       "durability": 10,
       "tradable": false,
-      "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
       "repairable": false,
@@ -6693,7 +6713,8 @@
         "de": "Freikarte für Varka, Karte 7",
         "es": "Boleto Acceso Mapa 7 de Varka",
         "pl": "Bilet wolnego wstępu do Varka (mapa 7)",
-        "pt": "Bil. Ac. Livre Mapa 7 Varka"
+        "pt": "Bil. Ac. Livre Mapa 7 Varka",
+        "vi": "Vé Tự Do Varka Tầng 7"
       },
       "tags": ["cashShop"],
       "description": [
@@ -6762,13 +6783,14 @@
         "de": "Falkenfigur",
         "es": "Figura de Halcón",
         "pl": "Figurka jastrzębia",
-        "pt": "Estatueta de falcão"
+        "pt": "Estatueta de falcão",
+        "vi": "Tượng Chim Ưng"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
       "height": 1,
       "slot": "ring",
-      "durability": 255,
+      "durability": 1,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -6786,13 +6808,14 @@
         "de": "Ziegenfigur",
         "es": "Figura de Cabra",
         "pl": "Figurka kozy",
-        "pt": "Estatueta de bode"
+        "pt": "Estatueta de bode",
+        "vi": "Tượng Dê"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
       "height": 1,
       "slot": "ring",
-      "durability": 255,
+      "durability": 1,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -6810,13 +6833,14 @@
         "de": "Eichen-Glücksbringer",
         "es": "Amuleto de Roble",
         "pl": "Dębowy amulet",
-        "pt": "Amuleto de carvalho"
+        "pt": "Amuleto de carvalho",
+        "vi": "Bùa Sồi"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
       "height": 1,
       "slot": "ring",
-      "durability": 255,
+      "durability": 1,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -6858,13 +6882,14 @@
         "de": "Goldener Eichen-Glücksbringer",
         "es": "Amuleto Dorado de Roble",
         "pl": "Złoty dębowy amulet",
-        "pt": "Amuleto de carvalho dourado"
+        "pt": "Amuleto de carvalho dourado",
+        "vi": "Bùa Sồi Vàng"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
       "height": 2,
       "slot": "ring",
-      "durability": 255,
+      "durability": 1,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -6906,13 +6931,14 @@
         "de": "Abgenutztes Hufeisen",
         "es": "Herradura usada",
         "pl": "Zużyta podkowa",
-        "pt": "Ferradura gasta"
+        "pt": "Ferradura gasta",
+        "vi": "Móng Ngựa Mòn"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
       "height": 1,
       "slot": "ring",
-      "durability": 255,
+      "durability": 1,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -7364,7 +7390,6 @@
       "width": 1,
       "height": 1,
       "durability": 1,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -7386,7 +7411,6 @@
       "width": 1,
       "height": 1,
       "durability": 255,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -7408,7 +7432,6 @@
       "width": 1,
       "height": 1,
       "durability": 1,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -7740,6 +7763,28 @@
       }
     },
     {
+      "number": 162,
+      "name": {
+        "en": "Fighter Amulet",
+        "de": "Kämpfer-Amulett",
+        "vi": "Bùa Võ Sĩ",
+        "zh-CN": "格斗家护符"
+      },
+      "width": 1,
+      "height": 1,
+      "droppable": false,
+      "sellable": false,
+      "classRequirements": {
+        "darkWizard": 1,
+        "darkKnight": 1,
+        "fairyElf": 1,
+        "magicGladiator": 1,
+        "darkLord": 1,
+        "summoner": 1,
+        "rageFighter": 1
+      }
+    },
+    {
       "number": 163,
       "name": {
         "en": "Robot Knight Ring",
@@ -7821,6 +7866,58 @@
       }
     },
     {
+      "number": 166,
+      "name": {
+        "en": "Brown Panda Transformation Ring",
+        "de": "Brauner Panda-Verwandlungsring",
+        "vi": "Nhẫn Biến Hình Gấu Trúc Nâu",
+        "zh-CN": "棕色熊猫变身戒指"
+      },
+      "width": 1,
+      "height": 1,
+      "slot": "ring",
+      "statProfile": "helper",
+      "durability": 255,
+      "droppable": false,
+      "requirements": {
+        "level": 1
+      },
+      "classRequirements": {
+        "darkWizard": 1,
+        "darkKnight": 1,
+        "fairyElf": 1,
+        "magicGladiator": 1,
+        "darkLord": 1,
+        "summoner": 1,
+        "rageFighter": 1
+      }
+    },
+    {
+      "number": 168,
+      "name": {
+        "en": "Gold Character Card",
+        "de": "Goldene Charakterkarte",
+        "vi": "Thẻ Nhân Vật Vàng",
+        "zh-CN": "黄金角色卡"
+      },
+      "width": 1,
+      "height": 1,
+      "tradable": false,
+      "droppable": false,
+      "storable": false,
+      "sellable": false,
+      "personalShopSellable": false,
+      "classRequirements": {
+        "darkWizard": 1,
+        "darkKnight": 1,
+        "fairyElf": 1,
+        "magicGladiator": 1,
+        "darkLord": 1,
+        "summoner": 1,
+        "rageFighter": 1
+      }
+    },
+    {
       "number": 169,
       "name": {
         "en": "Decoration Ring",
@@ -7879,7 +7976,6 @@
       "slot": "pendant",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 122
       },
@@ -7906,7 +8002,6 @@
       "slot": "pendant",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 110
       },
@@ -7933,7 +8028,6 @@
       "slot": "ring",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 98
       },
@@ -7960,7 +8054,6 @@
       "slot": "ring",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 86
       },
@@ -7987,7 +8080,6 @@
       "slot": "ring",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 74
       },
@@ -8014,7 +8106,6 @@
       "slot": "ring",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 62
       },

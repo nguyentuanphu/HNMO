@@ -8,6 +8,7 @@ using System.Threading;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.World;
+using HNMO.Interfaces;
 using HNMO.Pathfinding;
 using Nito.AsyncEx;
 
@@ -17,6 +18,13 @@ using Nito.AsyncEx;
 /// </summary>
 internal sealed class PlayerMovement : IDisposable
 {
+    /// <summary>
+    /// Maximum tile distance accepted for a normal in-combat instant move request without test-mode fast click-to-move.
+    /// The clients ask for a short move after some skills. The longest is Spiral Slash: range 5, cast from up to 1.2 times
+    /// the range, plus one tile past the target in Blood Castle: 7.8 tiles. A bow only repeats the tile where its player is.
+    /// </summary>
+    internal const double MaxStandardInstantMoveDistance = 10.0;
+
     /// <summary>
     /// The movement speed of a walking (not running) character, in the unit which is used by the
     /// game client. It's the lower limit of the speed, e.g. at the safe zone.
@@ -137,7 +145,7 @@ internal sealed class PlayerMovement : IDisposable
     /// <returns><c>true</c>, if the player was moved; <c>false</c>, if the request was rejected.</returns>
     public async ValueTask<bool> MoveByClientRequestAsync(Point target)
     {
-        if (this._player.CurrentMap is null)
+        if (this._player.CurrentMap is not { } currentMap)
         {
             return false;
         }
@@ -150,6 +158,42 @@ internal sealed class PlayerMovement : IDisposable
             this._player.Logger.LogDebug("MoveByClientRequestAsync: Player requested to move to {0} while it can't move (frozen, stunned or asleep). Keeping the server position.", target);
             await this.RejectWalkAndResynchronizeClientAsync().ConfigureAwait(false);
             return false;
+        }
+
+        var distance = target.EuclideanDistanceTo(this._player.Position);
+        var fastDecision = TestModeGameSpeed.Evaluate(this._player, logIfBlocked: distance > MaxStandardInstantMoveDistance);
+        var usingFastClick = fastDecision.Allowed && fastDecision.FastClickToMove;
+
+        if (distance > MaxStandardInstantMoveDistance && !usingFastClick)
+        {
+            this._player.Logger.LogWarning(
+                "MoveByClientRequestAsync: Refused instant move from {0} to {1} (distance={2:F1}, reason={3}).",
+                this._player.Position,
+                target,
+                distance,
+                fastDecision.BlockReason ?? "fast_click_off");
+            await this.RejectWalkAndResynchronizeClientAsync().ConfigureAwait(false);
+            return false;
+        }
+
+        if (usingFastClick && (!this._player.IsAlive || !currentMap.Terrain.WalkMap[target.X, target.Y]))
+        {
+            this._player.Logger.LogDebug("MoveByClientRequestAsync: Fast click-to-move target {0} is not walkable (or the player is dead).", target);
+            await this.RejectWalkAndResynchronizeClientAsync().ConfigureAwait(false);
+            return false;
+        }
+
+        // A skill's own short move is no fast click.
+        if (usingFastClick && distance > MaxStandardInstantMoveDistance && TestModeGameSpeed.ShouldLogFastClick(this._player))
+        {
+            var name = this._player.SelectedCharacter?.Name;
+            var mapNumber = currentMap.Definition.Number;
+            TestModeSpeedController.Default.RecordUse(
+                this._player.Account?.LoginName,
+                fastDecision.EffectiveMultiplier,
+                fastClickToMove: true,
+                $"{name}: fast click-to-move from {this._player.Position} to {target} (map {mapNumber}).",
+                $"{name}: nhấp chuột di chuyển nhanh từ {this._player.Position} đến {target} (bản đồ {mapNumber}).");
         }
 
         await this.MoveAsync(target).ConfigureAwait(false);
@@ -188,6 +232,13 @@ internal sealed class PlayerMovement : IDisposable
         if (attributes[Stats.IsFrozen] > 0 || attributes[Stats.IsStunned] > 0 || attributes[Stats.IsAsleep] > 0)
         {
             this._player.Logger.LogDebug("WalkToAsync: Player requested to walk to {0} while it can't move (frozen, stunned or asleep). Keeping the server position.", target);
+            await this.RejectWalkAndResynchronizeClientAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (this._player.IsTeleporting)
+        {
+            this._player.Logger.LogDebug("WalkToAsync: Player requested to walk to {0} during a teleport. Keeping the server position.", target);
             await this.RejectWalkAndResynchronizeClientAsync().ConfigureAwait(false);
             return;
         }
@@ -322,6 +373,12 @@ internal sealed class PlayerMovement : IDisposable
     {
         if (this._player.CurrentMap is not { } currentMap)
         {
+            return;
+        }
+
+        if (this._player.IsTeleporting)
+        {
+            await this.ResynchronizeClientAsync().ConfigureAwait(false);
             return;
         }
 
@@ -665,7 +722,8 @@ internal sealed class PlayerMovement : IDisposable
         var tileDistance = step is { } walkingStep ? walkingStep.From.EuclideanDistanceTo(walkingStep.To) : 1.0;
         var movementMilliseconds = terrainScale * Math.Max(1.0, tileDistance) / speed * referenceFrameTimeMilliseconds;
 
-        return TimeSpan.FromMilliseconds(movementMilliseconds);
+        // Test mode (i230): 1 for everybody but the host's own test players.
+        return TimeSpan.FromMilliseconds(movementMilliseconds / TestModeGameSpeed.GetMultiplier(this._player));
     }
 
     private double GetClientMovementSpeed(Point? position = null)

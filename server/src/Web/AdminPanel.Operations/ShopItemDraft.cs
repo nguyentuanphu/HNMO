@@ -44,7 +44,10 @@ public sealed class ShopItemDraft : Item
         target.Durability = source.Durability;
         target.HasSkill = source.HasSkill;
         target.SocketCount = source.SocketCount;
+        target.PentagramElement = source.PentagramElement;
+        target.PentagramErrtels = source.PentagramErrtels;
         target.PetExperience = source.PetExperience;
+        target.ExpiresAtUtc = source.ExpiresAtUtc;
         target.StorePrice = source.StorePrice;
         target.StorePriceItemDefinition = source.StorePriceItemDefinition;
         target.StorePriceCoinType = source.StorePriceCoinType;
@@ -67,5 +70,5 @@ public sealed class ShopItemDraft : Item
     /// <param name="includeSlot">Whether movement is included.</param>
     /// <returns>The content signature.</returns>
     public string Signature(bool includeSlot = true) => FormattableString.Invariant(
-        $"{(includeSlot ? this.ItemSlot : 0)}|{this.Definition?.GetId()}|{this.Definition?.Group}:{this.Definition?.Number}|{this.Level}|{this.Durability:R}|{this.HasSkill}|{this.SocketCount}|{this.PetExperience}|{this.StorePrice}|{this.StorePriceItemDefinition?.GetId()}|{this.StorePriceCoinType}|{string.Join(';', this.ItemOptions.Select(o => FormattableString.Invariant($"{o.ItemOption?.GetId()}:{o.Level}:{o.Index}")).Order())}|{string.Join(';', this.ItemSetGroups.Select(s => s.GetId()).Order())}");
+        $"{(includeSlot ? this.ItemSlot : 0)}|{this.Definition?.GetId()}|{this.Definition?.Group}:{this.Definition?.Number}|{this.Level}|{this.Durability:R}|{this.HasSkill}|{this.SocketCount}|{this.PentagramElement}|{this.PentagramErrtels}|{this.PetExperience}|{this.StorePrice}|{this.StorePriceItemDefinition?.GetId()}|{this.StorePriceCoinType}|{string.Join(';', this.ItemOptions.Select(o => FormattableString.Invariant($"{o.ItemOption?.GetId()}:{o.Level}:{o.Index}")).Order())}|{string.Join(';', this.ItemSetGroups.Select(s => s.GetId()).Order())}");
 }

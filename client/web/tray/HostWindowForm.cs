@@ -60,7 +60,7 @@ internal sealed class HostWindowForm : Form
     private readonly TrayAppContext _tray;
     private readonly System.Windows.Forms.Timer _clockTimer;
     private readonly List<string> _recentLog = [];
-    private readonly List<string> _serverEvents = [];
+    private readonly List<(string? Time, string RawMessage)> _serverEvents = [];
     private readonly List<HostBackupEntry> _backups = [];
     private readonly List<HostRealmRow> _realms = [];
     private readonly List<HostRealmSwitchRow> _switches = [];
@@ -93,6 +93,7 @@ internal sealed class HostWindowForm : Form
     private readonly Button _dismissActionErrorBtn;
 
     // Navigation + sections
+    private readonly ColumnStyle _navColumnStyle;
     private readonly FlowLayoutPanel _navPanel;
     private readonly Button[] _navButtons = new Button[6];
     private readonly Panel[] _sections = new Panel[6];
@@ -115,6 +116,7 @@ internal sealed class HostWindowForm : Form
 
     // Players
     private readonly TextBox _playersSearchBox;
+    private readonly Label _playersSearchPlaceholder;
     private readonly VStack _playersRowsPanel;
     private readonly Label _playersCountLabel;
 
@@ -429,7 +431,8 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(0),
             Padding = new Padding(0),
         };
-        body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160f));
+        this._navColumnStyle = new ColumnStyle(SizeType.AutoSize);
+        body.ColumnStyles.Add(this._navColumnStyle);
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
@@ -457,7 +460,7 @@ internal sealed class HostWindowForm : Form
             var index = i;
             var nav = CreateButton(string.Empty, BgDark, TextMuted, BgDark);
             nav.AutoSize = false;
-            nav.Size = new Size(142, 32);
+            nav.Size = new Size(142, 40);
             nav.TextAlign = ContentAlignment.MiddleLeft;
             nav.Margin = new Padding(0, 0, 0, 2);
             nav.FlatAppearance.BorderSize = 0;
@@ -467,6 +470,7 @@ internal sealed class HostWindowForm : Form
             this._navPanel.Controls.Add(nav);
         }
 
+        this.SizeNavButtons();
         this._bodyScrollPanel = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0), BackColor = BgDark };
         for (var i = 0; i < this._sections.Length; i++)
         {
@@ -478,6 +482,25 @@ internal sealed class HostWindowForm : Form
                 Visible = i == 0,
             };
             this._bodyScrollPanel.Controls.Add(this._sections[i]);
+        }
+
+        this._headerPanel.TabIndex = 0;
+        for (var i = 0; i < this._headerActionsPanel.Controls.Count; i++)
+        {
+            this._headerActionsPanel.Controls[i].TabIndex = i;
+        }
+
+        body.TabIndex = 1;
+        this._navPanel.TabIndex = 0;
+        for (var i = 0; i < this._navButtons.Length; i++)
+        {
+            this._navButtons[i].TabIndex = i;
+        }
+
+        this._bodyScrollPanel.TabIndex = 1;
+        for (var i = 0; i < this._sections.Length; i++)
+        {
+            this._sections[i].TabIndex = i;
         }
 
         body.Controls.Add(this._navPanel, 0, 0);
@@ -547,16 +570,75 @@ internal sealed class HostWindowForm : Form
         var playersTools = NewFlow();
         this._playersSearchBox = new TextBox
         {
-            Width = 260,
+            Dock = DockStyle.Fill,
             BackColor = BgCardInner,
             ForeColor = TextLight,
-            BorderStyle = BorderStyle.FixedSingle,
+            BorderStyle = BorderStyle.None,
+            PlaceholderText = this.T("Search player…", "Tìm người chơi…"),
+        };
+        this._playersSearchPlaceholder = new Label
+        {
+            Dock = DockStyle.Fill,
+            BackColor = BgCardInner,
+            ForeColor = TextMuted,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Text = this.T("Search player…", "Tìm người chơi…"),
+            Cursor = Cursors.IBeam,
+            UseMnemonic = false,
+        };
+        var cueHost = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = BgCardInner,
+            TabStop = false,
+            Cursor = Cursors.IBeam,
+        };
+        cueHost.Controls.Add(this._playersSearchPlaceholder);
+        void syncSearchPlaceholder()
+        {
+            var showCue = string.IsNullOrEmpty(this._playersSearchBox.Text) && !this._playersSearchBox.Focused;
+            cueHost.Visible = showCue;
+            if (showCue)
+            {
+                this._playersSearchBox.Dock = DockStyle.None;
+                this._playersSearchBox.Size = Size.Empty;
+            }
+            else
+            {
+                this._playersSearchBox.Dock = DockStyle.Fill;
+            }
+        }
+        void focusSearch()
+        {
+            cueHost.Visible = false;
+            this._playersSearchBox.Dock = DockStyle.Fill;
+            this._playersSearchBox.Focus();
+        }
+        cueHost.Click += (_, _) => focusSearch();
+        this._playersSearchPlaceholder.Click += (_, _) => focusSearch();
+        this._playersSearchBox.TextChanged += (_, _) => { syncSearchPlaceholder(); this.RenderPlayers(); };
+        this._playersSearchBox.GotFocus += (_, _) => syncSearchPlaceholder();
+        this._playersSearchBox.LostFocus += (_, _) => syncSearchPlaceholder();
+        syncSearchPlaceholder();
+        var searchWrap = new Panel
+        {
+            Width = 260,
+            Height = 30,
+            BackColor = BgCardInner,
+            Padding = new Padding(8, 5, 8, 5),
             Margin = new Padding(0, 4, 8, 6),
         };
-        this._playersSearchBox.TextChanged += (_, _) => this.RenderPlayers();
+        searchWrap.Paint += (_, e) =>
+        {
+            using var pen = new Pen(BorderLine, 1f);
+            e.Graphics.DrawRectangle(pen, 0, 0, searchWrap.Width - 1, searchWrap.Height - 1);
+        };
+        searchWrap.Controls.Add(this._playersSearchBox);
+        searchWrap.Controls.Add(cueHost);
+        cueHost.BringToFront();
         var msgAllBtn = this.ActionButton("message-all", "Message all", "Nhắn tất cả", ButtonKind.Primary);
         msgAllBtn.Click += async (_, _) => await this.MessageAllAsync().ConfigureAwait(true);
-        playersTools.Controls.AddRange([this._playersSearchBox, msgAllBtn]);
+        playersTools.Controls.AddRange([searchWrap, msgAllBtn]);
         playersCard.AddRow(playersTools);
         this._playersRowsPanel = new VStack();
         playersCard.AddRow(this._playersRowsPanel);
@@ -578,19 +660,12 @@ internal sealed class HostWindowForm : Form
         restartCard.AddRow(this.CardTitle("Restart all with warning", "Khởi động lại tất cả có báo trước"));
         restartCard.AddRow(this.Hint("Players see a countdown in the game before HNMO restarts.", "Người chơi thấy đếm ngược trong game trước khi HNMO khởi động lại."));
         var restartRow = NewFlow();
-        this._restartMinutesCombo = new ComboBox
-        {
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = BgCardInner,
-            ForeColor = TextLight,
-            Width = 130,
-            Margin = new Padding(0, 4, 8, 6),
-        };
+        (var restartComboHost, this._restartMinutesCombo) = this.CreateTouchComboBox(140, new Padding(0, 4, 8, 6));
         var scheduleBtn = this.ActionButton("schedule-restart", "◷ Schedule restart", "◷ Hẹn khởi động lại", ButtonKind.Primary);
         scheduleBtn.Click += async (_, _) => await this.ScheduleRestartAsync().ConfigureAwait(true);
         var cancelRestartBtn = this.ActionButton("cancel-restart", "Cancel scheduled restart", "Hủy lịch khởi động lại", ButtonKind.Normal);
         cancelRestartBtn.Click += async (_, _) => await this.CancelScheduledRestartAsync().ConfigureAwait(true);
-        restartRow.Controls.AddRange([this._restartMinutesCombo, scheduleBtn, cancelRestartBtn]);
+        restartRow.Controls.AddRange([restartComboHost, scheduleBtn, cancelRestartBtn]);
         restartCard.AddRow(restartRow);
         AddRow(seasons, restartCard);
 
@@ -843,6 +918,31 @@ internal sealed class HostWindowForm : Form
         this.RefitSections();
     }
 
+    private void SizeNavButtons()
+    {
+        var scale = Math.Max(1f, this.DeviceDpi / 96f);
+        var minW = (int)Math.Round(142f * scale);
+        var minH = (int)Math.Round(32f * scale);
+        var maxTextW = 0;
+        var maxTextH = 0;
+        using var boldFont = new Font(this.Font.FontFamily, this.Font.Size * (10f / 9.5f), FontStyle.Bold, this.Font.Unit);
+        foreach (var btn in this._navButtons)
+        {
+            var measured = TextRenderer.MeasureText(btn.Text, boldFont);
+            maxTextW = Math.Max(maxTextW, measured.Width);
+            maxTextH = Math.Max(maxTextH, measured.Height);
+        }
+
+        var navW = Math.Max(minW, maxTextW + (int)Math.Round(28f * scale));
+        var navH = Math.Max(minH, maxTextH + (int)Math.Round(14f * scale));
+        foreach (var btn in this._navButtons)
+        {
+            btn.Size = new Size(navW, navH);
+        }
+
+        this._navPanel.MinimumSize = new Size(navW + this._navPanel.Padding.Horizontal, 0);
+    }
+
     /// <summary>Clamps MinimumSize and Size so the host window stays cleanly within the screen working area.</summary>
     internal void ApplyResponsiveBounds(Rectangle workingArea, bool clampPosition = false)
     {
@@ -878,6 +978,7 @@ internal sealed class HostWindowForm : Form
     {
         base.OnLoad(e);
         this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: this.StartPosition != FormStartPosition.Manual);
+        this.SizeNavButtons();
         this.RefitSections();
     }
 
@@ -885,6 +986,8 @@ internal sealed class HostWindowForm : Form
     {
         base.OnDpiChangedAfterParent(e);
         this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: false);
+        this.SizeNavButtons();
+        this.RefitSections();
     }
 
     public void ApplyHubLinkStatus(bool isLinked, string? maskedEmail)
@@ -1169,9 +1272,9 @@ internal sealed class HostWindowForm : Form
             {
                 var ts = ev.TryGetProperty("time", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString() : null;
                 var msg = ev.TryGetProperty("message", out var mEl) && mEl.ValueKind == JsonValueKind.String ? mEl.GetString() : null;
-                if (!string.IsNullOrWhiteSpace(msg))
+                if (!string.IsNullOrWhiteSpace(msg) && TrayState.FormatRecentActivityLine(msg, this.CurrentLanguage) is not null)
                 {
-                    this._serverEvents.Add(string.IsNullOrWhiteSpace(ts) ? msg! : $"{ts}   {msg}");
+                    this._serverEvents.Add((ts, msg!));
                 }
             }
         }
@@ -1206,7 +1309,8 @@ internal sealed class HostWindowForm : Form
 
     public void PushRecent(string message)
     {
-        this._recentLog.Insert(0, $"{DateTime.Now:HH:mm}   {TrayState.TruncateNotice(message, 120)}");
+        var formatted = TrayState.FormatRecentActivityLine(message, this.CurrentLanguage) ?? message;
+        this._recentLog.Insert(0, $"{DateTime.Now:HH:mm}   {TrayState.TruncateNotice(formatted, 120)}");
         if (this._recentLog.Count > 8)
         {
             this._recentLog.RemoveRange(8, this._recentLog.Count - 8);
@@ -1263,6 +1367,9 @@ internal sealed class HostWindowForm : Form
 
         this._serverTitleLabel.Text = this._lastSummary is not null ? this._gameName : this.T("Server Operations", "Điều hành máy chủ");
         this._creditFooterLabel.Text = this.FooterText();
+        this._playersSearchBox.PlaceholderText = this.T("Search player…", "Tìm người chơi…");
+        this._playersSearchPlaceholder.Text = this.T("Search player…", "Tìm người chơi…");
+        this.SizeNavButtons();
         this.ApplyHubLinkStatus(this._hubLinked, this._hubMaskedEmail);
         this.FillRestartMinutes();
         this.ApplyLanguageButtons();
@@ -1311,6 +1418,9 @@ internal sealed class HostWindowForm : Form
 
     /// <summary>Gets the names of the seasons which didn't start or have a closed port.</summary>
     internal IReadOnlyList<string> SeasonsNotOpen => this._realms.Where(r => r.NotOpen).Select(r => r.Name).ToList();
+
+    /// <summary>Gets a value indicating whether HNMO reported that its start failed and no season came up since.</summary>
+    internal bool StartupFailed => this._startupStage == "failed" && !this._realms.Any(r => r.State is "ready" or "starting" or "restarting");
 
     internal bool IsStartupInProgress =>
         this._startupStage == "starting"
@@ -1451,6 +1561,16 @@ internal sealed class HostWindowForm : Form
         };
         SetPill(pill, text, isOn is true ? onBack : NeutralBadgeBg, isOn is true ? onFore : TextMuted);
         this.SetActionText(key, isOn is true ? "Turn off" : "Turn on", isOn is true ? "Tắt" : "Bật");
+        if (this._actionButtons.TryGetValue(key, out var switchBtns))
+        {
+            foreach (var b in switchBtns)
+            {
+                if (!b.IsDisposed)
+                {
+                    b.AccessibleDescription = text;
+                }
+            }
+        }
     }
 
     private CardPanel SwitchRow(string en, string vi, Label pill, Button button, Label explanation)
@@ -1560,6 +1680,15 @@ internal sealed class HostWindowForm : Form
         {
             if (this._startupStage == "failed")
             {
+                this.Loc(this._startupProgressTitle, "HNMO did not start", "HNMO chưa khởi động được");
+            }
+            else
+            {
+                this.Loc(this._startupProgressTitle, "HNMO is starting...", "HNMO đang khởi động...");
+            }
+
+            if (this._startupStage == "failed")
+            {
                 this._startupProgressBar.Style = ProgressBarStyle.Continuous;
                 this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
                 this._startupProgressStepLabel.ForeColor = RedAccent;
@@ -1637,10 +1766,19 @@ internal sealed class HostWindowForm : Form
 
     private void RenderRecent()
     {
-        var lines = this._serverEvents.Count > 0 ? this._serverEvents : this._recentLog;
+        var formattedServer = new List<string>();
+        foreach (var (ts, raw) in this._serverEvents)
+        {
+            if (TrayState.FormatRecentActivityLine(raw, this.CurrentLanguage) is { } localized)
+            {
+                formattedServer.Add(string.IsNullOrWhiteSpace(ts) ? localized : $"{ts}   {localized}");
+            }
+        }
+
+        var lines = formattedServer.Count > 0 ? formattedServer : this._recentLog;
         this._overviewEventsLabel.Text = lines.Count == 0 ? "—" : string.Join(Environment.NewLine, lines.Take(4));
         var all = new List<string>();
-        all.AddRange(this._serverEvents);
+        all.AddRange(formattedServer);
         foreach (var local in this._recentLog)
         {
             all.Add(this.T("(this window) ", "(cửa sổ này) ") + local);
@@ -1798,6 +1936,7 @@ internal sealed class HostWindowForm : Form
             var box = new CheckBox
             {
                 AutoSize = true,
+                MinimumSize = new Size(0, this.TouchMinHeight()),
                 ForeColor = TextLight,
                 BackColor = Color.Transparent,
                 Checked = sw.Enabled,
@@ -1806,6 +1945,7 @@ internal sealed class HostWindowForm : Form
                 UseMnemonic = false,
             };
             box.Paint += PaintDisabledCheckText;
+            AttachDarkFocusRing(box);
             box.Click += async (_, _) => await this.ToggleRealmEnabledAsync(sw, box).ConfigureAwait(true);
             this._realmSwitchBoxes[season] = box;
             buttons.Controls.Add(box);
@@ -1861,24 +2001,53 @@ internal sealed class HostWindowForm : Form
 
             shown++;
             var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(10, 6, 10, 6) };
-            var flow = NewFlow();
+            var grid = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0),
+                Padding = new Padding(0),
+            };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var info = new Label
             {
                 AutoSize = true,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
                 ForeColor = TextLight,
                 BackColor = Color.Transparent,
                 Text = $"{name}  ·  {season.ToUpperInvariant()}  ·  {map}",
                 UseMnemonic = false,
-                Margin = new Padding(0, 7, 14, 0),
+                Margin = new Padding(0, 4, 12, 4),
             };
             var playerName = name;
             var playerSeason = season;
+            var btnFlow = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                BackColor = Color.Transparent,
+                Anchor = AnchorStyles.Right,
+                Margin = new Padding(0),
+                Padding = new Padding(0),
+            };
             var msgBtn = this.ActionButton($"player-message:{season}:{name}", "Message", "Nhắn", ButtonKind.Normal, localize: false);
+            msgBtn.Margin = new Padding(0, 0, 6, 0);
             msgBtn.Click += async (_, _) => await this.MessagePlayerAsync(playerSeason, playerName).ConfigureAwait(true);
             var kickBtn = this.ActionButton($"player-kick:{season}:{name}", "✕ Kick", "✕ Đá khỏi game", ButtonKind.Danger, localize: false);
+            kickBtn.Margin = new Padding(0);
             kickBtn.Click += async (_, _) => await this.KickPlayerAsync(playerSeason, playerName).ConfigureAwait(true);
-            flow.Controls.AddRange([info, msgBtn, kickBtn]);
-            row.AddRow(flow);
+            btnFlow.Controls.AddRange([msgBtn, kickBtn]);
+            grid.Controls.Add(info, 0, 0);
+            grid.Controls.Add(btnFlow, 1, 0);
+            row.AddRow(grid);
             AddRow(panel, row, bottomGap: 6);
         }
 
@@ -1892,6 +2061,7 @@ internal sealed class HostWindowForm : Form
 
         this._playersCountLabel.Text = this.T($"{this._players.Count} online now", $"{this._players.Count} người đang online");
         this._playersSearchBox.PlaceholderText = this.T("Search player…", "Tìm người chơi…");
+        this._playersSearchPlaceholder.Text = this.T("Search player…", "Tìm người chơi…");
         panel.ResumeLayout(true);
         this.RefitSections();
         this.UpdateButtonStates();
@@ -2308,7 +2478,7 @@ internal sealed class HostWindowForm : Form
             {
                 return status.State == "done"
                     ? (true, this.T($"HNMO {status.Current} is installed.", $"Đã cài HNMO {status.Current}."))
-                    : (false, this.T("The update did not finish; HNMO stays on this version. ", "Cập nhật chưa xong, HNMO giữ phiên bản hiện tại. ") + status.Message);
+                    : (false, this.T("The update did not finish; HNMO stays on this version. ", "Cập nhật chưa xong, HNMO giữ phiên bản hiện tại. ") + TrayState.UpdateStatusMessage(status, this._tray.Settings.Language));
             }
 
             installing = status.State == "installing";
@@ -2811,7 +2981,6 @@ internal sealed class HostWindowForm : Form
 
         list.RemoveAll(b => b.IsDisposed);
         list.Add(button);
-        button.AccessibleName ??= key;
     }
 
     private void ClearDynamicActions(string prefix)
@@ -3157,8 +3326,8 @@ internal sealed class HostWindowForm : Form
         if (fromOtherFolder)
         {
             AddRow(layout, NewText(this.T("This backup comes from another HNMO folder:", "Bản sao lưu này đến từ một thư mục HNMO khác:"), 9f, AmberAccent, bold: true));
-            var keepRadio = new RadioButton { AutoSize = true, ForeColor = TextLight, Checked = true, Text = this.T("Keep this folder's server identity (data only)", "Giữ danh tính máy chủ hiện tại (chỉ chép dữ liệu)") };
-            takeRadio = new RadioButton { AutoSize = true, ForeColor = TextLight, Text = this.T("Take the backup's server identity (server moved here)", "Lấy danh tính từ bản sao lưu (chuyển máy chủ sang đây)") };
+            var keepRadio = new RadioButton { AutoSize = true, MinimumSize = new Size(0, this.TouchMinHeight()), ForeColor = TextLight, Checked = true, Text = this.T("Keep this folder's server identity (data only)", "Giữ danh tính máy chủ hiện tại (chỉ chép dữ liệu)") };
+            takeRadio = new RadioButton { AutoSize = true, MinimumSize = new Size(0, this.TouchMinHeight()), ForeColor = TextLight, Text = this.T("Take the backup's server identity (server moved here)", "Lấy danh tính từ bản sao lưu (chuyển máy chủ sang đây)") };
             AddRow(layout, keepRadio);
             AddRow(layout, takeRadio);
         }
@@ -3245,12 +3414,24 @@ internal sealed class HostWindowForm : Form
         using var dlg = CreateModalDialog(this.T("Server logs", "Nhật ký máy chủ"), 720, 500);
         var layout = DialogLayout(dlg);
         var tools = NewFlow();
-        var fileSelect = new ComboBox { Width = 200, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = BgCardInner, ForeColor = TextLight, Margin = new Padding(0, 4, 8, 4) };
+        (var fileSelectHost, var fileSelect) = this.CreateTouchComboBox(200, new Padding(0, 4, 8, 4));
         fileSelect.Items.AddRange(["all", "launcher.log", "server.log", "database.log", "tray.log"]);
         fileSelect.SelectedIndex = 0;
-        var searchBox = new TextBox { Width = 200, BackColor = BgCardInner, ForeColor = TextLight, PlaceholderText = this.T("Filter lines…", "Lọc dòng nhật ký…"), Margin = new Padding(0, 4, 8, 4) };
+        var searchBox = new TextBox
+        {
+            Width = 200,
+            Multiline = true,
+            AcceptsReturn = false,
+            Height = this.TouchMinHeight(),
+            MinimumSize = new Size(200, this.TouchMinHeight()),
+            Font = UiFont(11f),
+            BackColor = BgCardInner,
+            ForeColor = TextLight,
+            PlaceholderText = this.T("Filter lines…", "Lọc dòng nhật ký…"),
+            Margin = new Padding(0, 4, 8, 4),
+        };
         var refreshBtn = CreateButton(this.T("Refresh", "Làm mới"), BgButton, TextLight, ButtonBorder);
-        tools.Controls.AddRange([fileSelect, searchBox, refreshBtn]);
+        tools.Controls.AddRange([fileSelectHost, searchBox, refreshBtn]);
         AddRow(layout, tools);
 
         var logBox = new TextBox
@@ -3376,21 +3557,14 @@ internal sealed class HostWindowForm : Form
         using var dlg = CreateModalDialog(this.T("Schedule restart", "Hẹn khởi động lại"), 420, 175);
         var layout = DialogLayout(dlg);
         AddRow(layout, NewText(this.T("Choose how long players have to finish up before HNMO restarts:", "Chọn thời gian đếm ngược trước khi HNMO khởi động lại:"), 9.5f, TextLight));
-        var combo = new ComboBox
-        {
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = BgCardInner,
-            ForeColor = TextLight,
-            Width = 180,
-            Margin = new Padding(0, 4, 0, 8),
-        };
+        (var comboHost, var combo) = this.CreateTouchComboBox(180, new Padding(0, 4, 0, 8));
         combo.Items.AddRange([
             this.T("5 minutes", "5 phút"),
             this.T("10 minutes", "10 phút"),
             this.T("30 minutes", "30 phút"),
         ]);
         combo.SelectedIndex = this._restartMinutesCombo.SelectedIndex is >= 0 and <= 2 ? this._restartMinutesCombo.SelectedIndex : 0;
-        AddRow(layout, combo);
+        AddRow(layout, comboHost);
         var buttons = NewFlow();
         var ok = CreateButton(this.T("Continue", "Tiếp tục"), GreenAccent, PrimaryBtnFore, GreenAccent);
         ok.DialogResult = DialogResult.OK;
@@ -3411,9 +3585,20 @@ internal sealed class HostWindowForm : Form
 
     private string? PromptText(string title)
     {
-        using var dlg = CreateModalDialog(title, 460, 170);
+        using var dlg = CreateModalDialog(title, 460, 210);
         var layout = DialogLayout(dlg);
-        var tb = new TextBox { Dock = DockStyle.Fill, BackColor = BgCardInner, ForeColor = TextLight, MaxLength = 160 };
+        var tb = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Multiline = true,
+            AcceptsReturn = false,
+            Height = this.TouchMinHeight(),
+            MinimumSize = new Size(0, this.TouchMinHeight()),
+            Font = UiFont(11f),
+            BackColor = BgCardInner,
+            ForeColor = TextLight,
+            MaxLength = 160,
+        };
         AddRow(layout, tb);
         var buttons = NewFlow();
         var ok = CreateButton(this.T("Send", "Gửi"), GreenAccent, PrimaryBtnFore, GreenAccent);
@@ -3438,7 +3623,6 @@ internal sealed class HostWindowForm : Form
             this._localized[btn] = (en, vi);
         }
 
-        btn.AccessibleName = key;
         this.RegisterAction(key, btn);
         return btn;
     }
@@ -3489,6 +3673,7 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(0, 7, 10, 0),
         };
         var copy = this.ActionButton(key, "Copy", "Sao chép", ButtonKind.Normal);
+        flow.SizeChanged += (_, _) => lbl.MaximumSize = new Size(Math.Max(160, flow.ClientSize.Width - copy.Width - 28), 0);
         flow.Controls.AddRange([lbl, copy]);
         card.AddRow(flow);
         return (lbl, copy);
@@ -3499,6 +3684,7 @@ internal sealed class HostWindowForm : Form
         var box = new CheckBox
         {
             AutoSize = true,
+            MinimumSize = new Size(0, this.TouchMinHeight()),
             ForeColor = TextLight,
             BackColor = Color.Transparent,
             Checked = value,
@@ -3507,6 +3693,7 @@ internal sealed class HostWindowForm : Form
         };
         this.Loc(box, en, vi);
         box.Paint += PaintDisabledCheckText;
+        AttachDarkFocusRing(box);
         box.CheckedChanged += (_, _) =>
         {
             apply(box.Checked);
@@ -3556,6 +3743,7 @@ internal sealed class HostWindowForm : Form
         this._localized[titleLbl] = (titleEn, titleVi);
         var valLbl = NewText(value, 20f, TextLight, bold: true);
         var subLbl = NewText(this.T(subEn, subVi), 8.5f, TextMuted);
+        this._localized[subLbl] = (subEn, subVi);
         card.AddRow(titleLbl);
         card.AddRow(valLbl);
         card.AddRow(subLbl);
@@ -3674,6 +3862,7 @@ internal sealed class HostWindowForm : Form
         ForeColor = color,
         BackColor = Color.Transparent,
         UseMnemonic = false,
+        UseCompatibleTextRendering = true,
         Margin = new Padding(0, 2, 0, 4),
     };
 
@@ -3769,13 +3958,74 @@ internal sealed class HostWindowForm : Form
             height);
     }
 
-    private static Button CreateButton(string text, Color back, Color fore, Color border)
+    private int TouchMinHeight() =>
+        this.IsHandleCreated ? (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F)) : 40;
+
+    internal void SelectSectionForTests(int index) => this.SelectSection(index);
+
+    private (Panel Host, ComboBox Combo) CreateTouchComboBox(int width, Padding margin)
+    {
+        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var targetH = (int)Math.Round(40F * scale);
+        var combo = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            DrawMode = DrawMode.OwnerDrawFixed,
+            ItemHeight = Math.Max(34, targetH - 6),
+            BackColor = BgCardInner,
+            ForeColor = TextLight,
+            Width = width,
+            Margin = Padding.Empty,
+        };
+        var host = new Panel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(3),
+            Margin = margin,
+            BackColor = BgCardInner,
+        };
+        host.Controls.Add(combo);
+        combo.GotFocus += (_, _) => host.Invalidate();
+        combo.LostFocus += (_, _) => host.Invalidate();
+        host.Paint += (_, e) =>
+        {
+            if (combo.Focused)
+            {
+                using var pen = new Pen(GreenAccent, 2F);
+                e.Graphics.DrawRectangle(pen, Rectangle.Inflate(host.ClientRectangle, -1, -1));
+            }
+        };
+        combo.DrawItem += (_, e) =>
+        {
+            if (e.Index < 0 || e.Index >= combo.Items.Count)
+            {
+                return;
+            }
+
+            var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            using var bg = new SolidBrush(selected ? BgButton : BgCardInner);
+            e.Graphics.FillRectangle(bg, e.Bounds);
+            var text = combo.GetItemText(combo.Items[e.Index]);
+            TextRenderer.DrawText(
+                e.Graphics,
+                text,
+                e.Font ?? combo.Font,
+                e.Bounds,
+                selected ? GreenAccent : TextLight,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        };
+        return (host, combo);
+    }
+
+    private Button CreateButton(string text, Color back, Color fore, Color border)
     {
         var btn = new Button
         {
             Text = text,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, this.TouchMinHeight()),
             BackColor = back,
             ForeColor = fore,
             FlatStyle = FlatStyle.Flat,
@@ -3787,7 +4037,22 @@ internal sealed class HostWindowForm : Form
         btn.FlatAppearance.BorderColor = border;
         btn.FlatAppearance.BorderSize = 1;
         btn.Paint += PaintDisabledButton;
+        AttachDarkFocusRing(btn);
         return btn;
+    }
+
+    private static void AttachDarkFocusRing(Control control)
+    {
+        control.GotFocus += (_, _) => control.Invalidate();
+        control.LostFocus += (_, _) => control.Invalidate();
+        control.Paint += (_, e) =>
+        {
+            if (control.Focused)
+            {
+                using var pen = new Pen(GreenAccent, 2F);
+                e.Graphics.DrawRectangle(pen, Rectangle.Inflate(control.ClientRectangle, -2, -2));
+            }
+        };
     }
 
     /// <summary>

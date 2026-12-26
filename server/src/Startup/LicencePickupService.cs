@@ -25,7 +25,7 @@ internal sealed class LicencePickupService : BackgroundService
     private readonly IHostLicenseProvider _licences;
     private readonly ILogger<LicencePickupService> _logger;
     private readonly TimeProvider _timeProvider;
-    private readonly Func<string, LicenceFileState> _readState;
+    private readonly Func<string?, LicenceFileState> _readState;
     private readonly Func<string?> _resolveConfiguredPath;
     private readonly Func<bool> _isPrimaryHub;
     private LicenceFileState? _seenState;
@@ -35,7 +35,7 @@ internal sealed class LicencePickupService : BackgroundService
     /// <param name="licences">The licence provider.</param>
     /// <param name="logger">The logger.</param>
     public LicencePickupService(IHostLicenseProvider licences, ILogger<LicencePickupService> logger)
-        : this(licences, logger, TimeProvider.System, ReadFileState, ResolveDefaultConfiguredPath)
+        : this(licences, logger, TimeProvider.System, ReadStateOfFolder, ResolveDefaultConfiguredPath)
     {
     }
 
@@ -43,14 +43,14 @@ internal sealed class LicencePickupService : BackgroundService
     /// <param name="licences">The licence provider.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="timeProvider">The clock.</param>
-    /// <param name="readState">Reads the current licence file state.</param>
+    /// <param name="readState">Reads the state of the folder's licence, given the configured path of an earlier version's file.</param>
     /// <param name="resolveConfiguredPath">Resolves the configured licence file path, if any.</param>
     /// <param name="isPrimaryHub">Optional override determining whether this instance owns folder-wide hub tasks.</param>
     internal LicencePickupService(
         IHostLicenseProvider licences,
         ILogger<LicencePickupService> logger,
         TimeProvider timeProvider,
-        Func<string, LicenceFileState> readState,
+        Func<string?, LicenceFileState> readState,
         Func<string?>? resolveConfiguredPath = null,
         Func<bool>? isPrimaryHub = null)
     {
@@ -74,7 +74,7 @@ internal sealed class LicencePickupService : BackgroundService
             var licence = await DeveloperHub.PollPurchaseAsync(nowUtc).ConfigureAwait(false);
             if (licence is not null)
             {
-                if (await HubLicenceInstaller.InstallAsync(licence, this._licences, this._logger).ConfigureAwait(false) is not null)
+                if (HubLicenceInstaller.Install(licence, this._licences, this._logger) is not null)
                 {
                     // Waiting ends only once the licence is installed; a failed install is tried again.
                     DeveloperHub.CompletePurchase();
@@ -83,9 +83,29 @@ internal sealed class LicencePickupService : BackgroundService
             }
         }
 
+        // Something changed on the hub for this server: the two questions below are due then.
+        if (this._isPrimaryHub() && DeveloperHub.Url.Length > 0 && DeveloperHub.IsHostMarkCheckDue(nowUtc))
+        {
+            await DeveloperHub.CheckHostMarkAsync(nowUtc).ConfigureAwait(false);
+        }
+
+        // A plan given or changed on the hub is in use without a press by the host.
+        if (this._isPrimaryHub() && DeveloperHub.Url.Length > 0
+            && (DeveloperHub.IsGivenLicenceCheckDue(nowUtc) || DeveloperHub.IsSignInRenewalDue(nowUtc))
+            && await DeveloperHub.FetchGivenLicenceAsync(nowUtc).ConfigureAwait(false) is { Licence: { } given }
+            && HubLicenceInstaller.Install(given, this._licences, this._logger, keepBetter: true) is not null)
+        {
+            installedByHub = true;
+        }
+
+        // After the licence, whose answer brings the switches of the hub too.
+        if (this._isPrimaryHub() && DeveloperHub.Url.Length > 0 && DeveloperHub.IsHostPolicyCheckDue(nowUtc))
+        {
+            await DeveloperHub.FetchHostPolicyAsync(nowUtc).ConfigureAwait(false);
+        }
+
         var configuredPath = this._resolveConfiguredPath();
-        var path = this._licences.GetStatus(configuredPath).ResolvedPath;
-        var current = this._readState(path);
+        var current = this._readState(configuredPath);
         if (this._seenState is null || installedByHub)
         {
             // Startup (or HubLicenceInstaller just above) already applied the initial/installed file.
@@ -137,23 +157,12 @@ internal sealed class LicencePickupService : BackgroundService
     private static string? ResolveDefaultConfiguredPath() =>
         HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.LicenseFilePath;
 
-    private static LicenceFileState ReadFileState(string path)
+    private static LicenceFileState ReadStateOfFolder(string? configuredPath)
     {
-        try
-        {
-            if (!File.Exists(path))
-            {
-                return LicenceFileState.Missing();
-            }
-
-            var bytes = File.ReadAllBytes(path);
-            var hash = Convert.ToHexString(SHA256.HashData(bytes));
-            return LicenceFileState.Present(hash);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return LicenceFileState.ReadError();
-        }
+        var licence = FolderLicence.Read(FolderLicence.OldFiles(AppContext.BaseDirectory, configuredPath), out var isUnreadable, TimeSpan.Zero);
+        return licence is not null ? LicenceFileState.Present(FolderLicenceFiles.HashOf(licence))
+            : isUnreadable ? LicenceFileState.ReadError()
+            : LicenceFileState.Missing();
     }
 
     internal readonly record struct LicenceFileState(LicenceFileKind Kind, string? ContentHash)

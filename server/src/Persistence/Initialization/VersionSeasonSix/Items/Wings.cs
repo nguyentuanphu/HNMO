@@ -93,6 +93,7 @@ public class Wings : WingsInitializerBase
         var capeOfLord = this.CreateWing(30, 2, 3, LocalizedString.FromResource(() => ItemNames.CapeOfLord), 180, 15, 200, 180, 0, 0, 0, 0, 1, 0, 0, this.BuildOptions((0b00, OptionType.PhysDamage)), 20, 10, this._damageIncreaseByLevelTable, this.CreateCapeOptions());
         capeOfLord.Group = 13;
         capeOfLord.SetGuid(capeOfLord.Group, capeOfLord.Number);
+        Updates.CapeOfLordAbsorptionUpdatePlugInBase.Apply(this.Context, this.GameConfiguration); // 1 % per level instead of 2 %
 
         // The 2nd wings' maximum AG and attack speed options (Season 6/9 server suites); the Cape of Fighter keeps three.
         Updates.SecondWingOptionsUpdatePlugIn.Apply(this.Context, this.GameConfiguration);
@@ -210,7 +211,10 @@ public class Wings : WingsInitializerBase
         feather.MaximumItemLevel = 1;
         feather.Number = 52;
         feather.Group = 13;
-        feather.DropLevel = 120;
+
+        // It only drops by the drop group of the Barracks of Balgass, whose monsters have a level below 120: with a drop
+        // level above theirs, the drop generator would refuse it for every kill.
+        feather.DropLevel = 0;
         feather.Width = 1;
         feather.Height = 2;
         feather.Durability = 1;

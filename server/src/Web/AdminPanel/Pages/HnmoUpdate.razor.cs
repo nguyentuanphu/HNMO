@@ -26,6 +26,7 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
     private Status? _status;
     private string? _error;
     private bool _confirm;
+    private bool _isChecking;
 
     /// <summary>Gets or sets the launcher's address (tests).</summary>
     internal static Func<string>? LauncherUrlForTests { get; set; }
@@ -48,10 +49,16 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
     }
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
     {
-        await this.RefreshAsync(true).ConfigureAwait(true);
-        _ = this.PollAsync();
+        this._isChecking = true;
+        if (this.RendererInfo.IsInteractive)
+        {
+            _ = this.RefreshAsync(true);
+            _ = this.PollAsync();
+        }
+
+        return Task.CompletedTask;
     }
 
     private static string L(string en, string vi) => IsVietnamese ? vi : en;
@@ -88,6 +95,7 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
 
     private async Task RefreshAsync(bool check)
     {
+        this._isChecking = true;
         try
         {
             using var request = CreateControlRequest(HttpMethod.Get, $"{LauncherUrl}/api/control/update{(check ? "?check=1" : string.Empty)}");
@@ -96,7 +104,6 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
             {
                 this._status = null;
                 this._error = L("Open HNMO from the HNMO icon next to the clock → Open admin panel.", "Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị.");
-                await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
                 return;
             }
 
@@ -112,8 +119,14 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
                 this._error = L("The launcher doesn't answer (is HNMO started from its folder?).", "Chương trình khởi động không trả lời (HNMO có được mở từ thư mục của nó không?).");
             }
         }
-
-        await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+        finally
+        {
+            this._isChecking = false;
+            if (!this._stop.IsCancellationRequested)
+            {
+                await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+            }
+        }
     }
 
     private async Task StartAsync()
@@ -191,6 +204,50 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
         return null;
     }
 
+    private static string? LocalizeUpdateMessage(Status status) => status.MessageKey switch
+    {
+        "wrongFile" => L(
+            "A downloaded file doesn't match its hash; nothing was changed. Try again later.",
+            "Tệp tải về không khớp mã băm (hash); chưa có gì thay đổi. Hãy thử lại sau."),
+        "prefetching" => L(
+            "Downloading the update (it installs at the host's quiet time)",
+            "Đang tải bản cập nhật (sẽ cài vào giờ ít người chơi)"),
+        "prefetched" => L(
+            "The update is downloaded; it installs at the host's quiet time.",
+            "Đã tải xong bản cập nhật; sẽ cài vào giờ ít người chơi."),
+        "downloadFailed" => L(
+            "The update download failed; nothing was changed.",
+            "Tải bản cập nhật thất bại; chưa có gì thay đổi."),
+        "checkingFiles" => L(
+            "Checking the installed files",
+            "Đang kiểm tra các tệp đã cài"),
+        "backingUp" => L(
+            "Backing up the save game",
+            "Đang sao lưu dữ liệu game"),
+        "installing" => L(
+            "Installing: HNMO restarts in a moment",
+            "Đang cài đặt: HNMO sẽ khởi động lại trong giây lát"),
+        "installerStillFinishing" => L(
+            "The installer of the last update is still finishing: try again in a minute.",
+            "Trình cài đặt của bản cập nhật trước vẫn đang chạy: hãy thử lại sau một phút."),
+        "restoreInProgress" => L(
+            "Cannot install an update while a backup restore is in progress. Nothing was changed.",
+            "Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu. Chưa có gì thay đổi."),
+        "backupFailed" => L(
+            "The save game couldn't be backed up. Nothing was changed. See save/logs/launcher.log, then try again.",
+            "Không sao lưu được dữ liệu game. Chưa có gì thay đổi. Xem save/logs/launcher.log rồi thử lại."),
+        "backupNotCreated" => L(
+            "The update didn't start: the save game backup before it wasn't made (no backup file). Nothing was changed. See save/logs/launcher.log, then try again.",
+            "Chưa bắt đầu cập nhật: chưa tạo được bản sao lưu trước đó. Chưa có gì thay đổi. Xem save/logs/launcher.log rồi thử lại."),
+        "backupMissingDb" => L(
+            "The update didn't start: the backup before it holds no copy of the database. Nothing was changed. Start HNMO fully, then try again.",
+            "Chưa bắt đầu cập nhật: bản sao lưu trước đó không có bản sao cơ sở dữ liệu. Chưa có gì thay đổi. Hãy bật HNMO đầy đủ rồi thử lại."),
+        "updateFailed" => L(
+            "The update failed before installing; nothing was changed. See save/logs/update.log for details.",
+            "Cập nhật thất bại trước khi cài đặt; chưa có gì thay đổi. Xem chi tiết trong save/logs/update.log."),
+        _ => status.Message,
+    };
+
     /// <summary>The launcher's answer (Updater.cs UpdateStatus).</summary>
     /// <param name="Current">The running version.</param>
     /// <param name="Latest">The offered one.</param>
@@ -206,5 +263,6 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
     /// <param name="Planned">Whether the files to download are known yet (false while the installed files are checked).</param>
     /// <param name="DownloadedBytes">How much of <paramref name="DownloadBytes"/> is downloaded so far.</param>
     /// <param name="CheckFailed">Whether the last check got no answer, so nobody knows whether there is a newer version.</param>
-    internal sealed record Status(string Current, string? Latest, string? Notes, bool Available, string State, int Percent, string? Message, long DownloadBytes, int ChangedFiles, string? OfferProblem = null, bool OfferSigned = false, bool Planned = false, long DownloadedBytes = 0, bool CheckFailed = false);
+    /// <param name="MessageKey">Localization key for <paramref name="Message"/>.</param>
+    internal sealed record Status(string Current, string? Latest, string? Notes, bool Available, string State, int Percent, string? Message, long DownloadBytes, int ChangedFiles, string? OfferProblem = null, bool OfferSigned = false, bool Planned = false, long DownloadedBytes = 0, bool CheckFailed = false, string? MessageKey = null);
 }

@@ -35,6 +35,11 @@ public class CreateCharacterAction
             var character = await this.CreateCharacterAsync(player, characterName, characterClass).ConfigureAwait(false);
             if (character != null)
             {
+                if (player.Account is not ({ IsBot: true } or { IsTemplate: true }))
+                {
+                    HubStatistics.NoteNewCharacter();
+                }
+
                 await player.InvokeViewPlugInAsync<IShowCreatedCharacterPlugIn>(p => p.ShowCreatedCharacterAsync(character)).ConfigureAwait(false);
                 return;
             }
@@ -62,6 +67,29 @@ public class CreateCharacterAction
         return account.Characters.Any(c => c.Attributes.FirstOrDefault(a => a.Definition?.Id == Stats.Level.Id)?.Value >= characterClass.LevelRequirementByCreation);
     }
 
+    /// <summary>
+    /// The flags of the classes which the account may create, for the character list: the client offers exactly the
+    /// classes which the creation accepts.
+    /// </summary>
+    /// <param name="account">The account.</param>
+    /// <param name="configuration">The game configuration.</param>
+    /// <returns>The combined <see cref="CharacterClass.CreationAllowedFlag"/>s.</returns>
+    public static byte GetCreationFlags(DataModel.Entities.Account account, GameConfiguration configuration)
+        => configuration.CharacterClasses
+            .Where(c => c.CreationAllowedFlag != 0 && IsClassInGame(c) && IsClassAvailable(account, c))
+            .Aggregate((byte)0, (current, c) => (byte)(current | c.CreationAllowedFlag));
+
+    /// <summary>
+    /// Whether the class can be created on this server at all. The character starts on the home map, so that must be
+    /// available in the game, too.
+    /// </summary>
+    private static bool IsClassInGame(CharacterClass characterClass)
+        => characterClass.CanGetCreated
+           && characterClass.IsActive
+           && PlugIns.ClassicRules.IsClassAllowed(characterClass.Number)
+           && characterClass.HomeMap is { IsActive: true } homeMap
+           && PlugIns.ClassicRules.IsMapAllowed(homeMap.Number, homeMap.Discriminator);
+
     private async ValueTask<DataModel.Entities.Character?> CreateCharacterAsync(Player player, string name, CharacterClass characterClass)
     {
         var account = player.Account;
@@ -87,22 +115,18 @@ public class CreateCharacterAction
         if (account.Characters.Any(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))
             || await player.PersistenceContext.CharacterNameExistsAsync(name).ConfigureAwait(false))
         {
-            await player.ShowLocalizedBlueMessageAsync(PlayerMessage.CharacterWithNameAlreadyExists).ConfigureAwait(false);
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.CharacterWithNameAlreadyExists)).ConfigureAwait(false);
             return null;
         }
 
         var freeSlot = account.GetFreeCharacterSlot(player.GameContext.Configuration);
         if (freeSlot is null)
         {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.AccountCharacterSlotsFull)).ConfigureAwait(false);
             return null;
         }
 
-        // The character starts on the home map, so it must be available in the game.
-        if (!characterClass.CanGetCreated
-            || !characterClass.IsActive
-            || !PlugIns.ClassicRules.IsClassAllowed(characterClass.Number)
-            || characterClass.HomeMap is not { IsActive: true }
-            || !PlugIns.ClassicRules.IsMapAllowed(characterClass.HomeMap.Number, characterClass.HomeMap.Discriminator))
+        if (!IsClassInGame(characterClass))
         {
             return null;
         }
@@ -149,7 +173,7 @@ public class CreateCharacterAction
                 || message.Contains("ix_character_name_lower", StringComparison.OrdinalIgnoreCase)
                 || message.Contains("23505"))
             {
-                await player.ShowLocalizedBlueMessageAsync(PlayerMessage.CharacterWithNameAlreadyExists).ConfigureAwait(false);
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.CharacterWithNameAlreadyExists)).ConfigureAwait(false);
             }
 
             return null;

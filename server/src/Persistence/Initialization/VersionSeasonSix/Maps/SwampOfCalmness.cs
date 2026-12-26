@@ -744,15 +744,15 @@ internal class SwampOfCalmness : BaseMapInitializer
             monster.AttackSkill = this.GameConfiguration.Skills.FirstOrDefault(s => s.Number == (short)SkillNumber.MonsterSkill);
             var attributes = new Dictionary<AttributeDefinition, float>
             {
-                { Stats.Level, 148 },
+                { Stats.Level, 175 },
                 { Stats.MaximumHealth, 3500000 },
                 { Stats.MinimumPhysBaseDmg, 1850 },
                 { Stats.MaximumPhysBaseDmg, 2400 },
                 { Stats.DefenseBase, 950 },
                 { Stats.AttackRatePvm, 1900 },
                 { Stats.DefenseRatePvm, 1100 },
-                { Stats.PoisonResistance, 250f / 255 },
-                { Stats.IceResistance, 150f / 255 },
+                { Stats.PoisonResistance, 254f / 255 },
+                { Stats.IceResistance, 254f / 255 },
                 { Stats.LightningResistance, 150f / 255 },
                 { Stats.FireResistance, 150f / 255 },
             };

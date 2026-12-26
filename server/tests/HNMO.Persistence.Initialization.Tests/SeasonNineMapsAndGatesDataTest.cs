@@ -19,6 +19,30 @@ using HNMO.Persistence.Initialization.Updates.SeasonNine;
 internal class SeasonNineMapsAndGatesDataTest
 {
     /// <summary>
+    /// The desktop client has its own table of the entrances, because its gate file is Season 6.3's: both must be the same.
+    /// </summary>
+    [Test]
+    public void TheDesktopClientKnowsEveryEntrance()
+    {
+        var folder = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !System.IO.Directory.Exists(System.IO.Path.Combine(folder.FullName, "client", "src", "source")))
+        {
+            folder = folder.Parent;
+        }
+
+        Assert.That(folder, Is.Not.Null);
+        var table = System.IO.File.ReadAllText(System.IO.Path.Combine(folder!.FullName, "client", "src", "source", "World", "MapInfra", "SeasonNineGates.h"));
+        var entrances = System.Text.RegularExpressions.Regex.Matches(table, @"^    \{([\d, ]+)\},\r?$", System.Text.RegularExpressions.RegexOptions.Multiline)
+            .Select(match => string.Join(' ', match.Groups[1].Value.Split(',').Select(value => value.Trim())))
+            .ToList();
+        var exits = SeasonNineMapsCatalog.ExitGates.ToDictionary(gate => (int)gate.Index, gate => gate.MapNumber);
+        var expected = SeasonNineMapsCatalog.EnterGates
+            .Select(gate => FormattableString.Invariant($"{gate.Number} {gate.MapNumber} {gate.X1} {gate.Y1} {gate.X2} {gate.Y2} {gate.TargetGateIndex} {exits[gate.TargetGateIndex]} {gate.LevelRequirement}"))
+            .ToList();
+        Assert.That(entrances, Is.EqualTo(expected));
+    }
+
+    /// <summary>
     /// Verifies Season 9 mode adds the 10 maps with valid 65539-byte terrains, safezones, gates, and spawns.
     /// </summary>
     [Test]
@@ -190,5 +214,67 @@ internal class SeasonNineMapsAndGatesDataTest
                 Assert.That(SeasonNineMapNames.ResourceManager.GetString(key, culture), Is.Not.Null.And.Not.Empty, $"{key} ({cultureName})");
             }
         }
+    }
+
+    /// <summary>
+    /// Verifies that the two NPCs without a function leave their maps on an existing database, that an NPC which the host
+    /// moved or gave a window stays, and that a new database doesn't get them.
+    /// </summary>
+    /// <param name="hostChange">What the host changed at the first NPC.</param>
+    /// <param name="stays">Whether the first NPC stays.</param>
+    /// <returns>A task.</returns>
+    [TestCase("nothing", false)]
+    [TestCase("moved", true)]
+    [TestCase("window", true)]
+    public async Task IdleNpcsLeaveTheirMapsAsync(string hostChange, bool stays)
+    {
+        var (context, config) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        MonsterDefinition AddNpc(short number)
+        {
+            var npc = context.CreateNew<MonsterDefinition>();
+            npc.Number = number;
+            npc.Designation = new LocalizedString("NPC");
+            npc.ObjectKind = NpcObjectKind.PassiveNpc;
+            config.Monsters.Add(npc);
+            return npc;
+        }
+
+        var deruvish = AddNpc(581);
+        var ellin = AddNpc(669);
+        var adniel = AddNpc(582);
+        await new SeasonNineMapsAndGatesUpdatePlugIn(() => true).ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        var acheron = config.Maps.First(m => m.Number == 91);
+        var market = config.Maps.First(m => m.Number == 79);
+        bool IsOn(GameMapDefinition map, MonsterDefinition npc) => map.MonsterSpawns.Any(s => s.MonsterDefinition == npc);
+        Assert.That(IsOn(acheron, deruvish) || IsOn(market, ellin), Is.False, "new database");
+
+        void AddSpawn(GameMapDefinition map, MonsterDefinition npc, byte x, byte y)
+        {
+            var area = context.CreateNew<MonsterSpawnArea>();
+            area.GameMap = map;
+            area.MonsterDefinition = npc;
+            area.X1 = area.X2 = x;
+            area.Y1 = area.Y2 = y;
+            area.Quantity = 1;
+            map.MonsterSpawns.Add(area);
+        }
+
+        AddSpawn(acheron, deruvish, hostChange == "moved" ? (byte)30 : (byte)29, 210);
+        AddSpawn(market, ellin, 113, 132);
+        if (hostChange == "window")
+        {
+            deruvish.NpcWindow = NpcWindow.LegacyQuest;
+        }
+
+        var update = new SeasonNineIdleNpcsUpdatePlugIn(() => true);
+        await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(IsOn(acheron, deruvish), Is.EqualTo(stays));
+            Assert.That(IsOn(market, ellin), Is.False);
+            Assert.That(IsOn(acheron, adniel), Is.True);
+            Assert.That(config.Monsters, Does.Contain(deruvish));
+        });
     }
 }

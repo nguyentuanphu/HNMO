@@ -214,7 +214,7 @@ public class GameContext : AsyncDisposable, IGameContext
     public virtual float MasterExperienceRate => this.Configuration.MasterExperienceRate * PlugIns.HostWindowRuntimeState.GetExperienceMultiplier();
 
     /// <inheritdoc />
-    public virtual bool PvpEnabled { get; }
+    public virtual bool PvpEnabled { get; } = true;
 
     /// <inheritdoc/>
     public GameConfiguration Configuration { get; }
@@ -952,6 +952,16 @@ public class GameContext : AsyncDisposable, IGameContext
 
         try
         {
+            await ItemExpiration.RemoveExpiredItemsAsync(this, DateTime.UtcNow).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"Removing expired items failed: {ex}");
+        }
+
+        try
+        {
+            EventChannels.Register(this);
             if (this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>() is { } plugInPoint)
             {
                 await plugInPoint.ExecuteTaskAsync(this).ConfigureAwait(false);

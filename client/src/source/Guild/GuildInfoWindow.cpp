@@ -29,6 +29,7 @@
 #include "UI/RmlBridge/RmlTheme.h"
 #include "Render/Text/CUIRenderText.h"
 #include "Render/Text/TextWrap.h"
+#include "Guild/GuildConstants.h"
 
 #include <RmlUi/Core/ElementDocument.h>
 
@@ -569,18 +570,7 @@ void mu::ui::window::CGuildInfoWindow::SyncContent()
             score = line(Text, false, 80.f);
             if (Hero->GuildStatus == G_MASTER)
             {
-                const int Class = gCharacterManager.GetBaseClass(CharacterAttribute->Class);
-                if (Class == CLASS_DARK_LORD)
-                {
-                    int nCount = CharacterAttribute->Level / 10 + CharacterAttribute->Charisma / 10;
-                    if (nCount > 80)
-                        nCount = 80;
-                    mu_swprintf(Text, I18N::Game::GuildMembersDD, g_nGuildMemberCount, nCount);
-                }
-                else
-                {
-                    mu_swprintf(Text, I18N::Game::GuildMembersDD, g_nGuildMemberCount, CharacterAttribute->Level / 10);
-                }
+                mu_swprintf(Text, I18N::Game::GuildMembersDD, g_nGuildMemberCount, GuildConstants::kMaximumMembers);
             }
             else
             {

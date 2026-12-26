@@ -92,7 +92,7 @@ public class MuHelper : AsyncDisposable
 
         if (this._player.BackupInventory is not null)
         {
-            // An open trade or crafting dialog keeps a backup of the money, which comes back when it's cancelled.
+            // The helper waits while a trade or crafting dialog is open, so that the money doesn't change during it.
             var vietnamese = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
             await this._player.ShowBlueMessageAsync(vietnamese
                 ? "Hãy đóng cửa sổ giao dịch hoặc ép đồ trước khi bật tự động đánh."
@@ -109,6 +109,7 @@ public class MuHelper : AsyncDisposable
             return false;
         }
 
+        this._player.LiveSessionTracker.RecordZenSpent(requiredMoney);
         await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.StartAsync()).ConfigureAwait(false);
         await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.ConsumeMoneyAsync((uint)requiredMoney)).ConfigureAwait(false);
 
@@ -221,7 +222,7 @@ public class MuHelper : AsyncDisposable
 
     /// <summary>
     /// Takes the fee of the current interval. While a trade or crafting dialog is open, nothing is taken and the helper goes on:
-    /// the dialog keeps a backup of the money, which comes back when it's cancelled.
+    /// the money doesn't change during it.
     /// </summary>
     /// <returns><c>true</c>, if the helper goes on; <c>false</c>, if the fee couldn't be paid.</returns>
     private async ValueTask<bool> TryCollectAsync(CancellationToken cancellationToken)
@@ -242,6 +243,7 @@ public class MuHelper : AsyncDisposable
             cancellationToken).ConfigureAwait(false);
         if (amount > 0)
         {
+            this._player.LiveSessionTracker.RecordZenSpent(amount.Value);
             await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.ConsumeMoneyAsync((uint)amount.Value)).ConfigureAwait(false);
         }
 

@@ -67,29 +67,6 @@
 #zen_text.gold-hundred-thousand { color: #00c918; }
 #zen_text.gold-million { color: #ff9600; }
 #zen_text.gold-ten-million { color: #ff0000; }
-#fee_label {
-	position: absolute;
-	left: 50px;
-	top: 374px;
-	color: #ff0000;
-	background-color: #282828;
-	font-weight: bold;
-	font-size: 1em;
-	white-space: nowrap;
-	pointer-events: none;
-}
-#fee_value {
-	position: absolute;
-	right: 22px;
-	top: 374px;
-	color: #ffdc96;
-	background-color: #282828;
-	font-weight: bold;
-	font-size: 1em;
-	white-space: nowrap;
-	pointer-events: none;
-}
-
 @spritesheet stor-classic-money1-sheet { src: ../../../Classic/Money_01.jpg; stor-classic-money-btn: 0px 0px 24px 24px; }
 @spritesheet stor-classic-money2-sheet { src: ../../../Classic/Money_02.jpg; stor-classic-money-btn-pressed: 0px 0px 24px 24px; }
 @spritesheet stor-classic-lock1-sheet { src: ../../../Classic/Lock_01.jpg; stor-classic-lock: 0px 0px 24px 24px; }

@@ -28,18 +28,23 @@ else
                    placeholder="@Resources.GoogleActorsReauthPlaceholder"
                    @bind="@this._reauthSecret" />
         </div>
+        <div class="table-responsive">
         <table class="table table-striped table-hover">
             <thead>
             <tr>
-                <th class="col-2">@Resources.LoginName</th>
-                <th class="col-2">@Resources.Role</th>
-                <th class="col-1">@Resources.TwoFactor</th>
-                <th class="col-2">@Resources.GoogleColumnHeader</th>
-                <th class="col-2">@Resources.LastLogin</th>
-                <th class="col-3">@Resources.Actions</th>
+                <th>@Resources.LoginName</th>
+                <th>@Resources.Role</th>
+                <th>@Resources.TwoFactor</th>
+                <th>@Resources.GoogleColumnHeader</th>
+                <th>@Resources.LastLogin</th>
+                <th>@Resources.Actions</th>
             </tr>
             </thead>
             <tbody>
+            @if (this._users.Count == 0)
+            {
+                <tr><td colspan="6" class="text-muted text-center py-3">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Quản trị viên sẽ hiện ở đây sau khi bạn tạo tài khoản mới bằng nút tạo bên dưới." : "Admin users appear here once created using the create button below.")</td></tr>
+            }
             @foreach (var user in this._users)
             {
                 this._externalLogins.TryGetValue(user.Id, out var ext);
@@ -139,6 +144,7 @@ else
             }
             </tbody>
         </table>
+        </div>
         <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-sm btn-success" @onclick="@this.OnCreateNewAsync">@Resources.CreateUser</button>
     </div>
 }

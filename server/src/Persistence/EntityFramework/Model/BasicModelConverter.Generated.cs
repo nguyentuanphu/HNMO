@@ -965,6 +965,7 @@ internal sealed class BasicModelConverter
         target.Group = source.Group;
         target.ClientActionPerformed = source.ClientActionPerformed;
         target.LastFinishedQuest = (HNMO.DataModel.Configuration.Quests.QuestDefinition)this.ConvertObject(source.LastFinishedQuest)!;
+        target.FinishedQuestNumbers = source.FinishedQuestNumbers;
         target.ActiveQuest = (HNMO.DataModel.Configuration.Quests.QuestDefinition)this.ConvertObject(source.ActiveQuest)!;
         if (source.RequirementStates is { } requirementStatesItems)
         {
@@ -990,6 +991,7 @@ internal sealed class BasicModelConverter
         target.EffectNumber = source.EffectNumber;
         target.ExpiresAtUtc = source.ExpiresAtUtc;
         target.Value = source.Value;
+        target.IsPurchased = source.IsPurchased;
         return target;
     }
 
@@ -1878,6 +1880,7 @@ internal sealed class BasicModelConverter
         target.Serial = source.Serial;
         target.PentagramElement = source.PentagramElement;
         target.PentagramErrtels = source.PentagramErrtels;
+        target.ExpiresAtUtc = source.ExpiresAtUtc;
         return target;
     }
 

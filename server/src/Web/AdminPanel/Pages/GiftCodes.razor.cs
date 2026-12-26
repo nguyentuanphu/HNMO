@@ -164,8 +164,9 @@ public partial class GiftCodes : ComponentBase
             {
                 errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.GiftCodesErrorItem, item.Group, item.Number));
             }
-            else if (gameConfiguration is not null
-                && gameConfiguration.Items.FirstOrDefault(d => d.Group == item.Group && d.Number == item.Number) is { IsActive: false })
+            else if ((!HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine && item.Group == 14 && item.Number is 215 or 216)
+                || (gameConfiguration is not null
+                    && gameConfiguration.Items.FirstOrDefault(d => d.Group == item.Group && d.Number == item.Number) is { IsActive: false }))
             {
                 errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.GiftCodesErrorInactiveItem, item.Group, item.Number));
             }
@@ -208,6 +209,9 @@ public partial class GiftCodes : ComponentBase
         await this.LoadAsync().ConfigureAwait(true);
         await base.OnInitializedAsync().ConfigureAwait(true);
     }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     private static GiftCodeDefinition Copy(GiftCodeDefinition code) =>
         JsonSerializer.Deserialize<GiftCodeDefinition>(JsonSerializer.Serialize(code)) ?? new GiftCodeDefinition();
@@ -334,7 +338,7 @@ public partial class GiftCodes : ComponentBase
 
             // The codes live in the store; a copy of the settings, so that an unsaved edit doesn't change it.
             var live = JsonSerializer.Deserialize<GiftCodesConfiguration>(JsonSerializer.Serialize(configuration)) ?? new GiftCodesConfiguration();
-            this._engine = new GiftCodeEngine(live, GiftCodeStore.Open(live.FileName));
+            this._engine = HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled() ? null : new GiftCodeEngine(live, GiftCodeStore.Open(live.FileName));
 
             using var context = this.PersistenceContextProvider.CreateNewContext();
             this._gameConfiguration = (await context.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(true)).FirstOrDefault();

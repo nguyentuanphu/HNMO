@@ -57,6 +57,9 @@
   <data name="AwardMoneyFailByFullInventory" xml:space="preserve">
     <value>Không thể nhận zen thưởng, hành trang đã đầy.</value>
   </data>
+  <data name="PrizeOnTheGround" xml:space="preserve">
+    <value>Hành trang đã đầy. Phần thưởng nằm dưới đất cạnh bạn, hãy nhặt trước khi rời đi.</value>
+  </data>
   <data name="TradeMoneyExceedsMaximum" xml:space="preserve">
     <value>Giao dịch đã bị hủy: một người sẽ mang nhiều zen hơn mức hành trang cho phép.</value>
   </data>
@@ -453,6 +456,9 @@
   <data name="MiniGamePlayerKillersCantEnter" xml:space="preserve">
     <value>Sát thủ không được vào!</value>
   </data>
+  <data name="GuildWarIsOff" xml:space="preserve">
+    <value>Guild war đang tắt trên máy chủ này.</value>
+  </data>
   <data name="MiniGameNotDuringGuildWar" xml:space="preserve">
     <value>Không thể vào sự kiện này khi đang chiến tranh guild.</value>
   </data>
@@ -680,6 +686,9 @@
   </data>
   <data name="CommandExtensionsArgumentInvalidType" xml:space="preserve">
     <value>Tham số {0} sai kiểu, cần giá trị kiểu {1}.</value>
+  </data>
+  <data name="CommandExtensionsArgumentOutOfRange" xml:space="preserve">
+    <value>Tham số {0} phải nằm trong khoảng từ {1} đến {2}.</value>
   </data>
   <data name="CommandExtensionsInvalidArgumentCount" xml:space="preserve">
     <value>Lệnh cần {0} tham số nhưng nhận được {1}.</value>
@@ -1006,6 +1015,12 @@ Mở rộng hành trang: {18}</value>
   <data name="ShopCurrencyGoblinPoints" xml:space="preserve">
     <value>Goblin Point</value>
   </data>
+  <data name="PlayerShopHarmonyItem" xml:space="preserve">
+    <value>{0} có thuộc tính Đá Tạo Hóa nên không bán được ở cửa hàng cá nhân. Hãy lấy món này ra rồi mở lại.</value>
+  </data>
+  <data name="PlayerShopItemWithoutPrice" xml:space="preserve">
+    <value>Hãy đặt giá cho mọi món đồ trước khi mở cửa hàng.</value>
+  </data>
   <data name="PlayerShopCurrencyNotAllowed" xml:space="preserve">
     <value>Cửa hàng cá nhân không cho phép giá bằng {0}.</value>
   </data>
@@ -1086,6 +1101,12 @@ Mở rộng hành trang: {18}</value>
   </data>
   <data name="MapIsNotActive" xml:space="preserve">
     <value>Bản đồ này hiện không mở.</value>
+  </data>
+  <data name="PentagramSystemIsOff" xml:space="preserve">
+    <value>Hệ thống Ngũ Hành đang tắt trên máy chủ này.</value>
+  </data>
+  <data name="PentagramWindowHint" xml:space="preserve">
+    <value>Đây là nơi ghép Errtel. Cửa sổ Ngũ Hành cũng mở bằng Ctrl+P.</value>
   </data>
   <data name="MossGambleDisabled" xml:space="preserve">
     <value>Thương nhân Moss hiện đang đóng cửa.</value>
@@ -1183,5 +1204,38 @@ Mở rộng hành trang: {18}</value>
   </data>
   <data name="MessageCommandUsage" xml:space="preserve">
     <value>Cách dùng: {0} [nội dung tin nhắn]</value>
+  </data>
+  <data name="AccountCharacterSlotsFull" xml:space="preserve">
+    <value>Tài khoản đã đạt số lượng nhân vật tối đa.</value>
+  </data>
+  <data name="TimeLimitedItemEnded" xml:space="preserve">
+    <value>{0} của bạn đã hết hạn.</value>
+  </data>
+  <data name="TimeLimitedItemStaysInBag" xml:space="preserve">
+    <value>Vật phẩm này có thời hạn và phải ở lại với nhân vật của bạn cho đến khi hết hạn.</value>
+  </data>
+  <data name="PurchasedBoostIsActive" xml:space="preserve">
+    <value>Bùa mua trong Cash Shop vẫn đang có hiệu lực nên không thể thay thế.</value>
+  </data>
+  <data name="TimedBoostStarted" xml:space="preserve">
+    <value>{0} của bạn đã có hiệu lực cho đến khi hết hạn, kể cả khi bạn offline.</value>
+  </data>
+  <data name="TalismanPlaceSaved" xml:space="preserve">
+    <value>Đã lưu vị trí. Dùng bùa lần nữa để quay lại đây.</value>
+  </data>
+  <data name="TalismanNoPlaceOfDeath" xml:space="preserve">
+    <value>Chưa có vị trí tử vong nào để quay lại.</value>
+  </data>
+  <data name="TalismanNotUsableHere" xml:space="preserve">
+    <value>Không thể dùng bùa ở đây.</value>
+  </data>
+  <data name="CashShopGoblinPointsReceived" xml:space="preserve">
+    <value>Bạn nhận được {0} Goblin Points.</value>
+  </data>
+  <data name="TalismanAlreadyInUse" xml:space="preserve">
+    <value>Một Bùa hộ mệnh của sự cơ động khác đang được sử dụng.</value>
+  </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>Hôm nay người bán này không bán thêm cho bạn nữa (tối đa {0} món mỗi ngày).</value>
   </data>
 </root>

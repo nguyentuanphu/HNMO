@@ -29,6 +29,14 @@ else
             </span>
         </div>
         <div class="card-body">
+            @if (BotLimit.IsLimited)
+            {
+                <div class="alert alert-info" id="bots-limit" role="status">
+                    @string.Format(L("This server can have up to {0} bots at once in a season. With a linked HNMO account there is no such limit. A higher number you saved before is kept.", "Máy chủ này có tối đa {0} bot cùng lúc trong một season. Liên kết tài khoản HNMO thì không còn giới hạn này. Số lớn hơn đã lưu trước đây vẫn được giữ."), BotLimit.Maximum)
+                    <a href="host-profile">@L("Link an account", "Liên kết tài khoản")</a>
+                </div>
+            }
+
             <p class="event-card__summary" id="bots-summary" aria-live="polite">@this.Summary(cfg)</p>
             <div class="d-flex flex-wrap gap-3 mb-3">
                 <div class="form-check form-switch">
@@ -42,6 +50,36 @@ else
                 <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" id="bots-rotation" @bind="cfg.PresenceRotation" />
                     <label class="form-check-label" for="bots-rotation">@L("Fewer bots at night, most in the evening", "Ban đêm ít bot, buổi tối đông nhất")</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="bots-answers" @bind="cfg.AnswerPlayers" />
+                    <label class="form-check-label" for="bots-answers">@L("Bots answer private messages, trades, duels and friend requests", "Bot trả lời tin nhắn riêng, lời mời giao dịch, thách đấu và kết bạn")</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="bots-long-talks" @bind="cfg.LongConversations" disabled="@(!cfg.AnswerPlayers)" />
+                    <label class="form-check-label" for="bots-long-talks">@L("Longer conversations: up to 15 answers for each player in 10 minutes, else 5", "Trò chuyện lâu hơn: mỗi người chơi tối đa 15 câu trả lời trong 10 phút, tắt thì 5")</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="bots-team-play" @bind="cfg.TeamPlay" />
+                    <label class="form-check-label" for="bots-team-play">@L("In a party with a player, bots attack the player's target and wait when the leading player dies", "Khi chung nhóm với người chơi, bot đánh cùng mục tiêu và chờ khi người dẫn nhóm bị chết")</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="bots-careful" @bind="cfg.CarefulFighting" />
+                    <label class="form-check-label" for="bots-careful">@L("Nearly dead bots step back; bots leave crowded places, and avoid places where monsters killed them repeatedly", "Bot gần chết thì lùi lại, bỏ chỗ đông bot, và tránh chỗ quái đã giết nó nhiều lần")</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="bots-nature" @bind="cfg.OwnNature" />
+                    <label class="form-check-label" for="bots-nature">@L("Each bot has its own hours to play and leans to training, fighting or talking", "Mỗi bot có giờ chơi riêng và thiên về luyện cấp, đánh nhau hoặc nói chuyện")</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="bots-stores" @bind="cfg.PersonalStores" />
+                    <label class="form-check-label" for="bots-stores">@L("Bots sell simple gear which they found in a personal store", "Bot mở quầy bán đồ thường nhặt được")</label>
+                    <div class="form-text">@L("For zen, at the price of a merchant or more. Rare gear and jewels are never sold.", "Lấy zen, giá bằng hoặc cao hơn cửa hàng NPC. Không bao giờ bán đồ hiếm và ngọc.")</div>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="bots-guilds" @bind="cfg.BotGuilds" />
+                    <label class="form-check-label" for="bots-guilds">@L("Bots found small guilds of their own", "Bot tự lập các bang hội nhỏ")</label>
+                    <div class="form-text">@L("Players can't join them. Guilds which exist already stay when this is off.", "Người chơi không vào được. Bang đã có vẫn giữ nguyên khi tắt.")</div>
                 </div>
             </div>
 
@@ -94,6 +132,10 @@ else
                     <label class="form-label" for="bots-potion-stock">@L("Potions a bot buys up to (10–255)", "Số bình máu/mana giữ (10–255)")</label>
                     <input id="bots-potion-stock" type="number" min="10" max="255" class="form-control form-control-sm" @bind="cfg.PotionStockCharges" />
                 </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="bots-purchases">@L("Items an account buys from bots a day (0–100)", "Số món mỗi tài khoản mua từ bot mỗi ngày (0–100)")</label>
+                    <input id="bots-purchases" type="number" min="0" max="100" class="form-control form-control-sm" @bind="cfg.MaximumPurchasesPerDay" />
+                </div>
             </div>
 
             <div class="border rounded p-2 bg-light-subtle">
@@ -145,7 +187,7 @@ else
 
             <div class="mb-3">
                 <label class="form-label" for="bots-poc-accounts">@L("Accounts which bots play as well (login names, separated by commas)", "Tài khoản có sẵn cho bot chơi (tên đăng nhập, cách nhau bằng dấu phẩy)")</label>
-                <input id="bots-poc-accounts" class="form-control form-control-sm" placeholder="Ann, Bob" @bind="cfg.ProofOfConceptAccounts" />
+                <input id="bots-poc-accounts" class="form-control form-control-sm" placeholder="Ann, Bob" disabled="@BotLimit.IsLimited" @bind="cfg.ProofOfConceptAccounts" />
                 <div class="form-text">@L("A bot plays the first character of each account. Normally this stays empty.", "Bot chơi nhân vật đầu tiên của mỗi tài khoản. Bình thường để trống.")</div>
             </div>
         </div>
@@ -198,6 +240,8 @@ else
     </section>
 }
 
+<BotTestRunPanel />
+
 <section class="card mb-3" id="bots-monitor">
     <div class="card-header d-flex justify-content-between align-items-center">
         <h2 class="h5 mb-0">@L("5. Bots online now", "5. Bot đang trực tuyến")</h2>
@@ -223,6 +267,9 @@ else
                     <td><PartyBadge PartyMaster="@item.PartyMaster" PartySize="@item.PartySize" /></td>
                     <td>@item.StartedAt.ToString("yyyy-MM-dd HH:mm:ss") UTC</td>
                 </ItemTemplate>
+                <EmptyTemplate>
+                    <td colspan="6" class="text-center text-muted py-3">@L("Active bot accounts appear here once enabled above and started on a game server.", "Tài khoản bot đang chạy sẽ hiện ở đây sau khi bật ở trên và khởi động trên máy chủ game.")</td>
+                </EmptyTemplate>
             </DataTable>
         }
         else

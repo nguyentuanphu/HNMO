@@ -15,6 +15,9 @@ export interface ChatWindowSize { width: number; lines: number }
 export interface BoxWindowSize { width: number; height: number }
 export interface BoxWindowBounds { minW: number; maxW: number; minH: number; maxH: number }
 
+// The longest chat line, the same in the installed game (MAX_CHAT_SIZE).
+export const CHAT_MAX = 90;
+
 export const CHAT_WIDTH_BOUNDS = { min: 260, max: 640, defaultWidth: 281 } as const;
 export const CHAT_LINES_BOUNDS = { min: 3, max: 24, defaultLines: 6 } as const;
 
@@ -120,14 +123,34 @@ export function filterWords(text: string): string {
 
 export interface StoredLine { id: string; text: string; kind: string; time: number; count: number }
 
-export function loadHistory(owner: string): { chat: StoredLine[]; system: StoredLine[] } {
-  if (!owner) return { chat: [], system: [] };
-  const saved = read<{ chat?: StoredLine[]; system?: StoredLine[] }>(HISTORY_KEY + owner.toLowerCase(), {});
+interface StoredHistory { chat?: StoredLine[]; system?: StoredLine[]; account?: string }
+
+/** Whose lines: a character's name is unique only within its season (the start screen's column, 's6' by default). */
+export interface HistoryOwner { name: string; season?: string; account?: string }
+
+const historyKey = (owner: HistoryOwner): string => `${HISTORY_KEY}${owner.season || 's6'}/${owner.name.toLowerCase()}`;
+
+/**
+ * The lines from before the seasons were kept apart. They don't say whose they are, so they stay with the first
+ * account which sees them again; another account's character of the same name doesn't get them.
+ */
+function loadOldHistory(owner: HistoryOwner): StoredHistory {
+  const key = HISTORY_KEY + owner.name.toLowerCase();
+  const old = read<StoredHistory | null>(key, null);
+  const account = owner.account?.toLowerCase();
+  if (!old || !account || (old.account && old.account !== account)) return {};
+  if (!old.account) write(key, { ...old, account });
+  return old;
+}
+
+export function loadHistory(owner: HistoryOwner): { chat: StoredLine[]; system: StoredLine[] } {
+  if (!owner.name) return { chat: [], system: [] };
+  const saved = read<StoredHistory | null>(historyKey(owner), null) ?? loadOldHistory(owner);
   const ok = (line: StoredLine) => typeof line?.text === 'string' && typeof line.kind === 'string';
   return { chat: (saved.chat ?? []).filter(ok), system: (saved.system ?? []).filter(ok) };
 }
 
-export function saveHistory(owner: string, chat: StoredLine[], system: StoredLine[]): void {
-  if (!owner) return;
-  write(HISTORY_KEY + owner.toLowerCase(), { chat: chat.slice(-100), system: system.slice(-30) });
+export function saveHistory(owner: HistoryOwner, chat: StoredLine[], system: StoredLine[]): void {
+  if (!owner.name) return;
+  write(historyKey(owner), { chat: chat.slice(-100), system: system.slice(-30) });
 }

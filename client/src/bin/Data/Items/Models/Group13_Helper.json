@@ -979,8 +979,7 @@
     },
     {
       "number": 77,
-      "file": "Data/s9/Item/PandaPetRing_brown.bmd",
-      "textureFolders": ["s9/Item"],
+      "model": "s9Pandapetringbrown",
       "inventory": {
         "anchor": [0.5, 0.5],
         "offset": [0, -0.0563],
@@ -1905,6 +1904,16 @@
       }
     },
     {
+      "number": 162,
+      "model": "s9Strengamuletblue",
+      "inventory": {
+        "anchor": [0.5, 0.7],
+        "offset": [0.003, -0.013],
+        "rotation": [270, 0, 0],
+        "scale": 0.0028
+      }
+    },
+    {
       "number": 163,
       "file": "Data/s9/Item/RobotRing.bmd",
       "textureFolders": ["s9/Item"],
@@ -1932,6 +1941,29 @@
         "anchor": [0.5, 0.5],
         "offset": [0, -0.056],
         "scale": 0.0022
+      }
+    },
+    {
+      "number": 166,
+      "model": "s9Pandapetringbrown",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0563],
+        "scale": 0.0026
+      }
+    },
+    {
+      "number": 168,
+      "model": "characterCard",
+      "inventory": {
+        "anchor": [0.5, 0.7],
+        "offset": [0.002, -0.04],
+        "rotation": [270, 0, 0],
+        "scale": 0.0028
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "scale": 1
       }
     },
     {

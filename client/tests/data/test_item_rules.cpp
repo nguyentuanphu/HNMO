@@ -194,8 +194,9 @@ TEST_CASE("Rented items have their own rules [data][items][rules]")
 
     CHECK(StoreBan(KrisType, {0, true}));
 
-    CHECK_FALSE(DropBan(ITEM_CHAOS_CARD));
-    CHECK(DropBan(ITEM_CHAOS_CARD, {0, true}));
+    CHECK_FALSE(DropBan(ITEM_DEMON));
+    CHECK(DropBan(ITEM_DEMON, {0, true}));
+    CHECK(DropBan(ITEM_CHAOS_CARD));
 
     CHECK_FALSE(PersonalShopBan(ITEM_DEMON));
     CHECK(PersonalShopBan(ITEM_DEMON, {0, true}));
@@ -226,6 +227,14 @@ TEST_CASE("Potions cannot be repaired [data][items][rules]")
 
     CHECK(RepairBan(ITEM_APPLE));
     CHECK(RepairBan(ITEM_JEWEL_OF_BLESS));
+}
+
+TEST_CASE("Repair all repairs what is worn, but neither the pet nor the bag [data][items][rules]")
+{
+    CHECK(IsRepairedWithAll(EQUIPMENT_WEAPON_RIGHT));
+    CHECK(IsRepairedWithAll(EQUIPMENT_RING_LEFT));
+    CHECK_FALSE(IsRepairedWithAll(EQUIPMENT_HELPER));
+    CHECK_FALSE(IsRepairedWithAll(MAX_EQUIPMENT));
 }
 
 TEST_CASE("Valuable items ask for confirmation [data][items][rules]")

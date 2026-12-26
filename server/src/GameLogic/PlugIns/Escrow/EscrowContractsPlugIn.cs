@@ -113,7 +113,7 @@ public sealed class EscrowContractsPlugIn :
         if (item is not null)
         {
             ItemTraceHelper.RecordMove(item, ItemMoveKinds.Escrow, actorAccount, actorCharacter, targetAccount, targetCharacter, details);
-            if (!ItemTraceHelper.IsValuable(item) && GiftItemRegistry.IsBound(item.Serial) && item.Serial is { } boundSerial && boundSerial != Guid.Empty)
+            if (!ItemTraceHelper.IsValuable(item) && item.IsBoundToOwner() && item.Serial is { } boundSerial && boundSerial != Guid.Empty)
             {
                 ItemTraceRegistry.RecordMove(
                     new ItemTraceEvent(Guid.NewGuid(), boundSerial, ItemMoveKinds.Escrow, actorAccount, actorCharacter, targetAccount, targetCharacter, details, DateTimeOffset.UtcNow),
@@ -299,6 +299,23 @@ public sealed class EscrowContractsPlugIn :
         }
 
         this._lastExpireUtc = now;
+
+        // A payment which arrived in time comes before the check for contracts which ran out.
+        foreach (var (payment, result, contract) in EscrowHostPayments.CarryOut(this.GetHostEngine(), this.GetEngine().Store, BankTopUpOutbox.For(HNMO.Interfaces.HnmoStateOwnership.PaidEscrowSection), now))
+        {
+            ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+            {
+                Id = $"esc-hvp-{Guid.NewGuid():N}",
+                TimestampUtc = now,
+                Kind = ActivityKind.Trade,
+                Account = contract?.AcceptedByLogin ?? "SYSTEM",
+                PartnerAccount = contract?.SellerLogin ?? string.Empty,
+                Details = result == "Ok"
+                    ? $"Host VND payment {payment.Reference} released {contract?.ContractId} ({payment.AmountVnd:N0} VND); seller payout queued."
+                    : $"Host VND payment {payment.Reference} for {contract?.ContractId ?? payment.Note} ({payment.AmountVnd:N0} VND): {result}. Nothing was released; check whether the money is owed back.",
+            });
+        }
+
         var expired = this.GetEngine().ExpireDueContracts(now);
         var directChanged = this.GetDirectEngine().ProcessTimeouts(now);
         var hostChanged = this.GetHostEngine().ProcessHostTimeouts(now);
@@ -606,6 +623,19 @@ public sealed class EscrowContractsPlugIn :
                     || string.Equals(c.AcceptedByLogin, login, StringComparison.OrdinalIgnoreCase))
                 .Take(100)
                 .Select(c => EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, login, redactForList: true), login).WithoutOtherLogins(login))
+                .ToList(),
+            lapsedReservations = data.Contracts
+                .Select(c => (Contract: c, Reservation: EscrowDirectVndEngine.FindLapsedReservation(c, login, nowUtc)))
+                .Where(x => x.Reservation is not null)
+                .Select(x => new
+                {
+                    contractId = x.Contract.ContractId,
+                    sellerCharacter = x.Contract.SellerCharacter,
+                    priceAmount = x.Contract.PriceAmount,
+                    paymentReference = x.Reservation!.PaymentReference,
+                    disputeUntilSydney = EscrowEngine.ToSydneyText(x.Reservation.LapsedAtUtc + EscrowLapsedReservation.DisputeTime),
+                    isNoted = x.Reservation.ClaimedAtUtc is not null,
+                })
                 .ToList(),
             historyContracts = data.Contracts
                 .Where(c => c.Status is not EscrowContractStatus.Open and not EscrowContractStatus.Frozen and not EscrowContractStatus.ReservedForPayment and not EscrowContractStatus.BuyerMarkedPaid and not EscrowContractStatus.Disputed)
@@ -945,6 +975,12 @@ public sealed class EscrowContractsPlugIn :
         var cfg = engine.Configuration;
         var now = DateTime.UtcNow;
 
+        if (TestModeSpeedController.Default.HasUsedSpeedUp(login))
+        {
+            await this.SendStateAsync(player, true, "A test account can't use escrow after the speed-up was used on this server.", "Tài khoản thử không thể dùng ký gửi sau khi máy chủ này đã dùng tăng tốc.", true).ConfigureAwait(false);
+            return;
+        }
+
         if (directVnd && !EscrowDirectVndEngine.IsCompliantAndEnabled(cfg))
         {
             await this.SendStateAsync(player, true, "Direct P2P VND mode is disabled.", "Hợp đồng VND trực tiếp hiện đang tắt.", true).ConfigureAwait(false);
@@ -1042,7 +1078,7 @@ public sealed class EscrowContractsPlugIn :
                 return;
             }
 
-            if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+            if (item.IsBoundToOwner())
             {
                 await this.SendStateAsync(player, true, "Bound gift items cannot be placed in escrow.", "Vật phẩm quà tặng đã khóa không thể ký gửi.", true).ConfigureAwait(false);
                 return;
@@ -1588,10 +1624,16 @@ public sealed class EscrowContractsPlugIn :
         var (err, disputed) = existing?.HostVnd is not null
             ? this.GetHostEngine().OpenHostDispute(login, cid, reason, now)
             : this.GetDirectEngine().OpenDispute(login, cid, reason, now);
-        if (err != "Ok" || disputed is null)
+        if (err is not ("Ok" or "ClaimNoted") || disputed is null)
         {
             var (en, vi) = TranslateError(err, this.GetEngine().Configuration);
             await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
+            return;
+        }
+
+        if (err == "ClaimNoted")
+        {
+            await this.SendStateAsync(player, true, $"Your dispute about {disputed.ContractId} is noted. Admin will review.", $"Đã ghi nhận tranh chấp của bạn về {disputed.ContractId}. QTV sẽ xem xét.").ConfigureAwait(false);
             return;
         }
 
@@ -1777,6 +1819,12 @@ public sealed class EscrowContractsPlugIn :
         var engine = this.GetEngine();
         var cfg = engine.Configuration;
         var now = DateTime.UtcNow;
+
+        if (TestModeSpeedController.Default.HasUsedSpeedUp(login))
+        {
+            await this.SendStateAsync(player, true, "A test account can't use escrow after the speed-up was used on this server.", "Tài khoản thử không thể dùng ký gửi sau khi máy chủ này đã dùng tăng tốc.", true).ConfigureAwait(false);
+            return;
+        }
 
         if (!EscrowEngine.MeetsAccountAgeRequirement(cfg, player.Account.RegistrationDate, now))
         {
@@ -2002,6 +2050,16 @@ public sealed class EscrowContractsPlugIn :
             return;
         }
 
+        // The contract is completed, so the seller's coins are owed from here on: written down before anything can stop.
+        var sellerPayout = completed.PriceCurrency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints
+                           && completed.NetSellerProceeds > 0
+            ? new CoinGrant(completed.SellerLogin, MapCoinType(completed.PriceCurrency), (int)Math.Min(int.MaxValue, completed.NetSellerProceeds), $"Escrow {completed.ContractId} payout", $"escrow:{completed.ContractId}")
+            : null;
+        if (sellerPayout is not null)
+        {
+            MissionCoinGranter.Owe(sellerPayout, GrantedBy, player.Logger);
+        }
+
         if (completed.PriceCurrency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints
             && completed.BuyerTotalDebit > 0)
         {
@@ -2016,14 +2074,9 @@ public sealed class EscrowContractsPlugIn :
         }
 
         // Payout seller coins immediately via MissionCoinGranter (works online/offline idempotently).
-        if (completed.PriceCurrency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints
-            && completed.NetSellerProceeds > 0)
+        if (sellerPayout is not null)
         {
-            var coinType = MapCoinType(completed.PriceCurrency);
-            await MissionCoinGranter.GrantAsync(
-                player.GameContext,
-                new CoinGrant(completed.SellerLogin, coinType, (int)Math.Min(int.MaxValue, completed.NetSellerProceeds), $"Escrow {completed.ContractId} payout", $"escrow:{completed.ContractId}"),
-                GrantedBy).ConfigureAwait(false);
+            await MissionCoinGranter.GrantAsync(player.GameContext, sellerPayout, GrantedBy).ConfigureAwait(false);
         }
 
         ActivityLogPlugIn.RecordExternal(new ActivityLogEntry

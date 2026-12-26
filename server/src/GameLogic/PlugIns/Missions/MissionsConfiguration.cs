@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.Missions;
 
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using HNMO.DataModel.Configuration;
 
@@ -141,13 +142,26 @@ public class MissionsConfiguration
     /// Creates the default missions.
     /// </summary>
     /// <returns>The missions.</returns>
-    public static List<MissionDefinition> CreateDefaultMissions()
+    public static List<MissionDefinition> CreateDefaultMissions() => CreateDefaultMissions(isClassic: false);
+
+    /// <summary>
+    /// Creates the default missions for a realm.
+    /// </summary>
+    /// <param name="isClassic">Whether the realm is Classic 0.97d (no Chaos Castle).</param>
+    /// <returns>The missions.</returns>
+    public static List<MissionDefinition> CreateDefaultMissions(bool isClassic)
     {
         static MissionItemReward Jewel(short group, short number, int count = 1) => new() { Group = group, Number = number, Count = count };
+        var eventTitleEn = isClassic
+            ? "Take part in an event to the end (Blood Castle or Devil Square)"
+            : "Take part in an event to the end (Blood Castle, Devil Square or Chaos Castle)";
+        var eventTitleVi = isClassic
+            ? "Tham gia một sự kiện đến cuối (Huyết Lâu hoặc Quảng Trường Quỷ)"
+            : "Tham gia một sự kiện đến cuối (Huyết Lâu, Quảng Trường Quỷ hoặc Hỗn Nguyên Lâu)";
         return
         [
             new() { Id = "daily-kill", Period = MissionPeriod.Daily, Kind = MissionKind.KillMonsters, Target = 300, TitleEn = "Defeat 300 monsters", TitleVi = "Hạ gục 300 quái vật", Reward = new() { Zen = 500_000, Coins = 10 } },
-            new() { Id = "daily-event", Period = MissionPeriod.Daily, Kind = MissionKind.FinishEvent, Target = 1, TitleEn = "Take part in an event to the end (Blood Castle, Devil Square or Chaos Castle)", TitleVi = "Tham gia một sự kiện đến cuối (Huyết Lâu, Quảng Trường Quỷ hoặc Hỗn Nguyên Lâu)", Reward = new() { Items = [Jewel(14, 13)], Coins = 10 } },
+            new() { Id = "daily-event", Period = MissionPeriod.Daily, Kind = MissionKind.FinishEvent, Target = 1, TitleEn = eventTitleEn, TitleVi = eventTitleVi, Reward = new() { Items = [Jewel(14, 13)], Coins = 10 } },
             new() { Id = "daily-mix", Period = MissionPeriod.Daily, Kind = MissionKind.ChaosMachineMix, Target = 3, TitleEn = "Make 3 successful mixes at the chaos machine", TitleVi = "Pha chế thành công 3 lần ở máy Chaos", Reward = new() { Zen = 300_000, Coins = 5 } },
             new() { Id = "daily-zen", Period = MissionPeriod.Daily, Kind = MissionKind.PickUpZen, Target = 1_000_000, TitleEn = "Pick up 1,000,000 zen", TitleVi = "Nhặt 1.000.000 Zen", Reward = new() { Coins = 5 } },
             new() { Id = "daily-online", Period = MissionPeriod.Daily, Kind = MissionKind.PlayMinutes, Target = 60, TitleEn = "Play for 60 minutes", TitleVi = "Chơi 60 phút", Reward = new() { Zen = 200_000, Coins = 5 } },
@@ -156,6 +170,36 @@ public class MissionsConfiguration
             new() { Id = "weekly-mix", Period = MissionPeriod.Weekly, Kind = MissionKind.ChaosMachineMix, Target = 15, TitleEn = "Make 15 successful mixes at the chaos machine", TitleVi = "Pha chế thành công 15 lần ở máy Chaos", Reward = new() { Items = [Jewel(14, 16)], Coins = 30 } },
             new() { Id = "weekly-level", Period = MissionPeriod.Weekly, Kind = MissionKind.LevelUp, Target = 30, TitleEn = "Gain 30 levels", TitleVi = "Lên 30 cấp", Reward = new() { Zen = 2_000_000, Coins = 30 } },
         ];
+    }
+
+    /// <summary>
+    /// Gets the configuration for what this host has. Coins which a player earned before and which wait are still given.
+    /// </summary>
+    /// <param name="hasCalendar">Whether the host has the daily check-in.</param>
+    /// <param name="hasCoins">Whether the host has quests and other ways to earn coins by playing.</param>
+    /// <returns>This configuration when nothing is held back; otherwise a copy, so that the settings of the host stay.</returns>
+    public MissionsConfiguration For(bool hasCalendar, bool hasCoins)
+    {
+        if (hasCalendar && hasCoins)
+        {
+            return this;
+        }
+
+        var copy = JsonSerializer.Deserialize<MissionsConfiguration>(JsonSerializer.Serialize(this))!;
+        copy.LoginCalendar.Enabled &= hasCalendar;
+        if (!hasCoins)
+        {
+            copy.OnlineTime.Enabled = copy.Milestones.Enabled = copy.Invite.Enabled = false;
+            copy.StreakBonus.Coins = 0;
+            foreach (var mission in copy.Missions.Where(m => m.Reward.Coins > 0))
+            {
+                // A quest which also gives zen or items goes on for these; one which gives only coins pauses.
+                mission.Reward.Coins = 0;
+                mission.Enabled &= !mission.Reward.IsEmpty;
+            }
+        }
+
+        return copy;
     }
 
     /// <summary>

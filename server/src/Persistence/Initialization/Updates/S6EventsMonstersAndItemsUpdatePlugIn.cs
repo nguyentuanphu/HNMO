@@ -48,12 +48,13 @@ public class S6EventsMonstersAndItemsUpdatePlugIn : UpdatePlugInBase
         ApplyMonsters(context, gameConfiguration);
     }
 
-    /// <summary>Adds missing Mining and Rummy items idempotently.</summary>
+    /// <summary>Adds the missing Lucky Coin, Mining and Rummy items idempotently.</summary>
     /// <param name="context">The persistence context.</param>
     /// <param name="gameConfiguration">The game configuration.</param>
     internal static void ApplyItems(IContext context, GameConfiguration gameConfiguration)
     {
         EnsureItem(context, gameConfiguration, 0, 41, LocalizedString.FromResource(() => ItemNames.PandoraPick), 2, 2, 255);
+        EnsureItem(context, gameConfiguration, 14, 100, LocalizedString.FromResource(() => ItemNames.LuckyCoin), 1, 1, 255);
         EnsureItem(context, gameConfiguration, 14, 215, LocalizedString.FromResource(() => ItemNames.CardPiece), 1, 1, 24);
         EnsureItem(context, gameConfiguration, 14, 216, LocalizedString.FromResource(() => ItemNames.CardDeck), 1, 1, 1);
     }
@@ -241,7 +242,23 @@ public class S6EventsMonstersAndItemsUpdatePlugIn : UpdatePlugInBase
         gameConfiguration.Items.Add(item);
     }
 
-    private static MonsterDefinition? EnsureMonster(
+    /// <summary>Adds a monster, unless its number exists.</summary>
+    /// <param name="context">The persistence context.</param>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <param name="number">The number.</param>
+    /// <param name="designation">The name.</param>
+    /// <param name="objectKind">The kind.</param>
+    /// <param name="moveRange">The move range.</param>
+    /// <param name="attackRange">The attack range.</param>
+    /// <param name="viewRange">The view range.</param>
+    /// <param name="moveDelayMs">The move delay.</param>
+    /// <param name="attackDelayMs">The attack delay.</param>
+    /// <param name="respawnSeconds">The respawn time.</param>
+    /// <param name="attribute">The attribute.</param>
+    /// <param name="attackSkill">The attack skill.</param>
+    /// <param name="stats">The stats.</param>
+    /// <returns>The new monster, or <c>null</c>.</returns>
+    internal static MonsterDefinition? EnsureMonster(
         IContext context,
         GameConfiguration gameConfiguration,
         short number,
@@ -257,8 +274,9 @@ public class S6EventsMonstersAndItemsUpdatePlugIn : UpdatePlugInBase
         Skill? attackSkill,
         (AttributeDefinition Stat, float Value)[] stats)
     {
-        if (gameConfiguration.Monsters.Any(m => m.Number == number))
+        if (gameConfiguration.Monsters.FirstOrDefault(m => m.Number == number) is { } existing)
         {
+            NameEmptyValues(existing, gameConfiguration, stats);
             return null;
         }
 
@@ -278,7 +296,7 @@ public class S6EventsMonstersAndItemsUpdatePlugIn : UpdatePlugInBase
         foreach (var (stat, value) in stats)
         {
             var attr = context.CreateNew<MonsterAttribute>();
-            attr.AttributeDefinition = stat;
+            attr.AttributeDefinition = stat.GetPersistent(gameConfiguration);
             attr.Value = value;
             monster.Attributes.Add(attr);
         }
@@ -286,5 +304,28 @@ public class S6EventsMonstersAndItemsUpdatePlugIn : UpdatePlugInBase
         monster.SetGuid(number);
         gameConfiguration.Monsters.Add(monster);
         return monster;
+    }
+
+    /// <summary>
+    /// Values of a monster which were saved without saying what they are (health, damage, ...) get their meaning back.
+    /// A monster whose values are all named stays as it is.
+    /// </summary>
+    private static void NameEmptyValues(MonsterDefinition monster, GameConfiguration gameConfiguration, (AttributeDefinition Stat, float Value)[] stats)
+    {
+        var nameless = monster.Attributes.Where(a => a.AttributeDefinition is null).ToList();
+        var missing = stats.Where(s => monster.Attributes.All(a => a.AttributeDefinition != s.Stat)).ToList();
+        foreach (var attribute in nameless.OrderBy(a => missing.Any(s => s.Value.Equals(a.Value)) ? 0 : 1))
+        {
+            var index = missing.FindIndex(s => s.Value.Equals(attribute.Value));
+            if (missing.Count == 0)
+            {
+                break;
+            }
+
+            var (stat, value) = missing[Math.Max(index, 0)];
+            missing.RemoveAt(Math.Max(index, 0));
+            attribute.AttributeDefinition = stat.GetPersistent(gameConfiguration);
+            attribute.Value = value;
+        }
     }
 }

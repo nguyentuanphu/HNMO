@@ -23,7 +23,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForTradeContext
                 "HNMO.Persistence.EntityFramework.Model.CharacterQuestState",
                 typeof(HNMO.Persistence.EntityFramework.Model.CharacterQuestState),
                 baseEntityType,
-                propertyCount: 6,
+                propertyCount: 7,
                 navigationCount: 1,
                 foreignKeyCount: 1,
                 unnamedIndexCount: 1,
@@ -61,6 +61,14 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForTradeContext
                 fieldInfo: typeof(HNMO.DataModel.Entities.CharacterQuestState).GetField("<ClientActionPerformed>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 sentinel: false);
             clientActionPerformed.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var finishedQuestNumbers = runtimeEntityType.AddProperty(
+                "FinishedQuestNumbers",
+                typeof(string),
+                propertyInfo: typeof(HNMO.DataModel.Entities.CharacterQuestState).GetProperty("FinishedQuestNumbers", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Entities.CharacterQuestState).GetField("<FinishedQuestNumbers>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                nullable: true);
+            finishedQuestNumbers.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var group = runtimeEntityType.AddProperty(
                 "Group",

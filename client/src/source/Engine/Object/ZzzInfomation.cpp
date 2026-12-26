@@ -6,6 +6,7 @@
 #include "UI/Core/UIManager.h"
 #include "Engine/Object/ZzzInfomation.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "World/MapInfra/SeasonNineGates.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Utilities/FileHandle.h"
 
@@ -25,6 +26,7 @@
 #include "Render/Textures/ZzzOpenglUtil.h"
 
 #include "Render/Terrain/ZzzLodTerrain.h"
+#include "GameLogic/Combat/ClassCombatRates.h"
 #include "GameLogic/Items/CSItemOption.h"
 #include "GameLogic/Pets/GIPetManager.h"
 #include "GameLogic/Items/CComGem.h"
@@ -182,6 +184,20 @@ void OpenGateScript(const wchar_t* FileName)
     else
     {
         DataFileIO::ReportUnusableFile(FileName, L"File not exist.");
+    }
+
+    for (const auto& entrance : World::SeasonNineGates::Entrances)
+    {
+        GATE_ATTRIBUTE& gate = GateAttribute[entrance.Number];
+        gate.Flag = 1;
+        gate.Map = entrance.Map;
+        gate.x1 = entrance.X1;
+        gate.y1 = entrance.Y1;
+        gate.x2 = entrance.X2;
+        gate.y2 = entrance.Y2;
+        gate.Target = static_cast<WORD>(entrance.Target);
+        gate.Level = static_cast<WORD>(entrance.Level);
+        GateAttribute[entrance.Target].Map = entrance.TargetMap;
     }
 }
 
@@ -711,7 +727,8 @@ static int64_t FixedPrice(int type)
     }
 }
 
-int64_t ItemValue(const ITEM* ip, int goldType)
+// The price of the item; a stack whose price has no pieces in it yet costs `pieces` times as much.
+static int64_t PriceOf(const ITEM* ip, int goldType, int64_t pieces)
 {
     if (ip->Type == -1) return 0;
 
@@ -721,7 +738,7 @@ int64_t ItemValue(const ITEM* ip, int goldType)
 
     if (p->iZen != 0)
     {
-        Gold = p->iZen;
+        Gold = std::min<int64_t>(p->iZen * pieces, 2000000000LL);
 
         if (goldType)
         {
@@ -738,6 +755,7 @@ int64_t ItemValue(const ITEM* ip, int goldType)
 
     int Type = ip->Type / MAX_ITEM_INDEX;
     int Level = ip->Level;
+    const bool isWing = GameLogic::Items::IsWingItem(ip);
     bool Excellent = false;
     for (int i = 0; i < ip->SpecialNum; i++)
     {
@@ -754,10 +772,13 @@ int64_t ItemValue(const ITEM* ip, int goldType)
         case AT_IMPROVE_DAMAGE_PERCENT:
         case AT_IMPROVE_MAGIC_LEVEL:
         case AT_IMPROVE_MAGIC_PERCENT:
-        case AT_IMPROVE_ATTACK_SPEED:
         case AT_IMPROVE_GAIN_LIFE:
         case AT_IMPROVE_GAIN_MANA:
             Excellent = true;
+            break;
+        case AT_IMPROVE_ATTACK_SPEED:
+            // The attack speed of second wings is one of their own options, no excellent one.
+            Excellent = Excellent || !isWing;
             break;
         }
     }
@@ -1124,6 +1145,7 @@ int64_t ItemValue(const ITEM* ip, int goldType)
     else if (((Type == 12 && (ip->Type > ITEM_WINGS_OF_DARKNESS
         && !(ip->Type >= ITEM_WING_OF_STORM && ip->Type <= ITEM_WING_OF_DIMENSION)
         && (ip->Type != ITEM_CAPE_OF_OVERRULE)
+        && !(ip->Type >= ITEM_SEASON_NINE_WING_FIRST && ip->Type <= ITEM_SEASON_NINE_WING_LAST)
         )) || Type == 13 || Type == 15))
     {
         Gold = (long long)100 + Level2 * Level2 * Level2;
@@ -1155,7 +1177,7 @@ int64_t ItemValue(const ITEM* ip, int goldType)
         case 15:Level2 += 365; break;
         }
         if ((Type == 12 && ip->Type <= ITEM_WINGS_OF_DARKNESS) || ip->Type == ITEM_CAPE_OF_LORD || (ip->Type >= ITEM_WING_OF_STORM && ip->Type <= ITEM_WING_OF_DIMENSION)
-            || (ip->Type == ITEM_CAPE_OF_OVERRULE))
+            || (ip->Type == ITEM_CAPE_OF_OVERRULE) || (ip->Type >= ITEM_SEASON_NINE_WING_FIRST && ip->Type <= ITEM_SEASON_NINE_WING_LAST))
         {
             Gold = (long long)(40000000 + ((40 + Level2) * Level2 * Level2 * 11));
         }
@@ -1197,6 +1219,7 @@ int64_t ItemValue(const ITEM* ip, int goldType)
             case AT_SKILL_BEAST_UPPERCUT:
             case AT_SKILL_BEAST_UPPERCUT_STR:
             case AT_SKILL_BEAST_UPPERCUT_MASTERY:
+            case AT_SKILL_PHOENIX_SHOT:
                 Gold += (long long)((double)Gold * 1.5f);
                 break;
             case AT_IMPROVE_DAMAGE:
@@ -1208,6 +1231,7 @@ int64_t ItemValue(const ITEM* ip, int goldType)
 
                     || (ip->Type >= ITEM_WING_OF_STORM && ip->Type <= ITEM_WING_OF_DIMENSION)
                     || (ip->Type >= ITEM_CAPE_OF_FIGHTER && ip->Type <= ITEM_CAPE_OF_OVERRULE)
+                    || (ip->Type >= ITEM_SEASON_NINE_WING_FIRST && ip->Type <= ITEM_SEASON_NINE_WING_LAST)
                     )    //  날개.
                 {
                     int iOption = ip->SpecialValue[i];
@@ -1254,8 +1278,10 @@ int64_t ItemValue(const ITEM* ip, int goldType)
             case AT_IMPROVE_MAGIC_PERCENT:
             case AT_IMPROVE_GAIN_LIFE:
             case AT_IMPROVE_GAIN_MANA:
-            case AT_IMPROVE_ATTACK_SPEED:
                 Gold += Gold;
+                break;
+            case AT_IMPROVE_ATTACK_SPEED:
+                Gold += isWing ? (int64_t)((double)Gold * 25 / 100) : Gold;
                 break;
             case AT_IMPROVE_EVADE:
                 Gold += Gold;
@@ -1272,9 +1298,11 @@ int64_t ItemValue(const ITEM* ip, int goldType)
                 break;
             }
         }
-        Gold += g_SocketItemMgr.CalcSocketBonusItemValue(ip, Gold);
+        // The option of the Jewel of Guardian (380). Sockets don't count: the server's price has none.
+        if (ip->option_380)
+            Gold += Gold * 16 / 100;
     }
-    Gold = std::min<int64_t>(Gold, 2000000000LL);
+    Gold = std::min<int64_t>(Gold * pieces, 2000000000LL);
 
     if (goldType == 2)
     {
@@ -1302,9 +1330,9 @@ int64_t ItemValue(const ITEM* ip, int goldType)
     else if (ip->Type == ITEM_CLAW_OF_BEAST)
         Gold = (long long)ip->Durability * 1000 * share;
     else if (ip->Type == ITEM_FRAGMENT_OF_HORN)
-        Gold = 10000 * share;
+        Gold = 10000 * share * pieces;
     else if (ip->Type == ITEM_BROKEN_HORN)
-        Gold = 30000 * share;
+        Gold = 30000 * share * pieces;
     else if (ip->Type == ITEM_HORN_OF_FENRIR)
         Gold = 50000 * share;
 
@@ -1374,6 +1402,27 @@ EXIT_CALCULATE:
         Gold = 0;
 
     return (int64_t)Gold;
+}
+
+int64_t ItemValue(const ITEM* ip, int goldType)
+{
+    if (ip->Type == -1) return 0;
+
+    const ITEM_ATTRIBUTE& attribute = ItemAttribute[ip->Type];
+    int64_t pieces = 1;
+    if (ip->Durability > 1 && attribute.Durability <= 1 && attribute.m_byItemSlot >= MAX_EQUIPMENT && !GameLogic::Items::IsDarkLordPet(ip))
+    {
+        // A stack costs its pieces (the server's ScaleByQuantity); the items which always were counted by the piece
+        // (potions, Symbol of Kundun, ...) have them in their price.
+        ITEM one = *ip;
+        one.Durability = 1;
+        if (PriceOf(ip, 0, 1) == PriceOf(&one, 0, 1))
+        {
+            pieces = ip->Durability;
+        }
+    }
+
+    return PriceOf(ip, goldType, pieces);
 }
 
 bool IsRequireEquipItem(ITEM* pItem)
@@ -1698,11 +1747,8 @@ void CHARACTER_MACHINE::CalculateDamage()
 
         case CLASS_DARK:
         {
-            int minValue[2] = { 7, 10 };
-            int maxValue[2] = { 4, 5 };
-
-            minValue[0] = 6; minValue[1] = 12;
-            maxValue[0] = 4; maxValue[1] = 9;
+            constexpr int minValue[2] = { 6, GameLogic::Combat::kGladiatorMinDamageEnergyDivisor };
+            constexpr int maxValue[2] = { 4, GameLogic::Combat::kGladiatorMaxDamageEnergyDivisor };
 
             Character.AttackDamageMinRight = (Strength / minValue[0]) + Energy / minValue[1];
             Character.AttackDamageMaxRight = (Strength / maxValue[0]) + Energy / maxValue[1];
@@ -2168,95 +2214,86 @@ void CHARACTER_MACHINE::CalculateCurseDamage()
 
 void CHARACTER_MACHINE::CalculateAttackRating()
 {
-    WORD Strength = Character.Strength + Character.AddStrength;
-    WORD Dexterity = Character.Dexterity + Character.AddDexterity;
-    WORD Charisma = Character.Charisma + Character.AddCharisma;
+    const WORD Strength = Character.Strength + Character.AddStrength;
+    const WORD Dexterity = Character.Dexterity + Character.AddDexterity;
+    const WORD Charisma = Character.Charisma + Character.AddCharisma;
+    const int totalLevel = Character.Level + gCharacterManager.GetHeroMasterLevel();
 
-    if (gCharacterManager.GetBaseClass(Character.Class) == CLASS_DARK_LORD)
-    {
-        Character.AttackRating = static_cast<WORD>(
-            (((Character.Level * 5) + (Dexterity * 5) / 2) + (Strength / 6) + (Charisma / 10)) & 0xFFFF);
-    }
-    else if (gCharacterManager.GetBaseClass(Character.Class) == CLASS_RAGEFIGHTER)
-    {
-        Character.AttackRating =
-            static_cast<WORD>((((Character.Level * 3) + (Dexterity * 5) / 4) + (Strength / 6)) & 0xFFFF);
-    }
-    else
-    {
-        Character.AttackRating = static_cast<WORD>((((Character.Level * 5) + (Dexterity * 3) / 2) + (Strength / 4)) & 0xFFFF);
-    }
+    WORD setBonus = 0;
+    g_csItemOption.PlusSpecial(&setBonus, AT_SET_OPTION_IMPROVE_ATTACKING_PERCENT);
 
-    g_csItemOption.PlusSpecial(&Character.AttackRating, AT_SET_OPTION_IMPROVE_ATTACKING_PERCENT);
-
-    Character.AttackRating += g_SocketItemMgr.m_StatusBonus.m_iAttackRateBonus;
+    const auto rate = GameLogic::Combat::BaseAttackRate(gCharacterManager.GetBaseClass(Character.Class), totalLevel,
+                                                        Strength, Dexterity, Charisma);
+    Character.AttackRating = static_cast<int>(rate) + setBonus + g_SocketItemMgr.m_StatusBonus.m_iAttackRateBonus;
 }
 
 void CHARACTER_MACHINE::CalculateAttackRatingPK()
 {
     WORD Dexterity;
     Dexterity = Character.Dexterity + Character.AddDexterity;
+    const float totalLevel = static_cast<float>(Character.Level + gCharacterManager.GetHeroMasterLevel());
     int CharacterClass = gCharacterManager.GetBaseClass(Character.Class);
 
     float tmpf = 0.f;
     switch (CharacterClass)
     {
     case CLASS_KNIGHT:
-        tmpf = (float)Character.Level * 3 + (float)Dexterity * 4.5f;
+        tmpf = totalLevel * 3 + (float)Dexterity * 4.5f;
         break;
     case CLASS_DARK_LORD:
-        tmpf = (float)Character.Level * 3 + (float)Dexterity * 4.f;
+        tmpf = totalLevel * 3 + (float)Dexterity * 4.f;
         break;
     case CLASS_ELF:
-        tmpf = (float)Character.Level * 3 + (float)Dexterity * 0.6f;
+        tmpf = totalLevel * 3 + (float)Dexterity * 0.6f;
         break;
     case CLASS_DARK:
     case CLASS_SUMMONER:
-        tmpf = (float)Character.Level * 3 + (float)Dexterity * 3.5f;
+        tmpf = totalLevel * 3 + (float)Dexterity * 3.5f;
         break;
     case CLASS_WIZARD:
-        tmpf = (float)Character.Level * 3 + (float)Dexterity * 4.f;
+        tmpf = totalLevel * 3 + (float)Dexterity * 4.f;
         break;
     case CLASS_RAGEFIGHTER:
-        tmpf = (float)Character.Level * 2.6f + (float)Dexterity * 3.6f;
+        tmpf = totalLevel * 2.6f + (float)Dexterity * 3.6f;
         break;
     }
 
-    Character.AttackRatingPK = (WORD)tmpf;
+    Character.AttackRatingPK = static_cast<int>(tmpf);
 }
 
 void CHARACTER_MACHINE::CalculateSuccessfulBlockingPK()
 {
     WORD Dexterity;
     Dexterity = Character.Dexterity + Character.AddDexterity;
+    const float totalLevel = static_cast<float>(Character.Level + gCharacterManager.GetHeroMasterLevel());
     int CharacterClass = gCharacterManager.GetBaseClass(Character.Class);
 
     float tmpf = 0.f;
     switch (CharacterClass)
     {
     case CLASS_KNIGHT:
-        tmpf = (float)Character.Level * 2 + (float)Dexterity * 0.5f;
+        tmpf = totalLevel * 2 + (float)Dexterity * 0.5f;
         break;
     case CLASS_DARK_LORD:
-        tmpf = (float)Character.Level * 2 + (float)Dexterity * 0.5f;
+        tmpf = totalLevel * 2 + (float)Dexterity * 0.5f;
         break;
     case CLASS_ELF:
-        tmpf = (float)Character.Level * 2 + (float)Dexterity * 0.1f;
+        tmpf = totalLevel * 2 + (float)Dexterity * 0.1f;
         break;
     case CLASS_DARK:
-        tmpf = (float)Character.Level * 2 + (float)Dexterity * 0.25f;
+        tmpf = totalLevel * 2 + (float)Dexterity * 0.25f;
         break;
     case CLASS_WIZARD:
-        tmpf = (float)Character.Level * 2 + (float)Dexterity * 0.25f;
+        tmpf = totalLevel * 2 + (float)Dexterity * 0.25f;
         break;
     case CLASS_SUMMONER:
-        tmpf = (float)Character.Level * 2 + (float)Dexterity * 0.5f;
+        tmpf = totalLevel * 2 + (float)Dexterity * 0.5f;
         break;
     case CLASS_RAGEFIGHTER:
-        tmpf = (float)Character.Level * 1.5f + (float)Dexterity * 0.2f;
+        tmpf = totalLevel * 1.5f + (float)Dexterity * 0.2f;
         break;
     }
-    Character.SuccessfulBlockingPK = (WORD)tmpf;
+    Character.SuccessfulBlockingPK = static_cast<int>(tmpf);
 }
 
 void CHARACTER_MACHINE::CalculateSuccessfulBlocking()
@@ -2319,32 +2356,8 @@ void CHARACTER_MACHINE::CalculateDefense()
 
     Dexterity = Character.Dexterity + Character.AddDexterity;
 
-    int CharacterClass = gCharacterManager.GetBaseClass(Character.Class);
-
-    if (CharacterClass == CLASS_ELF)
-    {
-        Character.Defense = Dexterity / 10;
-    }
-    else if (CharacterClass == CLASS_KNIGHT || CharacterClass == CLASS_SUMMONER)
-    {
-        Character.Defense = Dexterity / 3;
-    }
-    else if (CharacterClass == CLASS_WIZARD)
-    {
-        Character.Defense = Dexterity / 4;
-    }
-    else if (CharacterClass == CLASS_DARK_LORD)
-    {
-        Character.Defense = Dexterity / 7;
-    }
-    else if (CharacterClass == CLASS_RAGEFIGHTER)
-    {
-        Character.Defense = Dexterity / 8;
-    }
-    else
-    {
-        Character.Defense = Dexterity / 5;
-    }
+    Character.Defense =
+        Dexterity / GameLogic::Combat::DefenseAgilityDivisor(gCharacterManager.GetBaseClass(Character.Class));
 
     WORD    Defense = 0;
     for (int i = EQUIPMENT_WEAPON_LEFT; i <= EQUIPMENT_WING; ++i)

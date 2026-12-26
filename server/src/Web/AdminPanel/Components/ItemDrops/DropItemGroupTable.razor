@@ -120,12 +120,12 @@
                     @if (group.ItemType == SpecialItemType.Excellent)
                     {
                         <div class="col-lg-6">
-                            <label class="form-label fw-semibold">@Resources.ExcellentOptionsChance</label>
+                            <label class="form-label fw-semibold">@Resources.ExcellentOptionsChance
                             <input type="number" class="form-control form-control-sm" step="any" min="0" max="100"
-                                   @bind:get="ToPercent(group.ExcellentOptionsAddChance)" @bind:set="@(value => group.ExcellentOptionsAddChance = FromPercent(value))" />
-                            <label class="form-label fw-semibold mt-2">@Resources.ExcellentOptionsMaximumOptionsPerItem</label>
+                                   @bind:get="ToPercent(group.ExcellentOptionsAddChance)" @bind:set="@(value => group.ExcellentOptionsAddChance = FromPercent(value))" /></label>
+                            <label class="form-label fw-semibold mt-2">@Resources.ExcellentOptionsMaximumOptionsPerItem
                             <input type="number" class="form-control form-control-sm" min="0" max="20"
-                                   @bind="group.ExcellentOptionsMaximumOptionsPerItem" />
+                                   @bind="group.ExcellentOptionsMaximumOptionsPerItem" /></label>
                             <small class="text-muted d-block">@Resources.ExcellentOptionsHint</small>
                         </div>
                     }

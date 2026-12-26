@@ -6,7 +6,7 @@
 <AdminPageTitle>@L("Test tools", "Công cụ thử nghiệm")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Test tools", "Công cụ thử nghiệm")" />
 <h1>@L("Test tools", "Công cụ thử nghiệm")</h1>
-<PageHelp Text="@L("Available only in Test mode: bulk test accounts, GM accounts, server-side bots, one-time credential download, and safe cleanup.", "Chỉ hoạt động ở chế độ thử nghiệm: tạo hàng loạt tài khoản thử/GM, bot mô phỏng, tải danh sách mật khẩu một lần và xoá toàn bộ dữ liệu thử nghiệm.")" />
+<PageHelp Text="@L("Available only in Test mode: bulk test accounts, GM accounts, server-side bots, one-time credential download, safe cleanup, and game speed x2 to x100 with fast click-to-move for your own test accounts on this computer.", "Chỉ hoạt động ở chế độ thử nghiệm: tạo hàng loạt tài khoản thử/GM, bot mô phỏng, tải danh sách mật khẩu một lần, xoá toàn bộ dữ liệu thử nghiệm, và tốc độ trò chơi x2 đến x100 cùng nhấp chuột di chuyển nhanh cho tài khoản thử của bạn trên máy này.")" />
 
 @if (!AdminPanelEnvironment.AreTestToolsAvailable)
 {
@@ -112,6 +112,11 @@ else
             <span class="badge bg-secondary" id="test-tools-bot-count">@L($"Active: {this._service?.ActiveBotCount ?? 0}", $"Đang chạy: {this._service?.ActiveBotCount ?? 0}")</span>
         </div>
         <div class="card-body">
+            @if (HNMO.GameLogic.Bots.BotLimit.IsLimited)
+            {
+                <p class="small text-muted" id="test-tools-bots-locked">@L("Simulated bots need a linked HNMO account.", "Bot mô phỏng cần tài khoản HNMO đã liên kết.") <a href="host-profile">@L("Link an account", "Liên kết tài khoản")</a></p>
+            }
+
             <div class="row g-2 align-items-end">
                 <div class="col-md-3">
                     <label class="form-label small" for="tt-bot-count">@L("Count (1–100)", "Số lượng (1–100)")</label>
@@ -135,10 +140,87 @@ else
                     </select>
                 </div>
                 <div class="col-md-3 d-flex gap-2">
-                    <button type="button" class="btn btn-sm btn-success" id="test-tools-start-bots" title="@L("Start simulated bots", "Bật bot mô phỏng")" @onclick="this.StartBots">@L("Start bots", "Bật bot")</button>
+                    <button type="button" class="btn btn-sm btn-success" id="test-tools-start-bots" disabled="@HNMO.GameLogic.Bots.BotLimit.IsLimited" title="@L("Start simulated bots", "Bật bot mô phỏng")" @onclick="this.StartBots">@L("Start bots", "Bật bot")</button>
                     <button type="button" class="btn btn-sm btn-outline-danger" id="test-tools-stop-bots" title="@L("Stop all simulated bots", "Dừng toàn bộ bot mô phỏng")" @onclick="this.StopBots">@L("Stop all bots", "Dừng tất cả")</button>
                 </div>
             </div>
+        </div>
+    </section>
+
+    <section class="card mb-3" id="test-tools-speed">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h2 class="h5 mb-0">@L("Developer speed-up (Test mode)", "Tăng tốc thử nghiệm (Chế độ thử)")</h2>
+            <span class="badge @(this._speedSnapshot.SpeedMultiplier >= 2 || this._speedSnapshot.FastClickToMove ? "bg-warning text-dark" : "bg-secondary")" id="test-tools-speed-badge">
+                @($"x{this._speedSnapshot.SpeedMultiplier}") · @(this._speedSnapshot.FastClickToMove ? L("Fast click on", "Nhấp nhanh: bật") : L("Fast click off", "Nhấp nhanh: tắt"))
+            </span>
+        </div>
+        <div class="card-body">
+            @if (!this._isHostComputer)
+            {
+                <div class="alert alert-warning mb-0" id="test-tools-speed-host-only" role="alert">
+                    @L("Game speed and fast click-to-move can only be controlled from the host computer and never apply to real player accounts.",
+                       "Tốc độ trò chơi và nhấp chuột di chuyển nhanh chỉ chỉnh được trên chính máy chủ và không bao giờ áp dụng cho tài khoản người chơi thật.")
+                </div>
+            }
+            else
+            {
+                <p class="small text-muted mb-2">
+                    @L("For test accounts that play in the web game on this computer. Off after every start; every change and use is in the activity log. Faster: walking, attacking and the normal monsters around you (walking, attacking, coming back). Not faster: buffs, cooldowns, recovery, items on the ground, expiry dates, events and daily limits. While another player is on the same map, that map runs at normal speed.",
+                       "Dành cho tài khoản thử chơi bản web trên chính máy này. Luôn tắt sau mỗi lần khởi động; mọi thay đổi và lần dùng đều được ghi nhật ký. Nhanh hơn: đi lại, đánh và quái thường quanh bạn (đi, đánh, hồi sinh). Không nhanh hơn: buff, thời gian hồi chiêu, hồi phục, đồ rơi dưới đất, hạn sử dụng, sự kiện và giới hạn ngày. Khi có người chơi khác trên cùng bản đồ, bản đồ đó chạy tốc độ thường.")
+                </p>
+                <p class="mb-2">
+                    <a class="btn btn-sm btn-success" id="test-tools-play-as-host" href="@HNMO.Web.AdminPanel.Auth.HostSetupEndpoints.PlayAsHostPath.TrimStart('/')" target="_blank" rel="noopener" title="@L("Open the web game in this browser as the host", "Mở game web trong trình duyệt này với tư cách chủ máy")">@L("Open the game as host", "Mở game với tư cách chủ máy")</a>
+                    <span class="small text-muted ms-2">@L("Open the game with this button once after each start of HNMO, then log in with a test account. Without it the game doesn't know that you are the host, and the speed-up stays off.", "Hãy mở game bằng nút này một lần sau mỗi lần bật HNMO, rồi đăng nhập bằng tài khoản thử. Nếu không, game không biết bạn là chủ máy và tăng tốc sẽ không hoạt động.")</span>
+                </p>
+                <div class="row g-2 align-items-end mb-2">
+                    <div class="col-md-4">
+                        <label class="form-label small" for="tt-speed-multiplier">@L("Game speed multiplier (1 = off, 2–100)", "Hệ số tốc độ (1 = tắt, 2–100)")</label>
+                        <input id="tt-speed-multiplier" type="number" class="form-control form-control-sm" min="1" max="100" @bind="this._speedMultiplier" />
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-check mb-1">
+                            <input id="tt-fast-click-move" type="checkbox" class="form-check-input" @bind="this._fastClickToMove" />
+                            <label class="form-check-label small" for="tt-fast-click-move">@L("Fast click-to-move", "Nhấp chuột di chuyển nhanh")</label>
+                        </div>
+                    </div>
+                    <div class="col-md-4 d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-primary" id="test-tools-speed-apply" title="@L("Apply test speed settings", "Áp dụng cài đặt tăng tốc")" @onclick="this.ApplyTestSpeed">@L("Apply", "Áp dụng")</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="test-tools-speed-reset" title="@L("Reset to 1x and turn fast click-to-move off", "Đặt lại 1x và tắt nhấp nhanh")" @onclick="this.ResetTestSpeed">@L("Reset (1x)", "Đặt lại (1x)")</button>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-1 mb-2">
+                    @foreach (var preset in new[] { 1, 2, 5, 10, 25, 50, 100 })
+                    {
+                        <button type="button" class="btn btn-sm @(this._speedMultiplier == preset ? "btn-dark" : "btn-outline-secondary")" title="@(preset == 1 ? L("Choose normal speed", "Chọn tốc độ thường") : L($"Choose x{preset}; press Apply to use it", $"Chọn x{preset}; bấm Áp dụng để dùng"))" @onclick="() => this.SelectSpeedPreset(preset)">@(preset == 1 ? L("Off (1x)", "Tắt (1x)") : $"x{preset}")</button>
+                    }
+                </div>
+                @if (this._speedAudit.Count > 0)
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm mb-0" id="test-tools-speed-audit">
+                            <thead>
+                                <tr>
+                                    <th>@L("Time", "Giờ")</th>
+                                    <th>@L("Actor", "Người thực hiện")</th>
+                                    <th>@L("Action", "Hành động")</th>
+                                    <th>@L("Details", "Chi tiết")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var entry in this._speedAudit.Take(10))
+                                {
+                                    <tr>
+                                        <td>@HNMO.Interfaces.HostSettings.ConvertFromUtc(entry.TimestampUtc).ToString("HH:mm:ss", CultureInfo.InvariantCulture)</td>
+                                        <td><code>@entry.Actor</code></td>
+                                        <td><span class="badge @(entry.Accepted ? "bg-success" : "bg-danger")">@ActionLabel(entry.Action)</span></td>
+                                        <td class="small">@L(entry.Details, entry.DetailsVi)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
         </div>
     </section>
 

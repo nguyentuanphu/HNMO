@@ -163,6 +163,15 @@ export const BITMAPS = {
   ghostCloud: 'ghosteffect01.jpg', // BITMAP_GHOST_CLOUD1
   waterfall1: 'waterFall1.jpg', // BITMAP_WATERFALL_1
   waterfall2: 'waterFall2.jpg', // BITMAP_WATERFALL_2
+  waterfall4: 'waterFall4.jpg', // BITMAP_WATERFALL_4
+  trueFire: 'fantaF.jpg', // BITMAP_TRUE_FIRE
+  trueBlue: 'fantaB.jpg', // BITMAP_TRUE_BLUE
+  fireMono1: 'firehik_mono01.jpg', // BITMAP_FIRE_HIK1_MONO
+  fireMono2: 'firehik_mono02.jpg', // BITMAP_FIRE_HIK2_MONO
+  fireMono3: 'firehik_mono03.jpg', // BITMAP_FIRE_HIK3_MONO
+  // Two of the maps' own folders ("folder/file"):
+  bubble: 'Object8/drop01.jpg', // BITMAP_BUBBLE: nine bubbles in a 4 x 4 sheet
+  kanturuMark: 'Object39/k_effect_01.jpg', // BITMAP_KANTURU_2ND_EFFECT1
   // Season 9's own textures of the rank 6-9 master skills (masterSkillEffects.ts): "s9:" files come from the Season 9
   // pack (/data/s9/Effect, /data/s9/Skill), whatever season the world plays.
   ironDefenseMark: 's9:mzine_irondefence.jpg', // Iron Defense's emblem
@@ -213,8 +222,9 @@ export function effectTexture(name: BitmapName): EffectTexture | null | undefine
   if (!effectTextureLoads.has(name)) {
     const file: string = BITMAPS[name];
     const s9 = file.startsWith(S9_BITMAP);
-    const folders = s9 ? ['s9/Effect', 's9/Skill'] : ['Effect', 'Skill'];
-    effectTextureLoads.set(name, loadTexture(folders, s9 ? file.slice(S9_BITMAP.length) : file).then((texture) => {
+    const slash = file.indexOf('/');
+    const folders = s9 ? ['s9/Effect', 's9/Skill'] : slash > 0 ? [file.slice(0, slash)] : ['Effect', 'Skill'];
+    effectTextureLoads.set(name, loadTexture(folders, s9 ? file.slice(S9_BITMAP.length) : file.slice(slash + 1)).then((texture) => {
       const loaded = texture ? { texture, ...imageSize(texture.image), opaque: !file.toLowerCase().endsWith('.tga') } : null;
       effectTextures.set(name, loaded);
       return loaded;

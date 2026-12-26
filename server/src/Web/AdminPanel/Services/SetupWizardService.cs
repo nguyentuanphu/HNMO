@@ -1823,13 +1823,18 @@ public sealed class SetupWizardService : ISetupWizardService
         where TConfig : class
     {
         var pluginId = pluginType.GUID;
+        var hostMode = this._services.GetService<AdminWriteSettings>()?.HostMode
+            ?? (HnmoHostModeParser.TryParse(Environment.GetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName), out var envMode) ? envMode : HnmoHostMode.AllInOne);
+        SharedPlugInSettingsAccess.EnsureWriteAllowed(pluginId, hostMode);
+
         var holder = new PlugInConfiguration();
         holder.SetConfiguration(config, null);
         var json = holder.CustomConfiguration ?? "{}";
 
         var pluginOps = this._services.GetService<PluginWriteOperations>();
         var configurations = this._services.GetService<IDataSource<GameConfiguration>>();
-        if ((!rowExists || pluginOps is null) && configurations is not null)
+        if ((!rowExists || pluginOps is null) && configurations is not null
+            && (pluginOps is null || !HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled()))
         {
             var gameConfigId = (await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false)).GetId();
             using var context = persistence.CreateNewContext();
@@ -1851,8 +1856,24 @@ public sealed class SetupWizardService : ISetupWizardService
                     existing.CustomConfiguration = json;
                 }
 
-                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    return false;
+                }
                 await configurations.InvalidateAsync().ConfigureAwait(false);
+                try
+                {
+                    await SharedPlugInSettingsAccess.UpsertIfSharedAsync(pluginId, isActive, json, cancellationToken: cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    this._services.GetService<ILogger<SetupWizardService>>()?.LogCritical(
+                        ex,
+                        "RECONCILIATION REQUIRED — SetupWizardService committed local PlugInConfiguration for {PluginId} but failed upserting shared setting.",
+                        pluginId);
+                    throw;
+                }
+
                 return true;
             }
         }
@@ -1865,7 +1886,7 @@ public sealed class SetupWizardService : ISetupWizardService
                 await pluginOps.ReplaceFromPanelAsync(pluginId, config, json, true, token, cancellationToken).ConfigureAwait(false);
             }
 
-            if (setActiveIfChanged)
+            if (setActiveIfChanged || !rowExists)
             {
                 var (_, currentActive, _) = await PlugInSettings.ReadStoredAsync<TConfig>(persistence, pluginType, cancellationToken).ConfigureAwait(false);
                 if (currentActive != isActive)

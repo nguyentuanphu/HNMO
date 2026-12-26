@@ -226,6 +226,8 @@
   <data name="AddDoppelgangerDataUpdatePlugIn_Description" xml:space="preserve"><value>This update adds the doppelganger event configuration.</value></data>
   <data name="FinishSummonerMasterTreePlugIn_Name" xml:space="preserve"><value>Finish Summoner Master Tree PlugIn</value></data>
   <data name="FinishSummonerMasterTreePlugIn_Description" xml:space="preserve"><value>This update completes the summoner master tree and fixes some of its skill values.</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Name" xml:space="preserve"><value>Bots wear items up to +15</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Description" xml:space="preserve"><value>Bots wear items up to +15, so they also upgrade their items from +10 to +15. Any other level which the host set is kept.</value></data>
   <data name="AddMaximumAllianceSizeUpdatePlugInSeason6_Name" xml:space="preserve"><value>Add Maximum Alliance Size Attribute (Season 6)</value></data>
   <data name="AddMaximumAllianceSizeUpdatePlugInSeason6_Description" xml:space="preserve"><value>Adds the MaximumAllianceSize global base attribute with a default value of 5 to the Season 6 game configuration.</value></data>
   <data name="FixAncientDiscriminatorsUpdatePlugIn_Name" xml:space="preserve"><value>Fix Ancient Discriminators</value></data>
@@ -280,6 +282,12 @@
   <data name="FixWarriorMorningStarPlugIn_Description" xml:space="preserve"><value>This update fixes the weapon of the warrior ancient set. The Hand Axe is replaced by the Morning Star.</value></data>
   <data name="SpawnFixesUpdatePlugIn_Name" xml:space="preserve"><value>Spawn Points Fixes</value></data>
   <data name="SpawnFixesUpdatePlugIn_Description" xml:space="preserve"><value>This updates the spawn points of NPCs. 1) Crywolf-Statues are fixed. 2) Wandering merchants and Marlon. 3) Spawn trigger in chaos castle 1</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>Items of the Boxes of Kundun +3 and +4</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>The box +3 gives the Staff of Resurrection instead of the Thunder Staff, and the box +4 no longer gives the four divine weapons of the archangel. A box whose items you changed stays as it is.</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>Lucky Coin</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>Adds the Lucky Coin to the items, which the exchange at Delgado and /luckycoin ask for.</value></data>
+  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>Drops of bosses, GM Gift and golden monsters</value></data>
+  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>Gives nine bosses (from Kundun to Medusa) items of their own, puts items into the empty GM Gift and adds the golden monsters 493 to 502. Bosses and boxes which have drops already stay as they are.</value></data>
   <data name="FixJeweleryPetsDamageCalcsPlugInSeason6_Name" xml:space="preserve"><value>Fix Jewelery and Pets Damage Calculations</value></data>
   <data name="FixJeweleryPetsDamageCalcsPlugInSeason6_Description" xml:space="preserve"><value>This update fixes jewelery items and pet options related to damage, and jewelery resistance values.</value></data>
   <data name="RemoveDuplicateStatAttributesPlugInBase_Name" xml:space="preserve"><value>Remove duplicate stat attributes</value></data>
@@ -292,6 +300,16 @@
   <data name="AddCastleSiegeDataUpdatePlugIn_Description" xml:space="preserve"><value>This update adds the Castle Siege configuration and persistent state.</value></data>
   <data name="AddCashShopUpdatePlugIn_Name" xml:space="preserve"><value>Add cash shop</value></data>
   <data name="AddCashShopUpdatePlugIn_Description" xml:space="preserve"><value>This update adds the cash shop configuration with the packages of the cash shop script 512.2012.084 of the game client, and the items which are applied when they're used from the cash shop storage (character cards, vault and inventory extension).</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Name" xml:space="preserve"><value>Ancient items of Kundun</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>Kundun drops an ancient item in 60 % of his kills, besides his other drops. Drops which the host set up are kept.</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>Golden monsters 493 to 502 appear</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>The ten golden monsters 493 to 502 come with the Golden Invasion, each on its own map, and drop a Box of Kundun. The Golden Soldier, Golden Vepar and Golden Wheel get the box of the other golden monster of their map. Drops and settings of the host are kept.</value></data>
+  <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Name" xml:space="preserve"><value>Secret of the Dark Stone from level 72</value></data>
+  <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Description" xml:space="preserve"><value>The Dark Stone of the Blade Knight's quest drops from monster level 72 on, as in new databases. A level which the host changed is kept.</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Three golden monsters drop a box</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>The Golden Soldier, the Golden Vepar and the Golden Wheel drop the same Box of Kundun as the other golden monster of their map. Drops which the host set up are kept.</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>Cherry Blossom Play-Box with chances</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>The Cherry Blossom Play-Box gives an item in 10 % of the cases, most often a Golden Cherry Blossom Branch, else 30,000 Zen. A box which the host changed is kept.</value></data>
   <data name="FixAttackSpeedCalculationUpdate_Name" xml:space="preserve"><value>Fix Attack Speed Calculation</value></data>
   <data name="FixAttackSpeedCalculationUpdate_Description" xml:space="preserve"><value>Adds attributes and relations for attack speed. Adds effects for Ale and Potion of Soul.</value></data>
   <data name="FixItemOptionsAndAttackSpeedPlugInBase_Name" xml:space="preserve"><value>Fix Item Options And Attack Speed</value></data>
@@ -404,6 +422,16 @@
   <data name="AddRageFighterAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>This update adds the ancient sets Vega and Chamer of the Sacred items.</value></data>
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Name" xml:space="preserve"><value>Configure Castle Siege guards</value></data>
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Description" xml:space="preserve"><value>The guardsmen at the bridge of the Castle Siege map open the registration window, and the guard at the Land of Trials entrance becomes a passive NPC which opens the Land of Trials dialog.</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Name" xml:space="preserve"><value>Lightning resistance of the monsters (Classic)</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Description" xml:space="preserve"><value>The lightning resistance of 47 monsters was stored as water resistance, so lightning skills ignored it. Values the host changed are kept.</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Name" xml:space="preserve"><value>No newer skills in Classic</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Description" xml:space="preserve"><value>New Magic Gladiators no longer get Mana Rays, and characters no longer learn HNMO's own skills by level: both are newer than Classic. Known skills are kept; the host can switch both plug-ins on again.</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Name" xml:space="preserve"><value>Golden monsters in Classic</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Description" xml:space="preserve"><value>The Golden Goblin, Golden Lizard King, Golden Vepar, Golden Tantallos and Golden Wheel appear in the golden invasion of Classic.</value></data>
+  <data name="TrialQuestsUpdatePlugIn097d_Name" xml:space="preserve"><value>No skills of later versions in Classic</value></data>
+  <data name="TrialQuestsUpdatePlugIn097d_Description" xml:space="preserve"><value>New characters no longer get Crescent Moon Slash, Starfall or Spiral Slash, and the trial quests no longer teach HNMO's own skills: all are newer than Classic. Characters keep the skills they know.</value></data>
+  <data name="RespawnUpdatePlugIn097d_Name" xml:space="preserve"><value>Respawn times in Classic</value></data>
+  <data name="RespawnUpdatePlugIn097d_Description" xml:space="preserve"><value>Gorgon and Dark Phoenix come back after 150 seconds. A time which you changed stays.</value></data>
   <data name="AddItemStatProfilesUpdatePlugIn_Name" xml:space="preserve">
     <value>Add item stat profiles</value>
   </data>
@@ -450,8 +478,18 @@
   <data name="AddHitShockSettingsPlugIn_Description" xml:space="preserve"><value>Adds the global hit-shock chance and damage threshold settings, and the Uniria marker so Uniria-equipped players are excluded from hit shock.</value></data>
   <data name="FixKarutanTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Fix the ground of Karutan 1 and 2</value></data>
   <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Moves the walkable ground of Karutan 1 and Karutan 2 by one column, so that it is where the game shows it. A map whose ground was edited is kept.</value></data>
-  <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: ground of Blood Castle, Chaos Castle, Loren Market and Uruk Mountain</value></data>
-  <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Closes the ground outside of these Season 9 maps and corrects the walkable cells of Loren Market, so that they are where the game shows them. A map whose ground was edited is kept.</value></data>
+  <data name="MapGroundsUpdatePlugIn_Name" xml:space="preserve"><value>Correct the walkable ground of the maps</value></data>
+  <data name="MapGroundsUpdatePlugIn_Description" xml:space="preserve"><value>Lets characters walk where the game shows open ground, and closes the walls of the game on the server: Elvenland, Lorencia, Devias, Tarkan and ten other maps. A map whose ground was edited is kept.</value></data>
+  <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: walkable ground of the maps</value></data>
+  <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Gives the maps the ground which the Season 9 game shows, for example the Stadium, Noria, Lorencia, Devias and Dungeon. Gates and monsters which would stand in a wall move to the closest open place. A map whose ground was edited is kept.</value></data>
+  <data name="SeasonNineKeptItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: eggs and reward boxes stay in the bag</value></data>
+  <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>The eggs, Reward Jars and Evomon boxes can't be traded, so they can't be dropped on the ground either.</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: items which do nothing yet</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Switches off 12 Season 9 items which aren't finished: the Bloody Dragon set and seven items without a function, for example the Magic Backpacks. Monsters no longer drop them. Items which players already have stay. You can switch each of them on again in the item list.</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9 complete sets</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Description" xml:space="preserve"><value>Season 9: the nine armour sets which only Season 9 has get the bonus of a complete set (defense rate, and defense from level 10).</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPCs without a function</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Takes Deruvish (Acheron) and Ellin (Loren Market) off their maps, because there is nothing to do with them yet. An NPC which you moved or changed stays.</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>Fix Kanturu Ruins 3 landing area</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Description" xml:space="preserve"><value>Narrows the original Kanturu Ruins 3 warp landing area to walkable terrain. Customized destinations and unrelated settings are kept.</value></data>
   <data name="AdjustIceArrowFreezeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Adjust Ice Arrow freeze duration</value></data>
@@ -480,6 +518,8 @@
   <data name="RenumberArenaHeraldUpdatePlugIn_Description" xml:space="preserve"><value>Moves the Arena Herald of an older save from NPC 595 to 900, so the web game shows it again.</value></data>
   <data name="SkillEnergyRequirementsUpdatePlugIn_Name" xml:space="preserve"><value>Fix Recovery and Power Slash energy requirements</value></data>
   <data name="SkillEnergyRequirementsUpdatePlugIn_Description" xml:space="preserve"><value>Sets the energy requirement of Recovery to 168 (matching the Season 6 and Season 9 server suites and the Crystal of Recovery) and of Power Slash to 100.</value></data>
+  <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Name" xml:space="preserve"><value>Energy of eight skills and the harmony option for the shield</value></data>
+  <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Description" xml:space="preserve"><value>Eight skills ask for the energy which the clients show, and the harmony option which lowers the shield's share counts as percent. Values which the host changed stay.</value></data>
   <data name="FenrirSecondClassUpdatePlugIn_Name" xml:space="preserve"><value>Horn of Fenrir: second class and up</value></data>
   <data name="FenrirSecondClassUpdatePlugIn_Description" xml:space="preserve"><value>Restricts Horn of Fenrir (13, 37) to second class and up (removes Dark Wizard, Dark Knight, Fairy Elf, and Summoner when all four are still assigned), matching the Season 6 and Season 9 server suites.</value></data>
   <data name="SwellLifeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Align Swell Life duration with the Season 6 suite</value></data>
@@ -516,20 +556,50 @@
   <data name="AuditDataFixesUpdatePlugIn_Description" xml:space="preserve"><value>Fixes data the 25 Nov 2026 audit corrected for new servers only: Hanzo the Blacksmith's store (two weapons in one slot, a Morning Star in the Mace's slot); in Season 6 also the excellent damage chance of the Kantata set (every hit was excellent) and the SD of the Guardian option on boots (700) and, in Season 6, the normal items of the Blue Chocolate Box and the Deep Blue Candy Box (they gave only Zen or excellent items).</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Name" xml:space="preserve"><value>Potion of Bless only for the siege</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>The Potion of Bless no longer raises the damage against monsters and players; it only does against Castle Siege gates and statues.</value></data>
+  <data name="EffectNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamese effect names</value></data>
+  <data name="EffectNamesUpdatePlugIn_Description" xml:space="preserve"><value>Replaces the machine-translated Vietnamese names of the magic effects with corrected ones. Names the host changed are kept.</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>Add Chaos Card items and mixes</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>Adds the four Chaos Cards (14-54, 14-92, 14-93, 14-95), wires the Chaos Card Master combination (MixType 40), and activates their in-game shop packages.</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: Episode 1/2 quests and Episode 19 rewards</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>Adds the missing Episode 1 starter tutorial/supply steps and Episode 2 Chaos Castle preparation steps for NPC 257 and synchronizes all 120 Episode 19 random quest Experience and Zen rewards to the Season 6 server suite.</value></data>
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Name" xml:space="preserve"><value>Add 1.0.8 reserved name rules to Banned Words Filter</value></data>
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Description" xml:space="preserve"><value>Adds name-only reserved staff/admin terms with WholeOrPrefix and Substring match modes once across existing databases without re-enabling a disabled filter.</value></data>
+  <data name="FixCrywolfGateTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Fix the Crywolf entrance in Valley of Loren</value></data>
+  <data name="FixCrywolfGateTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Makes the south entry of the gate to Crywolf Fortress in Valley of Loren walkable, which players use outside of Castle Siege. The north entry and all other tiles are kept.</value></data>
+  <data name="AddIllusionTempleArenaMonstersUpdatePlugIn_Name" xml:space="preserve"><value>Illusion Temple: add the missing arena monsters of temples 5 and 6</value></data>
+  <data name="AddIllusionTempleArenaMonstersUpdatePlugIn_Description" xml:space="preserve"><value>Adds the arena monsters of Illusion Temple 6 and the third variant of temple 5, so that players can earn skill points there. Spawns which were changed by the server owner are kept.</value></data>
+  <data name="FlameOfCondorDropLevelUpdatePlugIn_Name" xml:space="preserve"><value>Flame of Condor drops in the Barracks of Balgass</value></data>
+  <data name="FlameOfCondorDropLevelUpdatePlugIn_Description" xml:space="preserve"><value>Lets the Flame of Condor drop from the monsters of the Barracks of Balgass. Its drop level was above the level of these monsters, so it never dropped. A drop level which you changed is kept.</value></data>
+  <data name="SealItemDropRateUpdatePlugIn_Name" xml:space="preserve"><value>Item drop rate of the Seals of Wealth and Divinity</value></data>
+  <data name="SealItemDropRateUpdatePlugIn_Description" xml:space="preserve"><value>Adds 50 % more item drops, as shown in the game, to the Seal of Wealth, the Seal of Divinity and the Master Seal of Wealth. Zen drops do not change.</value></data>
+  <data name="MasterSkillDisplayValuesUpdatePlugIn_Name" xml:space="preserve"><value>Correct values in master skill tooltips</value></data>
+  <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>Shows the percentage in the tooltips of Mace, Spear, Fire Tome, Wind Tome and Lightning Tome Mastery and Summoned Monster Strengthener. They showed 0.09 instead of 9. The effect of the skills does not change.</value></data>
+  <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>Apples heal at every level</value></data>
+  <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>Apples heal 10 % of the maximum health, as in the original game. They healed nothing from level 50 on. Settings which you changed are kept.</value></data>
+  <data name="CapeOfLordAbsorptionUpdatePlugIn_Name" xml:space="preserve"><value>Cape of Lord: 1 % damage absorb per level</value></data>
+  <data name="CapeOfLordAbsorptionUpdatePlugIn_Description" xml:space="preserve"><value>The Cape of Lord absorbs 10 % of the damage and 1 % more per item level (it was 2 % per level), like in the reference data. Wings and other capes stay as they are. Values which you changed are kept.</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Fixed item options: keep the same excellent options</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Converts the chosen excellent options of the saved rules once, because a chosen option now gives exactly itself. New items get the same options as before.</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Name" xml:space="preserve"><value>Corrected Vietnamese names</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Description" xml:space="preserve"><value>Gives items, monsters, maps and other game data the corrected Vietnamese names. Names which you changed yourself stay as they are.</value></data>
+  <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>Monsters of ten quests</value></data>
+  <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>Ten quests of the Elf Soldier ask for the right monsters and counts (Summoner 15 to 25; levels 80 to 100, 141 to 160 and 206 to 209). Quests the host changed are kept.</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>Item sets, quest rewards and mixes of the reference data</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>Corrects the ancient sets Karis and Berserker, adds the set bonuses of the lucky armors, and corrects quest rewards, the shown values of eight Master skills, the place of one Master skill, and the excellent option chance of the 3rd level wings (not in Season 9). Values the host changed are kept.</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: ancient sets 50 to 63</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Adds the 14 ancient sets of Season 9 and stops the drop of two unused items (Gem of Secret and Blind Parchment).</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamese skill names</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Replaces the machine-translated Vietnamese names of the skills with corrected ones. Names the host changed are kept.</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Loren Market merchants (683–688)</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Equips the six Loren Market merchants (683–688) with their Season 9 shops and places them on Loren Market when running as Season 9.</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Name" xml:space="preserve"><value>Dark Side Mastery range (Season 6.3 / Arena)</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Description" xml:space="preserve"><value>Updates Dark Side Mastery (563) range from 5 to 6 in Season 6.3 and Arena while preserving customized values and keeping Season 9 at 5.</value></data>
+  <data name="SeasonNineDeathKingUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Death King</value></data>
+  <data name="SeasonNineDeathKingUpdatePlugIn_Description" xml:space="preserve"><value>Adds the Death King (level 88), so that the Skeleton King Invasion has its monster.</value></data>
+  <data name="SeasonNineRingsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: transformation and decoration rings</value></data>
+  <data name="SeasonNineRingsUpdatePlugIn_Description" xml:space="preserve"><value>Configures Brown Panda Ring (13/77), Robot Knight Ring (13/163), Mini Robot Ring (13/164), Great Heavenly Mage Ring (13/165), Decoration Ring (13/169), and Pet Panda (13/80) on existing Season 9 databases, keeping Pink Panda Ring (13/78) inactive. Values the host changed are kept.</value></data>
+  <data name="DuelSpectatorsUpdatePlugIn_Name" xml:space="preserve"><value>Spectators of a duel</value></data>
+  <data name="DuelSpectatorsUpdatePlugIn_Description" xml:space="preserve"><value>Up to 10 players can watch a duel; before, every duel channel was full.</value></data>
+  <data name="EventMonsterValuesUpdatePlugIn_Name" xml:space="preserve"><value>Values of five event monsters</value></data>
+  <data name="EventMonsterValuesUpdatePlugIn_Description" xml:space="preserve"><value>The Cursed Goblin and four monsters of Loren Deep have their health, damage and defence again.</value></data>
 </root>

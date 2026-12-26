@@ -49,7 +49,7 @@ const std::vector<S9Window>& Windows()
         {"gold_bowman", {"#frame_corner_close", ".entry-btn"}},
         {"gateman", {"#btn_exit", "#restriction", "#checkbox", "#check_mark", "#fee_back", ".fee-btn", "#btn_confirm", "#btn_enter"}},
         {"muun_window", {"#btn_exit", ".s9-row", ".s9-btn"}},
-        {"pentagram_window", {"#btn_exit", ".s9-row", ".s9-btn"}},
+        {"pentagram_window", {"#btn_exit", ".pg-open-0", ".pg-open-4", ".pg-light", ".pg-tab", ".pg-line", ".pg-colorbar", ".pg-attack", ".pg-defense", ".pg-mix", ".s9-btn"}},
         {"gremory_case", {"#btn_exit", ".s9-row", ".s9-btn"}},
         {"event_inventory", {"#btn_exit", ".s9-btn"}},
         {"matching_window", {"#btn_exit", ".s9-list .s9-row", ".s9-btn", ".s9-input"}},
@@ -105,9 +105,9 @@ private:
 };
 
 // The document as ThemedDocumentLoader makes it, with one row in each list.
-Rml::ElementDocument* LoadWindow(UI::Tests::RmlLayoutFixture& fixture, const std::string& name)
+Rml::ElementDocument* LoadWindow(UI::Tests::RmlLayoutFixture& fixture, const std::string& name, bool withModel = false)
 {
-    std::string markup = Bridge::PrepareS9Markup(name + ".rml", UI::Tests::AssetMarkup("s9", name));
+    std::string markup = Bridge::PrepareS9Markup(name + ".rml", UI::Tests::AssetMarkup("s9", name, withModel));
     const size_t head = markup.find("</head>");
     REQUIRE(head != std::string::npos);
     std::string links;
@@ -199,6 +199,53 @@ TEST_CASE("a Season 9 window's own parts are the game's pictures, inside its fra
         document->Close();
         fixture.Refresh();
     }
+}
+
+TEST_CASE("MU Rummy's throw button stands where the match button does and is clicked when shown [ui][data][season][rummy]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    const SeasonNineTheme theme;
+    float textPx = 11.f;
+    bool canMatch = true;
+    bool canThrow = false;
+    int matches = 0;
+    int throws = 0;
+    auto c = fixture.context->CreateDataModel("event_inventory");
+    c.Bind("text_px", &textPx);
+    c.Bind("can_match", &canMatch);
+    c.Bind("can_throw", &canThrow);
+    c.BindEventCallback("rummy_match", [&](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ++matches; });
+    c.BindEventCallback("rummy_throw", [&](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ++throws; });
+    Rml::DataModelHandle model = c.GetModelHandle();
+
+    Rml::ElementDocument* document = LoadWindow(fixture, "event_inventory", true);
+    fixture.Refresh();
+    // The last row's two buttons.
+    Rml::ElementList buttons;
+    document->QuerySelectorAll(buttons, ".s9-btn");
+    REQUIRE(buttons.size() >= 2);
+    Rml::Element* match = buttons[buttons.size() - 2];
+    Rml::Element* discard = buttons.back();
+    CHECK(match->IsVisible(true));
+    CHECK_FALSE(discard->IsVisible(true));
+    const Rml::Vector2f place = match->GetAbsoluteOffset(Rml::BoxArea::Border);
+
+    canMatch = false;
+    canThrow = true;
+    model.DirtyAllVariables();
+    fixture.Refresh();
+    fixture.Refresh();
+    CHECK_FALSE(match->IsVisible(true));
+    CHECK(discard->IsVisible(true));
+    CHECK(discard->GetAbsoluteOffset(Rml::BoxArea::Border) == place);
+    discard->Click();
+    CHECK(throws == 1);
+    CHECK(matches == 0);
+
+    document->Close();
+    fixture.Refresh();
+    fixture.context->RemoveDataModel("event_inventory");
 }
 
 TEST_CASE("the windows Season 9 takes from the 6.3 interface have their pictures in the Season 9 data [ui][data][season]")

@@ -12,6 +12,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.ResetOptions;
+using HNMO.GameLogic.Resets;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -33,11 +34,16 @@ public partial class ResetsRelife : ComponentBase
     /// <summary>The log lines shown.</summary>
     internal const int LogShown = 200;
 
+    /// <summary>The highest level which can be entered; more where characters of the season get further.</summary>
+    internal const int UsualLevelLimit = 2000;
+
     private readonly List<string> _errors = new();
     private readonly List<TierRow> _tiers = new();
     private ResetOptionsConfiguration? _configuration;
     private ResetEngine? _engine;
     private GameWords _words = new(null);
+    private int _highestLevel;
+    private int _levelLimit = UsualLevelLimit;
     private IReadOnlyList<MissionItemReward> _relifeItems = [];
     private string _logFilter = string.Empty;
     private string _logSource = string.Empty;
@@ -120,8 +126,9 @@ public partial class ResetsRelife : ComponentBase
     /// <param name="configuration">The configuration.</param>
     /// <param name="tiers">The edited tiers with their items text.</param>
     /// <param name="relifeItems">The relife's items text.</param>
+    /// <param name="levelLimit">The highest level which can be entered.</param>
     /// <returns>The errors; none when it's valid.</returns>
-    internal static List<string> Validate(ResetOptionsConfiguration configuration, IReadOnlyList<(ResetTier Tier, string Items)> tiers, string relifeItems)
+    internal static List<string> Validate(ResetOptionsConfiguration configuration, IReadOnlyList<(ResetTier Tier, string Items)> tiers, string relifeItems, int levelLimit = UsualLevelLimit)
     {
         var errors = new List<string>();
         var list = new List<ResetTier>();
@@ -141,8 +148,8 @@ public partial class ResetsRelife : ComponentBase
 
             tier.FromResets = Math.Max(0, tier.FromResets);
             tier.ToResets = Math.Max(-1, tier.ToResets);
-            tier.RequiredLevel = Math.Clamp(tier.RequiredLevel, 1, 2000);
-            tier.LevelAfterReset = Math.Clamp(tier.LevelAfterReset, 1, 2000);
+            tier.RequiredLevel = Math.Clamp(tier.RequiredLevel, 1, levelLimit);
+            tier.LevelAfterReset = Math.Clamp(tier.LevelAfterReset, 1, levelLimit);
             tier.Zen = Math.Max(0, tier.Zen);
             tier.Coins = Math.Clamp(tier.Coins, 0, 1_000_000);
             tier.Points = Math.Clamp(tier.Points, 0, 100_000);
@@ -183,8 +190,8 @@ public partial class ResetsRelife : ComponentBase
         configuration.Vip.ExtraDailyResets = Math.Clamp(configuration.Vip.ExtraDailyResets, 0, 1000);
         configuration.Vip.ExtraPointsPercent = Math.Clamp(configuration.Vip.ExtraPointsPercent, 0, 1000);
         configuration.Relife.ResetsNeeded = Math.Clamp(configuration.Relife.ResetsNeeded, 1, 100_000);
-        configuration.Relife.RequiredLevel = Math.Clamp(configuration.Relife.RequiredLevel, 1, 2000);
-        configuration.Relife.LevelAfterRelife = Math.Clamp(configuration.Relife.LevelAfterRelife, 1, 2000);
+        configuration.Relife.RequiredLevel = Math.Clamp(configuration.Relife.RequiredLevel, 1, levelLimit);
+        configuration.Relife.LevelAfterRelife = Math.Clamp(configuration.Relife.LevelAfterRelife, 1, levelLimit);
         configuration.Relife.KeepResetsPercent = Math.Clamp(configuration.Relife.KeepResetsPercent, 0, 100);
         configuration.Relife.Zen = Math.Max(0, configuration.Relife.Zen);
         configuration.Relife.Coins = Math.Clamp(configuration.Relife.Coins, 0, 1_000_000);
@@ -284,6 +291,10 @@ public partial class ResetsRelife : ComponentBase
             : string.Format(T("Players can {0} on the website.", "Trên trang web người chơi có thể {0}."), EventText.And(parts));
     }
 
+    private string? LevelHint => this._highestLevel > 0
+        ? string.Format(T("Characters get to level {0:N0} here. A higher number counts as {0:N0}.", "Ở đây nhân vật lên tối đa cấp {0:N0}. Số lớn hơn được tính là {0:N0}."), this._highestLevel)
+        : null;
+
     private string Costs(int zen, int coins, CashShopCoinType coinType, IReadOnlyList<MissionItemReward> items) =>
         this._words.Reward(new MissionReward { Zen = zen, Coins = coins, CoinType = coinType, Items = items.ToList() }) is { Length: > 0 } words ? words : T("nothing", "không tốn gì");
 
@@ -299,7 +310,7 @@ public partial class ResetsRelife : ComponentBase
         var points = tier.PointsMode == ResetPointsMode.Keep || tier.Points == 0
             ? T("No points.", "Không cho điểm.")
             : string.Format(T("{0:N0} points for a reset.", "{0:N0} điểm mỗi lần reset."), tier.Points);
-        return string.Format(T("At level {0:N0}, for {1}. Then level {2:N0} again.", "Ở cấp {0:N0}, chi phí: {1}. Sau đó về cấp {2:N0}."), tier.RequiredLevel, costs, tier.LevelAfterReset)
+        return string.Format(T("At level {0:N0}, for {1}. Then level {2:N0} again.", "Ở cấp {0:N0}, chi phí: {1}. Sau đó về cấp {2:N0}."), ResetLevel.Limit(tier.RequiredLevel, this._highestLevel), costs, tier.LevelAfterReset)
             + " " + points + " " + (tier.DailyLimit == 0 ? T("As often as they like.", "Không giới hạn mỗi ngày.") : string.Format(T("At most {0} a day.", "Tối đa {0} lần mỗi ngày."), tier.DailyLimit));
     }
 
@@ -308,7 +319,7 @@ public partial class ResetsRelife : ComponentBase
         var stay = options.KeepResetsPercent == 0
             ? T("The resets go back to 0", "Số lần reset về 0")
             : string.Format(T("{0}% of the resets stay", "Giữ lại {0}% số lần reset"), options.KeepResetsPercent);
-        return string.Format(T("After {0:N0} resets, at level {1:N0}, for {2}.", "Sau {0:N0} lần reset, ở cấp {1:N0}, chi phí: {2}."), options.ResetsNeeded, options.RequiredLevel, this.Costs(options.Zen, options.Coins, options.CoinType, this._relifeItems))
+        return string.Format(T("After {0:N0} resets, at level {1:N0}, for {2}.", "Sau {0:N0} lần reset, ở cấp {1:N0}, chi phí: {2}."), options.ResetsNeeded, ResetLevel.Limit(options.RequiredLevel, this._highestLevel), this.Costs(options.Zen, options.Coins, options.CoinType, this._relifeItems))
             + " " + stay + string.Format(T(", the stats start again and the character has {0:N0} more points for good.", ", chỉ số bắt đầu lại và nhân vật có thêm {0:N0} điểm vĩnh viễn."), options.PointsPerRelife);
     }
 
@@ -317,7 +328,7 @@ public partial class ResetsRelife : ComponentBase
         var first = this._tiers.OrderBy(row => row.Tier.FromResets).FirstOrDefault()?.Tier;
         return first is null
             ? T("There is no reset step, so nobody can reset.", "Chưa có mức reset nào nên không ai reset được.")
-            : string.Format(T("The first reset is at level {0:N0}.", "Lần reset đầu tiên ở cấp {0:N0}."), first.RequiredLevel)
+            : string.Format(T("The first reset is at level {0:N0}.", "Lần reset đầu tiên ở cấp {0:N0}."), ResetLevel.Limit(first.RequiredLevel, this._highestLevel))
                 + " " + (configuration.MaximumResets == 0
                     ? T("There is no limit to the resets.", "Không giới hạn số lần reset.")
                     : string.Format(T("A character can reset {0:N0} times.", "Mỗi nhân vật reset được {0:N0} lần."), configuration.MaximumResets))
@@ -391,7 +402,10 @@ public partial class ResetsRelife : ComponentBase
             this._tiers.Clear();
             this._tiers.AddRange(configuration.Tiers.Select(t => new TierRow(t)));
             this._relifeItems = ToFields(configuration.Relife.Items);
-            this._words = new GameWords(await this.GameConfigurationSource.GetOwnerAsync().ConfigureAwait(true));
+            var game = await this.GameConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
+            this._words = new GameWords(game);
+            this._highestLevel = game.MaximumLevel;
+            this._levelLimit = Math.Max(UsualLevelLimit, this._highestLevel);
 
             // A copy for the rankings and the log, so that an unsaved edit doesn't change them.
             var live = Copy(configuration);
@@ -419,7 +433,7 @@ public partial class ResetsRelife : ComponentBase
         }
 
         this._errors.Clear();
-        this._errors.AddRange(Validate(configuration, this._tiers.Select(r => (r.Tier, FieldsText(r.Items))).ToList(), FieldsText(this._relifeItems)));
+        this._errors.AddRange(Validate(configuration, this._tiers.Select(r => (r.Tier, FieldsText(r.Items))).ToList(), FieldsText(this._relifeItems), this._levelLimit));
         if (this._errors.Count > 0)
         {
             return;
@@ -492,7 +506,11 @@ public partial class ResetsRelife : ComponentBase
             grant.Value = value;
             grant.ValidUntil = DateTime.UtcNow.AddDays(days);
             account.AttributeGrants.Add(grant);
-            await context.SaveChangesAsync().ConfigureAwait(true);
+            if (!await context.SaveChangesAsync().ConfigureAwait(true))
+            {
+                this._vipMessage = T("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu.");
+                return;
+            }
             this.Logger.LogInformation("Resets: gave VIP {Value} for {Days} days to {Login}.", value, days, login);
             this._vipMessage = T($"{account.LoginName} is VIP {value} until {this.Sydney(grant.ValidUntil.Value)} (Sydney time).", $"{account.LoginName} là VIP {value} đến {this.Sydney(grant.ValidUntil.Value)} (giờ Sydney).");
         }

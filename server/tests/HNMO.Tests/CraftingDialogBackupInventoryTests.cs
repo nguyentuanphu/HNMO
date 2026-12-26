@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using Moq;
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
@@ -15,7 +16,7 @@ using HNMO.GameLogic.PlayerActions;
 
 /// <summary>
 /// Tests for the backup of the inventory which is taken when a crafting NPC (Chaos Goblin, Pet
-/// Trainer, ...) is opened, and restored when the player disconnects before the mix.
+/// Trainer, ...) is opened, and used when the player disconnects before the mix.
 /// </summary>
 [TestFixture]
 public class CraftingDialogBackupInventoryTests
@@ -68,20 +69,24 @@ public class CraftingDialogBackupInventoryTests
     }
 
     /// <summary>
-    /// Verifies that a disconnect while the crafting dialog is still open restores the backup, which
-    /// puts the item in the machine back into its inventory slot.
+    /// Verifies that a disconnect while the crafting dialog is still open puts the item in the
+    /// machine back into its inventory slot, and changes nothing else.
     /// </summary>
     [Test]
-    public async ValueTask DisconnectWhileTheCraftingDialogIsOpenRestoresTheBackupAsync()
+    public async ValueTask DisconnectWhileTheCraftingDialogIsOpenGivesTheItemBackAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         var inventory = InventoryOf(player).ItemStorage;
         var ingredient = CreateItem();
         Assert.That(await InventoryOf(player).AddItemAsync(ingredient).ConfigureAwait(false), Is.True);
+        inventory.Money = 500;
         var ingredientSlot = ingredient.ItemSlot;
         await new TalkNpcAction().TalkToNpcAsync(player, CreateCraftingNpc()).ConfigureAwait(false);
         await PutIntoTheMachineAsync(player, ingredient).ConfigureAwait(false);
         Assert.That(player.BackupInventory, Is.Not.Null);
+        var loot = CreateItem();
+        Assert.That(await InventoryOf(player).AddItemAsync((byte)(ingredientSlot + 1), loot).ConfigureAwait(false), Is.True);
+        inventory.Money += GainedMoney;
 
         await player.RemoveFromGameAsync().ConfigureAwait(false);
 
@@ -89,8 +94,130 @@ public class CraftingDialogBackupInventoryTests
         {
             Assert.That(inventory.Items.Count(item => ReferenceEquals(item, ingredient)), Is.EqualTo(1));
             Assert.That(ingredient.ItemSlot, Is.EqualTo(ingredientSlot));
+            Assert.That(inventory.Items, Does.Contain(loot), "what came in the meantime stays");
+            Assert.That(inventory.Money, Is.EqualTo(500 + GainedMoney));
             Assert.That(player.BackupInventory, Is.Null);
         });
+    }
+
+    /// <summary>
+    /// Verifies that an item left in the machine is back in the inventory right after the dialog is closed, instead of
+    /// staying hidden in the temporary storage until the next login.
+    /// </summary>
+    [Test]
+    public async ValueTask ItemLeftInTheMachineIsReturnedWhenTheDialogIsClosedAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var ingredient = CreateItem();
+        Assert.That(await InventoryOf(player).AddItemAsync(ingredient).ConfigureAwait(false), Is.True);
+        await new TalkNpcAction().TalkToNpcAsync(player, CreateCraftingNpc()).ConfigureAwait(false);
+        await PutIntoTheMachineAsync(player, ingredient).ConfigureAwait(false);
+
+        await new CloseNpcDialogAction().CloseNpcDialogAsync(player).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(InventoryOf(player).ItemStorage.Items.Count(item => ReferenceEquals(item, ingredient)), Is.EqualTo(1));
+            Assert.That(TemporaryStorageOf(player).Items, Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// Verifies that an item left in the machine goes to the vault when the dialog is closed while the inventory has
+    /// no space for it.
+    /// </summary>
+    /// <param name="isStorable">Whether the item may be stored in the vault.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async ValueTask ItemLeftInTheMachineGoesToTheVaultWhenTheInventoryIsFullAsync(bool isStorable)
+    {
+        var (player, vault, ingredient) = await CloseTheMachineWithAFullInventoryAsync(isStorable, false).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(InventoryOf(player).ItemStorage.Items, Does.Not.Contain(ingredient));
+            Assert.That(vault.Items.Count(item => ReferenceEquals(item, ingredient)), Is.EqualTo(isStorable ? 1 : 0));
+            Assert.That(TemporaryStorageOf(player).Items.Count(item => ReferenceEquals(item, ingredient)), Is.EqualTo(isStorable ? 0 : 1));
+        });
+    }
+
+    /// <summary>
+    /// Verifies that an item for which neither the inventory nor the vault has space stays in the machine, and that
+    /// it's returned later: also when the dialog was opened again, so that a newer backup exists which doesn't know it.
+    /// </summary>
+    [Test]
+    public async ValueTask ItemWithoutAnySpaceIsKeptAndReturnedLaterAsync()
+    {
+        var (player, vault, ingredient) = await CloseTheMachineWithAFullInventoryAsync(true, true).ConfigureAwait(false);
+        Assert.That(vault.Items, Does.Not.Contain(ingredient));
+        Assert.That(TemporaryStorageOf(player).Items, Does.Contain(ingredient));
+        var inventory = InventoryOf(player);
+        await inventory.RemoveItemAsync(inventory.Items.Last()).ConfigureAwait(false);
+        await new TalkNpcAction().TalkToNpcAsync(player, CreateCraftingNpc()).ConfigureAwait(false);
+        Assert.That(player.BackupInventory, Is.Not.Null);
+
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+
+        Assert.That(inventory.ItemStorage.Items.Count(item => ReferenceEquals(item, ingredient)), Is.EqualTo(1));
+        Assert.That(player.TemporaryStorage, Is.Null);
+    }
+
+    /// <summary>
+    /// Verifies that the backup of a dialog which was left without closing it isn't restored: what the player sold
+    /// since then doesn't come back, and what it got isn't removed.
+    /// </summary>
+    [Test]
+    public async ValueTask OutdatedBackupIsNotRestoredAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var inventory = InventoryOf(player);
+        var sold = CreateItem();
+        Assert.That(await inventory.AddItemAsync(sold).ConfigureAwait(false), Is.True);
+        await new TalkNpcAction().TalkToNpcAsync(player, CreateCraftingNpc()).ConfigureAwait(false);
+        await inventory.RemoveItemAsync(sold).ConfigureAwait(false);
+        var loot = CreateItem();
+        Assert.That(await inventory.AddItemAsync(loot).ConfigureAwait(false), Is.True);
+        Assert.That(player.BackupInventory, Is.Not.Null);
+
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(inventory.ItemStorage.Items, Does.Not.Contain(sold));
+            Assert.That(inventory.ItemStorage.Items, Does.Contain(loot));
+            Assert.That(player.BackupInventory, Is.Null);
+        });
+    }
+
+    private static async ValueTask<(Player Player, ItemStorage Vault, Item Ingredient)> CloseTheMachineWithAFullInventoryAsync(bool isStorable, bool fillVault)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var vaultMock = new Mock<ItemStorage>();
+        vaultMock.SetupAllProperties();
+        vaultMock.Setup(v => v.Items).Returns(new List<Item>());
+        var vault = vaultMock.Object;
+        Mock.Get(player.Account!).SetupProperty(account => account.Vault, vault);
+        var ingredient = CreateItem();
+        ingredient.Definition!.IsStorable = isStorable;
+        Assert.That(await InventoryOf(player).AddItemAsync(ingredient).ConfigureAwait(false), Is.True);
+        await new TalkNpcAction().TalkToNpcAsync(player, CreateCraftingNpc()).ConfigureAwait(false);
+        await PutIntoTheMachineAsync(player, ingredient).ConfigureAwait(false);
+        await FillAsync(InventoryOf(player)).ConfigureAwait(false);
+        if (fillVault)
+        {
+            await FillAsync(new Storage(InventoryConstants.WarehouseSize, vault)).ConfigureAwait(false);
+        }
+
+        await new CloseNpcDialogAction().CloseNpcDialogAsync(player).ConfigureAwait(false);
+        return (player, vault, ingredient);
+    }
+
+    private static async ValueTask FillAsync(IStorage storage)
+    {
+        while (await storage.AddItemAsync(CreateItem()).ConfigureAwait(false))
+        {
+            // Adds items until there is no space left.
+        }
     }
 
     private static async ValueTask PutIntoTheMachineAsync(Player player, Item item)

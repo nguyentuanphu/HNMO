@@ -63,8 +63,16 @@ public sealed class MapPlaceFieldTests
     {
         var cut = this.Render(3, 30, 40);
         Assert.That(cut.Find(".map-place__name").TextContent, Is.EqualTo("Noria, 30 / 40"));
-        Assert.That(cut.Find(".map-place__part img").GetAttribute("src"), Does.StartWith("data:image/png"));
+        Assert.That(cut.Find(".map-place__part img").GetAttribute("src"), Is.EqualTo("_content/HNMO.Web.Shared/img/game/map_3.webp"));
         Assert.That(cut.FindAll(".map-place__warning"), Is.Empty);
+    }
+
+    /// <summary>A map without a generated map picture falls back to the walkability PNG.</summary>
+    [Test]
+    public void ShowsTerrainFallbackWhenMapHasNoPicture()
+    {
+        var cut = this.Render(5, 30, 40);
+        Assert.That(cut.Find(".map-place__part img").GetAttribute("src"), Does.StartWith("data:image/png"));
     }
 
     /// <summary>A click on the map stores the place at once, and the map stays open.</summary>
@@ -73,6 +81,7 @@ public sealed class MapPlaceFieldTests
     {
         var cut = this.Render(3, 30, 40);
         cut.Find(".map-place__value").Click();
+        Assert.That(cut.Find(".map-place__map img").GetAttribute("src"), Is.EqualTo("_content/HNMO.Web.Shared/img/game/map_3.webp"));
         this.ClickField(cut, 50, 60);
         Assert.That(this._stored, Is.EqualTo(new[] { new MapPlace(50, 60) }));
         Assert.That(cut.Find(".map-place__status").TextContent, Does.Contain("Noria, 50 / 60").And.Contain("Free"));
@@ -306,6 +315,7 @@ public sealed class MapPlaceFieldTests
         var configuration = new Persistence.BasicModel.GameConfiguration();
         configuration.Maps.Add(noria);
         configuration.Maps.Add(new BasicMap { Number = 4, Name = "Devias", TerrainData = CreateTerrain((70, 70, 4)) });
+        configuration.Maps.Add(new BasicMap { Number = 5, Name = "Exile", TerrainData = CreateTerrain((70, 70, 4)) });
         return configuration;
     }
 

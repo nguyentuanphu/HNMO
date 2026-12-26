@@ -7,6 +7,8 @@
 // PlayerShopOpen / PlayerShopClose. Other players' stores open with /purchase (PlayerShopItemListRequest);
 // a click on an item asks and buys it (PlayerShopItemBuyRequest).
 
+import { ZEN_DIGITS, parseZenAmount } from '../game/zenAmount.js';
+import { gameArtStyle, gameButtonLook } from './gameArt.js';
 import { BAG, Storage, decodeItem } from '../game/inventory.js';
 import type { Inventory, Item, ItemGrid } from '../game/inventory.js';
 import { itemDefinition, itemName } from '../game/items.js';
@@ -23,6 +25,19 @@ import * as THREE from 'three';
 import { nativeTextPx, uiScale } from './nativeText.js';
 import { showConfirm } from './gameDialogs.js';
 import { currentLanguage } from '../i18n.js';
+
+/** The store's own fields: the game's field and button. */
+const SHOP_LOOK = `${gameButtonLook('#hnmo_offtrade_btn')}
+/* Between the store's notes and its three buttons. */
+#hnmo_shop_currency, #hnmo_offtrade_btn { position: absolute; top: 352px; }
+#hnmo_shop_currency { left: 14px; width: 82px; }
+#hnmo_offtrade_btn { right: 14px; }
+#hnmo_shop_currency {
+  box-sizing: border-box; height: 23px; padding: 0 8px; border: 0; background: none; appearance: none; font-size: 11px; cursor: pointer; pointer-events: auto;
+  color: token(text-input); decorator: tiled-horizontal(hnmo-field-l, hnmo-field-m, hnmo-field-r);
+}
+#hnmo_shop_currency option { color: #000000; }
+`;
 
 // The desktop's texts (I18N::Game).
 export const SHOP_TEXT = {
@@ -201,7 +216,6 @@ export class MyShopWindow extends ItemWindow<MyShopModel> {
       const sel = document.createElement('select');
       sel.id = 'hnmo_shop_currency';
       sel.setAttribute('data-testid', 'shop-currency-select');
-      sel.style.cssText = 'position:relative;padding:2px 4px;margin-left:4px;font-size:11px;background:#1e1a12;color:#ffd875;border:1px solid #9c7936;border-radius:3px;cursor:pointer;max-width:110px;pointer-events:auto;';
       sel.addEventListener('change', (event) => {
         event.stopPropagation();
         this.selectedType = Number(sel.value) || 0;
@@ -210,6 +224,7 @@ export class MyShopWindow extends ItemWindow<MyShopModel> {
       });
       sel.addEventListener('click', (event) => event.stopPropagation());
       host.appendChild(sel);
+      this.doc.root.append(gameArtStyle(SHOP_LOOK));
       this.currencySelect = sel;
     }
     this.syncCurrencyOptions(this.currencyOptions);
@@ -218,8 +233,6 @@ export class MyShopWindow extends ItemWindow<MyShopModel> {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.id = 'hnmo_offtrade_btn';
-      btn.className = 'shop-btn';
-      btn.style.cssText = 'position:relative;padding:2px 8px;margin-left:4px;font-size:11px;background:#2b2316;color:#ffd875;border:1px solid #9c7936;border-radius:3px;cursor:pointer;';
       btn.addEventListener('click', (event) => { event.stopPropagation(); this.onOffTrade?.(); });
       host.appendChild(btn);
       this.offTradeBtn = btn;
@@ -708,17 +721,17 @@ export class PersonalShop {
     this.options.itemWindows.refresh();
   }
 
-  // ShowItemPriceDialog: "Enter selling price." (up to 8 digits, 0 keeps the dialog open); a zen price under the
+  // ShowItemPriceDialog: "Enter selling price." (up to the most zen an inventory holds, 0 keeps the dialog open); a zen price under the
   // item's value asks again (ShowZenPriceConfirmation).
   private async askPrice(item: Item): Promise<{ amount: number; currency: ShopCurrencyOption } | null> {
     const currency = this.myShop.getSelectedCurrency();
     const promptLine = currency.kind === 'zen'
       ? SHOP_TEXT.enterPrice
       : `${SHOP_TEXT.enterPrice} (${currency.label})`;
-    const maxLen = currency.kind === 'item' ? 4 : 8;
+    const maxLen = currency.kind === 'item' ? 4 : currency.kind === 'zen' ? ZEN_DIGITS : 8;
     const text = await askInGame([promptLine], { numeric: true, maxLength: maxLen, keepOpen: (value) => !(Number(value) > 0) });
     if (text === null) return null;
-    const price = Number(text);
+    const price = currency.kind === 'zen' ? parseZenAmount(text) : Number(text);
     if (currency.kind === 'zen') {
       let value = 0;
       try { value = itemValue(item, 2); } catch { value = 0; }

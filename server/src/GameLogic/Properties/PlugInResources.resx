@@ -1425,6 +1425,22 @@
   <data name="BotConfiguration_AllowAncientGear_Description" xml:space="preserve"><value>When enabled, bots can equip ancient set items.</value></data>
   <data name="BotConfiguration_AutoEquipMilestoneWings_Name" xml:space="preserve"><value>Auto-equip milestone wings</value></data>
   <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve"><value>When enabled, bots automatically equip starter milestone wings at levels 180, 280, and 400 (capped by Max gear upgrade level).</value></data>
+  <data name="BotConfiguration_LongConversations_Name" xml:space="preserve"><value>Longer conversations</value></data>
+  <data name="BotConfiguration_LongConversations_Description" xml:space="preserve"><value>A player gets up to 15 answers from the same bot within 10 minutes. Off: 5.</value></data>
+  <data name="BotConfiguration_TeamPlay_Name" xml:space="preserve"><value>Team play with players</value></data>
+  <data name="BotConfiguration_TeamPlay_Description" xml:space="preserve"><value>In a party with a player, bots attack the same monster as the player, and wait up to 2 minutes when the player who leads the party dies.</value></data>
+  <data name="BotConfiguration_CarefulFighting_Name" xml:space="preserve"><value>Careful fighting</value></data>
+  <data name="BotConfiguration_CarefulFighting_Description" xml:space="preserve"><value>Bots step back when they are nearly dead, leave a crowded place, and avoid a place or a map for a while when monsters killed them there repeatedly.</value></data>
+  <data name="BotConfiguration_OwnNature_Name" xml:space="preserve"><value>Own character</value></data>
+  <data name="BotConfiguration_OwnNature_Description" xml:space="preserve"><value>Each bot has its own usual hours to play, and leans to training, fighting or talking. How many bots are online doesn't change.</value></data>
+  <data name="BotConfiguration_PersonalStores_Name" xml:space="preserve"><value>Personal stores</value></data>
+  <data name="BotConfiguration_PersonalStores_Description" xml:space="preserve"><value>Now and then, a bot opens a store in town and sells simple gear which it found, for zen. It costs at least as much as at a merchant, and always more than a merchant pays.</value></data>
+  <data name="BotConfiguration_MaximumPurchasesPerDay_Name" xml:space="preserve"><value>Purchases from bots per day</value></data>
+  <data name="BotConfiguration_MaximumPurchasesPerDay_Description" xml:space="preserve"><value>How many items one account can buy from bots in a day.</value></data>
+  <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>Bots answer players</value></data>
+  <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>Bots answer private messages and requests for a trade, a duel or a friendship with a short private message.</value></data>
+  <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>Guilds of bots</value></data>
+  <data name="BotConfiguration_BotGuilds_Description" xml:space="preserve"><value>Bots found small guilds of their own (up to 10 members) and join them over the hours. These guilds take no part in guild wars, alliances or the castle siege, and players can't join them. Guilds which exist already stay when this is switched off.</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve"><value>Include bots in load indicators</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve"><value>When enabled, active bots are included in server load gauges and connection counts.</value></data>
   <data name="BotSelfDefensePlugIn_Name" xml:space="preserve"><value>Bot self defense</value></data>
@@ -2269,6 +2285,12 @@
   </data>
   <data name="VipPlugIn_Name" xml:space="preserve"><value>VIP memberships</value></data>
   <data name="VipPlugIn_Description" xml:space="preserve"><value>Optional paid VIP time, experience and zen bonuses, and daily coins. Disabled until the host enables it.</value></data>
+  <data name="UnpaidCoinGrantsPlugIn_Name" xml:space="preserve">
+    <value>Unpaid coins</value>
+  </data>
+  <data name="UnpaidCoinGrantsPlugIn_Description" xml:space="preserve">
+    <value>Tries again to give coins which could not be saved, e.g. because the database was away. Keep it on: while it is off, such coins wait.</value>
+  </data>
   <data name="GiftBoxNoticePlugIn_Name" xml:space="preserve">
     <value>Gift box notices</value>
   </data>
@@ -2321,6 +2343,12 @@
   <data name="AcheronChatCommandPlugIn_Description" xml:space="preserve"><value>Enters or checks the Acheron Guardian event schedule.</value></data>
   <data name="ArcaBattleChatCommandPlugIn_Name" xml:space="preserve"><value>Arca Battle Command (/arcabattle)</value></data>
   <data name="ArcaBattleChatCommandPlugIn_Description" xml:space="preserve"><value>Enters or checks the Arca Battle schedule.</value></data>
+  <data name="CaptainSloughTalkPlugIn_Name" xml:space="preserve"><value>Captain Slough</value></data>
+  <data name="CaptainSloughTalkPlugIn_Description" xml:space="preserve"><value>Captain Slough in Noria takes the player to Acheron (Season 9). Debenter and Uruk Mountain are reached from there.</value></data>
+  <data name="ElementMasterTalkPlugIn_Name" xml:space="preserve"><value>Adniel</value></data>
+  <data name="ElementMasterTalkPlugIn_Description" xml:space="preserve"><value>Talking to Adniel in Acheron, or to the mix NPC of the Season 9 systems, opens the pentagram window.</value></data>
+  <data name="SirLesnarTalkPlugIn_Name" xml:space="preserve"><value>Sir Lesnar</value></data>
+  <data name="SirLesnarTalkPlugIn_Description" xml:space="preserve"><value>Sir Lesnar takes the player to a running Arca Battle, or tells when the next one is.</value></data>
   <data name="ChaosCastleSurvivalChatCommandPlugIn_Name" xml:space="preserve"><value>Chaos Castle Survival Command (/ccs)</value></data>
   <data name="ChaosCastleSurvivalChatCommandPlugIn_Description" xml:space="preserve"><value>Enters or checks Chaos Castle Survival and tournament stage.</value></data>
   <data name="TormentedSquareChatCommandPlugIn_Name" xml:space="preserve"><value>Tormented Square Command (/tsquare)</value></data>
@@ -2356,5 +2384,29 @@
   </data>
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>Warps the caster next to the target when Season 9 systems and skills are active.</value>
+  </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Talisman of Resurrection</value>
+  </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Returns the player to the place of the last death.</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Talisman of Mobility</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>The first use saves the place, the second one returns to it.</value>
+  </data>
+  <data name="GoblinPointsDeliveryPlugIn_Name" xml:space="preserve">
+    <value>Cash shop: Goblin Points</value>
+  </data>
+  <data name="GoblinPointsDeliveryPlugIn_Description" xml:space="preserve">
+    <value>Pays the Goblin Points of a package to the account. The quantity of the product is the amount.</value>
+  </data>
+  <data name="BulletinBoardTalkPlugIn_Name" xml:space="preserve">
+    <value>Private Store Bulletin Board (NPC 651)</value>
+  </data>
+  <data name="BulletinBoardTalkPlugIn_Description" xml:space="preserve">
+    <value>Opens the Personal Store search window when talking to the Private Store Bulletin Board in Loren Market.</value>
   </data>
 </root>

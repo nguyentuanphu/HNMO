@@ -231,8 +231,6 @@ void CStorageInventory::BindRmlModel(Rml::DataModelConstructor& c, StorageRmlMod
 
     c.Bind("zen_text", &model.zenText);
     c.Bind("zen_tier", &model.zenTier);
-    c.Bind("fee_label", &model.feeLabel);
-    c.Bind("fee_value", &model.feeValue);
 
     c.Bind("expand_visible", &model.expandVisible);
     c.Bind("expand_tooltip", &model.expandTooltip);
@@ -517,20 +515,6 @@ void CStorageInventory::SyncRmlModel()
     // my_inventory.rml's #gold_text.
     syncText(&StorageRmlModel::zenTier, "zen_tier",
              UI::RmlBridge::GoldTierKey(GameLogic::Items::ClassifyGoldAmount(nZen)));
-
-    syncWide(&StorageRmlModel::feeLabel, "fee_label", I18N::Game::StorageFee);
-
-    const __int64 iTotalLevel = (__int64)CharacterAttribute->Level + Master_Level_Data.nMLevel;
-    int nFee = int(double(iTotalLevel) * double(iTotalLevel) * 0.04);
-    nFee += m_bLock ? int(CharacterAttribute->Level) * 2 : 0;
-    nFee = std::max<int>(1, nFee);
-    if (nFee >= 1000)
-        nFee = nFee / 100 * 100;
-    else if (nFee >= 100)
-        nFee = nFee / 10 * 10;
-    wchar_t feeBuf[256] = { 0, };
-    ConvertGold(nFee, feeBuf);
-    syncWide(&StorageRmlModel::feeValue, "fee_value", feeBuf);
 
     syncBool(&StorageRmlModel::expandVisible, "expand_visible", CharacterAttribute->IsVaultExtended > 0);
     syncWide(&StorageRmlModel::expandTooltip, "expand_tooltip", I18N::Game::OpeningAnExpandedVaultH);

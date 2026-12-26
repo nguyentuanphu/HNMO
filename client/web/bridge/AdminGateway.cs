@@ -2,8 +2,9 @@
 // which only listens on this computer. The path is set in the admin panel (plug-in "Website") and read
 // every 30 seconds; the admin panel works under it (X-HNMO-Website-Prefix) and stays closed there while
 // it has no admin user. Visitors can't send that header themselves: it's removed from every request.
-// One path for all the panels (owner, 2026-11-21): <admin path>/s9/… is Season 9's panel and <admin path>/arena/… the
-// Arena's, when those programs run; they share the admin users, so one sign-in opens all of them.
+// One path for all the panels (owner, 2026-11-21): <admin path>/s6/… (standalone split Season 6.3),
+// <admin path>/s9/…, <admin path>/arena/…, and <admin path>/classic/… when those programs run; they share
+// the admin users, so one sign-in opens all of them.
 using System.Net;
 using HNMO.Interfaces;
 using Yarp.ReverseProxy.Forwarder;
@@ -16,10 +17,17 @@ internal sealed class AdminGateway(
     Func<string?>? seasonNineUrl = null,
     Func<string?>? arenaUrl = null,
     Func<string?>? classicUrl = null,
-    Func<string>? mainUrl = null)
+    Func<string>? mainUrl = null,
+    Func<string?>? seasonSixUrl = null,
+    Func<WorldDataMoveView?>? worldDataMove = null,
+    Func<bool>? isAllowedFromOutside = null)
 {
     public const string PrefixHeader = "X-HNMO-Website-Prefix";
     private const string DefaultPath = "/adminpanel";
+
+    internal const string NeedsGoogleText =
+        "To open the admin panel from another computer, sign in with Google on the host computer first (Host profile page).\n"
+        + "Muốn mở trang quản trị từ máy khác, hãy đăng nhập Google trên máy chủ trước (trang Hồ sơ máy chủ).";
 
     private readonly HttpMessageInvoker _invoker = new(new SocketsHttpHandler
     {
@@ -53,6 +61,16 @@ internal sealed class AdminGateway(
                 return;
             }
 
+            // The host at this computer always gets in; from another one it needs a linked Google account.
+            if (!HostOnly.IsHostRequest(context) && !gateway.IsAllowedFromOutside)
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                context.Response.Headers.CacheControl = "no-store";
+                context.Response.ContentType = "text/plain; charset=utf-8";
+                await context.Response.WriteAsync(NeedsGoogleText, context.RequestAborted).ConfigureAwait(false);
+                return;
+            }
+
             if (!rest.HasValue)
             {
                 // "/adminpanel" → "/adminpanel/", so that the admin panel's relative links resolve under it.
@@ -62,6 +80,7 @@ internal sealed class AdminGateway(
 
             foreach (var (segment, url) in new[]
             {
+                ("/s6", gateway.SeasonSixUrl),
                 ("/s9", gateway.SeasonNineUrl),
                 ("/arena", gateway.ArenaUrl),
                 ("/classic", gateway.ClassicUrl),
@@ -110,10 +129,38 @@ internal sealed class AdminGateway(
     private static bool IsPublicApiBlockedBehindGateway(PathString innerPath) =>
         innerPath.StartsWithSegments("/api/website", StringComparison.OrdinalIgnoreCase)
         || innerPath.StartsWithSegments("/api/topup", StringComparison.OrdinalIgnoreCase)
+        || innerPath.StartsWithSegments("/internal", StringComparison.OrdinalIgnoreCase)
         || innerPath.Equals("/api/game-name", StringComparison.OrdinalIgnoreCase);
 
-    // Primary panel (Season 6.3 when enabled, otherwise Season 9).
+    // Resolves Season 6.3's dedicated AdminPanel URL (AdminPort + 4 in standalone split mode; null in legacy mode).
+    internal static string? ResolveSeasonSixAdminUrl(HostSettings? live, string baseAdminUrl, bool fallbackEnabled = false, bool fallbackStandaloneSharedHost = false)
+    {
+        var enabled = live?.SeasonSixEnabled ?? fallbackEnabled;
+        if (!enabled)
+        {
+            return null;
+        }
+
+        var standaloneSharedHost = live?.StandaloneSharedHostMode ?? fallbackStandaloneSharedHost;
+        if (!standaloneSharedHost)
+        {
+            return null;
+        }
+
+        var offset = HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, standaloneSharedHost);
+        var builder = new UriBuilder(baseAdminUrl);
+        var basePort = live is { AdminPort: > 0 } ? live.AdminPort : builder.Port;
+        builder.Port = basePort + offset;
+        return builder.Uri.ToString().TrimEnd('/');
+    }
+
+    // Primary panel (pinned Shared Host in standalone mode, otherwise Season 6.3 / Season 9 / Classic).
     private string MainUrl => mainUrl?.Invoke() ?? options.EffectiveApiBaseUrl;
+
+    private bool IsAllowedFromOutside => isAllowedFromOutside?.Invoke() ?? true;
+
+    // Standalone split Season 6.3's panel, when configured.
+    private string? SeasonSixUrl => seasonSixUrl?.Invoke();
 
     // Season 9's panel, when it runs.
     private string? SeasonNineUrl => seasonNineUrl?.Invoke();
@@ -133,7 +180,11 @@ internal sealed class AdminGateway(
         {
             logger.LogWarning("The admin panel didn't answer through the website: {Error}", error);
             (string NameEn, string NameVi)? startingRealm = null;
-            if (path.EndsWith("/s9", StringComparison.OrdinalIgnoreCase))
+            if (path.EndsWith("/s6", StringComparison.OrdinalIgnoreCase))
+            {
+                startingRealm = ("Season 6.3", "Season 6.3");
+            }
+            else if (path.EndsWith("/s9", StringComparison.OrdinalIgnoreCase))
             {
                 startingRealm = ("Season 9", "Season 9");
             }
@@ -148,13 +199,21 @@ internal sealed class AdminGateway(
 
             if (startingRealm is var (realmName, realmNameVi))
             {
+                string? explainEn = null;
+                string? explainVi = null;
+                if (worldDataMove?.Invoke() is { State: "moving" } move && (move.AllGamesClosed || path.EndsWith("/s6", StringComparison.OrdinalIgnoreCase)))
+                {
+                    explainEn = $"{move.TextEn} ({move.Percent}%)";
+                    explainVi = $"{move.TextVi} ({move.Percent}%)";
+                }
+
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 context.Response.Headers.RetryAfter = "5";
                 context.Response.Headers.CacheControl = "no-store";
                 context.Response.Headers[RealmStartingPage.HeaderName] = "1";
                 context.Response.ContentType = "text/html; charset=utf-8";
                 await context.Response.WriteAsync(
-                    RealmStartingPage.Render(realmName, realmNameVi),
+                    RealmStartingPage.Render(realmName, realmNameVi, null, explainEn, explainVi),
                     context.RequestAborted).ConfigureAwait(false);
                 return;
             }
@@ -210,20 +269,52 @@ internal sealed class AdminGateway(
     }
 
     // Keeps the visitor's host name, so that the admin panel's redirects and links point back to the website.
+    private static readonly string[] StrippedForwardingHeaders =
+    [
+        "X-Forwarded-For",
+        "X-Forwarded-Host",
+        "X-Forwarded-Proto",
+        "Forwarded",
+        "X-Real-IP",
+        "CF-Connecting-IP",
+        "True-Client-IP",
+        "Via",
+    ];
+
+    internal static void ApplyForwardingHeaders(HttpContext httpContext, HttpRequestMessage proxyRequest)
+    {
+        proxyRequest.Headers.Host = httpContext.Request.Host.Value;
+        foreach (var header in StrippedForwardingHeaders)
+        {
+            proxyRequest.Headers.Remove(header);
+        }
+
+        // Strip X-Original-* (including X-Original-For, X-Original-Host, X-Original-Proto) set by clients or UseForwardedHeaders.
+        var originalHeaders = proxyRequest.Headers
+            .Where(h => h.Key.StartsWith("X-Original-", StringComparison.OrdinalIgnoreCase))
+            .Select(h => h.Key)
+            .ToList();
+        foreach (var header in originalHeaders)
+        {
+            proxyRequest.Headers.Remove(header);
+        }
+
+        if (httpContext.Connection.RemoteIpAddress?.ToString() is { Length: > 0 } ip)
+        {
+            proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-For", ip);
+        }
+
+        // Preserve HTTPS strictly when established by UseForwardedHeaders from a trusted private proxy.
+        var effectiveScheme = httpContext.Request.IsHttps ? Uri.UriSchemeHttps : httpContext.Request.Scheme;
+        proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-Proto", effectiveScheme);
+    }
+
     private sealed class HostKeepingTransformer : HttpTransformer
     {
         public override async ValueTask TransformRequestAsync(HttpContext httpContext, HttpRequestMessage proxyRequest, string destinationPrefix, CancellationToken cancellationToken)
         {
             await base.TransformRequestAsync(httpContext, proxyRequest, destinationPrefix, cancellationToken).ConfigureAwait(false);
-            proxyRequest.Headers.Host = httpContext.Request.Host.Value;
-            proxyRequest.Headers.Remove("X-Forwarded-For");
-            proxyRequest.Headers.Remove("X-Forwarded-Proto");
-            if (httpContext.Connection.RemoteIpAddress?.ToString() is { Length: > 0 } ip)
-            {
-                proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-For", ip);
-            }
-
-            proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-Proto", httpContext.Request.Scheme);
+            ApplyForwardingHeaders(httpContext, proxyRequest);
         }
     }
 }

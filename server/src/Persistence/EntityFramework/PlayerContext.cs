@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 /// <summary>
 /// Persistence context which is used by in-game players.
 /// </summary>
-internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
+internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, ISettledAssetOperationReader
 {
     private readonly ILogger _logger;
 
@@ -305,7 +305,7 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
     }
 
     /// <inheritdoc />
-    public async ValueTask<IReadOnlyList<(string Character, string Account, DataModel.Entities.AccountState State)>> ReadRankingOwnersAsync(
+    public async ValueTask<IReadOnlyList<(Guid CharacterId, string Character, string Account, DataModel.Entities.AccountState State)>> ReadRankingOwnersAsync(
         IEnumerable<string> characterNames, CancellationToken cancellationToken = default)
     {
         var names = characterNames.Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToArray();
@@ -313,9 +313,28 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
         var owners = await this.Context.Set<Account>().AsNoTracking()
             .Where(account => !account.IsBot && !account.IsTemplate)
             .SelectMany(account => account.RawCharacters.Where(character => names.Contains(character.Name)),
-                (account, character) => new { character.Name, account.LoginName, account.State })
+                (account, character) => new { character.Id, character.Name, account.LoginName, account.State })
             .Take(100).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return owners.Select(owner => (owner.Name, owner.LoginName, owner.State)).ToArray();
+        return owners.Select(owner => (owner.Id, owner.Name, owner.LoginName, owner.State)).ToArray();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<(Guid CharacterId, string Character, string Account, DataModel.Entities.AccountState State)>> ReadCharactersByIdsAsync(
+        IEnumerable<Guid> characterIds, CancellationToken cancellationToken = default)
+    {
+        var ids = characterIds.Where(id => id != Guid.Empty).Distinct().Take(100).ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        var owners = await this.Context.Set<Account>().AsNoTracking()
+            .Where(account => !account.IsBot && !account.IsTemplate)
+            .SelectMany(account => account.RawCharacters.Where(character => ids.Contains(character.Id)),
+                (account, character) => new { character.Id, character.Name, account.LoginName, account.State })
+            .Take(100).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return owners.Select(owner => (owner.Id, owner.Name, owner.LoginName, owner.State)).ToArray();
     }
 
     /// <inheritdoc />
@@ -452,6 +471,23 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
     }
 
     /// <inheritdoc />
+    public async ValueTask<DataModel.Entities.AssetOperation?> GetSettledAssetOperationAsync(Guid operationId, CancellationToken cancellationToken = default)
+    {
+        using (await this.LockAsync(cancellationToken).ConfigureAwait(false))
+        {
+            await using var transaction = await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            await SettledAssetOperationProbe.WaitForOpenWriterAsync(
+                this.Context.Database.GetDbConnection(),
+                transaction.GetDbTransaction(),
+                operationId,
+                cancellationToken).ConfigureAwait(false);
+            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return await this.GetAssetOperationAsync(operationId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async ValueTask<IReadOnlyList<DataModel.Entities.AssetOperation>> GetPendingAssetOperationsAsync(Guid accountId, CancellationToken cancellationToken = default)
     {
         using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
@@ -579,6 +615,17 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
             if (request.FeatureState is { } featureState)
             {
                 await UpsertFeatureStateInTransactionAsync(context, featureState, token).ConfigureAwait(false);
+            }
+
+            if (request.TransactionalAction is { } transactionalAction)
+            {
+                var dbConnection = context.Database.GetDbConnection();
+                var dbTransaction = context.Database.CurrentTransaction?.GetDbTransaction();
+                if (!await transactionalAction(dbConnection, dbTransaction, token).ConfigureAwait(false))
+                {
+                    status = AssetCommitStatus.Refused;
+                    return false;
+                }
             }
 
             status = AssetCommitStatus.Committed;

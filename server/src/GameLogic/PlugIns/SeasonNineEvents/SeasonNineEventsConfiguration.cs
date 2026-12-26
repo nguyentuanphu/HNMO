@@ -25,6 +25,11 @@ public sealed class SeasonNineEventsConfiguration
     /// <summary>Gets or sets persistent state file path passed to <see cref="HnmoStateStore"/>.</summary>
     public string FileName { get; set; } = "save/hnmo-s9-events.json";
 
+    /// <summary>
+    /// Gets or sets the id of the channel (game server) on which the events take place; -1 is the first one which is on.
+    /// </summary>
+    public int GameServerId { get; set; } = EventChannels.First;
+
     // ---- 1. Acheron Guardian ----
 
     /// <summary>Gets or sets a value indicating whether Acheron Guardian is enabled.</summary>
@@ -40,6 +45,8 @@ public sealed class SeasonNineEventsConfiguration
     public int AcheronGuardianDurationMinutes { get; set; } = 30;
 
     /// <summary>Gets or sets Acheron Guardian close delay in minutes.</summary>
+    // Nothing reads it yet, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public int AcheronGuardianCloseMinutes { get; set; } = 1;
 
     /// <summary>Gets or sets Acheron Guardian defender reward coin type.</summary>
@@ -72,21 +79,31 @@ public sealed class SeasonNineEventsConfiguration
     public int ArcaBattleMinGuildMembers { get; set; } = 10;
 
     /// <summary>Gets or sets guild master registration window in minutes.</summary>
+    // Nothing reads it yet, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public int ArcaBattleMasterRegMinutes { get; set; } = 10;
 
     /// <summary>Gets or sets guild member sign-up window in minutes.</summary>
+    // Nothing reads it yet, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public int ArcaBattleMemberRegMinutes { get; set; } = 10;
 
     /// <summary>Gets or sets Arca Battle battle duration in minutes.</summary>
     public int ArcaBattleDurationMinutes { get; set; } = 30;
 
     /// <summary>Gets or sets Arca Battle post-match close window in minutes.</summary>
+    // Nothing reads it yet, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public int ArcaBattleCloseMinutes { get; set; } = 10;
 
     /// <summary>Gets or sets obelisk HP at Arca Battle start.</summary>
+    // Nothing reads it yet, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public int ArcaBattleObeliskHp { get; set; } = 500_000;
 
     /// <summary>Gets or sets occupied obelisk HP.</summary>
+    // Nothing reads it yet, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public int ArcaBattleOccupyHp { get; set; } = 300_000;
 
     /// <summary>Gets or sets Trophy of Battle Booty Mix base success % (levels 1-4).</summary>
@@ -122,9 +139,13 @@ public sealed class SeasonNineEventsConfiguration
     public int ChaosCastleSurvivalMinLevel { get; set; } = 280;
 
     /// <summary>Gets or sets EXP multiplier during Chaos Castle Survival.</summary>
+    // Nothing reads it yet, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public double ChaosCastleSurvivalExpMultiplier { get; set; } = 1.0;
 
     /// <summary>Gets or sets entry warning window in minutes.</summary>
+    // Nothing reads it yet, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public int ChaosCastleSurvivalStartInMinutes { get; set; } = 5;
 
     /// <summary>Gets or sets combat duration in minutes.</summary>
@@ -242,6 +263,8 @@ public sealed class SeasonNineEventsConfiguration
     public uint UrukMountainBossRewardZen { get; set; } = 5_000_000;
 
     /// <summary>Gets or sets a value indicating whether right-clicking Evomon Summoning Scroll (14:244) spawns Evomon (681/690).</summary>
+    // Nothing reads it yet, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public bool UrukMountainEvomonEnabled { get; set; } = true;
 
     /// <summary>Creates the default invasion manager track list matching the Season 9 server suite XMLs.</summary>

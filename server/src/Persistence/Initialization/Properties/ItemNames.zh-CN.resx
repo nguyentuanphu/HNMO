@@ -1908,6 +1908,9 @@
   <data name="GoldenCherryBlossomBranch" xml:space="preserve">
     <value>黄色樱花树枝</value>
   </data>
+  <data name="LuckyCoin" xml:space="preserve">
+    <value>幸运币</value>
+  </data>
   <data name="ChristmasFirecracker" xml:space="preserve">
     <value>圣诞烟花</value>
   </data>
@@ -2381,5 +2384,35 @@
   </data>
   <data name="ChaosCardMini" xml:space="preserve">
     <value>迷你玛雅卡片</value>
+  </data>
+  <data name="HawkFigurine" xml:space="preserve">
+    <value>猎鹰雕像</value>
+  </data>
+  <data name="GoatFigurine" xml:space="preserve">
+    <value>山羊雕像</value>
+  </data>
+  <data name="OakCharm" xml:space="preserve">
+    <value>橡木护符</value>
+  </data>
+  <data name="GoldenOakCharm" xml:space="preserve">
+    <value>黄金橡木护符</value>
+  </data>
+  <data name="WornHorseshoe" xml:space="preserve">
+    <value>破旧马蹄铁</value>
+  </data>
+  <data name="GladiatorsHonor" xml:space="preserve">
+    <value>角斗士的荣誉</value>
+  </data>
+  <data name="TalismanOfResurrection" xml:space="preserve">
+    <value>复活护身符</value>
+  </data>
+  <data name="TalismanOfMobility" xml:space="preserve">
+    <value>移动护身符</value>
+  </data>
+  <data name="OpenAccessTicketToVarka7" xml:space="preserve">
+    <value>瓦尔卡地图7自由入场券</value>
+  </data>
+  <data name="GoblinGoldCoin" xml:space="preserve">
+    <value>哥布林金币</value>
   </data>
 </root>

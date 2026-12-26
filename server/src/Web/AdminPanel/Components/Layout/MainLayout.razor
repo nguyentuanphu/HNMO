@@ -45,6 +45,8 @@
     private string CurrentRouteKey =>
         AdminNavigationPreferences.NormalizeRoute(this.NavigationManager.ToBaseRelativePath(this.NavigationManager.Uri));
 
+    private string CurrentAddress => this.NavigationManager.ToBaseRelativePath(this.NavigationManager.Uri);
+
     private bool IsServerPlanRoute =>
         string.Equals(this.CurrentRouteKey, ServerPlanText.Route, StringComparison.OrdinalIgnoreCase)
         || string.Equals(this.CurrentRouteKey, "licence", StringComparison.OrdinalIgnoreCase);
@@ -81,6 +83,9 @@
     protected override void OnInitialized()
     {
         base.OnInitialized();
+
+        // A plan the developer just gave this server arrives now instead of at the next round.
+        DeveloperHub.AskForGivenLicenceSoon(DateTime.UtcNow);
         this.FeatureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
         this._uiPrefs = this.ServiceProvider.GetService<AdminUserUiPreferencesService>();
         if (this._uiPrefs is not null)
@@ -306,12 +311,37 @@
                     <a class="btn btn-sm btn-light ms-2" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
                 </div>
             }
+            @if (this._isAdministrator && HostFeatureSource.Current() is { IsNoticeTime: true } && DeveloperHub.HostRulesNoticeEndsUtc() is { } noticeEnds)
+            {
+                <div class="alert alert-warning" role="status" id="host-rules-notice">
+                    @L(
+                        $"This server has no Google account yet. From {noticeEnds.ToLocalTime():d MMM yyyy} it keeps 3 players, 1 season and 10 bots, and some functions close. Sign in with Google to keep everything.",
+                        $"Máy chủ này chưa có tài khoản Google. Từ ngày {noticeEnds.ToLocalTime():dd/MM/yyyy} chỉ còn 3 người chơi, 1 season, 10 bot, và một số chức năng sẽ khoá. Đăng nhập Google để giữ tất cả.")
+                    <a class="btn btn-sm btn-primary ms-2" href="host-profile">@L("Host profile", "Hồ sơ máy chủ")</a>
+                </div>
+            }
             @if (this._isTwoFactorSetupPending)
             {
                 <div class="alert alert-warning" role="alert">
                     <h2 class="h5">@Resources.TwoFactorRequiredTitle</h2>
                     <p class="mb-2">@Resources.TwoFactorRequiredDescription</p>
                     <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-primary btn-sm" href="account/security">@Resources.SetUpAuthenticator</a>
+                </div>
+            }
+            else if (this.BlockedFeatureId is { } hostFeature && hostFeature.StartsWith(HostFeatureSource.IdPrefix, StringComparison.Ordinal))
+            {
+                <div class="alert alert-info" role="status" id="host-feature-route-guard">
+                    @if (HostFeatureSource.Current()?.IsLinked == true)
+                    {
+                        <h2 class="h5">@L("This function is off for your server", "Chức năng này đang tắt cho máy chủ của bạn")</h2>
+                        <p class="mb-0">@L("HNMO has switched it off. What you set here before is kept.", "HNMO đã tắt chức năng này. Những gì bạn đã cài ở đây vẫn được giữ nguyên.")</p>
+                    }
+                    else
+                    {
+                        <h2 class="h5">@L("Sign in with Google to use this page", "Đăng nhập Google để dùng trang này")</h2>
+                        <p class="mb-2">@L("This function is for servers with a Google account. What you set here before is kept.", "Chức năng này dành cho máy chủ có tài khoản Google. Những gì bạn đã cài ở đây vẫn được giữ nguyên.")</p>
+                        <a class="btn btn-primary btn-sm" href="host-profile">@L("Host profile", "Hồ sơ máy chủ")</a>
+                    }
                 </div>
             }
             else if (this.BlockedFeatureId is { } blockedFeature)
@@ -334,6 +364,12 @@
                     }
                 </div>
             }
+            else if (AdminNavAccess.NeedsSeasonPanel(this.CurrentAddress))
+            {
+                <SeasonPanelChoice Id="season-page-choice" Route="@this.CurrentAddress"
+                                   Title="@L("This page belongs to a season", "Trang này thuộc về từng mùa")"
+                                   Text="@L("The Shared Host keeps the accounts and the settings of the whole server; items, events, characters and rates are in each season's own panel. Choose the season to open this page for:", "Máy chủ dùng chung giữ tài khoản và cài đặt của cả máy chủ; vật phẩm, sự kiện, nhân vật và tỉ lệ nằm trong trang quản trị của từng mùa. Hãy chọn mùa để mở trang này:")" />
+            }
             else
             {
                 <CascadingValue TValue="bool" Name="ShowRawEditorLinks" Value="@(this._isAdministrator && this._showAdvancedTools)" IsFixed="false">
@@ -349,7 +385,8 @@
                     {
                         if (AdminNavCatalog.FindByRoute(rel) is { } relEntry
                             && this.FeatureGate.IsRouteAllowed(relEntry.Route)
-                            && AdminNavAccess.ExistsHere(relEntry.Route, this.IsNetworkAnalyzerAvailable))
+                            && AdminNavAccess.ExistsHere(relEntry.Route, this.IsNetworkAnalyzerAvailable)
+                            && !AdminNavAccess.NeedsSeasonPanel(relEntry.Route))
                         {
                             <a class="btn btn-sm btn-outline-secondary"
                                href="@(string.IsNullOrEmpty(relEntry.Route) ? "" : relEntry.Route)"

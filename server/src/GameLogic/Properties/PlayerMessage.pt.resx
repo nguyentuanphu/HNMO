@@ -738,6 +738,9 @@
   <data name="CommandExtensionsArgumentInvalidType" xml:space="preserve">
     <value>O argumento {0} recebeu um tipo inválido; o valor deve ser do tipo {1}.</value>
   </data>
+  <data name="CommandExtensionsArgumentOutOfRange" xml:space="preserve">
+    <value>O argumento {0} deve estar entre {1} e {2}.</value>
+  </data>
   <data name="CommandExtensionsInvalidArgumentCount" xml:space="preserve">
     <value>O comando precisa de {0} argumentos, mas recebeu {1}.</value>
   </data>
@@ -1063,6 +1066,12 @@ Extensões de inventário: {18}</value>
   <data name="ShopCurrencyGoblinPoints" xml:space="preserve">
     <value>Goblin Points</value>
   </data>
+  <data name="PlayerShopHarmonyItem" xml:space="preserve">
+    <value>{0} tem uma opção de Jewel of Harmony e não pode ser vendido em uma loja pessoal. Retire-o para abrir a loja.</value>
+  </data>
+  <data name="PlayerShopItemWithoutPrice" xml:space="preserve">
+    <value>Defina um preço para cada item antes de abrir a loja.</value>
+  </data>
   <data name="PlayerShopCurrencyNotAllowed" xml:space="preserve">
     <value>Preços em {0} não são permitidos em lojas pessoais.</value>
   </data>
@@ -1144,6 +1153,12 @@ Extensões de inventário: {18}</value>
   <data name="MapIsNotActive" xml:space="preserve">
     <value>Este mapa não está disponível.</value>
   </data>
+  <data name="PentagramSystemIsOff" xml:space="preserve">
+    <value>O sistema de pentagrama está desativado neste servidor.</value>
+  </data>
+  <data name="PentagramWindowHint" xml:space="preserve">
+    <value>Aqui os errtels são combinados. A janela do pentagrama também abre com Ctrl+P.</value>
+  </data>
   <data name="IllusionTempleBattleStartedMessage" xml:space="preserve">
     <value>A batalha começou!</value>
   </data>
@@ -1173,6 +1188,9 @@ Extensões de inventário: {18}</value>
   </data>
   <data name="MiniGameNotConfigured" xml:space="preserve">
     <value>Este evento não está configurado neste servidor e não pode ser iniciado.</value>
+  </data>
+  <data name="GuildWarIsOff" xml:space="preserve">
+    <value>A guerra de guilds está desativada neste servidor.</value>
   </data>
   <data name="MiniGameNotDuringGuildWar" xml:space="preserve">
     <value>Você não pode entrar neste evento durante uma guerra de guilds.</value>
@@ -1292,5 +1310,41 @@ Extensões de inventário: {18}</value>
   </data>
   <data name="GiftBoxGiftsWaiting" xml:space="preserve">
     <value>Presentes esperando por você: {0}. Abra a Caixa de Presentes (Alt+G) para recebê-los.</value>
+  </data>
+  <data name="PrizeOnTheGround" xml:space="preserve">
+    <value>Sua mochila está cheia. Seu prêmio está no chão ao seu lado: pegue-o antes de sair.</value>
+  </data>
+  <data name="AccountCharacterSlotsFull" xml:space="preserve">
+    <value>Sua conta atingiu o número máximo de personagens.</value>
+  </data>
+  <data name="TimeLimitedItemEnded" xml:space="preserve">
+    <value>Seu item {0} expirou.</value>
+  </data>
+  <data name="TimeLimitedItemStaysInBag" xml:space="preserve">
+    <value>Este item tem tempo limitado e fica com seu personagem até expirar.</value>
+  </data>
+  <data name="PurchasedBoostIsActive" xml:space="preserve">
+    <value>Um bônus da loja ainda está ativo e não pode ser substituído.</value>
+  </data>
+  <data name="TimedBoostStarted" xml:space="preserve">
+    <value>{0} está ativo até o tempo acabar, mesmo offline.</value>
+  </data>
+  <data name="TalismanPlaceSaved" xml:space="preserve">
+    <value>O local foi salvo. Use o talismã novamente para voltar a ele.</value>
+  </data>
+  <data name="TalismanNoPlaceOfDeath" xml:space="preserve">
+    <value>Ainda não há um local de morte para onde voltar.</value>
+  </data>
+  <data name="TalismanNotUsableHere" xml:space="preserve">
+    <value>Você não pode usar o talismã aqui.</value>
+  </data>
+  <data name="CashShopGoblinPointsReceived" xml:space="preserve">
+    <value>Você recebeu {0} Goblin Points.</value>
+  </data>
+  <data name="TalismanAlreadyInUse" xml:space="preserve">
+    <value>Outro talismã da mobilidade já está em uso.</value>
+  </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>Este vendedor não tem mais nada para você hoje (no máximo {0} itens por dia).</value>
   </data>
 </root>

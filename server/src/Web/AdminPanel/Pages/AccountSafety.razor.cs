@@ -33,6 +33,7 @@ public partial class AccountSafety : ComponentBase
     private bool? _hasPin;
     private string? _message;
     private bool _isActive;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
 
@@ -121,11 +122,12 @@ public partial class AccountSafety : ComponentBase
             }
 
             this._isActive = isActive;
+            this._edit = PlugInSettingsEdit.Of(typeof(AccountSafetyPlugIn), saved, this._isActive);
             this._configuration = Copy(saved ?? new AccountSafetyConfiguration());
 
             // A copy for the account views, so that an unsaved edit doesn't change them.
             var live = Copy(this._configuration);
-            this._engine = new AccountSafetyEngine(live, AccountSafetyStore.Open(live.FileName));
+            this._engine = HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled() ? null : new AccountSafetyEngine(live, AccountSafetyStore.Open(live.FileName));
         }
         catch (Exception ex)
         {
@@ -149,25 +151,7 @@ public partial class AccountSafety : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(AccountSafetyPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<AccountSafetyConfiguration>(this.PersistenceContextProvider, typeof(AccountSafetyPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
 
             this.Logger.LogInformation("Saved the account safety options, active: {Active}.", this._isActive);
             this.ToastService.ShowSuccess(T("The account safety options were saved.", "Đã lưu cài đặt bảo vệ tài khoản."));
@@ -208,8 +192,8 @@ public partial class AccountSafety : ComponentBase
                 return;
             }
 
-            var configuration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
-            using var context = this.PersistenceContextProvider.CreateNewPlayerContext(configuration);
+            var configuration = await this.GameConfigurationSource.GetOwnerUnlessSharedHostAsync().ConfigureAwait(true);
+            using var context = this.PersistenceContextProvider.CreateNewPlayerContext(configuration!);
             if (await context.GetAccountByLoginNameAsync(login, default).ConfigureAwait(true) is { } account)
             {
                 this._hasPin = AccountSafetyEngine.HasPin(account.VaultPassword);
@@ -236,7 +220,7 @@ public partial class AccountSafety : ComponentBase
         this._isSaving = true;
         try
         {
-            var configuration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
+            var configuration = await this.GameConfigurationSource.GetOwnerUnlessSharedHostAsync().ConfigureAwait(true);
             var result = await WebsiteAccountSafetyController.WritePinAsync(this.PersistenceContextProvider, configuration, this.LoginServer, this.Contexts(), login, string.Empty, default).ConfigureAwait(true);
             if (result == "ok")
             {

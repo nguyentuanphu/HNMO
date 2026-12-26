@@ -10,6 +10,7 @@ using System.Threading;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization.Captions;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.Extensions.Logging;
@@ -20,8 +21,6 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class Captions : IDisposable
 {
-    private const string NeutralFilterValue = "-";
-
     private readonly CancellationTokenSource _disposeCts = new();
 
     private CaptionComparison? _comparison;
@@ -33,6 +32,8 @@ public partial class Captions : IDisposable
     private string? _message;
 
     private bool _isBusy;
+
+    private bool _isComparing;
 
     private bool _isLinking;
 
@@ -70,6 +71,8 @@ public partial class Captions : IDisposable
     [Inject]
     public ConfigurationCaptionService CaptionService { get; set; } = null!;
 
+    private const string NeutralFilterValue = "-";
+
     /// <summary>
     /// Gets or sets the logger.
     /// </summary>
@@ -94,17 +97,19 @@ public partial class Captions : IDisposable
     }
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
     {
         if (this.SetupService.IsInstalled && !this.SetupService.IsUpdateRequired)
         {
-            await this.LoadAsync().ConfigureAwait(true);
-            if (this._comparison?.LinkedCaptions > 0)
+            // Comparing captions scans all configuration sources, so show the note on first draw and compare only in the interactive pass.
+            this._isComparing = true;
+            if (this.RendererInfo.IsInteractive)
             {
-                // Checking takes a while when the data initialization has to be executed in memory, so the page is shown in the meantime.
-                _ = this.CheckLinkableCaptionsAsync(this._disposeCts.Token);
+                _ = this.LoadInBackgroundAsync(this._disposeCts.Token);
             }
         }
+
+        return Task.CompletedTask;
     }
 
     private static string GetLanguageCaption(string? cultureName)
@@ -150,11 +155,32 @@ public partial class Captions : IDisposable
         builder.OpenElement(0, "button");
         builder.AddAttribute(1, "class", $"btn {cssClass}");
         builder.AddAttribute(2, "type", "button");
-        builder.AddAttribute(3, "disabled", this._isBusy);
+        builder.AddAttribute(3, "disabled", this._isBusy || this._isComparing);
         builder.AddAttribute(4, "onclick", EventCallback.Factory.Create(this, this.OnLinkClickAsync));
         builder.AddContent(5, Resources.LinkBuiltInCaptions);
         builder.CloseElement();
     };
+
+    private async Task LoadInBackgroundAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await this.LoadAsync().ConfigureAwait(true);
+            if (!cancellationToken.IsCancellationRequested && this._comparison?.LinkedCaptions > 0)
+            {
+                // Checking takes a while when the data initialization has to be executed in memory, so the page is shown in the meantime.
+                _ = this.CheckLinkableCaptionsAsync(cancellationToken);
+            }
+        }
+        finally
+        {
+            this._isComparing = false;
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+            }
+        }
+    }
 
     private async Task LoadAsync()
     {

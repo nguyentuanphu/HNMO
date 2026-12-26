@@ -216,7 +216,7 @@ public class TradeTest
     }
 
     /// <summary>
-    /// Tests that a trade cancellation does not abort restoring all valid items when one backup item is invalid.
+    /// Tests that a trade cancellation still gives all valid items back when one offered item is invalid.
     /// </summary>
     [Test]
     public async ValueTask TradeCancelIgnoresInvalidBackupItemsAsync()
@@ -236,10 +236,11 @@ public class TradeTest
         validItem.SetupAllProperties();
         validItem.Object.ItemSlot = 21;
 
-        trader1.BackupInventory = new BackupItemStorage(trader1.Inventory!.ItemStorage)
-        {
-            Items = new List<Item> { brokenItem.Object, validItem.Object },
-        };
+        trader1.Inventory!.ItemStorage.Items.Add(brokenItem.Object);
+        trader1.Inventory.ItemStorage.Items.Add(validItem.Object);
+        trader1.BackupInventory = new BackupItemStorage(trader1.Inventory.ItemStorage);
+        trader1.Inventory.ItemStorage.Items.Clear();
+        Mock.Get(trader1.TemporaryStorage!).Setup(s => s.Items).Returns(new List<Item> { brokenItem.Object, validItem.Object });
 
         var inventoryMock = Mock.Get(trader1.Inventory!);
         inventoryMock.Setup(i => i.AddItemAsync(20, brokenItem.Object)).Throws(new InvalidOperationException("broken test item"));
@@ -251,6 +252,7 @@ public class TradeTest
         Assert.That(trader1.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
         Assert.That(trader2.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
         inventoryMock.Verify(i => i.AddItemAsync(21, validItem.Object), Times.Once);
+        Assert.That(trader1.Inventory.ItemStorage.Items, Is.EqualTo(new[] { brokenItem.Object }), "the broken item is kept too");
         Assert.That(trader1.BackupInventory, Is.Null);
     }
 
@@ -351,8 +353,8 @@ public class TradeTest
         tradeContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         Mock.Get(trader1.ViewPlugIns.GetPlugIn<ITradeFinishedPlugIn>()!)
             .Verify(v => v!.TradeFinishedAsync(TradeResult.Cancelled), Times.Once);
-        Assert.That(trader1.Money, Is.EqualTo(1000));
-        Assert.That(trader2.Money, Is.EqualTo(1000));
+        Assert.That(trader1.Money, Is.EqualTo(1000 + 100), "the own offer is back");
+        Assert.That(trader2.Money, Is.EqualTo(1000 + 200), "the own offer is back");
         Assert.That(trader1.TradingPartner, Is.Null);
         Assert.That(trader2.TradingPartner, Is.Null);
     }
@@ -391,7 +393,7 @@ public class TradeTest
         Mock.Get(trader1.ViewPlugIns.GetPlugIn<ITradeFinishedPlugIn>()!)
             .Verify(v => v!.TradeFinishedAsync(TradeResult.Success), Times.Never);
         Assert.That(trader1.Money, Is.EqualTo(1_900_000_000));
-        Assert.That(trader2.Money, Is.EqualTo(1000));
+        Assert.That(trader2.Money, Is.EqualTo(1000 + 200_000_000), "the offered money is back");
     }
 
     /// <summary>
@@ -576,11 +578,12 @@ public class TradeTest
         itemStorage.Setup(i => i.Items).Returns(new List<Item>());
         inventory.Setup(i => i.ItemStorage).Returns(itemStorage.Object);
         trader.Setup(t => t.Inventory).Returns(inventory.Object);
-        trader.Object.BackupInventory = new BackupItemStorage(itemStorage.Object) { Items = new List<Item>() };
+        trader.Object.BackupInventory = new BackupItemStorage(itemStorage.Object);
         var temporaryStorage = new Mock<IStorage>();
         temporaryStorage.Setup(t => t.Items).Returns(new List<Item>());
         trader.Setup(t => t.TemporaryStorage).Returns(temporaryStorage.Object);
         trader.Setup(t => t.ViewPlugIns).Returns(new MockViewPlugInContainer());
+        trader.Setup(t => t.Logger).Returns(NullLogger.Instance);
 
         var contextMock = new Mock<IPlayerContext>();
         trader.Setup(t => t.PersistenceContext).Returns(contextMock.Object);

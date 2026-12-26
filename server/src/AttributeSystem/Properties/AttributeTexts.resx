@@ -1380,4 +1380,16 @@
   <data name="Name_DragonSlasherShieldDamageRateskillattribute" xml:space="preserve">
     <value>Dragon Slasher Shield Damage Rate (skill attribute)</value>
   </data>
+  <data name="Name_BonusItemDropRate" xml:space="preserve">
+    <value>Bonus Item Drop Rate</value>
+  </data>
+  <data name="Description_BonusItemDropRate" xml:space="preserve">
+    <value>The additional rate of item drops of defeated monsters, 0.5 means 50 % more. It's set by some seals, e.g. the Seal of Wealth.</value>
+  </data>
+  <data name="Name_IsInVulcanus" xml:space="preserve">
+    <value>Flag, if the character is located in Vulcanus</value>
+  </data>
+  <data name="Description_IsInVulcanus" xml:space="preserve">
+    <value>Effects such as Gladiator's Honor only work on this map.</value>
+  </data>
 </root>

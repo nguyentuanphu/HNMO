@@ -22,4 +22,13 @@ public interface IQuestCompletionResponsePlugIn : IViewPlugIn
     /// The success/state of the quest can be determined by inspecting the player object.
     /// </remarks>
     ValueTask QuestCompletedAsync(QuestDefinition quest);
+
+    /// <summary>
+    /// Shows that the quest wasn't completed, because its money reward would exceed the money limit of the inventory.
+    /// </summary>
+    /// <param name="quest">The quest.</param>
+    /// <remarks>
+    /// View plug-ins which don't implement it show nothing.
+    /// </remarks>
+    ValueTask MoneyLimitReachedAsync(QuestDefinition quest) => ValueTask.CompletedTask;
 }

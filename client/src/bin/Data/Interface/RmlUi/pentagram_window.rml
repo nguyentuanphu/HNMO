@@ -6,6 +6,8 @@
 	<link type="text/rcss" href="pentagram_window.rcss"/>
 </head>
 <body>
+	<!-- rml-contract-optional-id: pg_items: the list names the worn items; only the Season 9 disc draws them -->
+	<!-- rml-contract-optional-callback: pentagram_hover: only the Season 9 disc shows whether a place takes the held item -->
 	<div id="panel" data-model="pentagram_window">
 		<div class="frame-piece frame-top"></div>
 		<div class="frame-piece frame-left"></div>
@@ -18,49 +20,47 @@
 			<div class="s9-note" data-if="status_note != ''">
 				<span class="sharp-text s9-text" data-style-font-size="text_px + 'px'">{{status_note}}</span>
 			</div>
-			<div class="s9-summary" data-if="costs_summary != ''">
-				<span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{costs_summary}}</span>
+			<div class="s9-btn-row s9-tabs" data-if="ready">
+				<div class="s9-btn" data-class-selected="tab == 0" data-event-click="pentagram_tab(0)">
+					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{effects_label}}</span>
+				</div>
+				<div class="s9-btn" data-class-selected="tab == 1" data-event-click="pentagram_tab(1)">
+					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{elements_label}}</span>
+				</div>
+				<div class="s9-btn" data-if="has_mixes" data-class-selected="tab == 2" data-event-click="pentagram_tab(2)">
+					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{mixes_label}}</span>
+				</div>
 			</div>
 
-			<div class="s9-card" data-if="has_worn">
+			<div class="s9-card" data-if="ready &amp;&amp; tab == 0">
 				<div class="s9-line"><span class="sharp-text s9-gold" data-style-font-size="text_px + 'px'">{{worn_summary}}</span></div>
 				<div class="s9-btn-row">
-					<div class="s9-btn" data-event-click="pentagram_action(3, 0, 0)">
-						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{take_off_label}}</span>
+					<div class="s9-btn" data-attr-data-hint="middle_hint" data-event-click="pentagram_middle">
+						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{middle_action}}</span>
 					</div>
 				</div>
-				<div class="s9-slot-list">
-					<div class="s9-row" data-for="s : slots" data-class-selected="s.selected">
-						<div class="s9-line" data-event-click="pentagram_select_slot(s.index)">
-							<span class="sharp-text s9-text" data-style-font-size="text_px + 'px'">{{s.label}}</span>
-						</div>
-						<div class="s9-btn-row">
-							<div class="s9-btn" data-event-click="pentagram_select_slot(s.index)">
-								<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{target_label}}</span>
-							</div>
-							<div class="s9-btn" data-if="s.occupied" data-event-click="pentagram_action(5, 0, s.index)">
-								<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{remove_label}}</span>
-							</div>
+				<div class="s9-row" data-for="p : places" data-if="p.open">
+					<div class="s9-line"><span class="sharp-text s9-text" data-style-font-size="text_px + 'px'">{{p.label}}</span></div>
+					<div class="s9-btn-row">
+						<div class="s9-btn" data-event-click="pentagram_place(p.index)" data-attr-data-hint="p.hint">
+							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{p.action}}</span>
 						</div>
 					</div>
 				</div>
 			</div>
 
-			<div class="s9-list scroll-pane">
-				<div class="s9-row" data-for="b : bag_items">
-					<div class="s9-line"><span class="sharp-text s9-text" data-style-font-size="text_px + 'px'">{{b.title}}</span></div>
+			<div class="s9-card" data-if="ready &amp;&amp; tab == 0">
+				<div class="s9-line" data-for="l : lines"><span class="sharp-text s9-text" data-style-font-size="text_px + 'px'">{{l}}</span></div>
+			</div>
+			<div class="s9-card" data-if="ready &amp;&amp; tab == 1">
+				<div class="s9-line" data-for="e : elements"><span class="sharp-text s9-text" data-style-font-size="text_px + 'px'">{{e.name}}: {{e.attack}} / {{e.defense}}</span></div>
+			</div>
+			<div data-if="ready &amp;&amp; tab == 2">
+				<div class="s9-row" data-for="m : mixes">
+					<div class="s9-line"><span class="sharp-text s9-text" data-style-font-size="text_px + 'px'">{{m.label}}</span></div>
 					<div class="s9-btn-row">
-						<div class="s9-btn" data-if="b.is_pentagram" data-event-click="pentagram_action(2, b.slot, 0)">
-							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{wear_label}}</span>
-						</div>
-						<div class="s9-btn" data-if="!b.is_pentagram" data-event-click="pentagram_attach(b.slot)">
-							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{attach_label}}</span>
-						</div>
-						<div class="s9-btn" data-if="!b.is_pentagram" data-event-click="pentagram_action(6, b.slot, 0)">
-							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{level_label}}</span>
-						</div>
-						<div class="s9-btn" data-if="b.can_rank_up" data-class-selected="b.selected_pair" data-event-click="pentagram_rank_pair(b.slot)">
-							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{rank_label}}</span>
+						<div class="s9-btn" data-event-click="pentagram_mix(m.kind, m.slot, m.index)">
+							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{choose_label}}</span>
 						</div>
 					</div>
 				</div>

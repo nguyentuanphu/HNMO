@@ -54,6 +54,18 @@ public sealed class AccountDeletionStore
 
         /// <summary>Gets or sets the account's previous <see cref="AccountState"/> before soft deletion.</summary>
         public AccountState PreviousState { get; set; } = AccountState.Normal;
+
+        /// <summary>Gets or sets when the final deletion began. From then on the account can't be restored, only deleted completely.</summary>
+        public DateTime? FinalDeletionStartedAtUtc { get; set; }
+
+        /// <summary>Gets or sets the deleted account id saved before deletion so a retry never touches a re-registered account.</summary>
+        public Guid? DeletedAccountId { get; set; }
+
+        /// <summary>Gets or sets the deleted character ids saved before deletion for leftover cleanup retries.</summary>
+        public List<Guid>? DeletedCharacterIds { get; set; }
+
+        /// <summary>Gets or sets the deleted character names saved before deletion for leftover cleanup retries.</summary>
+        public List<string>? DeletedCharacterNames { get; set; }
     }
 
     private sealed class DeletionSettings

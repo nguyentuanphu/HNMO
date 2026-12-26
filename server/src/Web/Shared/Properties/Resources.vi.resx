@@ -84,11 +84,17 @@
   <data name="AccountCreationParameters_LoginName_Invalid" xml:space="preserve">
     <value>Dùng 3 đến 10 chữ cái hoặc chữ số ASCII (A-Z, a-z, 0-9).</value>
   </data>
+  <data name="AccountCreationParameters_Password_Invalid" xml:space="preserve">
+    <value>Tên tài khoản chỉ dùng chữ A-Z, số 0-9; mật khẩu chỉ dùng ký tự không dấu (hãy tắt bộ gõ tiếng Việt).</value>
+  </data>
   <data name="CharacterNameDuplicate" xml:space="preserve">
     <value>Tên nhân vật này đã tồn tại.</value>
   </data>
   <data name="AccountCreatedWithoutWelcomeCoins" xml:space="preserve">
     <value>Đã tạo tài khoản '{0}', nhưng chưa tặng được coin chào mừng.</value>
+  </data>
+  <data name="NameOfDeletedAccount" xml:space="preserve">
+    <value>Tên '{0}' thuộc về một tài khoản đã bị xóa vĩnh viễn nên không dùng lại được.</value>
   </data>
   <data name="NameRestrictedByRule" xml:space="preserve">
     <value>Tên trùng quy tắc từ bị cấm '{0}' ({1}).</value>
@@ -264,6 +270,12 @@ Cấp: {2} - {3}</value>
   </data>
   <data name="Delete" xml:space="preserve">
     <value>Xóa</value>
+  </data>
+  <data name="SwitchOnQuestion" xml:space="preserve">
+    <value>Bật “{0}”?</value>
+  </data>
+  <data name="SwitchOffQuestion" xml:space="preserve">
+    <value>Tắt “{0}”?</value>
   </data>
   <data name="Change" xml:space="preserve">
     <value>Đổi</value>

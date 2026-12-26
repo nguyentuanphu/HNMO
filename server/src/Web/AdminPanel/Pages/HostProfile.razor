@@ -13,6 +13,10 @@
 {
     <p id="profile-loading">@L("Loading…", "Đang tải…")</p>
 }
+else if (!string.IsNullOrEmpty(this._loadError))
+{
+    <div class="alert alert-danger" id="profile-load-error" role="alert">@this._loadError</div>
+}
 else
 {
     <div class="row g-3">
@@ -78,8 +82,7 @@ else
                 <p class="mb-1">@L("Game address", "Địa chỉ game"): <code id="profile-game-address">@(string.IsNullOrWhiteSpace(this._gameAddress) ? L("Local echo (this computer)", "Tự động theo máy này") : this._gameAddress)</code>@if (!string.IsNullOrWhiteSpace(this._gameAddress))
                     {
                         <span class="text-muted small"> (@(string.Equals(this._gameAddress, "public", StringComparison.OrdinalIgnoreCase) ? L("Gateway public IP auto-detect", "Gateway tự nhận IP công khai") : L("Gateway mode", "Chế độ Gateway")), @(this._gameAddressRefreshSeconds <= 0 ? L("refresh off", "không tự làm mới") : L($"every {this._gameAddressRefreshSeconds}s", $"mỗi {this._gameAddressRefreshSeconds} giây")))</span>
-                    }
-                    <a href="host-settings">@L("change", "đổi")</a></p>
+                    }@(" ")<a href="host-settings">@L("change", "đổi")</a></p>
                 <p class="mb-0 small">
                     <a href="account/security">@L("Two-factor sign-in and this account's security", "Đăng nhập hai lớp và bảo mật tài khoản này")</a> ·
                     <a href="api-keys">@L("API keys", "Khóa API")</a> ·
@@ -204,6 +207,12 @@ else
                     @L("Linked Google account", "Tài khoản Google đã liên kết"):
                     <strong id="hub-link-email">@(this._hubLinkStatus.MaskedEmail ?? this._hubLinkStatus.AccountId)</strong>
                 </p>
+                @if (this._hubLinkStatus.IsRenewalOverdue)
+                {
+                    <div class="alert alert-warning" id="hub-link-overdue" role="status">
+                        @L("The link couldn't be renewed for a while. Everything keeps working. Please check this computer's internet connection, or sign in with Google again.", "Đã lâu chưa gia hạn được liên kết. Mọi chức năng vẫn dùng bình thường. Hãy kiểm tra Internet của máy này, hoặc đăng nhập Google lại.")
+                    </div>
+                }
             }
 
             @if (!this._isHostComputer)
@@ -217,7 +226,10 @@ else
                 <div class="d-flex flex-wrap align-items-center gap-2">
                     @if (!this._hubLinkStatus.IsLinked)
                     {
-                        <a class="btn btn-sm btn-primary" id="hub-link-signin" href="login">
+                        <a class="btn btn-sm btn-primary" id="host-profile-link-google" href="account/security">
+                            @L("Link Google to this admin account", "Liên kết Google với tài khoản quản trị này")
+                        </a>
+                        <a class="btn btn-sm btn-outline-primary" id="hub-link-signin" href="login">
                             @L("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)")
                         </a>
                     }

@@ -3,7 +3,7 @@
 // grid, the money, and moving items by clicking an item to pick it up and clicking where it goes.
 
 import { translate } from '../i18n.js';
-import { openDocument, prepareDocument } from './rml.js';
+import { addWebStyle, openDocument, prepareDocument } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { dismissConfirm, showConfirm } from './gameDialogs.js';
 import { drawItem } from './itemIcons.js';
@@ -14,7 +14,7 @@ import { ItemTooltipView, type ScreenBox } from './itemTooltipView.js';
 import type { TooltipCharacter, TooltipLine } from '../game/itemTooltip.js';
 import { isHighValue, isSellingBan } from '../game/itemUse.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
-import { nativeTextPx, uiScale, dockTop, fittedPanelScale, fittedDockTop } from './nativeText.js';
+import { nativeTextPxInBox, panelTextPx, textScale, uiScale, dockTop, fittedPanelScale, fittedDockTop } from './nativeText.js';
 
 const CELL = 20; // the grid's cell pitch in reference pixels (item_grid.rcss --item-cell)
 const PANEL = { width: 190, height: 429 };
@@ -68,8 +68,6 @@ export interface VaultModel extends ItemWindowModel {
   title_locked: boolean;
   zen_text: string;
   zen_tier: string;
-  fee_label: string;
-  fee_value: string;
   storage_locked: boolean;
   expand_visible: boolean;
   insert_tooltip: string;
@@ -160,6 +158,13 @@ export class PickedItem {
   }
 }
 
+/** The trade partner's name and level share their strip (32 to 178 units) and get smaller where they are too long for it. */
+const PARTNER_NAME_WIDTH = 78;
+const WEB_CSS = `
+#your_id_text.sharp-text { width: calc(${PARTNER_NAME_WIDTH}px * var(--root-scale)); }
+#your_level_text.sharp-text { left: 114px; width: calc(64px * var(--root-scale)); }
+`;
+
 // One RML window with an item grid (and, for the inventory, equipment slots).
 export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   inventory: Inventory;
@@ -230,6 +235,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
 
   private async openDocument(parent: HTMLElement): Promise<void> {
     this.doc = await openDocument(this.documentName, this.model, { parent, scale: uiScale() });
+    addWebStyle(this.doc, WEB_CSS);
     this.doc.host.style.zIndex = '28';
     this.panel = this.doc.$('#panel')!;
     // The theme leaves pointer events to the game's own hit tests (as the desktop client does them in C++).
@@ -254,6 +260,9 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
 
   get isOpen(): boolean { return Boolean(this.doc); }
 
+  /** The scale the window is drawn at. */
+  protected scale = 1;
+
   // Panel placement: docked from the right edge, like the original's dock-right column.
   place(right: number, totalWidth = right + PANEL.width): void {
     if (!this.doc) return;
@@ -265,7 +274,8 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
       transformOrigin: 'left top',
     });
     this.doc.setScale(scale);
-    this.model.text_px = nativeTextPx();
+    this.model.text_px = panelTextPx(scale, this.doc.root);
+    this.scale = scale;
     this.doc.update();
   }
 
@@ -675,7 +685,7 @@ export class VaultWindow extends ItemWindow<VaultModel> {
   }) {
     const model: VaultModel = {
       text_px: 12, title: 'Vault', title_locked: false, zen_text: '0', zen_tier: 'base',
-      fee_label: 'Fee', fee_value: '0', grid_cells: emptyCells(120),
+      grid_cells: emptyCells(120),
       storage_locked: false, expand_visible: false,
       insert_tooltip: 'Deposit zen', take_tooltip: 'Withdraw zen', lock_tooltip: 'Lock', expand_tooltip: 'Expand',
       window_close: () => onClose(),
@@ -917,7 +927,7 @@ export class TradeWindow extends ItemWindow<TradeModel> {
       if (stackCountRule(item) && item.durability > 1) cells[slot].count = String(item.durability);
     }
     this.model.partner_cells = cells;
-    this.model.big_text_px = nativeTextPx('big');
+    this.model.big_text_px = nativeTextPxInBox(view.partnerName, PARTNER_NAME_WIDTH * this.scale / textScale(), true, 'big', 5, panelTextPx(this.scale, undefined, 'big'));
     this.model.your_id_text = view.partnerName;
     const bucket = tradeLevelBucket(view.partnerLevel);
     this.model.your_level_bucket = bucket;
@@ -1065,6 +1075,8 @@ export class ItemWindows {
       }
     });
     window.addEventListener('resize', () => this.placeAll());
+    // The windows are put away on a phone (windowFold.ts): an item on the cursor goes back, else a tap on the ground would drop it.
+    window.addEventListener('hnmo-windows-folded', () => { this.picked.drop(); this.tooltip.hide(); this.refresh(); });
     // A click outside the windows with an inventory item on the cursor drops it on the ground there, as
     // on the desktop; a vault item goes back.
     window.addEventListener('pointerdown', (event) => {

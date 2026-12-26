@@ -153,6 +153,14 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME quest_skill_reward_tests
+    SOURCES
+        test_quest_skill_reward.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS MuClient
+)
+
+mu_add_test(
     NAME help_pages_tests
     SOURCES test_help_pages.cpp
     LINK_LIBS MuClient
@@ -470,6 +478,7 @@ mu_add_test(
         test_hnmo_ranking_window.cpp
         test_hnmo_window_answers.cpp
         test_hnmo_window_list.cpp
+        test_pentagram_texts.cpp
         test_v7_hnmo_windows.cpp
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient mu_test_rml_layout_fixture

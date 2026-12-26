@@ -53,6 +53,7 @@ public sealed class SeasonAccountEditorTests
     private InMemoryPersistenceContextProvider _seasonDb = null!;
     private GameConfiguration _sharedConfig = null!;
     private GameConfiguration _seasonConfig = null!;
+    private string _save = null!;
 
     /// <summary>Makes a shared database with a Season 6.3 character, and one of another season.</summary>
     /// <returns>The task.</returns>
@@ -64,6 +65,7 @@ public sealed class SeasonAccountEditorTests
         this._previousStore = SharedAccountStore.Current;
         SharedAccountStore.Current = null;
         this._toast.Reset();
+        this._save = System.IO.Directory.CreateTempSubdirectory("hnmo-season-account-").FullName;
         this._online.Clear();
         this._sharedDb = new InMemoryPersistenceContextProvider();
         this._seasonDb = new InMemoryPersistenceContextProvider();
@@ -80,6 +82,7 @@ public sealed class SeasonAccountEditorTests
     {
         SharedAccountStore.Current = this._previousStore;
         CultureInfo.CurrentUICulture = this._previousUiCulture;
+        System.IO.Directory.Delete(this._save, recursive: true);
     }
 
     /// <summary>The panel of another season edits the season's own character and vault, not those of Season 6.3.</summary>
@@ -99,6 +102,8 @@ public sealed class SeasonAccountEditorTests
             Assert.That(cut.Markup, Does.Contain("OwnHero"));
             Assert.That(cut.Markup, Does.Not.Contain("SixHero"));
             Assert.That(cut.Find("#shared-login").TextContent, Is.EqualTo("hero"));
+            Assert.That(cut.Find("#account-login-name-value").TextContent, Is.EqualTo("hero"));
+            Assert.That(cut.FindAll("#account-login-name-change"), Has.Count.EqualTo(1));
             Assert.That(cut.Find("#shared-coins").TextContent, Does.Contain("500"));
             Assert.That(cut.Find("#shared-coins-change").GetAttribute("href"), Is.EqualTo("accounts/hero/cash-shop"));
             Assert.That(cut.FindComponent<AutoFields>().Instance.HiddenProperties, Is.SupersetOf(new[] { "LoginName", "PasswordHash", "EMail", "State", "WCoinC", "WCoinP", "GoblinPoints" }));
@@ -232,6 +237,7 @@ public sealed class SeasonAccountEditorTests
             Assert.That(cut.Find("#account-not-in-season").TextContent, Does.Contain(text).And.Contain(name).And.Contain("newbie"));
             Assert.That(cut.Markup, Does.Not.Contain("SixNewbie"));
             Assert.That(cut.FindAll("#shared-account"), Has.Count.EqualTo(1), "it can still be banned here");
+            Assert.That(cut.FindAll("#account-login-name-change"), Has.Count.EqualTo(1), "and get another login name");
         });
 
         // An old link holds the id of the shared database.
@@ -278,7 +284,8 @@ public sealed class SeasonAccountEditorTests
             Assert.That(source.HasSeparateSharedAccounts, Is.False);
             Assert.That(cut.Markup, Does.Contain("SixHero"));
             Assert.That(cut.FindAll("#shared-account"), Is.Empty);
-            Assert.That(cut.FindComponent<AutoFields>().Instance.HiddenProperties, Is.Null);
+            Assert.That(cut.FindComponent<AutoFields>().Instance.HiddenProperties, Is.EqualTo(new[] { "LoginName" }), "it is changed at the top, in all seasons");
+            Assert.That(cut.Find("#account-login-name-value").TextContent, Is.EqualTo("hero"));
             Assert.That(service.GetEditRoute(listed), Is.EqualTo($"edit-account/{id}/{typeof(Account).FullName}/{id}"));
         });
     }
@@ -362,7 +369,7 @@ public sealed class SeasonAccountEditorTests
         ISharedPersistenceContextProvider? shared = null;
         if (!isSix)
         {
-            var mock = new Mock<ISharedPersistenceContextProvider>();
+            var mock = new Mock<ISharedPersistenceContextProvider> { CallBase = true };
             var setup = mock.Setup(s => s.CreateNewPlayerContext(It.IsAny<GameConfiguration>()));
             if (failingStore)
             {
@@ -407,6 +414,7 @@ public sealed class SeasonAccountEditorTests
         ui.Services.AddSingleton<IChangeNotificationService, ChangeNotificationService>();
         ui.Services.AddSingleton(Mock.Of<ILookupController>());
         ui.Services.AddSingleton(executor);
+        ui.Services.AddSingleton(s => new LoginRenameOperations(executor, s) { SaveDirectory = this._save });
         ui.Services.AddSingleton(new AccountWriteOperations(database, configSource.Object, login.Object, executor, shared));
         ui.Services.AddSingleton<AccountService>();
         ui.Services.AddSingleton(new AdminPanelSeason(season));

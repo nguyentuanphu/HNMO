@@ -374,6 +374,51 @@ public class ConfigurationCaptionsTests
 
         return (configuration, monsters);
     }
+
+    /// <summary>
+    /// Tests that <see cref="ConfigurationCaptions.Compare"/> matches the separate query helpers in a single pass.
+    /// </summary>
+    [Test]
+    public void Compare_MatchesSeparateQueries()
+    {
+        var (configuration, _) = CreateConfiguration(
+            new LocalizedString("Devias").WithTranslation(German, "Devias").WithSourceKey(DeviasKey),
+            new LocalizedString("Lorencia").WithSourceKey("NotRegistered/Lorencia"),
+            LorenciaFromSource);
+
+        var singlePass = ConfigurationCaptions.Compare(configuration);
+
+        Assert.That(singlePass.LinkedCaptions, Is.EqualTo(ConfigurationCaptions.CountLinkedCaptions(configuration)));
+        Assert.That(singlePass.UnresolvedSourceKeys, Is.EqualTo(ConfigurationCaptions.FindUnresolvedSourceKeys(configuration)));
+        Assert.That(singlePass.Changes.Select(c => c.Id), Is.EqualTo(ConfigurationCaptions.DetermineChanges(configuration).Select(c => c.Id)));
+    }
+
+    /// <summary>
+    /// Tests that comparing, applying recommended changes, and comparing again leaves no pending recommended changes.
+    /// </summary>
+    [Test]
+    public async Task Compare_AfterApply_LeavesNoPendingRecommendedChangesAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using (var setup = provider.CreateNewContext())
+        {
+            var config = setup.CreateNew<GameConfiguration>();
+            var monster = setup.CreateNew<MonsterDefinition>();
+            monster.Designation = new LocalizedString("Devias").WithTranslation(German, "Devias").WithSourceKey(DeviasKey);
+            config.Monsters.Add(monster);
+            await setup.SaveChangesAsync();
+        }
+
+        var service = new ConfigurationCaptionService(provider, new HNMO.PlugIns.PlugInManager(null, NullLoggerFactory.Instance, null, null), NullLoggerFactory.Instance);
+        var before = await service.CompareAsync();
+        Assert.That(before.Changes.Where(c => c.IsRecommended), Is.Not.Empty);
+
+        var applied = await service.ApplyChangesAsync(before.Changes.Where(c => c.IsRecommended).Select(c => c.Id));
+        Assert.That(applied, Is.GreaterThan(0));
+
+        var after = await service.CompareAsync();
+        Assert.That(after.Changes.Where(c => c.IsRecommended), Is.Empty);
+    }
 }
 
 /// <summary>

@@ -7,7 +7,9 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.News;
+using HNMO.Persistence;
 using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
@@ -22,6 +24,7 @@ public partial class NewsManager : ComponentBase
     private NewsConfiguration _configuration = new();
     private List<NewsPost> _posts = [];
     private bool _isActive = true;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
     private string? _formError;
@@ -38,6 +41,9 @@ public partial class NewsManager : ComponentBase
 
     [Inject]
     private NewsAdminOperations NewsOperations { get; set; } = null!;
+
+    [Inject]
+    private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
 
     [Inject]
     private PluginWriteOperations PluginOperations { get; set; } = null!;
@@ -72,7 +78,18 @@ public partial class NewsManager : ComponentBase
         try
         {
             var (isActive, cfg, posts) = await this.NewsOperations.LoadAsync(default).ConfigureAwait(true);
+            NewsConfiguration? saved = null;
+            try
+            {
+                (_, _, saved) = await PlugInSettings.ReadStoredAsync<NewsConfiguration>(this.PersistenceContextProvider, typeof(NewsPlugIn), default).ConfigureAwait(true);
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // The posts are still shown when the stored settings can't be read.
+            }
+
             this._isActive = isActive;
+            this._edit = PlugInSettingsEdit.Of(typeof(NewsPlugIn), saved, isActive, cfg);
             this._configuration = cfg;
             this._posts = [.. posts];
         }
@@ -130,25 +147,14 @@ public partial class NewsManager : ComponentBase
         try
         {
             this._configuration.MaxVisiblePosts = Math.Clamp(this._configuration.MaxVisiblePosts, 1, 100);
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(this._configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(NewsPlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-            if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-            {
-                await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, this._configuration, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved news settings.", "Đã lưu cài đặt tin tức."));
             await this.LoadAsync().ConfigureAwait(true);
+        }
+        catch (AdminOperationException ex)
+        {
+            this.ToastService.ShowError(ex.Message);
         }
         catch (Exception ex)
         {

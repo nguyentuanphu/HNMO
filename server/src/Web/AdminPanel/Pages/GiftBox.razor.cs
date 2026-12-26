@@ -12,13 +12,18 @@ using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Admin Panel page for composing, reviewing, and queueing bilingual Gift Box / Mail letters (ROADMAP 14.18).</summary>
-public partial class GiftBox
+public partial class GiftBox : IDisposable
 {
+    private const string FirstDrawName = "gift-box";
+
     private readonly List<DraftItemRow> _items = new();
+    private IDisposable? _firstDraw;
+    private bool _isLoaded;
     private IReadOnlyList<ItemDefinition> _itemDefinitions = Array.Empty<ItemDefinition>();
 
     private Guid _sendId = Guid.NewGuid();
@@ -54,30 +59,66 @@ public partial class GiftBox
     [Inject]
     private ILogger<GiftBox> Logger { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider? ServiceProvider { get; set; }
+
+    /// <inheritdoc />
+    public void Dispose() => this._firstDraw?.Dispose();
+
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
+        this._isBound = AdminGiftAuthorityService.LoadHostSettings().GiftBoundByDefault;
+        this._expiresSydneyLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow.AddDays(7), ResolveSydneyZone());
+
+        if (this.ServiceProvider is { } services)
+        {
+            this._firstDraw = FirstDraw.Keep(services, FirstDrawName, () => this._isLoaded ? new GiftBoxDraw(this._itemDefinitions, this._canGift) : null);
+            if (FirstDraw.Take<GiftBoxDraw>(services, FirstDrawName) is { } restored)
+            {
+                this._itemDefinitions = restored.Items;
+                this._canGift = restored.CanGift;
+                this._isLoaded = true;
+                return;
+            }
+        }
+
+        var itemsTask = this.LoadItemDefinitionsAsync();
+        var canGiftTask = this.LoadCanGiftAsync();
+        await Task.WhenAll(itemsTask, canGiftTask).ConfigureAwait(true);
+        this._isLoaded = true;
+    }
+
+    private async Task LoadItemDefinitionsAsync()
+    {
         try
         {
-            var cfg = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
-            this._itemDefinitions = cfg.Items.Where(i => i.IsActive).OrderBy(i => i.Group).ThenBy(i => i.Number).ToList();
+            var cfg = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(false);
+            this._itemDefinitions = cfg.Items
+                .Where(i => i.IsActive && (HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine || !(i.Group == 14 && i.Number is 215 or 216)))
+                .OrderBy(i => i.Group)
+                .ThenBy(i => i.Number)
+                .ToList();
         }
         catch (Exception ex)
         {
             this.Logger.LogWarning(ex, "Could not load item definitions for Gift Box page.");
         }
+    }
 
-        this._isBound = AdminGiftAuthorityService.LoadHostSettings().GiftBoundByDefault;
-        this._expiresSydneyLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow.AddDays(7), ResolveSydneyZone());
+    private async Task LoadCanGiftAsync()
+    {
         try
         {
-            this._canGift = await this.Operations.CanCurrentAdminGiftAsync(default).ConfigureAwait(true);
+            this._canGift = await this.Operations.CanCurrentAdminGiftAsync(default).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             this.Logger.LogDebug(ex, "Could not resolve Gift Box authority for current user.");
         }
     }
+
+    private sealed record GiftBoxDraw(IReadOnlyList<ItemDefinition> Items, bool CanGift);
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;

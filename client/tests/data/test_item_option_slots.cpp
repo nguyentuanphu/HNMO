@@ -975,7 +975,7 @@ TEST_CASE("The excellent options' tooltip lines come from their texts [data][ite
     CHECK(WriteDefinitionOptionLines(shield, 0, 0, MaxTextListRows) == 1);
     CHECK(std::wstring(TextList[0]) == L"Increase Max HP +4%");
     CHECK(WriteDefinitionOptionLines(shield, 1, 0, MaxTextListRows) == 1);
-    CHECK(std::wstring(TextList[0]) == L"Increases acquisition rate of Zen after hunting monsters +30%");
+    CHECK(std::wstring(TextList[0]) == L"Increases acquisition rate of Zen after hunting monsters +40%");
 
     const ITEM kris = MakeItemWithExcellent(ITEM_KRIS, 0x1C);
     REQUIRE(kris.SpecialNum == 3);
@@ -1279,4 +1279,59 @@ TEST_CASE("Every item costs and sells for what the server says [data][items]")
         ++compared;
     }
     CHECK(compared > 3000);
+}
+
+// server_item_option_prices.csv comes from the same test of the server: one option at a time, and stacks.
+TEST_CASE("An item with an option and a stack cost and sell for what the server says [data][items]")
+{
+    ClientDataScope client(ClientDirectory);
+    I18N::SetLocale("en");
+    std::string errorMessage;
+    REQUIRE(g_ItemDataHandler.Load(errorMessage));
+    HeroScope hero;
+
+    std::ifstream table(ClientDirectory.parent_path().parent_path() / "tests" / "data" / "server_item_option_prices.csv");
+    std::string line;
+    REQUIRE(std::getline(table, line));
+    int compared = 0;
+    while (std::getline(table, line))
+    {
+        std::istringstream row(line);
+        int group = 0;
+        int number = 0;
+        int level = 0;
+        int durability = 0;
+        int skill = 0;
+        int luck = 0;
+        int bits = 0;
+        int guardian = 0;
+        int64_t buying = 0;
+        int64_t selling = 0;
+        char comma = 0;
+        row >> group >> comma >> number >> comma >> level >> comma >> durability >> comma >> skill >> comma >> luck >> comma
+            >> bits >> comma >> guardian >> comma >> buying >> comma >> selling;
+        REQUIRE(!row.fail());
+        // Not in the clients yet, or not the same item (see the test above).
+        if (group == 0 && (number == 38 || number == 41) || group == 12 && (number == 73 || number == 74) || group == 14 && number == 19)
+        {
+            continue;
+        }
+        ItemCreationParams params{};
+        params.Group = group;
+        params.Number = number;
+        params.Level = static_cast<BYTE>(level);
+        params.Durability = static_cast<BYTE>(durability);
+        params.WithSkill = skill != 0;
+        params.WithLuck = luck != 0;
+        params.HasExcellentOption = bits != 0;
+        params.ExcellentFlags = static_cast<BYTE>(bits);
+        params.HasGuardianOption = guardian != 0;
+        ITEM item;
+        FillItemFromParameters(item, params);
+        CAPTURE(line);
+        CHECK(ItemValue(&item, 0) == buying);
+        CHECK(ItemValue(&item, 1) == selling);
+        ++compared;
+    }
+    CHECK(compared > 6000);
 }

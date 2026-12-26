@@ -49,8 +49,9 @@ public class QuestCompletionAction
         }
 
         // Stacks count by their pieces. Worn and locked items aren't handed in.
+        // The requirements of a certain level pick first, so that one of any level doesn't take the item which they need.
         var requiredPieces = new List<ItemCostPieces>();
-        foreach (var requiredItem in activeQuest.RequiredItems)
+        foreach (var requiredItem in activeQuest.RequiredItems.OrderBy(r => r.GetRequiredItemLevel() is null))
         {
             if (ItemCosts.Pick(player.Inventory?.Items ?? [], requiredItem.MatchesItem, requiredItem.MinimumNumber, item => ItemCosts.IsLocked(player, item), requiredPieces) is { } pieces)
             {
@@ -94,7 +95,22 @@ public class QuestCompletionAction
             return;
         }
 
-        questState!.LastFinishedQuest = activeQuest;
+        // Rewards which can't be given are refused here, before the required items are taken.
+        if (GetInvalidReward(player, activeQuest) is { } invalidReward)
+        {
+            player.Logger.LogError("Failed, the reward {RewardType} of quest {Group}:{Number} can't be given to player {Player}.", invalidReward.RewardType, activeQuest.Group, activeQuest.Number, player);
+            return;
+        }
+
+        var moneyReward = activeQuest.Rewards.Where(r => r.RewardType == QuestRewardType.Money).Sum(r => (long)r.Value);
+        if (moneyReward > 0 && (moneyReward > int.MaxValue || !player.CanAddMoney((int)moneyReward)))
+        {
+            player.Logger.LogDebug("Refused, the money reward {0} exceeds the money limit of the inventory.", moneyReward);
+            await player.InvokeViewPlugInAsync<IQuestCompletionResponsePlugIn>(p => p.MoneyLimitReachedAsync(activeQuest)).ConfigureAwait(false);
+            return;
+        }
+
+        questState!.SetFinished(activeQuest);
         await ItemCosts.TakeAsync(player, requiredPieces).ConfigureAwait(false);
 
         // K3: a bound item handed in makes the item rewards bound (the tag outlives the destroyed item).
@@ -104,7 +120,7 @@ public class QuestCompletionAction
             await AddRewardAsync(player, reward, activeQuest, boundSource).ConfigureAwait(false);
         }
 
-        await questState.ClearAsync(player.PersistenceContext).ConfigureAwait(false);
+        await questState!.ClearAsync(player.PersistenceContext).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IQuestCompletionResponsePlugIn>(p => p.QuestCompletedAsync(activeQuest)).ConfigureAwait(false);
 
         // The attributes are built for the class when the character enters the game. Without entering again,
@@ -113,6 +129,31 @@ public class QuestCompletionAction
         {
             await this._logoutAction.LogoutAsync(player, LogoutType.BackToCharacterSelection).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Gets a reward which can't be given to the player because of the configuration or the class of the character:
+    /// an item reward without item, or a class evolution of a character which is already in its last class.
+    /// </summary>
+    private static QuestReward? GetInvalidReward(Player player, QuestDefinition quest)
+    {
+        return quest.Rewards.FirstOrDefault(reward => reward.RewardType switch
+        {
+            QuestRewardType.Item => reward.ItemReward?.Definition is null,
+            QuestRewardType.CharacterEvolutionFirstToSecond or QuestRewardType.CharacterEvolutionSecondToThird => player.SelectedCharacter?.CharacterClass?.NextGenerationClass is null,
+            _ => false,
+        });
+    }
+
+    /// <summary>
+    /// Changes the class of the character to its next generation, also in the running attribute system.
+    /// </summary>
+    private static void EvolveCharacterClass(Player player)
+    {
+        var previousClass = player.SelectedCharacter!.CharacterClass ?? throw new InvalidOperationException("The character has no class");
+        player.SelectedCharacter.CharacterClass = previousClass.NextGenerationClass
+                                                  ?? throw new InvalidOperationException("Current character class has no next generation");
+        player.ApplyCharacterClassChange(previousClass);
     }
 
     private static async ValueTask AddRewardAsync(Player player, QuestReward reward, QuestDefinition quest, HNMO.Interfaces.GiftItemTag? boundSource)
@@ -125,6 +166,9 @@ public class QuestCompletionAction
                 {
                     attribute = player.PersistenceContext.CreateNew<StatAttribute>(reward.AttributeReward, 0);
                     player.SelectedCharacter.Attributes.Add(attribute);
+
+                    // The attribute system of the player read the stats of the character when it entered the game.
+                    player.Attributes?.TryAddStatAttribute(attribute);
                 }
 
                 attribute.Value += reward.Value;
@@ -160,12 +204,15 @@ public class QuestCompletionAction
                 }
                 else if (player.CurrentMap is { } currentMap)
                 {
-                    await currentMap.AddAsync(new DroppedItem(item, player.Position, currentMap, player, player.GetAsEnumerable())).ConfigureAwait(false);
+                    var (droppedItem, wasPersisted) = player.ReleaseItemForDrop(item);
+                    await currentMap.AddAsync(new DroppedItem(droppedItem, player.Position, currentMap, player, player.GetAsEnumerable(), wasPersisted)).ConfigureAwait(false);
                     activity?.RecordGrant(player, item, $"Quest={quest.Name.ValueInNeutralLanguage}");
                     ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Quest, quest.Name.ValueInNeutralLanguage ?? string.Empty, player);
                 }
                 else
                 {
+                    // Not saved, so that it doesn't stay on the database without a storage.
+                    player.PersistenceContext.Detach(item);
                     player.Logger.LogWarning("Quest reward item {Item} of player {Player} is lost: the inventory is full and the player is on no map.", item, player);
                 }
 
@@ -175,8 +222,7 @@ public class QuestCompletionAction
                 await player.InvokeViewPlugInAsync<ILegacyQuestRewardPlugIn>(p => p.ShowAsync(player, QuestRewardType.LevelUpPoints, reward.Value, null)).ConfigureAwait(false);
                 break;
             case QuestRewardType.CharacterEvolutionFirstToSecond:
-                player.SelectedCharacter!.CharacterClass = player.SelectedCharacter.CharacterClass?.NextGenerationClass
-                                                           ?? throw new InvalidOperationException($"Current character class has no next generation");
+                EvolveCharacterClass(player);
                 await player.ForEachWorldObserverAsync<ILegacyQuestRewardPlugIn>(
                     p => p.ShowAsync(
                         player,
@@ -186,8 +232,7 @@ public class QuestCompletionAction
                     true).ConfigureAwait(false);
                 break;
             case QuestRewardType.CharacterEvolutionSecondToThird:
-                player.SelectedCharacter!.CharacterClass = player.SelectedCharacter.CharacterClass?.NextGenerationClass
-                                                           ?? throw new InvalidOperationException($"Current character class has no next generation");
+                EvolveCharacterClass(player);
                 await player.ForEachWorldObserverAsync<ILegacyQuestRewardPlugIn>(
                     p => p.ShowAsync(
                         player,

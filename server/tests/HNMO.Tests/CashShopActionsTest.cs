@@ -27,7 +27,7 @@ using BasicModel = HNMO.Persistence.BasicModel;
 [TestFixture]
 public class CashShopActionsTest
 {
-    private const int OptionsPackage = 100;
+    internal const int OptionsPackage = 100;
     private const int BundlePackage = 200;
     private const int TimeLimitedPackage = 300;
     private const int NotForSalePackage = 400;
@@ -126,7 +126,8 @@ public class CashShopActionsTest
     }
 
     /// <summary>
-    /// Tests that the versions of the cash shop are shown, when the player enters the game.
+    /// Tests that the versions of the cash shop are shown, when the player enters the game; only the Arena
+    /// (<c>HNMO_SEASON=arena</c>) has no cash shop and sends none, so its clients keep the shop locked.
     /// </summary>
     [Test]
     public async Task VersionsAreShownWhenEnteringTheGameAsync()
@@ -138,7 +139,7 @@ public class CashShopActionsTest
         await plugIn.PlayerStateChangedAsync(player, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
         await plugIn.PlayerStateChangedAsync(player, PlayerState.EnteredWorld, PlayerState.Dead).ConfigureAwait(false);
 
-        GetView(player).Verify(v => v.ShowVersionsAsync(configuration), Times.Once);
+        GetView(player).Verify(v => v.ShowVersionsAsync(configuration), HNMO.Interfaces.HnmoSeasonInstance.IsArena ? Times.Never() : Times.Once());
     }
 
     /// <summary>
@@ -370,11 +371,48 @@ public class CashShopActionsTest
         Assert.That(recipientStorage, Is.Empty);
     }
 
-    private static async ValueTask<Guid> CreateRecipientAsync(Player player)
+    /// <summary>A test account which used the test speed-up (i230) can't give a real account anything, and keeps its coins.</summary>
+    /// <param name="usedSpeedUp">Whether the sender used the speed-up.</param>
+    /// <param name="recipientLogin">The login name of the recipient: "test2" is a test account.</param>
+    /// <param name="expected">The expected result.</param>
+    [TestCase(false, "recipient", CashShopGiftResult.Success)]
+    [TestCase(true, "recipient", CashShopGiftResult.NotGiftable)]
+    [TestCase(true, "test2", CashShopGiftResult.Success)]
+    public async Task GiftFromTheSpeedUpStaysAmongTestAccountsAsync(bool usedSpeedUp, string recipientLogin, CashShopGiftResult expected)
+    {
+        var speed = HNMO.Interfaces.TestModeSpeedController.Default;
+        try
+        {
+            speed.ConfigureTestMode(true);
+            var player = await this.CreateOpenedCashShopPlayerAsync().ConfigureAwait(false);
+            player.Account!.LoginName = "test1";
+            player.Account.GoblinPoints = 100;
+            var recipientAccountId = await CreateRecipientAsync(player, recipientLogin).ConfigureAwait(false);
+            if (usedSpeedUp)
+            {
+                speed.RecordUse("test1", 50, fastClickToMove: false, string.Empty, string.Empty);
+            }
+
+            await this._actions.GiftAsync(player, BundlePackage, 0, CashShopCoinType.GoblinPoints, RecipientName, string.Empty).ConfigureAwait(false);
+
+            GetView(player).Verify(v => v.ShowGiftResultAsync(expected), Times.Once);
+            var arrived = expected == CashShopGiftResult.Success;
+            Assert.That(player.Account.GoblinPoints, Is.EqualTo(arrived ? 20 : 100));
+            var storage = await player.PersistenceContext.GetCashShopStorageItemsAsync(recipientAccountId).ConfigureAwait(false);
+            Assert.That(storage, arrived ? Is.Not.Empty : Is.Empty);
+        }
+        finally
+        {
+            speed.ClearForTests();
+            speed.ConfigureTestMode(false);
+        }
+    }
+
+    private static async ValueTask<Guid> CreateRecipientAsync(Player player, string loginName = "recipient")
     {
         player.SelectedCharacter!.Name = SenderName;
         var account = player.PersistenceContext.CreateNew<Account>();
-        account.LoginName = "recipient";
+        account.LoginName = loginName;
         var character = player.PersistenceContext.CreateNew<Character>();
         character.Name = RecipientName;
         account.Characters.Add(character);
@@ -721,7 +759,7 @@ public class CashShopActionsTest
         GetView(player).Verify(v => v.ShowUseResultAsync(It.IsAny<CashShopUseResult>()), Times.Never);
     }
 
-    private static Mock<ICashShopViewPlugIn> GetView(Player player)
+    internal static Mock<ICashShopViewPlugIn> GetView(Player player)
     {
         return Mock.Get(player.ViewPlugIns.GetPlugIn<ICashShopViewPlugIn>()!);
     }
@@ -745,7 +783,7 @@ public class CashShopActionsTest
         return player;
     }
 
-    private static async ValueTask<Player> CreatePlayerAsync(bool isAtSafezone = true, CashShopSettings? settings = null, bool isFeatureActive = true)
+    internal static async ValueTask<Player> CreatePlayerAsync(bool isAtSafezone = true, CashShopSettings? settings = null, bool isFeatureActive = true)
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         if (isFeatureActive)
@@ -766,7 +804,9 @@ public class CashShopActionsTest
         var bundle = CreatePackage(BundlePackage, CashShopCoinType.GoblinPoints, 80, isBundle: true, (2, 21, 0, TimeSpan.Zero), (3, 22, 30, TimeSpan.Zero));
         bundle.IsGiftable = true;
         configuration.Packages.Add(bundle);
-        configuration.Packages.Add(CreatePackage(TimeLimitedPackage, CashShopCoinType.WCoinP, 0, isBundle: false, (4, 31, 10, TimeSpan.FromDays(1))));
+        var timeLimitedPieces = CreatePackage(TimeLimitedPackage, CashShopCoinType.WCoinP, 0, isBundle: false, (4, 31, 10, TimeSpan.FromDays(1)));
+        timeLimitedPieces.Products.First().ItemDefinition!.Durability = 10; // a stack of pieces can't be time-limited
+        configuration.Packages.Add(timeLimitedPieces);
         var notForSale = CreatePackage(NotForSalePackage, CashShopCoinType.WCoinC, 0, isBundle: false, (5, 41, 10, TimeSpan.Zero));
         notForSale.IsForSale = false;
         configuration.Packages.Add(notForSale);

@@ -30,6 +30,7 @@
     "friendWindows.ts": { "kind": "desktop", "desktopRml": "friend_shell.rml" },
     "gameDialogs.ts": { "kind": "desktop", "desktopRml": "message_box_view.rml" },
     "gensWindow.ts": { "kind": "desktop", "desktopRml": "gens_ranking.rml" },
+    "gameArt.ts": { "kind": "helper", "note": "The game's frames, buttons and tabs for the windows without an RML document" },
     "giftBoxWindow.ts": { "kind": "planned", "group": 4, "targetRml": "gift_box_window.rml" },
     "giftCodesWindow.ts": { "kind": "planned", "group": 4, "targetRml": "gift_codes_window.rml" },
     "guide.ts": { "kind": "planned", "group": 2, "targetRml": "guide_window.rml" },
@@ -72,6 +73,7 @@
     "partyList.ts": { "kind": "desktop", "desktopRml": "party_list.rml" },
     "partyOptionsWindow.ts": { "kind": "planned", "group": 5, "targetRml": "party_options_window.rml" },
     "partyWindow.ts": { "kind": "desktop", "desktopRml": "party_info.rml" },
+    "pentagramMixWindow.ts": { "kind": "desktop", "desktopRml": "npc_dialogue.rml" },
     "pentagramWindow.ts": { "kind": "desktop", "desktopRml": "pentagram_window.rml" },
     "perfReportWindow.ts": { "kind": "web-only", "reason": "Browser WebGL perf report overlay; desktop uses native diagnostics.rml" },
     "personalShop.ts": { "kind": "desktop", "desktopRml": "store_search.rml" },
@@ -89,6 +91,7 @@
     "screenshot.ts": { "kind": "web-only", "reason": "Browser WebGL canvas screenshot helper; desktop uses OS capture" },
     "serverAnswer.ts": { "kind": "helper", "note": "Tells when a window's system isn't available (the Arena, a switched-off feature); no window of its own" },
     "seasonColumns.ts": { "kind": "helper", "note": "Season feature column helper" },
+    "seasonNinePictures.ts": { "kind": "helper", "note": "Reads the pictures of the Season 9 interface; no window of its own" },
     "seasonPlanWindow.ts": { "kind": "planned", "group": 6, "targetRml": "season_plan_window.rml" },
     "serverSelectWindow.ts": { "kind": "desktop", "desktopRml": "server_select.rml" },
     "settingsWindow.ts": { "kind": "planned", "group": 7, "targetRml": "settings_window.rml" },
@@ -102,7 +105,9 @@
     "tradeWindow.ts": { "kind": "desktop", "desktopRml": "generic_confirm_dialog.rml" },
     "ultimateAutoPlayWindow.ts": { "kind": "planned", "group": 1, "targetRml": "ultimate_autoplay_window.rml" },
     "vaultPages.ts": { "kind": "helper", "note": "Shared vault pagination helper" },
+    "touchArt.ts": { "kind": "helper", "note": "The pictures of mobileHud.ts and touchControls.ts" },
     "vipWindow.ts": { "kind": "planned", "group": 6, "targetRml": "vip_window.rml" },
+    "windowFold.ts": { "kind": "helper", "note": "Puts the open windows of the touch HUD away and brings them back" },
     "worldBossWindow.ts": { "kind": "planned", "group": 3, "targetRml": "world_boss_window.rml" }
   }
 }

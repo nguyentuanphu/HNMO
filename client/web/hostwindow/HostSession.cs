@@ -252,6 +252,13 @@ internal sealed class HostSession : IDisposable
             return;
         }
 
+        if (window.StartupFailed)
+        {
+            // It answers, but no season runs: the window shows the reason, and nothing says "ready".
+            this.SetStatus(TrayStatus.Error);
+            return;
+        }
+
         var first = this.Status == TrayStatus.Starting;
         this.SetStatus(TrayStatus.Ready);
         if (first && this._alerted.Add("ready"))
@@ -277,7 +284,7 @@ internal sealed class HostSession : IDisposable
             this._since = running.Started;
             if (this.Status == TrayStatus.Ready)
             {
-                this.ReportUnreadable(TrayState.L("HNMO is not answering on this computer", "HNMO không phản hồi trên máy này", this.Settings.Language));
+                this.ReportUnreadable(TrayState.L("HNMO is not answering on this computer — start HNMO if it is closed", "HNMO không phản hồi trên máy này — hãy mở HNMO nếu đang tắt", this.Settings.Language));
             }
 
             return;
@@ -314,6 +321,10 @@ internal sealed class HostSession : IDisposable
         if (notice is not null)
         {
             window.ShowError(notice);
+        }
+        else if (TrayState.ReadStartError(this.Root, this._since, new CultureInfo(this.Settings.Language)) is { } reason)
+        {
+            window.ShowError(reason);
         }
         else
         {
@@ -358,7 +369,8 @@ internal sealed class HostSession : IDisposable
 
             this.SetStatus(TrayStatus.Error, stopped: true);
             TrayLog.Write(this.Root, $"HNMO did not start (code {script.ExitCode}).");
-            var (text, log) = TrayState.StoppedMessage(script.ExitCode, new CultureInfo(this.Settings.Language));
+            var culture = new CultureInfo(this.Settings.Language);
+            var (text, log) = TrayState.StoppedMessage(script.ExitCode, TrayState.ReadStartError(this.Root, this._since, culture), culture);
             window.ShowAgain();
             await window.AskForLogAsync(text, log).ConfigureAwait(true);
         }

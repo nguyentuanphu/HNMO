@@ -30,7 +30,8 @@ character, and reloaded on every start — a bot's progress belongs to the
 server's data, not to a process. Every bot animates one character in its own
 persistence context, so the characters of one account can play at the same time.
 Names mix the styles players pick — fantasy names, compound names like
-"DarkBlade" and short handles like "xRavenx" — so the bots don't stand out as
+"DarkBlade", short handles like "xRavenx" and Vietnamese names like
+"Minhtuan" — so the bots don't stand out as
 one family. Names which look nearly the same, like "Hex" and "Hexx" or "Brodan"
 and "Broaedan", are drawn again: they would read like one player's alts.
 
@@ -45,7 +46,7 @@ equipping, jewels, resets, master points — is queued into the AI tick, so it
 never runs while the combat handler is working on the same character.
 
 **Bots act through the regular player actions.** Moving an item, talking to a
-merchant, consuming a jewel, entering an event: a bot goes through the same
+merchant, consuming a jewel, taking a warp: a bot goes through the same
 actions with the same validations a client's packet would trigger. It cannot do
 anything a player could not do, and rule changes apply to bots for free.
 
@@ -68,6 +69,8 @@ The *Bots* feature plugin, in the "Feature Plugins" section of the
 
 - **`Enabled`** — spawns the bots after the server has started. Off by default.
 - **`Number of accounts`** — how many bot accounts to maintain.
+  A host who hasn't linked an HNMO account can have up to 10 bots online; accounts
+  beyond that are kept and wait.
 - **`Characters per account`** — how many characters each account animates at
   once (at most five).
 - **`Bot capacity %`** — the share of a game server's maximum player count its
@@ -91,8 +94,7 @@ The *Bots* feature plugin, in the "Feature Plugins" section of the
   server's drop rates: on high rates a small stock keeps the backpack free, on
   low rates a larger one is never reached anyway.
 - **`Maps forbidden for bots`** — maps bots never warp to, picked from the
-  configured maps: they don't hunt there, don't follow a party leader there and
-  don't enter events held there, and a bot which logs in on one leaves it.
+  configured maps: they don't hunt there and don't follow a party leader there, and a bot which logs in on one leaves it.
   Players are not affected. Empty by default; servers use it for maps where bots
   get in the players' way, like the Arena or Crywolf.
 - **`Potion stock charges`** — how many charges of healing and of mana potions a
@@ -247,7 +249,9 @@ the only way it could have earned the money. It picks the merchant which sells w
 map whose merchants sell no potions while it needs some, it warps home to a real
 town instead. While the shop dialog visibly occupies it, the bot sells its junk,
 repairs its gear — which is what earns the NPC's discount — and buys potions and,
-where a shop offers them, jewels.
+where a shop offers them, jewels. It buys the smallest potion which suits its
+level and its health or mana, and keeps the Zen for the highest warp fare its
+level allows.
 
 Only Jewels of Bless, Soul, Life and Chaos are collected, and only up to the
 configured stock — Chaos only by a bot which wears a lucky piece it can still
@@ -280,22 +284,10 @@ pair is destroyed rather than dropped.
 
 ### Mini game events
 
-A bot never enters Blood Castle, Devil Square or Chaos Castle on its own — it
-has no ticket and does not farm for one. It enters when a player who leads a
-party with bots enters with their own ticket: the leader's entry legitimizes the
-visit for the whole group.
-
-Each bot is checked against the entry restrictions a player faces (the level
-bracket, including the separate one for the special characters, the master-class
-requirement, the player-killer rule). A bot which does not qualify leaves the
-party and goes back to its own life instead of blocking the entry.
-
-Inside, its open-world routine is suspended: no shopping, no map changes, no
-grudges. It fights what the event throws at it and keeps up with the
-leader. Chaos Castle is a free-for-all, so there the other participants are
-targets like everyone else — and a fight inside leaves no grudge outside. A bot
-which dies respawns in the safezone like a player, which takes it out of the
-event; the survivors are warped out when the event ends.
+Bots don't take part in Blood Castle, Devil Square, Chaos Castle or any other
+mini game event: neither on their own, nor with a player whose party they are in.
+The places, the monsters and the rankings of the events belong to the players. When
+the leader of its party enters an event, a bot stays outside and goes on hunting.
 
 ### Company and rhythm
 
@@ -327,9 +319,40 @@ outlaw that players could farm for free. It remembers who hit it, and a killed
 bot walks back to its killer — waiting for a legal opening rather than taking
 one.
 
+A bot answers a private message after a few seconds, in Vietnamese or English, and tells a player
+with a short private message why nothing comes of a letter, a trade, a duel or a friendship. It knows
+where it is, what it hunts, its level and class, when the next event starts, and which map suits the level of the asking
+player and how to get there; it remembers the subject, so "another one?" works. When it doesn't understand a message, it
+says so. It never claims to be a person. A player gets at most 15 answers from the same bot within ten minutes, or five
+when the host switches the longer conversations off; the last one says that the bot is busy. The host can also switch all
+answers off.
+
+In a party with a player, a bot attacks the monster the player attacks, if it is one the bot can fight. When the player who
+leads the party dies, the bot says so and holds the place for up to two minutes, until the player is back. The host can switch
+this off.
+
+A bot which is nearly dead steps back from the monsters for a few seconds and heals itself. Where monsters killed it twice within
+half an hour, it hunts somewhere else for a while; after three deaths on a map it leaves the map for 45 minutes. It also
+leaves a place where two or more other bots have hunted for a while. The host can switch
+this off.
+
+Bots found small guilds of their own, at most one for every 15 bots of the population and up to 10 members each, and join
+them over the hours. These guilds take no part in guild wars, alliances or the castle siege, and
+players can't join them. The host can switch this off; guilds which exist already stay.
+
+Each bot has its own character, which stays the same after a restart: its usual hours to play, and a leaning to training, fighting
+or talking. It decides who comes and goes in the rotation below, how long a bot talks, and how often it comes back for revenge. The
+number of bots online doesn't change. The host can switch this off.
+
+Bots can sell simple gear (off by default). A bot then picks up beginners' gear which monsters drop, and after its shopping in town
+it opens a personal store for ten minutes. The price in zen is what a merchant asks, and always more than a merchant pays. Excellent,
+ancient and socket items, jewels, anything above +3 and everything a player dropped are never sold. An account can buy 5 items a day
+from bots; the host can change this number.
+
 Over the day, the presence rotation logs bots in and out: fewest in the early
-morning, most in the evening, and never more than one at a time, so the
-population ebbs and flows instead of appearing and vanishing in blocks.
+morning, most in the evening, one at a time and at irregular intervals, so the
+population ebbs and flows instead of appearing and vanishing in blocks. A bot which is in a
+party with a player is never logged out by it.
 
 ### Keeping itself alive
 

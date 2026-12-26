@@ -12,6 +12,7 @@ import type { TooltipCharacter } from '../game/itemTooltip.js';
 import { loadItemValueData } from '../game/itemValue.js';
 import { MIX_STORAGE, MixRecipes, MixType, SourceStatus, format, loadMixRecipes, mixItemsOf, recipeName, recipeText } from '../game/mixRecipes.js';
 import type { MixItem, MixPreview } from '../game/mixRecipes.js';
+import { healPetAtTrainer } from '../game/petHealing.js';
 import { SocketChoice, seedOfSphere } from '../game/socketChoice.js';
 import type { SocketProblem } from '../game/socketChoice.js';
 import type { Connection } from '../net/connection.js';
@@ -40,6 +41,7 @@ const TEXT = {
   hasFailed: '%s has failed..', hasFailed2112: '%s has failed.', chaosCardOperation: 'Chaos card combination',
   cherryOperation: 'Cherry blossom branch assembly', level10: 'Must be over level 10 to combine the invitation to Devil Square.',
   level15: 'Must be over level 15 to combine a Cloak of Invisibility.', resurrectionFailed: 'Resurrection failed.',
+  trainer: 'Trainer', restoreLife: 'Restore life (durability)', loseLife: 'The life of the worn Dark Horse or Dark Raven', reviveDead: 'A pet which has lost all its life',
   selectMethod: 'Select method of combination', regularLines: ["Wings(7 types), Fruit, Devil's Invitation", 'Dinorant, +10, +15 items, Cloak of Invisibility', "Fenrir's Horn, Scroll of Blood, Condor's Feather"],
   chaosWeaponLines: ['Chaos Dragon Axe, Chaos Lightning Staff', 'Chaos Nature Bow'], close: 'Close',
   warning: '!! Warning !!', refinery: 'Refinery has started. Refinery is a part of process to change the item to Refining Stone to be reinforced. Refined item will be disapper, make sure to check the item.',
@@ -89,10 +91,10 @@ export const MIX_NPC_WINDOWS: Partial<Record<number, MixType>> = {
 };
 
 // A line of the window's lists (MixInventoryRmlModel::MixLine).
-interface MixLine { text: string; kind: string; row: number; align_left: boolean; fit: number }
+export interface MixLine { text: string; kind: string; row: number; align_left: boolean; fit: number }
 
 // mix_inventory.rml's data model (MixInventoryRmlModel).
-interface MixModel extends ItemWindowModel {
+export interface MixModel extends ItemWindowModel {
   mix_visible: boolean; mix_locked: boolean; mix_tooltip: string;
   show_tax_rate: boolean; tax_rate_text: string; tax_rate_fit: number;
   show_recipe: boolean; recipe_line1: string; recipe_line2: string; show_recipe_line2: boolean; recipe_ready: boolean;
@@ -117,8 +119,20 @@ function fitScale(text: string, box: number): number {
   return width <= box ? 1 : Math.max(box / width, 0.75);
 }
 
-const line = (text: string, kind: string, row = 0, alignLeft = false, box = 0): MixLine =>
+export const line = (text: string, kind: string, row = 0, alignLeft = false, box = 0): MixLine =>
   ({ text, kind, row, align_left: alignLeft, fit: box ? fitScale(text, box) : 1 });
+
+/** The window's data model before anything is in the grid. */
+export const emptyMixModel = (onClose: () => void, onMix: () => void): MixModel => ({
+  text_px: 12, title: TEXT.chaos, grid_cells: emptyCells(MIX.columns * MIX.rows), window_close: onClose,
+  mix_visible: true, mix_locked: false, mix_tooltip: TEXT.combining,
+  show_tax_rate: false, tax_rate_text: '', tax_rate_fit: 1,
+  show_recipe: true, recipe_line1: '', recipe_line2: '', show_recipe_line2: false, recipe_ready: false,
+  show_success_rate: false, success_rate_text: '', success_boosted: false, show_required_zen: false, required_zen_text: '',
+  show_prediction: false, prediction_text: '', source_lines: [], status_lines: [], advice_lines: [], description_lines: [],
+  descriptions_lowered: false, show_socket_prompt: false, socket_prompt_text: '', show_socket_list: false, socket_lines: [],
+  mix_inventory_mix_click: onMix, mix_inventory_select_socket: () => undefined,
+});
 
 /** The mix window: the grid, the recipe text, the mix button. */
 export class MixWindow extends ItemWindow<MixModel> {
@@ -146,18 +160,9 @@ export class MixWindow extends ItemWindow<MixModel> {
 
   constructor({ inventory, picked, onClose, onMix }: { inventory: Inventory; picked: PickedItem; onClose: () => void; onMix: () => void }) {
     let self: MixWindow | null = null;
-    const model: MixModel = {
-      text_px: 12, title: TEXT.chaos, grid_cells: emptyCells(MIX.columns * MIX.rows), window_close: () => onClose(),
-      mix_visible: true, mix_locked: false, mix_tooltip: TEXT.combining,
-      show_tax_rate: false, tax_rate_text: '', tax_rate_fit: 1,
-      show_recipe: true, recipe_line1: '', recipe_line2: '', show_recipe_line2: false, recipe_ready: false,
-      show_success_rate: false, success_rate_text: '', success_boosted: false, show_required_zen: false, required_zen_text: '',
-      show_prediction: false, prediction_text: '', source_lines: [], status_lines: [], advice_lines: [], description_lines: [],
-      descriptions_lowered: false, show_socket_prompt: false, socket_prompt_text: '', show_socket_list: false, socket_lines: [],
-      // The button isn't there once the mix finished (RenderFrame()'s early return); defense in depth as on the desktop.
-      mix_inventory_mix_click: () => { if (self?.state !== MixState.FINISHED) onMix(); },
-      mix_inventory_select_socket: (index) => { if (self?.state === MixState.READY && self.socketChoice.select(index)) self.updateModel(); },
-    };
+    // The button isn't there once the mix finished (RenderFrame()'s early return); defense in depth as on the desktop.
+    const model = emptyMixModel(onClose, () => { if (self?.state !== MixState.FINISHED) onMix(); });
+    model.mix_inventory_select_socket = (index) => { if (self?.state === MixState.READY && self.socketChoice.select(index)) self.updateModel(); };
     super({ inventory, picked, documentName: 'mix_inventory', grid: MIX, storage: Storage.CHAOS_MACHINE, model });
     self = this;
   }
@@ -364,6 +369,25 @@ export class ChaosMachine {
       connection.send('ClientToServer', 'CloseNpcRequest', {});
       inventory.openWindow = null;
       return;
+    }
+    if (npcWindow === 0x07) {
+      // ShowTrainerMenuDialog: heal a living pet, or bring one back in the mix window.
+      const choice = await chooseInGame(TEXT.trainer, [
+        { label: TEXT.restoreLife, lines: [TEXT.loseLife] },
+        { label: TEXT.resurrectSpirit, lines: [TEXT.reviveDead] },
+      ], TEXT.close);
+      if (choice !== 1) {
+        if (choice === 0) {
+          await loadItemValueData();
+          await healPetAtTrainer({
+            items: inventory.items, money: () => inventory.money, choose: chooseInGame,
+            send: (name, fields) => connection.send('ClientToServer', name, fields), onPacket: (listener) => connection.onPacket(listener),
+          });
+        }
+        connection.send('ClientToServer', 'CloseNpcRequest', {});
+        inventory.openWindow = null;
+        return;
+      }
     }
     if (npcWindow === 0x17) {
       const choice = await chooseInGame('Seed Master', [

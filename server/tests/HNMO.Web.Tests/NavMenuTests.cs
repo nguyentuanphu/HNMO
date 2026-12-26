@@ -93,6 +93,58 @@ public class NavMenuTests
         Assert.That(menu.Find("button.navbar-toggler").GetAttribute("aria-expanded"), Is.EqualTo("true"));
     }
 
+    /// <summary>A server without a Google account still shows the closed pages, with a lock; a right is needed all the same.</summary>
+    [Test]
+    [NonParallelizable]
+    public void PagesWhichNeedAGoogleAccountAreShownWithALock()
+    {
+        HNMO.GameLogic.HostFeatureSource.Use(now => new HNMO.Integrity.HostFeatureRules(false, null, now));
+        try
+        {
+            using var context = CreateContext(loaded: true, AllPolicies);
+            var menu = context.Render<NavMenu>();
+            menu.WaitForState(() => menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(30));
+            OpenAllGroups(menu);
+            Assert.That(menu.FindAll("a[href='activity-log'] [data-needs-google]"), Has.Count.EqualTo(1));
+            Assert.That(menu.Find("a[href='activity-log']").TextContent, Does.Contain("Sign in with Google to open"));
+            Assert.That(menu.FindAll("a[href='rate-tuning'] [data-needs-google]"), Is.Empty);
+
+            var entry = HNMO.Web.AdminPanel.Services.AdminNavCatalog.FindByRoute("activity-log")!;
+            Assert.That(AdminNavAccess.IsVisible(entry, new HashSet<string>(), true, "s6"), Is.False);
+            Assert.That(AdminNavAccess.CanOpen("activity-log", AllPolicies.ToHashSet(), null), Is.False);
+        }
+        finally
+        {
+            HNMO.GameLogic.HostFeatureSource.Use(null);
+        }
+    }
+
+    /// <summary>The Shared Host has no world, yet its menu lists the shared pages.</summary>
+    [Test]
+    [NonParallelizable]
+    public void SharedHostWithoutAWorldShowsItsPages()
+    {
+        var previousMode = Environment.GetEnvironmentVariable(HNMO.Interfaces.HnmoHostModeParser.EnvironmentVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(HNMO.Interfaces.HnmoHostModeParser.EnvironmentVariableName, "shared");
+            using var context = CreateContext(loaded: false, AllPolicies);
+            var menu = context.Render<NavMenu>();
+            menu.WaitForState(() => menu.FindAll("#nav-group-shared").Count == 1 && menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(30));
+            OpenAllGroups(menu);
+            Assert.That(menu.FindAll("li[data-nav-group='shared']"), Has.Count.EqualTo(1));
+            Assert.That(menu.FindAll("a[href='accounts']"), Is.Not.Empty);
+            foreach (var worldPage in new[] { "item-definitions", "plugins", "world-editor", "bots" })
+            {
+                Assert.That(menu.FindAll($"a[href='{worldPage}']"), Is.Empty, worldPage);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HNMO.Interfaces.HnmoHostModeParser.EnvironmentVariableName, previousMode);
+        }
+    }
+
     /// <summary>
     /// The groups come in the decided order, every catalog group is preserved, and the empty Skills &amp; classes
     /// group hides cleanly while raw editors live inside the hidden-by-default "Advanced: raw data" group.

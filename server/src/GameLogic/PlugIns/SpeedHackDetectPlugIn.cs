@@ -62,7 +62,8 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
         await this.WalkCheatCheckAsync(player, steps, speedHackArgs).ConfigureAwait(false);
 
         // Soft violations are only recorded; just a Reject blocks the walk.
-        eventArgs.IsWalkAllowed = speedHackArgs.Severity is not SpeedHackViolationSeverity.Reject;
+        // Another validation plug-in may have rejected the walk already, so a clean result must not allow it again.
+        eventArgs.IsWalkAllowed &= speedHackArgs.Severity is not SpeedHackViolationSeverity.Reject;
     }
 
     /// <inheritdoc/>
@@ -75,7 +76,7 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
     /// <inheritdoc/>
     public void WalkStepPerformed(Player player, WalkingStep step, TimeSpan stepDelay)
     {
-        if (IsServerControlled(player) || this.Configuration is not { } config)
+        if (IsBypassed(player) || this.Configuration is not { } config)
         {
             return;
         }
@@ -91,7 +92,7 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
     /// <param name="eventArgs">The event args to mark a violation.</param>
     public async ValueTask WalkCheatCheckAsync(Player player, Memory<WalkingStep> steps, SpeedHackCheckEventArgs eventArgs)
     {
-        if (steps.IsEmpty || IsServerControlled(player))
+        if (steps.IsEmpty || IsBypassed(player))
         {
             return;
         }
@@ -143,7 +144,7 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
     /// <inheritdoc/>
     public async ValueTask AttackCheatCheckAsync(Player player, Skill? skill, SpeedHackCheckEventArgs eventArgs)
     {
-        if (player.Attributes is null || IsServerControlled(player))
+        if (player.Attributes is null || IsBypassed(player))
         {
             return;
         }
@@ -172,7 +173,7 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
     /// <inheritdoc/>
     public ValueTask PingCheatCheckAsync(Player player, uint tickCount, ushort attackSpeed)
     {
-        if (IsServerControlled(player) || this.Configuration is not { } config)
+        if (IsBypassed(player) || this.Configuration is not { } config)
         {
             return ValueTask.CompletedTask;
         }
@@ -220,6 +221,15 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
     /// <param name="player">The player.</param>
     /// <returns><c>true</c> if the player is controlled by the server; otherwise, <c>false</c>.</returns>
     private static bool IsServerControlled(Player player) => player is Offline.OfflinePlayer;
+
+    /// <summary>
+    /// Determines whether the checks leave a player alone: server-side players, and the host's own test player while its
+    /// test speed is running (i230).
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c> if the player isn't checked; otherwise, <c>false</c>.</returns>
+    private static bool IsBypassed(Player player) =>
+        IsServerControlled(player) || TestModeGameSpeed.IsExemptFromSpeedChecks(player);
 
     private SpeedHackState GetState(Player player)
     {

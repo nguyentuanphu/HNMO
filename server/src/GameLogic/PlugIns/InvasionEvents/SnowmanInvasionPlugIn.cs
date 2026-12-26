@@ -39,7 +39,7 @@ public sealed class SnowmanInvasionPlugIn : BaseInvasionPlugIn<PeriodicInvasionC
 
         var isBoss = monsterId == InvasionMonsters.CursedSanta;
         var isGoblin = monsterId == InvasionMonsters.CursedGoblin;
-        var clone = new MonsterDefinition
+        var clone = new EventMonsterDefinition
         {
             Number = existing.Number,
             Designation = existing.Designation,
@@ -47,23 +47,38 @@ public sealed class SnowmanInvasionPlugIn : BaseInvasionPlugIn<PeriodicInvasionC
             MoveRange = isGoblin ? (byte)3 : (byte)4,
             AttackRange = 2,
             ViewRange = isGoblin ? (byte)5 : (byte)6,
-            MoveDelay = TimeSpan.FromMilliseconds(isGoblin ? 400 : 450),
-            AttackDelay = TimeSpan.FromMilliseconds(isGoblin ? 1800 : 1500),
+            MoveDelay = TimeSpan.FromMilliseconds(isBoss ? 400 : isGoblin ? 400 : 450),
+            AttackDelay = TimeSpan.FromMilliseconds(isBoss ? 2200 : isGoblin ? 1800 : 1500),
             RespawnDelay = TimeSpan.FromSeconds(10),
             Attribute = 2,
             NumberOfMaximumItemDrops = isBoss ? (byte)2 : (byte)1,
         };
 
-        var pairs = new (AttributeDefinition Stat, float Value)[]
-        {
-            (Stats.Level, isBoss ? 55f : isGoblin ? 70f : 35f),
-            (Stats.MaximumHealth, isBoss ? 12000f : isGoblin ? 12000f : 3500f),
-            (Stats.MinimumPhysBaseDmg, isBoss ? 120f : isGoblin ? 220f : 55f),
-            (Stats.MaximumPhysBaseDmg, isBoss ? 165f : isGoblin ? 260f : 80f),
-            (Stats.DefenseBase, isBoss ? 80f : isGoblin ? 190f : 40f),
-            (Stats.AttackRatePvm, isBoss ? 180f : isGoblin ? 440f : 90f),
-            (Stats.DefenseRatePvm, isBoss ? 75f : isGoblin ? 130f : 35f),
-        };
+        var pairs = isBoss
+            ? new (AttributeDefinition Stat, float Value)[]
+            {
+                (Stats.Level, 149f),
+                (Stats.MaximumHealth, 26_000f),
+                (Stats.MinimumPhysBaseDmg, 370f),
+                (Stats.MaximumPhysBaseDmg, 410f),
+                (Stats.DefenseBase, 400f),
+                (Stats.AttackRatePvm, 550f),
+                (Stats.DefenseRatePvm, 200f),
+                (Stats.IceResistance, 15f / 255f),
+                (Stats.PoisonResistance, 15f / 255f),
+                (Stats.LightningResistance, 20f / 255f),
+                (Stats.FireResistance, 15f / 255f),
+            }
+            : new (AttributeDefinition Stat, float Value)[]
+            {
+                (Stats.Level, isGoblin ? 70f : 35f),
+                (Stats.MaximumHealth, isGoblin ? 12000f : 3500f),
+                (Stats.MinimumPhysBaseDmg, isGoblin ? 220f : 55f),
+                (Stats.MaximumPhysBaseDmg, isGoblin ? 260f : 80f),
+                (Stats.DefenseBase, isGoblin ? 190f : 40f),
+                (Stats.AttackRatePvm, isGoblin ? 440f : 90f),
+                (Stats.DefenseRatePvm, isGoblin ? 130f : 35f),
+            };
 
         foreach (var (stat, value) in pairs)
         {
@@ -80,5 +95,16 @@ public sealed class SnowmanInvasionPlugIn : BaseInvasionPlugIn<PeriodicInvasionC
         }
 
         return clone;
+    }
+
+    /// <summary>A monster which exists only for the event. The lists of the plain class are only made by the database.</summary>
+    private sealed class EventMonsterDefinition : MonsterDefinition
+    {
+        public EventMonsterDefinition()
+        {
+            this.Attributes = [];
+            this.DropItemGroups = [];
+            this.ItemCraftings = [];
+        }
     }
 }

@@ -53,5 +53,6 @@ public class ItemAppearPlugIn : IItemAppearPlugIn
         }
 
         await connection.SendAsync(Write).ConfigureAwait(false);
+        await connection.SendItemExpiryAsync(newItem).ConfigureAwait(false);
     }
 }

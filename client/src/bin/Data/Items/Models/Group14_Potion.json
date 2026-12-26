@@ -2039,8 +2039,7 @@
     },
     {
       "number": 162,
-      "file": "Data/Item/Mbag.bmd",
-      "textureFolders": ["Item"],
+      "model": "magicBackpack",
       "inventory": {
         "anchor": [0.5, 0.5],
         "rotation": [270, 0, 0],
@@ -2111,6 +2110,58 @@
     {
       "number": 171,
       "model": "skillParchment"
+    },
+    {
+      "number": 172,
+      "model": "magicBackpack",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "rotation": [270, 0, 0],
+        "scale": 0.006
+      },
+      "ground": {
+        "rotation": [90, 0, -45],
+        "scale": 0.5
+      }
+    },
+    {
+      "number": 173,
+      "model": "magicBackpack",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "rotation": [270, 0, 0],
+        "scale": 0.006
+      },
+      "ground": {
+        "rotation": [90, 0, -45],
+        "scale": 0.5
+      }
+    },
+    {
+      "number": 174,
+      "model": "magicBackpack",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "rotation": [270, 0, 0],
+        "scale": 0.006
+      },
+      "ground": {
+        "rotation": [90, 0, -45],
+        "scale": 0.5
+      }
+    },
+    {
+      "number": 175,
+      "model": "magicBackpack",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "rotation": [270, 0, 0],
+        "scale": 0.006
+      },
+      "ground": {
+        "rotation": [90, 0, -45],
+        "scale": 0.5
+      }
     },
     {
       "number": 176,
@@ -2189,8 +2240,7 @@
     },
     {
       "number": 190,
-      "file": "Data/s9/Item/StrengamuletBlue.bmd",
-      "textureFolders": ["s9/Item"],
+      "model": "s9Strengamuletblue",
       "inventory": {
         "anchor": [0.5, 0.5],
         "offset": [0, -0.0407],
@@ -2243,6 +2293,10 @@
     },
     {
       "number": 202,
+      "model": "doubtPaper"
+    },
+    {
+      "number": 203,
       "model": "doubtPaper"
     },
     {

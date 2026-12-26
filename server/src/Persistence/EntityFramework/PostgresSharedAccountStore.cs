@@ -17,7 +17,11 @@ using Npgsql;
 /// <summary>The shared accounts and coins in the shared (Season 6.3) PostgreSQL database.</summary>
 /// <param name="connectionString">The connection string of the shared database.</param>
 /// <param name="loggerFactory">Optional logger factory for EF contexts.</param>
-public sealed class PostgresSharedAccountStore(string connectionString, ILoggerFactory? loggerFactory = null)
+/// <param name="isSeparateDatabase">
+/// <see langword="true"/> when this store targets a database separate from the process's primary realm database;
+/// <see langword="false"/> when it points at the same database (e.g. standalone Shared Host on <c>hnmo</c>).
+/// </param>
+public sealed class PostgresSharedAccountStore(string connectionString, ILoggerFactory? loggerFactory = null, bool isSeparateDatabase = true)
     : ICoordinatedSharedCoinStore, ISharedPersistenceContextProvider
 {
     // The prepared changes of this process whose connection is still held; the identifiers are unique.
@@ -26,6 +30,9 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     private readonly ILoggerFactory _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
     private readonly CacheAwareRepositoryProvider _sharedRepositoryProvider = new(loggerFactory ?? NullLoggerFactory.Instance, null);
     private readonly PostgresHnmoPlayerStateRowBackend _sharedRowBackend = new(connectionString);
+
+    /// <inheritdoc />
+    public bool IsSeparateDatabase => isSeparateDatabase;
 
     /// <inheritdoc />
     public IHnmoPlayerStateRowBackend RowBackend => this._sharedRowBackend;
@@ -438,7 +445,15 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
             await AssetOperationTestBarrier.ReachAsync("before-prepare", cancellationToken).ConfigureAwait(false);
             await using (var prepare = new NpgsqlCommand($"PREPARE TRANSACTION '{gid}'", connection))
             {
-                await prepare.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await prepare.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ObjectNotInPrerequisiteState)
+                {
+                    // max_prepared_transactions = 0: PostgreSQL has rolled the change back, so it's certain that nothing was taken.
+                    throw new PersistenceConflictException(ex);
+                }
             }
 
             await AssetOperationTestBarrier.ReachAsync("after-prepare", cancellationToken).ConfigureAwait(false);

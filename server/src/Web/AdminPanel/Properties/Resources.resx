@@ -1066,7 +1066,7 @@
     <value>Chaos Machine tax</value>
   </data>
   <data name="CastleSiegePersonalStoreTax" xml:space="preserve">
-    <value>Personal store tax</value>
+    <value>NPC shop tax</value>
   </data>
   <data name="CastleSiegeLandOfTrialsFee" xml:space="preserve">
     <value>Land of Trials fee</value>
@@ -2045,7 +2045,7 @@
     <value>Product {0} has no item.</value>
   </data>
   <data name="CashShopIssueTimeLimited" xml:space="preserve">
-    <value>Product {0} is time-limited, which isn't supported yet.</value>
+    <value>Product {0} can't be sold for a time: only single items and boosts can, not a stack of pieces.</value>
   </data>
   <data name="CashShopIssueNegativeBundlePrice" xml:space="preserve">
     <value>The bundle price is negative.</value>
@@ -3487,6 +3487,9 @@
   </data>
   <data name="OnboardingGuideEnabled" xml:space="preserve">
     <value>Show the guide to new characters</value>
+  </data>
+  <data name="OnboardingGiftsPerAccount" xml:space="preserve">
+    <value>The gifts of the guide once per account (not again for each new character)</value>
   </data>
   <data name="OnboardingNewMaxLevel" xml:space="preserve">
     <value>New up to level</value>
@@ -5097,6 +5100,9 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="PageHelpTextEscrowContracts" xml:space="preserve">
     <value>Inspect and manage escrow player-to-player contracts, Trade Credit holds, Direct/Host VND contract flags, disputes, and settlement payouts. Real-money modes remain OFF unless explicitly enabled and reviewed.</value>
   </data>
+  <data name="PageHelpTextLiveView" xml:space="preserve">
+    <value>Choose per season which parts of the live character view the players can use on the website, from which VIP level, and how many people may watch at the same time.</value>
+  </data>
   <data name="PageHelpTextEventAlerts" xml:space="preserve">
     <value>Configure pre-event reminder notifications delivered via browser Web Push and Discord channels, including lead-time minutes and active event categories.</value>
   </data>
@@ -5146,7 +5152,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Configure password-protected party join (/partypass) and Auto-Party hunting spot listings inside the in-game Party window (P).</value>
   </data>
   <data name="PageHelpTextQolSettings" xml:space="preserve">
-    <value>Switch the commands /requests, /srvinfo and /mine on or off and decide what players find when they dig.</value>
+    <value>Switch the commands /requests, /srvinfo and /qolmine on or off and decide what players find when they dig.</value>
   </data>
   <data name="PageHelpTextRankingsSettings" xml:space="preserve">
     <value>Configure the live in-game Player Rankings panel (Shift+R / /rank) cache refresh interval, visible columns, and bulk /add stat helper limits (Shift+A).</value>
@@ -5755,7 +5761,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>or sign in with username and password</value>
   </data>
   <data name="GoogleSignInErrorNotLinked" xml:space="preserve">
-    <value>This Google account is not linked to any admin account. Ask an administrator to link or invite it, or sign in with your username and password.</value>
+    <value>This Google account is not linked yet. Sign in with your username and password below first, then open Host profile to link Google; next time Google sign-in will work.</value>
   </data>
   <data name="GoogleSignInErrorUnavailable" xml:space="preserve">
     <value>Google Sign-In is currently unavailable. Sign in with your username and password.</value>
@@ -6052,7 +6058,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>These values are the same in Season 6.3, Season 9, Arena and Classic. They are saved in the shared account, apart from the characters and the vault of {0} below. The player must be offline.</value>
   </data>
   <data name="SharedAccountLoginNameHint" xml:space="preserve">
-    <value>The login name can't be changed here: the seasons find their characters by it.</value>
+    <value>The same in all seasons. It is changed at the top of this page.</value>
   </data>
   <data name="SharedAccountChangeCoins" xml:space="preserve">
     <value>Change coins</value>
@@ -6104,5 +6110,53 @@ On your account page, open Security and paste this code to confirm your new emai
   </data>
   <data name="PageHelpTextSeasonAccount" xml:space="preserve">
     <value>This opens the characters, vault, items and stats which the account has in the season of this panel. The login name, password, e-mail, state and coins belong to all seasons and are changed in their own box.</value>
+  </data>
+  <data name="CastleSiegeRewards" xml:space="preserve">
+    <value>Castle Siege Rewards</value>
+  </data>
+  <data name="CastleSiegeNoRewardsConfigured" xml:space="preserve">
+    <value>No Castle Siege rewards are configured yet. By default, winners receive no item and 0 guild score.</value>
+  </data>
+  <data name="CastleSiegeRewardItem" xml:space="preserve">
+    <value>Participation reward item</value>
+  </data>
+  <data name="CastleSiegeNoRewardItem" xml:space="preserve">
+    <value>No reward item</value>
+  </data>
+  <data name="CastleSiegeAddRewardItem" xml:space="preserve">
+    <value>Choose reward item</value>
+  </data>
+  <data name="CastleSiegeClearRewardItem" xml:space="preserve">
+    <value>Remove item</value>
+  </data>
+  <data name="CastleSiegeWinnerGuildScore" xml:space="preserve">
+    <value>Winning guild score</value>
+  </data>
+  <data name="CastleSiegeAllianceGuildScore" xml:space="preserve">
+    <value>Winning alliance guild score</value>
+  </data>
+  <data name="CastleSiegeParticipantMinSeconds" xml:space="preserve">
+    <value>Minimum battle time (seconds)</value>
+  </data>
+  <data name="CastleSiegeSaveRewards" xml:space="preserve">
+    <value>Save Rewards</value>
+  </data>
+  <data name="CastleSiegeRewardsUpdated" xml:space="preserve">
+    <value>Castle Siege rewards saved.</value>
+  </data>
+  <data name="CastleSiegeErrorRewardOutOfRange" xml:space="preserve">
+    <value>Reward values cannot be negative.</value>
+  </data>
+  <data name="CastleSiegeErrorRewardItemNotFound" xml:space="preserve">
+    <value>The selected reward item was not found in this season.</value>
+  </data>
+  <data name="CastleSiegeErrorSaveFailed" xml:space="preserve">
+    <value>The database did not save the changes.</value>
+  </data>
+  <data name="AccountCoinHistoryPackageBonus" xml:space="preserve">
+    <value>Bonus of a cash shop package</value>
+  </data>
+  <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
+    <value>The admin panel isn't open through the website yet: create an admin user first, on the host computer ({0}).</value>
   </data>
 </root>

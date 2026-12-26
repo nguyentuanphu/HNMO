@@ -79,8 +79,8 @@ else
                             <div class="tier-to"><AmountField TValue="int" Label="@T("To reset number", "Đến lần reset thứ")" Min="1" Max="100_001" Value="t.ToResets + 1" ValueChanged="value => t.ToResets = Math.Max(0, value - 1)" /></div>
                         }
                         <div class="event-fields__all"><label class="form-check form-switch"><input class="form-check-input tier-open" type="checkbox" role="switch" checked="@(t.ToResets < 0)" @onchange="args => t.ToResets = args.Value is true ? -1 : t.FromResets + 49" /><span class="form-check-label">@T("Counts for every later reset too", "Áp dụng cho mọi lần reset về sau")</span></label></div>
-                        <div class="tier-level"><AmountField TValue="int" Label="@T("Level needed", "Cấp cần đạt")" Min="1" Max="2000" @bind-Value="t.RequiredLevel" /></div>
-                        <div class="tier-level-after"><AmountField TValue="int" Label="@T("Level afterwards", "Cấp sau khi reset")" Min="1" Max="2000" @bind-Value="t.LevelAfterReset" /></div>
+                        <div class="tier-level"><AmountField TValue="int" Label="@T("Level needed", "Cấp cần đạt")" Hint="@this.LevelHint" Min="1" Max="this._levelLimit" @bind-Value="t.RequiredLevel" /></div>
+                        <div class="tier-level-after"><AmountField TValue="int" Label="@T("Level afterwards", "Cấp sau khi reset")" Min="1" Max="this._levelLimit" @bind-Value="t.LevelAfterReset" /></div>
                         <div class="tier-daily"><AmountField TValue="int" Label="@T("Resets a day", "Số lần mỗi ngày")" Unit="@T("(0: no limit)", "(0: không giới hạn)")" Min="0" Max="1000" @bind-Value="t.DailyLimit" /></div>
                         <strong class="event-fields__all">@T("What it costs", "Chi phí")</strong>
                         <div class="tier-zen"><AmountField TValue="int" Label="@T("Zen", "Zen")" Min="0" Max="2_000_000_000" @bind-Value="t.Zen"><Picture><GamePicture Kind="GamePictureKind.Item" Group="14" Number="15" Size="24" /></Picture></AmountField></div>
@@ -138,8 +138,8 @@ else
     <EventCard Id="resets-relife" Title="@T("Relife (grand reset)", "Relife (đại reset)")" About="@T("A new start for characters with many resets. Shown in the website's rankings.", "Khởi đầu mới cho nhân vật đã reset nhiều lần. Hiển thị trong bảng xếp hạng trên trang web.")" @bind-IsOn="c.Relife.Enabled" Summary="@this.RelifeSentence(c.Relife)">
         <div class="event-fields">
             <AmountField TValue="int" Id="resets-relife-resets" Label="@T("Resets needed", "Số lần reset cần có")" Min="1" Max="100_000" @bind-Value="c.Relife.ResetsNeeded" />
-            <AmountField TValue="int" Id="resets-relife-level" Label="@T("Level needed", "Cấp cần đạt")" Min="1" Max="2000" @bind-Value="c.Relife.RequiredLevel" />
-            <AmountField TValue="int" Id="resets-relife-level-after" Label="@T("Level afterwards", "Cấp sau khi relife")" Min="1" Max="2000" @bind-Value="c.Relife.LevelAfterRelife" />
+            <AmountField TValue="int" Id="resets-relife-level" Label="@T("Level needed", "Cấp cần đạt")" Hint="@this.LevelHint" Min="1" Max="this._levelLimit" @bind-Value="c.Relife.RequiredLevel" />
+            <AmountField TValue="int" Id="resets-relife-level-after" Label="@T("Level afterwards", "Cấp sau khi relife")" Min="1" Max="this._levelLimit" @bind-Value="c.Relife.LevelAfterRelife" />
             <AmountField TValue="int" Id="resets-relife-max" Label="@T("Most relifes", "Relife tối đa")" Unit="@T("(0: no limit)", "(0: không giới hạn)")" Min="0" Max="10_000" @bind-Value="c.Relife.MaximumRelifes" />
             <AmountField TValue="int" Id="resets-relife-daily" Label="@T("Relifes a day", "Relife mỗi ngày")" Unit="@T("(0: no limit)", "(0: không giới hạn)")" Min="0" Max="100" @bind-Value="c.Relife.DailyLimit" />
             <strong class="event-fields__all">@T("What it costs", "Chi phí")</strong>
@@ -231,9 +231,9 @@ else
         <div class="card-body">
             <h2 class="h5">@T("Log", "Nhật ký")</h2>
             <div class="row g-2 mb-2">
-                <div class="col-sm-4"><input class="form-control" id="resets-log-filter" placeholder="@T("Character or account", "Nhân vật hoặc tài khoản")" @bind="this._logFilter" @bind:event="oninput" /></div>
+                <div class="col-sm-4"><input class="form-control" id="resets-log-filter" aria-label="@T("Filter reset log", "Lọc nhật ký reset")" placeholder="@T("Character or account", "Nhân vật hoặc tài khoản")" @bind="this._logFilter" @bind:event="oninput" /></div>
                 <div class="col-sm-3">
-                    <select class="form-select" id="resets-log-source" @bind="this._logSource">
+                    <select class="form-select" id="resets-log-source" aria-label="@T("Reset log source", "Nguồn nhật ký reset")" @bind="this._logSource">
                         <option value="">@T("All", "Tất cả")</option>
                         @foreach (var source in Enum.GetValues<ResetSource>())
                         {

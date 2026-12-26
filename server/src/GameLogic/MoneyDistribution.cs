@@ -133,7 +133,13 @@ internal static class MoneyDistribution
     public static bool TryPay(Player player, uint amount)
     {
         var amountToAdd = GetAmountToAdd(player, amount);
-        return amountToAdd > 0 && player.TryAddMoney(amountToAdd);
+        if (amountToAdd <= 0 || !player.TryAddMoney(amountToAdd))
+        {
+            return false;
+        }
+
+        player.LiveSessionTracker.RecordZenGained(amountToAdd);
+        return true;
     }
 
     /// <summary>
@@ -146,6 +152,27 @@ internal static class MoneyDistribution
     {
         var amountToAdd = GetAmountToAdd(player, amount);
         return amountToAdd > 0 && player.CanAddMoney(amountToAdd);
+    }
+
+    /// <summary>
+    /// Determines whether the inventory money of the player is too full to take the given amount, so that a pick up fails
+    /// because of the <see cref="DataModel.Configuration.GameConfiguration.MaximumInventoryMoney"/> and not because of anything else.
+    /// </summary>
+    /// <param name="player">The player which tried to pick up the money.</param>
+    /// <param name="amount">The amount, before the money rate of the player is applied.</param>
+    /// <returns><c>True</c>, if the player can't take the money because the inventory money limit is reached.</returns>
+    public static bool IsInventoryMoneyLimitReached(Player player, uint amount)
+    {
+        var scaled = GetScaledAmount(player, amount);
+        if (scaled <= 0)
+        {
+            return false;
+        }
+
+        var configuration = player.GameContext.Configuration;
+        return configuration.ClampMoneyOnPickup
+            ? player.Money >= configuration.MaximumInventoryMoney // Only a completely full inventory refuses the money.
+            : player.Money + scaled > configuration.MaximumInventoryMoney;
     }
 
     /// <summary>
@@ -162,9 +189,7 @@ internal static class MoneyDistribution
             return 0;
         }
 
-        // The rate is applied in double precision: a float multiplication would round money amounts
-        // above the ~16.7M the float mantissa can represent exactly, before the cast to long.
-        var scaled = (long)(amount * (double)(player.Attributes?[Stats.MoneyAmountRate] ?? 1.0f));
+        var scaled = GetScaledAmount(player, amount);
         if (scaled <= 0)
         {
             return 0;
@@ -178,6 +203,16 @@ internal static class MoneyDistribution
         }
 
         return Math.Max(amountToAdd, 0);
+    }
+
+    /// <summary>
+    /// Gets the amount with the <see cref="Stats.MoneyAmountRate"/> of the player applied.
+    /// </summary>
+    private static long GetScaledAmount(Player player, uint amount)
+    {
+        // The rate is applied in double precision: a float multiplication would round money amounts
+        // above the ~16.7M the float mantissa can represent exactly, before the cast to long.
+        return (long)(amount * (double)(player.Attributes?[Stats.MoneyAmountRate] ?? 1.0f));
     }
 
     /// <summary>

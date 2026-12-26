@@ -37,14 +37,14 @@ public static class S6EventsEngine
             .Sum(i => Math.Max(0, (int)Math.Ceiling(i.Durability)));
     }
 
-    /// <summary>Counts the units like <see cref="CountStackedItems"/>, but without items which are locked by the account safety or frozen.</summary>
+    /// <summary>Counts the units like <see cref="CountStackedItems"/>, but without time-limited items and items which are locked by the account safety or frozen.</summary>
     /// <param name="player">Player whose inventory is counted.</param>
     /// <param name="group">Target item group.</param>
     /// <param name="number">Target item number.</param>
     /// <returns>The units which can be used up.</returns>
     public static int CountUsableStackedItems(Player player, int group, short number) =>
         player.Inventory?.Items
-            .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0 && !ItemCosts.IsLocked(player, i))
+            .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0 && !i.IsTimeLimited() && !ItemCosts.IsLocked(player, i))
             .Sum(i => (int)Math.Ceiling(i.Durability)) ?? 0;
 
     /// <summary>Resolves the best matching <see cref="S6ExchangeTier"/> (explicit required count if passed, else highest affordable tier).</summary>
@@ -128,7 +128,7 @@ public static class S6EventsEngine
             ? 0
             : inventory.Items
                 .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0
-                            && !HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial))
+                            && !i.IsBoundToOwner())
                 .Sum(i => Math.Max(0, (int)Math.Ceiling(i.Durability)));
 
     /// <summary>
@@ -159,7 +159,7 @@ public static class S6EventsEngine
         }
 
         var matching = inventory.Items
-            .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0 && !ItemCosts.IsLocked(player, i))
+            .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0 && !i.IsTimeLimited() && !ItemCosts.IsLocked(player, i))
             .OrderBy(i => HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial))
             .ThenBy(i => i.Durability)
             .ToList();
@@ -240,6 +240,7 @@ public static class S6EventsEngine
                     var persisted = player.PersistenceContext.CreateNew<Item>();
                     persisted.Definition = definition;
                     persisted.Level = level;
+                    persisted.OpenAllSockets();
                     persisted.Durability = persisted.IsStackable() ? 1 : persisted.GetMaximumDurabilityOfOnePiece();
                     if (inventory.CheckInvSpace(persisted) is not { } slot
                         || !await inventory.AddItemAsync(slot, persisted).ConfigureAwait(false))
@@ -306,5 +307,31 @@ public static class S6EventsEngine
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Determines whether a day lies in a yearly period, which can go over the turn of the year.
+    /// </summary>
+    /// <param name="firstDay">The first day as "MM-dd".</param>
+    /// <param name="lastDay">The last day as "MM-dd".</param>
+    /// <param name="day">The day.</param>
+    /// <returns><c>true</c>, if the day lies in the period, or if no (valid) period is set.</returns>
+    public static bool IsInYearlyPeriod(string? firstDay, string? lastDay, DateTime day)
+    {
+        if (ParseDay(firstDay) is not { } first || ParseDay(lastDay) is not { } last)
+        {
+            return true;
+        }
+
+        var current = (day.Month * 100) + day.Day;
+        return first <= last
+            ? current >= first && current <= last
+            : current >= first || current <= last;
+
+        // 2024 is a leap year, so that the 29th of February is a day, too.
+        static int? ParseDay(string? value) =>
+            DateTime.TryParseExact("2024-" + value?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                ? (date.Month * 100) + date.Day
+                : null;
     }
 }

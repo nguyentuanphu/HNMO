@@ -15,6 +15,9 @@ using HNMO.Interfaces;
 /// </summary>
 public static class HostAccountLinkStore
 {
+    /// <summary>The <see cref="HostHubLinkStatus.Reason"/> of a state which couldn't be read, which says nothing about the link.</summary>
+    public const string UnreadableReason = "Unable to read host-link state.";
+
     /// <summary>JSON property name matching <c>DeveloperHubState.HostAccountLink</c>.</summary>
     public const string LinkPropertyName = "HostAccountLink";
 
@@ -105,7 +108,10 @@ public static class HostAccountLinkStore
             expectedNonce: null,
             overridePublicKeyPem: overridePublicKeyPem);
 
-        if (!verification.IsValid || verification.Claims is null)
+        // The time is checked last, so an expired receipt is right in everything else. The hub gives it for 30 days only so that
+        // it is renewed regularly; a server without internet must not lose its functions at once because of that.
+        var isOverdue = verification.Status == HostLinkValidationStatus.Expired;
+        if ((!verification.IsValid && !isOverdue) || verification.Claims is null)
         {
             return new HostHubLinkStatus(false, null, null, [], null, verification.Reason);
         }
@@ -119,7 +125,8 @@ public static class HostAccountLinkStore
             verification.Reason,
             verification.FolderMismatchWarning,
             verification.Claims.AuthMethod ?? link.AuthMethod,
-            verification.Claims.Purpose ?? link.Purpose);
+            verification.Claims.Purpose ?? link.Purpose,
+            isOverdue);
     }
 
     /// <summary>
@@ -349,7 +356,7 @@ public static class HostAccountLinkStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            return new HostHubLinkStatus(false, null, null, [], null, "Unable to read host-link state.");
+            return new HostHubLinkStatus(false, null, null, [], null, UnreadableReason);
         }
     }
 
@@ -535,7 +542,7 @@ public static class HostAccountLinkStore
 
             root[MinRevisionPropertyName] = nextMinRevision;
             root[ClockHighWaterPropertyName] = nextClockHighWaterUtc;
-            SharedStateFile.Replace(stateFile, root.ToJsonString(WriteJsonOptions));
+            SharedStateFile.Replace(stateFile, root.ToJsonString(WriteJsonOptions), restrictOwnerOnly: true);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -563,7 +570,7 @@ public static class HostAccountLinkStore
             root.Remove(LinkPropertyName);
             root.Remove(TokenPropertyName);
             root.Remove(RefusedPropertyName);
-            SharedStateFile.Replace(stateFile!, root.ToJsonString(WriteJsonOptions));
+            SharedStateFile.Replace(stateFile!, root.ToJsonString(WriteJsonOptions), restrictOwnerOnly: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -598,7 +605,7 @@ public static class HostAccountLinkStore
             root.Remove(LinkPropertyName);
             root.Remove(TokenPropertyName);
             root.Remove(RefusedPropertyName);
-            SharedStateFile.Replace(stateFile, root.ToJsonString(WriteJsonOptions));
+            SharedStateFile.Replace(stateFile, root.ToJsonString(WriteJsonOptions), restrictOwnerOnly: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

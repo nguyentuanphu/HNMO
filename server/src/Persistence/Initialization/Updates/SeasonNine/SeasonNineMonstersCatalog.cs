@@ -13,11 +13,17 @@ using HNMO.Persistence.Initialization.Properties;
 /// </summary>
 internal static class SeasonNineMonstersCatalog
 {
+    /// <summary>The number of the Death King, the monster of the Skeleton King Invasion.</summary>
+    internal const short DeathKingNumber = 55;
+
     /// <summary>
     /// Gets all Season 9 monster and NPC definitions missing from the Season 6 catalog.
     /// </summary>
     internal static IReadOnlyList<SeasonNineMonsterSpec> All { get; } =
     [
+        // The suite has only the level and the resistances of the Death King. Its life, damage, defense and rates are the middle
+        // of our four other monsters of level 88 (196, 260, 354 and 586), which lie close together (owner, 26 Dec 2026).
+        new(DeathKingNumber, () => SeasonNineMonsterNames.DeathKing, NpcObjectKind.Monster, NpcWindow.Undefined, 2, 2, 6, 400, 1800, 20, 2, 1, false, 88, 30500, 408, 443, 315, 587, 195, 2, 2, 2, 2),
         new(580, () => SeasonNineMonsterNames.CaptainSlough, NpcObjectKind.PassiveNpc, NpcWindow.Undefined, 0, 0, 0, 0, 0, 0, 0, 0, false, 2, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0),
         new(581, () => SeasonNineMonsterNames.Deruvish, NpcObjectKind.PassiveNpc, NpcWindow.Undefined, 0, 0, 0, 0, 0, 0, 0, 0, false, 2, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0),
         new(582, () => SeasonNineMonsterNames.Adniel, NpcObjectKind.PassiveNpc, NpcWindow.Undefined, 0, 0, 0, 0, 0, 0, 0, 0, false, 2, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0),

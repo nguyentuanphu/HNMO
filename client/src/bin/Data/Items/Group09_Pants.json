@@ -2128,6 +2128,31 @@
       }
     },
     {
+      "number": 77,
+      "name": {
+        "en": "Bloody Dragon Pants",
+        "de": "Blutiger Drache-Hose",
+        "vi": "Quần Rồng Đẫm Máu",
+        "zh-CN": "血龙护腿"
+      },
+      "options": ["luck", "defenseOption", "excellentDefense"],
+      "width": 2,
+      "height": 2,
+      "slot": "pants",
+      "statProfile": "armor",
+      "level": 145,
+      "durability": 90,
+      "defense": 52,
+      "requirements": {
+        "level": 400,
+        "strength": 95,
+        "vitality": 83
+      },
+      "classRequirements": {
+        "rageFighter": 3
+      }
+    },
+    {
       "number": 78,
       "name": {
         "en": "Dragon Pants-J"

@@ -160,6 +160,30 @@ public class SocketWeaponCraftingTest
     }
 
     /// <summary>
+    /// Verifies that the mix isn't offered for a weapon which is switched off, and nothing is taken.
+    /// </summary>
+    [Test]
+    public async ValueTask NoteOfASwitchedOffWeaponIsRejectedAsync()
+    {
+        var player = await this.CreatePlayerAtChaosGoblinAsync().ConfigureAwait(false);
+        player.Money = 2_500_000;
+        await this.AddStandardIngredientsAsync(player, 203, withMountedSeedSphere: true).ConfigureAwait(false);
+        var weapon = this._gameConfiguration.Items.Single(i => i is { Group: 0, Number: 38 });
+        weapon.IsActive = false;
+        try
+        {
+            await new ItemCraftAction().MixItemsAsync(player, SocketWeaponMixId, 0).ConfigureAwait(false);
+        }
+        finally
+        {
+            weapon.IsActive = true;
+        }
+
+        Assert.That(player.TemporaryStorage!.Items.ToList(), Has.Count.EqualTo(5));
+        Assert.That(player.Money, Is.EqualTo(2_500_000));
+    }
+
+    /// <summary>
     /// Verifies that a socket item with zero mounted seed spheres is rejected even with valid jewels and note.
     /// </summary>
     [Test]

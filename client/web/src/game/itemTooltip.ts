@@ -17,7 +17,9 @@ import type { MonsterCatalog } from './monsterData.js';
 import { buxConvert } from '../formats.js';
 import { hellasTooltipLines } from './kalima.js';
 import { pentagramTooltipFor } from './pentagram.js';
+import { talismanTooltipLines } from './talismans.js';
 import { currentLanguage } from '../i18n.js';
+import { currentSeason } from '../dataRoot.js';
 import { SOCKET_EMPTY, socketBytes } from './socketBytes.js';
 import { realmFeatures } from './seasonNineClient.js';
 import { loadSkillData, skillInfo } from './skills.js';
@@ -76,12 +78,12 @@ type RequirementStat = (typeof REQUIREMENT_STATS)[number];
 const STAT_KEYS = ['damage', 'magicPower', 'blockRate', 'defense', 'magicDefense'] as const;
 type StatKey = (typeof STAT_KEYS)[number];
 // The text values; every other built-in value is a number (ItemDescriptionPlaceholders.cpp).
-const TEXT_VALUES = new Set(['name', 'className', 'expireDate', 'addOptionDuration']);
+const TEXT_VALUES = new Set(['name', 'className', 'expireDate', 'timeLeft', 'addOptionDuration']);
 const BUILT_IN_VALUES = new Set(['level', 'damageMin', 'damageMax', 'defense', 'magicDefense', 'blockRate', 'attackSpeed',
   'walkSpeed', 'magicPower', 'durability', 'maxDurability', ...RESISTANCE_VALUES, 'requiredLevel', 'requiredStrength',
   'requiredDexterity', 'requiredVitality', 'requiredEnergy', 'requiredLeadership', 'missingLevel', 'missingStrength',
   'missingDexterity', 'missingVitality', 'missingEnergy', 'missingLeadership', 'addOptionValue1', 'addOptionValue2',
-  'addOptionDuration', 'heroLevel', 'levelPlusOne', 'name', 'excellentFlags', 'bundleCount', 'className', 'expireDate']);
+  'addOptionDuration', 'heroLevel', 'levelPlusOne', 'name', 'excellentFlags', 'bundleCount', 'className', 'expireDate', 'timeLeft']);
 const STATES = new Set(['hasDamage', 'skillBook', 'twoHanded', 'excellent', 'ancient', 'damageHarmonyBonus',
   'defenseHarmonyBonus', 'armour', 'strengthReduced', 'dexterityReduced', 'strengthRequired', 'dexterityRequired',
   'wizardryWeapon', 'hasDurability', 'timed', 'hasOptions', 'socketItem', 'upperTierWings', 'skillLuckOrOption',
@@ -249,6 +251,8 @@ interface ItemStats {
 }
 
 interface AncientSet { name: string; optionCount: number }
+/** The sets, and the sets of an item type (group * ITEMS_PER_GROUP + number) by its ancient kind. */
+interface AncientSets { types: ArrayLike<ArrayLike<number> | undefined>; sets: ArrayLike<AncientSet | undefined> }
 interface HarmonyOption { name: string; levels: number[] }
 interface SocketOption { id: number; category: number; name: string; type: number; values: number[] }
 interface AddOption { option1: number; value1: number; option2: number; value2: number; time: number }
@@ -259,7 +263,10 @@ interface TooltipData {
   optionTexts: Record<string, LocalizedText>;
   stats: ItemStats;
   options: Map<string, OptionDefinitionData>;
-  sets: { types: Uint8Array[]; sets: AncientSet[] } | null;
+  /** Season 6.3's sets. */
+  sets: AncientSets | null;
+  /** What a Season 9 world has of its own: more sets, and other values of some socket options. */
+  seasonNine: { sets: AncientSets; socketValues: Map<number, number[]> } | null;
   harmony: HarmonyOption[] | null;
   /** The socket options, the mix set bonus options and the equipment set bonus options. */
   sockets: SocketOption[][] | null;
@@ -300,7 +307,7 @@ export function loadTooltipData(): Promise<TooltipData> {
 
 async function load(): Promise<TooltipData> {
   const [, tooltip, optionTexts, stats, excellent, luck, option, setTypes, setOptions, harmony, sockets, addOptions,
-    monsters] = await Promise.all([
+    monsters, , seasonNine] = await Promise.all([
     loadItemCatalog(),
     fetchJson<TooltipFile>('/data/Items/Tooltips/Tooltip.json'),
     fetchJson<OptionTextsFile>('/data/Items/Tooltips/OptionTexts.json'),
@@ -315,6 +322,7 @@ async function load(): Promise<TooltipData> {
     fetchBytes('/data/Local/ItemAddOption.bmd'),
     loadMonsterCatalog().catch(() => null),
     loadSkillData().catch(() => null),
+    fetchJson<SeasonNineTooltipFile>('/data/Season9/item-tooltips.json').catch(() => null),
   ]);
   data = {
     texts: tooltip.texts,
@@ -323,6 +331,7 @@ async function load(): Promise<TooltipData> {
     stats: readItemStats(stats),
     options: new Map([...excellent.definitions, ...luck.definitions, ...option.definitions].map((d) => [d.name, d])),
     sets: readItemSets(setTypes, setOptions),
+    seasonNine: seasonNine && readSeasonNine(seasonNine),
     harmony: readHarmonyOptions(harmony),
     sockets: readSocketOptions(sockets),
     addOptions: readAddOptions(addOptions),
@@ -390,6 +399,32 @@ function readItemSets(types: Uint8Array | null, options: Uint8Array | null): Too
   return { types: records(types, 4, 16 * ITEMS_PER_GROUP), sets };
 }
 
+// Season9/item-tooltips.json: the Season 9 game's own tables have another layout, so what differs is in this file.
+interface SeasonNineTooltipFile {
+  sets: Record<string, AncientSet>;
+  items: Record<string, number[]>;
+  socketValues: Record<string, number[]>;
+}
+
+function readSeasonNine(json: SeasonNineTooltipFile): TooltipData['seasonNine'] {
+  const sets: AncientSet[] = [];
+  for (const [number, set] of Object.entries(json.sets)) sets[Number(number)] = set;
+  const types: number[][] = [];
+  for (const [key, numbers] of Object.entries(json.items)) {
+    const [group, number] = key.split(':').map(Number);
+    types[group * ITEMS_PER_GROUP + number] = numbers;
+  }
+  return { sets: { types, sets }, socketValues: new Map(Object.entries(json.socketValues).map(([id, values]) => [Number(id), values])) };
+}
+
+// The options at the levels 14 and 15: the file ends at 13. The server's values (HarmonyLevels14And15UpdatePlugIn), parts of
+// one as percent; a test compares both. Weapons, staffs, armour.
+export const HARMONY_TOP_LEVELS: readonly (readonly [number, number])[][] = [
+  [[23, 26], [32, 35], [43, 46], [43, 46], [22, 25], [33, 36], [24, 26], [16, 18], [11, 12], [12, 14]],
+  [[33, 35], [43, 46], [43, 46], [33, 36], [30, 32], [15, 17], [15, 16], [17, 19]],
+  [[28, 31], [28, 31], [32, 34], [9, 10], [6, 7], [10, 12], [8, 9], [6, 7]],
+];
+
 // JewelOfHarmonyOption_Eng.bmd: 3 item kinds of 10 options, each a name and its value at the 14 levels.
 function readHarmonyOptions(bytes: Uint8Array | null): HarmonyOption[] | null {
   if (!bytes || bytes.length < 30 * 180) return null;
@@ -398,6 +433,7 @@ function readHarmonyOptions(bytes: Uint8Array | null): HarmonyOption[] | null {
   for (let index = 0; index < 30; index++) {
     const at = index * 180;
     const levels = Array.from({ length: 14 }, (_, level) => int32(all, at + 68 + level * 4));
+    levels.push(...(HARMONY_TOP_LEVELS[Math.floor(index / 10)]?.[index % 10] ?? [0, 0]));
     options.push({ name: cString(all, at + 4, 60), levels });
   }
   return options;
@@ -817,6 +853,17 @@ const isSocketItem = (item: Item) => (SOCKET_ITEMS[item.group]?.includes(item.nu
   || (item.group >= 7 && item.group <= 11 && item.number >= 45 && item.number <= 53);
 
 interface Socket { seed: number; sphereLevel: number }
+const SHIELD_PROTECTION = 12; // SOPT_SHIELD_DEFENCE_BONUS
+
+/** A seed's option with the values of the world being played. */
+function socketOption(seed: number): SocketOption | undefined {
+  const { sockets, seasonNine } = loaded();
+  const option = sockets?.[0]?.[seed];
+  if (!option) return undefined;
+  if (currentSeason() === 's9') return { ...option, values: seasonNine?.socketValues.get(seed) ?? option.values };
+  // The game's file says 30 % at sphere level 5 for every season; the server gives 20 % outside Season 9 (SocketSystem.cs).
+  return seed === SHIELD_PROTECTION ? { ...option, values: [...option.values.slice(0, 4), 20] } : option;
+}
 
 function socketsOf(item: Item): (Socket | null)[] {
   return socketBytes(item.sockets).slice(0, MAX_SOCKETS).map((byte) => (byte === SOCKET_EMPTY ? null
@@ -835,15 +882,22 @@ const socketValueText = (type: number, value: number, character: TooltipCharacte
   `+${socketOptionValue(type, value, character)}${type === 2 ? '%' : ''}`;
 
 function socketReduction(socket: Socket, character: TooltipCharacter | null): number {
-  const info = loaded().sockets?.[0]?.[socket.seed];
+  const info = socketOption(socket.seed);
   return info ? socketOptionValue(info.type, info.values[socket.sphereLevel - 1] ?? 0, character) : 0;
 }
 
 // ---------- ancient sets ----------
 
+// The sets of the world being played: Season 9 has more than Season 6.3, Classic has none.
+function setsOfSeason(): AncientSets | null {
+  const season = currentSeason();
+  if (season === 'classic') return null;
+  return season === 's9' ? loaded().seasonNine?.sets ?? loaded().sets : loaded().sets;
+}
+
 // The ancient set at `index` of the item's set record; reads past its two kinds into the record as the client does.
 function setOf(item: Item, index: number): AncientSet | null {
-  const sets = loaded().sets;
+  const sets = setsOfSeason();
   const number = sets?.types[item.group * ITEMS_PER_GROUP + item.number]?.[index];
   if (!sets || number === undefined || number === 0 || number === 255) return null;
   return sets.sets[number] ?? null;
@@ -933,6 +987,25 @@ interface TooltipContext {
   type: number;
 }
 
+/** The end of a time-limited item in the player's local time, as the desktop writes it. */
+export function expiryText(expiresAt: number): string {
+  const end = new Date(expiresAt * 1000);
+  const two = (value: number): string => String(value).padStart(2, '0');
+  return `${end.getFullYear()}-${two(end.getMonth() + 1)}-${two(end.getDate())}  ${two(end.getHours())}:${two(end.getMinutes())}`;
+}
+
+/** The time until a time-limited item ends, without seconds (the desktop's {timeLeft}). */
+export function timeLeftText(expiresAt: number, now = Date.now()): string {
+  const minutes = Math.max(0, Math.floor((expiresAt - now / 1000) / 60));
+  const day = Math.floor(minutes / 1440);
+  const hour = Math.floor((minutes % 1440) / 60);
+  const minute = minutes % 60;
+  if (day) return `${day} ${T.day} ${hour} ${T.hour} ${minute} ${T.minute}`;
+  if (hour) return `${hour} ${T.hour} ${minute} ${T.minute}`;
+  if (minute) return `${minute} ${T.minute}`;
+  return T.lessThanAMinute;
+}
+
 function computeContext(item: Item, definition: TooltipDefinition | null, character: TooltipCharacter | null,
   slots: OptionSlot[]): TooltipContext {
   const type = item.group * ITEMS_PER_GROUP + item.number;
@@ -949,8 +1022,8 @@ function computeContext(item: Item, definition: TooltipDefinition | null, charac
   states.wizardryWeapon = definition?.weaponKind === 'staff' || definition?.weaponKind === 'book' || tags.includes('magicSword');
   states.hasDurability = (Boolean(attribute.durability || attribute.magicDurability) && item.group !== 12 && item.group < 14)
     || (item.group === 12 && (item.number <= 6 || (item.number >= 36 && item.number <= 43) || item.number === 49 || item.number === 50));
-  states.timed = false;
-  states.expired = false;
+  states.timed = item.expiresAt !== undefined;
+  states.expired = item.expiresAt !== undefined && item.expiresAt * 1000 <= Date.now();
   states.hasOptions = slots.length > 0;
   states.excellent = excellent;
   states.ancient = item.ancientSet > 0;
@@ -975,7 +1048,8 @@ function computeContext(item: Item, definition: TooltipDefinition | null, charac
   values.magicPower = stats.magicPower;
   values.durability = item.durability;
   RESISTANCE_VALUES.forEach((name, index) => { values[name] = attribute.resistances[index] ? item.level + 1 : 0; });
-  values.expireDate = '';
+  values.expireDate = item.expiresAt === undefined ? '' : expiryText(item.expiresAt);
+  values.timeLeft = item.expiresAt === undefined ? '' : timeLeftText(item.expiresAt);
   values.className = '';
   values.bundleCount = item.group === 12 && JEWEL_BUNDLES.includes(item.number) ? (item.level + 1) * 10 : 0;
   const addOption = loaded().addOptions?.(type);
@@ -1399,7 +1473,7 @@ function setLines(item: Item, lines: TooltipLine[]): void {
 /** A socket's option as the lists show it (CreateSocketOptionText), "No item application" for an empty one. */
 export function socketOptionText(byte: number, character: TooltipCharacter | null): string {
   if (byte === SOCKET_EMPTY) return T.noItemApplication;
-  const info = loaded().sockets?.[0]?.[byte % MAX_SOCKET_OPTION];
+  const info = socketOption(byte % MAX_SOCKET_OPTION);
   if (!info) return T.noItemApplication;
   const value = socketValueText(info.type, info.values[Math.floor(byte / MAX_SOCKET_OPTION)] ?? 0, character);
   return `${T.socketCategories[info.category] ?? ''}(${info.name} ${value})`;
@@ -1412,7 +1486,7 @@ function socketLines(item: Item, character: TooltipCharacter | null, lines: Tool
   if (list.length === 0 || !options) return;
   lines.push(spacer(), line(T.socketItemOptionInfo, 'purple'), spacer());
   list.forEach((socket, index) => {
-    const info = socket ? options[0]?.[socket.seed] : undefined;
+    const info = socket ? socketOption(socket.seed) : undefined;
     if (!socket || !info) {
       lines.push(line(T.socket(index + 1, T.noItemApplication), 'gray'));
       return;
@@ -1441,6 +1515,7 @@ export function tooltipLines(item: Item, character: TooltipCharacter | null = nu
   writer.writeLayoutLines('name');
   writer.writeLayoutLines('itemCases');
   writer.writeDescription(false);
+  writer.lines.push(...talismanTooltipLines(item).map((text) => line(text, 'blue')));
   writer.writeLayoutLines('description');
   writer.writeLayoutLines('classes');
   optionLines(item, context, slots, writer.lines);

@@ -24,6 +24,8 @@ public partial class EventAlerts : ComponentBase
 {
     private EventAlertsConfiguration? _configuration;
     private bool _isActive;
+    private bool _loadedActive;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _isSendingTest;
@@ -51,11 +53,44 @@ public partial class EventAlerts : ComponentBase
     [Inject]
     private IServiceProvider Services { get; set; } = null!;
 
+    /// <summary>Gets a value indicating whether this is the Shared Host's panel. While the settings have no keys, each season uses its own.</summary>
+    private static bool SharedHost => HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
+
     private static bool IsVi =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
+    private bool _loadStarted;
+
     /// <inheritdoc />
-    protected override Task OnInitializedAsync() => this.LoadAsync();
+    protected override Task OnInitializedAsync()
+    {
+        this._isLoading = true;
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !this._loadStarted)
+        {
+            this._loadStarted = true;
+            _ = this.LoadInBackgroundAsync();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadInBackgroundAsync()
+    {
+        try
+        {
+            await this.LoadAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+        }
+    }
 
     internal static string ResolveTestDiscordWebhookUrl(
         string? newDiscordWebhookUrl,
@@ -106,8 +141,8 @@ public partial class EventAlerts : ComponentBase
             return;
         }
 
-        var store = EventAlertStore.Open(this._configuration.FileName);
-        var (pub, priv) = store.RegenerateVapidKeys();
+        // The Shared Host only has the settings: each season takes the new keys from them.
+        var (pub, priv) = SharedHost ? WebPushCrypto.GenerateVapidKeyPair() : EventAlertStore.Open(this._configuration.FileName).RegenerateVapidKeys();
         this._configuration.VapidPublicKey = pub;
         this._configuration.VapidPrivateKey = priv;
         this.ToastService.ShowSuccess(this.L("Generated new VAPID P-256 keypair (click Save to apply).", "Đã tạo cặp khóa VAPID P-256 mới (bấm Lưu để áp dụng)."));
@@ -179,13 +214,19 @@ public partial class EventAlerts : ComponentBase
             var cfg = saved ?? new EventAlertsConfiguration();
 
             // The settings have a switch of their own, which isn't on the page: it can come in with copied settings.
-            this._isActive = isActive && cfg.Enabled;
+            this._isActive = this._loadedActive = isActive && cfg.Enabled;
+            this._edit = PlugInSettingsEdit.Of(typeof(EventAlertsPlugIn), saved, this._isActive);
             this._configuration = JsonSerializer.Deserialize<EventAlertsConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new EventAlertsConfiguration();
             this._hasDiscordWebhook = !string.IsNullOrWhiteSpace(this._configuration.DiscordWebhookUrl);
             this._configuration.DiscordWebhookUrl = string.Empty;
             this._newDiscordWebhookUrl = string.Empty;
             this._removeDiscordWebhook = false;
+
+            if (SharedHost)
+            {
+                return;
+            }
 
             var store = EventAlertStore.Open(this._configuration.FileName);
             var (pub, priv) = store.EnsureVapidKeys(this._configuration.VapidPublicKey, this._configuration.VapidPrivateKey);
@@ -215,13 +256,19 @@ public partial class EventAlerts : ComponentBase
         this._isSaving = true;
         try
         {
-            cfg.Enabled = this._isActive;
+            if (this._isActive != this._loadedActive)
+            {
+                cfg.Enabled = this._isActive;
+            }
+
             cfg.LeadTimeMinutes = Math.Clamp(cfg.LeadTimeMinutes, 0, 30);
             cfg.VapidSubject = string.IsNullOrWhiteSpace(cfg.VapidSubject) ? "mailto:admin@hnmo.local" : cfg.VapidSubject.Trim();
-            var store = EventAlertStore.Open(cfg.FileName);
-            var (pub, priv) = store.EnsureVapidKeys(cfg.VapidPublicKey, cfg.VapidPrivateKey);
-            cfg.VapidPublicKey = pub;
-            cfg.VapidPrivateKey = priv;
+            if (!SharedHost)
+            {
+                var (pub, priv) = EventAlertStore.Open(cfg.FileName).EnsureVapidKeys(cfg.VapidPublicKey, cfg.VapidPrivateKey);
+                cfg.VapidPublicKey = pub;
+                cfg.VapidPrivateKey = priv;
+            }
 
             var protector = this.Services?.GetService(typeof(IWebhookSecretProtector)) as IWebhookSecretProtector;
             var (_, _, existingSaved) = await PlugInSettings.ReadStoredAsync<EventAlertsConfiguration>(
@@ -234,29 +281,7 @@ public partial class EventAlerts : ComponentBase
                 : (this._removeDiscordWebhook
                     ? string.Empty
                     : WebhookSecretProtection.ProtectIfLegacyOrKeepStored(existingSaved?.DiscordWebhookUrl, WebhookSecretProtection.EventAlertsWebhookContext, protector));
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(toStore, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(EventAlertsPlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<EventAlertsConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(EventAlertsPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, toStore, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(this.L("Event alerts settings saved.", "Đã lưu cài đặt thông báo sự kiện."));
             await this.LoadAsync().ConfigureAwait(true);

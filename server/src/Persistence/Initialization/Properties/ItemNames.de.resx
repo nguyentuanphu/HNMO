@@ -1881,6 +1881,9 @@
   <data name="GoldenCherryBlossomBranch" xml:space="preserve">
     <value>Goldener Kirschblütenzweig</value>
   </data>
+  <data name="LuckyCoin" xml:space="preserve">
+    <value>Glücksmünze</value>
+  </data>
   <data name="ChristmasFirecracker" xml:space="preserve">
     <value>Weihnachtsknallkörper</value>
   </data>
@@ -2285,5 +2288,35 @@
   </data>
   <data name="ChaosCardMini" xml:space="preserve">
     <value>Chaos-Karte Mini</value>
+  </data>
+  <data name="HawkFigurine" xml:space="preserve">
+    <value>Falkenfigur</value>
+  </data>
+  <data name="GoatFigurine" xml:space="preserve">
+    <value>Ziegenfigur</value>
+  </data>
+  <data name="OakCharm" xml:space="preserve">
+    <value>Eichen-Glücksbringer</value>
+  </data>
+  <data name="GoldenOakCharm" xml:space="preserve">
+    <value>Goldener Eichen-Glücksbringer</value>
+  </data>
+  <data name="WornHorseshoe" xml:space="preserve">
+    <value>Abgenutztes Hufeisen</value>
+  </data>
+  <data name="GladiatorsHonor" xml:space="preserve">
+    <value>Ehre des Gladiators</value>
+  </data>
+  <data name="TalismanOfResurrection" xml:space="preserve">
+    <value>Talisman der Wiederbelebung</value>
+  </data>
+  <data name="TalismanOfMobility" xml:space="preserve">
+    <value>Talisman der Mobilität</value>
+  </data>
+  <data name="OpenAccessTicketToVarka7" xml:space="preserve">
+    <value>Freikarte für Varka, Karte 7</value>
+  </data>
+  <data name="GoblinGoldCoin" xml:space="preserve">
+    <value>Goblin-Goldmünze</value>
   </data>
 </root>

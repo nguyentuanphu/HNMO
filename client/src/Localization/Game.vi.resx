@@ -215,10 +215,13 @@
     <value>Kết Thúc &amp; Nhận</value>
   </data>
   <data name="S9 Rummy Select" xml:space="preserve">
-    <value>Chọn 3 ô bài (1-5) để ghép bộ:</value>
+    <value>Chọn 3 ô bài (1-5) để ghép bộ, hoặc 1 ô để bỏ:</value>
   </data>
   <data name="S9 Rummy Match" xml:space="preserve">
     <value>Ghép 3 Lá Đã Chọn</value>
+  </data>
+  <data name="S9 Rummy Throw" xml:space="preserve">
+    <value>Bỏ 1 Lá</value>
   </data>
   <data name="Please enter your WEBZEN.COM password." xml:space="preserve">
     <value>Vui lòng nhập mật khẩu tài khoản game.</value>
@@ -366,6 +369,9 @@
   </data>
   <data name="LoginTrustWarning" xml:space="preserve">
     <value>Chỉ lưu mật khẩu trên máy tính mà bạn tin cậy.</value>
+  </data>
+  <data name="LoginCredentialAsciiOnly" xml:space="preserve">
+    <value>Tên tài khoản chỉ dùng chữ A-Z, số 0-9; mật khẩu chỉ dùng ký tự không dấu (hãy tắt bộ gõ tiếng Việt).</value>
   </data>
   <data name="Verifying your account" xml:space="preserve">
     <value>Đang kiểm tra tài khoản</value>
@@ -675,5 +681,11 @@
   </data>
   <data name="This item cannot be used along with an item that's already in use." xml:space="preserve">
     <value>Không thể dùng vật phẩm này cùng với vật phẩm đang có hiệu lực.</value>
+  </data>
+  <data name="QuestRewardSkill" xml:space="preserve">
+    <value>Kỹ năng: %ls</value>
+  </data>
+  <data name="Type at least 3 letters" xml:space="preserve">
+    <value>Hãy nhập ít nhất 3 ký tự</value>
   </data>
 </root>

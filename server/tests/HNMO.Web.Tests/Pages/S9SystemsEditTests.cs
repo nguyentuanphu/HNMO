@@ -120,6 +120,17 @@ public sealed class S9SystemsEditTests
         });
     }
 
+    /// <summary>The pentagrams of certain monsters are on at first and can be switched off.</summary>
+    [Test]
+    public void PentagramsOfMonstersCanBeSwitchedOff()
+    {
+        var cut = this.Render();
+        Assert.That(cut.Find("#pentagram-monsters").HasAttribute("checked"), Is.True);
+        cut.Find("#pentagram-monsters").Change(false);
+        this.Save(cut);
+        Assert.That(this.Saved().PentagramDropsOfMonsters, Is.False);
+    }
+
     /// <summary>The NPC fields offer the NPCs and no monsters; the default NPC is one of them.</summary>
     /// <param name="field">The field.</param>
     [TestCase("muun-npc")]
@@ -253,6 +264,38 @@ public sealed class S9SystemsEditTests
         this.Save(cut);
         Assert.That(this.Saved().MuunLevelUpEnergyCosts![0], Is.Zero);
         Assert.That(this.Saved().ErrtelExtractionRates!.Single(rate => rate.Rank == 2 && rate.Level == 3).Rate, Is.EqualTo(10000));
+    }
+
+    /// <summary>Verifies all 47 monster elements are shown and host edits to all 6 fields are saved.</summary>
+    [Test]
+    public void RendersAndSavesEditedMonsterElementAttributes()
+    {
+        var cut = this.Render();
+        var cards = cut.FindAll(".monster-element");
+        Assert.That(cards, Has.Count.EqualTo(47));
+
+        var firstCard = cards[0];
+        firstCard.QuerySelector("select")!.Change(PentagramElement.Fire.ToString());
+        var inputs = firstCard.QuerySelectorAll("input[type='number']");
+        // Order: DamageMin, DamageMax, AttackRate, DefenseRate, Defense
+        inputs[0].Change("901");
+        inputs[1].Change("902");
+        inputs[2].Change("903");
+        inputs[3].Change("904");
+        inputs[4].Change("905");
+
+        this.Save(cut);
+
+        var edited = this.Saved().MonsterElements.Single(m => m.MonsterNumber == 586);
+        Assert.Multiple(() =>
+        {
+            Assert.That(edited.Element, Is.EqualTo(PentagramElement.Fire));
+            Assert.That(edited.DamageMin, Is.EqualTo(901));
+            Assert.That(edited.DamageMax, Is.EqualTo(902));
+            Assert.That(edited.AttackRate, Is.EqualTo(903));
+            Assert.That(edited.DefenseRate, Is.EqualTo(904));
+            Assert.That(edited.Defense, Is.EqualTo(905));
+        });
     }
 
     private IRenderedComponent<S9Systems> Render()

@@ -83,8 +83,8 @@ public class ItemRepairAction
     /// </summary>
     /// <param name="player">The player.</param>
     /// <remarks>
-    /// The client calculates a sum based on all items in the inventory, even those which are not equipped.
-    /// However, it should really just repair the equipped ones.
+    /// The pet and the items in the bag are not repaired. Both clients add up the price of the same items
+    /// (isRepairedWithAll on the web, IsRepairedWithAll on the desktop).
     /// </remarks>
     public async ValueTask RepairAllItemsAsync(Player player)
     {

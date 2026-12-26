@@ -1060,7 +1060,7 @@
     <value>玛雅合成税率</value>
   </data>
   <data name="CastleSiegePersonalStoreTax" xml:space="preserve">
-    <value>个人商店税率</value>
+    <value>NPC商店税率</value>
   </data>
   <data name="CastleSiegeLandOfTrialsFee" xml:space="preserve">
     <value>魔炼之地入场费</value>
@@ -2090,7 +2090,7 @@
     <value>商品 {0} 未配置物品。</value>
   </data>
   <data name="CashShopIssueTimeLimited" xml:space="preserve">
-    <value>商品 {0} 为限时商品，目前尚不支持。</value>
+    <value>商品 {0} 不能限时出售：只有单个物品和增益可以限时出售，成叠的物品不行。</value>
   </data>
   <data name="CashShopIssueNegativeBundlePrice" xml:space="preserve">
     <value>组合售价不能为负数。</value>

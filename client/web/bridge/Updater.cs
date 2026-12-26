@@ -80,11 +80,15 @@ internal sealed record UpdateStatus(
     bool OfferSigned = false,
     bool Planned = false,
     long DownloadedBytes = 0,
-    bool CheckFailed = false);
+    bool CheckFailed = false,
+    string? MessageKey = null);
 
 /// <summary>Checks for, downloads and starts the installation of HNMO updates (the launcher's side).</summary>
 internal sealed class HnmoUpdater
 {
+    /// <summary>What the host reads when a downloaded file isn't the one of the signed update.</summary>
+    private const string WrongFileMessage = "A downloaded file doesn't match its hash; nothing was changed. Try again later.";
+
     /// <summary>The name of the HTTP client for update downloads: it follows no redirect (a token never goes elsewhere).</summary>
     public const string DownloadClientName = "hnmo-updates";
 
@@ -140,6 +144,7 @@ internal sealed class HnmoUpdater
     private (DateTime WrittenUtc, long Length) _lastResultSeen;
     private int _percent;
     private string? _message;
+    private string? _messageKey;
     private long _downloadBytes;
     private int _changedFiles;
     private bool _planned;
@@ -344,9 +349,13 @@ internal sealed class HnmoUpdater
                 this.ReadLastResult();
             }
 
-            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused");
+            var messageKey = this._messageKey ?? (this.LastCheck.Kind == "refused" ? "hubRefused" : null);
+            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused", messageKey);
         }
     }
+
+    /// <summary>Gets or sets whether the emergency lock holds (set by the launcher).</summary>
+    internal Func<bool>? IsHostLocked { get; set; }
 
     /// <summary>Starts the update in the background (download, backup, then the copy installs it).</summary>
     /// <param name="stopHnmo">Stops HNMO (the game, the database, this program) once the copy waits for it.</param>
@@ -376,6 +385,17 @@ internal sealed class HnmoUpdater
                 return (false, HostSettingsUnreadableException.Both);
             }
 
+            if (ControlOperations.IsBackupInProgress)
+            {
+                return (false, "Cannot start an update while a backup is in progress. Try again once the backup completes. / Không thể cập nhật trong khi đang sao lưu.");
+            }
+
+            if (this.IsHostLocked?.Invoke() ?? false)
+            {
+                // The new version counts as good once its games run, which the lock prevents: it would only be taken back.
+                return (false, "HNMO is locked (emergency lock). Unlock it with Start, then update. / HNMO đang bị khóa khẩn cấp. Hãy mở khóa bằng nút Bật rồi cập nhật.");
+            }
+
             if (!IsNewer(this._latest, this.CurrentVersion)
                 || this._authorizedFiles is not { Count: > 0 }
                 || this._filesUrl is null
@@ -388,6 +408,7 @@ internal sealed class HnmoUpdater
             this._percent = 0;
             this.ResetDownloadProgress();
             this._message = null;
+            this._messageKey = null;
         }
 
         _ = Task.Run(() => this.RunAsync(stopHnmo));
@@ -430,6 +451,7 @@ internal sealed class HnmoUpdater
             {
                 this._state = "idle";
                 this._message = null;
+            this._messageKey = null;
             }
         }
     }
@@ -580,24 +602,14 @@ internal sealed class HnmoUpdater
         var serverDir = Path.Combine(this._root, "server");
         var settingsPath = HostSettingsStore.ResolveDefaultPath(Directory.Exists(serverDir) ? serverDir : this._root);
         var hostSettings = HostSettingsStore.TryLoad(settingsPath);
-        var configured = hostSettings?.LicenseFilePath;
-        var candidates = new List<string>();
-        if (!string.IsNullOrWhiteSpace(configured))
+        if (Path.GetDirectoryName(settingsPath) is { } saveDir
+            && FolderLicenceFiles.ReadStored(Path.Combine(saveDir, HubFolderLimits.StateFileName)) is { } stored)
         {
-            if (Path.IsPathRooted(configured))
-            {
-                candidates.Add(configured);
-            }
-            else
-            {
-                candidates.Add(Path.Combine(this._root, configured));
-                candidates.Add(Path.Combine(serverDir, configured));
-            }
+            return stored;
         }
 
-        candidates.Add(Path.Combine(this._root, "license.hnmo"));
-        candidates.Add(Path.Combine(serverDir, "license.hnmo"));
-        var found = candidates.FirstOrDefault(File.Exists);
+        // The server program hasn't taken the file of an earlier version over yet.
+        var found = FolderLicenceFiles.OldFiles(this._root, serverDir, hostSettings?.LicenseFilePath).FirstOrDefault(File.Exists);
         return found is null ? null : File.ReadAllText(found);
     }
 
@@ -1054,6 +1066,7 @@ internal sealed class HnmoUpdater
             this._percent = 0;
             this.ResetDownloadProgress();
             this._message = "Downloading the update (it installs at the host's quiet time)";
+            this._messageKey = "prefetching";
         }
 
         try
@@ -1066,20 +1079,24 @@ internal sealed class HnmoUpdater
                 this._state = "idle";
                 this._percent = 0;
                 this._message = "The update is downloaded; it installs at the host's quiet time.";
+                this._messageKey = "prefetched";
             }
 
             return (true, "downloaded");
         }
         catch (Exception ex)
         {
+            var safeDownloadFailure = ex is DownloadedFileException ? WrongFileMessage : "The update download failed; nothing was changed.";
+            var safeDownloadFailureKey = ex is DownloadedFileException ? "wrongFile" : "downloadFailed";
             this._logger.LogWarning(ex, "HNMO update download failed; nothing was changed.");
             lock (this._gate)
             {
                 this._state = "failed";
-                this._message = ex.Message;
+                this._message = safeDownloadFailure;
+                this._messageKey = safeDownloadFailureKey;
             }
 
-            return (false, ex.Message);
+            return (false, safeDownloadFailure);
         }
     }
 
@@ -1136,6 +1153,7 @@ internal sealed class HnmoUpdater
         lock (this._gate)
         {
             this._message = "Checking the installed files";
+            this._messageKey = "checkingFiles";
         }
 
         var (copies, removes) = Diff(installed, next);
@@ -1181,6 +1199,7 @@ internal sealed class HnmoUpdater
             this._downloadedBytes = 0;
             this._planned = true;
             this._message = null;
+            this._messageKey = null;
         }
 
         this._logger.LogInformation("HNMO update {From} → {To}: {Files} files to put in place ({Mb} MB), {Removed} to take away{Signed}.", installed.Version, next.Version, copies.Count, total / (1 << 20), removes.Count, signed is null ? " (unsigned offer)" : " (signed)");
@@ -1233,6 +1252,7 @@ internal sealed class HnmoUpdater
             lock (this._gate)
             {
                 this._message = "Backing up the save game";
+                this._messageKey = "backingUp";
             }
 
             backupZip = await this.BackupAsync(http).ConfigureAwait(false);
@@ -1255,7 +1275,7 @@ internal sealed class HnmoUpdater
             await File.WriteAllTextAsync(newManifest, JsonSerializer.Serialize(next), cancellationToken).ConfigureAwait(false);
         }
 
-        var (extraPorts, extraAdminPorts) = UpdateApplier.ResolveExtraHostPorts(this._saveDir, this._adminPort);
+        var (extraPorts, extraAdminPorts) = UpdateApplier.ResolveExtraHostPorts(this._saveDir, this.CurrentAdminPort);
         var plan = new UpdatePlan(
             this._root,
             installed.Version,
@@ -1291,12 +1311,12 @@ internal sealed class HnmoUpdater
             var runner = Path.Combine(this._saveDir, "updates", "runner");
             if (UpdateApplier.IsRunnerInUse(plan.Root))
             {
-                throw new InvalidOperationException("The installer of the last update is still finishing: try again in a minute.");
+                throw new UserFacingUpdateException("The installer of the last update is still finishing: try again in a minute.", "installerStillFinishing");
             }
 
             if (this.IsBackupRestoreActive())
             {
-                throw new InvalidOperationException("Cannot install an update while a backup restore is in progress. Nothing was changed. / Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu.");
+                throw new UserFacingUpdateException("Cannot install an update while a backup restore is in progress. Nothing was changed. / Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu.", "restoreInProgress");
             }
 
             HostSettingsStore.ThrowIfUnreadable(this.SettingsFile, HostSettingsStore.StartBusyWait);
@@ -1317,6 +1337,7 @@ internal sealed class HnmoUpdater
                     this._state = "installing";
                     this._percent = 95;
                     this._message = "Installing: HNMO restarts in a moment";
+                    this._messageKey = "installing";
                 }
 
                 if (StartInstallerForTests is { } startInstaller)
@@ -1335,10 +1356,21 @@ internal sealed class HnmoUpdater
         {
             this._logger.LogError(ex, "HNMO update failed before installing; nothing was changed.");
             UpdateApplier.AppendUpdateLog(this._saveDir, $"The update failed before installing; nothing was changed: {ex.Message}");
+            var safeMessage = ex is UserFacingUpdateException
+                ? ex.Message
+                : ex is DownloadedFileException
+                    ? WrongFileMessage
+                    : "The update failed before installing; nothing was changed. See save/logs/update.log for details.";
+            var safeKey = ex is UserFacingUpdateException ufe
+                ? ufe.MessageKey
+                : ex is DownloadedFileException
+                    ? "wrongFile"
+                    : "updateFailed";
             lock (this._gate)
             {
                 this._state = "failed";
-                this._message = ex.Message;
+                this._message = safeMessage;
+                this._messageKey = safeKey;
             }
         }
     }
@@ -1353,7 +1385,8 @@ internal sealed class HnmoUpdater
             var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                throw new InvalidOperationException($"The save game couldn't be backed up: {text}");
+                this._logger.LogWarning("Pre-update backup failed with HTTP {StatusCode}: {Body}", (int)response.StatusCode, text);
+                throw new UserFacingUpdateException("The save game couldn't be backed up. Nothing was changed. See save/logs/launcher.log, then try again.", "backupFailed");
             }
 
             // SF1: without a backup holding the database (pg_dump failed, or the database didn't answer) nothing is installed:
@@ -1362,24 +1395,33 @@ internal sealed class HnmoUpdater
             var name = document.RootElement.TryGetProperty("backup", out var backup) && backup.TryGetProperty("fileName", out var n) ? n.GetString() : null;
             if (string.IsNullOrEmpty(name))
             {
-                throw new InvalidOperationException("The update didn't start: the save game backup before it wasn't made (no backup file). Nothing was changed. See save/logs/launcher.log, then try again.");
+                throw new UserFacingUpdateException("The update didn't start: the save game backup before it wasn't made (no backup file). Nothing was changed. See save/logs/launcher.log, then try again.", "backupNotCreated");
             }
 
             if (!document.RootElement.TryGetProperty("databaseDump", out var dump) || dump.ValueKind != JsonValueKind.True)
             {
-                throw new InvalidOperationException($"The update didn't start: the backup before it ({name}) holds no copy of the database (the database didn't answer, or pg_dump failed). Nothing was changed. Start HNMO fully, then try again.");
+                throw new UserFacingUpdateException($"The update didn't start: the backup before it ({name}) holds no copy of the database (the database didn't answer, or pg_dump failed). Nothing was changed. Start HNMO fully, then try again.", "backupMissingDb");
             }
 
             return name;
         }
         catch (HttpRequestException ex)
         {
-            throw new InvalidOperationException($"The save game couldn't be backed up: {ex.Message}", ex);
+            this._logger.LogWarning(ex, "Pre-update backup HTTP request failed.");
+            throw new UserFacingUpdateException("The save game couldn't be backed up. Nothing was changed. See save/logs/launcher.log, then try again.", "backupFailed");
         }
     }
 
+    private sealed class UserFacingUpdateException(string message, string? messageKey = null) : InvalidOperationException(message)
+    {
+        public string? MessageKey { get; } = messageKey;
+    }
+
+    /// <summary>A downloaded file isn't the one of the signed update.</summary>
+    private sealed class DownloadedFileException(string message) : Exception(message);
+
     private bool IsBackupRestoreActive() =>
-        GameLauncher.IsAnyRestoreInProgress || (this._isRestoreBlocked?.Invoke() ?? false);
+        GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress || (this._isRestoreBlocked?.Invoke() ?? false);
 
     /// <summary>Whether a file exists with the size (when known) and SHA-256 of a manifest entry.</summary>
     /// <param name="path">The file.</param>
@@ -1454,7 +1496,7 @@ internal sealed class HnmoUpdater
 
                 if (!string.Equals(await HashAsync(part).ConfigureAwait(false), sha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new InvalidDataException($"A downloaded file doesn't match its hash ({sha256}).");
+                    throw new DownloadedFileException($"A downloaded file doesn't match its hash ({sha256}).");
                 }
 
                 File.Move(part, target, true);
@@ -1581,8 +1623,15 @@ internal sealed class HnmoUpdater
             var root = document.RootElement;
             var newState = root.TryGetProperty("state", out var state) ? state.GetString() ?? "idle" : "idle";
             var newMessage = root.TryGetProperty("message", out var message) ? message.GetString() : null;
+            var newMessageKey = root.TryGetProperty("messageKey", out var mk) ? mk.GetString() : null;
+            if (string.IsNullOrWhiteSpace(newMessageKey) && string.Equals(newState, "rolled-back", StringComparison.Ordinal))
+            {
+                newMessageKey = "rolledBack";
+            }
+
             this._state = newState;
             this._message = newMessage;
+            this._messageKey = newMessageKey;
             this._lastResultSeen = seen; // only once read whole: a half-written file is read again next time
         }
         catch (Exception ex) when (ex is IOException or JsonException)
@@ -2244,6 +2293,162 @@ internal static class UpdateApplier
         Confirm(plan);
     }
 
+    internal sealed record RealmPortBinding(string Season, int AdminPort, int GamePortOffset, bool SplitDatabase);
+
+    internal const string SharedHostRealmId = "shared";
+
+    internal sealed record HostPortTopology(
+        bool StandaloneSharedHostMode,
+        bool SplitSeasonSixDatabase,
+        int PrimaryAdminPort,
+        int PrimaryConnectServerPort,
+        int DatabasePort,
+        IReadOnlyList<RealmPortBinding> Realms,
+        int[] ExtraTcpPorts,
+        int[] ExtraAdminPorts)
+    {
+        public bool IsZeroSeasonSharedHost => this.StandaloneSharedHostMode && this.Realms.Count == 0;
+    }
+
+    internal sealed record FullSplitHealthReport(
+        bool SharedHostHealthy,
+        IReadOnlyList<(string Season, int AdminPort, bool Healthy, string? Warning)> RealmResults,
+        IReadOnlyList<string> Warnings)
+    {
+        public bool AllRealmsHealthy => this.RealmResults.All(r => r.Healthy);
+    }
+
+    internal sealed record OrderedLifecycleResult(
+        bool Ok,
+        IReadOnlyList<string> Steps,
+        string? Error = null);
+
+    internal static HostPortTopology ResolveHostPortTopology(
+        HostSettings settings,
+        int fallbackAdminPort = 8095,
+        bool? standaloneSharedHostOverride = null,
+        bool? splitSeasonSixOverride = null,
+        bool seasonNineDataAvailable = true,
+        string? primarySeason = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var sharedMode = standaloneSharedHostOverride ?? HnmoSeasonInstance.IsStandaloneSharedHostEnabled(settings);
+        var splitS6 = splitSeasonSixOverride ?? (sharedMode || HnmoSeasonInstance.IsSplitSeasonSixEnabled());
+        var s6On = settings.SeasonSixEnabled;
+        var s9On = settings.SeasonNineEnabled && seasonNineDataAvailable;
+        var classicOn = settings.ClassicEnabled || settings.IsExtensionFlagTrue(HostSettings.ClassicEnabledKey);
+        var arenaOn = settings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6On, s9On, classicOn);
+
+        var effectiveAdmin = settings.AdminPort > 0 ? settings.AdminPort : fallbackAdminPort;
+        var connectPort = settings.ConnectServerPort;
+
+        if (!sharedMode && primarySeason is null)
+        {
+            settings.IsSeasonNineDataMissing = !seasonNineDataAvailable;
+            primarySeason = settings.GetPrimarySeason();
+        }
+
+        var primaryAdmin = sharedMode ? effectiveAdmin : effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(primarySeason);
+        var primaryConnect = sharedMode ? connectPort : connectPort + HnmoSeasonInstance.PortOffsetFor(primarySeason);
+
+        var realms = new List<RealmPortBinding>(4);
+        if (effectiveAdmin > 0)
+        {
+            if (s6On)
+            {
+                var s6Offset = HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, sharedMode);
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.SeasonSix, effectiveAdmin + s6Offset, HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.SeasonSix), splitS6));
+            }
+
+            if (s9On)
+            {
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.SeasonNine, effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine, sharedMode), HnmoSeasonInstance.SeasonNinePortOffset, true));
+            }
+
+            if (arenaOn)
+            {
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.Arena, effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena, sharedMode), HnmoSeasonInstance.ArenaPortOffset, true));
+            }
+
+            if (classicOn)
+            {
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.Classic, effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic, sharedMode), HnmoSeasonInstance.ClassicPortOffset, true));
+            }
+        }
+
+        var extraAdminPorts = realms
+            .Select(r => r.AdminPort)
+            .Where(p => p > 0 && (sharedMode || p != primaryAdmin))
+            .Distinct()
+            .ToArray();
+
+        var tcpPorts = new List<int>(6);
+        if (settings.DatabasePort > 0)
+        {
+            tcpPorts.Add(settings.DatabasePort);
+        }
+
+        if (connectPort > 0)
+        {
+            if (sharedMode)
+            {
+                // In full-split Shared Host mode, Shared Host owns the single pinned ConnectServerPort.
+                tcpPorts.Add(connectPort);
+            }
+            else
+            {
+                if (s6On || (!s9On && !classicOn))
+                {
+                    tcpPorts.Add(connectPort);
+                }
+
+                if (s9On)
+                {
+                    tcpPorts.Add(connectPort + HnmoSeasonInstance.SeasonNinePortOffset);
+                }
+
+                if (arenaOn)
+                {
+                    tcpPorts.Add(connectPort + HnmoSeasonInstance.ArenaPortOffset);
+                }
+
+                if (classicOn)
+                {
+                    tcpPorts.Add(connectPort + HnmoSeasonInstance.ClassicPortOffset);
+                }
+            }
+        }
+
+        return new HostPortTopology(
+            sharedMode,
+            splitS6,
+            primaryAdmin,
+            primaryConnect,
+            settings.DatabasePort,
+            realms,
+            tcpPorts.Distinct().ToArray(),
+            extraAdminPorts);
+    }
+
+    internal static HostPortTopology? TryResolveHostPortTopology(
+        string saveDir,
+        int baseAdminPort,
+        bool? standaloneSharedHostOverride = null,
+        bool? splitSeasonSixOverride = null)
+    {
+        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
+        if (!File.Exists(settingsPath))
+        {
+            return null;
+        }
+
+        var settings = HostSettingsStore.TryLoad(settingsPath);
+        return settings is null
+            ? null
+            : ResolveHostPortTopology(settings, baseAdminPort, standaloneSharedHostOverride, splitSeasonSixOverride);
+    }
+
     internal static (int[] ExtraTcpPorts, int[] ExtraAdminPorts) ResolveExtraHostPorts(string saveDir, int baseAdminPort, UpdatePlan? plan = null)
     {
         if (plan is { ExtraPorts: { Length: > 0 } ep } || plan is { ExtraAdminPorts: { Length: > 0 } eap })
@@ -2251,64 +2456,10 @@ internal static class UpdateApplier
             return (plan?.ExtraPorts ?? [], plan?.ExtraAdminPorts ?? []);
         }
 
-        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
-        if (!File.Exists(settingsPath))
-        {
-            return ([], []);
-        }
-
-        var settings = HostSettingsStore.TryLoad(settingsPath);
-        if (settings is null)
-        {
-            return ([], []);
-        }
-
-        var tcpPorts = new List<int>();
-        var adminPorts = new List<int>();
-        if (settings.DatabasePort > 0)
-        {
-            tcpPorts.Add(settings.DatabasePort);
-        }
-
-        if (settings.ConnectServerPort > 0)
-        {
-            tcpPorts.Add(settings.ConnectServerPort);
-            if (settings.SeasonNineEnabled)
-            {
-                tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.SeasonNinePortOffset);
-            }
-
-            if (settings.ArenaEnabled)
-            {
-                tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.ArenaPortOffset);
-            }
-
-            if (settings.ClassicEnabled)
-            {
-                tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.ClassicPortOffset);
-            }
-        }
-
-        var effectiveAdmin = settings.AdminPort > 0 ? settings.AdminPort : baseAdminPort;
-        if (effectiveAdmin > 0)
-        {
-            if (settings.SeasonNineEnabled)
-            {
-                adminPorts.Add(effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine));
-            }
-
-            if (settings.ArenaEnabled)
-            {
-                adminPorts.Add(effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena));
-            }
-
-            if (settings.ClassicEnabled)
-            {
-                adminPorts.Add(effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic));
-            }
-        }
-
-        return (tcpPorts.Distinct().ToArray(), adminPorts.Distinct().ToArray());
+        var topology = TryResolveHostPortTopology(saveDir, baseAdminPort);
+        return topology is null
+            ? ([], [])
+            : (topology.ExtraTcpPorts, topology.ExtraAdminPorts);
     }
 
     private static Task<bool> IsHealthyAsync(int webPort, int adminPort) => IsHealthyAsync(webPort, adminPort, null, null);
@@ -2340,7 +2491,7 @@ internal static class UpdateApplier
             return (false, []);
         }
 
-        // Core S6.3 web + admin confirmed the update; secondary realms and optional ports emit warnings only (Must-Fix #9).
+        // Core web + primary/Shared Host admin confirmed first; realm admin panels and optional TCP ports follow.
         var warnings = new List<string>();
         if (extraAdminPorts is not null)
         {
@@ -2379,6 +2530,182 @@ internal static class UpdateApplier
         }
 
         return (true, warnings);
+    }
+
+    internal static async Task<FullSplitHealthReport> CheckFullSplitHealthAsync(
+        int webPort,
+        HostPortTopology topology,
+        Func<string, CancellationToken, Task<int>>? probeHttpStatusAsync = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(topology);
+
+        using var ownedHttp = probeHttpStatusAsync is null ? new HttpClient { Timeout = TimeSpan.FromSeconds(3) } : null;
+        async Task<int> ProbeAsync(string url, CancellationToken ct)
+        {
+            if (probeHttpStatusAsync is not null)
+            {
+                return await probeHttpStatusAsync(url, ct).ConfigureAwait(false);
+            }
+
+            try
+            {
+                return (int)(await ownedHttp!.GetAsync(url, ct).ConfigureAwait(false)).StatusCode;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                return 0;
+            }
+        }
+
+        // Phase 1: Verify Web + Shared Host (AdminPort + 0) healthy BEFORE probing any realm.
+        var webStatus = await ProbeAsync($"http://127.0.0.1:{webPort}/health", cancellationToken).ConfigureAwait(false);
+        var sharedStatus = await ProbeAsync($"http://127.0.0.1:{topology.PrimaryAdminPort}/", cancellationToken).ConfigureAwait(false);
+        if (webStatus is < 200 or >= 300 || sharedStatus is <= 0 or >= 500)
+        {
+            return new FullSplitHealthReport(false, [], []);
+        }
+
+        // Phase 2: Shared Host is healthy; probe enabled realms in canonical order.
+        var realmResults = new List<(string Season, int AdminPort, bool Healthy, string? Warning)>(topology.Realms.Count);
+        var warnings = new List<string>();
+        foreach (var realm in topology.Realms)
+        {
+            if (realm.AdminPort <= 0)
+            {
+                continue;
+            }
+
+            var status = await ProbeAsync($"http://127.0.0.1:{realm.AdminPort}/", cancellationToken).ConfigureAwait(false);
+            if (status is > 0 and < 500)
+            {
+                realmResults.Add((realm.Season, realm.AdminPort, true, null));
+            }
+            else
+            {
+                var warning = status == 0
+                    ? $"Warning: realm '{realm.Season}' admin port {realm.AdminPort} did not respond."
+                    : $"Warning: realm '{realm.Season}' admin port {realm.AdminPort} returned HTTP {status}.";
+                warnings.Add(warning);
+                realmResults.Add((realm.Season, realm.AdminPort, false, warning));
+            }
+        }
+
+        return new FullSplitHealthReport(true, realmResults, warnings);
+    }
+
+    internal static IReadOnlyList<RealmPortBinding> OrderRealmsForStart(IReadOnlyList<RealmPortBinding> realms) =>
+        realms
+            .OrderBy(r => r.Season == HnmoSeasonInstance.Arena ? 1 : 0)
+            .ThenBy(r => r.Season switch
+            {
+                HnmoSeasonInstance.SeasonSix => 0,
+                HnmoSeasonInstance.SeasonNine => 1,
+                HnmoSeasonInstance.Classic => 2,
+                HnmoSeasonInstance.Arena => 3,
+                _ => 4,
+            })
+            .ToArray();
+
+    internal static IReadOnlyList<RealmPortBinding> OrderRealmsForStop(IReadOnlyList<RealmPortBinding> realms) =>
+        realms
+            .OrderBy(r => r.Season == HnmoSeasonInstance.Arena ? 0 : 1)
+            .ThenBy(r => r.Season switch
+            {
+                HnmoSeasonInstance.Arena => 0,
+                HnmoSeasonInstance.Classic => 1,
+                HnmoSeasonInstance.SeasonNine => 2,
+                HnmoSeasonInstance.SeasonSix => 3,
+                _ => 4,
+            })
+            .ToArray();
+
+    internal static async Task<OrderedLifecycleResult> StartSharedHostThenRealmsAsync(
+        HostPortTopology topology,
+        Func<CancellationToken, Task<bool>> startSharedHostAsync,
+        Func<CancellationToken, Task<bool>> verifySharedHostHealthyAsync,
+        Func<RealmPortBinding, CancellationToken, Task<bool>> startRealmAsync,
+        Func<RealmPortBinding, CancellationToken, Task<bool>>? verifyRealmHealthyAsync = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(topology);
+        ArgumentNullException.ThrowIfNull(startSharedHostAsync);
+        ArgumentNullException.ThrowIfNull(verifySharedHostHealthyAsync);
+        ArgumentNullException.ThrowIfNull(startRealmAsync);
+
+        var steps = new List<string>();
+        if (!await startSharedHostAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return new OrderedLifecycleResult(false, steps, "Shared Host failed to start.");
+        }
+
+        steps.Add($"start:{SharedHostRealmId}");
+        if (!await verifySharedHostHealthyAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return new OrderedLifecycleResult(false, steps, "Shared Host failed health verification; realms were not started.");
+        }
+
+        steps.Add($"healthy:{SharedHostRealmId}");
+        foreach (var realm in OrderRealmsForStart(topology.Realms))
+        {
+            if (!await startRealmAsync(realm, cancellationToken).ConfigureAwait(false))
+            {
+                return new OrderedLifecycleResult(false, steps, $"Realm '{realm.Season}' failed to start.");
+            }
+
+            steps.Add($"start:{realm.Season}");
+            if (verifyRealmHealthyAsync is not null)
+            {
+                if (!await verifyRealmHealthyAsync(realm, cancellationToken).ConfigureAwait(false))
+                {
+                    return new OrderedLifecycleResult(false, steps, $"Realm '{realm.Season}' failed health verification.");
+                }
+
+                steps.Add($"healthy:{realm.Season}");
+            }
+        }
+
+        return new OrderedLifecycleResult(true, steps);
+    }
+
+    internal static async Task<OrderedLifecycleResult> StopRealmsThenSharedHostAsync(
+        HostPortTopology topology,
+        Func<RealmPortBinding, CancellationToken, Task<bool>> stopRealmAsync,
+        Func<CancellationToken, Task<bool>> stopSharedHostAsync,
+        bool forceSharedHostStopOnRealmFailure = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(topology);
+        ArgumentNullException.ThrowIfNull(stopRealmAsync);
+        ArgumentNullException.ThrowIfNull(stopSharedHostAsync);
+
+        var steps = new List<string>();
+        var failedRealms = new List<string>();
+        foreach (var realm in OrderRealmsForStop(topology.Realms))
+        {
+            var ok = await stopRealmAsync(realm, cancellationToken).ConfigureAwait(false);
+            steps.Add(ok ? $"stop:{realm.Season}" : $"stop-failed:{realm.Season}");
+            if (!ok)
+            {
+                failedRealms.Add(realm.Season);
+            }
+        }
+
+        if (failedRealms.Count > 0 && !forceSharedHostStopOnRealmFailure)
+        {
+            return new OrderedLifecycleResult(false, steps, $"Realm(s) did not stop cleanly ({string.Join(", ", failedRealms)}); Shared Host was kept running.");
+        }
+
+        var sharedOk = await stopSharedHostAsync(cancellationToken).ConfigureAwait(false);
+        steps.Add(sharedOk ? $"stop:{SharedHostRealmId}" : $"stop-failed:{SharedHostRealmId}");
+        if (!sharedOk)
+        {
+            return new OrderedLifecycleResult(false, steps, "Shared Host did not stop cleanly.");
+        }
+
+        return failedRealms.Count == 0
+            ? new OrderedLifecycleResult(true, steps)
+            : new OrderedLifecycleResult(false, steps, $"Realm(s) did not stop cleanly ({string.Join(", ", failedRealms)}).");
     }
 
     /// <summary>
@@ -3760,13 +4087,31 @@ internal static class UpdateApplier
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         UpdaterHostToken.Add(http, saveDir);
+        var shutdownSucceeded = false;
         try
         {
-            await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/shutdown?update=1", null).ConfigureAwait(false);
+            using var response = await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/shutdown?update=1", null).ConfigureAwait(false);
+            shutdownSucceeded = response.IsSuccessStatusCode;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             // not running
+        }
+
+        if (!shutdownSucceeded && TryResolveHostPortTopology(saveDir, 0) is { StandaloneSharedHostMode: true } topology)
+        {
+            // Best-effort realm save-players notice before Shared Host ports drain when control endpoint was unreachable.
+            foreach (var realm in OrderRealmsForStop(topology.Realms))
+            {
+                try
+                {
+                    await http.PostAsJsonAsync($"http://127.0.0.1:{realm.AdminPort}{LauncherHostUpdateActions.NoticePath}", new { minutesLeft = 0, savePlayers = true }).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                {
+                    // best effort
+                }
+            }
         }
 
         await WaitForPortsFreeAsync(portsToFree.Length > 0 ? portsToFree : [webPort]).ConfigureAwait(false);
@@ -3783,8 +4128,9 @@ internal static class UpdateApplier
                 return false;
             }
 
-            using var start = await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/start", null).ConfigureAwait(false);
-            return start.IsSuccessStatusCode;
+            using var start = await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/start?{ControlEndpoints.KeepLockQueryName}=1", null).ConfigureAwait(false);
+            return start.IsSuccessStatusCode
+                || (await start.Content.ReadAsStringAsync().ConfigureAwait(false)).Contains($"\"{GameLauncher.HostLockedMessageKey}\"", StringComparison.Ordinal);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -3823,14 +4169,15 @@ internal static class UpdateApplier
         }
     }
 
-    private static void WriteResult(string saveDir, string state, string message)
+    private static void WriteResult(string saveDir, string state, string message, string? messageKey = null)
     {
         var folder = Path.Combine(saveDir, "updates");
         Directory.CreateDirectory(folder);
         // Whole or not at all: the running HNMO may read it at any moment (ReadLastResult).
         var file = Path.Combine(folder, "last.json");
         var temporary = file + "." + Environment.ProcessId + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(new { state, message, at = DateTimeOffset.UtcNow }));
+        var effectiveKey = messageKey ?? (string.Equals(state, "rolled-back", StringComparison.Ordinal) ? "rolledBack" : null);
+        File.WriteAllText(temporary, JsonSerializer.Serialize(new { state, message, messageKey = effectiveKey, at = DateTimeOffset.UtcNow }));
         File.Move(temporary, file, overwrite: true);
     }
 }

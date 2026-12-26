@@ -46,18 +46,12 @@ export class AddStatsWindow {
     this.dockBtn = document.createElement('button');
     this.dockBtn.type = 'button';
     this.dockBtn.id = 'hnmo-add-stats-dock-btn';
+    this.dockBtn.className = 'hnmo-btn hnmo-dock';
     Object.assign(this.dockBtn.style, {
       position: 'fixed',
       right: '295px',
       top: '12px',
       zIndex: '62',
-      padding: '6px 10px',
-      background: '#2c2214',
-      border: '1px solid #9b7a3c',
-      color: '#f2cf78',
-      borderRadius: '4px',
-      cursor: 'pointer',
-      font: '600 12.5px system-ui, -apple-system, sans-serif',
       display: 'none',
     });
     this.dockBtn.addEventListener('click', () => this.open());
@@ -206,7 +200,7 @@ export class AddStatsWindow {
 
       const labelBox = document.createElement('div');
       labelBox.style.minWidth = '175px';
-      labelBox.innerHTML = `<div><strong>${tx(def.labelEn, def.labelVi)}</strong></div><div class="hnmo-muted">${current.toLocaleString()} → <strong style="color:#7cc98a">${(current + pending).toLocaleString()}</strong></div>`;
+      labelBox.innerHTML = `<div><strong>${tx(def.labelEn, def.labelVi)}</strong></div><div class="hnmo-muted">${current.toLocaleString()} → <strong class="hnmo-ok">${(current + pending).toLocaleString()}</strong></div>`;
       row.appendChild(labelBox);
 
       const controls = document.createElement('div');

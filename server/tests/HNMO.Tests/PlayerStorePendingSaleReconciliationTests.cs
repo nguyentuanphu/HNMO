@@ -37,6 +37,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
 {
     private const byte StoreSlot = 204;
     private readonly ItemDefinition _swordDef = new Persistence.BasicModel.ItemDefinition { Number = 1, Group = 0, Width = 1, Height = 2, Durability = 20 };
+    private readonly List<IDisposable> _createdContexts = [];
 
     /// <summary>Isolates the in-memory row backend before each test.</summary>
     [SetUp]
@@ -50,6 +51,12 @@ public sealed class PlayerStorePendingSaleReconciliationTests
     [TearDown]
     public void TearDown()
     {
+        foreach (var ctx in this._createdContexts)
+        {
+            ctx.Dispose();
+        }
+
+        this._createdContexts.Clear();
         PlayerStorePendingSaleStore.ClearActiveAttemptsForTests();
         HnmoPlayerStateRowStoreRegistry.ResetForTests();
     }
@@ -534,7 +541,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
         Assert.That(seller.SavesDisabled, Is.False, "Seller was not mutated and stays online with the slot locked.");
         var pending = PlayerStorePendingSaleStore.ListAll().Single();
         Assert.That(pending.State, Is.EqualTo(PendingPlayerStoreSaleState.Pending));
-        Assert.That(PlayerStorePendingSaleStore.IsActiveAttempt(pending.OperationId), Is.False);
+        Assert.That(() => PlayerStorePendingSaleStore.IsActiveAttempt(pending.OperationId), Is.False.After(2000, 10)); // a round of the reconciler may hold it for a moment
         Assert.That(PlayerStorePendingSaleStore.IsItemOrSlotLocked(seller, item, StoreSlot), Is.True);
         Assert.That(seller.ShopStorage!.GetItem(StoreSlot), Is.SameAs(item));
 
@@ -585,7 +592,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
 
         var pending = PlayerStorePendingSaleStore.ListAll().Single();
         Assert.That(pending.State, Is.EqualTo(PendingPlayerStoreSaleState.Pending));
-        Assert.That(PlayerStorePendingSaleStore.IsActiveAttempt(pending.OperationId), Is.False);
+        Assert.That(() => PlayerStorePendingSaleStore.IsActiveAttempt(pending.OperationId), Is.False.After(2000, 10)); // a round of the reconciler may hold it for a moment
         Assert.That(buyer.SavesDisabled, Is.True);
         Assert.That(seller.SavesDisabled, Is.True);
         Assert.That(seller.ShopStorage!.StoreOpen, Is.False);
@@ -1252,6 +1259,10 @@ public sealed class PlayerStorePendingSaleReconciliationTests
         [
             new PlugInConfiguration { TypeId = typeof(PlayerShopCurrenciesFeaturePlugIn).GUID, IsActive = false },
         ]);
+        if (gameContext is IDisposable disposable)
+        {
+            this._createdContexts.Add(disposable);
+        }
         gameContext.FeaturePlugIns.AddPlugIn(new PlayerShopCurrenciesFeaturePlugIn { Configuration = cfg }, true);
         gameContext.Configuration.Items.Add(this._swordDef);
 

@@ -25,6 +25,7 @@ using HNMO.Persistence.EntityFramework;
 /// Items which change their owner in a trade or a personal store, against a real PostgreSQL database: items and changes
 /// which their owner didn't save yet are written with the handover, and when it isn't written, both players go on with
 /// what they had and can still save.
+/// Needs <c>HNMO_TEST_POSTGRES</c> (see <see cref="PlayerPostgreSqlTestBase"/>).
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -160,6 +161,50 @@ internal class ItemHandoverPostgreSqlTests : PlayerPostgreSqlTestBase
         await AssertBothCanSaveAsync(first, second).ConfigureAwait(false);
         await this.AssertSavedAsync(first, StartMoney, items[first]).ConfigureAwait(false);
         await this.AssertSavedAsync(second, StartMoney, items[second]).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A cancelled trade, and one which a player leaves, write what both really have: the offer is back, and money and
+    /// items which came or went in the meantime are kept as they are.
+    /// </summary>
+    /// <param name="isLeaving">If set to <c>true</c>, the giver leaves the game instead of cancelling.</param>
+    /// <returns>A task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ACancelledTradeWritesTheOfferAndWhatChangedMeanwhileAsync(bool isLeaving)
+    {
+        var giver = await this.LoadAsync("test0").ConfigureAwait(false);
+        var taker = await this.LoadAsync("test1").ConfigureAwait(false);
+        var offered = this.CreateItemWithOption(giver);
+        var usedUp = await this.AddJewelAsync(giver).ConfigureAwait(false);
+        Assert.That(await giver.Inventory!.AddItemAsync(BagSlot + 1, offered).ConfigureAwait(false), Is.True);
+        var offeredSlot = offered.ItemSlot;
+        var giverName = giver.Name;
+        await OpenTradeAsync(giver, taker).ConfigureAwait(false);
+        await OfferItemAsync(giver, offered).ConfigureAwait(false);
+        await OfferMoneyAsync(giver, Price).ConfigureAwait(false);
+        await OfferMoneyAsync(taker, Price).ConfigureAwait(false);
+
+        await giver.Inventory.RemoveItemAsync(usedUp).ConfigureAwait(false);
+        await giver.PersistenceContext.DeleteAsync(usedUp).ConfigureAwait(false);
+        Assert.That(giver.TryAddMoney(500), Is.True);
+        Assert.That(giver.TryRemoveMoney(200), Is.True);
+        var reward = await this.AddJewelAsync(taker).ConfigureAwait(false);
+
+        if (isLeaving)
+        {
+            await giver.DisconnectAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            await new TradeCancelAction().CancelTradeAsync(giver).ConfigureAwait(false);
+            Assert.That(await giver.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        }
+
+        Assert.That(await taker.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(offered.ItemSlot, Is.EqualTo(offeredSlot));
+        await this.AssertSavedAsync(taker, StartMoney, reward).ConfigureAwait(false);
+        await this.AssertSavedAsync(giver, StartMoney + 300, offered, giverName).ConfigureAwait(false);
     }
 
     /// <summary>The trade is written, but the answer of the database gets lost: the trade counts as finished on both sides.</summary>
@@ -358,10 +403,10 @@ internal class ItemHandoverPostgreSqlTests : PlayerPostgreSqlTestBase
         """);
 
     // Reads with a context of its own: the money of the character, and that it owns exactly the expected item (or none).
-    private async Task<Item?> AssertSavedAsync(Player player, int expectedMoney, Item? expectedItem = null)
+    private async Task<Item?> AssertSavedAsync(Player player, int expectedMoney, Item? expectedItem = null, string? characterName = null)
     {
         using var context = this.ContextProvider.CreateNewPlayerContext(this.Configuration);
-        var inventory = (await context.GetAccountByLoginNameAsync(player.Account!.LoginName).ConfigureAwait(false))!.Characters.Single(c => c.Name == player.Name).Inventory!;
+        var inventory = (await context.GetAccountByLoginNameAsync(player.Account!.LoginName).ConfigureAwait(false))!.Characters.Single(c => c.Name == (characterName ?? player.Name)).Inventory!;
         Assert.That(inventory.Money, Is.EqualTo(expectedMoney), $"the saved money of {player.Name}");
         Assert.That(inventory.Items.Select(i => i.GetId()), expectedItem is null ? Is.Empty : Is.EqualTo(new[] { expectedItem.GetId() }), $"the saved items of {player.Name}");
         var saved = inventory.Items.SingleOrDefault();

@@ -16,6 +16,20 @@ using HNMO.GameServer.MessageHandler;
 [TestFixture]
 public class HnmoPentagramCommandHandlerTest
 {
+    private Func<bool> _isSeasonNine = null!;
+
+    /// <summary>The window belongs to Season 9 only.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._isSeasonNine = HnmoPentagramCommandHandlerPlugIn.IsSeasonNineRealm;
+        HnmoPentagramCommandHandlerPlugIn.IsSeasonNineRealm = () => true;
+    }
+
+    /// <summary>Puts the check of the season back.</summary>
+    [TearDown]
+    public void TearDown() => HnmoPentagramCommandHandlerPlugIn.IsSeasonNineRealm = this._isSeasonNine;
+
     /// <summary>Only exactly 7 or 11 bytes with a matching C1 header are accepted.</summary>
     /// <param name="length">The real length.</param>
     /// <param name="headerLength">The length in the header.</param>
@@ -62,8 +76,9 @@ public class HnmoPentagramCommandHandlerTest
     [TestCase(11, 7, 5)]
     [TestCase(7, 11, 6)]
     [TestCase(7, 7, 0)]
-    [TestCase(7, 7, 8)]
+    [TestCase(7, 7, 9)]
     [TestCase(11, 11, 0)]
+    [TestCase(11, 11, 9)]
     [TestCase(11, 11, 200)]
     public async Task IgnoresWhatIsNotValid(int length, int headerLength, int action)
     {
@@ -84,6 +99,7 @@ public class HnmoPentagramCommandHandlerTest
     [TestCase(5, "en", "Reload the game page to update before using Errtel. No Zen or items were lost.")]
     [TestCase(6, "vi", "Hãy tải lại trang game để cập nhật trước khi thao tác Errtel. Chưa mất Zen hay vật phẩm.")]
     [TestCase(7, "en", "Reload the game page to update before using Errtel. No Zen or items were lost.")]
+    [TestCase(8, "en", "Reload the game page to update before using Errtel. No Zen or items were lost.")]
     public async Task SevenByteMixesGetTheNotice(int action, string language, string text)
     {
         var (player, pentagram, message) = await CreatePlayerAsync(language).ConfigureAwait(false);
@@ -122,6 +138,7 @@ public class HnmoPentagramCommandHandlerTest
     [TestCase(5)]
     [TestCase(6)]
     [TestCase(7)]
+    [TestCase(8)]
     public async Task ElevenByteMixesRunWithoutNotice(int action)
     {
         var (player, pentagram, message) = await CreatePlayerAsync().ConfigureAwait(false);

@@ -1,6 +1,7 @@
 @page "/item-definitions"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
+@using HNMO.GameLogic.Attributes
 @using Microsoft.AspNetCore.Authorization
 @using HNMO.GameLogic.ItemDefinitions
 @using HNMO.Web.AdminPanel.Auth
@@ -102,11 +103,12 @@
             <input type="text"
                    class="form-control form-control-sm"
                    style="width: 240px;"
+                   aria-label="@L("Search items", "Tìm vật phẩm")"
                    placeholder="@L("Search name or group:number...", "Tìm theo tên hoặc nhóm:số...")"
                    title="@L("Filter items by English/Vietnamese name or group:number.", "Lọc vật phẩm theo tên Anh/Việt hoặc nhóm:số.")"
                    @bind="this._searchTerm"
                    @bind:event="oninput" />
-            <select class="form-select form-select-sm" style="width: 190px;" @bind="this._selectedGroupFilter">
+            <select class="form-select form-select-sm" style="width: 190px;" aria-label="@L("Filter by item group", "Lọc theo nhóm vật phẩm")" @bind="this._selectedGroupFilter">
                 <option value="-1">@L("All Groups (0-15)", "Tất Cả Nhóm (0-15)")</option>
                 @for (int g = 0; g < ItemClientDataSync.GroupFileNames.Count; g++)
                 {
@@ -170,7 +172,7 @@
                                     <span class="badge bg-dark">@meta.GlowColor</span>
                                 }
                             </td>
-                            <td class="small text-truncate" style="max-width: 180px;">@(string.IsNullOrWhiteSpace(meta.TooltipTextEn) ? meta.TooltipTextVi : meta.TooltipTextEn)</td>
+                            <td class="small text-break" style="min-width: 180px;">@(string.IsNullOrWhiteSpace(meta.TooltipTextEn) ? meta.TooltipTextVi : meta.TooltipTextEn)</td>
                             <td class="text-end" @onclick:stopPropagation="true">
                                 @if (isEditingRow)
                                 {
@@ -223,8 +225,8 @@
 
         <div class="row g-3">
             <div class="col-md-2">
-                <label class="form-label" title="@L("Item group (0=Sword .. 15=Etc).", "Nhóm vật phẩm (0=Kiếm .. 15=Khác).")">@L("Group (0-15)", "Nhóm (0-15)")</label>
-                <select class="form-select form-select-sm" disabled="@(!this._isNewItem)" @bind="this._editing.Group">
+                <label class="form-label" for="item-group" title="@L("Item group (0=Sword .. 15=Etc).", "Nhóm vật phẩm (0=Kiếm .. 15=Khác).")">@L("Group (0-15)", "Nhóm (0-15)")</label>
+                <select id="item-group" class="form-select form-select-sm" disabled="@(!this._isNewItem)" @bind="this._editing.Group">
                     @for (byte g = 0; g < ItemClientDataSync.GroupFileNames.Count; g++)
                     {
                         <option value="@g">@g - @ItemClientDataSync.GroupFileNames[g]</option>
@@ -232,72 +234,105 @@
                 </select>
             </div>
             <div class="col-md-2">
-                <label class="form-label" title="@L("Unique item number within this group (0-511).", "Số hiệu duy nhất trong nhóm (0-511).")">@L("Number", "Số hiệu")</label>
-                <input type="number" class="form-control form-control-sm" min="0" max="511" disabled="@(!this._isNewItem)" @bind="this._editing.Number" />
+                <label class="form-label" for="item-number" title="@L("Unique item number within this group (0-511).", "Số hiệu duy nhất trong nhóm (0-511).")">@L("Number", "Số hiệu")</label>
+                <input id="item-number" type="number" class="form-control form-control-sm" min="0" max="511" disabled="@(!this._isNewItem)" @bind="this._editing.Number" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@L("English display name shown in neutral locale and exported to Item JSON.", "Tên tiếng Anh hiển thị mặc định và xuất ra JSON vật phẩm.")">@L("Name (English)", "Tên (Tiếng Anh)")</label>
-                <input type="text" class="form-control form-control-sm" maxlength="100" @bind="this._editing.NameEn" />
+                <label class="form-label" for="item-name-en" title="@L("English display name shown in neutral locale and exported to Item JSON.", "Tên tiếng Anh hiển thị mặc định và xuất ra JSON vật phẩm.")">@L("Name (English)", "Tên (Tiếng Anh)")</label>
+                <input id="item-name-en" type="text" class="form-control form-control-sm" maxlength="100" @bind="this._editing.NameEn" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@L("Vietnamese display name shown when client language is VI.", "Tên tiếng Việt hiển thị khi client chọn Tiếng Việt.")">@L("Name (Vietnamese)", "Tên (Tiếng Việt)")</label>
-                <input type="text" class="form-control form-control-sm" maxlength="100" @bind="this._editing.NameVi" />
+                <label class="form-label" for="item-name-vi" title="@L("Vietnamese display name shown when client language is VI.", "Tên tiếng Việt hiển thị khi client chọn Tiếng Việt.")">@L("Name (Vietnamese)", "Tên (Tiếng Việt)")</label>
+                <input id="item-name-vi" type="text" class="form-control form-control-sm" maxlength="100" @bind="this._editing.NameVi" />
+            </div>
+
+            @if (this._isNewItem && this._gameConfiguration is { } configuration)
+            {
+                <div class="col-md-4">
+                    <label class="form-label" for="item-slot">@L("Worn on", "Vị trí mặc")</label>
+                    <select class="form-select form-select-sm" id="item-slot" @onchange="@(args => this._newItemSlot = int.TryParse(args.Value?.ToString(), out var index) ? configuration.ItemSlotTypes.ElementAtOrDefault(index) : null)">
+                        <option value="">@L("Not worn (potion, jewel, ...)", "Không mặc (bình máu, ngọc...)")</option>
+                        @foreach (var (index, slot) in configuration.ItemSlotTypes.Index())
+                        {
+                            <option value="@index">@slot.Description</option>
+                        }
+                    </select>
+                </div>
+                @if (this._newItemSlot is not null)
+                {
+                    <fieldset class="col-md-8" id="item-classes">
+                        <legend class="form-label fs-6">@L("Classes which can wear it", "Class mặc được")</legend>
+                        @foreach (var characterClass in configuration.CharacterClasses.OrderBy(c => c.Number))
+                        {
+                            var id = $"item-class-{characterClass.Number}";
+                            <div class="form-check form-check-inline" @key="characterClass">
+                                <input type="checkbox" class="form-check-input" id="@id" checked="@this._newItemClasses.Contains(characterClass)" @onchange="@(args => this.ToggleClass(characterClass, args.Value is true))" />
+                                <label class="form-check-label" for="@id">@characterClass.Name</label>
+                            </div>
+                        }
+                    </fieldset>
+                }
+            }
+
+            <div class="col-md-2">
+                <label class="form-label" for="item-width" title="@L("Inventory grid width in cells (1-8).", "Chiều rộng ô túi đồ (1-8).")">@L("Width", "Rộng")</label>
+                <input id="item-width" type="number" class="form-control form-control-sm" min="1" max="8" @bind="this._editing.Width" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="item-height" title="@L("Inventory grid height in cells (1-8).", "Chiều cao ô túi đồ (1-8).")">@L("Height", "Cao")</label>
+                <input id="item-height" type="number" class="form-control form-control-sm" min="1" max="8" @bind="this._editing.Height" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="item-drop-level" title="@L("Minimum monster level for drop and base item tier level (0-255).", "Cấp quái tối thiểu rơi đồ và cấp cơ bản (0-255).")">@L("Drop / Tier Level", "Cấp Rơi / Bậc")</label>
+                <input id="item-drop-level" type="number" class="form-control form-control-sm" min="0" max="255" @bind="this._editing.DropLevel" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="item-max-level" title="@L("Maximum enhancement level (+0 to +15).", "Cấp cường hóa tối đa (+0 đến +15).")">@L("Max Item Level", "Cấp Tối Đa")</label>
+                <input id="item-max-level" type="number" class="form-control form-control-sm" min="0" max="15" @bind="this._editing.MaximumItemLevel" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="item-durability" title="@L("Base durability at +0 (0-255).", "Độ bền cơ bản ở +0 (0-255).")">@L("Durability", "Độ Bền")</label>
+                <input id="item-durability" type="number" class="form-control form-control-sm" min="0" max="255" @bind="this._editing.Durability" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="item-buy-price" title="@L("What a player pays for one piece at +0 without options. Higher levels, options and stacks cost more in proportion; a shop pays a third. The installed game may still show its old price.", "Số zen người chơi trả cho một món +0, không có option. Cấp cao, option và số lượng tăng giá theo tỷ lệ; bán lại được một phần ba. Bản game cài trên máy có thể vẫn hiện giá cũ.")">@L("Buying price (Zen)", "Giá mua (Zen)")</label>
+                <input id="item-buy-price" type="number" class="form-control form-control-sm" min="1" max="2000000000" @bind="this._editing.BuyPrice" />
             </div>
 
             <div class="col-md-2">
-                <label class="form-label" title="@L("Inventory grid width in cells (1-8).", "Chiều rộng ô túi đồ (1-8).")">@L("Width", "Rộng")</label>
-                <input type="number" class="form-control form-control-sm" min="1" max="8" @bind="this._editing.Width" />
+                <label class="form-label" for="item-req-level" title="@L("Minimum character level to equip/use.", "Cấp nhân vật tối thiểu để trang bị.")">@L("Req Level", "YC Cấp")</label>
+                <input id="item-req-level" type="number" class="form-control form-control-sm" min="0" max="1000" @bind="this._editing.LevelRequirement" />
             </div>
             <div class="col-md-2">
-                <label class="form-label" title="@L("Inventory grid height in cells (1-8).", "Chiều cao ô túi đồ (1-8).")">@L("Height", "Cao")</label>
-                <input type="number" class="form-control form-control-sm" min="1" max="8" @bind="this._editing.Height" />
+                <label class="form-label" for="item-req-str" title="@L("The base value. What a character needs grows from it with the item's drop level, level and options.", "Giá trị gốc. Số điểm nhân vật cần sẽ tăng theo cấp rơi, cấp cường hóa và option của món đồ.")">@L("Strength (base)", "Sức Mạnh (gốc)")</label>
+                <input id="item-req-str" type="number" class="form-control form-control-sm" min="0" max="65000" @bind="this._editing.StrengthRequirement" />
+                @this.NeededPoints(Stats.TotalStrength, this._editing.StrengthRequirement)
             </div>
             <div class="col-md-2">
-                <label class="form-label" title="@L("Minimum monster level for drop and base item tier level (0-255).", "Cấp quái tối thiểu rơi đồ và cấp cơ bản (0-255).")">@L("Drop / Tier Level", "Cấp Rơi / Bậc")</label>
-                <input type="number" class="form-control form-control-sm" min="0" max="255" @bind="this._editing.DropLevel" />
+                <label class="form-label" for="item-req-agi" title="@L("The base value. What a character needs grows from it with the item's drop level, level and options.", "Giá trị gốc. Số điểm nhân vật cần sẽ tăng theo cấp rơi, cấp cường hóa và option của món đồ.")">@L("Agility (base)", "Nhanh Nhẹn (gốc)")</label>
+                <input id="item-req-agi" type="number" class="form-control form-control-sm" min="0" max="65000" @bind="this._editing.AgilityRequirement" />
+                @this.NeededPoints(Stats.TotalAgility, this._editing.AgilityRequirement)
             </div>
             <div class="col-md-2">
-                <label class="form-label" title="@L("Maximum enhancement level (+0 to +15).", "Cấp cường hóa tối đa (+0 đến +15).")">@L("Max Item Level", "Cấp Tối Đa")</label>
-                <input type="number" class="form-control form-control-sm" min="0" max="15" @bind="this._editing.MaximumItemLevel" />
+                <label class="form-label" for="item-req-vit" title="@L("The base value. What a character needs grows from it with the item's drop level, level and options.", "Giá trị gốc. Số điểm nhân vật cần sẽ tăng theo cấp rơi, cấp cường hóa và option của món đồ.")">@L("Vitality (base)", "Thể Lực (gốc)")</label>
+                <input id="item-req-vit" type="number" class="form-control form-control-sm" min="0" max="65000" @bind="this._editing.VitalityRequirement" />
+                @this.NeededPoints(Stats.TotalVitality, this._editing.VitalityRequirement)
             </div>
             <div class="col-md-2">
-                <label class="form-label" title="@L("Base durability at +0 (0-255).", "Độ bền cơ bản ở +0 (0-255).")">@L("Durability", "Độ Bền")</label>
-                <input type="number" class="form-control form-control-sm" min="0" max="255" @bind="this._editing.Durability" />
+                <label class="form-label" for="item-req-ene" title="@L("The base value. What a character needs grows from it with the item's drop level, level and options.", "Giá trị gốc. Số điểm nhân vật cần sẽ tăng theo cấp rơi, cấp cường hóa và option của món đồ.")">@L("Energy (base)", "Năng Lượng (gốc)")</label>
+                <input id="item-req-ene" type="number" class="form-control form-control-sm" min="0" max="65000" @bind="this._editing.EnergyRequirement" />
+                @this.NeededPoints(Stats.TotalEnergy, this._editing.EnergyRequirement)
             </div>
             <div class="col-md-2">
-                <label class="form-label" title="@L("Zen buy/worth value on server and web shop.", "Giá trị Zen cơ bản trên máy chủ.")">@L("Zen Value", "Giá Zen")</label>
-                <input type="number" class="form-control form-control-sm" min="0" max="2000000000" @bind="this._editing.BuyPrice" />
-            </div>
-
-            <div class="col-md-2">
-                <label class="form-label" title="@L("Minimum character level to equip/use.", "Cấp nhân vật tối thiểu để trang bị.")">@L("Req Level", "YC Cấp")</label>
-                <input type="number" class="form-control form-control-sm" min="0" max="1000" @bind="this._editing.LevelRequirement" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label" title="@L("Required Strength stat at +0.", "Sức mạnh yêu cầu ở +0.")">@L("Req Strength", "YC Sức Mạnh")</label>
-                <input type="number" class="form-control form-control-sm" min="0" max="65000" @bind="this._editing.StrengthRequirement" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label" title="@L("Required Agility (Dexterity) stat at +0.", "Nhanh nhẹn yêu cầu ở +0.")">@L("Req Agility", "YC Nhanh Nhẹn")</label>
-                <input type="number" class="form-control form-control-sm" min="0" max="65000" @bind="this._editing.AgilityRequirement" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label" title="@L("Required Vitality stat at +0.", "Thể lực yêu cầu ở +0.")">@L("Req Vitality", "YC Thể Lực")</label>
-                <input type="number" class="form-control form-control-sm" min="0" max="65000" @bind="this._editing.VitalityRequirement" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label" title="@L("Required Energy stat at +0.", "Năng lượng yêu cầu ở +0.")">@L("Req Energy", "YC Năng Lượng")</label>
-                <input type="number" class="form-control form-control-sm" min="0" max="65000" @bind="this._editing.EnergyRequirement" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label" title="@L("Required Leadership/Command stat at +0.", "Mệnh lệnh yêu cầu ở +0.")">@L("Req Leadership", "YC Mệnh Lệnh")</label>
-                <input type="number" class="form-control form-control-sm" min="0" max="65000" @bind="this._editing.LeadershipRequirement" />
+                <label class="form-label" for="item-req-cmd" title="@L("The base value. What a character needs grows from it with the item's drop level, level and options.", "Giá trị gốc. Số điểm nhân vật cần sẽ tăng theo cấp rơi, cấp cường hóa và option của món đồ.")">@L("Leadership (base)", "Mệnh Lệnh (gốc)")</label>
+                <input id="item-req-cmd" type="number" class="form-control form-control-sm" min="0" max="65000" @bind="this._editing.LeadershipRequirement" />
+                @this.NeededPoints(Stats.TotalLeadership, this._editing.LeadershipRequirement)
             </div>
 
             <div class="col-md-4">
-                <label class="form-label" title="@L("Named preset from GlowColors.json (e.g. gold, azure, crimson) or a custom #rrggbb hex color.", "Tên màu trong GlowColors.json (ví dụ gold, azure, crimson) hoặc mã màu #rrggbb.")">@L("Glow Color", "Màu Phát Sáng")</label>
+                <label class="form-label" for="item-glow-select" title="@L("Named preset from GlowColors.json (e.g. gold, azure, crimson) or a custom #rrggbb hex color.", "Tên màu trong GlowColors.json (ví dụ gold, azure, crimson) hoặc mã màu #rrggbb.")">@L("Glow Color", "Màu Phát Sáng")</label>
                 <div class="input-group input-group-sm">
-                    <select class="form-select form-select-sm" @bind="this._editing.GlowColor">
+                    <select id="item-glow-select" class="form-select form-select-sm" @bind="this._editing.GlowColor">
                         <option value="">@L("(Default)", "(Mặc định)")</option>
                         @foreach (var colorName in ItemClientDataSync.StandardGlowColors)
                         {
@@ -306,6 +341,7 @@
                     </select>
                     <input type="text"
                            class="form-control form-control-sm"
+                           aria-label="@L("Custom glow color hex", "Mã màu phát sáng tùy chỉnh")"
                            placeholder="#ffaa00"
                            maxlength="24"
                            title="@L("Or type a preset name / #rrggbb hex code.", "Hoặc nhập tên màu / mã #rrggbb.")"
@@ -313,12 +349,12 @@
                 </div>
             </div>
             <div class="col-md-2">
-                <label class="form-label" title="@L("Optional source item group to borrow 3D BMD model/textures from for brand-new items.", "Nhóm vật phẩm mẫu để mượn mô hình 3D BMD khi tạo vật phẩm mới.")">@L("Model Src Group", "Nhóm Mô Hình")</label>
-                <input type="number" class="form-control form-control-sm" min="0" max="15" @bind="this._editing.ModelSourceGroup" />
+                <label class="form-label" for="item-model-group" title="@L("Optional source item group to borrow 3D BMD model/textures from for brand-new items.", "Nhóm vật phẩm mẫu để mượn mô hình 3D BMD khi tạo vật phẩm mới.")">@L("Model Src Group", "Nhóm Mô Hình")</label>
+                <input id="item-model-group" type="number" class="form-control form-control-sm" min="0" max="15" @bind="this._editing.ModelSourceGroup" />
             </div>
             <div class="col-md-2">
-                <label class="form-label" title="@L("Optional source item number to borrow 3D BMD model/textures from.", "Số hiệu vật phẩm mẫu để mượn mô hình 3D BMD.")">@L("Model Src Number", "Số Mô Hình")</label>
-                <input type="number" class="form-control form-control-sm" min="0" max="511" @bind="this._editing.ModelSourceNumber" />
+                <label class="form-label" for="item-model-number" title="@L("Optional source item number to borrow 3D BMD model/textures from.", "Số hiệu vật phẩm mẫu để mượn mô hình 3D BMD.")">@L("Model Src Number", "Số Mô Hình")</label>
+                <input id="item-model-number" type="number" class="form-control form-control-sm" min="0" max="511" @bind="this._editing.ModelSourceNumber" />
             </div>
             <div class="col-md-4 d-flex align-items-end gap-3">
                 <div class="form-check">
@@ -333,12 +369,12 @@
             </div>
 
             <div class="col-md-6">
-                <label class="form-label" title="@L("Extra tooltip lines shown in English item tooltips (one line per row).", "Dòng ghi chú tooltip hiển thị bằng Tiếng Anh (mỗi dòng một ý).")">@L("Custom Tooltip Text (EN)", "Nội Dung Tooltip (EN)")</label>
-                <textarea class="form-control form-control-sm" rows="3" maxlength="500" @bind="this._editing.TooltipTextEn"></textarea>
+                <label class="form-label" for="item-tooltip-en" title="@L("Extra tooltip lines shown in English item tooltips (one line per row).", "Dòng ghi chú tooltip hiển thị bằng Tiếng Anh (mỗi dòng một ý).")">@L("Custom Tooltip Text (EN)", "Nội Dung Tooltip (EN)")</label>
+                <textarea id="item-tooltip-en" class="form-control form-control-sm" rows="3" maxlength="500" @bind="this._editing.TooltipTextEn"></textarea>
             </div>
             <div class="col-md-6">
-                <label class="form-label" title="@L("Extra tooltip lines shown in Vietnamese item tooltips (one line per row).", "Dòng ghi chú tooltip hiển thị bằng Tiếng Việt (mỗi dòng một ý).")">@L("Custom Tooltip Text (VI)", "Nội Dung Tooltip (VI)")</label>
-                <textarea class="form-control form-control-sm" rows="3" maxlength="500" @bind="this._editing.TooltipTextVi"></textarea>
+                <label class="form-label" for="item-tooltip-vi" title="@L("Extra tooltip lines shown in Vietnamese item tooltips (one line per row).", "Dòng ghi chú tooltip hiển thị bằng Tiếng Việt (mỗi dòng một ý).")">@L("Custom Tooltip Text (VI)", "Nội Dung Tooltip (VI)")</label>
+                <textarea id="item-tooltip-vi" class="form-control form-control-sm" rows="3" maxlength="500" @bind="this._editing.TooltipTextVi"></textarea>
             </div>
         </div>
         <div class="mt-3 d-flex flex-wrap gap-2">
@@ -347,13 +383,22 @@
             </button>
             @if (!this._isNewItem && this.HasOverride(this._editing.Group, this._editing.Number))
             {
-                <button type="button" class="btn btn-outline-danger btn-sm" disabled="@this._isSaving" @onclick="this.ResetOverride" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">
-                    @L("Clear Client Override", "Xóa Tùy Biến Client")
+                <button type="button" class="btn btn-outline-danger btn-sm" disabled="@this._isSaving" id="item-reset" @onclick="this.ResetOverrideAsync" title="@L("Gives the item the values it had before its first change on this page.", "Trả vật phẩm về các giá trị trước lần sửa đầu tiên trên trang này.")">
+                    @L("Undo all changes", "Bỏ mọi thay đổi")
                 </button>
             }
             <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@this._isSaving" @onclick="this.CancelEdit" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintCancel">
                 @L("Cancel", "Hủy")
             </button>
         </div>
+    };
+
+    private RenderFragment NeededPoints(HNMO.AttributeSystem.AttributeDefinition stat, int value) => __builder =>
+    {
+        if (value > 0 && this.SavedItem is { } item && this._gameConfiguration is { } configuration)
+        {
+            var needed = ItemDefinitionStateStore.GetNeededPoints(item, stat, value, configuration);
+            <small class="form-text text-muted d-block needed-points">@L($"+0 needs {needed}", $"+0 cần {needed}")</small>
+        }
     };
 }

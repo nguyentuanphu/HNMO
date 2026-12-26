@@ -126,12 +126,6 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
                 await this.FetchLicenceAsync().ConfigureAwait(false);
             }
 
-            if ((DeveloperHub.IsGivenLicenceCheckDue(now) || DeveloperHub.IsSignInRenewalDue(now))
-                && await DeveloperHub.FetchGivenLicenceAsync(now).ConfigureAwait(false) is { Licence: { } given })
-            {
-                await HubLicenceInstaller.InstallAsync(given, this._licences, this._logger, keepBetter: true).ConfigureAwait(false);
-            }
-
             if (DeveloperHub.IsHeartbeatDue(now))
             {
                 try
@@ -182,7 +176,7 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         var (status, licence) = await DeveloperHub.FetchLicenceAsync().ConfigureAwait(false);
         if (status == "issued" && licence is not null)
         {
-            await HubLicenceInstaller.InstallAsync(licence, this._licences, this._logger, keepBetter: isAnswered).ConfigureAwait(false);
+            HubLicenceInstaller.Install(licence, this._licences, this._logger, keepBetter: isAnswered);
         }
     }
 
@@ -245,7 +239,7 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         var migrated = result.MigratedLicence!;
         try
         {
-            var installed = await HubLicenceInstaller.InstallAsync(migrated, this._licences, this._logger).ConfigureAwait(false);
+            var installed = HubLicenceInstaller.Install(migrated, this._licences, this._logger);
             if (installed is { IsValid: true } || !DeveloperHub.MayReplace(DeveloperHub.LicenceFile, migrated))
             {
                 DeveloperHub.ConfirmLegacyMove(result);

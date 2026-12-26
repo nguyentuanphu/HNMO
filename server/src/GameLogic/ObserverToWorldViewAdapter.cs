@@ -130,7 +130,8 @@ public sealed class ObserverToWorldViewAdapter : AsyncDisposable, IBucketMapObse
             }
             else
             {
-                if (item.IsActive())
+                // An observer without a body (the map of the admin panel, the live view) was never shown, so nothing disappears.
+                if (item is IObservable && item.IsActive())
                 {
                     await this._adaptee.InvokeViewPlugInAsync<IObjectsOutOfScopePlugIn>(p => p.ObjectsOutOfScopeAsync(item.GetAsEnumerable())).ConfigureAwait(false);
                 }
@@ -166,7 +167,7 @@ public sealed class ObserverToWorldViewAdapter : AsyncDisposable, IBucketMapObse
             else
             {
                 var droppedItems = oldItems.Where(item => item is DroppedItem || item is DroppedMoney);
-                var nonItems = oldItems.Except(droppedItems).WhereActive();
+                var nonItems = oldItems.Except(droppedItems).Where(item => item is IObservable).WhereActive();
                 if (nonItems.Any())
                 {
                     await this._adaptee.InvokeViewPlugInAsync<IObjectsOutOfScopePlugIn>(p => p.ObjectsOutOfScopeAsync(nonItems)).ConfigureAwait(false);

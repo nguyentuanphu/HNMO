@@ -25,6 +25,7 @@ public partial class TeleportNpc : ComponentBase
 {
     private TeleportNpcConfiguration? _configuration;
     private bool _isActive;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
     private string _npcNumbersText = "247, 540";
@@ -49,8 +50,38 @@ public partial class TeleportNpc : ComponentBase
     private static bool IsVi =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
+    private bool _loadStarted;
+
     /// <inheritdoc />
-    protected override Task OnInitializedAsync() => this.LoadAsync();
+    protected override Task OnInitializedAsync()
+    {
+        this._isLoading = true;
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !this._loadStarted)
+        {
+            this._loadStarted = true;
+            _ = this.LoadInBackgroundAsync();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadInBackgroundAsync()
+    {
+        try
+        {
+            await this.LoadAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+        }
+    }
 
     private static List<short> ParseNpcNumbers(string raw)
     {
@@ -175,6 +206,7 @@ public partial class TeleportNpc : ComponentBase
                 typeof(TeleportNpcPlugIn),
                 default).ConfigureAwait(true);
             this._isActive = isActive;
+            this._edit = PlugInSettingsEdit.Of(typeof(TeleportNpcPlugIn), saved, this._isActive);
             this._words = new GameWords(await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true));
             var cfg = saved ?? new TeleportNpcConfiguration();
             this._configuration = JsonSerializer.Deserialize<TeleportNpcConfiguration>(JsonSerializer.Serialize(cfg))
@@ -215,29 +247,7 @@ public partial class TeleportNpc : ComponentBase
                 d.ZenCost = Math.Max(0, d.ZenCost);
             }
 
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(TeleportNpcPlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<TeleportNpcConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(TeleportNpcPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Teleport NPC settings saved.", "Đã lưu cài đặt NPC Dịch Chuyển."));
             await this.LoadAsync().ConfigureAwait(true);

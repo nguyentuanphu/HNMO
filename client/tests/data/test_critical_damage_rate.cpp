@@ -386,9 +386,12 @@ TEST_CASE("The critical damage bonus adds up the worn items' set, harmony and so
     CHECK(GetHeroCriticalDamageBonus().harmonyOptions == harmony.HarmonyJewelLevel[13]);
     weapon.Level = 12;
     CHECK(GetHeroCriticalDamageBonus().harmonyOptions == 0);
-    // An item +15 with the option at level 15, past the table's levels 0 to 13.
+    // The option's last level is 15; a level past the table adds nothing.
+    REQUIRE(harmony.HarmonyJewelLevel[15] > harmony.HarmonyJewelLevel[13]);
     weapon.Level = 15;
     weapon.Jewel_Of_Harmony_OptionLevel = 15;
+    CHECK(GetHeroCriticalDamageBonus().harmonyOptions == harmony.HarmonyJewelLevel[15]);
+    weapon.Jewel_Of_Harmony_OptionLevel = 16;
     CHECK(GetHeroCriticalDamageBonus().harmonyOptions == 0);
 
     ItemCreationParams flamberge = Item(0, 26);

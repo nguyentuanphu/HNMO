@@ -48,12 +48,17 @@ public partial class Index : IDisposable
     private string _selectedTimeZoneId = string.Empty;
 
     private bool _timeZoneSaved;
+    private bool _timeZoneSaveFailed;
 
-    private string? TimeZoneNotice => this._timeZoneSaved
+    private string? TimeZoneNotice => this._timeZoneSaveFailed
         ? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
-            ? "Đã lưu múi giờ. Hãy khởi động lại các máy chủ game để áp dụng lịch mới."
-            : "Timezone saved. Restart the game servers for schedule changes to take effect."
-        : null;
+            ? "Không lưu được múi giờ. Hãy thử lại."
+            : "Couldn't save the timezone. Please try again."
+        : this._timeZoneSaved
+            ? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                ? "Đã lưu múi giờ. Hãy khởi động lại các máy chủ game để áp dụng lịch mới."
+                : "Timezone saved. Restart the game servers for schedule changes to take effect."
+            : null;
 
     private WeeklyAdminGiftReport? _weeklyAdminGifts;
     private string? _auditChainWarning;
@@ -146,7 +151,7 @@ public partial class Index : IDisposable
         this.LoadChecklist();
 
         // Before the first await: the live page then draws the same as the first draw, without empty cards in between.
-        this._firstDraw = FirstDraw.Keep(this.ServiceProvider, FirstDrawName, () => this._isLoaded && this._accountStatistics is not null && this._guildStatistics is not null ? this.CurrentDraw() : null);
+        this._firstDraw = FirstDraw.Keep(this.ServiceProvider, FirstDrawName, () => this._isLoaded && this._accountStatistics is not null && (SharedHost || this._guildStatistics is not null) ? this.CurrentDraw() : null);
         var restored = FirstDraw.Take<DashboardDraw>(this.ServiceProvider, FirstDrawName);
         if (restored is not null)
         {
@@ -165,11 +170,11 @@ public partial class Index : IDisposable
             return;
         }
 
-        await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
-        await this.LoadWeeklyAdminGiftsAsync().ConfigureAwait(true);
-        await this.CheckAuditChainAsync().ConfigureAwait(true);
-        await this.LoadBannedWordsNoticeAsync().ConfigureAwait(true);
-        await this.LoadStatisticsAsync().ConfigureAwait(true);
+        await Task.WhenAll(
+            this.LoadWeeklyAdminGiftsAsync(),
+            this.CheckAuditChainAsync(),
+            this.LoadBannedWordsNoticeAsync(),
+            this.LoadStatisticsAsync()).ConfigureAwait(true);
         this._isLoaded = true;
     }
 
@@ -306,7 +311,11 @@ public partial class Index : IDisposable
                 if (row is not null)
                 {
                     row.CustomConfiguration = json;
-                    await ctx.SaveChangesAsync().ConfigureAwait(true);
+                    if (!await ctx.SaveChangesAsync().ConfigureAwait(true))
+                    {
+                        this.Logger.LogWarning("Could not persist Banned Words notice dismissal.");
+                        return;
+                    }
                 }
             }
         }
@@ -489,6 +498,9 @@ public partial class Index : IDisposable
         return this._isLoadingStatistics ? "…" : Resources.DashboardNotAvailable;
     }
 
+    /// <summary>Gets a value indicating whether this panel is the Shared Host's, which has accounts but no world.</summary>
+    private static bool SharedHost => HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
+
     private string GetGuildDetails()
     {
         var details = new List<string>(2);
@@ -507,28 +519,39 @@ public partial class Index : IDisposable
 
     private async Task LoadStatisticsAsync()
     {
-        try
-        {
-            this._accountStatistics = await this.ReadOperations.ReadAccountStatisticsAsync(7, default).ConfigureAwait(true);
-        }
-        catch (Exception ex)
-        {
-            this.Logger.LogWarning(ex, "Couldn't load the account statistics.");
-        }
-
-        try
-        {
-            this._guildStatistics = await this.ReadOperations.ReadGuildStatisticsAsync(default).ConfigureAwait(true);
-        }
-        catch (Exception ex)
-        {
-            this.Logger.LogWarning(ex, "Couldn't load the guild statistics.");
-        }
+        // The shared panel has no guilds of its own: each season shows them on its own page.
+        var accountsTask = this.ReadAccountStatsSafeAsync();
+        var guildsTask = SharedHost ? Task.CompletedTask : this.ReadGuildStatsSafeAsync();
+        await Task.WhenAll(accountsTask, guildsTask).ConfigureAwait(true);
 
         this._isLoadingStatistics = false;
         this.LoadChecklist();
         await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
         this.LoadTimeZone();
+    }
+
+    private async Task ReadAccountStatsSafeAsync()
+    {
+        try
+        {
+            this._accountStatistics = await this.ReadOperations.ReadAccountStatisticsAsync(7, default).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't load the account statistics.");
+        }
+    }
+
+    private async Task ReadGuildStatsSafeAsync()
+    {
+        try
+        {
+            this._guildStatistics = await this.ReadOperations.ReadGuildStatisticsAsync(default).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't load the guild statistics.");
+        }
     }
 
     private void LoadTimeZone()
@@ -557,6 +580,8 @@ public partial class Index : IDisposable
         }
 
         this._selectedTimeZoneId = value;
+        this._timeZoneSaved = false;
+        this._timeZoneSaveFailed = false;
         try
         {
             if (this.ServiceProvider.GetService(typeof(HNMO.Web.AdminPanel.Services.IHostSettingsService)) as HNMO.Web.AdminPanel.Services.IHostSettingsService is { } service)
@@ -577,6 +602,8 @@ public partial class Index : IDisposable
         }
         catch (Exception ex)
         {
+            this._timeZoneSaved = false;
+            this._timeZoneSaveFailed = true;
             this.Logger.LogWarning(ex, "Couldn't save the host timezone.");
         }
     }

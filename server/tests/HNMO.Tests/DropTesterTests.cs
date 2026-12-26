@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using System.Threading;
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
@@ -112,6 +113,25 @@ public class DropTesterTests
         }
     }
 
+    /// <summary>The bonus of the killer to the item drop rate gives more items, but no more money.</summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task OwnItemDropBonusOfTheKillerCountsAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var monster = TestGame.CreateMonster(1);
+        monster.DropItemGroups.Add(TestGame.CreateGroup(1, SpecialItemType.Jewel, TestGame.CreateItem(14, 13)));
+        var generator = new DefaultDropGenerator(gameContext.Configuration, CreateSeededRandomizer(7));
+        var (normal, _) = await generator.GenerateItemDropsAsync(monster, 100, player).ConfigureAwait(false);
+        Assert.That(normal.Count(), Is.EqualTo(1));
+
+        player.Attributes!.AddElement(new ConstantElement(1), Stats.BonusItemDropRate);
+
+        var (more, _) = await generator.GenerateItemDropsAsync(monster, 100, player).ConfigureAwait(false);
+        Assert.That(more.Count(), Is.EqualTo(2));
+    }
+
     /// <summary>The options of the items are counted, excellent items are told apart, and their options are listed.</summary>
     /// <returns>The async task.</returns>
     [Test]
@@ -136,22 +156,66 @@ public class DropTesterTests
 
     /// <summary>The card pieces of the MuRummy event are part of the test when the event is on, with its own chance.</summary>
     /// <param name="isOn">Whether the event is on.</param>
+    /// <param name="isSeasonNine">Whether it's the realm of Season 9, the only one with MuRummy.</param>
     /// <returns>The async task.</returns>
-    [TestCase(true)]
-    [TestCase(false)]
-    public async Task ExtraDropsOfEventsAreIncludedAsync(bool isOn)
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    public async Task ExtraDropsOfEventsAreIncludedAsync(bool isOn, bool isSeasonNine)
     {
         var game = new TestGame();
         game.Configuration.Items.Add(TestGame.CreateItem(14, 215));
         game.PlugIns.RegisterPlugInAtPlugInPoint<IAttackableGotKilledPlugIn>(new S6EventsPlugIn
         {
             Configuration = new S6EventsConfiguration { Enabled = isOn, MuRummyEnabled = true, MuRummyCardPieceDropRatePer10k = 1 },
+            IsSeasonNineRealm = () => isSeasonNine,
         });
 
         // The random source always gives the smallest whole number, so every kill wins the piece.
         var result = await new DropTester(game.Context, CreateCyclingRandomizer()).RunAsync(game.Monster, game.Map, 10, 10).ConfigureAwait(false);
 
-        Assert.That(result.Items.FirstOrDefault(item => item.Definition.Number == 215)?.Count ?? 0, Is.EqualTo(isOn ? 10 : 0));
+        Assert.That(result.Items.FirstOrDefault(item => item.Definition.Number == 215)?.Count ?? 0, Is.EqualTo(isOn && isSeasonNine ? 10 : 0));
+    }
+
+    /// <summary>
+    /// A golden monster drops a Lucky Coin in 10 % of the kills, besides its sure box. Other monsters, a chance of 0,
+    /// a switched off exchange and switched off events give none.
+    /// </summary>
+    /// <param name="monsterNumber">The number of the monster.</param>
+    /// <param name="chance">The chance per 10,000 kills; -1: the default.</param>
+    /// <param name="isOn">Whether the events are on.</param>
+    /// <param name="exchangeIsOn">Whether the exchange of the coins is on.</param>
+    /// <param name="expected">The expected coins in 1000 kills.</param>
+    /// <returns>The async task.</returns>
+    [TestCase((short)43, -1, true, true, 100)]
+    [TestCase((short)83, -1, true, true, 100)]
+    [TestCase((short)502, -1, true, true, 100)]
+    [TestCase((short)43, 5000, true, true, 500)]
+    [TestCase((short)43, 0, true, true, 0)]
+    [TestCase((short)43, -1, false, true, 0)]
+    [TestCase((short)43, -1, true, false, 0)]
+    [TestCase((short)44, -1, true, true, 0)]
+    public async Task GoldenMonstersDropLuckyCoinsAsync(short monsterNumber, int chance, bool isOn, bool exchangeIsOn, int expected)
+    {
+        var game = new TestGame();
+        game.Configuration.Items.Add(TestGame.CreateItem(14, 100));
+        var box = TestGame.CreateItem(14, 11);
+        game.Configuration.Items.Add(box);
+        var boxGroup = new BasicModel.DropItemGroup { Chance = 1 };
+        boxGroup.PossibleItems.Add(box);
+        var monster = TestGame.CreateMonster(1, monsterNumber);
+        monster.DropItemGroups.Add(boxGroup);
+        var settings = new S6EventsConfiguration { Enabled = isOn, LuckyCoinEnabled = exchangeIsOn, MuRummyEnabled = false };
+        settings.LuckyCoinDropRatePer10k = chance < 0 ? settings.LuckyCoinDropRatePer10k : chance;
+        game.PlugIns.RegisterPlugInAtPlugInPoint<IAttackableGotKilledPlugIn>(new S6EventsPlugIn { Configuration = settings });
+
+        var result = await new DropTester(game.Context, CreateSeededRandomizer(7)).RunAsync(monster, game.Map, 10).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Items.FirstOrDefault(item => item.Definition.Number == 100)?.Count ?? 0, Is.EqualTo(expected).Within(expected == 0 ? 0 : 45));
+            Assert.That(result.Items.Single(item => item.Definition == box).Count, Is.EqualTo(1000));
+        });
     }
 
     /// <summary>A Devil Square gives no Zen, and in Chaos Castle single kills can't be tried.</summary>

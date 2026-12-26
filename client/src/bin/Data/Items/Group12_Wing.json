@@ -865,7 +865,19 @@
       }
     },
     {
-      "number": 20
+      "number": 20,
+      "name": {
+        "en": "Gem of Secret",
+        "de": "Juwel des Geheimnisses",
+        "vi": "Ngọc Bí Mật",
+        "zh-CN": "神秘宝石"
+      },
+      "width": 1,
+      "height": 1,
+      "durability": 1,
+      "classRequirements": {
+        "fairyElf": 2
+      }
     },
     {
       "number": 21,
@@ -1992,7 +2004,7 @@
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:capeDamageAbsorb3rd"}
+          "values": {"percent": "table:wingDamageAbsorb3rd"}
         },
         {
           "text": "@increaseSpeed"
@@ -4035,7 +4047,6 @@
       "height": 1,
       "level": 1,
       "durability": 1,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -4058,7 +4069,6 @@
       "height": 1,
       "level": 1,
       "buyPrice": 1500000,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -4104,7 +4114,6 @@
       "height": 1,
       "level": 1,
       "buyPrice": 1500000,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -4128,7 +4137,6 @@
       "height": 1,
       "level": 1,
       "buyPrice": 3000000,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -4151,7 +4159,6 @@
       "height": 2,
       "level": 1,
       "buyPrice": 9000000,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -4720,11 +4727,11 @@
       "description": [
         {
           "text": "@damageIncrease",
-          "values": {"percent": "table:wingDamageIncrease3rd"}
+          "values": {"percent": "table:wingDamageIncrease2nd"}
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:capeDamageAbsorb3rd"}
+          "values": {"percent": "table:wingDamageAbsorb2nd"}
         },
         {
           "text": "@increaseSpeed"
@@ -4734,11 +4741,10 @@
       "height": 3,
       "slot": "wings",
       "wingTier": "third",
-      "statProfile": "thirdTierWing",
+      "statProfile": "secondTierWing",
       "level": 150,
       "durability": 210,
       "defense": 27,
-      "droppable": false,
       "requirements": {
         "level": 290
       },
@@ -4760,11 +4766,11 @@
       "description": [
         {
           "text": "@damageIncrease",
-          "values": {"percent": "table:wingDamageIncrease3rd"}
+          "values": {"percent": "table:wingDamageIncrease2nd"}
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:wingDamageAbsorb3rd"}
+          "values": {"percent": "table:wingDamageAbsorb2nd"}
         },
         {
           "text": "@increaseSpeed"
@@ -4774,11 +4780,10 @@
       "height": 3,
       "slot": "wings",
       "wingTier": "third",
-      "statProfile": "thirdTierWing",
+      "statProfile": "secondTierWing",
       "level": 150,
       "durability": 210,
       "defense": 46,
-      "droppable": false,
       "requirements": {
         "level": 290
       },
@@ -4800,11 +4805,11 @@
       "description": [
         {
           "text": "@damageIncrease",
-          "values": {"percent": "table:wingDamageIncrease3rd"}
+          "values": {"percent": "table:wingDamageIncrease2nd"}
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:wingDamageAbsorb3rd"}
+          "values": {"percent": "table:wingDamageAbsorb2nd"}
         },
         {
           "text": "@increaseSpeed"
@@ -4814,11 +4819,10 @@
       "height": 3,
       "slot": "wings",
       "wingTier": "third",
-      "statProfile": "thirdTierWing",
+      "statProfile": "secondTierWing",
       "level": 150,
       "durability": 210,
       "defense": 37,
-      "droppable": false,
       "requirements": {
         "level": 290
       },
@@ -4841,11 +4845,11 @@
       "description": [
         {
           "text": "@damageIncrease",
-          "values": {"percent": "table:wingDamageIncrease3rd"}
+          "values": {"percent": "table:wingDamageIncrease2nd"}
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:wingDamageAbsorb3rd"}
+          "values": {"percent": "table:wingDamageAbsorb2nd"}
         },
         {
           "text": "@increaseSpeed"
@@ -4855,11 +4859,10 @@
       "height": 3,
       "slot": "wings",
       "wingTier": "third",
-      "statProfile": "thirdTierWing",
+      "statProfile": "secondTierWing",
       "level": 150,
       "durability": 210,
       "defense": 37,
-      "droppable": false,
       "requirements": {
         "level": 290
       },
@@ -4880,11 +4883,11 @@
       "description": [
         {
           "text": "@damageIncrease",
-          "values": {"percent": "table:wingDamageIncrease3rd"}
+          "values": {"percent": "table:wingDamageIncrease2nd"}
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:wingDamageAbsorb3rd"}
+          "values": {"percent": "table:wingDamageAbsorb2nd"}
         },
         {
           "text": "@increaseSpeed"
@@ -4894,12 +4897,11 @@
       "height": 3,
       "slot": "wings",
       "wingTier": "third",
-      "statProfile": "thirdTierWing",
+      "statProfile": "secondTierWing",
       "level": 150,
       "durability": 220,
       "defense": 200,
       "tradable": false,
-      "droppable": false,
       "storable": false,
       "requirements": {
         "level": 280
@@ -4942,11 +4944,10 @@
       "slot": "wings",
       "wingTier": "third",
       "statProfile": "thirdTierWing",
-      "level": 350,
+      "level": 255,
       "durability": 220,
       "defense": 100,
       "tradable": false,
-      "droppable": false,
       "requirements": {
         "level": 350
       },
@@ -4991,7 +4992,6 @@
       "level": 150,
       "durability": 220,
       "defense": 60,
-      "droppable": false,
       "requirements": {
         "level": 400
       },

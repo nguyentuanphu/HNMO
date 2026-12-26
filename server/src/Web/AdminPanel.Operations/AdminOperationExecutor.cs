@@ -86,9 +86,12 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
         }
 
         var effectiveGate = featureGate ?? HubFeatureGate.Default;
-        if (!effectiveGate.IsOperationAllowed(operation)
-            && FeatureGateCatalog.TryGetFeatureIdForOperation(operation, out var blockedFeature))
+        if (!effectiveGate.IsOperationAllowed(operation))
         {
+            // An operation of a host function isn't in the catalogue of the sold features.
+            var blockedFeature = FeatureGateCatalog.TryGetFeatureIdForOperation(operation, out var soldFeature)
+                ? soldFeature
+                : HostFeatureMap.Operations.GetValueOrDefault(operation, operation);
             throw new AdminOperationException($"This operation is disabled by Hub feature policy ({blockedFeature}).", AdminOperationErrorKind.Forbidden);
         }
 
@@ -153,6 +156,11 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
         {
             // A transport/commit failure cannot prove rollback. Preserve Pending for operator reconciliation.
             throw;
+        }
+        catch (HNMO.Interfaces.HnmoStateOwnershipException exception)
+        {
+            await this.RecordOutcomeAsync(entry.Id, "Refused", "{}", logOnly).ConfigureAwait(false);
+            throw new AdminOperationException(exception.Message, AdminOperationErrorKind.Conflict, exception);
         }
         catch
         {

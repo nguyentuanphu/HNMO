@@ -14,7 +14,7 @@ using HNMO.GameLogic.PlayerActions.Items;
 public class RefineStoneCrafting : SimpleItemCraftingHandler
 {
     // List of excluded Items (if item level < 4)
-    private readonly ISet<(byte Group, short Number)> _excludedItems = new HashSet<(byte, short)>
+    private static readonly ISet<(byte Group, short Number)> ExcludedItems = new HashSet<(byte, short)>
     {
         (0, 0), // Kris
         (0, 1), // Short Sword
@@ -103,6 +103,16 @@ public class RefineStoneCrafting : SimpleItemCraftingHandler
     };
 
     /// <summary>
+    /// The chance in percent that an excellent item becomes a higher refine stone.
+    /// </summary>
+    private const int HigherRefineStoneChance = 50;
+
+    /// <summary>
+    /// The chance in percent that another item becomes a lower refine stone.
+    /// </summary>
+    private const int LowerRefineStoneChance = 20;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="RefineStoneCrafting"/> class.
     /// </summary>
     /// <param name="settings">The settings.</param>
@@ -121,14 +131,35 @@ public class RefineStoneCrafting : SimpleItemCraftingHandler
     /// </summary>
     public static byte HigherRefineStoneReference { get; } = 0x22;
 
+    /// <summary>
+    /// Determines whether an item is so simple that it is only refined from level 4 on.
+    /// </summary>
+    /// <param name="definition">The definition of the item.</param>
+    /// <returns><c>true</c>, if it is.</returns>
+    internal static bool IsTooSimple(ItemDefinition definition) => ExcludedItems.Contains((definition.Group, definition.Number));
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Each item has its own chance to become a stone. With both kinds of items in the dialog, the lower chance is shown.
+    /// </remarks>
+    public override byte GetShownSuccessRate(IList<CraftingRequiredItemLink> items, byte successRate)
+    {
+        var hasLower = items.Any(l => l.ItemRequirement.Reference == LowerRefineStoneReference && l.Items.Any());
+        return (byte)(successRate * (hasLower ? LowerRefineStoneChance : HigherRefineStoneChance) / 100);
+    }
+
     /// <inheritdoc />
     protected override bool RequiredItemMatches(Item item, ItemCraftingRequiredItem requiredItem)
     {
         return base.RequiredItemMatches(item, requiredItem)
                && item.IsWearable()
                && !item.IsAncient()
+
+               // Excellent items make a higher refine stone. The order of the required items isn't kept by the database, so
+               // the lower refine stone must not take them, no matter which one is checked first.
+               && (requiredItem.Reference != LowerRefineStoneReference || !item.IsExcellent())
                && !item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.HarmonyOption)
-               && (!this._excludedItems.Contains((item.Definition!.Group, item.Definition.Number)) || item.Level > 3);
+               && (!ExcludedItems.Contains((item.Definition!.Group, item.Definition.Number)) || item.Level > 3);
     }
 
     /// <inheritdoc />
@@ -143,12 +174,12 @@ public class RefineStoneCrafting : SimpleItemCraftingHandler
         var result = new List<Item>();
         if (higherRefineStoneItems > 0)
         {
-            result.AddRange(await this.CreateRefineStonesAsync(higherRefineStoneItems, 50, 44, player).ConfigureAwait(false));
+            result.AddRange(await this.CreateRefineStonesAsync(higherRefineStoneItems, HigherRefineStoneChance, 44, player).ConfigureAwait(false));
         }
 
         if (lowerRefineStoneItems > 0)
         {
-            result.AddRange(await this.CreateRefineStonesAsync(lowerRefineStoneItems, 20, 43, player).ConfigureAwait(false));
+            result.AddRange(await this.CreateRefineStonesAsync(lowerRefineStoneItems, LowerRefineStoneChance, 43, player).ConfigureAwait(false));
         }
 
         return result;

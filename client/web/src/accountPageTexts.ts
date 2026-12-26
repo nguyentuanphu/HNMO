@@ -1,5 +1,8 @@
+import { CREDENTIAL_ASCII_MESSAGE } from './credentialInput.js';
+
 /** Dashboard texts live together so feature branches do not edit the shared language dictionaries. */
 export const accountPageTexts = {
+  credentialRule: [CREDENTIAL_ASCII_MESSAGE.en, CREDENTIAL_ASCII_MESSAGE.vi],
   account: ['My account', 'Tài khoản của tôi'],
   signIn: ['Sign in to my account', 'Đăng nhập tài khoản'],
   accountName: ['Account name', 'Tên tài khoản'],
@@ -7,6 +10,7 @@ export const accountPageTexts = {
   signInHint: ['Use your game account and password to see your own account.', 'Dùng tài khoản và mật khẩu trong game để xem tài khoản của bạn.'],
   privacy: ['This page does not save your password in browser storage. Log out when using a shared computer.', 'Trang này không lưu mật khẩu vào bộ nhớ trình duyệt. Hãy đăng xuất khi dùng máy chung.'],
   checkingSession: ['Checking your account…', 'Đang kiểm tra phiên tài khoản…'],
+  loadingAccount: ['Loading your account…', 'Đang tải thông tin tài khoản…'],
   loggingOut: ['Signing out…', 'Đang đăng xuất…'],
   logoutFailed: ['Sign-out was not confirmed. Check your connection and retry.', 'Chưa xác nhận được đăng xuất. Kiểm tra kết nối rồi thử lại.'],
   logout: ['Log out', 'Đăng xuất'],
@@ -51,6 +55,8 @@ export const accountPageTexts = {
   mobileMore: ['More', 'Thêm'],
   refresh: ['Refresh', 'Làm mới'],
   refreshHint: ['Read the latest saved account data.', 'Đọc dữ liệu tài khoản được lưu gần nhất.'],
+  tryAgain: ['Try again', 'Thử lại'],
+  tryAgainHint: ['Try loading your account again.', 'Thử tải lại thông tin tài khoản.'],
   saved: ['Saved snapshot: progress and balances may be newer while you are playing.', 'Dữ liệu đã lưu: tiến trình và số dư có thể đã thay đổi nếu bạn đang chơi.'],
   accountOnline: ['Account is in the game', 'Tài khoản đang trong game'],
   accountOffline: ['Account is out of the game', 'Tài khoản đã thoát game'],
@@ -77,6 +83,7 @@ export const accountPageTexts = {
   giftPurchaseReason: ['Gift for {0}: {1}', 'Tặng {0}: {1}'],
   coinExtraVault: ['Extra vault purchase', 'Mua thêm rương'],
   coinStackUnlock: ['Item stack unlock', 'Mở khoá chồng đồ'],
+  coinPackageBonus: ['Bonus of a cash shop package', 'Điểm tặng kèm gói Cash Shop'],
   coinMarketAccess: ['Market access', 'Phí vào chợ'],
   coinMarketPurchase: ['Item market purchase', 'Mua vật phẩm ở chợ'],
   coinMarketSale: ['Item market sale', 'Bán vật phẩm ở chợ'],
@@ -139,6 +146,7 @@ export const accountPageTexts = {
   linkHint: ['Open this community link in a new tab.', 'Mở liên kết cộng đồng này trong thẻ mới.'],
   loginError: ['The account name or password is incorrect, or the account is unavailable.', 'Tên tài khoản hoặc mật khẩu không đúng, hoặc tài khoản hiện không thể sử dụng.'],
   serverError: ['The account service is unavailable. Try again later.', 'Dịch vụ tài khoản chưa sẵn sàng. Vui lòng thử lại sau.'],
+  serverBusy: ['The server is busy. Please try again.', 'Máy chủ đang bận. Vui lòng thử lại.'],
   setupError: ['The website connection is not set up yet. The host: finish first-run setup or open the admin panel and use API keys to create an Operator key.', 'Kết nối website chưa được thiết lập. Chủ máy chủ: hoàn tất thiết lập lần đầu hoặc mở trang quản trị và dùng mục API keys để tạo khóa Operator.'],
   rateError: ['Too many requests. Please try again shortly.', 'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.'],
   busy: ['Loading…', 'Đang tải…'],

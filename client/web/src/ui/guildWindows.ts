@@ -7,23 +7,24 @@
 //    the question, then the name and the 8 x 8 mark editor, then the finished mark; Next creates.
 // Leaving, disbanding and releasing ask for the account's password, as the desktop does.
 
-import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { editorCellColor, GuildStatus, markCellColor, MARK_CELLS, type Guild } from '../game/guild.js';
+import { addWebStyle, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { editorCellColor, GuildStatus, markCellColor, MARK_CELLS, type Guild, type GuildMark } from '../game/guild.js';
 import { askInGame, noticeInGame, promptInGame } from './socialDialogs.js';
 import { MessageBox } from './gameDialogs.js';
-import { fitTextPx, measureText, nativeTextPx, uiScale, dockTop } from './nativeText.js';
+import { translate } from '../i18n.js';
+import { fitElementLine, fitTextPx, fittedDockTop, fittedPanelScale, measureText, minimumTextPx, nativeTextPx, panelTextPx, uiScale } from './nativeText.js';
 
-const PANEL_WIDTH = 190;
+const PANEL_WIDTH = 190, PANEL_HEIGHT = 429;
+/** The member list's headings stand clear of its first row, whose capitals carry marks in some languages. */
+const WEB_CSS = '#gi_hdr_name, #gi_hdr_position, #gi_hdr_server { top: 109px; }';
 
 /** RenderText()'s shrink (NativeTextPxInBox): the size a text of `px` screen pixels is drawn at so it
- * fits its box (reference px at the panel's scale), not below the native minimum; 0 means no box. */
+ * fits its box (reference px at the panel's scale), not below the native minimum (in a window drawn smaller
+ * than its layout, 6 px); 0 means no box. The text is measured in the language it is shown in. */
 export function fitPx(text: string, px: number, box: number, scale: number): number {
   if (!box || !text) return px;
-  return fitTextPx(px, measureText(text, px), box * scale);
+  return fitTextPx(px, measureText(translate(text) ?? text, px), box * scale, px < minimumTextPx() ? 6 : minimumTextPx());
 }
-
-/** The native text size (NativeTextPx), which grows more slowly than the panels. */
-const nativePx = (_scale: number) => nativeTextPx();
 
 interface GuildLine { text: string; text_px: number }
 interface ActionButton { label: string; shown: boolean }
@@ -110,9 +111,10 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
     this.docked.onOpen?.();
     this.opened();
     this.refresh();
-    const doc = await openDocument(this.documentName, this.model, { parent: this.docked.parent ?? document.body, scale: uiScale() });
+    const doc = await openDocument(this.documentName, this.model, { parent: this.docked.parent ?? document.body, scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
+    addWebStyle(doc, WEB_CSS);
     const panel = doc.$('#panel');
     if (panel) {
       panel.style.pointerEvents = 'auto';
@@ -137,13 +139,13 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
-    const scale = uiScale();
+    const scale = fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT);
     this.doc.setScale(scale);
     Object.assign(panel.style, {
-      left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
+      left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
     });
     this.scale = scale;
-    this.model.text_px = nativePx(scale);
+    this.model.text_px = panelTextPx(scale, this.doc.root);
     this.refresh();
   }
 
@@ -153,11 +155,12 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
   protected fit(text: string, box = 0): number { return fitPx(text, this.px, box, this.scale); }
 }
 
+/** The most members a guild can have, whatever its master's level is (the server's GuildLimitsConfiguration.MaximumMembers). */
+const MAXIMUM_GUILD_MEMBERS = 80;
+
 export interface GuildInfoOptions extends DockedWindowOptions {
   guild: Guild;
   heroName: string;
-  /** The hero's level, leadership and whether it is a Dark Lord (the member limit). */
-  hero: () => { level: number; leadership: number; darkLord: boolean };
   heroId: () => number;
   onMessage: (text: string) => void;
 }
@@ -322,14 +325,12 @@ export class GuildInfoWindow extends DockedWindow<GuildInfoModel> {
         m.score = line(`Guild score: ${guild.totalScore}`, 80);
         const count = Math.max(0, guild.memberCount);
         if (master) {
-          const hero = this.options.hero();
-          const limit = hero.darkLord ? Math.min(80, Math.floor(hero.level / 10) + Math.floor(hero.leadership / 10)) : Math.floor(hero.level / 10);
-          m.member_count = line(`Guild members ${count}/${limit}`, 80);
+          m.member_count = line(`Guild members ${count}/${MAXIMUM_GUILD_MEMBERS}`, 80);
         } else m.member_count = line(`Guild member: ${count}`, 80);
         m.rival = line(`Hostility guild : ${guild.rivalName || 'None'}`);
       } else if (this.tab === Tab.MEMBERS) {
         m.header_name = line('Name', 40);
-        m.header_position = line('Position', 40);
+        m.header_position = line('Position', 34);
         m.header_server = line('Server', 40);
         if (master) {
           m.get_position_button = { label: 'Position', shown: true };
@@ -350,12 +351,14 @@ export class GuildInfoWindow extends DockedWindow<GuildInfoModel> {
     if (!guild.members.some((member) => member.name === this.selectedMember)) this.selectedMember = guild.members[0]?.name ?? '';
     m.member_rows = guild.members.map((member) => {
       const role = member.status === GuildStatus.MASTER ? 'Master' : member.status === GuildStatus.SUB_MASTER ? 'Assist. M.' : member.status === GuildStatus.BATTLE_MASTER ? 'Battle M.' : '';
-      return { name: member.name, role, role_text_px: this.fit(role, 70), server: member.server >= 0 ? String(member.server + 1) : '', selected: member.name === this.selectedMember, officer: role !== '' };
+      return { name: member.name, role, role_text_px: this.fit(role, 54), server: member.server >= 0 ? String(member.server + 1) : '', selected: member.name === this.selectedMember, officer: role !== '' };
     });
     m.union_rows = guild.alliances.map((entry) => ({
       name: entry.name, member_count: String(entry.memberCount), count_text_px: this.fit(String(entry.memberCount), 60), mark_cells: entry.cells.map(markCellColor), selected: entry.name === this.selectedUnion,
     }));
     this.doc?.update();
+    // A long name stays left of the position.
+    for (const name of this.doc?.root.querySelectorAll<HTMLElement>('.cell-member-name') ?? []) fitElementLine(name, 52 * this.scale, 6);
   }
 }
 
@@ -462,5 +465,120 @@ export class GuildMakeWindow extends DockedWindow<GuildMakeModel> {
     m.selected = editorCellColor(this.color);
     m.mark_cells = this.cells.map(markCellColor);
     this.doc?.update();
+  }
+}
+
+// ---------- guild war / battle soccer score HUD (CBattleSoccerScore, battle_soccer_score.rml) ----------
+
+const SCORE_HUD_WIDTH = 131;
+const SCORE_HUD_HEIGHT = 70;
+const SCORE_HUD_SLOT_LEFT = 509;
+const SCORE_HUD_SLOT_TOP = 359;
+
+export interface BattleSoccerTeamRow {
+  red: boolean;
+  score: string;
+  name: string;
+  mark: string[];
+}
+
+interface BattleSoccerScoreModel extends RmlModel {
+  bold_text_px: number;
+  teams: BattleSoccerTeamRow[];
+}
+
+/** Places the 131x70 battle_soccer_score panel at (509, 359) on desktop and keeps it inside 390px viewports. */
+export function computeScoreHudPlacement(
+  viewportWidth: number,
+  viewportHeight: number,
+  scale: number,
+): { width: number; height: number; screenLeft: number; panelLeft: number; panelTop: number } {
+  const safeScale = scale > 0 ? scale : 1;
+  const width = viewportWidth / safeScale;
+  const height = viewportHeight / safeScale;
+  const screenLeft = (width - 640) / 2;
+  const minPanelLeft = 4 - screenLeft;
+  const maxPanelLeft = width - screenLeft - SCORE_HUD_WIDTH - 4;
+  const panelLeft = maxPanelLeft >= minPanelLeft
+    ? Math.max(minPanelLeft, Math.min(SCORE_HUD_SLOT_LEFT, maxPanelLeft))
+    : minPanelLeft;
+  const maxPanelTop = Math.max(4, height - SCORE_HUD_HEIGHT - 4);
+  const panelTop = Math.max(4, Math.min(SCORE_HUD_SLOT_TOP, maxPanelTop));
+  return { width, height, screenLeft, panelLeft, panelTop };
+}
+
+function markColors(mark: GuildMark | null): string[] {
+  return mark ? mark.cells.map(markCellColor) : [];
+}
+
+/** Builds the two team rows matching CBattleSoccerScore::SyncTeams(). */
+export function buildGuildWarScoreTeams(guild: Guild): BattleSoccerTeamRow[] {
+  const war = guild.war;
+  if (!war) return [];
+  const redFirst = war.team === 0;
+  const heroMark = guild.heroMark;
+  const enemyMark = guild.markOfGuildName(war.enemyGuild);
+  return [
+    { red: redFirst, score: String(war.ownScore), name: heroMark?.name ?? '', mark: markColors(heroMark) },
+    { red: !redFirst, score: String(war.enemyScore), name: war.enemyGuild, mark: markColors(enemyMark) },
+  ];
+}
+
+/** CBattleSoccerScore: renders battle_soccer_score.rml using the game's own pictures while a guild war is active. */
+export class GuildWarScoreHud {
+  private doc: RmlDocument | null = null;
+  private opening: Promise<void> | null = null;
+  private shown = false;
+  private readonly model: BattleSoccerScoreModel = { bold_text_px: nativeTextPx(), teams: [] };
+
+  constructor(private readonly guild: Guild) {
+    prepareDocument('battle_soccer_score').catch((error: unknown) => console.warn('Interface', error));
+    window.addEventListener('resize', () => { if (this.doc) this.place(this.doc); });
+    guild.onChange((what) => {
+      if (what === 'war' || what === 'players' || what === 'left') this.sync();
+    });
+  }
+
+  get isOpen(): boolean { return this.doc !== null; }
+
+  sync(): void {
+    const active = this.guild.war !== null;
+    this.shown = active;
+    if (!active) {
+      this.doc?.close();
+      this.doc = null;
+      return;
+    }
+    this.model.bold_text_px = nativeTextPx();
+    this.model.teams = buildGuildWarScoreTeams(this.guild);
+    if (this.doc) {
+      this.place(this.doc);
+      return;
+    }
+    if (this.opening) return;
+    this.opening = openDocument('battle_soccer_score', this.model, { parent: document.body }).then((doc) => {
+      if (!this.shown) { doc.close(); return; }
+      this.doc = doc;
+      doc.host.style.zIndex = '12';
+      doc.host.style.pointerEvents = 'none';
+      this.place(doc);
+    }).catch((error: unknown) => console.warn('Interface', error)).finally(() => { this.opening = null; });
+  }
+
+  private place(doc: RmlDocument): void {
+    const scale = uiScale();
+    const { width, height, screenLeft, panelLeft, panelTop } = computeScoreHudPlacement(window.innerWidth, window.innerHeight, scale);
+    doc.setScale(scale);
+    Object.assign(doc.root.style, {
+      width: `${width}px`, height: `${height}px`, transform: `scale(${scale})`, transformOrigin: 'left top', pointerEvents: 'none',
+    });
+    doc.root.style.setProperty('--ui-scale', '1');
+    doc.root.style.setProperty('--hud-scale', '1');
+    doc.root.style.setProperty('--board-scale', String(scale));
+    const screen = doc.$('.screen');
+    if (screen) Object.assign(screen.style, { left: `${screenLeft}px`, top: '0px' });
+    const panel = doc.$('#panel');
+    if (panel) Object.assign(panel.style, { left: `${panelLeft}px`, top: `${panelTop}px` });
+    doc.update();
   }
 }
