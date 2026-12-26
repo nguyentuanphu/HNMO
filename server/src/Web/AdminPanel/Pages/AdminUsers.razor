@@ -28,15 +28,16 @@ else
                    placeholder="@Resources.GoogleActorsReauthPlaceholder"
                    @bind="@this._reauthSecret" />
         </div>
+        <div class="table-responsive">
         <table class="table table-striped table-hover">
             <thead>
             <tr>
-                <th class="col-2">@Resources.LoginName</th>
-                <th class="col-2">@Resources.Role</th>
-                <th class="col-1">@Resources.TwoFactor</th>
-                <th class="col-2">@Resources.GoogleColumnHeader</th>
-                <th class="col-2">@Resources.LastLogin</th>
-                <th class="col-3">@Resources.Actions</th>
+                <th>@Resources.LoginName</th>
+                <th>@Resources.Role</th>
+                <th>@Resources.TwoFactor</th>
+                <th>@Resources.GoogleColumnHeader</th>
+                <th>@Resources.LastLogin</th>
+                <th>@Resources.Actions</th>
             </tr>
             </thead>
             <tbody>
@@ -139,6 +140,7 @@ else
             }
             </tbody>
         </table>
+        </div>
         <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-sm btn-success" @onclick="@this.OnCreateNewAsync">@Resources.CreateUser</button>
     </div>
 }

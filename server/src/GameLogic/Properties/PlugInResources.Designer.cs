@@ -4696,6 +4696,54 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized BotConfiguration_AutoEquipMilestoneWings_Description text.</summary>
         public static string BotConfiguration_AutoEquipMilestoneWings_Description => ResourceManager.GetString("BotConfiguration_AutoEquipMilestoneWings_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized BotConfiguration_LongConversations_Name text.</summary>
+        public static string BotConfiguration_LongConversations_Name => ResourceManager.GetString("BotConfiguration_LongConversations_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_LongConversations_Description text.</summary>
+        public static string BotConfiguration_LongConversations_Description => ResourceManager.GetString("BotConfiguration_LongConversations_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_TeamPlay_Name text.</summary>
+        public static string BotConfiguration_TeamPlay_Name => ResourceManager.GetString("BotConfiguration_TeamPlay_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_TeamPlay_Description text.</summary>
+        public static string BotConfiguration_TeamPlay_Description => ResourceManager.GetString("BotConfiguration_TeamPlay_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_CarefulFighting_Name text.</summary>
+        public static string BotConfiguration_CarefulFighting_Name => ResourceManager.GetString("BotConfiguration_CarefulFighting_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_CarefulFighting_Description text.</summary>
+        public static string BotConfiguration_CarefulFighting_Description => ResourceManager.GetString("BotConfiguration_CarefulFighting_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_OwnNature_Name text.</summary>
+        public static string BotConfiguration_OwnNature_Name => ResourceManager.GetString("BotConfiguration_OwnNature_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_OwnNature_Description text.</summary>
+        public static string BotConfiguration_OwnNature_Description => ResourceManager.GetString("BotConfiguration_OwnNature_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_PersonalStores_Name text.</summary>
+        public static string BotConfiguration_PersonalStores_Name => ResourceManager.GetString("BotConfiguration_PersonalStores_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_PersonalStores_Description text.</summary>
+        public static string BotConfiguration_PersonalStores_Description => ResourceManager.GetString("BotConfiguration_PersonalStores_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_MaximumPurchasesPerDay_Name text.</summary>
+        public static string BotConfiguration_MaximumPurchasesPerDay_Name => ResourceManager.GetString("BotConfiguration_MaximumPurchasesPerDay_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_MaximumPurchasesPerDay_Description text.</summary>
+        public static string BotConfiguration_MaximumPurchasesPerDay_Description => ResourceManager.GetString("BotConfiguration_MaximumPurchasesPerDay_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_AnswerPlayers_Name text.</summary>
+        public static string BotConfiguration_AnswerPlayers_Name => ResourceManager.GetString("BotConfiguration_AnswerPlayers_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_AnswerPlayers_Description text.</summary>
+        public static string BotConfiguration_AnswerPlayers_Description => ResourceManager.GetString("BotConfiguration_AnswerPlayers_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_BotGuilds_Name text.</summary>
+        public static string BotConfiguration_BotGuilds_Name => ResourceManager.GetString("BotConfiguration_BotGuilds_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_BotGuilds_Description text.</summary>
+        public static string BotConfiguration_BotGuilds_Description => ResourceManager.GetString("BotConfiguration_BotGuilds_Description", resourceCulture)!;
+
         /// <summary>Gets the localized BotConfiguration_IncludeBotsInLoadIndicators_Name text.</summary>
         public static string BotConfiguration_IncludeBotsInLoadIndicators_Name => ResourceManager.GetString("BotConfiguration_IncludeBotsInLoadIndicators_Name", resourceCulture)!;
 
@@ -6233,6 +6281,12 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized VIP plug-in text.</summary>
         public static string VipPlugIn_Description => ResourceManager.GetString("VipPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized unpaid coins plug-in text.</summary>
+        public static string UnpaidCoinGrantsPlugIn_Name => ResourceManager.GetString("UnpaidCoinGrantsPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized unpaid coins plug-in text.</summary>
+        public static string UnpaidCoinGrantsPlugIn_Description => ResourceManager.GetString("UnpaidCoinGrantsPlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized gift box notice plug-in text.</summary>
         public static string GiftBoxNoticePlugIn_Name => ResourceManager.GetString("GiftBoxNoticePlugIn_Name", resourceCulture)!;
 
@@ -6448,6 +6502,24 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized Spell of Pursuit skill plug-in description.</summary>
         public static string SpellOfPursuitSkillPlugIn_Description => ResourceManager.GetString("SpellOfPursuitSkillPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized TalismanOfResurrectionConsumeHandlerPlugIn_Name text.</summary>
+        public static string TalismanOfResurrectionConsumeHandlerPlugIn_Name => ResourceManager.GetString("TalismanOfResurrectionConsumeHandlerPlugIn_Name", resourceCulture);
+
+        /// <summary>Gets the localized TalismanOfResurrectionConsumeHandlerPlugIn_Description text.</summary>
+        public static string TalismanOfResurrectionConsumeHandlerPlugIn_Description => ResourceManager.GetString("TalismanOfResurrectionConsumeHandlerPlugIn_Description", resourceCulture);
+
+        /// <summary>Gets the localized TalismanOfMobilityConsumeHandlerPlugIn_Name text.</summary>
+        public static string TalismanOfMobilityConsumeHandlerPlugIn_Name => ResourceManager.GetString("TalismanOfMobilityConsumeHandlerPlugIn_Name", resourceCulture);
+
+        /// <summary>Gets the localized TalismanOfMobilityConsumeHandlerPlugIn_Description text.</summary>
+        public static string TalismanOfMobilityConsumeHandlerPlugIn_Description => ResourceManager.GetString("TalismanOfMobilityConsumeHandlerPlugIn_Description", resourceCulture);
+
+        /// <summary>Gets the localized GoblinPointsDeliveryPlugIn_Name text.</summary>
+        public static string GoblinPointsDeliveryPlugIn_Name => ResourceManager.GetString("GoblinPointsDeliveryPlugIn_Name", resourceCulture);
+
+        /// <summary>Gets the localized GoblinPointsDeliveryPlugIn_Description text.</summary>
+        public static string GoblinPointsDeliveryPlugIn_Description => ResourceManager.GetString("GoblinPointsDeliveryPlugIn_Description", resourceCulture);
 
         /// <summary>Gets the localized Private Store Bulletin Board talk plug-in name.</summary>
         public static string BulletinBoardTalkPlugIn_Name => ResourceManager.GetString("BulletinBoardTalkPlugIn_Name", resourceCulture)!;

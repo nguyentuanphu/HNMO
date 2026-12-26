@@ -318,10 +318,10 @@ public class HostSettingsPageTests
             return this.GetLicenseStatus(configuredPath);
         }
 
-        public Task<string> SaveLicenseFileAsync(string? configuredPath, byte[] content, CancellationToken cancellationToken = default)
+        public Task SaveLicenseAsync(byte[] content, CancellationToken cancellationToken = default)
         {
             this.SavedLicense = content;
-            return Task.FromResult("license.hnmo");
+            return Task.CompletedTask;
         }
     }
 

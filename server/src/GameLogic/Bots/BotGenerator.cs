@@ -10,6 +10,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.GameLogic.Resets;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
@@ -196,6 +197,39 @@ internal sealed class BotGenerator
         }
 
         return created;
+    }
+
+    /// <summary>
+    /// Creates the account and the character of a bot for a test run. Only for the world of a run: it exists in memory.
+    /// </summary>
+    /// <param name="world">The world of the run.</param>
+    /// <param name="characterClass">The class.</param>
+    /// <param name="level">The level it starts with.</param>
+    /// <param name="startMap">The map it starts on; <c>null</c> for the home of its class.</param>
+    /// <param name="index">The one-based number of the bot in this run.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The login name and the name of the character.</returns>
+    internal static async ValueTask<(string LoginName, string CharacterName)> CreateForTestAsync(BotTestWorld world, CharacterClass characterClass, int level, GameMapDefinition? startMap, int index, CancellationToken cancellationToken)
+    {
+        var generator = new BotGenerator(world, world.LoggerFactory.CreateLogger<BotGenerator>());
+        using var context = world.PersistenceContextProvider.CreateNewPlayerContext(world.Configuration);
+        var name = await generator.GenerateBuildNameAsync(context, new HashSet<string>(StringComparer.OrdinalIgnoreCase), characterClass, wantSupport: false, cancellationToken).ConfigureAwait(false);
+        var account = context.CreateNew<Account>();
+        account.LoginName = GetLoginName(index);
+        account.IsBot = true;
+        account.PasswordHash = string.Empty;
+        account.Vault = context.CreateNew<ItemStorage>();
+        var profile = BotStartupProfile.For(startAsFreshCharacters: level <= 1);
+        generator.CreateCharacter(context, account, name, characterClass, Math.Clamp(level, 1, world.Configuration.MaximumLevel), 0, world.ExperienceTable, 0, profile.StarterItemLevel, profile.EquipStarterArmor, BotResetHandler.GetResetConfiguration(world));
+        if (startMap is not null && BotTestWorld.FindStart(startMap) is { } start)
+        {
+            var character = account.Characters.First();
+            character.CurrentMap = startMap;
+            (character.PositionX, character.PositionY) = (start.X, start.Y);
+        }
+
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return (account.LoginName, name);
     }
 
     /// <summary>
@@ -503,6 +537,11 @@ internal sealed class BotGenerator
             if (account is null)
             {
                 return BotAccountDeleteOutcome.NotFound;
+            }
+
+            foreach (var character in account.Characters)
+            {
+                await BotGuildHandler.LeaveAsync(this._gameContext, character.Name).ConfigureAwait(false);
             }
 
             var deleteQueued = await context.DeleteAsync(account).ConfigureAwait(false);

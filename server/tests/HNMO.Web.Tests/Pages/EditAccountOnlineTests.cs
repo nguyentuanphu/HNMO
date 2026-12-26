@@ -87,6 +87,7 @@ public sealed class EditAccountOnlineTests
         bunit.Services.AddSingleton(CreateAccountSourceMock(account, ctx.Object).Object);
         bunit.Services.AddSingleton<ILoginServer>(loginServer);
         bunit.ComponentFactories.AddStub<AccountVipStatus>();
+        bunit.ComponentFactories.AddStub<AccountLoginName>();
         var cut = bunit.Render<EditAccount>(p => p
             .Add(e => e.AccountId, account.Id)
             .Add(e => e.TypeString, typeof(Account).FullName!)

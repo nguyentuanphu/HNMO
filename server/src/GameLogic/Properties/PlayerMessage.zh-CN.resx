@@ -10,6 +10,7 @@
   <data name="MiniGameEnterFailed" xml:space="preserve"><value>无法进入此活动。</value></data>
   <data name="MiniGameEntranceFeeRequiredFormat" xml:space="preserve"><value>参加此活动需要支付 {0} 金币。</value></data>
   <data name="MiniGameNotConfigured" xml:space="preserve"><value>此服务器尚未配置该活动，无法开启。</value></data>
+  <data name="GuildWarIsOff" xml:space="preserve"><value>本服务器已关闭战盟战争。</value></data>
   <data name="MiniGameNotDuringGuildWar" xml:space="preserve"><value>战盟战争期间无法参加此活动。</value></data>
   <data name="MiniGameNotOpenFormat" xml:space="preserve"><value>{0} 当前尚未开放。</value></data>
   <data name="MiniGamePlayerKillersCantEnter" xml:space="preserve"><value>红名玩家无法进入！</value></data>
@@ -41,5 +42,35 @@
   </data>
   <data name="AccountCharacterSlotsFull" xml:space="preserve">
     <value>您的账号已达到最大角色数量。</value>
+  </data>
+  <data name="TimeLimitedItemEnded" xml:space="preserve">
+    <value>你的{0}已过期。</value>
+  </data>
+  <data name="TimeLimitedItemStaysInBag" xml:space="preserve">
+    <value>此物品有时间限制，到期前只能留在你的角色身上。</value>
+  </data>
+  <data name="PurchasedBoostIsActive" xml:space="preserve">
+    <value>商城购买的增益仍在生效，无法替换。</value>
+  </data>
+  <data name="TimedBoostStarted" xml:space="preserve">
+    <value>你的{0}已生效，直到时间结束，离线时也会计时。</value>
+  </data>
+  <data name="TalismanPlaceSaved" xml:space="preserve">
+    <value>位置已保存。再次使用护身符即可返回。</value>
+  </data>
+  <data name="TalismanNoPlaceOfDeath" xml:space="preserve">
+    <value>目前没有可返回的死亡地点。</value>
+  </data>
+  <data name="TalismanNotUsableHere" xml:space="preserve">
+    <value>无法在此处使用护身符。</value>
+  </data>
+  <data name="CashShopGoblinPointsReceived" xml:space="preserve">
+    <value>您获得了 {0} 点哥布林点数。</value>
+  </data>
+  <data name="TalismanAlreadyInUse" xml:space="preserve">
+    <value>另一个移动护身符正在使用中。</value>
+  </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>该卖家今天不再卖给你了（每天最多 {0} 件）。</value>
   </data>
 </root>

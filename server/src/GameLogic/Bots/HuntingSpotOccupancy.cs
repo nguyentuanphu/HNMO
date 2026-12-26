@@ -67,6 +67,21 @@ internal static class HuntingSpotOccupancy
     }
 
     /// <summary>
+    /// Gets the positions of the human hunters outside the bot's party, for whom it gives way.
+    /// </summary>
+    /// <param name="self">The bot which asks.</param>
+    /// <param name="candidatePlayers">The players to inspect.</param>
+    /// <param name="mapNumber">The number of the map.</param>
+    /// <returns>The positions, or nothing if bots don't have to give way.</returns>
+    internal static IReadOnlyList<HuntingSpot> GetHumanSpots(Player self, IEnumerable<Player> candidatePlayers, short mapNumber)
+        => BotFairnessRules.ShouldYieldHuntingSpotsToHumans(self.GameContext)
+            ? candidatePlayers
+                .Where(other => IsCompetingHuman(self, other) && other.CurrentMap?.Definition.Number == mapNumber)
+                .Select(other => new HuntingSpot(other.Position, mapNumber))
+                .ToList()
+            : [];
+
+    /// <summary>
     /// Returns whether an active human player outside the bot's party is actively hunting outside safezone
     /// within <paramref name="range"/> tiles of <paramref name="self"/> on the same map.
     /// </summary>

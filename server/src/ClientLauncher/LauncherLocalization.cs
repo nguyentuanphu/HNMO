@@ -69,6 +69,7 @@ public static class LauncherLocalization
         ["ReadyToPlay"] = ("Ready to play", "Sẵn sàng vào game"),
         ["UpdateAvailable"] = ("Update available", "Có bản cập nhật"),
         ["HeroHeadline"] = ("Return to HNMO", "Trở lại thế giới HNMO"),
+        ["HeroHeadlineBranded"] = ("Return to {0}", "Trở lại thế giới {0}"),
         ["HeroSubtitle"] = ("Choose a server and season to continue your adventure with friends.", "Chọn máy chủ và season để tiếp tục cuộc phiêu lưu cùng bạn bè."),
         ["ViewServerNews"] = ("View {0} news ›", "Xem tin {0} ›"),
         ["ResumeSeason"] = ("↻ Resume {0}", "↻ Vào lại {0}"),

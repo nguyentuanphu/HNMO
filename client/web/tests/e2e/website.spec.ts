@@ -54,3 +54,16 @@ test("website localizes server content and clears stale counts after disconnecti
   await expect(page.getByText("Chưa kết nối", { exact: true })).toBeVisible();
   await expect(page.getByText("12 / 100", { exact: true })).toHaveCount(0);
 });
+
+test("every [hidden] element stays display:none at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ["/home.html", "/account.html", "/guide.html", "/information.html", "/tracker.html"]) {
+    await page.goto(path);
+    const leaked = await page.evaluate(() =>
+      [...document.querySelectorAll("[hidden]")]
+        .filter((el) => getComputedStyle(el).display !== "none")
+        .map((el) => `${el.tagName}#${el.id}.${el.className}`),
+    );
+    expect(leaked, `Visible [hidden] elements on ${path}`).toEqual([]);
+  }
+});

@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.Missions;
 
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using HNMO.DataModel.Configuration;
 
@@ -169,6 +170,36 @@ public class MissionsConfiguration
             new() { Id = "weekly-mix", Period = MissionPeriod.Weekly, Kind = MissionKind.ChaosMachineMix, Target = 15, TitleEn = "Make 15 successful mixes at the chaos machine", TitleVi = "Pha chế thành công 15 lần ở máy Chaos", Reward = new() { Items = [Jewel(14, 16)], Coins = 30 } },
             new() { Id = "weekly-level", Period = MissionPeriod.Weekly, Kind = MissionKind.LevelUp, Target = 30, TitleEn = "Gain 30 levels", TitleVi = "Lên 30 cấp", Reward = new() { Zen = 2_000_000, Coins = 30 } },
         ];
+    }
+
+    /// <summary>
+    /// Gets the configuration for what this host has. Coins which a player earned before and which wait are still given.
+    /// </summary>
+    /// <param name="hasCalendar">Whether the host has the daily check-in.</param>
+    /// <param name="hasCoins">Whether the host has quests and other ways to earn coins by playing.</param>
+    /// <returns>This configuration when nothing is held back; otherwise a copy, so that the settings of the host stay.</returns>
+    public MissionsConfiguration For(bool hasCalendar, bool hasCoins)
+    {
+        if (hasCalendar && hasCoins)
+        {
+            return this;
+        }
+
+        var copy = JsonSerializer.Deserialize<MissionsConfiguration>(JsonSerializer.Serialize(this))!;
+        copy.LoginCalendar.Enabled &= hasCalendar;
+        if (!hasCoins)
+        {
+            copy.OnlineTime.Enabled = copy.Milestones.Enabled = copy.Invite.Enabled = false;
+            copy.StreakBonus.Coins = 0;
+            foreach (var mission in copy.Missions.Where(m => m.Reward.Coins > 0))
+            {
+                // A quest which also gives zen or items goes on for these; one which gives only coins pauses.
+                mission.Reward.Coins = 0;
+                mission.Enabled &= !mission.Reward.IsEmpty;
+            }
+        }
+
+        return copy;
     }
 
     /// <summary>

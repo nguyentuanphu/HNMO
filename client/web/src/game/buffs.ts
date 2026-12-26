@@ -45,6 +45,12 @@ export function buffDefinition(number: number): BuffDefinition | null {
   return hnmoBuffs.get(number) ?? definitions?.get(number) ?? null;
 }
 
+/** The name of a buff's effect for the player, or null when it has none. Not the skill with the same number. */
+export function buffName(number: number, language: string): string | null {
+  const names = buffDefinition(number)?.displayName;
+  return names?.[language] ?? names?.en ?? null;
+}
+
 // BuffDatabase::PickShownOnStrip: shown unless hidden, and of a family only its highest tier.
 export function buffsShownOnStrip(active: number[]): number[] {
   const best = new Map<number, number>();

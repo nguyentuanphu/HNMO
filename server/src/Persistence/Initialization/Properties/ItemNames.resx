@@ -2385,4 +2385,34 @@
   <data name="ChaosCardMini" xml:space="preserve">
     <value>Chaos Card Mini</value>
   </data>
+  <data name="HawkFigurine" xml:space="preserve">
+    <value>Hawk Figurine</value>
+  </data>
+  <data name="GoatFigurine" xml:space="preserve">
+    <value>Goat Figurine</value>
+  </data>
+  <data name="OakCharm" xml:space="preserve">
+    <value>Oak Charm</value>
+  </data>
+  <data name="GoldenOakCharm" xml:space="preserve">
+    <value>Golden Oak Charm</value>
+  </data>
+  <data name="WornHorseshoe" xml:space="preserve">
+    <value>Worn Horseshoe</value>
+  </data>
+  <data name="GladiatorsHonor" xml:space="preserve">
+    <value>Gladiator's Honor</value>
+  </data>
+  <data name="TalismanOfResurrection" xml:space="preserve">
+    <value>Talisman of Resurrection</value>
+  </data>
+  <data name="TalismanOfMobility" xml:space="preserve">
+    <value>Talisman of Mobility</value>
+  </data>
+  <data name="OpenAccessTicketToVarka7" xml:space="preserve">
+    <value>Open Access Ticket to Varka Map 7</value>
+  </data>
+  <data name="GoblinGoldCoin" xml:space="preserve">
+    <value>Goblin Gold Coin</value>
+  </data>
 </root>

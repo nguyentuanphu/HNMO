@@ -5,6 +5,7 @@
 namespace HNMO.Integrity;
 
 using System.IO;
+using System.Threading;
 using HNMO.Interfaces;
 
 /// <summary>
@@ -80,6 +81,9 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         this._timeProvider = timeProvider ?? TimeProvider.System;
         this._overridePublicKeyPem = overridePublicKeyPem;
     }
+
+    /// <summary>Gets or sets the wait between two tries to read a held state file at a start (tests make it short).</summary>
+    internal static TimeSpan StartReadWait { get; set; } = TimeSpan.FromMilliseconds(500);
 
     /// <summary>Creates a test instance verifying receipts with an ephemeral Ed25519 public key.</summary>
     /// <param name="saveDirectory">Host <c>save</c> directory.</param>
@@ -321,14 +325,28 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
             isStart: true,
             targetSeason,
             runningRealms,
-            overrideLinkStatus ?? this.GetLinkStatus(),
+            overrideLinkStatus ?? this.GetLinkStatusForStart(),
             this.ResolveUnknownProbeSeasons());
 
     /// <inheritdoc />
     public SeasonAdmissionBootPlan EvaluateBoot(
         HostSettings settings,
         HostHubLinkStatus? overrideLinkStatus = null)
-        => EvaluateUnattendedBoot(settings, overrideLinkStatus ?? this.GetLinkStatus(), this.ResolveUnknownProbeSeasons());
+        => EvaluateUnattendedBoot(settings, overrideLinkStatus ?? this.GetLinkStatusForStart(), this.ResolveUnknownProbeSeasons());
+
+    // At a start another program can hold the state file for some seconds (a virus scanner, a backup). Without waiting, a
+    // linked host would get one season only until the next start.
+    private HostHubLinkStatus GetLinkStatusForStart()
+    {
+        var status = this.GetLinkStatus();
+        for (var attempt = 0; attempt < 10 && status.Reason == HostAccountLinkStore.UnreadableReason; attempt++)
+        {
+            Thread.Sleep(StartReadWait);
+            status = this.GetLinkStatus();
+        }
+
+        return status;
+    }
 
     /// <summary>
     /// Evaluates unattended boot cleanly: Hub-linked, 1-season, and grandfathered multi-season hosts boot all

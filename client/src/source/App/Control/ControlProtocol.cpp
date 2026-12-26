@@ -205,6 +205,7 @@ const std::vector<std::string>& CommandNames()
         "wait-for",
         "screenshot",
         "login",
+        "create-char",
         "select-char",
         "logout",
         "quit",

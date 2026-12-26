@@ -64,6 +64,7 @@ std::string SlotPixel(const Request& request, std::unique_ptr<Act>& act);
 
 // Session family.
 std::string Login(const Request& request, std::unique_ptr<Act>& act);
+std::string CreateCharacter(const Request& request, std::unique_ptr<Act>& act);
 std::string SelectCharacter(const Request& request, std::unique_ptr<Act>& act);
 std::string Logout(const Request& request, std::unique_ptr<Act>& act);
 std::string Quit(const Request& request, std::unique_ptr<Act>& act);

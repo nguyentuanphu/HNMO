@@ -39,15 +39,18 @@ public sealed class StartEventChatCommandPlugIn : IChatCommandPlugIn
             _ => null,
         };
 
+        var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
         if (type is not { } miniGame)
         {
-            await player.ShowBlueMessageAsync("Usage: /startevent <bc|cc|ds|it|kanturu>").ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(isVi
+                ? "Cách dùng: /startevent <bc|cc|ds|it|kanturu>"
+                : "Usage: /startevent <bc|cc|ds|it|kanturu>").ConfigureAwait(false);
             return;
         }
 
         var result = await GameMasterEventActions.StartAsync(player.GameContext, miniGame, true, System.Threading.CancellationToken.None).ConfigureAwait(false);
         await player.ShowBlueMessageAsync(result.Succeeded
-            ? $"Requested {miniGame} start."
-            : (result.Error ?? $"Failed to start {miniGame}.")).ConfigureAwait(false);
+            ? (isVi ? $"Đã yêu cầu bắt đầu {miniGame}." : $"Requested {miniGame} start.")
+            : (result.Error ?? (isVi ? $"Không thể bắt đầu {miniGame}." : $"Failed to start {miniGame}."))).ConfigureAwait(false);
     }
 }

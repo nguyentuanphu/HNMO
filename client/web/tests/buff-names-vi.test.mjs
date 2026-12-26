@@ -30,3 +30,15 @@ test('a buff has the Vietnamese name of its skill', () => {
 test('no buff has an English name in Vietnamese', () => {
   assert.deepEqual(buffs.filter((b) => b.displayName.vi === b.displayName.en && !SAME.has(b.displayName.en)).map((b) => `${b.number} ${b.displayName.en}`), []);
 });
+
+test("the phone's buff row names the effect, not the skill with the same number", async (t) => {
+  const { buffName, loadBuffData } = await import('../public/js/game/buffs.js');
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({ buffs }) }));
+  await loadBuffData();
+  assert.equal(buffName(2, 'vi'), 'Tăng phòng thủ');
+  assert.equal(buffName(5, 'vi'), 'Tăng sát thương chí mạng');
+  assert.equal(buffName(5, 'fr'), buffName(5, 'en'));
+  assert.equal(buffName(65000, 'vi'), null);
+  const main = fs.readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  assert.match(main, /label: buffName\(b, currentLanguage\(\)\)/);
+});

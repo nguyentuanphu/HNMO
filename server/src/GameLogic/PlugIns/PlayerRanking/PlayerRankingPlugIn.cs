@@ -222,14 +222,18 @@ public sealed class PlayerRankingPlugIn :
         await this.SendStateAsync(player, requested: true).ConfigureAwait(false);
     }
 
-    private static async ValueTask<IReadOnlyList<GuildEntry>> LoadGuildRankingsAsync(IGameContext gameContext, int topCount)
+    private static async ValueTask<IReadOnlyList<GuildEntry>> LoadGuildRankingsAsync(IGameContext gameContext, IPlayerContext context, int topCount)
     {
         try
         {
             using var guildCtx = gameContext.PersistenceContextProvider.CreateNewGuildContext();
             var all = await guildCtx.GetAsync<Guild>().ConfigureAwait(false);
+
+            // The guilds which bots founded are no rivals of the players.
+            var masters = await guildCtx.GetGuildMasterNamesAsync().ConfigureAwait(false);
+            var bots = await context.ReadBotAccountKeysAsync().ConfigureAwait(false);
             return all
-                .Where(g => !string.IsNullOrWhiteSpace(g.Name))
+                .Where(g => !string.IsNullOrWhiteSpace(g.Name) && !(masters.TryGetValue(g.Id, out var master) && bots.Contains(master)))
                 .OrderByDescending(g => g.Score)
                 .ThenByDescending(g => g.Members?.Count ?? 0)
                 .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
@@ -308,7 +312,7 @@ public sealed class PlayerRankingPlugIn :
                 .ToList();
 
             var guilds = cfg.ShowGuildRankings
-                ? await LoadGuildRankingsAsync(gameContext, topCount).ConfigureAwait(false)
+                ? await LoadGuildRankingsAsync(gameContext, context, topCount).ConfigureAwait(false)
                 : [];
 
             var events = cfg.ShowEventRankings

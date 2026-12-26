@@ -41,6 +41,35 @@
     padding-right: 0;
 }
 
+@media (max-width: 767.98px) {
+    .editor-row {
+        flex-wrap: wrap;
+    }
+
+    .left-column {
+        min-width: 0;
+        max-width: 100%;
+        flex: 0 0 100%;
+        overflow-x: auto;
+    }
+
+    .middle-column {
+        max-width: none;
+        min-width: 0;
+        flex: 0 0 100%;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        padding: 0.5rem 0;
+    }
+
+    .right-column {
+        flex: 0 0 100%;
+        max-width: 100%;
+        padding-left: 0;
+    }
+}
+
 .item-edit {
     background-color: transparent;
 }
