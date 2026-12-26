@@ -212,7 +212,7 @@ public sealed class TestModeSpeedController
             }
             else if (!isHostCaller)
             {
-                error = L("Host computer only.", "Chỉ thực hiện được trên máy chủ.");
+                error = L("Host computer only.", "Chỉ làm được trên máy chạy HNMO.");
                 entry = this.RecordLocked(who, "blocked", speedMultiplier, fastClickToMove, accepted: false, "Refused a test speed change which did not come from the host computer.", "Từ chối đổi tốc độ thử: yêu cầu không đến từ chính máy chủ.");
             }
             else if (!IsValidMultiplier(speedMultiplier))

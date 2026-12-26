@@ -163,14 +163,14 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
             if (definition is null || !GameMasterItemFactory.IsValid(definition, specification))
             {
                 throw new AdminOperationException(
-                    AdminOperationException.L("The item or its options are not valid for this server.", "Vật phẩm hoặc tùy chọn không hợp lệ cho máy chủ này."),
+                    AdminOperationException.L("The item or its options are not valid for this server.", "Vật phẩm hoặc tùy chọn không hợp lệ cho server này."),
                     AdminOperationErrorKind.InvalidInput);
             }
 
             if (!definition.IsActive)
             {
                 throw new AdminOperationException(
-                    AdminOperationException.L("This item is inactive in the current realm and cannot be granted.", "Vật phẩm này đang tắt ở máy chủ hiện tại nên không thể cấp."),
+                    AdminOperationException.L("This item is inactive in the current realm and cannot be granted.", "Vật phẩm này đang tắt ở season hiện tại nên không thể cấp."),
                     AdminOperationErrorKind.InvalidInput);
             }
 

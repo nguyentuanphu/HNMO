@@ -598,8 +598,8 @@ public sealed class AccountWriteOperations(
                     {
                         throw new AdminOperationException(
                             AdminOperationException.L(
-                                $"Account '{record.LoginName}' is not Banned (state is {account.State}); restore or re-ban before purging.",
-                                $"Tài khoản '{record.LoginName}' không ở trạng thái Banned (đang là {account.State}); hãy khôi phục hoặc khóa lại trước khi xóa vĩnh viễn."),
+                                $"Account '{record.LoginName}' is not banned (state is {account.State}); restore or re-ban before purging.",
+                                $"Tài khoản '{record.LoginName}' không ở trạng thái bị khóa (đang là {account.State}); hãy khôi phục hoặc khóa lại trước khi xóa vĩnh viễn."),
                             AdminOperationErrorKind.InvalidInput);
                     }
 
@@ -963,8 +963,8 @@ public sealed class AccountWriteOperations(
         {
             throw new AdminOperationException(
                 AdminOperationException.L(
-                    "Permanent account purge is disabled while a secondary realm (Season 9, Arena, or Classic 0.97d), split Season 6.3 database, or standalone Shared Host mode is enabled.",
-                    "Không thể xóa vĩnh viễn tài khoản khi đang bật máy chủ phụ (Season 9, Arena hoặc Classic 0.97d), tách cơ sở dữ liệu Season 6.3 hoặc chạy chế độ Shared Host độc lập."),
+                    "Permanent account purge is disabled while another season (Season 9, Arena, or Classic 0.97d), split Season 6.3 database, or standalone Shared Host mode is enabled.",
+                    "Không thể xóa vĩnh viễn tài khoản khi đang bật season khác (Season 9, Arena hoặc Classic 0.97d), tách cơ sở dữ liệu Season 6.3 hoặc chạy chế độ Shared Host độc lập."),
                 AdminOperationErrorKind.InvalidInput);
         }
     }
@@ -978,7 +978,7 @@ public sealed class AccountWriteOperations(
             throw new AdminOperationException(
                 AdminOperationException.L(
                     $"An audit {nameof(reason)} of 1-1000 characters is required.",
-                    "Cần nhập lý do kiểm toán dài 1-1000 ký tự."),
+                    "Cần nhập lý do dài 1-1000 ký tự."),
                 AdminOperationErrorKind.InvalidInput);
         }
     }
@@ -1035,8 +1035,8 @@ public sealed class AccountWriteOperations(
         if ((await login.GetSnapshotAsync().ConfigureAwait(false)).Keys.Contains(loginName, StringComparer.OrdinalIgnoreCase))
         {
             throw new AdminOperationException(AdminOperationException.L(
-                "The account is online. Use players_disconnect first, or players_ban to ban a live character.",
-                "Tài khoản đang trực tuyến. Hãy ngắt kết nối (players_disconnect) trước, hoặc dùng players_ban để khóa nhân vật đang chơi."));
+                "The account is online. Disconnect this account first, or ban the online character.",
+                "Tài khoản đang trực tuyến. Hãy ngắt kết nối tài khoản này trước, hoặc khóa nhân vật đang chơi."));
         }
     }
 }

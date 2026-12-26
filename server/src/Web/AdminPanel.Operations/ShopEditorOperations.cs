@@ -95,7 +95,7 @@ public sealed class ShopEditorOperations(IDataSource<GameConfiguration> source, 
                     throw new AdminOperationException(
                         AdminOperationException.L(
                             "This item is inactive in the current realm and cannot be stocked.",
-                            "Vật phẩm này đang bị vô hiệu hóa ở máy chủ hiện tại và không thể bày bán."),
+                            "Vật phẩm này đang bị vô hiệu hóa ở season hiện tại và không thể bày bán."),
                         AdminOperationErrorKind.InvalidInput);
                 }
             }

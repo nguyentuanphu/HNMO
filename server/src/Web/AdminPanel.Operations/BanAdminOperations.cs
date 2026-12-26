@@ -67,7 +67,7 @@ public sealed class BanAdminOperations(
         => new(
             AdminOperationException.L(
                 "Bans and mutes of characters are kept by each season. Open that season's admin panel.",
-                "Lệnh khóa và cấm chat nhân vật được lưu riêng theo từng máy chủ. Hãy mở trang quản trị của máy chủ đó."),
+                "Lệnh khóa và cấm chat nhân vật được lưu riêng theo từng season. Hãy mở trang quản trị của season đó."),
             AdminOperationErrorKind.InvalidInput);
 
     private BanManagerService ServiceFor(BanTargetKind kind)

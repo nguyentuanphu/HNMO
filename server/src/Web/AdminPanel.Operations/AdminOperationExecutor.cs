@@ -157,7 +157,7 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
                     throw new AdminOperationException(
                         AdminOperationException.L(
                             "Audit storage is unavailable; nothing was executed. Check the admin database connection.",
-                            "Không thể ghi nhật ký kiểm toán nên thao tác chưa được thực hiện. Hãy kiểm tra kết nối cơ sở dữ liệu quản trị."),
+                            "Không thể ghi nhật ký hoạt động nên thao tác chưa được thực hiện. Hãy kiểm tra kết nối cơ sở dữ liệu quản trị."),
                         AdminOperationErrorKind.Unavailable);
                 }
             }
@@ -195,7 +195,7 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
             throw new AdminOperationException(
                 AdminOperationException.L(
                     "The requested change may have completed, but its audit outcome could not be saved. Check the current state before retrying.",
-                    "Thay đổi được yêu cầu có thể đã hoàn tất nhưng chưa lưu được kết quả kiểm toán. Hãy kiểm tra trạng thái hiện tại trước khi thử lại."),
+                    "Thay đổi được yêu cầu có thể đã hoàn tất nhưng chưa lưu được kết quả vào nhật ký hoạt động. Hãy kiểm tra trạng thái hiện tại trước khi thử lại."),
                 AdminOperationErrorKind.Uncertain);
         }
 

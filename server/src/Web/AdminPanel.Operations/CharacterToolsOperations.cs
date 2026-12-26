@@ -669,7 +669,7 @@ public sealed class CharacterToolsOperations(
         => servers.Servers.OfType<IGameServer>().SingleOrDefault(s => s.Id == serverId) is { ServerState: ServerState.Started } server && server is IGameServerAdministration administration
             ? administration
             : throw new AdminOperationException(
-                L("The owning game server or live administration channel is unavailable.", "Máy chủ trò chơi hoặc kênh quản trị trực tiếp hiện không khả dụng."),
+                L("The owning game server or live administration channel is unavailable.", "Server game hoặc kênh quản trị trực tiếp hiện không khả dụng."),
                 AdminOperationErrorKind.Unavailable);
 
     private async ValueTask WithOfflineReservationAsync(string loginName, Func<ValueTask> work)

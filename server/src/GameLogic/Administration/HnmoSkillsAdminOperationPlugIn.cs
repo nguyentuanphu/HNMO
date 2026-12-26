@@ -136,7 +136,7 @@ public sealed class HnmoSkillsAdminOperationPlugIn : IAdminOperationPlugIn
             || !string.Equals(character.Name, request.CharacterName, StringComparison.OrdinalIgnoreCase))
         {
             throw new HostVisibleArgumentException(
-                L("The character is not in the game on this server.", "Nhân vật không ở trong game trên máy chủ này."),
+                L("The character is not in the game on this server.", "Nhân vật không ở trong game trên server này."),
                 nameof(request));
         }
 

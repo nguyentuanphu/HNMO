@@ -104,7 +104,7 @@ public sealed class ServerSettingsOperations(
                 var definitions = await context.GetAsync<GameServerDefinition>(cancellationToken).ConfigureAwait(false);
                 var def = definitions.FirstOrDefault(d => d.ServerID == model.ServerId)
                     ?? throw new AdminOperationException(
-                        AdminOperationException.L($"Game server #{model.ServerId} was not found.", $"Không tìm thấy máy chủ trò chơi #{model.ServerId}."),
+                        AdminOperationException.L($"Game server #{model.ServerId} was not found.", $"Không tìm thấy server game #{model.ServerId}."),
                         AdminOperationErrorKind.InvalidInput);
 
                 def.Description = desc;

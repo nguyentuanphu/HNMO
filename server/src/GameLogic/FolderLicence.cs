@@ -85,7 +85,7 @@ public static class FolderLicence
         {
             var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
             throw new HostVisibleIOException(isVi
-                ? "Không thể lưu gói dịch vụ vào thư mục save của máy chủ. Không có gì thay đổi; vui lòng thử lại."
+                ? "Không thể lưu gói dịch vụ vào thư mục save của server. Không có gì thay đổi; vui lòng thử lại."
                 : "The plan could not be saved in the server's save folder. Nothing was changed; please try again.");
         }
     }

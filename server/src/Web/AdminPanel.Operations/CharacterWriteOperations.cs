@@ -194,7 +194,7 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                 if (!definition.IsActive)
                 {
                     throw new AdminOperationException(
-                        AdminOperationException.L("This item is inactive in the current realm and cannot be granted.", "Vật phẩm này đang tắt ở máy chủ hiện tại nên không thể cấp."),
+                        AdminOperationException.L("This item is inactive in the current realm and cannot be granted.", "Vật phẩm này đang tắt ở season hiện tại nên không thể cấp."),
                         AdminOperationErrorKind.InvalidInput);
                 }
                 if (level > definition.MaximumItemLevel)

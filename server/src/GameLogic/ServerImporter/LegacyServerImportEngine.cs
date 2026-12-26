@@ -1805,7 +1805,7 @@ public static class LegacyServerImportEngine
         {
             var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
             throw new HostVisibleException(isVi
-                ? "Tính năng nhập máy chủ đã bị tắt theo chính sách tính năng Hub (studio-content:import-server)."
+                ? "Tính năng nhập server đã bị tắt theo chính sách tính năng Hub (studio-content:import-server)."
                 : "Server import is disabled by Hub feature policy (studio-content:import-server).");
         }
     }

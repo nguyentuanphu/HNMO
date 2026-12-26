@@ -169,7 +169,7 @@ public sealed class HostErrorTextsTests
 
         speedController.ConfigureTestMode(true);
         Assert.That(speedController.Reset(isHostCaller: false, "remote", out var viHostErr), Is.False);
-        Assert.That(viHostErr, Does.Contain("máy chủ"));
+        Assert.That(viHostErr, Does.Contain("máy chạy HNMO"));
     }
 
     /// <summary>Verifies <see cref="TestTools"/> UI never exposes raw system exception messages to the host.</summary>
@@ -582,7 +582,7 @@ public sealed class HostErrorTextsTests
 
         var viServerEx = Assert.ThrowsAsync<AdminOperationException>(async () =>
             await serverOps.SaveAsync(new ServerSettingsModel { ServerId = 99 }, CancellationToken.None).ConfigureAwait(false));
-        Assert.That(viServerEx!.Message, Is.EqualTo("Không tìm thấy máy chủ trò chơi #99."));
+        Assert.That(viServerEx!.Message, Is.EqualTo("Không tìm thấy server game #99."));
 
         var viEventEx = Assert.ThrowsAsync<AdminOperationException>(async () =>
             await eventOps.SaveRewardsForDefinitionAsync(missingEventId, Array.Empty<MiniGameRewardEntryDto>(), CancellationToken.None).ConfigureAwait(false));
