@@ -15,6 +15,7 @@ using HNMO.Interfaces;
 using HNMO.Persistence.EntityFramework;
 using HNMO.Persistence.EntityFramework.Json;
 using HNMO.PlugIns;
+using HNMO.Persistence.Initialization.Updates;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
@@ -225,6 +226,57 @@ public class RunningGameSettingsPostgresTests(bool classic)
             ConfigurationParts.Of(configuration).Single(part => ConfigurationParts.GetModelType(part) == type && part.GetId() == running!.GetId()),
             changed)).ConfigureAwait(false);
         Assert.That(property.GetValue(running), Is.EqualTo(changed), $"{type.Name}.{property.Name}");
+    }
+
+    /// <summary>
+    /// A monster's value which the host changed and which was saved without its name keeps the host's number: saved, updated
+    /// by the update of the event monsters, saved again and read with a new context, twice.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AChangedMonsterValueWithoutNameSurvivesTheUpdateAsync()
+    {
+        short[] numbers = [300, 301, 302, 303, 466];
+        var expected = string.Empty;
+        await this.InNewContextAsync(configuration =>
+        {
+            for (var i = 0; i < numbers.Length; i++)
+            {
+                var values = configuration.Monsters.Single(m => m.Number == numbers[i]).Attributes.OrderBy(a => a.AttributeDefinition!.Id).ToList();
+                values[i].Value = 23456;
+            }
+
+            expected = Describe(configuration);
+            foreach (var value in numbers.SelectMany(n => configuration.Monsters.Single(m => m.Number == n).Attributes))
+            {
+                value.AttributeDefinition = null;
+            }
+        }).ConfigureAwait(false);
+        await this.InNewContextAsync(configuration => Assert.That(configuration.Monsters.Single(m => m.Number == 300).Attributes.Select(a => a.AttributeDefinition), Is.All.Null)).ConfigureAwait(false);
+
+        for (var run = 0; run < 2; run++)
+        {
+            this._contextProvider.ResetCache();
+            using (var context = this._contextProvider.CreateNewContext())
+            {
+                var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+                UpdatePlugInBase update = classic ? new EventMonsterValuesUpdatePlugIn097d() : new EventMonsterValuesUpdatePlugInSeason6();
+                await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+                Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
+            }
+
+            await this.InNewContextAsync(configuration => Assert.That(Describe(configuration), Is.EqualTo(expected))).ConfigureAwait(false);
+        }
+
+        string Describe(GameConfiguration configuration) => string.Join('\n', numbers.Select(n => $"{n}: " + string.Join(';', configuration.Monsters.Single(m => m.Number == n).Attributes.Select(a => $"{a.AttributeDefinition?.Id}={a.Value}").Order(StringComparer.Ordinal))));
+    }
+
+    private async Task InNewContextAsync(Action<GameConfiguration> action)
+    {
+        this._contextProvider.ResetCache();
+        using var context = this._contextProvider.CreateNewContext();
+        action((await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single());
+        await context.SaveChangesAsync().ConfigureAwait(false);
     }
 
     private async Task SaveAsync(Action<GameConfiguration> change)
