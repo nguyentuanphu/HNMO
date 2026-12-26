@@ -37,7 +37,7 @@ public class HolidayBoxContentsUpdatePlugInClassic : UpdatePlugInBase
     /// <inheritdoc />
     protected override ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration)
     {
-        HolidayBoxContentsSeeder.Seed(context, gameConfiguration, isClassic: true);
+        HolidayBoxContentsSeeder.Seed(context, gameConfiguration, isClassic: true, ensurePlugIn: true);
         return ValueTask.CompletedTask;
     }
 }

@@ -58,7 +58,7 @@ internal static class HolidayBoxContentsSeeder
         "Magic Knight Shield", "Magic Knight Armor", "Magic Knight Pants", "Magic Knight Gloves", "Magic Knight Boots",
     ];
 
-    public static void Seed(IContext context, GameConfiguration config, bool isClassic)
+    public static void Seed(IContext context, GameConfiguration config, bool isClassic, bool ensurePlugIn = false)
     {
         SeedFireworkBox(context, config, 14, 63, includeCreation: false, ItemDropEffect.Fireworks);
 
@@ -73,7 +73,10 @@ internal static class HolidayBoxContentsSeeder
         }
 
         SeedOliveOfLove(context, config);
-        EnsurePlugInConfiguration(context, config);
+        if (ensurePlugIn)
+        {
+            EnsurePlugInConfiguration(context, config);
+        }
     }
 
     private static void EnsurePlugInConfiguration(IContext context, GameConfiguration config)

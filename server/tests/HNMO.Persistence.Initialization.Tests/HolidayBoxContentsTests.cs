@@ -29,6 +29,7 @@ internal class HolidayBoxContentsTests
 
         using var s6Ctx = s6Provider.CreateNewConfigurationContext();
         var s6Config = (await s6Ctx.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        Assert.That(s6Config.PlugInConfigurations.Count(p => p.TypeId == new Guid("B5D19C4A-8E12-4F6B-9A31-7D2E4C8B1100")), Is.EqualTo(1));
 
         // GM Gift 14,52
         var gmGift = s6Config.Items.First(i => i.Group == 14 && i.Number == 52);
