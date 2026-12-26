@@ -114,6 +114,7 @@ public sealed class LiveCharacterViewCoreTests
             Height = 4,
             Durability = 90,
             Name = "Divine Sword of Archangel",
+            ItemSlot = new HNMO.Persistence.BasicModel.ItemSlotType(),
         };
         var sword = new HNMO.Persistence.BasicModel.Item
         {
@@ -147,7 +148,12 @@ public sealed class LiveCharacterViewCoreTests
             Assert.That(snap.ExcellentFlags, Is.EqualTo(1 << 2));
             Assert.That(snap.Rarity, Is.EqualTo("excellent"));
             Assert.That(snap.DataPack, Is.EqualTo(realm));
+            Assert.That(snap.IsStackable, Is.False, "it has a durability");
         });
+
+        var potions = new Item { Definition = new ItemDefinition { Group = 14, Number = 3, Width = 1, Height = 1, Durability = 255 }, Durability = 7, ItemSlot = 12 };
+        var potionSnapshot = LiveItemSnapshotBuilder.FromItem(potions, realm);
+        Assert.That((potionSnapshot.IsStackable, potionSnapshot.Durability), Is.EqualTo((true, 7)), "pieces");
 
         var armor = new Item
         {

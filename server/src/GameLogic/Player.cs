@@ -588,6 +588,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     }
 
     /// <summary>
+    /// Gets those who watch the game over the shoulder of this player (the live view): they see the same hits. Nobody
+    /// else is told about the damage between this player and others.
+    /// </summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<IWorldObserver, byte> HitWatchers { get; } = new();
+
+    /// <summary>
     /// Gets or sets the deserialized MU Helper player settings.
     /// </summary>
     public IMuHelperSettings? MuHelperSettings { get; set; }
@@ -943,11 +949,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
         if (hitInfo is { HealthDamage: 0, ShieldDamage: 0 })
         {
-            await this.InvokeViewPlugInAsync<IShowHitPlugIn>(p => p.ShowHitAsync(this, hitInfo)).ConfigureAwait(false);
-            if (attacker is IWorldObserver observer)
-            {
-                await observer.InvokeViewPlugInAsync<IShowHitPlugIn>(p => p.ShowHitAsync(this, hitInfo)).ConfigureAwait(false);
-            }
+            await this.ShowHitToBothAsync(attacker, hitInfo).ConfigureAwait(false);
 
             return hitInfo;
         }
@@ -2287,11 +2289,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             await this.ForEachWorldObserverAsync<IShowEffectPlugIn>(p => p.ShowEffectAsync(this, IShowEffectPlugIn.EffectType.ShieldBurst), true).ConfigureAwait(false);
         }
 
-        await this.InvokeViewPlugInAsync<IShowHitPlugIn>(p => p.ShowHitAsync(this, hitInfo)).ConfigureAwait(false);
-        if (attacker is IWorldObserver observer)
-        {
-            await observer.InvokeViewPlugInAsync<IShowHitPlugIn>(p => p.ShowHitAsync(this, hitInfo)).ConfigureAwait(false);
-        }
+        await this.ShowHitToBothAsync(attacker, hitInfo).ConfigureAwait(false);
 
         this.GameContext.PlugInManager.GetPlugInPoint<IAttackableGotHitPlugIn>()?.AttackableGotHit(this, attacker, hitInfo);
 
@@ -2829,9 +2827,39 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         var hitInfo = new HitInfo(0, (uint)burned, DamageAttributes.Undefined);
-        await this.InvokeViewPlugInAsync<IShowHitPlugIn>(p => p.ShowHitAsync(this, hitInfo)).ConfigureAwait(false);
-        await attacker.InvokeViewPlugInAsync<IShowHitPlugIn>(p => p.ShowHitAsync(this, hitInfo)).ConfigureAwait(false);
+        await this.ShowHitToBothAsync(attacker, hitInfo).ConfigureAwait(false);
         return burned;
+    }
+
+    /// <summary>
+    /// Shows a hit to this player and to those who watch over the shoulder of this player.
+    /// </summary>
+    /// <param name="target">The target which was hit.</param>
+    /// <param name="hitInfo">The hit.</param>
+    internal async ValueTask ShowHitAsync(IAttackable target, HitInfo hitInfo)
+    {
+        await this.InvokeViewPlugInAsync<IShowHitPlugIn>(p => p.ShowHitAsync(target, hitInfo)).ConfigureAwait(false);
+        foreach (var (watcher, _) in this.HitWatchers)
+        {
+            await watcher.InvokeViewPlugInAsync<IShowHitPlugIn>(p => p.ShowHitAsync(target, hitInfo)).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask ShowHitToBothAsync(IAttacker attacker, HitInfo hitInfo)
+    {
+        await this.ShowHitAsync(this, hitInfo).ConfigureAwait(false);
+        if (attacker is Player attackingPlayer)
+        {
+            await attackingPlayer.ShowHitAsync(this, hitInfo).ConfigureAwait(false);
+        }
+        else if (attacker is IWorldObserver observer)
+        {
+            await observer.InvokeViewPlugInAsync<IShowHitPlugIn>(p => p.ShowHitAsync(this, hitInfo)).ConfigureAwait(false);
+        }
+        else
+        {
+            // A monster doesn't look at anything.
+        }
     }
 
     /// <summary>Determines whether the attacker may hit this player at all (safe zones, restriction plug-ins, PvP).</summary>

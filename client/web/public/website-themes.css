@@ -6,7 +6,7 @@
 :root[data-website-theme="violet"] { --bg:#170f27;--panel:#291c40;--gold:#d8b0ff;--text:#f7efff;--muted:#c8b5de;--line:#644880;--theme-radius:3px 22px;--theme-art:url('/images/portal-themes/violet.webp'); }
 :root[data-website-theme="parchment"] { color-scheme:light;--bg:#f3ebd8;--panel:#fff8e9;--gold:#795015;--text:#302819;--muted:#655844;--line:#b8a782;--theme-radius:2px;--theme-art:url('/images/portal-themes/parchment.webp'); }
 :root[data-website-theme] body:not([data-website-page="game"]) { background:var(--bg);color:var(--text);font-size:1rem; }
-:root[data-website-theme] body:not([data-website-page="game"]) :is(h1,h2,h3) { font-family:'Noto Serif',Georgia,serif; }
+:root[data-website-theme] body:not([data-website-page="game"]) :is(h1,h2,h3) { font-family:'Noto Serif','Times New Roman',serif; } /* no Georgia: it has no Vietnamese letters */
 :root[data-website-theme] body:not([data-website-page="game"]) :is(.panel,.event,.mission,.boss,.slot,.stats,.grid>article,.world-card,.coin,.reset-card,.safety-box,.help-box) { background:var(--panel);border-color:var(--line);border-radius:var(--theme-radius); }
 :root[data-website-theme] body:not([data-website-page="game"]) :is(button,input,select,.primary,.secondary,.small-button) { border-radius:var(--theme-radius); }
 :root[data-website-theme] body:not([data-website-page="game"]) :is(input,select) { background:var(--bg);color:var(--text);border-color:var(--line); }

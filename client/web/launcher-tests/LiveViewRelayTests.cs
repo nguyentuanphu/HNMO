@@ -130,6 +130,34 @@ public sealed class LiveViewRelayTests
         Assert.That(this._requests.Single(), Does.Contain("google|").And.Contain("alice").And.Contain("Hero"));
     }
 
+    /// <summary>A browser doesn't tell a page why a WebSocket was refused: the page asks first and gets the reason, or "ok" without a stream.</summary>
+    [Test]
+    public async Task TellsTheReasonOfARefusalAsync()
+    {
+        this._spectate = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return context.Response.WriteAsJsonAsync(new { error = "vip_tier_required", requiredVipLevel = 2 });
+        };
+        var (refused, reason) = await this.AskAsync("http://" + this._address.Authority);
+        this._spectate = context => WriteFrameAsync(context, 1, "{\"type\":\"hello\"}"u8.ToArray());
+        var (allowed, answer) = await this.AskAsync("http://" + this._address.Authority);
+        var (foreign, _) = await this.AskAsync("https://elsewhere.example");
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused, Is.EqualTo(403));
+            Assert.That(reason, Does.Contain("vip_tier_required").And.Contain("2"));
+            Assert.That(allowed, Is.EqualTo(200));
+            Assert.That(answer, Is.EqualTo("{\"ok\":true}"));
+            Assert.That(foreign, Is.EqualTo(403));
+        });
+
+        // The questions don't count as people who watch.
+        using var first = await this.ConnectAsync();
+        using var second = await this.ConnectAsync();
+        Assert.That(first.State, Is.Not.EqualTo(WebSocketState.None));
+    }
+
     /// <summary>The page may only say "ping". Everything else ends the view, here and at the game server.</summary>
     [Test]
     public async Task IsReadOnlyAsync()
@@ -303,6 +331,15 @@ public sealed class LiveViewRelayTests
     {
         using var reader = new StreamReader(context.Request.Body);
         this._requests.Enqueue($"{context.Request.Headers[WebsiteSessions.AuthMethodHeaderName]}|{await reader.ReadToEndAsync()}");
+    }
+
+    private async Task<(int Status, string Text)> AskAsync(string origin)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(this._address, "/spectate?character=Hero"));
+        request.Headers.Add("Cookie", $"{WebsiteSessions.CookieName}={this._token}");
+        request.Headers.Add("Origin", origin);
+        using var response = await this._http.SendAsync(request);
+        return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
     }
 
     private async Task<ClientWebSocket> ConnectAsync()

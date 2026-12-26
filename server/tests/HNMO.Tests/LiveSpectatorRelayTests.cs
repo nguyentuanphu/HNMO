@@ -130,6 +130,47 @@ public sealed class LiveSpectatorRelayTests
         Assert.That(System.Text.Encoding.UTF8.GetString(await reader.NextPacketAsync(0x12).ConfigureAwait(false)), Does.Contain("Hero"));
     }
 
+    /// <summary>
+    /// The client of a slow device needs longer to load a map than a character may be gone: the view waits for it and goes on
+    /// in the new map. When the character then leaves the game, the view ends as usual.
+    /// </summary>
+    [Test]
+    public async Task WaitsForASlowMapChangeAsync()
+    {
+        await using var relay = this.Open();
+        var reader = new Reader(relay);
+        await reader.NextPacketAsync(0x12).ConfigureAwait(false);
+        await this._map.RemoveAsync(this._player).ConfigureAwait(false);
+        typeof(Player).GetProperty(nameof(Player.CurrentMap))!.GetSetMethod(true)!.Invoke(this._player, [null]);
+        await Task.Delay(TimeSpan.FromSeconds(7)).ConfigureAwait(false);
+        await this.MoveToMapAsync(this.CreateMap(3), new Point(20, 30)).ConfigureAwait(false);
+        using var map = JsonDocument.Parse(await reader.NextMessageAsync("map").ConfigureAwait(false));
+        Assert.That(map.RootElement.GetProperty("mapId").GetInt32(), Is.EqualTo(3));
+
+        this._found = null;
+        var last = (await reader.ReadToEndAsync().ConfigureAwait(false))[^1];
+        Assert.That(System.Text.Encoding.UTF8.GetString(last.Data.Span), Does.Contain("\"character_left\""));
+    }
+
+    /// <summary>The character leaves the game while its client still loads the new map: the view ends as for every other character which left.</summary>
+    [Test]
+    public async Task EndsWhenTheCharacterLeavesDuringAMapChangeAsync()
+    {
+        await using var relay = this.Open();
+        var reader = new Reader(relay);
+        await reader.NextPacketAsync(0x12).ConfigureAwait(false);
+        await this._map.RemoveAsync(this._player).ConfigureAwait(false);
+        typeof(Player).GetProperty(nameof(Player.CurrentMap))!.GetSetMethod(true)!.Invoke(this._player, [null]);
+        await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+        this._found = null;
+        var rest = await reader.ReadToEndAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(System.Text.Encoding.UTF8.GetString(rest[^1].Data.Span), Does.Contain("\"character_left\""));
+            Assert.That(rest.Where(f => f.Kind == LiveSpectatorFrameKind.Message).Select(f => System.Text.Encoding.UTF8.GetString(f.Data.Span)), Has.None.Contains("\"type\":\"map\""));
+        });
+    }
+
     /// <summary>Nobody in the game notices the viewer: no packet for the player when it comes, moves or goes.</summary>
     [Test]
     public async Task IsNotNoticedInTheGameAsync()
@@ -246,6 +287,66 @@ public sealed class LiveSpectatorRelayTests
         await relay.LocateableAddedAsync(npc).ConfigureAwait(false);
         Assert.That(npc.Observers, Does.Not.Contain(relay));
         await relay.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The viewer sees the damage which the followed character makes and takes. Another player next to it gets no packet more
+    /// than before, and a closed view gets nothing any more.
+    /// </summary>
+    [Test]
+    public async Task ShowsTheHitsOfTheCharacterOnlyToItsViewerAsync()
+    {
+        var (other, otherOutput) = CastleSiegeRemoteViewTestHelper.CreatePlayer(this._context, ClientVersionResolver.Resolve("20404"u8.ToArray()));
+        await PlayerTestHelper.EnterWorldAsync(other, PlayerTestHelper.CreateCharacter(this._context)).ConfigureAwait(false);
+        await other.CurrentMap!.RemoveAsync(other).ConfigureAwait(false);
+        typeof(Player).GetProperty(nameof(Player.CurrentMap))!.GetSetMethod(true)!.Invoke(other, [this._map]);
+        other.Position = new Point(101, 100);
+        await this._map.AddAsync(other).ConfigureAwait(false);
+
+        var relay = this.Open();
+        var reader = new Reader(relay);
+        await reader.NextPacketAsync(0x12).ConfigureAwait(false);
+        SpinWait.SpinUntil(() => !this._player.HitWatchers.IsEmpty, TimeSpan.FromSeconds(10));
+        Assert.That(this._player.HitWatchers.Keys, Is.EqualTo(new[] { relay }));
+
+        otherOutput.SetLength(0);
+        this._playerOutput.SetLength(0);
+        await this._player.ShowHitAsync(this._player, new HitInfo(77, 0, DamageAttributes.Undefined)).ConfigureAwait(false);
+        var hit = await reader.NextPacketAsync(0x11).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(hit, Is.Not.Empty);
+            Assert.That(this._playerOutput.Length, Is.GreaterThan(0));
+            Assert.That(otherOutput.Length, Is.Zero, "Others learn nothing about the damage.");
+            Assert.That(other.HitWatchers, Is.Empty);
+        });
+
+        // A hit of somebody else doesn't concern the viewer.
+        await other.ShowHitAsync(other, new HitInfo(1, 0, DamageAttributes.Undefined)).ConfigureAwait(false);
+        this._isAllowed = false;
+        var rest = await reader.ReadToEndAsync().ConfigureAwait(false);
+        Assert.That(rest.Where(f => f.Kind == LiveSpectatorFrameKind.Packet).Select(f => f.Data.Span[2]), Has.None.EqualTo((byte)0x11));
+        await relay.DisposeAsync().ConfigureAwait(false);
+        Assert.That(this._player.HitWatchers, Is.Empty);
+    }
+
+    /// <summary>A real hit on a monster reaches the viewer of the attacker.</summary>
+    [Test]
+    public async Task ShowsTheDamageOnAMonsterAsync()
+    {
+        await using var relay = this.Open();
+        var reader = new Reader(relay);
+        await reader.NextPacketAsync(0x12).ConfigureAwait(false);
+        SpinWait.SpinUntil(() => !this._player.HitWatchers.IsEmpty, TimeSpan.FromSeconds(10));
+        var definition = new HNMO.Persistence.BasicModel.MonsterDefinition { Id = Guid.NewGuid(), Number = 3, ObjectKind = NpcObjectKind.Monster, Designation = "Spider" };
+        definition.Attributes.Add(new HNMO.Persistence.BasicModel.MonsterAttribute { AttributeDefinition = HNMO.GameLogic.Attributes.Stats.Level, Value = 1 });
+        definition.Attributes.Add(new HNMO.Persistence.BasicModel.MonsterAttribute { AttributeDefinition = HNMO.GameLogic.Attributes.Stats.MaximumHealth, Value = 1000 });
+        var area = new HNMO.Persistence.BasicModel.MonsterSpawnArea { MonsterDefinition = definition, X1 = 101, X2 = 101, Y1 = 101, Y2 = 101, Quantity = 1 };
+        await using var monster = new Monster(area, definition, this._map, NullDropGenerator.Instance, Mock.Of<INpcIntelligence>(), this._context.PlugInManager, this._context.PathFinderPool);
+        monster.Initialize();
+        await (ValueTask)typeof(AttackableNpcBase).GetMethod("HitAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(monster, [new HitInfo(10, 0, DamageAttributes.Undefined), this._player, null, null])!;
+        Assert.That(await reader.NextPacketAsync(0x11).ConfigureAwait(false), Is.Not.Empty);
     }
 
     /// <summary>A closed view gives its place free for the next one.</summary>

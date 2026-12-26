@@ -109,6 +109,60 @@ public static class LiveSessionFacts
             .Sum(item => Math.Max(1, (int)item.Durability)) ?? 0;
 
     /// <summary>
+    /// Gets how much of the current level is done.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns>0 to 100, or <see langword="null"/> at the highest level.</returns>
+    public static double? GetExperiencePercent(Player player)
+    {
+        if (player.SelectedCharacter is not { } character || player.Attributes is not { } attributes)
+        {
+            return null;
+        }
+
+        var configuration = player.GameContext.Configuration;
+        var level = (int)attributes[Stats.Level];
+        if (level < configuration.MaximumLevel)
+        {
+            return CalculateExperiencePercent(player.GameContext.ExperienceTable, level, character.Experience);
+        }
+
+        var masterLevel = (int)attributes[Stats.MasterLevel];
+        return character.CharacterClass?.IsMasterClass is true && masterLevel < configuration.MaximumMasterLevel
+            ? CalculateExperiencePercent(player.GameContext.MasterExperienceTable, masterLevel, character.MasterExperience)
+            : null;
+    }
+
+    /// <summary>
+    /// Calculates how much of a level is done.
+    /// </summary>
+    /// <param name="experienceTable">The cumulative experience, indexed by level.</param>
+    /// <param name="level">The current level.</param>
+    /// <param name="experience">The experience of the character.</param>
+    /// <returns>0 to 100, or <see langword="null"/> without a next level.</returns>
+    public static double? CalculateExperiencePercent(long[] experienceTable, int level, long experience)
+    {
+        if (level < 0 || !experienceTable.HasNextLevel(level))
+        {
+            return null;
+        }
+
+        var start = experienceTable[level];
+        var needed = experienceTable[level + 1] - start;
+        return needed <= 0 ? null : Math.Round(Math.Clamp((experience - start) * 100.0 / needed, 0, 100), 2);
+    }
+
+    /// <summary>
+    /// Gets where the auto play of an offline character looks for monsters.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The area, or <see langword="null"/>, if the character doesn't hunt offline.</returns>
+    public static LiveHuntingArea? GetHuntingArea(Player player)
+        => player is OfflinePlayer { IsOffTrade: false } offline
+            ? new LiveHuntingArea(offline.HuntingOrigin.X, offline.HuntingOrigin.Y, CombatHandler.CalculateHuntingRange(offline.MuHelperSettings))
+            : null;
+
+    /// <summary>
     /// Determines whether the auto play fights for the character, online or offline.
     /// </summary>
     /// <param name="player">The player.</param>

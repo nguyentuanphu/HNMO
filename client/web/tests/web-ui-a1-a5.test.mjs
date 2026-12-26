@@ -116,3 +116,11 @@ test('Themes, data-points, season link preservation & A5 phone QR checks', () =>
   assert.match(sessionSrc, /appendSeasonToUrl\('\/account\.html\?play=1', season\)/);
   assert.match(sessionSrc, /hashParams\.set\('season',\s*(?:targetSeason|season)\)/);
 });
+
+test('on phones the season buttons of the account page stand two in a row over the whole width', () => {
+  const css = fs.readFileSync(new URL('../public/account-dashboard.css', import.meta.url), 'utf8');
+  const phone = css.slice(css.indexOf('@media (max-width: 600px)'));
+  assert.match(phone.slice(0, phone.indexOf('\n}')), /#accountRealmSwitcher \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); grid-column: 1 \/ -1;/);
+  const page = fs.readFileSync(new URL('../src/accountPage.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(page, /switcher\.style/, 'a style on the element would win over the style sheet');
+});

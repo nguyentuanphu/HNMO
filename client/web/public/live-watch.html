@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>HNMO</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #e6d2a0; font: 13px "DejaVu Sans", sans-serif; }
+    #view { display: block; width: 100%; height: 100%; }
+    #liveLine, #liveTurn, #liveNotice { position: absolute; pointer-events: none; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
+    #liveLine { left: 10px; top: 8px; z-index: 20; }
+    #liveLine:not(:empty), #liveTurn:not(:empty) { width: fit-content; padding: 2px 6px; background: rgb(0 0 0 / 55%); }
+    #liveNames { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 12; font-size: 12px; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
+    #liveNames span { position: absolute; left: 0; top: 0; white-space: nowrap; color: #fff; }
+    #liveNames .watched { color: #ffd76a; font-weight: bold; }
+    #liveTurn { left: 10px; right: 10px; top: 36px; z-index: 20; }
+    #liveNotice { inset: 0; z-index: 16; display: grid; place-items: center; padding: 0 16px; text-align: center; }
+    #liveButtons { position: absolute; right: 6px; bottom: 2px; z-index: 20; display: none; gap: 8px; }
+    .watching #liveButtons { display: flex; }
+    #liveButtons button { min-height: 44px; padding: 0; border: 0; background: none; color: #e6d2a0; font: 11px "DejaVu Sans", sans-serif; cursor: pointer; }
+    #liveButtons button[hidden] { display: none; }
+    #liveButtons span { display: grid; place-items: center; width: 108px; height: 29px; background: var(--button) 0 0 no-repeat; white-space: nowrap; }
+    #liveButtons button:hover span { background-position-y: -29px; }
+    #liveButtons button:active span { background-position-y: -58px; }
+    #liveButtons button:focus-visible span { outline: 2px solid #e6d2a0; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/build/three.module.min.js",
+        "three/examples/jsm/loaders/KTX2Loader.js": "/vendor/three/examples/jsm/loaders/KTX2Loader.js"
+      }
+    }
+  </script>
+</head>
+<body data-no-i18n>
+  <canvas id="view"></canvas>
+  <div id="liveNames"></div>
+  <div id="liveLine"></div>
+  <div id="liveTurn"></div>
+  <div id="liveNotice" role="status"></div>
+  <div id="liveButtons">
+    <button id="liveSound" type="button"><span></span></button>
+    <button id="liveFullscreen" type="button"><span></span></button>
+  </div>
+  <script type="module" src="/js/live/liveWatchPage.js"></script>
+</body>
+</html>

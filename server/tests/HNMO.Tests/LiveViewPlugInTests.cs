@@ -274,6 +274,19 @@ public sealed class LiveViewPlugInTests
         }
     }
 
+    /// <summary>The bar of the level: what is done of the current level, and nothing at the highest one.</summary>
+    /// <param name="level">The level.</param>
+    /// <param name="experience">The experience of the character.</param>
+    /// <param name="expected">The expected percent.</param>
+    [TestCase(1, 100, 0.0)]
+    [TestCase(1, 175, 25.0)]
+    [TestCase(1, 400, 100.0)]
+    [TestCase(1, 50, 0.0)]
+    [TestCase(2, 500, 12.5)]
+    [TestCase(3, 1200, null)]
+    public void CalculatesThePercentOfTheLevel(int level, long experience, double? expected)
+        => Assert.That(LiveSessionFacts.CalculateExperiencePercent([0, 100, 400, 1200], level, experience), Is.EqualTo(expected));
+
     /// <summary>The VIP level counts the same for a character in the game and for a stored one: also VIP which the host gave without a membership.</summary>
     [Test]
     public void CountsTheVipOfTheHost()
