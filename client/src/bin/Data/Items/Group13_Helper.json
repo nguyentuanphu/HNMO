@@ -985,7 +985,7 @@
       "tooltipLayout": "noDurabilityLine",
       "width": 1,
       "height": 2,
-      "durability": 128,
+      "durability": 1,
       "repairable": false,
       "classRequirements": {
         "darkWizard": 1,
@@ -1021,7 +1021,7 @@
       "tooltipLayout": "noDurabilityLine",
       "width": 1,
       "height": 2,
-      "durability": 128,
+      "durability": 1,
       "repairable": false,
       "classRequirements": {
         "darkWizard": 1,
@@ -1072,7 +1072,7 @@
       "tooltipLayout": "noDurabilityLine",
       "width": 2,
       "height": 2,
-      "durability": 255,
+      "durability": 1,
       "repairable": false,
       "classRequirements": {
         "darkWizard": 1,

@@ -727,7 +727,8 @@ static int64_t FixedPrice(int type)
     }
 }
 
-int64_t ItemValue(const ITEM* ip, int goldType)
+// The price of the item; a stack whose price has no pieces in it yet costs `pieces` times as much.
+static int64_t PriceOf(const ITEM* ip, int goldType, int64_t pieces)
 {
     if (ip->Type == -1) return 0;
 
@@ -737,7 +738,7 @@ int64_t ItemValue(const ITEM* ip, int goldType)
 
     if (p->iZen != 0)
     {
-        Gold = p->iZen;
+        Gold = std::min<int64_t>(p->iZen * pieces, 2000000000LL);
 
         if (goldType)
         {
@@ -754,6 +755,7 @@ int64_t ItemValue(const ITEM* ip, int goldType)
 
     int Type = ip->Type / MAX_ITEM_INDEX;
     int Level = ip->Level;
+    const bool isWing = GameLogic::Items::IsWingItem(ip);
     bool Excellent = false;
     for (int i = 0; i < ip->SpecialNum; i++)
     {
@@ -770,10 +772,13 @@ int64_t ItemValue(const ITEM* ip, int goldType)
         case AT_IMPROVE_DAMAGE_PERCENT:
         case AT_IMPROVE_MAGIC_LEVEL:
         case AT_IMPROVE_MAGIC_PERCENT:
-        case AT_IMPROVE_ATTACK_SPEED:
         case AT_IMPROVE_GAIN_LIFE:
         case AT_IMPROVE_GAIN_MANA:
             Excellent = true;
+            break;
+        case AT_IMPROVE_ATTACK_SPEED:
+            // The attack speed of second wings is one of their own options, no excellent one.
+            Excellent = Excellent || !isWing;
             break;
         }
     }
@@ -1213,6 +1218,7 @@ int64_t ItemValue(const ITEM* ip, int goldType)
             case AT_SKILL_BEAST_UPPERCUT:
             case AT_SKILL_BEAST_UPPERCUT_STR:
             case AT_SKILL_BEAST_UPPERCUT_MASTERY:
+            case AT_SKILL_PHOENIX_SHOT:
                 Gold += (long long)((double)Gold * 1.5f);
                 break;
             case AT_IMPROVE_DAMAGE:
@@ -1270,8 +1276,10 @@ int64_t ItemValue(const ITEM* ip, int goldType)
             case AT_IMPROVE_MAGIC_PERCENT:
             case AT_IMPROVE_GAIN_LIFE:
             case AT_IMPROVE_GAIN_MANA:
-            case AT_IMPROVE_ATTACK_SPEED:
                 Gold += Gold;
+                break;
+            case AT_IMPROVE_ATTACK_SPEED:
+                Gold += isWing ? (int64_t)((double)Gold * 25 / 100) : Gold;
                 break;
             case AT_IMPROVE_EVADE:
                 Gold += Gold;
@@ -1288,9 +1296,11 @@ int64_t ItemValue(const ITEM* ip, int goldType)
                 break;
             }
         }
-        Gold += g_SocketItemMgr.CalcSocketBonusItemValue(ip, Gold);
+        // The option of the Jewel of Guardian (380). Sockets don't count: the server's price has none.
+        if (ip->option_380)
+            Gold += Gold * 16 / 100;
     }
-    Gold = std::min<int64_t>(Gold, 2000000000LL);
+    Gold = std::min<int64_t>(Gold * pieces, 2000000000LL);
 
     if (goldType == 2)
     {
@@ -1318,9 +1328,9 @@ int64_t ItemValue(const ITEM* ip, int goldType)
     else if (ip->Type == ITEM_CLAW_OF_BEAST)
         Gold = (long long)ip->Durability * 1000 * share;
     else if (ip->Type == ITEM_FRAGMENT_OF_HORN)
-        Gold = 10000 * share;
+        Gold = 10000 * share * pieces;
     else if (ip->Type == ITEM_BROKEN_HORN)
-        Gold = 30000 * share;
+        Gold = 30000 * share * pieces;
     else if (ip->Type == ITEM_HORN_OF_FENRIR)
         Gold = 50000 * share;
 
@@ -1390,6 +1400,27 @@ EXIT_CALCULATE:
         Gold = 0;
 
     return (int64_t)Gold;
+}
+
+int64_t ItemValue(const ITEM* ip, int goldType)
+{
+    if (ip->Type == -1) return 0;
+
+    const ITEM_ATTRIBUTE& attribute = ItemAttribute[ip->Type];
+    int64_t pieces = 1;
+    if (ip->Durability > 1 && attribute.Durability <= 1 && attribute.m_byItemSlot >= MAX_EQUIPMENT && !GameLogic::Items::IsDarkLordPet(ip))
+    {
+        // A stack costs its pieces (the server's ScaleByQuantity); the items which always were counted by the piece
+        // (potions, Symbol of Kundun, ...) have them in their price.
+        ITEM one = *ip;
+        one.Durability = 1;
+        if (PriceOf(ip, 0, 1) == PriceOf(&one, 0, 1))
+        {
+            pieces = ip->Durability;
+        }
+    }
+
+    return PriceOf(ip, goldType, pieces);
 }
 
 bool IsRequireEquipItem(ITEM* pItem)
