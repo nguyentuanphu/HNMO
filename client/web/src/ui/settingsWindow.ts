@@ -17,6 +17,7 @@ import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { currentSeason } from '../dataRoot.js';
 import { audioSystem, MAX_VOLUME_LEVEL } from '../audio/audioSystem.js';
 import { fittedPanelScale, setUiScalePercent, typographyScale } from './nativeText.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { setWordFilter, wordFilterOn } from '../game/chatExtras.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import {
@@ -350,6 +351,30 @@ export class SettingsWindow {
   private place(): void {
     const panel = this.doc?.root;
     if (!panel) return;
+    const frame = this.doc?.seasonNine;
+    if (frame) {
+      const shell = this.doc?.$('#opt_shell') ?? panel;
+      const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
+      const width = frame.width * unit;
+      const height = frame.height * unit;
+      const scroll = isShortLandscape();
+      const scale = scroll ? (frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit) : fittedPanelScale(width, height, typographyScale());
+      const effective = scale * unit;
+      this.doc?.setScale(effective);
+      Object.assign(shell.style, {
+        position: 'absolute',
+        left: '50%',
+        top: '50%',
+        right: 'auto',
+        bottom: 'auto',
+        maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+        overflowY: scroll ? 'auto' : '',
+        overflowX: scroll ? 'hidden' : '',
+        transform: `translate(-50%, -50%) scale(${effective.toFixed(3)})`,
+        transformOrigin: 'center center',
+      });
+      return;
+    }
     const scale = fittedPanelScale(440, 310, typographyScale());
     this.doc?.setScale(scale);
     panel.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;

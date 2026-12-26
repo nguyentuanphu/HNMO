@@ -5,7 +5,8 @@
 // pointer over a player, with the name in red when the player is too far. Escape and the X close it.
 
 import { isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { nativeTextPx, uiScale, fittedDockTop, fittedPanelScale } from './nativeText.js';
+import { nativeTextPx, uiScale, fittedDockTop, fittedPanelScale, framedTop } from './nativeText.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import type { Character } from '../game/characters.js';
 
 export const Command = {
@@ -198,6 +199,27 @@ export class CommandWindow {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
+    const frame = this.doc.seasonNine;
+    if (frame) {
+      const unit = SEASON_NINE_UNIT;
+      const width = frame.width * unit;
+      const height = frame.height * unit;
+      const scroll = isShortLandscape();
+      const scale = scroll ? 1 / unit : fittedPanelScale(width, height);
+      const effective = scale * unit;
+      this.doc.setScale(effective);
+      Object.assign(panel.style, {
+        left: `${window.innerWidth - width * scale}px`,
+        top: `${scroll ? 10 : framedTop(frame.top * unit, height, scale)}px`,
+        maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+        overflowY: scroll ? 'auto' : '',
+        overflowX: scroll ? 'hidden' : '',
+        transform: `scale(${effective})`,
+        transformOrigin: 'left top',
+      });
+      this.refresh();
+      return;
+    }
     const scale = fittedPanelScale(PANEL_WIDTH, 429);
     const compact = isTouchViewport() && (window.innerHeight <= 520 || window.innerWidth <= 820);
     this.doc.setScale(scale);

@@ -2,7 +2,8 @@
 // Displays Dark Horse (slot 8, group 13 number 4) and Dark Raven / Dark Spirit (slot 1, group 13
 // number 5) level, life, EXP, calculated damage/speed, charisma requirement, and Dark Raven commands.
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { nativeTextPx, dockTop, uiScale } from './nativeText.js';
+import { nativeTextPx, dockTop, uiScale, fittedPanelScale, framedTop } from './nativeText.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { Equipment, type Inventory, type Item } from '../game/inventory.js';
 import type { CharacterStats } from '../game/stats.js';
 import type { Connection } from '../net/connection.js';
@@ -269,6 +270,27 @@ export class PetInfoWindow {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
+    const frame = this.doc.seasonNine;
+    if (frame) {
+      const unit = SEASON_NINE_UNIT;
+      const width = frame.width * unit;
+      const height = frame.height * unit;
+      const scroll = isShortLandscape();
+      const scale = scroll ? 1 / unit : fittedPanelScale(width * 2, height);
+      const effective = scale * unit;
+      this.doc.setScale(effective);
+      Object.assign(panel.style, {
+        left: `${Math.max(0, window.innerWidth - width * 2 * scale)}px`,
+        top: `${scroll ? 10 : framedTop(frame.top * unit, height, scale)}px`,
+        maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+        overflowY: scroll ? 'auto' : '',
+        overflowX: scroll ? 'hidden' : '',
+        transform: `scale(${effective})`,
+        transformOrigin: 'left top',
+      });
+      this.refresh();
+      return;
+    }
     const scale = uiScale();
     this.doc.setScale(scale);
     // Docks in slot 2 immediately left of CharacterWindow (slot 1 at right edge).
