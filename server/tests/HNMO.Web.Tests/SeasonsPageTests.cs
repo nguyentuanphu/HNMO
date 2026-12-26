@@ -536,7 +536,7 @@ public class SeasonsPageTests
     /// <param name="expectedRealmLabel">Expected localized realm label.</param>
     /// <returns>The test task.</returns>
     [TestCase("en", "Classic 0.97d")]
-    [TestCase("vi", "Cổ điển 0.97d")]
+    [TestCase("vi", "Classic 0.97d")]
     public async Task SeasonStartingBannerShowsRestartedRealmNameInEnAndViAsync(string cultureName, string expectedRealmLabel)
     {
         var previous = CultureInfo.CurrentUICulture;

@@ -80,7 +80,7 @@ public static class LauncherLocalization
             ["SettingsCancel"] = ("Cancel", "Hủy"),
             ["SettingsReadOnlyWarning"] = ("User settings file client.ini is read-only. Check write permissions on your HNMO settings folder to save game settings.", "Tệp cài đặt client.ini đang ở chế độ chỉ đọc. Hãy kiểm tra quyền ghi của thư mục cài đặt HNMO để lưu cài đặt."),
             ["SupportTitle"] = ("Support & Maintenance", "Hỗ trợ & Bảo trì"),
-            ["SupportRepairFiles"] = ("Verify & repair game files", "Kiểm tra & sửa tệp game"),
+            ["SupportRepairFiles"] = ("Repair files", "Sửa lỗi tệp game"),
             ["SupportReportProblem"] = ("Export problem report (.zip)", "Xuất báo lỗi (.zip)"),
             ["SupportCommunityLinks"] = ("Community & links", "Cộng đồng & liên kết"),
             ["SupportAccountFallback"] = ("Password sign-in (advanced)", "Đăng nhập bằng mật khẩu"),
@@ -99,7 +99,7 @@ public static class LauncherLocalization
             ["UpdateModalTitle"] = ("Update game", "Cập nhật game"),
             ["UpdateModalMessage"] = ("Version {0} is available ({1}). Install now before joining the realm?", "Phiên bản {0} đã sẵn sàng ({1}). Cập nhật ngay trước khi vào game?"),
             ["UpdateModalProceed"] = ("Update and play", "Cập nhật rồi chơi"),
-            ["ErrorGameMissing"] = ("Game binary (HNMO-game.app / Main) was not found in the client folder. Run Verify & repair game files or reinstall the client.", "Không tìm thấy tệp chạy game (HNMO-game.app / Main) trong thư mục client. Hãy chạy Kiểm tra & sửa tệp game hoặc cài lại client."),
+            ["ErrorGameMissing"] = ("Game binary (HNMO-game.app / Main) was not found in the client folder. Run Repair files or reinstall the client.", "Không tìm thấy tệp chạy game (HNMO-game.app / Main) trong thư mục client. Hãy chạy Sửa lỗi tệp game hoặc cài lại client."),
             ["ErrorLaunchFailed"] = ("Unable to start the game client: {0}", "Không thể khởi chạy game: {0}"),
             ["ProgressVerifying"] = ("Verifying game files ({0}%)…", "Đang kiểm tra tệp game ({0}%)…"),
             ["ProgressDownloading"] = ("Downloading update ({0}%)…", "Đang tải bản cập nhật ({0}%)…"),
@@ -127,11 +127,11 @@ public static class LauncherLocalization
             ["ErrorOpenBrowserFailed"] = ("Only https:// links can be opened in your browser.", "Chỉ mở được các liên kết https:// trên trình duyệt."),
             ["StatusLanScanEmpty"] = ("No servers found on your local network.", "Không tìm thấy server nào trong mạng nội bộ (LAN)."),
             ["StatusLanScanFound"] = ("Found {0} server(s) on your local network.", "Tìm thấy {0} server trong mạng nội bộ (LAN)."),
-            ["PakErrorMissingFiles"] = ("Missing required game files ({0}). Run Verify & repair game files or reinstall.", "Thiếu tệp trò chơi bắt buộc ({0}). Hãy chạy Kiểm tra & sửa tệp game hoặc cài lại."),
+            ["PakErrorMissingFiles"] = ("Missing required game files ({0}). Run Repair files or reinstall.", "Thiếu tệp trò chơi bắt buộc ({0}). Hãy chạy Sửa lỗi tệp game hoặc cài lại."),
             ["PakErrorUnsignedBuild"] = ("Game files are missing a signature (unsigned test build).", "Tệp trò chơi chưa có chữ ký (bản thử nghiệm chưa ký)."),
-            ["PakErrorInvalidSignature"] = ("Game data signature verification failed. Run Verify & repair game files.", "Chữ ký dữ liệu game không hợp lệ. Hãy chạy Kiểm tra & sửa tệp game."),
-            ["PakErrorInvalidManifest"] = ("Game data manifest is invalid. Run Verify & repair game files.", "Tệp kê khai dữ liệu game không hợp lệ. Hãy chạy Kiểm tra & sửa tệp game."),
-            ["PakErrorMismatch"] = ("Game data does not match its manifest. Run Verify & repair game files.", "Dữ liệu game không khớp với tệp kê khai. Hãy chạy Kiểm tra & sửa tệp game."),
+            ["PakErrorInvalidSignature"] = ("Game data signature verification failed. Run Repair files.", "Chữ ký dữ liệu game không hợp lệ. Hãy chạy Sửa lỗi tệp game."),
+            ["PakErrorInvalidManifest"] = ("Game data manifest is invalid. Run Repair files.", "Tệp kê khai dữ liệu game không hợp lệ. Hãy chạy Sửa lỗi tệp game."),
+            ["PakErrorMismatch"] = ("Game data does not match its manifest. Run Repair files.", "Dữ liệu game không khớp với tệp kê khai. Hãy chạy Sửa lỗi tệp game."),
         };
 
     /// <summary>

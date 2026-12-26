@@ -337,7 +337,7 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
                     {
                         var isViClassic = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
                         <div class="alert alert-info py-1 px-2 small mb-2" id="season-classic-starting-note">
-                            @(isViClassic ? "Lần khởi động đầu tiên của Cổ điển 0.97d mất vài phút." : "The first start of Classic 0.97d takes a few minutes.")
+                            @(isViClassic ? "Lần khởi động đầu tiên của Classic 0.97d mất vài phút." : "The first start of Classic 0.97d takes a few minutes.")
                         </div>
                     }
                     @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Classic, out var classicErrLive) && !string.IsNullOrWhiteSpace(classicErrLive.LastError))
