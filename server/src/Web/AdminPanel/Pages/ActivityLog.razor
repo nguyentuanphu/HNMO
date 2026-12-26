@@ -178,4 +178,74 @@ else if (this._configuration is { } c)
             }
         </div>
     </section>
+
+    @if (!this.IsSharedHostPanel)
+    {
+        <section class="card mb-3" id="al-cleanup">
+        <div class="card-body">
+            <h2 class="h5 mb-2">@L("Clean up old archived records", "Dọn dẹp nhật ký lưu trữ cũ")</h2>
+            <p class="text-muted small mb-3">
+                @L("Back up old archived entries to save/backups, verify the backup by reading it back, and only then delete them in small batches. Open trades, coins, and escrow records are preserved.", "Sao lưu các dòng nhật ký lưu trữ cũ vào save/backups, kiểm tra lại tệp sao lưu rồi mới xoá theo từng lô nhỏ. Giao dịch đang mở, coin và ký gửi luôn được giữ lại.")
+            </p>
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label" for="al-cleanup-days">@L("Older than", "Cũ hơn")</label>
+                    <select class="form-select" id="al-cleanup-days" @bind="this.CleanupOlderThanDays">
+                        <option value="90">@L("90 days", "90 ngày")</option>
+                        <option value="180">@L("180 days", "180 ngày")</option>
+                        <option value="365">@L("1 year", "1 năm")</option>
+                    </select>
+                </div>
+                <div class="col-md-auto">
+                    <button type="button" class="btn btn-outline-secondary" id="al-cleanup-preview" title="@L("Count eligible old archived rows and estimate space", "Đếm số dòng lưu trữ cũ đủ điều kiện và ước tính dung lượng")" disabled="@(this._isPreviewing || this._isCleaning)" @onclick="this.PreviewCleanupAsync">
+                        @(this._isPreviewing ? L("Checking...", "Đang kiểm tra...") : L("Preview", "Xem trước"))
+                    </button>
+                </div>
+            </div>
+
+            @if (this._isPreviewing || this._isCleaning)
+            {
+                <div class="alert alert-secondary mt-3 mb-2 d-flex align-items-center gap-2" id="al-cleanup-working" role="status">
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    <span>
+                        @(this._isPreviewing
+                            ? L("Counting archived rows and estimating space (large tables may take a moment)...", "Đang đếm số dòng lưu trữ và ước tính dung lượng (bảng lớn có thể mất chút thời gian)...")
+                            : L("Backing up, verifying, and deleting archived rows in small batches...", "Đang sao lưu, kiểm tra lại tệp và xoá từng lô nhỏ..."))
+                    </span>
+                </div>
+            }
+
+            @if (this._cleanupPreview is { } preview)
+            {
+                <div class="alert alert-info mt-3 mb-2" id="al-cleanup-summary" role="status">
+                    <strong>Season:</strong> @preview.SeasonName |
+                    <strong>@L("Rows:", "Số dòng:")</strong> @preview.RowCount |
+                    <strong>@L("Estimated space:", "Dung lượng ước tính:")</strong> @FormatBytes(preview.EstimatedBytes)
+                </div>
+
+                @if (preview.RowCount > 0)
+                {
+                    <div class="row g-2 align-items-end mt-2">
+                        <div class="col-md-4">
+                            <label class="form-label" for="al-cleanup-confirm">@L("Type CLEANUP to confirm", "Nhập DONDEP để xác nhận")</label>
+                            <input type="text" class="form-control" id="al-cleanup-confirm" placeholder="@L("CLEANUP", "DONDEP")" @bind="this._cleanupConfirmText" @bind:event="oninput" />
+                        </div>
+                        <div class="col-md-auto">
+                            <button type="button" class="btn btn-danger" id="al-cleanup-run" title="@L("Back up eligible rows to save/backups, verify, and delete in small batches", "Sao lưu các dòng đủ điều kiện vào save/backups, kiểm tra lại rồi xoá theo từng lô nhỏ")" disabled="@(!this.CanRunCleanup)" @onclick="this.RunCleanupAsync">
+                                @(this._isCleaning ? L("Backing up & deleting...", "Đang sao lưu & xoá...") : L("Back up and delete", "Sao lưu và xoá"))
+                            </button>
+                        </div>
+                    </div>
+                }
+            }
+
+            @if (this._lastCleanupResult is { } result)
+            {
+                <div class="alert alert-success mt-3 mb-0" id="al-cleanup-result" role="status">
+                    @L($"Backed up and deleted {result.DeletedRows} archived rows ({result.BackupFileName}).", $"Đã sao lưu và xoá {result.DeletedRows} dòng lưu trữ ({result.BackupFileName}).")
+                </div>
+            }
+        </div>
+        </section>
+    }
 }
