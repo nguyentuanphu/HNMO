@@ -48,4 +48,8 @@ void ToggleHnmoWindow(const HnmoWindow& window);
 
 // Closes the open HNMO windows; false when none was open.
 bool CloseHnmoWindows();
+
+// They share one place on the screen: when another one opens, by key, menu, link or packet, the one before it closes.
+// Runs once per frame.
+void KeepOneHnmoWindow();
 } // namespace mu::ui::hnmo

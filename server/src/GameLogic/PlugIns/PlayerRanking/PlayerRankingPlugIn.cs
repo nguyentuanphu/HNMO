@@ -175,10 +175,10 @@ public sealed class PlayerRankingPlugIn :
 
         var allocations = new (AttributeDefinition Attr, int Amount, string LabelEn, string LabelVi)[]
         {
-            (Stats.BaseStrength, plan.Strength, "STR", "Sức Mạnh"),
-            (Stats.BaseAgility, plan.Agility, "AGI", "Nhanh Nhẹn"),
-            (Stats.BaseVitality, plan.Vitality, "VIT", "Thể Lực"),
-            (Stats.BaseEnergy, plan.Energy, "ENE", "Năng Lượng"),
+            (Stats.BaseStrength, plan.Strength, "STR", "Sức mạnh"),
+            (Stats.BaseAgility, plan.Agility, "AGI", "Nhanh nhẹn"),
+            (Stats.BaseVitality, plan.Vitality, "VIT", "Thể lực"),
+            (Stats.BaseEnergy, plan.Energy, "ENE", "Năng lượng"),
             (Stats.BaseLeadership, plan.Command, "CMD", "Mệnh Lệnh"),
         };
 

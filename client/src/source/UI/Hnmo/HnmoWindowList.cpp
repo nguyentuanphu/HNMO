@@ -10,6 +10,7 @@
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
 #include "UI/Hnmo/HnmoRankingWindow.h"
 #include "UI/Hnmo/HnmoShortcuts.h"
+#include "UI/Hnmo/HnmoStatWindows.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 
 namespace mu::ui::hnmo
@@ -45,6 +46,8 @@ const HnmoWindow kWindows[] = {
     Entry<CHnmoLuckyNumberWindow>("luckyNumber", "lucky_number_window", "Lucky number", "Số may mắn", true, false),
     Entry<CHnmoTopRacesWindow>("topRaces", "hnmo_top_races", "Top races", "Đua top", true, false),
     Entry<CHnmoRankingWindow>("rankings", "ranking_window", "Rankings", "Bảng xếp hạng", true, false),
+    Entry<CHnmoAddStatsWindow>("addStats", "add_stats_window", "Add stats", "Cộng điểm", true, false),
+    Entry<CHnmoTopUpMilestonesWindow>("topUpMilestones", "topup_milestones_window", "Top-up milestones", "Thưởng mốc nạp", true, false),
     Entry<CHnmoSeasonPlanWindow>("seasonPlan", "season_plan_window", "Season plan", "Lộ trình mùa", false, false),
     Entry<CHnmoArenaWindow>("arena", "arena_window", "Arena", "Đấu trường", true, true),
     Entry<CHnmoNewsWindow>("news", "news_window", "News", "Tin tức", true, false),
@@ -93,5 +96,18 @@ bool CloseHnmoWindows()
         closed = true;
     }
     return closed;
+}
+
+void KeepOneHnmoWindow()
+{
+    static const HnmoWindow* s_Shown = nullptr;
+    const HnmoWindow* newest = nullptr;
+    for (const HnmoWindow& window : kWindows)
+        if (window.isOpen() && (newest == nullptr || newest == s_Shown))
+            newest = &window;
+    for (const HnmoWindow& window : kWindows)
+        if (&window != newest && window.isOpen())
+            window.close();
+    s_Shown = newest;
 }
 } // namespace mu::ui::hnmo

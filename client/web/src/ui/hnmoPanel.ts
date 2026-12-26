@@ -20,6 +20,8 @@ export class HnmoModalPanel {
   readonly root: HTMLDivElement;
   readonly body: HTMLDivElement;
   private readonly titleEl: HTMLHeadingElement;
+  /** These windows share one place on the screen: opening one closes the one before it, as on the desktop. */
+  private static shown: HnmoModalPanel | null = null;
   private openState = false;
   private onCloseCallback?: () => void;
 
@@ -77,6 +79,8 @@ export class HnmoModalPanel {
   }
 
   open(): void {
+    if (HnmoModalPanel.shown !== this) HnmoModalPanel.shown?.close();
+    HnmoModalPanel.shown = this;
     this.openState = true;
     this.root.hidden = false;
     syncOpenPanelState();

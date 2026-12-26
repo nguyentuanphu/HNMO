@@ -1,0 +1,29 @@
+<rml>
+<head>
+	<title>HNMO Add stats</title>
+	<link type="text/template" href="hnmo_window.rml"/>
+</head>
+<body template="hnmo_window" data-panel="390" data-model="add_stats_window">
+	<div class="hnmo-close" data-event-click="as_close"></div>
+	<span class="hnmo-line hnmo-center hnmo-hint">{{points_text}}</span>
+	<div class="hnmo-scroll scroll-pane">
+		<div class="hnmo-row" data-for="r : rows">
+			<div class="hnmo-row-text">
+				<span class="hnmo-row-title">{{r.name}}</span>
+				<span class="hnmo-line">{{r.change}}</span>
+			</div>
+			<div class="hnmo-input-row hnmo-stat-field"><input type="text" class="text-field" maxlength="6" data-value="r.amount" data-event-change="as_typed(r.stat)"/></div>
+			<div class="hnmo-actions hnmo-stat-steps">
+				<div class="hnmo-btn" data-class-disabled="can_add == false" data-event-click="as_add(r.stat, 10)">+10</div>
+				<div class="hnmo-btn" data-class-disabled="can_add == false" data-event-click="as_add(r.stat, 100)">+100</div>
+				<div class="hnmo-btn" data-class-disabled="can_add == false" data-event-click="as_max(r.stat)">{{max_label}}</div>
+			</div>
+		</div>
+	</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn hnmo-btn-primary" data-class-disabled="can_apply == false" data-event-click="as_apply">{{apply_label}}</div>
+		<div class="hnmo-btn" data-class-disabled="can_apply == false" data-event-click="as_reset">{{reset_label}}</div>
+		<div class="hnmo-btn" data-event-click="as_close">{{close_label}}</div>
+	</div>
+</body>
+</rml>
