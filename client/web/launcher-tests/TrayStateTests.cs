@@ -784,4 +784,41 @@ public class TrayStateTests
 
         Assert.That(TrayState.UpdateStatusMessage("unknownKey", "raw fallback", "vi"), Is.EqualTo("raw fallback"));
     }
+
+    [Test]
+    public void FormatRecentActivityLine_TranslatesKnownLinesInEnAndVi_AndDropsUnknownLines()
+    {
+        var knownInputs = new[]
+        {
+            "HNMO is ready",
+            "HNMO is starting...",
+            "HNMO stopped",
+            "HNMO is stopping",
+            "2026-12-26 06:46:42 (Sydney) restored hnmo-backup-20261226-062342.zip: backup of this folder; install id unchanged.",
+            "ConnectServer port 44406 (bridge 30406), hello/server-list: the relay closed the connection",
+            "Starting S6 realm.",
+            "Restarting S6 realm.",
+            "Stopped S6 realm.",
+            "Maintenance mode enabled.",
+            "Maintenance mode disabled.",
+            "Weekend boost (2x EXP) enabled.",
+            "Weekend boost (2x EXP) disabled.",
+            "Scheduled restart in 5 min.",
+            "Scheduled restart cancelled.",
+            "Backup completed (hnmo-backup-1.zip, DB dump included).",
+            "Backup without the players' data (hnmo-backup-1.zip): the database could not be saved.",
+        };
+
+        foreach (var raw in knownInputs)
+        {
+            var en = TrayState.FormatRecentActivityLine(raw, "en");
+            var vi = TrayState.FormatRecentActivityLine(raw, "vi");
+            Assert.That(en, Is.Not.Null.And.Not.Empty, raw);
+            Assert.That(vi, Is.Not.Null.And.Not.Empty, raw);
+            Assert.That(vi, Is.Not.EqualTo(en), raw);
+        }
+
+        Assert.That(TrayState.FormatRecentActivityLine("Some internal debug stack trace line", "en"), Is.Null);
+        Assert.That(TrayState.FormatRecentActivityLine("Some internal debug stack trace line", "vi"), Is.Null);
+    }
 }

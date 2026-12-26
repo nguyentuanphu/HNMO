@@ -1762,4 +1762,129 @@ public static class TrayState
             null,
             L("Restore confirmation limit reached.", "Đã đạt giới hạn xác nhận khôi phục.", language));
     }
+
+    /// <summary>
+    /// Converts a known raw activity/log line into a localized sentence for the host window's Recent Activity list,
+    /// returning <c>null</c> for unknown technical lines (which stay in the log file only).
+    /// </summary>
+    public static string? FormatRecentActivityLine(string? rawMessage, string? language = null)
+    {
+        if (string.IsNullOrWhiteSpace(rawMessage))
+        {
+            return null;
+        }
+
+        var trimmed = rawMessage.Trim();
+        if (string.Equals(trimmed, "HNMO is ready", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "HNMO đã sẵn sàng", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("HNMO is ready for players.", "HNMO đã sẵn sàng đón người chơi.", language);
+        }
+
+        if (trimmed.StartsWith("HNMO is starting", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("HNMO đang khởi động", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("HNMO is starting up.", "HNMO đang khởi động.", language);
+        }
+
+        if (string.Equals(trimmed, "HNMO stopped", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "HNMO đã tắt", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("HNMO stopped.", "HNMO đã tắt.", language);
+        }
+
+        if (trimmed.StartsWith("HNMO is stopping", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("HNMO đang tắt", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("HNMO is stopping.", "HNMO đang tắt.", language);
+        }
+
+        if (trimmed.Contains("restored ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Restored backup and database from ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Restored configuration files from ", StringComparison.OrdinalIgnoreCase))
+        {
+            var zipIdx = trimmed.IndexOf("hnmo-backup-", StringComparison.OrdinalIgnoreCase);
+            if (zipIdx >= 0)
+            {
+                var endIdx = trimmed.IndexOf(".zip", zipIdx, StringComparison.OrdinalIgnoreCase);
+                if (endIdx > zipIdx)
+                {
+                    var fileName = trimmed.Substring(zipIdx, (endIdx + 4) - zipIdx);
+                    return L(
+                        $"Restored save files from backup ({fileName}).",
+                        $"Đã khôi phục dữ liệu từ bản sao lưu ({fileName}).",
+                        language);
+                }
+            }
+
+            return L("Restored save files from backup.", "Đã khôi phục dữ liệu từ bản sao lưu.", language);
+        }
+
+        if (trimmed.Contains("ConnectServer port ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("Web readiness", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Game server connection is not ready yet.", "Kết nối máy chủ game chưa sẵn sàng.", language);
+        }
+
+        if (trimmed.StartsWith("Starting ", StringComparison.OrdinalIgnoreCase) && trimmed.EndsWith(" realm.", StringComparison.OrdinalIgnoreCase))
+        {
+            var realm = trimmed["Starting ".Length..^" realm.".Length];
+            return L($"Starting {realm}.", $"Đang bật {realm}.", language);
+        }
+
+        if (trimmed.StartsWith("Restarting ", StringComparison.OrdinalIgnoreCase) && trimmed.EndsWith(" realm.", StringComparison.OrdinalIgnoreCase))
+        {
+            var realm = trimmed["Restarting ".Length..^" realm.".Length];
+            return L($"Restarting {realm}.", $"Đang khởi động lại {realm}.", language);
+        }
+
+        if (trimmed.StartsWith("Stopped ", StringComparison.OrdinalIgnoreCase) && trimmed.EndsWith(" realm.", StringComparison.OrdinalIgnoreCase))
+        {
+            var realm = trimmed["Stopped ".Length..^" realm.".Length];
+            return L($"Stopped {realm}.", $"Đã tắt {realm}.", language);
+        }
+
+        if (string.Equals(trimmed, "Maintenance mode enabled.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Maintenance mode turned on.", "Đã bật chế độ bảo trì.", language);
+        }
+
+        if (string.Equals(trimmed, "Maintenance mode disabled.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Maintenance mode turned off.", "Đã tắt chế độ bảo trì.", language);
+        }
+
+        if (string.Equals(trimmed, "Weekend boost (2x EXP) enabled.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Weekend 2x EXP boost turned on.", "Đã bật nhân đôi EXP cuối tuần.", language);
+        }
+
+        if (string.Equals(trimmed, "Weekend boost (2x EXP) disabled.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Weekend 2x EXP boost turned off.", "Đã tắt nhân đôi EXP cuối tuần.", language);
+        }
+
+        if (trimmed.StartsWith("Scheduled restart in ", StringComparison.OrdinalIgnoreCase) && trimmed.EndsWith(" min.", StringComparison.OrdinalIgnoreCase))
+        {
+            var mins = trimmed["Scheduled restart in ".Length..^" min.".Length];
+            return L($"Scheduled restart in {mins} min.", $"Đã hẹn khởi động lại sau {mins} phút.", language);
+        }
+
+        if (string.Equals(trimmed, "Scheduled restart cancelled.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Scheduled restart cancelled.", "Đã hủy hẹn khởi động lại.", language);
+        }
+
+        if (trimmed.StartsWith("Backup completed", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Save backup completed.", "Đã sao lưu dữ liệu thành công.", language);
+        }
+
+        if (trimmed.StartsWith("Backup without the players' data", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Saved settings backup only (database was not saved).", "Chỉ sao lưu được cấu hình (chưa lưu cơ sở dữ liệu).", language);
+        }
+
+        return null;
+    }
 }
