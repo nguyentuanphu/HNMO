@@ -7513,6 +7513,20 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             return;
         }
 
+        var portConflict = await CheckDatabasePortBeforeStartAsync(
+            options.DatabasePort,
+            ct => File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid"))
+                ? this.DatabaseRunningAsync(ct)
+                : Task.FromResult(false),
+            IsPortOpenAsync,
+            PortOwner.Describe,
+            cancellationToken).ConfigureAwait(false);
+        if (portConflict is not null)
+        {
+            logger.LogError("{Message}", portConflict);
+            throw new InvalidOperationException(portConflict);
+        }
+
         var cfg = MaintenanceSettings.Load(this.SaveFullPath);
         RollingLogWriter.RotateExternalLogIfNeeded(
             Path.Combine(this.LogDirectory, "database.log"),
@@ -10092,6 +10106,39 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
     internal static Task<bool> IsPortOpenAsync(int port, CancellationToken cancellationToken) =>
         LocalPortProbe.IsOpenAsync("127.0.0.1", port, TimeSpan.FromMilliseconds(500), cancellationToken);
+
+    /// <summary>
+    /// Checks whether <paramref name="port"/> is already held by another program before starting PostgreSQL.
+    /// Returns <c>null</c> when the port is free or held by this folder's own running database.
+    /// </summary>
+    internal static async Task<string?> CheckDatabasePortBeforeStartAsync(
+        int port,
+        Func<CancellationToken, Task<bool>> isOwnDatabaseRunningAsync,
+        Func<int, CancellationToken, Task<bool>> isPortOpenAsync,
+        Func<int, string?> describePortOwner,
+        CancellationToken cancellationToken)
+    {
+        if (port is <= 0 or > 65535)
+        {
+            return null;
+        }
+
+        if (await isOwnDatabaseRunningAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        if (!await isPortOpenAsync(port, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var owner = describePortOwner(port);
+        var holderEn = string.IsNullOrWhiteSpace(owner) ? "another program" : owner;
+        var holderVi = string.IsNullOrWhiteSpace(owner) ? "một chương trình khác" : owner;
+        return $"Database port {port} is already used by {holderEn}. Close that program or change DatabasePort in save/hnmo-settings.json, then start HNMO again. / "
+            + $"Cổng cơ sở dữ liệu {port} đang được {holderVi} sử dụng. Hãy tắt chương trình đó hoặc đổi DatabasePort trong save/hnmo-settings.json rồi khởi động lại HNMO.";
+    }
 
     private static async Task WaitForPortAsync(int port, TimeSpan timeout, CancellationToken cancellationToken, Func<bool>? aborted = null)
     {

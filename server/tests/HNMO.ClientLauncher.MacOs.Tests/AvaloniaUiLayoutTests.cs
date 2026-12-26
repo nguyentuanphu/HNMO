@@ -693,6 +693,8 @@ public sealed class AvaloniaUiLayoutTests
             Assert.That(appAxaml, Does.Contain("VerticalContentAlignment\" Value=\"Center\""));
             Assert.That(appAxaml, Does.Contain("Padding\" Value=\"12,7\""));
             Assert.That(appAxaml, Does.Contain("DynamicResource HnmoBtnHoverBack"));
+            Assert.That(appAxaml, Does.Contain("DynamicResource HnmoBtnDisabledBack"));
+            Assert.That(appAxaml, Does.Contain("DynamicResource HnmoBtnDisabledFore"));
             Assert.That(appAxaml, Does.Contain("DynamicResource HnmoAccentHover"));
             Assert.That(mainAxaml, Does.Contain("Padding=\"0,3,0,1\""));
             Assert.That(mainAxaml, Does.Contain("LineHeight=\"17\""));
