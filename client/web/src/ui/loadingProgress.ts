@@ -43,6 +43,7 @@ export class LoadingProgress {
     // The page's own status line and bar (#loading) give way while the game's bar shows (index.html).
     openBars++;
     document.body.classList.add('loading-bar');
+    if (typeof window !== 'undefined' && typeof Event === 'function') window.dispatchEvent(new Event('hnmo-lobby-state'));
     void openReconnectDocument(this.model, zIndex, true).then((doc) => {
       if (this.closed) { doc.close(); return; }
       this.doc = doc;
@@ -73,7 +74,10 @@ export class LoadingProgress {
   get fraction(): number { return this.reading.fraction; }
 
   close(): void {
-    if (!this.closed && --openBars === 0) document.body.classList.remove('loading-bar');
+    if (!this.closed && --openBars === 0) {
+      document.body.classList.remove('loading-bar');
+      if (typeof window !== 'undefined' && typeof Event === 'function') window.dispatchEvent(new Event('hnmo-lobby-state'));
+    }
     this.closed = true;
     window.removeEventListener('resize', this.onResize);
     this.doc?.close();
