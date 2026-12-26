@@ -4,11 +4,13 @@
 
 namespace HNMO.GameServer.RemoteView.Quest;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views.Quest;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -16,6 +18,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// </summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.QuestStartedPlugIn_Name), Description = nameof(PlugInResources.QuestStartedPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("2D813203-8266-4BB7-A267-E476AD11AC4B")]
 public class QuestStartedPlugIn(RemotePlayer player) : IQuestStartedPlugIn
 {

@@ -4,8 +4,10 @@
 
 namespace HNMO.GameServer.RemoteView.World;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -14,6 +16,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <remarks>Unconfirmed: the mark for an effect in the number of the target, which is the one of the older packets.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowSkillAnimationPlugIn_Name), Description = nameof(PlugInResources.ShowSkillAnimationPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A25CC420-C848-4A87-81E5-B86C4241AF35")]
 [MinimumClient(3, 0, ClientLanguage.Invariant)]
 public class ShowSkillAnimationPlugIn(RemotePlayer player) : ShowSkillAnimationPlugInBase(player)

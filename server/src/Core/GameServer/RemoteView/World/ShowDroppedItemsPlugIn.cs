@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.RemoteView.World;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views.World;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows items on the ground.</summary>
 /// <param name="player">The player who sees it.</param>
 /// <remarks>Unconfirmed: each item takes only the bytes which it needs. The number of items in the packet is not limited.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowDroppedItemsPlugIn_Name), Description = nameof(PlugInResources.ShowDroppedItemsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F89308C3-5FE7-46E2-ADFC-85A56BA23233")]
 public class ShowDroppedItemsPlugIn(RemotePlayer player) : IShowDroppedItemsPlugIn
 {

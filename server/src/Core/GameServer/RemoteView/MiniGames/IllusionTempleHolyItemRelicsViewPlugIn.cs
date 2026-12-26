@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.RemoteView.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.MiniGames;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows who has got the relic in the Illusion Temple.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.IllusionTempleHolyItemRelicsViewPlugIn_Name), Description = nameof(PlugInResources.IllusionTempleHolyItemRelicsViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9C6C0B0B-6E6B-4B6E-9C3A-6A7EDAF07B1E")]
 public class IllusionTempleHolyItemRelicsViewPlugIn(RemotePlayer player) : IIllusionTempleHolyItemRelicsViewPlugIn
 {

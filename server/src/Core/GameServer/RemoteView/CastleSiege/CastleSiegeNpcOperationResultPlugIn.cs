@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.RemoteView.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows results at the gates and statues of the castle.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeNpcOperationResultPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeNpcOperationResultPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5B2289ED-05A9-49C0-90C0-33554E043E5F")]
 public class CastleSiegeNpcOperationResultPlugIn(RemotePlayer player) : ICastleSiegeNpcOperationResultPlugIn
 {

@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.RemoteView.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 using CastleSiegeNpcInfo = HNMO.GameLogic.Views.CastleSiege.CastleSiegeNpcInfo;
 
 /// <summary>Shows the gates or the statues of the castle.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeNpcListPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeNpcListPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("FF326700-AB94-44BB-AF03-A3068C28004B")]
 public class CastleSiegeNpcListPlugIn(RemotePlayer player) : ICastleSiegeNpcListPlugIn
 {

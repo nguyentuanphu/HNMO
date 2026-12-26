@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.RemoteView.World;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Pathfinding;
 
 /// <summary>Shows how objects move.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ObjectMovedPlugIn_Name), Description = nameof(PlugInResources.ObjectMovedPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("29EE689F-636C-47E7-A930-B60CE8E8993C")]
 [MinimumClient(1, 0, ClientLanguage.Invariant)]
 public class ObjectMovedPlugIn(RemotePlayer player) : ObjectMovedPlugInBase(player)

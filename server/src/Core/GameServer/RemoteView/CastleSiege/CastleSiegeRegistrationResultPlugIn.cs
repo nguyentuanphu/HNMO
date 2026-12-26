@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.RemoteView.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows whether a guild takes part, or not any more.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeRegistrationResultPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeRegistrationResultPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("1FF48BAE-9F33-4316-B4C0-D6082653C383")]
 public class CastleSiegeRegistrationResultPlugIn(RemotePlayer player) : ICastleSiegeRegistrationResultPlugIn
 {

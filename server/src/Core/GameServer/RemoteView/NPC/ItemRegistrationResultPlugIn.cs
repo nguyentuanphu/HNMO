@@ -4,6 +4,7 @@
 
 namespace HNMO.GameServer.RemoteView.NPC;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
@@ -11,6 +12,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items.ItemRegistration;
 using HNMO.GameLogic.PlugIns.ItemRegistration;
 using HNMO.GameLogic.Views.NPC;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows how many items an NPC has got, and how many the player still has.</summary>
@@ -20,6 +22,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// reward, and every piece of a stack counts as an item which is left.
 /// </remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ItemRegistrationResultPlugIn_Name), Description = nameof(PlugInResources.ItemRegistrationResultPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("4A1B2C3D-4E5F-6A7B-8C9D-0E1F2A3B4C5D")]
 public class ItemRegistrationResultPlugIn(RemotePlayer player) : IItemRegistrationResultPlugIn
 {

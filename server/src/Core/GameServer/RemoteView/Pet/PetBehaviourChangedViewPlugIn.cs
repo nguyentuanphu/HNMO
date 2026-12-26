@@ -4,6 +4,7 @@
 
 namespace HNMO.GameServer.RemoteView.Pet;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -11,6 +12,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Pet;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Network.Packets.ServerToClient;
 
@@ -19,6 +21,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// </summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PetBehaviourChangedViewPlugIn_Name), Description = nameof(PlugInResources.PetBehaviourChangedViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7402B7AA-1DCA-437A-A5D1-1B54C54EC0FC")]
 public class PetBehaviourChangedViewPlugIn(RemotePlayer player) : IPetBehaviourChangedViewPlugIn
 {

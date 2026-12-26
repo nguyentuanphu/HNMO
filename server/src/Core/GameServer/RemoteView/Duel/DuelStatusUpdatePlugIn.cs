@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView.Duel;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views.Duel;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -16,6 +18,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <remarks>Unconfirmed: a room is open while somebody fights in it and fewer than ten watch.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DuelStatusUpdatePlugIn_Name), Description = nameof(PlugInResources.DuelStatusUpdatePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9C37DF93-7E1C-44BB-914D-DB8B3F96FEE0")]
 [MinimumClient(4, 0, ClientLanguage.Invariant)]
 public class DuelStatusUpdatePlugIn(RemotePlayer player) : IDuelStatusUpdatePlugIn

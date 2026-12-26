@@ -4,6 +4,7 @@
 
 namespace HNMO.GameServer.RemoteView.Quest;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
@@ -11,6 +12,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Quest;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 using GameReward = HNMO.DataModel.Configuration.Quests.QuestRewardType;
 using ShownReward = HNMO.Network.Packets.ServerToClient.LegacyQuestReward.QuestRewardType;
@@ -21,6 +23,7 @@ using ShownReward = HNMO.Network.Packets.ServerToClient.LegacyQuestReward.QuestR
 /// <remarks>Unconfirmed: which attributes belong to which reward. The client doesn't get others.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.LegacyQuestRewardPlugIn_Name), Description = nameof(PlugInResources.LegacyQuestRewardPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("53BEDA2A-9FE6-406D-AE6D-8E4DDDA3D73D")]
 public class LegacyQuestRewardPlugIn(RemotePlayer player) : ILegacyQuestRewardPlugIn
 {

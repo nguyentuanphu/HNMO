@@ -4,11 +4,13 @@
 
 namespace HNMO.GameServer.RemoteView.World;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -16,6 +18,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// </summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.SkillStageUpdatePlugInPlugIn_Name), Description = nameof(PlugInResources.SkillStageUpdatePlugInPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9EE927BA-E82B-46DC-872B-F8B5F646A4A5")]
 public class SkillStageUpdatePlugInPlugIn(RemotePlayer player) : IShowSkillStageUpdatePlugIn
 {

@@ -4,13 +4,16 @@
 
 namespace HNMO.GameServer.RemoteView.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows the skills of a character to the oldest clients.</summary>
 /// <param name="player">The player.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.SkillListViewPlugIn075_Name), Description = nameof(PlugInResources.SkillListViewPlugIn075_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D83A0CD8-AFEB-4782-8523-AF6D093D14CB")]
 public class SkillListViewPlugIn075(RemotePlayer player) : SkillListViewPlugInClassicBase(player)
 {

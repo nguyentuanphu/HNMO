@@ -4,9 +4,11 @@
 
 namespace HNMO.GameServer.RemoteView;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows what others say.</summary>
@@ -16,6 +18,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// Missing: the mark in the chat of players with a VIP status, because it's an HNMO original.
 /// </remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ChatViewPlugIn_Name), Description = nameof(PlugInResources.ChatViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F0B5BAD4-B97C-49F1-84E0-25EDC796B0E4")]
 public class ChatViewPlugIn(RemotePlayer player) : IChatViewPlugIn
 {

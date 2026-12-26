@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView.Guild;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.GuildWar;
 using HNMO.GameLogic.Views.Guild;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -15,6 +17,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// </summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GuildWarScoreUpdatePlugIn_Name), Description = nameof(PlugInResources.GuildWarScoreUpdatePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("24E5E0C1-DAE7-4E34-810D-C622F8F9B70F")]
 public class GuildWarScoreUpdatePlugIn(RemotePlayer player) : IGuildWarScoreUpdatePlugIn
 {

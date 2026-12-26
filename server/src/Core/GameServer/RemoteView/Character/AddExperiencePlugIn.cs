@@ -4,17 +4,20 @@
 
 namespace HNMO.GameServer.RemoteView.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Character;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows gained experience to clients which know only 65535 points at once.</summary>
 /// <param name="player">The player.</param>
 /// <remarks>Unconfirmed: each part tells the damage of the last hit.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AddExperiencePlugIn_Name), Description = nameof(PlugInResources.AddExperiencePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("CC400EDD-3540-4727-9B23-8C0DED4F0B00")]
 public class AddExperiencePlugIn(RemotePlayer player) : IAddExperiencePlugIn
 {

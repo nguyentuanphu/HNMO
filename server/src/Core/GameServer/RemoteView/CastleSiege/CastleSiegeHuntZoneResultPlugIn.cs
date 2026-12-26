@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.RemoteView.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows results at the hunting zone.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeHuntZoneResultPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeHuntZoneResultPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("ACD57B49-E816-45D9-8C70-39FB4EC0F2AF")]
 public class CastleSiegeHuntZoneResultPlugIn(RemotePlayer player) : ICastleSiegeHuntZoneResultPlugIn
 {

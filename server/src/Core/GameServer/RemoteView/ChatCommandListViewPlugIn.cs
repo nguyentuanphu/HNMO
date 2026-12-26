@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.Views;
+using HNMO.GameServer.Properties;
 using HNMO.GameServer.RemoteView.Character;
 using HNMO.Network.Packets.ServerToClient;
 using ChatCommandValueReference = HNMO.Network.Packets.ServerToClient.ChatCommandValueReference;
@@ -16,6 +18,7 @@ using ChatCommandValueReference = HNMO.Network.Packets.ServerToClient.ChatComman
 /// <remarks>Unconfirmed: the possible values are separated by a line, as in the help.</remarks>
 /// <param name="player">The player.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ChatCommandListViewPlugIn_Name), Description = nameof(PlugInResources.ChatCommandListViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6E9E4C1E-9C2A-4C7E-9F5B-0B0A2E2E51D7")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class ChatCommandListViewPlugIn(RemotePlayer player) : IChatCommandListViewPlugIn

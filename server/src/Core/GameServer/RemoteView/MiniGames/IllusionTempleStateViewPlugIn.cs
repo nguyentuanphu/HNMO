@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.RemoteView.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Views.MiniGames;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows the points and the own team in the Illusion Temple.</summary>
 /// <remarks>Unconfirmed: the numbers of the teams (0 and 1).</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.IllusionTempleStateViewPlugIn_Name), Description = nameof(PlugInResources.IllusionTempleStateViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("0FD01C6D-AEAB-4F06-8CFC-AC0E89C7B526")]
 public class IllusionTempleStateViewPlugIn(RemotePlayer player) : IIllusionTempleStateViewPlugin
 {

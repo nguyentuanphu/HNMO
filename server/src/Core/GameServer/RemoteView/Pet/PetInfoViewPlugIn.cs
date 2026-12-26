@@ -4,12 +4,14 @@
 
 namespace HNMO.GameServer.RemoteView.Pet;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views.Pet;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Network.Packets.ServerToClient;
 
@@ -18,6 +20,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// </summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PetInfoViewPlugIn_Name), Description = nameof(PlugInResources.PetInfoViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9346B880-7B4E-4FEF-A342-419E88392250")]
 public class PetInfoViewPlugIn(RemotePlayer player) : IPetInfoViewPlugIn
 {

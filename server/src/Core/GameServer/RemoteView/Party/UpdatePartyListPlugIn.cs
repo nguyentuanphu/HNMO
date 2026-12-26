@@ -4,9 +4,11 @@
 
 namespace HNMO.GameServer.RemoteView.Party;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.Party;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -14,6 +16,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// </summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.UpdatePartyListPlugIn_Name), Description = nameof(PlugInResources.UpdatePartyListPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("BF880A4B-F4F6-41F0-ADFF-6EAB0E99D985")]
 [MinimumClient(0, 90, ClientLanguage.Invariant)]
 public class UpdatePartyListPlugIn(RemotePlayer player) : IUpdatePartyListPlugIn

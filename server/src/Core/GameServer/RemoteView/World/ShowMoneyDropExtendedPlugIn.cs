@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.RemoteView.World;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.World;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Pathfinding;
 
 /// <summary>Shows money on the ground.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowMoneyDropExtendedPlugIn_Name), Description = nameof(PlugInResources.ShowMoneyDropExtendedPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("292D399E-3F48-4AF0-9480-F83267BB8619")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class ShowMoneyDropExtendedPlugIn(RemotePlayer player) : IShowMoneyDropPlugIn

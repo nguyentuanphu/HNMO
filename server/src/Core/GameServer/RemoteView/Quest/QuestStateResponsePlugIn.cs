@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView.Quest;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.Quest;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -16,6 +18,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <remarks>Unconfirmed: a group without an active quest isn't shown.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.QuestStateResponsePlugIn_Name), Description = nameof(PlugInResources.QuestStateResponsePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("BBE63528-67DC-4D5F-8C9D-D09AB488CC55")]
 [MinimumClient(0, 90, ClientLanguage.Invariant)]
 public class QuestStateResponsePlugIn(RemotePlayer player) : IQuestStateResponsePlugIn

@@ -4,9 +4,11 @@
 
 namespace HNMO.GameServer.RemoteView.Guild;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.Guild;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -14,6 +16,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// </summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GuildJoinResponsePlugIn_Name), Description = nameof(PlugInResources.GuildJoinResponsePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("4A8BD97C-A544-4CAC-B8CD-2E73945BCFDC")]
 public class GuildJoinResponsePlugIn(RemotePlayer player) : IGuildJoinResponsePlugIn
 {

@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.RemoteView.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows health, mana, shield and ability.</summary>
 /// <param name="player">The player.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.UpdateStatsPlugIn_Name), Description = nameof(PlugInResources.UpdateStatsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("2A8BFB0C-2AFF-4A52-B390-5A68D5C5F26A")]
 public class UpdateStatsPlugIn(RemotePlayer player) : UpdateStatsBasePlugIn(player, false)
 {

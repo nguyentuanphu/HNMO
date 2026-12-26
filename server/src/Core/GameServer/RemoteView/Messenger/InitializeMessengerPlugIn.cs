@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView.Messenger;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views.Messenger;
+using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ServerToClient;
 
@@ -17,6 +19,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <remarks>Unconfirmed: everybody is shown as offline first, because the data has only names. The friend server tells the rest.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.InitializeMessengerPlugIn_Name), Description = nameof(PlugInResources.InitializeMessengerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("CB079C23-E90C-473D-87AE-317937158924")]
 public class InitializeMessengerPlugIn(RemotePlayer player) : IInitializeMessengerPlugIn
 {

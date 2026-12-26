@@ -4,9 +4,11 @@
 
 namespace HNMO.GameServer.RemoteView.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.Character;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets;
 using HNMO.Network.Packets.ServerToClient;
 using Character = HNMO.DataModel.Entities.Character;
@@ -15,6 +17,7 @@ using Character = HNMO.DataModel.Entities.Character;
 /// <param name="player">The player.</param>
 /// <remarks>Missing: what the 22 bytes of the preview contain. They are 0.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowCreatedCharacterPlugIn_Name), Description = nameof(PlugInResources.ShowCreatedCharacterPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F5494592-FF7B-4F7F-B0C1-BD242A69FB8F")]
 public class ShowCreatedCharacterPlugIn(RemotePlayer player) : IShowCreatedCharacterPlugIn
 {

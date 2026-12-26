@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.RemoteView.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows the guilds which take part in the siege.</summary>
 /// <remarks>Unconfirmed: the mark for taking part is set for the guild which leads an alliance.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeGuildListPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeGuildListPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7AA5CCA9-F6DE-4A5A-93A0-5049C653809D")]
 public class CastleSiegeGuildListPlugIn(RemotePlayer player) : ICastleSiegeGuildListPlugIn
 {

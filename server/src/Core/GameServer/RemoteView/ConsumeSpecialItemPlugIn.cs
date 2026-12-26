@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.RemoteView;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows what a drink does. Other items have no such effect.</summary>
 /// <param name="player">The player.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ConsumeSpecialItemPlugIn_Name), Description = nameof(PlugInResources.ConsumeSpecialItemPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A31546D8-BF79-43DD-872C-52F24EA9BCA9")]
 public class ConsumeSpecialItemPlugIn(RemotePlayer player) : IConsumeSpecialItemPlugIn
 {

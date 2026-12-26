@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.RemoteView.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Character;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows gained experience to extended clients, all of it at once.</summary>
 /// <param name="player">The player.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AddExperienceExtendedPlugIn_Name), Description = nameof(PlugInResources.AddExperienceExtendedPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("2C5AAEF1-47C9-498F-B3C1-D0F1B9AF0496")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class AddExperienceExtendedPlugIn(RemotePlayer player) : IAddExperiencePlugIn

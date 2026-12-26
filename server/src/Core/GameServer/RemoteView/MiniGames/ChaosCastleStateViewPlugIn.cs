@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.RemoteView.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Views.MiniGames;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows how far a game in the Chaos Castle is.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ChaosCastleStateViewPlugIn_Name), Description = nameof(PlugInResources.ChaosCastleStateViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("E7E73888-8B8E-4D06-8D95-1C1CDEDDA9EC")]
 public class ChaosCastleStateViewPlugIn(RemotePlayer player) : IChaosCastleStateViewPlugin
 {

@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView.Duel;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views.Duel;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -15,6 +17,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// </summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DuelSpectatorRemovedPlugIn_Name), Description = nameof(PlugInResources.DuelSpectatorRemovedPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("89DFA45D-FED2-4FAA-BDB0-683EB337629B")]
 [MinimumClient(4, 0, ClientLanguage.Invariant)]
 public class DuelSpectatorRemovedPlugIn(RemotePlayer player) : IDuelSpectatorRemovedPlugIn

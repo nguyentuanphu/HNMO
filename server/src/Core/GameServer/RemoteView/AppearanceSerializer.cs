@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameServer.Properties;
 
 /// <summary>Writes how characters look for the clients of season 6.</summary>
 /// <remarks>
@@ -15,6 +17,7 @@ using HNMO.DataModel.Entities;
 /// They count here in the order of the specification. Wings which the client doesn't know are written like none.
 /// </remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AppearanceSerializer_Name), Description = nameof(PlugInResources.AppearanceSerializer_Description), ResourceType = typeof(PlugInResources))]
 [Guid("54847CAF-7827-48FB-BF53-AF458A694FAF")]
 [MinimumClient(5, 0, ClientLanguage.Invariant)]
 public class AppearanceSerializer : AppearanceSerializerBase

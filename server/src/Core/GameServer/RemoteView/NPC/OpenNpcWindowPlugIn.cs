@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView.NPC;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Views.NPC;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Opens the window of an NPC.</summary>
@@ -17,6 +19,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// Unconfirmed: nothing is sent for a window which the packet doesn't know, such as the one of the guild master, which has its own view.
 /// </remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.OpenNpcWindowPlugIn_Name), Description = nameof(PlugInResources.OpenNpcWindowPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3D77D6EF-479C-45F6-8EC9-A7BB046D306A")]
 public class OpenNpcWindowPlugIn(RemotePlayer player) : IOpenNpcWindowPlugIn
 {

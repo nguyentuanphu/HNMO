@@ -4,12 +4,14 @@
 
 namespace HNMO.GameServer.RemoteView.World;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
+using HNMO.GameServer.Properties;
 using HNMO.GameServer.RemoteView.Character;
 using HNMO.Network.Packets.ServerToClient;
 
@@ -18,6 +20,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// </summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AppearanceChangedExtendedPlugIn_Name), Description = nameof(PlugInResources.AppearanceChangedExtendedPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A2F298E4-9F48-402A-B30D-9BC2BA8DEB2E")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class AppearanceChangedExtendedPlugIn(RemotePlayer player) : IAppearanceChangedPlugIn

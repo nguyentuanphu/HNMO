@@ -4,17 +4,20 @@
 
 namespace HNMO.GameServer.RemoteView.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.Character;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows classic clients the whole state of the own character.</summary>
 /// <param name="player">The player.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.UpdateCharacterStatsPlugIn097_Name), Description = nameof(PlugInResources.UpdateCharacterStatsPlugIn097_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8ACD9D6B-6FA7-42C3-8C07-E137655CB92F")]
 [MinimumClient(0, 97, ClientLanguage.Invariant)]
 public class UpdateCharacterStatsPlugIn097(RemotePlayer player) : IUpdateCharacterStatsPlugIn

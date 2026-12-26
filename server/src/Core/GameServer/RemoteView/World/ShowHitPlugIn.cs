@@ -4,11 +4,13 @@
 
 namespace HNMO.GameServer.RemoteView.World;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -17,6 +19,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <remarks>Unconfirmed: each of several packets has the mark of a hit shock.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowHitPlugIn_Name), Description = nameof(PlugInResources.ShowHitPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("BB59DE05-D3A1-4B52-A1C6-975DECF0F1A3")]
 public class ShowHitPlugIn(RemotePlayer player) : IShowHitPlugIn
 {

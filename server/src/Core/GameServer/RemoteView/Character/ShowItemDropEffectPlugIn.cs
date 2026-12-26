@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Views.Character;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Pathfinding;
 
@@ -15,6 +17,7 @@ using HNMO.Pathfinding;
 /// <param name="player">The player.</param>
 /// <remarks>A swirl appears at somebody and not at a place, so that <see cref="ShowEffectPlugIn"/> shows it.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowItemDropEffectPlugIn_Name), Description = nameof(PlugInResources.ShowItemDropEffectPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("AA949D5E-0CC6-424E-8412-DE12EA294E33")]
 public class ShowItemDropEffectPlugIn(RemotePlayer player) : IShowItemDropEffectPlugIn
 {

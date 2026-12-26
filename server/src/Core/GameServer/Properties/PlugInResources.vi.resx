@@ -18,11 +18,29 @@
   <data name="ActiveQuestListRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Nhiệm vụ: đang làm (xử lý)</value>
   </data>
+  <data name="AddExperienceExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện toàn bộ kinh nghiệm nhận được trong một lần cho client mở rộng.</value>
+  </data>
+  <data name="AddExperienceExtendedPlugIn_Name" xml:space="preserve">
+    <value>Kinh nghiệm nhận được (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="AddExperiencePlugIn_Description" xml:space="preserve">
+    <value>Hiện kinh nghiệm nhận được cho client chỉ hiểu tối đa 65535 điểm mỗi lần.</value>
+  </data>
+  <data name="AddExperiencePlugIn_Name" xml:space="preserve">
+    <value>Kinh nghiệm nhận được (hiển thị)</value>
+  </data>
   <data name="AddFriendHandlerPlugIn_Description" xml:space="preserve">
     <value>Mời một người kết bạn.</value>
   </data>
   <data name="AddFriendHandlerPlugIn_Name" xml:space="preserve">
     <value>Bạn bè: kết bạn (xử lý)</value>
+  </data>
+  <data name="AddToLetterListPlugIn_Description" xml:space="preserve">
+    <value>Thêm một lá thư vào danh sách.</value>
+  </data>
+  <data name="AddToLetterListPlugIn_Name" xml:space="preserve">
+    <value>Thư: thêm vào danh sách (hiển thị)</value>
   </data>
   <data name="AllianceGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>Các gói tin về liên minh.</value>
@@ -41,6 +59,48 @@
   </data>
   <data name="AnimationHandlerPlugIn_Name" xml:space="preserve">
     <value>Động tác nhân vật (xử lý)</value>
+  </data>
+  <data name="AppearanceChangedExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện cho client mở rộng rằng một người chơi mặc đồ khác.</value>
+  </data>
+  <data name="AppearanceChangedExtendedPlugIn_Name" xml:space="preserve">
+    <value>Đổi ngoại hình (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="AppearanceChangedPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng một người chơi mặc đồ khác.</value>
+  </data>
+  <data name="AppearanceChangedPlugIn_Name" xml:space="preserve">
+    <value>Đổi ngoại hình (hiển thị)</value>
+  </data>
+  <data name="AppearanceSerializer075_Description" xml:space="preserve">
+    <value>Ghi ngoại hình nhân vật cho client phiên bản 0.75.</value>
+  </data>
+  <data name="AppearanceSerializer075_Name" xml:space="preserve">
+    <value>Ngoại hình nhân vật (hiển thị, client 0.75)</value>
+  </data>
+  <data name="AppearanceSerializer095_Description" xml:space="preserve">
+    <value>Ghi ngoại hình nhân vật cho client từ phiên bản 0.95, kể cả client của máy chủ cổ điển.</value>
+  </data>
+  <data name="AppearanceSerializer095_Name" xml:space="preserve">
+    <value>Ngoại hình nhân vật (hiển thị, client 0.95)</value>
+  </data>
+  <data name="AppearanceSerializerExtended_Description" xml:space="preserve">
+    <value>Ghi ngoại hình nhân vật cho client mở rộng.</value>
+  </data>
+  <data name="AppearanceSerializerExtended_Name" xml:space="preserve">
+    <value>Ngoại hình nhân vật (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="AppearanceSerializer_Description" xml:space="preserve">
+    <value>Ghi ngoại hình nhân vật cho client mùa 6.</value>
+  </data>
+  <data name="AppearanceSerializer_Name" xml:space="preserve">
+    <value>Ngoại hình nhân vật (hiển thị)</value>
+  </data>
+  <data name="ApplyKeyConfigurationPlugIn_Description" xml:space="preserve">
+    <value>Trả lại cho client các phím tắt đã lưu.</value>
+  </data>
+  <data name="ApplyKeyConfigurationPlugIn_Name" xml:space="preserve">
+    <value>Phím tắt (hiển thị)</value>
   </data>
   <data name="AreaSkillAttackHandlerPlugIn075_Description" xml:space="preserve">
     <value>Dùng kỹ năng tại một vị trí, với client cũ.</value>
@@ -78,6 +138,24 @@
   <data name="AreaSkillHitHandlerPlugIn_Name" xml:space="preserve">
     <value>Kỹ năng diện rộng trúng đích (xử lý)</value>
   </data>
+  <data name="AssignPlayersToGensPlugIn_Description" xml:space="preserve">
+    <value>Hiện người chơi thuộc gens nào.</value>
+  </data>
+  <data name="AssignPlayersToGensPlugIn_Name" xml:space="preserve">
+    <value>Gens của người chơi (hiển thị)</value>
+  </data>
+  <data name="AssignPlayersToGuildPlugIn075_Description" xml:space="preserve">
+    <value>Hiện cho client cũ người chơi thuộc guild nào. Mỗi guild được mô tả một lần.</value>
+  </data>
+  <data name="AssignPlayersToGuildPlugIn075_Name" xml:space="preserve">
+    <value>Guild của người chơi (hiển thị, client 0.75)</value>
+  </data>
+  <data name="AssignPlayersToGuildPlugIn_Description" xml:space="preserve">
+    <value>Hiện người chơi thuộc guild nào.</value>
+  </data>
+  <data name="AssignPlayersToGuildPlugIn_Name" xml:space="preserve">
+    <value>Guild của người chơi (hiển thị)</value>
+  </data>
   <data name="AvailableQuestsRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Gửi các nhiệm vụ mà NPC đang mở dành cho người chơi.</value>
   </data>
@@ -90,11 +168,29 @@
   <data name="BloodCastleEnterHandlerPlugIn_Name" xml:space="preserve">
     <value>Huyết Lâu: vào (xử lý)</value>
   </data>
+  <data name="BloodCastleScoreTableViewPlugin_Description" xml:space="preserve">
+    <value>Hiện kết quả một trận Huyết Lâu.</value>
+  </data>
+  <data name="BloodCastleScoreTableViewPlugin_Name" xml:space="preserve">
+    <value>Huyết Lâu: bảng điểm (hiển thị)</value>
+  </data>
+  <data name="BloodCastleStateViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện trận Huyết Lâu đã đến đâu.</value>
+  </data>
+  <data name="BloodCastleStateViewPlugIn_Name" xml:space="preserve">
+    <value>Huyết Lâu: tình hình (hiển thị)</value>
+  </data>
   <data name="BuffRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Nhờ NPC đang mở giúp sức.</value>
   </data>
   <data name="BuffRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Nhờ NPC trợ lực (xử lý)</value>
+  </data>
+  <data name="BuyNpcItemFailedPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng người bán hàng không bán được gì.</value>
+  </data>
+  <data name="BuyNpcItemFailedPlugIn_Name" xml:space="preserve">
+    <value>Mua của NPC thất bại (hiển thị)</value>
   </data>
   <data name="BuyNpcItemHandlerPlugIn_Description" xml:space="preserve">
     <value>Mua vật phẩm của NPC.</value>
@@ -150,11 +246,35 @@
   <data name="CashShopStorageListRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Cửa hàng tiền mặt: xem kho (xử lý)</value>
   </data>
+  <data name="CashShopViewPlugIn_Description" xml:space="preserve">
+    <value>Hiển thị cửa hàng tiền mặt.</value>
+  </data>
+  <data name="CashShopViewPlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng tiền mặt (hiển thị)</value>
+  </data>
   <data name="CastleSiegeCommandHandlerPlugIn_Description" xml:space="preserve">
     <value>Gửi mệnh lệnh cho phe mình. Đội hoặc lệnh lạ bị bỏ qua vì client khác không chịu được.</value>
   </data>
   <data name="CastleSiegeCommandHandlerPlugIn_Name" xml:space="preserve">
     <value>Công thành: ra lệnh (xử lý)</value>
+  </data>
+  <data name="CastleSiegeCommandPlugIn_Description" xml:space="preserve">
+    <value>Hiện mệnh lệnh của chỉ huy trên bản đồ.</value>
+  </data>
+  <data name="CastleSiegeCommandPlugIn_Name" xml:space="preserve">
+    <value>Công thành: mệnh lệnh (hiển thị)</value>
+  </data>
+  <data name="CastleSiegeCrownAccessStatePlugIn_Description" xml:space="preserve">
+    <value>Hiện việc chiếm vương miện đang ra sao.</value>
+  </data>
+  <data name="CastleSiegeCrownAccessStatePlugIn_Name" xml:space="preserve">
+    <value>Công thành: chiếm vương miện (hiển thị)</value>
+  </data>
+  <data name="CastleSiegeCrownStatePlugIn_Description" xml:space="preserve">
+    <value>Hiện vương miện có chiếm được hay không.</value>
+  </data>
+  <data name="CastleSiegeCrownStatePlugIn_Name" xml:space="preserve">
+    <value>Công thành: vương miện (hiển thị)</value>
   </data>
   <data name="CastleSiegeDefenseBuyHandlerPlugIn_Description" xml:space="preserve">
     <value>Mua lại một công trình của thành.</value>
@@ -198,6 +318,12 @@
   <data name="CastleSiegeGuildListHandlerPlugIn_Name" xml:space="preserve">
     <value>Công thành: guild tham gia (xử lý)</value>
   </data>
+  <data name="CastleSiegeGuildListPlugIn_Description" xml:space="preserve">
+    <value>Hiện các guild tham gia công thành.</value>
+  </data>
+  <data name="CastleSiegeGuildListPlugIn_Name" xml:space="preserve">
+    <value>Công thành: guild tham gia (hiển thị)</value>
+  </data>
   <data name="CastleSiegeHuntZoneEnterHandlerPlugIn_Description" xml:space="preserve">
     <value>Vào khu săn. Giá do client báo không được tính.</value>
   </data>
@@ -210,11 +336,35 @@
   <data name="CastleSiegeHuntZoneGroupHandlerPlugIn_Name" xml:space="preserve">
     <value>Nhóm gói tin khu săn của thành (xử lý)</value>
   </data>
+  <data name="CastleSiegeHuntZoneGuardInfoPlugIn_Description" xml:space="preserve">
+    <value>Hiện hộp thoại của lính gác khu săn.</value>
+  </data>
+  <data name="CastleSiegeHuntZoneGuardInfoPlugIn_Name" xml:space="preserve">
+    <value>Công thành: lính gác khu săn (hiển thị)</value>
+  </data>
+  <data name="CastleSiegeHuntZoneResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện kết quả các thao tác ở khu săn.</value>
+  </data>
+  <data name="CastleSiegeHuntZoneResultPlugIn_Name" xml:space="preserve">
+    <value>Công thành: kết quả ở khu săn (hiển thị)</value>
+  </data>
   <data name="CastleSiegeHuntZoneToggleHandlerPlugIn_Description" xml:space="preserve">
     <value>Mở khu săn cho khách, hoặc đóng lại.</value>
   </data>
   <data name="CastleSiegeHuntZoneToggleHandlerPlugIn_Name" xml:space="preserve">
     <value>Công thành: mở khu săn (xử lý)</value>
+  </data>
+  <data name="CastleSiegeJoinSidePlugIn_Description" xml:space="preserve">
+    <value>Hiện người chơi thuộc phe nào.</value>
+  </data>
+  <data name="CastleSiegeJoinSidePlugIn_Name" xml:space="preserve">
+    <value>Công thành: phe của người chơi (hiển thị)</value>
+  </data>
+  <data name="CastleSiegeLifeStoneStatePlugIn_Description" xml:space="preserve">
+    <value>Hiện đá hồi sinh đã dựng đến đâu.</value>
+  </data>
+  <data name="CastleSiegeLifeStoneStatePlugIn_Name" xml:space="preserve">
+    <value>Công thành: đá hồi sinh (hiển thị)</value>
   </data>
   <data name="CastleSiegeMachineGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>Các gói tin về máy bắn khi công thành.</value>
@@ -222,11 +372,29 @@
   <data name="CastleSiegeMachineGroupHandlerPlugIn_Name" xml:space="preserve">
     <value>Nhóm gói tin máy công thành (xử lý)</value>
   </data>
+  <data name="CastleSiegeMachineInterfacePlugIn_Description" xml:space="preserve">
+    <value>Mở hộp thoại của máy công thành.</value>
+  </data>
+  <data name="CastleSiegeMachineInterfacePlugIn_Name" xml:space="preserve">
+    <value>Công thành: hộp thoại máy bắn (hiển thị)</value>
+  </data>
+  <data name="CastleSiegeMachineRegionNotifyPlugIn_Description" xml:space="preserve">
+    <value>Cảnh báo phát bắn của máy công thành.</value>
+  </data>
+  <data name="CastleSiegeMachineRegionNotifyPlugIn_Name" xml:space="preserve">
+    <value>Công thành: cảnh báo đạn (hiển thị)</value>
+  </data>
   <data name="CastleSiegeMachineUseHandlerPlugIn_Description" xml:space="preserve">
     <value>Bắn bằng máy công thành.</value>
   </data>
   <data name="CastleSiegeMachineUseHandlerPlugIn_Name" xml:space="preserve">
     <value>Công thành: bắn máy (xử lý)</value>
+  </data>
+  <data name="CastleSiegeMachineUseResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện máy công thành có bắn được hay không.</value>
+  </data>
+  <data name="CastleSiegeMachineUseResultPlugIn_Name" xml:space="preserve">
+    <value>Công thành: kết quả bắn máy (hiển thị)</value>
   </data>
   <data name="CastleSiegeMarkRegistrationHandlerPlugIn_Description" xml:space="preserve">
     <value>Nộp một dấu. Client đếm ô trong túi, không tính đồ đang mặc.</value>
@@ -234,11 +402,35 @@
   <data name="CastleSiegeMarkRegistrationHandlerPlugIn_Name" xml:space="preserve">
     <value>Công thành: nộp dấu (xử lý)</value>
   </data>
+  <data name="CastleSiegeMarkRegistrationResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện dấu của guild có được tính hay không.</value>
+  </data>
+  <data name="CastleSiegeMarkRegistrationResultPlugIn_Name" xml:space="preserve">
+    <value>Công thành: kết quả nộp dấu (hiển thị)</value>
+  </data>
+  <data name="CastleSiegeMiniMapPlugIn_Description" xml:space="preserve">
+    <value>Hiện bản đồ nhỏ của trận công thành.</value>
+  </data>
+  <data name="CastleSiegeMiniMapPlugIn_Name" xml:space="preserve">
+    <value>Công thành: bản đồ nhỏ (hiển thị)</value>
+  </data>
   <data name="CastleSiegeNpcGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>Các gói tin về công trình của thành.</value>
   </data>
   <data name="CastleSiegeNpcGroupHandlerPlugIn_Name" xml:space="preserve">
     <value>Nhóm gói tin công trình của thành (xử lý)</value>
+  </data>
+  <data name="CastleSiegeNpcListPlugIn_Description" xml:space="preserve">
+    <value>Hiện các cổng hoặc tượng của thành.</value>
+  </data>
+  <data name="CastleSiegeNpcListPlugIn_Name" xml:space="preserve">
+    <value>Công thành: danh sách công trình (hiển thị)</value>
+  </data>
+  <data name="CastleSiegeNpcOperationResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện kết quả các thao tác với cổng và tượng của thành.</value>
+  </data>
+  <data name="CastleSiegeNpcOperationResultPlugIn_Name" xml:space="preserve">
+    <value>Công thành: kết quả với công trình (hiển thị)</value>
   </data>
   <data name="CastleSiegeOwnerLogoHandlerPlugIn_Description" xml:space="preserve">
     <value>Hỏi huy hiệu của guild đang giữ thành.</value>
@@ -246,11 +438,29 @@
   <data name="CastleSiegeOwnerLogoHandlerPlugIn_Name" xml:space="preserve">
     <value>Công thành: huy hiệu chủ thành (xử lý)</value>
   </data>
+  <data name="CastleSiegeOwnerLogoPlugIn_Description" xml:space="preserve">
+    <value>Hiện huy hiệu của guild đang giữ thành.</value>
+  </data>
+  <data name="CastleSiegeOwnerLogoPlugIn_Name" xml:space="preserve">
+    <value>Công thành: huy hiệu chủ thành (hiển thị)</value>
+  </data>
+  <data name="CastleSiegeOwnershipChangePlugIn_Description" xml:space="preserve">
+    <value>Hiện guild nào đã chiếm được thành.</value>
+  </data>
+  <data name="CastleSiegeOwnershipChangePlugIn_Name" xml:space="preserve">
+    <value>Công thành: đổi chủ (hiển thị)</value>
+  </data>
   <data name="CastleSiegeRegisteredGuildListHandlerPlugIn_Description" xml:space="preserve">
     <value>Hỏi các guild đã đăng ký.</value>
   </data>
   <data name="CastleSiegeRegisteredGuildListHandlerPlugIn_Name" xml:space="preserve">
     <value>Công thành: guild đã đăng ký (xử lý)</value>
+  </data>
+  <data name="CastleSiegeRegisteredGuildListPlugIn_Description" xml:space="preserve">
+    <value>Hiện các guild muốn tham gia công thành.</value>
+  </data>
+  <data name="CastleSiegeRegisteredGuildListPlugIn_Name" xml:space="preserve">
+    <value>Công thành: guild đã đăng ký (hiển thị)</value>
   </data>
   <data name="CastleSiegeRegistrationHandlerPlugIn_Description" xml:space="preserve">
     <value>Đăng ký cho guild của mình.</value>
@@ -258,11 +468,23 @@
   <data name="CastleSiegeRegistrationHandlerPlugIn_Name" xml:space="preserve">
     <value>Công thành: đăng ký (xử lý)</value>
   </data>
+  <data name="CastleSiegeRegistrationResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện guild đã đăng ký tham gia, hoặc đã rút lui.</value>
+  </data>
+  <data name="CastleSiegeRegistrationResultPlugIn_Name" xml:space="preserve">
+    <value>Công thành: kết quả đăng ký (hiển thị)</value>
+  </data>
   <data name="CastleSiegeRegistrationStateHandlerPlugIn_Description" xml:space="preserve">
     <value>Hỏi tình trạng đăng ký của guild mình.</value>
   </data>
   <data name="CastleSiegeRegistrationStateHandlerPlugIn_Name" xml:space="preserve">
     <value>Công thành: tình trạng đăng ký (xử lý)</value>
+  </data>
+  <data name="CastleSiegeRegistrationStatePlugIn_Description" xml:space="preserve">
+    <value>Hiện tình trạng đăng ký của guild mình.</value>
+  </data>
+  <data name="CastleSiegeRegistrationStatePlugIn_Name" xml:space="preserve">
+    <value>Công thành: tình trạng đăng ký (hiển thị)</value>
   </data>
   <data name="CastleSiegeStatueListHandlerPlugIn_Description" xml:space="preserve">
     <value>Hỏi danh sách tượng.</value>
@@ -276,11 +498,29 @@
   <data name="CastleSiegeStatusHandlerPlugIn_Name" xml:space="preserve">
     <value>Công thành: tình hình (xử lý)</value>
   </data>
+  <data name="CastleSiegeStatusPlugIn_Description" xml:space="preserve">
+    <value>Hiện trận công thành đã đến đâu.</value>
+  </data>
+  <data name="CastleSiegeStatusPlugIn_Name" xml:space="preserve">
+    <value>Công thành: tình hình (hiển thị)</value>
+  </data>
+  <data name="CastleSiegeSwitchInfoPlugIn_Description" xml:space="preserve">
+    <value>Hiện ai đang đứng trên công tắc của vương miện.</value>
+  </data>
+  <data name="CastleSiegeSwitchInfoPlugIn_Name" xml:space="preserve">
+    <value>Công thành: công tắc vương miện (hiển thị)</value>
+  </data>
   <data name="CastleSiegeTaxChangeHandlerPlugIn_Description" xml:space="preserve">
     <value>Đổi một mức thuế.</value>
   </data>
   <data name="CastleSiegeTaxChangeHandlerPlugIn_Name" xml:space="preserve">
     <value>Công thành: đổi thuế (xử lý)</value>
+  </data>
+  <data name="CastleSiegeTaxChangeResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện các thay đổi về thuế.</value>
+  </data>
+  <data name="CastleSiegeTaxChangeResultPlugIn_Name" xml:space="preserve">
+    <value>Công thành: kết quả đổi thuế (hiển thị)</value>
   </data>
   <data name="CastleSiegeTaxInfoHandlerPlugIn_Description" xml:space="preserve">
     <value>Hỏi các mức thuế và ngân khố.</value>
@@ -288,11 +528,23 @@
   <data name="CastleSiegeTaxInfoHandlerPlugIn_Name" xml:space="preserve">
     <value>Công thành: xem thuế (xử lý)</value>
   </data>
+  <data name="CastleSiegeTaxInfoPlugIn_Description" xml:space="preserve">
+    <value>Hiện các mức thuế và số tiền đã thu.</value>
+  </data>
+  <data name="CastleSiegeTaxInfoPlugIn_Name" xml:space="preserve">
+    <value>Công thành: thuế (hiển thị)</value>
+  </data>
   <data name="CastleSiegeTributeWithdrawHandlerPlugIn_Description" xml:space="preserve">
     <value>Rút tiền từ ngân khố.</value>
   </data>
   <data name="CastleSiegeTributeWithdrawHandlerPlugIn_Name" xml:space="preserve">
     <value>Công thành: rút ngân khố (xử lý)</value>
+  </data>
+  <data name="CastleSiegeTributeWithdrawResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện tiền đã thu có được trả ra hay không.</value>
+  </data>
+  <data name="CastleSiegeTributeWithdrawResultPlugIn_Name" xml:space="preserve">
+    <value>Công thành: kết quả rút ngân khố (hiển thị)</value>
   </data>
   <data name="CastleSiegeUnregisterHandlerPlugIn_Description" xml:space="preserve">
     <value>Rút lại đăng ký của guild mình.</value>
@@ -312,11 +564,35 @@
   <data name="ChangeOnlineStateHandlerPlugIn_Name" xml:space="preserve">
     <value>Bạn bè: hiện hoặc ẩn (xử lý)</value>
   </data>
+  <data name="ChangeTerrainAttributesViewPlugIn_Description" xml:space="preserve">
+    <value>Thay đổi mặt đất của bản đồ trong lúc chơi.</value>
+  </data>
+  <data name="ChangeTerrainAttributesViewPlugIn_Name" xml:space="preserve">
+    <value>Đổi địa hình (hiển thị)</value>
+  </data>
+  <data name="ChangeTradeButtonStatePlugIn_Description" xml:space="preserve">
+    <value>Hiện nút đồng ý của người kia.</value>
+  </data>
+  <data name="ChangeTradeButtonStatePlugIn_Name" xml:space="preserve">
+    <value>Giao dịch: nút của người kia (hiển thị)</value>
+  </data>
   <data name="ChaosCastleEnterHandlerPlugIn_Description" xml:space="preserve">
     <value>Xin vào Hỗn Nguyên Lâu. Tính theo cấp của nhân vật, không theo cấp client báo.</value>
   </data>
   <data name="ChaosCastleEnterHandlerPlugIn_Name" xml:space="preserve">
     <value>Hỗn Nguyên Lâu: vào (xử lý)</value>
+  </data>
+  <data name="ChaosCastleScoreTableViewPlugin_Description" xml:space="preserve">
+    <value>Hiện kết quả một trận Hỗn Nguyên Lâu.</value>
+  </data>
+  <data name="ChaosCastleScoreTableViewPlugin_Name" xml:space="preserve">
+    <value>Hỗn Nguyên Lâu: bảng điểm (hiển thị)</value>
+  </data>
+  <data name="ChaosCastleStateViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện trận Hỗn Nguyên Lâu đã đến đâu.</value>
+  </data>
+  <data name="ChaosCastleStateViewPlugIn_Name" xml:space="preserve">
+    <value>Hỗn Nguyên Lâu: tình hình (hiển thị)</value>
   </data>
   <data name="ChaosMixHandlerPlugIn_Description" xml:space="preserve">
     <value>Ghép các vật phẩm trong cửa sổ của NPC. Client cũ không nói muốn ghép gì nên máy chủ xem theo vật phẩm.</value>
@@ -353,6 +629,12 @@
   </data>
   <data name="CharacterFocusPacketHandlerPlugIn_Name" xml:space="preserve">
     <value>Đánh dấu nhân vật (xử lý)</value>
+  </data>
+  <data name="CharacterFocusedPlugIn_Description" xml:space="preserve">
+    <value>Hiện nhân vật mà người chơi đang xem trong danh sách.</value>
+  </data>
+  <data name="CharacterFocusedPlugIn_Name" xml:space="preserve">
+    <value>Nhân vật đang chọn (hiển thị)</value>
   </data>
   <data name="CharacterGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>Các gói tin về nhân vật.</value>
@@ -420,6 +702,12 @@
   <data name="ChatCommandListRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Danh sách lệnh chat (xử lý)</value>
   </data>
+  <data name="ChatCommandListViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi các lệnh mà người chơi được dùng, mỗi lệnh một gói tin.</value>
+  </data>
+  <data name="ChatCommandListViewPlugIn_Name" xml:space="preserve">
+    <value>Danh sách lệnh chat (hiển thị)</value>
+  </data>
   <data name="ChatMessageHandlerPlugIn_Description" xml:space="preserve">
     <value>Xử lý tin nhắn gửi cho nhiều người, và các lệnh chat.</value>
   </data>
@@ -432,17 +720,35 @@
   <data name="ChatRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Bạn bè: mở phòng chat (xử lý)</value>
   </data>
+  <data name="ChatRoomCreatedPlugIn_Description" xml:space="preserve">
+    <value>Báo cho client cách vào phòng chat.</value>
+  </data>
+  <data name="ChatRoomCreatedPlugIn_Name" xml:space="preserve">
+    <value>Phòng chat mới (hiển thị)</value>
+  </data>
   <data name="ChatRoomInvitationRequestPlugIn_Description" xml:space="preserve">
     <value>Mời một người bạn vào phòng chat.</value>
   </data>
   <data name="ChatRoomInvitationRequestPlugIn_Name" xml:space="preserve">
     <value>Bạn bè: mời vào phòng chat (xử lý)</value>
   </data>
+  <data name="ChatViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện lời người khác nói.</value>
+  </data>
+  <data name="ChatViewPlugIn_Name" xml:space="preserve">
+    <value>Chat (hiển thị)</value>
+  </data>
   <data name="CloseNpcDialogHandlerPlugIn_Description" xml:space="preserve">
     <value>Kết thúc nói chuyện với NPC.</value>
   </data>
   <data name="CloseNpcDialogHandlerPlugIn_Name" xml:space="preserve">
     <value>Đóng hộp thoại NPC (xử lý)</value>
+  </data>
+  <data name="CloseVaultPlugIn_Description" xml:space="preserve">
+    <value>Đóng kho.</value>
+  </data>
+  <data name="CloseVaultPlugIn_Name" xml:space="preserve">
+    <value>Kho: đóng (hiển thị)</value>
   </data>
   <data name="ConsumeItemHandlerPlugIn075_Description" xml:space="preserve">
     <value>Dùng một vật phẩm với client cũ, vốn không có trái cây.</value>
@@ -455,6 +761,12 @@
   </data>
   <data name="ConsumeItemHandlerPlugIn_Name" xml:space="preserve">
     <value>Dùng vật phẩm (xử lý)</value>
+  </data>
+  <data name="ConsumeSpecialItemPlugIn_Description" xml:space="preserve">
+    <value>Hiện tác dụng của đồ uống. Vật phẩm khác không có hiệu ứng này.</value>
+  </data>
+  <data name="ConsumeSpecialItemPlugIn_Name" xml:space="preserve">
+    <value>Tác dụng của đồ uống (hiển thị)</value>
   </data>
   <data name="CraftingDialogCloseRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Đóng cửa sổ dùng để ghép vật phẩm.</value>
@@ -474,6 +786,12 @@
   <data name="CrywolfContractRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Crywolf: khế ước bàn thờ (xử lý)</value>
   </data>
+  <data name="CrywolfEventViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện sự kiện ở Crywolf.</value>
+  </data>
+  <data name="CrywolfEventViewPlugIn_Name" xml:space="preserve">
+    <value>Crywolf (hiển thị)</value>
+  </data>
   <data name="CrywolfGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>Các gói tin về trận chiến Crywolf.</value>
   </data>
@@ -485,6 +803,24 @@
   </data>
   <data name="CrywolfInfoRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Crywolf: tình hình (xử lý)</value>
+  </data>
+  <data name="CurrentlyActiveQuestsPlugIn_Description" xml:space="preserve">
+    <value>Hiện các nhiệm vụ đang làm.</value>
+  </data>
+  <data name="CurrentlyActiveQuestsPlugIn_Name" xml:space="preserve">
+    <value>Nhiệm vụ: đang làm (hiển thị)</value>
+  </data>
+  <data name="DeActivateMagicEffectPlugIn075_Description" xml:space="preserve">
+    <value>Hiện cho client cũ hiệu ứng nào kết thúc.</value>
+  </data>
+  <data name="DeActivateMagicEffectPlugIn075_Name" xml:space="preserve">
+    <value>Bật và tắt hiệu ứng (hiển thị, client 0.75)</value>
+  </data>
+  <data name="DeActivateMagicEffectPlugIn_Description" xml:space="preserve">
+    <value>Hiện hiệu ứng nào bắt đầu và kết thúc.</value>
+  </data>
+  <data name="DeActivateMagicEffectPlugIn_Name" xml:space="preserve">
+    <value>Bật và tắt hiệu ứng (hiển thị)</value>
   </data>
   <data name="DeleteFriendHandlerPlugIn_Description" xml:space="preserve">
     <value>Chấm dứt kết bạn.</value>
@@ -504,6 +840,12 @@
   <data name="DiscordIntegrationInfoRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Discord: tình trạng (xử lý)</value>
   </data>
+  <data name="DiscordIntegrationViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi những gì liên quan đến Discord. Chỉ client đã hỏi một lần mới hiểu gói tin nhắn.</value>
+  </data>
+  <data name="DiscordIntegrationViewPlugIn_Name" xml:space="preserve">
+    <value>Discord (hiển thị)</value>
+  </data>
   <data name="DiscordLinkCodeRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Hỏi mã để liên kết tài khoản với một người dùng Discord.</value>
   </data>
@@ -522,11 +864,23 @@
   <data name="DoppelgangerEnterRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Doppelganger: vào (xử lý)</value>
   </data>
+  <data name="DoppelgangerEventViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện trận đấu với Doppelganger.</value>
+  </data>
+  <data name="DoppelgangerEventViewPlugIn_Name" xml:space="preserve">
+    <value>Doppelganger (hiển thị)</value>
+  </data>
   <data name="DropItemHandlerPlugIn_Description" xml:space="preserve">
     <value>Vứt một vật phẩm.</value>
   </data>
   <data name="DropItemHandlerPlugIn_Name" xml:space="preserve">
     <value>Vứt vật phẩm (xử lý)</value>
+  </data>
+  <data name="DroppedItemsDisappearedPlugIn_Description" xml:space="preserve">
+    <value>Bỏ vật phẩm và tiền khỏi mặt đất.</value>
+  </data>
+  <data name="DroppedItemsDisappearedPlugIn_Name" xml:space="preserve">
+    <value>Đồ trên đất biến mất (hiển thị)</value>
   </data>
   <data name="DuelChannelJoinRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Đi đến một trận đấu tay đôi để xem.</value>
@@ -540,11 +894,47 @@
   <data name="DuelChannelQuitRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Đấu tay đôi: thôi xem (xử lý)</value>
   </data>
+  <data name="DuelEndedPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng trận đấu tay đôi đã xong với người chơi.</value>
+  </data>
+  <data name="DuelEndedPlugIn_Name" xml:space="preserve">
+    <value>Đấu tay đôi: chấm dứt (hiển thị)</value>
+  </data>
+  <data name="DuelFinishedPlugIn_Description" xml:space="preserve">
+    <value>Hiện ai đã thắng.</value>
+  </data>
+  <data name="DuelFinishedPlugIn_Name" xml:space="preserve">
+    <value>Đấu tay đôi: người thắng (hiển thị)</value>
+  </data>
   <data name="DuelGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>Các gói tin về đấu tay đôi.</value>
   </data>
   <data name="DuelGroupHandlerPlugIn_Name" xml:space="preserve">
     <value>Nhóm gói tin đấu tay đôi (xử lý)</value>
+  </data>
+  <data name="DuelHealthUpdatePlugIn_Description" xml:space="preserve">
+    <value>Hiện máu và SD của hai người theo phần trăm.</value>
+  </data>
+  <data name="DuelHealthUpdatePlugIn_Name" xml:space="preserve">
+    <value>Đấu tay đôi: máu (hiển thị)</value>
+  </data>
+  <data name="DuelSpectatorAddedPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng có người vào xem trận đấu.</value>
+  </data>
+  <data name="DuelSpectatorAddedPlugIn_Name" xml:space="preserve">
+    <value>Đấu tay đôi: thêm người xem (hiển thị)</value>
+  </data>
+  <data name="DuelSpectatorListUpdatePlugIn_Description" xml:space="preserve">
+    <value>Hiện ai đang xem trận đấu. Có chỗ cho mười tên.</value>
+  </data>
+  <data name="DuelSpectatorListUpdatePlugIn_Name" xml:space="preserve">
+    <value>Đấu tay đôi: danh sách người xem (hiển thị)</value>
+  </data>
+  <data name="DuelSpectatorRemovedPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng có người thôi xem trận đấu.</value>
+  </data>
+  <data name="DuelSpectatorRemovedPlugIn_Name" xml:space="preserve">
+    <value>Đấu tay đôi: bớt người xem (hiển thị)</value>
   </data>
   <data name="DuelStartRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Mời người chơi khác đấu tay đôi.</value>
@@ -557,6 +947,12 @@
   </data>
   <data name="DuelStartResponseHandlerPlugIn_Name" xml:space="preserve">
     <value>Đấu tay đôi: trả lời (xử lý)</value>
+  </data>
+  <data name="DuelStatusUpdatePlugIn_Description" xml:space="preserve">
+    <value>Hiện phòng nào trong bốn phòng đang có người đấu.</value>
+  </data>
+  <data name="DuelStatusUpdatePlugIn_Name" xml:space="preserve">
+    <value>Đấu tay đôi: các phòng (hiển thị)</value>
   </data>
   <data name="DuelStopResponseHandlerPlugIn_Description" xml:space="preserve">
     <value>Kết thúc trận đấu tay đôi.</value>
@@ -594,6 +990,30 @@
   <data name="FriendAddResponseHandlerPlugIn_Name" xml:space="preserve">
     <value>Bạn bè: trả lời kết bạn (xử lý)</value>
   </data>
+  <data name="FriendAddedPlugIn_Description" xml:space="preserve">
+    <value>Thêm một người bạn vào danh sách.</value>
+  </data>
+  <data name="FriendAddedPlugIn_Name" xml:space="preserve">
+    <value>Bạn bè: thêm bạn (hiển thị)</value>
+  </data>
+  <data name="FriendDeletedPlugIn_Description" xml:space="preserve">
+    <value>Bỏ một người bạn khỏi danh sách.</value>
+  </data>
+  <data name="FriendDeletedPlugIn_Name" xml:space="preserve">
+    <value>Bạn bè: xóa bạn (hiển thị)</value>
+  </data>
+  <data name="FriendStateUpdatePlugIn_Description" xml:space="preserve">
+    <value>Hiện người bạn đang chơi ở máy chủ nào.</value>
+  </data>
+  <data name="FriendStateUpdatePlugIn_Name" xml:space="preserve">
+    <value>Bạn bè: máy chủ của bạn (hiển thị)</value>
+  </data>
+  <data name="FruitConsumptionResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện việc ăn trái cây đã có tác dụng gì.</value>
+  </data>
+  <data name="FruitConsumptionResultPlugIn_Name" xml:space="preserve">
+    <value>Kết quả ăn trái cây (hiển thị)</value>
+  </data>
   <data name="GensGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>Các gói tin về gens.</value>
   </data>
@@ -623,6 +1043,12 @@
   </data>
   <data name="GensRewardRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Gens: nhận thưởng (xử lý)</value>
+  </data>
+  <data name="GensViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện gens của mình và kết quả những gì người chơi làm ở đó.</value>
+  </data>
+  <data name="GensViewPlugIn_Name" xml:space="preserve">
+    <value>Gens (hiển thị)</value>
   </data>
   <data name="GoldenArcherWindowExitHandlerPlugIn_Description" xml:space="preserve">
     <value>Đóng cửa sổ dùng để đăng ký vật phẩm.</value>
@@ -654,11 +1080,23 @@
   <data name="GuildInfoRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Guild: thông tin (xử lý)</value>
   </data>
+  <data name="GuildJoinResponsePlugIn_Description" xml:space="preserve">
+    <value>Hiện người chơi có được vào guild hay không.</value>
+  </data>
+  <data name="GuildJoinResponsePlugIn_Name" xml:space="preserve">
+    <value>Guild: kết quả xin vào (hiển thị)</value>
+  </data>
   <data name="GuildKickPlayerHandlerPlugIn_Description" xml:space="preserve">
     <value>Loại một thành viên khỏi guild, hoặc tự rời đi.</value>
   </data>
   <data name="GuildKickPlayerHandlerPlugIn_Name" xml:space="preserve">
     <value>Guild: loại thành viên (xử lý)</value>
+  </data>
+  <data name="GuildKickResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện việc loại thành viên đã kết thúc ra sao.</value>
+  </data>
+  <data name="GuildKickResultPlugIn_Name" xml:space="preserve">
+    <value>Guild: kết quả loại thành viên (hiển thị)</value>
   </data>
   <data name="GuildListRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Gửi danh sách thành viên của guild.</value>
@@ -708,6 +1146,12 @@
   <data name="GuildWarResponseHandlerPlugIn_Name" xml:space="preserve">
     <value>Guild: trả lời lời thách chiến (xử lý)</value>
   </data>
+  <data name="GuildWarScoreUpdatePlugIn_Description" xml:space="preserve">
+    <value>Hiện điểm của trận guild chiến.</value>
+  </data>
+  <data name="GuildWarScoreUpdatePlugIn_Name" xml:space="preserve">
+    <value>Guild chiến: tỉ số (hiển thị)</value>
+  </data>
   <data name="HitHandlerPlugIn075_Description" xml:space="preserve">
     <value>Cho người chơi của client cũ đánh mà không dùng kỹ năng.</value>
   </data>
@@ -720,11 +1164,29 @@
   <data name="HitHandlerPlugIn_Name" xml:space="preserve">
     <value>Đánh thường (xử lý)</value>
   </data>
+  <data name="HnmoBanNoticeViewPlugIn_Description" xml:space="preserve">
+    <value>Báo cho client vì sao bị khóa, bằng cả hai ngôn ngữ.</value>
+  </data>
+  <data name="HnmoBanNoticeViewPlugIn_Name" xml:space="preserve">
+    <value>Thông báo khóa tài khoản (hiển thị)</value>
+  </data>
   <data name="IllusionTempleEnterHandlerPlugIn_Description" xml:space="preserve">
     <value>Xin vào Đền Ảo Ảnh. Client báo cấp hoặc bản đồ.</value>
   </data>
   <data name="IllusionTempleEnterHandlerPlugIn_Name" xml:space="preserve">
     <value>Đền Ảo Ảnh: vào (xử lý)</value>
+  </data>
+  <data name="IllusionTempleEventStateViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện trận Đền Ảo Ảnh đã đến đâu.</value>
+  </data>
+  <data name="IllusionTempleEventStateViewPlugIn_Name" xml:space="preserve">
+    <value>Đền Ảo Ảnh: tình hình (hiển thị)</value>
+  </data>
+  <data name="IllusionTempleHolyItemRelicsViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện ai đang giữ thánh vật trong Đền Ảo Ảnh.</value>
+  </data>
+  <data name="IllusionTempleHolyItemRelicsViewPlugIn_Name" xml:space="preserve">
+    <value>Đền Ảo Ảnh: thánh vật (hiển thị)</value>
   </data>
   <data name="IllusionTempleRewardRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Trao phần thưởng của Đền Ảo Ảnh và đưa người chơi ra ngoài.</value>
@@ -732,11 +1194,47 @@
   <data name="IllusionTempleRewardRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Đền Ảo Ảnh: nhận thưởng (xử lý)</value>
   </data>
+  <data name="IllusionTempleScoreTableViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện kết quả một trận Đền Ảo Ảnh.</value>
+  </data>
+  <data name="IllusionTempleScoreTableViewPlugIn_Name" xml:space="preserve">
+    <value>Đền Ảo Ảnh: bảng điểm (hiển thị)</value>
+  </data>
+  <data name="IllusionTempleSkillEndedViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng một kỹ năng của Đền Ảo Ảnh đã hết.</value>
+  </data>
+  <data name="IllusionTempleSkillEndedViewPlugIn_Name" xml:space="preserve">
+    <value>Đền Ảo Ảnh: hết kỹ năng (hiển thị)</value>
+  </data>
+  <data name="IllusionTempleSkillPointUpdateViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện số điểm để dùng kỹ năng trong Đền Ảo Ảnh.</value>
+  </data>
+  <data name="IllusionTempleSkillPointUpdateViewPlugIn_Name" xml:space="preserve">
+    <value>Đền Ảo Ảnh: điểm kỹ năng (hiển thị)</value>
+  </data>
   <data name="IllusionTempleSkillRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Dùng một kỹ năng của Đền Ảo Ảnh.</value>
   </data>
   <data name="IllusionTempleSkillRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Đền Ảo Ảnh: kỹ năng (xử lý)</value>
+  </data>
+  <data name="IllusionTempleSkillUsageResultViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng một kỹ năng của Đền Ảo Ảnh được dùng.</value>
+  </data>
+  <data name="IllusionTempleSkillUsageResultViewPlugIn_Name" xml:space="preserve">
+    <value>Đền Ảo Ảnh: dùng kỹ năng (hiển thị)</value>
+  </data>
+  <data name="IllusionTempleStateViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện điểm số và đội của mình trong Đền Ảo Ảnh.</value>
+  </data>
+  <data name="IllusionTempleStateViewPlugIn_Name" xml:space="preserve">
+    <value>Đền Ảo Ảnh: điểm và đội (hiển thị)</value>
+  </data>
+  <data name="IllusionTempleUserCountViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện có bao nhiêu người trong các Đền Ảo Ảnh.</value>
+  </data>
+  <data name="IllusionTempleUserCountViewPlugIn_Name" xml:space="preserve">
+    <value>Đền Ảo Ảnh: số người (hiển thị)</value>
   </data>
   <data name="ImperialGuardianEnterRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Xin vào pháo đài Imperial Guardian khi đang nói chuyện với NPC của nó.</value>
@@ -750,17 +1248,89 @@
   <data name="ImperialGuardianGroupHandlerPlugIn_Name" xml:space="preserve">
     <value>Nhóm gói tin Imperial Guardian (xử lý)</value>
   </data>
+  <data name="ImperialGuardianViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện trận đấu trong pháo đài Imperial Guardian.</value>
+  </data>
+  <data name="ImperialGuardianViewPlugIn_Name" xml:space="preserve">
+    <value>Imperial Guardian (hiển thị)</value>
+  </data>
+  <data name="InitializeDuelPlugIn_Description" xml:space="preserve">
+    <value>Hiện ai đang đấu trong phòng mà người chơi vừa vào.</value>
+  </data>
+  <data name="InitializeDuelPlugIn_Name" xml:space="preserve">
+    <value>Đấu tay đôi: vào phòng (hiển thị)</value>
+  </data>
+  <data name="InitializeMessengerPlugIn_Description" xml:space="preserve">
+    <value>Hiện bạn bè, rồi đến thư, rồi đến người muốn kết bạn.</value>
+  </data>
+  <data name="InitializeMessengerPlugIn_Name" xml:space="preserve">
+    <value>Bạn bè và thư (hiển thị)</value>
+  </data>
+  <data name="ItemAppearPlugIn_Description" xml:space="preserve">
+    <value>Hiện vật phẩm mới trong túi đồ.</value>
+  </data>
+  <data name="ItemAppearPlugIn_Name" xml:space="preserve">
+    <value>Vật phẩm mới (hiển thị)</value>
+  </data>
+  <data name="ItemDropResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện vật phẩm đã được vứt ra hay chưa.</value>
+  </data>
+  <data name="ItemDropResultPlugIn_Name" xml:space="preserve">
+    <value>Kết quả vứt đồ (hiển thị)</value>
+  </data>
+  <data name="ItemDurabilityChangedPlugIn_Description" xml:space="preserve">
+    <value>Hiện độ bền của vật phẩm, cũng là số lượng của nó.</value>
+  </data>
+  <data name="ItemDurabilityChangedPlugIn_Name" xml:space="preserve">
+    <value>Độ bền (hiển thị)</value>
+  </data>
   <data name="ItemMoveExtendedHandlerPlugIn_Description" xml:space="preserve">
     <value>Chuyển một vật phẩm, với client không gửi kèm dữ liệu vật phẩm.</value>
   </data>
   <data name="ItemMoveExtendedHandlerPlugIn_Name" xml:space="preserve">
     <value>Chuyển vật phẩm (xử lý, client mở rộng)</value>
   </data>
+  <data name="ItemMoveFailedPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng vật phẩm vẫn ở chỗ cũ.</value>
+  </data>
+  <data name="ItemMoveFailedPlugIn_Name" xml:space="preserve">
+    <value>Chuyển đồ thất bại (hiển thị)</value>
+  </data>
   <data name="ItemMoveHandlerPlugIn_Description" xml:space="preserve">
     <value>Chuyển một vật phẩm. Gói tin có kèm vật phẩm, độ dài tùy phiên bản client.</value>
   </data>
   <data name="ItemMoveHandlerPlugIn_Name" xml:space="preserve">
     <value>Chuyển vật phẩm (xử lý)</value>
+  </data>
+  <data name="ItemMovedPlugIn_Description" xml:space="preserve">
+    <value>Hiện vật phẩm hiện nằm ở đâu.</value>
+  </data>
+  <data name="ItemMovedPlugIn_Name" xml:space="preserve">
+    <value>Vật phẩm đã chuyển (hiển thị)</value>
+  </data>
+  <data name="ItemPickUpFailedPlugIn_Description" xml:space="preserve">
+    <value>Hiện vì sao vật phẩm vẫn nằm trên đất.</value>
+  </data>
+  <data name="ItemPickUpFailedPlugIn_Name" xml:space="preserve">
+    <value>Nhặt đồ thất bại (hiển thị)</value>
+  </data>
+  <data name="ItemPriceSetResponsePlugIn_Description" xml:space="preserve">
+    <value>Hiện vật phẩm trong cửa hàng của mình đã có giá hay chưa.</value>
+  </data>
+  <data name="ItemPriceSetResponsePlugIn_Name" xml:space="preserve">
+    <value>Kết quả đặt giá (hiển thị)</value>
+  </data>
+  <data name="ItemRegistrationResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện NPC đã nhận bao nhiêu vật phẩm và người chơi còn bao nhiêu.</value>
+  </data>
+  <data name="ItemRegistrationResultPlugIn_Name" xml:space="preserve">
+    <value>Kết quả đăng ký vật phẩm (hiển thị)</value>
+  </data>
+  <data name="ItemRemovedPlugIn_Description" xml:space="preserve">
+    <value>Bỏ một vật phẩm khỏi túi đồ đang hiện.</value>
+  </data>
+  <data name="ItemRemovedPlugIn_Name" xml:space="preserve">
+    <value>Vật phẩm biến mất (hiển thị)</value>
   </data>
   <data name="ItemRepairHandlerPlugIn075_Description" xml:space="preserve">
     <value>Sửa một vật phẩm, hoặc tất cả, với client cũ.</value>
@@ -774,6 +1344,48 @@
   <data name="ItemRepairHandlerPlugIn_Name" xml:space="preserve">
     <value>Sửa vật phẩm (xử lý)</value>
   </data>
+  <data name="ItemSerializer075_Description" xml:space="preserve">
+    <value>Ghi vật phẩm cho client phiên bản 0.75.</value>
+  </data>
+  <data name="ItemSerializer075_Name" xml:space="preserve">
+    <value>Ghi vật phẩm (hiển thị, client 0.75)</value>
+  </data>
+  <data name="ItemSerializer095_Description" xml:space="preserve">
+    <value>Ghi vật phẩm cho client từ phiên bản 0.95, kể cả client của máy chủ cổ điển.</value>
+  </data>
+  <data name="ItemSerializer095_Name" xml:space="preserve">
+    <value>Ghi vật phẩm (hiển thị, client 0.95)</value>
+  </data>
+  <data name="ItemSerializerExtended_Description" xml:space="preserve">
+    <value>Ghi vật phẩm cho client mở rộng: 5 byte, và chỉ thêm khi vật phẩm có gì khác.</value>
+  </data>
+  <data name="ItemSerializerExtended_Name" xml:space="preserve">
+    <value>Ghi vật phẩm (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="ItemSerializer_Description" xml:space="preserve">
+    <value>Ghi vật phẩm cho client mùa 6.</value>
+  </data>
+  <data name="ItemSerializer_Name" xml:space="preserve">
+    <value>Ghi vật phẩm (hiển thị)</value>
+  </data>
+  <data name="ItemSoldByPlayerShopPlugIn_Description" xml:space="preserve">
+    <value>Cho người bán biết ai đã mua đồ trong cửa hàng.</value>
+  </data>
+  <data name="ItemSoldByPlayerShopPlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng cá nhân: đã bán (hiển thị)</value>
+  </data>
+  <data name="ItemSoldToNpcPlugIn_Description" xml:space="preserve">
+    <value>Hiện người bán hàng có mua vật phẩm hay không, và số tiền của người chơi.</value>
+  </data>
+  <data name="ItemSoldToNpcPlugIn_Name" xml:space="preserve">
+    <value>Kết quả bán cho NPC (hiển thị)</value>
+  </data>
+  <data name="ItemUpgradedPlugIn_Description" xml:space="preserve">
+    <value>Hiện vật phẩm trong túi trông ra sao sau khi thay đổi.</value>
+  </data>
+  <data name="ItemUpgradedPlugIn_Name" xml:space="preserve">
+    <value>Vật phẩm thay đổi (hiển thị)</value>
+  </data>
   <data name="JewelMixHandlerPlugIn_Description" xml:space="preserve">
     <value>Gộp ngọc thành gói, hoặc tách gói ra.</value>
   </data>
@@ -785,6 +1397,12 @@
   </data>
   <data name="KanturuEnterRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Kanturu: vào (xử lý)</value>
+  </data>
+  <data name="KanturuEventViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện sự kiện ở Kanturu.</value>
+  </data>
+  <data name="KanturuEventViewPlugIn_Name" xml:space="preserve">
+    <value>Kanturu (hiển thị)</value>
   </data>
   <data name="KanturuGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>Các gói tin về sự kiện Kanturu và Raklion.</value>
@@ -798,11 +1416,29 @@
   <data name="KanturuInfoRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Kanturu: tình hình (xử lý)</value>
   </data>
+  <data name="LegacyQuestRewardPlugIn_Description" xml:space="preserve">
+    <value>Hiện ai đó nhận được gì cho nhiệm vụ kiểu cũ.</value>
+  </data>
+  <data name="LegacyQuestRewardPlugIn_Name" xml:space="preserve">
+    <value>Nhiệm vụ cũ: phần thưởng (hiển thị)</value>
+  </data>
+  <data name="LegacyQuestStateDialogPlugIn_Description" xml:space="preserve">
+    <value>Hiện cửa sổ của NPC có nhiệm vụ kiểu cũ.</value>
+  </data>
+  <data name="LegacyQuestStateDialogPlugIn_Name" xml:space="preserve">
+    <value>Nhiệm vụ cũ: cửa sổ NPC (hiển thị)</value>
+  </data>
   <data name="LetterDeleteHandlerPlugIn_Description" xml:space="preserve">
     <value>Xóa một lá thư.</value>
   </data>
   <data name="LetterDeleteHandlerPlugIn_Name" xml:space="preserve">
     <value>Thư: xóa (xử lý)</value>
+  </data>
+  <data name="LetterDeletedPlugIn_Description" xml:space="preserve">
+    <value>Bỏ một lá thư khỏi danh sách.</value>
+  </data>
+  <data name="LetterDeletedPlugIn_Name" xml:space="preserve">
+    <value>Thư: đã xóa (hiển thị)</value>
   </data>
   <data name="LetterReadRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Mở một lá thư.</value>
@@ -815,6 +1451,12 @@
   </data>
   <data name="LetterSendHandlerPlugIn_Name" xml:space="preserve">
     <value>Thư: gửi (xử lý)</value>
+  </data>
+  <data name="LetterSendResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện thư đã được gửi hay chưa.</value>
+  </data>
+  <data name="LetterSendResultPlugIn_Name" xml:space="preserve">
+    <value>Thư: kết quả gửi (hiển thị)</value>
   </data>
   <data name="LogInHandlerPlugIn_Description" xml:space="preserve">
     <value>Cho người chơi đăng nhập bằng tên và mật khẩu. Có ba gói tin, khác nhau ở độ dài.</value>
@@ -840,17 +1482,65 @@
   <data name="LogOutHandlerPlugIn_Name" xml:space="preserve">
     <value>Đăng xuất (xử lý)</value>
   </data>
+  <data name="LogoutPlugIn_Description" xml:space="preserve">
+    <value>Báo cho client đi đâu sau khi đăng xuất.</value>
+  </data>
+  <data name="LogoutPlugIn_Name" xml:space="preserve">
+    <value>Đăng xuất (hiển thị)</value>
+  </data>
   <data name="MagicEffectCancelHandlerPlugIn_Description" xml:space="preserve">
     <value>Kết thúc hiệu ứng mà người chơi tự đặt lên nhân vật mình.</value>
   </data>
   <data name="MagicEffectCancelHandlerPlugIn_Name" xml:space="preserve">
     <value>Hủy hiệu ứng (xử lý)</value>
   </data>
+  <data name="MapChangeExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện bản đồ mà nhân vật đang đứng.</value>
+  </data>
+  <data name="MapChangeExtendedPlugIn_Name" xml:space="preserve">
+    <value>Đổi bản đồ (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="MapChangePlugIn075_Description" xml:space="preserve">
+    <value>Hiện bản đồ mà nhân vật đang đứng.</value>
+  </data>
+  <data name="MapChangePlugIn075_Name" xml:space="preserve">
+    <value>Đổi bản đồ (hiển thị, client 0.75)</value>
+  </data>
+  <data name="MapChangePlugIn_Description" xml:space="preserve">
+    <value>Hiện bản đồ mà nhân vật đang đứng.</value>
+  </data>
+  <data name="MapChangePlugIn_Name" xml:space="preserve">
+    <value>Đổi bản đồ (hiển thị)</value>
+  </data>
+  <data name="MapEventStateUpdatePlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng một cuộc xâm lăng đã bắt đầu hoặc kết thúc.</value>
+  </data>
+  <data name="MapEventStateUpdatePlugIn_Name" xml:space="preserve">
+    <value>Trạng thái xâm lăng (hiển thị)</value>
+  </data>
+  <data name="MasterSkillLevelChangedPlugIn_Description" xml:space="preserve">
+    <value>Hiện cấp mới của một kỹ năng master.</value>
+  </data>
+  <data name="MasterSkillLevelChangedPlugIn_Name" xml:space="preserve">
+    <value>Cấp kỹ năng master (hiển thị)</value>
+  </data>
   <data name="MiniGameOpeningStateRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Hỏi khi nào một mini game mở.</value>
   </data>
   <data name="MiniGameOpeningStateRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Mini game: giờ mở (xử lý)</value>
+  </data>
+  <data name="MiniGameScoreTableViewPlugin_Description" xml:space="preserve">
+    <value>Hiện bảng xếp hạng của một trận.</value>
+  </data>
+  <data name="MiniGameScoreTableViewPlugin_Name" xml:space="preserve">
+    <value>Mini game: bảng xếp hạng (hiển thị)</value>
+  </data>
+  <data name="MuHelperConfigurationUpdatePlugIn_Description" xml:space="preserve">
+    <value>Gửi cài đặt của trợ thủ cho client.</value>
+  </data>
+  <data name="MuHelperConfigurationUpdatePlugIn_Name" xml:space="preserve">
+    <value>Trợ thủ: cài đặt (hiển thị)</value>
   </data>
   <data name="MuHelperGroupHandler_Description" xml:space="preserve">
     <value>Các gói tin về trợ thủ, chợ và vài sự kiện.</value>
@@ -864,17 +1554,125 @@
   <data name="MuHelperSaveDataRequestHandlerPlugin_Name" xml:space="preserve">
     <value>Trợ thủ: lưu cài đặt (xử lý)</value>
   </data>
+  <data name="MuHelperSettingsInitializationPlugIn_Description" xml:space="preserve">
+    <value>Đọc cài đặt của trợ thủ khi nhân vật vào thế giới, rồi gửi cho client.</value>
+  </data>
+  <data name="MuHelperSettingsInitializationPlugIn_Name" xml:space="preserve">
+    <value>Trợ thủ: nạp cài đặt (hiển thị)</value>
+  </data>
   <data name="MuHelperStatusChangeRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Bật hoặc tắt trợ thủ.</value>
   </data>
   <data name="MuHelperStatusChangeRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Trợ thủ: bật hoặc tắt (xử lý)</value>
   </data>
+  <data name="MuHelperStatusUpdatePlugIn_Description" xml:space="preserve">
+    <value>Hiện trợ thủ có đang chơi không và tốn bao nhiêu.</value>
+  </data>
+  <data name="MuHelperStatusUpdatePlugIn_Name" xml:space="preserve">
+    <value>Trợ thủ: trạng thái (hiển thị)</value>
+  </data>
+  <data name="NewNpcsInScopePlugIn075_Description" xml:space="preserve">
+    <value>Hiện quái và các nhân vật của trò chơi vừa vào tầm nhìn.</value>
+  </data>
+  <data name="NewNpcsInScopePlugIn075_Name" xml:space="preserve">
+    <value>Quái và NPC xuất hiện (hiển thị, client 0.75)</value>
+  </data>
+  <data name="NewNpcsInScopePlugIn095_Description" xml:space="preserve">
+    <value>Hiện quái và các nhân vật của trò chơi vừa vào tầm nhìn.</value>
+  </data>
+  <data name="NewNpcsInScopePlugIn095_Name" xml:space="preserve">
+    <value>Quái và NPC xuất hiện (hiển thị, client 0.95)</value>
+  </data>
+  <data name="NewNpcsInScopePlugIn_Description" xml:space="preserve">
+    <value>Hiện quái và các nhân vật của trò chơi vừa vào tầm nhìn.</value>
+  </data>
+  <data name="NewNpcsInScopePlugIn_Name" xml:space="preserve">
+    <value>Quái và NPC xuất hiện (hiển thị)</value>
+  </data>
+  <data name="NewPlayersInScopeExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện người chơi vừa vào tầm nhìn, kèm tốc độ của họ.</value>
+  </data>
+  <data name="NewPlayersInScopeExtendedPlugIn_Name" xml:space="preserve">
+    <value>Người chơi xuất hiện (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="NewPlayersInScopePlugIn075_Description" xml:space="preserve">
+    <value>Hiện người chơi vừa vào tầm nhìn.</value>
+  </data>
+  <data name="NewPlayersInScopePlugIn075_Name" xml:space="preserve">
+    <value>Người chơi xuất hiện (hiển thị, client 0.75)</value>
+  </data>
+  <data name="NewPlayersInScopePlugIn095_Description" xml:space="preserve">
+    <value>Hiện người chơi vừa vào tầm nhìn.</value>
+  </data>
+  <data name="NewPlayersInScopePlugIn095_Name" xml:space="preserve">
+    <value>Người chơi xuất hiện (hiển thị, client 0.95)</value>
+  </data>
+  <data name="NewPlayersInScopePlugIn_Description" xml:space="preserve">
+    <value>Hiện người chơi vừa vào tầm nhìn.</value>
+  </data>
+  <data name="NewPlayersInScopePlugIn_Name" xml:space="preserve">
+    <value>Người chơi xuất hiện (hiển thị)</value>
+  </data>
   <data name="NpcActionGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>Các gói tin để nhờ NPC làm một việc.</value>
   </data>
   <data name="NpcActionGroupHandlerPlugIn_Name" xml:space="preserve">
     <value>Nhóm gói tin nhờ NPC (xử lý)</value>
+  </data>
+  <data name="NpcDialogClosedPlugIn075_Description" xml:space="preserve">
+    <value>Báo cho client cũ hộp thoại của máy ghép đồ đã đóng.</value>
+  </data>
+  <data name="NpcDialogClosedPlugIn075_Name" xml:space="preserve">
+    <value>Đóng hộp thoại NPC (hiển thị, client 0.75)</value>
+  </data>
+  <data name="NpcItemBoughtPlugIn_Description" xml:space="preserve">
+    <value>Hiện vật phẩm vừa mua của người bán hàng.</value>
+  </data>
+  <data name="NpcItemBoughtPlugIn_Name" xml:space="preserve">
+    <value>Vật phẩm mua của NPC (hiển thị)</value>
+  </data>
+  <data name="ObjectGotKilledPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng ai đó đã chết.</value>
+  </data>
+  <data name="ObjectGotKilledPlugIn_Name" xml:space="preserve">
+    <value>Có người chết (hiển thị)</value>
+  </data>
+  <data name="ObjectMovedPlugIn075_Description" xml:space="preserve">
+    <value>Hiện các đối tượng di chuyển ra sao; khi đi bộ thì không kèm từng bước.</value>
+  </data>
+  <data name="ObjectMovedPlugIn075_Name" xml:space="preserve">
+    <value>Di chuyển (hiển thị, client 0.75)</value>
+  </data>
+  <data name="ObjectMovedPlugInExtended_Description" xml:space="preserve">
+    <value>Hiện các đối tượng di chuyển ra sao; khi đi bộ thì kèm điểm bắt đầu.</value>
+  </data>
+  <data name="ObjectMovedPlugInExtended_Name" xml:space="preserve">
+    <value>Di chuyển (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="ObjectMovedPlugIn_Description" xml:space="preserve">
+    <value>Hiện các đối tượng di chuyển ra sao.</value>
+  </data>
+  <data name="ObjectMovedPlugIn_Name" xml:space="preserve">
+    <value>Di chuyển (hiển thị)</value>
+  </data>
+  <data name="ObjectsOutOfScopePlugIn_Description" xml:space="preserve">
+    <value>Bỏ các đối tượng khỏi tầm nhìn của client.</value>
+  </data>
+  <data name="ObjectsOutOfScopePlugIn_Name" xml:space="preserve">
+    <value>Rời tầm nhìn (hiển thị)</value>
+  </data>
+  <data name="OpenNpcWindowPlugIn_Description" xml:space="preserve">
+    <value>Mở cửa sổ của một NPC.</value>
+  </data>
+  <data name="OpenNpcWindowPlugIn_Name" xml:space="preserve">
+    <value>Cửa sổ NPC (hiển thị)</value>
+  </data>
+  <data name="PartyHealthViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện máu của các thành viên tổ đội, theo phần mười.</value>
+  </data>
+  <data name="PartyHealthViewPlugIn_Name" xml:space="preserve">
+    <value>Tổ đội: máu (hiển thị)</value>
   </data>
   <data name="PartyKickHandlerPlugIn_Description" xml:space="preserve">
     <value>Loại một thành viên khỏi tổ đội.</value>
@@ -888,6 +1686,12 @@
   <data name="PartyListRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Tổ đội: danh sách (xử lý)</value>
   </data>
+  <data name="PartyMemberRemovedPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng một thành viên đã rời tổ đội.</value>
+  </data>
+  <data name="PartyMemberRemovedPlugIn_Name" xml:space="preserve">
+    <value>Tổ đội: người rời đi (hiển thị)</value>
+  </data>
   <data name="PartyRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Mời người chơi khác vào tổ đội.</value>
   </data>
@@ -900,6 +1704,18 @@
   <data name="PartyResponseHandlerPlugIn_Name" xml:space="preserve">
     <value>Tổ đội: trả lời (xử lý)</value>
   </data>
+  <data name="PetAttackViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện đòn đánh của thú cưng.</value>
+  </data>
+  <data name="PetAttackViewPlugIn_Name" xml:space="preserve">
+    <value>Thú cưng: tấn công (hiển thị)</value>
+  </data>
+  <data name="PetBehaviourChangedViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện từ giờ thú cưng làm gì.</value>
+  </data>
+  <data name="PetBehaviourChangedViewPlugIn_Name" xml:space="preserve">
+    <value>Thú cưng: mệnh lệnh mới (hiển thị)</value>
+  </data>
   <data name="PetCommandRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Bảo quạ phải làm gì.</value>
   </data>
@@ -911,6 +1727,12 @@
   </data>
   <data name="PetInfoRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Thú cưng: thông tin (xử lý)</value>
+  </data>
+  <data name="PetInfoViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện thú cưng đã đến cấp nào.</value>
+  </data>
+  <data name="PetInfoViewPlugIn_Name" xml:space="preserve">
+    <value>Thú cưng: thông tin (hiển thị)</value>
   </data>
   <data name="PickupItemHandlerPlugIn075_Description" xml:space="preserve">
     <value>Nhặt thứ nằm trên đất với client cũ.</value>
@@ -936,11 +1758,29 @@
   <data name="PingResponseHandlerPlugIn_Name" xml:space="preserve">
     <value>Trả lời ping (xử lý)</value>
   </data>
+  <data name="PlayerLeftGuildPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng một người chơi không còn trong guild.</value>
+  </data>
+  <data name="PlayerLeftGuildPlugIn_Name" xml:space="preserve">
+    <value>Guild: người rời đi (hiển thị)</value>
+  </data>
   <data name="PlayerShopBuyRequestPacketHandlerPlugIn_Description" xml:space="preserve">
     <value>Mua đồ trong cửa hàng của người chơi khác.</value>
   </data>
   <data name="PlayerShopBuyRequestPacketHandlerPlugIn_Name" xml:space="preserve">
     <value>Cửa hàng cá nhân: mua (xử lý)</value>
+  </data>
+  <data name="PlayerShopBuyRequestResultExtendedPlugIn_Description" xml:space="preserve">
+    <value>Cho client mở rộng biết có mua được đồ của người chơi khác hay không.</value>
+  </data>
+  <data name="PlayerShopBuyRequestResultExtendedPlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng cá nhân: kết quả mua (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="PlayerShopBuyRequestResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện người chơi có mua được đồ của người khác hay không.</value>
+  </data>
+  <data name="PlayerShopBuyRequestResultPlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng cá nhân: kết quả mua (hiển thị)</value>
   </data>
   <data name="PlayerShopClosePacketHandlerPlugIn_Description" xml:space="preserve">
     <value>Đóng cửa hàng của mình.</value>
@@ -948,11 +1788,23 @@
   <data name="PlayerShopClosePacketHandlerPlugIn_Name" xml:space="preserve">
     <value>Cửa hàng cá nhân: đóng (xử lý)</value>
   </data>
+  <data name="PlayerShopClosedPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng cửa hàng của một người chơi đã đóng.</value>
+  </data>
+  <data name="PlayerShopClosedPlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng cá nhân: đóng (hiển thị)</value>
+  </data>
   <data name="PlayerShopOpenPacketHandlerPlugIn_Description" xml:space="preserve">
     <value>Mở cửa hàng của mình.</value>
   </data>
   <data name="PlayerShopOpenPacketHandlerPlugIn_Name" xml:space="preserve">
     <value>Cửa hàng cá nhân: mở (xử lý)</value>
+  </data>
+  <data name="PlayerShopOpenedPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng cửa hàng của một người chơi đang mở.</value>
+  </data>
+  <data name="PlayerShopOpenedPlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng cá nhân: mở (hiển thị)</value>
   </data>
   <data name="PlayerShopRequestItemListPacketHandlerPlugIn_Description" xml:space="preserve">
     <value>Cho xem người chơi khác đang bán gì.</value>
@@ -978,6 +1830,12 @@
   <data name="QuestCancelRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Nhiệm vụ: hủy (xử lý)</value>
   </data>
+  <data name="QuestCancelledPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng một nhiệm vụ đã bị hủy.</value>
+  </data>
+  <data name="QuestCancelledPlugIn_Name" xml:space="preserve">
+    <value>Nhiệm vụ: đã hủy (hiển thị)</value>
+  </data>
   <data name="QuestClientActionHandlerPlugIn_Description" xml:space="preserve">
     <value>Ghi nhận client đã làm điều nhiệm vụ yêu cầu.</value>
   </data>
@@ -989,6 +1847,18 @@
   </data>
   <data name="QuestCompletionRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Nhiệm vụ: hoàn thành (xử lý)</value>
+  </data>
+  <data name="QuestCompletionResponsePlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng một nhiệm vụ đã hoàn thành.</value>
+  </data>
+  <data name="QuestCompletionResponsePlugIn_Name" xml:space="preserve">
+    <value>Nhiệm vụ: hoàn thành (hiển thị)</value>
+  </data>
+  <data name="QuestEventResponsePlugIn_Description" xml:space="preserve">
+    <value>Hiện cho nhân vật mới các nhiệm vụ bắt đầu.</value>
+  </data>
+  <data name="QuestEventResponsePlugIn_Name" xml:space="preserve">
+    <value>Nhiệm vụ: ban đầu (hiển thị)</value>
   </data>
   <data name="QuestGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>Các gói tin về nhiệm vụ.</value>
@@ -1002,11 +1872,29 @@
   <data name="QuestProceedRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Nhiệm vụ: nhận hoặc từ chối (xử lý)</value>
   </data>
+  <data name="QuestProgressExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện cho client mở rộng nhiệm vụ đã đến đâu.</value>
+  </data>
+  <data name="QuestProgressExtendedPlugIn_Name" xml:space="preserve">
+    <value>Nhiệm vụ: tiến độ (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="QuestProgressPlugIn_Description" xml:space="preserve">
+    <value>Hiện nhiệm vụ đã đến đâu.</value>
+  </data>
+  <data name="QuestProgressPlugIn_Name" xml:space="preserve">
+    <value>Nhiệm vụ: tiến độ (hiển thị)</value>
+  </data>
   <data name="QuestSelectRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Chọn một nhiệm vụ trong hộp thoại.</value>
   </data>
   <data name="QuestSelectRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Nhiệm vụ: chọn (xử lý)</value>
+  </data>
+  <data name="QuestStartedPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng một nhiệm vụ bắt đầu.</value>
+  </data>
+  <data name="QuestStartedPlugIn_Name" xml:space="preserve">
+    <value>Nhiệm vụ: bắt đầu (hiển thị)</value>
   </data>
   <data name="QuestStateListLegacyRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Gửi tình trạng các nhiệm vụ của client cũ.</value>
@@ -1020,11 +1908,29 @@
   <data name="QuestStateRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Nhiệm vụ: tình trạng (xử lý)</value>
   </data>
+  <data name="QuestStateResponseExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện cho client mở rộng tình trạng của một nhóm nhiệm vụ.</value>
+  </data>
+  <data name="QuestStateResponseExtendedPlugIn_Name" xml:space="preserve">
+    <value>Nhiệm vụ: tình trạng nhóm (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="QuestStateResponsePlugIn_Description" xml:space="preserve">
+    <value>Hiện tình trạng của một nhóm nhiệm vụ.</value>
+  </data>
+  <data name="QuestStateResponsePlugIn_Name" xml:space="preserve">
+    <value>Nhiệm vụ: tình trạng nhóm (hiển thị)</value>
+  </data>
   <data name="QuestStateSetLegacyRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Bắt đầu, hoàn thành hoặc hủy nhiệm vụ của client cũ.</value>
   </data>
   <data name="QuestStateSetLegacyRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Nhiệm vụ cũ: đổi tình trạng (xử lý)</value>
+  </data>
+  <data name="QuestStepInfoPlugIn_Description" xml:space="preserve">
+    <value>Hiện một bước của nhiệm vụ.</value>
+  </data>
+  <data name="QuestStepInfoPlugIn_Name" xml:space="preserve">
+    <value>Nhiệm vụ: một bước (hiển thị)</value>
   </data>
   <data name="RageSkillAttackHandlerPlugIn_Description" xml:space="preserve">
     <value>Cho mọi người xung quanh thấy đòn đánh của Rage Fighter.</value>
@@ -1037,6 +1943,12 @@
   </data>
   <data name="RageSkillAttackRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Rage Fighter: tìm mục tiêu (xử lý)</value>
+  </data>
+  <data name="RaklionEventViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện sự kiện ở nơi ấp trứng Raklion.</value>
+  </data>
+  <data name="RaklionEventViewPlugIn_Name" xml:space="preserve">
+    <value>Raklion (hiển thị)</value>
   </data>
   <data name="RaklionStateInfoRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Hỏi sự kiện ở nơi ấp trứng Raklion đã đến đâu.</value>
@@ -1056,17 +1968,503 @@
   <data name="RemoveVaultPinPlugIn_Name" xml:space="preserve">
     <value>Kho: bỏ mã PIN (xử lý)</value>
   </data>
+  <data name="RequestedItemConsumptionFailedExtendedPlugIn_Description" xml:space="preserve">
+    <value>Cho client mở rộng biết vật phẩm không được dùng, kèm máu và SD.</value>
+  </data>
+  <data name="RequestedItemConsumptionFailedExtendedPlugIn_Name" xml:space="preserve">
+    <value>Dùng vật phẩm thất bại (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="RequestedItemConsumptionFailedPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng vật phẩm không được dùng, kèm máu và SD.</value>
+  </data>
+  <data name="RequestedItemConsumptionFailedPlugIn_Name" xml:space="preserve">
+    <value>Dùng vật phẩm thất bại (hiển thị)</value>
+  </data>
+  <data name="RequestedTradeMoneyHasBeenSetPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng số tiền đưa ra đã được nhận.</value>
+  </data>
+  <data name="RequestedTradeMoneyHasBeenSetPlugIn_Name" xml:space="preserve">
+    <value>Giao dịch: đã nhận tiền (hiển thị)</value>
+  </data>
+  <data name="RespawnAfterDeathExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện nhân vật sau khi chết.</value>
+  </data>
+  <data name="RespawnAfterDeathExtendedPlugIn_Name" xml:space="preserve">
+    <value>Hồi sinh (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="RespawnAfterDeathPlugIn075_Description" xml:space="preserve">
+    <value>Hiện nhân vật sau khi chết.</value>
+  </data>
+  <data name="RespawnAfterDeathPlugIn075_Name" xml:space="preserve">
+    <value>Hồi sinh (hiển thị, client 0.75)</value>
+  </data>
+  <data name="RespawnAfterDeathPlugIn095_Description" xml:space="preserve">
+    <value>Hiện nhân vật sau khi chết.</value>
+  </data>
+  <data name="RespawnAfterDeathPlugIn095_Name" xml:space="preserve">
+    <value>Hồi sinh (hiển thị, client 0.95)</value>
+  </data>
+  <data name="RespawnAfterDeathPlugIn_Description" xml:space="preserve">
+    <value>Hiện nhân vật sau khi chết.</value>
+  </data>
+  <data name="RespawnAfterDeathPlugIn_Name" xml:space="preserve">
+    <value>Hồi sinh (hiển thị)</value>
+  </data>
   <data name="SellItemToNpcHandlerPlugIn_Description" xml:space="preserve">
     <value>Bán vật phẩm cho NPC.</value>
   </data>
   <data name="SellItemToNpcHandlerPlugIn_Name" xml:space="preserve">
     <value>Bán cho NPC (xử lý)</value>
   </data>
+  <data name="SetTradeMoneyPlugIn_Description" xml:space="preserve">
+    <value>Hiện số tiền người kia đưa ra.</value>
+  </data>
+  <data name="SetTradeMoneyPlugIn_Name" xml:space="preserve">
+    <value>Giao dịch: tiền của người kia (hiển thị)</value>
+  </data>
   <data name="SetVaultPinPlugIn_Description" xml:space="preserve">
     <value>Đặt mã PIN cho kho.</value>
   </data>
   <data name="SetVaultPinPlugIn_Name" xml:space="preserve">
     <value>Kho: đặt mã PIN (xử lý)</value>
+  </data>
+  <data name="ShowAllianceListPlugIn_Description" xml:space="preserve">
+    <value>Hiện các guild trong liên minh.</value>
+  </data>
+  <data name="ShowAllianceListPlugIn_Name" xml:space="preserve">
+    <value>Liên minh: danh sách guild (hiển thị)</value>
+  </data>
+  <data name="ShowAnimationPlugIn075_Description" xml:space="preserve">
+    <value>Hiện cho client cũ động tác của ai đó khi không đi.</value>
+  </data>
+  <data name="ShowAnimationPlugIn075_Name" xml:space="preserve">
+    <value>Động tác (hiển thị, client 0.75)</value>
+  </data>
+  <data name="ShowAnimationPlugIn_Description" xml:space="preserve">
+    <value>Hiện động tác của ai đó khi không đi.</value>
+  </data>
+  <data name="ShowAnimationPlugIn_Name" xml:space="preserve">
+    <value>Động tác (hiển thị)</value>
+  </data>
+  <data name="ShowAreaSkillAnimationPlugIn075_Description" xml:space="preserve">
+    <value>Hiện cho client cũ kỹ năng dùng lên một vị trí.</value>
+  </data>
+  <data name="ShowAreaSkillAnimationPlugIn075_Name" xml:space="preserve">
+    <value>Kỹ năng diện rộng (hiển thị, client 0.75)</value>
+  </data>
+  <data name="ShowAreaSkillAnimationPlugIn095_Description" xml:space="preserve">
+    <value>Hiện cho client cổ điển kỹ năng dùng lên một vị trí.</value>
+  </data>
+  <data name="ShowAreaSkillAnimationPlugIn095_Name" xml:space="preserve">
+    <value>Kỹ năng diện rộng (hiển thị, client 0.95)</value>
+  </data>
+  <data name="ShowAreaSkillAnimationPlugIn_Description" xml:space="preserve">
+    <value>Hiện kỹ năng dùng lên một vị trí.</value>
+  </data>
+  <data name="ShowAreaSkillAnimationPlugIn_Name" xml:space="preserve">
+    <value>Kỹ năng diện rộng (hiển thị)</value>
+  </data>
+  <data name="ShowAvailableQuestsPlugIn_Description" xml:space="preserve">
+    <value>Hiện các nhiệm vụ NPC đưa ra. Phần vượt quá một gói tin thì không hiện được.</value>
+  </data>
+  <data name="ShowAvailableQuestsPlugIn_Name" xml:space="preserve">
+    <value>Nhiệm vụ: có thể nhận (hiển thị)</value>
+  </data>
+  <data name="ShowChainLightningPlugIn_Description" xml:space="preserve">
+    <value>Hiện tia sét nhảy từ mục tiêu này sang mục tiêu khác.</value>
+  </data>
+  <data name="ShowChainLightningPlugIn_Name" xml:space="preserve">
+    <value>Tia sét dây chuyền (hiển thị)</value>
+  </data>
+  <data name="ShowCharacterCreationFailedPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng không tạo được nhân vật.</value>
+  </data>
+  <data name="ShowCharacterCreationFailedPlugIn_Name" xml:space="preserve">
+    <value>Tạo nhân vật thất bại (hiển thị)</value>
+  </data>
+  <data name="ShowCharacterDeleteResponsePlugIn_Description" xml:space="preserve">
+    <value>Hiện nhân vật đã bị xóa hay chưa.</value>
+  </data>
+  <data name="ShowCharacterDeleteResponsePlugIn_Name" xml:space="preserve">
+    <value>Kết quả xóa nhân vật (hiển thị)</value>
+  </data>
+  <data name="ShowCharacterListExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện các nhân vật của tài khoản cho client mở rộng.</value>
+  </data>
+  <data name="ShowCharacterListExtendedPlugIn_Name" xml:space="preserve">
+    <value>Danh sách nhân vật (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="ShowCharacterListPlugIn075_Description" xml:space="preserve">
+    <value>Hiện các nhân vật của tài khoản cho client cũ nhất.</value>
+  </data>
+  <data name="ShowCharacterListPlugIn075_Name" xml:space="preserve">
+    <value>Danh sách nhân vật (hiển thị, client 0.75)</value>
+  </data>
+  <data name="ShowCharacterListPlugIn095_Description" xml:space="preserve">
+    <value>Hiện các nhân vật của tài khoản cho client cổ điển.</value>
+  </data>
+  <data name="ShowCharacterListPlugIn095_Name" xml:space="preserve">
+    <value>Danh sách nhân vật (hiển thị, client 0.95)</value>
+  </data>
+  <data name="ShowCharacterListPlugIn_Description" xml:space="preserve">
+    <value>Hiện các nhân vật của tài khoản.</value>
+  </data>
+  <data name="ShowCharacterListPlugIn_Name" xml:space="preserve">
+    <value>Danh sách nhân vật (hiển thị)</value>
+  </data>
+  <data name="ShowCreatedCharacterPlugIn_Description" xml:space="preserve">
+    <value>Hiện một nhân vật mới trong danh sách.</value>
+  </data>
+  <data name="ShowCreatedCharacterPlugIn_Name" xml:space="preserve">
+    <value>Nhân vật mới (hiển thị)</value>
+  </data>
+  <data name="ShowDialogPlugIn_Description" xml:space="preserve">
+    <value>Cho client mở một hộp thoại.</value>
+  </data>
+  <data name="ShowDialogPlugIn_Name" xml:space="preserve">
+    <value>Mở hộp thoại (hiển thị)</value>
+  </data>
+  <data name="ShowDroppedItemsPlugIn_Description" xml:space="preserve">
+    <value>Hiện vật phẩm nằm trên đất.</value>
+  </data>
+  <data name="ShowDroppedItemsPlugIn_Name" xml:space="preserve">
+    <value>Đồ trên đất (hiển thị)</value>
+  </data>
+  <data name="ShowDuelRequestPlugIn_Description" xml:space="preserve">
+    <value>Hỏi người chơi có nhận lời đấu tay đôi không.</value>
+  </data>
+  <data name="ShowDuelRequestPlugIn_Name" xml:space="preserve">
+    <value>Đấu tay đôi: lời thách đấu (hiển thị)</value>
+  </data>
+  <data name="ShowDuelRequestResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện lời thách đấu đã được trả lời ra sao.</value>
+  </data>
+  <data name="ShowDuelRequestResultPlugIn_Name" xml:space="preserve">
+    <value>Đấu tay đôi: kết quả thách đấu (hiển thị)</value>
+  </data>
+  <data name="ShowDuelScoreUpdatePlugIn_Description" xml:space="preserve">
+    <value>Hiện điểm của trận đấu tay đôi.</value>
+  </data>
+  <data name="ShowDuelScoreUpdatePlugIn_Name" xml:space="preserve">
+    <value>Đấu tay đôi: tỉ số (hiển thị)</value>
+  </data>
+  <data name="ShowEffectPlugIn_Description" xml:space="preserve">
+    <value>Hiện hiệu ứng ở một người chơi hoặc quái.</value>
+  </data>
+  <data name="ShowEffectPlugIn_Name" xml:space="preserve">
+    <value>Hiệu ứng (hiển thị)</value>
+  </data>
+  <data name="ShowFriendInvitationResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện có mời được người bạn vào phòng chat hay không.</value>
+  </data>
+  <data name="ShowFriendInvitationResultPlugIn_Name" xml:space="preserve">
+    <value>Kết quả mời vào phòng chat (hiển thị)</value>
+  </data>
+  <data name="ShowFriendRequestPlugIn_Description" xml:space="preserve">
+    <value>Hiện ai muốn kết bạn.</value>
+  </data>
+  <data name="ShowFriendRequestPlugIn_Name" xml:space="preserve">
+    <value>Bạn bè: lời mời kết bạn (hiển thị)</value>
+  </data>
+  <data name="ShowGuildCreateResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện guild đã được lập hay chưa.</value>
+  </data>
+  <data name="ShowGuildCreateResultPlugIn_Name" xml:space="preserve">
+    <value>Guild: kết quả lập (hiển thị)</value>
+  </data>
+  <data name="ShowGuildCreationDialogPlugIn_Description" xml:space="preserve">
+    <value>Hiện cửa sổ để lập guild.</value>
+  </data>
+  <data name="ShowGuildCreationDialogPlugIn_Name" xml:space="preserve">
+    <value>Guild: cửa sổ lập guild (hiển thị)</value>
+  </data>
+  <data name="ShowGuildInfoPlugIn_Description" xml:space="preserve">
+    <value>Hiện tên và huy hiệu của guild.</value>
+  </data>
+  <data name="ShowGuildInfoPlugIn_Name" xml:space="preserve">
+    <value>Guild: thông tin (hiển thị)</value>
+  </data>
+  <data name="ShowGuildJoinRequestPlugIn_Description" xml:space="preserve">
+    <value>Cho Guild Master biết ai muốn vào guild.</value>
+  </data>
+  <data name="ShowGuildJoinRequestPlugIn_Name" xml:space="preserve">
+    <value>Guild: có người xin vào (hiển thị)</value>
+  </data>
+  <data name="ShowGuildListPlugIn075_Description" xml:space="preserve">
+    <value>Hiện các thành viên của guild cho client cũ.</value>
+  </data>
+  <data name="ShowGuildListPlugIn075_Name" xml:space="preserve">
+    <value>Guild: danh sách thành viên (hiển thị, client 0.75)</value>
+  </data>
+  <data name="ShowGuildListPlugIn_Description" xml:space="preserve">
+    <value>Hiện các thành viên của guild.</value>
+  </data>
+  <data name="ShowGuildListPlugIn_Name" xml:space="preserve">
+    <value>Guild: danh sách thành viên (hiển thị)</value>
+  </data>
+  <data name="ShowGuildMasterDialogPlugIn_Description" xml:space="preserve">
+    <value>Hỏi người chơi có muốn đứng đầu một guild không.</value>
+  </data>
+  <data name="ShowGuildMasterDialogPlugIn_Name" xml:space="preserve">
+    <value>Guild: hộp thoại Guild Master NPC (hiển thị)</value>
+  </data>
+  <data name="ShowGuildRelationshipChangeResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện việc đổi quan hệ giữa các guild đã kết thúc ra sao.</value>
+  </data>
+  <data name="ShowGuildRelationshipChangeResultPlugIn_Name" xml:space="preserve">
+    <value>Guild: kết quả đổi quan hệ (hiển thị)</value>
+  </data>
+  <data name="ShowGuildRelationshipRequestPlugIn_Description" xml:space="preserve">
+    <value>Hỏi Guild Master về quan hệ với một guild khác.</value>
+  </data>
+  <data name="ShowGuildRelationshipRequestPlugIn_Name" xml:space="preserve">
+    <value>Guild: đề nghị đổi quan hệ (hiển thị)</value>
+  </data>
+  <data name="ShowGuildWarDeclaredPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng guild chiến bắt đầu.</value>
+  </data>
+  <data name="ShowGuildWarDeclaredPlugIn_Name" xml:space="preserve">
+    <value>Guild chiến: bắt đầu (hiển thị)</value>
+  </data>
+  <data name="ShowGuildWarRequestPlugIn_Description" xml:space="preserve">
+    <value>Hỏi Guild Master có nhận guild chiến không.</value>
+  </data>
+  <data name="ShowGuildWarRequestPlugIn_Name" xml:space="preserve">
+    <value>Guild chiến: lời thách chiến (hiển thị)</value>
+  </data>
+  <data name="ShowGuildWarResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện guild chiến đã kết thúc ra sao.</value>
+  </data>
+  <data name="ShowGuildWarResultPlugIn_Name" xml:space="preserve">
+    <value>Guild chiến: kết quả (hiển thị)</value>
+  </data>
+  <data name="ShowHitExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện sát thương của một đòn trong một gói tin.</value>
+  </data>
+  <data name="ShowHitExtendedPlugIn_Name" xml:space="preserve">
+    <value>Sát thương (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="ShowHitPlugIn_Description" xml:space="preserve">
+    <value>Hiện sát thương của một đòn. Một gói tin chứa tối đa 65535 điểm, nhiều hơn thì gửi thành nhiều gói.</value>
+  </data>
+  <data name="ShowHitPlugIn_Name" xml:space="preserve">
+    <value>Sát thương (hiển thị)</value>
+  </data>
+  <data name="ShowItemCraftingPreviewExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện cho client mở rộng các vật phẩm dùng để ghép gì, tỉ lệ và giá.</value>
+  </data>
+  <data name="ShowItemCraftingPreviewExtendedPlugIn_Name" xml:space="preserve">
+    <value>Xem trước khi ghép đồ (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="ShowItemCraftingResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện việc ghép kết thúc ra sao và làm ra gì.</value>
+  </data>
+  <data name="ShowItemCraftingResultPlugIn_Name" xml:space="preserve">
+    <value>Kết quả ghép đồ (hiển thị)</value>
+  </data>
+  <data name="ShowItemDropEffectPlugIn_Description" xml:space="preserve">
+    <value>Hiện hiệu ứng ở chỗ vừa mở hộp.</value>
+  </data>
+  <data name="ShowItemDropEffectPlugIn_Name" xml:space="preserve">
+    <value>Hiệu ứng mở hộp (hiển thị)</value>
+  </data>
+  <data name="ShowLetterExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện cho client mở rộng một lá thư và ngoại hình người gửi.</value>
+  </data>
+  <data name="ShowLetterExtendedPlugIn_Name" xml:space="preserve">
+    <value>Thư: nội dung (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="ShowLetterPlugIn_Description" xml:space="preserve">
+    <value>Hiện một lá thư và ngoại hình người gửi.</value>
+  </data>
+  <data name="ShowLetterPlugIn_Name" xml:space="preserve">
+    <value>Thư: nội dung (hiển thị)</value>
+  </data>
+  <data name="ShowLoginResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện đăng nhập có thành công hay không.</value>
+  </data>
+  <data name="ShowLoginResultPlugIn_Name" xml:space="preserve">
+    <value>Kết quả đăng nhập (hiển thị)</value>
+  </data>
+  <data name="ShowLoginWindowPlugIn_Description" xml:space="preserve">
+    <value>Cho client hiện màn hình đăng nhập sau khi kết nối.</value>
+  </data>
+  <data name="ShowLoginWindowPlugIn_Name" xml:space="preserve">
+    <value>Cửa sổ đăng nhập (hiển thị)</value>
+  </data>
+  <data name="ShowMerchantStoreItemListPlugIn_Description" xml:space="preserve">
+    <value>Hiện các vật phẩm trong cửa sổ của NPC.</value>
+  </data>
+  <data name="ShowMerchantStoreItemListPlugIn_Name" xml:space="preserve">
+    <value>Hàng của NPC (hiển thị)</value>
+  </data>
+  <data name="ShowMessageOfObjectPlugIn_Description" xml:space="preserve">
+    <value>Hiện lời ai đó nói ngay trên đầu họ.</value>
+  </data>
+  <data name="ShowMessageOfObjectPlugIn_Name" xml:space="preserve">
+    <value>Lời nói trên đầu (hiển thị)</value>
+  </data>
+  <data name="ShowMessagePlugIn_Description" xml:space="preserve">
+    <value>Hiện thông báo của máy chủ.</value>
+  </data>
+  <data name="ShowMessagePlugIn_Name" xml:space="preserve">
+    <value>Thông báo (hiển thị)</value>
+  </data>
+  <data name="ShowMiniGameEnterResultViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện người chơi có vào được mini game hay không.</value>
+  </data>
+  <data name="ShowMiniGameEnterResultViewPlugIn_Name" xml:space="preserve">
+    <value>Mini game: kết quả vào (hiển thị)</value>
+  </data>
+  <data name="ShowMiniGameOpeningStateViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện khi nào một mini game mở.</value>
+  </data>
+  <data name="ShowMiniGameOpeningStateViewPlugIn_Name" xml:space="preserve">
+    <value>Mini game: giờ mở (hiển thị)</value>
+  </data>
+  <data name="ShowMoneyDrop075_Description" xml:space="preserve">
+    <value>Hiện tiền nằm trên đất.</value>
+  </data>
+  <data name="ShowMoneyDrop075_Name" xml:space="preserve">
+    <value>Tiền trên đất (hiển thị, client 0.75)</value>
+  </data>
+  <data name="ShowMoneyDropExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện tiền nằm trên đất.</value>
+  </data>
+  <data name="ShowMoneyDropExtendedPlugIn_Name" xml:space="preserve">
+    <value>Tiền trên đất (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="ShowMoneyDropPlugIn_Description" xml:space="preserve">
+    <value>Hiện tiền nằm trên đất.</value>
+  </data>
+  <data name="ShowMoneyDropPlugIn_Name" xml:space="preserve">
+    <value>Tiền trên đất (hiển thị)</value>
+  </data>
+  <data name="ShowPartyRequestPlugIn_Description" xml:space="preserve">
+    <value>Hỏi người chơi có muốn vào tổ đội không.</value>
+  </data>
+  <data name="ShowPartyRequestPlugIn_Name" xml:space="preserve">
+    <value>Tổ đội: lời mời (hiển thị)</value>
+  </data>
+  <data name="ShowRageAttackPlugIn_Description" xml:space="preserve">
+    <value>Hiện đòn đánh của Rage Fighter.</value>
+  </data>
+  <data name="ShowRageAttackPlugIn_Name" xml:space="preserve">
+    <value>Rage Fighter: đòn đánh (hiển thị)</value>
+  </data>
+  <data name="ShowRageAttackRangePlugIn_Description" xml:space="preserve">
+    <value>Báo cho Rage Fighter mục tiêu nào trong tầm đánh.</value>
+  </data>
+  <data name="ShowRageAttackRangePlugIn_Name" xml:space="preserve">
+    <value>Rage Fighter: mục tiêu trong tầm (hiển thị)</value>
+  </data>
+  <data name="ShowShopCurrenciesExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện cho client mở rộng có thể trả bằng gì trong cửa hàng.</value>
+  </data>
+  <data name="ShowShopCurrenciesExtendedPlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng cá nhân: loại tiền (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="ShowShopItemListExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện cho client mở rộng các vật phẩm của cửa hàng với mọi loại giá.</value>
+  </data>
+  <data name="ShowShopItemListExtendedPlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng cá nhân: hàng bán (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="ShowShopItemListPlugIn_Description" xml:space="preserve">
+    <value>Hiện các vật phẩm của cửa hàng.</value>
+  </data>
+  <data name="ShowShopItemListPlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng cá nhân: hàng bán (hiển thị)</value>
+  </data>
+  <data name="ShowShopsOfPlayersPlugIn_Description" xml:space="preserve">
+    <value>Hiện tên cửa hàng của người chơi.</value>
+  </data>
+  <data name="ShowShopsOfPlayersPlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng cá nhân: tên cửa hàng (hiển thị)</value>
+  </data>
+  <data name="ShowShowGuildWarRequestResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện lời thách chiến đã được trả lời ra sao.</value>
+  </data>
+  <data name="ShowShowGuildWarRequestResultPlugIn_Name" xml:space="preserve">
+    <value>Guild chiến: kết quả thách chiến (hiển thị)</value>
+  </data>
+  <data name="ShowSkillAnimationPlugIn075_Description" xml:space="preserve">
+    <value>Hiện cho client cũ kỹ năng dùng lên ai đó.</value>
+  </data>
+  <data name="ShowSkillAnimationPlugIn075_Name" xml:space="preserve">
+    <value>Kỹ năng lên mục tiêu (hiển thị, client 0.75)</value>
+  </data>
+  <data name="ShowSkillAnimationPlugIn095_Description" xml:space="preserve">
+    <value>Hiện cho client cổ điển kỹ năng dùng lên ai đó.</value>
+  </data>
+  <data name="ShowSkillAnimationPlugIn095_Name" xml:space="preserve">
+    <value>Kỹ năng lên mục tiêu (hiển thị, client 0.95)</value>
+  </data>
+  <data name="ShowSkillAnimationPlugIn_Description" xml:space="preserve">
+    <value>Hiện kỹ năng dùng lên ai đó.</value>
+  </data>
+  <data name="ShowSkillAnimationPlugIn_Name" xml:space="preserve">
+    <value>Kỹ năng lên mục tiêu (hiển thị)</value>
+  </data>
+  <data name="ShowTradeRequestAnswerPlugIn_Description" xml:space="preserve">
+    <value>Hiện người kia có muốn giao dịch không, và đó là ai.</value>
+  </data>
+  <data name="ShowTradeRequestAnswerPlugIn_Name" xml:space="preserve">
+    <value>Giao dịch: câu trả lời (hiển thị)</value>
+  </data>
+  <data name="ShowTradeRequestPlugIn_Description" xml:space="preserve">
+    <value>Hiện ai muốn giao dịch.</value>
+  </data>
+  <data name="ShowTradeRequestPlugIn_Name" xml:space="preserve">
+    <value>Giao dịch: lời mời (hiển thị)</value>
+  </data>
+  <data name="ShowVaultLockChangeResponsePlugIn_Description" xml:space="preserve">
+    <value>Hiện chuyện gì xảy ra khi người chơi dùng mã PIN của kho.</value>
+  </data>
+  <data name="ShowVaultLockChangeResponsePlugIn_Name" xml:space="preserve">
+    <value>Kho: kết quả mã PIN (hiển thị)</value>
+  </data>
+  <data name="ShowVaultPlugIn_Description" xml:space="preserve">
+    <value>Mở kho, nhờ các phần hiển thị khác.</value>
+  </data>
+  <data name="ShowVaultPlugIn_Name" xml:space="preserve">
+    <value>Kho: mở (hiển thị)</value>
+  </data>
+  <data name="SkillListViewPlugIn075_Description" xml:space="preserve">
+    <value>Hiện các kỹ năng của nhân vật cho client cũ nhất.</value>
+  </data>
+  <data name="SkillListViewPlugIn075_Name" xml:space="preserve">
+    <value>Danh sách kỹ năng (hiển thị, client 0.75)</value>
+  </data>
+  <data name="SkillListViewPlugIn095_Description" xml:space="preserve">
+    <value>Hiện các kỹ năng của nhân vật cho client cổ điển.</value>
+  </data>
+  <data name="SkillListViewPlugIn095_Name" xml:space="preserve">
+    <value>Danh sách kỹ năng (hiển thị, client 0.95)</value>
+  </data>
+  <data name="SkillListViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện các kỹ năng của nhân vật.</value>
+  </data>
+  <data name="SkillListViewPlugIn_Name" xml:space="preserve">
+    <value>Danh sách kỹ năng (hiển thị)</value>
+  </data>
+  <data name="SkillStageUpdatePlugInPlugIn_Description" xml:space="preserve">
+    <value>Hiện kỹ năng đã nạp đến đâu.</value>
+  </data>
+  <data name="SkillStageUpdatePlugInPlugIn_Name" xml:space="preserve">
+    <value>Mức nạp kỹ năng (hiển thị)</value>
+  </data>
+  <data name="StatIncreaseResultExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện cho client mở rộng đã cộng bao nhiêu điểm vào chỉ số.</value>
+  </data>
+  <data name="StatIncreaseResultExtendedPlugIn_Name" xml:space="preserve">
+    <value>Kết quả cộng chỉ số (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="StatIncreaseResultPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng đã cộng điểm vào chỉ số.</value>
+  </data>
+  <data name="StatIncreaseResultPlugIn_Name" xml:space="preserve">
+    <value>Kết quả cộng chỉ số (hiển thị)</value>
   </data>
   <data name="StoreHandlerGroupPlugIn_Description" xml:space="preserve">
     <value>Các gói tin về cửa hàng của người chơi.</value>
@@ -1104,6 +2502,24 @@
   <data name="TargetedSkillHandlerPlugIn_Name" xml:space="preserve">
     <value>Dùng kỹ năng lên mục tiêu (xử lý)</value>
   </data>
+  <data name="TeleportExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện nhân vật ở chỗ khác trên cùng bản đồ.</value>
+  </data>
+  <data name="TeleportExtendedPlugIn_Name" xml:space="preserve">
+    <value>Dịch chuyển trong bản đồ (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="TeleportPlugIn075_Description" xml:space="preserve">
+    <value>Hiện nhân vật ở chỗ khác trên cùng bản đồ.</value>
+  </data>
+  <data name="TeleportPlugIn075_Name" xml:space="preserve">
+    <value>Dịch chuyển trong bản đồ (hiển thị, client 0.75)</value>
+  </data>
+  <data name="TeleportPlugIn_Description" xml:space="preserve">
+    <value>Hiện nhân vật ở chỗ khác trên cùng bản đồ.</value>
+  </data>
+  <data name="TeleportPlugIn_Name" xml:space="preserve">
+    <value>Dịch chuyển trong bản đồ (hiển thị)</value>
+  </data>
   <data name="TeleportTargetHandlerPlugIn_Description" xml:space="preserve">
     <value>Dùng kỹ năng đưa một thành viên khác của tổ đội đến một chỗ.</value>
   </data>
@@ -1128,6 +2544,24 @@
   <data name="TradeCancelHandlerPlugIn_Name" xml:space="preserve">
     <value>Giao dịch: hủy (xử lý)</value>
   </data>
+  <data name="TradeFinishedPlugIn_Description" xml:space="preserve">
+    <value>Hiện giao dịch kết thúc ra sao, rồi hiện túi đồ.</value>
+  </data>
+  <data name="TradeFinishedPlugIn_Name" xml:space="preserve">
+    <value>Giao dịch: kết thúc (hiển thị)</value>
+  </data>
+  <data name="TradeItemAppearPlugIn_Description" xml:space="preserve">
+    <value>Hiện vật phẩm người kia đưa ra.</value>
+  </data>
+  <data name="TradeItemAppearPlugIn_Name" xml:space="preserve">
+    <value>Giao dịch: thêm vật phẩm (hiển thị)</value>
+  </data>
+  <data name="TradeItemDisappearPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng người kia đã lấy lại một vật phẩm.</value>
+  </data>
+  <data name="TradeItemDisappearPlugIn_Name" xml:space="preserve">
+    <value>Giao dịch: lấy lại vật phẩm (hiển thị)</value>
+  </data>
   <data name="TradeMoneyHandlerPlugIn_Description" xml:space="preserve">
     <value>Đưa tiền vào giao dịch.</value>
   </data>
@@ -1145,6 +2579,132 @@
   </data>
   <data name="UnlockVaultPlugIn_Name" xml:space="preserve">
     <value>Kho: mở khóa (xử lý)</value>
+  </data>
+  <data name="UpdateCharacterBaseStatsExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện cho client mở rộng các chỉ số chưa tính phần cộng thêm từ trang bị và hiệu ứng.</value>
+  </data>
+  <data name="UpdateCharacterBaseStatsExtendedPlugIn_Name" xml:space="preserve">
+    <value>Chỉ số gốc (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="UpdateCharacterHeroStatePlugIn_Description" xml:space="preserve">
+    <value>Hiện người chơi là anh hùng hay kẻ sát nhân.</value>
+  </data>
+  <data name="UpdateCharacterHeroStatePlugIn_Name" xml:space="preserve">
+    <value>Trạng thái anh hùng hoặc sát nhân (hiển thị)</value>
+  </data>
+  <data name="UpdateCharacterStatsExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện cho client mở rộng toàn bộ tình trạng nhân vật của mình.</value>
+  </data>
+  <data name="UpdateCharacterStatsExtendedPlugIn_Name" xml:space="preserve">
+    <value>Toàn bộ chỉ số nhân vật (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="UpdateCharacterStatsPlugIn075_Description" xml:space="preserve">
+    <value>Hiện cho client cũ nhất toàn bộ tình trạng nhân vật của mình.</value>
+  </data>
+  <data name="UpdateCharacterStatsPlugIn075_Name" xml:space="preserve">
+    <value>Toàn bộ chỉ số nhân vật (hiển thị, client 0.75)</value>
+  </data>
+  <data name="UpdateCharacterStatsPlugIn097_Description" xml:space="preserve">
+    <value>Hiện cho client cổ điển toàn bộ tình trạng nhân vật của mình.</value>
+  </data>
+  <data name="UpdateCharacterStatsPlugIn097_Name" xml:space="preserve">
+    <value>Toàn bộ chỉ số nhân vật (hiển thị, client 0.97)</value>
+  </data>
+  <data name="UpdateCharacterStatsPlugIn_Description" xml:space="preserve">
+    <value>Hiện toàn bộ tình trạng nhân vật của mình.</value>
+  </data>
+  <data name="UpdateCharacterStatsPlugIn_Name" xml:space="preserve">
+    <value>Toàn bộ chỉ số nhân vật (hiển thị)</value>
+  </data>
+  <data name="UpdateInventoryListPlugIn_Description" xml:space="preserve">
+    <value>Hiện mọi vật phẩm của nhân vật.</value>
+  </data>
+  <data name="UpdateInventoryListPlugIn_Name" xml:space="preserve">
+    <value>Túi đồ (hiển thị)</value>
+  </data>
+  <data name="UpdateLevelExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện cấp mới cho client mở rộng.</value>
+  </data>
+  <data name="UpdateLevelExtendedPlugIn_Name" xml:space="preserve">
+    <value>Lên cấp (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="UpdateLevelPlugIn_Description" xml:space="preserve">
+    <value>Hiện cấp mới.</value>
+  </data>
+  <data name="UpdateLevelPlugIn_Name" xml:space="preserve">
+    <value>Lên cấp (hiển thị)</value>
+  </data>
+  <data name="UpdateMasterSkillsPlugIn_Description" xml:space="preserve">
+    <value>Hiện các kỹ năng master đã học.</value>
+  </data>
+  <data name="UpdateMasterSkillsPlugIn_Name" xml:space="preserve">
+    <value>Kỹ năng master (hiển thị)</value>
+  </data>
+  <data name="UpdateMasterStatsExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện cho client mở rộng cấp master và những gì đi kèm.</value>
+  </data>
+  <data name="UpdateMasterStatsExtendedPlugIn_Name" xml:space="preserve">
+    <value>Cấp master (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="UpdateMasterStatsPlugIn_Description" xml:space="preserve">
+    <value>Hiện cấp master và những gì đi kèm.</value>
+  </data>
+  <data name="UpdateMasterStatsPlugIn_Name" xml:space="preserve">
+    <value>Cấp master (hiển thị)</value>
+  </data>
+  <data name="UpdateMiniGameStateViewViewPlugIn_Description" xml:space="preserve">
+    <value>Hiện rằng trạng thái của trận thay đổi.</value>
+  </data>
+  <data name="UpdateMiniGameStateViewViewPlugIn_Name" xml:space="preserve">
+    <value>Mini game: đổi trạng thái (hiển thị)</value>
+  </data>
+  <data name="UpdateMoneyPlugIn_Description" xml:space="preserve">
+    <value>Hiện số tiền trong túi đồ.</value>
+  </data>
+  <data name="UpdateMoneyPlugIn_Name" xml:space="preserve">
+    <value>Tiền (hiển thị)</value>
+  </data>
+  <data name="UpdatePartyListPlugIn075_Description" xml:space="preserve">
+    <value>Hiện các thành viên của tổ đội cho client cũ.</value>
+  </data>
+  <data name="UpdatePartyListPlugIn075_Name" xml:space="preserve">
+    <value>Tổ đội: danh sách (hiển thị, client 0.75)</value>
+  </data>
+  <data name="UpdatePartyListPlugIn_Description" xml:space="preserve">
+    <value>Hiện các thành viên của tổ đội.</value>
+  </data>
+  <data name="UpdatePartyListPlugIn_Name" xml:space="preserve">
+    <value>Tổ đội: danh sách (hiển thị)</value>
+  </data>
+  <data name="UpdateRotationPlugIn_Description" xml:space="preserve">
+    <value>Không gửi gì: client biết hướng quay từ gói tin đi bộ và hành động.</value>
+  </data>
+  <data name="UpdateRotationPlugIn_Name" xml:space="preserve">
+    <value>Hướng quay (hiển thị)</value>
+  </data>
+  <data name="UpdateStatsExtendedPlugIn_Description" xml:space="preserve">
+    <value>Hiện cho client mở rộng máu, mana, SD, AG và các tốc độ.</value>
+  </data>
+  <data name="UpdateStatsExtendedPlugIn_Name" xml:space="preserve">
+    <value>Máu, mana, SD, AG (hiển thị, client mở rộng)</value>
+  </data>
+  <data name="UpdateStatsPlugIn_Description" xml:space="preserve">
+    <value>Hiện máu, mana, SD và AG.</value>
+  </data>
+  <data name="UpdateStatsPlugIn_Name" xml:space="preserve">
+    <value>Máu, mana, SD, AG (hiển thị)</value>
+  </data>
+  <data name="UpdateVaultMoneyPlugIn_Description" xml:space="preserve">
+    <value>Hiện số tiền trong kho và trong túi đồ.</value>
+  </data>
+  <data name="UpdateVaultMoneyPlugIn_Name" xml:space="preserve">
+    <value>Kho: tiền (hiển thị)</value>
+  </data>
+  <data name="UpdateVaultStatePlugIn_Description" xml:space="preserve">
+    <value>Hiện kho có cần mã PIN hay không.</value>
+  </data>
+  <data name="UpdateVaultStatePlugIn_Name" xml:space="preserve">
+    <value>Kho: trạng thái khóa (hiển thị)</value>
   </data>
   <data name="VaultCloseHandlerPlugIn_Description" xml:space="preserve">
     <value>Đóng kho.</value>
@@ -1181,6 +2741,12 @@
   </data>
   <data name="WarpHandlerPlugIn_Name" xml:space="preserve">
     <value>Dịch chuyển theo danh sách (xử lý)</value>
+  </data>
+  <data name="WeatherStatusUpdatePlugIn_Description" xml:space="preserve">
+    <value>Hiện thời tiết.</value>
+  </data>
+  <data name="WeatherStatusUpdatePlugIn_Name" xml:space="preserve">
+    <value>Thời tiết (hiển thị)</value>
   </data>
   <data name="WhisperedChatMessageHandlerPlugIn_Description" xml:space="preserve">
     <value>Xử lý tin nhắn gửi cho một người.</value>

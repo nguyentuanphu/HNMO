@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.RemoteView;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using System.Text;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views;
+using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows messages of the server.</summary>
 /// <param name="player">The player.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowMessagePlugIn_Name), Description = nameof(PlugInResources.ShowMessagePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("E294F4CE-F2C6-4A92-8CD0-40D8D5AFAE66")]
 public class ShowMessagePlugIn(RemotePlayer player) : IShowMessagePlugIn
 {

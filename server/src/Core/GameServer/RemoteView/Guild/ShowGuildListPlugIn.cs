@@ -4,9 +4,11 @@
 
 namespace HNMO.GameServer.RemoteView.Guild;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.Guild;
+using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ServerToClient;
 
@@ -16,6 +18,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <remarks>Missing: the points of the present war, so they stay 0.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowGuildListPlugIn_Name), Description = nameof(PlugInResources.ShowGuildListPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F72A9968-100B-481F-ABA1-1DD597FDAD47")]
 [MinimumClient(0, 90, ClientLanguage.Invariant)]
 public class ShowGuildListPlugIn(RemotePlayer player) : IShowGuildListPlugIn

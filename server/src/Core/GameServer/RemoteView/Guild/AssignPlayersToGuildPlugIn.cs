@@ -4,11 +4,13 @@
 
 namespace HNMO.GameServer.RemoteView.Guild;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Guild;
+using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ServerToClient;
 
@@ -18,6 +20,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <remarks>Unconfirmed: the guilds are described first, each time; the relation is the one to the own guild. Missing: the kind of the guild, so it stays 0.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AssignPlayersToGuildPlugIn_Name), Description = nameof(PlugInResources.AssignPlayersToGuildPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F42F571E-0CD1-4C22-BA53-8344848BA998")]
 [MinimumClient(0, 90, ClientLanguage.Invariant)]
 public class AssignPlayersToGuildPlugIn(RemotePlayer player) : IAssignPlayersToGuildPlugIn

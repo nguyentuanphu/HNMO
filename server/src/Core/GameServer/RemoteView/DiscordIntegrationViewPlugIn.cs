@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.RemoteView;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 using DiscordIntegrationInfo = HNMO.GameLogic.Views.DiscordIntegrationInfo;
 
 /// <summary>Sends what has to do with Discord. Only a client which has asked for it once knows the packet for messages.</summary>
 /// <param name="player">The player.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DiscordIntegrationViewPlugIn_Name), Description = nameof(PlugInResources.DiscordIntegrationViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D1CFC066-B31F-4FE9-8435-4AE4AEB92B5A")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class DiscordIntegrationViewPlugIn(RemotePlayer player) : IDiscordIntegrationViewPlugIn

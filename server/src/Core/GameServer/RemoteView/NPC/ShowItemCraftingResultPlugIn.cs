@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView.NPC;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.NPC;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows how a craft has ended, and what was made.</summary>
@@ -17,6 +19,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// Unconfirmed: without an item there are only zeros.
 /// </remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowItemCraftingResultPlugIn_Name), Description = nameof(PlugInResources.ShowItemCraftingResultPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D4339CC0-3E44-4F51-9186-9C3CB02F99F6")]
 public class ShowItemCraftingResultPlugIn(RemotePlayer player) : IShowItemCraftingResultPlugIn
 {

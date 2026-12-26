@@ -18,11 +18,29 @@
   <data name="ActiveQuestListRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Active quest list request handler</value>
   </data>
+  <data name="AddExperienceExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows gained experience to extended clients, all of it at once.</value>
+  </data>
+  <data name="AddExperienceExtendedPlugIn_Name" xml:space="preserve">
+    <value>Add experience view (extended client)</value>
+  </data>
+  <data name="AddExperiencePlugIn_Description" xml:space="preserve">
+    <value>Shows gained experience to clients which know only 65535 points at once.</value>
+  </data>
+  <data name="AddExperiencePlugIn_Name" xml:space="preserve">
+    <value>Add experience view</value>
+  </data>
   <data name="AddFriendHandlerPlugIn_Description" xml:space="preserve">
     <value>Asks somebody for friendship.</value>
   </data>
   <data name="AddFriendHandlerPlugIn_Name" xml:space="preserve">
     <value>Add friend handler</value>
+  </data>
+  <data name="AddToLetterListPlugIn_Description" xml:space="preserve">
+    <value>Adds a letter to the list.</value>
+  </data>
+  <data name="AddToLetterListPlugIn_Name" xml:space="preserve">
+    <value>Add to letter list view</value>
   </data>
   <data name="AllianceGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>The packets about an alliance.</value>
@@ -41,6 +59,48 @@
   </data>
   <data name="AnimationHandlerPlugIn_Name" xml:space="preserve">
     <value>Animation handler</value>
+  </data>
+  <data name="AppearanceChangedExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows extended clients that a player wears something else.</value>
+  </data>
+  <data name="AppearanceChangedExtendedPlugIn_Name" xml:space="preserve">
+    <value>Appearance changed view (extended client)</value>
+  </data>
+  <data name="AppearanceChangedPlugIn_Description" xml:space="preserve">
+    <value>Shows that a player wears something else.</value>
+  </data>
+  <data name="AppearanceChangedPlugIn_Name" xml:space="preserve">
+    <value>Appearance changed view</value>
+  </data>
+  <data name="AppearanceSerializer075_Description" xml:space="preserve">
+    <value>Writes how characters look for clients of version 0.75.</value>
+  </data>
+  <data name="AppearanceSerializer075_Name" xml:space="preserve">
+    <value>Appearance serializer (client 0.75)</value>
+  </data>
+  <data name="AppearanceSerializer095_Description" xml:space="preserve">
+    <value>Writes how characters look for clients since version 0.95, also for the ones of the classic realm.</value>
+  </data>
+  <data name="AppearanceSerializer095_Name" xml:space="preserve">
+    <value>Appearance serializer (client 0.95)</value>
+  </data>
+  <data name="AppearanceSerializerExtended_Description" xml:space="preserve">
+    <value>Writes how characters look for the extended clients.</value>
+  </data>
+  <data name="AppearanceSerializerExtended_Name" xml:space="preserve">
+    <value>Appearance serializer (extended client)</value>
+  </data>
+  <data name="AppearanceSerializer_Description" xml:space="preserve">
+    <value>Writes how characters look for the clients of season 6.</value>
+  </data>
+  <data name="AppearanceSerializer_Name" xml:space="preserve">
+    <value>Appearance serializer</value>
+  </data>
+  <data name="ApplyKeyConfigurationPlugIn_Description" xml:space="preserve">
+    <value>Gives the client its keys back which it saved.</value>
+  </data>
+  <data name="ApplyKeyConfigurationPlugIn_Name" xml:space="preserve">
+    <value>Apply key configuration view</value>
   </data>
   <data name="AreaSkillAttackHandlerPlugIn075_Description" xml:space="preserve">
     <value>Uses a skill at a place, with an old client.</value>
@@ -78,6 +138,24 @@
   <data name="AreaSkillHitHandlerPlugIn_Name" xml:space="preserve">
     <value>Area skill hit handler</value>
   </data>
+  <data name="AssignPlayersToGensPlugIn_Description" xml:space="preserve">
+    <value>Shows to which gens players belong.</value>
+  </data>
+  <data name="AssignPlayersToGensPlugIn_Name" xml:space="preserve">
+    <value>Assign players to gens view</value>
+  </data>
+  <data name="AssignPlayersToGuildPlugIn075_Description" xml:space="preserve">
+    <value>Shows old clients to which guild players belong. Each guild is described once.</value>
+  </data>
+  <data name="AssignPlayersToGuildPlugIn075_Name" xml:space="preserve">
+    <value>Assign players to guild view (client 0.75)</value>
+  </data>
+  <data name="AssignPlayersToGuildPlugIn_Description" xml:space="preserve">
+    <value>Shows to which guild players belong.</value>
+  </data>
+  <data name="AssignPlayersToGuildPlugIn_Name" xml:space="preserve">
+    <value>Assign players to guild view</value>
+  </data>
   <data name="AvailableQuestsRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Sends the quests which the opened NPC has for the player.</value>
   </data>
@@ -90,11 +168,29 @@
   <data name="BloodCastleEnterHandlerPlugIn_Name" xml:space="preserve">
     <value>Blood Castle enter handler</value>
   </data>
+  <data name="BloodCastleScoreTableViewPlugin_Description" xml:space="preserve">
+    <value>Shows the result of a game in the Blood Castle.</value>
+  </data>
+  <data name="BloodCastleScoreTableViewPlugin_Name" xml:space="preserve">
+    <value>Blood Castle score table view</value>
+  </data>
+  <data name="BloodCastleStateViewPlugIn_Description" xml:space="preserve">
+    <value>Shows how far a game in the Blood Castle is.</value>
+  </data>
+  <data name="BloodCastleStateViewPlugIn_Name" xml:space="preserve">
+    <value>Blood Castle state view</value>
+  </data>
   <data name="BuffRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Asks the opened NPC for its help.</value>
   </data>
   <data name="BuffRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Buff request handler</value>
+  </data>
+  <data name="BuyNpcItemFailedPlugIn_Description" xml:space="preserve">
+    <value>Shows that a merchant has sold nothing.</value>
+  </data>
+  <data name="BuyNpcItemFailedPlugIn_Name" xml:space="preserve">
+    <value>Buy NPC item failed view</value>
   </data>
   <data name="BuyNpcItemHandlerPlugIn_Description" xml:space="preserve">
     <value>Buys an item from an NPC.</value>
@@ -150,11 +246,35 @@
   <data name="CashShopStorageListRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Cash shop storage list request handler</value>
   </data>
+  <data name="CashShopViewPlugIn_Description" xml:space="preserve">
+    <value>Shows the cash shop.</value>
+  </data>
+  <data name="CashShopViewPlugIn_Name" xml:space="preserve">
+    <value>Cash shop view</value>
+  </data>
   <data name="CastleSiegeCommandHandlerPlugIn_Description" xml:space="preserve">
     <value>Sends a command to the own side. The other clients can't bear unknown teams or commands, so those are dropped.</value>
   </data>
   <data name="CastleSiegeCommandHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege command handler</value>
+  </data>
+  <data name="CastleSiegeCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows a command of the leader on the map.</value>
+  </data>
+  <data name="CastleSiegeCommandPlugIn_Name" xml:space="preserve">
+    <value>Castle siege command view</value>
+  </data>
+  <data name="CastleSiegeCrownAccessStatePlugIn_Description" xml:space="preserve">
+    <value>Shows how the attempt to take the crown goes.</value>
+  </data>
+  <data name="CastleSiegeCrownAccessStatePlugIn_Name" xml:space="preserve">
+    <value>Castle siege crown access state view</value>
+  </data>
+  <data name="CastleSiegeCrownStatePlugIn_Description" xml:space="preserve">
+    <value>Shows whether the crown can be taken.</value>
+  </data>
+  <data name="CastleSiegeCrownStatePlugIn_Name" xml:space="preserve">
+    <value>Castle siege crown state view</value>
   </data>
   <data name="CastleSiegeDefenseBuyHandlerPlugIn_Description" xml:space="preserve">
     <value>Buys a structure of the castle again.</value>
@@ -198,6 +318,12 @@
   <data name="CastleSiegeGuildListHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege guild list handler</value>
   </data>
+  <data name="CastleSiegeGuildListPlugIn_Description" xml:space="preserve">
+    <value>Shows the guilds which take part in the siege.</value>
+  </data>
+  <data name="CastleSiegeGuildListPlugIn_Name" xml:space="preserve">
+    <value>Castle siege guild list view</value>
+  </data>
   <data name="CastleSiegeHuntZoneEnterHandlerPlugIn_Description" xml:space="preserve">
     <value>Enters the hunting zone. The price which the client names doesn't count.</value>
   </data>
@@ -210,11 +336,35 @@
   <data name="CastleSiegeHuntZoneGroupHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege hunt zone group handler</value>
   </data>
+  <data name="CastleSiegeHuntZoneGuardInfoPlugIn_Description" xml:space="preserve">
+    <value>Shows the dialog of the guard of the hunting zone.</value>
+  </data>
+  <data name="CastleSiegeHuntZoneGuardInfoPlugIn_Name" xml:space="preserve">
+    <value>Castle siege hunt zone guard info view</value>
+  </data>
+  <data name="CastleSiegeHuntZoneResultPlugIn_Description" xml:space="preserve">
+    <value>Shows results at the hunting zone.</value>
+  </data>
+  <data name="CastleSiegeHuntZoneResultPlugIn_Name" xml:space="preserve">
+    <value>Castle siege hunt zone result view</value>
+  </data>
   <data name="CastleSiegeHuntZoneToggleHandlerPlugIn_Description" xml:space="preserve">
     <value>Opens the hunting zone for guests, or closes it.</value>
   </data>
   <data name="CastleSiegeHuntZoneToggleHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege hunt zone toggle handler</value>
+  </data>
+  <data name="CastleSiegeJoinSidePlugIn_Description" xml:space="preserve">
+    <value>Shows on which side the player is.</value>
+  </data>
+  <data name="CastleSiegeJoinSidePlugIn_Name" xml:space="preserve">
+    <value>Castle siege join side view</value>
+  </data>
+  <data name="CastleSiegeLifeStoneStatePlugIn_Description" xml:space="preserve">
+    <value>Shows how far a life stone is built.</value>
+  </data>
+  <data name="CastleSiegeLifeStoneStatePlugIn_Name" xml:space="preserve">
+    <value>Castle siege life stone state view</value>
   </data>
   <data name="CastleSiegeMachineGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>The packets about the machines of the castle siege.</value>
@@ -222,11 +372,29 @@
   <data name="CastleSiegeMachineGroupHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege machine group handler</value>
   </data>
+  <data name="CastleSiegeMachineInterfacePlugIn_Description" xml:space="preserve">
+    <value>Opens the dialog of a siege machine.</value>
+  </data>
+  <data name="CastleSiegeMachineInterfacePlugIn_Name" xml:space="preserve">
+    <value>Castle siege machine interface view</value>
+  </data>
+  <data name="CastleSiegeMachineRegionNotifyPlugIn_Description" xml:space="preserve">
+    <value>Warns of the shot of a siege machine.</value>
+  </data>
+  <data name="CastleSiegeMachineRegionNotifyPlugIn_Name" xml:space="preserve">
+    <value>Castle siege machine region notify view</value>
+  </data>
   <data name="CastleSiegeMachineUseHandlerPlugIn_Description" xml:space="preserve">
     <value>Fires with a siege machine.</value>
   </data>
   <data name="CastleSiegeMachineUseHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege machine use handler</value>
+  </data>
+  <data name="CastleSiegeMachineUseResultPlugIn_Description" xml:space="preserve">
+    <value>Shows whether a siege machine has fired.</value>
+  </data>
+  <data name="CastleSiegeMachineUseResultPlugIn_Name" xml:space="preserve">
+    <value>Castle siege machine use result view</value>
   </data>
   <data name="CastleSiegeMarkRegistrationHandlerPlugIn_Description" xml:space="preserve">
     <value>Hands in a mark. The client counts the slots of the bag without the worn items.</value>
@@ -234,11 +402,35 @@
   <data name="CastleSiegeMarkRegistrationHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege mark registration handler</value>
   </data>
+  <data name="CastleSiegeMarkRegistrationResultPlugIn_Description" xml:space="preserve">
+    <value>Shows whether a mark of a guild was counted.</value>
+  </data>
+  <data name="CastleSiegeMarkRegistrationResultPlugIn_Name" xml:space="preserve">
+    <value>Castle siege mark registration result view</value>
+  </data>
+  <data name="CastleSiegeMiniMapPlugIn_Description" xml:space="preserve">
+    <value>Shows the small map of the siege.</value>
+  </data>
+  <data name="CastleSiegeMiniMapPlugIn_Name" xml:space="preserve">
+    <value>Castle siege mini map view</value>
+  </data>
   <data name="CastleSiegeNpcGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>The packets about the structures of the castle.</value>
   </data>
   <data name="CastleSiegeNpcGroupHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege NPC group handler</value>
+  </data>
+  <data name="CastleSiegeNpcListPlugIn_Description" xml:space="preserve">
+    <value>Shows the gates or the statues of the castle.</value>
+  </data>
+  <data name="CastleSiegeNpcListPlugIn_Name" xml:space="preserve">
+    <value>Castle siege NPC list view</value>
+  </data>
+  <data name="CastleSiegeNpcOperationResultPlugIn_Description" xml:space="preserve">
+    <value>Shows results at the gates and statues of the castle.</value>
+  </data>
+  <data name="CastleSiegeNpcOperationResultPlugIn_Name" xml:space="preserve">
+    <value>Castle siege NPC operation result view</value>
   </data>
   <data name="CastleSiegeOwnerLogoHandlerPlugIn_Description" xml:space="preserve">
     <value>Asks for the logo of the guild which owns the castle.</value>
@@ -246,11 +438,29 @@
   <data name="CastleSiegeOwnerLogoHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege owner logo handler</value>
   </data>
+  <data name="CastleSiegeOwnerLogoPlugIn_Description" xml:space="preserve">
+    <value>Shows the logo of the guild which owns the castle.</value>
+  </data>
+  <data name="CastleSiegeOwnerLogoPlugIn_Name" xml:space="preserve">
+    <value>Castle siege owner logo view</value>
+  </data>
+  <data name="CastleSiegeOwnershipChangePlugIn_Description" xml:space="preserve">
+    <value>Shows which guild has taken the castle.</value>
+  </data>
+  <data name="CastleSiegeOwnershipChangePlugIn_Name" xml:space="preserve">
+    <value>Castle siege ownership change view</value>
+  </data>
   <data name="CastleSiegeRegisteredGuildListHandlerPlugIn_Description" xml:space="preserve">
     <value>Asks for the registered guilds.</value>
   </data>
   <data name="CastleSiegeRegisteredGuildListHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege registered guild list handler</value>
+  </data>
+  <data name="CastleSiegeRegisteredGuildListPlugIn_Description" xml:space="preserve">
+    <value>Shows the guilds which want to take part in the siege.</value>
+  </data>
+  <data name="CastleSiegeRegisteredGuildListPlugIn_Name" xml:space="preserve">
+    <value>Castle siege registered guild list view</value>
   </data>
   <data name="CastleSiegeRegistrationHandlerPlugIn_Description" xml:space="preserve">
     <value>Registers the own guild.</value>
@@ -258,11 +468,23 @@
   <data name="CastleSiegeRegistrationHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege registration handler</value>
   </data>
+  <data name="CastleSiegeRegistrationResultPlugIn_Description" xml:space="preserve">
+    <value>Shows whether a guild takes part, or not any more.</value>
+  </data>
+  <data name="CastleSiegeRegistrationResultPlugIn_Name" xml:space="preserve">
+    <value>Castle siege registration result view</value>
+  </data>
   <data name="CastleSiegeRegistrationStateHandlerPlugIn_Description" xml:space="preserve">
     <value>Asks for the registration of the own guild.</value>
   </data>
   <data name="CastleSiegeRegistrationStateHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege registration state handler</value>
+  </data>
+  <data name="CastleSiegeRegistrationStatePlugIn_Description" xml:space="preserve">
+    <value>Shows how the own guild is registered.</value>
+  </data>
+  <data name="CastleSiegeRegistrationStatePlugIn_Name" xml:space="preserve">
+    <value>Castle siege registration state view</value>
   </data>
   <data name="CastleSiegeStatueListHandlerPlugIn_Description" xml:space="preserve">
     <value>Asks for the statues.</value>
@@ -276,11 +498,29 @@
   <data name="CastleSiegeStatusHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege status handler</value>
   </data>
+  <data name="CastleSiegeStatusPlugIn_Description" xml:space="preserve">
+    <value>Shows how far the siege is.</value>
+  </data>
+  <data name="CastleSiegeStatusPlugIn_Name" xml:space="preserve">
+    <value>Castle siege status view</value>
+  </data>
+  <data name="CastleSiegeSwitchInfoPlugIn_Description" xml:space="preserve">
+    <value>Shows who stands on a switch of the crown.</value>
+  </data>
+  <data name="CastleSiegeSwitchInfoPlugIn_Name" xml:space="preserve">
+    <value>Castle siege switch info view</value>
+  </data>
   <data name="CastleSiegeTaxChangeHandlerPlugIn_Description" xml:space="preserve">
     <value>Changes a tax.</value>
   </data>
   <data name="CastleSiegeTaxChangeHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege tax change handler</value>
+  </data>
+  <data name="CastleSiegeTaxChangeResultPlugIn_Description" xml:space="preserve">
+    <value>Shows changes of the taxes.</value>
+  </data>
+  <data name="CastleSiegeTaxChangeResultPlugIn_Name" xml:space="preserve">
+    <value>Castle siege tax change result view</value>
   </data>
   <data name="CastleSiegeTaxInfoHandlerPlugIn_Description" xml:space="preserve">
     <value>Asks for the taxes and the treasury.</value>
@@ -288,11 +528,23 @@
   <data name="CastleSiegeTaxInfoHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege tax info handler</value>
   </data>
+  <data name="CastleSiegeTaxInfoPlugIn_Description" xml:space="preserve">
+    <value>Shows the taxes and the collected money.</value>
+  </data>
+  <data name="CastleSiegeTaxInfoPlugIn_Name" xml:space="preserve">
+    <value>Castle siege tax info view</value>
+  </data>
   <data name="CastleSiegeTributeWithdrawHandlerPlugIn_Description" xml:space="preserve">
     <value>Takes money out of the treasury.</value>
   </data>
   <data name="CastleSiegeTributeWithdrawHandlerPlugIn_Name" xml:space="preserve">
     <value>Castle siege tribute withdraw handler</value>
+  </data>
+  <data name="CastleSiegeTributeWithdrawResultPlugIn_Description" xml:space="preserve">
+    <value>Shows whether collected money was paid out.</value>
+  </data>
+  <data name="CastleSiegeTributeWithdrawResultPlugIn_Name" xml:space="preserve">
+    <value>Castle siege tribute withdraw result view</value>
   </data>
   <data name="CastleSiegeUnregisterHandlerPlugIn_Description" xml:space="preserve">
     <value>Takes the registration of the own guild back.</value>
@@ -312,11 +564,35 @@
   <data name="ChangeOnlineStateHandlerPlugIn_Name" xml:space="preserve">
     <value>Change online state handler</value>
   </data>
+  <data name="ChangeTerrainAttributesViewPlugIn_Description" xml:space="preserve">
+    <value>Changes the ground of the map during a game.</value>
+  </data>
+  <data name="ChangeTerrainAttributesViewPlugIn_Name" xml:space="preserve">
+    <value>Change terrain attributes view</value>
+  </data>
+  <data name="ChangeTradeButtonStatePlugIn_Description" xml:space="preserve">
+    <value>Shows the button of the other player.</value>
+  </data>
+  <data name="ChangeTradeButtonStatePlugIn_Name" xml:space="preserve">
+    <value>Change trade button state view</value>
+  </data>
   <data name="ChaosCastleEnterHandlerPlugIn_Description" xml:space="preserve">
     <value>Asks for entering the chaos castle. The level of the character counts, and not the one which the client names.</value>
   </data>
   <data name="ChaosCastleEnterHandlerPlugIn_Name" xml:space="preserve">
     <value>Chaos Castle enter handler</value>
+  </data>
+  <data name="ChaosCastleScoreTableViewPlugin_Description" xml:space="preserve">
+    <value>Shows the result of a game in the Chaos Castle.</value>
+  </data>
+  <data name="ChaosCastleScoreTableViewPlugin_Name" xml:space="preserve">
+    <value>Chaos Castle score table view</value>
+  </data>
+  <data name="ChaosCastleStateViewPlugIn_Description" xml:space="preserve">
+    <value>Shows how far a game in the Chaos Castle is.</value>
+  </data>
+  <data name="ChaosCastleStateViewPlugIn_Name" xml:space="preserve">
+    <value>Chaos Castle state view</value>
   </data>
   <data name="ChaosMixHandlerPlugIn_Description" xml:space="preserve">
     <value>Combines the items in the window of an NPC. An old client doesn't say what it wants, so the items tell it.</value>
@@ -353,6 +629,12 @@
   </data>
   <data name="CharacterFocusPacketHandlerPlugIn_Name" xml:space="preserve">
     <value>Character focus handler</value>
+  </data>
+  <data name="CharacterFocusedPlugIn_Description" xml:space="preserve">
+    <value>Shows which character the player looks at in the list.</value>
+  </data>
+  <data name="CharacterFocusedPlugIn_Name" xml:space="preserve">
+    <value>Character focused view</value>
   </data>
   <data name="CharacterGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>The packets about characters.</value>
@@ -420,6 +702,12 @@
   <data name="ChatCommandListRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Chat command list request handler</value>
   </data>
+  <data name="ChatCommandListViewPlugIn_Description" xml:space="preserve">
+    <value>Sends which commands the player can use, each one in its own packet.</value>
+  </data>
+  <data name="ChatCommandListViewPlugIn_Name" xml:space="preserve">
+    <value>Chat command list view</value>
+  </data>
   <data name="ChatMessageHandlerPlugIn_Description" xml:space="preserve">
     <value>Handles messages which more than one player gets, and commands.</value>
   </data>
@@ -432,17 +720,35 @@
   <data name="ChatRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Chat request handler</value>
   </data>
+  <data name="ChatRoomCreatedPlugIn_Description" xml:space="preserve">
+    <value>Tells the client how it comes into a chat room.</value>
+  </data>
+  <data name="ChatRoomCreatedPlugIn_Name" xml:space="preserve">
+    <value>Chat room created view</value>
+  </data>
   <data name="ChatRoomInvitationRequestPlugIn_Description" xml:space="preserve">
     <value>Invites a friend to a chat.</value>
   </data>
   <data name="ChatRoomInvitationRequestPlugIn_Name" xml:space="preserve">
     <value>Chat room invitation request handler</value>
   </data>
+  <data name="ChatViewPlugIn_Description" xml:space="preserve">
+    <value>Shows what others say.</value>
+  </data>
+  <data name="ChatViewPlugIn_Name" xml:space="preserve">
+    <value>Chat view</value>
+  </data>
   <data name="CloseNpcDialogHandlerPlugIn_Description" xml:space="preserve">
     <value>Ends the talk with an NPC.</value>
   </data>
   <data name="CloseNpcDialogHandlerPlugIn_Name" xml:space="preserve">
     <value>Close NPC dialog handler</value>
+  </data>
+  <data name="CloseVaultPlugIn_Description" xml:space="preserve">
+    <value>Closes the vault.</value>
+  </data>
+  <data name="CloseVaultPlugIn_Name" xml:space="preserve">
+    <value>Close vault view</value>
   </data>
   <data name="ConsumeItemHandlerPlugIn075_Description" xml:space="preserve">
     <value>Uses an item with an old client, which has no fruits.</value>
@@ -455,6 +761,12 @@
   </data>
   <data name="ConsumeItemHandlerPlugIn_Name" xml:space="preserve">
     <value>Consume item handler</value>
+  </data>
+  <data name="ConsumeSpecialItemPlugIn_Description" xml:space="preserve">
+    <value>Shows what a drink does. Other items have no such effect.</value>
+  </data>
+  <data name="ConsumeSpecialItemPlugIn_Name" xml:space="preserve">
+    <value>Consume special item view</value>
   </data>
   <data name="CraftingDialogCloseRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Closes the window in which items are combined.</value>
@@ -474,6 +786,12 @@
   <data name="CrywolfContractRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Crywolf contract request handler</value>
   </data>
+  <data name="CrywolfEventViewPlugIn_Description" xml:space="preserve">
+    <value>Shows the event in Crywolf.</value>
+  </data>
+  <data name="CrywolfEventViewPlugIn_Name" xml:space="preserve">
+    <value>Crywolf event view</value>
+  </data>
   <data name="CrywolfGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>The packets about the fight for Crywolf.</value>
   </data>
@@ -485,6 +803,24 @@
   </data>
   <data name="CrywolfInfoRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Crywolf info request handler</value>
+  </data>
+  <data name="CurrentlyActiveQuestsPlugIn_Description" xml:space="preserve">
+    <value>Shows which quests are active.</value>
+  </data>
+  <data name="CurrentlyActiveQuestsPlugIn_Name" xml:space="preserve">
+    <value>Currently active quests view</value>
+  </data>
+  <data name="DeActivateMagicEffectPlugIn075_Description" xml:space="preserve">
+    <value>Shows old clients which effects end.</value>
+  </data>
+  <data name="DeActivateMagicEffectPlugIn075_Name" xml:space="preserve">
+    <value>Activate and deactivate magic effect view (client 0.75)</value>
+  </data>
+  <data name="DeActivateMagicEffectPlugIn_Description" xml:space="preserve">
+    <value>Shows which effects begin and end.</value>
+  </data>
+  <data name="DeActivateMagicEffectPlugIn_Name" xml:space="preserve">
+    <value>Activate and deactivate magic effect view</value>
   </data>
   <data name="DeleteFriendHandlerPlugIn_Description" xml:space="preserve">
     <value>Ends a friendship.</value>
@@ -504,6 +840,12 @@
   <data name="DiscordIntegrationInfoRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Discord integration info request handler</value>
   </data>
+  <data name="DiscordIntegrationViewPlugIn_Description" xml:space="preserve">
+    <value>Sends what has to do with Discord. Only a client which has asked for it once knows the packet for messages.</value>
+  </data>
+  <data name="DiscordIntegrationViewPlugIn_Name" xml:space="preserve">
+    <value>Discord integration view</value>
+  </data>
   <data name="DiscordLinkCodeRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Handles the request for a code which links the account with a user of Discord.</value>
   </data>
@@ -522,11 +864,23 @@
   <data name="DoppelgangerEnterRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Doppelganger enter request handler</value>
   </data>
+  <data name="DoppelgangerEventViewPlugIn_Description" xml:space="preserve">
+    <value>Shows a game with Doppelgangers.</value>
+  </data>
+  <data name="DoppelgangerEventViewPlugIn_Name" xml:space="preserve">
+    <value>Doppelganger event view</value>
+  </data>
   <data name="DropItemHandlerPlugIn_Description" xml:space="preserve">
     <value>Drops an item.</value>
   </data>
   <data name="DropItemHandlerPlugIn_Name" xml:space="preserve">
     <value>Drop item handler</value>
+  </data>
+  <data name="DroppedItemsDisappearedPlugIn_Description" xml:space="preserve">
+    <value>Removes items and money from the ground.</value>
+  </data>
+  <data name="DroppedItemsDisappearedPlugIn_Name" xml:space="preserve">
+    <value>Dropped items disappeared view</value>
   </data>
   <data name="DuelChannelJoinRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Goes to a duel to watch it.</value>
@@ -540,11 +894,47 @@
   <data name="DuelChannelQuitRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Duel channel quit request handler</value>
   </data>
+  <data name="DuelEndedPlugIn_Description" xml:space="preserve">
+    <value>Shows that the duel is over for the player.</value>
+  </data>
+  <data name="DuelEndedPlugIn_Name" xml:space="preserve">
+    <value>Duel ended view</value>
+  </data>
+  <data name="DuelFinishedPlugIn_Description" xml:space="preserve">
+    <value>Shows who has won.</value>
+  </data>
+  <data name="DuelFinishedPlugIn_Name" xml:space="preserve">
+    <value>Duel finished view</value>
+  </data>
   <data name="DuelGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>The packets about duels.</value>
   </data>
   <data name="DuelGroupHandlerPlugIn_Name" xml:space="preserve">
     <value>Duel group handler</value>
+  </data>
+  <data name="DuelHealthUpdatePlugIn_Description" xml:space="preserve">
+    <value>Shows the health and the shield of both players in percent.</value>
+  </data>
+  <data name="DuelHealthUpdatePlugIn_Name" xml:space="preserve">
+    <value>Duel health update view</value>
+  </data>
+  <data name="DuelSpectatorAddedPlugIn_Description" xml:space="preserve">
+    <value>Shows that somebody watches the duel.</value>
+  </data>
+  <data name="DuelSpectatorAddedPlugIn_Name" xml:space="preserve">
+    <value>Duel spectator added view</value>
+  </data>
+  <data name="DuelSpectatorListUpdatePlugIn_Description" xml:space="preserve">
+    <value>Shows who watches the duel. There is place for ten names.</value>
+  </data>
+  <data name="DuelSpectatorListUpdatePlugIn_Name" xml:space="preserve">
+    <value>Duel spectator list update view</value>
+  </data>
+  <data name="DuelSpectatorRemovedPlugIn_Description" xml:space="preserve">
+    <value>Shows that somebody doesn't watch the duel any more.</value>
+  </data>
+  <data name="DuelSpectatorRemovedPlugIn_Name" xml:space="preserve">
+    <value>Duel spectator removed view</value>
   </data>
   <data name="DuelStartRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Asks another player for a duel.</value>
@@ -557,6 +947,12 @@
   </data>
   <data name="DuelStartResponseHandlerPlugIn_Name" xml:space="preserve">
     <value>Duel start response handler</value>
+  </data>
+  <data name="DuelStatusUpdatePlugIn_Description" xml:space="preserve">
+    <value>Shows in which of the four rooms somebody fights.</value>
+  </data>
+  <data name="DuelStatusUpdatePlugIn_Name" xml:space="preserve">
+    <value>Duel status update view</value>
   </data>
   <data name="DuelStopResponseHandlerPlugIn_Description" xml:space="preserve">
     <value>Ends a duel.</value>
@@ -594,6 +990,30 @@
   <data name="FriendAddResponseHandlerPlugIn_Name" xml:space="preserve">
     <value>Friend add response handler</value>
   </data>
+  <data name="FriendAddedPlugIn_Description" xml:space="preserve">
+    <value>Adds a friend to the list.</value>
+  </data>
+  <data name="FriendAddedPlugIn_Name" xml:space="preserve">
+    <value>Friend added view</value>
+  </data>
+  <data name="FriendDeletedPlugIn_Description" xml:space="preserve">
+    <value>Takes a friend out of the list.</value>
+  </data>
+  <data name="FriendDeletedPlugIn_Name" xml:space="preserve">
+    <value>Friend deleted view</value>
+  </data>
+  <data name="FriendStateUpdatePlugIn_Description" xml:space="preserve">
+    <value>Shows on which server a friend plays.</value>
+  </data>
+  <data name="FriendStateUpdatePlugIn_Name" xml:space="preserve">
+    <value>Friend state update view</value>
+  </data>
+  <data name="FruitConsumptionResultPlugIn_Description" xml:space="preserve">
+    <value>Shows what eating a fruit did.</value>
+  </data>
+  <data name="FruitConsumptionResultPlugIn_Name" xml:space="preserve">
+    <value>Fruit consumption result view</value>
+  </data>
   <data name="GensGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>The packets about the gens.</value>
   </data>
@@ -623,6 +1043,12 @@
   </data>
   <data name="GensRewardRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Gens reward request handler</value>
+  </data>
+  <data name="GensViewPlugIn_Description" xml:space="preserve">
+    <value>Shows the own gens, and the results of what the player does there.</value>
+  </data>
+  <data name="GensViewPlugIn_Name" xml:space="preserve">
+    <value>Gens view</value>
   </data>
   <data name="GoldenArcherWindowExitHandlerPlugIn_Description" xml:space="preserve">
     <value>Closes the window in which items are registered.</value>
@@ -654,11 +1080,23 @@
   <data name="GuildInfoRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Guild info request handler</value>
   </data>
+  <data name="GuildJoinResponsePlugIn_Description" xml:space="preserve">
+    <value>Shows whether the player may join a guild.</value>
+  </data>
+  <data name="GuildJoinResponsePlugIn_Name" xml:space="preserve">
+    <value>Guild join response view</value>
+  </data>
   <data name="GuildKickPlayerHandlerPlugIn_Description" xml:space="preserve">
     <value>Removes a member from the guild, or leaves it.</value>
   </data>
   <data name="GuildKickPlayerHandlerPlugIn_Name" xml:space="preserve">
     <value>Guild kick player handler</value>
+  </data>
+  <data name="GuildKickResultPlugIn_Description" xml:space="preserve">
+    <value>Shows how the removal of a member ended.</value>
+  </data>
+  <data name="GuildKickResultPlugIn_Name" xml:space="preserve">
+    <value>Guild kick result view</value>
   </data>
   <data name="GuildListRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Sends the list of the members of the guild.</value>
@@ -708,6 +1146,12 @@
   <data name="GuildWarResponseHandlerPlugIn_Name" xml:space="preserve">
     <value>Guild war response handler</value>
   </data>
+  <data name="GuildWarScoreUpdatePlugIn_Description" xml:space="preserve">
+    <value>Shows the points in a war between guilds.</value>
+  </data>
+  <data name="GuildWarScoreUpdatePlugIn_Name" xml:space="preserve">
+    <value>Guild war score update view</value>
+  </data>
   <data name="HitHandlerPlugIn075_Description" xml:space="preserve">
     <value>Lets a player of an old client hit something without a skill.</value>
   </data>
@@ -720,11 +1164,29 @@
   <data name="HitHandlerPlugIn_Name" xml:space="preserve">
     <value>Hit handler</value>
   </data>
+  <data name="HnmoBanNoticeViewPlugIn_Description" xml:space="preserve">
+    <value>Tells the client why somebody is blocked, in both languages.</value>
+  </data>
+  <data name="HnmoBanNoticeViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO ban notice view</value>
+  </data>
   <data name="IllusionTempleEnterHandlerPlugIn_Description" xml:space="preserve">
     <value>Asks for entering the illusion temple. The client names the level or the map.</value>
   </data>
   <data name="IllusionTempleEnterHandlerPlugIn_Name" xml:space="preserve">
     <value>Illusion Temple enter handler</value>
+  </data>
+  <data name="IllusionTempleEventStateViewPlugIn_Description" xml:space="preserve">
+    <value>Shows how far a game in the Illusion Temple is.</value>
+  </data>
+  <data name="IllusionTempleEventStateViewPlugIn_Name" xml:space="preserve">
+    <value>Illusion Temple event state view</value>
+  </data>
+  <data name="IllusionTempleHolyItemRelicsViewPlugIn_Description" xml:space="preserve">
+    <value>Shows who has got the relic in the Illusion Temple.</value>
+  </data>
+  <data name="IllusionTempleHolyItemRelicsViewPlugIn_Name" xml:space="preserve">
+    <value>Illusion Temple holy item relics view</value>
   </data>
   <data name="IllusionTempleRewardRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Gives the reward of the Illusion Temple, and brings the player away.</value>
@@ -732,11 +1194,47 @@
   <data name="IllusionTempleRewardRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Illusion Temple reward request handler</value>
   </data>
+  <data name="IllusionTempleScoreTableViewPlugIn_Description" xml:space="preserve">
+    <value>Shows the result of a game in the Illusion Temple.</value>
+  </data>
+  <data name="IllusionTempleScoreTableViewPlugIn_Name" xml:space="preserve">
+    <value>Illusion Temple score table view</value>
+  </data>
+  <data name="IllusionTempleSkillEndedViewPlugIn_Description" xml:space="preserve">
+    <value>Shows that a skill of the Illusion Temple has ended.</value>
+  </data>
+  <data name="IllusionTempleSkillEndedViewPlugIn_Name" xml:space="preserve">
+    <value>Illusion Temple skill ended view</value>
+  </data>
+  <data name="IllusionTempleSkillPointUpdateViewPlugIn_Description" xml:space="preserve">
+    <value>Shows the points for skills in the Illusion Temple.</value>
+  </data>
+  <data name="IllusionTempleSkillPointUpdateViewPlugIn_Name" xml:space="preserve">
+    <value>Illusion Temple skill point update view</value>
+  </data>
   <data name="IllusionTempleSkillRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Uses a skill of the Illusion Temple.</value>
   </data>
   <data name="IllusionTempleSkillRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Illusion Temple skill request handler</value>
+  </data>
+  <data name="IllusionTempleSkillUsageResultViewPlugIn_Description" xml:space="preserve">
+    <value>Shows that a skill of the Illusion Temple is used.</value>
+  </data>
+  <data name="IllusionTempleSkillUsageResultViewPlugIn_Name" xml:space="preserve">
+    <value>Illusion Temple skill usage result view</value>
+  </data>
+  <data name="IllusionTempleStateViewPlugIn_Description" xml:space="preserve">
+    <value>Shows the points and the own team in the Illusion Temple.</value>
+  </data>
+  <data name="IllusionTempleStateViewPlugIn_Name" xml:space="preserve">
+    <value>Illusion Temple state view</value>
+  </data>
+  <data name="IllusionTempleUserCountViewPlugIn_Description" xml:space="preserve">
+    <value>Shows how many players are in the Illusion Temples.</value>
+  </data>
+  <data name="IllusionTempleUserCountViewPlugIn_Name" xml:space="preserve">
+    <value>Illusion Temple user count view</value>
   </data>
   <data name="ImperialGuardianEnterRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Asks for entering the fortress of the Imperial Guardian, while the player talks to its NPC.</value>
@@ -750,17 +1248,89 @@
   <data name="ImperialGuardianGroupHandlerPlugIn_Name" xml:space="preserve">
     <value>Imperial Guardian group handler</value>
   </data>
+  <data name="ImperialGuardianViewPlugIn_Description" xml:space="preserve">
+    <value>Shows a game in the fortress of the Imperial Guardian.</value>
+  </data>
+  <data name="ImperialGuardianViewPlugIn_Name" xml:space="preserve">
+    <value>Imperial Guardian view</value>
+  </data>
+  <data name="InitializeDuelPlugIn_Description" xml:space="preserve">
+    <value>Shows who fights in the room into which the player comes.</value>
+  </data>
+  <data name="InitializeDuelPlugIn_Name" xml:space="preserve">
+    <value>Initialize duel view</value>
+  </data>
+  <data name="InitializeMessengerPlugIn_Description" xml:space="preserve">
+    <value>Shows the friends, then the letters, then who wants to be a friend.</value>
+  </data>
+  <data name="InitializeMessengerPlugIn_Name" xml:space="preserve">
+    <value>Initialize messenger view</value>
+  </data>
+  <data name="ItemAppearPlugIn_Description" xml:space="preserve">
+    <value>Shows a new item in the inventory.</value>
+  </data>
+  <data name="ItemAppearPlugIn_Name" xml:space="preserve">
+    <value>Item appear view</value>
+  </data>
+  <data name="ItemDropResultPlugIn_Description" xml:space="preserve">
+    <value>Shows whether an item was dropped.</value>
+  </data>
+  <data name="ItemDropResultPlugIn_Name" xml:space="preserve">
+    <value>Item drop result view</value>
+  </data>
+  <data name="ItemDurabilityChangedPlugIn_Description" xml:space="preserve">
+    <value>Shows the durability of an item, which is also the number of pieces.</value>
+  </data>
+  <data name="ItemDurabilityChangedPlugIn_Name" xml:space="preserve">
+    <value>Item durability changed view</value>
+  </data>
   <data name="ItemMoveExtendedHandlerPlugIn_Description" xml:space="preserve">
     <value>Moves an item with the client which doesn't send the item itself.</value>
   </data>
   <data name="ItemMoveExtendedHandlerPlugIn_Name" xml:space="preserve">
     <value>Item move handler (extended client)</value>
   </data>
+  <data name="ItemMoveFailedPlugIn_Description" xml:space="preserve">
+    <value>Shows that an item stays where it was.</value>
+  </data>
+  <data name="ItemMoveFailedPlugIn_Name" xml:space="preserve">
+    <value>Item move failed view</value>
+  </data>
   <data name="ItemMoveHandlerPlugIn_Description" xml:space="preserve">
     <value>Moves an item. The packet has the item in it, whose length depends on the version of the client.</value>
   </data>
   <data name="ItemMoveHandlerPlugIn_Name" xml:space="preserve">
     <value>Item move handler</value>
+  </data>
+  <data name="ItemMovedPlugIn_Description" xml:space="preserve">
+    <value>Shows where an item is now.</value>
+  </data>
+  <data name="ItemMovedPlugIn_Name" xml:space="preserve">
+    <value>Item moved view</value>
+  </data>
+  <data name="ItemPickUpFailedPlugIn_Description" xml:space="preserve">
+    <value>Shows why an item stays on the ground.</value>
+  </data>
+  <data name="ItemPickUpFailedPlugIn_Name" xml:space="preserve">
+    <value>Item pick up failed view</value>
+  </data>
+  <data name="ItemPriceSetResponsePlugIn_Description" xml:space="preserve">
+    <value>Shows whether an item of the own shop has its price.</value>
+  </data>
+  <data name="ItemPriceSetResponsePlugIn_Name" xml:space="preserve">
+    <value>Item price set response view</value>
+  </data>
+  <data name="ItemRegistrationResultPlugIn_Description" xml:space="preserve">
+    <value>Shows how many items an NPC has got, and how many the player still has.</value>
+  </data>
+  <data name="ItemRegistrationResultPlugIn_Name" xml:space="preserve">
+    <value>Item registration result view</value>
+  </data>
+  <data name="ItemRemovedPlugIn_Description" xml:space="preserve">
+    <value>Takes an item out of the shown inventory.</value>
+  </data>
+  <data name="ItemRemovedPlugIn_Name" xml:space="preserve">
+    <value>Item removed view</value>
   </data>
   <data name="ItemRepairHandlerPlugIn075_Description" xml:space="preserve">
     <value>Repairs one item, or all of them, with an old client.</value>
@@ -774,6 +1344,48 @@
   <data name="ItemRepairHandlerPlugIn_Name" xml:space="preserve">
     <value>Item repair handler</value>
   </data>
+  <data name="ItemSerializer075_Description" xml:space="preserve">
+    <value>Writes items for clients of version 0.75.</value>
+  </data>
+  <data name="ItemSerializer075_Name" xml:space="preserve">
+    <value>Item serializer (client 0.75)</value>
+  </data>
+  <data name="ItemSerializer095_Description" xml:space="preserve">
+    <value>Writes items for clients since version 0.95, also for the ones of the classic realm.</value>
+  </data>
+  <data name="ItemSerializer095_Name" xml:space="preserve">
+    <value>Item serializer (client 0.95)</value>
+  </data>
+  <data name="ItemSerializerExtended_Description" xml:space="preserve">
+    <value>Writes items for the extended clients: 5 bytes, and more only for what the item has.</value>
+  </data>
+  <data name="ItemSerializerExtended_Name" xml:space="preserve">
+    <value>Item serializer (extended client)</value>
+  </data>
+  <data name="ItemSerializer_Description" xml:space="preserve">
+    <value>Writes items for the clients of season 6.</value>
+  </data>
+  <data name="ItemSerializer_Name" xml:space="preserve">
+    <value>Item serializer</value>
+  </data>
+  <data name="ItemSoldByPlayerShopPlugIn_Description" xml:space="preserve">
+    <value>Shows the seller who has bought an item of its shop.</value>
+  </data>
+  <data name="ItemSoldByPlayerShopPlugIn_Name" xml:space="preserve">
+    <value>Item sold by player shop view</value>
+  </data>
+  <data name="ItemSoldToNpcPlugIn_Description" xml:space="preserve">
+    <value>Shows whether a merchant has bought an item, and the money of the player.</value>
+  </data>
+  <data name="ItemSoldToNpcPlugIn_Name" xml:space="preserve">
+    <value>Item sold to NPC view</value>
+  </data>
+  <data name="ItemUpgradedPlugIn_Description" xml:space="preserve">
+    <value>Shows how an item of the inventory looks after a change.</value>
+  </data>
+  <data name="ItemUpgradedPlugIn_Name" xml:space="preserve">
+    <value>Item upgraded view</value>
+  </data>
   <data name="JewelMixHandlerPlugIn_Description" xml:space="preserve">
     <value>Puts jewels together to a bundle, or takes one apart.</value>
   </data>
@@ -785,6 +1397,12 @@
   </data>
   <data name="KanturuEnterRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Kanturu enter request handler</value>
+  </data>
+  <data name="KanturuEventViewPlugIn_Description" xml:space="preserve">
+    <value>Shows the event in Kanturu.</value>
+  </data>
+  <data name="KanturuEventViewPlugIn_Name" xml:space="preserve">
+    <value>Kanturu event view</value>
   </data>
   <data name="KanturuGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>The packets about the events of Kanturu and Raklion.</value>
@@ -798,11 +1416,29 @@
   <data name="KanturuInfoRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Kanturu info request handler</value>
   </data>
+  <data name="LegacyQuestRewardPlugIn_Description" xml:space="preserve">
+    <value>Shows what somebody got for an old quest.</value>
+  </data>
+  <data name="LegacyQuestRewardPlugIn_Name" xml:space="preserve">
+    <value>Legacy quest reward view</value>
+  </data>
+  <data name="LegacyQuestStateDialogPlugIn_Description" xml:space="preserve">
+    <value>Shows the window of an NPC with old quests.</value>
+  </data>
+  <data name="LegacyQuestStateDialogPlugIn_Name" xml:space="preserve">
+    <value>Legacy quest state dialog view</value>
+  </data>
   <data name="LetterDeleteHandlerPlugIn_Description" xml:space="preserve">
     <value>Deletes a letter.</value>
   </data>
   <data name="LetterDeleteHandlerPlugIn_Name" xml:space="preserve">
     <value>Letter delete handler</value>
+  </data>
+  <data name="LetterDeletedPlugIn_Description" xml:space="preserve">
+    <value>Takes a letter out of the list.</value>
+  </data>
+  <data name="LetterDeletedPlugIn_Name" xml:space="preserve">
+    <value>Letter deleted view</value>
   </data>
   <data name="LetterReadRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Opens a letter.</value>
@@ -815,6 +1451,12 @@
   </data>
   <data name="LetterSendHandlerPlugIn_Name" xml:space="preserve">
     <value>Letter send handler</value>
+  </data>
+  <data name="LetterSendResultPlugIn_Description" xml:space="preserve">
+    <value>Shows whether a letter was sent.</value>
+  </data>
+  <data name="LetterSendResultPlugIn_Name" xml:space="preserve">
+    <value>Letter send result view</value>
   </data>
   <data name="LogInHandlerPlugIn_Description" xml:space="preserve">
     <value>Lets a player log in with a name and a password. There are three packets for it, which differ in their length.</value>
@@ -840,17 +1482,65 @@
   <data name="LogOutHandlerPlugIn_Name" xml:space="preserve">
     <value>Logout handler</value>
   </data>
+  <data name="LogoutPlugIn_Description" xml:space="preserve">
+    <value>Tells the client where to go after a logout.</value>
+  </data>
+  <data name="LogoutPlugIn_Name" xml:space="preserve">
+    <value>Logout view</value>
+  </data>
   <data name="MagicEffectCancelHandlerPlugIn_Description" xml:space="preserve">
     <value>Ends an effect which the player gave to the own character.</value>
   </data>
   <data name="MagicEffectCancelHandlerPlugIn_Name" xml:space="preserve">
     <value>Magic effect cancel handler</value>
   </data>
+  <data name="MapChangeExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows the map where the character is now.</value>
+  </data>
+  <data name="MapChangeExtendedPlugIn_Name" xml:space="preserve">
+    <value>Map change view (extended client)</value>
+  </data>
+  <data name="MapChangePlugIn075_Description" xml:space="preserve">
+    <value>Shows the map where the character is now.</value>
+  </data>
+  <data name="MapChangePlugIn075_Name" xml:space="preserve">
+    <value>Map change view (client 0.75)</value>
+  </data>
+  <data name="MapChangePlugIn_Description" xml:space="preserve">
+    <value>Shows the map where the character is now.</value>
+  </data>
+  <data name="MapChangePlugIn_Name" xml:space="preserve">
+    <value>Map change view</value>
+  </data>
+  <data name="MapEventStateUpdatePlugIn_Description" xml:space="preserve">
+    <value>Shows that an invasion has started or ended.</value>
+  </data>
+  <data name="MapEventStateUpdatePlugIn_Name" xml:space="preserve">
+    <value>Map event state update view</value>
+  </data>
+  <data name="MasterSkillLevelChangedPlugIn_Description" xml:space="preserve">
+    <value>Shows the new level of a master skill.</value>
+  </data>
+  <data name="MasterSkillLevelChangedPlugIn_Name" xml:space="preserve">
+    <value>Master skill level changed view</value>
+  </data>
   <data name="MiniGameOpeningStateRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Asks when a mini game opens.</value>
   </data>
   <data name="MiniGameOpeningStateRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Mini game opening state request handler</value>
+  </data>
+  <data name="MiniGameScoreTableViewPlugin_Description" xml:space="preserve">
+    <value>Shows the ranking of a game.</value>
+  </data>
+  <data name="MiniGameScoreTableViewPlugin_Name" xml:space="preserve">
+    <value>Mini game score table view</value>
+  </data>
+  <data name="MuHelperConfigurationUpdatePlugIn_Description" xml:space="preserve">
+    <value>Sends the settings of the helper to the client.</value>
+  </data>
+  <data name="MuHelperConfigurationUpdatePlugIn_Name" xml:space="preserve">
+    <value>Helper configuration update view</value>
   </data>
   <data name="MuHelperGroupHandler_Description" xml:space="preserve">
     <value>The packets about the helper, the market and some events.</value>
@@ -864,17 +1554,125 @@
   <data name="MuHelperSaveDataRequestHandlerPlugin_Name" xml:space="preserve">
     <value>Helper save data request handler</value>
   </data>
+  <data name="MuHelperSettingsInitializationPlugIn_Description" xml:space="preserve">
+    <value>Reads the settings of the helper when a character comes into the world, and sends them to the client.</value>
+  </data>
+  <data name="MuHelperSettingsInitializationPlugIn_Name" xml:space="preserve">
+    <value>Helper settings initialization view</value>
+  </data>
   <data name="MuHelperStatusChangeRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Starts or stops the helper.</value>
   </data>
   <data name="MuHelperStatusChangeRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Helper status change request handler</value>
   </data>
+  <data name="MuHelperStatusUpdatePlugIn_Description" xml:space="preserve">
+    <value>Shows whether the helper plays and what it costs.</value>
+  </data>
+  <data name="MuHelperStatusUpdatePlugIn_Name" xml:space="preserve">
+    <value>Helper status update view</value>
+  </data>
+  <data name="NewNpcsInScopePlugIn075_Description" xml:space="preserve">
+    <value>Shows monsters and other characters of the game which come into sight.</value>
+  </data>
+  <data name="NewNpcsInScopePlugIn075_Name" xml:space="preserve">
+    <value>New NPCs in scope view (client 0.75)</value>
+  </data>
+  <data name="NewNpcsInScopePlugIn095_Description" xml:space="preserve">
+    <value>Shows monsters and other characters of the game which come into sight.</value>
+  </data>
+  <data name="NewNpcsInScopePlugIn095_Name" xml:space="preserve">
+    <value>New NPCs in scope view (client 0.95)</value>
+  </data>
+  <data name="NewNpcsInScopePlugIn_Description" xml:space="preserve">
+    <value>Shows monsters and other characters of the game which come into sight.</value>
+  </data>
+  <data name="NewNpcsInScopePlugIn_Name" xml:space="preserve">
+    <value>New NPCs in scope view</value>
+  </data>
+  <data name="NewPlayersInScopeExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows players who come into sight, with their speed.</value>
+  </data>
+  <data name="NewPlayersInScopeExtendedPlugIn_Name" xml:space="preserve">
+    <value>New players in scope view (extended client)</value>
+  </data>
+  <data name="NewPlayersInScopePlugIn075_Description" xml:space="preserve">
+    <value>Shows players who come into sight.</value>
+  </data>
+  <data name="NewPlayersInScopePlugIn075_Name" xml:space="preserve">
+    <value>New players in scope view (client 0.75)</value>
+  </data>
+  <data name="NewPlayersInScopePlugIn095_Description" xml:space="preserve">
+    <value>Shows players who come into sight.</value>
+  </data>
+  <data name="NewPlayersInScopePlugIn095_Name" xml:space="preserve">
+    <value>New players in scope view (client 0.95)</value>
+  </data>
+  <data name="NewPlayersInScopePlugIn_Description" xml:space="preserve">
+    <value>Shows players who come into sight.</value>
+  </data>
+  <data name="NewPlayersInScopePlugIn_Name" xml:space="preserve">
+    <value>New players in scope view</value>
+  </data>
   <data name="NpcActionGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>The packets with which a player asks an NPC to do something.</value>
   </data>
   <data name="NpcActionGroupHandlerPlugIn_Name" xml:space="preserve">
     <value>NPC action group handler</value>
+  </data>
+  <data name="NpcDialogClosedPlugIn075_Description" xml:space="preserve">
+    <value>Shows old clients that the dialog of a chaos machine is closed.</value>
+  </data>
+  <data name="NpcDialogClosedPlugIn075_Name" xml:space="preserve">
+    <value>NPC dialog closed view (client 0.75)</value>
+  </data>
+  <data name="NpcItemBoughtPlugIn_Description" xml:space="preserve">
+    <value>Shows an item which a merchant has sold.</value>
+  </data>
+  <data name="NpcItemBoughtPlugIn_Name" xml:space="preserve">
+    <value>NPC item bought view</value>
+  </data>
+  <data name="ObjectGotKilledPlugIn_Description" xml:space="preserve">
+    <value>Shows that somebody died.</value>
+  </data>
+  <data name="ObjectGotKilledPlugIn_Name" xml:space="preserve">
+    <value>Object got killed view</value>
+  </data>
+  <data name="ObjectMovedPlugIn075_Description" xml:space="preserve">
+    <value>Shows how objects move; a walk without its steps.</value>
+  </data>
+  <data name="ObjectMovedPlugIn075_Name" xml:space="preserve">
+    <value>Object moved view (client 0.75)</value>
+  </data>
+  <data name="ObjectMovedPlugInExtended_Description" xml:space="preserve">
+    <value>Shows how objects move; a walk with its start.</value>
+  </data>
+  <data name="ObjectMovedPlugInExtended_Name" xml:space="preserve">
+    <value>Object moved view (extended client)</value>
+  </data>
+  <data name="ObjectMovedPlugIn_Description" xml:space="preserve">
+    <value>Shows how objects move.</value>
+  </data>
+  <data name="ObjectMovedPlugIn_Name" xml:space="preserve">
+    <value>Object moved view</value>
+  </data>
+  <data name="ObjectsOutOfScopePlugIn_Description" xml:space="preserve">
+    <value>Removes objects from the view of the client.</value>
+  </data>
+  <data name="ObjectsOutOfScopePlugIn_Name" xml:space="preserve">
+    <value>Objects out of scope view</value>
+  </data>
+  <data name="OpenNpcWindowPlugIn_Description" xml:space="preserve">
+    <value>Opens the window of an NPC.</value>
+  </data>
+  <data name="OpenNpcWindowPlugIn_Name" xml:space="preserve">
+    <value>Open NPC window view</value>
+  </data>
+  <data name="PartyHealthViewPlugIn_Description" xml:space="preserve">
+    <value>Shows the health of the members of a party, in tenths.</value>
+  </data>
+  <data name="PartyHealthViewPlugIn_Name" xml:space="preserve">
+    <value>Party health view</value>
   </data>
   <data name="PartyKickHandlerPlugIn_Description" xml:space="preserve">
     <value>Removes a member from the party.</value>
@@ -888,6 +1686,12 @@
   <data name="PartyListRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Party list request handler</value>
   </data>
+  <data name="PartyMemberRemovedPlugIn_Description" xml:space="preserve">
+    <value>Shows that a member left the party.</value>
+  </data>
+  <data name="PartyMemberRemovedPlugIn_Name" xml:space="preserve">
+    <value>Party member removed view</value>
+  </data>
   <data name="PartyRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Invites another player to the party.</value>
   </data>
@@ -900,6 +1704,18 @@
   <data name="PartyResponseHandlerPlugIn_Name" xml:space="preserve">
     <value>Party response handler</value>
   </data>
+  <data name="PetAttackViewPlugIn_Description" xml:space="preserve">
+    <value>Shows the attack of a pet.</value>
+  </data>
+  <data name="PetAttackViewPlugIn_Name" xml:space="preserve">
+    <value>Pet attack view</value>
+  </data>
+  <data name="PetBehaviourChangedViewPlugIn_Description" xml:space="preserve">
+    <value>Shows what a pet does from now on.</value>
+  </data>
+  <data name="PetBehaviourChangedViewPlugIn_Name" xml:space="preserve">
+    <value>Pet behaviour changed view</value>
+  </data>
   <data name="PetCommandRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Tells the raven what it has to do.</value>
   </data>
@@ -911,6 +1727,12 @@
   </data>
   <data name="PetInfoRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Pet info request handler</value>
+  </data>
+  <data name="PetInfoViewPlugIn_Description" xml:space="preserve">
+    <value>Shows how far a pet is.</value>
+  </data>
+  <data name="PetInfoViewPlugIn_Name" xml:space="preserve">
+    <value>Pet info view</value>
   </data>
   <data name="PickupItemHandlerPlugIn075_Description" xml:space="preserve">
     <value>Picks up what lies on the ground with an old client.</value>
@@ -936,11 +1758,29 @@
   <data name="PingResponseHandlerPlugIn_Name" xml:space="preserve">
     <value>Ping response handler</value>
   </data>
+  <data name="PlayerLeftGuildPlugIn_Description" xml:space="preserve">
+    <value>Shows that a player isn't in a guild any more.</value>
+  </data>
+  <data name="PlayerLeftGuildPlugIn_Name" xml:space="preserve">
+    <value>Player left guild view</value>
+  </data>
   <data name="PlayerShopBuyRequestPacketHandlerPlugIn_Description" xml:space="preserve">
     <value>Buys something from the store of another player.</value>
   </data>
   <data name="PlayerShopBuyRequestPacketHandlerPlugIn_Name" xml:space="preserve">
     <value>Player shop buy request handler</value>
+  </data>
+  <data name="PlayerShopBuyRequestResultExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows an extended client whether it has bought an item of another player.</value>
+  </data>
+  <data name="PlayerShopBuyRequestResultExtendedPlugIn_Name" xml:space="preserve">
+    <value>Player shop buy request result view (extended client)</value>
+  </data>
+  <data name="PlayerShopBuyRequestResultPlugIn_Description" xml:space="preserve">
+    <value>Shows whether the player has bought an item of another player.</value>
+  </data>
+  <data name="PlayerShopBuyRequestResultPlugIn_Name" xml:space="preserve">
+    <value>Player shop buy request result view</value>
   </data>
   <data name="PlayerShopClosePacketHandlerPlugIn_Description" xml:space="preserve">
     <value>Closes the own store.</value>
@@ -948,11 +1788,23 @@
   <data name="PlayerShopClosePacketHandlerPlugIn_Name" xml:space="preserve">
     <value>Player shop close handler</value>
   </data>
+  <data name="PlayerShopClosedPlugIn_Description" xml:space="preserve">
+    <value>Shows that the shop of a player is closed.</value>
+  </data>
+  <data name="PlayerShopClosedPlugIn_Name" xml:space="preserve">
+    <value>Player shop closed view</value>
+  </data>
   <data name="PlayerShopOpenPacketHandlerPlugIn_Description" xml:space="preserve">
     <value>Opens the own store.</value>
   </data>
   <data name="PlayerShopOpenPacketHandlerPlugIn_Name" xml:space="preserve">
     <value>Player shop open handler</value>
+  </data>
+  <data name="PlayerShopOpenedPlugIn_Description" xml:space="preserve">
+    <value>Shows that the shop of a player is open.</value>
+  </data>
+  <data name="PlayerShopOpenedPlugIn_Name" xml:space="preserve">
+    <value>Player shop opened view</value>
   </data>
   <data name="PlayerShopRequestItemListPacketHandlerPlugIn_Description" xml:space="preserve">
     <value>Shows what another player sells.</value>
@@ -978,6 +1830,12 @@
   <data name="QuestCancelRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Quest cancel request handler</value>
   </data>
+  <data name="QuestCancelledPlugIn_Description" xml:space="preserve">
+    <value>Shows that a quest was given up.</value>
+  </data>
+  <data name="QuestCancelledPlugIn_Name" xml:space="preserve">
+    <value>Quest cancelled view</value>
+  </data>
   <data name="QuestClientActionHandlerPlugIn_Description" xml:space="preserve">
     <value>Notes that the client has done what the quest asks for.</value>
   </data>
@@ -989,6 +1847,18 @@
   </data>
   <data name="QuestCompletionRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Quest completion request handler</value>
+  </data>
+  <data name="QuestCompletionResponsePlugIn_Description" xml:space="preserve">
+    <value>Shows that a quest is complete.</value>
+  </data>
+  <data name="QuestCompletionResponsePlugIn_Name" xml:space="preserve">
+    <value>Quest completion response view</value>
+  </data>
+  <data name="QuestEventResponsePlugIn_Description" xml:space="preserve">
+    <value>Shows new characters the quests with which they begin.</value>
+  </data>
+  <data name="QuestEventResponsePlugIn_Name" xml:space="preserve">
+    <value>Quest event response view</value>
   </data>
   <data name="QuestGroupHandlerPlugIn_Description" xml:space="preserve">
     <value>The packets about quests.</value>
@@ -1002,11 +1872,29 @@
   <data name="QuestProceedRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Quest proceed request handler</value>
   </data>
+  <data name="QuestProgressExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows extended clients how far a quest is.</value>
+  </data>
+  <data name="QuestProgressExtendedPlugIn_Name" xml:space="preserve">
+    <value>Quest progress view (extended client)</value>
+  </data>
+  <data name="QuestProgressPlugIn_Description" xml:space="preserve">
+    <value>Shows how far a quest is.</value>
+  </data>
+  <data name="QuestProgressPlugIn_Name" xml:space="preserve">
+    <value>Quest progress view</value>
+  </data>
   <data name="QuestSelectRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Chooses a quest in the dialog.</value>
   </data>
   <data name="QuestSelectRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Quest select request handler</value>
+  </data>
+  <data name="QuestStartedPlugIn_Description" xml:space="preserve">
+    <value>Shows that a quest begins.</value>
+  </data>
+  <data name="QuestStartedPlugIn_Name" xml:space="preserve">
+    <value>Quest started view</value>
   </data>
   <data name="QuestStateListLegacyRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Sends the state of the quests of old clients.</value>
@@ -1020,11 +1908,29 @@
   <data name="QuestStateRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Quest state request handler</value>
   </data>
+  <data name="QuestStateResponseExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows extended clients the state of a group of quests.</value>
+  </data>
+  <data name="QuestStateResponseExtendedPlugIn_Name" xml:space="preserve">
+    <value>Quest state response view (extended client)</value>
+  </data>
+  <data name="QuestStateResponsePlugIn_Description" xml:space="preserve">
+    <value>Shows the state of a group of quests.</value>
+  </data>
+  <data name="QuestStateResponsePlugIn_Name" xml:space="preserve">
+    <value>Quest state response view</value>
+  </data>
   <data name="QuestStateSetLegacyRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Starts, completes or cancels a quest of old clients.</value>
   </data>
   <data name="QuestStateSetLegacyRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Quest state set legacy request handler</value>
+  </data>
+  <data name="QuestStepInfoPlugIn_Description" xml:space="preserve">
+    <value>Shows a step of a quest.</value>
+  </data>
+  <data name="QuestStepInfoPlugIn_Name" xml:space="preserve">
+    <value>Quest step info view</value>
   </data>
   <data name="RageSkillAttackHandlerPlugIn_Description" xml:space="preserve">
     <value>Shows an attack of a rage fighter to everybody around.</value>
@@ -1037,6 +1943,12 @@
   </data>
   <data name="RageSkillAttackRequestHandlerPlugIn_Name" xml:space="preserve">
     <value>Rage skill attack request handler</value>
+  </data>
+  <data name="RaklionEventViewPlugIn_Description" xml:space="preserve">
+    <value>Shows the event in the hatchery of Raklion.</value>
+  </data>
+  <data name="RaklionEventViewPlugIn_Name" xml:space="preserve">
+    <value>Raklion event view</value>
   </data>
   <data name="RaklionStateInfoRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Asks how far the event in the hatchery of Raklion is.</value>
@@ -1056,17 +1968,503 @@
   <data name="RemoveVaultPinPlugIn_Name" xml:space="preserve">
     <value>Remove vault PIN handler</value>
   </data>
+  <data name="RequestedItemConsumptionFailedExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows an extended client that an item wasn't used, with the health and the shield.</value>
+  </data>
+  <data name="RequestedItemConsumptionFailedExtendedPlugIn_Name" xml:space="preserve">
+    <value>Requested item consumption failed view (extended client)</value>
+  </data>
+  <data name="RequestedItemConsumptionFailedPlugIn_Description" xml:space="preserve">
+    <value>Shows that an item wasn't used, with the health and the shield.</value>
+  </data>
+  <data name="RequestedItemConsumptionFailedPlugIn_Name" xml:space="preserve">
+    <value>Requested item consumption failed view</value>
+  </data>
+  <data name="RequestedTradeMoneyHasBeenSetPlugIn_Description" xml:space="preserve">
+    <value>Shows that the offered money was accepted.</value>
+  </data>
+  <data name="RequestedTradeMoneyHasBeenSetPlugIn_Name" xml:space="preserve">
+    <value>Requested trade money has been set view</value>
+  </data>
+  <data name="RespawnAfterDeathExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows the character after its death.</value>
+  </data>
+  <data name="RespawnAfterDeathExtendedPlugIn_Name" xml:space="preserve">
+    <value>Respawn after death view (extended client)</value>
+  </data>
+  <data name="RespawnAfterDeathPlugIn075_Description" xml:space="preserve">
+    <value>Shows the character after its death.</value>
+  </data>
+  <data name="RespawnAfterDeathPlugIn075_Name" xml:space="preserve">
+    <value>Respawn after death view (client 0.75)</value>
+  </data>
+  <data name="RespawnAfterDeathPlugIn095_Description" xml:space="preserve">
+    <value>Shows the character after its death.</value>
+  </data>
+  <data name="RespawnAfterDeathPlugIn095_Name" xml:space="preserve">
+    <value>Respawn after death view (client 0.95)</value>
+  </data>
+  <data name="RespawnAfterDeathPlugIn_Description" xml:space="preserve">
+    <value>Shows the character after its death.</value>
+  </data>
+  <data name="RespawnAfterDeathPlugIn_Name" xml:space="preserve">
+    <value>Respawn after death view</value>
+  </data>
   <data name="SellItemToNpcHandlerPlugIn_Description" xml:space="preserve">
     <value>Sells an item to an NPC.</value>
   </data>
   <data name="SellItemToNpcHandlerPlugIn_Name" xml:space="preserve">
     <value>Sell item to NPC handler</value>
   </data>
+  <data name="SetTradeMoneyPlugIn_Description" xml:space="preserve">
+    <value>Shows the money which the other player offers.</value>
+  </data>
+  <data name="SetTradeMoneyPlugIn_Name" xml:space="preserve">
+    <value>Set trade money view</value>
+  </data>
   <data name="SetVaultPinPlugIn_Description" xml:space="preserve">
     <value>Sets the PIN of the vault.</value>
   </data>
   <data name="SetVaultPinPlugIn_Name" xml:space="preserve">
     <value>Set vault PIN handler</value>
+  </data>
+  <data name="ShowAllianceListPlugIn_Description" xml:space="preserve">
+    <value>Shows the guilds of an alliance.</value>
+  </data>
+  <data name="ShowAllianceListPlugIn_Name" xml:space="preserve">
+    <value>Show alliance list view</value>
+  </data>
+  <data name="ShowAnimationPlugIn075_Description" xml:space="preserve">
+    <value>Shows old clients how somebody moves without walking.</value>
+  </data>
+  <data name="ShowAnimationPlugIn075_Name" xml:space="preserve">
+    <value>Show animation view (client 0.75)</value>
+  </data>
+  <data name="ShowAnimationPlugIn_Description" xml:space="preserve">
+    <value>Shows how somebody moves without walking.</value>
+  </data>
+  <data name="ShowAnimationPlugIn_Name" xml:space="preserve">
+    <value>Show animation view</value>
+  </data>
+  <data name="ShowAreaSkillAnimationPlugIn075_Description" xml:space="preserve">
+    <value>Shows old clients skills which are used on a place.</value>
+  </data>
+  <data name="ShowAreaSkillAnimationPlugIn075_Name" xml:space="preserve">
+    <value>Show area skill animation view (client 0.75)</value>
+  </data>
+  <data name="ShowAreaSkillAnimationPlugIn095_Description" xml:space="preserve">
+    <value>Shows classic clients skills which are used on a place.</value>
+  </data>
+  <data name="ShowAreaSkillAnimationPlugIn095_Name" xml:space="preserve">
+    <value>Show area skill animation view (client 0.95)</value>
+  </data>
+  <data name="ShowAreaSkillAnimationPlugIn_Description" xml:space="preserve">
+    <value>Shows skills which are used on a place.</value>
+  </data>
+  <data name="ShowAreaSkillAnimationPlugIn_Name" xml:space="preserve">
+    <value>Show area skill animation view</value>
+  </data>
+  <data name="ShowAvailableQuestsPlugIn_Description" xml:space="preserve">
+    <value>Shows which quests the NPC offers. More than one packet can hold can't be shown.</value>
+  </data>
+  <data name="ShowAvailableQuestsPlugIn_Name" xml:space="preserve">
+    <value>Show available quests view</value>
+  </data>
+  <data name="ShowChainLightningPlugIn_Description" xml:space="preserve">
+    <value>Shows a lightning which jumps from one target to the next.</value>
+  </data>
+  <data name="ShowChainLightningPlugIn_Name" xml:space="preserve">
+    <value>Show chain lightning view</value>
+  </data>
+  <data name="ShowCharacterCreationFailedPlugIn_Description" xml:space="preserve">
+    <value>Shows that a character couldn't be made.</value>
+  </data>
+  <data name="ShowCharacterCreationFailedPlugIn_Name" xml:space="preserve">
+    <value>Show character creation failed view</value>
+  </data>
+  <data name="ShowCharacterDeleteResponsePlugIn_Description" xml:space="preserve">
+    <value>Shows whether a character was deleted.</value>
+  </data>
+  <data name="ShowCharacterDeleteResponsePlugIn_Name" xml:space="preserve">
+    <value>Show character delete response view</value>
+  </data>
+  <data name="ShowCharacterListExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows the characters of an account to extended clients.</value>
+  </data>
+  <data name="ShowCharacterListExtendedPlugIn_Name" xml:space="preserve">
+    <value>Show character list view (extended client)</value>
+  </data>
+  <data name="ShowCharacterListPlugIn075_Description" xml:space="preserve">
+    <value>Shows the characters of an account to the oldest clients.</value>
+  </data>
+  <data name="ShowCharacterListPlugIn075_Name" xml:space="preserve">
+    <value>Show character list view (client 0.75)</value>
+  </data>
+  <data name="ShowCharacterListPlugIn095_Description" xml:space="preserve">
+    <value>Shows the characters of an account to the clients of the classic versions.</value>
+  </data>
+  <data name="ShowCharacterListPlugIn095_Name" xml:space="preserve">
+    <value>Show character list view (client 0.95)</value>
+  </data>
+  <data name="ShowCharacterListPlugIn_Description" xml:space="preserve">
+    <value>Shows the characters of an account.</value>
+  </data>
+  <data name="ShowCharacterListPlugIn_Name" xml:space="preserve">
+    <value>Show character list view</value>
+  </data>
+  <data name="ShowCreatedCharacterPlugIn_Description" xml:space="preserve">
+    <value>Shows a new character in the list.</value>
+  </data>
+  <data name="ShowCreatedCharacterPlugIn_Name" xml:space="preserve">
+    <value>Show created character view</value>
+  </data>
+  <data name="ShowDialogPlugIn_Description" xml:space="preserve">
+    <value>Lets the client open a dialog.</value>
+  </data>
+  <data name="ShowDialogPlugIn_Name" xml:space="preserve">
+    <value>Show dialog view</value>
+  </data>
+  <data name="ShowDroppedItemsPlugIn_Description" xml:space="preserve">
+    <value>Shows items on the ground.</value>
+  </data>
+  <data name="ShowDroppedItemsPlugIn_Name" xml:space="preserve">
+    <value>Show dropped items view</value>
+  </data>
+  <data name="ShowDuelRequestPlugIn_Description" xml:space="preserve">
+    <value>Asks the player for a duel.</value>
+  </data>
+  <data name="ShowDuelRequestPlugIn_Name" xml:space="preserve">
+    <value>Show duel request view</value>
+  </data>
+  <data name="ShowDuelRequestResultPlugIn_Description" xml:space="preserve">
+    <value>Shows what became of the question for a duel.</value>
+  </data>
+  <data name="ShowDuelRequestResultPlugIn_Name" xml:space="preserve">
+    <value>Show duel request result view</value>
+  </data>
+  <data name="ShowDuelScoreUpdatePlugIn_Description" xml:space="preserve">
+    <value>Shows the points of a duel.</value>
+  </data>
+  <data name="ShowDuelScoreUpdatePlugIn_Name" xml:space="preserve">
+    <value>Show duel score update view</value>
+  </data>
+  <data name="ShowEffectPlugIn_Description" xml:space="preserve">
+    <value>Shows an effect at a player or monster.</value>
+  </data>
+  <data name="ShowEffectPlugIn_Name" xml:space="preserve">
+    <value>Show effect view</value>
+  </data>
+  <data name="ShowFriendInvitationResultPlugIn_Description" xml:space="preserve">
+    <value>Shows whether a friend could be invited into a chat room.</value>
+  </data>
+  <data name="ShowFriendInvitationResultPlugIn_Name" xml:space="preserve">
+    <value>Show friend invitation result view</value>
+  </data>
+  <data name="ShowFriendRequestPlugIn_Description" xml:space="preserve">
+    <value>Shows who wants to be a friend.</value>
+  </data>
+  <data name="ShowFriendRequestPlugIn_Name" xml:space="preserve">
+    <value>Show friend request view</value>
+  </data>
+  <data name="ShowGuildCreateResultPlugIn_Description" xml:space="preserve">
+    <value>Shows whether a guild was founded.</value>
+  </data>
+  <data name="ShowGuildCreateResultPlugIn_Name" xml:space="preserve">
+    <value>Show guild create result view</value>
+  </data>
+  <data name="ShowGuildCreationDialogPlugIn_Description" xml:space="preserve">
+    <value>Shows the window in which a guild is founded.</value>
+  </data>
+  <data name="ShowGuildCreationDialogPlugIn_Name" xml:space="preserve">
+    <value>Show guild creation dialog view</value>
+  </data>
+  <data name="ShowGuildInfoPlugIn_Description" xml:space="preserve">
+    <value>Shows the name and the logo of a guild.</value>
+  </data>
+  <data name="ShowGuildInfoPlugIn_Name" xml:space="preserve">
+    <value>Show guild info view</value>
+  </data>
+  <data name="ShowGuildJoinRequestPlugIn_Description" xml:space="preserve">
+    <value>Shows the guild master who wants to join.</value>
+  </data>
+  <data name="ShowGuildJoinRequestPlugIn_Name" xml:space="preserve">
+    <value>Show guild join request view</value>
+  </data>
+  <data name="ShowGuildListPlugIn075_Description" xml:space="preserve">
+    <value>Shows old clients the members of the guild.</value>
+  </data>
+  <data name="ShowGuildListPlugIn075_Name" xml:space="preserve">
+    <value>Show guild list view (client 0.75)</value>
+  </data>
+  <data name="ShowGuildListPlugIn_Description" xml:space="preserve">
+    <value>Shows the members of the guild.</value>
+  </data>
+  <data name="ShowGuildListPlugIn_Name" xml:space="preserve">
+    <value>Show guild list view</value>
+  </data>
+  <data name="ShowGuildMasterDialogPlugIn_Description" xml:space="preserve">
+    <value>Shows the question whether the player wants to lead a guild.</value>
+  </data>
+  <data name="ShowGuildMasterDialogPlugIn_Name" xml:space="preserve">
+    <value>Show guild master dialog view</value>
+  </data>
+  <data name="ShowGuildRelationshipChangeResultPlugIn_Description" xml:space="preserve">
+    <value>Shows how a change of the relation between guilds ended.</value>
+  </data>
+  <data name="ShowGuildRelationshipChangeResultPlugIn_Name" xml:space="preserve">
+    <value>Show guild relationship change result view</value>
+  </data>
+  <data name="ShowGuildRelationshipRequestPlugIn_Description" xml:space="preserve">
+    <value>Asks a guild master about the relation to another guild.</value>
+  </data>
+  <data name="ShowGuildRelationshipRequestPlugIn_Name" xml:space="preserve">
+    <value>Show guild relationship request view</value>
+  </data>
+  <data name="ShowGuildWarDeclaredPlugIn_Description" xml:space="preserve">
+    <value>Shows that a war between guilds begins.</value>
+  </data>
+  <data name="ShowGuildWarDeclaredPlugIn_Name" xml:space="preserve">
+    <value>Show guild war declared view</value>
+  </data>
+  <data name="ShowGuildWarRequestPlugIn_Description" xml:space="preserve">
+    <value>Asks a guild master for a war.</value>
+  </data>
+  <data name="ShowGuildWarRequestPlugIn_Name" xml:space="preserve">
+    <value>Show guild war request view</value>
+  </data>
+  <data name="ShowGuildWarResultPlugIn_Description" xml:space="preserve">
+    <value>Shows how a war between guilds ended.</value>
+  </data>
+  <data name="ShowGuildWarResultPlugIn_Name" xml:space="preserve">
+    <value>Show guild war result view</value>
+  </data>
+  <data name="ShowHitExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows the damage of a hit in one packet.</value>
+  </data>
+  <data name="ShowHitExtendedPlugIn_Name" xml:space="preserve">
+    <value>Show hit view (extended client)</value>
+  </data>
+  <data name="ShowHitPlugIn_Description" xml:space="preserve">
+    <value>Shows the damage of a hit. A packet can hold up to 65535 points, so more of them come in several packets.</value>
+  </data>
+  <data name="ShowHitPlugIn_Name" xml:space="preserve">
+    <value>Show hit view</value>
+  </data>
+  <data name="ShowItemCraftingPreviewExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows an extended client which craft the items are for, its chance and its price.</value>
+  </data>
+  <data name="ShowItemCraftingPreviewExtendedPlugIn_Name" xml:space="preserve">
+    <value>Show item crafting preview view (extended client)</value>
+  </data>
+  <data name="ShowItemCraftingResultPlugIn_Description" xml:space="preserve">
+    <value>Shows how a craft has ended, and what was made.</value>
+  </data>
+  <data name="ShowItemCraftingResultPlugIn_Name" xml:space="preserve">
+    <value>Show item crafting result view</value>
+  </data>
+  <data name="ShowItemDropEffectPlugIn_Description" xml:space="preserve">
+    <value>Shows an effect at the place where a box was opened.</value>
+  </data>
+  <data name="ShowItemDropEffectPlugIn_Name" xml:space="preserve">
+    <value>Show item drop effect view</value>
+  </data>
+  <data name="ShowLetterExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows extended clients a letter and how its sender looked.</value>
+  </data>
+  <data name="ShowLetterExtendedPlugIn_Name" xml:space="preserve">
+    <value>Show letter view (extended client)</value>
+  </data>
+  <data name="ShowLetterPlugIn_Description" xml:space="preserve">
+    <value>Shows a letter and how its sender looked.</value>
+  </data>
+  <data name="ShowLetterPlugIn_Name" xml:space="preserve">
+    <value>Show letter view</value>
+  </data>
+  <data name="ShowLoginResultPlugIn_Description" xml:space="preserve">
+    <value>Shows whether a login worked.</value>
+  </data>
+  <data name="ShowLoginResultPlugIn_Name" xml:space="preserve">
+    <value>Show login result view</value>
+  </data>
+  <data name="ShowLoginWindowPlugIn_Description" xml:space="preserve">
+    <value>Lets the client show its login, after it has connected.</value>
+  </data>
+  <data name="ShowLoginWindowPlugIn_Name" xml:space="preserve">
+    <value>Show login window view</value>
+  </data>
+  <data name="ShowMerchantStoreItemListPlugIn_Description" xml:space="preserve">
+    <value>Shows the items in the window of an NPC.</value>
+  </data>
+  <data name="ShowMerchantStoreItemListPlugIn_Name" xml:space="preserve">
+    <value>Show merchant store item list view</value>
+  </data>
+  <data name="ShowMessageOfObjectPlugIn_Description" xml:space="preserve">
+    <value>Shows what somebody says over its head.</value>
+  </data>
+  <data name="ShowMessageOfObjectPlugIn_Name" xml:space="preserve">
+    <value>Show message of object view</value>
+  </data>
+  <data name="ShowMessagePlugIn_Description" xml:space="preserve">
+    <value>Shows messages of the server.</value>
+  </data>
+  <data name="ShowMessagePlugIn_Name" xml:space="preserve">
+    <value>Show message view</value>
+  </data>
+  <data name="ShowMiniGameEnterResultViewPlugIn_Description" xml:space="preserve">
+    <value>Shows whether the player could enter a mini game.</value>
+  </data>
+  <data name="ShowMiniGameEnterResultViewPlugIn_Name" xml:space="preserve">
+    <value>Show mini game enter result view</value>
+  </data>
+  <data name="ShowMiniGameOpeningStateViewPlugIn_Description" xml:space="preserve">
+    <value>Shows when a mini game opens.</value>
+  </data>
+  <data name="ShowMiniGameOpeningStateViewPlugIn_Name" xml:space="preserve">
+    <value>Show mini game opening state view</value>
+  </data>
+  <data name="ShowMoneyDrop075_Description" xml:space="preserve">
+    <value>Shows money on the ground.</value>
+  </data>
+  <data name="ShowMoneyDrop075_Name" xml:space="preserve">
+    <value>Show money drop view (client 0.75)</value>
+  </data>
+  <data name="ShowMoneyDropExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows money on the ground.</value>
+  </data>
+  <data name="ShowMoneyDropExtendedPlugIn_Name" xml:space="preserve">
+    <value>Show money drop view (extended client)</value>
+  </data>
+  <data name="ShowMoneyDropPlugIn_Description" xml:space="preserve">
+    <value>Shows money on the ground.</value>
+  </data>
+  <data name="ShowMoneyDropPlugIn_Name" xml:space="preserve">
+    <value>Show money drop view</value>
+  </data>
+  <data name="ShowPartyRequestPlugIn_Description" xml:space="preserve">
+    <value>Asks the player whether it wants to join a party.</value>
+  </data>
+  <data name="ShowPartyRequestPlugIn_Name" xml:space="preserve">
+    <value>Show party request view</value>
+  </data>
+  <data name="ShowRageAttackPlugIn_Description" xml:space="preserve">
+    <value>Shows an attack of a Rage Fighter.</value>
+  </data>
+  <data name="ShowRageAttackPlugIn_Name" xml:space="preserve">
+    <value>Show rage attack view</value>
+  </data>
+  <data name="ShowRageAttackRangePlugIn_Description" xml:space="preserve">
+    <value>Tells a Rage Fighter which targets are in range.</value>
+  </data>
+  <data name="ShowRageAttackRangePlugIn_Name" xml:space="preserve">
+    <value>Show rage attack range view</value>
+  </data>
+  <data name="ShowShopCurrenciesExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows an extended client what items of shops can be paid with.</value>
+  </data>
+  <data name="ShowShopCurrenciesExtendedPlugIn_Name" xml:space="preserve">
+    <value>Show shop currencies view (extended client)</value>
+  </data>
+  <data name="ShowShopItemListExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows an extended client the items of a shop, with all kinds of prices.</value>
+  </data>
+  <data name="ShowShopItemListExtendedPlugIn_Name" xml:space="preserve">
+    <value>Show shop item list view (extended client)</value>
+  </data>
+  <data name="ShowShopItemListPlugIn_Description" xml:space="preserve">
+    <value>Shows the items of a shop.</value>
+  </data>
+  <data name="ShowShopItemListPlugIn_Name" xml:space="preserve">
+    <value>Show shop item list view</value>
+  </data>
+  <data name="ShowShopsOfPlayersPlugIn_Description" xml:space="preserve">
+    <value>Shows the names of the shops of players.</value>
+  </data>
+  <data name="ShowShopsOfPlayersPlugIn_Name" xml:space="preserve">
+    <value>Show shops of players view</value>
+  </data>
+  <data name="ShowShowGuildWarRequestResultPlugIn_Description" xml:space="preserve">
+    <value>Shows what became of the question for a war.</value>
+  </data>
+  <data name="ShowShowGuildWarRequestResultPlugIn_Name" xml:space="preserve">
+    <value>Show guild war request result view</value>
+  </data>
+  <data name="ShowSkillAnimationPlugIn075_Description" xml:space="preserve">
+    <value>Shows old clients skills which are used on somebody.</value>
+  </data>
+  <data name="ShowSkillAnimationPlugIn075_Name" xml:space="preserve">
+    <value>Show skill animation view (client 0.75)</value>
+  </data>
+  <data name="ShowSkillAnimationPlugIn095_Description" xml:space="preserve">
+    <value>Shows classic clients skills which are used on somebody.</value>
+  </data>
+  <data name="ShowSkillAnimationPlugIn095_Name" xml:space="preserve">
+    <value>Show skill animation view (client 0.95)</value>
+  </data>
+  <data name="ShowSkillAnimationPlugIn_Description" xml:space="preserve">
+    <value>Shows skills which are used on somebody.</value>
+  </data>
+  <data name="ShowSkillAnimationPlugIn_Name" xml:space="preserve">
+    <value>Show skill animation view</value>
+  </data>
+  <data name="ShowTradeRequestAnswerPlugIn_Description" xml:space="preserve">
+    <value>Shows whether the other player wants to trade, and who it is.</value>
+  </data>
+  <data name="ShowTradeRequestAnswerPlugIn_Name" xml:space="preserve">
+    <value>Show trade request answer view</value>
+  </data>
+  <data name="ShowTradeRequestPlugIn_Description" xml:space="preserve">
+    <value>Shows who wants to trade.</value>
+  </data>
+  <data name="ShowTradeRequestPlugIn_Name" xml:space="preserve">
+    <value>Show trade request view</value>
+  </data>
+  <data name="ShowVaultLockChangeResponsePlugIn_Description" xml:space="preserve">
+    <value>Shows what happened when the player used the number of the vault.</value>
+  </data>
+  <data name="ShowVaultLockChangeResponsePlugIn_Name" xml:space="preserve">
+    <value>Show vault lock change response view</value>
+  </data>
+  <data name="ShowVaultPlugIn_Description" xml:space="preserve">
+    <value>Opens the vault, by using other views.</value>
+  </data>
+  <data name="ShowVaultPlugIn_Name" xml:space="preserve">
+    <value>Show vault view</value>
+  </data>
+  <data name="SkillListViewPlugIn075_Description" xml:space="preserve">
+    <value>Shows the skills of a character to the oldest clients.</value>
+  </data>
+  <data name="SkillListViewPlugIn075_Name" xml:space="preserve">
+    <value>Skill list view (client 0.75)</value>
+  </data>
+  <data name="SkillListViewPlugIn095_Description" xml:space="preserve">
+    <value>Shows the skills of a character to the clients of the classic versions.</value>
+  </data>
+  <data name="SkillListViewPlugIn095_Name" xml:space="preserve">
+    <value>Skill list view (client 0.95)</value>
+  </data>
+  <data name="SkillListViewPlugIn_Description" xml:space="preserve">
+    <value>Shows the skills of a character.</value>
+  </data>
+  <data name="SkillListViewPlugIn_Name" xml:space="preserve">
+    <value>Skill list view</value>
+  </data>
+  <data name="SkillStageUpdatePlugInPlugIn_Description" xml:space="preserve">
+    <value>Shows how far a skill is charged.</value>
+  </data>
+  <data name="SkillStageUpdatePlugInPlugIn_Name" xml:space="preserve">
+    <value>Skill stage update view</value>
+  </data>
+  <data name="StatIncreaseResultExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows extended clients how many points were added to a stat.</value>
+  </data>
+  <data name="StatIncreaseResultExtendedPlugIn_Name" xml:space="preserve">
+    <value>Stat increase result view (extended client)</value>
+  </data>
+  <data name="StatIncreaseResultPlugIn_Description" xml:space="preserve">
+    <value>Shows that points were added to a stat.</value>
+  </data>
+  <data name="StatIncreaseResultPlugIn_Name" xml:space="preserve">
+    <value>Stat increase result view</value>
   </data>
   <data name="StoreHandlerGroupPlugIn_Description" xml:space="preserve">
     <value>The packets about the stores of players.</value>
@@ -1104,6 +2502,24 @@
   <data name="TargetedSkillHandlerPlugIn_Name" xml:space="preserve">
     <value>Targeted skill handler</value>
   </data>
+  <data name="TeleportExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows the character at another place of the same map.</value>
+  </data>
+  <data name="TeleportExtendedPlugIn_Name" xml:space="preserve">
+    <value>Teleport view (extended client)</value>
+  </data>
+  <data name="TeleportPlugIn075_Description" xml:space="preserve">
+    <value>Shows the character at another place of the same map.</value>
+  </data>
+  <data name="TeleportPlugIn075_Name" xml:space="preserve">
+    <value>Teleport view (client 0.75)</value>
+  </data>
+  <data name="TeleportPlugIn_Description" xml:space="preserve">
+    <value>Shows the character at another place of the same map.</value>
+  </data>
+  <data name="TeleportPlugIn_Name" xml:space="preserve">
+    <value>Teleport view</value>
+  </data>
   <data name="TeleportTargetHandlerPlugIn_Description" xml:space="preserve">
     <value>Brings another member of the party to a place with a skill.</value>
   </data>
@@ -1128,6 +2544,24 @@
   <data name="TradeCancelHandlerPlugIn_Name" xml:space="preserve">
     <value>Trade cancel handler</value>
   </data>
+  <data name="TradeFinishedPlugIn_Description" xml:space="preserve">
+    <value>Shows how a trade has ended, and then the inventory.</value>
+  </data>
+  <data name="TradeFinishedPlugIn_Name" xml:space="preserve">
+    <value>Trade finished view</value>
+  </data>
+  <data name="TradeItemAppearPlugIn_Description" xml:space="preserve">
+    <value>Shows an item which the other player offers.</value>
+  </data>
+  <data name="TradeItemAppearPlugIn_Name" xml:space="preserve">
+    <value>Trade item appear view</value>
+  </data>
+  <data name="TradeItemDisappearPlugIn_Description" xml:space="preserve">
+    <value>Shows that the other player has taken an item back.</value>
+  </data>
+  <data name="TradeItemDisappearPlugIn_Name" xml:space="preserve">
+    <value>Trade item disappear view</value>
+  </data>
   <data name="TradeMoneyHandlerPlugIn_Description" xml:space="preserve">
     <value>Offers money.</value>
   </data>
@@ -1145,6 +2579,132 @@
   </data>
   <data name="UnlockVaultPlugIn_Name" xml:space="preserve">
     <value>Unlock vault handler</value>
+  </data>
+  <data name="UpdateCharacterBaseStatsExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows extended clients the stats without what items and effects add.</value>
+  </data>
+  <data name="UpdateCharacterBaseStatsExtendedPlugIn_Name" xml:space="preserve">
+    <value>Update character base stats view (extended client)</value>
+  </data>
+  <data name="UpdateCharacterHeroStatePlugIn_Description" xml:space="preserve">
+    <value>Shows whether a player is a hero or an outlaw.</value>
+  </data>
+  <data name="UpdateCharacterHeroStatePlugIn_Name" xml:space="preserve">
+    <value>Update character hero state view</value>
+  </data>
+  <data name="UpdateCharacterStatsExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows extended clients the whole state of the own character.</value>
+  </data>
+  <data name="UpdateCharacterStatsExtendedPlugIn_Name" xml:space="preserve">
+    <value>Update character stats view (extended client)</value>
+  </data>
+  <data name="UpdateCharacterStatsPlugIn075_Description" xml:space="preserve">
+    <value>Shows the oldest clients the whole state of the own character.</value>
+  </data>
+  <data name="UpdateCharacterStatsPlugIn075_Name" xml:space="preserve">
+    <value>Update character stats view (client 0.75)</value>
+  </data>
+  <data name="UpdateCharacterStatsPlugIn097_Description" xml:space="preserve">
+    <value>Shows classic clients the whole state of the own character.</value>
+  </data>
+  <data name="UpdateCharacterStatsPlugIn097_Name" xml:space="preserve">
+    <value>Update character stats view (client 0.97)</value>
+  </data>
+  <data name="UpdateCharacterStatsPlugIn_Description" xml:space="preserve">
+    <value>Shows the whole state of the own character.</value>
+  </data>
+  <data name="UpdateCharacterStatsPlugIn_Name" xml:space="preserve">
+    <value>Update character stats view</value>
+  </data>
+  <data name="UpdateInventoryListPlugIn_Description" xml:space="preserve">
+    <value>Shows all items of the character.</value>
+  </data>
+  <data name="UpdateInventoryListPlugIn_Name" xml:space="preserve">
+    <value>Update inventory list view</value>
+  </data>
+  <data name="UpdateLevelExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows extended clients a new level.</value>
+  </data>
+  <data name="UpdateLevelExtendedPlugIn_Name" xml:space="preserve">
+    <value>Update level view (extended client)</value>
+  </data>
+  <data name="UpdateLevelPlugIn_Description" xml:space="preserve">
+    <value>Shows a new level.</value>
+  </data>
+  <data name="UpdateLevelPlugIn_Name" xml:space="preserve">
+    <value>Update level view</value>
+  </data>
+  <data name="UpdateMasterSkillsPlugIn_Description" xml:space="preserve">
+    <value>Shows the learned master skills.</value>
+  </data>
+  <data name="UpdateMasterSkillsPlugIn_Name" xml:space="preserve">
+    <value>Update master skills view</value>
+  </data>
+  <data name="UpdateMasterStatsExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows extended clients the master level and what belongs to it.</value>
+  </data>
+  <data name="UpdateMasterStatsExtendedPlugIn_Name" xml:space="preserve">
+    <value>Update master stats view (extended client)</value>
+  </data>
+  <data name="UpdateMasterStatsPlugIn_Description" xml:space="preserve">
+    <value>Shows the master level and what belongs to it.</value>
+  </data>
+  <data name="UpdateMasterStatsPlugIn_Name" xml:space="preserve">
+    <value>Update master stats view</value>
+  </data>
+  <data name="UpdateMiniGameStateViewViewPlugIn_Description" xml:space="preserve">
+    <value>Shows that the state of a game changes.</value>
+  </data>
+  <data name="UpdateMiniGameStateViewViewPlugIn_Name" xml:space="preserve">
+    <value>Update mini game state view</value>
+  </data>
+  <data name="UpdateMoneyPlugIn_Description" xml:space="preserve">
+    <value>Shows the money of the inventory.</value>
+  </data>
+  <data name="UpdateMoneyPlugIn_Name" xml:space="preserve">
+    <value>Update money view</value>
+  </data>
+  <data name="UpdatePartyListPlugIn075_Description" xml:space="preserve">
+    <value>Shows old clients the members of the party.</value>
+  </data>
+  <data name="UpdatePartyListPlugIn075_Name" xml:space="preserve">
+    <value>Update party list view (client 0.75)</value>
+  </data>
+  <data name="UpdatePartyListPlugIn_Description" xml:space="preserve">
+    <value>Shows the members of the party.</value>
+  </data>
+  <data name="UpdatePartyListPlugIn_Name" xml:space="preserve">
+    <value>Update party list view</value>
+  </data>
+  <data name="UpdateRotationPlugIn_Description" xml:space="preserve">
+    <value>Sends nothing: the client learns the rotation from the packets for walking and for actions.</value>
+  </data>
+  <data name="UpdateRotationPlugIn_Name" xml:space="preserve">
+    <value>Update rotation view</value>
+  </data>
+  <data name="UpdateStatsExtendedPlugIn_Description" xml:space="preserve">
+    <value>Shows extended clients health, mana, shield, ability and the speeds.</value>
+  </data>
+  <data name="UpdateStatsExtendedPlugIn_Name" xml:space="preserve">
+    <value>Update stats view (extended client)</value>
+  </data>
+  <data name="UpdateStatsPlugIn_Description" xml:space="preserve">
+    <value>Shows health, mana, shield and ability.</value>
+  </data>
+  <data name="UpdateStatsPlugIn_Name" xml:space="preserve">
+    <value>Update stats view</value>
+  </data>
+  <data name="UpdateVaultMoneyPlugIn_Description" xml:space="preserve">
+    <value>Shows the money of the vault and of the inventory.</value>
+  </data>
+  <data name="UpdateVaultMoneyPlugIn_Name" xml:space="preserve">
+    <value>Update vault money view</value>
+  </data>
+  <data name="UpdateVaultStatePlugIn_Description" xml:space="preserve">
+    <value>Shows whether the vault needs its number.</value>
+  </data>
+  <data name="UpdateVaultStatePlugIn_Name" xml:space="preserve">
+    <value>Update vault state view</value>
   </data>
   <data name="VaultCloseHandlerPlugIn_Description" xml:space="preserve">
     <value>Closes the vault.</value>
@@ -1181,6 +2741,12 @@
   </data>
   <data name="WarpHandlerPlugIn_Name" xml:space="preserve">
     <value>Warp handler</value>
+  </data>
+  <data name="WeatherStatusUpdatePlugIn_Description" xml:space="preserve">
+    <value>Shows the weather.</value>
+  </data>
+  <data name="WeatherStatusUpdatePlugIn_Name" xml:space="preserve">
+    <value>Weather status update view</value>
   </data>
   <data name="WhisperedChatMessageHandlerPlugIn_Description" xml:space="preserve">
     <value>Handles messages for one player.</value>

@@ -12,6 +12,8 @@ using HNMO.Core.PlugIns;
 using HNMO.GameServer.MessageHandler;
 using HNMO.GameServer.MessageHandler.MuHelper;
 using HNMO.GameServer.Properties;
+using HNMO.GameServer.RemoteView;
+using HNMO.GameServer.RemoteView.World;
 
 /// <summary>Tests for the names and descriptions which the host sees.</summary>
 [TestFixture]
@@ -19,7 +21,7 @@ internal sealed class PlugInResourcesTests
 {
     private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi");
 
-    private static IReadOnlyList<Type> PlugIns => [.. typeof(PlugInResources).Assembly.GetTypes().Where(x => x.GetCustomAttribute<PlugInAttribute>(false) is not null && IsHandler(x))];
+    private static IReadOnlyList<Type> PlugIns => [.. typeof(PlugInResources).Assembly.GetTypes().Where(x => x.GetCustomAttribute<PlugInAttribute>(false) is not null)];
 
     [TearDown]
     public void ResetCulture() => PlugInResources.Culture = null;
@@ -45,7 +47,7 @@ internal sealed class PlugInResourcesTests
     [Test]
     public void PlugInsHaveTheirTexts()
     {
-        Assert.That(PlugIns, Has.Count.EqualTo(196));
+        Assert.That(PlugIns, Has.Count.EqualTo(457));
         List<string> english = [];
         List<string> vietnamese = [];
         Assert.Multiple(() =>
@@ -73,6 +75,8 @@ internal sealed class PlugInResourcesTests
     [TestCase(typeof(TalkNpcHandlerPlugIn075), "Talk NPC handler (client 0.75)", "Nói chuyện với NPC (xử lý, client 0.75)")]
     [TestCase(typeof(EnterMarketPlaceHandlerPlugIn), "Enter market place handler", "Chợ: đi và về (xử lý)")]
     [TestCase(typeof(MuHelperGroupHandler), "Helper group handler", "Nhóm gói tin trợ thủ (xử lý)")]
+    [TestCase(typeof(ObjectMovedPlugInExtended), "Object moved view (extended client)", "Di chuyển (hiển thị, client mở rộng)")]
+    [TestCase(typeof(ItemSerializer075), "Item serializer (client 0.75)", "Ghi vật phẩm (hiển thị, client 0.75)")]
     public void Names(Type plugIn, string english, string vietnamese)
     {
         var display = plugIn.GetCustomAttribute<DisplayAttribute>(false)!;
@@ -81,8 +85,6 @@ internal sealed class PlugInResourcesTests
         PlugInResources.Culture = Vietnamese;
         Assert.That(display.GetName(), Is.EqualTo(vietnamese));
     }
-
-    private static bool IsHandler(Type type) => type.Namespace!.StartsWith("HNMO.GameServer.MessageHandler", StringComparison.Ordinal);
 
     /// <summary>The texts are called like the plug-in, except for one.</summary>
     private static string GetKey(Type plugIn) => plugIn == typeof(EnterMarketPlaceHandlerPlugIn) ? "EnterMarketPlace" : plugIn.Name;

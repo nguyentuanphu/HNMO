@@ -4,13 +4,16 @@
 
 namespace HNMO.GameServer.RemoteView;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameServer.Properties;
 
 /// <summary>Writes how characters look for the extended clients.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AppearanceSerializerExtended_Name), Description = nameof(PlugInResources.AppearanceSerializerExtended_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A17EDFF7-236B-4EC9-899A-A6FC8BBA840C")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class AppearanceSerializerExtended : AppearanceSerializerBase

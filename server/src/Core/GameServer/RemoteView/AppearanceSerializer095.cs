@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.RemoteView;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameServer.Properties;
 
 /// <summary>Writes how characters look for clients since version 0.95, also for the ones of the classic realm.</summary>
 /// <remarks>Unconfirmed: pets which the client doesn't know are written like none.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AppearanceSerializer095_Name), Description = nameof(PlugInResources.AppearanceSerializer095_Description), ResourceType = typeof(PlugInResources))]
 [Guid("99616318-38BC-4C0A-A818-29D821B78DE2")]
 [MinimumClient(0, 95, ClientLanguage.Invariant)]
 public class AppearanceSerializer095 : AppearanceSerializerBase

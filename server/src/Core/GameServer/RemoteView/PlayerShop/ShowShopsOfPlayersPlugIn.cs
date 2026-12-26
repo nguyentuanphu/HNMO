@@ -4,11 +4,13 @@
 
 namespace HNMO.GameServer.RemoteView.PlayerShop;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.PlayerShop;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows the names of the shops of players.</summary>
@@ -18,6 +20,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// BUG-RV-02: A player who has just left keeps a place, which is empty here.
 /// </remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowShopsOfPlayersPlugIn_Name), Description = nameof(PlugInResources.ShowShopsOfPlayersPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("619DF3B3-6559-4336-975F-04A2F5867F38")]
 public class ShowShopsOfPlayersPlugIn(RemotePlayer player) : IShowShopsOfPlayersPlugIn
 {

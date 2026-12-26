@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.RemoteView.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.MiniGames;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows how many players are in the Illusion Temples.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.IllusionTempleUserCountViewPlugIn_Name), Description = nameof(PlugInResources.IllusionTempleUserCountViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("E7E73888-8B8E-4D06-8D95-1C1CDEDDA8CC")]
 public class IllusionTempleUserCountViewPlugIn(RemotePlayer player) : IShowIllusionTempleUserCountViewPlugIn
 {

@@ -4,13 +4,16 @@
 
 namespace HNMO.GameServer.RemoteView.World;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows monsters and other characters of the game which come into sight.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.NewNpcsInScopePlugIn095_Name), Description = nameof(PlugInResources.NewNpcsInScopePlugIn095_Description), ResourceType = typeof(PlugInResources))]
 [Guid("ECCD99EB-425D-4C9B-8F04-2711BA7A4C1E")]
 [MinimumClient(0, 95, ClientLanguage.Invariant)]
 public class NewNpcsInScopePlugIn095(RemotePlayer player) : NewNpcsInScopePlugInBase(player)

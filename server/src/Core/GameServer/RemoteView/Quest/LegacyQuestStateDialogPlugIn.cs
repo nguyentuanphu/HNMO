@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView.Quest;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.Views.Quest;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -16,6 +18,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <remarks>Unconfirmed: which quest it shows, and that the kills are only shown for an active one.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.LegacyQuestStateDialogPlugIn_Name), Description = nameof(PlugInResources.LegacyQuestStateDialogPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F43DA7A9-1ACC-4FBB-9E15-8BE977F4CAF9")]
 public class LegacyQuestStateDialogPlugIn(RemotePlayer player) : ILegacyQuestStateDialogPlugIn
 {

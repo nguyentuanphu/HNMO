@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView.Messenger;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.Messenger;
+using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ServerToClient;
 
@@ -16,6 +18,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// </summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowLetterExtendedPlugIn_Name), Description = nameof(PlugInResources.ShowLetterExtendedPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9FC6D771-FCCE-4780-B68E-5FBFF3FE1EB0")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class ShowLetterExtendedPlugIn(RemotePlayer player) : IShowLetterPlugIn

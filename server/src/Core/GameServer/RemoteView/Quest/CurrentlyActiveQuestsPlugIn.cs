@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView.Quest;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.GameLogic.Views.Quest;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -16,6 +18,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <remarks>Unconfirmed: quests of the old group are in the list too.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CurrentlyActiveQuestsPlugIn_Name), Description = nameof(PlugInResources.CurrentlyActiveQuestsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9851157D-97CA-42F3-840C-8448D02B49A4")]
 [MinimumClient(5, 0, ClientLanguage.Invariant)]
 public class CurrentlyActiveQuestsPlugIn(RemotePlayer player) : ICurrentlyActiveQuestsPlugIn

@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.RemoteView.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows the taxes and the collected money.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeTaxInfoPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeTaxInfoPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5B79A56E-1D22-4AC6-96CC-BAB269315490")]
 public class CastleSiegeTaxInfoPlugIn(RemotePlayer player) : ICastleSiegeTaxInfoPlugIn
 {

@@ -4,6 +4,7 @@
 
 namespace HNMO.GameServer.RemoteView.World;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
@@ -11,6 +12,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -19,6 +21,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <remarks>Unconfirmed: if an effect raises several of the values which the client shows, they come in the order of the effect.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DeActivateMagicEffectPlugIn_Name), Description = nameof(PlugInResources.DeActivateMagicEffectPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("67642604-8ABB-44B9-A668-989CB3B28E89")]
 [MinimumClient(0, 90, ClientLanguage.Invariant)]
 public class DeActivateMagicEffectPlugIn(RemotePlayer player) : IActivateMagicEffectPlugIn, IDeactivateMagicEffectPlugIn

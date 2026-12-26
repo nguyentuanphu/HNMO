@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.RemoteView.World;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows players who come into sight.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.NewPlayersInScopePlugIn095_Name), Description = nameof(PlugInResources.NewPlayersInScopePlugIn095_Description), ResourceType = typeof(PlugInResources))]
 [Guid("400ACDFB-7A75-4339-802C-758178DF8305")]
 [MinimumClient(0, 95, ClientLanguage.Invariant)]
 public class NewPlayersInScopePlugIn095(RemotePlayer player) : NewPlayersInScopePlugInClassicBase(player)

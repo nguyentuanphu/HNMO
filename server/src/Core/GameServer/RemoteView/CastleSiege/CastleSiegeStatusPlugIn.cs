@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.RemoteView.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows how far the siege is.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeStatusPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeStatusPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("32D4E4C6-9CA0-4238-ADD8-14649E11A021")]
 public class CastleSiegeStatusPlugIn(RemotePlayer player) : ICastleSiegeStatusPlugIn
 {

@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.RemoteView.Vault;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views.NPC;
 using HNMO.GameLogic.Views.Vault;
+using HNMO.GameServer.Properties;
 
 /// <summary>Opens the vault, by using other views.</summary>
 /// <param name="player">The player.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowVaultPlugIn_Name), Description = nameof(PlugInResources.ShowVaultPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("AA20C7AA-08AD-4FEC-9138-88BCDC690AFA")]
 public class ShowVaultPlugIn(RemotePlayer player) : IShowVaultPlugIn
 {

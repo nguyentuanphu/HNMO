@@ -4,6 +4,7 @@
 
 namespace HNMO.GameServer.RemoteView.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
@@ -12,6 +13,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.World;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets;
 using HNMO.Network.Packets.ServerToClient;
 
@@ -19,6 +21,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <param name="player">The player.</param>
 /// <remarks>The packet has no number of points. If it was more than one, the client gets the whole character anew, and the player comes to the own place again.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.StatIncreaseResultPlugIn_Name), Description = nameof(PlugInResources.StatIncreaseResultPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("CE603B3C-CF25-426F-9CB9-5CC367843DE8")]
 public class StatIncreaseResultPlugIn(RemotePlayer player) : IStatIncreaseResultPlugIn
 {

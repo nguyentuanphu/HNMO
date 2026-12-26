@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.RemoteView.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows the small map of the siege.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeMiniMapPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeMiniMapPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("CDD72871-1133-4546-9E53-6E1BB00D4441")]
 public class CastleSiegeMiniMapPlugIn(RemotePlayer player) : ICastleSiegeMiniMapPlugIn
 {

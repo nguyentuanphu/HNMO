@@ -4,11 +4,13 @@
 
 namespace HNMO.GameServer.RemoteView.Duel;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Duel;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 using DuelStartResultType = HNMO.Network.Packets.ServerToClient.DuelStartResult.DuelStartResultType;
 
@@ -17,6 +19,7 @@ using DuelStartResultType = HNMO.Network.Packets.ServerToClient.DuelStartResult.
 /// </summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowDuelRequestResultPlugIn_Name), Description = nameof(PlugInResources.ShowDuelRequestResultPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3A389377-71BC-4EEB-922E-00B343DF1893")]
 public class ShowDuelRequestResultPlugIn(RemotePlayer player) : IShowDuelRequestResultPlugIn
 {

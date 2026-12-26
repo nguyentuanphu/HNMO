@@ -4,12 +4,14 @@
 
 namespace HNMO.GameServer.RemoteView.World;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Pathfinding;
 
@@ -18,6 +20,7 @@ using HNMO.Pathfinding;
 /// </summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowAreaSkillAnimationPlugIn095_Name), Description = nameof(PlugInResources.ShowAreaSkillAnimationPlugIn095_Description), ResourceType = typeof(PlugInResources))]
 [Guid("553D9388-3648-4029-959E-F6D74399D51E")]
 [MinimumClient(0, 95, ClientLanguage.Invariant)]
 public class ShowAreaSkillAnimationPlugIn095(RemotePlayer player) : IShowAreaSkillAnimationPlugIn

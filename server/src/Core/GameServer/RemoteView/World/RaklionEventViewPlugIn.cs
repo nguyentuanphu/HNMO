@@ -4,18 +4,21 @@
 
 namespace HNMO.GameServer.RemoteView.World;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Raklion;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows the event in the hatchery of Raklion.</summary>
 /// <remarks>Unconfirmed: a state without the fight against Selupan has 0 as its detail, and the seconds are rounded up.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.RaklionEventViewPlugIn_Name), Description = nameof(PlugInResources.RaklionEventViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3E9B5C71-2A84-4D0F-B6E1-8C47F2A9D035")]
 public class RaklionEventViewPlugIn(RemotePlayer player) : IRaklionEventViewPlugIn
 {

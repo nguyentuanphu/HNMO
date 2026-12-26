@@ -4,9 +4,11 @@
 
 namespace HNMO.GameServer.RemoteView.Guild;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.Guild;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 using GuildRelationshipRequestType = HNMO.GameLogic.Views.Guild.GuildRelationshipRequestType;
 using GuildRelationshipType = HNMO.GameLogic.Views.Guild.GuildRelationshipType;
@@ -16,6 +18,7 @@ using GuildRelationshipType = HNMO.GameLogic.Views.Guild.GuildRelationshipType;
 /// </summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowGuildRelationshipChangeResultPlugIn_Name), Description = nameof(PlugInResources.ShowGuildRelationshipChangeResultPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("E6F7A8B9-C0D1-4E2F-3A4B-5C6D7E8F9A0B")]
 public class ShowGuildRelationshipChangeResultPlugIn(RemotePlayer player) : IGuildRelationshipChangeResultPlugIn
 {

@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.RemoteView.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Views.MiniGames;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Changes the ground of the map during a game.</summary>
 /// <remarks>More than 62 areas are split into several packets, which are too long for the client in the old server (BUG-RV-08).</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ChangeTerrainAttributesViewPlugIn_Name), Description = nameof(PlugInResources.ChangeTerrainAttributesViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D408B6C5-E4DE-496F-B911-F2DA893E9A96")]
 public class ChangeTerrainAttributesViewPlugIn(RemotePlayer player) : IChangeTerrainAttributesViewPlugin
 {

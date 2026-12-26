@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView.Messenger;
 
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.Messenger;
+using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ServerToClient;
 
@@ -17,6 +19,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <remarks>Unconfirmed: how the date is written.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AddToLetterListPlugIn_Name), Description = nameof(PlugInResources.AddToLetterListPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D30BEA99-9D77-4182-99BE-E08095C1969F")]
 public class AddToLetterListPlugIn(RemotePlayer player) : IAddToLetterListPlugIn
 {

@@ -31,11 +31,29 @@ public class PlugInResources
     /// <summary>Gets the text <c>ActiveQuestListRequestHandlerPlugIn_Name</c>.</summary>
     public static string ActiveQuestListRequestHandlerPlugIn_Name => GetText(nameof(ActiveQuestListRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>AddExperienceExtendedPlugIn_Description</c>.</summary>
+    public static string AddExperienceExtendedPlugIn_Description => GetText(nameof(AddExperienceExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>AddExperienceExtendedPlugIn_Name</c>.</summary>
+    public static string AddExperienceExtendedPlugIn_Name => GetText(nameof(AddExperienceExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>AddExperiencePlugIn_Description</c>.</summary>
+    public static string AddExperiencePlugIn_Description => GetText(nameof(AddExperiencePlugIn_Description));
+
+    /// <summary>Gets the text <c>AddExperiencePlugIn_Name</c>.</summary>
+    public static string AddExperiencePlugIn_Name => GetText(nameof(AddExperiencePlugIn_Name));
+
     /// <summary>Gets the text <c>AddFriendHandlerPlugIn_Description</c>.</summary>
     public static string AddFriendHandlerPlugIn_Description => GetText(nameof(AddFriendHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>AddFriendHandlerPlugIn_Name</c>.</summary>
     public static string AddFriendHandlerPlugIn_Name => GetText(nameof(AddFriendHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>AddToLetterListPlugIn_Description</c>.</summary>
+    public static string AddToLetterListPlugIn_Description => GetText(nameof(AddToLetterListPlugIn_Description));
+
+    /// <summary>Gets the text <c>AddToLetterListPlugIn_Name</c>.</summary>
+    public static string AddToLetterListPlugIn_Name => GetText(nameof(AddToLetterListPlugIn_Name));
 
     /// <summary>Gets the text <c>AllianceGroupHandlerPlugIn_Description</c>.</summary>
     public static string AllianceGroupHandlerPlugIn_Description => GetText(nameof(AllianceGroupHandlerPlugIn_Description));
@@ -54,6 +72,48 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>AnimationHandlerPlugIn_Name</c>.</summary>
     public static string AnimationHandlerPlugIn_Name => GetText(nameof(AnimationHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>AppearanceChangedExtendedPlugIn_Description</c>.</summary>
+    public static string AppearanceChangedExtendedPlugIn_Description => GetText(nameof(AppearanceChangedExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>AppearanceChangedExtendedPlugIn_Name</c>.</summary>
+    public static string AppearanceChangedExtendedPlugIn_Name => GetText(nameof(AppearanceChangedExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>AppearanceChangedPlugIn_Description</c>.</summary>
+    public static string AppearanceChangedPlugIn_Description => GetText(nameof(AppearanceChangedPlugIn_Description));
+
+    /// <summary>Gets the text <c>AppearanceChangedPlugIn_Name</c>.</summary>
+    public static string AppearanceChangedPlugIn_Name => GetText(nameof(AppearanceChangedPlugIn_Name));
+
+    /// <summary>Gets the text <c>AppearanceSerializer075_Description</c>.</summary>
+    public static string AppearanceSerializer075_Description => GetText(nameof(AppearanceSerializer075_Description));
+
+    /// <summary>Gets the text <c>AppearanceSerializer075_Name</c>.</summary>
+    public static string AppearanceSerializer075_Name => GetText(nameof(AppearanceSerializer075_Name));
+
+    /// <summary>Gets the text <c>AppearanceSerializer095_Description</c>.</summary>
+    public static string AppearanceSerializer095_Description => GetText(nameof(AppearanceSerializer095_Description));
+
+    /// <summary>Gets the text <c>AppearanceSerializer095_Name</c>.</summary>
+    public static string AppearanceSerializer095_Name => GetText(nameof(AppearanceSerializer095_Name));
+
+    /// <summary>Gets the text <c>AppearanceSerializerExtended_Description</c>.</summary>
+    public static string AppearanceSerializerExtended_Description => GetText(nameof(AppearanceSerializerExtended_Description));
+
+    /// <summary>Gets the text <c>AppearanceSerializerExtended_Name</c>.</summary>
+    public static string AppearanceSerializerExtended_Name => GetText(nameof(AppearanceSerializerExtended_Name));
+
+    /// <summary>Gets the text <c>AppearanceSerializer_Description</c>.</summary>
+    public static string AppearanceSerializer_Description => GetText(nameof(AppearanceSerializer_Description));
+
+    /// <summary>Gets the text <c>AppearanceSerializer_Name</c>.</summary>
+    public static string AppearanceSerializer_Name => GetText(nameof(AppearanceSerializer_Name));
+
+    /// <summary>Gets the text <c>ApplyKeyConfigurationPlugIn_Description</c>.</summary>
+    public static string ApplyKeyConfigurationPlugIn_Description => GetText(nameof(ApplyKeyConfigurationPlugIn_Description));
+
+    /// <summary>Gets the text <c>ApplyKeyConfigurationPlugIn_Name</c>.</summary>
+    public static string ApplyKeyConfigurationPlugIn_Name => GetText(nameof(ApplyKeyConfigurationPlugIn_Name));
 
     /// <summary>Gets the text <c>AreaSkillAttackHandlerPlugIn075_Description</c>.</summary>
     public static string AreaSkillAttackHandlerPlugIn075_Description => GetText(nameof(AreaSkillAttackHandlerPlugIn075_Description));
@@ -91,6 +151,24 @@ public class PlugInResources
     /// <summary>Gets the text <c>AreaSkillHitHandlerPlugIn_Name</c>.</summary>
     public static string AreaSkillHitHandlerPlugIn_Name => GetText(nameof(AreaSkillHitHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>AssignPlayersToGensPlugIn_Description</c>.</summary>
+    public static string AssignPlayersToGensPlugIn_Description => GetText(nameof(AssignPlayersToGensPlugIn_Description));
+
+    /// <summary>Gets the text <c>AssignPlayersToGensPlugIn_Name</c>.</summary>
+    public static string AssignPlayersToGensPlugIn_Name => GetText(nameof(AssignPlayersToGensPlugIn_Name));
+
+    /// <summary>Gets the text <c>AssignPlayersToGuildPlugIn075_Description</c>.</summary>
+    public static string AssignPlayersToGuildPlugIn075_Description => GetText(nameof(AssignPlayersToGuildPlugIn075_Description));
+
+    /// <summary>Gets the text <c>AssignPlayersToGuildPlugIn075_Name</c>.</summary>
+    public static string AssignPlayersToGuildPlugIn075_Name => GetText(nameof(AssignPlayersToGuildPlugIn075_Name));
+
+    /// <summary>Gets the text <c>AssignPlayersToGuildPlugIn_Description</c>.</summary>
+    public static string AssignPlayersToGuildPlugIn_Description => GetText(nameof(AssignPlayersToGuildPlugIn_Description));
+
+    /// <summary>Gets the text <c>AssignPlayersToGuildPlugIn_Name</c>.</summary>
+    public static string AssignPlayersToGuildPlugIn_Name => GetText(nameof(AssignPlayersToGuildPlugIn_Name));
+
     /// <summary>Gets the text <c>AvailableQuestsRequestHandlerPlugIn_Description</c>.</summary>
     public static string AvailableQuestsRequestHandlerPlugIn_Description => GetText(nameof(AvailableQuestsRequestHandlerPlugIn_Description));
 
@@ -103,11 +181,29 @@ public class PlugInResources
     /// <summary>Gets the text <c>BloodCastleEnterHandlerPlugIn_Name</c>.</summary>
     public static string BloodCastleEnterHandlerPlugIn_Name => GetText(nameof(BloodCastleEnterHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>BloodCastleScoreTableViewPlugin_Description</c>.</summary>
+    public static string BloodCastleScoreTableViewPlugin_Description => GetText(nameof(BloodCastleScoreTableViewPlugin_Description));
+
+    /// <summary>Gets the text <c>BloodCastleScoreTableViewPlugin_Name</c>.</summary>
+    public static string BloodCastleScoreTableViewPlugin_Name => GetText(nameof(BloodCastleScoreTableViewPlugin_Name));
+
+    /// <summary>Gets the text <c>BloodCastleStateViewPlugIn_Description</c>.</summary>
+    public static string BloodCastleStateViewPlugIn_Description => GetText(nameof(BloodCastleStateViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>BloodCastleStateViewPlugIn_Name</c>.</summary>
+    public static string BloodCastleStateViewPlugIn_Name => GetText(nameof(BloodCastleStateViewPlugIn_Name));
+
     /// <summary>Gets the text <c>BuffRequestHandlerPlugIn_Description</c>.</summary>
     public static string BuffRequestHandlerPlugIn_Description => GetText(nameof(BuffRequestHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>BuffRequestHandlerPlugIn_Name</c>.</summary>
     public static string BuffRequestHandlerPlugIn_Name => GetText(nameof(BuffRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>BuyNpcItemFailedPlugIn_Description</c>.</summary>
+    public static string BuyNpcItemFailedPlugIn_Description => GetText(nameof(BuyNpcItemFailedPlugIn_Description));
+
+    /// <summary>Gets the text <c>BuyNpcItemFailedPlugIn_Name</c>.</summary>
+    public static string BuyNpcItemFailedPlugIn_Name => GetText(nameof(BuyNpcItemFailedPlugIn_Name));
 
     /// <summary>Gets the text <c>BuyNpcItemHandlerPlugIn_Description</c>.</summary>
     public static string BuyNpcItemHandlerPlugIn_Description => GetText(nameof(BuyNpcItemHandlerPlugIn_Description));
@@ -163,11 +259,35 @@ public class PlugInResources
     /// <summary>Gets the text <c>CashShopStorageListRequestHandlerPlugIn_Name</c>.</summary>
     public static string CashShopStorageListRequestHandlerPlugIn_Name => GetText(nameof(CashShopStorageListRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>CashShopViewPlugIn_Description</c>.</summary>
+    public static string CashShopViewPlugIn_Description => GetText(nameof(CashShopViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>CashShopViewPlugIn_Name</c>.</summary>
+    public static string CashShopViewPlugIn_Name => GetText(nameof(CashShopViewPlugIn_Name));
+
     /// <summary>Gets the text <c>CastleSiegeCommandHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeCommandHandlerPlugIn_Description => GetText(nameof(CastleSiegeCommandHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>CastleSiegeCommandHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeCommandHandlerPlugIn_Name => GetText(nameof(CastleSiegeCommandHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeCommandPlugIn_Description</c>.</summary>
+    public static string CastleSiegeCommandPlugIn_Description => GetText(nameof(CastleSiegeCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeCommandPlugIn_Name</c>.</summary>
+    public static string CastleSiegeCommandPlugIn_Name => GetText(nameof(CastleSiegeCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeCrownAccessStatePlugIn_Description</c>.</summary>
+    public static string CastleSiegeCrownAccessStatePlugIn_Description => GetText(nameof(CastleSiegeCrownAccessStatePlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeCrownAccessStatePlugIn_Name</c>.</summary>
+    public static string CastleSiegeCrownAccessStatePlugIn_Name => GetText(nameof(CastleSiegeCrownAccessStatePlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeCrownStatePlugIn_Description</c>.</summary>
+    public static string CastleSiegeCrownStatePlugIn_Description => GetText(nameof(CastleSiegeCrownStatePlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeCrownStatePlugIn_Name</c>.</summary>
+    public static string CastleSiegeCrownStatePlugIn_Name => GetText(nameof(CastleSiegeCrownStatePlugIn_Name));
 
     /// <summary>Gets the text <c>CastleSiegeDefenseBuyHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeDefenseBuyHandlerPlugIn_Description => GetText(nameof(CastleSiegeDefenseBuyHandlerPlugIn_Description));
@@ -211,6 +331,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>CastleSiegeGuildListHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeGuildListHandlerPlugIn_Name => GetText(nameof(CastleSiegeGuildListHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>CastleSiegeGuildListPlugIn_Description</c>.</summary>
+    public static string CastleSiegeGuildListPlugIn_Description => GetText(nameof(CastleSiegeGuildListPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeGuildListPlugIn_Name</c>.</summary>
+    public static string CastleSiegeGuildListPlugIn_Name => GetText(nameof(CastleSiegeGuildListPlugIn_Name));
+
     /// <summary>Gets the text <c>CastleSiegeHuntZoneEnterHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeHuntZoneEnterHandlerPlugIn_Description => GetText(nameof(CastleSiegeHuntZoneEnterHandlerPlugIn_Description));
 
@@ -223,11 +349,35 @@ public class PlugInResources
     /// <summary>Gets the text <c>CastleSiegeHuntZoneGroupHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeHuntZoneGroupHandlerPlugIn_Name => GetText(nameof(CastleSiegeHuntZoneGroupHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>CastleSiegeHuntZoneGuardInfoPlugIn_Description</c>.</summary>
+    public static string CastleSiegeHuntZoneGuardInfoPlugIn_Description => GetText(nameof(CastleSiegeHuntZoneGuardInfoPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeHuntZoneGuardInfoPlugIn_Name</c>.</summary>
+    public static string CastleSiegeHuntZoneGuardInfoPlugIn_Name => GetText(nameof(CastleSiegeHuntZoneGuardInfoPlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeHuntZoneResultPlugIn_Description</c>.</summary>
+    public static string CastleSiegeHuntZoneResultPlugIn_Description => GetText(nameof(CastleSiegeHuntZoneResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeHuntZoneResultPlugIn_Name</c>.</summary>
+    public static string CastleSiegeHuntZoneResultPlugIn_Name => GetText(nameof(CastleSiegeHuntZoneResultPlugIn_Name));
+
     /// <summary>Gets the text <c>CastleSiegeHuntZoneToggleHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeHuntZoneToggleHandlerPlugIn_Description => GetText(nameof(CastleSiegeHuntZoneToggleHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>CastleSiegeHuntZoneToggleHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeHuntZoneToggleHandlerPlugIn_Name => GetText(nameof(CastleSiegeHuntZoneToggleHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeJoinSidePlugIn_Description</c>.</summary>
+    public static string CastleSiegeJoinSidePlugIn_Description => GetText(nameof(CastleSiegeJoinSidePlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeJoinSidePlugIn_Name</c>.</summary>
+    public static string CastleSiegeJoinSidePlugIn_Name => GetText(nameof(CastleSiegeJoinSidePlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeLifeStoneStatePlugIn_Description</c>.</summary>
+    public static string CastleSiegeLifeStoneStatePlugIn_Description => GetText(nameof(CastleSiegeLifeStoneStatePlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeLifeStoneStatePlugIn_Name</c>.</summary>
+    public static string CastleSiegeLifeStoneStatePlugIn_Name => GetText(nameof(CastleSiegeLifeStoneStatePlugIn_Name));
 
     /// <summary>Gets the text <c>CastleSiegeMachineGroupHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeMachineGroupHandlerPlugIn_Description => GetText(nameof(CastleSiegeMachineGroupHandlerPlugIn_Description));
@@ -235,11 +385,29 @@ public class PlugInResources
     /// <summary>Gets the text <c>CastleSiegeMachineGroupHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeMachineGroupHandlerPlugIn_Name => GetText(nameof(CastleSiegeMachineGroupHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>CastleSiegeMachineInterfacePlugIn_Description</c>.</summary>
+    public static string CastleSiegeMachineInterfacePlugIn_Description => GetText(nameof(CastleSiegeMachineInterfacePlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeMachineInterfacePlugIn_Name</c>.</summary>
+    public static string CastleSiegeMachineInterfacePlugIn_Name => GetText(nameof(CastleSiegeMachineInterfacePlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeMachineRegionNotifyPlugIn_Description</c>.</summary>
+    public static string CastleSiegeMachineRegionNotifyPlugIn_Description => GetText(nameof(CastleSiegeMachineRegionNotifyPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeMachineRegionNotifyPlugIn_Name</c>.</summary>
+    public static string CastleSiegeMachineRegionNotifyPlugIn_Name => GetText(nameof(CastleSiegeMachineRegionNotifyPlugIn_Name));
+
     /// <summary>Gets the text <c>CastleSiegeMachineUseHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeMachineUseHandlerPlugIn_Description => GetText(nameof(CastleSiegeMachineUseHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>CastleSiegeMachineUseHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeMachineUseHandlerPlugIn_Name => GetText(nameof(CastleSiegeMachineUseHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeMachineUseResultPlugIn_Description</c>.</summary>
+    public static string CastleSiegeMachineUseResultPlugIn_Description => GetText(nameof(CastleSiegeMachineUseResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeMachineUseResultPlugIn_Name</c>.</summary>
+    public static string CastleSiegeMachineUseResultPlugIn_Name => GetText(nameof(CastleSiegeMachineUseResultPlugIn_Name));
 
     /// <summary>Gets the text <c>CastleSiegeMarkRegistrationHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeMarkRegistrationHandlerPlugIn_Description => GetText(nameof(CastleSiegeMarkRegistrationHandlerPlugIn_Description));
@@ -247,11 +415,35 @@ public class PlugInResources
     /// <summary>Gets the text <c>CastleSiegeMarkRegistrationHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeMarkRegistrationHandlerPlugIn_Name => GetText(nameof(CastleSiegeMarkRegistrationHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>CastleSiegeMarkRegistrationResultPlugIn_Description</c>.</summary>
+    public static string CastleSiegeMarkRegistrationResultPlugIn_Description => GetText(nameof(CastleSiegeMarkRegistrationResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeMarkRegistrationResultPlugIn_Name</c>.</summary>
+    public static string CastleSiegeMarkRegistrationResultPlugIn_Name => GetText(nameof(CastleSiegeMarkRegistrationResultPlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeMiniMapPlugIn_Description</c>.</summary>
+    public static string CastleSiegeMiniMapPlugIn_Description => GetText(nameof(CastleSiegeMiniMapPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeMiniMapPlugIn_Name</c>.</summary>
+    public static string CastleSiegeMiniMapPlugIn_Name => GetText(nameof(CastleSiegeMiniMapPlugIn_Name));
+
     /// <summary>Gets the text <c>CastleSiegeNpcGroupHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeNpcGroupHandlerPlugIn_Description => GetText(nameof(CastleSiegeNpcGroupHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>CastleSiegeNpcGroupHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeNpcGroupHandlerPlugIn_Name => GetText(nameof(CastleSiegeNpcGroupHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeNpcListPlugIn_Description</c>.</summary>
+    public static string CastleSiegeNpcListPlugIn_Description => GetText(nameof(CastleSiegeNpcListPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeNpcListPlugIn_Name</c>.</summary>
+    public static string CastleSiegeNpcListPlugIn_Name => GetText(nameof(CastleSiegeNpcListPlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeNpcOperationResultPlugIn_Description</c>.</summary>
+    public static string CastleSiegeNpcOperationResultPlugIn_Description => GetText(nameof(CastleSiegeNpcOperationResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeNpcOperationResultPlugIn_Name</c>.</summary>
+    public static string CastleSiegeNpcOperationResultPlugIn_Name => GetText(nameof(CastleSiegeNpcOperationResultPlugIn_Name));
 
     /// <summary>Gets the text <c>CastleSiegeOwnerLogoHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeOwnerLogoHandlerPlugIn_Description => GetText(nameof(CastleSiegeOwnerLogoHandlerPlugIn_Description));
@@ -259,11 +451,29 @@ public class PlugInResources
     /// <summary>Gets the text <c>CastleSiegeOwnerLogoHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeOwnerLogoHandlerPlugIn_Name => GetText(nameof(CastleSiegeOwnerLogoHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>CastleSiegeOwnerLogoPlugIn_Description</c>.</summary>
+    public static string CastleSiegeOwnerLogoPlugIn_Description => GetText(nameof(CastleSiegeOwnerLogoPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeOwnerLogoPlugIn_Name</c>.</summary>
+    public static string CastleSiegeOwnerLogoPlugIn_Name => GetText(nameof(CastleSiegeOwnerLogoPlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeOwnershipChangePlugIn_Description</c>.</summary>
+    public static string CastleSiegeOwnershipChangePlugIn_Description => GetText(nameof(CastleSiegeOwnershipChangePlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeOwnershipChangePlugIn_Name</c>.</summary>
+    public static string CastleSiegeOwnershipChangePlugIn_Name => GetText(nameof(CastleSiegeOwnershipChangePlugIn_Name));
+
     /// <summary>Gets the text <c>CastleSiegeRegisteredGuildListHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeRegisteredGuildListHandlerPlugIn_Description => GetText(nameof(CastleSiegeRegisteredGuildListHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>CastleSiegeRegisteredGuildListHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeRegisteredGuildListHandlerPlugIn_Name => GetText(nameof(CastleSiegeRegisteredGuildListHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeRegisteredGuildListPlugIn_Description</c>.</summary>
+    public static string CastleSiegeRegisteredGuildListPlugIn_Description => GetText(nameof(CastleSiegeRegisteredGuildListPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeRegisteredGuildListPlugIn_Name</c>.</summary>
+    public static string CastleSiegeRegisteredGuildListPlugIn_Name => GetText(nameof(CastleSiegeRegisteredGuildListPlugIn_Name));
 
     /// <summary>Gets the text <c>CastleSiegeRegistrationHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeRegistrationHandlerPlugIn_Description => GetText(nameof(CastleSiegeRegistrationHandlerPlugIn_Description));
@@ -271,11 +481,23 @@ public class PlugInResources
     /// <summary>Gets the text <c>CastleSiegeRegistrationHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeRegistrationHandlerPlugIn_Name => GetText(nameof(CastleSiegeRegistrationHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>CastleSiegeRegistrationResultPlugIn_Description</c>.</summary>
+    public static string CastleSiegeRegistrationResultPlugIn_Description => GetText(nameof(CastleSiegeRegistrationResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeRegistrationResultPlugIn_Name</c>.</summary>
+    public static string CastleSiegeRegistrationResultPlugIn_Name => GetText(nameof(CastleSiegeRegistrationResultPlugIn_Name));
+
     /// <summary>Gets the text <c>CastleSiegeRegistrationStateHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeRegistrationStateHandlerPlugIn_Description => GetText(nameof(CastleSiegeRegistrationStateHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>CastleSiegeRegistrationStateHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeRegistrationStateHandlerPlugIn_Name => GetText(nameof(CastleSiegeRegistrationStateHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeRegistrationStatePlugIn_Description</c>.</summary>
+    public static string CastleSiegeRegistrationStatePlugIn_Description => GetText(nameof(CastleSiegeRegistrationStatePlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeRegistrationStatePlugIn_Name</c>.</summary>
+    public static string CastleSiegeRegistrationStatePlugIn_Name => GetText(nameof(CastleSiegeRegistrationStatePlugIn_Name));
 
     /// <summary>Gets the text <c>CastleSiegeStatueListHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeStatueListHandlerPlugIn_Description => GetText(nameof(CastleSiegeStatueListHandlerPlugIn_Description));
@@ -289,11 +511,29 @@ public class PlugInResources
     /// <summary>Gets the text <c>CastleSiegeStatusHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeStatusHandlerPlugIn_Name => GetText(nameof(CastleSiegeStatusHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>CastleSiegeStatusPlugIn_Description</c>.</summary>
+    public static string CastleSiegeStatusPlugIn_Description => GetText(nameof(CastleSiegeStatusPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeStatusPlugIn_Name</c>.</summary>
+    public static string CastleSiegeStatusPlugIn_Name => GetText(nameof(CastleSiegeStatusPlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeSwitchInfoPlugIn_Description</c>.</summary>
+    public static string CastleSiegeSwitchInfoPlugIn_Description => GetText(nameof(CastleSiegeSwitchInfoPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeSwitchInfoPlugIn_Name</c>.</summary>
+    public static string CastleSiegeSwitchInfoPlugIn_Name => GetText(nameof(CastleSiegeSwitchInfoPlugIn_Name));
+
     /// <summary>Gets the text <c>CastleSiegeTaxChangeHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeTaxChangeHandlerPlugIn_Description => GetText(nameof(CastleSiegeTaxChangeHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>CastleSiegeTaxChangeHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeTaxChangeHandlerPlugIn_Name => GetText(nameof(CastleSiegeTaxChangeHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeTaxChangeResultPlugIn_Description</c>.</summary>
+    public static string CastleSiegeTaxChangeResultPlugIn_Description => GetText(nameof(CastleSiegeTaxChangeResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeTaxChangeResultPlugIn_Name</c>.</summary>
+    public static string CastleSiegeTaxChangeResultPlugIn_Name => GetText(nameof(CastleSiegeTaxChangeResultPlugIn_Name));
 
     /// <summary>Gets the text <c>CastleSiegeTaxInfoHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeTaxInfoHandlerPlugIn_Description => GetText(nameof(CastleSiegeTaxInfoHandlerPlugIn_Description));
@@ -301,11 +541,23 @@ public class PlugInResources
     /// <summary>Gets the text <c>CastleSiegeTaxInfoHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeTaxInfoHandlerPlugIn_Name => GetText(nameof(CastleSiegeTaxInfoHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>CastleSiegeTaxInfoPlugIn_Description</c>.</summary>
+    public static string CastleSiegeTaxInfoPlugIn_Description => GetText(nameof(CastleSiegeTaxInfoPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeTaxInfoPlugIn_Name</c>.</summary>
+    public static string CastleSiegeTaxInfoPlugIn_Name => GetText(nameof(CastleSiegeTaxInfoPlugIn_Name));
+
     /// <summary>Gets the text <c>CastleSiegeTributeWithdrawHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeTributeWithdrawHandlerPlugIn_Description => GetText(nameof(CastleSiegeTributeWithdrawHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>CastleSiegeTributeWithdrawHandlerPlugIn_Name</c>.</summary>
     public static string CastleSiegeTributeWithdrawHandlerPlugIn_Name => GetText(nameof(CastleSiegeTributeWithdrawHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>CastleSiegeTributeWithdrawResultPlugIn_Description</c>.</summary>
+    public static string CastleSiegeTributeWithdrawResultPlugIn_Description => GetText(nameof(CastleSiegeTributeWithdrawResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>CastleSiegeTributeWithdrawResultPlugIn_Name</c>.</summary>
+    public static string CastleSiegeTributeWithdrawResultPlugIn_Name => GetText(nameof(CastleSiegeTributeWithdrawResultPlugIn_Name));
 
     /// <summary>Gets the text <c>CastleSiegeUnregisterHandlerPlugIn_Description</c>.</summary>
     public static string CastleSiegeUnregisterHandlerPlugIn_Description => GetText(nameof(CastleSiegeUnregisterHandlerPlugIn_Description));
@@ -325,11 +577,35 @@ public class PlugInResources
     /// <summary>Gets the text <c>ChangeOnlineStateHandlerPlugIn_Name</c>.</summary>
     public static string ChangeOnlineStateHandlerPlugIn_Name => GetText(nameof(ChangeOnlineStateHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>ChangeTerrainAttributesViewPlugIn_Description</c>.</summary>
+    public static string ChangeTerrainAttributesViewPlugIn_Description => GetText(nameof(ChangeTerrainAttributesViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>ChangeTerrainAttributesViewPlugIn_Name</c>.</summary>
+    public static string ChangeTerrainAttributesViewPlugIn_Name => GetText(nameof(ChangeTerrainAttributesViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>ChangeTradeButtonStatePlugIn_Description</c>.</summary>
+    public static string ChangeTradeButtonStatePlugIn_Description => GetText(nameof(ChangeTradeButtonStatePlugIn_Description));
+
+    /// <summary>Gets the text <c>ChangeTradeButtonStatePlugIn_Name</c>.</summary>
+    public static string ChangeTradeButtonStatePlugIn_Name => GetText(nameof(ChangeTradeButtonStatePlugIn_Name));
+
     /// <summary>Gets the text <c>ChaosCastleEnterHandlerPlugIn_Description</c>.</summary>
     public static string ChaosCastleEnterHandlerPlugIn_Description => GetText(nameof(ChaosCastleEnterHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>ChaosCastleEnterHandlerPlugIn_Name</c>.</summary>
     public static string ChaosCastleEnterHandlerPlugIn_Name => GetText(nameof(ChaosCastleEnterHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>ChaosCastleScoreTableViewPlugin_Description</c>.</summary>
+    public static string ChaosCastleScoreTableViewPlugin_Description => GetText(nameof(ChaosCastleScoreTableViewPlugin_Description));
+
+    /// <summary>Gets the text <c>ChaosCastleScoreTableViewPlugin_Name</c>.</summary>
+    public static string ChaosCastleScoreTableViewPlugin_Name => GetText(nameof(ChaosCastleScoreTableViewPlugin_Name));
+
+    /// <summary>Gets the text <c>ChaosCastleStateViewPlugIn_Description</c>.</summary>
+    public static string ChaosCastleStateViewPlugIn_Description => GetText(nameof(ChaosCastleStateViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>ChaosCastleStateViewPlugIn_Name</c>.</summary>
+    public static string ChaosCastleStateViewPlugIn_Name => GetText(nameof(ChaosCastleStateViewPlugIn_Name));
 
     /// <summary>Gets the text <c>ChaosMixHandlerPlugIn_Description</c>.</summary>
     public static string ChaosMixHandlerPlugIn_Description => GetText(nameof(ChaosMixHandlerPlugIn_Description));
@@ -366,6 +642,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>CharacterFocusPacketHandlerPlugIn_Name</c>.</summary>
     public static string CharacterFocusPacketHandlerPlugIn_Name => GetText(nameof(CharacterFocusPacketHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>CharacterFocusedPlugIn_Description</c>.</summary>
+    public static string CharacterFocusedPlugIn_Description => GetText(nameof(CharacterFocusedPlugIn_Description));
+
+    /// <summary>Gets the text <c>CharacterFocusedPlugIn_Name</c>.</summary>
+    public static string CharacterFocusedPlugIn_Name => GetText(nameof(CharacterFocusedPlugIn_Name));
 
     /// <summary>Gets the text <c>CharacterGroupHandlerPlugIn_Description</c>.</summary>
     public static string CharacterGroupHandlerPlugIn_Description => GetText(nameof(CharacterGroupHandlerPlugIn_Description));
@@ -433,6 +715,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>ChatCommandListRequestHandlerPlugIn_Name</c>.</summary>
     public static string ChatCommandListRequestHandlerPlugIn_Name => GetText(nameof(ChatCommandListRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>ChatCommandListViewPlugIn_Description</c>.</summary>
+    public static string ChatCommandListViewPlugIn_Description => GetText(nameof(ChatCommandListViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>ChatCommandListViewPlugIn_Name</c>.</summary>
+    public static string ChatCommandListViewPlugIn_Name => GetText(nameof(ChatCommandListViewPlugIn_Name));
+
     /// <summary>Gets the text <c>ChatMessageHandlerPlugIn_Description</c>.</summary>
     public static string ChatMessageHandlerPlugIn_Description => GetText(nameof(ChatMessageHandlerPlugIn_Description));
 
@@ -445,17 +733,35 @@ public class PlugInResources
     /// <summary>Gets the text <c>ChatRequestHandlerPlugIn_Name</c>.</summary>
     public static string ChatRequestHandlerPlugIn_Name => GetText(nameof(ChatRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>ChatRoomCreatedPlugIn_Description</c>.</summary>
+    public static string ChatRoomCreatedPlugIn_Description => GetText(nameof(ChatRoomCreatedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ChatRoomCreatedPlugIn_Name</c>.</summary>
+    public static string ChatRoomCreatedPlugIn_Name => GetText(nameof(ChatRoomCreatedPlugIn_Name));
+
     /// <summary>Gets the text <c>ChatRoomInvitationRequestPlugIn_Description</c>.</summary>
     public static string ChatRoomInvitationRequestPlugIn_Description => GetText(nameof(ChatRoomInvitationRequestPlugIn_Description));
 
     /// <summary>Gets the text <c>ChatRoomInvitationRequestPlugIn_Name</c>.</summary>
     public static string ChatRoomInvitationRequestPlugIn_Name => GetText(nameof(ChatRoomInvitationRequestPlugIn_Name));
 
+    /// <summary>Gets the text <c>ChatViewPlugIn_Description</c>.</summary>
+    public static string ChatViewPlugIn_Description => GetText(nameof(ChatViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>ChatViewPlugIn_Name</c>.</summary>
+    public static string ChatViewPlugIn_Name => GetText(nameof(ChatViewPlugIn_Name));
+
     /// <summary>Gets the text <c>CloseNpcDialogHandlerPlugIn_Description</c>.</summary>
     public static string CloseNpcDialogHandlerPlugIn_Description => GetText(nameof(CloseNpcDialogHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>CloseNpcDialogHandlerPlugIn_Name</c>.</summary>
     public static string CloseNpcDialogHandlerPlugIn_Name => GetText(nameof(CloseNpcDialogHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>CloseVaultPlugIn_Description</c>.</summary>
+    public static string CloseVaultPlugIn_Description => GetText(nameof(CloseVaultPlugIn_Description));
+
+    /// <summary>Gets the text <c>CloseVaultPlugIn_Name</c>.</summary>
+    public static string CloseVaultPlugIn_Name => GetText(nameof(CloseVaultPlugIn_Name));
 
     /// <summary>Gets the text <c>ConsumeItemHandlerPlugIn075_Description</c>.</summary>
     public static string ConsumeItemHandlerPlugIn075_Description => GetText(nameof(ConsumeItemHandlerPlugIn075_Description));
@@ -468,6 +774,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>ConsumeItemHandlerPlugIn_Name</c>.</summary>
     public static string ConsumeItemHandlerPlugIn_Name => GetText(nameof(ConsumeItemHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>ConsumeSpecialItemPlugIn_Description</c>.</summary>
+    public static string ConsumeSpecialItemPlugIn_Description => GetText(nameof(ConsumeSpecialItemPlugIn_Description));
+
+    /// <summary>Gets the text <c>ConsumeSpecialItemPlugIn_Name</c>.</summary>
+    public static string ConsumeSpecialItemPlugIn_Name => GetText(nameof(ConsumeSpecialItemPlugIn_Name));
 
     /// <summary>Gets the text <c>CraftingDialogCloseRequestHandlerPlugIn_Description</c>.</summary>
     public static string CraftingDialogCloseRequestHandlerPlugIn_Description => GetText(nameof(CraftingDialogCloseRequestHandlerPlugIn_Description));
@@ -487,6 +799,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>CrywolfContractRequestHandlerPlugIn_Name</c>.</summary>
     public static string CrywolfContractRequestHandlerPlugIn_Name => GetText(nameof(CrywolfContractRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>CrywolfEventViewPlugIn_Description</c>.</summary>
+    public static string CrywolfEventViewPlugIn_Description => GetText(nameof(CrywolfEventViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>CrywolfEventViewPlugIn_Name</c>.</summary>
+    public static string CrywolfEventViewPlugIn_Name => GetText(nameof(CrywolfEventViewPlugIn_Name));
+
     /// <summary>Gets the text <c>CrywolfGroupHandlerPlugIn_Description</c>.</summary>
     public static string CrywolfGroupHandlerPlugIn_Description => GetText(nameof(CrywolfGroupHandlerPlugIn_Description));
 
@@ -498,6 +816,24 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>CrywolfInfoRequestHandlerPlugIn_Name</c>.</summary>
     public static string CrywolfInfoRequestHandlerPlugIn_Name => GetText(nameof(CrywolfInfoRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>CurrentlyActiveQuestsPlugIn_Description</c>.</summary>
+    public static string CurrentlyActiveQuestsPlugIn_Description => GetText(nameof(CurrentlyActiveQuestsPlugIn_Description));
+
+    /// <summary>Gets the text <c>CurrentlyActiveQuestsPlugIn_Name</c>.</summary>
+    public static string CurrentlyActiveQuestsPlugIn_Name => GetText(nameof(CurrentlyActiveQuestsPlugIn_Name));
+
+    /// <summary>Gets the text <c>DeActivateMagicEffectPlugIn075_Description</c>.</summary>
+    public static string DeActivateMagicEffectPlugIn075_Description => GetText(nameof(DeActivateMagicEffectPlugIn075_Description));
+
+    /// <summary>Gets the text <c>DeActivateMagicEffectPlugIn075_Name</c>.</summary>
+    public static string DeActivateMagicEffectPlugIn075_Name => GetText(nameof(DeActivateMagicEffectPlugIn075_Name));
+
+    /// <summary>Gets the text <c>DeActivateMagicEffectPlugIn_Description</c>.</summary>
+    public static string DeActivateMagicEffectPlugIn_Description => GetText(nameof(DeActivateMagicEffectPlugIn_Description));
+
+    /// <summary>Gets the text <c>DeActivateMagicEffectPlugIn_Name</c>.</summary>
+    public static string DeActivateMagicEffectPlugIn_Name => GetText(nameof(DeActivateMagicEffectPlugIn_Name));
 
     /// <summary>Gets the text <c>DeleteFriendHandlerPlugIn_Description</c>.</summary>
     public static string DeleteFriendHandlerPlugIn_Description => GetText(nameof(DeleteFriendHandlerPlugIn_Description));
@@ -517,6 +853,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>DiscordIntegrationInfoRequestHandlerPlugIn_Name</c>.</summary>
     public static string DiscordIntegrationInfoRequestHandlerPlugIn_Name => GetText(nameof(DiscordIntegrationInfoRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>DiscordIntegrationViewPlugIn_Description</c>.</summary>
+    public static string DiscordIntegrationViewPlugIn_Description => GetText(nameof(DiscordIntegrationViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>DiscordIntegrationViewPlugIn_Name</c>.</summary>
+    public static string DiscordIntegrationViewPlugIn_Name => GetText(nameof(DiscordIntegrationViewPlugIn_Name));
+
     /// <summary>Gets the text <c>DiscordLinkCodeRequestHandlerPlugIn_Description</c>.</summary>
     public static string DiscordLinkCodeRequestHandlerPlugIn_Description => GetText(nameof(DiscordLinkCodeRequestHandlerPlugIn_Description));
 
@@ -535,11 +877,23 @@ public class PlugInResources
     /// <summary>Gets the text <c>DoppelgangerEnterRequestHandlerPlugIn_Name</c>.</summary>
     public static string DoppelgangerEnterRequestHandlerPlugIn_Name => GetText(nameof(DoppelgangerEnterRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>DoppelgangerEventViewPlugIn_Description</c>.</summary>
+    public static string DoppelgangerEventViewPlugIn_Description => GetText(nameof(DoppelgangerEventViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>DoppelgangerEventViewPlugIn_Name</c>.</summary>
+    public static string DoppelgangerEventViewPlugIn_Name => GetText(nameof(DoppelgangerEventViewPlugIn_Name));
+
     /// <summary>Gets the text <c>DropItemHandlerPlugIn_Description</c>.</summary>
     public static string DropItemHandlerPlugIn_Description => GetText(nameof(DropItemHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>DropItemHandlerPlugIn_Name</c>.</summary>
     public static string DropItemHandlerPlugIn_Name => GetText(nameof(DropItemHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>DroppedItemsDisappearedPlugIn_Description</c>.</summary>
+    public static string DroppedItemsDisappearedPlugIn_Description => GetText(nameof(DroppedItemsDisappearedPlugIn_Description));
+
+    /// <summary>Gets the text <c>DroppedItemsDisappearedPlugIn_Name</c>.</summary>
+    public static string DroppedItemsDisappearedPlugIn_Name => GetText(nameof(DroppedItemsDisappearedPlugIn_Name));
 
     /// <summary>Gets the text <c>DuelChannelJoinRequestHandlerPlugIn_Description</c>.</summary>
     public static string DuelChannelJoinRequestHandlerPlugIn_Description => GetText(nameof(DuelChannelJoinRequestHandlerPlugIn_Description));
@@ -553,11 +907,47 @@ public class PlugInResources
     /// <summary>Gets the text <c>DuelChannelQuitRequestHandlerPlugIn_Name</c>.</summary>
     public static string DuelChannelQuitRequestHandlerPlugIn_Name => GetText(nameof(DuelChannelQuitRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>DuelEndedPlugIn_Description</c>.</summary>
+    public static string DuelEndedPlugIn_Description => GetText(nameof(DuelEndedPlugIn_Description));
+
+    /// <summary>Gets the text <c>DuelEndedPlugIn_Name</c>.</summary>
+    public static string DuelEndedPlugIn_Name => GetText(nameof(DuelEndedPlugIn_Name));
+
+    /// <summary>Gets the text <c>DuelFinishedPlugIn_Description</c>.</summary>
+    public static string DuelFinishedPlugIn_Description => GetText(nameof(DuelFinishedPlugIn_Description));
+
+    /// <summary>Gets the text <c>DuelFinishedPlugIn_Name</c>.</summary>
+    public static string DuelFinishedPlugIn_Name => GetText(nameof(DuelFinishedPlugIn_Name));
+
     /// <summary>Gets the text <c>DuelGroupHandlerPlugIn_Description</c>.</summary>
     public static string DuelGroupHandlerPlugIn_Description => GetText(nameof(DuelGroupHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>DuelGroupHandlerPlugIn_Name</c>.</summary>
     public static string DuelGroupHandlerPlugIn_Name => GetText(nameof(DuelGroupHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>DuelHealthUpdatePlugIn_Description</c>.</summary>
+    public static string DuelHealthUpdatePlugIn_Description => GetText(nameof(DuelHealthUpdatePlugIn_Description));
+
+    /// <summary>Gets the text <c>DuelHealthUpdatePlugIn_Name</c>.</summary>
+    public static string DuelHealthUpdatePlugIn_Name => GetText(nameof(DuelHealthUpdatePlugIn_Name));
+
+    /// <summary>Gets the text <c>DuelSpectatorAddedPlugIn_Description</c>.</summary>
+    public static string DuelSpectatorAddedPlugIn_Description => GetText(nameof(DuelSpectatorAddedPlugIn_Description));
+
+    /// <summary>Gets the text <c>DuelSpectatorAddedPlugIn_Name</c>.</summary>
+    public static string DuelSpectatorAddedPlugIn_Name => GetText(nameof(DuelSpectatorAddedPlugIn_Name));
+
+    /// <summary>Gets the text <c>DuelSpectatorListUpdatePlugIn_Description</c>.</summary>
+    public static string DuelSpectatorListUpdatePlugIn_Description => GetText(nameof(DuelSpectatorListUpdatePlugIn_Description));
+
+    /// <summary>Gets the text <c>DuelSpectatorListUpdatePlugIn_Name</c>.</summary>
+    public static string DuelSpectatorListUpdatePlugIn_Name => GetText(nameof(DuelSpectatorListUpdatePlugIn_Name));
+
+    /// <summary>Gets the text <c>DuelSpectatorRemovedPlugIn_Description</c>.</summary>
+    public static string DuelSpectatorRemovedPlugIn_Description => GetText(nameof(DuelSpectatorRemovedPlugIn_Description));
+
+    /// <summary>Gets the text <c>DuelSpectatorRemovedPlugIn_Name</c>.</summary>
+    public static string DuelSpectatorRemovedPlugIn_Name => GetText(nameof(DuelSpectatorRemovedPlugIn_Name));
 
     /// <summary>Gets the text <c>DuelStartRequestHandlerPlugIn_Description</c>.</summary>
     public static string DuelStartRequestHandlerPlugIn_Description => GetText(nameof(DuelStartRequestHandlerPlugIn_Description));
@@ -570,6 +960,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>DuelStartResponseHandlerPlugIn_Name</c>.</summary>
     public static string DuelStartResponseHandlerPlugIn_Name => GetText(nameof(DuelStartResponseHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>DuelStatusUpdatePlugIn_Description</c>.</summary>
+    public static string DuelStatusUpdatePlugIn_Description => GetText(nameof(DuelStatusUpdatePlugIn_Description));
+
+    /// <summary>Gets the text <c>DuelStatusUpdatePlugIn_Name</c>.</summary>
+    public static string DuelStatusUpdatePlugIn_Name => GetText(nameof(DuelStatusUpdatePlugIn_Name));
 
     /// <summary>Gets the text <c>DuelStopResponseHandlerPlugIn_Description</c>.</summary>
     public static string DuelStopResponseHandlerPlugIn_Description => GetText(nameof(DuelStopResponseHandlerPlugIn_Description));
@@ -607,6 +1003,30 @@ public class PlugInResources
     /// <summary>Gets the text <c>FriendAddResponseHandlerPlugIn_Name</c>.</summary>
     public static string FriendAddResponseHandlerPlugIn_Name => GetText(nameof(FriendAddResponseHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>FriendAddedPlugIn_Description</c>.</summary>
+    public static string FriendAddedPlugIn_Description => GetText(nameof(FriendAddedPlugIn_Description));
+
+    /// <summary>Gets the text <c>FriendAddedPlugIn_Name</c>.</summary>
+    public static string FriendAddedPlugIn_Name => GetText(nameof(FriendAddedPlugIn_Name));
+
+    /// <summary>Gets the text <c>FriendDeletedPlugIn_Description</c>.</summary>
+    public static string FriendDeletedPlugIn_Description => GetText(nameof(FriendDeletedPlugIn_Description));
+
+    /// <summary>Gets the text <c>FriendDeletedPlugIn_Name</c>.</summary>
+    public static string FriendDeletedPlugIn_Name => GetText(nameof(FriendDeletedPlugIn_Name));
+
+    /// <summary>Gets the text <c>FriendStateUpdatePlugIn_Description</c>.</summary>
+    public static string FriendStateUpdatePlugIn_Description => GetText(nameof(FriendStateUpdatePlugIn_Description));
+
+    /// <summary>Gets the text <c>FriendStateUpdatePlugIn_Name</c>.</summary>
+    public static string FriendStateUpdatePlugIn_Name => GetText(nameof(FriendStateUpdatePlugIn_Name));
+
+    /// <summary>Gets the text <c>FruitConsumptionResultPlugIn_Description</c>.</summary>
+    public static string FruitConsumptionResultPlugIn_Description => GetText(nameof(FruitConsumptionResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>FruitConsumptionResultPlugIn_Name</c>.</summary>
+    public static string FruitConsumptionResultPlugIn_Name => GetText(nameof(FruitConsumptionResultPlugIn_Name));
+
     /// <summary>Gets the text <c>GensGroupHandlerPlugIn_Description</c>.</summary>
     public static string GensGroupHandlerPlugIn_Description => GetText(nameof(GensGroupHandlerPlugIn_Description));
 
@@ -636,6 +1056,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>GensRewardRequestHandlerPlugIn_Name</c>.</summary>
     public static string GensRewardRequestHandlerPlugIn_Name => GetText(nameof(GensRewardRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>GensViewPlugIn_Description</c>.</summary>
+    public static string GensViewPlugIn_Description => GetText(nameof(GensViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>GensViewPlugIn_Name</c>.</summary>
+    public static string GensViewPlugIn_Name => GetText(nameof(GensViewPlugIn_Name));
 
     /// <summary>Gets the text <c>GoldenArcherWindowExitHandlerPlugIn_Description</c>.</summary>
     public static string GoldenArcherWindowExitHandlerPlugIn_Description => GetText(nameof(GoldenArcherWindowExitHandlerPlugIn_Description));
@@ -667,11 +1093,23 @@ public class PlugInResources
     /// <summary>Gets the text <c>GuildInfoRequestHandlerPlugIn_Name</c>.</summary>
     public static string GuildInfoRequestHandlerPlugIn_Name => GetText(nameof(GuildInfoRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>GuildJoinResponsePlugIn_Description</c>.</summary>
+    public static string GuildJoinResponsePlugIn_Description => GetText(nameof(GuildJoinResponsePlugIn_Description));
+
+    /// <summary>Gets the text <c>GuildJoinResponsePlugIn_Name</c>.</summary>
+    public static string GuildJoinResponsePlugIn_Name => GetText(nameof(GuildJoinResponsePlugIn_Name));
+
     /// <summary>Gets the text <c>GuildKickPlayerHandlerPlugIn_Description</c>.</summary>
     public static string GuildKickPlayerHandlerPlugIn_Description => GetText(nameof(GuildKickPlayerHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>GuildKickPlayerHandlerPlugIn_Name</c>.</summary>
     public static string GuildKickPlayerHandlerPlugIn_Name => GetText(nameof(GuildKickPlayerHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>GuildKickResultPlugIn_Description</c>.</summary>
+    public static string GuildKickResultPlugIn_Description => GetText(nameof(GuildKickResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>GuildKickResultPlugIn_Name</c>.</summary>
+    public static string GuildKickResultPlugIn_Name => GetText(nameof(GuildKickResultPlugIn_Name));
 
     /// <summary>Gets the text <c>GuildListRequestHandlerPlugIn_Description</c>.</summary>
     public static string GuildListRequestHandlerPlugIn_Description => GetText(nameof(GuildListRequestHandlerPlugIn_Description));
@@ -721,6 +1159,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>GuildWarResponseHandlerPlugIn_Name</c>.</summary>
     public static string GuildWarResponseHandlerPlugIn_Name => GetText(nameof(GuildWarResponseHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>GuildWarScoreUpdatePlugIn_Description</c>.</summary>
+    public static string GuildWarScoreUpdatePlugIn_Description => GetText(nameof(GuildWarScoreUpdatePlugIn_Description));
+
+    /// <summary>Gets the text <c>GuildWarScoreUpdatePlugIn_Name</c>.</summary>
+    public static string GuildWarScoreUpdatePlugIn_Name => GetText(nameof(GuildWarScoreUpdatePlugIn_Name));
+
     /// <summary>Gets the text <c>HitHandlerPlugIn075_Description</c>.</summary>
     public static string HitHandlerPlugIn075_Description => GetText(nameof(HitHandlerPlugIn075_Description));
 
@@ -733,11 +1177,29 @@ public class PlugInResources
     /// <summary>Gets the text <c>HitHandlerPlugIn_Name</c>.</summary>
     public static string HitHandlerPlugIn_Name => GetText(nameof(HitHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>HnmoBanNoticeViewPlugIn_Description</c>.</summary>
+    public static string HnmoBanNoticeViewPlugIn_Description => GetText(nameof(HnmoBanNoticeViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>HnmoBanNoticeViewPlugIn_Name</c>.</summary>
+    public static string HnmoBanNoticeViewPlugIn_Name => GetText(nameof(HnmoBanNoticeViewPlugIn_Name));
+
     /// <summary>Gets the text <c>IllusionTempleEnterHandlerPlugIn_Description</c>.</summary>
     public static string IllusionTempleEnterHandlerPlugIn_Description => GetText(nameof(IllusionTempleEnterHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>IllusionTempleEnterHandlerPlugIn_Name</c>.</summary>
     public static string IllusionTempleEnterHandlerPlugIn_Name => GetText(nameof(IllusionTempleEnterHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>IllusionTempleEventStateViewPlugIn_Description</c>.</summary>
+    public static string IllusionTempleEventStateViewPlugIn_Description => GetText(nameof(IllusionTempleEventStateViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>IllusionTempleEventStateViewPlugIn_Name</c>.</summary>
+    public static string IllusionTempleEventStateViewPlugIn_Name => GetText(nameof(IllusionTempleEventStateViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>IllusionTempleHolyItemRelicsViewPlugIn_Description</c>.</summary>
+    public static string IllusionTempleHolyItemRelicsViewPlugIn_Description => GetText(nameof(IllusionTempleHolyItemRelicsViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>IllusionTempleHolyItemRelicsViewPlugIn_Name</c>.</summary>
+    public static string IllusionTempleHolyItemRelicsViewPlugIn_Name => GetText(nameof(IllusionTempleHolyItemRelicsViewPlugIn_Name));
 
     /// <summary>Gets the text <c>IllusionTempleRewardRequestHandlerPlugIn_Description</c>.</summary>
     public static string IllusionTempleRewardRequestHandlerPlugIn_Description => GetText(nameof(IllusionTempleRewardRequestHandlerPlugIn_Description));
@@ -745,11 +1207,47 @@ public class PlugInResources
     /// <summary>Gets the text <c>IllusionTempleRewardRequestHandlerPlugIn_Name</c>.</summary>
     public static string IllusionTempleRewardRequestHandlerPlugIn_Name => GetText(nameof(IllusionTempleRewardRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>IllusionTempleScoreTableViewPlugIn_Description</c>.</summary>
+    public static string IllusionTempleScoreTableViewPlugIn_Description => GetText(nameof(IllusionTempleScoreTableViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>IllusionTempleScoreTableViewPlugIn_Name</c>.</summary>
+    public static string IllusionTempleScoreTableViewPlugIn_Name => GetText(nameof(IllusionTempleScoreTableViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>IllusionTempleSkillEndedViewPlugIn_Description</c>.</summary>
+    public static string IllusionTempleSkillEndedViewPlugIn_Description => GetText(nameof(IllusionTempleSkillEndedViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>IllusionTempleSkillEndedViewPlugIn_Name</c>.</summary>
+    public static string IllusionTempleSkillEndedViewPlugIn_Name => GetText(nameof(IllusionTempleSkillEndedViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>IllusionTempleSkillPointUpdateViewPlugIn_Description</c>.</summary>
+    public static string IllusionTempleSkillPointUpdateViewPlugIn_Description => GetText(nameof(IllusionTempleSkillPointUpdateViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>IllusionTempleSkillPointUpdateViewPlugIn_Name</c>.</summary>
+    public static string IllusionTempleSkillPointUpdateViewPlugIn_Name => GetText(nameof(IllusionTempleSkillPointUpdateViewPlugIn_Name));
+
     /// <summary>Gets the text <c>IllusionTempleSkillRequestHandlerPlugIn_Description</c>.</summary>
     public static string IllusionTempleSkillRequestHandlerPlugIn_Description => GetText(nameof(IllusionTempleSkillRequestHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>IllusionTempleSkillRequestHandlerPlugIn_Name</c>.</summary>
     public static string IllusionTempleSkillRequestHandlerPlugIn_Name => GetText(nameof(IllusionTempleSkillRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>IllusionTempleSkillUsageResultViewPlugIn_Description</c>.</summary>
+    public static string IllusionTempleSkillUsageResultViewPlugIn_Description => GetText(nameof(IllusionTempleSkillUsageResultViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>IllusionTempleSkillUsageResultViewPlugIn_Name</c>.</summary>
+    public static string IllusionTempleSkillUsageResultViewPlugIn_Name => GetText(nameof(IllusionTempleSkillUsageResultViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>IllusionTempleStateViewPlugIn_Description</c>.</summary>
+    public static string IllusionTempleStateViewPlugIn_Description => GetText(nameof(IllusionTempleStateViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>IllusionTempleStateViewPlugIn_Name</c>.</summary>
+    public static string IllusionTempleStateViewPlugIn_Name => GetText(nameof(IllusionTempleStateViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>IllusionTempleUserCountViewPlugIn_Description</c>.</summary>
+    public static string IllusionTempleUserCountViewPlugIn_Description => GetText(nameof(IllusionTempleUserCountViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>IllusionTempleUserCountViewPlugIn_Name</c>.</summary>
+    public static string IllusionTempleUserCountViewPlugIn_Name => GetText(nameof(IllusionTempleUserCountViewPlugIn_Name));
 
     /// <summary>Gets the text <c>ImperialGuardianEnterRequestHandlerPlugIn_Description</c>.</summary>
     public static string ImperialGuardianEnterRequestHandlerPlugIn_Description => GetText(nameof(ImperialGuardianEnterRequestHandlerPlugIn_Description));
@@ -763,17 +1261,89 @@ public class PlugInResources
     /// <summary>Gets the text <c>ImperialGuardianGroupHandlerPlugIn_Name</c>.</summary>
     public static string ImperialGuardianGroupHandlerPlugIn_Name => GetText(nameof(ImperialGuardianGroupHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>ImperialGuardianViewPlugIn_Description</c>.</summary>
+    public static string ImperialGuardianViewPlugIn_Description => GetText(nameof(ImperialGuardianViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>ImperialGuardianViewPlugIn_Name</c>.</summary>
+    public static string ImperialGuardianViewPlugIn_Name => GetText(nameof(ImperialGuardianViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>InitializeDuelPlugIn_Description</c>.</summary>
+    public static string InitializeDuelPlugIn_Description => GetText(nameof(InitializeDuelPlugIn_Description));
+
+    /// <summary>Gets the text <c>InitializeDuelPlugIn_Name</c>.</summary>
+    public static string InitializeDuelPlugIn_Name => GetText(nameof(InitializeDuelPlugIn_Name));
+
+    /// <summary>Gets the text <c>InitializeMessengerPlugIn_Description</c>.</summary>
+    public static string InitializeMessengerPlugIn_Description => GetText(nameof(InitializeMessengerPlugIn_Description));
+
+    /// <summary>Gets the text <c>InitializeMessengerPlugIn_Name</c>.</summary>
+    public static string InitializeMessengerPlugIn_Name => GetText(nameof(InitializeMessengerPlugIn_Name));
+
+    /// <summary>Gets the text <c>ItemAppearPlugIn_Description</c>.</summary>
+    public static string ItemAppearPlugIn_Description => GetText(nameof(ItemAppearPlugIn_Description));
+
+    /// <summary>Gets the text <c>ItemAppearPlugIn_Name</c>.</summary>
+    public static string ItemAppearPlugIn_Name => GetText(nameof(ItemAppearPlugIn_Name));
+
+    /// <summary>Gets the text <c>ItemDropResultPlugIn_Description</c>.</summary>
+    public static string ItemDropResultPlugIn_Description => GetText(nameof(ItemDropResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>ItemDropResultPlugIn_Name</c>.</summary>
+    public static string ItemDropResultPlugIn_Name => GetText(nameof(ItemDropResultPlugIn_Name));
+
+    /// <summary>Gets the text <c>ItemDurabilityChangedPlugIn_Description</c>.</summary>
+    public static string ItemDurabilityChangedPlugIn_Description => GetText(nameof(ItemDurabilityChangedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ItemDurabilityChangedPlugIn_Name</c>.</summary>
+    public static string ItemDurabilityChangedPlugIn_Name => GetText(nameof(ItemDurabilityChangedPlugIn_Name));
+
     /// <summary>Gets the text <c>ItemMoveExtendedHandlerPlugIn_Description</c>.</summary>
     public static string ItemMoveExtendedHandlerPlugIn_Description => GetText(nameof(ItemMoveExtendedHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>ItemMoveExtendedHandlerPlugIn_Name</c>.</summary>
     public static string ItemMoveExtendedHandlerPlugIn_Name => GetText(nameof(ItemMoveExtendedHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>ItemMoveFailedPlugIn_Description</c>.</summary>
+    public static string ItemMoveFailedPlugIn_Description => GetText(nameof(ItemMoveFailedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ItemMoveFailedPlugIn_Name</c>.</summary>
+    public static string ItemMoveFailedPlugIn_Name => GetText(nameof(ItemMoveFailedPlugIn_Name));
+
     /// <summary>Gets the text <c>ItemMoveHandlerPlugIn_Description</c>.</summary>
     public static string ItemMoveHandlerPlugIn_Description => GetText(nameof(ItemMoveHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>ItemMoveHandlerPlugIn_Name</c>.</summary>
     public static string ItemMoveHandlerPlugIn_Name => GetText(nameof(ItemMoveHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>ItemMovedPlugIn_Description</c>.</summary>
+    public static string ItemMovedPlugIn_Description => GetText(nameof(ItemMovedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ItemMovedPlugIn_Name</c>.</summary>
+    public static string ItemMovedPlugIn_Name => GetText(nameof(ItemMovedPlugIn_Name));
+
+    /// <summary>Gets the text <c>ItemPickUpFailedPlugIn_Description</c>.</summary>
+    public static string ItemPickUpFailedPlugIn_Description => GetText(nameof(ItemPickUpFailedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ItemPickUpFailedPlugIn_Name</c>.</summary>
+    public static string ItemPickUpFailedPlugIn_Name => GetText(nameof(ItemPickUpFailedPlugIn_Name));
+
+    /// <summary>Gets the text <c>ItemPriceSetResponsePlugIn_Description</c>.</summary>
+    public static string ItemPriceSetResponsePlugIn_Description => GetText(nameof(ItemPriceSetResponsePlugIn_Description));
+
+    /// <summary>Gets the text <c>ItemPriceSetResponsePlugIn_Name</c>.</summary>
+    public static string ItemPriceSetResponsePlugIn_Name => GetText(nameof(ItemPriceSetResponsePlugIn_Name));
+
+    /// <summary>Gets the text <c>ItemRegistrationResultPlugIn_Description</c>.</summary>
+    public static string ItemRegistrationResultPlugIn_Description => GetText(nameof(ItemRegistrationResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>ItemRegistrationResultPlugIn_Name</c>.</summary>
+    public static string ItemRegistrationResultPlugIn_Name => GetText(nameof(ItemRegistrationResultPlugIn_Name));
+
+    /// <summary>Gets the text <c>ItemRemovedPlugIn_Description</c>.</summary>
+    public static string ItemRemovedPlugIn_Description => GetText(nameof(ItemRemovedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ItemRemovedPlugIn_Name</c>.</summary>
+    public static string ItemRemovedPlugIn_Name => GetText(nameof(ItemRemovedPlugIn_Name));
 
     /// <summary>Gets the text <c>ItemRepairHandlerPlugIn075_Description</c>.</summary>
     public static string ItemRepairHandlerPlugIn075_Description => GetText(nameof(ItemRepairHandlerPlugIn075_Description));
@@ -787,6 +1357,48 @@ public class PlugInResources
     /// <summary>Gets the text <c>ItemRepairHandlerPlugIn_Name</c>.</summary>
     public static string ItemRepairHandlerPlugIn_Name => GetText(nameof(ItemRepairHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>ItemSerializer075_Description</c>.</summary>
+    public static string ItemSerializer075_Description => GetText(nameof(ItemSerializer075_Description));
+
+    /// <summary>Gets the text <c>ItemSerializer075_Name</c>.</summary>
+    public static string ItemSerializer075_Name => GetText(nameof(ItemSerializer075_Name));
+
+    /// <summary>Gets the text <c>ItemSerializer095_Description</c>.</summary>
+    public static string ItemSerializer095_Description => GetText(nameof(ItemSerializer095_Description));
+
+    /// <summary>Gets the text <c>ItemSerializer095_Name</c>.</summary>
+    public static string ItemSerializer095_Name => GetText(nameof(ItemSerializer095_Name));
+
+    /// <summary>Gets the text <c>ItemSerializerExtended_Description</c>.</summary>
+    public static string ItemSerializerExtended_Description => GetText(nameof(ItemSerializerExtended_Description));
+
+    /// <summary>Gets the text <c>ItemSerializerExtended_Name</c>.</summary>
+    public static string ItemSerializerExtended_Name => GetText(nameof(ItemSerializerExtended_Name));
+
+    /// <summary>Gets the text <c>ItemSerializer_Description</c>.</summary>
+    public static string ItemSerializer_Description => GetText(nameof(ItemSerializer_Description));
+
+    /// <summary>Gets the text <c>ItemSerializer_Name</c>.</summary>
+    public static string ItemSerializer_Name => GetText(nameof(ItemSerializer_Name));
+
+    /// <summary>Gets the text <c>ItemSoldByPlayerShopPlugIn_Description</c>.</summary>
+    public static string ItemSoldByPlayerShopPlugIn_Description => GetText(nameof(ItemSoldByPlayerShopPlugIn_Description));
+
+    /// <summary>Gets the text <c>ItemSoldByPlayerShopPlugIn_Name</c>.</summary>
+    public static string ItemSoldByPlayerShopPlugIn_Name => GetText(nameof(ItemSoldByPlayerShopPlugIn_Name));
+
+    /// <summary>Gets the text <c>ItemSoldToNpcPlugIn_Description</c>.</summary>
+    public static string ItemSoldToNpcPlugIn_Description => GetText(nameof(ItemSoldToNpcPlugIn_Description));
+
+    /// <summary>Gets the text <c>ItemSoldToNpcPlugIn_Name</c>.</summary>
+    public static string ItemSoldToNpcPlugIn_Name => GetText(nameof(ItemSoldToNpcPlugIn_Name));
+
+    /// <summary>Gets the text <c>ItemUpgradedPlugIn_Description</c>.</summary>
+    public static string ItemUpgradedPlugIn_Description => GetText(nameof(ItemUpgradedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ItemUpgradedPlugIn_Name</c>.</summary>
+    public static string ItemUpgradedPlugIn_Name => GetText(nameof(ItemUpgradedPlugIn_Name));
+
     /// <summary>Gets the text <c>JewelMixHandlerPlugIn_Description</c>.</summary>
     public static string JewelMixHandlerPlugIn_Description => GetText(nameof(JewelMixHandlerPlugIn_Description));
 
@@ -798,6 +1410,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>KanturuEnterRequestHandlerPlugIn_Name</c>.</summary>
     public static string KanturuEnterRequestHandlerPlugIn_Name => GetText(nameof(KanturuEnterRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>KanturuEventViewPlugIn_Description</c>.</summary>
+    public static string KanturuEventViewPlugIn_Description => GetText(nameof(KanturuEventViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>KanturuEventViewPlugIn_Name</c>.</summary>
+    public static string KanturuEventViewPlugIn_Name => GetText(nameof(KanturuEventViewPlugIn_Name));
 
     /// <summary>Gets the text <c>KanturuGroupHandlerPlugIn_Description</c>.</summary>
     public static string KanturuGroupHandlerPlugIn_Description => GetText(nameof(KanturuGroupHandlerPlugIn_Description));
@@ -811,11 +1429,29 @@ public class PlugInResources
     /// <summary>Gets the text <c>KanturuInfoRequestHandlerPlugIn_Name</c>.</summary>
     public static string KanturuInfoRequestHandlerPlugIn_Name => GetText(nameof(KanturuInfoRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>LegacyQuestRewardPlugIn_Description</c>.</summary>
+    public static string LegacyQuestRewardPlugIn_Description => GetText(nameof(LegacyQuestRewardPlugIn_Description));
+
+    /// <summary>Gets the text <c>LegacyQuestRewardPlugIn_Name</c>.</summary>
+    public static string LegacyQuestRewardPlugIn_Name => GetText(nameof(LegacyQuestRewardPlugIn_Name));
+
+    /// <summary>Gets the text <c>LegacyQuestStateDialogPlugIn_Description</c>.</summary>
+    public static string LegacyQuestStateDialogPlugIn_Description => GetText(nameof(LegacyQuestStateDialogPlugIn_Description));
+
+    /// <summary>Gets the text <c>LegacyQuestStateDialogPlugIn_Name</c>.</summary>
+    public static string LegacyQuestStateDialogPlugIn_Name => GetText(nameof(LegacyQuestStateDialogPlugIn_Name));
+
     /// <summary>Gets the text <c>LetterDeleteHandlerPlugIn_Description</c>.</summary>
     public static string LetterDeleteHandlerPlugIn_Description => GetText(nameof(LetterDeleteHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>LetterDeleteHandlerPlugIn_Name</c>.</summary>
     public static string LetterDeleteHandlerPlugIn_Name => GetText(nameof(LetterDeleteHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>LetterDeletedPlugIn_Description</c>.</summary>
+    public static string LetterDeletedPlugIn_Description => GetText(nameof(LetterDeletedPlugIn_Description));
+
+    /// <summary>Gets the text <c>LetterDeletedPlugIn_Name</c>.</summary>
+    public static string LetterDeletedPlugIn_Name => GetText(nameof(LetterDeletedPlugIn_Name));
 
     /// <summary>Gets the text <c>LetterReadRequestHandlerPlugIn_Description</c>.</summary>
     public static string LetterReadRequestHandlerPlugIn_Description => GetText(nameof(LetterReadRequestHandlerPlugIn_Description));
@@ -828,6 +1464,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>LetterSendHandlerPlugIn_Name</c>.</summary>
     public static string LetterSendHandlerPlugIn_Name => GetText(nameof(LetterSendHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>LetterSendResultPlugIn_Description</c>.</summary>
+    public static string LetterSendResultPlugIn_Description => GetText(nameof(LetterSendResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>LetterSendResultPlugIn_Name</c>.</summary>
+    public static string LetterSendResultPlugIn_Name => GetText(nameof(LetterSendResultPlugIn_Name));
 
     /// <summary>Gets the text <c>LogInHandlerPlugIn_Description</c>.</summary>
     public static string LogInHandlerPlugIn_Description => GetText(nameof(LogInHandlerPlugIn_Description));
@@ -853,17 +1495,65 @@ public class PlugInResources
     /// <summary>Gets the text <c>LogOutHandlerPlugIn_Name</c>.</summary>
     public static string LogOutHandlerPlugIn_Name => GetText(nameof(LogOutHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>LogoutPlugIn_Description</c>.</summary>
+    public static string LogoutPlugIn_Description => GetText(nameof(LogoutPlugIn_Description));
+
+    /// <summary>Gets the text <c>LogoutPlugIn_Name</c>.</summary>
+    public static string LogoutPlugIn_Name => GetText(nameof(LogoutPlugIn_Name));
+
     /// <summary>Gets the text <c>MagicEffectCancelHandlerPlugIn_Description</c>.</summary>
     public static string MagicEffectCancelHandlerPlugIn_Description => GetText(nameof(MagicEffectCancelHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>MagicEffectCancelHandlerPlugIn_Name</c>.</summary>
     public static string MagicEffectCancelHandlerPlugIn_Name => GetText(nameof(MagicEffectCancelHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>MapChangeExtendedPlugIn_Description</c>.</summary>
+    public static string MapChangeExtendedPlugIn_Description => GetText(nameof(MapChangeExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>MapChangeExtendedPlugIn_Name</c>.</summary>
+    public static string MapChangeExtendedPlugIn_Name => GetText(nameof(MapChangeExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>MapChangePlugIn075_Description</c>.</summary>
+    public static string MapChangePlugIn075_Description => GetText(nameof(MapChangePlugIn075_Description));
+
+    /// <summary>Gets the text <c>MapChangePlugIn075_Name</c>.</summary>
+    public static string MapChangePlugIn075_Name => GetText(nameof(MapChangePlugIn075_Name));
+
+    /// <summary>Gets the text <c>MapChangePlugIn_Description</c>.</summary>
+    public static string MapChangePlugIn_Description => GetText(nameof(MapChangePlugIn_Description));
+
+    /// <summary>Gets the text <c>MapChangePlugIn_Name</c>.</summary>
+    public static string MapChangePlugIn_Name => GetText(nameof(MapChangePlugIn_Name));
+
+    /// <summary>Gets the text <c>MapEventStateUpdatePlugIn_Description</c>.</summary>
+    public static string MapEventStateUpdatePlugIn_Description => GetText(nameof(MapEventStateUpdatePlugIn_Description));
+
+    /// <summary>Gets the text <c>MapEventStateUpdatePlugIn_Name</c>.</summary>
+    public static string MapEventStateUpdatePlugIn_Name => GetText(nameof(MapEventStateUpdatePlugIn_Name));
+
+    /// <summary>Gets the text <c>MasterSkillLevelChangedPlugIn_Description</c>.</summary>
+    public static string MasterSkillLevelChangedPlugIn_Description => GetText(nameof(MasterSkillLevelChangedPlugIn_Description));
+
+    /// <summary>Gets the text <c>MasterSkillLevelChangedPlugIn_Name</c>.</summary>
+    public static string MasterSkillLevelChangedPlugIn_Name => GetText(nameof(MasterSkillLevelChangedPlugIn_Name));
+
     /// <summary>Gets the text <c>MiniGameOpeningStateRequestHandlerPlugIn_Description</c>.</summary>
     public static string MiniGameOpeningStateRequestHandlerPlugIn_Description => GetText(nameof(MiniGameOpeningStateRequestHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>MiniGameOpeningStateRequestHandlerPlugIn_Name</c>.</summary>
     public static string MiniGameOpeningStateRequestHandlerPlugIn_Name => GetText(nameof(MiniGameOpeningStateRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>MiniGameScoreTableViewPlugin_Description</c>.</summary>
+    public static string MiniGameScoreTableViewPlugin_Description => GetText(nameof(MiniGameScoreTableViewPlugin_Description));
+
+    /// <summary>Gets the text <c>MiniGameScoreTableViewPlugin_Name</c>.</summary>
+    public static string MiniGameScoreTableViewPlugin_Name => GetText(nameof(MiniGameScoreTableViewPlugin_Name));
+
+    /// <summary>Gets the text <c>MuHelperConfigurationUpdatePlugIn_Description</c>.</summary>
+    public static string MuHelperConfigurationUpdatePlugIn_Description => GetText(nameof(MuHelperConfigurationUpdatePlugIn_Description));
+
+    /// <summary>Gets the text <c>MuHelperConfigurationUpdatePlugIn_Name</c>.</summary>
+    public static string MuHelperConfigurationUpdatePlugIn_Name => GetText(nameof(MuHelperConfigurationUpdatePlugIn_Name));
 
     /// <summary>Gets the text <c>MuHelperGroupHandler_Description</c>.</summary>
     public static string MuHelperGroupHandler_Description => GetText(nameof(MuHelperGroupHandler_Description));
@@ -877,17 +1567,125 @@ public class PlugInResources
     /// <summary>Gets the text <c>MuHelperSaveDataRequestHandlerPlugin_Name</c>.</summary>
     public static string MuHelperSaveDataRequestHandlerPlugin_Name => GetText(nameof(MuHelperSaveDataRequestHandlerPlugin_Name));
 
+    /// <summary>Gets the text <c>MuHelperSettingsInitializationPlugIn_Description</c>.</summary>
+    public static string MuHelperSettingsInitializationPlugIn_Description => GetText(nameof(MuHelperSettingsInitializationPlugIn_Description));
+
+    /// <summary>Gets the text <c>MuHelperSettingsInitializationPlugIn_Name</c>.</summary>
+    public static string MuHelperSettingsInitializationPlugIn_Name => GetText(nameof(MuHelperSettingsInitializationPlugIn_Name));
+
     /// <summary>Gets the text <c>MuHelperStatusChangeRequestHandlerPlugIn_Description</c>.</summary>
     public static string MuHelperStatusChangeRequestHandlerPlugIn_Description => GetText(nameof(MuHelperStatusChangeRequestHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>MuHelperStatusChangeRequestHandlerPlugIn_Name</c>.</summary>
     public static string MuHelperStatusChangeRequestHandlerPlugIn_Name => GetText(nameof(MuHelperStatusChangeRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>MuHelperStatusUpdatePlugIn_Description</c>.</summary>
+    public static string MuHelperStatusUpdatePlugIn_Description => GetText(nameof(MuHelperStatusUpdatePlugIn_Description));
+
+    /// <summary>Gets the text <c>MuHelperStatusUpdatePlugIn_Name</c>.</summary>
+    public static string MuHelperStatusUpdatePlugIn_Name => GetText(nameof(MuHelperStatusUpdatePlugIn_Name));
+
+    /// <summary>Gets the text <c>NewNpcsInScopePlugIn075_Description</c>.</summary>
+    public static string NewNpcsInScopePlugIn075_Description => GetText(nameof(NewNpcsInScopePlugIn075_Description));
+
+    /// <summary>Gets the text <c>NewNpcsInScopePlugIn075_Name</c>.</summary>
+    public static string NewNpcsInScopePlugIn075_Name => GetText(nameof(NewNpcsInScopePlugIn075_Name));
+
+    /// <summary>Gets the text <c>NewNpcsInScopePlugIn095_Description</c>.</summary>
+    public static string NewNpcsInScopePlugIn095_Description => GetText(nameof(NewNpcsInScopePlugIn095_Description));
+
+    /// <summary>Gets the text <c>NewNpcsInScopePlugIn095_Name</c>.</summary>
+    public static string NewNpcsInScopePlugIn095_Name => GetText(nameof(NewNpcsInScopePlugIn095_Name));
+
+    /// <summary>Gets the text <c>NewNpcsInScopePlugIn_Description</c>.</summary>
+    public static string NewNpcsInScopePlugIn_Description => GetText(nameof(NewNpcsInScopePlugIn_Description));
+
+    /// <summary>Gets the text <c>NewNpcsInScopePlugIn_Name</c>.</summary>
+    public static string NewNpcsInScopePlugIn_Name => GetText(nameof(NewNpcsInScopePlugIn_Name));
+
+    /// <summary>Gets the text <c>NewPlayersInScopeExtendedPlugIn_Description</c>.</summary>
+    public static string NewPlayersInScopeExtendedPlugIn_Description => GetText(nameof(NewPlayersInScopeExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>NewPlayersInScopeExtendedPlugIn_Name</c>.</summary>
+    public static string NewPlayersInScopeExtendedPlugIn_Name => GetText(nameof(NewPlayersInScopeExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>NewPlayersInScopePlugIn075_Description</c>.</summary>
+    public static string NewPlayersInScopePlugIn075_Description => GetText(nameof(NewPlayersInScopePlugIn075_Description));
+
+    /// <summary>Gets the text <c>NewPlayersInScopePlugIn075_Name</c>.</summary>
+    public static string NewPlayersInScopePlugIn075_Name => GetText(nameof(NewPlayersInScopePlugIn075_Name));
+
+    /// <summary>Gets the text <c>NewPlayersInScopePlugIn095_Description</c>.</summary>
+    public static string NewPlayersInScopePlugIn095_Description => GetText(nameof(NewPlayersInScopePlugIn095_Description));
+
+    /// <summary>Gets the text <c>NewPlayersInScopePlugIn095_Name</c>.</summary>
+    public static string NewPlayersInScopePlugIn095_Name => GetText(nameof(NewPlayersInScopePlugIn095_Name));
+
+    /// <summary>Gets the text <c>NewPlayersInScopePlugIn_Description</c>.</summary>
+    public static string NewPlayersInScopePlugIn_Description => GetText(nameof(NewPlayersInScopePlugIn_Description));
+
+    /// <summary>Gets the text <c>NewPlayersInScopePlugIn_Name</c>.</summary>
+    public static string NewPlayersInScopePlugIn_Name => GetText(nameof(NewPlayersInScopePlugIn_Name));
+
     /// <summary>Gets the text <c>NpcActionGroupHandlerPlugIn_Description</c>.</summary>
     public static string NpcActionGroupHandlerPlugIn_Description => GetText(nameof(NpcActionGroupHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>NpcActionGroupHandlerPlugIn_Name</c>.</summary>
     public static string NpcActionGroupHandlerPlugIn_Name => GetText(nameof(NpcActionGroupHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>NpcDialogClosedPlugIn075_Description</c>.</summary>
+    public static string NpcDialogClosedPlugIn075_Description => GetText(nameof(NpcDialogClosedPlugIn075_Description));
+
+    /// <summary>Gets the text <c>NpcDialogClosedPlugIn075_Name</c>.</summary>
+    public static string NpcDialogClosedPlugIn075_Name => GetText(nameof(NpcDialogClosedPlugIn075_Name));
+
+    /// <summary>Gets the text <c>NpcItemBoughtPlugIn_Description</c>.</summary>
+    public static string NpcItemBoughtPlugIn_Description => GetText(nameof(NpcItemBoughtPlugIn_Description));
+
+    /// <summary>Gets the text <c>NpcItemBoughtPlugIn_Name</c>.</summary>
+    public static string NpcItemBoughtPlugIn_Name => GetText(nameof(NpcItemBoughtPlugIn_Name));
+
+    /// <summary>Gets the text <c>ObjectGotKilledPlugIn_Description</c>.</summary>
+    public static string ObjectGotKilledPlugIn_Description => GetText(nameof(ObjectGotKilledPlugIn_Description));
+
+    /// <summary>Gets the text <c>ObjectGotKilledPlugIn_Name</c>.</summary>
+    public static string ObjectGotKilledPlugIn_Name => GetText(nameof(ObjectGotKilledPlugIn_Name));
+
+    /// <summary>Gets the text <c>ObjectMovedPlugIn075_Description</c>.</summary>
+    public static string ObjectMovedPlugIn075_Description => GetText(nameof(ObjectMovedPlugIn075_Description));
+
+    /// <summary>Gets the text <c>ObjectMovedPlugIn075_Name</c>.</summary>
+    public static string ObjectMovedPlugIn075_Name => GetText(nameof(ObjectMovedPlugIn075_Name));
+
+    /// <summary>Gets the text <c>ObjectMovedPlugInExtended_Description</c>.</summary>
+    public static string ObjectMovedPlugInExtended_Description => GetText(nameof(ObjectMovedPlugInExtended_Description));
+
+    /// <summary>Gets the text <c>ObjectMovedPlugInExtended_Name</c>.</summary>
+    public static string ObjectMovedPlugInExtended_Name => GetText(nameof(ObjectMovedPlugInExtended_Name));
+
+    /// <summary>Gets the text <c>ObjectMovedPlugIn_Description</c>.</summary>
+    public static string ObjectMovedPlugIn_Description => GetText(nameof(ObjectMovedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ObjectMovedPlugIn_Name</c>.</summary>
+    public static string ObjectMovedPlugIn_Name => GetText(nameof(ObjectMovedPlugIn_Name));
+
+    /// <summary>Gets the text <c>ObjectsOutOfScopePlugIn_Description</c>.</summary>
+    public static string ObjectsOutOfScopePlugIn_Description => GetText(nameof(ObjectsOutOfScopePlugIn_Description));
+
+    /// <summary>Gets the text <c>ObjectsOutOfScopePlugIn_Name</c>.</summary>
+    public static string ObjectsOutOfScopePlugIn_Name => GetText(nameof(ObjectsOutOfScopePlugIn_Name));
+
+    /// <summary>Gets the text <c>OpenNpcWindowPlugIn_Description</c>.</summary>
+    public static string OpenNpcWindowPlugIn_Description => GetText(nameof(OpenNpcWindowPlugIn_Description));
+
+    /// <summary>Gets the text <c>OpenNpcWindowPlugIn_Name</c>.</summary>
+    public static string OpenNpcWindowPlugIn_Name => GetText(nameof(OpenNpcWindowPlugIn_Name));
+
+    /// <summary>Gets the text <c>PartyHealthViewPlugIn_Description</c>.</summary>
+    public static string PartyHealthViewPlugIn_Description => GetText(nameof(PartyHealthViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>PartyHealthViewPlugIn_Name</c>.</summary>
+    public static string PartyHealthViewPlugIn_Name => GetText(nameof(PartyHealthViewPlugIn_Name));
 
     /// <summary>Gets the text <c>PartyKickHandlerPlugIn_Description</c>.</summary>
     public static string PartyKickHandlerPlugIn_Description => GetText(nameof(PartyKickHandlerPlugIn_Description));
@@ -901,6 +1699,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>PartyListRequestHandlerPlugIn_Name</c>.</summary>
     public static string PartyListRequestHandlerPlugIn_Name => GetText(nameof(PartyListRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>PartyMemberRemovedPlugIn_Description</c>.</summary>
+    public static string PartyMemberRemovedPlugIn_Description => GetText(nameof(PartyMemberRemovedPlugIn_Description));
+
+    /// <summary>Gets the text <c>PartyMemberRemovedPlugIn_Name</c>.</summary>
+    public static string PartyMemberRemovedPlugIn_Name => GetText(nameof(PartyMemberRemovedPlugIn_Name));
+
     /// <summary>Gets the text <c>PartyRequestHandlerPlugIn_Description</c>.</summary>
     public static string PartyRequestHandlerPlugIn_Description => GetText(nameof(PartyRequestHandlerPlugIn_Description));
 
@@ -913,6 +1717,18 @@ public class PlugInResources
     /// <summary>Gets the text <c>PartyResponseHandlerPlugIn_Name</c>.</summary>
     public static string PartyResponseHandlerPlugIn_Name => GetText(nameof(PartyResponseHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>PetAttackViewPlugIn_Description</c>.</summary>
+    public static string PetAttackViewPlugIn_Description => GetText(nameof(PetAttackViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>PetAttackViewPlugIn_Name</c>.</summary>
+    public static string PetAttackViewPlugIn_Name => GetText(nameof(PetAttackViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>PetBehaviourChangedViewPlugIn_Description</c>.</summary>
+    public static string PetBehaviourChangedViewPlugIn_Description => GetText(nameof(PetBehaviourChangedViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>PetBehaviourChangedViewPlugIn_Name</c>.</summary>
+    public static string PetBehaviourChangedViewPlugIn_Name => GetText(nameof(PetBehaviourChangedViewPlugIn_Name));
+
     /// <summary>Gets the text <c>PetCommandRequestHandlerPlugIn_Description</c>.</summary>
     public static string PetCommandRequestHandlerPlugIn_Description => GetText(nameof(PetCommandRequestHandlerPlugIn_Description));
 
@@ -924,6 +1740,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>PetInfoRequestHandlerPlugIn_Name</c>.</summary>
     public static string PetInfoRequestHandlerPlugIn_Name => GetText(nameof(PetInfoRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>PetInfoViewPlugIn_Description</c>.</summary>
+    public static string PetInfoViewPlugIn_Description => GetText(nameof(PetInfoViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>PetInfoViewPlugIn_Name</c>.</summary>
+    public static string PetInfoViewPlugIn_Name => GetText(nameof(PetInfoViewPlugIn_Name));
 
     /// <summary>Gets the text <c>PickupItemHandlerPlugIn075_Description</c>.</summary>
     public static string PickupItemHandlerPlugIn075_Description => GetText(nameof(PickupItemHandlerPlugIn075_Description));
@@ -949,11 +1771,29 @@ public class PlugInResources
     /// <summary>Gets the text <c>PingResponseHandlerPlugIn_Name</c>.</summary>
     public static string PingResponseHandlerPlugIn_Name => GetText(nameof(PingResponseHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>PlayerLeftGuildPlugIn_Description</c>.</summary>
+    public static string PlayerLeftGuildPlugIn_Description => GetText(nameof(PlayerLeftGuildPlugIn_Description));
+
+    /// <summary>Gets the text <c>PlayerLeftGuildPlugIn_Name</c>.</summary>
+    public static string PlayerLeftGuildPlugIn_Name => GetText(nameof(PlayerLeftGuildPlugIn_Name));
+
     /// <summary>Gets the text <c>PlayerShopBuyRequestPacketHandlerPlugIn_Description</c>.</summary>
     public static string PlayerShopBuyRequestPacketHandlerPlugIn_Description => GetText(nameof(PlayerShopBuyRequestPacketHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>PlayerShopBuyRequestPacketHandlerPlugIn_Name</c>.</summary>
     public static string PlayerShopBuyRequestPacketHandlerPlugIn_Name => GetText(nameof(PlayerShopBuyRequestPacketHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>PlayerShopBuyRequestResultExtendedPlugIn_Description</c>.</summary>
+    public static string PlayerShopBuyRequestResultExtendedPlugIn_Description => GetText(nameof(PlayerShopBuyRequestResultExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>PlayerShopBuyRequestResultExtendedPlugIn_Name</c>.</summary>
+    public static string PlayerShopBuyRequestResultExtendedPlugIn_Name => GetText(nameof(PlayerShopBuyRequestResultExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>PlayerShopBuyRequestResultPlugIn_Description</c>.</summary>
+    public static string PlayerShopBuyRequestResultPlugIn_Description => GetText(nameof(PlayerShopBuyRequestResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>PlayerShopBuyRequestResultPlugIn_Name</c>.</summary>
+    public static string PlayerShopBuyRequestResultPlugIn_Name => GetText(nameof(PlayerShopBuyRequestResultPlugIn_Name));
 
     /// <summary>Gets the text <c>PlayerShopClosePacketHandlerPlugIn_Description</c>.</summary>
     public static string PlayerShopClosePacketHandlerPlugIn_Description => GetText(nameof(PlayerShopClosePacketHandlerPlugIn_Description));
@@ -961,11 +1801,23 @@ public class PlugInResources
     /// <summary>Gets the text <c>PlayerShopClosePacketHandlerPlugIn_Name</c>.</summary>
     public static string PlayerShopClosePacketHandlerPlugIn_Name => GetText(nameof(PlayerShopClosePacketHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>PlayerShopClosedPlugIn_Description</c>.</summary>
+    public static string PlayerShopClosedPlugIn_Description => GetText(nameof(PlayerShopClosedPlugIn_Description));
+
+    /// <summary>Gets the text <c>PlayerShopClosedPlugIn_Name</c>.</summary>
+    public static string PlayerShopClosedPlugIn_Name => GetText(nameof(PlayerShopClosedPlugIn_Name));
+
     /// <summary>Gets the text <c>PlayerShopOpenPacketHandlerPlugIn_Description</c>.</summary>
     public static string PlayerShopOpenPacketHandlerPlugIn_Description => GetText(nameof(PlayerShopOpenPacketHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>PlayerShopOpenPacketHandlerPlugIn_Name</c>.</summary>
     public static string PlayerShopOpenPacketHandlerPlugIn_Name => GetText(nameof(PlayerShopOpenPacketHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>PlayerShopOpenedPlugIn_Description</c>.</summary>
+    public static string PlayerShopOpenedPlugIn_Description => GetText(nameof(PlayerShopOpenedPlugIn_Description));
+
+    /// <summary>Gets the text <c>PlayerShopOpenedPlugIn_Name</c>.</summary>
+    public static string PlayerShopOpenedPlugIn_Name => GetText(nameof(PlayerShopOpenedPlugIn_Name));
 
     /// <summary>Gets the text <c>PlayerShopRequestItemListPacketHandlerPlugIn_Description</c>.</summary>
     public static string PlayerShopRequestItemListPacketHandlerPlugIn_Description => GetText(nameof(PlayerShopRequestItemListPacketHandlerPlugIn_Description));
@@ -991,6 +1843,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>QuestCancelRequestHandlerPlugIn_Name</c>.</summary>
     public static string QuestCancelRequestHandlerPlugIn_Name => GetText(nameof(QuestCancelRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>QuestCancelledPlugIn_Description</c>.</summary>
+    public static string QuestCancelledPlugIn_Description => GetText(nameof(QuestCancelledPlugIn_Description));
+
+    /// <summary>Gets the text <c>QuestCancelledPlugIn_Name</c>.</summary>
+    public static string QuestCancelledPlugIn_Name => GetText(nameof(QuestCancelledPlugIn_Name));
+
     /// <summary>Gets the text <c>QuestClientActionHandlerPlugIn_Description</c>.</summary>
     public static string QuestClientActionHandlerPlugIn_Description => GetText(nameof(QuestClientActionHandlerPlugIn_Description));
 
@@ -1002,6 +1860,18 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>QuestCompletionRequestHandlerPlugIn_Name</c>.</summary>
     public static string QuestCompletionRequestHandlerPlugIn_Name => GetText(nameof(QuestCompletionRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>QuestCompletionResponsePlugIn_Description</c>.</summary>
+    public static string QuestCompletionResponsePlugIn_Description => GetText(nameof(QuestCompletionResponsePlugIn_Description));
+
+    /// <summary>Gets the text <c>QuestCompletionResponsePlugIn_Name</c>.</summary>
+    public static string QuestCompletionResponsePlugIn_Name => GetText(nameof(QuestCompletionResponsePlugIn_Name));
+
+    /// <summary>Gets the text <c>QuestEventResponsePlugIn_Description</c>.</summary>
+    public static string QuestEventResponsePlugIn_Description => GetText(nameof(QuestEventResponsePlugIn_Description));
+
+    /// <summary>Gets the text <c>QuestEventResponsePlugIn_Name</c>.</summary>
+    public static string QuestEventResponsePlugIn_Name => GetText(nameof(QuestEventResponsePlugIn_Name));
 
     /// <summary>Gets the text <c>QuestGroupHandlerPlugIn_Description</c>.</summary>
     public static string QuestGroupHandlerPlugIn_Description => GetText(nameof(QuestGroupHandlerPlugIn_Description));
@@ -1015,11 +1885,29 @@ public class PlugInResources
     /// <summary>Gets the text <c>QuestProceedRequestHandlerPlugIn_Name</c>.</summary>
     public static string QuestProceedRequestHandlerPlugIn_Name => GetText(nameof(QuestProceedRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>QuestProgressExtendedPlugIn_Description</c>.</summary>
+    public static string QuestProgressExtendedPlugIn_Description => GetText(nameof(QuestProgressExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>QuestProgressExtendedPlugIn_Name</c>.</summary>
+    public static string QuestProgressExtendedPlugIn_Name => GetText(nameof(QuestProgressExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>QuestProgressPlugIn_Description</c>.</summary>
+    public static string QuestProgressPlugIn_Description => GetText(nameof(QuestProgressPlugIn_Description));
+
+    /// <summary>Gets the text <c>QuestProgressPlugIn_Name</c>.</summary>
+    public static string QuestProgressPlugIn_Name => GetText(nameof(QuestProgressPlugIn_Name));
+
     /// <summary>Gets the text <c>QuestSelectRequestHandlerPlugIn_Description</c>.</summary>
     public static string QuestSelectRequestHandlerPlugIn_Description => GetText(nameof(QuestSelectRequestHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>QuestSelectRequestHandlerPlugIn_Name</c>.</summary>
     public static string QuestSelectRequestHandlerPlugIn_Name => GetText(nameof(QuestSelectRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>QuestStartedPlugIn_Description</c>.</summary>
+    public static string QuestStartedPlugIn_Description => GetText(nameof(QuestStartedPlugIn_Description));
+
+    /// <summary>Gets the text <c>QuestStartedPlugIn_Name</c>.</summary>
+    public static string QuestStartedPlugIn_Name => GetText(nameof(QuestStartedPlugIn_Name));
 
     /// <summary>Gets the text <c>QuestStateListLegacyRequestHandlerPlugIn_Description</c>.</summary>
     public static string QuestStateListLegacyRequestHandlerPlugIn_Description => GetText(nameof(QuestStateListLegacyRequestHandlerPlugIn_Description));
@@ -1033,11 +1921,29 @@ public class PlugInResources
     /// <summary>Gets the text <c>QuestStateRequestHandlerPlugIn_Name</c>.</summary>
     public static string QuestStateRequestHandlerPlugIn_Name => GetText(nameof(QuestStateRequestHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>QuestStateResponseExtendedPlugIn_Description</c>.</summary>
+    public static string QuestStateResponseExtendedPlugIn_Description => GetText(nameof(QuestStateResponseExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>QuestStateResponseExtendedPlugIn_Name</c>.</summary>
+    public static string QuestStateResponseExtendedPlugIn_Name => GetText(nameof(QuestStateResponseExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>QuestStateResponsePlugIn_Description</c>.</summary>
+    public static string QuestStateResponsePlugIn_Description => GetText(nameof(QuestStateResponsePlugIn_Description));
+
+    /// <summary>Gets the text <c>QuestStateResponsePlugIn_Name</c>.</summary>
+    public static string QuestStateResponsePlugIn_Name => GetText(nameof(QuestStateResponsePlugIn_Name));
+
     /// <summary>Gets the text <c>QuestStateSetLegacyRequestHandlerPlugIn_Description</c>.</summary>
     public static string QuestStateSetLegacyRequestHandlerPlugIn_Description => GetText(nameof(QuestStateSetLegacyRequestHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>QuestStateSetLegacyRequestHandlerPlugIn_Name</c>.</summary>
     public static string QuestStateSetLegacyRequestHandlerPlugIn_Name => GetText(nameof(QuestStateSetLegacyRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>QuestStepInfoPlugIn_Description</c>.</summary>
+    public static string QuestStepInfoPlugIn_Description => GetText(nameof(QuestStepInfoPlugIn_Description));
+
+    /// <summary>Gets the text <c>QuestStepInfoPlugIn_Name</c>.</summary>
+    public static string QuestStepInfoPlugIn_Name => GetText(nameof(QuestStepInfoPlugIn_Name));
 
     /// <summary>Gets the text <c>RageSkillAttackHandlerPlugIn_Description</c>.</summary>
     public static string RageSkillAttackHandlerPlugIn_Description => GetText(nameof(RageSkillAttackHandlerPlugIn_Description));
@@ -1050,6 +1956,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>RageSkillAttackRequestHandlerPlugIn_Name</c>.</summary>
     public static string RageSkillAttackRequestHandlerPlugIn_Name => GetText(nameof(RageSkillAttackRequestHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>RaklionEventViewPlugIn_Description</c>.</summary>
+    public static string RaklionEventViewPlugIn_Description => GetText(nameof(RaklionEventViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>RaklionEventViewPlugIn_Name</c>.</summary>
+    public static string RaklionEventViewPlugIn_Name => GetText(nameof(RaklionEventViewPlugIn_Name));
 
     /// <summary>Gets the text <c>RaklionStateInfoRequestHandlerPlugIn_Description</c>.</summary>
     public static string RaklionStateInfoRequestHandlerPlugIn_Description => GetText(nameof(RaklionStateInfoRequestHandlerPlugIn_Description));
@@ -1069,17 +1981,503 @@ public class PlugInResources
     /// <summary>Gets the text <c>RemoveVaultPinPlugIn_Name</c>.</summary>
     public static string RemoveVaultPinPlugIn_Name => GetText(nameof(RemoveVaultPinPlugIn_Name));
 
+    /// <summary>Gets the text <c>RequestedItemConsumptionFailedExtendedPlugIn_Description</c>.</summary>
+    public static string RequestedItemConsumptionFailedExtendedPlugIn_Description => GetText(nameof(RequestedItemConsumptionFailedExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>RequestedItemConsumptionFailedExtendedPlugIn_Name</c>.</summary>
+    public static string RequestedItemConsumptionFailedExtendedPlugIn_Name => GetText(nameof(RequestedItemConsumptionFailedExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>RequestedItemConsumptionFailedPlugIn_Description</c>.</summary>
+    public static string RequestedItemConsumptionFailedPlugIn_Description => GetText(nameof(RequestedItemConsumptionFailedPlugIn_Description));
+
+    /// <summary>Gets the text <c>RequestedItemConsumptionFailedPlugIn_Name</c>.</summary>
+    public static string RequestedItemConsumptionFailedPlugIn_Name => GetText(nameof(RequestedItemConsumptionFailedPlugIn_Name));
+
+    /// <summary>Gets the text <c>RequestedTradeMoneyHasBeenSetPlugIn_Description</c>.</summary>
+    public static string RequestedTradeMoneyHasBeenSetPlugIn_Description => GetText(nameof(RequestedTradeMoneyHasBeenSetPlugIn_Description));
+
+    /// <summary>Gets the text <c>RequestedTradeMoneyHasBeenSetPlugIn_Name</c>.</summary>
+    public static string RequestedTradeMoneyHasBeenSetPlugIn_Name => GetText(nameof(RequestedTradeMoneyHasBeenSetPlugIn_Name));
+
+    /// <summary>Gets the text <c>RespawnAfterDeathExtendedPlugIn_Description</c>.</summary>
+    public static string RespawnAfterDeathExtendedPlugIn_Description => GetText(nameof(RespawnAfterDeathExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>RespawnAfterDeathExtendedPlugIn_Name</c>.</summary>
+    public static string RespawnAfterDeathExtendedPlugIn_Name => GetText(nameof(RespawnAfterDeathExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>RespawnAfterDeathPlugIn075_Description</c>.</summary>
+    public static string RespawnAfterDeathPlugIn075_Description => GetText(nameof(RespawnAfterDeathPlugIn075_Description));
+
+    /// <summary>Gets the text <c>RespawnAfterDeathPlugIn075_Name</c>.</summary>
+    public static string RespawnAfterDeathPlugIn075_Name => GetText(nameof(RespawnAfterDeathPlugIn075_Name));
+
+    /// <summary>Gets the text <c>RespawnAfterDeathPlugIn095_Description</c>.</summary>
+    public static string RespawnAfterDeathPlugIn095_Description => GetText(nameof(RespawnAfterDeathPlugIn095_Description));
+
+    /// <summary>Gets the text <c>RespawnAfterDeathPlugIn095_Name</c>.</summary>
+    public static string RespawnAfterDeathPlugIn095_Name => GetText(nameof(RespawnAfterDeathPlugIn095_Name));
+
+    /// <summary>Gets the text <c>RespawnAfterDeathPlugIn_Description</c>.</summary>
+    public static string RespawnAfterDeathPlugIn_Description => GetText(nameof(RespawnAfterDeathPlugIn_Description));
+
+    /// <summary>Gets the text <c>RespawnAfterDeathPlugIn_Name</c>.</summary>
+    public static string RespawnAfterDeathPlugIn_Name => GetText(nameof(RespawnAfterDeathPlugIn_Name));
+
     /// <summary>Gets the text <c>SellItemToNpcHandlerPlugIn_Description</c>.</summary>
     public static string SellItemToNpcHandlerPlugIn_Description => GetText(nameof(SellItemToNpcHandlerPlugIn_Description));
 
     /// <summary>Gets the text <c>SellItemToNpcHandlerPlugIn_Name</c>.</summary>
     public static string SellItemToNpcHandlerPlugIn_Name => GetText(nameof(SellItemToNpcHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>SetTradeMoneyPlugIn_Description</c>.</summary>
+    public static string SetTradeMoneyPlugIn_Description => GetText(nameof(SetTradeMoneyPlugIn_Description));
+
+    /// <summary>Gets the text <c>SetTradeMoneyPlugIn_Name</c>.</summary>
+    public static string SetTradeMoneyPlugIn_Name => GetText(nameof(SetTradeMoneyPlugIn_Name));
+
     /// <summary>Gets the text <c>SetVaultPinPlugIn_Description</c>.</summary>
     public static string SetVaultPinPlugIn_Description => GetText(nameof(SetVaultPinPlugIn_Description));
 
     /// <summary>Gets the text <c>SetVaultPinPlugIn_Name</c>.</summary>
     public static string SetVaultPinPlugIn_Name => GetText(nameof(SetVaultPinPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowAllianceListPlugIn_Description</c>.</summary>
+    public static string ShowAllianceListPlugIn_Description => GetText(nameof(ShowAllianceListPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowAllianceListPlugIn_Name</c>.</summary>
+    public static string ShowAllianceListPlugIn_Name => GetText(nameof(ShowAllianceListPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowAnimationPlugIn075_Description</c>.</summary>
+    public static string ShowAnimationPlugIn075_Description => GetText(nameof(ShowAnimationPlugIn075_Description));
+
+    /// <summary>Gets the text <c>ShowAnimationPlugIn075_Name</c>.</summary>
+    public static string ShowAnimationPlugIn075_Name => GetText(nameof(ShowAnimationPlugIn075_Name));
+
+    /// <summary>Gets the text <c>ShowAnimationPlugIn_Description</c>.</summary>
+    public static string ShowAnimationPlugIn_Description => GetText(nameof(ShowAnimationPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowAnimationPlugIn_Name</c>.</summary>
+    public static string ShowAnimationPlugIn_Name => GetText(nameof(ShowAnimationPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowAreaSkillAnimationPlugIn075_Description</c>.</summary>
+    public static string ShowAreaSkillAnimationPlugIn075_Description => GetText(nameof(ShowAreaSkillAnimationPlugIn075_Description));
+
+    /// <summary>Gets the text <c>ShowAreaSkillAnimationPlugIn075_Name</c>.</summary>
+    public static string ShowAreaSkillAnimationPlugIn075_Name => GetText(nameof(ShowAreaSkillAnimationPlugIn075_Name));
+
+    /// <summary>Gets the text <c>ShowAreaSkillAnimationPlugIn095_Description</c>.</summary>
+    public static string ShowAreaSkillAnimationPlugIn095_Description => GetText(nameof(ShowAreaSkillAnimationPlugIn095_Description));
+
+    /// <summary>Gets the text <c>ShowAreaSkillAnimationPlugIn095_Name</c>.</summary>
+    public static string ShowAreaSkillAnimationPlugIn095_Name => GetText(nameof(ShowAreaSkillAnimationPlugIn095_Name));
+
+    /// <summary>Gets the text <c>ShowAreaSkillAnimationPlugIn_Description</c>.</summary>
+    public static string ShowAreaSkillAnimationPlugIn_Description => GetText(nameof(ShowAreaSkillAnimationPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowAreaSkillAnimationPlugIn_Name</c>.</summary>
+    public static string ShowAreaSkillAnimationPlugIn_Name => GetText(nameof(ShowAreaSkillAnimationPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowAvailableQuestsPlugIn_Description</c>.</summary>
+    public static string ShowAvailableQuestsPlugIn_Description => GetText(nameof(ShowAvailableQuestsPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowAvailableQuestsPlugIn_Name</c>.</summary>
+    public static string ShowAvailableQuestsPlugIn_Name => GetText(nameof(ShowAvailableQuestsPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowChainLightningPlugIn_Description</c>.</summary>
+    public static string ShowChainLightningPlugIn_Description => GetText(nameof(ShowChainLightningPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowChainLightningPlugIn_Name</c>.</summary>
+    public static string ShowChainLightningPlugIn_Name => GetText(nameof(ShowChainLightningPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowCharacterCreationFailedPlugIn_Description</c>.</summary>
+    public static string ShowCharacterCreationFailedPlugIn_Description => GetText(nameof(ShowCharacterCreationFailedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowCharacterCreationFailedPlugIn_Name</c>.</summary>
+    public static string ShowCharacterCreationFailedPlugIn_Name => GetText(nameof(ShowCharacterCreationFailedPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowCharacterDeleteResponsePlugIn_Description</c>.</summary>
+    public static string ShowCharacterDeleteResponsePlugIn_Description => GetText(nameof(ShowCharacterDeleteResponsePlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowCharacterDeleteResponsePlugIn_Name</c>.</summary>
+    public static string ShowCharacterDeleteResponsePlugIn_Name => GetText(nameof(ShowCharacterDeleteResponsePlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowCharacterListExtendedPlugIn_Description</c>.</summary>
+    public static string ShowCharacterListExtendedPlugIn_Description => GetText(nameof(ShowCharacterListExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowCharacterListExtendedPlugIn_Name</c>.</summary>
+    public static string ShowCharacterListExtendedPlugIn_Name => GetText(nameof(ShowCharacterListExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowCharacterListPlugIn075_Description</c>.</summary>
+    public static string ShowCharacterListPlugIn075_Description => GetText(nameof(ShowCharacterListPlugIn075_Description));
+
+    /// <summary>Gets the text <c>ShowCharacterListPlugIn075_Name</c>.</summary>
+    public static string ShowCharacterListPlugIn075_Name => GetText(nameof(ShowCharacterListPlugIn075_Name));
+
+    /// <summary>Gets the text <c>ShowCharacterListPlugIn095_Description</c>.</summary>
+    public static string ShowCharacterListPlugIn095_Description => GetText(nameof(ShowCharacterListPlugIn095_Description));
+
+    /// <summary>Gets the text <c>ShowCharacterListPlugIn095_Name</c>.</summary>
+    public static string ShowCharacterListPlugIn095_Name => GetText(nameof(ShowCharacterListPlugIn095_Name));
+
+    /// <summary>Gets the text <c>ShowCharacterListPlugIn_Description</c>.</summary>
+    public static string ShowCharacterListPlugIn_Description => GetText(nameof(ShowCharacterListPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowCharacterListPlugIn_Name</c>.</summary>
+    public static string ShowCharacterListPlugIn_Name => GetText(nameof(ShowCharacterListPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowCreatedCharacterPlugIn_Description</c>.</summary>
+    public static string ShowCreatedCharacterPlugIn_Description => GetText(nameof(ShowCreatedCharacterPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowCreatedCharacterPlugIn_Name</c>.</summary>
+    public static string ShowCreatedCharacterPlugIn_Name => GetText(nameof(ShowCreatedCharacterPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowDialogPlugIn_Description</c>.</summary>
+    public static string ShowDialogPlugIn_Description => GetText(nameof(ShowDialogPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowDialogPlugIn_Name</c>.</summary>
+    public static string ShowDialogPlugIn_Name => GetText(nameof(ShowDialogPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowDroppedItemsPlugIn_Description</c>.</summary>
+    public static string ShowDroppedItemsPlugIn_Description => GetText(nameof(ShowDroppedItemsPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowDroppedItemsPlugIn_Name</c>.</summary>
+    public static string ShowDroppedItemsPlugIn_Name => GetText(nameof(ShowDroppedItemsPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowDuelRequestPlugIn_Description</c>.</summary>
+    public static string ShowDuelRequestPlugIn_Description => GetText(nameof(ShowDuelRequestPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowDuelRequestPlugIn_Name</c>.</summary>
+    public static string ShowDuelRequestPlugIn_Name => GetText(nameof(ShowDuelRequestPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowDuelRequestResultPlugIn_Description</c>.</summary>
+    public static string ShowDuelRequestResultPlugIn_Description => GetText(nameof(ShowDuelRequestResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowDuelRequestResultPlugIn_Name</c>.</summary>
+    public static string ShowDuelRequestResultPlugIn_Name => GetText(nameof(ShowDuelRequestResultPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowDuelScoreUpdatePlugIn_Description</c>.</summary>
+    public static string ShowDuelScoreUpdatePlugIn_Description => GetText(nameof(ShowDuelScoreUpdatePlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowDuelScoreUpdatePlugIn_Name</c>.</summary>
+    public static string ShowDuelScoreUpdatePlugIn_Name => GetText(nameof(ShowDuelScoreUpdatePlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowEffectPlugIn_Description</c>.</summary>
+    public static string ShowEffectPlugIn_Description => GetText(nameof(ShowEffectPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowEffectPlugIn_Name</c>.</summary>
+    public static string ShowEffectPlugIn_Name => GetText(nameof(ShowEffectPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowFriendInvitationResultPlugIn_Description</c>.</summary>
+    public static string ShowFriendInvitationResultPlugIn_Description => GetText(nameof(ShowFriendInvitationResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowFriendInvitationResultPlugIn_Name</c>.</summary>
+    public static string ShowFriendInvitationResultPlugIn_Name => GetText(nameof(ShowFriendInvitationResultPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowFriendRequestPlugIn_Description</c>.</summary>
+    public static string ShowFriendRequestPlugIn_Description => GetText(nameof(ShowFriendRequestPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowFriendRequestPlugIn_Name</c>.</summary>
+    public static string ShowFriendRequestPlugIn_Name => GetText(nameof(ShowFriendRequestPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowGuildCreateResultPlugIn_Description</c>.</summary>
+    public static string ShowGuildCreateResultPlugIn_Description => GetText(nameof(ShowGuildCreateResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowGuildCreateResultPlugIn_Name</c>.</summary>
+    public static string ShowGuildCreateResultPlugIn_Name => GetText(nameof(ShowGuildCreateResultPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowGuildCreationDialogPlugIn_Description</c>.</summary>
+    public static string ShowGuildCreationDialogPlugIn_Description => GetText(nameof(ShowGuildCreationDialogPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowGuildCreationDialogPlugIn_Name</c>.</summary>
+    public static string ShowGuildCreationDialogPlugIn_Name => GetText(nameof(ShowGuildCreationDialogPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowGuildInfoPlugIn_Description</c>.</summary>
+    public static string ShowGuildInfoPlugIn_Description => GetText(nameof(ShowGuildInfoPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowGuildInfoPlugIn_Name</c>.</summary>
+    public static string ShowGuildInfoPlugIn_Name => GetText(nameof(ShowGuildInfoPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowGuildJoinRequestPlugIn_Description</c>.</summary>
+    public static string ShowGuildJoinRequestPlugIn_Description => GetText(nameof(ShowGuildJoinRequestPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowGuildJoinRequestPlugIn_Name</c>.</summary>
+    public static string ShowGuildJoinRequestPlugIn_Name => GetText(nameof(ShowGuildJoinRequestPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowGuildListPlugIn075_Description</c>.</summary>
+    public static string ShowGuildListPlugIn075_Description => GetText(nameof(ShowGuildListPlugIn075_Description));
+
+    /// <summary>Gets the text <c>ShowGuildListPlugIn075_Name</c>.</summary>
+    public static string ShowGuildListPlugIn075_Name => GetText(nameof(ShowGuildListPlugIn075_Name));
+
+    /// <summary>Gets the text <c>ShowGuildListPlugIn_Description</c>.</summary>
+    public static string ShowGuildListPlugIn_Description => GetText(nameof(ShowGuildListPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowGuildListPlugIn_Name</c>.</summary>
+    public static string ShowGuildListPlugIn_Name => GetText(nameof(ShowGuildListPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowGuildMasterDialogPlugIn_Description</c>.</summary>
+    public static string ShowGuildMasterDialogPlugIn_Description => GetText(nameof(ShowGuildMasterDialogPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowGuildMasterDialogPlugIn_Name</c>.</summary>
+    public static string ShowGuildMasterDialogPlugIn_Name => GetText(nameof(ShowGuildMasterDialogPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowGuildRelationshipChangeResultPlugIn_Description</c>.</summary>
+    public static string ShowGuildRelationshipChangeResultPlugIn_Description => GetText(nameof(ShowGuildRelationshipChangeResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowGuildRelationshipChangeResultPlugIn_Name</c>.</summary>
+    public static string ShowGuildRelationshipChangeResultPlugIn_Name => GetText(nameof(ShowGuildRelationshipChangeResultPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowGuildRelationshipRequestPlugIn_Description</c>.</summary>
+    public static string ShowGuildRelationshipRequestPlugIn_Description => GetText(nameof(ShowGuildRelationshipRequestPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowGuildRelationshipRequestPlugIn_Name</c>.</summary>
+    public static string ShowGuildRelationshipRequestPlugIn_Name => GetText(nameof(ShowGuildRelationshipRequestPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowGuildWarDeclaredPlugIn_Description</c>.</summary>
+    public static string ShowGuildWarDeclaredPlugIn_Description => GetText(nameof(ShowGuildWarDeclaredPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowGuildWarDeclaredPlugIn_Name</c>.</summary>
+    public static string ShowGuildWarDeclaredPlugIn_Name => GetText(nameof(ShowGuildWarDeclaredPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowGuildWarRequestPlugIn_Description</c>.</summary>
+    public static string ShowGuildWarRequestPlugIn_Description => GetText(nameof(ShowGuildWarRequestPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowGuildWarRequestPlugIn_Name</c>.</summary>
+    public static string ShowGuildWarRequestPlugIn_Name => GetText(nameof(ShowGuildWarRequestPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowGuildWarResultPlugIn_Description</c>.</summary>
+    public static string ShowGuildWarResultPlugIn_Description => GetText(nameof(ShowGuildWarResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowGuildWarResultPlugIn_Name</c>.</summary>
+    public static string ShowGuildWarResultPlugIn_Name => GetText(nameof(ShowGuildWarResultPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowHitExtendedPlugIn_Description</c>.</summary>
+    public static string ShowHitExtendedPlugIn_Description => GetText(nameof(ShowHitExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowHitExtendedPlugIn_Name</c>.</summary>
+    public static string ShowHitExtendedPlugIn_Name => GetText(nameof(ShowHitExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowHitPlugIn_Description</c>.</summary>
+    public static string ShowHitPlugIn_Description => GetText(nameof(ShowHitPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowHitPlugIn_Name</c>.</summary>
+    public static string ShowHitPlugIn_Name => GetText(nameof(ShowHitPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowItemCraftingPreviewExtendedPlugIn_Description</c>.</summary>
+    public static string ShowItemCraftingPreviewExtendedPlugIn_Description => GetText(nameof(ShowItemCraftingPreviewExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowItemCraftingPreviewExtendedPlugIn_Name</c>.</summary>
+    public static string ShowItemCraftingPreviewExtendedPlugIn_Name => GetText(nameof(ShowItemCraftingPreviewExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowItemCraftingResultPlugIn_Description</c>.</summary>
+    public static string ShowItemCraftingResultPlugIn_Description => GetText(nameof(ShowItemCraftingResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowItemCraftingResultPlugIn_Name</c>.</summary>
+    public static string ShowItemCraftingResultPlugIn_Name => GetText(nameof(ShowItemCraftingResultPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowItemDropEffectPlugIn_Description</c>.</summary>
+    public static string ShowItemDropEffectPlugIn_Description => GetText(nameof(ShowItemDropEffectPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowItemDropEffectPlugIn_Name</c>.</summary>
+    public static string ShowItemDropEffectPlugIn_Name => GetText(nameof(ShowItemDropEffectPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowLetterExtendedPlugIn_Description</c>.</summary>
+    public static string ShowLetterExtendedPlugIn_Description => GetText(nameof(ShowLetterExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowLetterExtendedPlugIn_Name</c>.</summary>
+    public static string ShowLetterExtendedPlugIn_Name => GetText(nameof(ShowLetterExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowLetterPlugIn_Description</c>.</summary>
+    public static string ShowLetterPlugIn_Description => GetText(nameof(ShowLetterPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowLetterPlugIn_Name</c>.</summary>
+    public static string ShowLetterPlugIn_Name => GetText(nameof(ShowLetterPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowLoginResultPlugIn_Description</c>.</summary>
+    public static string ShowLoginResultPlugIn_Description => GetText(nameof(ShowLoginResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowLoginResultPlugIn_Name</c>.</summary>
+    public static string ShowLoginResultPlugIn_Name => GetText(nameof(ShowLoginResultPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowLoginWindowPlugIn_Description</c>.</summary>
+    public static string ShowLoginWindowPlugIn_Description => GetText(nameof(ShowLoginWindowPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowLoginWindowPlugIn_Name</c>.</summary>
+    public static string ShowLoginWindowPlugIn_Name => GetText(nameof(ShowLoginWindowPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowMerchantStoreItemListPlugIn_Description</c>.</summary>
+    public static string ShowMerchantStoreItemListPlugIn_Description => GetText(nameof(ShowMerchantStoreItemListPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowMerchantStoreItemListPlugIn_Name</c>.</summary>
+    public static string ShowMerchantStoreItemListPlugIn_Name => GetText(nameof(ShowMerchantStoreItemListPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowMessageOfObjectPlugIn_Description</c>.</summary>
+    public static string ShowMessageOfObjectPlugIn_Description => GetText(nameof(ShowMessageOfObjectPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowMessageOfObjectPlugIn_Name</c>.</summary>
+    public static string ShowMessageOfObjectPlugIn_Name => GetText(nameof(ShowMessageOfObjectPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowMessagePlugIn_Description</c>.</summary>
+    public static string ShowMessagePlugIn_Description => GetText(nameof(ShowMessagePlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowMessagePlugIn_Name</c>.</summary>
+    public static string ShowMessagePlugIn_Name => GetText(nameof(ShowMessagePlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowMiniGameEnterResultViewPlugIn_Description</c>.</summary>
+    public static string ShowMiniGameEnterResultViewPlugIn_Description => GetText(nameof(ShowMiniGameEnterResultViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowMiniGameEnterResultViewPlugIn_Name</c>.</summary>
+    public static string ShowMiniGameEnterResultViewPlugIn_Name => GetText(nameof(ShowMiniGameEnterResultViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowMiniGameOpeningStateViewPlugIn_Description</c>.</summary>
+    public static string ShowMiniGameOpeningStateViewPlugIn_Description => GetText(nameof(ShowMiniGameOpeningStateViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowMiniGameOpeningStateViewPlugIn_Name</c>.</summary>
+    public static string ShowMiniGameOpeningStateViewPlugIn_Name => GetText(nameof(ShowMiniGameOpeningStateViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowMoneyDrop075_Description</c>.</summary>
+    public static string ShowMoneyDrop075_Description => GetText(nameof(ShowMoneyDrop075_Description));
+
+    /// <summary>Gets the text <c>ShowMoneyDrop075_Name</c>.</summary>
+    public static string ShowMoneyDrop075_Name => GetText(nameof(ShowMoneyDrop075_Name));
+
+    /// <summary>Gets the text <c>ShowMoneyDropExtendedPlugIn_Description</c>.</summary>
+    public static string ShowMoneyDropExtendedPlugIn_Description => GetText(nameof(ShowMoneyDropExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowMoneyDropExtendedPlugIn_Name</c>.</summary>
+    public static string ShowMoneyDropExtendedPlugIn_Name => GetText(nameof(ShowMoneyDropExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowMoneyDropPlugIn_Description</c>.</summary>
+    public static string ShowMoneyDropPlugIn_Description => GetText(nameof(ShowMoneyDropPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowMoneyDropPlugIn_Name</c>.</summary>
+    public static string ShowMoneyDropPlugIn_Name => GetText(nameof(ShowMoneyDropPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowPartyRequestPlugIn_Description</c>.</summary>
+    public static string ShowPartyRequestPlugIn_Description => GetText(nameof(ShowPartyRequestPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowPartyRequestPlugIn_Name</c>.</summary>
+    public static string ShowPartyRequestPlugIn_Name => GetText(nameof(ShowPartyRequestPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowRageAttackPlugIn_Description</c>.</summary>
+    public static string ShowRageAttackPlugIn_Description => GetText(nameof(ShowRageAttackPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowRageAttackPlugIn_Name</c>.</summary>
+    public static string ShowRageAttackPlugIn_Name => GetText(nameof(ShowRageAttackPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowRageAttackRangePlugIn_Description</c>.</summary>
+    public static string ShowRageAttackRangePlugIn_Description => GetText(nameof(ShowRageAttackRangePlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowRageAttackRangePlugIn_Name</c>.</summary>
+    public static string ShowRageAttackRangePlugIn_Name => GetText(nameof(ShowRageAttackRangePlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowShopCurrenciesExtendedPlugIn_Description</c>.</summary>
+    public static string ShowShopCurrenciesExtendedPlugIn_Description => GetText(nameof(ShowShopCurrenciesExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowShopCurrenciesExtendedPlugIn_Name</c>.</summary>
+    public static string ShowShopCurrenciesExtendedPlugIn_Name => GetText(nameof(ShowShopCurrenciesExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowShopItemListExtendedPlugIn_Description</c>.</summary>
+    public static string ShowShopItemListExtendedPlugIn_Description => GetText(nameof(ShowShopItemListExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowShopItemListExtendedPlugIn_Name</c>.</summary>
+    public static string ShowShopItemListExtendedPlugIn_Name => GetText(nameof(ShowShopItemListExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowShopItemListPlugIn_Description</c>.</summary>
+    public static string ShowShopItemListPlugIn_Description => GetText(nameof(ShowShopItemListPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowShopItemListPlugIn_Name</c>.</summary>
+    public static string ShowShopItemListPlugIn_Name => GetText(nameof(ShowShopItemListPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowShopsOfPlayersPlugIn_Description</c>.</summary>
+    public static string ShowShopsOfPlayersPlugIn_Description => GetText(nameof(ShowShopsOfPlayersPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowShopsOfPlayersPlugIn_Name</c>.</summary>
+    public static string ShowShopsOfPlayersPlugIn_Name => GetText(nameof(ShowShopsOfPlayersPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowShowGuildWarRequestResultPlugIn_Description</c>.</summary>
+    public static string ShowShowGuildWarRequestResultPlugIn_Description => GetText(nameof(ShowShowGuildWarRequestResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowShowGuildWarRequestResultPlugIn_Name</c>.</summary>
+    public static string ShowShowGuildWarRequestResultPlugIn_Name => GetText(nameof(ShowShowGuildWarRequestResultPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowSkillAnimationPlugIn075_Description</c>.</summary>
+    public static string ShowSkillAnimationPlugIn075_Description => GetText(nameof(ShowSkillAnimationPlugIn075_Description));
+
+    /// <summary>Gets the text <c>ShowSkillAnimationPlugIn075_Name</c>.</summary>
+    public static string ShowSkillAnimationPlugIn075_Name => GetText(nameof(ShowSkillAnimationPlugIn075_Name));
+
+    /// <summary>Gets the text <c>ShowSkillAnimationPlugIn095_Description</c>.</summary>
+    public static string ShowSkillAnimationPlugIn095_Description => GetText(nameof(ShowSkillAnimationPlugIn095_Description));
+
+    /// <summary>Gets the text <c>ShowSkillAnimationPlugIn095_Name</c>.</summary>
+    public static string ShowSkillAnimationPlugIn095_Name => GetText(nameof(ShowSkillAnimationPlugIn095_Name));
+
+    /// <summary>Gets the text <c>ShowSkillAnimationPlugIn_Description</c>.</summary>
+    public static string ShowSkillAnimationPlugIn_Description => GetText(nameof(ShowSkillAnimationPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowSkillAnimationPlugIn_Name</c>.</summary>
+    public static string ShowSkillAnimationPlugIn_Name => GetText(nameof(ShowSkillAnimationPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowTradeRequestAnswerPlugIn_Description</c>.</summary>
+    public static string ShowTradeRequestAnswerPlugIn_Description => GetText(nameof(ShowTradeRequestAnswerPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowTradeRequestAnswerPlugIn_Name</c>.</summary>
+    public static string ShowTradeRequestAnswerPlugIn_Name => GetText(nameof(ShowTradeRequestAnswerPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowTradeRequestPlugIn_Description</c>.</summary>
+    public static string ShowTradeRequestPlugIn_Description => GetText(nameof(ShowTradeRequestPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowTradeRequestPlugIn_Name</c>.</summary>
+    public static string ShowTradeRequestPlugIn_Name => GetText(nameof(ShowTradeRequestPlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowVaultLockChangeResponsePlugIn_Description</c>.</summary>
+    public static string ShowVaultLockChangeResponsePlugIn_Description => GetText(nameof(ShowVaultLockChangeResponsePlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowVaultLockChangeResponsePlugIn_Name</c>.</summary>
+    public static string ShowVaultLockChangeResponsePlugIn_Name => GetText(nameof(ShowVaultLockChangeResponsePlugIn_Name));
+
+    /// <summary>Gets the text <c>ShowVaultPlugIn_Description</c>.</summary>
+    public static string ShowVaultPlugIn_Description => GetText(nameof(ShowVaultPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowVaultPlugIn_Name</c>.</summary>
+    public static string ShowVaultPlugIn_Name => GetText(nameof(ShowVaultPlugIn_Name));
+
+    /// <summary>Gets the text <c>SkillListViewPlugIn075_Description</c>.</summary>
+    public static string SkillListViewPlugIn075_Description => GetText(nameof(SkillListViewPlugIn075_Description));
+
+    /// <summary>Gets the text <c>SkillListViewPlugIn075_Name</c>.</summary>
+    public static string SkillListViewPlugIn075_Name => GetText(nameof(SkillListViewPlugIn075_Name));
+
+    /// <summary>Gets the text <c>SkillListViewPlugIn095_Description</c>.</summary>
+    public static string SkillListViewPlugIn095_Description => GetText(nameof(SkillListViewPlugIn095_Description));
+
+    /// <summary>Gets the text <c>SkillListViewPlugIn095_Name</c>.</summary>
+    public static string SkillListViewPlugIn095_Name => GetText(nameof(SkillListViewPlugIn095_Name));
+
+    /// <summary>Gets the text <c>SkillListViewPlugIn_Description</c>.</summary>
+    public static string SkillListViewPlugIn_Description => GetText(nameof(SkillListViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>SkillListViewPlugIn_Name</c>.</summary>
+    public static string SkillListViewPlugIn_Name => GetText(nameof(SkillListViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>SkillStageUpdatePlugInPlugIn_Description</c>.</summary>
+    public static string SkillStageUpdatePlugInPlugIn_Description => GetText(nameof(SkillStageUpdatePlugInPlugIn_Description));
+
+    /// <summary>Gets the text <c>SkillStageUpdatePlugInPlugIn_Name</c>.</summary>
+    public static string SkillStageUpdatePlugInPlugIn_Name => GetText(nameof(SkillStageUpdatePlugInPlugIn_Name));
+
+    /// <summary>Gets the text <c>StatIncreaseResultExtendedPlugIn_Description</c>.</summary>
+    public static string StatIncreaseResultExtendedPlugIn_Description => GetText(nameof(StatIncreaseResultExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>StatIncreaseResultExtendedPlugIn_Name</c>.</summary>
+    public static string StatIncreaseResultExtendedPlugIn_Name => GetText(nameof(StatIncreaseResultExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>StatIncreaseResultPlugIn_Description</c>.</summary>
+    public static string StatIncreaseResultPlugIn_Description => GetText(nameof(StatIncreaseResultPlugIn_Description));
+
+    /// <summary>Gets the text <c>StatIncreaseResultPlugIn_Name</c>.</summary>
+    public static string StatIncreaseResultPlugIn_Name => GetText(nameof(StatIncreaseResultPlugIn_Name));
 
     /// <summary>Gets the text <c>StoreHandlerGroupPlugIn_Description</c>.</summary>
     public static string StoreHandlerGroupPlugIn_Description => GetText(nameof(StoreHandlerGroupPlugIn_Description));
@@ -1117,6 +2515,24 @@ public class PlugInResources
     /// <summary>Gets the text <c>TargetedSkillHandlerPlugIn_Name</c>.</summary>
     public static string TargetedSkillHandlerPlugIn_Name => GetText(nameof(TargetedSkillHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>TeleportExtendedPlugIn_Description</c>.</summary>
+    public static string TeleportExtendedPlugIn_Description => GetText(nameof(TeleportExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>TeleportExtendedPlugIn_Name</c>.</summary>
+    public static string TeleportExtendedPlugIn_Name => GetText(nameof(TeleportExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>TeleportPlugIn075_Description</c>.</summary>
+    public static string TeleportPlugIn075_Description => GetText(nameof(TeleportPlugIn075_Description));
+
+    /// <summary>Gets the text <c>TeleportPlugIn075_Name</c>.</summary>
+    public static string TeleportPlugIn075_Name => GetText(nameof(TeleportPlugIn075_Name));
+
+    /// <summary>Gets the text <c>TeleportPlugIn_Description</c>.</summary>
+    public static string TeleportPlugIn_Description => GetText(nameof(TeleportPlugIn_Description));
+
+    /// <summary>Gets the text <c>TeleportPlugIn_Name</c>.</summary>
+    public static string TeleportPlugIn_Name => GetText(nameof(TeleportPlugIn_Name));
+
     /// <summary>Gets the text <c>TeleportTargetHandlerPlugIn_Description</c>.</summary>
     public static string TeleportTargetHandlerPlugIn_Description => GetText(nameof(TeleportTargetHandlerPlugIn_Description));
 
@@ -1141,6 +2557,24 @@ public class PlugInResources
     /// <summary>Gets the text <c>TradeCancelHandlerPlugIn_Name</c>.</summary>
     public static string TradeCancelHandlerPlugIn_Name => GetText(nameof(TradeCancelHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>TradeFinishedPlugIn_Description</c>.</summary>
+    public static string TradeFinishedPlugIn_Description => GetText(nameof(TradeFinishedPlugIn_Description));
+
+    /// <summary>Gets the text <c>TradeFinishedPlugIn_Name</c>.</summary>
+    public static string TradeFinishedPlugIn_Name => GetText(nameof(TradeFinishedPlugIn_Name));
+
+    /// <summary>Gets the text <c>TradeItemAppearPlugIn_Description</c>.</summary>
+    public static string TradeItemAppearPlugIn_Description => GetText(nameof(TradeItemAppearPlugIn_Description));
+
+    /// <summary>Gets the text <c>TradeItemAppearPlugIn_Name</c>.</summary>
+    public static string TradeItemAppearPlugIn_Name => GetText(nameof(TradeItemAppearPlugIn_Name));
+
+    /// <summary>Gets the text <c>TradeItemDisappearPlugIn_Description</c>.</summary>
+    public static string TradeItemDisappearPlugIn_Description => GetText(nameof(TradeItemDisappearPlugIn_Description));
+
+    /// <summary>Gets the text <c>TradeItemDisappearPlugIn_Name</c>.</summary>
+    public static string TradeItemDisappearPlugIn_Name => GetText(nameof(TradeItemDisappearPlugIn_Name));
+
     /// <summary>Gets the text <c>TradeMoneyHandlerPlugIn_Description</c>.</summary>
     public static string TradeMoneyHandlerPlugIn_Description => GetText(nameof(TradeMoneyHandlerPlugIn_Description));
 
@@ -1158,6 +2592,132 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>UnlockVaultPlugIn_Name</c>.</summary>
     public static string UnlockVaultPlugIn_Name => GetText(nameof(UnlockVaultPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateCharacterBaseStatsExtendedPlugIn_Description</c>.</summary>
+    public static string UpdateCharacterBaseStatsExtendedPlugIn_Description => GetText(nameof(UpdateCharacterBaseStatsExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateCharacterBaseStatsExtendedPlugIn_Name</c>.</summary>
+    public static string UpdateCharacterBaseStatsExtendedPlugIn_Name => GetText(nameof(UpdateCharacterBaseStatsExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateCharacterHeroStatePlugIn_Description</c>.</summary>
+    public static string UpdateCharacterHeroStatePlugIn_Description => GetText(nameof(UpdateCharacterHeroStatePlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateCharacterHeroStatePlugIn_Name</c>.</summary>
+    public static string UpdateCharacterHeroStatePlugIn_Name => GetText(nameof(UpdateCharacterHeroStatePlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateCharacterStatsExtendedPlugIn_Description</c>.</summary>
+    public static string UpdateCharacterStatsExtendedPlugIn_Description => GetText(nameof(UpdateCharacterStatsExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateCharacterStatsExtendedPlugIn_Name</c>.</summary>
+    public static string UpdateCharacterStatsExtendedPlugIn_Name => GetText(nameof(UpdateCharacterStatsExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateCharacterStatsPlugIn075_Description</c>.</summary>
+    public static string UpdateCharacterStatsPlugIn075_Description => GetText(nameof(UpdateCharacterStatsPlugIn075_Description));
+
+    /// <summary>Gets the text <c>UpdateCharacterStatsPlugIn075_Name</c>.</summary>
+    public static string UpdateCharacterStatsPlugIn075_Name => GetText(nameof(UpdateCharacterStatsPlugIn075_Name));
+
+    /// <summary>Gets the text <c>UpdateCharacterStatsPlugIn097_Description</c>.</summary>
+    public static string UpdateCharacterStatsPlugIn097_Description => GetText(nameof(UpdateCharacterStatsPlugIn097_Description));
+
+    /// <summary>Gets the text <c>UpdateCharacterStatsPlugIn097_Name</c>.</summary>
+    public static string UpdateCharacterStatsPlugIn097_Name => GetText(nameof(UpdateCharacterStatsPlugIn097_Name));
+
+    /// <summary>Gets the text <c>UpdateCharacterStatsPlugIn_Description</c>.</summary>
+    public static string UpdateCharacterStatsPlugIn_Description => GetText(nameof(UpdateCharacterStatsPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateCharacterStatsPlugIn_Name</c>.</summary>
+    public static string UpdateCharacterStatsPlugIn_Name => GetText(nameof(UpdateCharacterStatsPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateInventoryListPlugIn_Description</c>.</summary>
+    public static string UpdateInventoryListPlugIn_Description => GetText(nameof(UpdateInventoryListPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateInventoryListPlugIn_Name</c>.</summary>
+    public static string UpdateInventoryListPlugIn_Name => GetText(nameof(UpdateInventoryListPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateLevelExtendedPlugIn_Description</c>.</summary>
+    public static string UpdateLevelExtendedPlugIn_Description => GetText(nameof(UpdateLevelExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateLevelExtendedPlugIn_Name</c>.</summary>
+    public static string UpdateLevelExtendedPlugIn_Name => GetText(nameof(UpdateLevelExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateLevelPlugIn_Description</c>.</summary>
+    public static string UpdateLevelPlugIn_Description => GetText(nameof(UpdateLevelPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateLevelPlugIn_Name</c>.</summary>
+    public static string UpdateLevelPlugIn_Name => GetText(nameof(UpdateLevelPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateMasterSkillsPlugIn_Description</c>.</summary>
+    public static string UpdateMasterSkillsPlugIn_Description => GetText(nameof(UpdateMasterSkillsPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateMasterSkillsPlugIn_Name</c>.</summary>
+    public static string UpdateMasterSkillsPlugIn_Name => GetText(nameof(UpdateMasterSkillsPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateMasterStatsExtendedPlugIn_Description</c>.</summary>
+    public static string UpdateMasterStatsExtendedPlugIn_Description => GetText(nameof(UpdateMasterStatsExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateMasterStatsExtendedPlugIn_Name</c>.</summary>
+    public static string UpdateMasterStatsExtendedPlugIn_Name => GetText(nameof(UpdateMasterStatsExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateMasterStatsPlugIn_Description</c>.</summary>
+    public static string UpdateMasterStatsPlugIn_Description => GetText(nameof(UpdateMasterStatsPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateMasterStatsPlugIn_Name</c>.</summary>
+    public static string UpdateMasterStatsPlugIn_Name => GetText(nameof(UpdateMasterStatsPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateMiniGameStateViewViewPlugIn_Description</c>.</summary>
+    public static string UpdateMiniGameStateViewViewPlugIn_Description => GetText(nameof(UpdateMiniGameStateViewViewPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateMiniGameStateViewViewPlugIn_Name</c>.</summary>
+    public static string UpdateMiniGameStateViewViewPlugIn_Name => GetText(nameof(UpdateMiniGameStateViewViewPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateMoneyPlugIn_Description</c>.</summary>
+    public static string UpdateMoneyPlugIn_Description => GetText(nameof(UpdateMoneyPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateMoneyPlugIn_Name</c>.</summary>
+    public static string UpdateMoneyPlugIn_Name => GetText(nameof(UpdateMoneyPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdatePartyListPlugIn075_Description</c>.</summary>
+    public static string UpdatePartyListPlugIn075_Description => GetText(nameof(UpdatePartyListPlugIn075_Description));
+
+    /// <summary>Gets the text <c>UpdatePartyListPlugIn075_Name</c>.</summary>
+    public static string UpdatePartyListPlugIn075_Name => GetText(nameof(UpdatePartyListPlugIn075_Name));
+
+    /// <summary>Gets the text <c>UpdatePartyListPlugIn_Description</c>.</summary>
+    public static string UpdatePartyListPlugIn_Description => GetText(nameof(UpdatePartyListPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdatePartyListPlugIn_Name</c>.</summary>
+    public static string UpdatePartyListPlugIn_Name => GetText(nameof(UpdatePartyListPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateRotationPlugIn_Description</c>.</summary>
+    public static string UpdateRotationPlugIn_Description => GetText(nameof(UpdateRotationPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateRotationPlugIn_Name</c>.</summary>
+    public static string UpdateRotationPlugIn_Name => GetText(nameof(UpdateRotationPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateStatsExtendedPlugIn_Description</c>.</summary>
+    public static string UpdateStatsExtendedPlugIn_Description => GetText(nameof(UpdateStatsExtendedPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateStatsExtendedPlugIn_Name</c>.</summary>
+    public static string UpdateStatsExtendedPlugIn_Name => GetText(nameof(UpdateStatsExtendedPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateStatsPlugIn_Description</c>.</summary>
+    public static string UpdateStatsPlugIn_Description => GetText(nameof(UpdateStatsPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateStatsPlugIn_Name</c>.</summary>
+    public static string UpdateStatsPlugIn_Name => GetText(nameof(UpdateStatsPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateVaultMoneyPlugIn_Description</c>.</summary>
+    public static string UpdateVaultMoneyPlugIn_Description => GetText(nameof(UpdateVaultMoneyPlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateVaultMoneyPlugIn_Name</c>.</summary>
+    public static string UpdateVaultMoneyPlugIn_Name => GetText(nameof(UpdateVaultMoneyPlugIn_Name));
+
+    /// <summary>Gets the text <c>UpdateVaultStatePlugIn_Description</c>.</summary>
+    public static string UpdateVaultStatePlugIn_Description => GetText(nameof(UpdateVaultStatePlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdateVaultStatePlugIn_Name</c>.</summary>
+    public static string UpdateVaultStatePlugIn_Name => GetText(nameof(UpdateVaultStatePlugIn_Name));
 
     /// <summary>Gets the text <c>VaultCloseHandlerPlugIn_Description</c>.</summary>
     public static string VaultCloseHandlerPlugIn_Description => GetText(nameof(VaultCloseHandlerPlugIn_Description));
@@ -1194,6 +2754,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>WarpHandlerPlugIn_Name</c>.</summary>
     public static string WarpHandlerPlugIn_Name => GetText(nameof(WarpHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>WeatherStatusUpdatePlugIn_Description</c>.</summary>
+    public static string WeatherStatusUpdatePlugIn_Description => GetText(nameof(WeatherStatusUpdatePlugIn_Description));
+
+    /// <summary>Gets the text <c>WeatherStatusUpdatePlugIn_Name</c>.</summary>
+    public static string WeatherStatusUpdatePlugIn_Name => GetText(nameof(WeatherStatusUpdatePlugIn_Name));
 
     /// <summary>Gets the text <c>WhisperedChatMessageHandlerPlugIn_Description</c>.</summary>
     public static string WhisperedChatMessageHandlerPlugIn_Description => GetText(nameof(WhisperedChatMessageHandlerPlugIn_Description));

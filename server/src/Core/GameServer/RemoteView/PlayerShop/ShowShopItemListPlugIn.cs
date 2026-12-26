@@ -4,18 +4,21 @@
 
 namespace HNMO.GameServer.RemoteView.PlayerShop;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.PlayerShop;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows the items of a shop.</summary>
 /// <param name="player">The player.</param>
 /// <remarks>Unconfirmed: an item without a price is shown with 0. One which isn't sold for money is left out, because this client can't show its price.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowShopItemListPlugIn_Name), Description = nameof(PlugInResources.ShowShopItemListPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("14220C30-8A5E-458B-8FB5-F4C6BBC2C4A9")]
 public class ShowShopItemListPlugIn(RemotePlayer player) : IShowShopItemListPlugIn
 {

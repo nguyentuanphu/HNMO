@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.RemoteView.Inventory;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows that an item stays where it was.</summary>
 /// <param name="player">The player.</param>
 /// <remarks>Unconfirmed: the length is the one of the item, and without an item there are no bytes for it.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ItemMoveFailedPlugIn_Name), Description = nameof(PlugInResources.ItemMoveFailedPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7FC3B870-A6A2-4751-BFA7-156ED97A1C87")]
 public class ItemMoveFailedPlugIn(RemotePlayer player) : IItemMoveFailedPlugIn
 {

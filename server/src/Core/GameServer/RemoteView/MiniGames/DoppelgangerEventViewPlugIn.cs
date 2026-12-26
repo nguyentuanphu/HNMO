@@ -4,12 +4,14 @@
 
 namespace HNMO.GameServer.RemoteView.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.MiniGames;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 using DoppelgangerResult = HNMO.GameLogic.MiniGames.DoppelgangerResult;
 using DoppelgangerResultPacket = HNMO.Network.Packets.ServerToClient.DoppelgangerResult;
@@ -18,6 +20,7 @@ using DoppelgangerResultPacket = HNMO.Network.Packets.ServerToClient.Doppelgange
 /// <remarks>Unconfirmed: the result has no experience, because the view doesn't get it. The specification has up to 255 players in one packet, but only 61 fit into it.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DoppelgangerEventViewPlugIn_Name), Description = nameof(PlugInResources.DoppelgangerEventViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5C0B7E2A-9D41-4F6B-A8E3-2F7C1D93B460")]
 public class DoppelgangerEventViewPlugIn(RemotePlayer player) : IDoppelgangerEventViewPlugIn
 {

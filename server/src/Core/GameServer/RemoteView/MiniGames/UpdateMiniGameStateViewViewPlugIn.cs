@@ -4,17 +4,20 @@
 
 namespace HNMO.GameServer.RemoteView.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Views.MiniGames;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows that the state of a game changes.</summary>
 /// <remarks>The client only knows these states. The countdown of the ice walker is shown by the view of the Doppelganger.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.UpdateMiniGameStateViewViewPlugIn_Name), Description = nameof(PlugInResources.UpdateMiniGameStateViewViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("FB4622A0-65CE-4D86-9A02-848A874F0AC1")]
 public class UpdateMiniGameStateViewViewPlugIn(RemotePlayer player) : IUpdateMiniGameStateViewPlugIn
 {

@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.RemoteView.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Views.MiniGames;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows the result of a game in the Illusion Temple.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.IllusionTempleScoreTableViewPlugIn_Name), Description = nameof(PlugInResources.IllusionTempleScoreTableViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F47F9EC1-0030-49AB-BCF2-986AA6AFA8C6")]
 public class IllusionTempleScoreTableViewPlugIn(RemotePlayer player) : IIllusionTempleScoreTableViewPlugIn
 {

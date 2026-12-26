@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.RemoteView;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameServer.Properties;
 
 /// <summary>Writes how characters look for clients of version 0.75.</summary>
 /// <remarks>Unconfirmed: items with numbers of 16 and more are written like empty slots.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AppearanceSerializer075_Name), Description = nameof(PlugInResources.AppearanceSerializer075_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D20EEBFA-12C1-4A86-B202-63121EB2A95B")]
 [MinimumClient(0, 75, ClientLanguage.Invariant)]
 public class AppearanceSerializer075 : AppearanceSerializerBase

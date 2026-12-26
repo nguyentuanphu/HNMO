@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.RemoteView;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameServer.Properties;
 using HNMO.Persistence;
 
 /// <summary>Writes items for clients of version 0.75.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ItemSerializer075_Name), Description = nameof(PlugInResources.ItemSerializer075_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A97F30CF-A189-43A2-9271-D3E5A24CC3FD")]
 [MinimumClient(0, 75, ClientLanguage.Invariant)]
 public class ItemSerializer075 : IItemSerializer

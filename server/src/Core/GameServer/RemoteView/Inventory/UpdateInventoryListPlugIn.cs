@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.RemoteView.Inventory;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows all items of the character.</summary>
 /// <param name="player">The player.</param>
 /// <remarks>Unconfirmed: the items are sorted by their slots, and the ones of the own shop belong to the list.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.UpdateInventoryListPlugIn_Name), Description = nameof(PlugInResources.UpdateInventoryListPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("BA8CA7C7-A497-497E-B2F7-9F9366FF6AC5")]
 public class UpdateInventoryListPlugIn(RemotePlayer player) : IUpdateInventoryListPlugIn
 {

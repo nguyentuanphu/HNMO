@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.RemoteView.NPC;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.NPC;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows the items in the window of an NPC.</summary>
 /// <param name="player">The player.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowMerchantStoreItemListPlugIn_Name), Description = nameof(PlugInResources.ShowMerchantStoreItemListPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("53E00AE0-4D5B-4F63-88E0-7D526F8438AF")]
 public class ShowMerchantStoreItemListPlugIn(RemotePlayer player) : IShowMerchantStoreItemListPlugIn
 {

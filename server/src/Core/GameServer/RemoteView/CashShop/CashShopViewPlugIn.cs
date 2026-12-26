@@ -4,11 +4,13 @@
 
 namespace HNMO.GameServer.RemoteView.CashShop;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.CashShop;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 using CashShopStorageItem = HNMO.Network.Packets.ServerToClient.CashShopStorageItem;
 using StoredItem = HNMO.DataModel.Entities.CashShopStorageItem;
@@ -21,6 +23,7 @@ using StoredItem = HNMO.DataModel.Entities.CashShopStorageItem;
 /// points, and what is left after buying, are 0.
 /// </remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CashShopViewPlugIn_Name), Description = nameof(PlugInResources.CashShopViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("231D55B0-4861-4D22-AAB9-CDC80A106B85")]
 [MinimumClient(6, 0, ClientLanguage.Invariant)]
 public class CashShopViewPlugIn(RemotePlayer player) : ICashShopViewPlugIn

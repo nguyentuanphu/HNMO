@@ -4,11 +4,13 @@
 
 namespace HNMO.GameServer.RemoteView.World;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -17,6 +19,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <remarks>Kept as it was: the packet has five places, and more targets make it fail. Unconfirmed: places without a target stay 0.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowRageAttackRangePlugIn_Name), Description = nameof(PlugInResources.ShowRageAttackRangePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("C480C639-A3EA-4A5C-BB82-422FCD24C920")]
 [MinimumClient(6, 0, ClientLanguage.Invariant)]
 public class ShowRageAttackRangePlugIn(RemotePlayer player) : IShowRageAttackRangePlugIn

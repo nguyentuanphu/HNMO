@@ -4,12 +4,14 @@
 
 namespace HNMO.GameServer.RemoteView;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameServer.Properties;
 using HNMO.Persistence;
 
 /// <summary>Writes items for the clients of season 6.</summary>
@@ -17,6 +19,7 @@ using HNMO.Persistence;
 /// Unconfirmed: fixed options don't use the bits for the number of the normal option.
 /// </remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ItemSerializer_Name), Description = nameof(PlugInResources.ItemSerializer_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3607902F-C7A8-40D0-823A-186F3BF630C7")]
 [MinimumClient(5, 0, ClientLanguage.Invariant)]
 public class ItemSerializer : IItemSerializer

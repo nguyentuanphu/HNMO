@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.RemoteView.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows the guilds which want to take part in the siege.</summary>
 /// <remarks>Guilds which have given up aren't in the list, so nobody is marked as such.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeRegisteredGuildListPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeRegisteredGuildListPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7634BFFD-F6BF-400A-952F-81986A8B8A94")]
 public class CastleSiegeRegisteredGuildListPlugIn(RemotePlayer player) : ICastleSiegeRegisteredGuildListPlugIn
 {

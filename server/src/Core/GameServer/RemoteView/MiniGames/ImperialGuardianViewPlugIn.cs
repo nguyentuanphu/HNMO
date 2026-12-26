@@ -4,12 +4,14 @@
 
 namespace HNMO.GameServer.RemoteView.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.MiniGames;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 using ImperialGuardianEnterResult = HNMO.GameLogic.MiniGames.ImperialGuardianEnterResult;
 using ImperialGuardianEnterResultPacket = HNMO.Network.Packets.ServerToClient.ImperialGuardianEnterResult;
@@ -20,6 +22,7 @@ using ImperialGuardianResultPacket = HNMO.Network.Packets.ServerToClient.Imperia
 /// <remarks>Unconfirmed: the id of the target gets no mark for a skill which hits, like in the event of Raklion.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ImperialGuardianViewPlugIn_Name), Description = nameof(PlugInResources.ImperialGuardianViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9B47E2C1-6D35-4A80-B9F2-4E1C8D7A3056")]
 public class ImperialGuardianViewPlugIn(RemotePlayer player) : IImperialGuardianViewPlugIn
 {

@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView.Party;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views.Party;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -16,6 +18,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <remarks>Unconfirmed: the mana isn't shown, because the packet has no place for it.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PartyHealthViewPlugIn_Name), Description = nameof(PlugInResources.PartyHealthViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("CEE58BCB-FB8C-4AEB-9FC8-5D3A11FA7C03")]
 [MinimumClient(0, 90, ClientLanguage.Invariant)]
 public class PartyHealthViewPlugIn(RemotePlayer player) : IPartyHealthViewPlugIn

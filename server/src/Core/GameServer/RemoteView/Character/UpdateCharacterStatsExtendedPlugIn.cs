@@ -4,11 +4,13 @@
 
 namespace HNMO.GameServer.RemoteView.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.Character;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets;
 using HNMO.Network.Packets.ServerToClient;
 
@@ -16,6 +18,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <param name="player">The player.</param>
 /// <remarks>Unconfirmed: the greatest attack speed is the one of the attribute.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.UpdateCharacterStatsExtendedPlugIn_Name), Description = nameof(PlugInResources.UpdateCharacterStatsExtendedPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("851C4579-FB3D-454C-A238-217542E8E6B8")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class UpdateCharacterStatsExtendedPlugIn(RemotePlayer player) : IUpdateCharacterStatsPlugIn

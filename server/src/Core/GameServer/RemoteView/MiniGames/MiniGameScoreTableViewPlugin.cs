@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.RemoteView.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.MiniGames;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows the ranking of a game.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.MiniGameScoreTableViewPlugin_Name), Description = nameof(PlugInResources.MiniGameScoreTableViewPlugin_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A4AC1264-7410-4578-A318-E57F3B450DC5")]
 public class MiniGameScoreTableViewPlugin(RemotePlayer player) : IMiniGameScoreTableViewPlugin
 {

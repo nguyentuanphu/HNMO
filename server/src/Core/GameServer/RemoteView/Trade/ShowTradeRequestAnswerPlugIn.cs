@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.RemoteView.Trade;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views.Trade;
+using HNMO.GameServer.Properties;
 using HNMO.GameServer.RemoteView.Character;
 using HNMO.Network.Packets.ServerToClient;
 
@@ -15,6 +17,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <param name="player">The player.</param>
 /// <remarks>Unconfirmed: the level is the one without the master level, and also a refusal names the other player if there is one.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowTradeRequestAnswerPlugIn_Name), Description = nameof(PlugInResources.ShowTradeRequestAnswerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("243CBC67-7AF3-48E2-9A56-D6E49C86B816")]
 public class ShowTradeRequestAnswerPlugIn(RemotePlayer player) : IShowTradeRequestAnswerPlugIn
 {

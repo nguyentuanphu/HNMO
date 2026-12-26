@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.RemoteView.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.Character;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 using Character = HNMO.DataModel.Entities.Character;
 
 /// <summary>Shows the characters of an account to the clients of the classic versions.</summary>
 /// <param name="player">The player.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowCharacterListPlugIn095_Name), Description = nameof(PlugInResources.ShowCharacterListPlugIn095_Description), ResourceType = typeof(PlugInResources))]
 [Guid("004E97F5-5817-45F5-BB0E-D4F78007768C")]
 [MinimumClient(0, 95, ClientLanguage.Invariant)]
 public class ShowCharacterListPlugIn095(RemotePlayer player) : IShowCharacterListPlugIn

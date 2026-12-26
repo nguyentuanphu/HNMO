@@ -4,11 +4,13 @@
 
 namespace HNMO.GameServer.RemoteView.Messenger;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using System.Text;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.Messenger;
+using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ServerToClient;
 
@@ -18,6 +20,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <remarks>Unconfirmed: the size is the one of the text without the end mark.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowLetterPlugIn_Name), Description = nameof(PlugInResources.ShowLetterPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6CE73080-6916-465F-B6D1-34641687DED3")]
 public class ShowLetterPlugIn(RemotePlayer player) : IShowLetterPlugIn
 {

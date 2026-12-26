@@ -4,11 +4,13 @@
 
 namespace HNMO.GameServer.RemoteView.Messenger;
 
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Net;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.Messenger;
+using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Network.Packets.ServerToClient;
@@ -19,6 +21,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <remarks>Unconfirmed: a token which is no number counts as a failure.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ChatRoomCreatedPlugIn_Name), Description = nameof(PlugInResources.ChatRoomCreatedPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A7C99CB5-94F6-42EA-B6E2-2272A9A81E12")]
 public class ChatRoomCreatedPlugIn(RemotePlayer player) : IChatRoomCreatedPlugIn
 {

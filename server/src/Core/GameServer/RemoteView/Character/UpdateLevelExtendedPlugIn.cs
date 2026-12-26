@@ -4,17 +4,20 @@
 
 namespace HNMO.GameServer.RemoteView.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.Character;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows extended clients a new level.</summary>
 /// <param name="player">The player.</param>
 /// <remarks>Unconfirmed: the greatest number of master points is the highest master level.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.UpdateLevelExtendedPlugIn_Name), Description = nameof(PlugInResources.UpdateLevelExtendedPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6F358202-6678-4417-9537-D8739AEF78C2")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class UpdateLevelExtendedPlugIn(RemotePlayer player) : IUpdateLevelPlugIn

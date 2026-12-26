@@ -4,9 +4,11 @@
 
 namespace HNMO.GameServer.RemoteView.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Pathfinding;
 using CastleSiegeMachineType = HNMO.GameLogic.Views.CastleSiege.CastleSiegeMachineType;
@@ -14,6 +16,7 @@ using CastleSiegeMachineType = HNMO.GameLogic.Views.CastleSiege.CastleSiegeMachi
 /// <summary>Shows whether a siege machine has fired.</summary>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeMachineUseResultPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeMachineUseResultPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7BC6B9B3-C5C3-4627-A5F9-836589126E54")]
 public class CastleSiegeMachineUseResultPlugIn(RemotePlayer player) : ICastleSiegeMachineUseResultPlugIn
 {

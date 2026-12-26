@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.RemoteView.Inventory;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows a new item in the inventory.</summary>
 /// <param name="player">The player.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ItemAppearPlugIn_Name), Description = nameof(PlugInResources.ItemAppearPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("525105EE-C1BF-4800-B80B-BDCD6C8CE704")]
 public class ItemAppearPlugIn(RemotePlayer player) : IItemAppearPlugIn
 {

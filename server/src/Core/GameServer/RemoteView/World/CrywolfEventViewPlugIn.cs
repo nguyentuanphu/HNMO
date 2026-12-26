@@ -4,6 +4,7 @@
 
 namespace HNMO.GameServer.RemoteView.World;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
@@ -11,6 +12,7 @@ using HNMO.GameLogic.Crywolf;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Pathfinding;
 
@@ -18,6 +20,7 @@ using HNMO.Pathfinding;
 /// <remarks>Unconfirmed: 1 stands for a contract which was possible, and the class of a hero is sent as its plain number.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CrywolfEventViewPlugIn_Name), Description = nameof(PlugInResources.CrywolfEventViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7B2E9D41-5C63-4F8A-A1D7-2E9F4B6C8A15")]
 public class CrywolfEventViewPlugIn(RemotePlayer player) : ICrywolfEventViewPlugIn
 {

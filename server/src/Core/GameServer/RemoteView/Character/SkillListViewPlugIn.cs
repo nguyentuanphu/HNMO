@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.RemoteView.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows the skills of a character.</summary>
 /// <param name="player">The player.</param>
 /// <remarks>Unconfirmed: the level of each skill is 0, because only master skills have levels.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.SkillListViewPlugIn_Name), Description = nameof(PlugInResources.SkillListViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("E67BB791-5BE7-4CC8-B2C9-38E86158A356")]
 [MinimumClient(3, 0, ClientLanguage.Invariant)]
 public class SkillListViewPlugIn(RemotePlayer player) : SkillListViewPlugInBase(player)

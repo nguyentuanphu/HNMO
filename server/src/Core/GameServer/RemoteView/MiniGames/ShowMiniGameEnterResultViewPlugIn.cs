@@ -4,17 +4,20 @@
 
 namespace HNMO.GameServer.RemoteView.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlayerActions.MiniGames;
 using HNMO.GameLogic.Views.MiniGames;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows whether the player could enter a mini game.</summary>
 /// <remarks>What a packet doesn't have is a failure. The Imperial Guardian says nothing about a success.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowMiniGameEnterResultViewPlugIn_Name), Description = nameof(PlugInResources.ShowMiniGameEnterResultViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("2BB953FC-7BF7-4B13-B602-E3CD56A5EED2")]
 public class ShowMiniGameEnterResultViewPlugIn(RemotePlayer player) : IShowMiniGameEnterResultPlugIn
 {
