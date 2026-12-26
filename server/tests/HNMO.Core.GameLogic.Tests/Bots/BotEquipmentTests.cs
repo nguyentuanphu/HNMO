@@ -278,6 +278,35 @@ internal sealed class BotEquipmentTests : BotProgressTestBase
         Assert.That((armor.ItemSlot, jewel.Durability), Is.EqualTo(((byte)3, expected.Length > 0 ? 1d : 2d)));
     }
 
+    /// <summary>Adding a first option checks the extra strength needed for level one.</summary>
+    /// <param name="bonusStrength">Extra strength above the base item requirement (+3 fails +4 option rise, +4 fits).</param>
+    /// <param name="isExpected">Whether the jewel is tried.</param>
+    /// <returns>The task.</returns>
+    [TestCase(3, false)]
+    [TestCase(4, true)]
+    public async Task LifeChecksLevelOneOptionRequirementAsync(int bonusStrength, bool isExpected)
+    {
+        this.RegisterConsumption();
+        var option = ModelBuilder.Option(ItemOptionTypes.Option, Stats.MaximumHealth, 0, (1, 4));
+        var kind = this.AddItem(8, 0, 3, (Stats.TotalStrengthRequirementValue, 20));
+        kind.PossibleItemOptions.Add(ModelBuilder.Options(option));
+        var bot = await this.SpawnAsync(50).ConfigureAwait(false);
+        var armor = ModelBuilder.Item(kind);
+        var strength = new HNMO.AttributeSystem.SimpleElement(0, HNMO.AttributeSystem.AggregateType.AddRaw);
+        bot.Attributes!.AddElement(strength, Stats.TotalStrength);
+        for (var i = 0; i < 100 && !BotEquipmentHandler.IsUpgradeFor(bot, armor); i++)
+        {
+            strength.Value++;
+        }
+
+        Assert.That(BotEquipmentHandler.IsUpgradeFor(bot, armor), Is.True);
+        strength.Value += bonusStrength;
+        Assert.That(await bot.Inventory!.AddItemAsync(3, armor).ConfigureAwait(false), Is.True);
+        var jewel = await this.GiveAsync(bot, Bag, this.AddJewel(16)).ConfigureAwait(false);
+        Assert.That(await BotJewelHandler.TryUpgradeGearAsync(bot).AsTask().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false), Is.EqualTo(isExpected));
+        Assert.That((armor.ItemSlot, bot.Inventory.Items.Contains(jewel)), Is.EqualTo(((byte)3, !isExpected)));
+    }
+
     /// <summary>A bot takes jewels until it has enough of a kind.</summary>
     /// <param name="number">The kind of jewel.</param>
     /// <param name="amount">How many it has.</param>

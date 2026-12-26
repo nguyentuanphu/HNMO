@@ -188,6 +188,21 @@ internal sealed class BotErrandTests : BotProgressTestBase
         Assert.That(new BotShoppingHandler().IsNeeded(bot), Is.False);
     }
 
+    /// <summary>A stack with a single arrow in the inventory is still moved into the empty hand.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ReloadsSingleArrowFromInventoryAsync()
+    {
+        var bot = await this.SpawnFullAsync().ConfigureAwait(false);
+        this.Kind(4, 3, 1);
+        await this.GiveAsync(bot, 1, 4, 3, 1).ConfigureAwait(false);
+        await this.GiveAmmunitionAsync(bot, 0, 15, 0).ConfigureAwait(false);
+        await this.GiveAmmunitionAsync(bot, Bag + 5, 15, 1).ConfigureAwait(false);
+        var npc = await this.AddMerchantAsync().ConfigureAwait(false);
+        await new BotShoppingHandler().PerformAsync(bot, npc).ConfigureAwait(false);
+        Assert.That((bot.Inventory!.GetItem(0)?.Durability, bot.Inventory.GetItem(Bag + 5)), Is.EqualTo((1d, (Item?)null)));
+    }
+
     /// <summary>When a bot can't use the new arrows, the old ones go back into the hand.</summary>
     /// <returns>The task.</returns>
     [Test]

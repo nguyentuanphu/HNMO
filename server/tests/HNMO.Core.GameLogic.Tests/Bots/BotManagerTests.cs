@@ -112,6 +112,39 @@ internal sealed class BotManagerTests
         this._accounts.Clear();
     }
 
+    /// <summary>When a player account fails before entering the world, the login server account is logged off.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LogsOffPlayerAccountWhenStartFailsBeforeWorldAsync()
+    {
+        await this.StoreAsync("alice", isBot: false, slots: 0).ConfigureAwait(false);
+        Assert.That(await this._manager.SpawnBotAsync(this._world, "alice", 1, allowNonBotAccount: true).ConfigureAwait(false), Is.False);
+        Assert.That((this._manager.BotCount, this._accounts.Count, this._world.Players.Count), Is.EqualTo((0, 0, 0)));
+
+        await this.StoreAsync("bob", isBot: false, slots: 0).ConfigureAwait(false);
+        var enteredMap = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseMap = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        this._world.BeforeMap = async () =>
+        {
+            enteredMap.TrySetResult();
+            await releaseMap.Task.ConfigureAwait(false);
+        };
+        try
+        {
+            var spawning = this._manager.SpawnBotAsync(this._world, "bob", 0, allowNonBotAccount: true).AsTask();
+            await enteredMap.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await this._manager.StopAllAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            releaseMap.SetResult();
+            Assert.That(await spawning.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false), Is.False);
+            Assert.That((this._manager.BotCount, this._accounts.Count, this._world.FirstMap.GetObjects().OfType<Player>().Count()), Is.EqualTo((0, 0, 0)));
+        }
+        finally
+        {
+            releaseMap.TrySetResult();
+            this._world.BeforeMap = null;
+        }
+    }
+
     /// <summary>The character of a player can be a bot, too. Then the login server knows it.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -208,6 +241,22 @@ internal sealed class BotManagerTests
         this._gate.IsClosed = false;
         Assert.That(await this._manager.RespawnDisconnectedAsync(this._world).ConfigureAwait(false), Is.EqualTo(isCollected ? 0 : 1));
         Assert.That(this._manager.Bots.Select(x => x.Money), Is.EqualTo(isCollected ? [] : new[] { 507 }));
+    }
+
+    /// <summary>A disconnected bot that was already manually spawned is skipped without being reported as failed.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RespawnSkipsAlreadyActiveSlotWithoutFailureAsync()
+    {
+        await this.StoreAsync(Login, 3).ConfigureAwait(false);
+        Assert.That(await this._manager.SpawnBotAsync(this._world, Login, 3).ConfigureAwait(false), Is.True);
+        var bot = this._manager.Bots.Single();
+        await bot.DisconnectAsync().ConfigureAwait(false);
+        Assert.That(await this._manager.SpawnBotAsync(this._world, Login, 3).ConfigureAwait(false), Is.True);
+        var failed = new List<(string, byte)>();
+        Assert.That(await this._manager.RespawnDisconnectedAsync(this._world, failed).ConfigureAwait(false), Is.Zero);
+        Assert.That(failed, Is.Empty);
+        Assert.That(this._manager.IsActive(Login, 3), Is.True);
     }
 
     /// <summary>All leave, and nobody comes back; also when the plug-in is switched off.</summary>

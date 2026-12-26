@@ -589,6 +589,31 @@ internal sealed class BotNavigatorTests
         Assert.That(bot.Money, Is.EqualTo(493));
     }
 
+    /// <summary>Once back at a death site on another map, a bot stays on that map and picks a spot there.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public Task ArrivalAtDeathSiteResumesHuntingOnMapAsync()
+    {
+        return RunAsync().WaitAsync(TimeSpan.FromSeconds(45));
+
+        async Task RunAsync()
+        {
+            this.AddArea(this.First, 80, 105, 100, 105, 100);
+            var secondSpot = this.AddArea(this.Second, 50, 150, 150, 150, 150);
+            this.AddWarp(this.First, 7);
+            this.AddWarp(this.Second, 7);
+            var bot = await this.SpawnAsync().ConfigureAwait(false);
+            await this.PassUntilAsync(() => bot.Navigator.Spot is not null, 15).ConfigureAwait(false);
+            bot.Navigator.OnKilledByPlayer(this.Second.Definition, new(130, 110));
+            await this.PassUntilAsync(() => bot.CurrentMap == this.Second && MovementHandler.GetDistance(bot.Position, new(130, 110)) <= 3, 60).ConfigureAwait(false);
+            await this.PassUntilAsync(() => bot.Navigator.Spot?.Area == secondSpot && MovementHandler.GetDistance(bot.Position, new(150, 150)) <= 3, 40).ConfigureAwait(false);
+            await this.PassAsync(1).ConfigureAwait(false);
+            this._world.Clock.Shift += TimeSpan.FromSeconds(90);
+            await this.PassAsync(2).ConfigureAwait(false);
+            Assert.That((bot.CurrentMap, bot.Navigator.Spot?.Area), Is.EqualTo((this.Second, secondSpot)));
+        }
+    }
+
     /// <summary>After the second death, a bot keeps 30 tiles away from the place.</summary>
     /// <param name="column">The column of the monsters.</param>
     /// <param name="isGood">Whether the bot hunts there.</param>
@@ -781,6 +806,33 @@ internal sealed class BotNavigatorTests
         await this.MeasureAsync(() => MovementHandler.GetDistance(bot.Position, leader.Position) <= 8, 15).ConfigureAwait(false);
         await this.MeasureAsync(() => false, 5, false).ConfigureAwait(false);
         Assert.That(MovementHandler.GetDistance(bot.Position, leader.Position), Is.EqualTo(8));
+    }
+
+    /// <summary>Without a positive hunting range, a bot still yields to players within two tiles (effective range one).</summary>
+    /// <param name="isNullSettings">Whether settings are missing rather than zero.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public Task ZeroHuntingRangeUsesMinimumOneAsync(bool isNullSettings)
+    {
+        return RunAsync().WaitAsync(TimeSpan.FromSeconds(45));
+
+        async Task RunAsync()
+        {
+            this.AddArea(this.First, 50, 105, 100, 105, 100);
+            this.AddArea(this.First, 50, 105, 130, 105, 130);
+            var bot = await this.SpawnAsync().ConfigureAwait(false);
+            bot.MuHelperSettings = isNullSettings
+                ? null
+                : System.Reflection.DispatchProxy.Create<HNMO.GameLogic.MuHelper.IMuHelperSettings, HNMO.GameLogic.Tests.Offline.OfflineTestBase.Choice>();
+            await this.PassUntilAsync(() => bot.Navigator.Spot is not null && MovementHandler.GetDistance(bot.Position, bot.HuntingOrigin) <= 3, 40).ConfigureAwait(false);
+            await this.PassAsync(1).ConfigureAwait(false);
+            var spot = bot.Navigator.Spot;
+            var seen = bot.Position;
+            await this.EnterAsync(this.First, (byte)(seen.X + 2), seen.Y).ConfigureAwait(false);
+            await this.PassAsync(2).ConfigureAwait(false);
+            Assert.That(bot.Navigator.Spot, Is.Not.EqualTo(spot));
+        }
     }
 
     /// <summary>A gate which is several walks away is reached at the first attempt.</summary>

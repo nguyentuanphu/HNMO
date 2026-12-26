@@ -820,6 +820,67 @@ internal class PlayerTests
         Assert.That(player.ShopStorage.GetItem(204), Is.Null);
     }
 
+    /// <summary>Leaving a guild clears the player's matching guild status quickly, without disturbing a newer guild membership.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LeaveGuildRespectsGuildIdentityAndCompletesPromptlyAsync()
+    {
+        var (player, playerViews) = await this._world.EnterAsync().ConfigureAwait(false);
+        var (observer, observerViews) = await this._world.EnterAsync().ConfigureAwait(false);
+        await observer.MoveAsync(new(101, 100)).ConfigureAwait(false);
+        player.GuildStatus = new(4, HNMO.Interfaces.GuildPosition.NormalMember);
+        await player.LeaveGuildAsync(9).AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        Assert.That(player.GuildStatus?.GuildId, Is.EqualTo(4u));
+
+        await player.LeaveGuildAsync(4).AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        Assert.That(player.GuildStatus, Is.Null);
+        Assert.That(this._world.Clock.RunningDelays, Is.Zero);
+        Assert.That(playerViews.Lines.LastOrDefault(), Is.EqualTo($"left guild {player.Name}"));
+        Assert.That(observerViews.Lines.LastOrDefault(), Is.EqualTo($"left guild {player.Name}"));
+
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            observerViews.OnLeftGuild = async _ =>
+            {
+                started.TrySetResult();
+                await gate.Task.ConfigureAwait(false);
+            };
+
+            player.GuildStatus = new(4, HNMO.Interfaces.GuildPosition.NormalMember);
+            var concurrentLeave = player.LeaveGuildAsync(4).AsTask();
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            player.GuildStatus = new(9, HNMO.Interfaces.GuildPosition.NormalMember);
+            var replacement = player.GuildStatus;
+            gate.SetResult();
+            await concurrentLeave.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            Assert.That(player.GuildStatus, Is.EqualTo(replacement));
+        }
+        finally
+        {
+            gate.TrySetResult();
+            observerViews.OnLeftGuild = null;
+        }
+
+        var hung = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            observerViews.OnLeftGuild = _ => new ValueTask(hung.Task);
+            player.GuildStatus = new(7, HNMO.Interfaces.GuildPosition.NormalMember);
+            var timedOutLeave = player.LeaveGuildAsync(7).AsTask();
+            Assert.That(() => this._world.Clock.IsWaiting(5000), Is.True.After(2000, 1));
+            this._world.Clock.Advance(5000);
+            await timedOutLeave.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            Assert.That(player.GuildStatus, Is.Null);
+        }
+        finally
+        {
+            hung.TrySetResult();
+            observerViews.OnLeftGuild = null;
+        }
+    }
+
     private static void ExpectGone(Player player)
         => Assert.That((player.CurrentMap, player.Id, player.SelectedCharacter), Is.EqualTo(((GameMap?)null, (ushort)0, (Character?)null)));
 

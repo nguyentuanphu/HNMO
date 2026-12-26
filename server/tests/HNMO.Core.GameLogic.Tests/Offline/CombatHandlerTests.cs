@@ -587,6 +587,36 @@ internal sealed class CombatHandlerTests : OfflineTestBase
         Assert.That(this.Offline.IsWalking, Is.False);
     }
 
+    /// <summary>A replacement chain of up to ten master skills resolves, while eleven hops stop short.</summary>
+    /// <param name="hops">The number of replacement links.</param>
+    /// <param name="isFound">Whether the root skill is still resolved.</param>
+    [TestCase(10, true)]
+    [TestCase(11, false)]
+    public async Task ReplacedSkillChainDepthLimitAsync(int hops, bool isFound)
+    {
+        var root = new Model.Skill { Id = Guid.NewGuid(), Number = 214 };
+        var current = root;
+        for (var i = 1; i <= hops; i++)
+        {
+            current = new Model.Skill
+            {
+                Id = Guid.NewGuid(),
+                Number = (short)(450 + i),
+                SkillType = SkillType.AreaSkillExplicitTarget,
+                MasterDefinition = new Model.MasterSkillDefinition { Id = Guid.NewGuid(), ReplacedSkill = current },
+            };
+        }
+
+        var learned = this.Learn(current.Number, SkillType.AreaSkillExplicitTarget, player: this.Offline);
+        learned.MasterDefinition = current.MasterDefinition;
+        this.Set((nameof(IMuHelperSettings.UseDrainLife), true), (nameof(IMuHelperSettings.HealThresholdPercent), 50));
+        this.Offline.Attributes![Stats.CurrentHealth] = 400;
+        var target = await this.SpawnAsync(104, 100).ConfigureAwait(false);
+        await this.Handler.PerformDrainLifeRecoveryAsync().ConfigureAwait(false);
+        Assert.That(this.TakeNumbers(), Is.EqualTo(isFound ? [(int)current.Number] : Array.Empty<int>()));
+        Assert.That(IsHit(target), Is.EqualTo(isFound));
+    }
+
     /// <summary>Without settings, or while it can't move, it does nothing.</summary>
     [Test]
     public async Task IdleAsync()

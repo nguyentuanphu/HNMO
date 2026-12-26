@@ -451,6 +451,24 @@ internal class PacketArchiveTests
         Assert.That((options.ArchiveEnabled, options.ArchivePath, options.MaximumSessionSizeMb, options.MaximumTotalSizeMb, options.RetentionDays), Is.EqualTo((false, "captures", 50, 1000, 30)));
     }
 
+    [Test]
+    public async Task LoadDefaultsAndCancellationAsync()
+    {
+        var archive = this.Create();
+        var writer = archive.BeginSession("acc", 1, null)!;
+        writer.PacketCaptured([0xC1, 3, 0], true);
+        writer.PacketCaptured([0xC1, 4, 0, 1], false);
+        await writer.CompleteAsync().ConfigureAwait(false);
+        var session = archive.GetSession(writer.GetMetadata().SessionId)!;
+
+        var loaded = await ArchivedSession.LoadAsync(session).ConfigureAwait(false);
+        Assert.That(loaded.PacketList.Select(x => x.Data), Is.EqualTo(new[] { "C1 03 00", "C1 04 00 01" }));
+
+        using var cts = new System.Threading.CancellationTokenSource();
+        await cts.CancelAsync().ConfigureAwait(false);
+        Assert.CatchAsync<OperationCanceledException>(() => ArchivedSession.LoadAsync(session, cancellationToken: cts.Token));
+    }
+
     private static (string Name, List<string> Lines)[] ReadParts(JsonElement input)
         => [.. input.GetProperty("parts").EnumerateObject().Select(x => (x.Name, x.Value.EnumerateArray().Select(y => y.GetString()!).ToList()))];
 

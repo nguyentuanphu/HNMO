@@ -89,4 +89,34 @@ internal sealed class SpawnCommandTests : GameContextTestBase
         Assert.That(monster.IsAlive, Is.False);
         Assert.That(player.SelectedCharacter.Experience, Is.GreaterThan(experience));
     }
+
+    /// <summary>A created monster without intelligence stays idle across one-minute intervals and ignores non-lethal hits.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CreatedIdleMonsterIgnoresHitsAsync()
+    {
+        var definition = Npc(7, (Stats.Level, 50), (Stats.MaximumHealth, 1000));
+        (definition.ObjectKind, definition.Designation, definition.MoveRange, definition.ViewRange, definition.AttackRange) = (NpcObjectKind.Monster, "Spider", 3, 5, 1);
+        (definition.MoveDelay, definition.AttackDelay) = (TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        this.World.Configuration.Monsters.Add(definition);
+        this.World.PlugInManager.RegisterPlugIn<IChatCommandPlugIn, CreateMonsterChatCommand>();
+        var player = await this.EnterAsync().ConfigureAwait(false);
+        player.SelectedCharacter!.CharacterStatus = CharacterStatus.GameMaster;
+        await new ChatMessageAction().ChatMessageAsync(player, player.Name, "/createmonster 7 false", false).ConfigureAwait(false);
+        var monster = player.CurrentMap!.GetObjects().OfType<Monster>().Single();
+        var start = monster.Position;
+        var health = player.Attributes![Stats.CurrentHealth];
+        ((PlayerViews)player.ViewPlugIns).TakeLog();
+
+        await monster.TakeHitAsync(new(new(1, 0, 0)), player).ConfigureAwait(false);
+        for (var i = 0; i < 65; i++)
+        {
+            await this.PassAsync(1000).ConfigureAwait(false);
+        }
+
+        Assert.That(monster.IsAlive, Is.True);
+        Assert.That(monster.Position, Is.EqualTo(start));
+        Assert.That(player.Attributes[Stats.CurrentHealth], Is.EqualTo(health));
+        Assert.That(((PlayerViews)player.ViewPlugIns).TakeLog().Any(x => x.StartsWith("me hit", StringComparison.Ordinal)), Is.False);
+    }
 }

@@ -268,6 +268,14 @@ internal class PacketAnalyzerTests
     [TestCase("c1  04 ", new byte[] { 0xC1, 4 })]
     public void BytesAsText(string text, byte[]? expected) => Assert.That(text.TryParseArray(), Is.EqualTo(expected));
 
+    [Test]
+    public void BytesToText()
+    {
+        Assert.That(new Packet(default, [], true).Data, Is.Empty);
+        Assert.That(new Packet(default, [0x0A], true).Data, Is.EqualTo("0A"));
+        Assert.That(new Packet(default, [0xC1, 0x04], true).Data, Is.EqualTo("C1 04"));
+    }
+
     private static PacketDefinition Define(string name, byte type = 0xC1, byte code = 1, byte? subCode = null, bool? toServer = true, int? length = null, IReadOnlyList<PacketField>? fields = null)
         => new(name, toServer, type, code, subCode, length, PacketAnalyzer.GetVersionOfName(name), fields ?? []);
 

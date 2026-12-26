@@ -152,6 +152,56 @@ public sealed class GuildServerRulesTests
         Assert.That((await this._harness.Sut.GetGuildAsync(first))!.AllianceGuild, next is "remove" or "disband" ? Is.Null : Is.Not.Null);
     }
 
+    /// <summary>An alliance always starts with the main guild and orders the rest by their numbers.</summary>
+    [Test]
+    public async Task AllianceOrderPutMasterFirstThenRuntimeIdsAsync()
+    {
+        await this._harness.Sut.CreateGuildAsync("Ally1", "A1", Guid.NewGuid(), new byte[32], 1);
+        await this._harness.Sut.CreateGuildAsync("Ally2", "A2", Guid.NewGuid(), new byte[32], 1);
+        await this._harness.Sut.CreateGuildAsync("Master", "M1", Guid.NewGuid(), new byte[32], 1);
+        var ally1 = await this._harness.Sut.GetGuildIdByNameAsync("Ally1");
+        var ally2 = await this._harness.Sut.GetGuildIdByNameAsync("Ally2");
+        var master = await this._harness.Sut.GetGuildIdByNameAsync("Master");
+        Assert.That(await this._harness.Sut.CreateAllianceAsync(master, ally2), Is.EqualTo(AllianceCreationResult.Success));
+        Assert.That(await this._harness.Sut.CreateAllianceAsync(master, ally1), Is.EqualTo(AllianceCreationResult.Success));
+        var guilds = await this._harness.Sut.GetAllianceGuildsAsync(ally2);
+        Assert.That(guilds.Select(x => x.Id), Is.EqualTo(new[] { master, ally1, ally2 }));
+    }
+
+    /// <summary>Leaving or ending an alliance updates hostilities for every former partner.</summary>
+    [Test]
+    public async Task HostilityUpdatesWhenAllianceMemberLeavesOrDisbandsAsync()
+    {
+        await this._harness.Sut.CreateGuildAsync("Main", "M1", Guid.NewGuid(), new byte[32], 1);
+        await this._harness.Sut.CreateGuildAsync("First", "F1", Guid.NewGuid(), new byte[32], 1);
+        await this._harness.Sut.CreateGuildAsync("Second", "S1", Guid.NewGuid(), new byte[32], 1);
+        await this._harness.Sut.CreateGuildAsync("Enemy", "E1", Guid.NewGuid(), new byte[32], 1);
+        var main = await this._harness.Sut.GetGuildIdByNameAsync("Main");
+        var first = await this._harness.Sut.GetGuildIdByNameAsync("First");
+        var second = await this._harness.Sut.GetGuildIdByNameAsync("Second");
+        var enemy = await this._harness.Sut.GetGuildIdByNameAsync("Enemy");
+        Assert.That(await this._harness.Sut.CreateAllianceAsync(main, first), Is.EqualTo(AllianceCreationResult.Success));
+        Assert.That(await this._harness.Sut.CreateAllianceAsync(main, second), Is.EqualTo(AllianceCreationResult.Success));
+        Assert.That(await this._harness.Sut.SetHostilityAsync(first, enemy, true), Is.True);
+        this._harness.HostilityEvents.Clear();
+
+        Assert.That(await this._harness.Sut.RemoveAllianceAsync(first), Is.True);
+        Assert.That((await this._harness.Sut.GetGuildAsync(first))!.AllianceGuild, Is.Null);
+        Assert.That((await this._harness.Sut.GetGuildAsync(second))!.AllianceGuild, Is.Not.Null);
+        Assert.That(await this._harness.Sut.GetGuildRelationshipAsync(main, enemy), Is.EqualTo(GuildRelationship.None));
+        Assert.That(await this._harness.Sut.GetGuildRelationshipAsync(first, enemy), Is.EqualTo(GuildRelationship.Rival));
+        Assert.That(this._harness.HostilityEvents.Any(e => !e.Created && e.GroupA.Contains(main) && e.GroupB.Contains(enemy)), Is.True);
+
+        Assert.That(await this._harness.Sut.SetHostilityAsync(main, enemy, true), Is.True);
+        this._harness.HostilityEvents.Clear();
+        Assert.That(await this._harness.Sut.DisbandAllianceAsync(main), Is.True);
+        Assert.That((await this._harness.Sut.GetGuildAsync(main))!.AllianceGuild, Is.Null);
+        Assert.That((await this._harness.Sut.GetGuildAsync(second))!.AllianceGuild, Is.Null);
+        Assert.That(await this._harness.Sut.GetGuildRelationshipAsync(second, enemy), Is.EqualTo(GuildRelationship.None));
+        Assert.That(await this._harness.Sut.GetGuildRelationshipAsync(main, enemy), Is.EqualTo(GuildRelationship.Rival));
+        Assert.That(this._harness.HostilityEvents.Any(e => !e.Created && e.GroupA.Contains(second) && e.GroupB.Contains(enemy)), Is.True);
+    }
+
     /// <summary>All members of two alliances are rivals as long as two of them are.</summary>
     [Test]
     public void AlliancesAreRivals()

@@ -280,6 +280,29 @@ internal sealed class BotProgressTests : BotProgressTestBase
         Assert.That(bot.Attributes[Stats.Resets], Is.EqualTo(1), "Its level is too low.");
     }
 
+    /// <summary>If a bot loses reset eligibility before its scheduled delay expires, the next eligibility starts a fresh delay.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public Task ResetTimerClearsWhenNoLongerDueAsync()
+    {
+        return RunAsync().WaitAsync(TimeSpan.FromSeconds(20));
+
+        async Task RunAsync()
+        {
+            this.Settings.BotsPayResetCosts = true;
+            this.AddResets(new() { RequiredLevel = 100, RequiredMoney = 1000, PointsPerReset = 100, MoveHome = false });
+            var bot = await this.SpawnAsync(100, 0).ConfigureAwait(false);
+            Assert.That(bot.TryAddMoney(1000), Is.True);
+            await this.PassAsync(5).ConfigureAwait(false);
+            Assert.That(bot.TryRemoveMoney(1000), Is.True);
+            await this.PassAsync(1).ConfigureAwait(false);
+            this.World.Clock.Shift += TimeSpan.FromMinutes(15);
+            Assert.That(bot.TryAddMoney(1000), Is.True);
+            await this.PassAsync(5).ConfigureAwait(false);
+            Assert.That(bot.Attributes![Stats.Resets], Is.Zero, "A fresh 60..600s timer must start instead of firing an old expired one.");
+        }
+    }
+
     /// <summary>A new class comes first; the points wait until the bot has come again.</summary>
     /// <returns>The task.</returns>
     [Test]

@@ -339,6 +339,24 @@ internal sealed class BotGeneratorTests
         Assert.That(Get(character, Stats.BaseStrength), Is.Zero);
     }
 
+    /// <summary>Large level-up points keep long precision and clamp to the signed integer maximum.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task HugePointsClampWithoutOverflowAsync()
+    {
+        this.KeepOnly(this._wizard);
+        foreach (var stat in this._wizard.StatAttributes.Where(x => x.IncreasableByPlayer).ToList())
+        {
+            this._wizard.StatAttributes.Remove(stat);
+        }
+
+        this._wizard.BaseAttributeValues.Clear();
+        this._wizard.BaseAttributeValues.Add(new Model.ConstValueAttribute(100_000_000, ModelBuilder.Stored(Stats.PointsPerLevelUp)) { Id = Guid.NewGuid() });
+        Assert.That(await this._generator.EnsureBotsAsync(1, 1, new(30, 30, 0, 0, false)).ConfigureAwait(false), Is.EqualTo(1));
+        var character = (await this.GetAsync(1).ConfigureAwait(false))!.Characters.Single();
+        Assert.That(character.LevelUpPoints, Is.EqualTo(int.MaxValue));
+    }
+
     /// <summary>A veteran wears a weapon and armor, and has the stats for these.</summary>
     /// <param name="hasArmor">Whether it gets armor.</param>
     /// <returns>The task.</returns>

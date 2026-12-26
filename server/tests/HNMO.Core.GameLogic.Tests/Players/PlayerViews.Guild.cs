@@ -11,8 +11,22 @@ using HNMO.Interfaces;
 /// <content>What the client is told about guilds.</content>
 internal sealed partial class PlayerViews : IShowGuildCreateResultPlugIn, IShowGuildCreationDialogPlugIn, IShowGuildInfoPlugIn, IShowGuildListPlugIn,
     IGuildKickResultPlugIn, IGuildJoinResponsePlugIn, IShowGuildJoinRequestPlugIn, IShowGuildWarRequestPlugIn, IShowShowGuildWarRequestResultPlugIn,
-    IShowGuildWarDeclaredPlugIn, IGuildWarScoreUpdatePlugIn, IShowGuildWarResultPlugIn, IGuildRelationshipChangeResultPlugIn, IShowGuildRelationshipRequestPlugIn
+    IShowGuildWarDeclaredPlugIn, IGuildWarScoreUpdatePlugIn, IShowGuildWarResultPlugIn, IGuildRelationshipChangeResultPlugIn, IShowGuildRelationshipRequestPlugIn,
+    IPlayerLeftGuildPlugIn
 {
+    /// <summary>Gets or sets what happens when a player leaves a guild.</summary>
+    public Func<Player, ValueTask>? OnLeftGuild { get; set; }
+
+    /// <inheritdoc />
+    public async ValueTask PlayerLeftGuildAsync(Player player)
+    {
+        await this.Write($"left guild {player.Name}").ConfigureAwait(false);
+        if (this.OnLeftGuild is { } onLeft)
+        {
+            await onLeft(player).ConfigureAwait(false);
+        }
+    }
+
     /// <inheritdoc />
     public ValueTask ShowGuildCreateResultAsync(GuildCreateErrorDetail errorDetail) => this.Write($"guild {errorDetail}");
 

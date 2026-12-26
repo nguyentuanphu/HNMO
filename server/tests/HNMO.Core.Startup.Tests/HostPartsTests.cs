@@ -177,6 +177,19 @@ internal class HostPartsTests
         }
     }
 
+    /// <summary>The default host settings allow game servers without extra limits.</summary>
+    [Test]
+    public void DefaultHostSettings()
+    {
+        IServerHostSettings settings = new MinimalHostSettings();
+        Assert.That(settings.ShouldStartGameServers, Is.True);
+        Assert.That(settings.PortOffset, Is.Zero);
+        Assert.That(settings.ConnectServerPort, Is.Null);
+        Assert.That(settings.ConnectionIdleTimeout, Is.Null);
+        Assert.That(settings.PlayerLimit, Is.Null);
+        Assert.That(settings.PreAuthGate, Is.Not.Null);
+    }
+
     private sealed class Source : IDataSource<GameConfiguration>
     {
         public GameConfiguration Owner { get; } = new HNMO.Persistence.BasicModel.GameConfiguration();
@@ -265,4 +278,6 @@ internal class HostPartsTests
         {
         }
     }
+
+    private sealed class MinimalHostSettings : IServerHostSettings;
 }

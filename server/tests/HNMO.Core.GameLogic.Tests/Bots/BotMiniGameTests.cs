@@ -107,6 +107,58 @@ internal sealed class BotMiniGameTests : MiniGameRunTestBase
         Assert.That(bot.Inventory.Items, Is.Empty);
     }
 
+    /// <summary>When a bot leaves a mini game, it clears its errand cooldown and resumes hunting on another map right away.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public Task LeavingMiniGameResumesNavigationAsync()
+    {
+        return RunAsync().WaitAsync(TimeSpan.FromSeconds(60));
+
+        async Task RunAsync()
+        {
+            this.AddGame(MiniGameType.DevilSquare, NpcWindow.DevilSquare);
+            this.AddArea(this.EventMap, Npc(17, (Stats.MaximumHealth, 1_000_000)), NpcObjectKind.Monster, 40, 12).SpawnTrigger = SpawnTrigger.OnceAtEventStart;
+            var bot = await this.SpawnAsync().ConfigureAwait(false);
+            await this.GiveAsync(bot, this._ticket).ConfigureAwait(false);
+            await this.PassUntilAsync(() => bot.CurrentMiniGame is not null, 180).ConfigureAwait(false);
+            var game = bot.CurrentMiniGame!;
+            await this.PassUntilAsync(() => game.Map.GetObjects().Contains(bot), 5).ConfigureAwait(false);
+            await this.PassAsync(2).ConfigureAwait(false);
+
+            this.World.Configuration.WarpList.Add(new Model.WarpInfo
+            {
+                Id = Guid.NewGuid(),
+                Costs = 0,
+                LevelRequirement = 1,
+                Gate = HNMO.GameLogic.Tests.Players.PlayerWorld.Gate(this.World.SecondMap, 110, 110, 110, 110),
+            });
+            var secondArea = new Model.MonsterSpawnArea
+            {
+                Id = Guid.NewGuid(),
+                GameMap = this.World.SecondMap.Definition,
+                MonsterDefinition = Npc(84, (Stats.Level, 50), (Stats.MaximumHealth, 1000)),
+                X1 = 150,
+                Y1 = 150,
+                X2 = 150,
+                Y2 = 150,
+                Quantity = 1,
+            };
+            secondArea.MonsterDefinition!.IsActive = true;
+            secondArea.MonsterDefinition.ObjectKind = NpcObjectKind.Monster;
+            this.World.SecondMap.Definition.MonsterSpawns.Add(secondArea);
+
+            Assert.That(await bot.WarpToAsync(HNMO.GameLogic.Tests.Players.PlayerWorld.Gate(this.World.FirstMap, 100, 100, 100, 100)).ConfigureAwait(false), Is.True);
+            await bot.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            await this.PassUntilAsync(() => bot.CurrentMiniGame is null && bot.CurrentMap?.Definition == this.World.SecondMap.Definition && bot.Navigator.Spot is not null, 20).ConfigureAwait(false);
+            Assert.That(bot.Navigator.Spot!.Area, Is.SameAs(secondArea));
+
+            Assert.That(await game.TryEnterAsync(bot).ConfigureAwait(false), Is.EqualTo(EnterResult.Success));
+            Assert.That(await bot.WarpToAsync(game.Definition.Entrance!).ConfigureAwait(false), Is.True);
+            await bot.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            await this.PassUntilAsync(() => bot.CurrentMiniGame == game && bot.Navigator.Spot is null, 10).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>In Devil Square a bot goes to the largest pack. If there is no way, it takes another one.</summary>
     /// <param name="isClosed">Whether there are walls around the largest pack.</param>
     /// <returns>The task.</returns>

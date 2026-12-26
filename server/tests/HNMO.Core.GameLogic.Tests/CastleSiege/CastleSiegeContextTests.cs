@@ -228,6 +228,27 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
         await first.DisposeAsync().ConfigureAwait(false);
     }
 
+    /// <summary>A non-deciding server follows a period shift saved by the deciding server even before the old state ends.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NonDecidingServerFollowsLeadingPeriodBeforeStateEndsAsync()
+    {
+        await this.ReplaceGameAsync(0).ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Thursday, "12:00:00").ConfigureAwait(false);
+        var deciding = this.Game;
+        this.World.ServerConfiguration.Maps.Clear();
+        this.StartGame(1);
+        await this.PlugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
+        Assert.That((this.Siege.State, this.Siege.IsDeciding), Is.EqualTo((CastleSiegeState.Idle3, false)));
+
+        this.PlugIn.ForceStart();
+        await this.PlugIn.ExecuteTaskAsync(deciding).ConfigureAwait(false);
+        this.World.Clock.Shift += TimeSpan.FromSeconds(5);
+        await this.PlugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
+        Assert.That(this.Siege.State, Is.EqualTo(CastleSiegeState.Start));
+        await deciding.DisposeAsync().ConfigureAwait(false);
+    }
+
     /// <summary>Guilds of a week whose end was missed don't take part any more, and neither do the registrations.</summary>
     /// <returns>The task.</returns>
     [Test]
