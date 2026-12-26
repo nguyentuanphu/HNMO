@@ -514,3 +514,11 @@ TEST_CASE("In Icarus the last flight equipment cannot be taken off [data][items]
     CHECK(RequiresFlight(WD_10HEAVEN));
     CHECK_FALSE(RequiresFlight(WD_39KANTURU_3RD));
 }
+
+TEST_CASE("The rings and pendants which a Jewel of Life raises are the ones with an item option")
+{
+    for (const int number : {8, 9, 12, 13, 21, 22, 23, 24, 25, 26, 27, 28})
+        CHECK(IsJewelryWithOption(MakeItemType(13, number)));
+    for (const int number : {2, 10, 20, 29, 37})
+        CHECK_FALSE(IsJewelryWithOption(MakeItemType(13, number)));
+}

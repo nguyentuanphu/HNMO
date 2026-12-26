@@ -228,7 +228,7 @@ export class ChatCommandWindow {
       left_text: 'Back',
       right_text: 'Templates',
       label_line_px: nativeLineHeightPx(),
-      exit_tooltip: 'Close (J)',
+      exit_tooltip: 'Close (Shift+J)',
       chat_command_hit: (action, index) => this.handleHit(action, index),
       chat_command_exit: () => { this.options.click?.(); this.close(); },
       chat_command_left: () => {

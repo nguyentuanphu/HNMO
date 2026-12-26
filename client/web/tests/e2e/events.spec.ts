@@ -71,7 +71,7 @@ test('the event entry windows, time, countdown and results', async ({ page }) =>
 
   // Chaos Castle's opening state (C1 91 04, 0 minutes, 12 inside): the question with OK and Cancel.
   await feed(page, [0xc1, 7, 0x91, 4, 0, 12, 0]);
-  await expect(page.locator('.rml-generic_confirm_dialog .gcd-line')).toHaveText(['You can enter Chaos Castle now.', 'In Chaos Castle, Currently [12/100] entered.'], OPEN);
+  await expect(page.locator('.rml-generic_confirm_dialog .gcd-line')).toHaveText(['You can enter Chaos Castle now.', 'In Chaos Castle, Currently [12/70] entered.'], OPEN);
   await expect(page.locator('.rml-generic_confirm_dialog #gcd_btn_cancel')).toBeVisible();
   await page.screenshot({ path: 'test-results/events-chaos-castle-question.png' });
   await page.locator('.rml-generic_confirm_dialog #gcd_btn_cancel').click();

@@ -33,18 +33,31 @@ else if (this._alliance is { } alliance)
                 </tr>
             </thead>
             <tbody>
-                @foreach (var guild in alliance.Guilds)
+                @if (!alliance.Guilds.Any())
                 {
-                    <tr @key="guild.Id">
-                        <td>
-                            <span class="d-inline-flex align-items-center">
-                                <GuildLogo Logo="@guild.Logo" Size="20" class="me-2 border rounded-1" />
-                                <NavLink href="@($"guild/{guild.Id}")">@guild.Name</NavLink>
-                            </span>
+                    <tr>
+                        <td colspan="3" class="text-muted text-center py-3">
+                            @(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+                                ? "Liên minh này chưa có bang hội nào."
+                                : "This alliance has no guilds yet.")
                         </td>
-                        <td>@guild.MemberCount</td>
-                        <td>@guild.Score</td>
                     </tr>
+                }
+                else
+                {
+                    @foreach (var guild in alliance.Guilds)
+                    {
+                        <tr @key="guild.Id">
+                            <td>
+                                <span class="d-inline-flex align-items-center">
+                                    <GuildLogo Logo="@guild.Logo" Size="20" class="me-2 border rounded-1" />
+                                    <NavLink href="@($"guild/{guild.Id}")">@guild.Name</NavLink>
+                                </span>
+                            </td>
+                            <td>@guild.MemberCount</td>
+                            <td>@guild.Score</td>
+                        </tr>
+                    }
                 }
             </tbody>
         </table>
@@ -53,4 +66,10 @@ else if (this._alliance is { } alliance)
 else
 {
     <AdminPageTitle>@Resources.Alliance</AdminPageTitle>
+    <Breadcrumb IsFirstFromRoot="false" Caption="@Resources.Alliance" />
+    <p class="text-muted">
+        @(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+            ? "Đang tải liên minh…"
+            : "Loading alliance…")
+    </p>
 }

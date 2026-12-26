@@ -46,6 +46,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ClientLauncher\HNMO.ClientLauncher.csproj" />
+    <!-- The server launcher compiles the brand palette too: "launcherCore::" names the one of the player launcher. -->
+    <ProjectReference Include="..\..\src\ClientLauncher.Core\HNMO.ClientLauncher.Core.csproj" Aliases="global,launcherCore" />
     <ProjectReference Include="..\..\..\client\web\tray\HNMO.Tray.csproj" />
   </ItemGroup>
 </Project>

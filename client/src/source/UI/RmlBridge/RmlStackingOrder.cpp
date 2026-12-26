@@ -131,6 +131,8 @@ constexpr DocumentPlacement Placements[] = {
     {"season_plan_window.rml", 6.3f, MainScene},
     {"mount_chain_window.rml", 6.3f, MainScene},
     {"ranking_window.rml", 6.3f, MainScene},
+    {"add_stats_window.rml", 6.3f, MainScene},
+    {"topup_milestones_window.rml", 6.3f, MainScene},
     {"vip_window.rml", 6.3f, MainScene},
     {"bug_report_window.rml", 6.3f, MainScene},
     {"news_window.rml", 6.3f, MainScene},

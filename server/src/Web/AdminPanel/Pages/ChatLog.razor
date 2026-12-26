@@ -3,6 +3,8 @@
 @using HNMO.DataModel.Entities
 @using HNMO.GameLogic.PlugIns.Chat
 @using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.AdminPanel.Services
+@inject IServiceProvider ServiceProvider
 
 <AdminPageTitle>@Resources.ChatLog</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.ChatLog" />
@@ -53,7 +55,7 @@
         {
             <tr @key="entry.Id">
                 <td class="text-nowrap">@FormatTime(entry.TimeUtc)</td>
-                <td>@entry.ServerId</td>
+                <td>@ServerDisplayName.Format(this.ServiceProvider, entry.ServerId)</td>
                 <td>@entry.MapName</td>
                 <td>@entry.Sender</td>
                 <td class="text-nowrap">@KindText(entry)</td>

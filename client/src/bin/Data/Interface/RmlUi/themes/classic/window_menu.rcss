@@ -66,6 +66,8 @@
 	color: #ffffff;
 	pointer-events: none;
 }
+/* A long name with its keys (HNMO's windows) gets smaller letters instead of running over the frame. */
+.menu-fit { display: block; margin: 0 calc(4px * var(--root-scale)); white-space: nowrap; }
 .menu-row:hover .menu-label { color: #ffff00; }
 
 /* The Season 9 box (S9 Realm only, window_menu.rml): four rows right above the six, 106 tall, so

@@ -54,7 +54,8 @@ public class WebsiteSettingsController : Controller
         var config = await this.ReadAsync().ConfigureAwait(false);
         var snapshot = await HostBrandResolver.LoadAsync(this._hostSettings, this._contextProvider, this._brandState, this._featureGate, this.HttpContext.RequestAborted).ConfigureAwait(false);
         var vip = await PlugInSettings.ReadActiveAsync<VipConfiguration>(this._contextProvider, typeof(VipPlugIn), this.HttpContext.RequestAborted).ConfigureAwait(false);
-        var escrow = await PlugInSettings.ReadActiveAsync<EscrowConfiguration>(this._contextProvider, typeof(EscrowContractsPlugIn), this.HttpContext.RequestAborted).ConfigureAwait(false);
+        // Also while escrow is being closed: the game then learns from the server which players still have something in it.
+        var escrow = await PlugInSettings.ReadActiveOrClosingAsync<EscrowConfiguration>(this._contextProvider, typeof(EscrowContractsPlugIn), null, this.HttpContext.RequestAborted).ConfigureAwait(false);
         var hostTimeZoneId = (this._hostSettings is not null
             ? HostSettings.ResolveTimeZone(this._hostSettings.Load().TimeZoneId)
             : HostSettings.CurrentTimeZone()).Id;

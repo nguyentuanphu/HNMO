@@ -31,7 +31,7 @@ public sealed class ChaosRatesPlugIn :
     /// <param name="recipeNumber">Recipe number (<c>ItemCrafting.Number</c>).</param>
     /// <param name="baseSuccessRate">Base calculated rate after standard player bonus.</param>
     /// <returns>Adjusted rate (0..100).</returns>
-    public static byte AdjustSuccessRate(Player? player, byte? recipeNumber, byte baseSuccessRate)
+    public static byte AdjustSuccessRate(Player? player, short? recipeNumber, byte baseSuccessRate)
     {
         var cfg = player?.GameContext.FeaturePlugIns.GetPlugIn<ChaosRatesPlugIn>()?.Configuration;
         if (cfg is not { Enabled: true })

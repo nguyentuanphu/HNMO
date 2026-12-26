@@ -24,7 +24,7 @@ globalThis.fetch = async (url) => {
   }
 };
 
-const { loadSkillData, requiredEnergy } =
+const { loadSkillData, masterSkillToBaseSkill, requiredEnergy, skillInfo, skillRequirementsMet } =
   await import(pathToFileURL(path.resolve(__dirname, '../public/js/game/skills.js')).href);
 
 test('client skill table matches server energy requirements for Recovery, Power Slash and Elf summons', async () => {
@@ -45,5 +45,17 @@ test('client skill table matches server energy requirements for Recovery, Power 
 
   for (const [id, energy, name] of expectedSummons) {
     assert.equal(requiredEnergy(id, 2), energy, name);
+  }
+});
+
+test('a master skill asks for what the skill it strengthens asks', async () => {
+  await loadSkillData();
+
+  const stats = { level: 400, strength: 60000, agility: 60000, energy: 60000, leadership: 60000 };
+  for (const skill of [337, 380]) {
+    assert.ok(skillInfo(skill).level > 400, `${skill}: its own row holds no real level`);
+    assert.notEqual(masterSkillToBaseSkill(skill), skill);
+    assert.equal(skillRequirementsMet(skill, stats, 0), true, `${skill}`);
+    assert.equal(skillRequirementsMet(skill, { ...stats, energy: 0 }, 0), skillRequirementsMet(masterSkillToBaseSkill(skill), { ...stats, energy: 0 }, 0));
   }
 });

@@ -1717,7 +1717,11 @@ public sealed class S6EventsPlugIn :
         }
     }
 
-    private async ValueTask SpawnLorenWaveAsync(IGameContext gameContext, S6EventsConfiguration cfg, int wave)
+    /// <summary>Lets the monsters of a wave appear. One with wrong data doesn't keep the others away.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="cfg">The settings.</param>
+    /// <param name="wave">The wave, from 1 to 3.</param>
+    internal async ValueTask SpawnLorenWaveAsync(IGameContext gameContext, S6EventsConfiguration cfg, int wave)
     {
         var map = await gameContext.GetMapAsync((ushort)cfg.LorenDeepMapNumber).ConfigureAwait(false);
         if (map is null)
@@ -1733,40 +1737,47 @@ public sealed class S6EventsPlugIn :
                 continue;
             }
 
-            for (var i = 0; i < entry.Count; i++)
+            try
             {
-                var x = (byte)Rand.NextInt(LorenDeepEngine.SpawnMinX, LorenDeepEngine.SpawnMaxX + 1);
-                var y = (byte)Rand.NextInt(LorenDeepEngine.SpawnMinY, LorenDeepEngine.SpawnMaxY + 1);
-                var pt = map.Terrain.AIgrid[x, y] == 1 ? new Point(x, y) : map.Terrain.RandomWalkableCoordinate;
-                if (pt is null)
+                for (var i = 0; i < entry.Count; i++)
                 {
-                    continue;
+                    var x = (byte)Rand.NextInt(LorenDeepEngine.SpawnMinX, LorenDeepEngine.SpawnMaxX + 1);
+                    var y = (byte)Rand.NextInt(LorenDeepEngine.SpawnMinY, LorenDeepEngine.SpawnMaxY + 1);
+                    var pt = map.Terrain.AIgrid[x, y] == 1 ? new Point(x, y) : map.Terrain.RandomWalkableCoordinate;
+                    if (pt is null)
+                    {
+                        continue;
+                    }
+
+                    var area = new MonsterSpawnArea
+                    {
+                        GameMap = map.Definition,
+                        MonsterDefinition = def,
+                        SpawnTrigger = SpawnTrigger.OnceAtEventStart,
+                        Quantity = 1,
+                        X1 = pt.Value.X,
+                        X2 = pt.Value.X,
+                        Y1 = pt.Value.Y,
+                        Y2 = pt.Value.Y,
+                    };
+
+                    var monster = new Monster(
+                        area,
+                        def,
+                        map,
+                        gameContext.DropGenerator,
+                        new BasicMonsterIntelligence(),
+                        gameContext.PlugInManager,
+                        gameContext.PathFinderPool);
+                    monster.Initialize();
+                    await map.AddAsync(monster).ConfigureAwait(false);
+                    monster.OnSpawn();
+                    this._lorenMobs.TryAdd(monster, 0);
                 }
-
-                var area = new MonsterSpawnArea
-                {
-                    GameMap = map.Definition,
-                    MonsterDefinition = def,
-                    SpawnTrigger = SpawnTrigger.OnceAtEventStart,
-                    Quantity = 1,
-                    X1 = pt.Value.X,
-                    X2 = pt.Value.X,
-                    Y1 = pt.Value.Y,
-                    Y2 = pt.Value.Y,
-                };
-
-                var monster = new Monster(
-                    area,
-                    def,
-                    map,
-                    gameContext.DropGenerator,
-                    new BasicMonsterIntelligence(),
-                    gameContext.PlugInManager,
-                    gameContext.PathFinderPool);
-                monster.Initialize();
-                await map.AddAsync(monster).ConfigureAwait(false);
-                monster.OnSpawn();
-                this._lorenMobs.TryAdd(monster, 0);
+            }
+            catch (Exception ex)
+            {
+                gameContext.LoggerFactory.CreateLogger<S6EventsPlugIn>().LogError(ex, "Monster {MonsterNumber} ({Monster}) of Loren Deep can't be created. The others come without it.", def.Number, def.Designation);
             }
         }
     }

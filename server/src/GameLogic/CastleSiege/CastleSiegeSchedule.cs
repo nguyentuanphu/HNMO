@@ -197,6 +197,17 @@ internal sealed class CastleSiegeSchedule
         return startUtc > utcNow ? startUtc : this.GetStartUtc(weekStart.AddDays(7), scheduledState);
     }
 
+    /// <summary>
+    /// Gets the last scheduled start of a state until <paramref name="utcNow"/>.
+    /// </summary>
+    /// <param name="state">The state.</param>
+    /// <param name="utcNow">The reference time.</param>
+    /// <returns>The last state start, or <see langword="null"/> when the schedule does not contain the state.</returns>
+    public DateTime? GetLastStateStartUtc(CastleSiegeState state, DateTime utcNow)
+    {
+        return this.ContainsState(state) ? this.GetPreviousOrCurrentStateStart(state, utcNow) : null;
+    }
+
     private static TimeSpan GetStartOfWeek(CastleSiegeStateScheduleEntry entry)
     {
         if (entry.Hour > 23)

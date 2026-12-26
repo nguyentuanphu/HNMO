@@ -23,6 +23,7 @@ public sealed class LauncherBrandPalette
     private static readonly BrandRgb DefaultBgButton = new(0x23, 0x2C, 0x25);
     private static readonly BrandRgb DefaultBgChipSelected = new(0x28, 0x30, 0x29);
     private static readonly BrandRgb DefaultBorderMuted = new(0x30, 0x3B, 0x32);
+    private static readonly BrandRgb DefaultControlBorder = new(0x63, 0x76, 0x67);
     private static readonly BrandRgb DefaultAccent = new(0xF1, 0xC6, 0x7E);
     private static readonly BrandRgb DefaultAccentHover = new(0xF7, 0xD4, 0x96);
     private static readonly BrandRgb DefaultDarkInk = new(0x1B, 0x17, 0x10);
@@ -103,8 +104,14 @@ public sealed class LauncherBrandPalette
     /// <summary>Gets the selected realm/server chip background color.</summary>
     public BrandRgb BgChipSelected { get; }
 
-    /// <summary>Gets the muted border color.</summary>
+    /// <summary>Gets the muted border color for card frames and dividers.</summary>
     public BrandRgb BorderMuted { get; }
+
+    /// <summary>Gets the control edge border color (&gt;= 3:1 against <see cref="BgCard"/>).</summary>
+    public BrandRgb ControlBorder => EnsureContrast(
+        this.BorderMuted.Equals(DefaultBorderMuted) ? DefaultControlBorder : this.BorderMuted,
+        this.BgCard,
+        3.0);
 
     /// <summary>Gets the primary brand accent color (CTA button, highlights, badge).</summary>
     public BrandRgb Accent { get; }
@@ -282,9 +289,9 @@ public sealed class LauncherBrandPalette
         return (0.2126 * Linearize(color.R)) + (0.7152 * Linearize(color.G)) + (0.0722 * Linearize(color.B));
     }
 
-    private static BrandRgb EnsureContrast(BrandRgb candidate, BrandRgb background)
+    private static BrandRgb EnsureContrast(BrandRgb candidate, BrandRgb background, double minimum = MinimumTextContrast)
     {
-        if (ContrastRatio(candidate, background) >= MinimumTextContrast)
+        if (ContrastRatio(candidate, background) >= minimum)
         {
             return candidate;
         }
@@ -292,7 +299,7 @@ public sealed class LauncherBrandPalette
         var darkContrast = ContrastRatio(SafeDarkText, background);
         var lightContrast = ContrastRatio(SafeLightText, background);
         var bestSafe = darkContrast >= lightContrast ? SafeDarkText : SafeLightText;
-        if (Math.Max(darkContrast, lightContrast) >= MinimumTextContrast)
+        if (Math.Max(darkContrast, lightContrast) >= minimum)
         {
             return bestSafe;
         }

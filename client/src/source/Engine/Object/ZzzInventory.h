@@ -196,7 +196,6 @@ int CompareItem(ITEM item1, ITEM item2);
 void ConvertGold(double dGold, wchar_t* szText, int iDecimals = 0);
 void ConvertGold64(__int64 Gold, wchar_t* Text);
 void ConvertTaxGold(DWORD Gold, wchar_t* Text);
-void ConvertChaosTaxGold(DWORD Gold, wchar_t* Text);
 int64_t CalcSelfRepairCost(int64_t ItemValue, int Durability, int MaxDurability, short Type);
 int64_t ConvertRepairGold(int64_t Gold, int Durability, int MaxDurability, short Type, wchar_t* Text);
 void RepairAllGold(void);

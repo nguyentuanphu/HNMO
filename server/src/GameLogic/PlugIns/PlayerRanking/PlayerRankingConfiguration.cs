@@ -10,7 +10,7 @@ namespace HNMO.GameLogic.PlugIns.PlayerRanking;
 public sealed class PlayerRankingConfiguration
 {
     /// <summary>
-    /// Gets or sets a value indicating whether the in-game Player Rankings panel (<c>Shift+R</c> / <c>/rank</c>) is enabled.
+    /// Gets or sets a value indicating whether the in-game Player Rankings panel (<c>Shift+H</c> / <c>/rank</c>) is enabled.
     /// </summary>
     public bool EnableRankings { get; set; } = true;
 

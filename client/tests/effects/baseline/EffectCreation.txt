@@ -9445,166 +9445,166 @@ lightMarks subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/2
 lightMarks subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	3509111434212367748
 lightMarks subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	15081081031510316306
 lightMarks subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	3509111434212367748
-lightSpear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	4132458787388358110
-lightSpear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	14978586515052535816
-lightSpear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	4132458787388358110
-lightSpear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	14978586515052535816
-lightSpear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	15643903051326864849
-lightSpear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	6634160939218957211
-lightSpear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	15643903051326864849
-lightSpear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	6634160939218957211
-lightSpear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	14096683908158030830
-lightSpear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	17846818023932931037
-lightSpear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	14096683908158030830
-lightSpear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	17846818023932931037
-lightSpear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	12789096484879242509
-lightSpear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	5617250372333674086
-lightSpear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	12789096484879242509
-lightSpear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	5617250372333674086
-lightSpear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	1588307532785366822
-lightSpear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	16055669504665192395
-lightSpear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	1588307532785366822
-lightSpear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	16055669504665192395
-lightSpear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	14071778252989073003
-lightSpear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	16828608215679643378
-lightSpear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	14071778252989073003
-lightSpear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	16828608215679643378
-lightSpear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	517102035420248631
-lightSpear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	7358013877839627309
-lightSpear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	517102035420248631
-lightSpear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	7358013877839627309
-lightSpear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	1110176436076553186
-lightSpear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	11809097937752256756
-lightSpear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	1110176436076553186
-lightSpear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	11809097937752256756
-lightSpear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	10209246331795503891
-lightSpear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	11403907212641687744
-lightSpear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	10209246331795503891
-lightSpear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	11403907212641687744
-lightSpear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	14228306136436570222
-lightSpear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	6752849521437874693
-lightSpear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	14228306136436570222
-lightSpear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	6752849521437874693
-lightSpear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	3414016722661607773
-lightSpear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	8445761703052682476
-lightSpear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	3414016722661607773
-lightSpear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	8445761703052682476
-lightSpear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	8345224156493344826
-lightSpear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	4803283242322381603
-lightSpear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	8345224156493344826
-lightSpear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	4803283242322381603
-lightSpear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	12425767077539903844
-lightSpear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	10147453041396339434
-lightSpear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	12425767077539903844
-lightSpear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	10147453041396339434
-lightSpear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	5439233880537596291
-lightSpear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	3354242374015596197
-lightSpear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	5439233880537596291
-lightSpear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	3354242374015596197
-lightSpear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	9119987393768280048
-lightSpear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	11172465835828285091
-lightSpear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	9119987393768280048
-lightSpear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	11172465835828285091
-lightSpear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	5962185458361410739
-lightSpear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	5888634064220030956
-lightSpear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	5962185458361410739
-lightSpear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	5888634064220030956
-lightSpear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	10162395523267517500
-lightSpear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	13795827172102891533
-lightSpear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	10162395523267517500
-lightSpear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	13795827172102891533
-lightSpear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	2691687918839344557
-lightSpear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	7314374479501016212
-lightSpear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	2691687918839344557
-lightSpear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	7314374479501016212
-lightSpear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	11983737682381326541
-lightSpear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	10764601287784894415
-lightSpear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	11983737682381326541
-lightSpear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	10764601287784894415
-lightSpear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	17860016184891425364
-lightSpear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	6669874507152868990
-lightSpear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	17860016184891425364
-lightSpear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	6669874507152868990
-lightSpear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	8741789797859142989
-lightSpear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	14994748100177327678
-lightSpear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	8741789797859142989
-lightSpear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	14994748100177327678
-lightSpear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	10972171296462917556
-lightSpear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	18202012936742711467
-lightSpear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	10972171296462917556
-lightSpear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	18202012936742711467
-lightSpear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	15404257367074169691
-lightSpear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	10148249252233121238
-lightSpear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	15404257367074169691
-lightSpear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	10148249252233121238
-lightSpear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	4309489411607989148
-lightSpear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	2948702019702927461
-lightSpear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	4309489411607989148
-lightSpear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	2948702019702927461
-lightSpear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	16968294091288828554
-lightSpear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	10672720659849879162
-lightSpear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	16968294091288828554
-lightSpear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	10672720659849879162
-lightSpear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	6216750526755003843
-lightSpear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	13262106423763244551
-lightSpear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	6216750526755003843
-lightSpear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	13262106423763244551
-lightSpear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	1798771657703612874
-lightSpear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	11730633207720754419
-lightSpear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	1798771657703612874
-lightSpear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	11730633207720754419
-lightSpear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	973171395192496883
-lightSpear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	11745772822782895186
-lightSpear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	973171395192496883
-lightSpear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	11745772822782895186
-lightSpear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	13172172968154551874
-lightSpear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	15291819705638887741
-lightSpear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	13172172968154551874
-lightSpear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	15291819705638887741
-lightSpear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	6947170439582483437
-lightSpear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	18214466191935526142
-lightSpear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	6947170439582483437
-lightSpear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	18214466191935526142
-lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	9666779520764021503
-lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	16838391959078974397
-lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	9666779520764021503
-lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	16838391959078974397
-lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	13446564061176898208
-lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	12611992778221999534
-lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	13446564061176898208
-lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	12611992778221999534
-lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	3470560639072135022
-lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	4038757920476425832
-lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	3470560639072135022
-lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	4038757920476425832
-lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	7577198420107792883
-lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	16510069953923923617
-lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	7577198420107792883
-lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	16510069953923923617
-lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	7213782335220144269
-lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	16149167785770027231
-lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	7213782335220144269
-lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	16149167785770027231
-lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	16829078842530744434
-lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	14642847173888739712
-lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	16829078842530744434
-lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	14642847173888739712
-lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	15247106107438330164
-lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	15518710568870738674
-lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	15247106107438330164
-lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	15518710568870738674
-lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	17594227347175977213
-lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	18172785190612165643
-lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	17594227347175977213
-lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	18172785190612165643
-lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	11145297388080694667
-lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	13919381952857772495
-lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	11145297388080694667
-lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	13919381952857772495
-lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	7714428355422819250
-lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	14845601712397548714
-lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	7714428355422819250
-lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	14845601712397548714
+lightSpear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	11961274902266456876
+lightSpear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	7008202676230206542
+lightSpear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	11961274902266456876
+lightSpear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	7008202676230206542
+lightSpear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	14374005052312461015
+lightSpear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	8079371984154754661
+lightSpear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	14374005052312461015
+lightSpear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	8079371984154754661
+lightSpear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	3559824243473931368
+lightSpear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	10723517061545535191
+lightSpear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	3559824243473931368
+lightSpear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	10723517061545535191
+lightSpear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	10017121782335954967
+lightSpear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	6297488024529877164
+lightSpear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	10017121782335954967
+lightSpear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	6297488024529877164
+lightSpear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	18278991836783815412
+lightSpear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	17489803703072902913
+lightSpear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	18278991836783815412
+lightSpear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	17489803703072902913
+lightSpear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	10758090919784274241
+lightSpear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	15556307967431159892
+lightSpear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	10758090919784274241
+lightSpear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	15556307967431159892
+lightSpear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	13312792438624587733
+lightSpear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	7062770372843432099
+lightSpear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	13312792438624587733
+lightSpear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	7062770372843432099
+lightSpear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	11496162036347770168
+lightSpear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	6799073560589501246
+lightSpear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	11496162036347770168
+lightSpear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	6799073560589501246
+lightSpear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	2166193321867086981
+lightSpear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	13506432077555153186
+lightSpear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	2166193321867086981
+lightSpear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	13506432077555153186
+lightSpear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	2572527354227165400
+lightSpear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	5034948354250653035
+lightSpear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	2572527354227165400
+lightSpear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	5034948354250653035
+lightSpear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	295345944887641491
+lightSpear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	12396692504767512250
+lightSpear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	295345944887641491
+lightSpear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	12396692504767512250
+lightSpear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	10917873896024830496
+lightSpear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	15187707916056303653
+lightSpear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	10917873896024830496
+lightSpear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	15187707916056303653
+lightSpear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	8733569680249463718
+lightSpear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	999923279883545740
+lightSpear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	8733569680249463718
+lightSpear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	999923279883545740
+lightSpear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	10579027761166190469
+lightSpear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	2436232177059266395
+lightSpear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	10579027761166190469
+lightSpear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	2436232177059266395
+lightSpear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	16602526759349426406
+lightSpear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	9957872976331018017
+lightSpear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	16602526759349426406
+lightSpear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	9957872976331018017
+lightSpear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	8889792450744848929
+lightSpear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	16181202972990428966
+lightSpear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	8889792450744848929
+lightSpear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	16181202972990428966
+lightSpear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	11339890851291148446
+lightSpear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	3164679800855199231
+lightSpear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	11339890851291148446
+lightSpear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	3164679800855199231
+lightSpear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	5923732946717809439
+lightSpear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	1198219984187985586
+lightSpear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	5923732946717809439
+lightSpear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	1198219984187985586
+lightSpear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	6437184886762329055
+lightSpear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	5106164987928986465
+lightSpear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	6437184886762329055
+lightSpear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	5106164987928986465
+lightSpear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	13977861327096551462
+lightSpear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	15984801110824613044
+lightSpear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	13977861327096551462
+lightSpear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	15984801110824613044
+lightSpear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	13034423357983586059
+lightSpear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	5901100065965067220
+lightSpear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	13034423357983586059
+lightSpear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	5901100065965067220
+lightSpear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	4975283375798913474
+lightSpear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	16791094159715583941
+lightSpear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	4975283375798913474
+lightSpear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	16791094159715583941
+lightSpear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	3408825549977194389
+lightSpear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	10816316700922033232
+lightSpear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	3408825549977194389
+lightSpear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	10816316700922033232
+lightSpear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	14534594904548331598
+lightSpear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	10012084405660341475
+lightSpear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	14534594904548331598
+lightSpear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	10012084405660341475
+lightSpear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	4684511912924835164
+lightSpear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	17114131683530340924
+lightSpear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	4684511912924835164
+lightSpear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	17114131683530340924
+lightSpear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	9921119994311451141
+lightSpear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	10067969564696445213
+lightSpear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	9921119994311451141
+lightSpear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	10067969564696445213
+lightSpear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	14149943134390677304
+lightSpear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	14560060916154621201
+lightSpear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	14149943134390677304
+lightSpear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	14560060916154621201
+lightSpear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	6285299429236972705
+lightSpear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	2946235515961193300
+lightSpear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	6285299429236972705
+lightSpear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	2946235515961193300
+lightSpear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	15976996336982391908
+lightSpear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	11971837468239796111
+lightSpear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	15976996336982391908
+lightSpear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	11971837468239796111
+lightSpear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	11717045619964288671
+lightSpear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	16350979884456839484
+lightSpear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	11717045619964288671
+lightSpear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	16350979884456839484
+lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	9884654505196426197
+lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	10417799064010888979
+lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	9884654505196426197
+lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	10417799064010888979
+lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	4304403377914762886
+lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	16987593163871407424
+lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	4304403377914762886
+lightSpear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	16987593163871407424
+lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	12722057613364492188
+lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	8810117373788367142
+lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	12722057613364492188
+lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	8810117373788367142
+lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	15599846277071664609
+lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	17608730329002825419
+lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	15599846277071664609
+lightSpear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	17608730329002825419
+lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	16115704406244790983
+lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	8492363710525355745
+lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	16115704406244790983
+lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	8492363710525355745
+lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	10846631763440291844
+lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	344413145359865198
+lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	10846631763440291844
+lightSpear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	344413145359865198
+lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	11710194259098094134
+lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	14463046814554456716
+lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	11710194259098094134
+lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	14463046814554456716
+lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	16014647200687859591
+lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	2926382373466553441
+lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	16014647200687859591
+lightSpear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	2926382373466553441
+lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	11433605145072251237
+lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	1760618972705522673
+lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	11433605145072251237
+lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	1760618972705522673
+lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	13311811632743485060
+lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	2186962415721049336
+lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	13311811632743485060
+lightSpear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	2186962415721049336
 lightning2 subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	16088362347528599333
 lightning2 subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	3318099726618771941
 lightning2 subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	16088362347528599333
@@ -13829,326 +13829,326 @@ sparks subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 l
 sparks subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	2417983745228458345
 sparks subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	1991924518032482281
 sparks subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	2417983745228458345
-spear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	3677296745010801229
-spear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	5005450995486208647
-spear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	3677296745010801229
-spear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	5005450995486208647
-spear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	3015963447161051812
-spear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	13594482526323750390
-spear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	3015963447161051812
-spear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	13594482526323750390
-spear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	15111551820588064461
-spear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	1659005541388855206
-spear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	15111551820588064461
-spear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	1659005541388855206
-spear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	6513261938254479332
-spear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	17811874255392176659
-spear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	6513261938254479332
-spear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	17811874255392176659
-spear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	5722985294879372251
-spear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	3797565745346467678
-spear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	5722985294879372251
-spear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	3797565745346467678
-spear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	4394336754273119916
-spear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	3473475052619799181
-spear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	4394336754273119916
-spear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	3473475052619799181
-spear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	11934500732896190348
-spear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	15608739286984106010
-spear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	11934500732896190348
-spear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	15608739286984106010
-spear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	10740361585755785935
-spear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	4213872177096811265
-spear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	10740361585755785935
-spear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	4213872177096811265
-spear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	17170220689256703240
-spear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	16154071134895383059
-spear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	17170220689256703240
-spear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	16154071134895383059
-spear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	14611193990329654367
-spear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	14589203650290993608
-spear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	14611193990329654367
-spear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	14589203650290993608
-spear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	14505039714782440596
-spear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	3168609501970044509
-spear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	14505039714782440596
-spear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	3168609501970044509
-spear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	12349011282361367753
-spear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	9178527990220277296
-spear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	12349011282361367753
-spear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	9178527990220277296
-spear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	14865353273071896823
-spear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	12069203886061322597
-spear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	14865353273071896823
-spear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	12069203886061322597
-spear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	14049493959416809658
-spear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	7502725343535271932
-spear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	14049493959416809658
-spear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	7502725343535271932
-spear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	17308809747867612115
-spear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	3090166315636985416
-spear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	17308809747867612115
-spear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	3090166315636985416
-spear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	13319980773457214582
-spear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	7027145974611554589
-spear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	13319980773457214582
-spear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	7027145974611554589
-spear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	7697352815841746973
-spear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	7895317866411745236
-spear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	7697352815841746973
-spear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	7895317866411745236
-spear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	13036705862944398178
-spear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	17839602300214904091
-spear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	13036705862944398178
-spear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	17839602300214904091
-spear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	13363374540626423846
-spear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	14614282308442943864
-spear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	13363374540626423846
-spear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	14614282308442943864
-spear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	474837941269920781
-spear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	14340154665069707887
-spear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	474837941269920781
-spear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	14340154665069707887
-spear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	3600072335471646054
-spear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	11262046072355142925
-spear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	3600072335471646054
-spear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	11262046072355142925
-spear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	13108597643248011513
-spear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	6163746726115200298
-spear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	13108597643248011513
-spear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	6163746726115200298
-spear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	4891778352495647262
-spear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	6134527276506701851
-spear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	4891778352495647262
-spear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	6134527276506701851
-spear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	17009232878503948087
-spear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	17320389092108381206
-spear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	17009232878503948087
-spear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	17320389092108381206
-spear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	11074745383195573623
-spear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	17257373392767659419
-spear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	11074745383195573623
-spear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	17257373392767659419
-spear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	3196708130644853908
-spear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	2289711330749293652
-spear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	3196708130644853908
-spear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	2289711330749293652
-spear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	3398041810787981395
-spear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	17709038588752683594
-spear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	3398041810787981395
-spear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	17709038588752683594
-spear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	4327602527817045492
-spear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	18425443720333026021
-spear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	4327602527817045492
-spear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	18425443720333026021
-spear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	6252195315186762141
-spear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	13822078208575220674
-spear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	6252195315186762141
-spear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	13822078208575220674
-spear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	1241935808323213020
-spear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	18215468422702408579
-spear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	1241935808323213020
-spear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	18215468422702408579
-spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	14274549360510020423
-spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	6552803667800952459
-spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	14274549360510020423
-spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	6552803667800952459
-spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	6462338972083706712
-spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	15922382151628714116
-spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	6462338972083706712
-spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	15922382151628714116
-spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	6122007734626680120
-spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	9514169345304999884
-spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	6122007734626680120
-spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	9514169345304999884
-spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	17150155172164438949
-spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	12101369559760043557
-spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	17150155172164438949
-spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	12101369559760043557
-spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	17470321819732261921
-spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	8723285337264716929
-spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	17470321819732261921
-spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	8723285337264716929
-spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	3729301744941504758
-spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	9380425171499794754
-spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	3729301744941504758
-spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	9380425171499794754
-spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	6888593930282212314
-spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	15153187702175453514
-spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	6888593930282212314
-spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	15153187702175453514
-spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	7040707271912817867
-spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	5182117480417649931
-spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	7040707271912817867
-spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	5182117480417649931
-spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	365906386645267873
-spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	7171982632988880015
-spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	365906386645267873
-spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	7171982632988880015
-spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	7088054700026050120
-spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	10938974713356200506
-spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	7088054700026050120
-spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	10938974713356200506
-staffOfDestruction subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	15102904249502955211
-staffOfDestruction subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	12817594229990181685
-staffOfDestruction subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	15102904249502955211
-staffOfDestruction subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	12817594229990181685
-staffOfDestruction subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	10534569552004614776
-staffOfDestruction subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	10769960412044291976
-staffOfDestruction subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	10534569552004614776
-staffOfDestruction subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	10769960412044291976
-staffOfDestruction subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	12091548801004115463
-staffOfDestruction subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	14311245551913222488
-staffOfDestruction subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	12091548801004115463
-staffOfDestruction subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	14311245551913222488
-staffOfDestruction subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	8034307814395559192
-staffOfDestruction subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	10207216840670419257
-staffOfDestruction subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	8034307814395559192
-staffOfDestruction subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	10207216840670419257
-staffOfDestruction subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	18428071738068494801
-staffOfDestruction subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	13840688430053718020
-staffOfDestruction subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	18428071738068494801
-staffOfDestruction subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	13840688430053718020
-staffOfDestruction subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	17783747485630283616
-staffOfDestruction subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	17747751062269374327
-staffOfDestruction subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	17783747485630283616
-staffOfDestruction subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	17747751062269374327
-staffOfDestruction subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	13017208766252721398
-staffOfDestruction subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	14871229716884596764
-staffOfDestruction subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	13017208766252721398
-staffOfDestruction subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	14871229716884596764
-staffOfDestruction subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	2622945502022063457
-staffOfDestruction subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	6450184843537996061
-staffOfDestruction subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	2622945502022063457
-staffOfDestruction subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	6450184843537996061
-staffOfDestruction subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	359947964091490774
-staffOfDestruction subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	11641807351819337713
-staffOfDestruction subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	359947964091490774
-staffOfDestruction subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	11641807351819337713
-staffOfDestruction subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	3252262737154912189
-staffOfDestruction subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	17775194868512295764
-staffOfDestruction subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	3252262737154912189
-staffOfDestruction subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	17775194868512295764
-staffOfDestruction subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	13259812082284221422
-staffOfDestruction subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	5952167163251456879
-staffOfDestruction subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	13259812082284221422
-staffOfDestruction subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	5952167163251456879
-staffOfDestruction subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	17110117306661943099
-staffOfDestruction subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	7418687224398270780
-staffOfDestruction subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	17110117306661943099
-staffOfDestruction subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	7418687224398270780
-staffOfDestruction subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	16460000516657347509
-staffOfDestruction subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	5640067245287911491
-staffOfDestruction subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	16460000516657347509
-staffOfDestruction subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	5640067245287911491
-staffOfDestruction subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	15646402329768143606
-staffOfDestruction subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	17426547209185796910
-staffOfDestruction subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	15646402329768143606
-staffOfDestruction subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	17426547209185796910
-staffOfDestruction subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	3617132279990699941
-staffOfDestruction subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	16757099342414776386
-staffOfDestruction subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	3617132279990699941
-staffOfDestruction subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	16757099342414776386
-staffOfDestruction subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	11995982668286441714
-staffOfDestruction subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	1859759690710446939
-staffOfDestruction subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	11995982668286441714
-staffOfDestruction subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	1859759690710446939
-staffOfDestruction subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	17169221081993687731
-staffOfDestruction subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	8788199112112257370
-staffOfDestruction subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	17169221081993687731
-staffOfDestruction subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	8788199112112257370
-staffOfDestruction subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	18261876244281675038
-staffOfDestruction subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	5708394555772977717
-staffOfDestruction subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	18261876244281675038
-staffOfDestruction subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	5708394555772977717
-staffOfDestruction subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	18355811169148579888
-staffOfDestruction subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	8363993164969093930
-staffOfDestruction subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	18355811169148579888
-staffOfDestruction subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	8363993164969093930
-staffOfDestruction subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	6096077619336630415
-staffOfDestruction subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	10191754744911017331
-staffOfDestruction subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	6096077619336630415
-staffOfDestruction subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	10191754744911017331
-staffOfDestruction subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	12897735121300707580
-staffOfDestruction subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	4539559915717209315
-staffOfDestruction subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	12897735121300707580
-staffOfDestruction subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	4539559915717209315
-staffOfDestruction subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	13589588774678535711
-staffOfDestruction subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	1328509834255680462
-staffOfDestruction subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	13589588774678535711
-staffOfDestruction subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	1328509834255680462
-staffOfDestruction subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	1165658499148204536
-staffOfDestruction subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	612809158954694477
-staffOfDestruction subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	1165658499148204536
-staffOfDestruction subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	612809158954694477
-staffOfDestruction subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	16658367414214615433
-staffOfDestruction subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	9493806087225339290
-staffOfDestruction subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	16658367414214615433
-staffOfDestruction subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	9493806087225339290
-staffOfDestruction subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	17482274132772598831
-staffOfDestruction subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	1546558457651104683
-staffOfDestruction subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	17482274132772598831
-staffOfDestruction subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	1546558457651104683
-staffOfDestruction subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	9502461617564761470
-staffOfDestruction subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	1619224149356955940
-staffOfDestruction subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	9502461617564761470
-staffOfDestruction subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	1619224149356955940
-staffOfDestruction subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	12237811712855891771
-staffOfDestruction subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	14684519941714441498
-staffOfDestruction subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	12237811712855891771
-staffOfDestruction subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	14684519941714441498
-staffOfDestruction subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	17156221297832835402
-staffOfDestruction subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	2335430491066005045
-staffOfDestruction subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	17156221297832835402
-staffOfDestruction subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	2335430491066005045
-staffOfDestruction subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	4684742338231973477
-staffOfDestruction subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	8598745420271934834
-staffOfDestruction subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	4684742338231973477
-staffOfDestruction subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	8598745420271934834
-staffOfDestruction subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	6489679900003828534
-staffOfDestruction subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	8855520183954528755
-staffOfDestruction subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	6489679900003828534
-staffOfDestruction subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	8855520183954528755
-staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	14405799052008182804
-staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	1505544870600746994
-staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	14405799052008182804
-staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	1505544870600746994
-staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	16545669122580562551
-staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	16019703840989218715
-staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	16545669122580562551
-staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	16019703840989218715
-staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	12814102122940664081
-staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	5763124365990017987
-staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	12814102122940664081
-staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	5763124365990017987
-staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	7329690127389799734
-staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	11233387748639932126
-staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	7329690127389799734
-staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	11233387748639932126
-staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	12784803849061451774
-staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	7156422873765348384
-staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	12784803849061451774
-staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	7156422873765348384
-staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	16709499067340621805
-staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	9122154261459119881
-staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	16709499067340621805
-staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	9122154261459119881
-staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	2120630521220166395
-staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	16386545718105499265
-staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	2120630521220166395
-staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	16386545718105499265
-staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	6404639748386504428
-staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	15545999182097156524
-staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	6404639748386504428
-staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	15545999182097156524
-staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	6392113124138443536
-staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	500953891764408824
-staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	6392113124138443536
-staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	500953891764408824
-staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	6033618931747350373
-staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	5494223517130875615
-staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	6033618931747350373
-staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	5494223517130875615
+spear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	9301380032802199315
+spear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	4726164339852370141
+spear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	9301380032802199315
+spear subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	4726164339852370141
+spear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	3178628066262775698
+spear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	1027395699184931944
+spear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	3178628066262775698
+spear subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	1027395699184931944
+spear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	16253051096281078815
+spear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	13708877460559176496
+spear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	16253051096281078815
+spear subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	13708877460559176496
+spear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	6978518212361152894
+spear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	3192813593848649497
+spear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	6978518212361152894
+spear subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	3192813593848649497
+spear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	4897630175772756297
+spear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	9286778124608983932
+spear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	4897630175772756297
+spear subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	9286778124608983932
+spear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	14932316651418761962
+spear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	6197710897008932439
+spear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	14932316651418761962
+spear subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	6197710897008932439
+spear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	8289314112006320386
+spear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	8870161868713167472
+spear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	8289314112006320386
+spear subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	8870161868713167472
+spear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	12224060574763877701
+spear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	10948958528259824715
+spear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	12224060574763877701
+spear subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	10948958528259824715
+spear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	13917334150617514866
+spear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	12380854592623148053
+spear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	13917334150617514866
+spear subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	12380854592623148053
+spear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	13921122726731379425
+spear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	5064359916044021782
+spear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	13921122726731379425
+spear subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	5064359916044021782
+spear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	5377436082660826346
+spear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	3505233549325009667
+spear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	5377436082660826346
+spear subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	3505233549325009667
+spear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	17972187054347347679
+spear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	5902874134282777730
+spear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	17972187054347347679
+spear subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	5902874134282777730
+spear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	5638083611977459993
+spear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	3405135605052906303
+spear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	5638083611977459993
+spear subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	3405135605052906303
+spear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	6214901799225551292
+spear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	6972579542066099170
+spear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	6214901799225551292
+spear subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	6972579542066099170
+spear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	240970900952321769
+spear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	1542804484334923310
+spear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	240970900952321769
+spear subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	1542804484334923310
+spear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	10723445907798792204
+spear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	14254975524330646143
+spear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	10723445907798792204
+spear subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	14254975524330646143
+spear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	10077145433255089255
+spear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	1089726309126920038
+spear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	10077145433255089255
+spear subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	1089726309126920038
+spear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	16757981461087079860
+spear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	14172509857577135977
+spear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	16757981461087079860
+spear subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	14172509857577135977
+spear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	8098546797902583432
+spear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	12181183655636862898
+spear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	8098546797902583432
+spear subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	12181183655636862898
+spear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	18110910182489057543
+spear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	16775588521440274125
+spear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	18110910182489057543
+spear subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	16775588521440274125
+spear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	2186140941209224612
+spear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	9325690410408887195
+spear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	2186140941209224612
+spear subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	9325690410408887195
+spear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	8574669427053376551
+spear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	9563896321361447684
+spear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	8574669427053376551
+spear subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	9563896321361447684
+spear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	6031271533563837184
+spear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	15476015105835863749
+spear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	6031271533563837184
+spear subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	15476015105835863749
+spear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	9106296781166512753
+spear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	2129906450349287372
+spear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	9106296781166512753
+spear subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	2129906450349287372
+spear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	16461005946225723609
+spear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	15515618200741890493
+spear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	16461005946225723609
+spear subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	15515618200741890493
+spear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	14823535135377202878
+spear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	17781713691311099658
+spear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	14823535135377202878
+spear subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	17781713691311099658
+spear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	2037984909328887209
+spear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	13907444592498498320
+spear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	2037984909328887209
+spear subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	13907444592498498320
+spear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	1869672201232734090
+spear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	7465302750230407159
+spear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	1869672201232734090
+spear subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	7465302750230407159
+spear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	15556456553030579495
+spear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	8012066102177523292
+spear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	15556456553030579495
+spear subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	8012066102177523292
+spear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	1099310720517696118
+spear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	7960610999960734241
+spear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	1099310720517696118
+spear subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	7960610999960734241
+spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	4071741044816119373
+spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	11760671524522414617
+spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	4071741044816119373
+spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	11760671524522414617
+spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	7660258429395644750
+spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	12829597450196743774
+spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	7660258429395644750
+spear subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	12829597450196743774
+spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	5202656552271736870
+spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	11269113912440567522
+spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	5202656552271736870
+spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	11269113912440567522
+spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	13026107417891676867
+spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	17605746555090101703
+spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	13026107417891676867
+spear subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	17605746555090101703
+spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	7234174708537121971
+spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	7480503204817298307
+spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	7234174708537121971
+spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	7480503204817298307
+spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	6013056764505743344
+spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	11537128849717448480
+spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	6013056764505743344
+spear subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	11537128849717448480
+spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	883458851370416932
+spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	5714007633441926596
+spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	883458851370416932
+spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	5714007633441926596
+spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	10870694164837370621
+spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	8588870626849880849
+spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	10870694164837370621
+spear subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	8588870626849880849
+spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	14704233230330554099
+spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	17517271195556508153
+spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	14704233230330554099
+spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	17517271195556508153
+spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	7657741908283767418
+spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	17582064339510608872
+spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	7657741908283767418
+spear subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	17582064339510608872
+staffOfDestruction subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	10471016740449594012
+staffOfDestruction subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	10513833462791937310
+staffOfDestruction subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	10471016740449594012
+staffOfDestruction subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	10513833462791937310
+staffOfDestruction subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	14453983645749639971
+staffOfDestruction subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	3734776799108692263
+staffOfDestruction subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	14453983645749639971
+staffOfDestruction subType 0 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	3734776799108692263
+staffOfDestruction subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	10039256915034532216
+staffOfDestruction subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	10171752707582448231
+staffOfDestruction subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	10039256915034532216
+staffOfDestruction subType 0 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	10171752707582448231
+staffOfDestruction subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	14701600141772954387
+staffOfDestruction subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	12564446697291829106
+staffOfDestruction subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	14701600141772954387
+staffOfDestruction subType 0 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	12564446697291829106
+staffOfDestruction subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	2413197945045211044
+staffOfDestruction subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	709650655213660849
+staffOfDestruction subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	2413197945045211044
+staffOfDestruction subType 0 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	709650655213660849
+staffOfDestruction subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	2787004410119562637
+staffOfDestruction subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	1216647617969902750
+staffOfDestruction subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	2787004410119562637
+staffOfDestruction subType 0 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	1216647617969902750
+staffOfDestruction subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	10080812409701586865
+staffOfDestruction subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	5467742069421266199
+staffOfDestruction subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	10080812409701586865
+staffOfDestruction subType 1 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	5467742069421266199
+staffOfDestruction subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	14999825054770914666
+staffOfDestruction subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	832580624500108162
+staffOfDestruction subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	14999825054770914666
+staffOfDestruction subType 1 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	832580624500108162
+staffOfDestruction subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	10704707733690960913
+staffOfDestruction subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	16792743298302540214
+staffOfDestruction subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	10704707733690960913
+staffOfDestruction subType 1 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	16792743298302540214
+staffOfDestruction subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	16087131330822051526
+staffOfDestruction subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	14158052803683923103
+staffOfDestruction subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	16087131330822051526
+staffOfDestruction subType 1 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	14158052803683923103
+staffOfDestruction subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	17932344526261894287
+staffOfDestruction subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	17903007965282931662
+staffOfDestruction subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	17932344526261894287
+staffOfDestruction subType 1 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	17903007965282931662
+staffOfDestruction subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	5709349570286508882
+staffOfDestruction subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	18059882861612394761
+staffOfDestruction subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	5709349570286508882
+staffOfDestruction subType 1 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	18059882861612394761
+staffOfDestruction subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	2538703773235225618
+staffOfDestruction subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	13079468133734116192
+staffOfDestruction subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	2538703773235225618
+staffOfDestruction subType 2 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	13079468133734116192
+staffOfDestruction subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	6825636572774901909
+staffOfDestruction subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	6978007723963660241
+staffOfDestruction subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	6825636572774901909
+staffOfDestruction subType 2 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	6978007723963660241
+staffOfDestruction subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	11731748513221474530
+staffOfDestruction subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	12576796317074409733
+staffOfDestruction subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	11731748513221474530
+staffOfDestruction subType 2 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	12576796317074409733
+staffOfDestruction subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	4958623357665490897
+staffOfDestruction subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	8602771843400946584
+staffOfDestruction subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	4958623357665490897
+staffOfDestruction subType 2 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	8602771843400946584
+staffOfDestruction subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	15486564797134367098
+staffOfDestruction subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	5685708885372022547
+staffOfDestruction subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	15486564797134367098
+staffOfDestruction subType 2 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	5685708885372022547
+staffOfDestruction subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	9907712022221970991
+staffOfDestruction subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	738518859318511328
+staffOfDestruction subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	9907712022221970991
+staffOfDestruction subType 2 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	738518859318511328
+staffOfDestruction subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	16559205958878822279
+staffOfDestruction subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	8407021170555239129
+staffOfDestruction subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	16559205958878822279
+staffOfDestruction subType 3 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	8407021170555239129
+staffOfDestruction subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	7485778088488619100
+staffOfDestruction subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	386998264445723548
+staffOfDestruction subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	7485778088488619100
+staffOfDestruction subType 3 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	386998264445723548
+staffOfDestruction subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	6659819346182003715
+staffOfDestruction subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	11566547041174750556
+staffOfDestruction subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	6659819346182003715
+staffOfDestruction subType 3 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	11566547041174750556
+staffOfDestruction subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	10003480613755965804
+staffOfDestruction subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	3820726766160299581
+staffOfDestruction subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	10003480613755965804
+staffOfDestruction subType 3 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	3820726766160299581
+staffOfDestruction subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	15496020431765490029
+staffOfDestruction subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	7972134647846976600
+staffOfDestruction subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	15496020431765490029
+staffOfDestruction subType 3 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	7972134647846976600
+staffOfDestruction subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	15644053362346218772
+staffOfDestruction subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	64888680350170811
+staffOfDestruction subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	15644053362346218772
+staffOfDestruction subType 3 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	64888680350170811
+staffOfDestruction subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	17705153043727464154
+staffOfDestruction subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	15710754959723142706
+staffOfDestruction subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	17705153043727464154
+staffOfDestruction subType 99 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	15710754959723142706
+staffOfDestruction subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	6050923345544640347
+staffOfDestruction subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	15630218841778973249
+staffOfDestruction subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	6050923345544640347
+staffOfDestruction subType 99 owner none scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	15630218841778973249
+staffOfDestruction subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	3295207014492785210
+staffOfDestruction subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	12855261714495167003
+staffOfDestruction subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	3295207014492785210
+staffOfDestruction subType 99 owner hero scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	12855261714495167003
+staffOfDestruction subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	9171350925894437019
+staffOfDestruction subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	5457628200955163144
+staffOfDestruction subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	9171350925894437019
+staffOfDestruction subType 99 owner hero scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	5457628200955163144
+staffOfDestruction subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	3999831051331720338
+staffOfDestruction subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	335174773413221957
+staffOfDestruction subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	3999831051331720338
+staffOfDestruction subType 99 owner monster scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	335174773413221957
+staffOfDestruction subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	15410045518986109301
+staffOfDestruction subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	10106690526139568752
+staffOfDestruction subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	15410045518986109301
+staffOfDestruction subType 99 owner monster scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	10106690526139568752
+staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	10582011470849988591
+staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	15411037372722225805
+staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	10582011470849988591
+staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	15411037372722225805
+staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	842820264509318280
+staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	15338081314105751656
+staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	842820264509318280
+staffOfDestruction subType 0 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	15338081314105751656
+staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	8008068711812471186
+staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	3290587773902702396
+staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	8008068711812471186
+staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	3290587773902702396
+staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	1986778133181362761
+staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	8844652131619583061
+staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	1986778133181362761
+staffOfDestruction subType 1 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	8844652131619583061
+staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	7363374591770654453
+staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	11060809660789303103
+staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	7363374591770654453
+staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	11060809660789303103
+staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	6265667778163056834
+staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	12892742766511412874
+staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	6265667778163056834
+staffOfDestruction subType 2 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	12892742766511412874
+staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	4402166018957040856
+staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	7650089274584395246
+staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	4402166018957040856
+staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	7650089274584395246
+staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	7606565508300791299
+staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	13517932616665880935
+staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	7606565508300791299
+staffOfDestruction subType 3 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	13517932616665880935
+staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	10656449508855229805
+staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	10236377318950319225
+staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	10656449508855229805
+staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern B	10236377318950319225
+staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern A	5537525359721478960
+staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 1 pattern B	11386389118942685498
+staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern A	5537525359721478960
+staffOfDestruction subType 99 owner none position 12345.5/13579.25/260.5 angle -17/101/271 light 0.349999994/0.550000012/0.649999976 scale 1.75 pkKey 37 skill 41/43/47 target 53 frameFactor 0.5 pattern B	11386389118942685498
 statueCrushEffectPiece4 subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern A	14247224180066784360
 statueCrushEffectPiece4 subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 1 pattern B	12675218686022791494
 statueCrushEffectPiece4 subType 0 owner none scale 0 pkKey -1 skill 0/0/0 target -1 frameFactor 0.5 pattern A	14247224180066784360

@@ -47,6 +47,7 @@ test('seasonNineClient requests and applies Classic 0.97d feature flags via F5 5
     sdShield: false,
     gens: false,
     sockets: false,
+    windowsOff: [],
   });
 
   const sent = [];
@@ -67,6 +68,7 @@ test('seasonNineClient requests and applies Classic 0.97d feature flags via F5 5
     sdShield: false,
     gens: false,
     sockets: false,
+    windowsOff: [],
   });
 
   dataRoot.setSeason('s6');

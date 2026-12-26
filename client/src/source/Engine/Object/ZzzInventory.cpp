@@ -31,6 +31,8 @@
 #include "Engine/AI/GOBoid.h"
 #include "GameLogic/Items/CSItemOption.h"
 #include "GameLogic/Events/CSChaosCastle.h"
+#include "GameLogic/Events/EventLevelBands.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "GameLogic/NPCs/npcBreeder.h"
 #include "GameLogic/Pets/GIPetManager.h"
 #include "Character/CSParts.h"
@@ -851,24 +853,6 @@ void ConvertTaxGold(DWORD Gold, wchar_t* Text)
         mu_swprintf(Text, L"%d", Gold1);
 }
 
-void ConvertChaosTaxGold(DWORD Gold, wchar_t* Text)
-{
-    Gold += ((LONGLONG)Gold * g_nChaosTaxRate) / 100;
-
-    int Gold1 = Gold % 1000;
-    int Gold2 = Gold % 1000000 / 1000;
-    int Gold3 = Gold % 1000000000 / 1000000;
-    int Gold4 = Gold / 1000000000;
-    if (Gold >= 1000000000)
-        mu_swprintf(Text, L"%d,%03d,%03d,%03d", Gold4, Gold3, Gold2, Gold1);
-    else if (Gold >= 1000000)
-        mu_swprintf(Text, L"%d,%03d,%03d", Gold3, Gold2, Gold1);
-    else if (Gold >= 1000)
-        mu_swprintf(Text, L"%d,%03d", Gold2, Gold1);
-    else
-        mu_swprintf(Text, L"%d", Gold1);
-}
-
 int64_t CalcRepairCost(int64_t ItemValue, int Durability, int MaxDurability, short Type, bool SelfRepair)
 {
     // Cap ItemValue at 400M
@@ -1178,7 +1162,7 @@ void GetSpecialOptionText(wchar_t* Text, WORD Option, WORD Value, int iMana)
         mu_swprintf(Text, I18N::Game::DefenseSuccessRate10);
         break;
     case AT_IMPROVE_GAIN_GOLD:
-        mu_swprintf(Text, I18N::Game::IncreasesAcquisitionRateOfZenAfterHuntingMonsters30);
+        mu_swprintf(Text, I18N::Game::IncreasesAcquisitionRateOfZenAfterHuntingMonsters40);
         break;
     case AT_EXCELLENT_DAMAGE:
         mu_swprintf(Text, I18N::Game::ExcellentDamageRate10);
@@ -3846,138 +3830,19 @@ void CreateCastleMark(int Type, BYTE* buffer, bool blend)
 
 BYTE CaculateFreeTicketLevel(int iType)
 {
-    int iChaLevel = CharacterAttribute->Level;
-    int iChaClass = gCharacterManager.GetBaseClass(Hero->Class);
-    int iChaExClass = gCharacterManager.IsSecondClass(Hero->Class);
-
     int iItemLevel = 0;
 
-    if (iType == FREETICKET_TYPE_DEVILSQUARE)
+    if (iType == FREETICKET_TYPE_DEVILSQUARE || iType == FREETICKET_TYPE_BLOODCASTLE)
     {
-        if (iChaClass == CLASS_DARK)
-        {
-            if (iChaLevel >= 15 && iChaLevel <= 110)
-            {
-                iItemLevel = 0;
-            }
-            else if (iChaLevel >= 111 && iChaLevel <= 160)
-            {
-                iItemLevel = 1;
-            }
-            else if (iChaLevel >= 161 && iChaLevel <= 210)
-            {
-                iItemLevel = 2;
-            }
-            else if (iChaLevel >= 211 && iChaLevel <= 260)
-            {
-                iItemLevel = 3;
-            }
-            else if (iChaLevel >= 261 && iChaLevel <= 310)
-            {
-                iItemLevel = 4;
-            }
-            else if (iChaLevel >= 311 && iChaLevel <= 400)
-            {
-                iItemLevel = 5;
-            }
-        }
-        else
-        {
-            if (iChaLevel >= 15 && iChaLevel <= 130)
-            {
-                iItemLevel = 0;
-            }
-            else if (iChaLevel >= 131 && iChaLevel <= 180)
-            {
-                iItemLevel = 1;
-            }
-            else if (iChaLevel >= 181 && iChaLevel <= 230)
-            {
-                iItemLevel = 2;
-            }
-            else if (iChaLevel >= 231 && iChaLevel <= 280)
-            {
-                iItemLevel = 3;
-            }
-            else if (iChaLevel >= 281 && iChaLevel <= 330)
-            {
-                iItemLevel = 4;
-            }
-            else if (iChaLevel >= 331 && iChaLevel <= 400)
-            {
-                iItemLevel = 5;
-            }
-        }
-        return iItemLevel;
+        const int baseClass = gCharacterManager.GetBaseClass(Hero->Class);
+        const bool startsHigher = baseClass == CLASS_DARK || baseClass == CLASS_DARK_LORD || baseClass == CLASS_RAGEFIGHTER;
+        const auto event = iType == FREETICKET_TYPE_DEVILSQUARE ? GameLogic::Events::BandedEvent::DevilSquare
+                                                                : GameLogic::Events::BandedEvent::BloodCastle;
+        const auto bands = GameLogic::Events::LevelBands(
+            event, startsHigher, GameLogic::SeasonNine::ClientState().IsClassicRealm());
+        return static_cast<BYTE>(GameLogic::Events::BandOfLevel(bands, CharacterAttribute->Level));
     }
 
-    if (iType == FREETICKET_TYPE_BLOODCASTLE)
-    {
-        if (iChaClass == CLASS_DARK)
-        {
-            if (iChaLevel >= 15 && iChaLevel <= 60)
-            {
-                iItemLevel = 0;
-            }
-            else if (iChaLevel >= 61 && iChaLevel <= 110)
-            {
-                iItemLevel = 1;
-            }
-            else if (iChaLevel >= 111 && iChaLevel <= 160)
-            {
-                iItemLevel = 2;
-            }
-            else if (iChaLevel >= 161 && iChaLevel <= 210)
-            {
-                iItemLevel = 3;
-            }
-            else if (iChaLevel >= 211 && iChaLevel <= 260)
-            {
-                iItemLevel = 4;
-            }
-            else if (iChaLevel >= 261 && iChaLevel <= 310)
-            {
-                iItemLevel = 5;
-            }
-            else if (iChaLevel >= 311 && iChaLevel <= 400)
-            {
-                iItemLevel = 6;
-            }
-        }
-        else
-        {
-            if (iChaLevel >= 15 && iChaLevel <= 80)
-            {
-                iItemLevel = 0;
-            }
-            else if (iChaLevel >= 81 && iChaLevel <= 130)
-            {
-                iItemLevel = 1;
-            }
-            else if (iChaLevel >= 131 && iChaLevel <= 180)
-            {
-                iItemLevel = 2;
-            }
-            else if (iChaLevel >= 181 && iChaLevel <= 230)
-            {
-                iItemLevel = 3;
-            }
-            else if (iChaLevel >= 231 && iChaLevel <= 280)
-            {
-                iItemLevel = 4;
-            }
-            else if (iChaLevel >= 281 && iChaLevel <= 330)
-            {
-                iItemLevel = 5;
-            }
-            else if (iChaLevel >= 331 && iChaLevel <= 400)
-            {
-                iItemLevel = 6;
-            }
-        }
-        return iItemLevel;
-    }
-    
     if (iType == FREETICKET_TYPE_CURSEDTEMPLE) {
         if (g_pCursedTempleEnterWindow->CheckEnterLevel(iItemLevel))
         {

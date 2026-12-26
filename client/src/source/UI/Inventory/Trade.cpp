@@ -24,6 +24,7 @@
 #include "UI/RmlBridge/RmlSyncField.h"
 #include "UI/Scaling/UITransform.h"
 #include "Core/Utilities/StringUtils.h"
+#include "GameLogic/Items/ZenAmount.h"
 #include <RmlUi/Core/ElementDocument.h>
 
 using namespace SEASON3B;
@@ -155,12 +156,12 @@ void CTrade::BindRmlModel(Rml::DataModelConstructor& c, TradeRmlModel& model)
             cfg.lines = { { I18N::Game::EnterTheAmountOfZenYouWouldLikeToTrade, false } };
             cfg.input = mu::ui::window::GenericDialogConfig::InputField{};
             cfg.input->mode = mu::ui::window::GenericDialogConfig::InputField::Mode::Text;
-            cfg.input->maxLength = 8;
+            cfg.input->maxLength = GameLogic::Items::kMaxTradeZenDigits;
             cfg.input->numericOnly = true;
             cfg.onPrimary = [this]
             {
                 const std::wstring strText = mu::ui::window::g_pGenericConfirmDialog->GetInputText();
-                const int iInputZen = strText.empty() ? 0 : _wtoi(strText.c_str());
+                const int iInputZen = GameLogic::Items::ParseTradeZenAmount(strText);
                 if (iInputZen == 0)
                 {
                     mu::ui::window::g_pGenericConfirmDialog->KeepOpen();

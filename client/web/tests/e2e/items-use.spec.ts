@@ -86,7 +86,7 @@ test('the (i) button opens the guide', async ({ page }) => {
   await page.click('#hudToolsToggle');
   await page.click('#guideButton');
   const guide = page.frameLocator('#guide iframe');
-  await expect(guide.locator('h1')).toHaveText(`${configuredName} Guide`);
+  await expect(guide.locator('h1')).toHaveText(`${configuredName} Guide`, { useInnerText: true });
   await expect(guide.locator('#controls')).toBeVisible();
   await page.screenshot({ path: 'test-results/guide.png' });
   await page.keyboard.press('Escape');

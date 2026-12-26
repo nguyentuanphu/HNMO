@@ -215,7 +215,7 @@ void CMuItemBasicsUI::RenderStats(ItemDefinition& item)
     Fields::Word(m_draft, I18N::Metadata::MagicPower, item.magicPower);
     ImGui::SameLine();
     Fields::Byte(m_draft, I18N::Metadata::AttackType, item.attackType);
-    Fields::Byte(m_draft, I18N::Metadata::Defense, item.defense);
+    Fields::Word(m_draft, I18N::Metadata::Defense, item.defense);
     ImGui::SameLine();
     Fields::Byte(m_draft, I18N::Metadata::MagicDefense, item.magicDefense);
     Fields::Byte(m_draft, I18N::Metadata::BlockRate, item.blockRate);

@@ -21,7 +21,8 @@ constexpr std::array Windows = {
     "jewel_bank_window",  "leftovers_window",  "lucky_number_window",  "market_window",      "marriage_window",
     "mount_chain_window", "news_window",       "party_options_window", "season_plan_window", "settings_window",
     "timetable_window",   "vip_window",        "hnmo_missions",        "hnmo_gift_codes",    "hnmo_community",
-    "hnmo_guild_levels",  "hnmo_onboarding",   "hnmo_top_races",       "hnmo_world_bosses", "ranking_window"};
+    "hnmo_guild_levels",  "hnmo_onboarding",   "hnmo_top_races",       "hnmo_world_bosses", "ranking_window",
+    "add_stats_window",   "topup_milestones_window"};
 constexpr const char* AutoplayBar = "ultimate_autoplay_window";
 
 const std::filesystem::path& RmlRoot()

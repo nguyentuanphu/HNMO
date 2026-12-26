@@ -44,6 +44,10 @@ export interface HeroStats {
   /** 1 first, 2 second, 3 third class (GetStepClass). */
   classLevel: number;
   level: number;
+  /** The master level: the attack and defense rates count it with the level. */
+  masterLevel?: number;
+  /** Classic 0.97d: its rates against players are those against monsters. */
+  isClassic?: boolean;
   strength: number;
   agility: number;
   vitality: number;
@@ -169,7 +173,7 @@ function calculateDamage(hero: HeroStats, equipment: WornEquipment): AttackDamag
     switch (hero.classIndex) {
       case BaseClass.ELF: case BaseClass.SUMMONER: min = d(strength + dexterity, 7); max = d(strength + dexterity, 4); break;
       case BaseClass.KNIGHT: min = d(strength, 6); max = d(strength, 4); break;
-      case BaseClass.DARK: min = d(strength, 6) + d(energy, 12); max = d(strength, 4) + d(energy, 9); break;
+      case BaseClass.DARK: min = d(strength, 6) + d(energy, 12); max = d(strength, 4) + d(energy, 8); break;
       case BaseClass.DARK_LORD: min = d(strength, 7) + d(energy, 14); max = d(strength, 5) + d(energy, 10); break;
       case BaseClass.RAGE_FIGHTER: min = d(strength, 7) + d(vitality, 15); max = d(strength, 5) + d(vitality, 12); break;
       default: min = d(strength, 8); max = d(strength, 4); break;
@@ -276,13 +280,6 @@ function calculateMagicDamage(hero: HeroStats, equipment: WornEquipment): { min:
       }
       raiseByLevel(left);
     }
-    // The desktop adds the right weapon's option again with the left's wear, and the left's level options again.
-    const value = optionOf(right);
-    if (hero.classIndex !== BaseClass.DARK) {
-      min = word(min + value - word(value * percent));
-      max = word(max + value - word(value * percent));
-    }
-    raiseByLevel(left);
   }
   const amulet = equipment[Slot.AMULET];
   if (amulet && amulet.durability !== 0) raiseByLevel(amulet);
@@ -317,37 +314,42 @@ function calculateCurseDamage(hero: HeroStats, equipment: WornEquipment): { min:
   return { min, max };
 }
 
-// CalculateAttackRating.
+const totalLevel = (hero: HeroStats): number => hero.level + (hero.masterLevel ?? 0);
+
+// CalculateAttackRating (GameLogic/Combat/ClassCombatRates.h).
 function calculateAttackRating(hero: HeroStats, charisma: number): number {
-  const { level, strength, agility: dexterity } = hero;
+  const { strength, agility: dexterity } = hero;
+  const level = totalLevel(hero);
   const d = (a: number, b: number) => Math.trunc(a / b);
-  if (hero.classIndex === BaseClass.DARK_LORD) return word(level * 5 + d(dexterity * 5, 2) + d(strength, 6) + d(charisma, 10));
-  if (hero.classIndex === BaseClass.RAGE_FIGHTER) return word(level * 3 + d(dexterity * 5, 4) + d(strength, 6));
-  return word(level * 5 + d(dexterity * 3, 2) + d(strength, 4));
+  if (hero.classIndex === BaseClass.DARK_LORD) return level * 5 + dexterity * 3 + d(strength, 4) + d(charisma, 10);
+  if (hero.classIndex === BaseClass.RAGE_FIGHTER) return level * 3 + d(dexterity * 5, 4) + d(strength, 6);
+  return level * 5 + d(dexterity * 3, 2) + d(strength, 4);
 }
 
 // CalculateAttackRatingPK.
 function calculateAttackRatingPK(hero: HeroStats): number {
-  const { level, agility: dexterity } = hero;
+  const dexterity = hero.agility;
+  const level = totalLevel(hero);
   const byClass: Record<number, number> = {
     [BaseClass.KNIGHT]: level * 3 + dexterity * 4.5, [BaseClass.DARK_LORD]: level * 3 + dexterity * 4,
     [BaseClass.ELF]: level * 3 + dexterity * 0.6, [BaseClass.DARK]: level * 3 + dexterity * 3.5,
     [BaseClass.SUMMONER]: level * 3 + dexterity * 3.5, [BaseClass.WIZARD]: level * 3 + dexterity * 4,
     [BaseClass.RAGE_FIGHTER]: level * 2.6 + dexterity * 3.6,
   };
-  return word(Math.fround(byClass[hero.classIndex] ?? 0));
+  return Math.trunc(Math.fround(byClass[hero.classIndex] ?? 0));
 }
 
 // CalculateSuccessfulBlockingPK.
 function calculateSuccessfulBlockingPK(hero: HeroStats): number {
-  const { level, agility: dexterity } = hero;
+  const dexterity = hero.agility;
+  const level = totalLevel(hero);
   const byClass: Record<number, number> = {
     [BaseClass.KNIGHT]: level * 2 + dexterity * 0.5, [BaseClass.DARK_LORD]: level * 2 + dexterity * 0.5,
     [BaseClass.ELF]: level * 2 + dexterity * 0.1, [BaseClass.DARK]: level * 2 + dexterity * 0.25,
     [BaseClass.WIZARD]: level * 2 + dexterity * 0.25, [BaseClass.SUMMONER]: level * 2 + dexterity * 0.5,
     [BaseClass.RAGE_FIGHTER]: level * 1.5 + dexterity * 0.2,
   };
-  return word(Math.fround(byClass[hero.classIndex] ?? 0));
+  return Math.trunc(Math.fround(byClass[hero.classIndex] ?? 0));
 }
 
 // CalculateSuccessfulBlocking.
@@ -401,8 +403,8 @@ function calculateDefense(hero: HeroStats, equipment: WornEquipment): number {
   const dexterity = hero.agility;
   const divisor = hero.classIndex === BaseClass.ELF ? 10
     : hero.classIndex === BaseClass.KNIGHT || hero.classIndex === BaseClass.SUMMONER ? 3
-      : hero.classIndex === BaseClass.WIZARD ? 4 : hero.classIndex === BaseClass.DARK_LORD ? 7
-        : hero.classIndex === BaseClass.RAGE_FIGHTER ? 8 : 5;
+      : hero.classIndex === BaseClass.DARK_LORD ? 7
+        : hero.classIndex === BaseClass.RAGE_FIGHTER ? 8 : 4;
   let defense = Math.trunc(dexterity / divisor);
   let worn = 0;
   for (let slot: number = Slot.LEFT; slot <= Slot.WING; slot++) {
@@ -429,16 +431,17 @@ export function calculateAll(hero: HeroStats, equipment: WornEquipment): Charact
   const damage = calculateDamage(hero, equipment);
   const magic = calculateMagicDamage(hero, equipment);
   const curse = calculateCurseDamage(hero, equipment);
+  // Classic has no rates of its own for fights between players: the server takes those against monsters.
+  const attackRating = calculateAttackRating(hero, hero.leadership + addCharisma);
+  const successfulBlocking = calculateSuccessfulBlocking(hero, equipment);
   return {
     addCharisma,
     attackDamageMinRight: damage.minRight, attackDamageMaxRight: damage.maxRight,
     attackDamageMinLeft: damage.minLeft, attackDamageMaxLeft: damage.maxLeft,
     magicDamageMin: magic.min, magicDamageMax: magic.max,
     curseDamageMin: curse.min, curseDamageMax: curse.max,
-    attackRating: calculateAttackRating(hero, hero.leadership + addCharisma),
-    attackRatingPK: calculateAttackRatingPK(hero),
-    successfulBlocking: calculateSuccessfulBlocking(hero, equipment),
-    successfulBlockingPK: calculateSuccessfulBlockingPK(hero),
+    attackRating, attackRatingPK: hero.isClassic ? attackRating : calculateAttackRatingPK(hero),
+    successfulBlocking, successfulBlockingPK: hero.isClassic ? successfulBlocking : calculateSuccessfulBlockingPK(hero),
     defense: calculateDefense(hero, equipment),
   };
 }

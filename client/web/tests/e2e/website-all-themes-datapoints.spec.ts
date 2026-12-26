@@ -245,7 +245,6 @@ async function attachErrorTraps(page: Page, baseOrigin: string): Promise<string[
   page.on('console', (msg) => {
     if (msg.type() !== 'error') return;
     const text = msg.text();
-    if (text.includes('fonts.googleapis.com') || text.includes('fonts.gstatic.com')) return;
     errors.push(`console.error: ${text}`);
   });
   page.on('response', (res) => {
@@ -371,11 +370,6 @@ async function installAllWebsiteMocks(
   flags: MockFeatureFlags = ALL_ENABLED_FLAGS,
 ): Promise<void> {
   const now = Date.parse('2026-12-18T12:00:00Z');
-
-  await page.route('https://fonts.googleapis.com/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
-  await page.route('https://fonts.gstatic.com/**', (route) =>
-    route.fulfill({ status: 200, body: '' }));
 
   await websiteAccountFixture(page, DEMO_LOGIN, DEMO_PASS);
   await page.route('**/portal/session', async (route) => {

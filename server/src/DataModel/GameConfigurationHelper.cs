@@ -39,6 +39,8 @@ public static class GameConfigurationHelper
         { typeof(ItemOfItemSet), c => c.ItemSetGroups.SelectMany(o => o.Items) },
         { typeof(ItemLevelBonusTable), c => c.ItemLevelBonusTables },
         { typeof(LevelBonus), c => c.ItemLevelBonusTables.SelectMany(i => i.BonusPerLevel) },
+        { typeof(WeightedValueTable), c => c.WeightedValueTables },
+        { typeof(WeightedValue), c => c.WeightedValueTables.SelectMany(t => t.Values) },
         { typeof(ItemStatProfile), c => c.ItemStatProfiles },
         { typeof(ItemStatTerms), c => c.ItemStatProfiles.SelectMany(p => p.StatTerms) },
         { typeof(ItemRequirementFormula), c => c.ItemStatProfiles.SelectMany(p => p.RequirementFormulas) },
@@ -114,6 +116,68 @@ public static class GameConfigurationHelper
     }.AsReadOnly();
 
     /// <summary>
+    /// Further objects whose saved changes have to reach the running game. They aren't in <see cref="Enumerables"/>, because
+    /// that list also decides what the search and the general editors of the admin panel offer. A type which is in both lists
+    /// has some of its objects here, for example the power-ups of a map.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<Type, Func<GameConfiguration, IEnumerable>> FurtherEnumerables = new Dictionary<Type, Func<GameConfiguration, IEnumerable>>
+    {
+        { typeof(ItemOptionOfLevel), c => c.ItemOptions.SelectMany(o => o.PossibleOptions).SelectMany(o => o.LevelDependentOptions) },
+        { typeof(PowerUpDefinition), GetFurtherPowerUps },
+        { typeof(PowerUpDefinitionValue), c => GetFurtherPowerUps(c).Select(p => p.Boost).WhereNotNull() },
+        { typeof(SimpleElement), c => GetFurtherPowerUps(c).Select(p => p.Boost?.ConstantValue).WhereNotNull() },
+        {
+            typeof(AttributeRelationship), c => c.Skills.SelectMany(s => s.AttributeRelationships)
+                .Concat(GetFurtherPowerUps(c).SelectMany(p => p.Boost?.RelatedValues ?? []))
+        },
+        { typeof(SimpleCraftingSettings), c => c.Monsters.SelectMany(m => m.ItemCraftings).Select(i => i.SimpleCraftingSettings).WhereNotNull() },
+        {
+            typeof(ItemCraftingRequiredItem), c => c.Monsters.SelectMany(m => m.ItemCraftings)
+                .SelectMany(i => i.SimpleCraftingSettings?.RequiredItems ?? [])
+        },
+        {
+            typeof(ItemCraftingResultItem), c => c.Monsters.SelectMany(m => m.ItemCraftings)
+                .SelectMany(i => i.SimpleCraftingSettings?.ResultItems ?? [])
+        },
+        { typeof(MasterSkillDefinition), c => c.Skills.Select(s => s.MasterDefinition).WhereNotNull() },
+        { typeof(AreaSkillSettings), c => c.Skills.Select(s => s.AreaSkillSettings).WhereNotNull() },
+        { typeof(Buff), c => c.Monsters.SelectMany(m => m.Buffs) },
+        { typeof(QuestMonsterKillRequirement), c => c.Monsters.SelectMany(m => m.Quests).SelectMany(q => q.RequiredMonsterKills) },
+        { typeof(QuestItemRequirement), c => c.Monsters.SelectMany(m => m.Quests).SelectMany(q => q.RequiredItems) },
+        { typeof(QuestReward), c => c.Monsters.SelectMany(m => m.Quests).SelectMany(q => q.Rewards) },
+        {
+            typeof(Rectangle), c => c.Maps.Select(m => m.BattleZone).WhereNotNull()
+                .SelectMany(z => new[] { z.Ground, z.LeftGoal, z.RightGoal }).WhereNotNull()
+        },
+        { typeof(DuelConfiguration), c => new[] { c.DuelConfiguration }.WhereNotNull() },
+        { typeof(DuelArea), c => c.DuelConfiguration?.DuelAreas ?? [] },
+        { typeof(CashShopConfiguration), c => new[] { c.CashShopConfiguration }.WhereNotNull() },
+        { typeof(CashShopPackage), c => c.CashShopConfiguration?.Packages ?? [] },
+        { typeof(CashShopProduct), c => c.CashShopConfiguration?.Packages.SelectMany(p => p.Products) ?? [] },
+        { typeof(CastleSiegeConfiguration), c => new[] { c.CastleSiegeConfiguration }.WhereNotNull() },
+        { typeof(CastleSiegeStateScheduleEntry), c => c.CastleSiegeConfiguration?.StateSchedule ?? [] },
+        { typeof(CastleSiegeNpcDefinition), c => c.CastleSiegeConfiguration?.NpcDefinitions ?? [] },
+        {
+            typeof(CastleSiegeUpgradeDefinition), c => c.CastleSiegeConfiguration is { } siege
+                ? siege.GateDefenseUpgrades.Concat(siege.GateLifeUpgrades).Concat(siege.StatueDefenseUpgrades).Concat(siege.StatueLifeUpgrades).Concat(siege.StatueRegenUpgrades)
+                : []
+        },
+        {
+            typeof(CastleSiegeZoneDefinition), c => c.CastleSiegeConfiguration is { } siege
+                ? siege.AttackMachineZones.Concat(siege.DefenseMachineZones).Concat(new[] { siege.DefenseRespawnArea, siege.AttackRespawnArea }.WhereNotNull())
+                : []
+        },
+    }.AsReadOnly();
+
+    /// <summary>
+    /// Determines whether objects of a type are found in a configuration by <see cref="GetObjectOfConfig(GameConfiguration, object?)"/>,
+    /// so that a saved change of them reaches the running game.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <returns><c>true</c>, if they are found.</returns>
+    public static bool CanFind(Type type) => Enumerables.ContainsKey(type) || FurtherEnumerables.ContainsKey(type);
+
+    /// <summary>
     /// Gets the objects of the specified type.
     /// </summary>
     /// <typeparam name="T">The type of the wanted objects.</typeparam>
@@ -137,12 +201,12 @@ public static class GameConfigurationHelper
     /// <returns>The objects of the specified type.</returns>
     public static IEnumerable<object> GetObjectsOf(this GameConfiguration gameConfiguration, Type type)
     {
-        if (Enumerables.TryGetValue(type, out var enumerableGetter))
-        {
-            return enumerableGetter(gameConfiguration).OfType<object>();
-        }
-
-        return Enumerable.Empty<object>();
+        var objects = Enumerables.TryGetValue(type, out var enumerableGetter)
+            ? enumerableGetter(gameConfiguration).OfType<object>()
+            : [];
+        return FurtherEnumerables.TryGetValue(type, out var furtherGetter)
+            ? objects.Concat(furtherGetter(gameConfiguration).OfType<object>())
+            : objects;
     }
 
     /// <summary>
@@ -191,4 +255,8 @@ public static class GameConfigurationHelper
             ?? gameConfiguration.GetObjectsOf(other.GetType()).FirstOrDefault(o => object.Equals(o, other));
         return result;
     }
+
+    private static IEnumerable<PowerUpDefinition> GetFurtherPowerUps(GameConfiguration gameConfiguration)
+        => gameConfiguration.Maps.SelectMany(m => m.CharacterPowerUpDefinitions)
+            .Concat(gameConfiguration.Skills.SelectMany(s => s.MasterDefinition?.PassivePowerUps ?? []));
 }

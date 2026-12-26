@@ -293,6 +293,26 @@ void mu::ui::window::CMessageBoxMng::PopAllMessageBoxes()
     m_vecMsgBoxes.clear();
 }
 
+void mu::ui::window::CMessageBoxMng::CloseMessageBoxes(const std::function<bool(const CMessageBoxBase&)>& which)
+{
+    const type_vector_msgbox boxes = m_vecMsgBoxes;
+    for (CMessageBoxBase* box : boxes)
+    {
+        if (!which(*box))
+            continue;
+        for (std::size_t waiting = m_queueEvents.size(); waiting > 0; --waiting)
+        {
+            CEvent* event = m_queueEvents.front();
+            m_queueEvents.pop();
+            if (event->GetOwner() == box)
+                delete event;
+            else
+                m_queueEvents.push(event);
+        }
+        DeleteMessageBox(box);
+    }
+}
+
 bool mu::ui::window::CMessageBoxMng::IsEmpty()
 {
     return m_vecMsgBoxes.empty();

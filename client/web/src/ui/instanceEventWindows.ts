@@ -23,6 +23,7 @@ import type { Connection } from '../net/connection.js';
 import type { Item } from '../game/inventory.js';
 import type { Character } from '../game/characters.js';
 import { skillInfo, loadSkillData } from '../game/skills.js';
+import { placeSeasonNineDocked } from './seasonNineLayout.js';
 import { textWidth } from '../game/questData.js';
 import { PlayerActions } from '../game/combatLook.js';
 import type { MapAudioState } from '../audio/index.js';
@@ -73,6 +74,13 @@ export function placeCentred(doc: RmlDocument, width: number, top: number): numb
 /** Docked at the right edge, like the other right-docked windows. */
 function placeDocked(doc: RmlDocument): number {
   const panel = doc.$('#panel');
+  if (panel) {
+    const s9Scale = placeSeasonNineDocked(doc, panel);
+    if (s9Scale !== null) {
+      panel.style.pointerEvents = 'auto';
+      return s9Scale;
+    }
+  }
   const scale = screenScale();
   doc.setScale(scale);
   if (panel) {
@@ -495,7 +503,7 @@ interface ItemEntryModel extends RmlModel {
 interface EntryText { text: string; width: number; bold?: boolean }
 
 /** EventItemEntryView: the docked frame, the entry item's 3D preview, the texts and the two buttons. */
-class ItemEntryWindow {
+export class ItemEntryWindow {
   private doc: RmlDocument | null = null;
   private opening = false;
   private readonly model: ItemEntryModel;
