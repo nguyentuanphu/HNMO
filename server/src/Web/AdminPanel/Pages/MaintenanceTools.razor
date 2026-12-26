@@ -13,7 +13,7 @@
     <ul class="mb-0 mt-1">
         <li>@L("Dry-run first: Click Preview on each tool to inspect exact rows that would change before clicking Apply.", "Xem trước trước: Nhấn Xem trước để kiểm tra chính xác các dòng sẽ thay đổi trước khi Áp dụng.")</li>
         <li>@L("Every Apply action executes through the admin audit trail and honors ReadOnly safety settings.", "Mọi thao tác Áp dụng đều đi qua hệ thống kiểm toán quản trị và tuân thủ chế độ Chỉ đọc.")</li>
-        <li>@L("Timestamps are displayed in Sydney time. For full backup/restore schedules, use the Server Control page.", "Thời gian hiển thị theo giờ Sydney. Để sao lưu/khôi phục toàn phần, vào trang Điều khiển máy chủ.")</li>
+        <li>@L("Timestamps are displayed in Sydney time. For full backup/restore schedules, use the Server Control page.", "Thời gian hiển thị theo giờ Sydney. Để sao lưu/khôi phục toàn phần, vào trang Điều khiển server.")</li>
     </ul>
 </PageHelp>
 <p class="text-muted">@L("Inspect inactive or empty accounts, duplicate items, experience anomalies, and database backups. Always run a dry-run preview before applying changes; every apply writes an admin audit entry.", "Kiểm tra tài khoản không hoạt động/trống, vật phẩm trùng, lỗi kinh nghiệm và sao lưu dữ liệu. Luôn chạy xem trước trước khi áp dụng; mọi thao tác đều ghi nhật ký kiểm toán.")</p>
@@ -31,7 +31,7 @@
 <section class="card mb-3" id="mt-inactive-card">
     <div class="card-body">
         <h2 class="h5">@L("1. Inactive & empty accounts", "1. Tài khoản không hoạt động / trống")</h2>
-        <p class="text-muted small mb-2">@L("Accounts belong to all seasons. An account with a character in any season, or with coins, Zen, VIP time, stored jewels or an additional storage, is never listed, also when that season is switched off.", "Tài khoản dùng chung cho tất cả các mùa. Tài khoản có nhân vật ở bất kỳ mùa nào, hoặc còn xu, Zen, thời hạn VIP, ngọc đã gửi hay rương phụ, đều không bị liệt kê, kể cả khi mùa đó đang tắt.")</p>
+        <p class="text-muted small mb-2">@L("Accounts belong to all seasons. An account with a character in any season, or with coins, Zen, VIP time, stored jewels or an additional storage, is never listed, also when that season is switched off. For hosts updating from 1.0.8, accounts do not have a last sign-in time yet, so their registration date counts instead.", "Tài khoản dùng chung cho tất cả các season. Tài khoản có nhân vật ở bất kỳ season nào, hoặc còn xu, Zen, thời hạn VIP, ngọc đã gửi hay rương phụ, đều không bị liệt kê, kể cả khi season đó đang tắt. Với các server cập nhật từ bản 1.0.8, tài khoản chưa có thời điểm đăng nhập cuối, nên ngày đăng ký sẽ được tính thay.")</p>
         <div class="row g-2 align-items-end mb-2">
             <div class="col-sm-3">
                 <label class="form-label" for="mt-days" title="@L("Minimum days since the last sign-in to the game, or since registration if none is known", "Số ngày tối thiểu kể từ lần đăng nhập game gần nhất, hoặc từ khi đăng ký nếu chưa có dữ liệu")">@L("Inactive at least (days)", "Không hoạt động ít nhất (ngày)")</label>

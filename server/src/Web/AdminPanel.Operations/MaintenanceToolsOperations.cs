@@ -474,7 +474,7 @@ public sealed class MaintenanceToolsOperations(
         {
             throw new AdminOperationException(
                 CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
-                    ? "Máy chủ này không có cơ sở dữ liệu nên không có vật phẩm nào để kiểm tra."
+                    ? "Server này không có cơ sở dữ liệu nên không có vật phẩm nào để kiểm tra."
                     : "This server has no database, so there are no items to check.",
                 AdminOperationErrorKind.InvalidInput);
         }

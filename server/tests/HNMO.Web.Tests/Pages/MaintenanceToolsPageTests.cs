@@ -200,9 +200,14 @@ public sealed class MaintenanceToolsPageTests
     [Test]
     public void RendersVietnameseLabels()
     {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        var enCut = this._context.Render<MaintenanceTools>();
+        Assert.That(enCut.Markup, Does.Contain("1.0.8").And.Contain("registration date"));
+
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
         var cut = this._context.Render<MaintenanceTools>();
         Assert.That(cut.Find("h1").TextContent, Is.EqualTo("Công cụ bảo trì"));
+        Assert.That(cut.Markup, Does.Contain("1.0.8").And.Contain("ngày đăng ký").And.Contain("season").And.Contain("Điều khiển server"));
     }
 
     private void SetBackup(bool ok, bool databases) => this._bridge

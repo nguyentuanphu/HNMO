@@ -36,7 +36,7 @@ internal static class OtherSeasonsReader
         static AdminOperationException UnreadableSeason(Exception? reason)
             => new(
                 CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
-                    ? "Không đọc được dữ liệu của tất cả các mùa nên không biết tài khoản nào trống. Chưa thay đổi gì; hãy thử lại sau."
+                    ? "Không đọc được dữ liệu của tất cả các season nên không biết tài khoản nào trống. Chưa thay đổi gì; hãy thử lại sau."
                     : "The data of all seasons could not be read, so nobody can tell which accounts are empty. Nothing was changed; try again later.",
                 AdminOperationErrorKind.Conflict,
                 reason);
