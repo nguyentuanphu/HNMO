@@ -9,6 +9,11 @@
 <h1>@Resources.Plugins</h1>
 <PageHelp Text="@HelpResources.PageHelpTextPlugins" />
 
+@if (this._loadError is not null)
+{
+    <div class="alert alert-danger" role="alert">@this._loadError</div>
+}
+
 @if (this._featurePolicy.HasHubDisabledFeatures || this._featurePolicy.HasHostPausedFeatures)
 {
     <div class="alert alert-warning py-2 mb-3" id="plugins-feature-gate-banner" role="status">
