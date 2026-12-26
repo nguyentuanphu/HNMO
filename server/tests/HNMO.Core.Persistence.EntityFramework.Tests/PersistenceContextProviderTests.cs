@@ -729,18 +729,20 @@ public class PersistenceContextProviderTests
         Assert.That(await this.GetMarkerAsync(shared).ConfigureAwait(false), Is.EqualTo("shared_old"));
         Assert.That(await this.GetMarkerAsync(realm).ConfigureAwait(false), Is.EqualTo("realm_old"));
 
-        // Deliberate recreate does not restore an _old_ copy of the realm database, and creates hnmo.one_time_job if missing.
+        // Deliberate recreate does not restore an _old_ copy of the realm database, leaves _old_ in place, and creates hnmo.one_time_job if missing.
         await this.TerminateConnectionsAsync(realm).ConfigureAwait(false);
         await this.ExecuteServerAsync($"ALTER DATABASE {Quote(realm)} RENAME TO {Quote(realmOld)}").ConfigureAwait(false);
         (await this._provider.ReCreateDatabaseAsync().ConfigureAwait(false)).Dispose();
-        Assert.That(await this.DatabaseExistsInCatalogAsync(realmOld).ConfigureAwait(false), Is.False, "After recreate and migration cleanup, the old realm copy didn't become live and was cleaned up.");
+        Assert.That(await this.DatabaseExistsInCatalogAsync(realmOld).ConfigureAwait(false), Is.True, "With recreate = true, the old realm copy stays where it is instead of becoming live.");
         Assert.That(await this.GetTextAsync("SELECT value FROM hnmo.item_trace_meta WHERE key = 'mark'", realm).ConfigureAwait(false), Is.Null);
         Assert.That(await this.GetTextAsync("SELECT changed_rows FROM hnmo.one_time_job WHERE name = 'missed-welcome-coins-2026-12'", shared).ConfigureAwait(false), Is.EqualTo("0"));
 
-        // Existing mark row is preserved when recreating again.
+        // Existing mark row is preserved when recreating again; a normal startup update then cleans up the leftover _old_ copy.
         await this.ExecuteAsync(shared, "UPDATE hnmo.one_time_job SET changed_rows = 42 WHERE name = 'missed-welcome-coins-2026-12'").ConfigureAwait(false);
         (await this._provider.ReCreateDatabaseAsync().ConfigureAwait(false)).Dispose();
         Assert.That(await this.GetTextAsync("SELECT changed_rows FROM hnmo.one_time_job WHERE name = 'missed-welcome-coins-2026-12'", shared).ConfigureAwait(false), Is.EqualTo("42"));
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        Assert.That(await this.DatabaseExistsInCatalogAsync(realmOld).ConfigureAwait(false), Is.False);
     }
 
     /// <summary>A leftover <c>_old_</c> copy that fails to drop records a notice and clears it when dropped later.</summary>
