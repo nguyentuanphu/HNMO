@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
@@ -97,6 +98,11 @@ public sealed class MapInitializer : IMapInitializer
 
             try
             {
+                if (!this.HasValues(definition, map))
+                {
+                    return;
+                }
+
                 await this.SpawnAsync(map, spawnArea, definition, eventState, prepare, intelligence).ConfigureAwait(false);
             }
             catch (Exception exception)
@@ -116,6 +122,11 @@ public sealed class MapInitializer : IMapInitializer
 
         try
         {
+            if (!this.HasValues(definition, map))
+            {
+                return;
+            }
+
             var monster = this.CreateMonster(map, spawnArea, definition, eventState, intelligence ?? this.GetIntelligence(definition));
             prepare(monster);
             await monster.SpawnAsync().ConfigureAwait(false);
@@ -127,6 +138,19 @@ public sealed class MapInitializer : IMapInitializer
     }
 
     private static string? GetIntelligenceName(MonsterDefinition definition) => definition.IntelligenceTypeName?.Split(',')[0].Split('.')[^1].Trim();
+
+    /// <summary>A monster without health can't fight. It stays away, and the others of the list come. Statues and guards may have no values at all.</summary>
+    private bool HasValues(MonsterDefinition definition, GameMap map)
+    {
+        if (definition.ObjectKind != NpcObjectKind.Monster
+            || definition.Attributes.Any(x => x.AttributeDefinition == Stats.MaximumHealth))
+        {
+            return true;
+        }
+
+        this._logger.LogError("Monster {Monster} can't come to map {Map}, because it has no health in the configuration.", definition.Number, map.Definition.Number);
+        return false;
+    }
 
     private int GetQuantity(GameMap map, MonsterSpawnArea area, MonsterDefinition definition)
         => area.SpawnTrigger == SpawnTrigger.Automatic

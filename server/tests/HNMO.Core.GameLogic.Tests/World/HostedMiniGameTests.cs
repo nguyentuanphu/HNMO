@@ -285,6 +285,30 @@ internal class HostedMiniGameTests : MiniGameRunTestBase
         Assert.That((Numbers(game), game.IsSpawnWaveActive(2)), Is.EqualTo((new[] { 1 }, false)));
     }
 
+    /// <summary>One monster of the data which can't be made doesn't stop the others, neither at the start nor in a wave.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BrokenMonsterAsync()
+    {
+        this.Spawn(1, SpawnTrigger.OnceAtEventStart, 0, 3);
+        this.Spawn(2, SpawnTrigger.OnceAtEventStart);
+        this.Spawn(3, SpawnTrigger.OnceAtWaveStart, 1, 3);
+        this.Spawn(4, SpawnTrigger.OnceAtWaveStart, 1);
+        foreach (var broken in this.EventMap.MonsterSpawns.Select(x => x.MonsterDefinition!).Where(x => x.Number is 1 or 3))
+        {
+            broken.Attributes.Clear();
+        }
+
+        var definition = this.Define(MiniGameType.DevilSquare);
+        definition.SpawnWaves.Add(Wave(1, 0, 7));
+        var (_, _, game) = await this.JoinAsync(definition).ConfigureAwait(false);
+        await this.BeginAsync(game).ConfigureAwait(false);
+        await this.UntilAsync(() => Numbers(game).Contains(4)).ConfigureAwait(false);
+        Assert.That(Numbers(game), Is.EqualTo(new[] { 2, 4 }));
+        Assert.That(this.World.Logger.Messages, Has.Some.StartsWith("Monster 1 can't come to map 11").And.Some.StartsWith("Monster 3 can't come to map 11"));
+        this.World.Logger.Errors.Clear();
+    }
+
     /// <summary>A monster of the event comes back as long as the event goes on; one which comes once doesn't.</summary>
     [Test]
     public async Task ReturnAsync()

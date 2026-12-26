@@ -128,8 +128,9 @@ internal static class JourneySteps
     /// <param name="player">The player at the server.</param>
     /// <param name="target">The place.</param>
     /// <param name="isExact">A value indicating whether it ends at the place. Otherwise it ends beside it.</param>
+    /// <param name="isAttempt">A value indicating whether it's fine when the player stays where it is, because monsters stun it or push it back again and again.</param>
     /// <returns>The task.</returns>
-    public static async Task WalkAsync(TestClient client, Player player, Point target, bool isExact = false)
+    public static async Task WalkAsync(TestClient client, Player player, Point target, bool isExact = false, bool isAttempt = false)
     {
         var from = player.Position;
         var path = FindWay(player, target);
@@ -148,8 +149,32 @@ internal static class JourneySteps
             packet[6 + (i / 2)] |= (byte)(i % 2 == 0 ? directions[i] << 4 : directions[i]);
         }
 
-        await client.SendAsync(packet).ConfigureAwait(false);
-        await WaitUntilAsync(() => Task.FromResult(player.Position == steps[^1].Point || !player.IsAlive || HasLeftTheWay()), () => $"The walk from {from} to {steps[^1].Point} ended at {player.Position}.").ConfigureAwait(false);
+        // Who is frozen can't walk. Players click again then.
+        var next = DateTime.MinValue;
+        var (last, lastMove) = (from, DateTime.UtcNow);
+        await WaitUntilAsync(async () => await WalkAgainAsync().ConfigureAwait(false) || player.Position == steps[^1].Point || !player.IsAlive || HasLeftTheWay() || IsHeld(), () => $"The walk from {from} to {steps[^1].Point} ended at {player.Position}.").ConfigureAwait(false);
+
+        async Task<bool> WalkAgainAsync()
+        {
+            if (player.Position == from && player.IsAlive && DateTime.UtcNow >= next)
+            {
+                next = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+                await client.SendAsync(packet).ConfigureAwait(false);
+            }
+
+            return false;
+        }
+
+        // Who is stunned on the way stays there. The next walk begins from there.
+        bool IsHeld()
+        {
+            if (player.Position is var position && position != last)
+            {
+                (last, lastMove) = (position, DateTime.UtcNow);
+            }
+
+            return (isAttempt || position != from) && DateTime.UtcNow - lastMove > TimeSpan.FromSeconds(3);
+        }
 
         // An event can take the character somewhere else.
         bool HasLeftTheWay() => player.Position is var position && position != from && !steps.Exists(x => x.Point == position);

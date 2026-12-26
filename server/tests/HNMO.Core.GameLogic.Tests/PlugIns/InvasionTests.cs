@@ -185,6 +185,24 @@ internal sealed class InvasionTests : GameContextTestBase
         Assert.That(this.TakeMessages(views), Is.EqualTo(new[] { $"GoldenCenter: In {expected}.", "GoldenCenter: Over." }));
     }
 
+    /// <summary>One monster which can't be made doesn't stop the rest of the list, and the invasion begins and ends as always.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BrokenMonsterAsync()
+    {
+        this.World.Configuration.Monsters.Single(x => x.Number == 43).Attributes.Clear();
+        var plugIn = this.Register(new GoldenInvasionPlugIn(new Scripted(1)));
+        await this.EnterAsync().ConfigureAwait(false);
+        await this.RunAsync(plugIn).ConfigureAwait(false);
+        Assert.That(this.CountMonsters(), Is.EqualTo(new[] { "2:53x10", "2:54x20", "3:78x20", "3:79x10", "7:80x10", "7:81x20", "8:82x10", "8:83x20" }));
+        Assert.That(this._recorder.Take(), Is.EqualTo("started GoldenInvasionPlugIn Noria"));
+        Assert.That(this.World.Logger.Messages, Has.Count.EqualTo(20).And.All.EqualTo("Monster 43 can't come to map 0, because it has no health in the configuration."));
+        this.World.Logger.Errors.Clear();
+        this.World.Clock.Advance(30 * 60 * 1000);
+        await plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
+        Assert.That((this.CountMonsters(), this._recorder.Take()), Is.EqualTo((Array.Empty<string>(), "ended GoldenInvasionPlugIn")));
+    }
+
     /// <summary>The clients show the dragons only on the map to which they come, also to somebody who comes later.</summary>
     /// <param name="draw">Which map is drawn.</param>
     /// <param name="isHere">Whether it's the map of the players.</param>

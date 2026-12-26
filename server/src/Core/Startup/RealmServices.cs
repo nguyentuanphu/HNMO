@@ -120,8 +120,8 @@ public static class RealmServices
         services.AddSingleton<IEventPublisher, InMemoryEventPublisher>();
         services.AddSingleton<IMapHostLocator, InProcessMapHostLocator>();
 
-        // Unconfirmed: where the save folder is.
-        services.AddSingleton<IPlayerRestrictions>(_ => new PlayerRestrictions(new TestAccountList(Path.Combine(AppContext.BaseDirectory, configuration["SaveFolder"] ?? "save", TestAccountList.FileName))));
+        // The save folder is beside the one of the program, and all realms share it.
+        services.AddSingleton<IPlayerRestrictions>(_ => new PlayerRestrictions(new TestAccountList(Path.Combine(AppContext.BaseDirectory, configuration["SaveFolder"] ?? Path.Combine("..", "save"), TestAccountList.FileName))));
 
         // The configuration belongs to the servers, which need this object themselves. So it's only looked up when something changes.
         services.AddSingleton(x => new ConfigurationChangeMediator(() => x.GetRequiredService<GameServerContainer>().GameConfiguration, x.GetRequiredService<ILogger<ConfigurationChangeMediator>>()));

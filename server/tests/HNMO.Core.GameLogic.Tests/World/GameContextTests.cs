@@ -246,6 +246,27 @@ internal class GameContextTests : GameContextTestBase
         this.World.Logger.Errors.Clear();
     }
 
+    /// <summary>An event doesn't count a monster which has no health, because it never comes.</summary>
+    /// <param name="hasHealth">Whether it has health.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task MonsterOfEventAsync(bool hasHealth)
+    {
+        var npc = Npc(2);
+        npc.ObjectKind = NpcObjectKind.Monster;
+        if (!hasHealth)
+        {
+            npc.Attributes.Clear();
+        }
+
+        var map = await this.Game.GetMapAsync(Map(5)).ConfigureAwait(false);
+        var prepared = 0;
+        await this.Game.MapInitializer.InitializeMonsterAsync(map!, new Model.MonsterSpawnArea { MonsterDefinition = npc, X1 = 60, X2 = 60, Y1 = 60, Y2 = 60, Quantity = 1 }, null!, null, _ => prepared++).ConfigureAwait(false);
+        Assert.That((map!.GetObjects().Count, prepared, this.World.Logger.Errors.Count), Is.EqualTo(hasHealth ? (1, 1, 0) : (0, 0, 1)));
+        this.World.Logger.Errors.Clear();
+    }
+
     /// <summary>A guard hunts outlaws. The stored behaviour decides, or else the kind. An unknown one is logged.</summary>
     /// <param name="kind">The kind.</param>
     /// <param name="intelligence">The stored behaviour.</param>

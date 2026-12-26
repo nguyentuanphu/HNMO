@@ -174,7 +174,7 @@ internal static class EventSteps
 
             if (FindWay(player, place) is { Count: > 0 })
             {
-                await WalkAsync(client, player, place, true).ConfigureAwait(false);
+                await WalkAsync(client, player, place, true, true).ConfigureAwait(false);
                 return true;
             }
         }

@@ -233,23 +233,29 @@ internal class RealmHostTests
         Assert.That(this._extensions.GetServerSettings(new("s6")).ShouldStartGameServers, Is.True);
     }
 
-    /// <summary>The list of the test accounts is in the save folder, and all game servers use it.</summary>
+    /// <summary>The list of the test accounts is in the save folder, and all game servers use it. That folder is beside the one of the program, if the settings name no other.</summary>
+    /// <param name="hasSetting">Whether the settings name it.</param>
     /// <returns>The task.</returns>
-    [Test]
-    public async Task TestAccountsAsync()
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task TestAccountsAsync(bool hasSetting)
     {
         var folder = Directory.CreateTempSubdirectory("hnmo").FullName;
-        await File.WriteAllTextAsync(Path.Combine(folder, "appsettings.json"), JsonSerializer.Serialize(new { SaveFolder = folder })).ConfigureAwait(false);
+        var saveFolder = hasSetting ? folder : Path.Combine(AppContext.BaseDirectory, "..", "save");
+        Directory.CreateDirectory(saveFolder);
+        File.Delete(Path.Combine(saveFolder, TestAccountList.FileName));
+        await File.WriteAllTextAsync(Path.Combine(folder, "appsettings.json"), hasSetting ? JsonSerializer.Serialize(new { SaveFolder = folder }) : "{}").ConfigureAwait(false);
         await using (var realm = await RunningRealm.StartAsync("s6", this._extensions, RunningRealm.FindPortOffset(), settingsFolder: folder, args: "-demo").ConfigureAwait(false))
         {
             var rules = realm.Services.GetRequiredService<IDictionary<int, IGameServer>>().Values.OfType<HNMO.GameServer.GameServer>().Select(x => x.Context.Restrictions).ToList();
             Assert.That(rules, Is.Not.Empty.And.All.SameAs(realm.Services.GetRequiredService<IPlayerRestrictions>()));
             var account = new HNMO.Persistence.BasicModel.Account { LoginName = "test0" };
             Assert.That(rules[0].IsTestAccount(account), Is.False);
-            await File.WriteAllTextAsync(Path.Combine(folder, TestAccountList.FileName), """["test0"]""").ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(saveFolder, TestAccountList.FileName), """["test0"]""").ConfigureAwait(false);
             Assert.That(rules[0].IsTestAccount(account), Is.True);
         }
 
+        File.Delete(Path.Combine(saveFolder, TestAccountList.FileName));
         Directory.Delete(folder, true);
     }
 
