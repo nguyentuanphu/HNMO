@@ -69,6 +69,8 @@ namespace GameLogic::Items
     // The lucky set armour the lucky item tickets give.
     bool IsLuckyItemType(int itemType);
     bool IsGemJewelry(const ITEM* pItem);
+    // The rings and pendants with an item option, which a Jewel of Life raises.
+    bool IsJewelryWithOption(int itemType);
     bool IsGambleItem(const ITEM* pItem);
     bool IsGambleItemModel(int modelType);
 

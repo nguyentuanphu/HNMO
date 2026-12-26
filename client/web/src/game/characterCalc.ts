@@ -46,6 +46,8 @@ export interface HeroStats {
   level: number;
   /** The master level: the attack and defense rates count it with the level. */
   masterLevel?: number;
+  /** Classic 0.97d: its rates against players are those against monsters. */
+  isClassic?: boolean;
   strength: number;
   agility: number;
   vitality: number;
@@ -278,13 +280,6 @@ function calculateMagicDamage(hero: HeroStats, equipment: WornEquipment): { min:
       }
       raiseByLevel(left);
     }
-    // The desktop adds the right weapon's option again with the left's wear, and the left's level options again.
-    const value = optionOf(right);
-    if (hero.classIndex !== BaseClass.DARK) {
-      min = word(min + value - word(value * percent));
-      max = word(max + value - word(value * percent));
-    }
-    raiseByLevel(left);
   }
   const amulet = equipment[Slot.AMULET];
   if (amulet && amulet.durability !== 0) raiseByLevel(amulet);
@@ -436,16 +431,17 @@ export function calculateAll(hero: HeroStats, equipment: WornEquipment): Charact
   const damage = calculateDamage(hero, equipment);
   const magic = calculateMagicDamage(hero, equipment);
   const curse = calculateCurseDamage(hero, equipment);
+  // Classic has no rates of its own for fights between players: the server takes those against monsters.
+  const attackRating = calculateAttackRating(hero, hero.leadership + addCharisma);
+  const successfulBlocking = calculateSuccessfulBlocking(hero, equipment);
   return {
     addCharisma,
     attackDamageMinRight: damage.minRight, attackDamageMaxRight: damage.maxRight,
     attackDamageMinLeft: damage.minLeft, attackDamageMaxLeft: damage.maxLeft,
     magicDamageMin: magic.min, magicDamageMax: magic.max,
     curseDamageMin: curse.min, curseDamageMax: curse.max,
-    attackRating: calculateAttackRating(hero, hero.leadership + addCharisma),
-    attackRatingPK: calculateAttackRatingPK(hero),
-    successfulBlocking: calculateSuccessfulBlocking(hero, equipment),
-    successfulBlockingPK: calculateSuccessfulBlockingPK(hero),
+    attackRating, attackRatingPK: hero.isClassic ? attackRating : calculateAttackRatingPK(hero),
+    successfulBlocking, successfulBlockingPK: hero.isClassic ? successfulBlocking : calculateSuccessfulBlockingPK(hero),
     defense: calculateDefense(hero, equipment),
   };
 }

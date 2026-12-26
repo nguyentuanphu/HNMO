@@ -565,7 +565,8 @@ static std::uint8_t g_tabBar = 0;
             pPetInfo->m_wDamageMin = (180 + (pPetInfo->m_wLevel * 15) + (Charisma / 8));
             pPetInfo->m_wDamageMax = (200 + (pPetInfo->m_wLevel * 15) + (Charisma / 4));
             pPetInfo->m_wAttackSpeed = (20 + (pPetInfo->m_wLevel * 4 / 5) + (Charisma / 50));
-            pPetInfo->m_wAttackSuccess = (1000 + pPetInfo->m_wLevel) + (pPetInfo->m_wLevel * 15);
+            // The server gives the raven 16/15 for each level.
+            pPetInfo->m_wAttackSuccess = 1000 + (pPetInfo->m_wLevel * 16 / 15);
             break;
 
         case PET_TYPE_DARK_HORSE:

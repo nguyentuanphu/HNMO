@@ -7,13 +7,11 @@ namespace HNMO.ClientLauncher.Tests;
 
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Runtime.Versioning;
 using System.Threading;
 using System.Windows.Forms;
-using HNMO.Tray;
 using NUnit.Framework;
 
 /// <summary>
@@ -31,19 +29,9 @@ public sealed class HostWindowKeyboardTests
     [Test]
     public void HostWindowForm_SelectNextControl_WalksHeaderNavAndEachSectionInOrder()
     {
-        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-hostwindow-kbd-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(tempRoot);
+        var form = HostWindowFormTests.CreateForm("en", out var tempRoot);
         try
         {
-            using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset);
-            using var tray = new TrayAppContext(tempRoot, showEvent);
-            using var form = new HostWindowForm(tray)
-            {
-                ShowInTaskbar = false,
-                StartPosition = FormStartPosition.Manual,
-                Location = new Point(-32000, -32000),
-            };
-            form.Show();
             try
             {
                 Application.DoEvents();
@@ -92,6 +80,7 @@ public sealed class HostWindowKeyboardTests
             finally
             {
                 form.Hide();
+                form.Dispose();
             }
         }
         finally

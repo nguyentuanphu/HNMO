@@ -73,6 +73,9 @@ function expForNextLevel(level: number): number {
   return (10 + next) * next * next * next * 100;
 }
 
+/** The attack rate of the Dark Raven, as the server counts it: 1000 and 16/15 for each level. */
+export const ravenAttackRate = (level: number): number => 1000 + Math.floor((level * 16) / 15);
+
 /** CPetInfoWindow (`pet_info.rml`), docked left of CharacterWindow when CharacterWindow's Pet button is clicked. */
 export class PetInfoWindow {
   private doc: RmlDocument | null = null;
@@ -253,7 +256,7 @@ export class PetInfoWindow {
       const dmgMin = 180 + st.level * 15 + Math.floor(stats.leadership / 8);
       const dmgMax = 200 + st.level * 15 + Math.floor(stats.leadership / 4);
       const speed = 20 + Math.floor((st.level * 4) / 5) + Math.floor(stats.leadership / 50);
-      const rate = 1000 + st.level + st.level * 15;
+      const rate = ravenAttackRate(st.level);
       const life = ravenItem?.durability ?? st.health;
       m.ds_level_text = `Level: ${st.level}`;
       m.ds_life_text = `Life: ${life} / 255`;

@@ -9,6 +9,7 @@ import { addWebStyle, openDocument, prepareDocument } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { ItemTooltipView } from './itemTooltipView.js';
 import type { Connection } from '../net/connection.js';
+import { currentSeason } from '../dataRoot.js';
 import type { CharacterStats } from '../game/stats.js';
 import { EQUIPMENT_SLOTS, type Inventory } from '../game/inventory.js';
 import { itemCombatValues, loadTooltipData, type TooltipLine } from '../game/itemTooltip.js';
@@ -316,7 +317,7 @@ export class CharacterWindow {
   private hero(): HeroStats {
     const { stats, classIndex } = this.options;
     return {
-      classIndex, classLevel: this.options.classLevel ?? 1, level: stats.level, masterLevel: this.masterLevel(), strength: stats.strength,
+      classIndex, classLevel: this.options.classLevel ?? 1, level: stats.level, masterLevel: this.masterLevel(), isClassic: currentSeason() === 'classic', strength: stats.strength,
       agility: stats.agility, vitality: stats.vitality, energy: stats.energy, leadership: stats.leadership,
     };
   }
