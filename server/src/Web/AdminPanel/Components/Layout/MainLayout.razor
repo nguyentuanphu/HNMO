@@ -369,6 +369,7 @@
             }
             else
             {
+                <SharedSettingsNote Route="@this.CurrentRouteKey" />
                 <CascadingValue TValue="bool" Name="ShowRawEditorLinks" Value="@(this._isAdministrator && this._showAdvancedTools)" IsFixed="false">
                     @Body
                 </CascadingValue>
