@@ -1180,7 +1180,7 @@ void GetSpecialOptionText(wchar_t* Text, WORD Option, WORD Value, int iMana)
         mu_swprintf(Text, I18N::Game::DefenseSuccessRate10);
         break;
     case AT_IMPROVE_GAIN_GOLD:
-        mu_swprintf(Text, I18N::Game::IncreasesAcquisitionRateOfZenAfterHuntingMonsters30);
+        mu_swprintf(Text, I18N::Game::IncreasesAcquisitionRateOfZenAfterHuntingMonsters40);
         break;
     case AT_EXCELLENT_DAMAGE:
         mu_swprintf(Text, I18N::Game::ExcellentDamageRate10);

@@ -30,6 +30,7 @@
 #include "UI/Character/CriticalDamageRateLine.h"
 #include "GameLogic/Combat/CriticalDamageBonus.h"
 #include "GameLogic/Combat/CriticalDamageRate.h"
+#include "GameLogic/Items/FruitChance.h"
 
 #include <RmlUi/Core/DataModelHandle.h>
 #include <RmlUi/Core/ElementDocument.h>
@@ -586,66 +587,8 @@ void mu::ui::window::CCharacterInfoWindow::BuildTableTexts()
 
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::expText, "exp_text", StringUtils::WideToNarrow(strExp));
 
-    int iAddPoint, iMinusPoint;
-
-    if (CharacterAttribute->AddPoint <= 10)
-    {
-        iAddPoint = 100;
-    }
-    else
-    {
-        int iTemp = 0;
-        if (CharacterAttribute->MaxAddPoint != 0)
-        {
-            iTemp = (CharacterAttribute->AddPoint * 100) / CharacterAttribute->MaxAddPoint;
-        }
-        if (iTemp <= 10)
-        {
-            iAddPoint = 70;
-        }
-        else if (iTemp > 10 && iTemp <= 30)
-        {
-            iAddPoint = 60;
-        }
-        else if (iTemp > 30 && iTemp <= 50)
-        {
-            iAddPoint = 50;
-        }
-        else if (iTemp > 50)
-        {
-            iAddPoint = 40;
-        }
-    }
-
-    if (CharacterAttribute->wMinusPoint <= 10)
-    {
-        iMinusPoint = 100;
-    }
-    else
-    {
-        int iTemp = 0;
-        if (CharacterAttribute->wMaxMinusPoint != 0)
-        {
-            iTemp = (CharacterAttribute->wMinusPoint * 100) / CharacterAttribute->wMaxMinusPoint;
-        }
-
-        if (iTemp <= 10)
-        {
-            iMinusPoint = 70;
-        }
-        else if (iTemp > 10 && iTemp <= 30)
-        {
-            iMinusPoint = 60;
-        }
-        else if (iTemp > 30 && iTemp <= 50)
-        {
-            iMinusPoint = 50;
-        }
-        else if (iTemp > 50)
-        {
-            iMinusPoint = 40;
-        }
-    }
+    const int iAddPoint = GameLogic::Items::FruitChance(CharacterAttribute->AddPoint, CharacterAttribute->MaxAddPoint);
+    const int iMinusPoint = GameLogic::Items::FruitChance(CharacterAttribute->wMinusPoint, CharacterAttribute->wMaxMinusPoint);
 
     wchar_t strPointProbability[128];
     mu_swprintf(strPointProbability, I18N::Game::DD1907, iAddPoint, iMinusPoint);

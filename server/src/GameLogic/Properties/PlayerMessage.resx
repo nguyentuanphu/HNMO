@@ -1126,6 +1126,12 @@ Inventory Extensions: {18}</value>
   <data name="ShopCurrencyGoblinPoints" xml:space="preserve">
     <value>Goblin Points</value>
   </data>
+  <data name="PlayerShopHarmonyItem" xml:space="preserve">
+    <value>{0} has a Jewel of Harmony option and can't be sold in a personal store. Take it out to open the store.</value>
+  </data>
+  <data name="PlayerShopItemWithoutPrice" xml:space="preserve">
+    <value>Set a price for every item before you open the store.</value>
+  </data>
   <data name="PlayerShopCurrencyNotAllowed" xml:space="preserve">
     <value>Prices in {0} are not allowed in personal stores.</value>
   </data>

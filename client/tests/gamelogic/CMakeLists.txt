@@ -247,3 +247,19 @@ mu_add_test(
     LINK_LIBS
         MuClient
 )
+
+mu_add_test(
+    NAME test_trial_quest_texts
+    SOURCES
+        test_trial_quest_texts.cpp
+    LINK_LIBS
+        MuClient
+)
+
+mu_add_test(
+    NAME test_server_numbers
+    SOURCES
+        test_server_numbers.cpp
+    LINK_LIBS
+        MuClient
+)

@@ -1205,6 +1205,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized SeasonNineUnfinishedItemsUpdatePlugIn_Description text.</summary>
         public static string SeasonNineUnfinishedItemsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineUnfinishedItemsUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized SeasonNineCompleteSetsUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineCompleteSetsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineCompleteSetsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineCompleteSetsUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineCompleteSetsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineCompleteSetsUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized SeasonNineIdleNpcsUpdatePlugIn_Name text.</summary>
         public static string SeasonNineIdleNpcsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineIdleNpcsUpdatePlugIn_Name", resourceCulture)!;
 
@@ -1270,6 +1276,12 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized SkillEnergyRequirementsUpdatePlugIn_Description text.</summary>
         public static string SkillEnergyRequirementsUpdatePlugIn_Description => ResourceManager.GetString("SkillEnergyRequirementsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized DuelSpectatorsUpdatePlugIn_Name text.</summary>
+        public static string DuelSpectatorsUpdatePlugIn_Name => ResourceManager.GetString("DuelSpectatorsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized DuelSpectatorsUpdatePlugIn_Description text.</summary>
+        public static string DuelSpectatorsUpdatePlugIn_Description => ResourceManager.GetString("DuelSpectatorsUpdatePlugIn_Description", resourceCulture)!;
 
         /// <summary>Gets the localized EventMonsterValuesUpdatePlugIn_Name text.</summary>
         public static string EventMonsterValuesUpdatePlugIn_Name => ResourceManager.GetString("EventMonsterValuesUpdatePlugIn_Name", resourceCulture)!;
@@ -1482,6 +1494,12 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized DarkSideMasteryRangeUpdatePlugIn_Description text.</summary>
         public static string DarkSideMasteryRangeUpdatePlugIn_Description => ResourceManager.GetString("DarkSideMasteryRangeUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineDeathKingUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineDeathKingUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineDeathKingUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineDeathKingUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineDeathKingUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineDeathKingUpdatePlugIn_Description", resourceCulture)!;
 
         /// <summary>Gets the localized SeasonNineRingsUpdatePlugIn_Name text.</summary>
         public static string SeasonNineRingsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineRingsUpdatePlugIn_Name", resourceCulture)!;

@@ -13,14 +13,14 @@ using HNMO.Persistence.Initialization.Properties;
 using HNMO.Persistence.Initialization.Updates.SeasonNine;
 
 /// <summary>
-/// Verifies <see cref="SeasonNineMonstersUpdatePlugIn"/> adds the 111 Season 9 monster and NPC definitions and
+/// Verifies <see cref="SeasonNineMonstersUpdatePlugIn"/> adds the 112 Season 9 monster and NPC definitions and
 /// updates Dark Elf (Trainee Soldier) respawn delay only in Season 9 mode, with full localization.
 /// </summary>
 [TestFixture]
 internal class SeasonNineMonstersDataTest
 {
     /// <summary>
-    /// Verifies Season 9 mode adds all 111 monsters/NPCs, updates Dark Elf respawn delay, and localizes all captions.
+    /// Verifies Season 9 mode adds all 112 monsters/NPCs, updates Dark Elf respawn delay, and localizes all captions.
     /// </summary>
     [Test]
     public async Task SeasonNineModeAddsSeasonNineMonstersAndUpdatesDarkElfAsync()
@@ -32,8 +32,8 @@ internal class SeasonNineMonstersDataTest
         await plugin.ApplyUpdateAsync(context, config).ConfigureAwait(false);
 
         // Mining Area NPCs 605..607 are already ensured in Season 6 by S6EventsMonstersAndItemsUpdatePlugIn,
-        // so SeasonNineMonstersUpdatePlugIn adds the remaining 108 of the 111 monsters/NPCs.
-        Assert.That(config.Monsters.Count, Is.EqualTo(beforeCount + 108));
+        // so SeasonNineMonstersUpdatePlugIn adds the remaining 109 of the 112 monsters/NPCs.
+        Assert.That(config.Monsters.Count, Is.EqualTo(beforeCount + 109));
 
         var chinese = CultureInfo.GetCultureInfo("zh-CN");
         var vietnamese = CultureInfo.GetCultureInfo("vi");
@@ -94,7 +94,7 @@ internal class SeasonNineMonstersDataTest
             var added = config.Monsters
                 .Where(m => m.Designation.SourceKey?.StartsWith("SeasonNineMonsterNames/", StringComparison.Ordinal) == true)
                 .ToList();
-            Assert.That(added, Has.Count.EqualTo(108));
+            Assert.That(added, Has.Count.EqualTo(109));
             foreach (var monster in added)
             {
                 Assert.That(monster.Designation.GetOwnTranslation(chinese), Is.Not.Null.And.Not.Empty, monster.Designation.SourceKey);
@@ -136,7 +136,7 @@ internal class SeasonNineMonstersDataTest
             .Cast<DictionaryEntry>()
             .Select(e => (string)e.Key)
             .ToArray();
-        Assert.That(neutralKeys, Has.Length.EqualTo(111));
+        Assert.That(neutralKeys, Has.Length.EqualTo(112));
 
         foreach (var cultureName in new[] { "vi", "de", "zh-CN" })
         {
@@ -146,6 +146,38 @@ internal class SeasonNineMonstersDataTest
                 Assert.That(SeasonNineMonsterNames.ResourceManager.GetString(key, culture), Is.Not.Null.And.Not.Empty, $"{key} ({cultureName})");
             }
         }
+    }
+
+    /// <summary>
+    /// An existing Season 9 database gets the monster of the Skeleton King Invasion once, with values inside the range
+    /// of our other monsters of level 88, and a monster 55 of the host isn't touched.
+    /// </summary>
+    [Test]
+    public async Task ExistingSeasonNineDatabaseGetsTheDeathKingAsync()
+    {
+        var (context, config) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        Assert.That(config.Monsters.Any(m => m.Number == 55), Is.False);
+
+        await new SeasonNineDeathKingUpdatePlugIn(() => false).ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        Assert.That(config.Monsters.Any(m => m.Number == 55), Is.False, "Season 6 stays as it is");
+
+        await new SeasonNineDeathKingUpdatePlugIn(() => true).ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        var king = config.Monsters.Single(m => m.Number == 55);
+        var peers = new short[] { 196, 260, 354 }.Select(number => FindMonster(config, number)).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(king[Stats.Level], Is.EqualTo(88));
+            Assert.That(king.ObjectKind, Is.EqualTo(NpcObjectKind.Monster));
+            foreach (var stat in new[] { Stats.MaximumHealth, Stats.MinimumPhysBaseDmg, Stats.MaximumPhysBaseDmg, Stats.DefenseBase, Stats.AttackRatePvm, Stats.DefenseRatePvm })
+            {
+                Assert.That(king[stat], Is.InRange(peers.Min(p => p[stat]), peers.Max(p => p[stat])), $"{stat.Designation}");
+            }
+
+            Assert.That(king.Attributes.All(a => a.AttributeDefinition is not null), Is.True);
+        });
+
+        await new SeasonNineDeathKingUpdatePlugIn(() => true).ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        Assert.That(config.Monsters.Count(m => m.Number == 55), Is.EqualTo(1));
     }
 
     private static MonsterDefinition FindMonster(GameConfiguration config, short number) =>

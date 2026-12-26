@@ -111,6 +111,56 @@ public class CharacterClassCreationLevelTest
         account.UnlockedCharacterClasses.Add(gladiator);
         Assert.That(CreateCharacterAction.IsClassAvailable(account, gladiator), Is.True, "unlocked");
     }
+
+    /// <summary>
+    /// The character list tells the client which classes the account may create: exactly the ones the server accepts, also
+    /// when that is only the Summoner, which needs nothing.
+    /// </summary>
+    [Test]
+    public void TheListOffersExactlyTheClassesWhichTheServerAccepts()
+    {
+        var context = new InMemoryPersistenceContextProvider().CreateNewContext();
+        var configuration = context.CreateNew<GameConfiguration>();
+        var home = context.CreateNew<GameMapDefinition>();
+        home.IsActive = true;
+        void AddClass(byte number, byte flag, short level, bool canGetCreated = true, bool isActive = true)
+        {
+            var characterClass = context.CreateNew<CharacterClass>();
+            (characterClass.Number, characterClass.CreationAllowedFlag, characterClass.LevelRequirementByCreation, characterClass.CanGetCreated) = (number, flag, level, canGetCreated);
+            (characterClass.IsActive, characterClass.HomeMap) = (isActive, home);
+            configuration.CharacterClasses.Add(characterClass);
+        }
+
+        AddClass(4, 0, 0);
+        AddClass(20, 1, 0);
+        AddClass(16, 2, 250);
+        AddClass(12, 4, 220);
+        AddClass(24, 8, 150);
+        AddClass(25, 8, 0, canGetCreated: false);
+        AddClass(26, 16, 0, isActive: false);
+
+        var levelDefinition = context.CreateNew<AttributeDefinition>();
+        levelDefinition.Id = Stats.Level.Id;
+        var account = context.CreateNew<Account>();
+        Assert.That(CreateCharacterAction.GetCreationFlags(account, configuration), Is.EqualTo(1), "no character yet");
+
+        var character = context.CreateNew<Character>();
+        var level = new HNMO.Persistence.BasicModel.StatAttribute(levelDefinition, 1);
+        character.Attributes.Add(level);
+        account.Characters.Add(character);
+        foreach (var (value, flags) in new[] { (149, 1), (150, 9), (220, 13), (250, 15) })
+        {
+            level.Value = value;
+            Assert.That(CreateCharacterAction.GetCreationFlags(account, configuration), Is.EqualTo(flags), $"level {value}");
+        }
+
+        level.Value = 1;
+        account.UnlockedCharacterClasses.Add(configuration.CharacterClasses.Single(c => c.Number == 16));
+        Assert.That(CreateCharacterAction.GetCreationFlags(account, configuration), Is.EqualTo(3), "Dark Lord unlocked");
+
+        home.IsActive = false;
+        Assert.That(CreateCharacterAction.GetCreationFlags(account, configuration), Is.Zero, "no map to start on");
+    }
 }
 
 /// <summary>

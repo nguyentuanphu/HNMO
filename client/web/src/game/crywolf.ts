@@ -29,7 +29,7 @@ export const CrywolfText = {
   AllNPCsInCrywolfHaveBeenDeleted: 'All NPCs in Crywolf have been deleted.',
   DarkElfD12: 'Dark Elf (%d/12)', Balgass: 'Balgass',
   DisqualifiedForTheContractRequirement: 'Disqualified for the contract requirement.',
-  OnlyLevelAbove350IsAllowedToMakeAContract: 'Only level above 350 is allowed to make a contract.',
+  YourLevelIsTooLowToMakeAContract: 'Your level is too low to make a contract.',
   PleaseTryAgainInAWhile: 'Please try again in a while.',
   YouHaveBeenRegisteredToBeAGuardianToProtectTheWolf: 'You have been registered to be a guardian to protect the wolf.',
   YourRoleAsAGuardianWillBeCancelledWhenYouWarp: 'Your role as a guardian will be cancelled when you warp.',
@@ -229,7 +229,7 @@ export class Crywolf {
     const hero = this.actions.hero();
     if (result === 0) {
       void this.actions.ok(hero.level < 260
-        ? [CrywolfText.DisqualifiedForTheContractRequirement, CrywolfText.OnlyLevelAbove350IsAllowedToMakeAContract]
+        ? [CrywolfText.DisqualifiedForTheContractRequirement, CrywolfText.YourLevelIsTooLowToMakeAContract]
         : [CrywolfText.PleaseTryAgainInAWhile]);
     } else if (result === 1) {
       // The original wired this box's OK to the contract request again.
