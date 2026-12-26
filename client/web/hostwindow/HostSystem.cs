@@ -364,8 +364,9 @@ internal static class HostSystem
         return null;
     }
 
-    private static string? RunToolCapture(string tool, string[] args)
+    internal static string? RunToolCapture(string tool, string[] args, TimeSpan? timeout = null)
     {
+        var limit = timeout ?? TimeSpan.FromSeconds(3);
         try
         {
             var start = new ProcessStartInfo(tool)
@@ -386,24 +387,37 @@ internal static class HostSystem
                 return null;
             }
 
-            process.BeginErrorReadLine();
-            var output = process.StandardOutput.ReadToEnd();
-            if (!process.WaitForExit(3000))
+            // Start draining both streams before waiting so neither pipe nor a hanging command can bypass the timeout.
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
+            var exitTask = process.WaitForExitAsync();
+            if (!Task.WhenAll(stdoutTask, stderrTask, exitTask).Wait(limit))
             {
                 try
                 {
-                    process.Kill();
+                    process.Kill(entireProcessTree: true);
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
                 {
                 }
 
+                try
+                {
+                    process.WaitForExit(1000);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+                {
+                }
+
+                _ = stdoutTask.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                _ = stderrTask.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                _ = exitTask.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
                 return null;
             }
 
-            return output;
+            return stdoutTask.GetAwaiter().GetResult();
         }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or AggregateException)
         {
             return null;
         }

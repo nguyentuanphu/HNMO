@@ -86,7 +86,7 @@ internal sealed class TrayAppContext : ApplicationContext
         this.Settings = TraySettings.Load(rootDir);
 
         var menu = new ContextMenuStrip();
-        this.AddMenuItem(menu, "Host window", "Cửa sổ chủ máy", (_, _) => this.ShowControlWindow());
+        this.AddMenuItem(menu, "Host window", "Cửa sổ server", (_, _) => this.ShowControlWindow());
         menu.Items.Add(new ToolStripSeparator());
         this.AddMenuItem(menu, "Open the game", "Mở game", (_, _) => this.OpenGame());
         this.AddMenuItem(menu, "Open the admin panel", "Mở trang quản trị", (_, _) => this.OpenAdminPanel());

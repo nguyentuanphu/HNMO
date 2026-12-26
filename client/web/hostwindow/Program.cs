@@ -56,6 +56,8 @@ internal static class Program
 /// <summary>The application of the window.</summary>
 internal sealed class HostWindowApp(string root, SingleWindow? single, bool again = false) : Application
 {
+    internal static readonly (string En, string Vi) HostWindowMenuItem = ("Host window", "Cửa sổ server");
+
     public static bool Opened { get; private set; }
 
     public override void Initialize()
@@ -189,7 +191,7 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
                 return item;
             }
 
-            Add("Host window", "Cửa sổ chủ máy", window.ShowAgain);
+            Add(HostWindowMenuItem.En, HostWindowMenuItem.Vi, window.ShowAgain);
             menu.Items.Add(new NativeMenuItemSeparator());
             Add("Open the game", "Mở game", () => _ = window.OpenGameFromMenuAsync());
             Add("Open the admin panel", "Mở trang quản trị", () => _ = window.OpenAdminPanelFromMenuAsync());
