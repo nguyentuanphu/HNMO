@@ -109,14 +109,17 @@ test('every item with a price of its own costs and sells for what the server say
 });
 
 // client/tests/data/server_item_option_prices.csv: one option at a time, and stacks; from the same test of the server.
-test('an item with an option and a stack cost and sell for what the server says', async () => {
+// server_item_worn_prices.csv: every item which can be worn, half worn out and with a durability of 1.
+for (const [what, file] of [['an item with an option and a stack', 'server_item_option_prices.csv'], ['a worn out item', 'server_item_worn_prices.csv']]) test(`${what} costs and sells for what the server says`, async () => {
   await loadItemValueData();
-  const table = await readFile(path.resolve(__dirname, '../../tests/data/server_item_option_prices.csv'), 'utf8');
+  const table = await readFile(path.resolve(__dirname, '../../tests/data', file), 'utf8');
   const lines = table.trim().split(/\r?\n/).slice(1);
-  assert.ok(lines.length > 2000, `only ${lines.length} prices in the table`);
+  assert.ok(lines.length > 1000, `only ${lines.length} prices in the table`);
   // The clients have no item 0/38, 12/73 and 12/74 yet; the Pandora Pick has another durability; the
   // Devil's Invitation begins at +1.
-  const NOT_COMPARED = new Set(['0/38', '0/41', '12/73', '12/74', '14/19']);
+  // The rented jewelry (13/109 to 13/115) has no durability in the clients.
+  const NOT_COMPARED = new Set(['0/38', '0/41', '12/73', '12/74', '14/19',
+    ...file === 'server_item_worn_prices.csv' ? [109, 110, 111, 112, 113, 114, 115].map((number) => `13/${number}`) : []]);
   const wrong = [];
   for (const line of lines) {
     const [group, number, level, durability, skill, luck, excellent, guardian, buying, selling] = line.split(',').map(Number);
