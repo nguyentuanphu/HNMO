@@ -558,3 +558,51 @@ for (const kind of ['my_shop', 'purchase_shop'] as const) {
     });
   }
 }
+
+async function openMix(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; cells: number }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ season, language }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    (await load('dataRoot')).setSeason(season);
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const connection = new Proxy({}, { get: () => () => undefined });
+    const inventory = new (await load('game/inventory')).Inventory(connection, { money: 1234567890 });
+    const { PickedItem } = await load('ui/itemWindows');
+    const picked = new PickedItem(document.body);
+    const { MixWindow } = await load('ui/mixWindow');
+    const win = new MixWindow({ inventory, picked, onClose: () => undefined, onMix: () => undefined });
+    await win.open(document.body);
+    win.place(0, 1);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const panel = win.panel as HTMLElement;
+    const r = panel.getBoundingClientRect();
+    return {
+      isS9: panel.classList.contains('s9-frame') && panel.classList.contains('s9w-mix_inventory'),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      cells: panel.querySelectorAll('#item_grid .item-cell').length,
+    };
+  }, { season, language });
+}
+
+for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+  for (const language of ['en', 'vi'] as const) {
+    test(`mix_inventory stands in MixInventoryFrame (${label}, ${language})`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      const res = await openMix(page, 's9', language);
+      expect(res).toEqual({ isS9: true, outOfScreen: false, cells: 32 });
+    });
+  }
+}
+
+for (const season of ['s6', 'arena', 'classic']) {
+  test(`another season keeps its own mix_inventory (${season})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const res = await openMix(page, season, 'vi');
+    expect(res).toEqual({ isS9: false, outOfScreen: false, cells: 32 });
+  });
+}
