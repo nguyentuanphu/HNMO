@@ -352,6 +352,15 @@ public sealed class KanturuContext : MiniGameContext
                 player.InvokeViewPlugInAsync<IKanturuEventViewPlugIn>(p =>
                     p.ShowBattleResultAsync(false)).AsTask()).ConfigureAwait(false);
         }
+        else if (!this.TowerMode)
+        {
+            await this.GrantExtraPrizeAsync(
+                finishers,
+                finishers,
+                hasSeparateWinner: false,
+                reasonEn: "Kanturu",
+                reasonVi: "Tháp Tinh Luyện Kanturu").ConfigureAwait(false);
+        }
 
         await base.GameEndedAsync(finishers).ConfigureAwait(false);
     }
@@ -675,6 +684,17 @@ public sealed class KanturuContext : MiniGameContext
 
         await this.SendBarrierAttributesAsync().ConfigureAwait(false);
         await this.ShowGoldenMessageIfConfiguredAsync(this._definition.TowerConqueredMessageKey).ConfigureAwait(false);
+
+        if (!this.TowerMode)
+        {
+            var players = await this.GetPlayerSnapshotAsync().ConfigureAwait(false);
+            await this.GrantExtraPrizeAsync(
+                players,
+                players,
+                hasSeparateWinner: false,
+                reasonEn: "Kanturu",
+                reasonVi: "Tháp Tinh Luyện Kanturu").ConfigureAwait(false);
+        }
     }
 
     /// <summary>
