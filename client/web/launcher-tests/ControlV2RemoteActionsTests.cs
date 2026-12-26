@@ -29,6 +29,8 @@ public class ControlV2RemoteActionsTests
 {
     private const string Token = "test-remote-actions-token";
 
+    private string _settingsPath = string.Empty;
+
     /// <summary>Only the chosen season gets the request, and a character who isn't online is no success.</summary>
     [Test]
     public Task KickingAsksOnlyTheChosenSeasonAsync() => this.RunAsync(async (client, calls) =>
@@ -87,7 +89,7 @@ public class ControlV2RemoteActionsTests
     [Test]
     public Task TheRoleOfTheDeviceDecidesAsync() => this.RunAsync(async (client, calls) =>
     {
-        foreach (var path in new[] { "kick-player", "broadcast", "autostart" })
+        foreach (var path in new[] { "kick-player", "broadcast", "autostart", "theme" })
         {
             using var response = await client.PostAsJsonAsync("/api/control/v2/" + path, new { realm = "s6", playerName = "Hero", message = "Hi", enabled = true });
             await AssertErrorAsync(response, HttpStatusCode.Forbidden, "insufficient_role");
@@ -95,6 +97,28 @@ public class ControlV2RemoteActionsTests
 
         Assert.That(calls, Is.Empty);
     }, ControlDeviceRole.Viewer);
+
+    /// <summary>A theme is kept with the other settings, shown in the status and used by the server launcher when the host set no own colours.</summary>
+    /// <param name="hasOwnColour">Whether the host set an own colour.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public Task TheThemeIsKeptAndGivesWayToOwnColoursAsync(bool hasOwnColour) => this.RunAsync(async (client, _) =>
+    {
+        using var unknown = await client.PostAsJsonAsync("/api/control/v2/theme", new { theme = "pink" });
+        await AssertErrorAsync(unknown, HttpStatusCode.BadRequest, "invalid_theme");
+        using var response = await client.PostAsJsonAsync("/api/control/v2/theme", new { theme = "violet" });
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var status = await client.GetFromJsonAsync<JsonElement>("/api/control/v2/status");
+        var saved = HostSettingsStore.LoadToSave(this._settingsPath);
+        Assert.Multiple(() =>
+        {
+            Assert.That(status.GetProperty("theme").GetString(), Is.EqualTo("violet"));
+            Assert.That((saved.WindowTheme, saved.SeasonNineEnabled, saved.Brand.AccentColor), Is.EqualTo(("violet", true, hasOwnColour ? "#AA5500" : string.Empty)));
+            Assert.That(HostWindowColours.Of(saved, Path.GetDirectoryName(this._settingsPath)).Accent, Is.EqualTo(hasOwnColour ? "#AA5500" : "#c4b5fd"));
+            Assert.That(HostWindowColours.Of(new HostSettings(), null), Is.EqualTo(new ControlV2Brand(null, null, null, null)));
+        });
+    }, accent: hasOwnColour ? "#AA5500" : string.Empty);
 
     /// <summary>The look at the ports says what answers here, and never claims a look from the internet.</summary>
     [Test]
@@ -154,19 +178,20 @@ public class ControlV2RemoteActionsTests
         });
     }
 
-    private async Task RunAsync(Func<HttpClient, ConcurrentBag<(string Path, JsonElement Body)>, Task> test, ControlDeviceRole? role = null)
+    private async Task RunAsync(Func<HttpClient, ConcurrentBag<(string Path, JsonElement Body)>, Task> test, ControlDeviceRole? role = null, string accent = "#AA5500")
     {
         var dir = Directory.CreateTempSubdirectory("hnmo-remote-actions-");
         try
         {
             var settingsPath = Path.Combine(dir.FullName, HostSettingsStore.FileName);
+            this._settingsPath = settingsPath;
             File.WriteAllText(settingsPath, JsonSerializer.Serialize(new HostSettings
             {
                 SeasonSixEnabled = true,
                 SeasonNineEnabled = true,
                 ArenaEnabled = false,
                 ClassicEnabled = false,
-                Brand = new HostBrandSettings { AccentColor = "#AA5500" },
+                Brand = new HostBrandSettings { AccentColor = accent },
             }));
             var options = new LauncherOptions
             {

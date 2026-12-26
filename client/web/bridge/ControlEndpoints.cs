@@ -833,6 +833,7 @@ internal static class ControlEndpoints
             var weekendBoost = snapshots.Any(s => s.TryGetProperty("weekendBoost", out var wb) && wb.ValueKind == JsonValueKind.True);
             var whiteLabelAllowed = HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", saveDir);
             var hostBrand = whiteLabelAllowed ? (hostSettings?.Brand ?? new HostBrandSettings()) : new HostBrandSettings();
+            var windowColours = HostWindowColours.Of(hostSettings, saveDir);
             var gameName = !whiteLabelAllowed
                 ? HostBrandSettings.DefaultName
                 : !string.IsNullOrWhiteSpace(hostBrand.Name)
@@ -852,10 +853,10 @@ internal static class ControlEndpoints
                 interruptedRestoreTime = interruptedRestore?.CreatedSydney,
                 gameName,
                 logoUrl = hostBrand.EffectiveWebsiteLogoUrl,
-                accentColor = hostBrand.AccentColor,
-                backgroundColor = hostBrand.BackgroundColor,
-                panelColor = hostBrand.PanelColor,
-                textColor = hostBrand.TextColor,
+                accentColor = windowColours.Accent ?? string.Empty,
+                backgroundColor = windowColours.Background ?? string.Empty,
+                panelColor = windowColours.Surface ?? string.Empty,
+                textColor = windowColours.Text ?? string.Empty,
                 classicEnabled = hostSettings?.ClassicEnabled ?? false,
                 version = PackageBuildInfo.Running?.Version ?? "1.0.7",
                 database = dbUp,

@@ -69,6 +69,11 @@ public sealed class HostSettings
     public bool ShowTailscaleToPlayers { get; set; }
 
     /// <summary>
+    /// Gets or sets the theme of the server launcher: green, blue, gold, red or violet. The colours of <see cref="Brand"/> go before it.
+    /// </summary>
+    public string WindowTheme { get; set; } = "green";
+
+    /// <summary>
     /// Gets or sets a value indicating whether the web game port is included in automatic router port forwarding.
     /// </summary>
     public bool UpnpIncludeWebPort { get; set; }

@@ -111,7 +111,8 @@ internal sealed record ControlV2StatusResponse(
     IReadOnlyList<ControlV2RealmStatus> Realms,
     bool Locked = false,
     bool? AutostartEnabled = null,
-    ControlV2Brand? Brand = null);
+    ControlV2Brand? Brand = null,
+    string? Theme = null);
 
 /// <summary>The colours which the host chose for this server, inside <c>GET /api/control/v2/status</c>; <see langword="null"/> stands for HNMO's own.</summary>
 internal sealed record ControlV2Brand(string? Accent, string? Background, string? Surface, string? Text);
@@ -611,8 +612,9 @@ internal static class ControlV2Endpoints
         ControlV2SharedHostStatus? sharedHost = null,
         bool locked = false,
         bool? autostartEnabled = null,
-        ControlV2Brand? brand = null)
-        => new(ApiVersion, version, adminUrl, NormalizeWebsiteAdminPath(websiteAdminPath), healthy, uptimeSeconds, disk, lastBackupUtc, crashWatch, updateAvailable, hostWindow, sharedHost is null ? "perSeason" : "shared", sharedHost, realms, locked, autostartEnabled, brand);
+        ControlV2Brand? brand = null,
+        string? theme = null)
+        => new(ApiVersion, version, adminUrl, NormalizeWebsiteAdminPath(websiteAdminPath), healthy, uptimeSeconds, disk, lastBackupUtc, crashWatch, updateAvailable, hostWindow, sharedHost is null ? "perSeason" : "shared", sharedHost, realms, locked, autostartEnabled, brand, theme);
 
     public static ControlV2PlayersResponse BuildPlayersResponse(
         IReadOnlyList<string> realms,
@@ -831,7 +833,8 @@ internal static class ControlV2Endpoints
                 sharedHost: sharedHost,
                 locked: launcher?.IsHostLocked ?? false,
                 autostartEnabled: ControlEndpoints.IsAutoStartEnabled(),
-                brand: ReadBrand(hostSettings));
+                brand: HostWindowColours.BrandOf(hostSettings, saveDir),
+                theme: HostWindowColours.ThemeOf(hostSettings));
 
             return Results.Ok(payload);
         });
@@ -1220,6 +1223,44 @@ internal static class ControlV2Endpoints
                 }
 
                 return Results.Ok(new { apiVersion = ApiVersion, ok = true, autostartEnabled = ControlEndpoints.IsAutoStartEnabled() });
+            }
+        });
+
+        app.MapPost("/api/control/v2/theme", async (HttpContext ctx) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
+            {
+                return denied;
+            }
+
+            var (doc, readError) = await TryReadJsonObjectAsync(ctx, allowEmpty: false).ConfigureAwait(false);
+            if (readError is not null || doc is null)
+            {
+                return readError ?? InvalidJsonResult();
+            }
+
+            using (doc)
+            {
+                var theme = ControlV2RemoteActions.ReadText(doc.RootElement, "theme");
+                if (!HostWindowColours.IsTheme(theme))
+                {
+                    return BuildErrorResult(StatusCodes.Status400BadRequest, "invalid_theme", "There is no such colour theme.", "Không có bộ màu này.");
+                }
+
+                var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath) ? options.SettingsFilePath : Path.Combine(saveDir, HostSettingsStore.FileName);
+                try
+                {
+                    var settings = HostSettingsStore.LoadToSave(settingsPath);
+                    settings.WindowTheme = theme;
+                    HostSettingsStore.Save(settingsPath, settings);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HostSettingsUnreadableException)
+                {
+                    logger.LogError(ex, "Could not save the theme of the server launcher.");
+                    return BuildErrorResult(StatusCodes.Status503ServiceUnavailable, "settings_not_saved", "This wasn't saved: the settings file can't be written now. Try again.", "Chưa lưu được: tệp cài đặt đang không ghi được. Hãy thử lại.");
+                }
+
+                return Results.Ok(new { apiVersion = ApiVersion, ok = true, theme });
             }
         });
 
@@ -1976,16 +2017,6 @@ internal static class ControlV2Endpoints
             "backup_not_found",
             "Backup file not found.",
             "Không tìm thấy tệp sao lưu.");
-
-    private static ControlV2Brand? ReadBrand(HostSettings? settings)
-    {
-        static string? Colour(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
-        return settings?.Brand is { } brand
-            && new ControlV2Brand(Colour(brand.AccentColor), Colour(brand.BackgroundColor), Colour(brand.PanelColor), Colour(brand.TextColor)) is var colours
-            && colours != new ControlV2Brand(null, null, null, null)
-                ? colours
-                : null;
-    }
 
     private static IResult SeasonNotOnResult()
         => BuildErrorResult(
