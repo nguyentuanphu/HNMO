@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "on": true,
+  "website": true,
+  "owed": [
+    {
+      "code": "BOTH",
+      "zen": 1000,
+      "items": []
+    }
+  ],
+  "recent": [
+    {
+      "code": "BOTH",
+      "at": 1798246800000,
+      "character": "AnnKnight",
+      "source": "game"
+    },
+    {
+      "code": "EARLY",
+      "at": 1798246800000,
+      "character": "AnnKnight",
+      "source": "game"
+    }
+  ],
+  "event": {
+    "type": "redeem",
+    "result": "Ok",
+    "code": "BOTH",
+    "reward": {
+      "coins": 0,
+      "coinType": "GoblinPoints",
+      "zen": 1000,
+      "items": []
+    },
+    "coinsLeftOut": true,
+    "waiting": true,
+    "triesLeft": 5
+  }
+}

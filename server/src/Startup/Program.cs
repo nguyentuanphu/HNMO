@@ -1959,6 +1959,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             return;
         }
 
+        if (!HNMO.GameLogic.CashShop.CashShopFeaturePlugIn.GivesNewCoins)
+        {
+            // They are given once: a start without coins mustn't use that up.
+            this._logger.Information("New coins aren't given now, so missed welcome coins wait for a later start.");
+            return;
+        }
+
         if (HNMO.Web.AdminPanel.Services.WelcomeCoins.ReadOffer() is not { } offer)
         {
             this._logger.Warning("The host settings could not be read, so missed welcome coins wait for the next start.");

@@ -61,6 +61,7 @@ public sealed class WebsiteMarketController(
     /// <param name="request">Credentials.</param>
     /// <returns>Market state plus coin balances.</returns>
     [HttpPost("account")]
+    [OpenWhileClosing]
     [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
     public async Task<IActionResult> AccountAsync([FromBody] MarketAccountRequest request)
     {
@@ -515,6 +516,7 @@ public sealed class WebsiteMarketController(
     /// <param name="request">Credentials and listing identifier.</param>
     /// <returns>Updated account state and result.</returns>
     [HttpPost("cancel")]
+    [OpenWhileClosing]
     [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
     public async Task<IActionResult> CancelAsync([FromBody] MarketActionRequest request)
     {
@@ -729,7 +731,7 @@ public sealed class WebsiteMarketController(
 
     private async Task<MarketEngine?> EngineAsync(CancellationToken cancellationToken)
     {
-        var configuration = await PlugInSettings.ReadActiveAsync<MarketConfiguration>(persistence, typeof(MarketPlugIn), () => new MarketConfiguration(), cancellationToken).ConfigureAwait(false);
+        var configuration = await PlugInSettings.ReadActiveOrClosingAsync<MarketConfiguration>(persistence, typeof(MarketPlugIn), () => new MarketConfiguration(), cancellationToken).ConfigureAwait(false);
         return configuration is null ? null : new MarketEngine(configuration, MarketStore.Open(configuration.FileName), enabled: true);
     }
 }

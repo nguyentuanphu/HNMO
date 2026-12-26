@@ -252,7 +252,7 @@ public sealed class WebsiteVipController(
             }
 
             // A season whose cash shop is off gives no free coins (owner 2026-11-28, classic play).
-            var (_, cashShopOn, _) = await PlugInSettings.ReadStoredAsync<HNMO.GameLogic.CashShop.CashShopSettings>(persistence, typeof(HNMO.GameLogic.CashShop.CashShopFeaturePlugIn), cancellationToken).ConfigureAwait(false);
+            var cashShopOn = await CoinRewardSettings.AreCoinsGivenAsync(persistence, cancellationToken).ConfigureAwait(false);
             var rewards = new VipDailyCoins(persistence, game, wallet, this._state, logger, cashShopOn, this._resolveTimeZone, effectiveRealm);
             VipDailyResult daily;
             if (isSeparateRealm)
@@ -399,7 +399,7 @@ public sealed class WebsiteVipController(
         else
         {
             var cancel = this.HttpContext?.RequestAborted ?? CancellationToken.None;
-            (_, coinRewardsAllowed, _) = await PlugInSettings.ReadStoredAsync<HNMO.GameLogic.CashShop.CashShopSettings>(persistence, typeof(HNMO.GameLogic.CashShop.CashShopFeaturePlugIn), cancel).ConfigureAwait(false);
+            coinRewardsAllowed = await CoinRewardSettings.AreCoinsGivenAsync(persistence, cancel).ConfigureAwait(false);
         }
 
         var json = await VipStateWriter.WriteAsync(configuration, this._state, wallet, context, account, VipWallet.TruncateToMicrosecond(this._clock.GetUtcNow().UtcDateTime), operation, status, rule, realm, coinRewardsAllowed, this._resolveTimeZone).ConfigureAwait(false);

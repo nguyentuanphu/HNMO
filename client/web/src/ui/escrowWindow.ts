@@ -2,6 +2,7 @@
 // Uses F5 4C (HnmoEscrowCommand) and F5 4D (HnmoEscrowState).
 
 import { coinName } from '../coinNames.js';
+import { realmHasWindow } from '../game/seasonNineClient.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { buildVietQrPayload, renderVietQrSvgDataUrl } from '../vietqr.js';
@@ -414,7 +415,7 @@ export class EscrowWindow {
       }
       this.state = next;
       if (typeof document !== 'undefined' && document.body?.classList) {
-        document.body.classList.toggle('hnmo-no-escrow', !next.enabled);
+        document.body.classList.toggle('hnmo-no-escrow', !next.enabled || !realmHasWindow('escrow'));
       }
       if (next.prefillTarget && next.prefillTarget.trim().length > 0) {
         this.targetPrefill = next.prefillTarget.trim();

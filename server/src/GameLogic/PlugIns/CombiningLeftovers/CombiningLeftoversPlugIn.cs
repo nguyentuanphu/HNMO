@@ -12,6 +12,7 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
@@ -255,11 +256,20 @@ public sealed class CombiningLeftoversPlugIn :
 
         var offer = engine.Configuration.ExchangeOffers.First(o => o.Enabled && string.Equals(o.Id, offerId.Trim(), StringComparison.OrdinalIgnoreCase));
 
+        // Where no new coins are given, an exchange for coins alone isn't made: the materials stay.
+        var givesCoins = MissionCoinGranter.CoinRewardsAllowed(player.GameContext);
+        if (offer.RewardCoins > 0 && !givesCoins && offer.RewardZen <= 0 && offer.RewardItemCount <= 0)
+        {
+            await player.ShowBlueMessageAsync(IsVietnamese(player) ? NoCoinsNowVi : NoCoinsNowEn).ConfigureAwait(false);
+            await this.SendStateAsync(player, requested: true, ("error", NoCoinsNowEn, NoCoinsNowVi)).ConfigureAwait(false);
+            return;
+        }
+
         // K3: coins can leave the account (escrow, market, player shops), so bound materials never pay coins: the
         // exchange is made without its coins (owner decision 12 Dec 2026); item rewards of bound materials are bound.
         // Free materials are picked before bound ones (ReadPlayerBag).
         var boundSource = FindBoundMaterial(player, pickedSlots);
-        var rewardCoins = boundSource is null ? offer.RewardCoins : 0;
+        var rewardCoins = boundSource is null && givesCoins ? offer.RewardCoins : 0;
 
         await RemoveBagSlotsAsync(player, pickedSlots).ConfigureAwait(false);
 
@@ -333,8 +343,8 @@ public sealed class CombiningLeftoversPlugIn :
             : $"Đổi thành công: {offer.NameVi}. Túi đồ đầy — phần thưởng sẽ tự động giao khi túi còn chỗ.";
         if (rewardCoins < offer.RewardCoins)
         {
-            msgEn += " " + NoCoinsForBoundEn;
-            msgVi += " " + NoCoinsForBoundVi;
+            msgEn += " " + (givesCoins ? NoCoinsForBoundEn : NoCoinsNowEn);
+            msgVi += " " + (givesCoins ? NoCoinsForBoundVi : NoCoinsNowVi);
         }
 
         await player.ShowBlueMessageAsync(IsVietnamese(player) ? msgVi : msgEn).ConfigureAwait(false);
@@ -436,6 +446,8 @@ public sealed class CombiningLeftoversPlugIn :
     }
 
     // Owner decision 12 Dec 2026: an exchange of bound items is made, without its coins.
+    private const string NoCoinsNowEn = "Coins aren't available right now.";
+    private const string NoCoinsNowVi = "Hiện chưa thể phát coin.";
     private const string NoCoinsForBoundEn = "No coins are given for bound items.";
     private const string NoCoinsForBoundVi = "Vật phẩm đã khóa không được đổi ra xu.";
 

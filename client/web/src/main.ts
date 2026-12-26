@@ -81,7 +81,7 @@ import { CommunityWindow } from './ui/communityWindow.js';
 import { TopRacesWindow } from './ui/topRacesWindow.js';
 import { GiftCodesWindow } from './ui/giftCodesWindow.js';
 import { CatchupBanner } from './ui/catchupBanner.js';
-import { handleSeasonNineClientState, onRealmFeaturesChange, realmFeatures, requestSeasonNineClientState, resetRealmFeatures } from './game/seasonNineClient.js';
+import { handleSeasonNineClientState, onRealmFeaturesChange, realmFeatures, realmHasWindow, requestSeasonNineClientState, resetRealmFeatures } from './game/seasonNineClient.js';
 import { SeasonPlanWindow } from './ui/seasonPlanWindow.js';
 import { LeftoversWindow } from './ui/leftoversWindow.js';
 import { MountChainWindow } from './ui/mountChainWindow.js';
@@ -3173,10 +3173,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { market.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (realmFeatures().isClassic) return;
+    if (realmFeatures().isClassic || !realmHasWindow('market')) return;
     if (event.key === 'F6' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); market.toggle(); }
   });
-  window.addEventListener('hnmo-market-open', () => { if (!realmFeatures().isClassic) market.open(); });
+  window.addEventListener('hnmo-market-open', () => { if (!realmFeatures().isClassic && realmHasWindow('market')) market.open(); });
   // HNMO's bigger stacks (F5 50 / 51): counts on every stack kind, Shift + click splits, unlocks from the vault.
   const itemStacks = new ItemStacks({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3221,13 +3221,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
     // Shift+F6, next to the item market (F6): F9 is the top races window's (owner, 2026-11-16).
     if (event.key === 'F6' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      if (!escrowEnabled || realmFeatures().isClassic) return;
+      if (!escrowEnabled || realmFeatures().isClassic || !realmHasWindow('escrow')) return;
       event.preventDefault();
       escrow.toggle();
     }
   });
   window.addEventListener('hnmo-escrow-open', () => {
-    if (!escrowEnabled || realmFeatures().isClassic) return;
+    if (!escrowEnabled || realmFeatures().isClassic || !realmHasWindow('escrow')) return;
     escrow.open();
   });
   // HNMO Arena (Alt+A, 🏟 in the phone menu): travel to the Arena and back with a one-time ticket (ui/arenaWindow.ts).
@@ -3289,7 +3289,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     }
     if (d && typeof d.escrowEnabled === 'boolean') {
       escrowEnabled = d.escrowEnabled;
-      document.body.classList.toggle('hnmo-no-escrow', !escrowEnabled);
+      document.body.classList.toggle('hnmo-no-escrow', !escrowEnabled || !realmHasWindow('escrow'));
     }
     if (d && typeof d.hostTimeZoneId === 'string') setHostTimeZone(d.hostTimeZoneId);
   }).catch(() => {});
@@ -3881,6 +3881,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     document.body.classList.toggle('hnmo-no-master-level', !f.masterLevel);
     document.body.classList.toggle('hnmo-no-sd-shield', !f.sdShield);
     document.body.classList.toggle('hnmo-no-gens', !f.gens);
+    document.body.classList.toggle('hnmo-no-market', !realmHasWindow('market'));
+    document.body.classList.toggle('hnmo-no-escrow', !escrowEnabled || !realmHasWindow('escrow'));
     hud.setClassicGating({ sdShield: f.sdShield, cashShop: cashShopEnabled });
     autoPlayBar.setEnabled(f.muHelper);
     if (!f.muHelper) {

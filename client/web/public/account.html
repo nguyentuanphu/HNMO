@@ -266,7 +266,7 @@
   <script type="module" src="/js/accountRegistration.js"></script>
   <script type="module">
     import { deviceId } from '/js/deviceId.js';
-    import { giftCodeIdentityText } from '/js/giftCodeIdentity.js';
+    import { giftCodeCoinsNote, giftCodeIdentityText } from '/js/giftCodeIdentity.js';
     // The gift code panel (English and Vietnamese): the account's name and password are checked by the game server
     // through this site's bridge, which lists the characters; the code is then entered for the chosen character.
     const TEXT = {
@@ -326,7 +326,7 @@
       return t(answer.result)
         .replace('%code', answer.code ?? '').replace('%character', answer.character ?? '').replace('%reward', answer.reward ? rewardText(answer.reward) : '')
         .replace('%tries', String(answer.triesLeft ?? 0)).replace('%retry', answer.retryAt ? sydney(answer.retryAt) : '-')
-        .replace('%start', d.start ? sydney(d.start) : '-').replace('%min', String(minMax[0] ?? '')).replace('%max', String(minMax[1] ?? ''));
+        .replace('%start', d.start ? sydney(d.start) : '-').replace('%min', String(minMax[0] ?? '')).replace('%max', String(minMax[1] ?? '')) + giftCodeCoinsNote(answer.coinsLeftOut, lang);
     }
     function errorText(status, body) {
       if (status === 401) return t('loginWrong');

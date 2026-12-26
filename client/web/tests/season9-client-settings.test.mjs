@@ -1,4 +1,4 @@
-// The Season 9 realm's client settings (F5 58 / F5 59): the web game asks only in a Season 9 realm, and the admin
+// A realm's client settings (F5 58 / F5 59): the web game asks in every season, and the admin
 // panel's "Season 9 minimap" setting shows or hides the Season 9 minimap markers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,14 +29,28 @@ test('another packet is not taken for the state', () => {
   assert.equal(client.handleSeasonNineClientState(other), false);
 });
 
-test('the settings are asked for in a Season 9 realm only', () => {
-  const sent = [];
+test('the settings are asked for in every season', () => {
+  for (const season of ['s6', 's9', 'classic']) {
+    const sent = [];
+    dataRoot.setSeason(season);
+    client.requestSeasonNineClientState((name) => sent.push(name));
+    assert.deepEqual(sent, ['HnmoSeasonNineClientRequest'], season);
+  }
+});
+
+test('windows this player does not have are named by the server, and are back in the next realm', () => {
   dataRoot.setSeason('s6');
-  client.requestSeasonNineClientState((name) => sent.push(name));
-  assert.deepEqual(sent, []);
-  dataRoot.setSeason('s9');
-  client.requestSeasonNineClientState((name) => sent.push(name));
-  assert.deepEqual(sent, ['HnmoSeasonNineClientRequest']);
+  client.resetRealmFeatures('s6');
+  assert.equal(client.realmHasWindow('market'), true);
+  client.handleSeasonNineClientState(write('ServerToClient', 'HnmoSeasonNineClientState', {
+    Json: '{"v":2,"season":"s6","isClassic":false,"minimap":false,"cashShop":false,"windowsOff":["market","escrow",7]}',
+  }));
+  assert.equal(client.realmHasWindow('market'), false);
+  assert.equal(client.realmHasWindow('escrow'), false);
+  assert.equal(client.realmHasWindow('jewelBank'), true);
+  assert.equal(client.realmFeatures().cashShop, false);
+  client.resetRealmFeatures('s6');
+  assert.equal(client.realmHasWindow('market'), true);
 });
 
 test('a season change shows the markers again until the new realm says otherwise', () => {
