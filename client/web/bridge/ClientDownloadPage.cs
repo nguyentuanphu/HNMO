@@ -794,7 +794,7 @@ internal static class ClientDownloadPage
   <title>{{safeName}} — Desktop client</title>
   <link rel="stylesheet" href="/website-themes.css">
   <style>
-    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at top, var(--bg-2, #171d2e), var(--bg, #0d1017) 70%); color: var(--text, #eef1f7); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at top, var(--bg-2, #171d2e), var(--bg, #0d1017) 70%); color: var(--text, #eef1f7); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
     main { width: min(680px, 100%); background: var(--panel, rgba(20,25,38,.94)); border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: var(--theme-radius, 12px); padding: 26px; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
     .top-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
     .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }

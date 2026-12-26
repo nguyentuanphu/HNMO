@@ -18,7 +18,8 @@ export interface WebGLUnavailableContent {
 export function canStartWebGL(canvas: HTMLCanvasElement): boolean {
   for (const kind of ['webgl2', 'webgl', 'experimental-webgl'] as const) {
     try {
-      if (canvas.getContext(kind)) return true;
+      const ctx = canvas.getContext(kind);
+      if (ctx) return true;
     } catch {
       // Blocked or throwing getContext counts as unavailable.
     }
@@ -26,12 +27,35 @@ export function canStartWebGL(canvas: HTMLCanvasElement): boolean {
   return false;
 }
 
+/**
+ * Probes WebGL availability on a disposable offscreen canvas so the target canvas's context attributes
+ * (alpha: false, stencil: true, antialias, etc.) remain exclusively owned by Three.js WebGLRenderer.
+ */
+function probeWebGLWithoutLockingTarget(target: HTMLCanvasElement): boolean {
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    const probe = document.createElement('canvas');
+    for (const kind of ['webgl2', 'webgl', 'experimental-webgl'] as const) {
+      try {
+        const ctx = probe.getContext(kind) as WebGLRenderingContext | WebGL2RenderingContext | null;
+        if (ctx) {
+          ctx.getExtension?.('WEBGL_lose_context')?.loseContext();
+          return true;
+        }
+      } catch {
+        // Blocked or throwing getContext counts as unavailable.
+      }
+    }
+    return false;
+  }
+  return canStartWebGL(target);
+}
+
 /** Creates the WebGLRenderer only when WebGL is available, catching any creation error. */
 export function createWebGLRenderer(
   canvas: HTMLCanvasElement,
   factory: () => THREE.WebGLRenderer,
 ): THREE.WebGLRenderer | null {
-  if (!canStartWebGL(canvas)) return null;
+  if (!probeWebGLWithoutLockingTarget(canvas)) return null;
   try {
     return factory();
   } catch {

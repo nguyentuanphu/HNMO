@@ -14,6 +14,7 @@ export function showLoadingScreen(parent: HTMLElement = document.body): void {
   shown = openDocument('loading', {}, { parent }).then((doc) => {
     Object.assign(doc.host.style, { position: 'fixed', inset: '0', zIndex: '90' });
     Object.assign(doc.root.style, { width: '100vw', height: '100vh' });
+    doc.root.style.height = '100dvh';
     doc.host.classList.add('loading-screen');
     return doc;
   }).catch((error: unknown) => { console.warn('Interface', error); return null; });

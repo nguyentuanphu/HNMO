@@ -4,6 +4,7 @@
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { iosInstallInstructions, isIosSafari, isStandalonePwa } from './pwaInstall.js';
 
 export interface EventAlertsPublicConfig {
   off?: boolean;
@@ -128,7 +129,10 @@ export async function mountEventAlertsWidget(container: HTMLElement, getLanguage
     enableBtn.textContent = tx('Enable Browser Alerts', 'Bật Thông Báo Trình Duyệt');
     enableBtn.addEventListener('click', async () => {
       try {
-        if (!('serviceWorker' in navigator && navigator.serviceWorker) || !('PushManager' in window)) {
+        if (isIosSafari() && !isStandalonePwa()) {
+          throw new Error(iosInstallInstructions(getLanguage() === 'vi'));
+        }
+        if (!('Notification' in window) || !('serviceWorker' in navigator && navigator.serviceWorker) || !('PushManager' in window)) {
           throw new Error(tx('This browser does not support Web Push notifications.', 'Trình duyệt này chưa hỗ trợ Web Push.'));
         }
         const permission = await Notification.requestPermission();
