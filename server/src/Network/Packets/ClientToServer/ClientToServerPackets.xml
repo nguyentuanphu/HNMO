@@ -1651,6 +1651,24 @@
     </Packet>
     <Packet>
       <HeaderType>C1HeaderWithSubCode</HeaderType>
+      <Code>D2</Code>
+      <SubCode>16</SubCode>
+      <Name>CashShopPricesShownExtended</Name>
+      <Length>8</Length>
+      <Direction>ClientToServer</Direction>
+      <SentWhen>The client got a whole list of prices (CashShopPricesExtended) and shows it. Windows which still show another price are closed before.</SentWhen>
+      <CausedReaction>From now on, the server takes the prices of this list for a purchase.</CausedReaction>
+      <Fields>
+        <Field>
+          <Index>4</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>ListNumber</Name>
+          <Description>The number of the list.</Description>
+        </Field>
+      </Fields>
+    </Packet>
+    <Packet>
+      <HeaderType>C1HeaderWithSubCode</HeaderType>
       <Code>83</Code>
       <SubCode>00</SubCode>
       <Name>UnlockVault</Name>

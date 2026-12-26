@@ -64,6 +64,15 @@
   <data name="TalismanNotUsableHere" xml:space="preserve">
     <value>无法在此处使用护身符。</value>
   </data>
+  <data name="CashShopPricesUpdated" xml:space="preserve">
+    <value>服务器主人更改了商城，因此没有购买任何物品。新价格已显示，请确认后再购买。</value>
+  </data>
+  <data name="CashShopOpenAgain" xml:space="preserve">
+    <value>服务器主人更改了商城，因此没有购买任何物品。请关闭商城后重新打开并确认价格。</value>
+  </data>
+  <data name="CashShopHigherPriceThanShown" xml:space="preserve">
+    <value>此物品在本服务器的价格为 {0} {1}，高于您的游戏所显示的价格，因此没有购买。请更新游戏。</value>
+  </data>
   <data name="CashShopGoblinPointsReceived" xml:space="preserve">
     <value>您获得了 {0} 点哥布林点数。</value>
   </data>

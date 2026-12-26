@@ -1,0 +1,41 @@
+#pragma once
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace GameShop
+{
+// A price as the server charges it, with the script's number of its coin.
+struct ServerPrice
+{
+    std::int32_t price = 0;
+    std::int32_t cashType = 0;
+};
+
+// The prices the server charges, which the host may have changed (D2 16, CashShopPricesExtended). They are shown
+// instead of the script's as soon as all parts of their list are here; a list with a part missing is never shown.
+class ServerShopPrices
+{
+public:
+    // Takes a message with a part of a list. Returns the number of the list when it is whole: it is shown from then on.
+    std::optional<std::uint32_t> Add(std::span<const std::uint8_t> message);
+    void Clear();
+
+    // What the server charges for a package and the price option sent with it (0: the package has one price).
+    [[nodiscard]] std::optional<ServerPrice> Of(std::int32_t packageSeq, std::int32_t priceSeq) const;
+
+    // The unit the script writes behind the prices of a coin; null for an unknown one.
+    [[nodiscard]] static const wchar_t* UnitOf(std::int32_t cashType);
+
+private:
+    using OptionPrices = std::map<std::int32_t, ServerPrice>;
+
+    std::map<std::int32_t, OptionPrices> m_Shown;
+    std::map<std::int32_t, OptionPrices> m_Coming;
+    std::optional<std::uint32_t> m_ListNumber;
+    std::size_t m_Received = 0;
+};
+} // namespace GameShop

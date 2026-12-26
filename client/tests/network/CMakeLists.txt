@@ -334,6 +334,16 @@ if(DOTNET_EXECUTABLE)
             --artifacts-path ${MU_DOTNET_SELF_CHECK_ARTIFACTS}
     )
     set_tests_properties(login_wire PROPERTIES TIMEOUT 120)
+
+    # They build shared projects into the one folder above: two at once write the same files and one of them fails.
+    set_tests_properties(
+        dotnet_binding_generator
+        managed_log_callback
+        connect_failure_description
+        deferred_tcp_pipe
+        outbound_flush_loop
+        login_wire
+        PROPERTIES RESOURCE_LOCK dotnet_self_checks)
 endif()
 
 mu_add_test(

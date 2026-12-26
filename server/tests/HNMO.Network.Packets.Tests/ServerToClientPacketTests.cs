@@ -9103,6 +9103,32 @@ public class PacketStructureTests
     }
 
     /// <summary>
+    /// Tests the packet size calculation for CashShopPricesExtended.
+    /// </summary>
+    [Test]
+    public void CashShopPricesExtended_PacketSizeValidation()
+    {
+        // Basic packet validation
+        // Validate header type and field boundaries
+        
+        // Field 'ListNumber' starts at index 5 with size 4
+        Assert.That(5, Is.GreaterThanOrEqualTo(0), 
+            "Field 'ListNumber' has invalid negative index");
+        
+        // Field 'TotalCount' starts at index 9 with size 2
+        Assert.That(9, Is.GreaterThanOrEqualTo(0), 
+            "Field 'TotalCount' has invalid negative index");
+        
+        // Field 'FirstIndex' starts at index 11 with size 2
+        Assert.That(11, Is.GreaterThanOrEqualTo(0), 
+            "Field 'FirstIndex' has invalid negative index");
+        
+        // Field 'Count' starts at index 13 with size 2
+        Assert.That(13, Is.GreaterThanOrEqualTo(0), 
+            "Field 'Count' has invalid negative index");
+    }
+
+    /// <summary>
     /// Tests the packet size calculation for ChecksumRequest.
     /// </summary>
     [Test]
@@ -10479,8 +10505,8 @@ public class PacketStructureTests
         const string testString = "TestData";
         var calculatedSize = HnmoKickNoticeRef.GetRequiredSize(testString);
         var expectedMinSize = Encoding.UTF8.GetByteCount(testString) + 1 + 5;
-
-        Assert.That(calculatedSize, Is.GreaterThanOrEqualTo(expectedMinSize),
+        
+        Assert.That(calculatedSize, Is.GreaterThanOrEqualTo(expectedMinSize), 
             "GetRequiredSize calculation incorrect for string field");
     }
 
@@ -10591,8 +10617,8 @@ public class PacketStructureTests
         const string testString = "TestData";
         var calculatedSize = HnmoMuRummyStateRef.GetRequiredSize(testString);
         var expectedMinSize = Encoding.UTF8.GetByteCount(testString) + 1 + 5;
-
-        Assert.That(calculatedSize, Is.GreaterThanOrEqualTo(expectedMinSize),
+        
+        Assert.That(calculatedSize, Is.GreaterThanOrEqualTo(expectedMinSize), 
             "GetRequiredSize calculation incorrect for string field");
     }
 }

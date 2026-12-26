@@ -12892,6 +12892,14 @@ bool ReceiveIGS_CashPoint(const BYTE* pReceiveBuffer)
     return true;
 }
 
+// (0xD2)(0x16) CashShopPricesExtended
+// The server takes the new prices for a purchase only after this answer, so what still shows an old one closes before.
+void ReceiveIGS_Prices(std::span<const BYTE> message)
+{
+    if (const auto listNumber = g_InGameShopSystem->TakeServerPrices(message))
+        SocketClient->ToGameServer()->SendCashShopPricesShownExtended(*listNumber);
+}
+
 // (0xD2)(0x02)
 bool ReceiveIGS_ShopOpenResult(const BYTE* pReceiveBuffer)
 {
@@ -15108,6 +15116,12 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
 #ifdef KJH_PBG_ADD_INGAMESHOP_SYSTEM
     case 0xD2:
     {
+        if (!bIsC1C3)
+        {
+            if (Size > 4 && ReceiveBuffer[4] == 0x16)
+                ReceiveIGS_Prices(received_span);
+            break;
+        }
         auto* Data = (PBMSG_HEADER2*)ReceiveBuffer;
         switch (Data->m_bySubCode)
         {
