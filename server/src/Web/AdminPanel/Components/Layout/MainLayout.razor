@@ -194,6 +194,8 @@
     }
 }
 
+<div id="hn-nav-progress" class="hn-nav-progress" aria-hidden="true"></div>
+
 <div class="page" data-circuit="@(this.RendererInfo.IsInteractive ? "1" : null)">
     <div class="sidebar">
         <NavMenu />
@@ -436,6 +438,67 @@
   const scan = () => document.querySelectorAll('details.page-help').forEach(restore);
   new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
   scan();
+})();
+(() => {
+  if (window.__hnmoSmoothNavBound) return;
+  window.__hnmoSmoothNavBound = true;
+  let savedScroll = null;
+  let pendingTimer = 0;
+  const bar = () => document.getElementById('hn-nav-progress');
+  const scroller = () => document.querySelector('.sidebar .nav-scrollable');
+  const clearPending = () => {
+    const b = bar();
+    if (b) b.classList.remove('is-active');
+    document.querySelectorAll('.sidebar .nav-link.is-pending-nav').forEach((el) => el.classList.remove('is-pending-nav'));
+    if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = 0; }
+  };
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+    const link = target.closest('.sidebar a.nav-link');
+    if (!(link instanceof HTMLAnchorElement) || link.target === '_blank') return;
+    const dest = new URL(link.href, location.href);
+    const sameRoute = link.classList.contains('active')
+      || (dest.pathname.replace(/\/+$/, '') === location.pathname.replace(/\/+$/, '') && dest.search === location.search);
+    if (sameRoute) return;
+    const s = scroller();
+    savedScroll = s ? s.scrollTop : null;
+    document.querySelectorAll('.sidebar .nav-link.active, .sidebar .nav-link.is-pending-nav').forEach((el) => {
+      el.classList.remove('is-pending-nav');
+    });
+    link.classList.add('is-pending-nav');
+    const b = bar();
+    if (b) b.classList.add('is-active');
+    if (pendingTimer) clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(clearPending, 6000);
+  }, true);
+  const root = document.body || document.documentElement;
+  const finishNav = () => {
+    clearPending();
+    if (savedScroll !== null) {
+      const s = scroller();
+      if (s && Math.abs(s.scrollTop - savedScroll) > 4) {
+        s.scrollTop = savedScroll;
+      }
+      savedScroll = null;
+    }
+  };
+  if (root) {
+    new MutationObserver((mutations) => {
+      const touchedContent = mutations.some((m) =>
+        (m.target instanceof Element && m.target.closest('article.content'))
+        || Array.from(m.addedNodes).some((n) => n instanceof Element && (n.matches('article.content') || n.querySelector('article.content'))));
+      if (touchedContent) finishNav();
+    }).observe(root, { childList: true, subtree: true });
+  }
+  const hookBlazor = () => {
+    if (window.Blazor && typeof window.Blazor.addEventListener === 'function') {
+      window.Blazor.addEventListener('enhancedload', finishNav);
+    }
+  };
+  hookBlazor();
+  document.addEventListener('DOMContentLoaded', hookBlazor, { once: true });
 })();
 </script>
 
