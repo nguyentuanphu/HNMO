@@ -94,6 +94,7 @@ public class BotCautionTests
             await plugIn.AttackableGotKilledAsync(bot, monster).ConfigureAwait(false);
         }
 
+        Assert.That(BotHourReport.Of(bot.GameContext).DeathCount, Is.EqualTo(BotCaution.DeathsUntilMapIsAvoided));
         Assert.That(bot.TryGetDeathSiteToAvoid(map.Definition, out var place), Is.EqualTo(carefulFighting));
         Assert.That(place, Is.EqualTo(carefulFighting ? bot.Position : default));
         Assert.That(bot.Caution.IsMapAvoided(map.Definition.Number, DateTime.UtcNow), Is.EqualTo(carefulFighting));
