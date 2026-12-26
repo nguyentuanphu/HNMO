@@ -210,6 +210,27 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
     }
 
     /// <summary>
+    /// Gets by how many percent the damage between the sides is reduced during the battle.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>
+    /// The percentage; 0 when this game has no siege, when the host switched it off, or when the siege number of the general
+    /// combat limits applies instead.
+    /// </returns>
+    public static int GetDamageReductionBetweenSides(IGameContext gameContext)
+    {
+        if (CastleSiegeContextResolver.GetPlugIn(gameContext) is not { } plugIn
+            || plugIn.GetContext(gameContext) is null
+            || CombatLimitsPlugIn.HasOwnSiegeReduction(gameContext))
+        {
+            return 0;
+        }
+
+        var configuration = plugIn.Configuration ?? DefaultConfiguration;
+        return Math.Clamp(configuration.OpposingSideDamageReductionPercent, 0, CastleSiegeServerConfiguration.MaximumDamageReductionPercent);
+    }
+
+    /// <summary>
     /// Reduces the damage of a hit between two players of different sides of the running battle.
     /// </summary>
     /// <param name="attacker">The attacker: a player, or the pet or the summoned monster of a player.</param>
@@ -224,15 +245,12 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
         if (damage <= 0
             || defender is not Player defendingPlayer
             || (attacker as Player ?? (attacker as IPlayerSurrogate)?.Owner ?? (attacker as Monster)?.SummonedBy) is not { } attackingPlayer
-            || CastleSiegeContextResolver.GetPlugIn(attackingPlayer) is not { } plugIn
-            || plugIn.GetContext(attackingPlayer.GameContext)?.AreOnOpposingSides(attackingPlayer, defendingPlayer) is not true
-            || CombatLimitsPlugIn.HasOwnSiegeReduction(attackingPlayer.GameContext))
+            || CastleSiegeContextResolver.GetContext(attackingPlayer)?.AreOnOpposingSides(attackingPlayer, defendingPlayer) is not true)
         {
             return damage;
         }
 
-        var configuration = plugIn.Configuration ?? DefaultConfiguration;
-        var percent = Math.Clamp(configuration.OpposingSideDamageReductionPercent, 0, CastleSiegeServerConfiguration.MaximumDamageReductionPercent);
+        var percent = GetDamageReductionBetweenSides(attackingPlayer.GameContext);
         return Math.Max(1, (int)Math.Round(damage * (1 - (percent / 100.0))));
     }
 

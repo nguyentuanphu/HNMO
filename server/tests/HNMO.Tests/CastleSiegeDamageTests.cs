@@ -139,7 +139,13 @@ public class CastleSiegeDamageTests
         var defender = await siege.CreatePlayerAsync(2, CastleSiegeJoinSide.Defense).ConfigureAwait(false);
 
         Assert.That(await HitAsync(attacker, defender, "weapon").ConfigureAwait(false), Is.EqualTo(FullDamage * factor).Within(Tolerance));
+        Assert.That(CastleSiegePlugIn.GetDamageReductionBetweenSides(siege.GameContext), Is.EqualTo(factor == 0.6 ? 40 : 0), "What the public guide shows.");
     }
+
+    /// <summary>A game without a siege shows no reduction.</summary>
+    [Test]
+    public void NoReductionWithoutASiege()
+        => Assert.That(CastleSiegePlugIn.GetDamageReductionBetweenSides(GameContextTestHelper.CreateGameContext([])), Is.Zero);
 
     /// <summary>The setting has a name and a help text of its own in each language of the admin panel.</summary>
     [Test]
