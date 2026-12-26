@@ -216,7 +216,7 @@
     <value>Thêm một số kỹ năng</value>
   </data>
   <data name="WizEnhanceAndRagefighterSkillsUpdatePlugIn_Description" xml:space="preserve">
-    <value>Bản cập nhật này thêm các kỹ năng: Wizardry Enhance, Increase Health, Increase Block, Ignore Defense.</value>
+    <value>Bản cập nhật này thêm các kỹ năng: Wizardry Enhance, Increase Health, Increase Block, Bỏ Qua Phòng Thủ.</value>
   </data>
   <data name="FixJeweleryPetsDamageCalcsPlugInBase_Name" xml:space="preserve">
     <value>Sửa tính kháng của trang sức</value>
@@ -565,10 +565,10 @@
     <value>Bản cập nhật này hoàn thiện cây Master của Rage Fighter và sửa một số giá trị kỹ năng.</value>
   </data>
   <data name="FixIgnoreDefenseSkillUpdatePlugIn_Name" xml:space="preserve">
-    <value>Sửa kỹ năng Ignore Defense</value>
+    <value>Sửa kỹ năng Bỏ Qua Phòng Thủ</value>
   </data>
   <data name="FixIgnoreDefenseSkillUpdatePlugIn_Description" xml:space="preserve">
-    <value>Bản cập nhật này thêm định nghĩa hiệu ứng phép cho kỹ năng Ignore Defense.</value>
+    <value>Bản cập nhật này thêm định nghĩa hiệu ứng phép cho kỹ năng Bỏ Qua Phòng Thủ.</value>
   </data>
   <data name="FixMaxManaAndAbilityJewelryOptionsUpdateSeason6_Name" xml:space="preserve">
     <value>Sửa dòng trang sức tăng % mana/AG tối đa</value>
@@ -957,7 +957,7 @@
   <data name="SeasonNineMapsAndGatesUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: bản đồ và cổng</value></data>
   <data name="SeasonNineMapsAndGatesUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 10 bản đồ Season 9, tệp địa hình, cổng dịch chuyển (417-461, 474-482) và điểm xuất hiện quái/NPC Season 9 khi chạy Season 9.</value></data>
   <data name="MossMerchantShopUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: cửa hàng thử vận may của Moss</value></data>
-  <data name="MossMerchantShopUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 5 phiếu thử vận may của Moss (13-71..75) giá 2.000.000 Zen và trang bị cửa hàng cho Thương nhân Moss (492) nếu đang trống.</value></data>
+  <data name="MossMerchantShopUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 5 phiếu thử vận may của Moss (13-71..75) giá 2.000.000 Zen và trang bị cửa hàng cho Thương Gia Moss (492) nếu đang trống.</value></data>
   <data name="SeasonNineExtendedSharedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: quy tắc vật phẩm dùng chung mở rộng</value></data>
   <data name="SeasonNineExtendedSharedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Áp dụng giá trị Season 9 cho cấp rơi của Sphere (4) (132) và độ bền/chồng của Reset Fruit (10) khi chạy Season 9; giữ nguyên giá trị đã tùy chỉnh.</value></data>
   <data name="SeasonNineSystemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Master 330 &amp; kỹ năng 618-621</value></data>

@@ -603,7 +603,7 @@
   <data name="LostMap" xml:space="preserve"><value>Bản Đồ Thất Lạc</value></data>
   <data name="SymbolOfKundun" xml:space="preserve"><value>Biểu tượng của Kundun</value></data>
   <data name="JewelOfGuardian" xml:space="preserve"><value>Ngọc Hộ Mệnh</value></data>
-  <data name="PinkChocolateBox" xml:space="preserve"><value>Hộp sô cô la hồng</value></data>
+  <data name="PinkChocolateBox" xml:space="preserve"><value>Hộp Sô Cô La Hồng</value></data>
   <data name="RedChocolateBox" xml:space="preserve"><value>Hộp Sô Cô La Đỏ</value></data>
   <data name="BlueChocolateBox" xml:space="preserve"><value>Hộp Sô Cô La Xanh Dương</value></data>
   <data name="SmallShieldPotion" xml:space="preserve"><value>Bình SD Nhỏ</value></data>
@@ -674,7 +674,7 @@
   <data name="InnovationParchment" xml:space="preserve"><value>Giấy Da Giảm Phòng Thủ</value></data>
   <data name="ScrollOfWizardryEnhance" xml:space="preserve"><value>Cuộn Tăng Phép Thuật</value></data>
   <data name="ScrollOfGiganticStorm" xml:space="preserve"><value>Cuộn Bão Khổng Lồ</value></data>
-  <data name="ChainDriveParchment" xml:space="preserve"><value>Giấy Da Chuỗi Đòn</value></data>
+  <data name="ChainDriveParchment" xml:space="preserve"><value>Giấy Da Liên Hoàn Cước</value></data>
   <data name="DarkSideParchment" xml:space="preserve"><value>Giấy Da Mặt Tối</value></data>
   <data name="DragonRoarParchment" xml:space="preserve"><value>Giấy Da Rồng Gầm</value></data>
   <data name="DragonSlasherParchment" xml:space="preserve"><value>Giấy Da Trảm Long</value></data>

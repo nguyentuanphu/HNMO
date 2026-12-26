@@ -1109,7 +1109,7 @@ Mở rộng hành trang: {18}</value>
     <value>Đây là nơi ghép Errtel. Cửa sổ Ngũ Hành cũng mở bằng Ctrl+P.</value>
   </data>
   <data name="MossGambleDisabled" xml:space="preserve">
-    <value>Thương nhân Moss hiện đang đóng cửa.</value>
+    <value>Thương Gia Moss hiện đang đóng cửa.</value>
   </data>
   <data name="MossGambleWon" xml:space="preserve">
     <value>Moss đã trao cho bạn: {0}.</value>
