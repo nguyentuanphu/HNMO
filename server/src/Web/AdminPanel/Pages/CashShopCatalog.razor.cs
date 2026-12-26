@@ -228,9 +228,6 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     private static string GetItemName(ItemDefinition item) =>
         item.Name.GetTranslation(EffectiveUiCulture()) is { Length: > 0 } name ? name : L("an item without a name", "vật phẩm chưa có tên");
 
-    private static string GetItemIconUrl(ItemDefinition item) =>
-        FormattableString.Invariant($"_content/HNMO.Web.ItemEditor/img/items/item_{item.Group}_{item.Number}_0.png");
-
     private static ItemDefinition? GetPrimaryItem(CashShopPackage package) =>
         package.Products.OrderBy(p => p.PriceSequence).Select(p => p.ItemDefinition).FirstOrDefault(item => item is not null);
 

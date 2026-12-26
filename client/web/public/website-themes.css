@@ -37,6 +37,7 @@
 :root[data-website-theme] body:is([data-website-page="account"],[data-website-page="topup"]) {background:linear-gradient(180deg,transparent,var(--bg) 650px),var(--theme-art) center top/100% auto no-repeat,var(--bg);font-size:1rem}
 :root[data-website-theme] body:is([data-website-page="account"],[data-website-page="topup"]) main>header {padding:22px;border:1px solid var(--line);border-radius:var(--theme-radius)}
 :root[data-website-theme] body:is([data-website-page="account"],[data-website-page="topup"]) :is(button,input,select) {min-height:44px;box-sizing:border-box;font-size:.875rem}
+@media (pointer: coarse) { :root[data-website-theme] body:is([data-website-page="account"],[data-website-page="topup"]) :is(input:not([type="checkbox"],[type="radio"]),select,textarea) {font-size:16px} }
 :root[data-website-theme] body:is([data-website-page="account"],[data-website-page="topup"]) :is(label,.panel p) {font-size:.875rem}
 :root[data-website-theme] #accountToolbar {padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:var(--theme-radius)}
 :root[data-website-theme="azure"] #accountNav {padding:12px;border:1px solid var(--line);border-radius:20px 4px;background:var(--panel)}
@@ -59,6 +60,13 @@ body[data-website-page="game"] {--panel:rgba(10,12,20,.86);--line:rgba(255,255,2
 .website-navigation {display:contents}.website-navigation>summary {display:none}
 body[data-website-page="home"]>header {height:auto;min-height:90px;flex-wrap:wrap;padding-block:18px}
 body[data-website-page="home"] nav {flex-wrap:wrap;min-width:0;justify-content:center}
+@media(min-width:851px){
+  body[data-website-page="home"]>header {flex-wrap:nowrap;gap:20px}
+  body[data-website-page="home"]>header>.brand,
+  body[data-website-page="home"]>header>.languages {flex-shrink:0}
+  body[data-website-page="home"] .website-navigation>nav,
+  body[data-website-page="home"]>header>nav {flex:1 1 auto;min-width:0}
+}
 @media(max-width:850px){
   body[data-website-page="home"]>header {gap:12px;padding:16px;display:grid;grid-template-columns:1fr auto}
   body[data-website-page="home"]>header>.small-button {grid-column:1/-1;min-height:44px;text-align:center}

@@ -30,6 +30,7 @@
     "friendWindows.ts": { "kind": "desktop", "desktopRml": "friend_shell.rml" },
     "gameDialogs.ts": { "kind": "desktop", "desktopRml": "message_box_view.rml" },
     "gensWindow.ts": { "kind": "desktop", "desktopRml": "gens_ranking.rml" },
+    "fullscreen.ts": { "kind": "helper", "note": "Standard and webkit-prefixed fullscreen helper for browser and Safari" },
     "gameArt.ts": { "kind": "helper", "note": "The game's frames, buttons and tabs for the windows without an RML document" },
     "giftBoxWindow.ts": { "kind": "planned", "group": 4, "targetRml": "gift_box_window.rml" },
     "giftCodesWindow.ts": { "kind": "planned", "group": 4, "targetRml": "gift_codes_window.rml" },

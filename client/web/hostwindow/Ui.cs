@@ -82,7 +82,7 @@ internal static class Ui
         };
     }
 
-    public static Button Button(string text, ButtonKind kind = ButtonKind.Normal)
+    public static Button Button(string text, ButtonKind kind = ButtonKind.Normal, HNMO.Tray.HostWindowTheme? theme = null)
     {
         var button = new Button
         {
@@ -94,12 +94,13 @@ internal static class Ui
             Margin = new Thickness(0, 0, 6, 6),
             FontSize = 12.5,
         };
-        Style(button, kind);
+        Style(button, kind, theme);
         return button;
     }
 
     public static void Style(Button button, ButtonKind kind, HNMO.Tray.HostWindowTheme? theme = null)
     {
+        button.Tag = kind;
         var (back, fore, border) = kind switch
         {
             ButtonKind.Primary when theme is not null => (ToBrush(theme.Accent), ToBrush(theme.AccentInk), ToBrush(theme.Accent)),
@@ -108,15 +109,22 @@ internal static class Ui
             _ when theme is not null => (ToBrush(theme.ButtonBack), ToBrush(theme.ButtonFore), ToBrush(theme.ButtonBorder)),
             _ => (ButtonBack, Light, ButtonBorder),
         };
-        Paint(button, back, fore, border);
+        Paint(button, back, fore, border, theme);
     }
+
+    public static bool IsLightRgb(HNMO.ClientLauncher.Core.BrandRgb rgb) =>
+        (0.299 * rgb.R) + (0.587 * rgb.G) + (0.114 * rgb.B) >= 140;
 
     public static SolidColorBrush ToBrush(HNMO.ClientLauncher.Core.BrandRgb rgb) =>
         new(Color.FromRgb(rgb.R, rgb.G, rgb.B));
 
     /// <summary>Gives a button its colours, also under the mouse and while it is locked.</summary>
-    public static void Paint(Button button, IBrush back, IBrush fore, IBrush border)
+    public static void Paint(Button button, IBrush back, IBrush fore, IBrush border, HNMO.Tray.HostWindowTheme? theme = null)
     {
+        var hoverBorder = theme is not null ? ToBrush(theme.TextPrimary) : Light;
+        var disabledBack = theme is not null ? ToBrush(theme.BgInner) : CardInner;
+        var disabledFore = theme is not null ? ToBrush(theme.TextMuted) : Muted;
+        var disabledBorder = theme is not null ? ToBrush(theme.DisabledBorder) : Line;
         button.Background = back;
         button.Foreground = fore;
         button.BorderBrush = border;
@@ -124,12 +132,12 @@ internal static class Ui
         {
             button.Resources["ButtonBackground" + state] = back;
             button.Resources["ButtonForeground" + state] = fore;
-            button.Resources["ButtonBorderBrush" + state] = Light;
+            button.Resources["ButtonBorderBrush" + state] = hoverBorder;
         }
 
-        button.Resources["ButtonBackgroundDisabled"] = CardInner;
-        button.Resources["ButtonForegroundDisabled"] = Muted;
-        button.Resources["ButtonBorderBrushDisabled"] = Line;
+        button.Resources["ButtonBackgroundDisabled"] = disabledBack;
+        button.Resources["ButtonForegroundDisabled"] = disabledFore;
+        button.Resources["ButtonBorderBrushDisabled"] = disabledBorder;
     }
 
     public static CheckBox Check(string text, bool on) => new() { Content = text, IsChecked = on, Foreground = Light, FontSize = 12.5, Margin = new Thickness(0, 0, 10, 0), MinHeight = 28 };

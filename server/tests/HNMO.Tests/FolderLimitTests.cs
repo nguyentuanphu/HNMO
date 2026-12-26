@@ -109,7 +109,9 @@ public class FolderLimitTests
     }
 
     /// <summary>Holds a file so that nobody else can open it; a reader of another thread may still have it for a moment.</summary>
-    private static FileStream HoldFile(string file)
+    /// <param name="file">The file.</param>
+    /// <returns>The held file.</returns>
+    internal static FileStream HoldFile(string file)
     {
         FileStream? held = null;
         Assert.That(
@@ -865,10 +867,13 @@ public class FolderLimitTests
         var liveOffset = new DateTimeOffset(liveNow, TimeSpan.Zero);
         this.PersistSignedPolicy(key, "machine1", folderLimitEnforced: false, developerMachine: true, liveOffset.AddMinutes(-1), liveOffset.AddDays(13));
 
-        // The cache holds for 500 ms: a round which a busy computer made longer than that proves nothing, so it is done again.
+        // An entry of the cache holds for 500 ms: a round which a busy computer made longer than that proves nothing, so it is
+        // done again. Each round begins without an entry: the one of the round before, or of saving the policy while somebody
+        // listens to its changes (a game context which is open), is older than the watch.
         for (var round = 1; ; round++)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
+            DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pem);
             var live1 = DeveloperHub.EvaluateFeaturePolicy();
             var live2 = DeveloperHub.EvaluateFeaturePolicy();
             var isVerified = DeveloperHub.EvaluateFeaturePolicy(liveNow.AddMinutes(5)).IsVerified;

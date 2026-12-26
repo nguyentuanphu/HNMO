@@ -23,7 +23,8 @@ public static class GameLauncher
 
     /// <summary>
     /// Normalizes and validates a server host string for the C++ game client.
-    /// Rejects whitespace, slashes (which can confuse option scanning), and lengths above <see cref="MaxClientHostLength"/>.
+    /// Rejects whitespace, option prefixes, URL delimiters, control characters, invalid DNS labels/IPs,
+    /// and lengths above <see cref="MaxClientHostLength"/>.
     /// </summary>
     /// <param name="rawHost">Input host name or IP literal.</param>
     /// <returns>Trimmed host string if valid; otherwise <c>null</c>.</returns>
@@ -35,17 +36,51 @@ public static class GameLauncher
         }
 
         var trimmed = rawHost.Trim();
-        if (trimmed.Length > MaxClientHostLength)
+        if (trimmed.Length > MaxClientHostLength || trimmed.StartsWith('-'))
         {
             return null;
         }
 
         foreach (var ch in trimmed)
         {
-            if (char.IsWhiteSpace(ch) || ch is '/' or '\\')
+            if (char.IsWhiteSpace(ch) || char.IsControl(ch) || ch is '/' or '\\' or '?' or '#' or '@' or '[' or ']')
             {
                 return null;
             }
+        }
+
+        var hostType = Uri.CheckHostName(trimmed);
+        if (hostType == UriHostNameType.IPv4 || hostType == UriHostNameType.IPv6)
+        {
+            return System.Net.IPAddress.TryParse(trimmed, out _) ? trimmed : null;
+        }
+
+        if (hostType != UriHostNameType.Dns || trimmed.Contains("..", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var labels = trimmed.TrimEnd('.').Split('.');
+        var allNumericLabels = true;
+        foreach (var label in labels)
+        {
+            if (label.Length == 0 || label.Length > 63 || label.StartsWith('-') || label.EndsWith('-'))
+            {
+                return null;
+            }
+
+            foreach (var ch in label)
+            {
+                if (!char.IsAsciiDigit(ch))
+                {
+                    allNumericLabels = false;
+                }
+            }
+        }
+
+        if (allNumericLabels)
+        {
+            return null;
         }
 
         return trimmed;

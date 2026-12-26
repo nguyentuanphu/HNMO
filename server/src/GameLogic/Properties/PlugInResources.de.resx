@@ -132,6 +132,12 @@
   <data name="CastleSiegePlugIn_Description" xml:space="preserve">
     <value>Steuert den wöchentlichen Zustandszyklus von Castle Siege.</value>
   </data>
+  <data name="CastleSiegeServerConfiguration_OpposingSideDamageReductionPercent_Name" xml:space="preserve">
+    <value>Weniger Schaden zwischen den Seiten (%)</value>
+  </data>
+  <data name="CastleSiegeServerConfiguration_OpposingSideDamageReductionPercent_Description" xml:space="preserve">
+    <value>Um wie viel Prozent sich Spieler verschiedener Seiten weniger Schaden zufügen, nur auf der Karte der Burgbelagerung und nur während der Schlacht. 40 ist der Standard, 0 schaltet es aus, 95 ist der höchste Wert. Spieler derselben Seite können sich gar keinen Schaden zufügen. Sind die allgemeinen Schadensgrenzen mit einem eigenen Wert für die Belagerung eingeschaltet, gilt stattdessen dieser Wert.</value>
+  </data>
   <data name="CastleSiegePendingRewardPlugIn_Name" xml:space="preserve">
     <value>Castle Siege: Auslieferung ausstehender Belohnungen</value>
   </data>
@@ -2722,4 +2728,6 @@
   <data name="ActivityLogPlugIn_Description" xml:space="preserve">
     <value>Protokolliert Handel, wertvolle Drops, Chaos-Kombinationen, NPC-Shops, Privatladen und Gegenstandsmarkt.</value>
   </data>
+  <data name="HolidayGiftsPlugIn_Name" xml:space="preserve"><value>Feiertagsgeschenke</value></data>
+  <data name="HolidayGiftsPlugIn_Description" xml:space="preserve"><value>Plant saisonale Geschenkbox-Drops von Monstern.</value></data>
 </root>

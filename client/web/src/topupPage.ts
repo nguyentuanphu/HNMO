@@ -2,6 +2,7 @@ import { coinName } from './coinNames.js';
 import { loadGameName } from './gameName.js';
 import { buildVietQrPayload, renderVietQrSvgDataUrl } from './vietqr.js';
 import { appendRequestedSeason } from './launchSeason.js';
+import { copyTextWithFallback } from './clipboard.js';
 
 interface BankInfo {
   code: string;
@@ -397,12 +398,10 @@ for (const button of document.querySelectorAll<HTMLElement>('.copy')) {
     const targetId = button.dataset.copy;
     if (!targetId) return;
     const text = byId(targetId).textContent ?? '';
-    try {
-      await navigator.clipboard.writeText(text);
+    const copied = await copyTextWithFallback(text);
+    if (copied) {
       button.textContent = t('copied');
       setTimeout(() => { button.textContent = t('copy'); }, 1200);
-    } catch {
-      /* ignore */
     }
   });
 }

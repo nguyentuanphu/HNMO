@@ -381,6 +381,7 @@ public static class AttackableExtensions
         }
 
         dmg = PlugIns.GameplayRules.RateTuningPlugIn.ApplyClassDamageMultiplier(attacker, isPvp, dmg);
+        dmg = CastleSiege.CastleSiegePlugIn.ReduceDamageBetweenSides(attacker, defender, dmg);
         dmg = PlugIns.GameplayRules.CombatLimitsPlugIn.ApplyDamageLimits(attacker, defender, isPvp, dmg);
         if (defender is Monster && defender.Attributes[Stats.DamageReceiveDecrement] <= 0)
         {

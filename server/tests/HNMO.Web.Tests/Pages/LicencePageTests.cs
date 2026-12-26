@@ -1133,7 +1133,7 @@ public sealed class LicencePageTests
             Assert.That(page.FindAll("#copy-machine-id"), Is.Empty);
             Assert.That(page.Markup, Does.Not.Contain(".hnmo"));
             Assert.That(page.FindAll("#license-request-send"), Has.Count.EqualTo(linked ? 1 : 0));
-            Assert.That(page.FindAll("#license-request-check"), Has.Count.EqualTo(linked ? 1 : 0));
+            Assert.That(page.FindAll("#licence-current #license-request-check"), Has.Count.EqualTo(1), "the check stands beside the plan, linked or not");
             Assert.That(page.FindAll("#license-request-signin"), Has.Count.EqualTo(linked ? 0 : 1));
         });
         if (linked)
@@ -1156,7 +1156,7 @@ public sealed class LicencePageTests
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
         var page = this._context.Render<Licence>();
         Assert.That(page.FindAll("#license-request-off"), Has.Count.EqualTo(1));
-        Assert.That(page.FindAll("#license-request button, #license-request a"), Is.Empty);
+        Assert.That(page.FindAll("#license-request button, #license-request a, #license-request-check"), Is.Empty);
     }
 
     /// <summary>An open request can't be sent twice; its state is told in words, not with the hub's own word.</summary>
@@ -1244,8 +1244,8 @@ public sealed class LicencePageTests
         Assert.That(DeveloperHub.ReadState().Request!.Id, Is.EqualTo("R-8"));
 
         await page.Find("#license-request-check").ClickAsync(new());
-        page.WaitForAssertion(() => Assert.That(hub.Requests, Has.Count.EqualTo(2)));
-        Assert.That(hub.Requests.Select(r => r.Trim()), Is.EqualTo(new[] { "POST /api/request", "POST /api/licence" }), "both without an account");
+        page.WaitForAssertion(() => Assert.That(hub.Requests, Has.Count.EqualTo(3)));
+        Assert.That(hub.Requests.Select(r => r.Trim()), Is.EqualTo(new[] { "POST /api/request", "POST /api/licence", "POST /api/host-policy" }), "all without an account");
         page.WaitForAssertion(() => Assert.That(page.FindAll("#license-request-check"), Has.Count.EqualTo(1)));
         Assert.That(DeveloperHub.IsAccountSignInMissing(DeveloperHub.ReadState()), Is.True);
     }
@@ -1271,6 +1271,21 @@ public sealed class LicencePageTests
         await page.Find("#license-request-check").ClickAsync(new());
         page.WaitForAssertion(() => Assert.That(page.Find("#licence-message").TextContent, Does.Contain(expected)));
         Assert.That(page.FindAll("#license-request-signin"), Has.Count.EqualTo(signIn ? 1 : 0));
+    }
+
+    /// <summary>A server without an account can press the check too: it gets its switches, and the page says why no plan comes.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CheckWithoutAnAccountAsksForTheSwitchesAsync()
+    {
+        await using var hub = new LocalHub("""{"ok":true}""");
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", hub.Url);
+        DeveloperHub.ChangeState(s => (s.PackagesJson, s.PackagesFetchedUtc) = (Catalogue, DateTime.UtcNow));
+
+        var page = this._context.Render<Licence>();
+        await page.Find("#license-request-check").ClickAsync(new());
+        page.WaitForAssertion(() => Assert.That(page.Find("#licence-message").TextContent, Does.Contain("no Google or e-mail account yet")));
+        page.WaitForAssertion(() => Assert.That(hub.Requests, Has.Some.StartsWith("POST /api/host-policy").And.None.Contains("host-licence")));
     }
 
     /// <summary>"Check now" uses a given plan at once, but never one that gives less than the plan in use.</summary>

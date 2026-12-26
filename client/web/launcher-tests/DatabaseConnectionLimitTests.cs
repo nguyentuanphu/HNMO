@@ -40,6 +40,35 @@ public class DatabaseConnectionLimitTests
     }
 
     [Test]
+    public void MacOsUsesShortPrivateSocketDirectoryWhenPathExceeds103Utf8Bytes()
+    {
+        // Exceeds macOS sun_path max (103 bytes) in both NFC and NFD once /.s.PGSQL.55432 is appended.
+        const string vietnamesePath = "/srv/hnmo-tests/Downloads/HNMO Thử Nghiệm Tiếng Việt Dài Hơn Giới Hạn Đường Dẫn/save/database";
+        var shortDir = GameLauncher.ResolveUnixSocketDirectory(55432, vietnamesePath, isMacOs: true, userId: 501);
+        Assert.That(shortDir, Does.StartWith("/tmp/hnmo-pg-501-"));
+        Assert.That(System.Text.Encoding.UTF8.GetByteCount(Path.Combine(shortDir, ".s.PGSQL.55432")), Is.LessThanOrEqualTo(GameLauncher.MacOsUnixSocketPathMaxBytes));
+
+        var macSettings = GameLauncher.DatabaseStartSettings(55432, vietnamesePath, 300, isWindows: false, isMacOs: true, userId: 501);
+        Assert.That(macSettings, Does.Contain($"-c unix_socket_directories='{shortDir}'"));
+
+        // Short macOS paths stay in save/database unchanged; Linux keeps databaseDirectory unchanged.
+        Assert.That(GameLauncher.ResolveUnixSocketDirectory(55432, "/tmp/hnmo/save/database", isMacOs: true, userId: 501), Is.EqualTo("/tmp/hnmo/save/database"));
+        Assert.That(GameLauncher.ResolveUnixSocketDirectory(55432, vietnamesePath, isMacOs: false, userId: 501), Is.EqualTo(vietnamesePath));
+
+        // NFC and NFD forms resolve to the exact same socket directory on macOS.
+        var nfdPath = vietnamesePath.Normalize(NormalizationForm.FormD);
+        Assert.That(GameLauncher.ResolveUnixSocketDirectory(55432, nfdPath, isMacOs: true, userId: 501), Is.EqualTo(shortDir));
+
+        // Single quotes are escaped for pg_ctl -o (/bin/sh).
+        var quotedSettings = GameLauncher.DatabaseStartSettings(55432, "/tmp/O'Brien/save/database", 300, isWindows: false, isMacOs: true, userId: 501);
+        Assert.That(quotedSettings, Does.Contain("-c unix_socket_directories='/tmp/O'\\''Brien/save/database'"));
+
+        // Windows never receives unix_socket_directories.
+        var winSettings = GameLauncher.DatabaseStartSettings(55432, vietnamesePath, 300, isWindows: true, isMacOs: false);
+        Assert.That(winSettings, Does.Not.Contain("unix_socket_directories"));
+    }
+
+    [Test]
     public void TheDatabaseStartsWithPreparedTransactionsEnabled()
     {
         Assert.That(DatabaseConnectionLimits.ServerMaxPreparedTransactions, Is.EqualTo(64));

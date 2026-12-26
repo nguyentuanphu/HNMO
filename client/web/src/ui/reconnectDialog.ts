@@ -52,6 +52,7 @@ export async function openReconnectDocument(model: RmlModel, zIndex: number, pas
   const doc = await openDocument('reconnect_dialog', model, { parent: document.body, passive });
   Object.assign(doc.host.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: String(zIndex) });
   Object.assign(doc.root.style, { width: '100vw', height: '100vh' });
+  doc.root.style.height = '100dvh';
   // The lines are laid out inside the scaled box here (not counter-scaled out of it): a box's width each.
   for (const line of doc.root.querySelectorAll<HTMLElement>('.line')) {
     for (const [name, value] of [['width', `${PANEL_WIDTH}px`], ['left', '0'], ['text-align', 'center'], ['transform', 'none']]) {

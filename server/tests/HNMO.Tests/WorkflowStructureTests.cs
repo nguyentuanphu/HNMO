@@ -157,7 +157,7 @@ public sealed class WorkflowStructureTests
 
         var (_, jobs) = ParseWorkflowJobs(File.ReadAllText(workflowPath));
         var macosJobs = FindMacosRunnerJobs(jobs);
-        Assert.That(macosJobs, Is.EquivalentTo(new[] { "macos" }));
+        Assert.That(macosJobs, Is.EquivalentTo(new[] { "macos", "mac-intel-trial" }));
 
         var needsGraph = jobs.ToDictionary(kvp => kvp.Key, kvp => (IReadOnlyList<string>)kvp.Value.Needs, StringComparer.Ordinal);
         var closure = ComputeTransitiveNeeds(needsGraph, "windows-x64");

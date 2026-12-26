@@ -17,11 +17,13 @@ using HNMO.ClientLauncher.Core;
 public sealed partial class SettingsWindow : Window
 {
     private readonly string _clientRoot;
+    private readonly string? _userDataDir;
     private readonly string _iniPath;
     private readonly LauncherLanguage _uiLanguage;
     private readonly ConfigIniSettings _iniSettings;
     private readonly ClientSettings _clientSettings;
     private readonly bool _isWritable;
+    private readonly List<(int Width, int Height)> _availableResolutions = new();
 
     private readonly ComboBox? _resolutionCombo;
     private readonly CheckBox? _windowedCheckBox;
@@ -46,10 +48,12 @@ public sealed partial class SettingsWindow : Window
     /// <param name="clientRoot">Resolved client directory containing <c>config.ini</c>.</param>
     /// <param name="uiLanguage">Current launcher UI language.</param>
     /// <param name="clientSettings">Launcher settings tracking mute restore volumes.</param>
-    public SettingsWindow(string clientRoot, LauncherLanguage uiLanguage, ClientSettings clientSettings)
+    /// <param name="userDataDir">Optional writable user-data directory override.</param>
+    public SettingsWindow(string clientRoot, LauncherLanguage uiLanguage, ClientSettings clientSettings, string? userDataDir = null)
     {
         this.InitializeComponent();
         this._clientRoot = clientRoot;
+        this._userDataDir = userDataDir;
         this._uiLanguage = uiLanguage;
         this._clientSettings = clientSettings;
 
@@ -126,16 +130,31 @@ public sealed partial class SettingsWindow : Window
     {
         if (this._resolutionCombo is not null)
         {
-            var items = new List<string>();
+            this._availableResolutions.Clear();
+            this._availableResolutions.AddRange(ConfigIniSettingsStore.StandardResolutions);
+            var matched = false;
             var selectedIdx = 2; // 1280x720 default
-            for (var i = 0; i < ConfigIniSettingsStore.StandardResolutions.Length; i++)
+            for (var i = 0; i < this._availableResolutions.Count; i++)
             {
-                var (w, h) = ConfigIniSettingsStore.StandardResolutions[i];
-                items.Add($"{w} x {h}");
+                var (w, h) = this._availableResolutions[i];
                 if (w == this._iniSettings.Width && h == this._iniSettings.Height)
                 {
                     selectedIdx = i;
+                    matched = true;
+                    break;
                 }
+            }
+
+            if (!matched && this._iniSettings.Width >= 640 && this._iniSettings.Height >= 480)
+            {
+                this._availableResolutions.Add((this._iniSettings.Width, this._iniSettings.Height));
+                selectedIdx = this._availableResolutions.Count - 1;
+            }
+
+            var items = new List<string>(this._availableResolutions.Count);
+            foreach (var (w, h) in this._availableResolutions)
+            {
+                items.Add($"{w} x {h}");
             }
 
             this._resolutionCombo.ItemsSource = items;
@@ -211,9 +230,9 @@ public sealed partial class SettingsWindow : Window
     {
         if (this._resolutionCombo is not null &&
             this._resolutionCombo.SelectedIndex >= 0 &&
-            this._resolutionCombo.SelectedIndex < ConfigIniSettingsStore.StandardResolutions.Length)
+            this._resolutionCombo.SelectedIndex < this._availableResolutions.Count)
         {
-            var (w, h) = ConfigIniSettingsStore.StandardResolutions[this._resolutionCombo.SelectedIndex];
+            var (w, h) = this._availableResolutions[this._resolutionCombo.SelectedIndex];
             this._iniSettings.Width = w;
             this._iniSettings.Height = h;
         }
@@ -246,9 +265,21 @@ public sealed partial class SettingsWindow : Window
         this._iniSettings.SoundVolume = (this._soundCheckBox?.IsChecked ?? true) ? chosenVolume : 0;
         this._iniSettings.MusicVolume = (this._musicCheckBox?.IsChecked ?? true) ? chosenVolume : 0;
 
-        ConfigIniSettingsStore.Save(this._iniPath, this._iniSettings);
-        ClientSettings.Save(this._clientSettings);
-        this.Close(true);
+        try
+        {
+            ConfigIniSettingsStore.Save(this._iniPath, this._iniSettings);
+            ClientSettings.Save(this._clientSettings, ClientSettings.GetDefaultFilePath(this._userDataDir));
+            this.Close(true);
+        }
+        catch (Exception exception)
+        {
+            if (this.FindControl<Border>("ReadOnlyWarningBanner") is { } banner &&
+                this.FindControl<TextBlock>("ReadOnlyWarningText") is { } warningText)
+            {
+                banner.IsVisible = true;
+                warningText.Text = LauncherFailureMessages.FormatException(exception, this._uiLanguage);
+            }
+        }
     }
 
     private void SetText(string controlName, string text)

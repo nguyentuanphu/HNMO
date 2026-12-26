@@ -580,6 +580,8 @@
   <data name="SeasonNineWingValuesUpdatePlugIn_Description" xml:space="preserve"><value>The Cloak of Death and the Wings of Chaos, Magic and Life each get their own damage increase and absorption, like in the reference data. All four had the values of the second wings. Values which you changed are kept.</value></data>
   <data name="CapeOfLordAbsorptionUpdatePlugIn_Name" xml:space="preserve"><value>Cape of Lord: 1 % damage absorb per level</value></data>
   <data name="CapeOfLordAbsorptionUpdatePlugIn_Description" xml:space="preserve"><value>The Cape of Lord absorbs 10 % of the damage and 1 % more per item level (it was 2 % per level), like in the reference data. Wings and other capes stay as they are. Values which you changed are kept.</value></data>
+  <data name="CrestOfMonarchPriceUpdatePlugIn_Name" xml:space="preserve"><value>Price of the Crest of Monarch</value></data>
+  <data name="CrestOfMonarchPriceUpdatePlugIn_Description" xml:space="preserve"><value>The Crest of Monarch (Loch's Feather +1) costs 100,000 zen instead of 7,500,000, like in the reference data. Loch's Feather +0 stays at 180,000 zen. A price which you changed is kept.</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Fixed item options: keep the same excellent options</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Converts the chosen excellent options of the saved rules once, because a chosen option now gives exactly itself. New items get the same options as before.</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Name" xml:space="preserve"><value>Corrected Vietnamese names</value></data>
@@ -621,4 +623,8 @@
   <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
     <value>Moves the chances of the fruit levels (0 to 4) of the fruit crafting from the code into a table which can be changed in the admin panel. The chances stay the same.</value>
   </data>
+  <data name="HolidayBoxContentsUpdatePlugInSeason6_Name" xml:space="preserve"><value>Holiday box contents (S6.3/S9/Arena)</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInSeason6_Description" xml:space="preserve"><value>Seeds default drops for empty holiday boxes, fireworks, lucky pouches, GM Gift, and Season 9 boxes.</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInClassic_Name" xml:space="preserve"><value>Holiday box contents (Classic 0.97d)</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInClassic_Description" xml:space="preserve"><value>Seeds default drops for empty Classic holiday boxes (Firecracker and Olive of Love).</value></data>
 </root>

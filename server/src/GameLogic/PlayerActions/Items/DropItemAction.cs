@@ -45,7 +45,9 @@ public class DropItemAction
             return;
         }
 
-        if (item.Definition is { IsDroppable: false } || item.IsBoundToOwner())
+        var isOpenableBox = item.Definition is { IsDroppable: true }
+            && item.Definition.DropItems.Any(di => di.SourceItemLevel == item.Level);
+        if (item.Definition is { IsDroppable: false } || (item.IsBoundToOwner() && !isOpenableBox))
         {
             player.Logger.LogWarning(
                 "Player {0} tried to drop {1}, which its item definition doesn't allow. The client item data may differ from the server.",
@@ -76,6 +78,13 @@ public class DropItemAction
 
                 return;
             }
+        }
+
+        if (item.IsBoundToOwner())
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCannotBeDropped)).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IItemDropResultPlugIn>(p => p.ItemDropResultAsync(slot, false)).ConfigureAwait(false);
+            return;
         }
 
         await this.DropItemAsync(player, item, target).ConfigureAwait(false);

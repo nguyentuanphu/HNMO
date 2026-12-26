@@ -157,14 +157,14 @@ export class Connection {
   }
 
   send(group: string, name: string, values?: PacketValues): void {
-    if (this.closed) return;
-    this.socket!.send(write(group, name, values));
+    if (this.closed || this.socket?.readyState !== 1) return;
+    this.socket.send(write(group, name, values));
   }
 
   /** Sends a packet built by hand (for structures the writer doesn't build, e.g. AreaSkillHit's targets). */
   sendBytes(bytes: Uint8Array): void {
-    if (this.closed) return;
-    this.socket!.send(bytes);
+    if (this.closed || this.socket?.readyState !== 1) return;
+    this.socket.send(bytes);
   }
 
   // T is the shape the caller expects of the answer (see read in packets.js).

@@ -5,6 +5,7 @@
 namespace HNMO.ClientLauncher.MacOs;
 
 using System;
+using System.Net;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using HNMO.ClientLauncher.Core;
@@ -14,6 +15,7 @@ using HNMO.ClientLauncher.Core;
 /// </summary>
 public sealed partial class ServerInputWindow : Window
 {
+    private readonly LauncherLanguage _language;
     private readonly TextBox? _inputBox;
     private readonly TextBlock? _errorLabel;
 
@@ -32,6 +34,7 @@ public sealed partial class ServerInputWindow : Window
     public ServerInputWindow(LauncherLanguage language)
     {
         this.InitializeComponent();
+        this._language = language;
         this.Title = LauncherLocalization.Get("AddServerTitle", language);
         this._inputBox = this.FindControl<TextBox>("ServerInputBox");
         this._errorLabel = this.FindControl<TextBlock>("ErrorLabel");
@@ -60,15 +63,28 @@ public sealed partial class ServerInputWindow : Window
     }
 
     /// <summary>
-    /// Parses a user-entered website URL or <c>host[:port]</c> string into a <see cref="SavedServerEntry"/>.
+    /// Parses a user-entered website URL or <c>host[:port]</c> (including IPv6 literals) into a <see cref="SavedServerEntry"/>.
     /// </summary>
     /// <param name="rawInput">User-entered URL or address.</param>
     /// <returns>Parsed server entry or <c>null</c> when invalid.</returns>
-    public static SavedServerEntry? ParseServerInput(string? rawInput)
+    public static SavedServerEntry? ParseServerInput(string? rawInput) =>
+        TryParseServerInput(rawInput, out var entry, out _) ? entry : null;
+
+    /// <summary>
+    /// Parses a user-entered server address and returns a localization key when rejected.
+    /// </summary>
+    /// <param name="rawInput">User-entered URL or address.</param>
+    /// <param name="entry">Parsed entry when valid; otherwise <c>null</c>.</param>
+    /// <param name="errorKey">Localization key describing the validation failure.</param>
+    /// <returns><c>true</c> if valid; otherwise <c>false</c>.</returns>
+    public static bool TryParseServerInput(string? rawInput, out SavedServerEntry? entry, out string? errorKey)
     {
+        entry = null;
+        errorKey = "AddServerInvalid";
+
         if (string.IsNullOrWhiteSpace(rawInput))
         {
-            return null;
+            return false;
         }
 
         var trimmed = rawInput.Trim();
@@ -76,7 +92,7 @@ public sealed partial class ServerInputWindow : Window
         {
             if (UriSchemeRegistrar.TryParseJoinUri(trimmed, out var join) && join is not null)
             {
-                return new SavedServerEntry
+                entry = new SavedServerEntry
                 {
                     ServerId = join.ServerId ?? string.Empty,
                     Name = join.Name,
@@ -86,27 +102,39 @@ public sealed partial class ServerInputWindow : Window
                     SelectedSeason = join.Season,
                     Seasons = ServerCatalog.BuildOfflineFallbackSeasons(join.Port, join.Season, "unknown"),
                 };
+                errorKey = null;
+                return true;
             }
 
-            return null;
+            errorKey = "ErrorJoinUriInvalid";
+            return false;
         }
 
         if (trimmed.Contains("://", StringComparison.Ordinal))
         {
-            if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) ||
-                (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
-                 !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+            if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
             {
-                return null;
+                return false;
             }
 
-            var host = GameLauncher.ValidateClientHost(uri.Host);
+            var isHttps = string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+            var isLoopbackHttp = string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) && uri.IsLoopback;
+            if (!isHttps && !isLoopbackHttp)
+            {
+                errorKey = string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+                    ? "AddServerHttpNotAllowed"
+                    : "AddServerInvalid";
+                return false;
+            }
+
+            var rawHost = uri.Host.Trim('[', ']');
+            var host = GameLauncher.ValidateClientHost(rawHost);
             if (host is null)
             {
-                return null;
+                return false;
             }
 
-            return new SavedServerEntry
+            entry = new SavedServerEntry
             {
                 Name = host,
                 Host = host,
@@ -115,32 +143,72 @@ public sealed partial class ServerInputWindow : Window
                 SelectedSeason = "s6",
                 Seasons = ServerCatalog.BuildOfflineFallbackSeasons(44406, "s6", "unknown"),
             };
+            errorKey = null;
+            return true;
         }
 
-        var colonIdx = trimmed.LastIndexOf(':');
-        var hostPart = trimmed;
+        string hostPart;
         var port = 44406;
-        if (colonIdx > 0 && colonIdx < trimmed.Length - 1)
+        if (trimmed.StartsWith('['))
         {
-            hostPart = trimmed[..colonIdx];
-            if (!int.TryParse(trimmed[(colonIdx + 1)..], out port) || port < 1 || port > 65535)
+            var closeIdx = trimmed.IndexOf(']');
+            if (closeIdx <= 1)
             {
-                return null;
+                return false;
+            }
+
+            hostPart = trimmed[1..closeIdx];
+            if (!IPAddress.TryParse(hostPart, out var bracketIp) || bracketIp.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+            {
+                return false;
+            }
+
+            var remainder = trimmed[(closeIdx + 1)..];
+            if (remainder.Length > 0)
+            {
+                if (!remainder.StartsWith(':') ||
+                    !int.TryParse(remainder[1..], out port) ||
+                    port < 1 ||
+                    port > 65535)
+                {
+                    return false;
+                }
+            }
+        }
+        else if (IPAddress.TryParse(trimmed, out var bareIp))
+        {
+            hostPart = bareIp.ToString();
+        }
+        else
+        {
+            var colonIdx = trimmed.LastIndexOf(':');
+            hostPart = trimmed;
+            if (colonIdx > 0 && colonIdx < trimmed.Length - 1)
+            {
+                hostPart = trimmed[..colonIdx];
+                if (!int.TryParse(trimmed[(colonIdx + 1)..], out port) || port < 1 || port > 65535)
+                {
+                    return false;
+                }
+            }
+            else if (colonIdx == trimmed.Length - 1)
+            {
+                return false;
             }
         }
 
         var validated = GameLauncher.ValidateClientHost(hostPart);
         if (validated is null)
         {
-            return null;
+            return false;
         }
 
         var websiteGuess = validated.Contains('.', StringComparison.Ordinal) &&
-                           !System.Net.IPAddress.TryParse(validated, out _)
+                           !IPAddress.TryParse(validated, out _)
             ? $"https://{validated}"
             : null;
 
-        return new SavedServerEntry
+        entry = new SavedServerEntry
         {
             Name = validated,
             Host = validated,
@@ -149,6 +217,8 @@ public sealed partial class ServerInputWindow : Window
             SelectedSeason = "s6",
             Seasons = ServerCatalog.BuildOfflineFallbackSeasons(port, "s6", "unknown"),
         };
+        errorKey = null;
+        return true;
     }
 
     private void InitializeComponent()
@@ -158,12 +228,11 @@ public sealed partial class ServerInputWindow : Window
 
     private void TryConfirm()
     {
-        var parsed = ParseServerInput(this._inputBox?.Text);
-        if (parsed is null)
+        if (!TryParseServerInput(this._inputBox?.Text, out var parsed, out var errorKey) || parsed is null)
         {
             if (this._errorLabel is not null)
             {
-                this._errorLabel.Text = "Invalid URL or host:port.";
+                this._errorLabel.Text = LauncherLocalization.Get(errorKey ?? "AddServerInvalid", this._language);
                 this._errorLabel.IsVisible = true;
             }
 

@@ -36,7 +36,7 @@ public sealed partial class NewsModalWindow : Window
         this.Title = server.Name;
         if (this.FindControl<Button>("CloseButton") is { } closeBtn)
         {
-            closeBtn.Content = "OK";
+            closeBtn.Content = LauncherLocalization.Get("BtnOk", language);
             closeBtn.Click += (_, _) => this.Close();
         }
 
@@ -59,17 +59,18 @@ public sealed partial class NewsModalWindow : Window
                 LauncherLocalization.Get("NoNewsTitle", language),
                 LauncherLocalization.Get("NoNewsSummary", language),
                 null,
-                null));
+                null,
+                language));
             return;
         }
 
         foreach (var item in notices)
         {
-            container.Children.Add(this.BuildNoticeCard(item.Title, item.Summary, item.PublishedAt, item.Url));
+            container.Children.Add(this.BuildNoticeCard(item.Title, item.Summary, item.PublishedAt, item.Url, language));
         }
     }
 
-    private Border BuildNoticeCard(string title, string? summary, string? publishedAt, string? url)
+    private Border BuildNoticeCard(string title, string? summary, string? publishedAt, string? url, LauncherLanguage language)
     {
         var stack = new StackPanel { Spacing = 4 };
         stack.Children.Add(new TextBlock
@@ -100,11 +101,11 @@ public sealed partial class NewsModalWindow : Window
             });
         }
 
-        if (!string.IsNullOrWhiteSpace(url))
+        if (!string.IsNullOrWhiteSpace(url) && ExternalBrowserOpener.IsAllowedUrl(url, out _))
         {
             var openBtn = new Button
             {
-                Content = "Open in browser ›",
+                Content = LauncherLocalization.Get("NewsOpenInBrowser", language),
                 Classes = { "secondary" },
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(0, 6, 0, 0),

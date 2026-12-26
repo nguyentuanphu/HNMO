@@ -427,7 +427,9 @@ public class CashShopCatalogPageTests
 
         cut.WaitForAssertion(() => Assert.That(cut.FindAll("#cashshop-category-tabs [role='tab']"), Has.Count.GreaterThanOrEqualTo(4)));
         var card = cut.Find("[data-package-seq='30']");
-        Assert.That(card.QuerySelector("img")?.GetAttribute("src"), Is.EqualTo("_content/HNMO.Web.ItemEditor/img/items/item_14_13_0.png"));
+        var picture = card.QuerySelector(".game-picture");
+        Assert.That(picture?.GetAttribute("style"), Does.Contain("width:84px"));
+        Assert.That(picture?.QuerySelector(".game-picture__cell")?.GetAttribute("style"), Does.Contain("img/items/item_14_13_0.png"), "the drawing without its empty edges");
         Assert.That(card.TextContent, Does.Contain("Goblin"));
         Assert.That(card.TextContent, Does.Contain("Starter Bundle"));
 

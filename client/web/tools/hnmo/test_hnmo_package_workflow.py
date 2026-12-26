@@ -282,7 +282,7 @@ class WorkflowStructureTests(unittest.TestCase):
             for name, info in stdlib_jobs.items()
         }
         macos_jobs = find_macos_runner_jobs(stdlib_jobs)
-        self.assertEqual(macos_jobs, {'macos'})
+        self.assertEqual(macos_jobs, {'macos', 'mac-intel-trial'})
         self.assertEqual(transitive_needs(needs_map, 'windows-x64') & macos_jobs, set())
 
     def test_version_check_skips_signing_and_release_when_already_published(self) -> None:

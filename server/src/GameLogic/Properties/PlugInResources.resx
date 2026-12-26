@@ -135,6 +135,12 @@
   <data name="CastleSiegeServerConfiguration_GameServerId_Description" xml:space="preserve">
     <value>The number of the game server on which the Castle Siege battle takes place. Registration, taxes and the treasury are shared by all game servers of the season. A change applies after a running battle.</value>
   </data>
+  <data name="CastleSiegeServerConfiguration_OpposingSideDamageReductionPercent_Name" xml:space="preserve">
+    <value>Less damage between the sides (%)</value>
+  </data>
+  <data name="CastleSiegeServerConfiguration_OpposingSideDamageReductionPercent_Description" xml:space="preserve">
+    <value>By how many percent players of different sides damage each other less, only on the siege map and only while the battle runs. 40 is the default, 0 switches it off, 95 is the highest. Players of the same side can't damage each other at all. If the general combat damage limits are switched on with a siege number of their own, that number applies instead.</value>
+  </data>
   <data name="CastleSiegePlugIn_Name" xml:space="preserve">
     <value>Castle Siege</value>
   </data>
@@ -2880,4 +2886,6 @@
   <data name="ActivityLogPlugIn_Description" xml:space="preserve">
     <value>Records trades, valuable drops/pickups, Chaos mixes, NPC shops, personal store, and Item Market actions.</value>
   </data>
+  <data name="HolidayGiftsPlugIn_Name" xml:space="preserve"><value>Holiday Gifts</value></data>
+  <data name="HolidayGiftsPlugIn_Description" xml:space="preserve"><value>Schedules seasonal holiday gift drops from monsters.</value></data>
 </root>

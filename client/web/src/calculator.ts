@@ -2,6 +2,7 @@
 // Calls GET/POST /website/build-calculator backed by server ItemAwareAttributeSystem.
 
 import { loadGameName, showCommunityLinks } from './gameName.js';
+import { copyTextWithFallback } from './clipboard.js';
 
 interface CalcClassMeta {
   number: number;
@@ -425,8 +426,11 @@ async function init(): Promise<void> {
       cmd: el<HTMLInputElement>('calc-cmd').value,
     });
     const url = `${window.location.origin}${window.location.pathname}?${p.toString()}`;
-    void navigator.clipboard?.writeText(url);
-    setStatus(() => t('Copied build link!', 'Đã sao chép liên kết!'));
+    void copyTextWithFallback(url).then((copied) => {
+      setStatus(() => (copied
+        ? t('Copied build link!', 'Đã sao chép liên kết!')
+        : t('Could not copy automatically. Please copy the address bar URL.', 'Không thể tự động sao chép. Hãy sao chép liên kết trên thanh địa chỉ.')));
+    });
   });
 
   if (params.has('lvl')) el<HTMLInputElement>('calc-level').value = params.get('lvl') ?? '400';

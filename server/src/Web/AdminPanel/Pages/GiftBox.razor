@@ -44,6 +44,7 @@
                                 <option value="@GiftBoxAudienceKind.Account">@L("Single account login", "Một tài khoản cụ thể")</option>
                                 <option value="@GiftBoxAudienceKind.Character">@L("Single character", "Một nhân vật")</option>
                                 <option value="@GiftBoxAudienceKind.List">@L("Pasted account list (one per line)", "Danh sách tài khoản (mỗi dòng một tên)")</option>
+                                <option value="@GiftBoxAudienceKind.Online">@L("All players who are online", "Tất cả người chơi đang trực tuyến")</option>
                                 <option value="@GiftBoxAudienceKind.Everyone">@L("All active/existing accounts", "Tất cả tài khoản")</option>
                             </select>
                         </div>
@@ -59,7 +60,7 @@
                         </div>
                     </div>
 
-                    @if (this._audience != GiftBoxAudienceKind.Everyone)
+                    @if (this._audience is not (GiftBoxAudienceKind.Everyone or GiftBoxAudienceKind.Online))
                     {
                         <div class="mb-2">
                             <label class="form-label form-label-sm" for="gb-logins" title="@L("Enter exact login name(s); unknown logins fail the whole batch", "Nhập chính xác tên đăng nhập; nếu có tên không tồn tại, cả lượt gửi sẽ bị từ chối")">@L("Account login(s)", "Tên đăng nhập")</label>
