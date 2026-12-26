@@ -2999,7 +2999,7 @@
     <value>只能在主机本机（如 http://127.0.0.1:8095/seasons）保存赛季开关。当前为只读模式。</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
-    <value>主大区（始终开启）</value>
+    <value>主大区</value>
   </data>
   <data name="SeasonsStatusOn" xml:space="preserve">
     <value>已开启</value>
