@@ -140,17 +140,22 @@ public sealed class GmGiftAuthority(IAdminAuditRepository audit, IAdminUserRepos
             return;
         }
 
+        var settings = this.SettingsOverride ?? AdminGiftAuthorityService.LoadHostSettings();
+        var rule = AdminGiftAuthorityService.IsHostGameAccount(accountLogin, settings)
+            ? null
+            : AdminGiftAuthorityService.FindDelegateByGameAccount(accountLogin, settings);
+        var principal = rule?.LoginName ?? accountLogin;
         var now = DateTime.UtcNow;
         var entry = new AdminAuditEntry
         {
             Id = Guid.NewGuid(),
             StartedAt = now,
             CompletedAt = now,
-            PrincipalId = accountLogin,
-            PrincipalName = accountLogin,
+            PrincipalId = principal,
+            PrincipalName = principal,
             Frontend = "GameChat",
             Operation = AuditOperation,
-            ArgumentsJson = JsonSerializer.Serialize(new { command, target, values, reason, itemCount, coinCount }),
+            ArgumentsJson = JsonSerializer.Serialize(new { command, target, values, reason, itemCount, coinCount, gameAccount = accountLogin }),
             ResultJson = resultJson,
             Outcome = outcome,
         };

@@ -215,7 +215,7 @@ public static class GiftAuditContract
         {
             PlayersGiveItem or CharactersAddItem or AdminInventoryEdit or CashShopGrant or GiftCodeClaim or GiftBoxCollect => GiftAuditKind.Delivered,
             CashShopSetBalance => amounts.Invalid || (amounts.Coins ?? 0) > 0 ? GiftAuditKind.Delivered : GiftAuditKind.NotAGift,
-            GmCommand => string.Equals(entry.Outcome, "Succeeded", StringComparison.OrdinalIgnoreCase) && (amounts.Invalid || (amounts.Items ?? 0) > 0 || (amounts.Coins ?? 0) > 0) ? GiftAuditKind.Delivered : GiftAuditKind.NotAGift,
+            GmCommand => (string.Equals(entry.Outcome, "Succeeded", StringComparison.OrdinalIgnoreCase) || string.Equals(entry.Outcome, "Pending", StringComparison.OrdinalIgnoreCase)) && (amounts.Invalid || (amounts.Items ?? 0) > 0 || (amounts.Coins ?? 0) > 0) ? GiftAuditKind.Delivered : GiftAuditKind.NotAGift,
             GiftBoxSend or GiftCodeSave => GiftAuditKind.Obligation,
             Reservation => GiftAuditKind.Reservation,
             _ => GiftAuditKind.NotAGift,
