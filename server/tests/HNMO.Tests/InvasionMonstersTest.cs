@@ -85,10 +85,9 @@ public class InvasionMonstersTest
         var settings = new SeasonNineEventsConfiguration();
         var plugIn = new SeasonNineEventsPlugIn();
 
-        // The data have no monster 55: its invasion must not be announced.
-        var missing = settings.Invasions.Single(entry => entry.MonsterNumber == 55);
-        Assert.That(await plugIn.StartInvasionAsync(game, settings, missing).ConfigureAwait(false), Is.False);
-        var list = settings.Invasions.Except([missing]).ToList();
+        // The Death King came with an update of its own.
+        Assert.That(settings.Invasions.Select(entry => entry.MonsterNumber), Does.Contain(55));
+        var list = settings.Invasions.ToList();
         foreach (var entry in list)
         {
             foreach (var number in entry.MapNumbers)
