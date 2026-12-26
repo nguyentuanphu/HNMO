@@ -32,6 +32,7 @@ public partial class MainForm : Form
     private Color BgButton => ToDrawing(this._palette.BgButton);
     private Color BgChipSelected => ToDrawing(this._palette.BgChipSelected);
     private Color BorderMuted => ToDrawing(this._palette.BorderMuted);
+    private Color ControlBorder => ToDrawing(this._palette.ControlBorder);
     private Color Gold => ToDrawing(this._palette.Accent);
     private Color GoldOnPanel => ToDrawing(this._palette.AccentOnPanel);
     private Color DarkInk => ToDrawing(this._palette.AccentInk);
@@ -748,7 +749,7 @@ public partial class MainForm : Form
                         UseVisualStyleBackColor = false,
                         Cursor = Cursors.Hand,
                     };
-                    linkBtn.FlatAppearance.BorderColor = BorderMuted;
+                    linkBtn.FlatAppearance.BorderColor = ControlBorder;
                     linkBtn.FlatAppearance.BorderSize = 1;
                     linkBtn.Click += (_, _) => OpenUrlSafely(url);
                     linkFlow.Controls.Add(linkBtn);
@@ -774,7 +775,7 @@ public partial class MainForm : Form
             UseMnemonic = false,
             UseVisualStyleBackColor = false,
         };
-        closeBtn.FlatAppearance.BorderColor = BorderMuted;
+        closeBtn.FlatAppearance.BorderColor = ControlBorder;
         closeBtn.FlatAppearance.BorderSize = 1;
         stack.Controls.Add(closeBtn);
 
@@ -877,7 +878,7 @@ public partial class MainForm : Form
             UseMnemonic = false,
             UseVisualStyleBackColor = false,
         };
-        closeBtn.FlatAppearance.BorderColor = BorderMuted;
+        closeBtn.FlatAppearance.BorderColor = ControlBorder;
         closeBtn.FlatAppearance.BorderSize = 1;
         stack.Controls.Add(closeBtn);
 
@@ -1062,7 +1063,7 @@ public partial class MainForm : Form
             UseMnemonic = false,
             UseVisualStyleBackColor = false,
         };
-        closeBtn.FlatAppearance.BorderColor = BorderMuted;
+        closeBtn.FlatAppearance.BorderColor = ControlBorder;
         closeBtn.FlatAppearance.BorderSize = 1;
         stack.Controls.Add(closeBtn);
 
@@ -2116,7 +2117,7 @@ public partial class MainForm : Form
         {
             btn.BackColor = btn.Enabled ? this.BgButton : this.PlayButtonDisabledBackColor;
             btn.ForeColor = btn.Enabled ? this.TextLight : this.PlayButtonDisabledForeColor;
-            btn.FlatAppearance.BorderColor = this.BorderMuted;
+            btn.FlatAppearance.BorderColor = this.ControlBorder;
             btn.Invalidate();
         }
 
@@ -2411,7 +2412,7 @@ public partial class MainForm : Form
                 this._playButton.Enabled = false;
                 this._playButton.BackColor = PlayButtonDisabledBackColor;
                 this._playButton.ForeColor = PlayButtonDisabledForeColor;
-                this._playButton.FlatAppearance.BorderColor = BorderMuted;
+                this._playButton.FlatAppearance.BorderColor = ControlBorder;
                 this._playButton.Text = LauncherLocalization.Get("UpdatingCta", this._language);
                 this._offlineHintLabel.Visible = false;
                 break;
@@ -2420,7 +2421,7 @@ public partial class MainForm : Form
                 this._playButton.Enabled = s is not null;
                 this._playButton.BackColor = s is not null ? BgButton : PlayButtonDisabledBackColor;
                 this._playButton.ForeColor = s is not null ? TextLight : PlayButtonDisabledForeColor;
-                this._playButton.FlatAppearance.BorderColor = BorderMuted;
+                this._playButton.FlatAppearance.BorderColor = ControlBorder;
                 this._playButton.Text = LauncherLocalization.Get("RetryConnectionCta", this._language);
                 this._offlineHintLabel.Visible = s is not null;
                 this._offlineHintLabel.Text = LauncherLocalization.Get("ServerUnreachableHint", this._language);
@@ -2635,7 +2636,7 @@ public partial class MainForm : Form
             {
                 chip.AccessibleDescription = desc;
             }
-            chip.FlatAppearance.BorderColor = isSelected ? Gold : BorderMuted;
+            chip.FlatAppearance.BorderColor = isSelected ? Gold : ControlBorder;
             chip.FlatAppearance.BorderSize = 1;
             chip.Click += this.RealmChipClick;
             this._realmChipsPanel.Controls.Add(chip);
@@ -3267,7 +3268,7 @@ public partial class MainForm : Form
             UseMnemonic = false,
             UseVisualStyleBackColor = false,
         };
-        cancel.FlatAppearance.BorderColor = BorderMuted;
+        cancel.FlatAppearance.BorderColor = ControlBorder;
         cancel.FlatAppearance.BorderSize = 1;
 
         var ok = new Button
@@ -3839,7 +3840,7 @@ public partial class MainForm : Form
             UseMnemonic = false,
             UseVisualStyleBackColor = false,
         };
-        cancelBtn.FlatAppearance.BorderColor = BorderMuted;
+        cancelBtn.FlatAppearance.BorderColor = ControlBorder;
         cancelBtn.FlatAppearance.BorderSize = 1;
 
         buttonRow.Controls.Add(okBtn);

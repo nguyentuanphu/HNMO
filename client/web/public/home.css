@@ -6,7 +6,8 @@
   --gold: #d9b773;
   --text: #ece9dd;
   --muted: #9b9f92;
-  --line: #666e59;
+  --line: #35392d;
+  --control-line: #666e59;
 }
 * {
   box-sizing: border-box;

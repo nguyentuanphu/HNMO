@@ -41,7 +41,7 @@ internal sealed class HostWindowForm : Form
     private static readonly Color ButtonBorder = Color.FromArgb(133, 163, 141); // #85a38d, at least 3:1 on every background
     private static readonly Color DangerBorder = Color.FromArgb(181, 112, 92);  // #b5705c, at least 3:1 on every background
     private static readonly Color DisabledBorder = Color.FromArgb(70, 89, 75);  // #46594b
-    private static readonly Color BorderLine = Color.FromArgb(93, 111, 97);     // #5d6f61
+    private static readonly Color BorderLine = Color.FromArgb(48, 59, 50);     // #303b32
     private static readonly Color TextLight = Color.FromArgb(237, 241, 233);   // #edf1e9
     private static readonly Color TextMuted = Color.FromArgb(163, 177, 166);   // #a3b1a6
     private static readonly Color GreenAccent = Color.FromArgb(158, 214, 174); // #9ed6ae

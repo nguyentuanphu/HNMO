@@ -24,7 +24,7 @@ internal static class Ui
     public static readonly IBrush Dark = Brush.Parse("#111613");
     public static readonly IBrush Card = Brush.Parse("#191f1b");
     public static readonly IBrush CardInner = Brush.Parse("#1d251f");
-    public static readonly IBrush Line = Brush.Parse("#5d6f61");
+    public static readonly IBrush Line = Brush.Parse("#303b32");
     public static readonly IBrush Light = Brush.Parse("#edf1e9");
     public static readonly IBrush Muted = Brush.Parse("#a3b1a6");
     public static readonly IBrush Green = Brush.Parse("#9ed6ae");

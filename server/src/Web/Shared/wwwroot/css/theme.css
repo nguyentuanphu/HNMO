@@ -23,8 +23,9 @@
   --hn-surface: #ffffff;
   --hn-surface-2: #f8f9fb;
   --hn-surface-hover: #eef0f4;
-  --hn-border: #8c94a2;
-  --hn-border-strong: #7b8494;
+  --hn-border: #e2e5eb;
+  --hn-border-strong: #cfd4dd;
+  --hn-control-border: #8c94a2;
   --hn-text: #1b2130;
   --hn-text-muted: #5d6676;
   --hn-text-faint: #697282;
@@ -69,8 +70,9 @@
   --hn-surface: #161b26;
   --hn-surface-2: #1b2130;
   --hn-surface-hover: #222a3b;
-  --hn-border: #5e6c87;
-  --hn-border-strong: #64738f;
+  --hn-border: #262e40;
+  --hn-border-strong: #334057;
+  --hn-control-border: #5e6c87;
   --hn-text: #e4e8f0;
   --hn-text-muted: #9aa3b5;
   --hn-text-faint: #838fa6;
@@ -474,10 +476,11 @@ mark, .mark {
 
 /* Forms */
 .form-control,
-.form-select {
-  --bs-border-color: var(--hn-border-strong);
+.form-select,
+.form-check-input {
+  --bs-border-color: var(--hn-control-border);
   background-color: var(--hn-surface);
-  border-color: var(--hn-border-strong);
+  border-color: var(--hn-control-border);
   border-radius: var(--hn-radius);
   color: var(--hn-text);
 }
@@ -505,7 +508,7 @@ label {
 
 .input-group-text {
   background-color: var(--hn-surface-2);
-  border-color: var(--hn-border-strong);
+  border-color: var(--hn-control-border);
   color: var(--hn-text-muted);
 }
 

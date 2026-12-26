@@ -83,16 +83,10 @@ export function applyWebsiteBrand(value: unknown): void {
     const color = brand[key];
     if (color) root.style.setProperty(property, color); else root.style.removeProperty(property);
   }
-  const surface = brand.panelColor ?? brand.backgroundColor;
-  if (surface) {
-    const text = brand.textColor ?? '';
-    const resolved = readableBrandText(text, surface);
-    if (brand.textColor || resolved !== text) {
-      const checked = brand.backgroundColor && contrastRatio(resolved, brand.backgroundColor) < 4.5
-        ? readableBrandText(resolved, brand.backgroundColor)
-        : resolved;
-      root.style.setProperty('--text', checked);
-    }
+  if (brand.accentColor) {
+    root.style.setProperty('--gold-ink', readableBrandText('', brand.accentColor));
+  } else {
+    root.style.removeProperty('--gold-ink');
   }
   for (const element of document.querySelectorAll<HTMLElement>('[data-brand-description]')) {
     element.textContent = brand.shortDescription ?? '';

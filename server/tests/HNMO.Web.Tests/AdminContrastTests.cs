@@ -24,50 +24,46 @@ public class AdminContrastTests
         Assert.That(Ratio(light["--hn-text-muted"], light["--hn-surface"]), Is.GreaterThanOrEqualTo(4.5));
         Assert.That(Ratio(light["--hn-text-faint"], light["--hn-surface"]), Is.GreaterThanOrEqualTo(4.5));
         Assert.That(Ratio(light["--hn-brand"], light["--hn-surface"]), Is.GreaterThanOrEqualTo(4.5));
-        Assert.That(Ratio(light["--hn-border"], light["--hn-surface"]), Is.GreaterThanOrEqualTo(3.0));
-        Assert.That(Ratio(light["--hn-border-strong"], light["--hn-surface"]), Is.GreaterThanOrEqualTo(3.0));
+        Assert.That(Ratio(light["--hn-control-border"], light["--hn-surface"]), Is.GreaterThanOrEqualTo(3.0));
 
         var dark = ParseThemeVars(css, @"\[data-bs-theme=dark\]\s*\{([^}]+)\}");
         Assert.That(Ratio(dark["--hn-text"], dark["--hn-surface"]), Is.GreaterThanOrEqualTo(4.5));
         Assert.That(Ratio(dark["--hn-text-muted"], dark["--hn-surface"]), Is.GreaterThanOrEqualTo(4.5));
         Assert.That(Ratio(dark["--hn-text-faint"], dark["--hn-surface"]), Is.GreaterThanOrEqualTo(4.5));
         Assert.That(Ratio(dark["--hn-brand"], dark["--hn-surface"]), Is.GreaterThanOrEqualTo(4.5));
-        Assert.That(Ratio(dark["--hn-border"], dark["--hn-surface"]), Is.GreaterThanOrEqualTo(3.0));
-        Assert.That(Ratio(dark["--hn-border-strong"], dark["--hn-surface"]), Is.GreaterThanOrEqualTo(3.0));
+        Assert.That(Ratio(dark["--hn-control-border"], dark["--hn-surface"]), Is.GreaterThanOrEqualTo(3.0));
     }
 
     [Test]
-    public void PlayerLauncherDefaultPalette_BordersAndText_MeetContrastRequirements()
+    public void PlayerLauncherDefaultPalette_ControlBordersAndText_MeetContrastRequirements()
     {
         var serverRoot = Path.GetFullPath(Path.Combine(Here(), "..", "..", ".."));
         var src = File.ReadAllText(Path.Combine(serverRoot, "src", "ClientLauncher.Core", "LauncherBrandPalette.cs"));
 
         var bgCard = ParseBrandRgb(src, "DefaultBgCard");
         var bgInner = ParseBrandRgb(src, "DefaultBgInner");
-        var borderMuted = ParseBrandRgb(src, "DefaultBorderMuted");
+        var controlBorder = ParseBrandRgb(src, "DefaultControlBorder");
         var textPrimary = ParseBrandRgb(src, "DefaultTextPrimary");
         var textMuted = ParseBrandRgb(src, "DefaultTextMuted");
 
         Assert.That(Ratio(textPrimary, bgCard), Is.GreaterThanOrEqualTo(4.5));
         Assert.That(Ratio(textMuted, bgCard), Is.GreaterThanOrEqualTo(4.5));
         Assert.That(Ratio(textMuted, bgInner), Is.GreaterThanOrEqualTo(4.5));
-        Assert.That(Ratio(borderMuted, bgCard), Is.GreaterThanOrEqualTo(3.0));
-        Assert.That(Ratio(borderMuted, bgInner), Is.GreaterThanOrEqualTo(3.0));
+        Assert.That(Ratio(controlBorder, bgCard), Is.GreaterThanOrEqualTo(3.0));
+        Assert.That(Ratio(controlBorder, bgInner), Is.GreaterThanOrEqualTo(3.0));
     }
 
     [Test]
-    public void ServerLauncherPalettes_BordersAndText_MeetContrastRequirements()
+    public void ServerLauncherPalettes_ButtonBordersAndText_MeetContrastRequirements()
     {
         var repoRoot = Path.GetFullPath(Path.Combine(Here(), "..", "..", "..", ".."));
         var ui = File.ReadAllText(Path.Combine(repoRoot, "client", "web", "hostwindow", "Ui.cs"));
         var buttonBorder = Regex.Match(ui, @"ButtonBorder\s*=\s*Brush\.Parse\(""(#[^""]+)""\)").Groups[1].Value;
-        var line = Regex.Match(ui, @"Line\s*=\s*Brush\.Parse\(""(#[^""]+)""\)").Groups[1].Value;
         var card = Regex.Match(ui, @"Card\s*=\s*Brush\.Parse\(""(#[^""]+)""\)").Groups[1].Value;
         var buttonBack = Regex.Match(ui, @"ButtonBack\s*=\s*Brush\.Parse\(""(#[^""]+)""\)").Groups[1].Value;
 
         Assert.That(Ratio(buttonBorder, buttonBack), Is.GreaterThanOrEqualTo(3.0));
         Assert.That(Ratio(buttonBorder, card), Is.GreaterThanOrEqualTo(3.0));
-        Assert.That(Ratio(line, card), Is.GreaterThanOrEqualTo(3.0));
     }
 
     private static (int R, int G, int B) ParseBrandRgb(string src, string name)
