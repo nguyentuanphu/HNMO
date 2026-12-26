@@ -1,4 +1,4 @@
-﻿// <copyright file="Launcher.cs" company="HNMO">
+// <copyright file="Launcher.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -55,6 +55,22 @@ public class Launcher : ILauncher
     /// Gets or sets the configured server host name used to label the game window title.
     /// </summary>
     public string? HostName { get; set; }
+
+    /// <summary>
+    /// Gets or sets the optional separate HTTPS/HTTP metadata host (<c>HNMO_WEB_HOST</c>),
+    /// used when <see cref="HostAddress"/> points to a loopback WSS relay forwarder (<c>127.0.0.1</c>).
+    /// </summary>
+    public string? WebHost { get; set; }
+
+    /// <summary>
+    /// Gets or sets the optional metadata URL scheme override (<c>https</c> or <c>http</c>).
+    /// </summary>
+    public string? WebScheme { get; set; }
+
+    /// <summary>
+    /// Gets or sets the optional metadata port override (<c>1..65535</c>).
+    /// </summary>
+    public int? WebPort { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether a failed registry write is ignored.
@@ -115,6 +131,9 @@ public class Launcher : ILauncher
     /// <param name="loginUsername">Optional one-time website login username.</param>
     /// <param name="loginTicket">Optional one-time website login ticket.</param>
     /// <param name="hostName">Optional configured host display name passed via environment.</param>
+    /// <param name="webHost">Optional distinct HTTPS/HTTP metadata host passed via <c>HNMO_WEB_HOST</c>.</param>
+    /// <param name="webScheme">Optional metadata scheme (<c>https</c> or <c>http</c>) passed via <c>HNMO_WEB_SCHEME</c>.</param>
+    /// <param name="webPort">Optional metadata port passed via <c>HNMO_WEB_PORT</c>.</param>
     /// <returns>The start info.</returns>
     public static ProcessStartInfo CreateStartInfo(
         string mainExePath,
@@ -122,7 +141,10 @@ public class Launcher : ILauncher
         int port,
         string? loginUsername = null,
         string? loginTicket = null,
-        string? hostName = null)
+        string? hostName = null,
+        string? webHost = null,
+        string? webScheme = null,
+        int? webPort = null)
     {
         // A full path has only backslashes, so the client's search for "/u" and "/p" can't hit the exe path.
         var fullPath = Path.GetFullPath(mainExePath);
@@ -134,7 +156,11 @@ public class Launcher : ILauncher
         var sanitizedHostName = NormalizeHostNameForEnvironment(hostName);
         var hasHostName = sanitizedHostName is not null;
         var hasInheritedHostName = Environment.GetEnvironmentVariable("HNMO_HOST_NAME") is not null;
-        var needsEnvironment = hasTicket || hasHostName || hasInheritedHostName;
+        var sanitizedWebHost = ClientHost(webHost);
+        var hasWebHost = sanitizedWebHost is not null;
+        var sanitizedWebScheme = webScheme?.Trim().ToLowerInvariant() is "https" or "http" ? webScheme!.Trim().ToLowerInvariant() : null;
+        var hasWebPort = webPort is >= 1 and <= 65535;
+        var needsEnvironment = hasTicket || hasHostName || hasInheritedHostName || hasWebHost || sanitizedWebScheme is not null || hasWebPort;
         var startInfo = new ProcessStartInfo(fullPath)
         {
             WorkingDirectory = workingDir,
@@ -158,6 +184,21 @@ public class Launcher : ILauncher
         else if (!startInfo.UseShellExecute)
         {
             startInfo.Environment.Remove("HNMO_HOST_NAME");
+        }
+
+        if (hasWebHost)
+        {
+            startInfo.Environment["HNMO_WEB_HOST"] = sanitizedWebHost!;
+        }
+
+        if (sanitizedWebScheme is not null)
+        {
+            startInfo.Environment["HNMO_WEB_SCHEME"] = sanitizedWebScheme;
+        }
+
+        if (hasWebPort)
+        {
+            startInfo.Environment["HNMO_WEB_PORT"] = webPort!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         foreach (var argument in BuildArguments(host, port))
@@ -228,7 +269,16 @@ public class Launcher : ILauncher
 
         try
         {
-            Process.Start(CreateStartInfo(this.MainExePath!, clientHost, this.HostPort, this.LoginUsername, this.LoginTicket, this.HostName));
+            Process.Start(CreateStartInfo(
+                this.MainExePath!,
+                clientHost,
+                this.HostPort,
+                this.LoginUsername,
+                this.LoginTicket,
+                this.HostName,
+                this.WebHost,
+                this.WebScheme,
+                this.WebPort));
         }
         finally
         {

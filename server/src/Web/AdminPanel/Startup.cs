@@ -1,4 +1,4 @@
-﻿// <copyright file="Startup.cs" company="HNMO">
+// <copyright file="Startup.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -98,6 +98,8 @@ public class Startup
         services.TryAddSingleton<IInternetCheckService, InternetCheckService>();
         services.TryAddSingleton<IControlBridgeClient, ControlBridgeClient>();
         services.TryAddSingleton<IUpnpPortForwardingService, UpnpPortForwardingService>();
+        services.TryAddSingleton<IDomainTunnelService, DomainTunnelService>();
+        services.TryAddSingleton<IUpnpRouterService, UpnpRouterService>();
         services.TryAddSingleton<ISeasonAdmissionService>(sp =>
         {
             var settings = sp.GetRequiredService<IHostSettingsService>();
