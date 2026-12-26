@@ -196,8 +196,9 @@ internal static class WorldDataMoveTexts
 
     /// <summary>Says what happened and what comes next.</summary>
     /// <param name="state">The state.</param>
+    /// <param name="seasonSixIsDown">Whether Season 6.3 didn't open afterwards or stopped by itself.</param>
     /// <returns>The text in English and in Vietnamese.</returns>
-    internal static (string En, string Vi) Notice(WorldDataMoveState state)
+    internal static (string En, string Vi) Notice(WorldDataMoveState state, bool seasonSixIsDown = false)
     {
         if (state.Reason == MovedBack)
         {
@@ -206,11 +207,16 @@ internal static class WorldDataMoveTexts
         }
 
         var (en, vi) = Explain(state);
+        var (nowEn, nowVi) = seasonSixIsDown
+            ? ("Your data is safe, nothing in it was changed. But Season 6.3 isn't running now: restart HNMO, and if that doesn't help, restart the computer.",
+                "Dữ liệu vẫn an toàn, không có gì bị thay đổi. Nhưng hiện Season 6.3 không chạy: hãy khởi động lại HNMO, nếu vẫn không được thì khởi động lại máy tính.")
+            : ("Nothing was changed, and the games open as before.",
+                "Không có gì bị thay đổi, các game vẫn mở như trước.");
         return state.GaveUp
-            ? ($"The Season 6.3 data couldn't be moved into its own database. {en} Nothing was changed and all games run as before. When it's solved, press \"Try again\" on the Seasons page.",
-                $"Chưa chuyển được dữ liệu Season 6.3 sang cơ sở dữ liệu riêng. {vi} Không có gì bị thay đổi, các game vẫn chạy như trước. Xử lý xong, hãy bấm \"Thử lại\" ở trang Seasons.")
-            : ($"The Season 6.3 data couldn't be moved into its own database. {en} Nothing was changed and all games run as before. HNMO tries it again when you restart it.",
-                $"Chưa chuyển được dữ liệu Season 6.3 sang cơ sở dữ liệu riêng. {vi} Không có gì bị thay đổi, các game vẫn chạy như trước. HNMO sẽ thử lại khi anh/chị khởi động lại.");
+            ? ($"The Season 6.3 data couldn't be moved into its own database. {en} {nowEn} When it's solved, press \"Try again\" on the Seasons page.",
+                $"Chưa chuyển được dữ liệu Season 6.3 sang cơ sở dữ liệu riêng. {vi} {nowVi} Xử lý xong, hãy bấm \"Thử lại\" ở trang Seasons.")
+            : ($"The Season 6.3 data couldn't be moved into its own database. {en} {nowEn} HNMO tries it again when you restart it.",
+                $"Chưa chuyển được dữ liệu Season 6.3 sang cơ sở dữ liệu riêng. {vi} {nowVi} HNMO sẽ thử lại khi anh/chị khởi động lại.");
     }
 
     /// <summary>Says that the data couldn't be brought back.</summary>
