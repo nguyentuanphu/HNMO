@@ -35,6 +35,11 @@ public class CreateCharacterAction
             var character = await this.CreateCharacterAsync(player, characterName, characterClass).ConfigureAwait(false);
             if (character != null)
             {
+                if (player.Account is not ({ IsBot: true } or { IsTemplate: true }))
+                {
+                    HubStatistics.NoteNewCharacter();
+                }
+
                 await player.InvokeViewPlugInAsync<IShowCreatedCharacterPlugIn>(p => p.ShowCreatedCharacterAsync(character)).ConfigureAwait(false);
                 return;
             }

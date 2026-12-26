@@ -216,6 +216,12 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the earliest time (UTC) the hub asked us to retry <c>/api/weekly</c> after a 429.</summary>
     public DateTime? WeeklyNextUtc { get; set; }
 
+    /// <summary>Gets or sets when the hub took the last statistics report (UTC).</summary>
+    public DateTime? LastStatisticsUtc { get; set; }
+
+    /// <summary>Gets or sets the earliest time (UTC) of the next statistics report.</summary>
+    public DateTime? StatisticsNextUtc { get; set; }
+
     /// <summary>Gets or sets the signed HNMO Hub host-account link receipt persisted for offline verification.</summary>
     public HostAccountLinkState? HostAccountLink { get; set; }
 

@@ -1402,6 +1402,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (!devPresetEnabled && !isDemo)
         {
             services.AddHostedService<DeveloperHubWeeklyService>();
+            services.AddHostedService<HubStatisticsService>();
             services.AddHostedService<PublicServerListService>();
         }
     }
