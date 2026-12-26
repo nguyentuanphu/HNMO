@@ -16,7 +16,7 @@ import { healPetAtTrainer } from '../game/petHealing.js';
 import { SocketChoice, seedOfSphere } from '../game/socketChoice.js';
 import type { SocketProblem } from '../game/socketChoice.js';
 import type { Connection } from '../net/connection.js';
-import { ItemWindow, emptyCells, formatGold } from './itemWindows.js';
+import { BUTTONS, ItemWindow, emptyCells, formatGold } from './itemWindows.js';
 import { prepareDocument } from './rml.js';
 import { showMenu } from './gameDialogs.js';
 import type { ItemWindowModel, ItemWindows, PickedItem } from './itemWindows.js';
@@ -200,7 +200,7 @@ export class MixWindow extends ItemWindow<MixModel> {
 
   // Items from the grid always move; a bag item only while the machine is ready and it's a source of a recipe.
   override click(event: MouseEvent): void {
-    if (event.target instanceof Element && event.target.closest('#frame_corner_close, #btn_mix, #socket_list')) return;
+    if (event.target instanceof Element && event.target.closest(`${BUTTONS}, #btn_mix, #socket_list`)) return;
     if (this.state === MixState.REQUESTED) return;
     const source = this.picked.source;
     if (source && !isMixStorage(source.storage) && !this.accepts(source.item, source.storage)) return;

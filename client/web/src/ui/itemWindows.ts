@@ -161,7 +161,7 @@ export class PickedItem {
 }
 
 /** What of a window takes a click for itself, in the page's own look and in the Season 9 frames. */
-const BUTTONS = '#btn_exit, #frame_corner_close, #my_confirm, .inv-btn, .stor-btn, .shop-btn, .trade-btn, .modern-icon-btn-px';
+export const BUTTONS = '#btn_exit, #frame_corner_close, #my_confirm, .inv-btn, .stor-btn, .shop-btn, .trade-btn, .modern-icon-btn-px';
 /** The trade partner's name and level share their strip (32 to 178 units) and get smaller where they are too long for it. */
 const PARTNER_NAME_WIDTH = 78;
 const WEB_CSS = `

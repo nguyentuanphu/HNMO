@@ -176,7 +176,7 @@ purchase_shop	PurchaseInven	g_mcPurchaseInven	item_view	mcPurchaseInven	21	40	32
 mix_inventory	MixInventoryFrame	g_mcMixInven			55	32	327	639	-	-
 mix_inventory	MixInventoryFrame	g_mcMixInven	.mix-header-rail	mcMixInventory/btnDrag	65	57	306	50	12	0
 mix_inventory	MixInventoryFrame	g_mcMixInven	title	mcMixInventory/tfTitle	141	76	156	16.6	12	2
-mix_inventory	MixInventoryFrame	g_mcMixInven	btn_exit	mcMixInventory/btnClose	327	74	19	19	-	-
+mix_inventory	MixInventoryFrame	g_mcMixInven	frame_corner_close	mcMixInventory/btnClose	327	74	19	19	-	-
 mix_inventory	MixInventoryFrame	g_mcMixInven	item_grid	mcMixInventory/isSlot0+mcMixInventory/isSlot31	115	232.5	207.97	103.98	-	-
 mix_inventory	MixInventoryFrame	g_mcMixInven	item_grid_counts	mcMixInventory/isSlot0+mcMixInventory/isSlot31	115	232.5	207.97	103.98	-	-
 mix_inventory	MixInventoryFrame	g_mcMixInven	item_view	mcMixInventory	55	32	327	639	-	-

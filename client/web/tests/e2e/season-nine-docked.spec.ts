@@ -31,6 +31,14 @@ async function open(page: Page, season: string, language = 'vi', broken: () => s
     const w = window as unknown as Shown;
     w.__inventory = inventory;
     w.__windows = new (await load('ui/itemWindows')).ItemWindows({ inventory, parent: document.body });
+    // The windows which their own features make: the chaos machine and the two sides of a personal store.
+    const nothing = (): void => undefined, windows = w.__windows;
+    const options = { inventory, picked: windows.picked, onClose: nothing, onMix: nothing, onOpen: nothing, onCloseStore: nothing };
+    const stores = await load('ui/personalShop');
+    windows.mix = new (await load('ui/mixWindow')).MixWindow(options);
+    windows.store = new stores.MyShopWindow(options);
+    windows.otherStore = new stores.PurchaseShopWindow(options);
+    for (const name of ['mix', 'store', 'otherStore']) windows.dock(windows[name], () => true);
   }, { season, language });
   await show(page);
 }
@@ -104,6 +112,9 @@ const BESIDE = {
   shop: { storage: 5, grids: { item_grid: [120, 0] } },
   trade: { storage: 1, grids: { item_grid: [32, 0] } },
   extension: { storage: 0, grids: { item_grid_1: [32, 76], item_grid_2: [32, 108] } },
+  mix: { storage: 3, grids: { item_grid: [32, 0] } },
+  store: { storage: 0, grids: { item_grid: [32, 204] } },
+  otherStore: { storage: 4, grids: { item_grid: [32, 204] } },
 } as const;
 
 /** Opens a window beside the bag with long names, high amounts and items, and gives what is wrong with it. */
@@ -115,7 +126,10 @@ const beside = (page: Page, name: keyof typeof BESIDE) => page.evaluate(async ({
   Object.assign(windows.trade.view, { partnerName: 'WWWWWWWWWW', partnerLevel: 400, partnerGold: 1999999999, myName: 'WWWWWWWWWW', myGold: 1999999999,
     partner: new Map([[0, item], [31, item]]) });
   if (!windows.bag.isOpen) await windows.bag.open(document.body);
+  if (name === 'mix') { shown.mixType = 12; shown.taxRate = 3; } // a sphere into a socket: the list of sockets shows
+  if (name === 'otherStore') shown.model.shop_owner_text = 'WWWWWWWWWW';
   await shown.open(document.body);
+  if (name === 'store') shown.setStoreOpenState(true);
   windows.placeAll();
   await new Promise((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(resolve); }); });
   const faults: string[] = [], panel = shown.panel as HTMLElement, frame = panel.getBoundingClientRect(), scale = frame.width / panel.offsetWidth;
@@ -132,6 +146,16 @@ const beside = (page: Page, name: keyof typeof BESIDE) => page.evaluate(async ({
     const row = ['btn_insert', 'btn_take', 'btn_lock'].map((id) => panel.querySelector(`#${id}`)!.getBoundingClientRect());
     if (Math.abs((row[0]!.left + row[2]!.right) / 2 - (frame.left + frame.right) / 2) > 2) faults.push('the buttons are not in the middle');
     if (row.some((box, index) => index > 0 && box.left < row[index - 1]!.right)) faults.push('the buttons overlap');
+  }
+  if (name === 'store') {
+    const row = ['hnmo_shop_currency', 'btn_open', 'btn_close', 'hnmo_offtrade_btn'].map((id) => panel.querySelector(`#${id}`)?.getBoundingClientRect());
+    if (row.some((box) => !box?.width || box.left < frame.left || box.right > frame.right || box.bottom > frame.bottom)) faults.push('a button is outside the window');
+    // The frame's own two buttons touch with their see-through edges; ours stand clear of them.
+    if (shown.doc.seasonNine && (row[0]!.right > row[1]!.left || row[2]!.right > row[3]!.left)) faults.push('the buttons overlap');
+  }
+  if (name === 'mix' && shown.doc.seasonNine) {
+    const list = panel.querySelector('#socket_list');
+    if (!list || parseFloat(getComputedStyle(list).fontSize) < 10) faults.push('the sockets are too small to read');
   }
   for (const [id, [count, first]] of Object.entries(grids) as [string, readonly [number, number]][]) {
     const cells = [...panel.querySelectorAll(`#${id} .item-cell`)];

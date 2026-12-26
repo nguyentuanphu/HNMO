@@ -18,7 +18,7 @@ import type { TooltipCharacter, TooltipLine } from '../game/itemTooltip.js';
 import type { Character } from '../game/characters.js';
 import { read } from '../net/packets.js';
 import type { Connection } from '../net/connection.js';
-import { ItemWindow, emptyCells, formatGold } from './itemWindows.js';
+import { BUTTONS, ItemWindow, emptyCells, formatGold } from './itemWindows.js';
 import type { ItemWindowModel, ItemWindows, PickedItem } from './itemWindows.js';
 import { prepareDocument } from './rml.js';
 import * as THREE from 'three';
@@ -36,6 +36,10 @@ const SHOP_LOOK = `${gameButtonLook('#hnmo_offtrade_btn')}
   box-sizing: border-box; height: 23px; padding: 0 8px; border: 0; background: none; appearance: none; font-size: 11px; cursor: pointer; pointer-events: auto;
   color: token(text-input); decorator: tiled-horizontal(hnmo-field-l, hnmo-field-m, hnmo-field-r);
 }
+/* In the Season 9 frame: beside its two buttons, on the same plates. */
+.s9-frame :is(#hnmo_shop_currency, #hnmo_offtrade_btn) { top: 235px; width: 72px; height: 29px; box-sizing: border-box; padding: 0 4px; font-size: 11px; line-height: 29px; text-align: center; border: 0; color: #d8c8a8; }
+.s9-frame #hnmo_shop_currency { left: 20px; }
+.s9-frame #hnmo_offtrade_btn { right: 20px; }
 #hnmo_shop_currency option { color: #000000; }
 `;
 
@@ -212,9 +216,10 @@ export class MyShopWindow extends ItemWindow<MyShopModel> {
       for (const type of ['keydown', 'keyup', 'keypress'] as const) field.addEventListener(type, (event) => event.stopPropagation());
     }
     if (!this.currencySelect) {
-      const host = this.doc.root.querySelector('.shop-btn')?.parentElement ?? this.doc.root;
+      const host = this.doc.$('#panel') ?? this.doc.root;
       const sel = document.createElement('select');
       sel.id = 'hnmo_shop_currency';
+      sel.className = 's9-like-btn_open';
       sel.setAttribute('data-testid', 'shop-currency-select');
       sel.addEventListener('change', (event) => {
         event.stopPropagation();
@@ -229,10 +234,11 @@ export class MyShopWindow extends ItemWindow<MyShopModel> {
     }
     this.syncCurrencyOptions(this.currencyOptions);
     if (!this.offTradeBtn) {
-      const host = this.doc.root.querySelector('.shop-btn')?.parentElement ?? this.doc.root;
+      const host = this.doc.$('#panel') ?? this.doc.root;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.id = 'hnmo_offtrade_btn';
+      btn.className = 's9-like-btn_open';
       btn.addEventListener('click', (event) => { event.stopPropagation(); this.onOffTrade?.(); });
       host.appendChild(btn);
       this.offTradeBtn = btn;
@@ -286,7 +292,7 @@ export class MyShopWindow extends ItemWindow<MyShopModel> {
   }
 
   override click(event: MouseEvent): void {
-    if (event.target instanceof Element && event.target.closest('#frame_corner_close, .shop-btn, #shop_title, #hnmo_shop_currency')) return;
+    if (event.target instanceof Element && event.target.closest(`${BUTTONS}, #shop_title, #hnmo_shop_currency`)) return;
     const source = this.picked.source;
     // An item from the bag or the equipment: its price first (the dialog), then the move.
     if (source && !(source.storage === Storage.INVENTORY && source.slot >= STORE_GRID.firstSlot)) {
@@ -332,7 +338,7 @@ export class PurchaseShopWindow extends ItemWindow<PurchaseModel> {
   override get items(): Map<number, Item> { return this.stock; }
 
   override click(event: MouseEvent): void {
-    if (event.target instanceof Element && event.target.closest('#frame_corner_close, .shop-btn-exit')) return;
+    if (event.target instanceof Element && event.target.closest(BUTTONS)) return;
     if (this.picked.source) return; // the store is locked (LockInventory)
     const slot = this.itemAtGridSlot(this.gridSlotAt(this.pointOf(event)));
     const item = slot === null ? undefined : this.stock.get(slot);
