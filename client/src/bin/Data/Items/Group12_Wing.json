@@ -4748,11 +4748,11 @@
       "description": [
         {
           "text": "@damageIncrease",
-          "values": {"percent": "table:wingDamageIncrease2nd"}
+          "values": {"percent": "table:cloakOfDeathDamageIncrease"}
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:wingDamageAbsorb2nd"}
+          "values": {"percent": "table:cloakOfDeathDamageAbsorb"}
         },
         {
           "text": "@increaseSpeed"
@@ -4787,11 +4787,11 @@
       "description": [
         {
           "text": "@damageIncrease",
-          "values": {"percent": "table:wingDamageIncrease2nd"}
+          "values": {"percent": "table:wingsOfChaosDamageIncrease"}
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:wingDamageAbsorb2nd"}
+          "values": {"percent": "table:wingsOfChaosDamageAbsorb"}
         },
         {
           "text": "@increaseSpeed"
@@ -4826,11 +4826,11 @@
       "description": [
         {
           "text": "@damageIncrease",
-          "values": {"percent": "table:wingDamageIncrease2nd"}
+          "values": {"percent": "table:wingsOfMagicAndLifeDamageIncrease"}
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:wingDamageAbsorb2nd"}
+          "values": {"percent": "table:wingsOfMagicAndLifeDamageAbsorb"}
         },
         {
           "text": "@increaseSpeed"
@@ -4866,11 +4866,11 @@
       "description": [
         {
           "text": "@damageIncrease",
-          "values": {"percent": "table:wingDamageIncrease2nd"}
+          "values": {"percent": "table:wingsOfMagicAndLifeDamageIncrease"}
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:wingDamageAbsorb2nd"}
+          "values": {"percent": "table:wingsOfMagicAndLifeDamageAbsorb"}
         },
         {
           "text": "@increaseSpeed"

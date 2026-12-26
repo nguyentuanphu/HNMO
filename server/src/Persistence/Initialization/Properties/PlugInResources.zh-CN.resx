@@ -571,6 +571,8 @@
   <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>在锤、矛、火之书、风之书、雷之书精通以及召唤兽强化的提示中显示百分比。此前显示 0.09 而不是 9。技能效果不变。</value></data>
   <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>苹果在任何等级都能恢复生命</value></data>
   <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>苹果恢复最大生命值的 10%，与原版游戏一致。此前从 50 级起不再恢复生命。您自行修改过的设置会保留。</value></data>
+  <data name="SeasonNineWingValuesUpdatePlugIn_Name" xml:space="preserve"><value>第九季翅膀：采用参考数据的伤害与吸收</value></data>
+  <data name="SeasonNineWingValuesUpdatePlugIn_Description" xml:space="preserve"><value>死亡披风、混沌之翼、魔法之翼和生命之翼各自采用参考数据的伤害提升与伤害吸收。此前四者都使用二代翅膀的数值。您修改过的数值会保留。</value></data>
   <data name="CapeOfLordAbsorptionUpdatePlugIn_Name" xml:space="preserve"><value>王者披风：每级吸收 1% 伤害</value></data>
   <data name="CapeOfLordAbsorptionUpdatePlugIn_Description" xml:space="preserve"><value>王者披风吸收 10% 的伤害，每个强化等级再增加 1%（此前为每级 2%），与参考数据一致。翅膀和其他披风保持不变。您修改过的数值会保留。</value></data>
   <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>十个任务的怪物</value></data>
