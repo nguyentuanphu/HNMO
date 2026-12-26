@@ -49,6 +49,7 @@ public sealed class ArchivedActivityCleanupPostgresTests
     public async Task CleanupAsync_WhenBackupVerifyFails_DeletesNothing()
     {
         var (dbName, connStr) = await this.CreateDisposableDbAsync("s63").ConfigureAwait(false);
+        var backupDir = Path.Combine(this._backupDir, "verify");
         try
         {
             await InsertArchivedRowAsync(connStr, "old-1", """{"status":"settled"}""", DateTime.UtcNow.AddDays(-120)).ConfigureAwait(false);
@@ -58,7 +59,7 @@ public sealed class ArchivedActivityCleanupPostgresTests
                 await ArchivedActivityCleanup.CleanupAsync(
                     connStr,
                     "Season 6.3",
-                    this._backupDir,
+                    backupDir,
                     90,
                     beforeBackupVerifyAsync: async (path, _) =>
                     {
@@ -66,7 +67,7 @@ public sealed class ArchivedActivityCleanupPostgresTests
                     }).ConfigureAwait(false));
 
             Assert.That(await CountArchivedRowsAsync(connStr).ConfigureAwait(false), Is.EqualTo(2));
-            Assert.That(Directory.GetFiles(this._backupDir, "activity-cleanup-season-6-3-*.jsonl.gz"), Is.Empty);
+            Assert.That(Directory.GetFiles(backupDir, "activity-cleanup-*.jsonl.gz"), Is.Empty);
         }
         finally
         {
@@ -79,6 +80,7 @@ public sealed class ArchivedActivityCleanupPostgresTests
     public async Task CleanupAsync_WhenContentModifiedWithSameRowCount_FailsHashAndDeletesNothing()
     {
         var (dbName, connStr) = await this.CreateDisposableDbAsync("hash").ConfigureAwait(false);
+        var backupDir = Path.Combine(this._backupDir, "hash");
         try
         {
             await InsertArchivedRowAsync(connStr, "old-1", """{"status":"settled"}""", DateTime.UtcNow.AddDays(-120)).ConfigureAwait(false);
@@ -88,7 +90,7 @@ public sealed class ArchivedActivityCleanupPostgresTests
                 await ArchivedActivityCleanup.CleanupAsync(
                     connStr,
                     "Season 6.3",
-                    this._backupDir,
+                    backupDir,
                     90,
                     beforeBackupVerifyAsync: async (path, _) =>
                     {
@@ -100,7 +102,39 @@ public sealed class ArchivedActivityCleanupPostgresTests
                     }).ConfigureAwait(false));
 
             Assert.That(await CountArchivedRowsAsync(connStr).ConfigureAwait(false), Is.EqualTo(2));
-            Assert.That(Directory.GetFiles(this._backupDir, "activity-cleanup-season-6-3-*.jsonl.gz"), Is.Empty);
+            Assert.That(Directory.GetFiles(backupDir, "activity-cleanup-*.jsonl.gz"), Is.Empty);
+        }
+        finally
+        {
+            await this.DropDisposableDbAsync(dbName).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>When the commit of a deletion fails, nobody knows whether the rows are gone: the verified backup stays.</summary>
+    [Test]
+    public async Task CleanupAsync_WhenCommitFails_KeepsTheBackup()
+    {
+        var (dbName, connStr) = await this.CreateDisposableDbAsync("commit").ConfigureAwait(false);
+        var backupDir = Path.Combine(this._backupDir, "commit");
+        try
+        {
+            await InsertArchivedRowAsync(connStr, "old-1", """{"status":"settled"}""", DateTime.UtcNow.AddDays(-120)).ConfigureAwait(false);
+            await using (var connection = new NpgsqlConnection(connStr))
+            {
+                await connection.OpenAsync().ConfigureAwait(false);
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    CREATE FUNCTION hnmo.fail_at_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'commit failed'; END $$;
+                    CREATE CONSTRAINT TRIGGER fail_at_commit AFTER DELETE ON hnmo.archived_feature_state
+                        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hnmo.fail_at_commit();
+                    """;
+                await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            Assert.ThrowsAsync<PostgresException>(async () =>
+                await ArchivedActivityCleanup.CleanupAsync(connStr, "Season 6.3", backupDir, 90).ConfigureAwait(false));
+
+            Assert.That(Directory.GetFiles(backupDir, "activity-cleanup-*.jsonl.gz"), Has.Length.EqualTo(1));
         }
         finally
         {

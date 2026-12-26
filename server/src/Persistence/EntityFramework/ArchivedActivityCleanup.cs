@@ -155,123 +155,124 @@ public static class ArchivedActivityCleanup
             var backupPath = Path.Combine(backupDirectory, fileName);
 
             var writtenCount = 0L;
-            var firstBatchDeleted = false;
+            var isBackupVerified = false;
             string expectedHashHex;
 
             try
             {
                 await using (var selectCmd = sessionConn.CreateCommand())
-            {
-                selectCmd.CommandTimeout = CommandTimeoutSeconds;
-                selectCmd.CommandText = """
-                    SELECT a.scope_id, a.payload_json::text, a.updated_at_utc, a.archived_at_utc
-                    FROM _cleanup_targets c
-                    JOIN hnmo.archived_feature_state a
-                      ON a.ctid = c.row_ctid
-                     AND a.scope_id = c.scope_id
-                     AND a.archived_at_utc = c.archived_at_utc
-                    ORDER BY c.seq ASC;
-                    """;
-
-                await using var reader = await selectCmd.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
-                await using var fs = new FileStream(backupPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 65536, useAsync: true);
-                using var writeHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-
-                await using (var gzip = new GZipStream(fs, CompressionLevel.SmallestSize, leaveOpen: true))
-                await using (var writer = new StreamWriter(gzip, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), bufferSize: 65536, leaveOpen: true))
                 {
-                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    selectCmd.CommandTimeout = CommandTimeoutSeconds;
+                    selectCmd.CommandText = """
+                        SELECT a.scope_id, a.payload_json::text, a.updated_at_utc, a.archived_at_utc
+                        FROM _cleanup_targets c
+                        JOIN hnmo.archived_feature_state a
+                          ON a.ctid = c.row_ctid
+                         AND a.scope_id = c.scope_id
+                         AND a.archived_at_utc = c.archived_at_utc
+                        ORDER BY c.seq ASC;
+                        """;
+
+                    await using var reader = await selectCmd.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
+                    await using var fs = new FileStream(backupPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 65536, useAsync: true);
+                    using var writeHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+                    await using (var gzip = new GZipStream(fs, CompressionLevel.SmallestSize, leaveOpen: true))
+                    await using (var writer = new StreamWriter(gzip, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), bufferSize: 65536, leaveOpen: true))
                     {
-                        var scopeId = reader.GetString(0);
-                        var payloadJson = reader.GetString(1);
-                        var updatedAtUtc = reader.GetDateTime(2);
-                        var archivedAtUtc = reader.GetDateTime(3);
+                        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                        {
+                            var scopeId = reader.GetString(0);
+                            var payloadJson = reader.GetString(1);
+                            var updatedAtUtc = reader.GetDateTime(2);
+                            var archivedAtUtc = reader.GetDateTime(3);
 
-                        var line = FormatBackupLine(scopeId, payloadJson, updatedAtUtc, archivedAtUtc);
-                        var lineBytes = Encoding.UTF8.GetBytes(line);
-                        writeHash.AppendData(lineBytes);
-                        await writer.WriteAsync(line).ConfigureAwait(false);
-                        await writer.WriteAsync('\n').ConfigureAwait(false);
+                            var line = FormatBackupLine(scopeId, payloadJson, updatedAtUtc, archivedAtUtc);
+                            var lineBytes = Encoding.UTF8.GetBytes(line);
+                            writeHash.AppendData(lineBytes);
+                            await writer.WriteAsync(line).ConfigureAwait(false);
+                            await writer.WriteAsync('\n').ConfigureAwait(false);
 
-                        writtenCount++;
+                            writtenCount++;
+                        }
+                    }
+
+                    // Writer and GZipStream are now closed so the final deflate block and gzip trailer are written before flushing to disk.
+                    await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
+                    await Task.Run(() => fs.Flush(flushToDisk: true), cancellationToken).ConfigureAwait(false);
+
+                    expectedHashHex = Convert.ToHexString(writeHash.GetHashAndReset());
+                }
+
+                if (writtenCount == 0)
+                {
+                    File.Delete(backupPath);
+                    return new ArchivedActivityCleanupResult(0, string.Empty, string.Empty);
+                }
+
+                if (beforeBackupVerifyAsync is not null)
+                {
+                    await beforeBackupVerifyAsync(backupPath, checked((int)Math.Min(writtenCount, int.MaxValue))).ConfigureAwait(false);
+                }
+
+                var (verifiedCount, verifiedHashHex) = await VerifyBackupWithHashAsync(backupPath, cancellationToken).ConfigureAwait(false);
+                if (verifiedCount != writtenCount)
+                {
+                    throw new InvalidDataException($"Backup verification failed: expected {writtenCount} rows, found {verifiedCount}.");
+                }
+
+                if (!string.Equals(verifiedHashHex, expectedHashHex, StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException("Backup verification failed: content hash mismatch.");
+                }
+
+                // From here on rows may be gone, even when an error is reported: a commit whose answer gets lost may have worked.
+                isBackupVerified = true;
+                var totalDeleted = 0;
+                for (long afterSeq = 0; afterSeq < writtenCount; afterSeq += batchSize)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var upToSeq = afterSeq + batchSize;
+
+                    await using var tx = await sessionConn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                    await using var deleteCmd = sessionConn.CreateCommand();
+                    deleteCmd.Transaction = tx;
+                    deleteCmd.CommandTimeout = CommandTimeoutSeconds;
+                    deleteCmd.CommandText = """
+                        WITH deleted_rows AS (
+                            DELETE FROM hnmo.archived_feature_state t
+                            USING _cleanup_targets c
+                            WHERE c.seq > @afterSeq
+                              AND c.seq <= @upToSeq
+                              AND t.ctid = c.row_ctid
+                              AND t.scope_id = c.scope_id
+                              AND t.archived_at_utc = c.archived_at_utc
+                            RETURNING 1
+                        )
+                        SELECT COUNT(*)::int FROM deleted_rows;
+                        """;
+                    deleteCmd.Parameters.AddWithValue("afterSeq", afterSeq);
+                    deleteCmd.Parameters.AddWithValue("upToSeq", upToSeq);
+
+                    var deleted = Convert.ToInt32(await deleteCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
+                    await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+
+                    if (deleted > 0)
+                    {
+                        totalDeleted += deleted;
+
+                        if (onBatchDeletedAsync is not null)
+                        {
+                            await onBatchDeletedAsync(deleted).ConfigureAwait(false);
+                        }
                     }
                 }
 
-                // Writer and GZipStream are now closed so the final deflate block and gzip trailer are written before flushing to disk.
-                await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
-                await Task.Run(() => fs.Flush(flushToDisk: true), cancellationToken).ConfigureAwait(false);
-
-                expectedHashHex = Convert.ToHexString(writeHash.GetHashAndReset());
-            }
-
-            if (writtenCount == 0)
-            {
-                File.Delete(backupPath);
-                return new ArchivedActivityCleanupResult(0, string.Empty, string.Empty);
-            }
-
-            if (beforeBackupVerifyAsync is not null)
-            {
-                await beforeBackupVerifyAsync(backupPath, checked((int)Math.Min(writtenCount, int.MaxValue))).ConfigureAwait(false);
-            }
-
-            var (verifiedCount, verifiedHashHex) = await VerifyBackupWithHashAsync(backupPath, cancellationToken).ConfigureAwait(false);
-            if (verifiedCount != writtenCount)
-            {
-                throw new InvalidDataException($"Backup verification failed: expected {writtenCount} rows, found {verifiedCount}.");
-            }
-
-            if (!string.Equals(verifiedHashHex, expectedHashHex, StringComparison.Ordinal))
-            {
-                throw new InvalidDataException("Backup verification failed: content hash mismatch.");
-            }
-
-            var totalDeleted = 0;
-            for (long afterSeq = 0; afterSeq < writtenCount; afterSeq += batchSize)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var upToSeq = afterSeq + batchSize;
-
-                await using var tx = await sessionConn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-                await using var deleteCmd = sessionConn.CreateCommand();
-                deleteCmd.Transaction = tx;
-                deleteCmd.CommandTimeout = CommandTimeoutSeconds;
-                deleteCmd.CommandText = """
-                    WITH deleted_rows AS (
-                        DELETE FROM hnmo.archived_feature_state t
-                        USING _cleanup_targets c
-                        WHERE c.seq > @afterSeq
-                          AND c.seq <= @upToSeq
-                          AND t.ctid = c.row_ctid
-                          AND t.scope_id = c.scope_id
-                          AND t.archived_at_utc = c.archived_at_utc
-                        RETURNING 1
-                    )
-                    SELECT COUNT(*)::int FROM deleted_rows;
-                    """;
-                deleteCmd.Parameters.AddWithValue("afterSeq", afterSeq);
-                deleteCmd.Parameters.AddWithValue("upToSeq", upToSeq);
-
-                var deleted = Convert.ToInt32(await deleteCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
-                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-
-                if (deleted > 0)
-                {
-                    firstBatchDeleted = true;
-                    totalDeleted += deleted;
-
-                    if (onBatchDeletedAsync is not null)
-                    {
-                        await onBatchDeletedAsync(deleted).ConfigureAwait(false);
-                    }
-                }
-            }
-
-            return new ArchivedActivityCleanupResult(totalDeleted, fileName, backupPath);
+                return new ArchivedActivityCleanupResult(totalDeleted, fileName, backupPath);
             }
             catch
             {
-                if (!firstBatchDeleted && File.Exists(backupPath))
+                if (!isBackupVerified && File.Exists(backupPath))
                 {
                     try
                     {
