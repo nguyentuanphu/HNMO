@@ -28,7 +28,7 @@ public class ObjectsOutOfScopePlugIn : JsViewPlugInBase, IObjectsOutOfScopePlugI
     /// <param name="players">The objects.</param>
     /// <param name="playersChangedCallback">The objects changed callback.</param>
     public ObjectsOutOfScopePlugIn(IJSRuntime jsRuntime, ILoggerFactory loggerFactory, string worldAccessor, CancellationToken cancellationToken, ConcurrentDictionary<int, Player> players, Action playersChangedCallback)
-        : base(jsRuntime, loggerFactory, $"{worldAccessor}.removeObject", cancellationToken)
+        : base(jsRuntime, loggerFactory, $"{worldAccessor}.removeObjects", cancellationToken)
     {
         this._players = players;
         this._playersChangedCallback = playersChangedCallback;
@@ -39,17 +39,22 @@ public class ObjectsOutOfScopePlugIn : JsViewPlugInBase, IObjectsOutOfScopePlugI
     {
         try
         {
+            if (this.CancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
             var isPlayerInvolved = false;
+            var ids = new List<int>();
             foreach (var obj in objects)
             {
                 isPlayerInvolved = this._players.TryRemove(obj.Id, out _) | isPlayerInvolved;
+                ids.Add(obj.Id);
+            }
 
-                if (this.CancellationToken.IsCancellationRequested)
-                {
-                    return;
-                }
-
-                await this.InvokeAsync(obj.Id).ConfigureAwait(false);
+            if (ids.Count > 0)
+            {
+                await this.InvokeAsync(ids).ConfigureAwait(false);
             }
 
             if (isPlayerInvolved)
