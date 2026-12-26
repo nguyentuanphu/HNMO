@@ -95,6 +95,7 @@ public class UpdateCharacterStatsExtendedPlugIn : IUpdateCharacterStatsPlugIn
         }
 
         await connection.SendAsync(WritePacket).ConfigureAwait(false);
+        await connection.SendLargeLevelUpPointsAsync(character.LevelUpPoints).ConfigureAwait(false);
 
         if (BaseStats.Any(stat => attributes[stat] > ushort.MaxValue))
         {

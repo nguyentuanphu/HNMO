@@ -3690,7 +3690,7 @@ void main() {
 .s9w-party_info :is(#title, .party-name, .party-map, .party-coord, .party-hp-text, .party-empty-msg) { font-size: 11px !important; }
 .s9w-friend_shell .actions .btn { font-size: 6.875px !important; padding: 0 1px !important; letter-spacing: -0.3px !important; }
 .s9w-move_command #list_box { overflow-y: auto !important; overflow-x: hidden !important; }
-.s9w-generic_confirm_dialog .s9-button { display: flex !important; align-items: center !important; justify-content: center !important; padding: 0 !important; }
+.s9w-generic_confirm_dialog .s9-button:not(.hidden) { display: flex !important; align-items: center !important; justify-content: center !important; padding: 0 !important; }
 .s9w-option_window .opt-nav { gap: 2px !important; }
 .s9w-option_window .opt-nav-item { height: 26px !important; line-height: 26px !important; font-size: 11px !important; }
 .s9w-option_window .opt-pane { top: 156px !important; height: 414px !important; }

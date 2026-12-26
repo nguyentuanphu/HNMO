@@ -81,7 +81,8 @@ export interface CharacterMachine {
   defense: number;
 }
 
-const word = (value: number) => Math.trunc(value) & 0xffff;
+/** A whole number without a limit: the desktop's 16 bits start again at 0 above 65,535, the server's values don't. */
+const whole = (value: number) => Math.trunc(value);
 const isEmpty = (item: WornItem | null): item is null => item === null;
 const kindOf = (item: WornItem | null) => item?.values.weaponKind ?? null;
 const typeOf = (item: WornItem | null) => item?.values.type ?? -1;
@@ -138,15 +139,15 @@ export function areItemOptionsActive(item: WornItem | null, hero: HeroStats): it
 /** PlusSpecial: the value plus the item's options of an effect. */
 export function plusSpecial(value: number, effect: string, item: WornItem | null, hero: HeroStats): number {
   if (!areItemOptionsActive(item, hero)) return value;
-  for (const option of item.values.options) if (option.effect === effect) value = word(value + option.value);
+  for (const option of item.values.options) if (option.effect === effect) value = whole(value + option.value);
   return value;
 }
 
-/** PlusSpecialPercentOfSlot: the value raised by the item's per cent options of an effect, up to 65535. */
+/** PlusSpecialPercentOfSlot: the value raised by the item's per cent options of an effect. */
 export function plusSpecialPercent(value: number, effect: string, item: WornItem | null, hero: HeroStats): number {
   if (!areItemOptionsActive(item, hero)) return value;
   for (const option of item.values.options) {
-    if (option.effect === effect) value = Math.min(value + Math.trunc(value * option.value / 100), 0xffff);
+    if (option.effect === effect) value += Math.trunc(value * option.value / 100);
   }
   return value;
 }
@@ -179,29 +180,29 @@ function calculateDamage(hero: HeroStats, equipment: WornEquipment): AttackDamag
       default: min = d(strength, 8); max = d(strength, 4); break;
     }
   }
-  const damage: AttackDamage = { minRight: word(min), maxRight: word(max), minLeft: word(min), maxLeft: word(max) };
+  const damage: AttackDamage = { minRight: whole(min), maxRight: whole(max), minLeft: whole(min), maxLeft: whole(max) };
 
   const wing = equipment[Slot.WING];
   if (wing && wing.values.baseDurability !== 0) {
     const percent = durabilityPercent(wing, true);
     let wingMin = plusSpecial(0, 'improveDamage', wing, hero);
     let wingMax = plusSpecial(0, 'improveDamage', wing, hero);
-    wingMin -= word(wingMin * percent);
-    wingMax -= word(wingMax * percent);
-    damage.minRight = word(damage.minRight + wingMin); damage.maxRight = word(damage.maxRight + wingMax);
-    damage.minLeft = word(damage.minLeft + wingMin); damage.maxLeft = word(damage.maxLeft + wingMax);
+    wingMin -= whole(wingMin * percent);
+    wingMax -= whole(wingMax * percent);
+    damage.minRight = whole(damage.minRight + wingMin); damage.maxRight = whole(damage.maxRight + wingMax);
+    damage.minLeft = whole(damage.minLeft + wingMin); damage.maxLeft = whole(damage.maxLeft + wingMax);
   }
 
   if (right && right.durability !== 0) {
     const percent = durabilityPercent(right);
     let weaponMin = plusSpecial(right.values.damageMin, 'improveDamage', right, hero);
     let weaponMax = plusSpecial(right.values.damageMax, 'improveDamage', right, hero);
-    weaponMin = word(weaponMin - word(weaponMin * percent));
-    weaponMax = word(weaponMax - word(weaponMax * percent));
+    weaponMin = whole(weaponMin - whole(weaponMin * percent));
+    weaponMax = whole(weaponMax - whole(weaponMax * percent));
     if (isStaffOrBook(right)) {
-      damage.minLeft = word(damage.minLeft + weaponMin); damage.maxLeft = word(damage.maxLeft + weaponMax);
+      damage.minLeft = whole(damage.minLeft + weaponMin); damage.maxLeft = whole(damage.maxLeft + weaponMax);
     } else {
-      damage.minRight = word(damage.minRight + weaponMin); damage.maxRight = word(damage.maxRight + weaponMax);
+      damage.minRight = whole(damage.minRight + weaponMin); damage.maxRight = whole(damage.maxRight + weaponMax);
     }
     damage.minRight = plusSpecialPercent(plusSpecial(damage.minRight, 'improveDamageLevel', right, hero), 'improveDamagePercent', right, hero);
     damage.maxRight = plusSpecialPercent(plusSpecial(damage.maxRight, 'improveDamageLevel', right, hero), 'improveDamagePercent', right, hero);
@@ -211,9 +212,9 @@ function calculateDamage(hero: HeroStats, equipment: WornEquipment): AttackDamag
     const percent = durabilityPercent(left);
     let weaponMin = plusSpecial(left.values.damageMin, 'improveDamage', left, hero);
     let weaponMax = plusSpecial(left.values.damageMax, 'improveDamage', left, hero);
-    weaponMin = word(weaponMin - word(weaponMin * percent));
-    weaponMax = word(weaponMax - word(weaponMax * percent));
-    damage.minLeft = word(damage.minLeft + weaponMin); damage.maxLeft = word(damage.maxLeft + weaponMax);
+    weaponMin = whole(weaponMin - whole(weaponMin * percent));
+    weaponMax = whole(weaponMax - whole(weaponMax * percent));
+    damage.minLeft = whole(damage.minLeft + weaponMin); damage.maxLeft = whole(damage.maxLeft + weaponMax);
     damage.minLeft = plusSpecialPercent(plusSpecial(damage.minLeft, 'improveDamageLevel', left, hero), 'improveDamagePercent', left, hero);
     damage.maxLeft = plusSpecialPercent(plusSpecial(damage.maxLeft, 'improveDamageLevel', left, hero), 'improveDamagePercent', left, hero);
   }
@@ -235,12 +236,12 @@ function calculateDamage(hero: HeroStats, equipment: WornEquipment): AttackDamag
   if (isBowCrossbowOrAmmunition(right) && isBowCrossbowOrAmmunition(left)) {
     if (typeOf(left) === ITEM.BOLT && (left?.level ?? 0) >= 1) {
       const factor = ((left?.level ?? 0) * 2 + 1) * 0.01;
-      damage.minRight = word(damage.minRight + word(damage.minRight * factor + 1));
-      damage.maxRight = word(damage.maxRight + word(damage.maxRight * factor + 1));
+      damage.minRight = whole(damage.minRight + whole(damage.minRight * factor + 1));
+      damage.maxRight = whole(damage.maxRight + whole(damage.maxRight * factor + 1));
     } else if (typeOf(right) === ITEM.ARROWS && (right?.level ?? 0) >= 1) {
       const factor = ((right?.level ?? 0) * 2 + 1) * 0.01;
-      damage.minLeft = word(damage.minLeft + word(damage.minLeft * factor + 1));
-      damage.maxLeft = word(damage.maxLeft + word(damage.maxLeft * factor + 1));
+      damage.minLeft = whole(damage.minLeft + whole(damage.minLeft * factor + 1));
+      damage.maxLeft = whole(damage.maxLeft + whole(damage.maxLeft * factor + 1));
     }
   }
   return damage;
@@ -254,8 +255,8 @@ function calculateMagicDamage(hero: HeroStats, equipment: WornEquipment): { min:
   if (wing) {
     const percent = calcDurabilityPercent(wing.durability, wing.values.baseDurability, wing.level, 0, 0);
     const value = plusSpecial(0, 'improveMagic', wing, hero);
-    min = word(min + value - word(value * percent));
-    max = word(max + value - word(value * percent));
+    min = whole(min + value - whole(value * percent));
+    max = whole(max + value - whole(value * percent));
   }
   // The option of the damage kind its wizardry takes: a magic sword's damage option, else its wizardry option.
   const optionOf = (item: WornItem | null) => plusSpecial(0, item?.values.raisesWizardry ? 'improveDamage' : 'improveMagic', item, hero);
@@ -266,8 +267,8 @@ function calculateMagicDamage(hero: HeroStats, equipment: WornEquipment): { min:
   if (right && right.durability !== 0) {
     const percent = durabilityPercent(right);
     const value = optionOf(right);
-    min = word(min + value - word(value * percent));
-    max = word(max + value - word(value * percent));
+    min = whole(min + value - whole(value * percent));
+    max = whole(max + value - whole(value * percent));
     raiseByLevel(right);
   }
   if (left && left.durability !== 0 && hero.classIndex !== BaseClass.SUMMONER) {
@@ -275,8 +276,8 @@ function calculateMagicDamage(hero: HeroStats, equipment: WornEquipment): { min:
     if (isWeaponOrAmmunition(left)) {
       const value = optionOf(left);
       if (hero.classIndex !== BaseClass.DARK) {
-        min = word(min + value - word(value * percent));
-        max = word(max + value - word(value * percent));
+        min = whole(min + value - whole(value * percent));
+        max = whole(max + value - whole(value * percent));
       }
       raiseByLevel(left);
     }
@@ -299,15 +300,15 @@ function calculateCurseDamage(hero: HeroStats, equipment: WornEquipment): { min:
   if (wing) {
     const percent = calcDurabilityPercent(wing.durability, wing.values.baseDurability, wing.level, 0, 0);
     let value = plusSpecial(0, 'improveCurse', wing, hero);
-    value -= word(value * percent);
-    min = word(min + value); max = word(max + value);
+    value -= whole(value * percent);
+    min = whole(min + value); max = whole(max + value);
   }
   const left = equipment[Slot.LEFT];
   if (left && left.durability !== 0) {
     const percent = durabilityPercent(left);
     const value = plusSpecial(0, 'improveCurse', left, hero);
-    min = word(min + value - word(value * percent));
-    max = word(max + value - word(value * percent));
+    min = whole(min + value - whole(value * percent));
+    max = whole(max + value - whole(value * percent));
     min = plusSpecialPercent(plusSpecial(min, 'improveMagicLevel', left, hero), 'improveMagicPercent', left, hero);
     max = plusSpecialPercent(plusSpecial(max, 'improveMagicLevel', left, hero), 'improveMagicPercent', left, hero);
   }
@@ -361,9 +362,9 @@ function calculateSuccessfulBlocking(hero: HeroStats, equipment: WornEquipment):
   const left = equipment[Slot.LEFT];
   if (left && left.durability !== 0) {
     const percent = durabilityPercent(left);
-    blocking = word(blocking + left.values.blockRate - word(left.values.blockRate * percent));
+    blocking = whole(blocking + left.values.blockRate - whole(left.values.blockRate * percent));
     const option = plusSpecial(0, 'improveBlocking', left, hero);
-    blocking = word(blocking + option - word(option * percent));
+    blocking = whole(blocking + option - whole(option * percent));
     blocking = plusSpecialPercent(blocking, 'improveBlockingPercent', left, hero);
   }
   for (const slot of [Slot.HELM, Slot.ARMOR, Slot.PANTS, Slot.GLOVES, Slot.BOOTS, Slot.RING_LEFT, Slot.RING_RIGHT]) {
@@ -411,14 +412,14 @@ function calculateDefense(hero: HeroStats, equipment: WornEquipment): number {
     const item = equipment[slot];
     if (!item || item.durability === 0) continue;
     let value = plusSpecial(item.values.defense, 'improveDefense', item, hero);
-    value -= word(value * durabilityPercent(item, slot === Slot.WING));
-    worn = word(worn + value);
+    value -= whole(value * durabilityPercent(item, slot === Slot.WING));
+    worn = whole(worn + value);
   }
-  defense = word(defense + worn);
+  defense = whole(defense + worn);
   const { levelSet, addDefense } = fullSetLevel(hero, equipment);
   if (addDefense) {
     const bonus = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3][levelSet - 10] ?? 0;
-    defense = word(defense + word(defense * Math.fround(bonus)));
+    defense = whole(defense + whole(defense * Math.fround(bonus)));
   }
   return defense;
 }
