@@ -7,7 +7,7 @@ import { isTouchViewport, openDocument, prepareDocument, type RmlDocument, type 
 import type { Party } from '../game/party.js';
 import type { Connection } from '../net/connection.js';
 import { nativeTextPx, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
-import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 interface MemberRow {
   index: number; name: string; map_text: string; coord_text: string; hp_text: string; hp_percent: number;
@@ -141,24 +141,17 @@ export class PartyWindow {
     const unit = frame ? SEASON_NINE_UNIT : 1;
     const width = (frame ? frame.width : PANEL_WIDTH) * unit;
     const height = (frame ? frame.height : 429) * unit;
-    const scale = fittedPanelScale(width, height);
-    const scaleY = scale * unit;
-    const shortReadable = Boolean(frame && scaleY < 0.85 && window.innerWidth > window.innerHeight * 1.3);
-    const canvasW = shortReadable ? 280 : (frame ? frame.width : width);
-    const scaleX = shortReadable ? Math.max(scaleY, Math.min(0.95, (window.innerWidth - 20) / canvasW)) : scaleY;
-    this.doc.setScale(scaleY);
-    panel.classList.toggle('s9-short-readable', shortReadable);
-    if (shortReadable) {
-      panel.style.setProperty('--s9-min-font', `${Math.ceil(11 / scaleY)}px`);
-      panel.style.setProperty('--s9-text-scale-x', (scaleY / scaleX).toFixed(4));
-    } else {
-      panel.style.removeProperty('--s9-min-font');
-      panel.style.removeProperty('--s9-text-scale-x');
-    }
+    const scroll = Boolean(frame && isShortLandscape());
+    const scale = scroll ? 1 / unit : fittedPanelScale(width, height);
+    const effective = scale * unit;
+    this.doc.setScale(effective);
     Object.assign(panel.style, {
-      left: `${window.innerWidth - (frame ? canvasW * scaleX : width * scale)}px`,
-      top: `${frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(429, scale)}px`,
-      transform: scaleX > scaleY ? `scale(${scaleX}, ${scaleY})` : `scale(${scaleY})`,
+      left: `${window.innerWidth - width * scale}px`,
+      top: `${scroll ? 10 : frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(429, scale)}px`,
+      maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+      overflowY: scroll ? 'auto' : '',
+      overflowX: scroll ? 'hidden' : '',
+      transform: `scale(${effective})`,
       transformOrigin: 'left top',
     });
     this.model.text_px = nativeTextPx();

@@ -11,6 +11,9 @@ const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'np
 /** One unit of the frames' canvas (768 high) in reference pixels (480 high). */
 export const SEASON_NINE_UNIT = 480 / 768;
 
+/** Whether a Season 9 panel should keep 1:1 readable text and scroll vertically on short landscape screens. */
+export const isShortLandscape = (): boolean => window.innerWidth > window.innerHeight * 1.3 && window.innerHeight < 500;
+
 /** Whether `name` is drawn from its Season 9 frame in a Season 9 world. */
 export const hasSeasonNineFrame = (name: string): boolean => DOCUMENTS.has(name);
 
@@ -154,43 +157,16 @@ const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
 /* Character stat labels: give the label room toward the right-aligned value so all five stay one readable size. */
 .s9w-character_info .attr-label { width: 74px !important; }
 .s9w-character_info .attr-value { left: 108px !important; width: 32px !important; text-align: right !important; }
-/* Short landscape viewports (e.g. 844x390): keep all text >= 11px on screen without stretching glyphs. */
-.s9w-party_info.s9-short-readable :is(#title, .party-name, .party-map, .party-coord, .party-hp-text, .party-empty-msg, .party-empty-msg span) {
-  font-size: var(--s9-min-font, 19px) !important;
-  line-height: 1.15 !important;
-  transform: scaleX(var(--s9-text-scale-x, 1)) !important;
-  transform-origin: left top !important;
-}
-.s9w-party_info.s9-short-readable .party-coord { transform-origin: right top !important; left: 170px !important; width: 105px !important; }
-.s9w-party_info.s9-short-readable #title { width: 254px !important; }
-.s9w-party_info.s9-short-readable #btn_exit { left: 259px !important; }
-.s9w-party_info.s9-short-readable .party-list,
-.s9w-party_info.s9-short-readable .party-row,
-.s9w-party_info.s9-short-readable .gbox-content-fill { width: 280px !important; }
-.s9w-party_info.s9-short-readable .party-row { height: 82px !important; }
-.s9w-party_info.s9-short-readable .gbox-content-fill { height: 62px !important; }
-.s9w-party_info.s9-short-readable .party-name { top: 2px !important; width: 225px !important; }
-.s9w-party_info.s9-short-readable .party-hp-bar { top: 25px !important; width: 250px !important; }
-.s9w-party_info.s9-short-readable .party-hp-text { top: 33px !important; width: 250px !important; }
-.s9w-party_info.s9-short-readable .party-map { top: 56px !important; width: 162px !important; }
-.s9w-party_info.s9-short-readable .party-coord { top: 56px !important; }
-.s9w-party_info.s9-short-readable .party-kick-btn { left: 258px !important; }
-.s9w-party_info.s9-short-readable .party-empty-msg { width: 264px !important; }
-.s9w-character_info.s9-short-readable :is(#name, #classname, #servername, .level-label, .level-value, .resets-text, .levelup-point-label, .levelup-point-value, .exp-text, .point-probability-text, .point-text, .attr-label, .attr-value, .attr-lines span) {
-  font-size: var(--s9-min-font, 19px) !important;
-  line-height: 1.05 !important;
-  transform: scaleX(var(--s9-text-scale-x, 1)) !important;
-  transform-origin: left top !important;
-}
-.s9w-character_info.s9-short-readable .attr-lines span { width: calc(100% / var(--s9-text-scale-x, 1)) !important; }
-.s9w-character_info.s9-short-readable :is(#name, #classname, #servername) { transform-origin: center top !important; }
-.s9w-character_info.s9-short-readable .s9-caption-words { display: inline-block; transform: scaleX(var(--s9-text-scale-x, 1)) !important; transform-origin: center center !important; }
-.s9w-character_info.s9-short-readable .attr-value { transform-origin: right top !important; }
-.s9w-character_info.s9-short-readable .attr-label { width: 100px !important; }
-.s9w-friend_shell .actions .btn { font-size: 5.8px !important; }
-.s9w-my_shop #hnmo_shop_currency, .s9w-my_shop #hnmo_offtrade_btn { top: 242px !important; }
-.s9w-my_shop #hnmo_shop_currency { left: 22px !important; width: 68px !important; height: 22px !important; color: #e8e0d0 !important; background: rgba(16, 12, 8, 0.85) !important; border: 1px solid #6b5432 !important; }
-.s9w-my_shop #hnmo_offtrade_btn { right: 22px !important; }`;
+.s9w-party_info :is(#title, .party-name, .party-map, .party-coord, .party-hp-text, .party-empty-msg) { font-size: 11px !important; }
+.s9w-friend_shell .actions .btn { font-size: 6.875px !important; padding: 0 1px !important; letter-spacing: -0.3px !important; }
+.s9w-my_shop, .s9w-purchase_shop { height: 428px !important; background: #0d0a08 !important; box-sizing: border-box !important; }
+.s9-shop-name-label { position: absolute; left: 74px; top: 89px; font-size: 12px; line-height: 15px; color: #ffe0a0; pointer-events: none; }
+.s9w-my_shop #hnmo_shop_currency, .s9w-my_shop #hnmo_offtrade_btn, .s9w-purchase_shop #hnmo_purchase_currency { position: absolute; top: 242px !important; }
+.s9w-my_shop #hnmo_shop_currency, .s9w-purchase_shop #hnmo_purchase_currency { left: 22px !important; width: 68px !important; height: 22px !important; line-height: 20px !important; font-size: 11px !important; color: #e8e0d0 !important; background: rgba(16, 12, 8, 0.85) !important; border: 1px solid #6b5432 !important; text-align: center; box-sizing: border-box; }
+.s9w-my_shop #hnmo_offtrade_btn { right: 22px !important; }
+:is(.s9w-my_shop, .s9w-purchase_shop) #shop_notice { display: block !important; position: absolute !important; left: 18px !important; top: 274px !important; width: 291px !important; height: 140px !important; padding: 6px 8px !important; box-sizing: border-box !important; overflow-y: auto !important; background: rgba(10, 8, 6, 0.9) !important; border: 1px solid #4a3a22 !important; color: #e8e0d0 !important; font-size: 11px !important; line-height: 14px !important; }
+:is(.s9w-my_shop, .s9w-purchase_shop) .notice-warning { color: #ff5544 !important; }
+.s9w-move_command #list_box { overflow-y: auto !important; overflow-x: hidden !important; }`;
 
 /**
  * Lays a parsed document out on its frame; returns the window's size in canvas units and the CSS of its bitmaps.

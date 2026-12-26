@@ -8,6 +8,44 @@ import { test, expect, type Page } from '@playwright/test';
 
 const FILES = fileURLToPath(new URL('../../../src/bin/Data_S9/Interface/GFx', import.meta.url));
 
+/** Checks that no two visible texts in `panel` overlap and no text ends outside `panel`. */
+const LAYOUT_CHECK_JS = `((panel) => {
+  const faults = [];
+  const pr = panel.getBoundingClientRect();
+  const scrolls = panel.scrollHeight > panel.clientHeight + 2;
+  const boxes = [];
+  const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.data.trim()) continue;
+    const el = node.parentElement;
+    if (!el || el.offsetParent === null) continue;
+    const cs = getComputedStyle(el);
+    if (parseFloat(cs.opacity) < 0.1 || cs.visibility === 'hidden') continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const r = range.getBoundingClientRect();
+    if (r.width < 0.5 || r.height < 0.5) continue;
+    const scroller = el.closest('#list_box, #shop_notice, .scroll-pane');
+    if (scroller && scroller.scrollHeight > scroller.clientHeight + 2) {
+      const sr = scroller.getBoundingClientRect();
+      if (r.bottom <= sr.top + 1 || r.top >= sr.bottom - 1) continue;
+    }
+    if (r.left < pr.left - 2 || r.right > pr.right + 2 || (!scrolls && (r.top < pr.top - 2 || r.bottom > pr.bottom + 2))) {
+      faults.push('outside:' + node.data.trim());
+    }
+    boxes.push({ text: node.data.trim(), r });
+  }
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i].r, b = boxes[j].r;
+      if (a.right > b.left + 2 && b.right > a.left + 2 && a.bottom > b.top + 2 && b.bottom > a.top + 2) {
+        faults.push('overlap:' + boxes[i].text + '|' + boxes[j].text);
+      }
+    }
+  }
+  return faults;
+})`;
+
 /* eslint-disable @typescript-eslint/no-explicit-any -- the page's own modules, without their types */
 type Shown = Window & { __windows: any; __inventory: any };
 
@@ -262,13 +300,13 @@ for (const missing of ['InventoryFrame.ozg', 'popup_bg03.ozd', 'btn_s02.ozd']) {
   });
 }
 
-async function openCharacterAndBag(page: Page, season: string, language: string): Promise<{ isS9: boolean; overlap: boolean; outOfScreen: boolean; statBtns: number; labelSizes: number[]; text: string }> {
+async function openCharacterAndBag(page: Page, season: string, language: string): Promise<{ isS9: boolean; overlap: boolean; outOfScreen: boolean; statBtns: number; labelSizes: number[]; text: string; textFaults: string[] }> {
   await page.route('**/data/s9/Interface/GFx/*', (route) => {
     const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
     return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
   });
   await page.goto('/index.html');
-  return page.evaluate(async ({ season, language }) => {
+  return page.evaluate(async ({ season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
     (await load('dataRoot')).setSeason(season);
     await (await load('i18n')).setLanguage(language);
@@ -310,8 +348,9 @@ async function openCharacterAndBag(page: Page, season: string, language: string)
       statBtns: charPanel.querySelectorAll('.stat-btn:not(.hidden)').length,
       labelSizes: [...charPanel.querySelectorAll<HTMLElement>('.attr-label')].map((el) => parseFloat(getComputedStyle(el).fontSize) * scaleY),
       text: charPanel.textContent ?? '',
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(charPanel) : [],
     };
-  }, { season, language });
+  }, { season, language, LAYOUT_CHECK_JS });
 }
 
 for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
@@ -323,6 +362,7 @@ for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390',
         isS9: true, overlap: false, outOfScreen: false, statBtns: 5,
       });
       expect(Math.max(...res.labelSizes) - Math.min(...res.labelSizes)).toBeLessThan(0.5);
+      expect(res.textFaults).toEqual([]);
       if (vp.width === 1366 || vp.width === 844) {
         for (const px of res.labelSizes) expect(px).toBeGreaterThanOrEqual(10.8);
       }
@@ -344,13 +384,13 @@ for (const season of ['s6', 'arena', 'classic']) {
   });
 }
 
-async function openParty(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; rows: number; kickBtns: number; textSizes: number[] }> {
+async function openParty(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; rows: number; kickBtns: number; textSizes: number[]; textFaults: string[] }> {
   await page.route('**/data/s9/Interface/GFx/*', (route) => {
     const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
     return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
   });
   await page.goto('/index.html');
-  return page.evaluate(async ({ season, language }) => {
+  return page.evaluate(async ({ season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
     (await load('dataRoot')).setSeason(season);
     await (await load('i18n')).setLanguage(language);
@@ -375,8 +415,9 @@ async function openParty(page: Page, season: string, language: string): Promise<
       kickBtns: panel.querySelectorAll('.party-kick-btn').length,
       textSizes: [...panel.querySelectorAll<HTMLElement>('.party-name, .party-map, .party-coord, .party-hp-text')]
         .map((el) => parseFloat(getComputedStyle(el).fontSize) * scaleY),
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel) : [],
     };
-  }, { season, language });
+  }, { season, language, LAYOUT_CHECK_JS });
 }
 
 for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
@@ -390,6 +431,7 @@ for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390',
       if (vp.width === 844) {
         for (const px of res.textSizes) expect(px).toBeGreaterThanOrEqual(10.8);
       }
+      expect(res.textFaults).toEqual([]);
     });
   }
 }
@@ -404,13 +446,13 @@ for (const season of ['s6', 'arena', 'classic']) {
   });
 }
 
-async function openGuild(page: Page, docName: 'guild_info' | 'guild_make', season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean }> {
+async function openGuild(page: Page, docName: 'guild_info' | 'guild_make', season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; textFaults: string[] }> {
   await page.route('**/data/s9/Interface/GFx/*', (route) => {
     const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
     return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
   });
   await page.goto('/index.html');
-  return page.evaluate(async ({ docName, season, language }) => {
+  return page.evaluate(async ({ docName, season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
     (await load('dataRoot')).setSeason(season);
     await (await load('i18n')).setLanguage(language);
@@ -436,8 +478,9 @@ async function openGuild(page: Page, docName: 'guild_info' | 'guild_make', seaso
     return {
       isS9: panel.classList.contains('s9-frame') && panel.classList.contains(`s9w-${docName}`),
       outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel) : [],
     };
-  }, { docName, season, language });
+  }, { docName, season, language, LAYOUT_CHECK_JS });
 }
 
 for (const docName of ['guild_info', 'guild_make'] as const) {
@@ -446,7 +489,7 @@ for (const docName of ['guild_info', 'guild_make'] as const) {
       test(`${docName} stands in S9 frame (${label}, ${language})`, async ({ page }) => {
         await page.setViewportSize(vp);
         const res = await openGuild(page, docName, 's9', language);
-        expect(res).toEqual({ isS9: true, outOfScreen: false });
+        expect(res).toEqual({ isS9: true, outOfScreen: false, textFaults: [] });
       });
     }
   }
@@ -454,18 +497,18 @@ for (const docName of ['guild_info', 'guild_make'] as const) {
     test(`another season keeps its own ${docName} (${season})`, async ({ page }) => {
       await page.setViewportSize({ width: 1366, height: 768 });
       const res = await openGuild(page, docName, season, 'vi');
-      expect(res).toEqual({ isS9: false, outOfScreen: false });
+      expect({ isS9: res.isS9, outOfScreen: res.outOfScreen }).toEqual({ isS9: false, outOfScreen: false });
     });
   }
 }
 
-async function openFriendShell(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; canResize: boolean; rows: number }> {
+async function openFriendShell(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; canResize: boolean; rows: number; textFaults: string[]; btnSizes: number[] }> {
   await page.route('**/data/s9/Interface/GFx/*', (route) => {
     const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
     return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
   });
   await page.goto('/index.html');
-  return page.evaluate(async ({ season, language }) => {
+  return page.evaluate(async ({ season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
     (await load('dataRoot')).setSeason(season);
     await (await load('i18n')).setLanguage(language);
@@ -481,13 +524,18 @@ async function openFriendShell(page: Page, season: string, language: string): Pr
     const panel = (win as any).doc.$('#panel') as HTMLElement;
     const r = panel.getBoundingClientRect();
     const resize = panel.querySelector('#hnmo_shell_resize') ?? panel.querySelector('#resize');
+    const scaleY = r.height / panel.offsetHeight;
     return {
       isS9: panel.classList.contains('s9-frame') && panel.classList.contains('s9w-friend_shell'),
       outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
       canResize: resize !== null && getComputedStyle(resize).display !== 'none',
       rows: panel.querySelectorAll('.row').length,
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel) : [],
+      btnSizes: [...panel.querySelectorAll<HTMLElement>('.actions .btn, #tabs .btn')]
+        .filter((el) => el.offsetParent !== null)
+        .map((el) => parseFloat(getComputedStyle(el).fontSize) * scaleY),
     };
-  }, { season, language });
+  }, { season, language, LAYOUT_CHECK_JS });
 }
 
 for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
@@ -495,7 +543,12 @@ for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390',
     test(`friend_shell stands in SnsWindow (${label}, ${language})`, async ({ page }) => {
       await page.setViewportSize(vp);
       const res = await openFriendShell(page, 's9', language);
-      expect(res).toEqual({ isS9: true, outOfScreen: false, canResize: false, rows: 2 });
+      expect({ isS9: res.isS9, outOfScreen: res.outOfScreen, canResize: res.canResize, rows: res.rows, textFaults: res.textFaults }).toEqual({
+        isS9: true, outOfScreen: false, canResize: false, rows: 2, textFaults: [],
+      });
+      if (vp.width >= 844) {
+        for (const px of res.btnSizes) expect(px).toBeGreaterThanOrEqual(10.8);
+      }
     });
   }
 }
@@ -504,17 +557,19 @@ for (const season of ['s6', 'arena', 'classic']) {
   test(`another season keeps its own friend_shell (${season})`, async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
     const res = await openFriendShell(page, season, 'vi');
-    expect(res).toEqual({ isS9: false, outOfScreen: false, canResize: true, rows: 2 });
+    expect({ isS9: res.isS9, outOfScreen: res.outOfScreen, canResize: res.canResize, rows: res.rows }).toEqual({
+      isS9: false, outOfScreen: false, canResize: true, rows: 2,
+    });
   });
 }
 
-async function openPersonalShop(page: Page, kind: 'my_shop' | 'purchase_shop', season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; cells: number }> {
+async function openPersonalShop(page: Page, kind: 'my_shop' | 'purchase_shop', season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; cells: number; textFaults: string[]; noticeVisible: boolean; hasCurrency: boolean; hasNameLabel: boolean }> {
   await page.route('**/data/s9/Interface/GFx/*', (route) => {
     const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
     return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
   });
   await page.goto('/index.html');
-  return page.evaluate(async ({ kind, season, language }) => {
+  return page.evaluate(async ({ kind, season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
     (await load('dataRoot')).setSeason(season);
     await (await load('i18n')).setLanguage(language);
@@ -532,12 +587,18 @@ async function openPersonalShop(page: Page, kind: 'my_shop' | 'purchase_shop', s
     await new Promise((resolve) => setTimeout(resolve, 150));
     const panel = win.panel as HTMLElement;
     const r = panel.getBoundingClientRect();
+    const notice = panel.querySelector('#shop_notice') as HTMLElement | null;
+    const currency = panel.querySelector(kind === 'my_shop' ? '#hnmo_shop_currency' : '#hnmo_purchase_currency') as HTMLElement | null;
     return {
       isS9: panel.classList.contains('s9-frame') && panel.classList.contains(`s9w-${kind}`),
       outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
       cells: panel.querySelectorAll('#item_grid .item-cell').length,
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel) : [],
+      noticeVisible: Boolean(notice && notice.offsetParent !== null && notice.getBoundingClientRect().height > 20),
+      hasCurrency: Boolean(currency && currency.offsetParent !== null),
+      hasNameLabel: Boolean(panel.querySelector('.s9-shop-name-label')),
     };
-  }, { kind, season, language });
+  }, { kind, season, language, LAYOUT_CHECK_JS });
 }
 
 for (const kind of ['my_shop', 'purchase_shop'] as const) {
@@ -546,7 +607,7 @@ for (const kind of ['my_shop', 'purchase_shop'] as const) {
       test(`${kind} stands in S9 frame (${label}, ${language})`, async ({ page }) => {
         await page.setViewportSize(vp);
         const res = await openPersonalShop(page, kind, 's9', language);
-        expect(res).toEqual({ isS9: true, outOfScreen: false, cells: 32 });
+        expect(res).toEqual({ isS9: true, outOfScreen: false, cells: 32, textFaults: [], noticeVisible: true, hasCurrency: true, hasNameLabel: true });
       });
     }
   }
@@ -554,18 +615,18 @@ for (const kind of ['my_shop', 'purchase_shop'] as const) {
     test(`another season keeps its own ${kind} (${season})`, async ({ page }) => {
       await page.setViewportSize({ width: 1366, height: 768 });
       const res = await openPersonalShop(page, kind, season, 'vi');
-      expect(res).toEqual({ isS9: false, outOfScreen: false, cells: 32 });
+      expect({ isS9: res.isS9, outOfScreen: res.outOfScreen, cells: res.cells }).toEqual({ isS9: false, outOfScreen: false, cells: 32 });
     });
   }
 }
 
-async function openMix(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; cells: number }> {
+async function openMix(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; cells: number; text: string; textFaults: string[] }> {
   await page.route('**/data/s9/Interface/GFx/*', (route) => {
     const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
     return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
   });
   await page.goto('/index.html');
-  return page.evaluate(async ({ season, language }) => {
+  return page.evaluate(async ({ season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
     (await load('dataRoot')).setSeason(season);
     await (await load('i18n')).setLanguage(language);
@@ -585,8 +646,10 @@ async function openMix(page: Page, season: string, language: string): Promise<{ 
       isS9: panel.classList.contains('s9-frame') && panel.classList.contains('s9w-mix_inventory'),
       outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
       cells: panel.querySelectorAll('#item_grid .item-cell').length,
+      text: panel.textContent ?? '',
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel) : [],
     };
-  }, { season, language });
+  }, { season, language, LAYOUT_CHECK_JS });
 }
 
 for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
@@ -594,7 +657,13 @@ for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390',
     test(`mix_inventory stands in MixInventoryFrame (${label}, ${language})`, async ({ page }) => {
       await page.setViewportSize(vp);
       const res = await openMix(page, 's9', language);
-      expect(res).toEqual({ isS9: true, outOfScreen: false, cells: 32 });
+      expect({ isS9: res.isS9, outOfScreen: res.outOfScreen, cells: res.cells, textFaults: res.textFaults }).toEqual({
+        isS9: true, outOfScreen: false, cells: 32, textFaults: [],
+      });
+      if (language === 'vi') {
+        expect(res.text).toContain('Tỉ lệ ghép thành công');
+        expect(res.text).not.toContain('Combining');
+      }
     });
   }
 }
@@ -603,11 +672,11 @@ for (const season of ['s6', 'arena', 'classic']) {
   test(`another season keeps its own mix_inventory (${season})`, async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
     const res = await openMix(page, season, 'vi');
-    expect(res).toEqual({ isS9: false, outOfScreen: false, cells: 32 });
+    expect({ isS9: res.isS9, outOfScreen: res.outOfScreen, cells: res.cells }).toEqual({ isS9: false, outOfScreen: false, cells: 32 });
   });
 }
 
-async function openMove(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; rows: number }> {
+async function openMove(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; rows: number; textFaults: string[] }> {
   const DATA = path.resolve(FILES, '../..');
   await page.route('**/data/s9/**', (route) => {
     const rel = new URL(route.request().url()).pathname.replace(/^\/data\/s9\//, '');
@@ -617,7 +686,7 @@ async function openMove(page: Page, season: string, language: string): Promise<{
     return found ? route.fulfill({ body: readFileSync(found) }) : route.fulfill({ status: 404 });
   });
   await page.goto('/index.html');
-  return page.evaluate(async ({ season, language }) => {
+  return page.evaluate(async ({ season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
     (await load('dataRoot')).setSeason(season);
     await (await load('i18n')).setLanguage(language);
@@ -635,8 +704,9 @@ async function openMove(page: Page, season: string, language: string): Promise<{
       isS9: panel.classList.contains('s9-frame') && panel.classList.contains('s9w-move_command'),
       outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
       rows: panel.querySelectorAll('.mc-row').length,
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel) : [],
     };
-  }, { season, language });
+  }, { season, language, LAYOUT_CHECK_JS });
 }
 
 for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
@@ -647,6 +717,7 @@ for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390',
       expect(res.isS9).toBe(true);
       expect(res.outOfScreen).toBe(false);
       expect(res.rows).toBeGreaterThan(5);
+      expect(res.textFaults).toEqual([]);
     });
   }
 }

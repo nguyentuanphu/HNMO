@@ -17,7 +17,7 @@ import { BaseClass, characterSheet, type CharacterSheet, type HeroStats, type Li
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { currentLanguage } from '../i18n.js';
 import { nativeTextPx, uiScale, dockTop, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
-import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 190; // CHAINFO_WINDOW_WIDTH
 const PVP_NEUTRAL = 3;   // CHARACTER::PK of a player who killed no one
@@ -208,12 +208,9 @@ export class CharacterWindow {
     if (!frame) return PANEL_WIDTH;
     const width = frame.width * SEASON_NINE_UNIT;
     const height = frame.height * SEASON_NINE_UNIT;
-    const total = Math.max(width, this.options.totalWidth?.() ?? 0);
-    const scale = fittedPanelScale(total, height);
-    const scaleY = scale * SEASON_NINE_UNIT;
-    if (scaleY < 0.85 && window.innerWidth > window.innerHeight * 1.3) {
-      const scaleX = Math.max(scaleY, Math.min(0.95, (window.innerWidth - 20) / frame.width));
-      return (frame.width * scaleX) / scale;
+    if (isShortLandscape()) {
+      const bagScale = fittedPanelScale(width * 2, height);
+      return frame.width / bagScale;
     }
     return width;
   }
@@ -284,26 +281,19 @@ export class CharacterWindow {
     const height = (frame ? frame.height : 429) * unit;
     const right = this.options.dockRight?.() ?? 0;
     const total = Math.max(right + width, this.options.totalWidth?.() ?? 0);
-    const scale = fittedPanelScale(total, height);
-    const scaleY = scale * unit;
-    const scaleX = frame && scaleY < 0.85 && window.innerWidth > window.innerHeight * 1.3
-      ? Math.max(scaleY, Math.min(0.95, (window.innerWidth - right * scale - 20) / frame.width))
-      : scaleY;
-    this.panel.classList.toggle('s9-short-readable', Boolean(frame && scaleY < 0.85));
-    if (frame && scaleY < 0.85) {
-      this.panel.style.setProperty('--s9-min-font', `${Math.ceil(11 / scaleY)}px`);
-      this.panel.style.setProperty('--s9-text-scale-x', (scaleY / scaleX).toFixed(4));
-    } else {
-      this.panel.style.removeProperty('--s9-min-font');
-      this.panel.style.removeProperty('--s9-text-scale-x');
-    }
+    const scroll = Boolean(frame && isShortLandscape());
+    const scale = scroll ? 1 / unit : fittedPanelScale(total, height);
+    const effective = scale * unit;
     Object.assign(this.panel.style, {
-      left: `${window.innerWidth - right * scale - (frame ? frame.width * scaleX : width * scale)}px`,
-      top: `${frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(429, scale)}px`,
-      transform: scaleX > scaleY ? `scale(${scaleX}, ${scaleY})` : `scale(${scaleY})`,
+      left: `${window.innerWidth - (frame ? frame.width * effective : width * scale)}px`,
+      top: `${scroll ? 10 : frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(429, scale)}px`,
+      maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+      overflowY: scroll ? 'auto' : '',
+      overflowX: scroll ? 'hidden' : '',
+      transform: `scale(${effective})`,
       transformOrigin: 'left top',
     });
-    this.doc.setScale(scaleY);
+    this.doc.setScale(effective);
     this.model.text_px = nativeTextPx();
     this.doc.update();
   }

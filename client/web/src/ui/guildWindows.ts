@@ -12,7 +12,7 @@ import { editorCellColor, GuildStatus, markCellColor, MARK_CELLS, type Guild, ty
 import { askInGame, noticeInGame, promptInGame } from './socialDialogs.js';
 import { MessageBox } from './gameDialogs.js';
 import { fitTextPx, measureText, nativeTextPx, uiScale, dockTop, fittedPanelScale, framedTop } from './nativeText.js';
-import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 190;
 
@@ -143,16 +143,21 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
       const unit = SEASON_NINE_UNIT;
       const width = frame.width * unit;
       const height = frame.height * unit;
-      const scale = fittedPanelScale(width, height);
-      this.doc.setScale(scale * unit);
+      const scroll = isShortLandscape();
+      const scale = scroll ? 1 / unit : fittedPanelScale(width, height);
+      const effective = scale * unit;
+      this.doc.setScale(effective);
       Object.assign(panel.style, {
         left: `${window.innerWidth - width * scale}px`,
-        top: `${framedTop(frame.top * unit, height, scale)}px`,
-        transform: `scale(${scale * unit})`,
+        top: `${scroll ? 10 : framedTop(frame.top * unit, height, scale)}px`,
+        maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+        overflowY: scroll ? 'auto' : '',
+        overflowX: scroll ? 'hidden' : '',
+        transform: `scale(${effective})`,
         transformOrigin: 'left top',
       });
-      this.scale = scale * unit;
-      this.model.text_px = nativePx(scale * unit);
+      this.scale = effective;
+      this.model.text_px = nativePx(effective);
       this.refresh();
       return;
     }
