@@ -523,6 +523,10 @@ S9ImportRecipe DefaultS9Recipe()
         {"EquipDurabilityInfo", "EquipDurabilityInfo.ozg"},
         {"SnsWindow", "SnsWindow.ozg"},
         {"NpcGateKeeper", "NpcGateKeeper.ozg"},
+        {"CursedTempleMatchMenu", "CursedTempleMatchMenu.ozg"},
+        {"OrdealSquareEnterMenu", "OrdealSquareEnterMenu.ozg"},
+        {"EventMapProgressInfo", "EventMapProgressInfo.ozg"},
+        {"NpcJobChangeQuest", "NpcJobChangeQuest.ozg"},
     };
     return recipe;
 }
