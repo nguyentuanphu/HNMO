@@ -2238,8 +2238,22 @@ internal static class ControlEndpoints
                     if (string.Equals(fieldName, "recoveryKey", StringComparison.OrdinalIgnoreCase))
                     {
                         using var limitReader = new StreamReader(section.Body, leaveOpen: true);
-                        var rawKey = await limitReader.ReadToEndAsync(ctx.RequestAborted).ConfigureAwait(false);
-                        if (rawKey.Length > 1024)
+                        var keyBuf = new char[1025];
+                        var totalChars = 0;
+                        while (totalChars < keyBuf.Length)
+                        {
+                            var readChars = await limitReader.ReadAsync(
+                                keyBuf.AsMemory(totalChars, keyBuf.Length - totalChars),
+                                ctx.RequestAborted).ConfigureAwait(false);
+                            if (readChars == 0)
+                            {
+                                break;
+                            }
+
+                            totalChars += readChars;
+                        }
+
+                        if (totalChars > 1024)
                         {
                             return Results.BadRequest(new
                             {
@@ -2251,7 +2265,7 @@ internal static class ControlEndpoints
                             });
                         }
 
-                        recoveryKey = rawKey.Trim();
+                        recoveryKey = new string(keyBuf, 0, totalChars).Trim();
                     }
                     else if (string.Equals(fieldName, "file", StringComparison.OrdinalIgnoreCase) && fileBytesWritten == 0)
                     {

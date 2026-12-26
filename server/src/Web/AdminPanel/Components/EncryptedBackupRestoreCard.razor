@@ -4,7 +4,7 @@
 <section class="card mb-3" id="encrypted-backup-restore-card">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <h2 class="h5 mb-0">@L("Restore from encrypted backup", "Khôi phục từ bản sao lưu mã hóa")</h2>
-        <span class="small text-muted">.enc</span>
+        <span class="small text-muted">@L(".enc", ".enc")</span>
     </div>
     <div class="card-body">
         <p class="small text-muted mb-3">
@@ -139,7 +139,7 @@
                     <input type="text"
                            id="encrypted-restore-key"
                            class="form-control form-control-sm font-monospace"
-                           placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+                           placeholder="@L("XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX")"
                            disabled="@this._busy"
                            @bind="this._recoveryKey" />
                 </div>
