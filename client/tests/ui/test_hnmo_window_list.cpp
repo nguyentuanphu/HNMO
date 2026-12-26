@@ -9,6 +9,7 @@
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/Dialogs/WindowMenuRmlModel.h"
 #include "UI/Hnmo/HnmoWindowList.h"
+#include "UI/RmlBridge/RmlNativeTextFit.h"
 #include "json.hpp"
 
 #include <RmlUi/Core.h>
@@ -184,6 +185,21 @@ TEST_CASE("the HNMO boxes of the window menu stay on the screen in every theme [
         Rml::ElementList buttons;
         boxes[1]->QuerySelectorAll(buttons, ".menu-row");
         REQUIRE(buttons.size() >= 12);
+        UI::RmlBridge::FitNativeTextToBoxes(fixture.context); // same post-layout pass as the runtime
+        for (auto* box : boxes)
+        {
+            Rml::ElementList labels;
+            box->QuerySelectorAll(labels, ".menu-fit");
+            REQUIRE(labels.size() >= 12);
+            for (auto* label : labels)
+            {
+                CAPTURE(label->GetInnerRML());
+                const float width = label->GetBox().GetSize().x;
+                CHECK(width > 0.f);
+                CHECK(width < 112.f);
+                CHECK(Rml::ElementUtilities::GetStringWidth(label, label->GetInnerRML()) <= width + 1.f);
+            }
+        }
         chosen = -1;
         buttons[0]->Click();
         fixture.Refresh();

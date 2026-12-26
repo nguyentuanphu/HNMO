@@ -195,16 +195,23 @@ public class SeasonNineOnlyWindowsTests
     }
 
     /// <summary>
-    /// Verifies that every Season 9-only web window entry point in <c>main.ts</c> checks <c>currentSeason() === 's9'</c>.
+    /// Verifies that every Season 9-only web window entry point in <c>main.ts</c> checks <c>currentSeason() === 's9'</c>,
+    /// and that the shared list of shortcuts marks these windows as Season 9-only.
     /// </summary>
     [Test]
     public void WebMain_GatesAllSeasonNineOnlyWindowsToSeasonNine()
     {
         var repoRoot = Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..", ".."));
         var mainTs = File.ReadAllText(Path.Combine(repoRoot, "client", "web", "src", "main.ts"));
-        Assert.That(mainTs, Does.Contain("currentSeason() === 's9') { event.preventDefault(); muun.toggle(); }"));
+        var windowKeys = File.ReadAllText(Path.Combine(repoRoot, "client", "web", "src", "game", "windowKeys.ts"));
+        foreach (var name in new[] { "muun", "gremoryCase", "matching", "storeSearch", "eventInventory", "pentagram" })
+        {
+            Assert.That(windowKeys, Does.Match($@"\{{ name: '{name}',[^\r\n]*season9: true"), name);
+        }
+
+        Assert.That(mainTs, Does.Contain("&& (!season9 || currentSeason() === 's9');"));
         Assert.That(mainTs, Does.Contain("if (currentSeason() === 's9') muun.open();"));
-        Assert.That(mainTs, Does.Contain("currentSeason() === 's9' && pentagramState()?.enabled"));
+        Assert.That(mainTs, Does.Contain("if (name === 'pentagram' && !pentagramState()?.enabled) return false;"));
         Assert.That(mainTs, Does.Contain("if (currentSeason() === 's9') pentagram.open();"));
         Assert.That(mainTs, Does.Contain("if (currentSeason() === 's9' || gremoryCase.hasItems()) gremoryCase.open();"));
         Assert.That(mainTs, Does.Contain("if (currentSeason() === 's9') matchingWindow.open();"));
