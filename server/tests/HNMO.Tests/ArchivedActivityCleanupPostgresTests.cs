@@ -66,6 +66,7 @@ public sealed class ArchivedActivityCleanupPostgresTests
                     }).ConfigureAwait(false));
 
             Assert.That(await CountArchivedRowsAsync(connStr).ConfigureAwait(false), Is.EqualTo(2));
+            Assert.That(Directory.GetFiles(this._backupDir, "activity-cleanup-season-6-3-*.jsonl.gz"), Is.Empty);
         }
         finally
         {
@@ -99,6 +100,7 @@ public sealed class ArchivedActivityCleanupPostgresTests
                     }).ConfigureAwait(false));
 
             Assert.That(await CountArchivedRowsAsync(connStr).ConfigureAwait(false), Is.EqualTo(2));
+            Assert.That(Directory.GetFiles(this._backupDir, "activity-cleanup-season-6-3-*.jsonl.gz"), Is.Empty);
         }
         finally
         {

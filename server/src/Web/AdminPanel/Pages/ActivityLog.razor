@@ -190,7 +190,7 @@ else if (this._configuration is { } c)
             <div class="row g-2 align-items-end">
                 <div class="col-md-3">
                     <label class="form-label" for="al-cleanup-days">@L("Older than", "Cũ hơn")</label>
-                    <select class="form-select" id="al-cleanup-days" @bind="this._cleanupOlderThanDays">
+                    <select class="form-select" id="al-cleanup-days" @bind="this.CleanupOlderThanDays">
                         <option value="90">@L("90 days", "90 ngày")</option>
                         <option value="180">@L("180 days", "180 ngày")</option>
                         <option value="365">@L("1 year", "1 năm")</option>
@@ -218,7 +218,7 @@ else if (this._configuration is { } c)
             @if (this._cleanupPreview is { } preview)
             {
                 <div class="alert alert-info mt-3 mb-2" id="al-cleanup-summary" role="status">
-                    <strong>@L("Season:", "Mùa:")</strong> @preview.SeasonName |
+                    <strong>Season:</strong> @preview.SeasonName |
                     <strong>@L("Rows:", "Số dòng:")</strong> @preview.RowCount |
                     <strong>@L("Estimated space:", "Dung lượng ước tính:")</strong> @FormatBytes(preview.EstimatedBytes)
                 </div>

@@ -155,9 +155,12 @@ public static class ArchivedActivityCleanup
             var backupPath = Path.Combine(backupDirectory, fileName);
 
             var writtenCount = 0L;
+            var firstBatchDeleted = false;
             string expectedHashHex;
 
-            await using (var selectCmd = sessionConn.CreateCommand())
+            try
+            {
+                await using (var selectCmd = sessionConn.CreateCommand())
             {
                 selectCmd.CommandTimeout = CommandTimeoutSeconds;
                 selectCmd.CommandText = """
@@ -252,15 +255,36 @@ public static class ArchivedActivityCleanup
                 var deleted = Convert.ToInt32(await deleteCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
 
-                totalDeleted += deleted;
-
-                if (deleted > 0 && onBatchDeletedAsync is not null)
+                if (deleted > 0)
                 {
-                    await onBatchDeletedAsync(deleted).ConfigureAwait(false);
+                    firstBatchDeleted = true;
+                    totalDeleted += deleted;
+
+                    if (onBatchDeletedAsync is not null)
+                    {
+                        await onBatchDeletedAsync(deleted).ConfigureAwait(false);
+                    }
                 }
             }
 
             return new ArchivedActivityCleanupResult(totalDeleted, fileName, backupPath);
+            }
+            catch
+            {
+                if (!firstBatchDeleted && File.Exists(backupPath))
+                {
+                    try
+                    {
+                        File.Delete(backupPath);
+                    }
+                    catch
+                    {
+                        // Best-effort cleanup of incomplete or unverified backup file.
+                    }
+                }
+
+                throw;
+            }
         }
         finally
         {

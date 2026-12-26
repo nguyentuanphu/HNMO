@@ -44,6 +44,21 @@ public partial class ActivityLog : ComponentBase
     private ArchivedActivityCleanupResult? _lastCleanupResult;
     private PlugInSettingsEdit? _edit;
 
+    private int CleanupOlderThanDays
+    {
+        get => this._cleanupOlderThanDays;
+        set
+        {
+            if (this._cleanupOlderThanDays != value)
+            {
+                this._cleanupOlderThanDays = value;
+                this._cleanupPreview = null;
+                this._cleanupConfirmText = string.Empty;
+                this._lastCleanupResult = null;
+            }
+        }
+    }
+
     /// <summary>Gets or sets optional account query parameter from URL (e.g., linked from Economy Dashboard).</summary>
     [SupplyParameterFromQuery(Name = "account")]
     public string? QueryAccount { get; set; }
