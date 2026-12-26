@@ -12,6 +12,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.DataModel.Statistics;
 using HNMO.GameLogic;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.MiniGames.Doppelganger;
@@ -380,6 +381,176 @@ public sealed class EventExtraPrizeTests
         });
     }
 
+    /// <summary>
+    /// Verifies Chaos Castle with all players dead sets no winner, sends failed end notices (even for rank 1),
+    /// skips Winner-dependent rewards while preserving rank-based normal rewards and ranking order.
+    /// </summary>
+    [Test]
+    public async Task ChaosCastle_AllDead_HasNoWinnerAndFailedEndNotice_WhileKeepingRankingAndNormalPrizesAsync()
+    {
+        var dropGen = new Mock<IDropGenerator>();
+        dropGen.Setup(d => d.GenerateItemDrop(It.IsAny<DropItemGroup>()))
+            .Returns<DropItemGroup>(group => group.PossibleItems.FirstOrDefault() is { } itemDef
+                ? new Item { Definition = itemDef, Durability = itemDef.Durability }
+                : null);
+
+        var (gameContext, bless) = CreateGameWithBless(EnabledZenPrize(15_000, ExtraEventPrizeRecipients.Winners), MiniGameType.ChaosCastle, dropGen.Object);
+        var deadTop = await CreateAccountPlayerAsync(gameContext, "cc-all-1", "DeadTop").ConfigureAwait(false);
+        var deadLow = await CreateAccountPlayerAsync(gameContext, "cc-all-2", "DeadLow").ConfigureAwait(false);
+        var topNotice = Mock.Get(deadTop.ViewPlugIns.GetPlugIn<IChaosCastleScoreTableViewPlugin>()!);
+        var lowNotice = Mock.Get(deadLow.ViewPlugIns.GetPlugIn<IChaosCastleScoreTableViewPlugin>()!);
+
+        var def = CreateMiniGameDef(gameContext, MiniGameType.ChaosCastle, 1);
+        def.SaveRankingStatistics = true;
+
+        var jewelGroup = new BasicModel.DropItemGroup { Id = Guid.NewGuid(), Chance = 1.0 };
+        jewelGroup.PossibleItems.Add(bless);
+        def.Rewards.Add(new BasicModel.MiniGameReward
+        {
+            Id = Guid.NewGuid(),
+            RewardType = MiniGameRewardType.ItemDrop,
+            RewardAmount = 1,
+            ItemReward = jewelGroup,
+            RequiredSuccess = MiniGameSuccessFlags.Winner | MiniGameSuccessFlags.Alive,
+        });
+        def.Rewards.Add(new BasicModel.MiniGameReward
+        {
+            Id = Guid.NewGuid(),
+            Rank = 1,
+            RewardType = MiniGameRewardType.Money,
+            RewardAmount = 50_000,
+            RequiredSuccess = MiniGameSuccessFlags.None,
+        });
+        def.Rewards.Add(new BasicModel.MiniGameReward
+        {
+            Id = Guid.NewGuid(),
+            RewardType = MiniGameRewardType.Money,
+            RewardAmount = 30_000,
+            RequiredSuccess = MiniGameSuccessFlags.Winner,
+        });
+
+        await using var cc = new ChaosCastleContext(new MiniGameMapKey(18, 1, string.Empty), def, gameContext, CreateMapInitializer());
+        await InvokeNonPublicAsync(cc, "OnGameStartAsync", (ICollection<Player>)[deadLow, deadTop]).ConfigureAwait(false);
+
+        var states = (IDictionary)typeof(ChaosCastleContext).GetField("_gameStates", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(cc)!;
+        var topState = states[deadTop.Name]!;
+        topState.GetType().GetMethod("AddScore")!.Invoke(topState, [500]);
+
+        deadTop.IsAlive = false;
+        deadLow.IsAlive = false;
+
+        await InvokeNonPublicAsync(cc, "GameEndedAsync", (ICollection<Player>)[deadLow, deadTop]).ConfigureAwait(false);
+
+        var winner = typeof(ChaosCastleContext).GetProperty("Winner", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(cc);
+        using var rankContext = gameContext.PersistenceContextProvider.CreateNewTypedContext(typeof(MiniGameRankingEntry), false, gameContext.Configuration);
+        var rankings = (await rankContext.GetAsync<MiniGameRankingEntry>().ConfigureAwait(false))
+            .OrderBy(r => r.Rank)
+            .ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(winner, Is.Null, "Nobody survived, so Winner must stay null.");
+            Assert.That(deadTop.Money, Is.EqualTo(50_000), "Rank 1 normal non-winner reward still pays; Winner-only (30k) and Winners ExtraPrize (15k) do not.");
+            Assert.That(deadLow.Money, Is.Zero);
+            Assert.That(deadTop.Inventory!.Items, Is.Empty, "Winner|Alive item reward must not drop when nobody survived.");
+            Assert.That(deadLow.Inventory!.Items, Is.Empty);
+            Assert.That(rankings, Has.Count.EqualTo(2));
+            Assert.That(rankings[0].Rank, Is.EqualTo(1));
+            Assert.That(rankings[0].Character, Is.SameAs(deadTop.SelectedCharacter));
+            Assert.That(rankings[0].Score, Is.EqualTo(500));
+            Assert.That(rankings[1].Rank, Is.EqualTo(2));
+            Assert.That(rankings[1].Character, Is.SameAs(deadLow.SelectedCharacter));
+            Assert.That(rankings[1].Score, Is.Zero);
+        });
+        dropGen.Verify(d => d.GenerateItemDrop(It.IsAny<DropItemGroup>()), Times.Never);
+        topNotice.Verify(v => v.ShowScoreTableAsync(false, deadTop.Name, 0, 0, 0), Times.Once);
+        topNotice.Verify(v => v.ShowScoreTableAsync(true, It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never);
+        lowNotice.Verify(v => v.ShowScoreTableAsync(false, deadLow.Name, 0, 0, 0), Times.Once);
+        lowNotice.Verify(v => v.ShowScoreTableAsync(true, It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never);
+        Assert.That(await AllLedgerRowsAsync(deadTop).ConfigureAwait(false), Is.Empty);
+        Assert.That(await AllLedgerRowsAsync(deadLow).ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>
+    /// Verifies exact behavior when a winner's connection drops at event end:
+    /// if still in the finishers snapshot with a selected character while disconnecting, the reward is queued in the ledger and delivers on next login;
+    /// if disconnect cleanup has already removed the player from the event or cleared the character before grant, nothing is queued.
+    /// </summary>
+    [Test]
+    public async Task WinnerDisconnectsAtEventEnd_QueuedWhenStillFinisherAndDeliveredOnRelogin_OrSkippedIfAlreadyRemovedAsync()
+    {
+        var prize = new ExtraEventPrize
+        {
+            Enabled = true,
+            Recipients = ExtraEventPrizeRecipients.Winners,
+            Zen = 25_000,
+            Items = [new ExtraEventPrizeItem { Group = 14, Number = 13, Count = 1, ChancePercent = 100 }],
+        };
+        var (gameContext, bless) = CreateGameWithBless(prize, MiniGameType.BloodCastle);
+        var map = gameContext.Configuration.Maps.First();
+        map.IsActive = true;
+        map.SafezoneMap = map;
+        map.ExitGates.Add(new BasicModel.ExitGate { Map = map, IsSpawnGate = true });
+
+        // Case A: connection drops right as the event ends while still in the finishers snapshot (PlayerState == Disconnected).
+        var accountId = Guid.NewGuid();
+        var droppingWinner = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        droppingWinner.Account = new BasicModel.Account { Id = accountId, LoginName = "bc-drop-win" };
+        droppingWinner.SelectedCharacter!.Name = "DropWinner";
+        await droppingWinner.PlayerState.TryAdvanceToAsync(PlayerState.Disconnected).ConfigureAwait(false);
+
+        await using var bcInSnapshot = new BloodCastleContext(new MiniGameMapKey(11, 1, string.Empty), CreateMiniGameDef(gameContext, MiniGameType.BloodCastle, 1), gameContext, CreateMapInitializer());
+        await InvokeNonPublicAsync(bcInSnapshot, "OnGameStartAsync", (ICollection<Player>)[droppingWinner]).ConfigureAwait(false);
+        typeof(BloodCastleContext).GetField("_winner", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(bcInSnapshot, droppingWinner);
+        await InvokeNonPublicAsync(bcInSnapshot, "GameEndedAsync", (ICollection<Player>)[droppingWinner]).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(droppingWinner.IsConnected, Is.False);
+            Assert.That(droppingWinner.Money, Is.Zero, "Disconnecting session bag must not be mutated mid-teardown.");
+            Assert.That(droppingWinner.Inventory!.Items, Is.Empty);
+        });
+        Assert.That(await PendingCountAsync(droppingWinner).ConfigureAwait(false), Is.EqualTo(1), "Prize must be queued in the ledger for next login.");
+
+        var reloggedWinner = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        reloggedWinner.Account = new BasicModel.Account { Id = accountId, LoginName = "bc-drop-win" };
+        reloggedWinner.SelectedCharacter!.Name = "DropWinner";
+        await new EventExtraPrizePlugIn().PlayerStateChangedAsync(reloggedWinner, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reloggedWinner.Money, Is.EqualTo(25_000));
+            Assert.That(reloggedWinner.Inventory!.Items.Count(i => i.Definition == bless), Is.EqualTo(1));
+        });
+        Assert.That(await PendingCountAsync(reloggedWinner).ConfigureAwait(false), Is.Zero);
+
+        // Case B: player disconnected and left the event / cleared character before StopAsync snapshots finishers -> not awarded at all.
+        var earlyDropWinner = await CreateAccountPlayerAsync(gameContext, "bc-early-drop", "EarlyDrop").ConfigureAwait(false);
+        var mate = await CreateAccountPlayerAsync(gameContext, "bc-stay", "StayFinisher").ConfigureAwait(false);
+        await using var bcEarly = new BloodCastleContext(new MiniGameMapKey(11, 1, string.Empty), CreateMiniGameDef(gameContext, MiniGameType.BloodCastle, 1), gameContext, CreateMapInitializer());
+        Assert.That(await bcEarly.TryEnterAsync(earlyDropWinner).ConfigureAwait(false), Is.EqualTo(EnterResult.Success));
+        Assert.That(await bcEarly.TryEnterAsync(mate).ConfigureAwait(false), Is.EqualTo(EnterResult.Success));
+        earlyDropWinner.CurrentMap = bcEarly.Map;
+        await bcEarly.Map.AddAsync(earlyDropWinner).ConfigureAwait(false);
+        await InvokeNonPublicAsync(bcEarly, "OnGameStartAsync", (ICollection<Player>)[earlyDropWinner, mate]).ConfigureAwait(false);
+        typeof(BloodCastleContext).GetField("_winner", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(bcEarly, earlyDropWinner);
+
+        await earlyDropWinner.DisconnectAsync().ConfigureAwait(false);
+        await InvokeNonPublicAsync(bcEarly, "StopAsync").ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(earlyDropWinner.SelectedCharacter, Is.Null);
+            Assert.That(mate.Money, Is.Zero, "Non-winning finisher does not receive Winners prize.");
+        });
+        Assert.That(await AllLedgerRowsAsync(earlyDropWinner).ConfigureAwait(false), Is.Empty, "Removed disconnected player must not be queued.");
+
+        // Calling GrantForEventAsync even if SelectedCharacter was already cleared on a stale finisher reference also does not crash or queue.
+        await EventExtraPrizeService.GrantForEventAsync(
+            gameContext, prize, "bloodcastle-l1", "stale-null-char", [earlyDropWinner], [earlyDropWinner], true, "Blood Castle 1", "Huyết Lâu 1").ConfigureAwait(false);
+        Assert.That(await AllLedgerRowsAsync(earlyDropWinner).ConfigureAwait(false), Is.Empty);
+    }
+
     /// <summary>Verifies BloodCastle gives Winners prize to winner + winning party and AllFinishers to everyone (even on timeout).</summary>
     [Test]
     public async Task BloodCastle_WinnerAndWinningPartyVsAllFinishersAsync()
@@ -440,6 +611,14 @@ public sealed class EventExtraPrizeTests
         itWon.Score.IncreaseScore(IllusionTempleTeam.AlliedForces, 2);
         await InvokeNonPublicAsync(itWon, "OnGameStartAsync", (ICollection<Player>)[allied, illusion]).ConfigureAwait(false);
         await InvokeNonPublicAsync(itWon, "GameEndedAsync", (ICollection<Player>)[allied, illusion]).ConfigureAwait(false);
+
+        var itLedger = (await AllLedgerRowsAsync(allied).ConfigureAwait(false))
+            .Single(r => r.Kind == EventExtraPrizeService.WaitingRewardKind);
+        using (var reasonDoc = JsonDocument.Parse(itLedger.Detail!))
+        {
+            Assert.That(reasonDoc.RootElement.GetProperty("reasonEn").GetString(), Is.EqualTo("Illusion Temple 1"));
+            Assert.That(reasonDoc.RootElement.GetProperty("reasonVi").GetString(), Is.EqualTo("Đền Ảo Ảnh 1"));
+        }
 
         Assert.Multiple(() =>
         {
@@ -746,7 +925,7 @@ public sealed class EventExtraPrizeTests
         Recipients = recipients,
     };
 
-    private static (IGameContext Context, BasicModel.ItemDefinition Bless) CreateGameWithBless(ExtraEventPrize? prize = null, MiniGameType? configureType = null)
+    private static (IGameContext Context, BasicModel.ItemDefinition Bless) CreateGameWithBless(ExtraEventPrize? prize = null, MiniGameType? configureType = null, IDropGenerator? dropGenerator = null)
     {
         var additional = new List<PlugInConfiguration>();
         if (prize is not null && configureType is { } type)
@@ -780,7 +959,7 @@ public sealed class EventExtraPrizeTests
             additional.Add(cfgRow);
         }
 
-        var gameContext = GameContextTestHelper.CreateGameContext(additional);
+        var gameContext = GameContextTestHelper.CreateGameContext(additional, dropGenerator);
         var bless = new BasicModel.ItemDefinition { Name = "Jewel of Bless", Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1, IsActive = true };
         gameContext.Configuration.Items.Add(bless);
         return (gameContext, bless);
@@ -926,9 +1105,15 @@ public sealed class EventExtraPrizeTests
 
     private static ValueTask InvokeNonPublicAsync(object instance, string methodName, params object[] args)
     {
-        var method = instance.GetType().GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new MissingMethodException(instance.GetType().Name, methodName);
-        return (ValueTask)method.Invoke(instance, args)!;
+        for (var type = instance.GetType(); type is not null; type = type.BaseType)
+        {
+            if (type.GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) is { } method)
+            {
+                return (ValueTask)method.Invoke(instance, args)!;
+            }
+        }
+
+        throw new MissingMethodException(instance.GetType().Name, methodName);
     }
 
     private static async Task<List<Item>> FillBagAsync(Player player)

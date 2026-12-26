@@ -915,7 +915,7 @@ public sealed class IllusionTempleContext : MiniGameContext
             finishers,
             hasSeparateWinner: true,
             reasonEn: $"Illusion Temple {this.Definition.GameLevel}",
-            reasonVi: $"Bạch Long Điện {this.Definition.GameLevel}").ConfigureAwait(false);
+            reasonVi: $"Đền Ảo Ảnh {this.Definition.GameLevel}").ConfigureAwait(false);
 
         // base.GameEndedAsync() shows the score table to every finisher (via ShowScoreAsync), which
         // reads this._teams - so it has to run before anyone leaves the map. Warping a player off this

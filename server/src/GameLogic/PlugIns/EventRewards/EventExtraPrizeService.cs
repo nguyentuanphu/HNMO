@@ -152,12 +152,21 @@ internal static class EventExtraPrizeService
 
             if (accountId == Guid.Empty)
             {
-                await TryDeliverGoodsAsync(player, owed).ConfigureAwait(false);
+                if (player.IsConnected && !player.SavesDisabled)
+                {
+                    await TryDeliverGoodsAsync(player, owed).ConfigureAwait(false);
+                }
+
                 continue;
             }
 
             var payloadJson = JsonSerializer.Serialize(owed);
             if (!await EventRewardLedger.QueueAsync(gameContext, accountId, WaitingRewardKind, rewardId, characterName, payloadJson, logger).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            if (!player.IsConnected || player.SavesDisabled)
             {
                 continue;
             }
@@ -182,6 +191,8 @@ internal static class EventExtraPrizeService
     public static async ValueTask<HashSet<Guid>> DeliverWaitingAsync(Player player, bool announce)
     {
         if (ArenaRules.Active
+            || !player.IsConnected
+            || player.SavesDisabled
             || player.Account is not { } account
             || account.GetId() == Guid.Empty
             || player.SelectedCharacter is null
@@ -221,7 +232,10 @@ internal static class EventExtraPrizeService
     /// <returns><c>true</c> if delivered cleanly; <c>false</c> if bag space, Zen cap, or backup inventory deferred it.</returns>
     public static async ValueTask<bool> TryDeliverGoodsAsync(Player player, ExtraEventPrizeOwedReward reward)
     {
-        if (ArenaRules.Active || player.Inventory is not { } inventory)
+        if (ArenaRules.Active
+            || !player.IsConnected
+            || player.SavesDisabled
+            || player.Inventory is not { } inventory)
         {
             return false;
         }
