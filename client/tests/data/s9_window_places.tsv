@@ -1,4 +1,3 @@
-# document	frame	root	element	part	x	y	width	height	font	align
 character_info	CharacterFrame	g_mcCharacter			639	40	327	639	-	-
 character_info	CharacterFrame	g_mcCharacter	.docked-header-rail-fill	mcCharacter/btnDrag	649	65	306	50	12	0
 character_info	CharacterFrame	g_mcCharacter	name	mcCharacter/tfTitle	725.45	84.2	156	16.6	12	2
@@ -333,3 +332,27 @@ store_search	SearchPrivateStore	g_mcSearchPrivateStore			380	40	327	639	-	-
 store_search	SearchPrivateStore	g_mcSearchPrivateStore	.s9-title	mcSearchPrivateStore/taTitle	474	83	140	17.8	12	2
 store_search	SearchPrivateStore	g_mcSearchPrivateStore	btn_exit	mcSearchPrivateStore/btnClose	651.8	82.45	19	19	-	-
 store_search	SearchPrivateStore	g_mcSearchPrivateStore	frame_corner_close	mcSearchPrivateStore/btnClose	651.8	82.45	19	19	-	-
+tooltip	ItemInfo	g_mcItemInfo/mcItemInfo/mcTooltip			425.96	375	148.09	25	-	-
+party_list	PartyFrame	g_mcPartyFrame/mcPartySideMenu			872.95	57	149.94	299	-	-
+buff_strip	BuffFrame	g_mcBuffFrame/mcBuffSlot			342	26	366	36.99	-	-
+storage_ext	StorageInven	g_mcStorageInven			55	32	327	639	-	-
+storage_ext	StorageInven	g_mcStorageInven	.storext-header-rail	mcStorageInven/btnDrag	65	58	306.06	50	12	0
+storage_ext	StorageInven	g_mcStorageInven	title	mcStorageInven/tfTitle	161	75	120	17.8	12	2
+storage_ext	StorageInven	g_mcStorageInven	item_grid	mcStorageInven/isSlot0+mcStorageInven/isSlot119	115	134	207.99	389.97	-	-
+storage_ext	StorageInven	g_mcStorageInven	item_grid_counts	mcStorageInven/isSlot0+mcStorageInven/isSlot119	115	134	207.99	389.97	-	-
+storage_ext	StorageInven	g_mcStorageInven	item_view	mcStorageInven	55	32	327	639	-	-
+storage_ext	StorageInven	g_mcStorageInven	frame_corner_close	mcStorageInven/btnClose	327	74	19	19	-	-
+storage_ext	StorageInven	g_mcStorageInven	btn_exit	mcStorageInven/btnExit	187	616	70	30	12	2
+message_box_view	Caution	g_mcCaution/mcCaution			334.97	205	307.97	190	-	-
+generic_menu_dialog	SystemMenu	g_mcSystemMenu/mcSystemMenu			359.3	150	306	290	-	-
+window_menu	SelectMenu	g_mcSelectMenu/mcSystemMenu			0	0	145	145	-	-
+mu_helper_bar	HeroPosition	g_mcHeroPosition/mcHeroPosition			0	0	311	39	-	-
+mu_helper_bar	HeroPosition	g_mcHeroPosition/mcHeroPosition	text	tfMapName+tfPosition	19	3.95	135	17.05	12	2
+mu_helper_bar	HeroPosition	g_mcHeroPosition/mcHeroPosition	btn_config	btnMacroSetUp	179	10	29	29	-	-
+mu_helper_bar	HeroPosition	g_mcHeroPosition/mcHeroPosition	btn_start	btnMacroStart	208	10	29	29	-	-
+mu_helper_bar	HeroPosition	g_mcHeroPosition/mcHeroPosition	btn_stop	btnMacroStop	208	10	29	29	-	-
+mu_helper_detail	MacroSub	g_mcMacroSub/mcSkill1			380	152	306.01	342	-	-
+mu_helper_detail	MacroSub	g_mcMacroSub/mcSkill1	.mh-title	tfTitle	417	168	232.01	17.8	12	2
+mu_helper_detail	MacroSub	g_mcMacroSub/mcSkill1	btn_init	btnReset	420	446	75	35	12	2
+mu_helper_detail	MacroSub	g_mcMacroSub/mcSkill1	btn_save	btnSave	500.01	446	75	35	12	2
+mu_helper_detail	MacroSub	g_mcMacroSub/mcSkill1	btn_exit	btnClose	580.01	446	75	35	12	2
