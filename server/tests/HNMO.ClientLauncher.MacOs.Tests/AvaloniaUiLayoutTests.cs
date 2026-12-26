@@ -134,6 +134,11 @@ public sealed class AvaloniaUiLayoutTests
     [Test]
     public void TryLaunchSelectedServer_SeedsClientLanguageFromLauncher_UnlessAlreadySaved()
     {
+        if (ShouldSkipAvaloniaUi())
+        {
+            return;
+        }
+
         EnsureAvaloniaInitialized();
 
         var tempRoot = Path.Combine(Path.GetTempPath(), $"hnmo-launch-lang-{Guid.NewGuid():N}");
