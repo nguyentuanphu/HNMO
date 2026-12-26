@@ -21,9 +21,11 @@ internal static class SeasonNineMonstersCatalog
     /// </summary>
     internal static IReadOnlyList<SeasonNineMonsterSpec> All { get; } =
     [
-        // The suite has only the level and the resistances of the Death King. Its life, damage, defense and rates are the middle
-        // of our four other monsters of level 88 (196, 260, 354 and 586), which lie close together (owner, 26 Dec 2026).
-        new(DeathKingNumber, () => SeasonNineMonsterNames.DeathKing, NpcObjectKind.Monster, NpcWindow.Undefined, 2, 2, 6, 400, 1800, 20, 2, 1, false, 88, 30500, 408, 443, 315, 587, 195, 2, 2, 2, 2),
+        // The suite has only the level and the resistances of the Death King. It is the boss of an invasion, for a party: its
+        // life, damage and defense were measured with test bots, so that three characters of level 88 to 100 with items up to +7
+        // win in about 3 to 6 minutes, and a wizard survives the first hit. The rates are the ones of our other monsters of
+        // level 88 (owner, 26 Dec 2026).
+        new(DeathKingNumber, () => SeasonNineMonsterNames.DeathKing, NpcObjectKind.Monster, NpcWindow.Undefined, 2, 2, 6, 400, 1800, 20, 2, 1, false, 88, 160000, 250, 280, 160, 587, 195, 2, 2, 2, 2),
         new(580, () => SeasonNineMonsterNames.CaptainSlough, NpcObjectKind.PassiveNpc, NpcWindow.Undefined, 0, 0, 0, 0, 0, 0, 0, 0, false, 2, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0),
         new(581, () => SeasonNineMonsterNames.Deruvish, NpcObjectKind.PassiveNpc, NpcWindow.Undefined, 0, 0, 0, 0, 0, 0, 0, 0, false, 2, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0),
         new(582, () => SeasonNineMonsterNames.Adniel, NpcObjectKind.PassiveNpc, NpcWindow.Undefined, 0, 0, 0, 0, 0, 0, 0, 0, false, 2, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0),

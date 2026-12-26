@@ -149,8 +149,8 @@ internal class SeasonNineMonstersDataTest
     }
 
     /// <summary>
-    /// An existing Season 9 database gets the monster of the Skeleton King Invasion once, with values inside the range
-    /// of our other monsters of level 88, and a monster 55 of the host isn't touched.
+    /// An existing Season 9 database gets the monster of the Skeleton King Invasion once, with the values of a boss for a
+    /// party of level 88 to 100, and a monster 55 of the host isn't touched.
     /// </summary>
     [Test]
     public async Task ExistingSeasonNineDatabaseGetsTheDeathKingAsync()
@@ -168,7 +168,11 @@ internal class SeasonNineMonstersDataTest
         {
             Assert.That(king[Stats.Level], Is.EqualTo(88));
             Assert.That(king.ObjectKind, Is.EqualTo(NpcObjectKind.Monster));
-            foreach (var stat in new[] { Stats.MaximumHealth, Stats.MinimumPhysBaseDmg, Stats.MaximumPhysBaseDmg, Stats.DefenseBase, Stats.AttackRatePvm, Stats.DefenseRatePvm })
+            Assert.That(king[Stats.MaximumHealth], Is.EqualTo(160000), "for a party, more than three times its peers");
+            Assert.That(king[Stats.MinimumPhysBaseDmg], Is.EqualTo(250));
+            Assert.That(king[Stats.MaximumPhysBaseDmg], Is.EqualTo(280), "a wizard of level 88 survives the first hit");
+            Assert.That(king[Stats.DefenseBase], Is.EqualTo(160));
+            foreach (var stat in new[] { Stats.AttackRatePvm, Stats.DefenseRatePvm })
             {
                 Assert.That(king[stat], Is.InRange(peers.Min(p => p[stat]), peers.Max(p => p[stat])), $"{stat.Designation}");
             }
