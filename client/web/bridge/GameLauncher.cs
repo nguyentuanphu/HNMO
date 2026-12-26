@@ -172,8 +172,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     // How long a start or a shutdown of PostgreSQL is waited for.
     internal static TimeSpan DatabaseAnswerTimeout { get; set; } = TimeSpan.FromMinutes(1);
 
-    // HNMO makes its database with --locale=C, so PostgreSQL says this in English when it is already answering.
-    private static readonly string[] DatabaseLiveRefusalMessages = ["authentication failed", "password authentication", "does not exist"];
+    // HNMO makes its database with --locale=C, so PostgreSQL prints FATAL: in English; any FATAL line
+    // other than starting, stopping, recovery, or not-yet-accepting proves PostgreSQL is up and answering.
+    private static readonly string[] DatabaseNotReadyFatalMessages = ["is shutting down", "is starting up", "in recovery mode", "not yet accepting connections"];
     private static readonly TimeSpan ServerStartTimeout = TimeSpan.FromMinutes(10);
     private static readonly HttpClient GracefulShutdownClient = new() { Timeout = Timeout.InfiniteTimeSpan };
 
@@ -4220,10 +4221,27 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Only refusals that prove PostgreSQL is up and answering (auth/role/db errors) count as answered;
-            // connection resets or shutdown EOFs during stop/start mean wait until it answers or exits.
-            return DatabaseLiveRefusalMessages.Any(m => ex.Message.Contains(m, StringComparison.OrdinalIgnoreCase));
+            return IsDatabaseAnswerError(ex.Message);
         }
+    }
+
+    internal static bool IsDatabaseAnswerError(string? message)
+    {
+        if (string.IsNullOrEmpty(message))
+        {
+            return false;
+        }
+
+        foreach (var line in message.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (line.Contains("FATAL:", StringComparison.OrdinalIgnoreCase)
+                && !DatabaseNotReadyFatalMessages.Any(m => line.Contains(m, StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public void RotateLogsIfNeeded()

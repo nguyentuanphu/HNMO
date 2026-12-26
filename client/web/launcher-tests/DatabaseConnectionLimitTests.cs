@@ -416,6 +416,90 @@ public class DatabaseConnectionLimitTests
         }
     }
 
+    // Any FATAL line outside the 4 start/stop/recovery messages is an answer; resets/EOFs without FATAL stay "wait".
+    [TestCase("psql: error: connection to server failed: FATAL:  sorry, too many clients already", true)]
+    [TestCase("psql: error: connection to server failed: FATAL:  remaining connection slots are reserved for roles with the SUPERUSER attribute", true)]
+    [TestCase("psql: error: connection to server failed: FATAL:  no pg_hba.conf entry for host \"127.0.0.1\", user \"postgres\"", true)]
+    [TestCase("psql: error: connection to server failed: FATAL:  permission denied for database \"postgres\"", true)]
+    [TestCase("psql: error: connection to server failed: FATAL:  password authentication failed for user \"postgres\"", true)]
+    [TestCase("psql: error: connection to server failed: FATAL:  the database system is shutting down", false)]
+    [TestCase("psql: error: connection to server failed: FATAL:  the database system is starting up", false)]
+    [TestCase("psql: error: connection to server failed: FATAL:  the database system is in recovery mode", false)]
+    [TestCase("psql: error: connection to server failed: FATAL:  the database system is not yet accepting connections", false)]
+    [TestCase("psql: error: server closed the connection unexpectedly", false)]
+    [TestCase("psql: error: connection to server at \"127.0.0.1\", port 5432 failed: Connection reset by peer", false)]
+    [TestCase("psql: error: connection to server at \"127.0.0.1\", port 5432 failed: Connection refused", false)]
+    public void IsDatabaseAnswerError_ClassifiesFatalAndResetLinesCorrectly(string errorText, bool expectedAnswer)
+    {
+        Assert.That(GameLauncher.IsDatabaseAnswerError(errorText), Is.EqualTo(expectedAnswer));
+    }
+
+    // A database that is already running with all connection slots occupied ("sorry, too many clients already")
+    // answers with FATAL: and is recognized at once without waiting for DatabaseAnswerTimeout.
+    [Test]
+    public async Task AFullDatabaseWithNoFreeConnectionIsTreatedAsRunningAtOnceAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewFolder();
+        var launcher = NewLauncher(folder, bin, out var port);
+        var database = Path.Combine(folder, "save", "database");
+        var previousTimeout = GameLauncher.DatabaseAnswerTimeout;
+        var blockers = new List<Task<(int ExitCode, string Output, string Error)>>();
+        try
+        {
+            var passwordFile = Path.Combine(folder, "pw.txt");
+            await File.WriteAllTextAsync(passwordFile, TestPassword).ConfigureAwait(false);
+            Run(bin, "initdb", "-D", database, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C");
+            Run(bin, "pg_ctl", "start", "-D", database, "-l", Path.Combine(folder, "full.log"), "-o", $"-p {port} -c max_connections=4 -c superuser_reserved_connections=0 -c listen_addresses=127.0.0.1" + SocketSetting(database), "-w", "-t", "60");
+
+            for (var i = 0; i < 4; i++)
+            {
+                blockers.Add(RunPsqlAsync(bin, port, "SELECT pg_sleep(5)"));
+            }
+
+            string probeError = string.Empty;
+            var saturated = false;
+            for (var i = 0; i < 100; i++)
+            {
+                var (exitCode, _, error) = await RunPsqlAsync(bin, port, "SELECT 1").ConfigureAwait(false);
+                if (exitCode != 0 && error.Contains("too many clients", StringComparison.OrdinalIgnoreCase))
+                {
+                    saturated = true;
+                    probeError = error;
+                    break;
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(20)).ConfigureAwait(false);
+            }
+
+            Assert.That(saturated, Is.True, $"Expected saturated connections, got: {probeError}");
+
+            GameLauncher.DatabaseAnswerTimeout = TimeSpan.FromSeconds(15);
+            var sw = Stopwatch.StartNew();
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            sw.Stop();
+
+            Assert.That(sw.Elapsed, Is.LessThan(TimeSpan.FromSeconds(3)));
+        }
+        finally
+        {
+            GameLauncher.DatabaseAnswerTimeout = previousTimeout;
+            foreach (var blocker in blockers)
+            {
+                try
+                {
+                    await blocker.ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
+
+            Stop(bin, folder);
+            Delete(folder);
+        }
+    }
+
     // A database still running from an earlier start (here: the old way, with PostgreSQL's 100) is used as it is; the
     // server programs get the limit it runs with, so their pools fit it.
     [Test]
