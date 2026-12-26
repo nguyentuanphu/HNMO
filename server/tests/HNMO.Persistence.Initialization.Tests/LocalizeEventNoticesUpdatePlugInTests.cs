@@ -47,6 +47,11 @@ public class LocalizeEventNoticesUpdatePlugInTests
         announcementsConfig.CustomConfiguration = """{"$id":"1","Messages":{"$id":"2","$values":[{"$id":"3","Text":"Our team will never ask you for your password."},{"$id":"4","Text":"Đội ngũ quản trị sẽ không bao giờ hỏi mật khẩu của bạn."},{"$id":"5","Text":"Host custom rule"}]}}""";
         gameConfig.PlugInConfigurations.Add(announcementsConfig);
 
+        var goldenConfig = context.CreateNew<PlugInConfiguration>();
+        goldenConfig.TypeId = typeof(GoldenInvasionPlugIn).GUID;
+        goldenConfig.CustomConfiguration = """{"StartMessage":"[{mapName}] Golden invasion!","EndMessage":"[{mapName}] Golden invasion has ended.||vi=[{mapName}] Đợt Rồng Vàng / Quái Vàng xâm lăng đã kết thúc."}""";
+        gameConfig.PlugInConfigurations.Add(goldenConfig);
+
         await context.SaveChangesAsync().ConfigureAwait(false);
 
         var s6Update = new LocalizeEventNoticesUpdatePlugInSeason6();
@@ -84,6 +89,10 @@ public class LocalizeEventNoticesUpdatePlugInTests
         var happyParsed = JsonNode.Parse(classicHappy.CustomConfiguration!)!.AsObject();
         Assert.That(happyParsed["StartMessage"]!["Value"]!.GetValue<string>(), Does.Contain("||vi=Sự kiện giờ vàng đã bắt đầu!"));
         Assert.That(happyParsed["EndMessage"]!.GetValue<string>(), Does.Contain("||vi=Sự kiện giờ vàng đã kết thúc!"));
+
+        var goldenParsed = JsonNode.Parse(goldenConfig.CustomConfiguration!)!.AsObject();
+        Assert.That(goldenParsed["StartMessage"]!.GetValue<string>(), Is.EqualTo("[{mapName}] Golden invasion!||vi=[{mapName}] Quái vật vàng xâm lăng!"));
+        Assert.That(goldenParsed["EndMessage"]!.GetValue<string>(), Is.EqualTo("[{mapName}] Golden invasion has ended.||vi=[{mapName}] Đợt quái vật vàng xâm lăng đã kết thúc."));
     }
 
     /// <summary>
@@ -106,6 +115,12 @@ public class LocalizeEventNoticesUpdatePlugInTests
         var gm = new FindTheGmConfiguration();
         Assert.That(gm.StartMessage.GetTranslation(vi), Does.Contain("Truy tìm GM đã bắt đầu!"));
         Assert.That(gm.StartMessage.GetTranslation(en), Does.Contain("Find the GM has started!"));
+
+        var golden = InvasionConfigurationDefaults.Golden;
+        Assert.That(golden.StartMessage.GetTranslation(en), Is.EqualTo("[{mapName}] Golden invasion!"));
+        Assert.That(golden.StartMessage.GetTranslation(vi), Is.EqualTo("[{mapName}] Quái vật vàng xâm lăng!"));
+        Assert.That(golden.EndMessage.GetTranslation(en), Is.EqualTo("[{mapName}] Golden invasion has ended."));
+        Assert.That(golden.EndMessage.GetTranslation(vi), Is.EqualTo("[{mapName}] Đợt quái vật vàng xâm lăng đã kết thúc."));
 
         var clearInv = new ClearInventoryChatCommandPlugIn.ClearInventoryConfiguration();
         Assert.That(clearInv.InventoryClearedMessage.GetTranslation(vi), Is.EqualTo("Đã xóa sạch hành trang"));

@@ -46,8 +46,24 @@ public abstract class LocalizeEventNoticesUpdatePlugInBase : UpdatePlugInBase
             Replace("StartMessage", "Happy Hour event has been started!", "Sự kiện giờ vàng đã bắt đầu!"),
             Replace("EndMessage", "Happy Hour event has ended!", "Sự kiện giờ vàng đã kết thúc!")),
         ForType<GoldenInvasionPlugIn>(
-            Replace("StartMessage", "[{mapName}] Golden invasion!", "[{mapName}] Rồng Vàng / Quái Vàng xâm lăng!"),
-            Replace("EndMessage", "[{mapName}] Golden invasion has ended.", "[{mapName}] Đợt Rồng Vàng / Quái Vàng xâm lăng đã kết thúc.")),
+            Replace(
+                "StartMessage",
+                [
+                    "[{mapName}] Golden invasion!",
+                    "[{mapName}] Rồng Vàng / Quái Vàng xâm lăng!",
+                    "[{mapName}] Golden invasion!||vi=[{mapName}] Rồng Vàng / Quái Vàng xâm lăng!",
+                ],
+                "[{mapName}] Golden invasion!",
+                "[{mapName}] Quái vật vàng xâm lăng!"),
+            Replace(
+                "EndMessage",
+                [
+                    "[{mapName}] Golden invasion has ended.",
+                    "[{mapName}] Đợt Rồng Vàng / Quái Vàng xâm lăng đã kết thúc.",
+                    "[{mapName}] Golden invasion has ended.||vi=[{mapName}] Đợt Rồng Vàng / Quái Vàng xâm lăng đã kết thúc.",
+                ],
+                "[{mapName}] Golden invasion has ended.",
+                "[{mapName}] Đợt quái vật vàng xâm lăng đã kết thúc.")),
         ForType<RedDragonInvasionPlugIn>(
             Replace("StartMessage", "[{mapName}] Red Dragon invasion!", "[{mapName}] Rồng Đỏ xâm lăng!"),
             Replace("EndMessage", "[{mapName}] Red Dragon invasion has ended.", "[{mapName}] Đợt Rồng Đỏ xâm lăng đã kết thúc.")),
@@ -147,6 +163,9 @@ public abstract class LocalizeEventNoticesUpdatePlugInBase : UpdatePlugInBase
 
     private static PropertyReplacement Replace(string propertyName, string english, string vietnamese) =>
         new(propertyName, [english], LocalizedString.WithVietnamese(english, vietnamese).Value!);
+
+    private static PropertyReplacement Replace(string propertyName, IReadOnlyList<string> sources, string english, string vietnamese) =>
+        new(propertyName, sources, LocalizedString.WithVietnamese(english, vietnamese).Value!);
 
     private static bool UpgradeServerAnnouncements(JsonObject root)
     {

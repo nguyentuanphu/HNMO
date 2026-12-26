@@ -98,6 +98,7 @@ public sealed class AccountWriteOperations(
     /// <param name="languageIsoCode">The optional UI language code.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>Whether the account was created or already exists.</returns>
+    [NotExposedToAgents("Used internally by website registration API; agents create accounts with CreateAsync.")]
     public ValueTask<JsonObject> CreateWithLanguageAsync(string loginName, string password, string? email, string? languageIsoCode, CancellationToken cancellationToken)
         => executor.ExecuteAsync(
             AdminRoles.Operator,

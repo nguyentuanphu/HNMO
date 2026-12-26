@@ -36,8 +36,8 @@ public static class InvasionConfigurationDefaults
     {
         TaskDuration = TimeSpan.FromMinutes(30),
         PreStartMessageDelay = TimeSpan.FromSeconds(3),
-        StartMessage = LocalizedString.WithVietnamese("[{mapName}] Golden invasion!", "[{mapName}] Rồng Vàng / Quái Vàng xâm lăng!"),
-        EndMessage = LocalizedString.WithVietnamese("[{mapName}] Golden invasion has ended.", "[{mapName}] Đợt Rồng Vàng / Quái Vàng xâm lăng đã kết thúc."),
+        StartMessage = LocalizedString.WithVietnamese("[{mapName}] Golden invasion!", "[{mapName}] Quái vật vàng xâm lăng!"),
+        EndMessage = LocalizedString.WithVietnamese("[{mapName}] Golden invasion has ended.", "[{mapName}] Đợt quái vật vàng xâm lăng đã kết thúc."),
         Timetable = PeriodicTaskConfiguration.GenerateTimeSequence(TimeSpan.FromHours(4), new TimeOnly(0, 30)).ToList(),
         Mobs =
         [

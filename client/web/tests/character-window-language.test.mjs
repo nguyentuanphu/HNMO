@@ -250,9 +250,9 @@ function installTestEnv() {
     querySelectorAll: (sel) => html.querySelectorAll(sel),
     createTreeWalker: () => ({ nextNode: () => null }),
   };
-  const origCreateTextNode = doc.createTextNode;
+  const defaultCreateTextNode = doc.createTextNode;
   doc.createTextNode = (text) => {
-    const t = origCreateTextNode(text);
+    const t = defaultCreateTextNode(text);
     t._textContent = String(text);
     return t;
   };
