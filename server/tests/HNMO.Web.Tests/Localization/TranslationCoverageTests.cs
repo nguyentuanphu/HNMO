@@ -309,6 +309,19 @@ public class TranslationCoverageTests
         Assert.That(missing, Is.Empty, "Chat command parameters missing Vietnamese labels:\n" + string.Join("\n", missing));
     }
 
+    /// <summary>Verifies that <see cref="HNMO.Interfaces.HnmoTime.FormatDisplayLabel"/> uses the active DST offset in summer time.</summary>
+    [Test]
+    public void FormatDisplayLabelUsesDstOffsetInSummerTime()
+    {
+        var vi = CultureInfo.GetCultureInfo("vi");
+        var zone = HNMO.Interfaces.HnmoTime.BuiltInSydneyFallbackZone;
+        var summer = new DateTime(2026, 12, 26, 0, 0, 0, DateTimeKind.Utc);
+        var winter = new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        Assert.That(HNMO.Interfaces.HnmoTime.FormatDisplayLabel(zone, vi, summer), Is.EqualTo("Sydney (UTC+11:00)"));
+        Assert.That(HNMO.Interfaces.HnmoTime.FormatDisplayLabel(zone, vi, winter), Is.EqualTo("Sydney (UTC+10:00)"));
+    }
+
     private static void AssertExistingTranslations(ResourceSet neutral, ResourceSet translations, string name)
     {
         // Missing translated keys intentionally use ResourceManager's normal English fallback.

@@ -203,8 +203,9 @@ public static class HnmoTime
     /// </summary>
     /// <param name="zone">The timezone.</param>
     /// <param name="culture">Optional UI culture (defaults to <see cref="CultureInfo.CurrentUICulture"/>).</param>
+    /// <param name="utcNow">Optional UTC instant for offset calculation (defaults to <see cref="DateTime.UtcNow"/>).</param>
     /// <returns>The display label.</returns>
-    public static string FormatDisplayLabel(TimeZoneInfo zone, CultureInfo? culture = null)
+    public static string FormatDisplayLabel(TimeZoneInfo zone, CultureInfo? culture = null, DateTime? utcNow = null)
     {
         ArgumentNullException.ThrowIfNull(zone);
         var uiCulture = culture ?? CultureInfo.CurrentUICulture;
@@ -217,7 +218,7 @@ public static class HnmoTime
             ? zone.Id
             : TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out var converted) ? converted! : zone.Id;
         var city = FormatCityFromIana(iana);
-        var offset = FormatUtcOffset(zone.BaseUtcOffset);
+        var offset = FormatUtcOffset(zone.GetUtcOffset(utcNow ?? DateTime.UtcNow));
         return $"{city} ({offset})";
     }
 
