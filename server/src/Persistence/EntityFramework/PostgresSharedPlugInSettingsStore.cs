@@ -31,6 +31,8 @@ public sealed class PostgresSharedPlugInSettingsStore(string connectionString) :
         ORDER BY type_id;
         """;
 
+    private const string SelectLastChangeSql = "SELECT max(updated_utc) FROM hnmo.shared_plugin_setting;";
+
     private const string UpsertSql = """
         INSERT INTO hnmo.shared_plugin_setting (type_id, is_active, custom_configuration, updated_utc)
         VALUES (@typeId, @isActive, @customConfiguration, @updatedUtc)
@@ -79,6 +81,16 @@ public sealed class PostgresSharedPlugInSettingsStore(string connectionString) :
         }
 
         return results;
+    }
+
+    /// <inheritdoc />
+    public async Task<DateTime?> GetLastChangeAsync(CancellationToken cancellationToken = default)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = SelectLastChangeSql;
+        return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is DateTime time ? time : null;
     }
 
     /// <inheritdoc />

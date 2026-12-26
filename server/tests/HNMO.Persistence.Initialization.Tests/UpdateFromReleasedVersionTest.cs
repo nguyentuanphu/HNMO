@@ -56,6 +56,9 @@ internal class UpdateFromReleasedVersionTest
         [typeof(ConvertFixedItemOptionsUpdatePlugInSeason6)] = typeof(ConvertFixedItemOptionsUpdatePlugIn097d),
         [typeof(EffectNamesUpdatePlugInSeason6)] = typeof(EffectNamesUpdatePlugIn097d),
         [typeof(EventMonsterValuesUpdatePlugInSeason6)] = typeof(EventMonsterValuesUpdatePlugIn097d),
+
+        // The second version changes the fruit mix only.
+        [typeof(FixChaosMixesPlugInSeason6)] = typeof(ClassicFruitLevelTableUpdatePlugIn),
         [typeof(GoldenMonstersAppearUpdatePlugIn)] = typeof(GoldenSoldierBoxUpdatePlugInClassic),
         [typeof(MapGroundsUpdatePlugIn)] = typeof(MapGroundsUpdatePlugIn097d),
         [typeof(QuestKillsUpdatePlugInSeason6)] = typeof(QuestKillsUpdatePlugIn097d),
@@ -73,6 +76,7 @@ internal class UpdateFromReleasedVersionTest
         [typeof(AddCashShopCharmsUpdatePlugIn)] = "Classic has its own packages, which are off sale until the host changes it",
         [typeof(AddGladiatorsHonorUpdatePlugIn)] = "Classic has its own packages, and no Vulcanus",
         [typeof(AddIllusionTempleArenaMonstersUpdatePlugIn)] = "Classic has no Illusion Temple",
+        [typeof(AddLordsMixUpdatePlugIn)] = "Classic has no castle siege, so there is no castle senior",
         [typeof(BossDropsUpdatePlugIn)] = "these bosses, the GM Gift and the golden monsters 493 to 502 are switched off in Classic",
         [typeof(CherryBlossomPlayBoxUpdatePlugIn)] = "the box is switched off in Classic",
         [typeof(DarkSideMasteryRangeUpdatePlugIn)] = "Classic has no Rage Fighter and no master skills",

@@ -10,6 +10,11 @@
     });
   }
 
+  window.addEventListener('unhandledrejection', (e) => {
+    // Skipped before the page could ask for it.
+    if (e.reason?.name === 'InvalidStateError' && /ViewTransition/.test(e.reason.message)) e.preventDefault();
+  });
+
   const prefetched = new Set();
   const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 

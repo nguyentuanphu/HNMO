@@ -351,7 +351,12 @@ test('Escrow + TradeCredit + Admin CashShop/GiftBox -> Website #txHistory parity
   const uniqueGrantTag = `ParityLedger-${Date.now()}`;
   await withAdminPage(browser, async (admin) => {
     await openAdmin(admin, '/escrow-contracts', '#escrow-trade-credit-config');
-    await expect(admin.locator('#escrow-trade-credit-warning')).toBeVisible();
+    // The box is folded until the host opens it.
+    const tradeCredit = admin.locator('#escrow-trade-credit-config');
+    await expect(async () => {
+      if (await tradeCredit.getAttribute('open') === null) await tradeCredit.locator('> summary').click();
+      await expect(admin.locator('#escrow-trade-credit-warning')).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 60_000 });
     await expect(admin.locator('#escrow-tc-enabled')).not.toBeChecked();
     // Without a contract the list is an empty box, which has no height and so doesn't count as visible.
     await expect(admin.locator('#escrow-contracts-table')).toBeAttached();

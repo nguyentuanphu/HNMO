@@ -24,7 +24,7 @@ test('website omits unavailable realm values and the guide remains bilingual', a
   await expect(page.locator('body')).toContainText('Riding the Horn of Fenrir requires the second class or higher.');
 
   await page.locator('[data-site-language="vi"]').click();
-  await expect(page.getByRole('link', { name: 'Xem hướng dẫn máy chủ để biết yêu cầu lập bang hội.' }))
+  await expect(page.getByRole('link', { name: 'Xem hướng dẫn máy chủ về điều kiện lập bang.' }))
     .toHaveAttribute('href', '/home.html#realm-rules');
   await expect(page.locator('body')).not.toContainText('mặc định cấp 150');
   await expect(page.locator('body')).toContainText('Cưỡi Sói Tinh (Horn of Fenrir) yêu cầu đã chuyển chức lần 2 trở lên.');

@@ -152,12 +152,17 @@ public class InvasionMonstersTest
 
         MakeWrong(game, 26);
         var map = (await game.GetMapAsync(0).ConfigureAwait(false))!;
-        var before = map.GetAttackablesInRange(new Point(128, 128), byte.MaxValue).Count;
+        var before = Count(map);
         var seasonNine = new SeasonNineEventsPlugIn();
         await seasonNine.SpawnEventMobsAsync(game, map, "test", 26, 1, null, null).ConfigureAwait(false);
         await seasonNine.SpawnEventMobsAsync(game, map, "test", 53, 1, null, null).ConfigureAwait(false);
-        Assert.That(map.GetAttackablesInRange(new Point(128, 128), byte.MaxValue), Has.Count.EqualTo(before + 1));
+        before[53] = before.GetValueOrDefault(53) + 1;
+        Assert.That(Count(map), Is.EquivalentTo(before), "only the right monster was added");
         Assert.That(errors.Texts, Has.Exactly(1).Contains("Monster 26 "));
+
+        // A monster which walks to another part of the map meanwhile can be listed twice.
+        static Dictionary<int, int> Count(GameMap map)
+            => map.GetAttackablesInRange(new Point(128, 128), byte.MaxValue).OfType<Monster>().Distinct().CountBy(monster => (int)monster.Definition.Number).ToDictionary();
 
         static void MakeWrong(IGameContext game, short number)
             => game.Configuration.Monsters.Single(monster => monster.Number == number).Attributes.First().AttributeDefinition = null;

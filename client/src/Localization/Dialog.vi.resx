@@ -296,7 +296,7 @@
     <value>Nhận danh hiệu Bloody Summoner</value>
   </data>
   <data name="Text_100" xml:space="preserve">
-    <value>Muốn có phước lành và sức mạnh của Muren, cần có báu vật huyền thoại mang tên 'Chiếc Nhẫn Vinh Quang'. Nó lại xuất hiện trên vùng đất của chúng ta. Nhưng bạn chưa sẵn sàng. Hãy đợi đến khi có thêm kinh nghiệm.</value>
+    <value>Muốn có phước lành và sức mạnh của Muren, cần có báu vật huyền thoại mang tên 'Nhẫn Danh Dự'. Nó lại xuất hiện trên vùng đất của chúng ta. Nhưng bạn chưa sẵn sàng. Hãy đợi đến khi có thêm kinh nghiệm.</value>
   </data>
   <data name="Answer_100_Slot_0" xml:space="preserve">
     <value>Vậy tôi cần làm gì?</value>
@@ -308,13 +308,13 @@
     <value>Tôi sẽ quay lại khi đến lúc.</value>
   </data>
   <data name="Text_102" xml:space="preserve">
-    <value>Muốn có phước lành và sức mạnh của Muren, cần có báu vật huyền thoại mang tên 'Chiếc Nhẫn Vinh Quang'. Nó lại xuất hiện trên vùng đất của chúng ta.</value>
+    <value>Muốn có phước lành và sức mạnh của Muren, cần có báu vật huyền thoại mang tên 'Nhẫn Danh Dự'. Nó lại xuất hiện trên vùng đất của chúng ta.</value>
   </data>
   <data name="Answer_102_Slot_0" xml:space="preserve">
     <value>Tôi muốn nghe thêm.</value>
   </data>
   <data name="Text_103" xml:space="preserve">
-    <value>Ai có 'Chiếc Nhẫn Vinh Quang' sẽ nhận được phước lành của Muren. Nghe nói nó ở vùng sa mạc bên kia biển.</value>
+    <value>Ai có 'Nhẫn Danh Dự' sẽ nhận được phước lành của Muren. Nghe nói nó ở vùng sa mạc bên kia biển.</value>
   </data>
   <data name="Answer_103_Slot_0" xml:space="preserve">
     <value>Vì sao vậy?</value>
@@ -332,13 +332,13 @@
     <value>Tôi chưa sẵn sàng.</value>
   </data>
   <data name="Text_105" xml:space="preserve">
-    <value>'Chiếc Nhẫn Vinh Quang' có thể ở gần hơn bạn nghĩ. Khi có được nó, chắc chắn bạn sẽ thấy sức mạnh của mình thay đổi. Nhưng việc này không dễ đâu.</value>
+    <value>'Nhẫn Danh Dự' có thể ở gần hơn bạn nghĩ. Khi có được nó, chắc chắn bạn sẽ thấy sức mạnh của mình thay đổi. Nhưng việc này không dễ đâu.</value>
   </data>
   <data name="Answer_105_Slot_0" xml:space="preserve">
     <value>Tôi sẽ mang nó về.</value>
   </data>
   <data name="Text_108" xml:space="preserve">
-    <value>Đây đúng là 'Chiếc Nhẫn Vinh Quang'. Nó tỏa ánh sáng huyền bí, hơn cả những gì tôi tưởng tượng. Chiếc nhẫn mang một huyền thoại mà bạn không thể hình dung nổi. Có được nó thật sự là một phước lành.</value>
+    <value>Đây đúng là 'Nhẫn Danh Dự'. Nó tỏa ánh sáng huyền bí, hơn cả những gì tôi tưởng tượng. Chiếc nhẫn mang một huyền thoại mà bạn không thể hình dung nổi. Có được nó thật sự là một phước lành.</value>
   </data>
   <data name="Answer_108_Slot_0" xml:space="preserve">
     <value>Tôi hiểu rồi.</value>
@@ -356,13 +356,13 @@
     <value>Thật vậy sao?</value>
   </data>
   <data name="Text_111" xml:space="preserve">
-    <value>'Chiếc Nhẫn Vinh Quang' được tạo ra cùng lúc với cuốn tiên tri Secromicon, từ một kim loại không thể hủy hoại. Cả hai được coi là thánh vật, nhưng đã thất lạc từ khi bị lấy đi trong cuộc nổi loạn của phó chỉ huy Gaion.</value>
+    <value>'Nhẫn Danh Dự' được tạo ra cùng lúc với cuốn tiên tri Secromicon, từ một kim loại không thể hủy hoại. Cả hai được coi là thánh vật, nhưng đã thất lạc từ khi bị lấy đi trong cuộc nổi loạn của phó chỉ huy Gaion.</value>
   </data>
   <data name="Answer_111_Slot_0" xml:space="preserve">
     <value>Thật vậy sao?!</value>
   </data>
   <data name="Text_112" xml:space="preserve">
-    <value>Giờ đã tìm thấy 'Chiếc Nhẫn Vinh Quang', bạn sẽ còn mạnh hơn nữa trên con đường chiến binh.</value>
+    <value>Giờ đã tìm thấy 'Nhẫn Danh Dự', bạn sẽ còn mạnh hơn nữa trên con đường chiến binh.</value>
   </data>
   <data name="Answer_112_Slot_0" xml:space="preserve">
     <value>Tôi thấy mình mạnh hơn!</value>
@@ -392,7 +392,7 @@
     <value>Tôi sẽ quay lại khi sẵn sàng.</value>
   </data>
   <data name="Text_117" xml:space="preserve">
-    <value>Bạn chưa trở thành Kỵ Sĩ. Hãy quay lại sau khi có sức mạnh mới nhờ 'Chiếc Nhẫn Vinh Quang'.</value>
+    <value>Bạn chưa trở thành Kỵ Sĩ. Hãy quay lại sau khi có sức mạnh mới nhờ 'Nhẫn Danh Dự'.</value>
   </data>
   <data name="Answer_117_Slot_0" xml:space="preserve">
     <value>Tôi sẽ quay lại khi sẵn sàng.</value>
@@ -410,7 +410,7 @@
     <value>Tôi sẽ quay lại với 2.000.000 Zen</value>
   </data>
   <data name="Text_130" xml:space="preserve">
-    <value>Đúng là 'Chiếc Nhẫn Vinh Quang'. Hãy nhìn nó tỏa sáng kìa. Chiếc nhẫn chứa đựng thời gian và huyền thoại mà bạn không thể hình dung nổi. Bạn tìm được nó quả là phước lành!</value>
+    <value>Đúng là 'Nhẫn Danh Dự'. Hãy nhìn nó tỏa sáng kìa. Chiếc nhẫn chứa đựng thời gian và huyền thoại mà bạn không thể hình dung nổi. Bạn tìm được nó quả là phước lành!</value>
   </data>
   <data name="Answer_130_Slot_0" xml:space="preserve">
     <value>Thật bất ngờ!</value>
@@ -428,13 +428,13 @@
     <value>Thật vậy sao!</value>
   </data>
   <data name="Text_133" xml:space="preserve">
-    <value>'Chiếc Nhẫn Vinh Quang' được tạo ra cùng lúc với cuốn tiên tri Secromicon, từ một kim loại không thể hủy hoại. Cả hai được coi là thánh vật, nhưng đã thất lạc từ khi bị lấy đi trong cuộc nổi loạn của phó chỉ huy Gaion.</value>
+    <value>'Nhẫn Danh Dự' được tạo ra cùng lúc với cuốn tiên tri Secromicon, từ một kim loại không thể hủy hoại. Cả hai được coi là thánh vật, nhưng đã thất lạc từ khi bị lấy đi trong cuộc nổi loạn của phó chỉ huy Gaion.</value>
   </data>
   <data name="Answer_133_Slot_0" xml:space="preserve">
     <value>Thật vậy sao!</value>
   </data>
   <data name="Text_134" xml:space="preserve">
-    <value>Giờ đã tìm thấy 'Chiếc Nhẫn Vinh Quang', bạn sẽ còn mạnh hơn nữa trên con đường chiến binh.</value>
+    <value>Giờ đã tìm thấy 'Nhẫn Danh Dự', bạn sẽ còn mạnh hơn nữa trên con đường chiến binh.</value>
   </data>
   <data name="Answer_134_Slot_0" xml:space="preserve">
     <value>Tôi thấy mình mạnh hơn!</value>
@@ -446,7 +446,7 @@
     <value>Tôi muốn nghe thêm.</value>
   </data>
   <data name="Text_136" xml:space="preserve">
-    <value>Với 'Viên Ngọc Cổ', bạn có thể làm chủ một khả năng mới. Việc này không dễ, nhưng bạn đã có được 'Chiếc Nhẫn Vinh Quang' nên có lẽ sẽ làm được.</value>
+    <value>Với 'Viên Ngọc Cổ', bạn có thể làm chủ một khả năng mới. Việc này không dễ, nhưng bạn đã có được 'Nhẫn Danh Dự' nên có lẽ sẽ làm được.</value>
   </data>
   <data name="Answer_136_Slot_0" xml:space="preserve">
     <value>Tôi cần làm gì?</value>
@@ -488,13 +488,13 @@
     <value>Tôi đã được ban sức mạnh mới!</value>
   </data>
   <data name="Text_142" xml:space="preserve">
-    <value>Bạn đã có sức mạnh mới nhờ 'Chiếc Nhẫn Vinh Quang'. Nhưng có một điều bạn chưa biết.</value>
+    <value>Bạn đã có sức mạnh mới nhờ 'Nhẫn Danh Dự'. Nhưng có một điều bạn chưa biết.</value>
   </data>
   <data name="Answer_142_Slot_0" xml:space="preserve">
     <value>Đó là gì?</value>
   </data>
   <data name="Text_143" xml:space="preserve">
-    <value>Có thể bạn sẽ có được sức mạnh mới. Báu vật huyền thoại 'Viên Ngọc Cổ', được coi là thánh vật cùng với 'Chiếc Nhẫn Vinh Quang', đang gọi bạn.</value>
+    <value>Có thể bạn sẽ có được sức mạnh mới. Báu vật huyền thoại 'Viên Ngọc Cổ', được coi là thánh vật cùng với 'Nhẫn Danh Dự', đang gọi bạn.</value>
   </data>
   <data name="Answer_143_Slot_0" xml:space="preserve">
     <value>Thật khó tin!</value>
