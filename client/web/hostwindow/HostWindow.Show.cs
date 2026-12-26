@@ -165,7 +165,7 @@ internal sealed partial class HostWindow
     {
         var realms = this._data?.Realms ?? [];
         var switches = this._data?.Switches ?? [];
-        if (this.Changed("realms", string.Join('\n', realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}").Concat(switches.Select(s => s.ToString()))) + (realms.Count == 0 ? this.WaitingText() : string.Empty)))
+        if (this.Changed("realms", $"{this.Language}|{string.Join('\n', realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}").Concat(switches.Select(s => s.ToString()))) + (realms.Count == 0 ? this.WaitingText() : string.Empty)}"))
         {
             this.Forget("realm-");
             this._realmStates.Clear();

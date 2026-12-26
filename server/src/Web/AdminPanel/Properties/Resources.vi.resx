@@ -5801,7 +5801,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>hoặc đăng nhập bằng tên và mật khẩu</value>
   </data>
   <data name="GoogleSignInErrorNotLinked" xml:space="preserve">
-    <value>Tài khoản Google này chưa được liên kết với tài khoản quản trị nào. Hãy nhờ quản trị viên liên kết hoặc mời trước, hoặc đăng nhập bằng tên và mật khẩu.</value>
+    <value>Tài khoản Google này chưa được liên kết. Hãy đăng nhập bằng tên và mật khẩu ở bên dưới trước, rồi mở Hồ sơ máy chủ để liên kết Google; lần sau sẽ đăng nhập được bằng Google.</value>
   </data>
   <data name="GoogleSignInErrorUnavailable" xml:space="preserve">
     <value>Đăng nhập Google hiện không khả dụng. Vui lòng đăng nhập bằng tên và mật khẩu.</value>

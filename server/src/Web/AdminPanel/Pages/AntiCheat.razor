@@ -62,8 +62,8 @@ else
                 </div>
 
                 <div class="col-md-3">
-                    <label class="form-label" title="@L("Max concurrent authenticated players per IP (0 = unlimited).", "Số kết nối tối đa trên mỗi IP (0 = không giới hạn).")">@L("Max Connections / IP", "Giới Hạn IP")</label>
-                    <input type="number" class="form-control form-control-sm" min="0" max="100" @bind="this._configuration.MaxConnectionsPerIp" />
+                    <label class="form-label" for="acMaxConnIp" title="@L("Max concurrent authenticated players per IP (0 = unlimited).", "Số kết nối tối đa trên mỗi IP (0 = không giới hạn).")">@L("Max Connections / IP", "Giới Hạn IP")</label>
+                    <input id="acMaxConnIp" type="number" class="form-control form-control-sm" min="0" max="100" @bind="this._configuration.MaxConnectionsPerIp" />
                     <div class="form-text" id="anti-cheat-ip-link">
                         <a href="login-limits">@L("Unified IP/PC limits (auto-enables Anti-Cheat on save)", "Giới hạn IP/máy (tự bật Anti-Cheat khi lưu)")</a> ·
                         <a href="connection-limits">@L("Connection limits", "Giới hạn kết nối")</a>
@@ -75,12 +75,12 @@ else
                     <div class="form-text" id="acStrikeLimitHelp">@L("Only logs. Nobody is disconnected.", "Chỉ ghi lại. Không ai bị ngắt kết nối.")</div>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" title="@L("Rolling strike window in minutes.", "Thời gian cửa sổ tính dồn vi phạm (phút).")">@L("Strike Window (min)", "Cửa Sổ (phút)")</label>
-                    <input type="number" class="form-control form-control-sm" min="1" max="1440" @bind="this._configuration.StrikeWindowMinutes" />
+                    <label class="form-label" for="acStrikeWindow" title="@L("Rolling strike window in minutes.", "Thời gian cửa sổ tính dồn vi phạm (phút).")">@L("Strike Window (min)", "Cửa Sổ (phút)")</label>
+                    <input id="acStrikeWindow" type="number" class="form-control form-control-sm" min="1" max="1440" @bind="this._configuration.StrikeWindowMinutes" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" title="@L("Maximum recent audit records kept.", "Số dòng nhật ký tối đa lưu giữ.")">@L("Max Audit Entries", "Số Dòng Nhật Ký Tối Đa")</label>
-                    <input type="number" class="form-control form-control-sm" min="50" max="5000" @bind="this._configuration.MaxAuditEntries" />
+                    <label class="form-label" for="acMaxAudit" title="@L("Maximum recent audit records kept.", "Số dòng nhật ký tối đa lưu giữ.")">@L("Max Audit Entries", "Số Dòng Nhật Ký Tối Đa")</label>
+                    <input id="acMaxAudit" type="number" class="form-control form-control-sm" min="50" max="5000" @bind="this._configuration.MaxAuditEntries" />
                 </div>
 
                 <div class="col-md-3">
@@ -90,16 +90,16 @@ else
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" title="@L("Base minimum interval at 0 Attack Speed (ms).", "Khoảng trễ tối thiểu ở 0 tốc độ đánh (ms).")">@L("Base Min Interval (ms)", "Trễ Cơ Bản (ms)")</label>
-                    <input type="number" class="form-control form-control-sm" min="50" max="2000" @bind="this._configuration.BaseMinAttackIntervalMs" />
+                    <label class="form-label" for="acBaseMinInterval" title="@L("Base minimum interval at 0 Attack Speed (ms).", "Khoảng trễ tối thiểu ở 0 tốc độ đánh (ms).")">@L("Base Min Interval (ms)", "Trễ Cơ Bản (ms)")</label>
+                    <input id="acBaseMinInterval" type="number" class="form-control form-control-sm" min="50" max="2000" @bind="this._configuration.BaseMinAttackIntervalMs" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" title="@L("Absolute floor regardless of agility/buffs (ms).", "Ngưỡng tối thiểu tuyệt đối bất kể nhanh nhẹn (ms).")">@L("Floor Interval (ms)", "Ngưỡng Tối Thiểu (ms)")</label>
-                    <input type="number" class="form-control form-control-sm" min="30" max="1000" @bind="this._configuration.MinimumAttackIntervalFloorMs" />
+                    <label class="form-label" for="acFloorInterval" title="@L("Absolute floor regardless of agility/buffs (ms).", "Ngưỡng tối thiểu tuyệt đối bất kể nhanh nhẹn (ms).")">@L("Floor Interval (ms)", "Ngưỡng Tối Thiểu (ms)")</label>
+                    <input id="acFloorInterval" type="number" class="form-control form-control-sm" min="30" max="1000" @bind="this._configuration.MinimumAttackIntervalFloorMs" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" title="@L("Latency jitter factor (0.5 - 1.5, default 0.7).", "Hệ số bù độ trễ mạng (0.5 - 1.5, mặc định 0.7).")">@L("Latency Tolerance", "Dung Sai Mạng")</label>
-                    <input type="number" step="0.05" class="form-control form-control-sm" min="0.3" max="1.5" @bind="this._configuration.LatencyToleranceFactor" />
+                    <label class="form-label" for="acLatencyTol" title="@L("Latency jitter factor (0.5 - 1.5, default 0.7).", "Hệ số bù độ trễ mạng (0.5 - 1.5, mặc định 0.7).")">@L("Latency Tolerance", "Dung Sai Mạng")</label>
+                    <input id="acLatencyTol" type="number" step="0.05" class="form-control form-control-sm" min="0.3" max="1.5" @bind="this._configuration.LatencyToleranceFactor" />
                 </div>
 
                 <div class="col-md-4">
@@ -109,8 +109,8 @@ else
                     </div>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" title="@L("Maximum Agility allowed before flagging hit-hack.", "Trần Nhanh Nhẹn tối đa.")">@L("Max Agility Cap", "Trần Nhanh Nhẹn")</label>
-                    <input type="number" class="form-control form-control-sm" min="1000" max="65535" @bind="this._configuration.HitHackMaxAgility" />
+                    <label class="form-label" for="acMaxAgi" title="@L("Maximum Agility allowed before flagging hit-hack.", "Trần Nhanh Nhẹn tối đa.")">@L("Max Agility Cap", "Trần Nhanh Nhẹn")</label>
+                    <input id="acMaxAgi" type="number" class="form-control form-control-sm" min="1000" max="65535" @bind="this._configuration.HitHackMaxAgility" />
                 </div>
             </div>
 
@@ -136,6 +136,7 @@ else
             <input type="text"
                    class="form-control form-control-sm"
                    style="width: 240px;"
+                   aria-label="@L("Filter violation audit log", "Lọc nhật ký vi phạm")"
                    placeholder="@L("Filter account, char, IP, type...", "Lọc tài khoản, nhân vật, IP...")"
                    @bind="this._filter"
                    @bind:event="oninput" />

@@ -11,6 +11,7 @@
 #include "GameLogic/Skills/SkillManager.h"
 #include "UI/Inventory/UIJewelHarmony.h"     // StrengthenCapability
 #include "UI/Core/UIManager.h"          // g_pUIJewelHarmonyinfo
+#include <algorithm>
 
 // Forward declaration: defined in ZzzInventory.cpp, no header.
 bool GetAttackDamage(int* iMinDamage, int* iMaxDamage);
@@ -228,6 +229,7 @@ void EmitMagicalDamage(Model& m, int skillType, const DamageContext& ctx)
             auto additionalValue = CharacterAttribute->MasterSkillInfo[skillType].GetSkillValue();
             damageShield += (int)additionalValue;
         }
+        damageShield = (std::min)(damageShield, 70); // the server's limit (Stats.SoulBarrierReceiveDecrement)
         int deleteMana = (int)(CharacterAttribute->ManaMax * 0.02f);
         int limitTime  = (int)(60 + (ctx.energy / 40.f));
 

@@ -2004,7 +2004,7 @@
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:capeDamageAbsorb3rd"}
+          "values": {"percent": "table:wingDamageAbsorb3rd"}
         },
         {
           "text": "@increaseSpeed"
@@ -4727,11 +4727,11 @@
       "description": [
         {
           "text": "@damageIncrease",
-          "values": {"percent": "table:wingDamageIncrease3rd"}
+          "values": {"percent": "table:wingDamageIncrease2nd"}
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:capeDamageAbsorb3rd"}
+          "values": {"percent": "table:wingDamageAbsorb2nd"}
         },
         {
           "text": "@increaseSpeed"
@@ -4741,7 +4741,7 @@
       "height": 3,
       "slot": "wings",
       "wingTier": "third",
-      "statProfile": "thirdTierWing",
+      "statProfile": "secondTierWing",
       "level": 150,
       "durability": 210,
       "defense": 27,
@@ -4766,11 +4766,11 @@
       "description": [
         {
           "text": "@damageIncrease",
-          "values": {"percent": "table:wingDamageIncrease3rd"}
+          "values": {"percent": "table:wingDamageIncrease2nd"}
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:wingDamageAbsorb3rd"}
+          "values": {"percent": "table:wingDamageAbsorb2nd"}
         },
         {
           "text": "@increaseSpeed"
@@ -4780,7 +4780,7 @@
       "height": 3,
       "slot": "wings",
       "wingTier": "third",
-      "statProfile": "thirdTierWing",
+      "statProfile": "secondTierWing",
       "level": 150,
       "durability": 210,
       "defense": 46,
@@ -4805,11 +4805,11 @@
       "description": [
         {
           "text": "@damageIncrease",
-          "values": {"percent": "table:wingDamageIncrease3rd"}
+          "values": {"percent": "table:wingDamageIncrease2nd"}
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:wingDamageAbsorb3rd"}
+          "values": {"percent": "table:wingDamageAbsorb2nd"}
         },
         {
           "text": "@increaseSpeed"
@@ -4819,7 +4819,7 @@
       "height": 3,
       "slot": "wings",
       "wingTier": "third",
-      "statProfile": "thirdTierWing",
+      "statProfile": "secondTierWing",
       "level": 150,
       "durability": 210,
       "defense": 37,
@@ -4845,11 +4845,11 @@
       "description": [
         {
           "text": "@damageIncrease",
-          "values": {"percent": "table:wingDamageIncrease3rd"}
+          "values": {"percent": "table:wingDamageIncrease2nd"}
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:wingDamageAbsorb3rd"}
+          "values": {"percent": "table:wingDamageAbsorb2nd"}
         },
         {
           "text": "@increaseSpeed"
@@ -4859,7 +4859,7 @@
       "height": 3,
       "slot": "wings",
       "wingTier": "third",
-      "statProfile": "thirdTierWing",
+      "statProfile": "secondTierWing",
       "level": 150,
       "durability": 210,
       "defense": 37,
@@ -4883,11 +4883,11 @@
       "description": [
         {
           "text": "@damageIncrease",
-          "values": {"percent": "table:wingDamageIncrease3rd"}
+          "values": {"percent": "table:wingDamageIncrease2nd"}
         },
         {
           "text": "@damageAbsorb",
-          "values": {"percent": "table:wingDamageAbsorb3rd"}
+          "values": {"percent": "table:wingDamageAbsorb2nd"}
         },
         {
           "text": "@increaseSpeed"
@@ -4897,7 +4897,7 @@
       "height": 3,
       "slot": "wings",
       "wingTier": "third",
-      "statProfile": "thirdTierWing",
+      "statProfile": "secondTierWing",
       "level": 150,
       "durability": 220,
       "defense": 200,
@@ -4944,7 +4944,7 @@
       "slot": "wings",
       "wingTier": "third",
       "statProfile": "thirdTierWing",
-      "level": 350,
+      "level": 255,
       "durability": 220,
       "defense": 100,
       "tradable": false,

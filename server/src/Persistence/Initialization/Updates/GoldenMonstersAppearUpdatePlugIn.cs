@@ -21,19 +21,13 @@ using HNMO.PlugIns;
 /// It runs on new databases, too, after <see cref="BossDropsUpdatePlugIn"/>, which adds the monsters.
 /// What the host set up stays: a monster with drops, a monster which is in the list of the invasion already, an empty
 /// list and all other settings of the invasion.
-/// Of these monsters only 54 is part of Classic, see <see cref="GoldenSoldierBoxUpdatePlugInClassic"/>.
+/// Of these monsters 54, 81 and 83 are part of Classic, see <see cref="GoldenSoldierBoxUpdatePlugInClassic"/>.
 /// </remarks>
 [PlugIn]
 [Display(Name = nameof(PlugInResources.GoldenMonstersAppearUpdatePlugIn_Name), Description = nameof(PlugInResources.GoldenMonstersAppearUpdatePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3C58E0A7-91D4-4B6E-A2F9-07D6B15C84E2")]
 public class GoldenMonstersAppearUpdatePlugIn : UpdatePlugInBase
 {
-    /// <summary>The number of the Golden Soldier.</summary>
-    internal const ushort GoldenSoldier = 54;
-
-    /// <summary>The level of the box of the Golden Soldier.</summary>
-    internal const byte GoldenSoldierBox = 2;
-
     /// <summary>
     /// The boxes of the monsters: the one of the golden monster with the nearest level. 53 (level 53) has +2, 79 (80) has +3,
     /// 80 (83) has +4 and 82 (90) has +5. Their maps are in <see cref="InvasionConfigurationDefaults.GoldenMonstersOfOtherMaps"/>.
@@ -45,7 +39,7 @@ public class GoldenMonstersAppearUpdatePlugIn : UpdatePlugInBase
     /// 54 as 53 in Devias, 81 as 80 in Atlans, 83 as 82 in Tarkan. The Golden Dragon (79) visits Devias, too, but has no map
     /// of its own, and 53 is nearer to the level of 54.
     /// </summary>
-    private static readonly (ushort Monster, byte Box)[] MonstersWithoutBox = [(GoldenSoldier, GoldenSoldierBox), (81, 4), (83, 5)];
+    internal static readonly (ushort Monster, byte Box)[] MonstersWithoutBox = [(54, 2), (81, 4), (83, 5)];
 
     /// <inheritdoc />
     public override string Name => PlugInResources.GoldenMonstersAppearUpdatePlugIn_Name;

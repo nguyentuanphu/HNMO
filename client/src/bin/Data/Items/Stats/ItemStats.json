@@ -45,7 +45,7 @@
     {
       "name": "defenseBonus2ndWings",
       "caption": {"en": "Defense Bonus (2nd Wings and Capes)"},
-      "values": [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 22, 27, 33, 40, 48, 57]
+      "values": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 31, 36, 42, 49, 57, 66]
     },
     {
       "name": "defenseBonus3rdWings",

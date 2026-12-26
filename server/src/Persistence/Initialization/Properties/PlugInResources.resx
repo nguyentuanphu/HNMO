@@ -304,8 +304,10 @@
   <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>Kundun drops an ancient item in 60 % of his kills, besides his other drops. Drops which the host set up are kept.</value></data>
   <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>Golden monsters 493 to 502 appear</value></data>
   <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>The ten golden monsters 493 to 502 come with the Golden Invasion, each on its own map, and drop a Box of Kundun. The Golden Soldier, Golden Vepar and Golden Wheel get the box of the other golden monster of their map. Drops and settings of the host are kept.</value></data>
-  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Golden Soldier drops a box</value></data>
-  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>The Golden Soldier drops the same Box of Kundun as the Golden Titan. Drops which the host set up are kept.</value></data>
+  <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Name" xml:space="preserve"><value>Secret of the Dark Stone from level 72</value></data>
+  <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Description" xml:space="preserve"><value>The Dark Stone of the Blade Knight's quest drops from monster level 72 on, as in new databases. A level which the host changed is kept.</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Three golden monsters drop a box</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>The Golden Soldier, the Golden Vepar and the Golden Wheel drop the same Box of Kundun as the other golden monster of their map. Drops which the host set up are kept.</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>Cherry Blossom Play-Box with chances</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>The Cherry Blossom Play-Box gives an item in 10 % of the cases, most often a Golden Cherry Blossom Branch, else 30,000 Zen. A box which the host changed is kept.</value></data>
   <data name="FixAttackSpeedCalculationUpdate_Name" xml:space="preserve"><value>Fix Attack Speed Calculation</value></data>
@@ -484,6 +486,8 @@
   <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>The eggs, Reward Jars and Evomon boxes can't be traded, so they can't be dropped on the ground either.</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: items which do nothing yet</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Switches off 12 Season 9 items which aren't finished: the Bloody Dragon set and seven items without a function, for example the Magic Backpacks. Monsters no longer drop them. Items which players already have stay. You can switch each of them on again in the item list.</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9 complete sets</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Description" xml:space="preserve"><value>Season 9: the nine armour sets which only Season 9 has get the bonus of a complete set (defense rate, and defense from level 10).</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPCs without a function</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Takes Deruvish (Acheron) and Ellin (Loren Market) off their maps, because there is nothing to do with them yet. An NPC which you moved or changed stays.</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>Fix Kanturu Ruins 3 landing area</value></data>
@@ -514,6 +518,8 @@
   <data name="RenumberArenaHeraldUpdatePlugIn_Description" xml:space="preserve"><value>Moves the Arena Herald of an older save from NPC 595 to 900, so the web game shows it again.</value></data>
   <data name="SkillEnergyRequirementsUpdatePlugIn_Name" xml:space="preserve"><value>Fix Recovery and Power Slash energy requirements</value></data>
   <data name="SkillEnergyRequirementsUpdatePlugIn_Description" xml:space="preserve"><value>Sets the energy requirement of Recovery to 168 (matching the Season 6 and Season 9 server suites and the Crystal of Recovery) and of Power Slash to 100.</value></data>
+  <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Name" xml:space="preserve"><value>Energy of eight skills and the harmony option for the shield</value></data>
+  <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Description" xml:space="preserve"><value>Eight skills ask for the energy which the clients show, and the harmony option which lowers the shield's share counts as percent. Values which the host changed stay.</value></data>
   <data name="FenrirSecondClassUpdatePlugIn_Name" xml:space="preserve"><value>Horn of Fenrir: second class and up</value></data>
   <data name="FenrirSecondClassUpdatePlugIn_Description" xml:space="preserve"><value>Restricts Horn of Fenrir (13, 37) to second class and up (removes Dark Wizard, Dark Knight, Fairy Elf, and Summoner when all four are still assigned), matching the Season 6 and Season 9 server suites.</value></data>
   <data name="SwellLifeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Align Swell Life duration with the Season 6 suite</value></data>
@@ -570,6 +576,8 @@
   <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>Shows the percentage in the tooltips of Mace, Spear, Fire Tome, Wind Tome and Lightning Tome Mastery and Summoned Monster Strengthener. They showed 0.09 instead of 9. The effect of the skills does not change.</value></data>
   <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>Apples heal at every level</value></data>
   <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>Apples heal 10 % of the maximum health, as in the original game. They healed nothing from level 50 on. Settings which you changed are kept.</value></data>
+  <data name="CapeOfLordAbsorptionUpdatePlugIn_Name" xml:space="preserve"><value>Cape of Lord: 1 % damage absorb per level</value></data>
+  <data name="CapeOfLordAbsorptionUpdatePlugIn_Description" xml:space="preserve"><value>The Cape of Lord absorbs 10 % of the damage and 1 % more per item level (it was 2 % per level), like in the reference data. Wings and other capes stay as they are. Values which you changed are kept.</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Fixed item options: keep the same excellent options</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Converts the chosen excellent options of the saved rules once, because a chosen option now gives exactly itself. New items get the same options as before.</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Name" xml:space="preserve"><value>Corrected Vietnamese names</value></data>
@@ -586,6 +594,12 @@
   <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Equips the six Loren Market merchants (683–688) with their Season 9 shops and places them on Loren Market when running as Season 9.</value></data>
   <data name="DarkSideMasteryRangeUpdatePlugIn_Name" xml:space="preserve"><value>Dark Side Mastery range (Season 6.3 / Arena)</value></data>
   <data name="DarkSideMasteryRangeUpdatePlugIn_Description" xml:space="preserve"><value>Updates Dark Side Mastery (563) range from 5 to 6 in Season 6.3 and Arena while preserving customized values and keeping Season 9 at 5.</value></data>
+  <data name="SeasonNineDeathKingUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Death King</value></data>
+  <data name="SeasonNineDeathKingUpdatePlugIn_Description" xml:space="preserve"><value>Adds the Death King (level 88), so that the Skeleton King Invasion has its monster.</value></data>
   <data name="SeasonNineRingsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: transformation and decoration rings</value></data>
   <data name="SeasonNineRingsUpdatePlugIn_Description" xml:space="preserve"><value>Configures Brown Panda Ring (13/77), Robot Knight Ring (13/163), Mini Robot Ring (13/164), Great Heavenly Mage Ring (13/165), Decoration Ring (13/169), and Pet Panda (13/80) on existing Season 9 databases, keeping Pink Panda Ring (13/78) inactive. Values the host changed are kept.</value></data>
+  <data name="DuelSpectatorsUpdatePlugIn_Name" xml:space="preserve"><value>Spectators of a duel</value></data>
+  <data name="DuelSpectatorsUpdatePlugIn_Description" xml:space="preserve"><value>Up to 10 players can watch a duel; before, every duel channel was full.</value></data>
+  <data name="EventMonsterValuesUpdatePlugIn_Name" xml:space="preserve"><value>Values of five event monsters</value></data>
+  <data name="EventMonsterValuesUpdatePlugIn_Description" xml:space="preserve"><value>The Cursed Goblin and four monsters of Loren Deep have their health, damage and defence again.</value></data>
 </root>

@@ -15,6 +15,9 @@ export interface ChatWindowSize { width: number; lines: number }
 export interface BoxWindowSize { width: number; height: number }
 export interface BoxWindowBounds { minW: number; maxW: number; minH: number; maxH: number }
 
+// The longest chat line, the same in the installed game (MAX_CHAT_SIZE).
+export const CHAT_MAX = 90;
+
 export const CHAT_WIDTH_BOUNDS = { min: 260, max: 640, defaultWidth: 281 } as const;
 export const CHAT_LINES_BOUNDS = { min: 3, max: 24, defaultLines: 6 } as const;
 

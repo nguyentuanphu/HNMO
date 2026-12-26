@@ -48,6 +48,7 @@
   <data name="WingDamageAbsorb" xml:space="preserve">
     <value>定义翅膀每个强化等级的伤害吸收，每级减少2%所受伤害。</value>
   </data>
+  <data name="CapeOfLordDamageAbsorb" xml:space="preserve"><value>王者披风每个强化等级的伤害吸收，每级减少1%所受伤害。</value></data>
   <data name="AmmunitionDamageIncrease" xml:space="preserve">
     <value>按箭矢强化等级提供的伤害增幅比例。</value>
   </data>

@@ -107,8 +107,8 @@ test checks it against the definitions).
   Monsters: Dark Knight Iron Rider (352), Dark Wizard Satyros (353), Fairy Elf Blade Hunter (354),
   Magic Gladiator Kentauros (355), Dark Lord Gigantis (356), Summoner Death Rider (306, Aida), Rage
   Fighter Ice Walker (454, Raklion). The reward is the class's D skill.
-- Cooldowns: the server has no skill cooldowns. `cooldownMs` in the list is for the web client only;
-  the server doesn't enforce it.
+- Cooldowns: `cooldownMs` in the list is for the clients; the server checks the same times (`SkillDelays.cs`, a test
+  compares both).
 - Effects 180 to 186 are new effect numbers (Iron Guard, Mana Shield, Forest Blessing, Twin Power,
   War Command, Iron Body, Weakening Curse); Charge and Earth Stomp use the stun effect (61), the ice
   skills the iced effect (56), the poison ones the poisoned effect (55). Their names, texts and icons on the buff

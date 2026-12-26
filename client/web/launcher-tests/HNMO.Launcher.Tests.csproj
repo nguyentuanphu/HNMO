@@ -23,6 +23,7 @@
     <Compile Include="../../../server/src/ClientLauncher/ClientUpdateJournal.cs" Link="ClientUpdateJournal.cs" />
     <Compile Include="../tray/TraySettings.cs" Link="TraySettings.cs" />
     <Compile Include="../tray/TrayState.cs" Link="TrayState.cs" />
+    <Compile Include="../tray/TrayLog.cs" Link="TrayLog.cs" />
   </ItemGroup>
   <Target Name="BuildFakeRealmHost" AfterTargets="Build">
     <MSBuild Projects="FakeRealmHost/FakeRealmHost.csproj" Properties="Configuration=$(Configuration);ci=$(ci)" Targets="Restore" Condition="'$(DesignTimeBuild)' != 'true' and !Exists('$(MSBuildThisFileDirectory)FakeRealmHost/obj/project.assets.json')" />

@@ -7,6 +7,7 @@ namespace HNMO.GameServer.RemoteView.Character;
 using System.Runtime.InteropServices;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlayerActions.Character;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameServer.RemoteView.Guild;
 using HNMO.Interfaces;
@@ -41,22 +42,11 @@ public class ShowCharacterListPlugIn : IShowCharacterListPlugIn
             return;
         }
 
-        var unlockFlags = CreateUnlockFlags(account);
+        var unlockFlags = (CharacterCreationUnlockFlags)CreateCharacterAction.GetCreationFlags(account, this._player.GameContext.Configuration);
         await this.SendCharacterListAsync(connection, account, unlockFlags).ConfigureAwait(false);
-        if (unlockFlags > CharacterCreationUnlockFlags.None)
-        {
-            await connection.SendCharacterClassCreationUnlockAsync(unlockFlags).ConfigureAwait(false);
-        }
-    }
 
-    private static CharacterCreationUnlockFlags CreateUnlockFlags(Account account)
-    {
-        byte aggregatedFlags = 0;
-        var result = account.UnlockedCharacterClasses?
-            .Where(c => c.IsActive)
-            .Select(c => c.CreationAllowedFlag)
-            .Aggregate(aggregatedFlags, (current, flag) => (byte)(current | flag)) ?? 0;
-        return (CharacterCreationUnlockFlags)result;
+        // Also without any flag: the client may still show the classes of the account which was signed in before.
+        await connection.SendCharacterClassCreationUnlockAsync(unlockFlags).ConfigureAwait(false);
     }
 
     private async ValueTask SendCharacterListAsync(IConnection connection, Account account, CharacterCreationUnlockFlags unlockFlags)

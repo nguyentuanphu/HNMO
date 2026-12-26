@@ -949,6 +949,12 @@ Inventarerweiterungen: {18}</value>
   <data name="ShopCurrencyGoblinPoints" xml:space="preserve">
     <value>Goblin-Punkte</value>
   </data>
+  <data name="PlayerShopHarmonyItem" xml:space="preserve">
+    <value>{0} hat eine Option des Jewel of Harmony und kann nicht im persönlichen Laden verkauft werden. Nimm den Gegenstand heraus, um den Laden zu öffnen.</value>
+  </data>
+  <data name="PlayerShopItemWithoutPrice" xml:space="preserve">
+    <value>Lege für jeden Gegenstand einen Preis fest, bevor du den Laden öffnest.</value>
+  </data>
   <data name="PlayerShopCurrencyNotAllowed" xml:space="preserve">
     <value>Preise in {0} sind in persönlichen Läden nicht erlaubt.</value>
   </data>

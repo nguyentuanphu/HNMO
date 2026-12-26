@@ -157,9 +157,9 @@ public class ItemCraftAction
 
         if (this.FindAppropriateCraftingByItems(player) is { } crafting
             && this.GetCraftingHandler(crafting) is BaseItemCraftingHandler craftingHandler
-            && craftingHandler.GetRequiredItemsAndPrice(player) is (null, _, var successRate, var price))
+            && craftingHandler.GetRequiredItemsAndPrice(player) is (null, var items, var successRate, var price))
         {
-            await previewPlugIn.ShowCraftingPreviewAsync(crafting, successRate, price).ConfigureAwait(false);
+            await previewPlugIn.ShowCraftingPreviewAsync(crafting, craftingHandler.GetShownSuccessRate(items, successRate), price).ConfigureAwait(false);
             return;
         }
 

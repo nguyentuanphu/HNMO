@@ -68,8 +68,6 @@ export interface VaultModel extends ItemWindowModel {
   title_locked: boolean;
   zen_text: string;
   zen_tier: string;
-  fee_label: string;
-  fee_value: string;
   storage_locked: boolean;
   expand_visible: boolean;
   insert_tooltip: string;
@@ -687,7 +685,7 @@ export class VaultWindow extends ItemWindow<VaultModel> {
   }) {
     const model: VaultModel = {
       text_px: 12, title: 'Vault', title_locked: false, zen_text: '0', zen_tier: 'base',
-      fee_label: 'Fee', fee_value: '0', grid_cells: emptyCells(120),
+      grid_cells: emptyCells(120),
       storage_locked: false, expand_visible: false,
       insert_tooltip: 'Deposit zen', take_tooltip: 'Withdraw zen', lock_tooltip: 'Lock', expand_tooltip: 'Expand',
       window_close: () => onClose(),

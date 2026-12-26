@@ -97,6 +97,9 @@
                 }
             </td>
         </ItemTemplate>
+        <EmptyTemplate>
+            <td colspan="5" class="text-center text-muted py-3">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Không có lệnh chat nào khớp với từ khóa tìm kiếm hoặc bộ lọc trạng thái hiện tại." : "No chat commands match your search or status filter.")</td>
+        </EmptyTemplate>
         <TableFooter>
             <td></td>
             <td></td>

@@ -366,7 +366,7 @@ export function setupMasterLevel(setup: MasterLevelSetup): { master: MasterLevel
   });
   skills.onChange(() => { if (window.isOpen) window.refresh(); });
   inventory.onChange(() => { if (window.isOpen) window.refresh(); });
-  setup.characterWindow.setMasterLevel(() => !document.body.classList.contains('hnmo-no-master-level') && master.isMaster, () => { setup.characterWindow.close(); void window.toggle(); });
+  setup.characterWindow.setMasterLevel(() => !document.body.classList.contains('hnmo-no-master-level') && master.isMaster, () => { setup.characterWindow.close(); void window.toggle(); }, () => (master.isMaster ? master.level : 0));
   hud.setMasterExperience(() => (master.experienceActive(stats.level)
     ? { experience: master.experience, start: masterLevelStart(master.level), next: master.nextExperience } : null));
   master.onChange(() => hud.refresh());
