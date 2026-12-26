@@ -192,12 +192,12 @@ public sealed class WorldsPageTests
     public void CharacterTransferSaysThatItIsNotAvailableYet()
     {
         var cut = this._context.Render<Worlds>();
-        Assert.That(cut.Find("#transferNotAvailable").TextContent, Does.Contain("isn't available yet"));
-        Assert.That(cut.FindAll("button").Single(b => b.TextContent.Contains("Transfer Character Once", StringComparison.Ordinal)).HasAttribute("disabled"), Is.True);
+        Assert.That(cut.Find("#worlds-transfer-reason").TextContent, Does.Contain("Not available"));
+        Assert.That(cut.FindAll("button").Single(b => b.TextContent.Contains("Move a character", StringComparison.Ordinal)).HasAttribute("disabled"), Is.True);
 
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
         cut.Render();
-        Assert.That(cut.Find("#transferNotAvailable").TextContent, Does.Contain("Chưa thể chuyển nhân vật"));
+        Assert.That(cut.Find("#worlds-transfer-reason").TextContent, Does.Contain("Chưa dùng được"));
 
         var operations = this._context.Services.GetRequiredService<WorldsOperations>();
         var refusal = Assert.ThrowsAsync<AdminOperationException>(async () => await operations.TransferCharacterOnceAsync("main", "s2", "alice", "Hero").ConfigureAwait(false));
@@ -211,12 +211,12 @@ public sealed class WorldsPageTests
     public void CopyingCharactersToANewWorldSaysThatItIsNotAvailableYet()
     {
         var cut = this._context.Render<Worlds>();
-        Assert.That(cut.Find("#copyNotAvailable").TextContent, Does.Contain("isn't available yet"));
-        Assert.That(cut.FindAll("option").Single(o => o.GetAttribute("value") == nameof(WorldTemplateMode.CopiedCharacters)).HasAttribute("disabled"), Is.True);
+        Assert.That(cut.Find("#worlds-create-note").TextContent, Does.Contain("stay the same"));
+        Assert.That(cut.FindAll("option").Any(o => o.GetAttribute("value") == nameof(WorldTemplateMode.CopiedCharacters)), Is.False);
 
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
         cut.Render();
-        Assert.That(cut.Find("#copyNotAvailable").TextContent, Does.Contain("Chưa thể sao chép nhân vật"));
+        Assert.That(cut.Find("#worlds-create-note").TextContent, Does.Contain("vẫn dùng chung"));
 
         var operations = this._context.Services.GetRequiredService<WorldsOperations>();
         var refusal = Assert.ThrowsAsync<AdminOperationException>(async () => await operations.CreateFromTemplateAsync(
