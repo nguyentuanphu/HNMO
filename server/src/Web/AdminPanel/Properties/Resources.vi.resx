@@ -99,6 +99,9 @@
   <data name="SavedChanges" xml:space="preserve">
     <value>Đã lưu các thay đổi.</value>
   </data>
+  <data name="ItemsWithoutDefinitionNotSaved" xml:space="preserve">
+    <value>{0} vật phẩm chưa chọn loại nên không được lưu.</value>
+  </data>
   <data name="NoChangesToSave" xml:space="preserve">
     <value>Không có thay đổi nào để lưu.</value>
   </data>

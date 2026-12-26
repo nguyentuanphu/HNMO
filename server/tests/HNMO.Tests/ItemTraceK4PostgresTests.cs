@@ -248,6 +248,71 @@ public class ItemTraceK4PostgresTests
         Assert.That(old1, Is.Not.EqualTo(injectedId));
     }
 
+    /// <summary>
+    /// Keyset pagination (<c>WHERE i."Id" &gt; @after ORDER BY i."Id"</c>) traverses a table that mixes legacy
+    /// byte-order-buggy <see cref="GuidV7"/> IDs (sorting both before and after RFC 9562 IDs) with new RFC 9562
+    /// <see cref="GuidV7"/> IDs without leaving any item out.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheScanCoversMixedOldAndNewGuidV7IdsWithoutSkippingAsync()
+    {
+        await this.ResetTraceAsync().ConfigureAwait(false);
+        var rfcBase = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+
+        // Pre-baseline rows mixing old scrambled GuidV7 (low and high leading bytes) and new RFC 9562 GuidV7.
+        await this.InsertItemAsync(Guid.NewGuid(), id: CreateLegacyBuggyGuidV7(0x00)).ConfigureAwait(false);
+        await this.InsertItemAsync(Guid.NewGuid(), id: GuidV7.NewGuid(rfcBase)).ConfigureAwait(false);
+        await this.InsertItemAsync(Guid.NewGuid(), id: CreateLegacyBuggyGuidV7(0xFF)).ConfigureAwait(false);
+
+        var scanner = new PostgresItemTraceScanner(this._dbConn);
+        await scanner.EnsureBaselineAsync(CancellationToken.None).ConfigureAwait(false);
+
+        // Post-baseline missing-origin items with legacy IDs sorting before, interleaved with, and after RFC 9562 IDs.
+        var oldBefore = CreateLegacyBuggyGuidV7(0x00);
+        var oldInterleaved = CreateLegacyBuggyGuidV7(0x01);
+        var newRfc1 = GuidV7.NewGuid(rfcBase.AddSeconds(1));
+        var newRfc2 = GuidV7.NewGuid(rfcBase.AddSeconds(2));
+        var oldAfter = CreateLegacyBuggyGuidV7(0xFF);
+        Assert.That(oldBefore.ToByteArray(bigEndian: true)[0], Is.Zero);
+        Assert.That(newRfc1.ToByteArray(bigEndian: true)[0], Is.EqualTo(0x01));
+        Assert.That(oldAfter.ToByteArray(bigEndian: true)[0], Is.EqualTo(0xFF));
+
+        var missingItems = new (Guid Id, Guid Serial)[]
+        {
+            (oldBefore, Guid.NewGuid()),
+            (oldInterleaved, Guid.NewGuid()),
+            (newRfc1, Guid.NewGuid()),
+            (newRfc2, Guid.NewGuid()),
+            (oldAfter, Guid.NewGuid()),
+        };
+        foreach (var (id, serial) in missingItems)
+        {
+            await this.InsertItemAsync(serial, id: id).ConfigureAwait(false);
+        }
+
+        // Tracked post-baseline items and an item without a serial interleaved across old and new IDs.
+        var trackedOld = Guid.NewGuid();
+        var trackedNew = Guid.NewGuid();
+        await this.InsertItemAsync(trackedOld, id: CreateLegacyBuggyGuidV7(0x00)).ConfigureAwait(false);
+        await this.InsertItemAsync(trackedNew, id: GuidV7.NewGuid(rfcBase.AddSeconds(3))).ConfigureAwait(false);
+        await this.InsertItemAsync(null, id: CreateLegacyBuggyGuidV7(0x80)).ConfigureAwait(false);
+
+        ItemTraceRegistry.Configure(new PostgresItemTraceStore(this._dbConn));
+        ItemTraceRegistry.RecordOrigin(new ItemOriginRecord(trackedOld, ItemOriginKinds.Quest, "q", null, null, null, null, DateTimeOffset.UtcNow, 0, 0, 0, "x"));
+        ItemTraceRegistry.RecordOrigin(new ItemOriginRecord(trackedNew, ItemOriginKinds.Quest, "q", null, null, null, null, DateTimeOffset.UtcNow, 0, 0, 0, "x"));
+        await ItemTraceRegistry.FlushAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(false);
+
+        var result = await scanner.ScanAsync(pageSize: 2, maxReported: 100, "Manual", CancellationToken.None).ConfigureAwait(false);
+
+        Assert.That(result.Error, Is.Null);
+        Assert.That(result.MissingCount, Is.EqualTo(missingItems.Length));
+        Assert.That(result.Missing.Select(m => m.ItemId), Is.EquivalentTo(missingItems.Select(x => x.Id)));
+        Assert.That(result.Missing.Select(m => m.Serial), Is.EquivalentTo(missingItems.Select(x => (Guid?)x.Serial)));
+        Assert.That(result.ItemsWithoutSerial, Is.EqualTo(1));
+        Assert.That(result.PagesRead, Is.GreaterThanOrEqualTo(6), "11 items in pages of 2");
+    }
+
     /// <summary>A database that can't be reached never blocks or throws into the caller; the records are dropped and counted.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -265,7 +330,21 @@ public class ItemTraceK4PostgresTests
         Assert.That(ItemTraceRegistry.FailedAttemptCount, Is.EqualTo(2));
     }
 
-    private async Task<Guid> InsertItemAsync(Guid? serial, Guid? storageId = null)
+    private static Guid CreateLegacyBuggyGuidV7(byte leadingByte)
+    {
+        // Reproduces the legacy little-endian slice (buffer[2..]) where byte 0 of the UUID comes from bits 16..23
+        // of the timestamp and could sort before (0x00), alongside (0x01), or after (0xFF) RFC 9562 2026 IDs.
+        var timestamp = 0x019B_0000_0000L | ((long)leadingByte << 16);
+        Span<byte> buffer = stackalloc byte[18];
+        var uuidAsBytes = buffer[2..];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(buffer, timestamp);
+        System.Security.Cryptography.RandomNumberGenerator.Fill(uuidAsBytes[6..]);
+        uuidAsBytes[6] &= 0x0F;
+        uuidAsBytes[6] |= 0x70;
+        return new Guid(uuidAsBytes, true);
+    }
+
+    private async Task<Guid> InsertItemAsync(Guid? serial, Guid? storageId = null, Guid? id = null)
     {
         await using var conn = new NpgsqlConnection(this._dbConn);
         await conn.OpenAsync().ConfigureAwait(false);
@@ -284,7 +363,7 @@ public class ItemTraceK4PostgresTests
             }
         }
 
-        var id = Guid.NewGuid();
+        var itemId = id ?? Guid.NewGuid();
         var names = new List<string> { "\"Serial\"", "\"ItemStorageId\"" };
         var values = new List<string> { "@serial", "@storage" };
         foreach (var (name, type) in columns.Where(c => c.Name != "Serial"))
@@ -301,11 +380,11 @@ public class ItemTraceK4PostgresTests
         }
 
         await using var insert = new NpgsqlCommand($"INSERT INTO data.\"Item\" ({string.Join(", ", names)}) VALUES ({string.Join(", ", values)});", conn);
-        insert.Parameters.AddWithValue("id", id);
+        insert.Parameters.AddWithValue("id", itemId);
         insert.Parameters.Add(new NpgsqlParameter("serial", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)serial ?? DBNull.Value });
         insert.Parameters.Add(new NpgsqlParameter("storage", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)storageId ?? DBNull.Value });
         await insert.ExecuteNonQueryAsync().ConfigureAwait(false);
-        return id;
+        return itemId;
     }
 
     /// <summary>
