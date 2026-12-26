@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <string>
 
+#include "Data/GameConfig/GameConfig.h"
 #include "GameLogic/SeasonNine/PentagramTexts.h"
 #include "ServerAnswer.h"
 
