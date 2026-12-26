@@ -293,12 +293,17 @@ internal partial class ClientSettingsDialog : Form
     {
         if (!File.Exists(this._iniPath))
         {
+            if (!ClientSettings.HasSavedLanguage())
+            {
+                this.clientLanguageComboBox.SelectedIndex = string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            }
+
             return;
         }
 
         try
         {
-            var ini = ConfigIniSettingsStore.Load(this._iniPath);
+            var ini = ConfigIniSettingsStore.Load(this._iniPath, this._language);
             this.windowModeCheckBox.Checked = ini.Windowed;
             this.soundActiveCheckBox.Checked = ini.SoundVolume > 0;
             this.soundVolumeTrackBar.Value = Math.Clamp(ini.SoundVolume, 0, 10);
