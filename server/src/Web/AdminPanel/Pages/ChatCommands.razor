@@ -40,8 +40,8 @@
         <ItemTemplate Context="item">
             <td class="text-nowrap"><code>@item.Info.Command</code></td>
             <td>
-                <strong>@item.Info.Name</strong><br/>
-                @item.Info.Description
+                <strong>@LocalizeCommandText(item.Info.Name)</strong><br/>
+                @LocalizeCommandText(item.Info.Description)
             </td>
             <td>
                 <code>@item.Info.Usage</code>
@@ -55,7 +55,7 @@
                                 var validValues = string.Join(" | ", parameter.ValidValues);
                                 <div class="border rounded p-2 small">
                                     <div class="d-flex flex-wrap align-items-baseline gap-2">
-                                        <strong>@parameter.Name</strong>
+                                        <strong>@LocalizeParameterName(parameter.Name)</strong>
                                         @if (!string.IsNullOrWhiteSpace(parameter.ShortName))
                                         {
                                             <code class="text-muted">@parameter.ShortName</code>
@@ -119,3 +119,42 @@
         </TableFooter>
     </DataTable>
 </div>
+
+@code {
+    private static bool IsVi => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private static string? LocalizeCommandText(string? text)
+    {
+        if (string.IsNullOrEmpty(text) || !IsVi)
+        {
+            return text;
+        }
+
+        return text switch
+        {
+            "Chat command /auction to list, bid, cancel, and claim item auctions." => "Lệnh chat /auction để đăng bán, đấu giá, hủy và nhận vật phẩm đấu giá.",
+            "Exchanges Golden Cherry Blossom Branches for rewards." => "Đổi Nhành Hoa Anh Đào Vàng lấy phần thưởng.",
+            "HNMO Clear Master Command" => "Lệnh Tẩy Điểm Master HNMO",
+            "Lets players run /clearmaster to refund spent master skill points." => "Cho phép người chơi dùng /clearmaster để hoàn lại điểm kỹ năng Master đã cộng.",
+            _ => text,
+        };
+    }
+
+    private static string LocalizeParameterName(string name)
+    {
+        if (string.IsNullOrEmpty(name) || !IsVi)
+        {
+            return name;
+        }
+
+        return name switch
+        {
+            "StatType" => "Loại chỉ số",
+            "AccountName" => "Tên tài khoản",
+            "CharacterName" => "Tên nhân vật",
+            "GuildName" => "Tên bang hội",
+            "DurationMinutes" => "Thời lượng (phút)",
+            _ => name,
+        };
+    }
+}
