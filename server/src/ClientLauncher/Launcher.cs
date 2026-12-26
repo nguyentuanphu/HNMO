@@ -10,6 +10,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.Versioning;
 using System.Windows.Forms;
+using HNMO.ClientLauncher.Core;
 using Microsoft.Win32;
 
 /// <summary>
@@ -25,6 +26,15 @@ public class Launcher : ILauncher
     /// The longest host the client takes with <c>/u</c> (its buffer holds 255 characters; a DNS name has at most 253).
     /// </summary>
     public const int MaxClientHostLength = 255;
+
+    // The environment variables this launcher hands to the game.
+    private static readonly string[] OwnVariables =
+    [
+        "HNMO_LOGIN_USER",
+        "HNMO_LOGIN_TICKET",
+        "HNMO_HOST_NAME",
+        GameLauncher.RealmVariable,
+    ];
 
     /// <summary>
     /// Gets or sets the host ip.
@@ -55,6 +65,17 @@ public class Launcher : ILauncher
     /// Gets or sets the configured server host name used to label the game window title.
     /// </summary>
     public string? HostName { get; set; }
+
+    /// <summary>
+    /// Gets or sets the optional selected realm/season key (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>)
+    /// passed via <c>HNMO_REALM</c>.
+    /// </summary>
+    public string? Realm { get; set; }
+
+    /// <summary>
+    /// Gets or sets the language of the messages (<c>en</c> or <c>vi</c>).
+    /// </summary>
+    public string Language { get; set; } = "en";
 
     /// <summary>
     /// Gets or sets a value indicating whether a failed registry write is ignored.
@@ -115,6 +136,7 @@ public class Launcher : ILauncher
     /// <param name="loginUsername">Optional one-time website login username.</param>
     /// <param name="loginTicket">Optional one-time website login ticket.</param>
     /// <param name="hostName">Optional configured host display name passed via environment.</param>
+    /// <param name="realm">Optional realm/season key passed via <c>HNMO_REALM</c>.</param>
     /// <returns>The start info.</returns>
     public static ProcessStartInfo CreateStartInfo(
         string mainExePath,
@@ -122,7 +144,8 @@ public class Launcher : ILauncher
         int port,
         string? loginUsername = null,
         string? loginTicket = null,
-        string? hostName = null)
+        string? hostName = null,
+        string? realm = null)
     {
         // A full path has only backslashes, so the client's search for "/u" and "/p" can't hit the exe path.
         var fullPath = Path.GetFullPath(mainExePath);
@@ -133,8 +156,11 @@ public class Launcher : ILauncher
         var hasTicket = !string.IsNullOrWhiteSpace(loginTicket) && !string.IsNullOrWhiteSpace(loginUsername);
         var sanitizedHostName = NormalizeHostNameForEnvironment(hostName);
         var hasHostName = sanitizedHostName is not null;
-        var hasInheritedHostName = Environment.GetEnvironmentVariable("HNMO_HOST_NAME") is not null;
-        var needsEnvironment = hasTicket || hasHostName || hasInheritedHostName;
+        var normalizedRealm = GameLauncher.NormalizeRealm(realm);
+
+        // Values which the launcher itself inherited must not reach the game: a changed environment needs a direct start.
+        var needsEnvironment = hasTicket || hasHostName || normalizedRealm is not null
+            || OwnVariables.Any(name => Environment.GetEnvironmentVariable(name) is not null);
         var startInfo = new ProcessStartInfo(fullPath)
         {
             WorkingDirectory = workingDir,
@@ -143,6 +169,14 @@ public class Launcher : ILauncher
         if (!needsEnvironment)
         {
             startInfo.Verb = "open";
+        }
+
+        if (needsEnvironment)
+        {
+            foreach (var name in OwnVariables)
+            {
+                startInfo.Environment.Remove(name);
+            }
         }
 
         if (hasTicket)
@@ -155,9 +189,10 @@ public class Launcher : ILauncher
         {
             startInfo.Environment["HNMO_HOST_NAME"] = sanitizedHostName!;
         }
-        else if (!startInfo.UseShellExecute)
+
+        if (normalizedRealm is not null)
         {
-            startInfo.Environment.Remove("HNMO_HOST_NAME");
+            startInfo.Environment[GameLauncher.RealmVariable] = normalizedRealm;
         }
 
         foreach (var argument in BuildArguments(host, port))
@@ -180,19 +215,19 @@ public class Launcher : ILauncher
     {
         if (string.IsNullOrWhiteSpace(this.HostAddress))
         {
-            MessageBox.Show("Host address is not set.", "Error");
+            this.ShowError("LaunchNoHost");
             return;
         }
 
         if (string.IsNullOrWhiteSpace(this.MainExePath))
         {
-            MessageBox.Show("The path to HNMO-game.exe is not set.", "Error");
+            this.ShowError("LaunchNoGame");
             return;
         }
 
         if (ClientHost(this.HostAddress) is not { } clientHost)
         {
-            MessageBox.Show($"Address '{this.HostAddress}' can't be passed to the game client.", "Error");
+            this.ShowError("LaunchBadHost", this.HostAddress);
             return;
         }
 
@@ -200,7 +235,7 @@ public class Launcher : ILauncher
         // read. The client itself gets the host as written (see ClientHost).
         if (this.ResolveHost() is not { } ipAddress)
         {
-            MessageBox.Show($"Address '{this.HostAddress}' could not be resolved to an IPv4 address.", "Error");
+            this.ShowError("LaunchUnknownHost", this.HostAddress);
             return;
         }
 
@@ -228,15 +263,30 @@ public class Launcher : ILauncher
 
         try
         {
-            Process.Start(CreateStartInfo(this.MainExePath!, clientHost, this.HostPort, this.LoginUsername, this.LoginTicket, this.HostName));
+            Process.Start(CreateStartInfo(
+                this.MainExePath!,
+                clientHost,
+                this.HostPort,
+                this.LoginUsername,
+                this.LoginTicket,
+                this.HostName,
+                this.Realm));
         }
         finally
         {
             this.LoginUsername = null;
             this.LoginTicket = null;
             this.HostName = null;
+            this.Realm = null;
         }
     }
+
+    private void ShowError(string key, params object[] arguments) =>
+        MessageBox.Show(
+            string.Format(System.Globalization.CultureInfo.CurrentCulture, LauncherLocalization.Get(key, this.Language), arguments),
+            LauncherLocalization.Get("LaunchErrorTitle", this.Language),
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Error);
 
     private static bool IsBidiFormatCodePoint(int codePoint) =>
         codePoint == 0x061C

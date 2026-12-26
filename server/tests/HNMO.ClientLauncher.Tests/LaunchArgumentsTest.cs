@@ -82,6 +82,31 @@ internal class LaunchArgumentsTest
         Assert.That(info.WorkingDirectory, Is.EqualTo(Path.GetDirectoryName(Path.GetFullPath(exe))));
     }
 
+    /// <summary>The realm goes to the game only when it is a valid key; an inherited one never does.</summary>
+    [Test]
+    public void StartInfoPassesOptionalRealm()
+    {
+        var exe = Path.Combine(Path.GetTempPath(), "some game", "Main.exe");
+        Assert.That(Launcher.CreateStartInfo(exe, "10.0.0.5", 44416).UseShellExecute, Is.True);
+        Assert.That(Launcher.CreateStartInfo(exe, "10.0.0.5", 44506, realm: "  S9 ").Environment["HNMO_REALM"], Is.EqualTo("s9"));
+
+        var previousRealm = Environment.GetEnvironmentVariable("HNMO_REALM");
+        try
+        {
+            Environment.SetEnvironmentVariable("HNMO_REALM", "s9");
+            foreach (var realm in new[] { null, "../s9;bad" })
+            {
+                var info = Launcher.CreateStartInfo(exe, "10.0.0.5", 44506, realm: realm);
+                Assert.That(info.UseShellExecute, Is.False);
+                Assert.That(info.Environment.ContainsKey("HNMO_REALM"), Is.False);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_REALM", previousRealm);
+        }
+    }
+
     /// <summary>
     /// A path written with forward slashes becomes backslashes, so the client's "/u" search can't hit the path.
     /// </summary>

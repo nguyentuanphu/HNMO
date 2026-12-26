@@ -131,6 +131,15 @@ public static class LauncherLocalization
         ["MandatoryUpdateRequired"] = ("This server requires updating to {0} before launching.", "Máy chủ yêu cầu cập nhật lên phiên bản {0} trước khi vào game."),
         ["UpdateCancelled"] = ("Client update was cancelled. Previous files remain unchanged.", "Đã hủy cập nhật client. Các tệp cũ vẫn được giữ nguyên."),
         ["UpdateNoSource"] = ("No signed update server or hub URL is available for this server.", "Chưa có nguồn cập nhật có chữ ký hợp lệ cho máy chủ này."),
+        ["SettingsSaveWarningTitle"] = ("Settings warning", "Cảnh báo cài đặt"),
+        ["SettingsSaveWarningBody"] = ("Your game settings could not be saved. Please try again.\n{0}", "Không thể lưu cài đặt trò chơi. Vui lòng thử lại.\n{0}"),
+        ["ServersSaveFailed"] = ("The server list could not be saved: {0}", "Không thể lưu danh sách máy chủ: {0}"),
+        ["LoginSaveFailed"] = ("Your login could not be saved. You can still play.\n{0}", "Không thể lưu thông tin đăng nhập. Bạn vẫn có thể vào game.\n{0}"),
+        ["LaunchErrorTitle"] = ("Can't start the game", "Không thể mở game"),
+        ["LaunchNoHost"] = ("The server has no address.", "Máy chủ chưa có địa chỉ."),
+        ["LaunchNoGame"] = ("The game file was not found. Run Repair files from Support.", "Không tìm thấy tệp game. Hãy chạy Sửa lỗi tệp game trong mục Hỗ trợ."),
+        ["LaunchBadHost"] = ("The game can't use the address \"{0}\".", "Game không thể dùng địa chỉ \"{0}\"."),
+        ["LaunchUnknownHost"] = ("The address \"{0}\" was not found. Check the address and your connection.", "Không tìm thấy địa chỉ \"{0}\". Hãy kiểm tra địa chỉ và kết nối mạng."),
     };
 
     /// <summary>Gets a localized string for <paramref name="key"/> in <paramref name="language"/> (<c>en</c> or <c>vi</c>).</summary>

@@ -5,8 +5,8 @@
 namespace HNMO.ClientLauncher.Core;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -41,6 +41,10 @@ public sealed class ClientSettings
     [JsonPropertyName("lastAudibleMusicVolume")]
     public int LastAudibleMusicVolume { get; set; } = 10;
 
+    /// <summary>Gets or sets values of a newer launcher, which are kept as they are.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? MoreValues { get; set; }
+
     /// <summary>
     /// Computes the default settings file path.
     /// </summary>
@@ -57,24 +61,13 @@ public sealed class ClientSettings
     public static ClientSettings Load(string? settingsPath = null)
     {
         var path = string.IsNullOrWhiteSpace(settingsPath) ? GetDefaultFilePath() : settingsPath;
-        if (!File.Exists(path))
-        {
-            return new ClientSettings();
-        }
-
-        try
-        {
-            var json = File.ReadAllText(path, Encoding.UTF8);
-            return JsonSerializer.Deserialize<ClientSettings>(json, JsonOptions) ?? new ClientSettings();
-        }
-        catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
-        {
-            return new ClientSettings();
-        }
+        _ = UserFile.ReadJson<ClientSettings>(path, JsonOptions, out var settings);
+        return settings ?? new ClientSettings();
     }
 
     /// <summary>
-    /// Saves launcher settings atomically.
+    /// Saves launcher settings atomically. If the file was only busy when it was read, every setting which still has
+    /// its default takes the saved value first, so that none is lost.
     /// </summary>
     /// <param name="settings">Settings instance to save.</param>
     /// <param name="settingsPath">Optional settings file path override.</param>
@@ -82,15 +75,21 @@ public sealed class ClientSettings
     {
         ArgumentNullException.ThrowIfNull(settings);
         var path = string.IsNullOrWhiteSpace(settingsPath) ? GetDefaultFilePath() : settingsPath;
-        var dir = Path.GetDirectoryName(path);
-        if (!string.IsNullOrWhiteSpace(dir))
+        if (UserFile.TryReadMissedJson<ClientSettings>(path, JsonOptions, out var saved))
         {
-            Directory.CreateDirectory(dir);
+            var defaults = new ClientSettings();
+            settings.Language = settings.Language == defaults.Language ? saved!.Language : settings.Language;
+            settings.SelectedServerKey ??= saved!.SelectedServerKey;
+            settings.CustomClientDirectory ??= saved!.CustomClientDirectory;
+            settings.LastAudibleSoundVolume = settings.LastAudibleSoundVolume == defaults.LastAudibleSoundVolume
+                ? saved!.LastAudibleSoundVolume
+                : settings.LastAudibleSoundVolume;
+            settings.LastAudibleMusicVolume = settings.LastAudibleMusicVolume == defaults.LastAudibleMusicVolume
+                ? saved!.LastAudibleMusicVolume
+                : settings.LastAudibleMusicVolume;
+            settings.MoreValues ??= saved!.MoreValues;
         }
 
-        var tmpPath = path + ".tmp";
-        var json = JsonSerializer.Serialize(settings, JsonOptions);
-        File.WriteAllText(tmpPath, json, Encoding.UTF8);
-        File.Move(tmpPath, path, overwrite: true);
+        UserFile.WriteJson(path, settings, JsonOptions);
     }
 }

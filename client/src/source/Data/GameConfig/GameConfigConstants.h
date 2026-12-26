@@ -198,4 +198,6 @@ inline constexpr wchar_t CfgUserAppDirName[] = L"HNMO";
 // $XDG_CONFIG_HOME/HNMO/client.ini or ~/.config/HNMO/client.ini on Linux), so a scripted client runs
 // with settings of its own and leaves the player's alone.
 inline constexpr char CfgEnvConfigPath[] = "MU_CONFIG_PATH";
+// Player launcher: optional realm key ("s6", "s9", "arena", "classic") for the login scene until a Realm is entered.
+inline constexpr char CfgEnvHnmoRealm[] = "HNMO_REALM";
 } // namespace CfgFiles
