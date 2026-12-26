@@ -17416,6 +17416,23 @@
         </Field>
       </Fields>
     </Packet>
+    <Packet>
+      <HeaderType>C1HeaderWithSubCode</HeaderType>
+      <Code>F5</Code>
+      <SubCode>6E</SubCode>
+      <Name>HnmoLevelUpPoints</Name>
+      <Length>8</Length>
+      <Direction>ServerToClient</Direction>
+      <SentWhen>After CharacterInformationExtended or CharacterLevelUpdateExtended, when the character has more than 65,535 unspent level-up points. These two have only 16 bits for them.</SentWhen>
+      <CausedReaction>The client takes the points of this message. A client which doesn't know it goes on with 65,535.</CausedReaction>
+      <Fields>
+        <Field>
+          <Index>4</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>LevelUpPoints</Name>
+        </Field>
+      </Fields>
+    </Packet>
   </Packets>
   <Enums>
     <Enum>

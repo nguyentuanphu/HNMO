@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using System.Text.Json;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.AntiCheat;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -119,7 +120,7 @@ public partial class AntiCheat : ComponentBase
             cfg.BaseMinAttackIntervalMs = Math.Clamp(cfg.BaseMinAttackIntervalMs, 50, 2000);
             cfg.MinimumAttackIntervalFloorMs = Math.Clamp(cfg.MinimumAttackIntervalFloorMs, 30, 1000);
             cfg.LatencyToleranceFactor = Math.Clamp(cfg.LatencyToleranceFactor, 0.3, 1.5);
-            cfg.HitHackMaxAgility = Math.Clamp(cfg.HitHackMaxAgility, 1000, 65535);
+            cfg.HitHackMaxAgility = Math.Clamp(cfg.HitHackMaxAgility, 1000, StatLimits.MaximumBaseStat);
             cfg.StrikesBeforeDisconnect = Math.Clamp(cfg.StrikesBeforeDisconnect, 0, 1000);
             cfg.StrikeWindowMinutes = Math.Clamp(cfg.StrikeWindowMinutes, 1, 1440);
             cfg.MaxAuditEntries = Math.Clamp(cfg.MaxAuditEntries, 50, 5000);
