@@ -516,11 +516,15 @@ public partial class Licence : ComponentBase, IDisposable
             return;
         }
 
-        if (this.Waiting)
+        // Also while a purchase waits (a transfer: for days) the developer may have given a plan meanwhile.
+        var isPurchaseAsked = this.Waiting;
+        if (isPurchaseAsked)
         {
-            // A purchase waits for its own plan: another one installed meanwhile would leave it waiting for good.
             await this.CheckNowAsync(fromButton: true).ConfigureAwait(true);
-            return;
+            if (!this.Waiting)
+            {
+                return;
+            }
         }
 
         if (DateTime.UtcNow - this._planAskedUtc < PlanCheckPause)
@@ -533,7 +537,7 @@ public partial class Licence : ComponentBase, IDisposable
         this._requestSending = true;
         try
         {
-            var (status, licence) = await DeveloperHub.FetchLicenceAsync().ConfigureAwait(true);
+            var (status, licence) = isPurchaseAsked ? (string.Empty, null) : await DeveloperHub.FetchLicenceAsync().ConfigureAwait(true);
             if (status == "issued" && licence is not null)
             {
                 await this.UseLicenseBytesAsync(System.Text.Encoding.UTF8.GetBytes(licence)).ConfigureAwait(true);
@@ -564,6 +568,12 @@ public partial class Licence : ComponentBase, IDisposable
             if (answer?.Outcome == GivenLicenceOutcome.NotAnswered && status is not "declined")
             {
                 this.Say(L("The HNMO Hub couldn't be asked now. The server tries again by itself; a plan in use goes on.", "Hiện chưa hỏi được HNMO Hub. Server sẽ tự thử lại; gói đang dùng vẫn chạy tiếp."), error: true);
+                return;
+            }
+
+            if (isPurchaseAsked)
+            {
+                // What the page said about the purchase stays.
                 return;
             }
 

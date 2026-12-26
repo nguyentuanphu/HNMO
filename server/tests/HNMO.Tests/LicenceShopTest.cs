@@ -171,6 +171,11 @@ public sealed class LicenceShopTest
         hub.CheckoutRefusal = """{"error":"addon-provider"}""";
         var payos = await DeveloperHub.StartCheckoutAsync("folders-2", "vnd", "payos", string.Empty, string.Empty, client: client).ConfigureAwait(false);
         Assert.That((payos.Started, payos.Code), Is.EqualTo((false, "addon-provider")));
+
+        hub.CheckoutRefusal = """{"error":"lifetime-plan"}""";
+        var month = await DeveloperHub.StartCheckoutAsync("starter-month", "aud", "stripe", string.Empty, string.Empty, client: client).ConfigureAwait(false);
+        Assert.That((month.Started, month.Code), Is.EqualTo((false, "lifetime-plan")));
+        Assert.That(month.Vi, Does.Contain("không có ngày hết hạn"), "not just the number of the answer");
     }
 
     private static string LicenceFileOf(string id, int? revision)
@@ -280,7 +285,7 @@ public sealed class LicenceShopTest
             Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(24), isLinked: true), Is.True);
 
             DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase());
-            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(25), isLinked: true), Is.False, "the purchase brings its own licence");
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(25), isLinked: true), Is.True, "a plan may be given while a purchase waits");
         }
         finally
         {
@@ -391,32 +396,46 @@ public sealed class LicenceShopTest
     }
 
     /// <summary>
-    /// A purchase can wait longer than the sign-in lasts: the sign-in is renewed meanwhile, but no given licence is brought,
-    /// neither then nor when the purchase starts while the hub answers.
+    /// A bank transfer can wait for days: a plan the developer gives meanwhile is brought at once, the sign-in is renewed, and the
+    /// purchase goes on waiting for the licence of its own order, also when that has the same id.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task SignInIsRenewedWhileAPurchaseWaitsAsync()
+    public async Task AGivenPlanArrivesWhileAPurchaseWaitsAsync()
     {
         using var hub = new StubHub { Given = LicenceFileOf("L-host", 4), NewToken = "second-token" };
         using var client = new HttpClient(hub);
         var now = new DateTime(2026, 12, 24, 1, 0, 0, DateTimeKind.Utc);
         DeveloperHub.ChangeState(s => s.HostAccountToken = "account-token");
-        Assert.That(DeveloperHub.IsSignInRenewalDue(now, isLinked: true), Is.False, "the given licence is asked for instead");
+        DeveloperHub.LicenceFile = LicenceFileOf("L-host", 3);
+        try
+        {
+            DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase { Order = "o-1", Provider = "bank", StartedUtc = now, NextCheckUtc = now, PreviousLicenceId = "L-host", PreviousRevision = 3 });
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now, isLinked: false), Is.False, "not linked");
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now, isLinked: true), Is.True);
+            var given = await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false);
+            Assert.That(given, Is.EqualTo(new GivenLicenceAnswer(GivenLicenceOutcome.Given, hub.Given)));
+            Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.EqualTo("second-token"));
+            Assert.That(DeveloperHub.ReadState().Purchase, Is.Not.Null, "the transfer is still awaited");
 
-        DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase());
-        Assert.That(DeveloperHub.IsSignInRenewalDue(now, isLinked: false), Is.False, "not linked");
-        Assert.That(DeveloperHub.IsSignInRenewalDue(now, isLinked: true), Is.True);
-        Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now, isLinked: true), Is.False);
-        Assert.That(await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false), Is.EqualTo(new GivenLicenceAnswer(GivenLicenceOutcome.NothingNew)));
-        Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.EqualTo("second-token"));
-        Assert.That(DeveloperHub.ReadState().Purchase, Is.Not.Null);
-        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddHours(23), isLinked: true), Is.False);
-        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddHours(24), isLinked: true), Is.True);
-
-        DeveloperHub.ChangeState(s => s.Purchase = null);
-        hub.OnGiven = () => DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase());
-        Assert.That((await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false)).Licence, Is.Null, "bought meanwhile");
+            // The server's own round polls the purchase with the given plan in use: it isn't taken for the bought one, which comes later.
+            DeveloperHub.LicenceFile = given.Licence;
+            DeveloperHub.ChangeState(s => s.Request = new DeveloperHubRequest { Id = "r", Token = "t", Status = "open" });
+            hub.Licence = LicenceFileOf("L-host", 4);
+            hub.AnswerOrder = ("o-1", "awaiting-transfer");
+            Assert.That(await DeveloperHub.PollPurchaseAsync(now, client).ConfigureAwait(false), Is.Null);
+            Assert.That(DeveloperHub.ReadState().Purchase, Is.Not.Null, "the given plan is not the bought one");
+            DeveloperHub.ChangeState(s => s.Purchase!.NextCheckUtc = now);
+            hub.Licence = LicenceFileOf("L-host", 5);
+            hub.AnswerOrder = ("o-1", "issued");
+            Assert.That(await DeveloperHub.PollPurchaseAsync(now, client).ConfigureAwait(false), Is.EqualTo(hub.Licence), "the paid plan");
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(23), isLinked: true), Is.False);
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(24), isLinked: true), Is.True);
+        }
+        finally
+        {
+            DeveloperHub.LicenceFile = null;
+        }
     }
 
     /// <summary>

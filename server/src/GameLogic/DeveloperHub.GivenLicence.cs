@@ -67,14 +67,9 @@ public static partial class DeveloperHub
     public static bool IsGivenLicenceCheckDue(DateTime nowUtc) => IsGivenLicenceCheckDue(nowUtc, IsHostLinkedToHub().IsLinked);
 
     /// <summary>
-    /// Whether this server should ask only so that its sign-in goes on: while a purchase waits for its own licence no other one
-    /// is fetched, but the wait can be longer than the sign-in lasts.
+    /// Asks the hub for this server's own licence. Also while a purchase waits (a bank transfer: up to three days): a plan the
+    /// developer gives is in force at once, and the purchase, known by its order, goes on waiting for its own.
     /// </summary>
-    /// <param name="nowUtc">The time now.</param>
-    /// <returns>Whether to ask; <see cref="FetchGivenLicenceAsync"/> then brings no licence.</returns>
-    public static bool IsSignInRenewalDue(DateTime nowUtc) => IsSignInRenewalDue(nowUtc, IsHostLinkedToHub().IsLinked);
-
-    /// <summary>Asks the hub for this server's own licence; while a purchase waits, only for the sign-in to go on.</summary>
     /// <param name="nowUtc">The time now.</param>
     /// <param name="client">The HTTP client (tests).</param>
     /// <returns>What came of it, with the licence file when it is another or a newer one than the one in use.</returns>
@@ -136,8 +131,7 @@ public static partial class DeveloperHub
             return new(GivenLicenceOutcome.NothingNew);
         }
 
-        // Also when the purchase was started while the hub answered.
-        return ReadState().Purchase is null ? new(GivenLicenceOutcome.Given, licence) : new(GivenLicenceOutcome.NothingNew);
+        return new(GivenLicenceOutcome.Given, licence);
     }
 
     /// <summary>
@@ -336,23 +330,7 @@ public static partial class DeveloperHub
     /// <returns>Whether to ask.</returns>
     internal static bool IsGivenLicenceCheckDue(DateTime nowUtc, bool isLinked)
     {
-        // A purchase waits for its own licence: another one installed meanwhile would leave it waiting for good.
         var state = ReadState();
-        return state.Purchase is null && IsAccountAskDue(state, nowUtc, isLinked);
-    }
-
-    /// <summary>Whether this server should ask only so that its sign-in goes on.</summary>
-    /// <param name="nowUtc">The time now.</param>
-    /// <param name="isLinked">Whether the server is linked to a hub account.</param>
-    /// <returns>Whether to ask.</returns>
-    internal static bool IsSignInRenewalDue(DateTime nowUtc, bool isLinked)
-    {
-        var state = ReadState();
-        return state.Purchase is not null && IsAccountAskDue(state, nowUtc, isLinked);
-    }
-
-    private static bool IsAccountAskDue(DeveloperHubState state, DateTime nowUtc, bool isLinked)
-    {
         return isLinked
             && !string.IsNullOrWhiteSpace(state.HostAccountToken)
             && (state.GivenLicenceNextUtc is not { } next || nowUtc >= next || next - nowUtc > TimeSpan.FromDays(1));
