@@ -637,4 +637,39 @@ public interface IPlayerContext : IContext
         Guid masterLevelAttributeId,
         Guid resetsAttributeId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gets the top characters belonging to any of <paramref name="characterClassIds"/> ordered by resets, master level, and level.
+    /// </summary>
+    /// <param name="characterClassIds">The persistent class identifiers to match (typically a base class and its evolutions).</param>
+    /// <param name="levelAttributeId">The identifier of the attribute definition of the level.</param>
+    /// <param name="masterLevelAttributeId">The identifier of the attribute definition of the master level.</param>
+    /// <param name="resetsAttributeId">The identifier of the attribute definition of the resets.</param>
+    /// <param name="count">The maximum number of entries.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The best characters of the class line.</returns>
+    ValueTask<IReadOnlyList<CharacterSummary>> GetCharacterRankingsByClassAsync(
+        IReadOnlyCollection<Guid> characterClassIds,
+        Guid levelAttributeId,
+        Guid masterLevelAttributeId,
+        Guid resetsAttributeId,
+        int count,
+        CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<CharacterSummary>>([]);
+
+    /// <summary>
+    /// Gets character summaries for <paramref name="characterNames"/>, excluding deleted/banned characters and bots/templates.
+    /// </summary>
+    /// <param name="characterNames">The character names to resolve.</param>
+    /// <param name="levelAttributeId">The identifier of the attribute definition of the level.</param>
+    /// <param name="masterLevelAttributeId">The identifier of the attribute definition of the master level.</param>
+    /// <param name="resetsAttributeId">The identifier of the attribute definition of the resets.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Dictionary mapping character name (case-insensitive) to its summary.</returns>
+    ValueTask<IReadOnlyDictionary<string, CharacterSummary>> GetCharacterSummariesByNamesAsync(
+        IReadOnlyCollection<string> characterNames,
+        Guid levelAttributeId,
+        Guid masterLevelAttributeId,
+        Guid resetsAttributeId,
+        CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult<IReadOnlyDictionary<string, CharacterSummary>>(new Dictionary<string, CharacterSummary>(StringComparer.OrdinalIgnoreCase));
 }

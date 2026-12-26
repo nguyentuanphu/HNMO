@@ -717,6 +717,74 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<CharacterSummary>> GetCharacterRankingsByClassAsync(
+        IReadOnlyCollection<Guid> characterClassIds,
+        Guid levelAttributeId,
+        Guid masterLevelAttributeId,
+        Guid resetsAttributeId,
+        int count,
+        CancellationToken cancellationToken = default)
+    {
+        if (characterClassIds.Count == 0 || count <= 0)
+        {
+            return [];
+        }
+
+        var idSet = characterClassIds is HashSet<Guid> existing ? existing : [.. characterClassIds];
+        var accounts = await this.Provider.GetRepository<Account>()
+            .GetAllAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return accounts
+            .Where(account => !account.IsBot && !account.IsTemplate)
+            .SelectMany(account => account.Characters)
+            .Where(character => character.CharacterStatus == DataModel.Entities.CharacterStatus.Normal
+                && character.CharacterClass is not null
+                && idSet.Contains(character.CharacterClass.GetId()))
+            .OrderByDescending(character => GetValue(character, resetsAttributeId))
+            .ThenByDescending(character => GetValue(character, masterLevelAttributeId))
+            .ThenByDescending(character => GetValue(character, levelAttributeId))
+            .ThenByDescending(character => character.MasterExperience)
+            .ThenByDescending(character => character.Experience)
+            .Take(count)
+            .Select(character => ToSummary(character, levelAttributeId, masterLevelAttributeId, resetsAttributeId))
+            .ToList();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyDictionary<string, CharacterSummary>> GetCharacterSummariesByNamesAsync(
+        IReadOnlyCollection<string> characterNames,
+        Guid levelAttributeId,
+        Guid masterLevelAttributeId,
+        Guid resetsAttributeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (characterNames.Count == 0)
+        {
+            return new Dictionary<string, CharacterSummary>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        var nameSet = new HashSet<string>(characterNames, StringComparer.OrdinalIgnoreCase);
+        var accounts = await this.Provider.GetRepository<Account>()
+            .GetAllAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var summaries = accounts
+            .Where(account => !account.IsBot && !account.IsTemplate)
+            .SelectMany(account => account.Characters)
+            .Where(character => character.CharacterStatus == DataModel.Entities.CharacterStatus.Normal && nameSet.Contains(character.Name))
+            .Select(character => ToSummary(character, levelAttributeId, masterLevelAttributeId, resetsAttributeId));
+
+        var result = new Dictionary<string, CharacterSummary>(StringComparer.OrdinalIgnoreCase);
+        foreach (var summary in summaries)
+        {
+            result.TryAdd(summary.Name, summary);
+        }
+
+        return result;
+    }
+
+    /// <inheritdoc />
     public async ValueTask<CoinBalances?> TryAdjustAccountCoinsAsync(
         Guid accountId,
         int deltaC,

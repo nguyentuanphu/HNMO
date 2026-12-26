@@ -60,7 +60,7 @@ const LAYOUT = `
 }
 .hnmo-panel-body, .hnmo-modal-body {
   position: relative; flex: 1 1 auto; min-height: 0; margin: 4px 8px 10px 14px; padding: 2px 6px 2px 0;
-  overflow: hidden auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 6px;
+  overflow: hidden auto; overscroll-behavior: contain; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 6px;
 }
 .hnmo-panel-body > *, .hnmo-modal-body > * { flex-shrink: 0; }
 .hnmo-column { display: flex; flex-direction: column; gap: 6px; }
@@ -106,17 +106,21 @@ const LAYOUT = `
 @media (pointer: coarse) {
   /* A finger needs 36 pixels: the whole button grows, its picture keeps its shape. */
   .hnmo-btn, .hnmo-tab { --hnmo-button-side: 7px; }
-  .hnmo-btn, .hnmo-tab { zoom: 1.6; font-size: 0.68em; }
+  .hnmo-btn, .hnmo-tab { zoom: 1.6; font-size: 0.68em; max-width: 100%; width: fit-content; white-space: normal; height: auto; min-height: 23px; line-height: 1.3; padding-top: 3px; padding-bottom: 3px; overflow-wrap: anywhere; }
   :is(.hnmo-panel, .hnmo-modal) :is(input:not([type="checkbox"], [type="radio"]), select) { zoom: 1; font-size: 16px; }
+  :is(.hnmo-panel, .hnmo-modal) :is(input:not([type="checkbox"], [type="radio"]), select) { max-width: 100%; }
   :is(.hnmo-panel, .hnmo-modal) input[type="number"] { max-width: 77px; }
   :is(.hnmo-panel, .hnmo-modal) input:is([type="checkbox"], [type="radio"]) { zoom: 1.6; }
   .hnmo-panel-close, .hnmo-modal-close { zoom: 1.25; top: 0; }
   .hnmo-panel-title, .hnmo-modal-title { padding-right: 52px; padding-left: 52px; }
 }
-body.hnmo-modern-hud :is(.hnmo-btn, .hnmo-tab) { --hnmo-button-side: 7px; zoom: 1.6; font-size: 0.68em; }
+body.hnmo-modern-hud :is(.hnmo-btn, .hnmo-tab) { --hnmo-button-side: 7px; zoom: 1.6; font-size: 0.68em; max-width: 100%; width: fit-content; white-space: normal; height: auto; min-height: 23px; line-height: 1.3; padding-top: 3px; padding-bottom: 3px; overflow-wrap: anywhere; }
+body.hnmo-modern-hud :is(.hnmo-panel, .hnmo-modal) select { max-width: 100%; }
 body.hnmo-modern-hud .hnmo-modal { bottom: auto; }
 @media (max-width: 480px) {
   .hnmo-panel-title, .hnmo-modal-title { white-space: normal; }
+  :is(.hnmo-panel, .hnmo-modal) :is(.hnmo-btn, .hnmo-tab) { max-width: 100%; width: fit-content; white-space: normal; height: auto; min-height: 23px; line-height: 1.3; padding-top: 3px; padding-bottom: 3px; overflow-wrap: anywhere; }
+  :is(.hnmo-panel, .hnmo-modal) select { max-width: 100%; }
   /* A table row in two or more lines: place and name, then each value with its heading. */
   .hnmo-table, .hnmo-table tbody { display: block; }
   .hnmo-table thead { display: none; }

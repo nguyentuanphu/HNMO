@@ -298,7 +298,7 @@ div { display: block; }
 }
 .hnmo-bar-fill { height: 8dp; decorator: image(hnmo-bar-fill); }
 
-.hnmo-tabs { display: flex; justify-content: center; margin-bottom: 4dp; }
+.hnmo-tabs { display: flex; flex-wrap: wrap; justify-content: center; margin-bottom: 4dp; }
 .hnmo-tab {
 	flex: 0 0 auto;
 	width: 74dp;
@@ -328,6 +328,7 @@ div { display: block; }
 .hnmo-rank-count.score { width: 70dp; }
 .hnmo-rank-level { flex: 0 0 auto; width: 54dp; }
 .hnmo-rank-last { flex: 0 0 auto; width: 84dp; }
+.hnmo-qr { display: block; width: 92dp; height: 92dp; margin: 2dp auto; }
 
 .hnmo-days { display: flex; flex-wrap: wrap; justify-content: center; margin: 3dp 0; }
 .hnmo-day {

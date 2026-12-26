@@ -49,6 +49,7 @@ const WINDOW_ICONS: Readonly<Record<string, TouchIcon>> = {
   'hnmo-add-stats-open': 'plus', 'hnmo-mount-chain-open': 'pet', 'hnmo-giftbox-open': 'gift', 'hnmo-market-open': 'store',
   'hnmo-escrow-open': 'lock', 'hnmo-jewel-bank-open': 'jewels', 'hnmo-leftovers-open': 'mix',
   'hnmo-topup-milestones-open': 'coins', 'hnmo-arena-open': 'boss',
+  'hnmo-bug-report-open': 'guide', 'hnmo-catchup-open': 'reset', 'hnmo-event-alerts-open': 'missions',
 };
 
 export function windowIcon(opener: { key?: string; event?: string }): TouchIcon | undefined {

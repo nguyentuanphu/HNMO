@@ -48,4 +48,24 @@ public sealed class PlayerRankingConfiguration
     /// Gets or sets a value indicating whether character rows display an online status indicator.
     /// </summary>
     public bool ShowOnlineStatus { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the Per-Class leaderboard tab is shown.
+    /// </summary>
+    public bool ShowClassRankings { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the Top by Defeated Players leaderboard tab is shown.
+    /// </summary>
+    public bool ShowDefeatedRankings { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the Top by Play Time leaderboard tab is shown.
+    /// </summary>
+    public bool ShowPlayTimeRankings { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the persistence state file key (<see cref="HnmoStateStore.StateFileName"/>).
+    /// </summary>
+    public string FileName { get; set; } = HnmoStateStore.StateFileName;
 }

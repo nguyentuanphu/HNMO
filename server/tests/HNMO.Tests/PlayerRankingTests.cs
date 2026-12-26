@@ -11,6 +11,9 @@ using HNMO.DataModel.Entities;
 using HNMO.DataModel.Statistics;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.PlayerRanking;
 using HNMO.GameLogic.Views;
@@ -131,7 +134,7 @@ public class PlayerRankingTests
         {
             TypeId = typeof(PlayerRankingPlugIn).GUID,
             IsActive = true,
-            CustomConfiguration = JsonSerializer.Serialize(new PlayerRankingConfiguration { TopCount = 10 }),
+            CustomConfiguration = JsonSerializer.Serialize(new PlayerRankingConfiguration { TopCount = 10, FileName = string.Empty }),
         };
         var ctx = GameContextTestHelper.CreateGameContext([pluginCfg]);
         var player = await PlayerTestHelper.CreatePlayerAsync(ctx).ConfigureAwait(false);
@@ -163,7 +166,7 @@ public class PlayerRankingTests
     public async ValueTask TheDesktopGameReadsTheRankingsAsync()
     {
         var ctx = GameContextTestHelper.CreateGameContext();
-        var plugIn = new PlayerRankingPlugIn { Configuration = new PlayerRankingConfiguration { TopCount = 10 } };
+        var plugIn = new PlayerRankingPlugIn { Configuration = new PlayerRankingConfiguration { TopCount = 10, FileName = string.Empty } };
         Guid botMasterId;
         using (var context = ctx.PersistenceContextProvider.CreateNewPlayerContext(ctx.Configuration))
         {
@@ -231,6 +234,13 @@ public class PlayerRankingTests
         var player = await PlayerTestHelper.CreatePlayerAsync(ctx).ConfigureAwait(false);
         await ctx.AddPlayerAsync(player).ConfigureAwait(false);
         player.SelectedCharacter!.Name = "RankHero";
+        var stats = plugIn.GetStatsStore();
+        var statsAt = new DateTime(2026, 12, 25, 1, 0, 0, DateTimeKind.Utc);
+        stats.RecordDefeatedPlayer("RankHero", statsAt, 4);
+        stats.RecordDefeatedPlayer("Second", statsAt.AddMinutes(1), 2);
+        stats.RecordPlayMinutes(["RankHero"], 185, statsAt);
+        stats.RecordPlayMinutes(["Second"], 60, statsAt.AddMinutes(1));
+
         string? answer = null;
         Mock.Get(player.ViewPlugIns.GetPlugIn<IHnmoRankingViewPlugIn>()!)
             .Setup(v => v.ShowRankingStateAsync(It.IsAny<string>(), It.IsAny<bool>()))
@@ -242,10 +252,180 @@ public class PlayerRankingTests
         Assert.That(answer, Is.Not.Null);
         var state = System.Text.Json.Nodes.JsonNode.Parse(answer!)!;
         Assert.That(state["characters"]!.AsArray(), Has.Count.EqualTo(2));
+        Assert.That(state["byClass"]!.AsArray(), Has.Count.EqualTo(1));
+        Assert.That(state["defeated"]!.AsArray(), Has.Count.EqualTo(2));
+        Assert.That(state["playTime"]!.AsArray(), Has.Count.EqualTo(2));
         Assert.That(state["guilds"]!.AsArray(), Has.Count.EqualTo(2));
         Assert.That(state["events"]!.AsArray(), Has.Count.EqualTo(2));
         Assert.That(DateTimeOffset.TryParse(state["updatedAtUtc"]!.GetValue<string>(), CultureInfo.InvariantCulture, out _), Is.True);
         state["updatedAtUtc"] = "2026-12-25T01:02:03.0000000+00:00";
         DesktopAnswerFiles.Check("rankings", state.ToJsonString());
+    }
+
+    /// <summary>Verifies <see cref="PlayerRankingPlugIn"/> tracks lifetime PK kills excluding same-account, duel, mini-game, and bot kills.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async ValueTask PlugInTracksDefeatedPlayersAndExcludesDuelsEventsAndSameAccountAsync()
+    {
+        var ctx = GameContextTestHelper.CreateGameContext();
+        using (var context = ctx.PersistenceContextProvider.CreateNewPlayerContext(ctx.Configuration))
+        {
+            var dk = context.CreateNew<CharacterClass>();
+            dk.Name = "Dark Knight";
+            ctx.Configuration.CharacterClasses.Add(dk);
+            var a1 = context.CreateNew<Account>();
+            a1.LoginName = "killer_acc";
+            var c1 = context.CreateNew<Character>();
+            c1.Name = "KillerHero";
+            c1.CharacterClass = dk;
+            a1.Characters.Add(c1);
+            var a2 = context.CreateNew<Account>();
+            a2.LoginName = "victim_acc";
+            var c2 = context.CreateNew<Character>();
+            c2.Name = "VictimHero";
+            c2.CharacterClass = dk;
+            a2.Characters.Add(c2);
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var plugIn = new PlayerRankingPlugIn { Configuration = new PlayerRankingConfiguration { CacheSeconds = 0, FileName = string.Empty } };
+        var killer = await PlayerTestHelper.CreatePlayerAsync(ctx).ConfigureAwait(false);
+        killer.Account!.LoginName = "killer_acc";
+        killer.SelectedCharacter!.Name = "KillerHero";
+
+        var victim = await PlayerTestHelper.CreatePlayerAsync(ctx).ConfigureAwait(false);
+        victim.Account!.LoginName = "victim_acc";
+        victim.SelectedCharacter!.Name = "VictimHero";
+
+        // Genuine cross-account open-world kill counts.
+        await plugIn.AttackableGotKilledAsync(victim, killer).ConfigureAwait(false);
+
+        // Same-account kill does not count.
+        var alt = await PlayerTestHelper.CreatePlayerAsync(ctx).ConfigureAwait(false);
+        alt.Account!.LoginName = "killer_acc";
+        alt.SelectedCharacter!.Name = "AltHero";
+        await plugIn.AttackableGotKilledAsync(alt, killer).ConfigureAwait(false);
+
+        // Duel and mini-game kills do not count.
+        var duelVictim = await PlayerTestHelper.CreatePlayerAsync(ctx).ConfigureAwait(false);
+        duelVictim.Account!.LoginName = "duel_acc";
+        duelVictim.SelectedCharacter!.Name = "DuelVictim";
+        await using var duelRoom = new DuelRoom(new DuelArea { Index = 1 }, killer, duelVictim);
+        duelVictim.DuelRoom = duelRoom;
+        await plugIn.AttackableGotKilledAsync(duelVictim, killer).ConfigureAwait(false);
+
+        var eventVictim = await PlayerTestHelper.CreatePlayerAsync(ctx).ConfigureAwait(false);
+        eventVictim.Account!.LoginName = "event_acc";
+        eventVictim.SelectedCharacter!.Name = "EventVictim";
+        var miniGameInitializer = new Mock<IMapInitializer>();
+        miniGameInitializer.Setup(m => m.CreateGameMap(It.IsAny<GameMapDefinition>()))
+            .Returns<GameMapDefinition>(map => new GameMap(map, TimeSpan.FromMinutes(1), 16));
+        var miniGameDef = new Persistence.BasicModel.MiniGameDefinition
+        {
+            Type = MiniGameType.ChaosCastle,
+            Entrance = new Persistence.BasicModel.ExitGate { Map = eventVictim.CurrentMap?.Definition ?? new Persistence.BasicModel.GameMapDefinition() },
+            EnterDuration = TimeSpan.FromMinutes(5),
+        };
+        await using var miniGame = new MiniGameContext(new MiniGameMapKey(0, 0, string.Empty), miniGameDef, ctx, miniGameInitializer.Object);
+        eventVictim.CurrentMiniGame = miniGame;
+        await plugIn.AttackableGotKilledAsync(eventVictim, killer).ConfigureAwait(false);
+
+        // Bot victim does not count.
+        var botVictim = await PlayerTestHelper.CreatePlayerAsync(ctx).ConfigureAwait(false);
+        botVictim.Account!.IsBot = true;
+        botVictim.SelectedCharacter!.Name = "BotVictim";
+        await plugIn.AttackableGotKilledAsync(botVictim, killer).ConfigureAwait(false);
+
+        string? json = null;
+        Mock.Get(killer.ViewPlugIns.GetPlugIn<IHnmoRankingViewPlugIn>()!)
+            .Setup(v => v.ShowRankingStateAsync(It.IsAny<string>(), It.IsAny<bool>()))
+            .Callback<string, bool>((payload, _) => json = payload)
+            .Returns(ValueTask.CompletedTask);
+
+        await plugIn.SendStateAsync(killer).ConfigureAwait(false);
+        using var doc = JsonDocument.Parse(json!);
+        var defeated = doc.RootElement.GetProperty("defeated");
+        Assert.That(defeated.GetArrayLength(), Is.EqualTo(1));
+        Assert.That(defeated[0].GetProperty("name").GetString(), Is.EqualTo("KillerHero"));
+        Assert.That(defeated[0].GetProperty("defeatedPlayers").GetInt32(), Is.EqualTo(1));
+        Assert.That(doc.RootElement.GetProperty("myRank").GetProperty("defeatedPlayers").GetInt32(), Is.EqualTo(1));
+    }
+
+    /// <summary>Verifies play-time tracking counts active online players only and formats Classic by-class boards cleanly.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async ValueTask PlugInAccumulatesPlayTimeAndRespectsClassicClassesAsync()
+    {
+        var ctx = GameContextTestHelper.CreateGameContext();
+        using (var context = ctx.PersistenceContextProvider.CreateNewPlayerContext(ctx.Configuration))
+        {
+            var dw = context.CreateNew<CharacterClass>();
+            dw.Number = 0;
+            dw.Name = "Dark Wizard";
+            dw.IsActive = true;
+            var dk = context.CreateNew<CharacterClass>();
+            dk.Number = 4;
+            dk.Name = "Dark Knight";
+            dk.IsActive = true;
+            var dl = context.CreateNew<CharacterClass>();
+            dl.Number = 16;
+            dl.Name = "Dark Lord";
+            dl.IsActive = false;
+            ctx.Configuration.CharacterClasses.Add(dw);
+            ctx.Configuration.CharacterClasses.Add(dk);
+            ctx.Configuration.CharacterClasses.Add(dl);
+
+            var acc = context.CreateNew<Account>();
+            acc.LoginName = "active_acc";
+            var ch = context.CreateNew<Character>();
+            ch.Name = "TimeHero";
+            ch.CharacterClass = dk;
+            acc.Characters.Add(ch);
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var plugIn = new PlayerRankingPlugIn { Configuration = new PlayerRankingConfiguration { CacheSeconds = 0, FileName = string.Empty } };
+        var active = await PlayerTestHelper.CreatePlayerAsync(ctx).ConfigureAwait(false);
+        active.Account!.LoginName = "active_acc";
+        active.SelectedCharacter!.Name = "TimeHero";
+        await active.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        await active.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await ctx.AddPlayerAsync(active).ConfigureAwait(false);
+
+        var bot = await PlayerTestHelper.CreatePlayerAsync(ctx).ConfigureAwait(false);
+        bot.Account!.IsBot = true;
+        bot.SelectedCharacter!.Name = "BotRunner";
+        await bot.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        await bot.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await ctx.AddPlayerAsync(bot).ConfigureAwait(false);
+
+        var at = new DateTime(2026, 12, 25, 2, 0, 0, DateTimeKind.Utc);
+        await plugIn.RecordPlayTimeTickAsync(ctx, at, 15).ConfigureAwait(false);
+
+        var prevClassic = ClassicRules.ActiveOverride;
+        ClassicRules.ActiveOverride = true;
+        try
+        {
+            string? json = null;
+            Mock.Get(active.ViewPlugIns.GetPlugIn<IHnmoRankingViewPlugIn>()!)
+                .Setup(v => v.ShowRankingStateAsync(It.IsAny<string>(), It.IsAny<bool>()))
+                .Callback<string, bool>((payload, _) => json = payload)
+                .Returns(ValueTask.CompletedTask);
+
+            await plugIn.SendStateAsync(active).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(json!);
+            var byClass = doc.RootElement.GetProperty("byClass").EnumerateArray().Select(e => e.GetProperty("className").GetString()).ToList();
+            Assert.That(byClass, Is.EqualTo(new[] { "Dark Wizard", "Dark Knight" }));
+
+            var playTime = doc.RootElement.GetProperty("playTime");
+            Assert.That(playTime.GetArrayLength(), Is.EqualTo(1));
+            Assert.That(playTime[0].GetProperty("name").GetString(), Is.EqualTo("TimeHero"));
+            Assert.That(playTime[0].GetProperty("playMinutes").GetInt64(), Is.EqualTo(15));
+            Assert.That(doc.RootElement.GetProperty("myRank").GetProperty("playMinutes").GetInt64(), Is.EqualTo(15));
+        }
+        finally
+        {
+            ClassicRules.ActiveOverride = prevClassic;
+        }
     }
 }

@@ -4,7 +4,7 @@
 // character goes along. Which home server to come back to is kept in this browser tab (sessionStorage).
 
 import { read, type PacketValues } from '../net/packets.js';
-import { currentLanguage } from '../i18n.js';
+import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 import { realmTexts, type RealmReason, type RealmView } from '../net/realmDiscovery.js';
 import { loadingLine } from './serverAnswer.js';
@@ -264,6 +264,10 @@ export class ArenaWindow {
     travel: (account: string, ticket: string, to: 'arena' | 'home') => void;
   }) {
     this.panel = createHnmoPanel('hnmo-arena-panel', tx('Arena', 'Đấu trường'));
+    onLanguageChange(() => {
+      this.panel.setTitle(tx('Arena', 'Đấu trường'));
+      if (this.panel.isOpen()) { this.drawn = ''; this.render(); }
+    });
   }
 
   isOpen(): boolean {
@@ -648,7 +652,7 @@ export class ArenaWindow {
     bar.id = 'arena-scoreboard';
     bar.className = 'hnmo-box hnmo-scoreboard';
     bar.setAttribute('role', 'status');
-    bar.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:30;padding:4px 12px;pointer-events:none;white-space:nowrap';
+    bar.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:30;padding:4px 12px;max-width:calc(100vw - 16px);box-sizing:border-box;pointer-events:none;text-align:center;white-space:normal;overflow-wrap:anywhere';
     document.body.append(bar);
     return bar;
   }
@@ -712,7 +716,14 @@ export class ArenaWindow {
       ul.className = 'hnmo-arena-shop';
       for (const item of shop.items.filter((i) => i.Category === category)) {
         const li = document.createElement('li');
+        li.style.display = 'flex';
+        li.style.flexWrap = 'wrap';
+        li.style.alignItems = 'center';
+        li.style.justifyContent = 'space-between';
+        li.style.gap = '4px 8px';
         const name = document.createElement('span');
+        name.style.flex = '1 1 140px';
+        name.style.minWidth = '0';
         name.textContent = `${tx(item.NameEn, item.NameVi || item.NameEn)} · ${item.Price} ${tx('points', 'điểm')}`;
         const buy = document.createElement('button');
         buy.type = 'button';
@@ -724,7 +735,7 @@ export class ArenaWindow {
           buy.disabled = true;
           this.options.send('HnmoArenaTravelRequest', { Action: 4, Index: item.index });
         });
-        li.append(name, ' ', buy);
+        li.append(name, buy);
         ul.append(li);
       }
       body.append(caption, ul);

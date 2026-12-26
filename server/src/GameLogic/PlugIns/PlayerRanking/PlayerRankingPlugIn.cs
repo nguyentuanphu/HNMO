@@ -4,14 +4,20 @@
 
 namespace HNMO.GameLogic.PlugIns.PlayerRanking;
 
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using System.Text.Json.Serialization;
 using System.Threading;
 using HNMO.AttributeSystem;
+using HNMO.DataModel;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions.Character;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 
@@ -23,11 +29,18 @@ using HNMO.PlugIns;
 [Guid("8B5C1F42-9E04-4A7D-B621-3C8F9D0E2A45")]
 public sealed class PlayerRankingPlugIn :
     IFeaturePlugIn,
+    IPeriodicTaskPlugIn,
+    IAttackableGotKilledPlugIn,
     ISupportCustomConfiguration<PlayerRankingConfiguration>,
     ISupportDefaultCustomConfiguration
 {
+    private static readonly TimeSpan PlayTimeTickInterval = TimeSpan.FromMinutes(1);
+
     private readonly IncreaseStatsAction _increaseStatsAction = new();
     private readonly SemaphoreSlim _cacheLock = new(1, 1);
+    private readonly object _storeLock = new();
+    private readonly ConcurrentDictionary<byte, DateTime> _nextPlayTimeTickByServer = new();
+    private StoreBinding? _storeBinding;
     private CachedSnapshot? _cached;
 
     /// <inheritdoc />
@@ -43,6 +56,52 @@ public sealed class PlayerRankingPlugIn :
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new PlayerRankingConfiguration();
+
+    /// <inheritdoc />
+    public ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)
+    {
+        var player = killer as Player ?? (killer as IPlayerSurrogate)?.Owner ?? (killer as Monster)?.SummonedBy;
+        if (player is null
+            || player is OfflinePlayer
+            || player.IsTemplatePlayer
+            || player.Account is not { IsBot: false }
+            || player.SelectedCharacter is not { CharacterStatus: CharacterStatus.Normal } killerChar
+            || string.IsNullOrWhiteSpace(killerChar.Name))
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        if (killed is Player victim
+            && !ReferenceEquals(victim, player)
+            && !victim.IsTemplatePlayer
+            && victim.Account?.IsBot != true
+            && victim.SelectedCharacter is not null
+            && victim.DuelRoom is null
+            && victim.CurrentMiniGame is null
+            && !string.Equals(victim.Account?.LoginName, player.Account.LoginName, StringComparison.OrdinalIgnoreCase))
+        {
+            this.GetStatsStore().RecordDefeatedPlayer(killerChar.Name, DateTime.UtcNow);
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ExecuteTaskAsync(GameContext gameContext)
+    {
+        var serverId = (gameContext as IGameServerContext)?.Id ?? 0;
+        var now = DateTime.UtcNow;
+        if (this._nextPlayTimeTickByServer.TryGetValue(serverId, out var nextAt) && now < nextAt)
+        {
+            return;
+        }
+
+        this._nextPlayTimeTickByServer[serverId] = now + PlayTimeTickInterval;
+        await this.RecordPlayTimeTickAsync(gameContext, now, 1).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public void ForceStart() => this._nextPlayTimeTickByServer.Clear();
 
     /// <summary>
     /// Sends the current ranking and add-stats state to <paramref name="player"/>.
@@ -65,7 +124,7 @@ public sealed class PlayerRankingPlugIn :
 
         var snapshot = cfg.EnableRankings
             ? await this.GetOrRefreshSnapshotAsync(player.GameContext, cfg, topCount).ConfigureAwait(false)
-            : new CachedSnapshot(DateTimeOffset.UtcNow, [], [], []);
+            : new CachedSnapshot(DateTimeOffset.UtcNow, topCount, false, false, false, false, false, [], [], [], [], [], []);
 
         var onlinePlayers = await player.GameContext.GetPlayersAsync().ConfigureAwait(false);
         var onlineNames = new HashSet<string>(
@@ -85,12 +144,58 @@ public sealed class PlayerRankingPlugIn :
             online = cfg.ShowOnlineStatus && onlineNames.Contains(c.Name),
         }).ToList();
 
+        var byClass = cfg.ShowClassRankings
+            ? snapshot.ByClass.Select(board => new
+            {
+                className = board.ClassName,
+                entries = board.Entries.Select((c, index) => new
+                {
+                    rank = index + 1,
+                    name = c.Name,
+                    className = c.ClassName,
+                    level = c.Level,
+                    masterLevel = c.MasterLevel,
+                    resets = c.Resets,
+                    online = cfg.ShowOnlineStatus && onlineNames.Contains(c.Name),
+                }).ToList(),
+            }).ToList()
+            : [];
+
+        var defeated = cfg.ShowDefeatedRankings
+            ? snapshot.Defeated.Select((c, index) => new
+            {
+                rank = index + 1,
+                name = c.Name,
+                className = c.ClassName,
+                level = c.Level,
+                masterLevel = c.MasterLevel,
+                resets = c.Resets,
+                defeatedPlayers = c.DefeatedPlayers,
+                online = cfg.ShowOnlineStatus && onlineNames.Contains(c.Name),
+            }).ToList()
+            : [];
+
+        var playTime = cfg.ShowPlayTimeRankings
+            ? snapshot.PlayTime.Select((c, index) => new
+            {
+                rank = index + 1,
+                name = c.Name,
+                className = c.ClassName,
+                level = c.Level,
+                masterLevel = c.MasterLevel,
+                resets = c.Resets,
+                playMinutes = c.PlayMinutes,
+                online = cfg.ShowOnlineStatus && onlineNames.Contains(c.Name),
+            }).ToList()
+            : [];
+
         var online = cfg.ShowOnlineLeaderboard
             ? PlayerRankingEngine.BuildOnlineRanking(onlinePlayers, topCount, excludeBots: true)
             : [];
 
         var myName = player.SelectedCharacter?.Name ?? string.Empty;
         var myFound = characters.FirstOrDefault(c => c.name.Equals(myName, StringComparison.OrdinalIgnoreCase));
+        var myStats = this.GetStatsStore(cfg).GetCharacter(myName);
         var myRank = new
         {
             name = myName,
@@ -99,12 +204,17 @@ public sealed class PlayerRankingPlugIn :
             masterLevel = (int)(player.Attributes?[Stats.MasterLevel] ?? 0),
             resets = (int)(player.Attributes?[Stats.Resets] ?? 0),
             levelUpPoints = player.SelectedCharacter?.LevelUpPoints ?? 0,
+            defeatedPlayers = myStats?.DefeatedPlayers ?? 0,
+            playMinutes = myStats?.PlayMinutes ?? 0L,
         };
 
         var payload = new
         {
             enableRankings = cfg.EnableRankings,
             enableBulkAddStats = cfg.EnableBulkAddStats,
+            showByClass = cfg.ShowClassRankings,
+            showDefeated = cfg.ShowDefeatedRankings,
+            showPlayTime = cfg.ShowPlayTimeRankings,
             showOnline = cfg.ShowOnlineLeaderboard,
             showGuilds = cfg.ShowGuildRankings,
             showEvents = cfg.ShowEventRankings,
@@ -112,6 +222,9 @@ public sealed class PlayerRankingPlugIn :
             updatedAtUtc = snapshot.UpdatedAtUtc.ToString("O"),
             myRank,
             characters,
+            byClass,
+            defeated,
+            playTime,
             online,
             guilds = snapshot.Guilds,
             events = snapshot.Events,
@@ -228,7 +341,7 @@ public sealed class PlayerRankingPlugIn :
         try
         {
             using var guildCtx = gameContext.PersistenceContextProvider.CreateNewGuildContext();
-            var all = await guildCtx.GetAsync<Guild>().ConfigureAwait(false);
+            var all = await guildCtx.GetAsync<HNMO.DataModel.Entities.Guild>().ConfigureAwait(false);
 
             // The guilds which bots founded are no rivals of the players.
             var masters = await guildCtx.GetGuildMasterNamesAsync().ConfigureAwait(false);
@@ -239,7 +352,14 @@ public sealed class PlayerRankingPlugIn :
                 .ThenByDescending(g => g.Members?.Count ?? 0)
                 .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
                 .Take(topCount)
-                .Select((g, idx) => new GuildEntry(idx + 1, g.Name!, g.Score, g.Members?.Count ?? 0, g.Hostility?.Name ?? string.Empty))
+                .Select((g, idx) => new GuildEntry
+                {
+                    Rank = idx + 1,
+                    Name = g.Name!,
+                    Score = g.Score,
+                    MemberCount = g.Members?.Count ?? 0,
+                    Alliance = g.Hostility?.Name ?? string.Empty,
+                })
                 .ToList();
         }
         catch
@@ -271,14 +391,16 @@ public sealed class PlayerRankingPlugIn :
 
                 var rows = await context.GetMiniGameLeaderboardAsync(ids, null, perEventCount).ConfigureAwait(false);
                 var entries = rows
-                    .Select((r, idx) => new EventPlayerEntry(
-                        idx + 1,
-                        r.CharacterName,
-                        r.CharacterClassId is { } cid && classNames.TryGetValue(cid, out var cls) ? cls : string.Empty,
-                        r.TotalScore,
-                        r.GameCount))
+                    .Select((r, idx) => new EventPlayerEntry
+                    {
+                        Rank = idx + 1,
+                        Name = r.CharacterName,
+                        ClassName = r.CharacterClassId is { } cid && classNames.TryGetValue(cid, out var cls) ? cls : string.Empty,
+                        TotalScore = r.TotalScore,
+                        GameCount = r.GameCount,
+                    })
                     .ToList();
-                boards.Add(new EventBoardEntry(group.Key.ToString(), entries));
+                boards.Add(new EventBoardEntry { EventType = group.Key.ToString(), Entries = entries });
             }
         }
         catch
@@ -289,11 +411,168 @@ public sealed class PlayerRankingPlugIn :
         return boards;
     }
 
+    internal PlayerRankingStatsStore GetStatsStore(PlayerRankingConfiguration? config = null)
+    {
+        var cfg = config ?? this.Configuration ?? new PlayerRankingConfiguration();
+        var fileName = cfg.FileName ?? string.Empty;
+        lock (this._storeLock)
+        {
+            if (this._storeBinding is { } existing && string.Equals(existing.FileName, fileName, StringComparison.Ordinal))
+            {
+                return existing.Store;
+            }
+
+            var store = PlayerRankingStatsStore.Open(fileName);
+            this._storeBinding = new StoreBinding(fileName, store);
+            return store;
+        }
+    }
+
+    internal async ValueTask RecordPlayTimeTickAsync(IGameContext gameContext, DateTime utcNow, long minutes = 1)
+    {
+        var players = await gameContext.GetPlayersAsync().ConfigureAwait(false);
+        var activeNames = players
+            .Where(p => p is not OfflinePlayer
+                     && p.Account is { IsBot: false }
+                     && !p.IsTemplatePlayer
+                     && p.PlayerState.CurrentState == PlayerState.EnteredWorld
+                     && p.SelectedCharacter is { CharacterStatus: CharacterStatus.Normal } c
+                     && !string.IsNullOrWhiteSpace(c.Name))
+            .Select(p => p.SelectedCharacter!.Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (activeNames.Count > 0)
+        {
+            this.GetStatsStore().RecordPlayMinutes(activeNames, minutes, utcNow);
+        }
+    }
+
+    private static async ValueTask<IReadOnlyList<ClassBoardEntry>> LoadByClassRankingsAsync(
+        IGameContext gameContext,
+        IPlayerContext context,
+        int perClassCount)
+    {
+        var allClasses = gameContext.Configuration.CharacterClasses.ToList();
+        var activeById = allClasses
+            .Where(c => c.IsActive && (!ClassicRules.Active || ClassicRules.AllowedCharacterClassNumbers.Contains(c.Number)))
+            .ToDictionary(c => c.GetId());
+        if (activeById.Count == 0)
+        {
+            return [];
+        }
+
+        var nextIds = activeById.Values
+            .Where(c => c.NextGenerationClass is not null)
+            .Select(c => c.NextGenerationClass!.GetId())
+            .ToHashSet();
+
+        var roots = activeById.Values
+            .Where(c => !nextIds.Contains(c.GetId()))
+            .OrderBy(c => c.Number)
+            .ThenBy(c => c.Name.ToString(), StringComparer.Ordinal)
+            .ToList();
+
+        var boards = new List<ClassBoardEntry>(roots.Count);
+        foreach (var root in roots)
+        {
+            var ids = new List<Guid>();
+            var visited = new HashSet<Guid>();
+            var current = root;
+            while (current is not null && visited.Add(current.GetId()))
+            {
+                if (activeById.ContainsKey(current.GetId()))
+                {
+                    ids.Add(current.GetId());
+                }
+
+                current = current.NextGenerationClass;
+            }
+
+            if (ids.Count == 0)
+            {
+                continue;
+            }
+
+            var rows = await context.GetCharacterRankingsByClassAsync(
+                ids,
+                Stats.Level.Id,
+                Stats.MasterLevel.Id,
+                Stats.Resets.Id,
+                perClassCount).ConfigureAwait(false);
+            var entries = rows
+                .Select(c => new CharacterEntry(c.Name, c.CharacterClassName, c.Level, c.MasterLevel, c.Resets))
+                .ToList();
+            boards.Add(new ClassBoardEntry(root.Name.ToString() ?? string.Empty, entries));
+        }
+
+        return boards;
+    }
+
+    private static async ValueTask<(IReadOnlyList<DefeatedEntry> Defeated, IReadOnlyList<PlayTimeEntry> PlayTime)> LoadTrackedStatsRankingsAsync(
+        IPlayerContext context,
+        PlayerRankingStatsStore store,
+        PlayerRankingConfiguration cfg,
+        int topCount)
+    {
+        var candidateLimit = Math.Min(200, Math.Max(topCount * 3, 50));
+        var topDefeatedRecords = cfg.ShowDefeatedRankings ? store.GetTopDefeated(candidateLimit) : [];
+        var topPlayRecords = cfg.ShowPlayTimeRankings ? store.GetTopPlayTime(candidateLimit) : [];
+
+        var allNames = topDefeatedRecords
+            .Select(r => r.CharacterName)
+            .Concat(topPlayRecords.Select(r => r.CharacterName))
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (allNames.Count == 0)
+        {
+            return ([], []);
+        }
+
+        var summaries = await context.GetCharacterSummariesByNamesAsync(
+            allNames,
+            Stats.Level.Id,
+            Stats.MasterLevel.Id,
+            Stats.Resets.Id).ConfigureAwait(false);
+
+        var defeated = topDefeatedRecords
+            .Where(r => summaries.ContainsKey(r.CharacterName))
+            .Take(topCount)
+            .Select(r =>
+            {
+                var summary = summaries[r.CharacterName];
+                return new DefeatedEntry(summary.Name, summary.CharacterClassName, summary.Level, summary.MasterLevel, summary.Resets, r.DefeatedPlayers);
+            })
+            .ToList();
+
+        var playTime = topPlayRecords
+            .Where(r => summaries.ContainsKey(r.CharacterName))
+            .Take(topCount)
+            .Select(r =>
+            {
+                var summary = summaries[r.CharacterName];
+                return new PlayTimeEntry(summary.Name, summary.CharacterClassName, summary.Level, summary.MasterLevel, summary.Resets, r.PlayMinutes);
+            })
+            .ToList();
+
+        return (defeated, playTime);
+    }
+
     private async Task<CachedSnapshot> GetOrRefreshSnapshotAsync(IGameContext gameContext, PlayerRankingConfiguration cfg, int topCount)
     {
+        static bool Matches(CachedSnapshot s, PlayerRankingConfiguration cfg, int topCount) =>
+            s.TopCount == topCount
+            && s.ShowByClass == cfg.ShowClassRankings
+            && s.ShowDefeated == cfg.ShowDefeatedRankings
+            && s.ShowPlayTime == cfg.ShowPlayTimeRankings
+            && s.ShowGuilds == cfg.ShowGuildRankings
+            && s.ShowEvents == cfg.ShowEventRankings;
+
         var cacheSpan = TimeSpan.FromSeconds(Math.Clamp(cfg.CacheSeconds, 0, 300));
         var now = DateTimeOffset.UtcNow;
-        if (this._cached is { } existing && cacheSpan > TimeSpan.Zero && now - existing.UpdatedAtUtc < cacheSpan)
+        if (this._cached is { } existing && Matches(existing, cfg, topCount) && cacheSpan > TimeSpan.Zero && now - existing.UpdatedAtUtc < cacheSpan)
         {
             return existing;
         }
@@ -301,7 +580,7 @@ public sealed class PlayerRankingPlugIn :
         await this._cacheLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (this._cached is { } fresh && cacheSpan > TimeSpan.Zero && DateTimeOffset.UtcNow - fresh.UpdatedAtUtc < cacheSpan)
+            if (this._cached is { } fresh && Matches(fresh, cfg, topCount) && cacheSpan > TimeSpan.Zero && DateTimeOffset.UtcNow - fresh.UpdatedAtUtc < cacheSpan)
             {
                 return fresh;
             }
@@ -312,6 +591,15 @@ public sealed class PlayerRankingPlugIn :
                 .Select(c => new CharacterEntry(c.Name, c.CharacterClassName, c.Level, c.MasterLevel, c.Resets))
                 .ToList();
 
+            var byClass = cfg.ShowClassRankings
+                ? await LoadByClassRankingsAsync(gameContext, context, Math.Min(10, topCount)).ConfigureAwait(false)
+                : [];
+
+            var statsStore = this.GetStatsStore(cfg);
+            var (defeated, playTime) = cfg.ShowDefeatedRankings || cfg.ShowPlayTimeRankings
+                ? await LoadTrackedStatsRankingsAsync(context, statsStore, cfg, topCount).ConfigureAwait(false)
+                : ([], []);
+
             var guilds = cfg.ShowGuildRankings
                 ? await LoadGuildRankingsAsync(gameContext, context, topCount).ConfigureAwait(false)
                 : [];
@@ -320,7 +608,20 @@ public sealed class PlayerRankingPlugIn :
                 ? await LoadEventRankingsAsync(gameContext, context, Math.Min(10, topCount)).ConfigureAwait(false)
                 : [];
 
-            var snapshot = new CachedSnapshot(DateTimeOffset.UtcNow, characters, guilds, events);
+            var snapshot = new CachedSnapshot(
+                DateTimeOffset.UtcNow,
+                topCount,
+                cfg.ShowClassRankings,
+                cfg.ShowDefeatedRankings,
+                cfg.ShowPlayTimeRankings,
+                cfg.ShowGuildRankings,
+                cfg.ShowEventRankings,
+                characters,
+                byClass,
+                defeated,
+                playTime,
+                guilds,
+                events);
             this._cached = snapshot;
             return snapshot;
         }
@@ -330,17 +631,73 @@ public sealed class PlayerRankingPlugIn :
         }
     }
 
+    private sealed record StoreBinding(string FileName, PlayerRankingStatsStore Store);
+
     private sealed record CachedSnapshot(
         DateTimeOffset UpdatedAtUtc,
+        int TopCount,
+        bool ShowByClass,
+        bool ShowDefeated,
+        bool ShowPlayTime,
+        bool ShowGuilds,
+        bool ShowEvents,
         IReadOnlyList<CharacterEntry> Characters,
+        IReadOnlyList<ClassBoardEntry> ByClass,
+        IReadOnlyList<DefeatedEntry> Defeated,
+        IReadOnlyList<PlayTimeEntry> PlayTime,
         IReadOnlyList<GuildEntry> Guilds,
         IReadOnlyList<EventBoardEntry> Events);
 
     private sealed record CharacterEntry(string Name, string ClassName, int Level, int MasterLevel, int Resets);
 
-    private sealed record GuildEntry(int Rank, string Name, int Score, int MemberCount, string Alliance);
+    private sealed record ClassBoardEntry(string ClassName, IReadOnlyList<CharacterEntry> Entries);
 
-    private sealed record EventBoardEntry(string EventType, IReadOnlyList<EventPlayerEntry> Entries);
+    private sealed record DefeatedEntry(string Name, string ClassName, int Level, int MasterLevel, int Resets, int DefeatedPlayers);
 
-    private sealed record EventPlayerEntry(int Rank, string Name, string ClassName, long TotalScore, int GameCount);
+    private sealed record PlayTimeEntry(string Name, string ClassName, int Level, int MasterLevel, int Resets, long PlayMinutes);
+
+    private sealed class GuildEntry
+    {
+        [JsonPropertyName("rank")]
+        public int Rank { get; init; }
+
+        [JsonPropertyName("name")]
+        public string Name { get; init; } = string.Empty;
+
+        [JsonPropertyName("score")]
+        public int Score { get; init; }
+
+        [JsonPropertyName("memberCount")]
+        public int MemberCount { get; init; }
+
+        [JsonPropertyName("alliance")]
+        public string Alliance { get; init; } = string.Empty;
+    }
+
+    private sealed class EventBoardEntry
+    {
+        [JsonPropertyName("eventType")]
+        public string EventType { get; init; } = string.Empty;
+
+        [JsonPropertyName("entries")]
+        public IReadOnlyList<EventPlayerEntry> Entries { get; init; } = [];
+    }
+
+    private sealed class EventPlayerEntry
+    {
+        [JsonPropertyName("rank")]
+        public int Rank { get; init; }
+
+        [JsonPropertyName("name")]
+        public string Name { get; init; } = string.Empty;
+
+        [JsonPropertyName("className")]
+        public string ClassName { get; init; } = string.Empty;
+
+        [JsonPropertyName("totalScore")]
+        public long TotalScore { get; init; }
+
+        [JsonPropertyName("gameCount")]
+        public int GameCount { get; init; }
+    }
 }

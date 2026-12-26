@@ -39,6 +39,9 @@ public class RankingsSettingsPageTests
                 ShowGuildRankings = false,
                 ShowEventRankings = true,
                 ShowOnlineStatus = true,
+                ShowClassRankings = false,
+                ShowDefeatedRankings = false,
+                ShowPlayTimeRankings = true,
             });
             await plugCtx.SaveChangesAsync().ConfigureAwait(false);
         }
@@ -56,5 +59,8 @@ public class RankingsSettingsPageTests
         Assert.That(saved.TopCount, Is.EqualTo(35));
         Assert.That(saved.CacheSeconds, Is.EqualTo(45));
         Assert.That(saved.ShowGuildRankings, Is.False);
+        Assert.That(saved.ShowClassRankings, Is.False);
+        Assert.That(saved.ShowDefeatedRankings, Is.False);
+        Assert.That(saved.ShowPlayTimeRankings, Is.True);
     }
 }

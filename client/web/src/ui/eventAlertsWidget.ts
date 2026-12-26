@@ -46,7 +46,11 @@ function arrayBufferToBase64Url(buf: ArrayBuffer | null): string {
 }
 
 /** Populates a DOM container with an interactive EN/VI Web Push event alert subscription manager. */
-export async function mountEventAlertsWidget(container: HTMLElement, getLanguage = currentLanguage): Promise<{ refreshLanguage: () => void }> {
+export async function mountEventAlertsWidget(
+  container: HTMLElement,
+  getLanguage = currentLanguage,
+  isActive: () => boolean = () => true,
+): Promise<{ refreshLanguage: () => void }> {
   const tx = (en: string, vi: string): string => getLanguage() === 'vi' ? vi : en;
   let config: EventAlertsPublicConfig | null = null;
   let statusText = '';
@@ -68,6 +72,7 @@ export async function mountEventAlertsWidget(container: HTMLElement, getLanguage
   };
 
   const render = () => {
+    if (!isActive()) return;
     container.replaceChildren();
     const wrap = document.createElement('div');
     wrap.style.display = 'flex';
@@ -113,7 +118,7 @@ export async function mountEventAlertsWidget(container: HTMLElement, getLanguage
         else selected.delete(key);
       });
       const textInfo = CATEGORY_LABELS[key];
-      const name = textInfo ? (currentLanguage() === 'vi' ? textInfo.vi : textInfo.en) : key;
+      const name = textInfo ? (getLanguage() === 'vi' ? textInfo.vi : textInfo.en) : key;
       lbl.append(cb, document.createTextNode(name));
       grid.append(lbl);
     }
@@ -121,6 +126,7 @@ export async function mountEventAlertsWidget(container: HTMLElement, getLanguage
 
     const actions = document.createElement('div');
     actions.style.display = 'flex';
+    actions.style.flexWrap = 'wrap';
     actions.style.gap = '8px';
     const enableBtn = document.createElement('button');
     enableBtn.type = 'button';
@@ -212,7 +218,7 @@ export async function mountEventAlertsWidget(container: HTMLElement, getLanguage
 
     if (statusText) {
       const msg = document.createElement('div');
-      msg.className = statusError ? 'hnmo-notice-err' : 'hnmo-notice-ok';
+      msg.className = statusError ? 'hnmo-notice-err hnmo-err' : 'hnmo-notice-ok hnmo-ok';
       msg.textContent = statusText;
       wrap.append(msg);
     }
@@ -220,7 +226,10 @@ export async function mountEventAlertsWidget(container: HTMLElement, getLanguage
     container.append(wrap);
   };
 
-  onLanguageChange(() => render());
+  const stopLanguage = onLanguageChange(() => {
+    if (!isActive()) { stopLanguage(); return; }
+    render();
+  });
   await refreshConfig();
   return { refreshLanguage: render };
 }
@@ -228,6 +237,7 @@ export async function mountEventAlertsWidget(container: HTMLElement, getLanguage
 /** Modal panel wrapper for in-game Event Alerts subscription management. */
 export class EventAlertsWindow {
   private readonly panel: HnmoPanel;
+  private generation = 0;
 
   constructor() {
     this.panel = createHnmoPanel('hnmo-event-alerts-panel', tx('Browser Event Alerts', 'Thông Báo Sự Kiện'));
@@ -238,7 +248,9 @@ export class EventAlertsWindow {
 
   /** Opens the opt-in modal and loads the live VAPID key + categories. */
   open(): void {
+    const token = ++this.generation;
+    this.panel.setTitle(tx('Browser Event Alerts', 'Thông Báo Sự Kiện'));
     this.panel.open();
-    void mountEventAlertsWidget(this.panel.body);
+    void mountEventAlertsWidget(this.panel.body, currentLanguage, () => this.generation === token);
   }
 }

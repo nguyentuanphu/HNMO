@@ -1291,6 +1291,9 @@ public sealed class EscrowContractsPlugIn :
             }
         }
 
+        var rawBankBin = ReadString(json, "bankBin");
+        var rawBankName = ReadString(json, "bankName");
+        var resolvedBankName = string.IsNullOrWhiteSpace(rawBankName) ? VietnameseBanks.NameOf(rawBankBin) : rawBankName;
         var snapshots = pickedItems.Select(p => p.Snapshot).ToList();
         var (err, created) = directVnd
             ? this.GetDirectEngine().CreateDirectVndContract(
@@ -1301,8 +1304,8 @@ public sealed class EscrowContractsPlugIn :
                 escrowedZen,
                 jewelsList,
                 priceAmount,
-                ReadString(json, "bankBin"),
-                ReadString(json, "bankName"),
+                rawBankBin,
+                resolvedBankName,
                 ReadString(json, "bankAccountNumber"),
                 ReadString(json, "bankAccountName"),
                 sellerBond,
@@ -1319,8 +1322,8 @@ public sealed class EscrowContractsPlugIn :
                 escrowedZen,
                 jewelsList,
                 priceAmount,
-                ReadString(json, "bankBin"),
-                ReadString(json, "bankName"),
+                rawBankBin,
+                resolvedBankName,
                 ReadString(json, "bankAccountNumber"),
                 ReadString(json, "bankAccountName"),
                 deadlineHours,
@@ -1744,10 +1747,12 @@ public sealed class EscrowContractsPlugIn :
         }
 
         var cfg = this.GetEngine().Configuration;
-        var bankName = ReadString(json, "bankName");
+        var bankBin = ReadString(json, "bankBin");
+        var rawBankName = ReadString(json, "bankName");
+        var bankName = string.IsNullOrWhiteSpace(rawBankName) ? VietnameseBanks.NameOf(bankBin) : rawBankName;
         var err = this.GetTradeCreditEngine().RegisterVerifiedBankOnce(
             login,
-            ReadString(json, "bankBin"),
+            bankBin,
             bankName,
             ReadString(json, "bankAccountNumber"),
             ReadString(json, "bankAccountName"),

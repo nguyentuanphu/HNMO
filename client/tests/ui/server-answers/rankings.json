@@ -1,6 +1,9 @@
 {
   "enableRankings": true,
   "enableBulkAddStats": true,
+  "showByClass": true,
+  "showDefeated": true,
+  "showPlayTime": true,
   "showOnline": true,
   "showGuilds": true,
   "showEvents": true,
@@ -12,7 +15,9 @@
     "level": 0,
     "masterLevel": 0,
     "resets": 0,
-    "levelUpPoints": 0
+    "levelUpPoints": 0,
+    "defeatedPlayers": 4,
+    "playMinutes": 185
   },
   "characters": [
     {
@@ -31,6 +36,75 @@
       "level": 350,
       "masterLevel": 0,
       "resets": 1,
+      "online": false
+    }
+  ],
+  "byClass": [
+    {
+      "className": "Blade Knight",
+      "entries": [
+        {
+          "rank": 1,
+          "name": "RankHero",
+          "className": "Blade Knight",
+          "level": 400,
+          "masterLevel": 50,
+          "resets": 2,
+          "online": true
+        },
+        {
+          "rank": 2,
+          "name": "Second",
+          "className": "Blade Knight",
+          "level": 350,
+          "masterLevel": 0,
+          "resets": 1,
+          "online": false
+        }
+      ]
+    }
+  ],
+  "defeated": [
+    {
+      "rank": 1,
+      "name": "RankHero",
+      "className": "Blade Knight",
+      "level": 400,
+      "masterLevel": 50,
+      "resets": 2,
+      "defeatedPlayers": 4,
+      "online": true
+    },
+    {
+      "rank": 2,
+      "name": "Second",
+      "className": "Blade Knight",
+      "level": 350,
+      "masterLevel": 0,
+      "resets": 1,
+      "defeatedPlayers": 2,
+      "online": false
+    }
+  ],
+  "playTime": [
+    {
+      "rank": 1,
+      "name": "RankHero",
+      "className": "Blade Knight",
+      "level": 400,
+      "masterLevel": 50,
+      "resets": 2,
+      "playMinutes": 185,
+      "online": true
+    },
+    {
+      "rank": 2,
+      "name": "Second",
+      "className": "Blade Knight",
+      "level": 350,
+      "masterLevel": 0,
+      "resets": 1,
+      "playMinutes": 60,
       "online": false
     }
   ],
