@@ -33,6 +33,16 @@ internal sealed class HostData
 {
     public string GameName { get; private init; } = "HenryN Mu Online";
 
+    public string? LogoUrl { get; private init; }
+
+    public string? AccentColor { get; private init; }
+
+    public string? BackgroundColor { get; private init; }
+
+    public string? PanelColor { get; private init; }
+
+    public string? TextColor { get; private init; }
+
     public string Version { get; private init; } = "—";
 
     public int? Uptime { get; private set; }
@@ -103,6 +113,11 @@ internal sealed class HostData
         var data = new HostData
         {
             GameName = Text(root, "gameName") is { } name && !string.IsNullOrWhiteSpace(name) ? name.Trim() : "HenryN Mu Online",
+            LogoUrl = Text(root, "logoUrl"),
+            AccentColor = Text(root, "accentColor"),
+            BackgroundColor = Text(root, "backgroundColor"),
+            PanelColor = Text(root, "panelColor"),
+            TextColor = Text(root, "textColor"),
             Version = Text(root, "version") ?? "—",
             InterruptedRestoreId = Text(root, "interruptedRestoreId"),
             InterruptedRestoreTime = Text(root, "interruptedRestoreTime"),

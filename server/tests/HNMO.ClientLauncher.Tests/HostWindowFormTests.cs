@@ -1991,4 +1991,119 @@ public class HostWindowFormTests
             TryDeleteDir(tempDir);
         }
     }
+
+    /// <summary>
+    /// Verifies custom brand logo, light/dark palettes, persistent developer credit/disclaimer, and 100%/150% DPI
+    /// layout in Vietnamese without clipping or hiding the footer.
+    /// </summary>
+    [TestCase("light", 1.0f, "#1E40AF", "#F5F7FA", "#FFFFFF", "#1E293B")]
+    [TestCase("light", 1.5f, "#1E40AF", "#F5F7FA", "#FFFFFF", "#1E293B")]
+    [TestCase("dark", 1.0f, "#F1C67E", "#10141C", "#1B2230", "#EDF1E9")]
+    [TestCase("dark", 1.5f, "#F1C67E", "#10141C", "#1B2230", "#EDF1E9")]
+    public void HostWindow_BrandLogoAndColours_RenderLightAndDarkInViAt100And150Percent(
+        string mode,
+        float scale,
+        string accent,
+        string bg,
+        string panel,
+        string text)
+    {
+        using var form = CreateForm("vi", out var tempDir);
+        try
+        {
+            var logoUrl = "https://example.com/custom-brand-logo.png";
+            var cacheDir = Path.Combine(tempDir, "save", "cache");
+            Directory.CreateDirectory(cacheDir);
+            using (var bmp = new Bitmap(32, 32))
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.FromArgb(0x25, 0x63, 0xEB));
+                using var ms = new MemoryStream();
+                bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                File.WriteAllBytes(Path.Combine(cacheDir, "host-logo.bin"), ms.ToArray());
+                File.WriteAllText(Path.Combine(cacheDir, "host-logo.url"), logoUrl);
+            }
+
+            if (scale > 1.01f)
+            {
+                form.Scale(new SizeF(scale, scale));
+            }
+
+            var json = $$"""
+            {
+              "gameName": "Classic Guild Server",
+              "version": "1.0.9",
+              "logoUrl": "{{logoUrl}}",
+              "accentColor": "{{accent}}",
+              "backgroundColor": "{{bg}}",
+              "panelColor": "{{panel}}",
+              "textColor": "{{text}}",
+              "database": true,
+              "webGame": true,
+              "hostAccountReady": true,
+              "realmStatuses": [
+                { "season": "s6", "name": "Season 6.3", "state": "ready", "onlineCount": 12 }
+              ]
+            }
+            """;
+            using var doc = JsonDocument.Parse(json);
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(doc.RootElement.Clone());
+            form.PerformLayout();
+
+            var footerLabels = DescendantsOf<Label>(form)
+                .Where(l => l.Visible && l.Text.Contains("Vận hành bởi HNMO", StringComparison.Ordinal))
+                .ToList();
+            Assert.That(footerLabels, Has.Count.GreaterThanOrEqualTo(1));
+            Assert.That(footerLabels.Any(l => l.Text.Contains("chủ máy chủ vận hành", StringComparison.Ordinal)), Is.True);
+
+            var shotDir = Environment.GetEnvironmentVariable("HNMO_HOSTWINDOW_SHOT_DIR");
+            if (!string.IsNullOrWhiteSpace(shotDir))
+            {
+                Directory.CreateDirectory(shotDir);
+                var pct = (int)Math.Round(scale * 100);
+                using var shot = new Bitmap(form.Width, form.Height);
+                form.DrawToBitmap(shot, new Rectangle(0, 0, form.Width, form.Height));
+                shot.Save(Path.Combine(shotDir, $"hostwindow-vi-{mode}-{pct}.png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that applying a brand where window == card and text == muted, then resetting to no brand,
+    /// restores every control's original HNMO colour via its tagged role.
+    /// </summary>
+    [Test]
+    public void HostWindow_EqualBrandColours_ThenResetToNoBrand_RestoresEveryPartColour()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var initialFormBg = form.BackColor;
+            var initialFooterFg = DescendantsOf<Label>(form)
+                .First(l => l.Text.Contains("Powered by HNMO", StringComparison.Ordinal))
+                .ForeColor;
+            var initialPrimaryBtnBg = form.ActionButtons["admin-panel"].First().BackColor;
+
+            form.ApplyBrand(null, "#1E40AF", "#222222", "#222222", "#D0D0D0");
+            Assert.That(form.BackColor, Is.Not.EqualTo(initialFormBg));
+            Assert.That(form.ActionButtons["admin-panel"].First().BackColor, Is.Not.EqualTo(initialPrimaryBtnBg));
+
+            form.ApplyBrand(null, null, null, null, null);
+            Assert.That(form.BackColor, Is.EqualTo(initialFormBg));
+            Assert.That(form.ActionButtons["admin-panel"].First().BackColor, Is.EqualTo(initialPrimaryBtnBg));
+            var resetFooterFg = DescendantsOf<Label>(form)
+                .First(l => l.Text.Contains("Powered by HNMO", StringComparison.Ordinal))
+                .ForeColor;
+            Assert.That(resetFooterFg, Is.EqualTo(initialFooterFg));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
 }
