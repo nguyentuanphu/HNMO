@@ -1618,20 +1618,7 @@ public partial class MainForm : Form
             return false;
         }
 
-        entry.PingMs = pingMs;
-        if (fetchedLive && live is not null)
-        {
-            ServerCatalog.ApplyLauncherInfo(entry, live);
-        }
-        else if (string.IsNullOrWhiteSpace(entry.WebsiteUrl))
-        {
-            entry.Status = entry.PingMs.HasValue ? "online" : "offline";
-        }
-        else if (!entry.PingMs.HasValue && !preserveStatusWhenInfoUnavailable)
-        {
-            // Preserve cached news/notices while transitioning unreachable HTTP/TCP servers to offline.
-            entry.Status = "offline";
-        }
+        ApplyRefreshOutcome(entry, pingMs, live, fetchedLive, preserveStatusWhenInfoUnavailable);
 
         if (entry.Port != initialPort)
         {
@@ -2230,7 +2217,8 @@ public partial class MainForm : Form
             s.PlayersOnline);
         var normalizedVer = ServerCatalog.NormalizeVersionString(s.ServerVersion);
         var verPart = normalizedVer is null ? string.Empty : $"  ·  v{normalizedVer}";
-        this._serverMetaLabel.Text = $"{statusLabel}  ·  {onlineCountText}  ·  {pingText}{verPart}";
+        var webPart = s.WebsiteUnreachable ? $"  ·  {LauncherLocalization.Get("WebsiteDoesNotAnswer", this._language)}" : string.Empty;
+        this._serverMetaLabel.Text = $"{statusLabel}  ·  {onlineCountText}  ·  {pingText}{verPart}{webPart}";
         this._serverDescriptionLabel.Text = s.Description;
 
         this.BindHeroBanner(s, needsUpdate);
@@ -2254,8 +2242,8 @@ public partial class MainForm : Form
 
         var isOnlineOrMaint = !string.Equals(s.Status, "offline", StringComparison.OrdinalIgnoreCase);
         var hasSite = !string.IsNullOrWhiteSpace(s.WebsiteUrl);
-        this._signInWebsiteButton.Enabled = hasSite && isOnlineOrMaint;
-        this._playInBrowserButton.Enabled = hasSite && isOnlineOrMaint;
+        this._signInWebsiteButton.Enabled = hasSite && isOnlineOrMaint && !s.WebsiteUnreachable;
+        this._playInBrowserButton.Enabled = hasSite && isOnlineOrMaint && !s.WebsiteUnreachable;
         this._signInWebsiteButton.BackColor = this._signInWebsiteButton.Enabled ? this.BgButton : this.PlayButtonDisabledBackColor;
         this._signInWebsiteButton.ForeColor = this._signInWebsiteButton.Enabled ? this.TextLight : this.PlayButtonDisabledForeColor;
         this._playInBrowserButton.BackColor = this._playInBrowserButton.Enabled ? this.BgButton : this.PlayButtonDisabledBackColor;
@@ -2279,9 +2267,9 @@ public partial class MainForm : Form
             : LauncherLocalization.Get("HeroHeadline", this._language);
         if (s is null)
         {
-            this._heroBadgeLabel.Text = $"● {LauncherLocalization.Get("Offline", this._language)}";
-            this._heroBadgeLabel.BackColor = Color.FromArgb(40, 29, 28);
-            this._heroBadgeLabel.ForeColor = StatusRed;
+            this._heroBadgeLabel.Text = $"● {LauncherLocalization.Get("ChooseServerBadge", this._language)}";
+            this._heroBadgeLabel.BackColor = this.BgInner;
+            this._heroBadgeLabel.ForeColor = this.TextMuted;
             this._viewServerNewsButton.Enabled = false;
             this._viewServerNewsButton.Text = string.Format(
                 CultureInfo.CurrentCulture,
@@ -2398,6 +2386,50 @@ public partial class MainForm : Form
         this._newsPreviewTitleLabel.Text = top.GetTitle(this._language);
         this._newsPreviewSummaryLabel.Text = top.GetSummary(this._language);
         this.LayoutNewsHeaderRow();
+    }
+
+    internal (bool SignInEnabled, bool PlayInBrowserEnabled, string MetaText, string DescriptionText, string PlayText, bool OfflineHintVisible) WaySnapshotForTests =>
+        (this._signInWebsiteButton.Enabled, this._playInBrowserButton.Enabled, this._serverMetaLabel.Text, this._serverDescriptionLabel.Text, this._playButton.Text, this._offlineHintLabel.Visible);
+
+    internal void BindServerForTests(SavedServerEntry? s)
+    {
+        this._selectedServer = s;
+        this.BindSelectedServer();
+    }
+
+    internal static void ApplyRefreshOutcome(
+        SavedServerEntry entry,
+        int? pingMs,
+        SavedServerEntry? live,
+        bool fetchedLive,
+        bool preserveStatusWhenInfoUnavailable)
+    {
+        entry.PingMs = pingMs;
+        if (fetchedLive && live is not null)
+        {
+            entry.WebsiteUnreachable = false;
+            ServerCatalog.ApplyLauncherInfo(entry, live);
+        }
+        else if (string.IsNullOrWhiteSpace(entry.WebsiteUrl))
+        {
+            entry.WebsiteUnreachable = false;
+            entry.Status = entry.PingMs.HasValue ? "online" : "offline";
+        }
+        else if (!entry.PingMs.HasValue && !preserveStatusWhenInfoUnavailable)
+        {
+            // Preserve cached news/notices while transitioning unreachable HTTP/TCP servers to offline.
+            entry.WebsiteUnreachable = false;
+            entry.Status = "offline";
+        }
+        else if (entry.PingMs.HasValue)
+        {
+            entry.WebsiteUnreachable = true;
+            if (string.Equals(entry.Status, "offline", StringComparison.OrdinalIgnoreCase))
+            {
+                // Game port responded after an earlier outage, so do not leave the server stuck as offline.
+                entry.Status = "online";
+            }
+        }
     }
 
     private void ApplyPrimaryCtaState(SavedServerEntry? s, bool needsUpdate)
@@ -3375,6 +3407,7 @@ public partial class MainForm : Form
             }
 
             target.WebsiteUrl = newWebsiteUrl;
+            target.WebsiteUnreachable = false;
             target.Host = parsedUri.Host;
             if (target.Port <= 0)
             {
@@ -3949,6 +3982,11 @@ public partial class MainForm : Form
             }
             else
             {
+                if (!string.IsNullOrWhiteSpace(result.DiagnosticReason))
+                {
+                    System.Diagnostics.Trace.TraceWarning($"[ClientUpdate] Failed: {result.DiagnosticReason}");
+                }
+
                 this.ShowMessageBoxOrCapture(
                     result.Message,
                     LauncherLocalization.Get("UpdateConfirmTitle", this._language),

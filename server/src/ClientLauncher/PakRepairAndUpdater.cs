@@ -72,7 +72,8 @@ public sealed record ClientUpdateExecutionResult(
     string? TargetVersion,
     int FilesUpdated,
     string Message,
-    bool RestartRequired = false);
+    bool RestartRequired = false,
+    string? DiagnosticReason = null);
 
 /// <summary>
 /// Result returned after verifying and optionally downloading repairs for local client files.
@@ -563,7 +564,8 @@ public static class PakRepairAndUpdater
                     ClientUpdateOutcome.Failed,
                     null,
                     0,
-                    preRecovery.Message ?? LauncherLocalization.Get("RecoveryRequiredMsg", language));
+                    preRecovery.Message ?? LauncherLocalization.Get("RecoveryRequiredMsg", language),
+                    DiagnosticReason: preRecovery.Message ?? "RecoveryRequired");
             }
 
             var source = await ResolveSignedUpdateSourceAsync(
@@ -656,7 +658,7 @@ public static class PakRepairAndUpdater
         catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or UnauthorizedAccessException or CryptographicException or JsonException or TaskCanceledException or TimeoutException)
         {
             var lang = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? LauncherLanguage.Vietnamese : LauncherLanguage.English;
-            return new ClientUpdateExecutionResult(ClientUpdateOutcome.Failed, null, 0, LauncherFailureMessages.FormatException(ex, lang));
+            return new ClientUpdateExecutionResult(ClientUpdateOutcome.Failed, null, 0, LauncherFailureMessages.FormatException(ex, lang), DiagnosticReason: ex.Message);
         }
     }
 
