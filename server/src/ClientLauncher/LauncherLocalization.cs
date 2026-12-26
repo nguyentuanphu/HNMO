@@ -28,6 +28,7 @@ public static class LauncherLocalization
         ["RepairBeforePlayPrompt"] = ("Required packaged game data (Data\\hnmo.pak) is missing or damaged ({0}). Run Repair files now?", "Dữ liệu trò chơi đóng gói (Data\\hnmo.pak) bị thiếu hoặc lỗi ({0}). Bạn có muốn chạy Sửa lỗi tệp game ngay không?"),
         ["ReportProblem"] = ("Report a problem", "Báo lỗi"),
         ["Settings"] = ("Settings", "Cài đặt"),
+        ["ServerActionsMenu"] = ("Server actions", "Thao tác máy chủ"),
         ["DeveloperCredit"] = ("Powered by HNMO, developed by HenryN", "Vận hành bởi HNMO, phát triển bởi HenryN"),
         ["Season"] = ("Season:", "Phiên bản:"),
         ["RememberMe"] = ("Remember me", "Ghi nhớ đăng nhập"),
