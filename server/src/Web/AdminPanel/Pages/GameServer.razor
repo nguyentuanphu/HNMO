@@ -8,7 +8,7 @@
 @using HNMO.Web.Map
 @using HNMO.Interfaces
 @using HNMO.GameLogic
-@using System.Globalization
+@using Microsoft.Extensions.Logging
 
 @if (this._errorMessage is not null)
 {
@@ -49,6 +49,9 @@ else if (this._gameServer is not null)
     [Parameter]
     public int GameServerId { get; set; }
 
+    [Inject]
+    private ILogger<GameServer> Logger { get; set; } = null!;
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -63,9 +66,9 @@ else if (this._gameServer is not null)
             var gameServer = this.Servers.OfType<IGameServer>().FirstOrDefault(gs => gs.Id == this.GameServerId);
             if (gameServer is not IGameServerContextProvider contextProvider)
             {
-                this._errorMessage = string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
-                    ? "Máy chủ game này hiện không chạy hoặc chưa sẵn sàng."
-                    : "This game server is not currently running or is unavailable.";
+                this._errorMessage = L(
+                    "This game server is not currently running or is unavailable.",
+                    "Máy chủ game này hiện không chạy hoặc chưa sẵn sàng.");
                 return;
             }
 
@@ -78,9 +81,13 @@ else if (this._gameServer is not null)
         }
         catch (Exception ex)
         {
-            this._errorMessage = string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
-                ? $"Không thể tải máy chủ game này: {ex.GetType().Name}."
-                : "Could not load this game server. Check the server logs and try again.";
+            this.Logger.LogError(ex, "Failed to load game server {GameServerId}.", this.GameServerId);
+            this._errorMessage = L(
+                "Could not load this game server. Check the server logs and try again.",
+                "Không thể tải máy chủ game này. Vui lòng kiểm tra nhật ký máy chủ và thử lại.");
         }
     }
+
+    private static string L(string en, string vi) =>
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }

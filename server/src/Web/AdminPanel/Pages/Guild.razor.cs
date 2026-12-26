@@ -110,9 +110,9 @@ public partial class Guild : ComponentBase, IDisposable
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Failed to load guild {GuildId}.", this.GuildId);
-            this._loadError = string.Equals(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
-                ? "Không thể tải thông tin bang hội này. Vui lòng kiểm tra cơ sở dữ liệu và thử lại."
-                : "Could not load this guild. Check the database and try again.";
+            this._loadError = L(
+                "Could not load this guild. Check the database and try again.",
+                "Không thể tải thông tin bang hội này. Vui lòng kiểm tra cơ sở dữ liệu và thử lại.");
         }
         finally
         {
@@ -159,4 +159,7 @@ public partial class Guild : ComponentBase, IDisposable
             // The circuit was closed before the callback ran.
         }
     }
+
+    private static string L(string en, string vi) =>
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }

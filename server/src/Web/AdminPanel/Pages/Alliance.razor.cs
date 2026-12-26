@@ -4,7 +4,6 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
-using System.Globalization;
 using HNMO.Web.Shared.Models;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
@@ -59,9 +58,9 @@ public partial class Alliance : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Failed to load alliance {GuildId}.", this.GuildId);
-            this._loadError = string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
-                ? "Không thể tải thông tin liên minh này. Vui lòng kiểm tra cơ sở dữ liệu và thử lại."
-                : "Could not load this alliance. Check the database and try again.";
+            this._loadError = L(
+                "Could not load this alliance. Check the database and try again.",
+                "Không thể tải thông tin liên minh này. Vui lòng kiểm tra cơ sở dữ liệu và thử lại.");
         }
         finally
         {
@@ -69,4 +68,7 @@ public partial class Alliance : ComponentBase
             await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
         }
     }
+
+    private static string L(string en, string vi) =>
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }
