@@ -760,4 +760,28 @@ public class TrayStateTests
             Assert.That(TrayState.RealmActionConfirmText("stop", realm, 0, "en"), Is.EqualTo($"Stop {realm}? No players are online there."));
         }
     }
+
+    [Test]
+    public void UpdateStatusMessage_TranslatesKeysInEnAndVi_AndKeepsHashWord()
+    {
+        var parsed = TrayState.ParseUpdateStatus(JsonDocument.Parse("""{"current":"1.0.8","state":"failed","message":"A downloaded file doesn't match its hash; nothing was changed. Try again later.","messageKey":"wrongFile"}""").RootElement);
+        Assert.That(parsed, Is.Not.Null);
+        Assert.That(parsed!.MessageKey, Is.EqualTo("wrongFile"));
+
+        var wrongEn = TrayState.UpdateStatusMessage(parsed, "en");
+        var wrongVi = TrayState.UpdateStatusMessage(parsed, "vi");
+        Assert.That(wrongEn, Does.Contain("hash"));
+        Assert.That(wrongVi, Does.Contain("không khớp").And.Contain("hash"));
+
+        foreach (var key in new[] { "prefetching", "prefetched", "downloadFailed", "checkingFiles", "backingUp", "installing", "installerStillFinishing", "restoreInProgress", "backupFailed", "backupNotCreated", "backupMissingDb", "updateFailed", "rolledBack", "hubRefused" })
+        {
+            var en = TrayState.UpdateStatusMessage(key, "fallback", "en");
+            var vi = TrayState.UpdateStatusMessage(key, "fallback", "vi");
+            Assert.That(en, Is.Not.EqualTo("fallback"), key);
+            Assert.That(vi, Is.Not.EqualTo("fallback"), key);
+            Assert.That(vi, Is.Not.EqualTo(en), key);
+        }
+
+        Assert.That(TrayState.UpdateStatusMessage("unknownKey", "raw fallback", "vi"), Is.EqualTo("raw fallback"));
+    }
 }
