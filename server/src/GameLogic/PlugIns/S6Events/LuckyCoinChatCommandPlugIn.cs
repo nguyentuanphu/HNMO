@@ -15,7 +15,7 @@ using HNMO.PlugIns;
 /// <summary>Chat command <c>/luckycoin [count]</c> exchanging stacked Lucky Coins for tiered weighted bags.</summary>
 [Guid("4F3D0B55-7C8E-4E34-923B-8D9F0A1C2345")]
 [PlugIn]
-[Display(Name = "Lucky Coin Command (/luckycoin)", Description = "Exchanges stacked Lucky Coins for weighted rewards.")]
+[Display(Name = nameof(PlugInResources.LuckyCoinChatCommandPlugIn_Name), Description = nameof(PlugInResources.LuckyCoinChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class LuckyCoinChatCommandPlugIn : IChatCommandPlugIn
 {

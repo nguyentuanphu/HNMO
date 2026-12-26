@@ -14,10 +14,10 @@ public static class LauncherLocalization
         ["AppTitle"] = ("HenryN Mu Online", "HenryN Mu Online"),
         ["CreditAndDisclaimer"] = (
             "Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.",
-            "Vận hành bởi HNMO, phát triển bởi HenryN · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành."),
+            "Vận hành bởi HNMO, phát triển bởi HenryN · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành."),
         ["HostDisclaimerSuffix"] = (
             " · HNMO Developments only develops the software; this server is run by its host.",
-            " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành."),
+            " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành."),
         ["Servers"] = ("Servers", "Máy chủ"),
         ["FoundOnNetwork"] = ("Found on your network", "Tìm thấy trong mạng LAN"),
         ["AddServer"] = ("+ Add server by URL", "+ Thêm máy chủ bằng URL"),

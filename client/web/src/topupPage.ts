@@ -91,7 +91,7 @@ const TEXT: Record<'vi' | 'en', Record<string, string>> = {
     historyHead: 'Lệnh nạp của tôi trên thiết bị này',
     storeModeOff: 'Không mở nạp coin bên trong ứng dụng cửa hàng này.',
     betaBadge: 'Thử nghiệm (Beta)',
-    betaNotice: 'Thanh toán đang ở giai đoạn thử nghiệm (Beta). Vui lòng kiểm tra kỹ trước khi giao dịch tiền thật; chủ máy chủ tự chịu trách nhiệm về mọi giao dịch, hoàn tiền và tuân thủ quy định.',
+    betaNotice: 'Thanh toán đang ở giai đoạn thử nghiệm (Beta). Vui lòng kiểm tra kỹ trước khi giao dịch tiền thật; chủ server tự chịu trách nhiệm về mọi giao dịch, hoàn tiền và tuân thủ quy định.',
   },
   en: {
     storeModeOff: 'Coin top-up is unavailable inside this store app.',

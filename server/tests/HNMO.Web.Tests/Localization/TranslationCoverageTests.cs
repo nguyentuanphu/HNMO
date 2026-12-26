@@ -206,6 +206,122 @@ public class TranslationCoverageTests
         }
     }
 
+    /// <summary>Verifies that every GameLogic plug-in and chat command has a Vietnamese name/description in PlugInResources.</summary>
+    [Test]
+    public void AllGameLogicPlugInsAndCommandsHaveVietnameseText()
+    {
+        var vi = CultureInfo.GetCultureInfo("vi");
+        var missing = new List<string>();
+        var plugInTypes = typeof(HNMO.GameLogic.PlugIns.BufferNpc.BufferNpcPlugIn).Assembly
+            .GetTypes()
+            .Where(t => !t.IsAbstract && t.GetCustomAttributes(inherit: false).Any(a => a.GetType().Name == "PlugInAttribute"));
+
+        foreach (var type in plugInTypes)
+        {
+            var display = type.GetCustomAttribute<DisplayAttribute>();
+            if (display is null)
+            {
+                continue;
+            }
+
+            var hasNeutral = !string.IsNullOrWhiteSpace(display.Name) || !string.IsNullOrWhiteSpace(display.Description);
+            if (!hasNeutral)
+            {
+                continue;
+            }
+
+            if (display.ResourceType is null)
+            {
+                missing.Add($"{type.Name}: DisplayAttribute is missing ResourceType");
+                continue;
+            }
+
+            var previousCulture = CultureInfo.CurrentUICulture;
+            try
+            {
+                CultureInfo.CurrentUICulture = vi;
+                if (display.ResourceType == typeof(HNMO.GameLogic.Properties.PlugInResources))
+                {
+                    var manager = new ResourceManager(display.ResourceType);
+                    using var viSet = manager.GetResourceSet(vi, true, false);
+                    if (!string.IsNullOrWhiteSpace(display.Name) && string.IsNullOrWhiteSpace(viSet?.GetString(display.Name)))
+                    {
+                        missing.Add($"{type.Name}: missing vi resource for Name '{display.Name}'");
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(display.Description) && string.IsNullOrWhiteSpace(viSet?.GetString(display.Description)))
+                    {
+                        missing.Add($"{type.Name}: missing vi resource for Description '{display.Description}'");
+                    }
+                }
+                else
+                {
+                    if (!string.IsNullOrWhiteSpace(display.Name) && string.IsNullOrWhiteSpace(display.GetName()))
+                    {
+                        missing.Add($"{type.Name}: empty vi Name '{display.Name}'");
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(display.Description) && string.IsNullOrWhiteSpace(display.GetDescription()))
+                    {
+                        missing.Add($"{type.Name}: empty vi Description '{display.Description}'");
+                    }
+                }
+            }
+            finally
+            {
+                CultureInfo.CurrentUICulture = previousCulture;
+            }
+        }
+
+        Assert.That(missing, Is.Empty, "Plug-ins or chat commands missing Vietnamese resources:\n" + string.Join("\n", missing));
+    }
+
+    /// <summary>Verifies that every chat command argument parameter has a Vietnamese label in ChatCommands.</summary>
+    [Test]
+    public void AllChatCommandParametersHaveVietnameseLabel()
+    {
+        var missing = new List<string>();
+        var commandTypes = typeof(HNMO.GameLogic.PlugIns.BufferNpc.BufferNpcPlugIn).Assembly
+            .GetTypes()
+            .Where(t => !t.IsAbstract && t.GetCustomAttributes(inherit: false).Any(a => a.GetType().Name == "ChatCommandHelpAttribute"));
+
+        foreach (var type in commandTypes)
+        {
+            foreach (var attr in type.GetCustomAttributes(inherit: false).Where(a => a.GetType().Name == "ChatCommandHelpAttribute"))
+            {
+                var argsType = attr.GetType().GetProperty("ArgumentsType")?.GetValue(attr) as Type;
+                if (argsType is null)
+                {
+                    continue;
+                }
+
+                foreach (var prop in argsType.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                {
+                    if (prop.GetCustomAttributes(inherit: false).Any(a => a.GetType().Name == "ArgumentAttribute")
+                        && !HNMO.Web.AdminPanel.Pages.ChatCommands.VietnameseParameterNames.ContainsKey(prop.Name))
+                    {
+                        missing.Add($"{type.Name}.{prop.Name}");
+                    }
+                }
+            }
+        }
+
+        Assert.That(missing, Is.Empty, "Chat command parameters missing Vietnamese labels:\n" + string.Join("\n", missing));
+    }
+
+    /// <summary>Verifies that <see cref="HNMO.Interfaces.HnmoTime.FormatDisplayLabel"/> uses the active DST offset in summer time.</summary>
+    [Test]
+    public void FormatDisplayLabelUsesDstOffsetInSummerTime()
+    {
+        var vi = CultureInfo.GetCultureInfo("vi");
+        var zone = HNMO.Interfaces.HnmoTime.BuiltInSydneyFallbackZone;
+        var summer = new DateTime(2026, 12, 26, 0, 0, 0, DateTimeKind.Utc);
+        var winter = new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        Assert.That(HNMO.Interfaces.HnmoTime.FormatDisplayLabel(zone, vi, summer), Is.EqualTo("Sydney (UTC+11:00)"));
+        Assert.That(HNMO.Interfaces.HnmoTime.FormatDisplayLabel(zone, vi, winter), Is.EqualTo("Sydney (UTC+10:00)"));
+    }
+
     private static void AssertExistingTranslations(ResourceSet neutral, ResourceSet translations, string name)
     {
         // Missing translated keys intentionally use ResourceManager's normal English fallback.

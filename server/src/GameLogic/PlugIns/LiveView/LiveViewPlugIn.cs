@@ -21,7 +21,7 @@ using Microsoft.Extensions.Logging;
 /// and reports what a player who isn't at the game wants to know.
 /// </summary>
 [PlugIn]
-[Display(Name = "Live character view", Description = "Counts what each character earns, keeps the history of the last days and sends the live view's alerts. The settings are on the page 'Live character view'.")]
+[Display(Name = nameof(PlugInResources.LiveViewPlugIn_Name), Description = nameof(PlugInResources.LiveViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3B7C1C0E-8E0B-4F0D-9C53-6A5B1D2F7E94")]
 public sealed class LiveViewPlugIn :
     IPeriodicTaskPlugIn,

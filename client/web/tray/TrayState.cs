@@ -473,6 +473,16 @@ public static class TrayState
         _ => string.IsNullOrWhiteSpace(fallbackText) ? L("Starting HNMO...", "Đang khởi động HNMO...", language) : fallbackText!,
     };
 
+    /// <summary>Formats the startup progress step text, hiding the percentage until a real positive value arrives.</summary>
+    public static string StartupStepLabel(int percent, string? phase, string? fallbackText, int elapsedSeconds, string? language)
+    {
+        var phaseLabel = StartupPhaseText(phase, fallbackText, language);
+        var elapsed = FormatDuration(elapsedSeconds);
+        return percent > 0
+            ? $"{Math.Clamp(percent, 1, 99)}%  ·  {phaseLabel} ({elapsed})"
+            : $"{phaseLabel} ({elapsed})";
+    }
+
     public static string AdminUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/";
 
     public static string SharedHostAdminUrl(int adminPort) => AdminUrl(adminPort);

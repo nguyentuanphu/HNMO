@@ -6,6 +6,7 @@ namespace HNMO.Interfaces;
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 
 /// <summary>
@@ -194,5 +195,83 @@ public static class HnmoTime
         {
             // Never throw if stderr is unavailable.
         }
+    }
+
+    /// <summary>
+    /// Formats a timezone for dropdown display. In Vietnamese, returns "<c>City (UTC+offset)</c>" instead of
+    /// English Windows display names while preserving the underlying <see cref="TimeZoneInfo.Id"/> value.
+    /// </summary>
+    /// <param name="zone">The timezone.</param>
+    /// <param name="culture">Optional UI culture (defaults to <see cref="CultureInfo.CurrentUICulture"/>).</param>
+    /// <param name="utcNow">Optional UTC instant for offset calculation (defaults to <see cref="DateTime.UtcNow"/>).</param>
+    /// <returns>The display label.</returns>
+    public static string FormatDisplayLabel(TimeZoneInfo zone, CultureInfo? culture = null, DateTime? utcNow = null)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        var uiCulture = culture ?? CultureInfo.CurrentUICulture;
+        if (!uiCulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase))
+        {
+            return zone.DisplayName;
+        }
+
+        var iana = zone.HasIanaId
+            ? zone.Id
+            : TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out var converted) ? converted! : zone.Id;
+        var city = FormatCityFromIana(iana);
+        var offset = FormatUtcOffset(zone.GetUtcOffset(utcNow ?? DateTime.UtcNow));
+        return $"{city} ({offset})";
+    }
+
+    /// <summary>
+    /// Formats a timezone identifier for dropdown display, returning "<c>City (UTC+offset)</c>" in Vietnamese.
+    /// </summary>
+    /// <param name="zoneId">The IANA or Windows timezone identifier.</param>
+    /// <param name="culture">Optional UI culture (defaults to <see cref="CultureInfo.CurrentUICulture"/>).</param>
+    /// <returns>The display label.</returns>
+    public static string FormatDisplayLabel(string zoneId, CultureInfo? culture = null)
+    {
+        if (string.IsNullOrWhiteSpace(zoneId))
+        {
+            return "UTC";
+        }
+
+        var uiCulture = culture ?? CultureInfo.CurrentUICulture;
+        if (!uiCulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase))
+        {
+            return zoneId.Replace('_', ' ');
+        }
+
+        var resolved = TryFind(TimeZoneInfo.FindSystemTimeZoneById, zoneId);
+        if (resolved is not null)
+        {
+            return FormatDisplayLabel(resolved, uiCulture);
+        }
+
+        return FormatCityFromIana(zoneId);
+    }
+
+    private static string FormatCityFromIana(string id)
+    {
+        var slash = id.LastIndexOf('/');
+        var raw = slash >= 0 ? id[(slash + 1)..] : id;
+        return raw switch
+        {
+            "Ho_Chi_Minh" or "Saigon" => "TP. Hồ Chí Minh",
+            _ => raw.Replace('_', ' '),
+        };
+    }
+
+    private static string FormatUtcOffset(TimeSpan offset)
+    {
+        if (offset == TimeSpan.Zero)
+        {
+            return "UTC";
+        }
+
+        var sign = offset < TimeSpan.Zero ? "-" : "+";
+        var abs = offset.Duration();
+        return abs.Minutes == 0
+            ? $"UTC{sign}{abs.Hours:00}:00"
+            : $"UTC{sign}{abs.Hours:00}:{abs.Minutes:00}";
     }
 }

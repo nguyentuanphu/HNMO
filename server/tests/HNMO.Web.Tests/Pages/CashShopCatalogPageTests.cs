@@ -147,6 +147,82 @@ public class CashShopCatalogPageTests
     }
 
     /// <summary>
+    /// All filtered packages go on sale after one question. A package outside the filter and one which couldn't be delivered stay off.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task PutsAllFilteredPackagesOnSaleAsync()
+    {
+        var packages = this._gameConfiguration.CashShopConfiguration!.Packages;
+        packages.Add(CreatePackage(30, "Pet food", isForSale: false, new ItemDefinition(), TimeSpan.Zero));
+        packages.Add(CreatePackage(40, "Pet house", isForSale: false, new ItemDefinition(), TimeSpan.Zero));
+        packages.Add(CreatePackage(50, "Horn", isForSale: false, new ItemDefinition(), TimeSpan.Zero));
+        packages.Add(CreatePackage(60, "Pet without item", isForSale: false, null, TimeSpan.Zero));
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForState(() => cut.FindAll("#packageSearch").Count == 1);
+        await cut.Find("#packageSearch").InputAsync("pet").ConfigureAwait(true);
+
+        Assert.That(cut.Find("#cashshop-put-on-sale").TextContent, Does.Contain("(2)"));
+        await cut.Find("#cashshop-put-on-sale").ClickAsync().ConfigureAwait(true);
+        Assert.That(cut.Find("#cashshop-sale-question").TextContent, Does.Contain("Put 2 packages on sale and save?").And.Contain("2 more stay off"));
+        Assert.That(packages.Count(p => p.IsForSale), Is.EqualTo(1), "nothing changes before the answer");
+
+        await cut.Find("#cashshop-sale-confirm").ClickAsync().ConfigureAwait(true);
+
+        Assert.That(packages.Where(p => p.IsForSale).Select(p => p.PackageSequence), Is.EquivalentTo(new[] { 10, 30, 40 }));
+        Assert.That(cut.FindAll("#cashshop-sale-question"), Is.Empty);
+        Assert.That(cut.Find("#cashshop-put-on-sale").HasAttribute("disabled"), Is.True);
+        this._persistenceContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// "Cancel" and another filter close the question without a change; "yes" takes the filtered packages off sale.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task TakesAllFilteredPackagesOffSaleAsync()
+    {
+        var packages = this._gameConfiguration.CashShopConfiguration!.Packages;
+        packages.Add(CreatePackage(30, "Pet food", isForSale: true, new ItemDefinition(), TimeSpan.Zero));
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForState(() => cut.FindAll("#cashshop-take-off-sale").Count == 1);
+
+        await cut.Find("#cashshop-take-off-sale").ClickAsync().ConfigureAwait(true);
+        await cut.Find("#cashshop-sale-cancel").ClickAsync().ConfigureAwait(true);
+        await cut.Find("#cashshop-take-off-sale").ClickAsync().ConfigureAwait(true);
+        await cut.Find("#packageSearch").InputAsync("food").ConfigureAwait(true);
+        Assert.That(cut.FindAll("#cashshop-sale-question"), Is.Empty, "the question was about other packages");
+        Assert.That(packages.Count(p => p.IsForSale), Is.EqualTo(2));
+        this._persistenceContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        await cut.Find("#cashshop-take-off-sale").ClickAsync().ConfigureAwait(true);
+        await cut.Find("#cashshop-sale-confirm").ClickAsync().ConfigureAwait(true);
+
+        Assert.That(packages.Where(p => p.IsForSale).Select(p => p.PackageSequence), Is.EqualTo(new[] { 10 }));
+        this._persistenceContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// When the save fails, the packages are as before, so that the next save doesn't bring the change after all.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task AFailedSaveKeepsTheSaleOfAllPackagesAsync()
+    {
+        this._persistenceContext.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("no database"));
+        var packages = this._gameConfiguration.CashShopConfiguration!.Packages;
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForState(() => cut.FindAll("#cashshop-take-off-sale").Count == 1);
+
+        await cut.Find("#cashshop-take-off-sale").ClickAsync().ConfigureAwait(true);
+        await cut.Find("#cashshop-sale-confirm").ClickAsync().ConfigureAwait(true);
+
+        Assert.That(packages.Where(p => p.IsForSale).Select(p => p.PackageSequence), Is.EqualTo(new[] { 10 }));
+        this._toastService.Verify(t => t.ShowError(It.IsAny<string>()), Times.Once);
+        this._toastService.Verify(t => t.ShowSuccess(It.IsAny<string>()), Times.Never);
+    }
+
+    /// <summary>
     /// The check finds the problems of a package, and decides whether it can be sold.
     /// </summary>
     [Test]

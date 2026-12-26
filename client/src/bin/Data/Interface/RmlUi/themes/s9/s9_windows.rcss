@@ -1243,3 +1243,34 @@
 .s9w-friend_shell scrollbarvertical sliderarrowdec:hover { decorator: image(s9tex://scroll_btn02.png fill); }
 .s9w-friend_shell scrollbarvertical sliderarrowinc { width: 13.75dp; height: 8.75dp; decorator: image(s9tex://scroll_btn05.png fill); }
 .s9w-friend_shell scrollbarvertical sliderarrowinc:hover { decorator: image(s9tex://scroll_btn06.png fill); }
+
+/* ---- Group 1 desktop S9 windows ---- */
+.s9w-storage_ext .bg-panel, .s9w-storage_ext .modern-joint-px { display: none; }
+.s9w-storage_ext .storext-btn-exit { line-height: 30px; text-align: center; color: #d8c8a0; decorator: image(s9tex://btn_m01.png fill); }
+.s9w-storage_ext .storext-btn-exit:hover { color: #ffffff; decorator: image(s9tex://btn_m02.png fill); }
+.s9w-storage_ext .storext-btn-exit:active { decorator: image(s9tex://btn_m03.png fill); }
+
+.s9w-mu_helper_bar #seg_a, .s9w-mu_helper_bar #seg_b, .s9w-mu_helper_bar #seg_c, .s9w-mu_helper_bar .mu-btn .dot { display: none; }
+.s9w-mu_helper_bar #text { color: #ffe0a0; line-height: 17px; text-align: center; }
+
+.s9w-mu_helper_detail .mh-title { color: #ffe0a0; line-height: 18px; text-align: center; }
+.s9w-mu_helper_detail .mh-pane { left: 22px; width: 262px; }
+.s9w-mu_helper_detail #btn_save_label, .s9w-mu_helper_detail #btn_init_label { display: none; }
+
+.s9w-tooltip { padding: 8px 10px; background-color: rgba(12, 10, 8, 0.92); border-width: 1px; border-color: #6b5432; }
+
+.s9w-party_list .card { width: 147px; height: 40px; margin-bottom: 4px; background-color: rgba(18, 14, 10, 0.88); border-width: 1px; border-color: #5b4628; }
+.s9w-party_list .card-name { color: #ffe0a0; font-size: 11px; }
+
+.s9w-message_box_view #frame, .s9w-message_box_view #back { display: none; }
+.s9w-message_box_view #buttons .box-btn { width: 75px; height: 35px; line-height: 35px; color: #d8c8a0; decorator: image(s9tex://btn_m01.png fill); }
+.s9w-message_box_view #buttons .box-btn:hover { color: #ffffff; decorator: image(s9tex://btn_m02.png fill); }
+.s9w-message_box_view #buttons .box-btn:active { decorator: image(s9tex://btn_m03.png fill); }
+
+.s9w-generic_menu_dialog .gmd-btn { width: 125px; height: 35px; line-height: 35px; color: #d8c8a0; decorator: image(s9tex://btn_l01.png fill); }
+.s9w-generic_menu_dialog .gmd-btn:hover { color: #ffffff; decorator: image(s9tex://btn_l02.png fill); }
+.s9w-generic_menu_dialog .gmd-btn:active { decorator: image(s9tex://btn_l03.png fill); }
+
+.s9w-window_menu #back, .s9w-window_menu #frame_up, .s9w-window_menu .frame-middles, .s9w-window_menu #frame_down, .s9w-window_menu .lines { display: none; }
+.s9w-window_menu .menu-row { color: #d8d0c0; }
+.s9w-window_menu .menu-row:hover { color: #ffe0a0; decorator: image(s9tex://btn_ssbox01.png fill); }

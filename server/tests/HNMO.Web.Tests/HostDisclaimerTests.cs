@@ -47,7 +47,7 @@ public sealed class HostDisclaimerTests
     /// <param name="expectedCredit">The expected developer credit fragment.</param>
     /// <param name="expectedText">The expected disclaimer fragment.</param>
     [TestCase("en", "Powered by HNMO, developed by HenryN", "HNMO Developments only develops the software; this server is run by its host.")]
-    [TestCase("vi", "Vận hành bởi HNMO, phát triển bởi HenryN", "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.")]
+    [TestCase("vi", "Vận hành bởi HNMO, phát triển bởi HenryN", "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.")]
     public void MainLayoutFooterRendersDisclaimer(string cultureName, string expectedCredit, string expectedText)
     {
         var previous = CultureInfo.CurrentUICulture;

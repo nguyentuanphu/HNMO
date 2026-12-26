@@ -1368,7 +1368,7 @@ internal sealed class HostWindowForm : Form
 
     private string DisclaimerText() => TrayState.L(
         " · HNMO Developments only develops the software; this server is run by its host.",
-        " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.",
+        " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.",
         this._tray.Settings.Language);
 
     private bool HnmoUp => !this._tray.IsStoppedByHost && this._currentStatus is not (TrayStatus.Stopping or TrayStatus.Stopped);
@@ -1714,12 +1714,23 @@ internal sealed class HostWindowForm : Form
             }
             else if (this._startupStage == "starting")
             {
-                this._startupProgressBar.Style = ProgressBarStyle.Continuous;
-                this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                if (this._startupPercent > 0)
+                {
+                    this._startupProgressBar.Style = ProgressBarStyle.Continuous;
+                    this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                }
+                else
+                {
+                    this._startupProgressBar.Style = ProgressBarStyle.Marquee;
+                }
+
                 this._startupProgressStepLabel.ForeColor = AmberAccent;
-                var phaseLabel = TrayState.StartupPhaseText(this._startupPhase, this._startupText, this.CurrentLanguage);
-                var elapsed = TrayState.FormatDuration(this._startupElapsedSeconds);
-                this._startupProgressStepLabel.Text = $"{Math.Clamp(this._startupPercent, 0, 99)}%  ·  {phaseLabel} ({elapsed})";
+                this._startupProgressStepLabel.Text = TrayState.StartupStepLabel(
+                    this._startupPercent,
+                    this._startupPhase,
+                    this._startupText,
+                    this._startupElapsedSeconds,
+                    this.CurrentLanguage);
             }
             else
             {

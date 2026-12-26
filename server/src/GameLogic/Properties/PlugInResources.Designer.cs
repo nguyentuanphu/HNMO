@@ -6538,5 +6538,465 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized HNMO Player Ranking &amp; Add Stats plug-in description.</summary>
         public static string PlayerRankingPlugIn_Description => ResourceManager.GetString("PlayerRankingPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Blind skill name.</summary>
+        public static string BlindSkillPlugIn_Name => ResourceManager.GetString("BlindSkillPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Blind skill description.</summary>
+        public static string BlindSkillPlugIn_Description => ResourceManager.GetString("BlindSkillPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Blood Howling skill name.</summary>
+        public static string BloodHowlingSkillPlugIn_Name => ResourceManager.GetString("BloodHowlingSkillPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Blood Howling skill description.</summary>
+        public static string BloodHowlingSkillPlugIn_Description => ResourceManager.GetString("BloodHowlingSkillPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Cure skill name.</summary>
+        public static string CureSkillPlugIn_Name => ResourceManager.GetString("CureSkillPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Cure skill description.</summary>
+        public static string CureSkillPlugIn_Description => ResourceManager.GetString("CureSkillPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Iron Defense skill name.</summary>
+        public static string IronDefenseSkillPlugIn_Name => ResourceManager.GetString("IronDefenseSkillPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Iron Defense skill description.</summary>
+        public static string IronDefenseSkillPlugIn_Description => ResourceManager.GetString("IronDefenseSkillPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Party Healing skill name.</summary>
+        public static string PartyHealingSkillPlugIn_Name => ResourceManager.GetString("PartyHealingSkillPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Party Healing skill description.</summary>
+        public static string PartyHealingSkillPlugIn_Description => ResourceManager.GetString("PartyHealingSkillPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Poison Arrow skill name.</summary>
+        public static string PoisonArrowSkillPlugIn_Name => ResourceManager.GetString("PoisonArrowSkillPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Poison Arrow skill description.</summary>
+        public static string PoisonArrowSkillPlugIn_Description => ResourceManager.GetString("PoisonArrowSkillPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Anti-Cheat Authority &amp; Audit name.</summary>
+        public static string AntiCheatPlugIn_Name => ResourceManager.GetString("AntiCheatPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Anti-Cheat Authority &amp; Audit description.</summary>
+        public static string AntiCheatPlugIn_Description => ResourceManager.GetString("AntiCheatPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Banned Words Filter name.</summary>
+        public static string BannedWordsPlugIn_Name => ResourceManager.GetString("BannedWordsPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Banned Words Filter description.</summary>
+        public static string BannedWordsPlugIn_Description => ResourceManager.GetString("BannedWordsPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Buffer NPC name.</summary>
+        public static string BufferNpcPlugIn_Name => ResourceManager.GetString("BufferNpcPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Buffer NPC description.</summary>
+        public static string BufferNpcPlugIn_Description => ResourceManager.GetString("BufferNpcPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Catch-up Level Cap name.</summary>
+        public static string CatchupCapPlugIn_Name => ResourceManager.GetString("CatchupCapPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Catch-up Level Cap description.</summary>
+        public static string CatchupCapPlugIn_Description => ResourceManager.GetString("CatchupCapPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Auction chat command (/auction) name.</summary>
+        public static string AuctionChatCommandPlugIn_Name => ResourceManager.GetString("AuctionChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Auction chat command (/auction) description.</summary>
+        public static string AuctionChatCommandPlugIn_Description => ResourceManager.GetString("AuctionChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Custom Title Command (/title) name.</summary>
+        public static string CustomRankChatCommandPlugIn_Name => ResourceManager.GetString("CustomRankChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Custom Title Command (/title) description.</summary>
+        public static string CustomRankChatCommandPlugIn_Description => ResourceManager.GetString("CustomRankChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Go To Player Command name.</summary>
+        public static string GoToPlayerChatCommandPlugIn_Name => ResourceManager.GetString("GoToPlayerChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Go To Player Command description.</summary>
+        public static string GoToPlayerChatCommandPlugIn_Description => ResourceManager.GetString("GoToPlayerChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Inspect Inventory Command name.</summary>
+        public static string InspectInventoryChatCommandPlugIn_Name => ResourceManager.GetString("InspectInventoryChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Inspect Inventory Command description.</summary>
+        public static string InspectInventoryChatCommandPlugIn_Description => ResourceManager.GetString("InspectInventoryChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Kick Player Command name.</summary>
+        public static string KickChatCommandPlugIn_Name => ResourceManager.GetString("KickChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Kick Player Command description.</summary>
+        public static string KickChatCommandPlugIn_Description => ResourceManager.GetString("KickChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Lock Account Safety Command (/lock) name.</summary>
+        public static string LockChatCommandPlugIn_Name => ResourceManager.GetString("LockChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Lock Account Safety Command (/lock) description.</summary>
+        public static string LockChatCommandPlugIn_Description => ResourceManager.GetString("LockChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Mute Player Command name.</summary>
+        public static string MuteChatCommandPlugIn_Name => ResourceManager.GetString("MuteChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Mute Player Command description.</summary>
+        public static string MuteChatCommandPlugIn_Description => ResourceManager.GetString("MuteChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Offline Trade Command (/offtrade) name.</summary>
+        public static string OfflineTradeChatCommandPlugIn_Name => ResourceManager.GetString("OfflineTradeChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Offline Trade Command (/offtrade) description.</summary>
+        public static string OfflineTradeChatCommandPlugIn_Description => ResourceManager.GetString("OfflineTradeChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Party password command (/partypass) name.</summary>
+        public static string PartyPassChatCommandPlugIn_Name => ResourceManager.GetString("PartyPassChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Party password command (/partypass) description.</summary>
+        public static string PartyPassChatCommandPlugIn_Description => ResourceManager.GetString("PartyPassChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Ranking Command (/rank) name.</summary>
+        public static string RankingChatCommandPlugIn_Name => ResourceManager.GetString("RankingChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Ranking Command (/rank) description.</summary>
+        public static string RankingChatCommandPlugIn_Description => ResourceManager.GetString("RankingChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Spawn Monster Command name.</summary>
+        public static string SpawnMonsterChatCommandPlugIn_Name => ResourceManager.GetString("SpawnMonsterChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Spawn Monster Command description.</summary>
+        public static string SpawnMonsterChatCommandPlugIn_Description => ResourceManager.GetString("SpawnMonsterChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Start Event Command name.</summary>
+        public static string StartEventChatCommandPlugIn_Name => ResourceManager.GetString("StartEventChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Start Event Command description.</summary>
+        public static string StartEventChatCommandPlugIn_Description => ResourceManager.GetString("StartEventChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Summon Player Command name.</summary>
+        public static string SummonPlayerChatCommandPlugIn_Name => ResourceManager.GetString("SummonPlayerChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Summon Player Command description.</summary>
+        public static string SummonPlayerChatCommandPlugIn_Description => ResourceManager.GetString("SummonPlayerChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Multi-vault command (/vault) name.</summary>
+        public static string VaultChatCommandPlugIn_Name => ResourceManager.GetString("VaultChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Multi-vault command (/vault) description.</summary>
+        public static string VaultChatCommandPlugIn_Description => ResourceManager.GetString("VaultChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Combining Leftovers name.</summary>
+        public static string CombiningLeftoversPlugIn_Name => ResourceManager.GetString("CombiningLeftoversPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Combining Leftovers description.</summary>
+        public static string CombiningLeftoversPlugIn_Description => ResourceManager.GetString("CombiningLeftoversPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Custom Ranks &amp; Titles name.</summary>
+        public static string CustomRanksPlugIn_Name => ResourceManager.GetString("CustomRanksPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Custom Ranks &amp; Titles description.</summary>
+        public static string CustomRanksPlugIn_Description => ResourceManager.GetString("CustomRanksPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Economy dashboard name.</summary>
+        public static string EconomyDashboardPlugIn_Name => ResourceManager.GetString("EconomyDashboardPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Economy dashboard description.</summary>
+        public static string EconomyDashboardPlugIn_Description => ResourceManager.GetString("EconomyDashboardPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Escrow Contract Command (/contract) name.</summary>
+        public static string ContractChatCommandPlugIn_Name => ResourceManager.GetString("ContractChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Escrow Contract Command (/contract) description.</summary>
+        public static string ContractChatCommandPlugIn_Description => ResourceManager.GetString("ContractChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Escrow Contracts name.</summary>
+        public static string EscrowContractsPlugIn_Name => ResourceManager.GetString("EscrowContractsPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Escrow Contracts description.</summary>
+        public static string EscrowContractsPlugIn_Description => ResourceManager.GetString("EscrowContractsPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Event Alerts (Web Push &amp; Discord) name.</summary>
+        public static string EventAlertsPlugIn_Name => ResourceManager.GetString("EventAlertsPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Event Alerts (Web Push &amp; Discord) description.</summary>
+        public static string EventAlertsPlugIn_Description => ResourceManager.GetString("EventAlertsPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Fixed Item Options name.</summary>
+        public static string FixedItemOptionsPlugIn_Name => ResourceManager.GetString("FixedItemOptionsPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Fixed Item Options description.</summary>
+        public static string FixedItemOptionsPlugIn_Description => ResourceManager.GetString("FixedItemOptionsPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Bonus events (happy hours) name.</summary>
+        public static string BonusEventsPlugIn_Name => ResourceManager.GetString("BonusEventsPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Bonus events (happy hours) description.</summary>
+        public static string BonusEventsPlugIn_Description => ResourceManager.GetString("BonusEventsPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Chaos machine rates name.</summary>
+        public static string ChaosRatesPlugIn_Name => ResourceManager.GetString("ChaosRatesPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Chaos machine rates description.</summary>
+        public static string ChaosRatesPlugIn_Description => ResourceManager.GetString("ChaosRatesPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Combat damage limits name.</summary>
+        public static string CombatLimitsPlugIn_Name => ResourceManager.GetString("CombatLimitsPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Combat damage limits description.</summary>
+        public static string CombatLimitsPlugIn_Description => ResourceManager.GetString("CombatLimitsPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Per-map gameplay rules name.</summary>
+        public static string MapRulesPlugIn_Name => ResourceManager.GetString("MapRulesPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Per-map gameplay rules description.</summary>
+        public static string MapRulesPlugIn_Description => ResourceManager.GetString("MapRulesPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Multi-vault storage name.</summary>
+        public static string MultiVaultPlugIn_Name => ResourceManager.GetString("MultiVaultPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Multi-vault storage description.</summary>
+        public static string MultiVaultPlugIn_Description => ResourceManager.GetString("MultiVaultPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Rate &amp; Balance Tuning name.</summary>
+        public static string RateTuningPlugIn_Name => ResourceManager.GetString("RateTuningPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Rate &amp; Balance Tuning description.</summary>
+        public static string RateTuningPlugIn_Description => ResourceManager.GetString("RateTuningPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Gremory Case session name.</summary>
+        public static string GremoryCaseSessionPlugIn_Name => ResourceManager.GetString("GremoryCaseSessionPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Gremory Case session description.</summary>
+        public static string GremoryCaseSessionPlugIn_Description => ResourceManager.GetString("GremoryCaseSessionPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Player State Archival name.</summary>
+        public static string HnmoStateRetentionPlugIn_Name => ResourceManager.GetString("HnmoStateRetentionPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Player State Archival description.</summary>
+        public static string HnmoStateRetentionPlugIn_Description => ResourceManager.GetString("HnmoStateRetentionPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Find the GM Event name.</summary>
+        public static string FindTheGmInvasionPlugIn_Name => ResourceManager.GetString("FindTheGmInvasionPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Find the GM Event description.</summary>
+        public static string FindTheGmInvasionPlugIn_Description => ResourceManager.GetString("FindTheGmInvasionPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Lunar Rabbit Invasion name.</summary>
+        public static string RabbitInvasionPlugIn_Name => ResourceManager.GetString("RabbitInvasionPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Lunar Rabbit Invasion description.</summary>
+        public static string RabbitInvasionPlugIn_Description => ResourceManager.GetString("RabbitInvasionPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Snowman Invasion name.</summary>
+        public static string SnowmanInvasionPlugIn_Name => ResourceManager.GetString("SnowmanInvasionPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Snowman Invasion description.</summary>
+        public static string SnowmanInvasionPlugIn_Description => ResourceManager.GetString("SnowmanInvasionPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Item Auction name.</summary>
+        public static string ItemAuctionPlugIn_Name => ResourceManager.GetString("ItemAuctionPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Item Auction description.</summary>
+        public static string ItemAuctionPlugIn_Description => ResourceManager.GetString("ItemAuctionPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Item Market name.</summary>
+        public static string MarketPlugIn_Name => ResourceManager.GetString("MarketPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Item Market description.</summary>
+        public static string MarketPlugIn_Description => ResourceManager.GetString("MarketPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Item stacks name.</summary>
+        public static string ItemStackPlugIn_Name => ResourceManager.GetString("ItemStackPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Item stacks description.</summary>
+        public static string ItemStackPlugIn_Description => ResourceManager.GetString("ItemStackPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Clear Master Command name.</summary>
+        public static string ClearMasterCommandPlugIn_Name => ResourceManager.GetString("ClearMasterCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Clear Master Command description.</summary>
+        public static string ClearMasterCommandPlugIn_Description => ResourceManager.GetString("ClearMasterCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Live character view name.</summary>
+        public static string LiveViewPlugIn_Name => ResourceManager.GetString("LiveViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Live character view description.</summary>
+        public static string LiveViewPlugIn_Description => ResourceManager.GetString("LiveViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Daily Lucky Number name.</summary>
+        public static string LuckyNumberPlugIn_Name => ResourceManager.GetString("LuckyNumberPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Daily Lucky Number description.</summary>
+        public static string LuckyNumberPlugIn_Description => ResourceManager.GetString("LuckyNumberPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Marriage chat command (/marry) name.</summary>
+        public static string MarriageChatCommandPlugIn_Name => ResourceManager.GetString("MarriageChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Marriage chat command (/marry) description.</summary>
+        public static string MarriageChatCommandPlugIn_Description => ResourceManager.GetString("MarriageChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Marriage name.</summary>
+        public static string MarriagePlugIn_Name => ResourceManager.GetString("MarriagePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Marriage description.</summary>
+        public static string MarriagePlugIn_Description => ResourceManager.GetString("MarriagePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized MiniGameSpawnGatePlugIn description.</summary>
+        public static string MiniGameSpawnGatePlugIn_Description => ResourceManager.GetString("MiniGameSpawnGatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Mount Chain name.</summary>
+        public static string MountChainPlugIn_Name => ResourceManager.GetString("MountChainPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Mount Chain description.</summary>
+        public static string MountChainPlugIn_Description => ResourceManager.GetString("MountChainPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO News Manager name.</summary>
+        public static string NewsPlugIn_Name => ResourceManager.GetString("NewsPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO News Manager description.</summary>
+        public static string NewsPlugIn_Description => ResourceManager.GetString("NewsPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Offline Trade (/offtrade) name.</summary>
+        public static string OfflineTradePlugIn_Name => ResourceManager.GetString("OfflineTradePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Offline Trade (/offtrade) description.</summary>
+        public static string OfflineTradePlugIn_Description => ResourceManager.GetString("OfflineTradePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Party Options name.</summary>
+        public static string PartyOptionsPlugIn_Name => ResourceManager.GetString("PartyOptionsPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Party Options description.</summary>
+        public static string PartyOptionsPlugIn_Description => ResourceManager.GetString("PartyOptionsPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Mining Command (/qolmine) name.</summary>
+        public static string QolMineChatCommandPlugIn_Name => ResourceManager.GetString("QolMineChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Mining Command (/qolmine) description.</summary>
+        public static string QolMineChatCommandPlugIn_Description => ResourceManager.GetString("QolMineChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized QoL Commands &amp; Mining name.</summary>
+        public static string QolPlugIn_Name => ResourceManager.GetString("QolPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized QoL Commands &amp; Mining description.</summary>
+        public static string QolPlugIn_Description => ResourceManager.GetString("QolPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Requests Toggle Command (/requests) name.</summary>
+        public static string RequestsChatCommandPlugIn_Name => ResourceManager.GetString("RequestsChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Requests Toggle Command (/requests) description.</summary>
+        public static string RequestsChatCommandPlugIn_Description => ResourceManager.GetString("RequestsChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Server Info Command (/srvinfo) name.</summary>
+        public static string SrvInfoChatCommandPlugIn_Name => ResourceManager.GetString("SrvInfoChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Server Info Command (/srvinfo) description.</summary>
+        public static string SrvInfoChatCommandPlugIn_Description => ResourceManager.GetString("SrvInfoChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Cherry Blossom Command (/blossom) name.</summary>
+        public static string BlossomChatCommandPlugIn_Name => ResourceManager.GetString("BlossomChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Cherry Blossom Command (/blossom) description.</summary>
+        public static string BlossomChatCommandPlugIn_Description => ResourceManager.GetString("BlossomChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized LMS Chat Command (/lms) name.</summary>
+        public static string LmsChatCommandPlugIn_Name => ResourceManager.GetString("LmsChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized LMS Chat Command (/lms) description.</summary>
+        public static string LmsChatCommandPlugIn_Description => ResourceManager.GetString("LmsChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Loren Deep Chat Command (/loren) name.</summary>
+        public static string LorenChatCommandPlugIn_Name => ResourceManager.GetString("LorenChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Loren Deep Chat Command (/loren) description.</summary>
+        public static string LorenChatCommandPlugIn_Description => ResourceManager.GetString("LorenChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Lucky Coin Command (/luckycoin) name.</summary>
+        public static string LuckyCoinChatCommandPlugIn_Name => ResourceManager.GetString("LuckyCoinChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Lucky Coin Command (/luckycoin) description.</summary>
+        public static string LuckyCoinChatCommandPlugIn_Description => ResourceManager.GetString("LuckyCoinChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Mining System Chat Command (/mine) name.</summary>
+        public static string S6MineChatCommandPlugIn_Name => ResourceManager.GetString("S6MineChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Mining System Chat Command (/mine) description.</summary>
+        public static string S6MineChatCommandPlugIn_Description => ResourceManager.GetString("S6MineChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Mu Rummy Chat Command (/rummy) name.</summary>
+        public static string RummyChatCommandPlugIn_Name => ResourceManager.GetString("RummyChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Mu Rummy Chat Command (/rummy) description.</summary>
+        public static string RummyChatCommandPlugIn_Description => ResourceManager.GetString("RummyChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Season 6 Events &amp; Exchanges name.</summary>
+        public static string S6EventsPlugIn_Name => ResourceManager.GetString("S6EventsPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Season 6 Events &amp; Exchanges description.</summary>
+        public static string S6EventsPlugIn_Description => ResourceManager.GetString("S6EventsPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized XMas Chat Command (/xmas) name.</summary>
+        public static string XMasChatCommandPlugIn_Name => ResourceManager.GetString("XMasChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized XMas Chat Command (/xmas) description.</summary>
+        public static string XMasChatCommandPlugIn_Description => ResourceManager.GetString("XMasChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Season 9 matching session name.</summary>
+        public static string S9MatchingSessionPlugIn_Name => ResourceManager.GetString("S9MatchingSessionPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Season 9 matching session description.</summary>
+        public static string S9MatchingSessionPlugIn_Description => ResourceManager.GetString("S9MatchingSessionPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Muun exchange NPC name.</summary>
+        public static string MuunExchangeNpcPlugIn_Name => ResourceManager.GetString("MuunExchangeNpcPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Muun exchange NPC description.</summary>
+        public static string MuunExchangeNpcPlugIn_Description => ResourceManager.GetString("MuunExchangeNpcPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Season Plan name.</summary>
+        public static string SeasonPlanPlugIn_Name => ResourceManager.GetString("SeasonPlanPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Season Plan description.</summary>
+        public static string SeasonPlanPlugIn_Description => ResourceManager.GetString("SeasonPlanPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Talismans &amp; Stat Consumables name.</summary>
+        public static string TalismanPlugIn_Name => ResourceManager.GetString("TalismanPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Talismans &amp; Stat Consumables description.</summary>
+        public static string TalismanPlugIn_Description => ResourceManager.GetString("TalismanPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Teleport NPC name.</summary>
+        public static string TeleportNpcPlugIn_Name => ResourceManager.GetString("TeleportNpcPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Teleport NPC description.</summary>
+        public static string TeleportNpcPlugIn_Description => ResourceManager.GetString("TeleportNpcPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Event &amp; Boss Timetable name.</summary>
+        public static string TimetablePlugIn_Name => ResourceManager.GetString("TimetablePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Event &amp; Boss Timetable description.</summary>
+        public static string TimetablePlugIn_Description => ResourceManager.GetString("TimetablePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Top-up milestones name.</summary>
+        public static string TopUpMilestonesPlugIn_Name => ResourceManager.GetString("TopUpMilestonesPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Top-up milestones description.</summary>
+        public static string TopUpMilestonesPlugIn_Description => ResourceManager.GetString("TopUpMilestonesPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Ultimate Autoplay name.</summary>
+        public static string UltimateAutoPlayPlugIn_Name => ResourceManager.GetString("UltimateAutoPlayPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HNMO Ultimate Autoplay description.</summary>
+        public static string UltimateAutoPlayPlugIn_Description => ResourceManager.GetString("UltimateAutoPlayPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Guild limits name.</summary>
+        public static string GuildLimitsPlugIn_Name => ResourceManager.GetString("GuildLimitsPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Guild limits description.</summary>
+        public static string GuildLimitsPlugIn_Description => ResourceManager.GetString("GuildLimitsPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Player activity log name.</summary>
+        public static string ActivityLogPlugIn_Name => ResourceManager.GetString("ActivityLogPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Player activity log description.</summary>
+        public static string ActivityLogPlugIn_Description => ResourceManager.GetString("ActivityLogPlugIn_Description", resourceCulture)!;
+
     }
 }

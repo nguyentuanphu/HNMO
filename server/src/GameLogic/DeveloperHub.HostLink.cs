@@ -105,8 +105,7 @@ public static partial class DeveloperHub
             state.HostAccountLink = nextLink;
             if (!string.IsNullOrWhiteSpace(accountToken))
             {
-                state.HostAccountToken = accountToken.Trim();
-                state.HostAccountRefusedUtc = null;
+                TakeSignIn(state, accountToken.Trim());
             }
 
             state.HostAccountLinkMinRevision = nextMinRevision;
@@ -114,6 +113,23 @@ public static partial class DeveloperHub
         });
 
         return validationResult;
+    }
+
+    /// <summary>
+    /// Keeps the sign-in the hub gave. After a missing or refused one the host signed in again: the server then asks for its
+    /// licence now, not when the wait of the refused sign-in ends. <see cref="HostAccountLinkStore"/> does the same for the launcher.
+    /// </summary>
+    /// <param name="state">The state.</param>
+    /// <param name="accountToken">The sign-in.</param>
+    internal static void TakeSignIn(DeveloperHubState state, string accountToken)
+    {
+        if (IsAccountSignInNeeded(state))
+        {
+            state.GivenLicenceNextUtc = null;
+        }
+
+        state.HostAccountToken = accountToken;
+        state.HostAccountRefusedUtc = null;
     }
 
     /// <summary>

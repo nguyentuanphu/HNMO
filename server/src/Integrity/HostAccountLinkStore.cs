@@ -27,6 +27,9 @@ public static class HostAccountLinkStore
     /// <summary>JSON property name matching <c>DeveloperHubState.HostAccountRefusedUtc</c>: it is about the token kept before.</summary>
     public const string RefusedPropertyName = "HostAccountRefusedUtc";
 
+    /// <summary>JSON property name matching <c>DeveloperHubState.GivenLicenceNextUtc</c>: after a refusal the server asks for its licence only a day later.</summary>
+    public const string LicenceNextPropertyName = "GivenLicenceNextUtc";
+
     /// <summary>JSON property name matching <c>DeveloperHubState.HostAccountLinkMinRevision</c>.</summary>
     public const string MinRevisionPropertyName = "HostAccountLinkMinRevision";
 
@@ -536,6 +539,12 @@ public static class HostAccountLinkStore
             root[LinkPropertyName] = JsonSerializer.SerializeToNode(linkState);
             if (!string.IsNullOrWhiteSpace(accountToken))
             {
+                if (root[RefusedPropertyName] is not null || string.IsNullOrWhiteSpace(root[TokenPropertyName]?.ToString()))
+                {
+                    // The host signed in again: the server asks for its licence now, not when the wait of the refused sign-in ends.
+                    root.Remove(LicenceNextPropertyName);
+                }
+
                 root[TokenPropertyName] = accountToken.Trim();
                 root.Remove(RefusedPropertyName);
             }

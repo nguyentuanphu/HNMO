@@ -238,6 +238,49 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
         }
     }
 
+    /// <summary>
+    /// Adds accounts which a season's own database has and the shared database doesn't: the test accounts of a new
+    /// season, which are made in its own database while every login is checked in the shared one.
+    /// An account which the shared database already has, in any spelling, is never changed.
+    /// </summary>
+    /// <param name="seasonConnectionString">The connection string of the season's own database.</param>
+    /// <param name="loginNames">The login names to add.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The number of added accounts.</returns>
+    public async Task<int> AddMissingAccountsAsync(string seasonConnectionString, IReadOnlyCollection<string> loginNames, CancellationToken cancellationToken = default)
+    {
+        // The vault stays in the season's own database, so no vault is named here.
+        const string columns = """
+            "Id", "LoginName", "PasswordHash", "SecurityCode", "EMail", "RegistrationDate", "State", "TimeZone",
+            "VaultPassword", "IsVaultExtended", "ChatBanUntil", "IsTemplate", "LanguageIsoCode", "IsBot",
+            "IsNetworkObservationActive", "GoblinPoints", "WCoinC", "WCoinP"
+            """;
+        string rows;
+        await using (var season = new NpgsqlConnection(seasonConnectionString))
+        {
+            await season.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var read = season.CreateCommand();
+            read.CommandText = $"""
+                SELECT coalesce(json_agg(a), '[]')::text
+                FROM (SELECT {columns} FROM data."Account" WHERE "LoginName" = ANY(@logins) AND NOT "IsTemplate" AND NOT "IsBot") a;
+                """;
+            read.Parameters.AddWithValue("logins", loginNames.ToArray());
+            rows = (string)(await read.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+        }
+
+        await using var shared = new NpgsqlConnection(connectionString);
+        await shared.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var insert = shared.CreateCommand();
+        insert.CommandText = $"""
+            INSERT INTO data."Account" ({columns})
+            SELECT {columns} FROM json_populate_recordset(NULL::data."Account", @rows::json) a
+            WHERE NOT EXISTS (SELECT 1 FROM data."Account" b WHERE lower(b."LoginName") = lower(a."LoginName"))
+            ON CONFLICT DO NOTHING;
+            """;
+        insert.Parameters.AddWithValue("rows", rows);
+        return await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     /// <inheritdoc />
     public async ValueTask<SharedAccount?> FindAsync(string loginName, CancellationToken cancellationToken = default)
     {

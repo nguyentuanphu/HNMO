@@ -72,6 +72,35 @@ public interface IAdminAuditRepository
     }
 
     /// <summary>
+    /// Reads every succeeded or pending entry of every admin since <paramref name="sinceUtc"/> for the given operations
+    /// (K4 weekly gift summary). Never stops early.
+    /// </summary>
+    /// <param name="sinceUtc">The start of the period, in UTC.</param>
+    /// <param name="operations">The operation names to include.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The matching entries.</returns>
+    async ValueTask<IReadOnlyList<AdminAuditEntry>> ReadForSummarySinceAsync(DateTime sinceUtc, IReadOnlyCollection<string> operations, CancellationToken cancellationToken = default)
+    {
+        var result = new List<AdminAuditEntry>();
+        for (var offset = 0; ; offset += 100)
+        {
+            var (items, _) = await this.ReadAsync(offset, 100, cancellationToken).ConfigureAwait(false);
+            foreach (var entry in items)
+            {
+                if (entry.StartedAt >= sinceUtc && (entry.Outcome == "Succeeded" || entry.Outcome == "Pending") && operations.Contains(entry.Operation))
+                {
+                    result.Add(entry);
+                }
+            }
+
+            if (items.Count < 100 || items[^1].StartedAt < sinceUtc)
+            {
+                return result;
+            }
+        }
+    }
+
+    /// <summary>
     /// Reads every succeeded entry of every admin since <paramref name="sinceUtc"/> for the given operations (K4 weekly
     /// gift summary). Never stops early.
     /// </summary>

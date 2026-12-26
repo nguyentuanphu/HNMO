@@ -1357,9 +1357,7 @@ static int64_t PriceOf(const ITEM* ip, int goldType, int64_t pieces)
         Gold = giPetManager::GetPetItemValue(pPetInfo);
     }
 
-    if (ip->Type == ITEM_TRANSFORMATION_RING || ip->Type == ITEM_WIZARDS_RING || ip->Type == ITEM_ARMOR_OF_GUARDSMAN)
-        goto EXIT_CALCULATE;
-    if (GameLogic::Items::IsAmmunition(ip) || ip->Type >= ITEM_POTION)
+    if (ip->Type == ITEM_ARMOR_OF_GUARDSMAN || ip->Type >= ITEM_POTION)
         goto EXIT_CALCULATE;
     if (ip->Type >= ITEM_ORB_OF_TWISTING_SLASH && ip->Type <= ITEM_ORB_OF_DEATH_STAB)
         goto EXIT_CALCULATE;
@@ -1374,14 +1372,14 @@ static int64_t PriceOf(const ITEM* ip, int goldType, int64_t pieces)
     if (p->m_byItemSlot >= MAX_EQUIPMENT || GameLogic::Items::IsGambleItem(ip))
         goto EXIT_CALCULATE;
 
-    if (goldType == 1 && !(ip->Type >= ITEM_SPLINTER_OF_ARMOR && ip->Type <= ITEM_HORN_OF_FENRIR))
+    if (goldType == 1)
     {
         //        wchar_t Text[100];
                 //int repairGold = ConvertRepairGold(Gold,ip->Durability, p->Durability, ip->Type, Text);
         DWORD maxDurability = CalcMaxDurability(ip, p, Level);
         // An item with more durability than its maximum lost none; below 0 the price would wrap to a negative one.
         float persent = maxDurability > 0 ? std::max(0.f, 1.f - ((float)ip->Durability / (float)maxDurability)) : 0.f;
-        auto repairGold = (DWORD)(Gold * 0.6f * persent);
+        auto repairGold = (DWORD)(Gold * 0.6 * persent); // as ItemPriceCalculator.CalculateSellingPrice
 
         if (ip->Type == ITEM_SPIRIT)
             repairGold = 0;

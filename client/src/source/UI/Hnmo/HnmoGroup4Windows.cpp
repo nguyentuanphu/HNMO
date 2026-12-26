@@ -947,7 +947,7 @@ std::string EscrowStatusName(int status)
     case 1: return Tx("Completed", "Hoàn tất");
     case 2: return Tx("Cancelled", "Đã hủy");
     case 3: return Tx("Expired", "Hết hạn");
-    case 4: return Tx("Frozen by the host", "Bị chủ máy chủ tạm khóa");
+    case 4: return Tx("Frozen by the host", "Bị chủ server tạm khóa");
     case 5: return Tx("Waiting for the payment", "Chờ thanh toán");
     case 6: return Tx("Marked as paid", "Đã báo thanh toán");
     default: return Tx("Disputed", "Đang tranh chấp");

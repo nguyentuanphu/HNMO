@@ -36,6 +36,7 @@ internal class ClientPriceTableTest
         var gameConfiguration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
 
         await CompareAsync("server_item_prices.csv", CreateLines(gameConfiguration)).ConfigureAwait(false);
+        await CompareAsync("server_item_worn_prices.csv", CreateWornLines(gameConfiguration)).ConfigureAwait(false);
         ItemStackRules.Configure(new ItemStackConfiguration());
         try
         {
@@ -134,6 +135,41 @@ internal class ClientPriceTableTest
                     var item = new BasicModel.Item { Definition = definition, Level = level };
                     item.ItemOptions.Add(new BasicModel.ItemOptionLink { ItemOption = option, Level = 1 });
                     yield return CreateLine(item, isBit ? 1 << (option.Number - 1) : 0);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Creates lines for each item which can be worn, half worn out and with a durability of 1; also with its first excellent option,
+    /// because that raises the full durability.
+    /// </summary>
+    private static IEnumerable<string> CreateWornLines(GameConfiguration gameConfiguration)
+    {
+        yield return "group,number,level,durability,skill,luck,bits,guardian,buying,selling";
+        var items = gameConfiguration.Items
+            .Where(item => !item.IsTrainablePet() && item.IsSellableToNpc && item.ItemSlot is not null)
+            .OrderBy(item => item.Group)
+            .ThenBy(item => item.Number);
+        foreach (var definition in items)
+        {
+            var excellent = definition.PossibleItemOptions.SelectMany(o => o.PossibleOptions).FirstOrDefault(o => o.OptionType == ItemOptionTypes.Excellent && o.Number == 1);
+            foreach (var level in new byte[] { 0, 9 }.Where(level => level <= definition.MaximumItemLevel))
+            {
+                foreach (var isExcellent in new[] { false, true }.Where(isExcellent => !isExcellent || excellent is not null))
+                {
+                    var item = new BasicModel.Item { Definition = definition, Level = level };
+                    if (isExcellent)
+                    {
+                        item.ItemOptions.Add(new BasicModel.ItemOptionLink { ItemOption = excellent, Level = 1 });
+                    }
+
+                    var half = (byte)(item.GetMaximumDurabilityOfOnePiece() / 2);
+                    foreach (var durability in new byte[] { 1, half }.Where(durability => durability > 0).Distinct())
+                    {
+                        item.Durability = durability;
+                        yield return CreateLine(item, isExcellent ? 1 : 0);
+                    }
                 }
             }
         }

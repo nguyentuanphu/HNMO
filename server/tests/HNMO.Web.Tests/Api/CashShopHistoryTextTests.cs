@@ -73,7 +73,7 @@ public class CashShopHistoryTextTests
             Resources.Culture = CultureInfo.CurrentUICulture;
             var intent = new VipRemovalIntent(Guid.NewGuid(), Guid.NewGuid(), "ANN", new("private-host", "private investigation"), DateTime.UtcNow, [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()]);
             var label = CashShopHistoryText.Format(JsonSerializer.Serialize(new VipRemovalReceipt("vip-remove-v1", intent)));
-            Assert.That(label, Is.EqualTo(language == "vi" ? "Chủ máy chủ đã thu hồi VIP" : "VIP removed by the host"));
+            Assert.That(label, Is.EqualTo(language == "vi" ? "Chủ server đã thu hồi VIP" : "VIP removed by the host"));
         }
         finally
         {

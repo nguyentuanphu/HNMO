@@ -308,24 +308,30 @@ public class S6EventsMonstersAndItemsUpdatePlugIn : UpdatePlugInBase
 
     /// <summary>
     /// Values of a monster which were saved without saying what they are (health, damage, ...) get their meaning back.
-    /// A monster whose values are all named stays as it is.
+    /// A monster whose values are all named stays as it is. When only one value is left which doesn't equal a default, it can
+    /// only be the one which is missing, so a number of the host is kept. Of several such values nobody can tell which is
+    /// which: they get the defaults, so the monster isn't left without health or damage.
     /// </summary>
     private static void NameEmptyValues(MonsterDefinition monster, GameConfiguration gameConfiguration, (AttributeDefinition Stat, float Value)[] stats)
     {
         var nameless = monster.Attributes.Where(a => a.AttributeDefinition is null).ToList();
         var missing = stats.Where(s => monster.Attributes.All(a => a.AttributeDefinition != s.Stat)).ToList();
-        foreach (var attribute in nameless.OrderBy(a => missing.Any(s => s.Value.Equals(a.Value)) ? 0 : 1))
+        foreach (var attribute in nameless.ToList())
         {
             var index = missing.FindIndex(s => s.Value.Equals(attribute.Value));
-            if (missing.Count == 0)
+            if (index >= 0)
             {
-                break;
+                attribute.AttributeDefinition = missing[index].Stat.GetPersistent(gameConfiguration);
+                missing.RemoveAt(index);
+                nameless.Remove(attribute);
             }
+        }
 
-            var (stat, value) = missing[Math.Max(index, 0)];
-            missing.RemoveAt(Math.Max(index, 0));
+        var isCertain = nameless.Count == 1 && missing.Count == 1;
+        foreach (var (attribute, (stat, value)) in nameless.Zip(missing))
+        {
             attribute.AttributeDefinition = stat.GetPersistent(gameConfiguration);
-            attribute.Value = value;
+            attribute.Value = isCertain ? attribute.Value : value;
         }
     }
 }

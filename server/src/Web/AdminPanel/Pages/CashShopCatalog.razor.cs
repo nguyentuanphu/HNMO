@@ -60,6 +60,10 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     private string? _confirmDeleteProductKey;
     private string? _saveValidationError;
 
+    /// <summary>The open question for all filtered packages: put on sale, take off sale, or none.</summary>
+    private bool? _saleQuestion;
+    private bool _isSavingSale;
+
     /// <summary>The numbers of the saved catalog, which stay as they are.</summary>
     private CashShopCatalogNumbers _numbers = new(null);
 
@@ -127,6 +131,12 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     private IReadOnlyList<CashShopPackage> FilteredPackages => this._selectedCategory == CashShopCategory.All
         ? this.SearchFilteredPackages
         : this.SearchFilteredPackages.Where(p => CategorizePackage(p) == this._selectedCategory).ToList();
+
+    private IReadOnlyList<CashShopPackage> PackagesToPutOnSale =>
+        this.FilteredPackages.Where(p => !p.IsForSale && CashShopCatalogCheck.CanBeSold(p, this.IsClassicSeason)).ToList();
+
+    private IReadOnlyList<CashShopPackage> PackagesToTakeOffSale =>
+        this.FilteredPackages.Where(p => p.IsForSale).ToList();
 
     private int TotalPages => this._showAllPackages
         ? 1
@@ -531,23 +541,27 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     private void OnSearchInput(ChangeEventArgs args)
     {
         this._searchText = args.Value?.ToString() ?? string.Empty;
+        this._saleQuestion = null;
         this._pageIndex = 0;
     }
 
     private void SelectCategory(CashShopCategory category)
     {
         this._selectedCategory = category;
+        this._saleQuestion = null;
         this._pageIndex = 0;
     }
 
     private void SelectCoinFilter(CashShopCoinType? coinType)
     {
         this._coinFilter = coinType;
+        this._saleQuestion = null;
         this._pageIndex = 0;
     }
 
     private void OnOnlyForSaleChanged(ChangeEventArgs args)
     {
+        this._saleQuestion = null;
         this._onlyForSale = args.Value is true || string.Equals(args.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
         this._pageIndex = 0;
     }
@@ -569,6 +583,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         this._confirmDeletePackageKey = null;
         this._confirmDeleteProductKey = null;
         this._saveValidationError = null;
+        this._saleQuestion = null;
         this._selectedPackage = package;
     }
 
@@ -594,6 +609,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         configuration.Packages.Add(package);
         this._selectedCategory = CashShopCategory.All;
         this._coinFilter = null;
+        this._saleQuestion = null;
         this._pageIndex = 0;
         this._saveValidationError = null;
         this._selectedPackage = package;
@@ -702,32 +718,89 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         }
     }
 
-    private async Task OnSaveAsync()
+    private string SaleQuestion(bool putOnSale)
+    {
+        var alsoSaved = this._persistenceContext?.HasChanges is true
+            ? L(" Your other unsaved changes on this page are saved too.", " Các thay đổi chưa lưu khác trên trang này cũng được lưu.")
+            : string.Empty;
+        if (!putOnSale)
+        {
+            var count = this.PackagesToTakeOffSale.Count;
+            return L($"Take {count} packages off sale and save?", $"Ngừng bán {count} gói và lưu?") + alsoSaved;
+        }
+
+        var onSale = this.PackagesToPutOnSale.Count;
+        var left = this.FilteredPackages.Count(p => !p.IsForSale) - onSale;
+        return L($"Put {onSale} packages on sale and save?", $"Mở bán {onSale} gói và lưu?")
+               + (left > 0
+                   ? L(
+                       $" {left} more stay off, because players could not get what is in them.",
+                       $" {left} gói khác vẫn không bán, vì người chơi không nhận được món trong gói.")
+                   : string.Empty)
+               + alsoSaved;
+    }
+
+    private async Task ConfirmSaleForFilteredAsync()
+    {
+        if (this._isSavingSale || this._saleQuestion is not { } putOnSale)
+        {
+            return;
+        }
+
+        this._isSavingSale = true;
+        try
+        {
+            var packages = putOnSale ? this.PackagesToPutOnSale : this.PackagesToTakeOffSale;
+            foreach (var package in packages)
+            {
+                package.IsForSale = putOnSale;
+            }
+
+            if (!await this.SaveAsync().ConfigureAwait(true))
+            {
+                foreach (var package in packages)
+                {
+                    package.IsForSale = !putOnSale;
+                }
+            }
+        }
+        finally
+        {
+            this._isSavingSale = false;
+            this._saleQuestion = null;
+        }
+    }
+
+    private Task OnSaveAsync() => this.SaveAsync();
+
+    private async Task<bool> SaveAsync()
     {
         try
         {
             if (this._persistenceContext is not { } context)
             {
                 this.ToastService.ShowError(Resources.FailedByUninitializedContext);
-                return;
+                return false;
             }
 
             if ((this.ValidatePricesForSave() ?? this.ValidateNumbersForSave()) is { } validationError)
             {
                 this._saveValidationError = validationError;
                 this.ToastService.ShowError(validationError);
-                return;
+                return false;
             }
 
             this._saveValidationError = null;
             var success = await context.SaveChangesAsync().ConfigureAwait(true);
             this._numbers = new CashShopCatalogNumbers(this._configuration);
             this.ToastService.ShowSuccess(success ? Resources.SavedChanges : Resources.NoChangesToSave);
+            return true;
         }
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "An unexpected error occurred on saving the cash shop catalog.");
             this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            return false;
         }
     }
 
@@ -795,6 +868,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         this._confirmDeletePackageKey = null;
         this._confirmDeleteProductKey = null;
         this._saveValidationError = null;
+        this._saleQuestion = null;
         var selectedSequence = this._selectedPackage?.PackageSequence;
         await this.DataSource.DiscardChangesAsync().ConfigureAwait(true);
         await this.LoadDataAsync(this._disposeCts?.Token ?? default).ConfigureAwait(true);

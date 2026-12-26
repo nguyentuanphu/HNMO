@@ -16,7 +16,7 @@ public class BufferNpcConfiguration
     /// </summary>
     public static readonly IReadOnlyList<BufferNpcBuffPreset> Presets =
     [
-        new(3, "Elf Soldier Buff (Attack & Defense + Level scaling)", "Bùa Elf Soldier (Tăng Công & Thủ theo cấp)"),
+        new(3, "Elf Soldier Buff (Attack & Defense + Level scaling)", "Bùa Nữ Binh Tiên (Tăng Công & Thủ theo cấp)"),
         new(1, "Greater Damage (Attack boost)", "Tăng Sát Thương"),
         new(2, "Greater Defense (Defense boost)", "Tăng Phòng Thủ"),
         new(4, "Soul Barrier (Mana shield damage reduction)", "Khiên Mana (Giảm sát thương nhận)"),

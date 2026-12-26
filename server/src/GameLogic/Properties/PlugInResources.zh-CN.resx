@@ -2057,4 +2057,463 @@
   <data name="PlayerRankingPlugIn_Description" xml:space="preserve">
     <value>提供游戏内玩家排行榜面板（角色排行、在线、战盟、活动）以及批量加点窗口。</value>
   </data>
+  <data name="BlindSkillPlugIn_Name" xml:space="preserve">
+    <value>致盲技能</value>
+  </data>
+  <data name="BlindSkillPlugIn_Description" xml:space="preserve">
+    <value>致盲（召唤导师大师技能）：使目标及周围敌人致盲7秒，冷却10秒。</value>
+  </data>
+  <data name="BloodHowlingSkillPlugIn_Name" xml:space="preserve">
+    <value>血腥嚎叫技能</value>
+  </data>
+  <data name="BloodHowlingSkillPlugIn_Description" xml:space="preserve">
+    <value>血腥嚎叫（格斗大师大师技能）：60秒内攻击技能可使目标流血；冷却2分钟。</value>
+  </data>
+  <data name="CureSkillPlugIn_Name" xml:space="preserve">
+    <value>治愈技能</value>
+  </data>
+  <data name="CureSkillPlugIn_Description" xml:space="preserve">
+    <value>治愈（圣射手大师技能）：清除玩家的负面状态，冷却3秒。</value>
+  </data>
+  <data name="IronDefenseSkillPlugIn_Name" xml:space="preserve">
+    <value>钢铁防御技能</value>
+  </data>
+  <data name="IronDefenseSkillPlugIn_Description" xml:space="preserve">
+    <value>钢铁防御（圣导师大师技能）：10秒内提高防御和生命值，冷却1分钟。</value>
+  </data>
+  <data name="PartyHealingSkillPlugIn_Name" xml:space="preserve">
+    <value>群体治疗技能</value>
+  </data>
+  <data name="PartyHealingSkillPlugIn_Description" xml:space="preserve">
+    <value>群体治疗（圣射手大师技能）：治疗目标及周围3名队员，每次递减20%，冷却10秒。</value>
+  </data>
+  <data name="PoisonArrowSkillPlugIn_Name" xml:space="preserve">
+    <value>毒箭技能</value>
+  </data>
+  <data name="PoisonArrowSkillPlugIn_Description" xml:space="preserve">
+    <value>毒箭（圣射手大师技能）：造成伤害并中毒10秒，冷却10秒。</value>
+  </data>
+  <data name="AntiCheatPlugIn_Name" xml:space="preserve">
+    <value>反作弊与审计</value>
+  </data>
+  <data name="AntiCheatPlugIn_Description" xml:space="preserve">
+    <value>按IP限制连接数、基于敏捷的攻速校验、安全区审计及违规日志。</value>
+  </data>
+  <data name="BannedWordsPlugIn_Name" xml:space="preserve">
+    <value>HNMO 违禁词过滤</value>
+  </data>
+  <data name="BannedWordsPlugIn_Description" xml:space="preserve">
+    <value>过滤聊天及角色、战盟和账号名称中的英越违禁词（默认开启）。</value>
+  </data>
+  <data name="BufferNpcPlugIn_Name" xml:space="preserve">
+    <value>HNMO 辅助Buff NPC</value>
+  </data>
+  <data name="BufferNpcPlugIn_Description" xml:space="preserve">
+    <value>向低于管理员设定等级的角色提供可配置的增益效果（默认关闭）。</value>
+  </data>
+  <data name="CatchupCapPlugIn_Name" xml:space="preserve">
+    <value>HNMO 追赶等级上限</value>
+  </data>
+  <data name="CatchupCapPlugIn_Description" xml:space="preserve">
+    <value>在首位玩家达到上限后，每日等级或转生上限每天增加N（默认关闭）。</value>
+  </data>
+  <data name="AuctionChatCommandPlugIn_Name" xml:space="preserve">
+    <value>拍卖聊天命令 (/auction)</value>
+  </data>
+  <data name="AuctionChatCommandPlugIn_Description" xml:space="preserve">
+    <value>用于上架、竞拍、取消和领取拍卖物品的 /auction 命令。</value>
+  </data>
+  <data name="CustomRankChatCommandPlugIn_Name" xml:space="preserve">
+    <value>自定义称号命令 (/title)</value>
+  </data>
+  <data name="CustomRankChatCommandPlugIn_Description" xml:space="preserve">
+    <value>让玩家查看已解锁的自定义称号或选择当前称号（/title &lt;id|auto&gt;）。</value>
+  </data>
+  <data name="GoToPlayerChatCommandPlugIn_Name" xml:space="preserve">
+    <value>传送至玩家命令</value>
+  </data>
+  <data name="GoToPlayerChatCommandPlugIn_Description" xml:space="preserve">
+    <value>将GM传送至目标玩家所在的地图和坐标。</value>
+  </data>
+  <data name="InspectInventoryChatCommandPlugIn_Name" xml:space="preserve">
+    <value>检查背包命令</value>
+  </data>
+  <data name="InspectInventoryChatCommandPlugIn_Description" xml:space="preserve">
+    <value>查看目标玩家的金币、已穿戴装备和背包物品。</value>
+  </data>
+  <data name="KickChatCommandPlugIn_Name" xml:space="preserve">
+    <value>踢出玩家命令</value>
+  </data>
+  <data name="KickChatCommandPlugIn_Description" xml:space="preserve">
+    <value>立即断开目标玩家的连接。</value>
+  </data>
+  <data name="LockChatCommandPlugIn_Name" xml:space="preserve">
+    <value>锁定账号安全命令 (/lock)</value>
+  </data>
+  <data name="LockChatCommandPlugIn_Description" xml:space="preserve">
+    <value>立即重新锁定仓库、交易和个人商店的二级密码。</value>
+  </data>
+  <data name="MuteChatCommandPlugIn_Name" xml:space="preserve">
+    <value>禁言玩家命令</value>
+  </data>
+  <data name="MuteChatCommandPlugIn_Description" xml:space="preserve">
+    <value>将目标玩家禁言指定分钟数。</value>
+  </data>
+  <data name="OfflineTradeChatCommandPlugIn_Name" xml:space="preserve">
+    <value>离线摆摊命令 (/offtrade)</value>
+  </data>
+  <data name="OfflineTradeChatCommandPlugIn_Description" xml:space="preserve">
+    <value>断开客户端连接，但保留城内角色和已开启的个人商店。</value>
+  </data>
+  <data name="PartyPassChatCommandPlugIn_Name" xml:space="preserve">
+    <value>队伍密码命令 (/partypass)</value>
+  </data>
+  <data name="PartyPassChatCommandPlugIn_Description" xml:space="preserve">
+    <value>让玩家使用 /partypass 设置队伍密码或凭密码入队。</value>
+  </data>
+  <data name="RankingChatCommandPlugIn_Name" xml:space="preserve">
+    <value>排行榜命令 (/rank)</value>
+  </data>
+  <data name="RankingChatCommandPlugIn_Description" xml:space="preserve">
+    <value>在聊天中显示角色排行并刷新游戏内排行榜面板。</value>
+  </data>
+  <data name="SpawnMonsterChatCommandPlugIn_Name" xml:space="preserve">
+    <value>刷怪命令</value>
+  </data>
+  <data name="SpawnMonsterChatCommandPlugIn_Description" xml:space="preserve">
+    <value>在GM当前坐标生成怪物或Boss。</value>
+  </data>
+  <data name="StartEventChatCommandPlugIn_Name" xml:space="preserve">
+    <value>开启活动命令</value>
+  </data>
+  <data name="StartEventChatCommandPlugIn_Description" xml:space="preserve">
+    <value>通过简短关键词（bc、cc、ds、it、kanturu）开启活动副本。</value>
+  </data>
+  <data name="SummonPlayerChatCommandPlugIn_Name" xml:space="preserve">
+    <value>召唤玩家命令</value>
+  </data>
+  <data name="SummonPlayerChatCommandPlugIn_Description" xml:space="preserve">
+    <value>将目标玩家召唤至GM当前坐标。</value>
+  </data>
+  <data name="VaultChatCommandPlugIn_Name" xml:space="preserve">
+    <value>多仓库命令 (/vault)</value>
+  </data>
+  <data name="VaultChatCommandPlugIn_Description" xml:space="preserve">
+    <value>切换当前仓库（/vault N）或购买额外仓库（/vault buy）。</value>
+  </data>
+  <data name="CombiningLeftoversPlugIn_Name" xml:space="preserve">
+    <value>HNMO 余料合成</value>
+  </data>
+  <data name="CombiningLeftoversPlugIn_Description" xml:space="preserve">
+    <value>用宝石升级剩余宝箱并兑换多余活动材料（默认关闭）。</value>
+  </data>
+  <data name="CustomRanksPlugIn_Name" xml:space="preserve">
+    <value>HNMO 自定义称号</value>
+  </data>
+  <data name="CustomRanksPlugIn_Description" xml:space="preserve">
+    <value>按等级、转生、VIP或成就授予自定义称号并显示在角色名旁（默认关闭）。</value>
+  </data>
+  <data name="EconomyDashboardPlugIn_Name" xml:space="preserve">
+    <value>经济面板</value>
+  </data>
+  <data name="EconomyDashboardPlugIn_Description" xml:space="preserve">
+    <value>统计每日金币、货币、宝石、持有榜、产出/消耗率及异常波动。</value>
+  </data>
+  <data name="ContractChatCommandPlugIn_Name" xml:space="preserve">
+    <value>担保契约命令 (/contract)</value>
+  </data>
+  <data name="ContractChatCommandPlugIn_Description" xml:space="preserve">
+    <value>打开担保契约窗口，可选预填买家名称。</value>
+  </data>
+  <data name="EscrowContractsPlugIn_Name" xml:space="preserve">
+    <value>HNMO 担保契约</value>
+  </data>
+  <data name="EscrowContractsPlugIn_Description" xml:space="preserve">
+    <value>支持物品、金币、货币与宝石银行宝石的原子担保契约（默认关闭）。</value>
+  </data>
+  <data name="EventAlertsPlugIn_Name" xml:space="preserve">
+    <value>HNMO 活动提醒 (Web Push &amp; Discord)</value>
+  </data>
+  <data name="EventAlertsPlugIn_Description" xml:space="preserve">
+    <value>发送浏览器推送通知并可选同步Discord频道的事件/Boss提醒（默认关闭）。</value>
+  </data>
+  <data name="FixedItemOptionsPlugIn_Name" xml:space="preserve">
+    <value>HNMO 固定物品属性</value>
+  </data>
+  <data name="FixedItemOptionsPlugIn_Description" xml:space="preserve">
+    <value>允许管理员为指定物品固定技能、幸运、最低等级/追加或卓越属性（默认关闭）。</value>
+  </data>
+  <data name="BonusEventsPlugIn_Name" xml:space="preserve">
+    <value>奖励活动（黄金时段）</value>
+  </data>
+  <data name="BonusEventsPlugIn_Description" xml:space="preserve">
+    <value>按悉尼时间计划全服或单地图的经验、掉率和金币加成并发送聊天公告。</value>
+  </data>
+  <data name="ChaosRatesPlugIn_Name" xml:space="preserve">
+    <value>玛雅合成率</value>
+  </data>
+  <data name="ChaosRatesPlugIn_Description" xml:space="preserve">
+    <value>按配方或全局调整玛雅合成成功率倍率并向玩家展示。</value>
+  </data>
+  <data name="CombatLimitsPlugIn_Name" xml:space="preserve">
+    <value>战斗伤害上限</value>
+  </data>
+  <data name="CombatLimitsPlugIn_Description" xml:space="preserve">
+    <value>限制单次最大伤害并应用PvP与攻城战伤害减免。</value>
+  </data>
+  <data name="MapRulesPlugIn_Name" xml:space="preserve">
+    <value>地图玩法规则</value>
+  </data>
+  <data name="MapRulesPlugIn_Description" xml:space="preserve">
+    <value>按地图覆盖PvP、PK惩罚、经验、掉率和金币掉率设置。</value>
+  </data>
+  <data name="MultiVaultPlugIn_Name" xml:space="preserve">
+    <value>多仓库存储</value>
+  </data>
+  <data name="MultiVaultPlugIn_Description" xml:space="preserve">
+    <value>为每个账号提供多页编号仓库（/vault N 与 /vault buy），由PostgreSQL持久化。</value>
+  </data>
+  <data name="RateTuningPlugIn_Name" xml:space="preserve">
+    <value>倍率与平衡微调</value>
+  </data>
+  <data name="RateTuningPlugIn_Description" xml:space="preserve">
+    <value>调整灵魂/生命宝石概率、追加上限(+16/+28)、+15公告、金币倍率及职业PvP/PvM伤害。</value>
+  </data>
+  <data name="GremoryCaseSessionPlugIn_Name" xml:space="preserve">
+    <value>格雷莫里箱会话</value>
+  </data>
+  <data name="GremoryCaseSessionPlugIn_Description" xml:space="preserve">
+    <value>玩家离开游戏世界时清除已加载的格雷莫里箱列表。</value>
+  </data>
+  <data name="HnmoStateRetentionPlugIn_Name" xml:space="preserve">
+    <value>HNMO 玩家状态归档</value>
+  </data>
+  <data name="HnmoStateRetentionPlugIn_Description" xml:space="preserve">
+    <value>在N天后归档已结束的赛季/竞赛及过期的礼包码领取记录。</value>
+  </data>
+  <data name="FindTheGmInvasionPlugIn_Name" xml:space="preserve">
+    <value>寻找GM活动</value>
+  </data>
+  <data name="FindTheGmInvasionPlugIn_Description" xml:space="preserve">
+    <value>按计划在地图上生成隐藏GM NPC；找到并对话可获得货币和金币（默认关闭）。</value>
+  </data>
+  <data name="RabbitInvasionPlugIn_Name" xml:space="preserve">
+    <value>月兔入侵</value>
+  </data>
+  <data name="RabbitInvasionPlugIn_Description" xml:space="preserve">
+    <value>按计划生成奇怪兔子和丑陋兔子（默认关闭）。</value>
+  </data>
+  <data name="SnowmanInvasionPlugIn_Name" xml:space="preserve">
+    <value>雪人入侵</value>
+  </data>
+  <data name="SnowmanInvasionPlugIn_Description" xml:space="preserve">
+    <value>按计划生成变异雪人和被诅咒的圣诞老人（默认关闭）。</value>
+  </data>
+  <data name="ItemAuctionPlugIn_Name" xml:space="preserve">
+    <value>HNMO 物品拍卖</value>
+  </data>
+  <data name="ItemAuctionPlugIn_Description" xml:space="preserve">
+    <value>按赛季进行的物品拍卖，支持托管、最后时刻延时与格雷莫里箱发放（默认关闭）。</value>
+  </data>
+  <data name="MarketPlugIn_Name" xml:space="preserve">
+    <value>HNMO 物品市场</value>
+  </data>
+  <data name="MarketPlugIn_Description" xml:space="preserve">
+    <value>支持游戏内和网页端用金币或货币买卖物品的原子托管市场（默认关闭）。</value>
+  </data>
+  <data name="ItemStackPlugIn_Name" xml:space="preserve">
+    <value>物品堆叠</value>
+  </data>
+  <data name="ItemStackPlugIn_Description" xml:space="preserve">
+    <value>更大堆叠上限（每格最多255个）：免费类型及可用货币解锁的类型。</value>
+  </data>
+  <data name="ClearMasterCommandPlugIn_Name" xml:space="preserve">
+    <value>HNMO 重置大师命令</value>
+  </data>
+  <data name="ClearMasterCommandPlugIn_Description" xml:space="preserve">
+    <value>允许玩家使用 /clearmaster 重置并返还已分配的大师技能点。</value>
+  </data>
+  <data name="LiveViewPlugIn_Name" xml:space="preserve">
+    <value>实时角色视图</value>
+  </data>
+  <data name="LiveViewPlugIn_Description" xml:space="preserve">
+    <value>统计角色收益、保留近期历史并发送实时视图告警。</value>
+  </data>
+  <data name="LuckyNumberPlugIn_Name" xml:space="preserve">
+    <value>HNMO 每日幸运数字</value>
+  </data>
+  <data name="LuckyNumberPlugIn_Description" xml:space="preserve">
+    <value>每日抽奖活动，支持自定义奖励、赔率、网页选号及宝石奖励（默认关闭）。</value>
+  </data>
+  <data name="MarriageChatCommandPlugIn_Name" xml:space="preserve">
+    <value>结婚聊天命令 (/marry)</value>
+  </data>
+  <data name="MarriageChatCommandPlugIn_Description" xml:space="preserve">
+    <value>通过 /marry 求婚、同意、拒绝、传送到伴侣、修改情侣称号或离婚。</value>
+  </data>
+  <data name="MarriagePlugIn_Name" xml:space="preserve">
+    <value>HNMO 婚姻系统</value>
+  </data>
+  <data name="MarriagePlugIn_Description" xml:space="preserve">
+    <value>求婚、冰风谷教堂仪式、情侣称号、同队加成及离婚规则（默认关闭）。</value>
+  </data>
+  <data name="MiniGameSpawnGatePlugIn_Description" xml:space="preserve">
+    <value>将正在进行的副本玩家传送至系统指定的出生点。</value>
+  </data>
+  <data name="MountChainPlugIn_Name" xml:space="preserve">
+    <value>HNMO 坐骑收集链</value>
+  </data>
+  <data name="MountChainPlugIn_Description" xml:space="preserve">
+    <value>黄金Boss碎片掉落、重复坐骑升阶、分解及PvE收集光环（默认关闭）。</value>
+  </data>
+  <data name="NewsPlugIn_Name" xml:space="preserve">
+    <value>HNMO 新闻管理</value>
+  </data>
+  <data name="NewsPlugIn_Description" xml:space="preserve">
+    <value>管理首页、登录界面新闻面板和游戏内聊天公告的双语新闻。</value>
+  </data>
+  <data name="OfflineTradePlugIn_Name" xml:space="preserve">
+    <value>HNMO 离线摆摊 (/offtrade)</value>
+  </data>
+  <data name="OfflineTradePlugIn_Description" xml:space="preserve">
+    <value>允许玩家下线时在城内保留个人商店，支持金币或货币交易（默认关闭）。</value>
+  </data>
+  <data name="PartyOptionsPlugIn_Name" xml:space="preserve">
+    <value>HNMO 组队选项</value>
+  </data>
+  <data name="PartyOptionsPlugIn_Description" xml:space="preserve">
+    <value>在组队窗口(P)中增加 /partypass 密码入队与自动寻队功能（默认关闭）。</value>
+  </data>
+  <data name="QolMineChatCommandPlugIn_Name" xml:space="preserve">
+    <value>挖矿命令 (/qolmine)</value>
+  </data>
+  <data name="QolMineChatCommandPlugIn_Description" xml:space="preserve">
+    <value>带冷却时间与可选矿镐需求的挖矿获取金币或宝石系统。</value>
+  </data>
+  <data name="QolPlugIn_Name" xml:space="preserve">
+    <value>便利命令与挖矿</value>
+  </data>
+  <data name="QolPlugIn_Description" xml:space="preserve">
+    <value>/requests on|off 自动拒绝、/srvinfo 倍率/VIP摘要及 /qolmine 挖掘系统。</value>
+  </data>
+  <data name="RequestsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>请求开关命令 (/requests)</value>
+  </data>
+  <data name="RequestsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>切换自动拒绝交易、组队和决斗邀请。</value>
+  </data>
+  <data name="SrvInfoChatCommandPlugIn_Name" xml:space="preserve">
+    <value>服务器信息命令 (/srvinfo)</value>
+  </data>
+  <data name="SrvInfoChatCommandPlugIn_Description" xml:space="preserve">
+    <value>显示实时经验/掉率/金币倍率、上限及账号货币。</value>
+  </data>
+  <data name="BlossomChatCommandPlugIn_Name" xml:space="preserve">
+    <value>樱花命令 (/blossom)</value>
+  </data>
+  <data name="BlossomChatCommandPlugIn_Description" xml:space="preserve">
+    <value>使用金色樱花树枝兑换奖励。</value>
+  </data>
+  <data name="LmsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>LMS 聊天命令 (/lms)</value>
+  </data>
+  <data name="LmsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>加入或查看最后生存者竞技场活动。</value>
+  </data>
+  <data name="LorenChatCommandPlugIn_Name" xml:space="preserve">
+    <value>罗伦峡谷突袭命令 (/loren)</value>
+  </data>
+  <data name="LorenChatCommandPlugIn_Description" xml:space="preserve">
+    <value>查看罗伦峡谷突袭时间表与波次状态。</value>
+  </data>
+  <data name="LuckyCoinChatCommandPlugIn_Name" xml:space="preserve">
+    <value>幸运币命令 (/luckycoin)</value>
+  </data>
+  <data name="LuckyCoinChatCommandPlugIn_Description" xml:space="preserve">
+    <value>使用堆叠的幸运币兑换随机奖励。</value>
+  </data>
+  <data name="S6MineChatCommandPlugIn_Name" xml:space="preserve">
+    <value>矿山系统命令 (/mine)</value>
+  </data>
+  <data name="S6MineChatCommandPlugIn_Description" xml:space="preserve">
+    <value>使用祝福宝石修理潘多拉矿镐（/mine repair）。</value>
+  </data>
+  <data name="RummyChatCommandPlugIn_Name" xml:space="preserve">
+    <value>MU 拉米牌命令 (/rummy)</value>
+  </data>
+  <data name="RummyChatCommandPlugIn_Description" xml:space="preserve">
+    <value>游玩 MU 拉米牌小游戏（/rummy combine|start|status|match i j k|finish）。</value>
+  </data>
+  <data name="S6EventsPlugIn_Name" xml:space="preserve">
+    <value>Season 6 活动与兑换</value>
+  </data>
+  <data name="S6EventsPlugIn_Description" xml:space="preserve">
+    <value>最后生存者（/lms）、樱花（/blossom）及幸运币（/luckycoin）兑换活动。</value>
+  </data>
+  <data name="XMasChatCommandPlugIn_Name" xml:space="preserve">
+    <value>圣诞命令 (/xmas)</value>
+  </data>
+  <data name="XMasChatCommandPlugIn_Description" xml:space="preserve">
+    <value>领取圣诞村圣诞祝福或季节性雪人礼物。</value>
+  </data>
+  <data name="S9MatchingSessionPlugIn_Name" xml:space="preserve">
+    <value>HNMO Season 9 匹配会话</value>
+  </data>
+  <data name="S9MatchingSessionPlugIn_Description" xml:space="preserve">
+    <value>玩家离开游戏世界时清除其匹配列表与请求。</value>
+  </data>
+  <data name="MuunExchangeNpcPlugIn_Name" xml:space="preserve">
+    <value>HNMO 萌宠兑换NPC</value>
+  </data>
+  <data name="MuunExchangeNpcPlugIn_Description" xml:space="preserve">
+    <value>与萌宠兑换NPC（莫妮卡）对话以打开魔法石兑换。</value>
+  </data>
+  <data name="SeasonPlanPlugIn_Name" xml:space="preserve">
+    <value>HNMO 赛季计划</value>
+  </data>
+  <data name="SeasonPlanPlugIn_Description" xml:space="preserve">
+    <value>按日期、Boss击杀或玩家人数解锁阶段进度（+9、大师、再生、二代翅、炎狼、380、三代翅，默认关闭）。</value>
+  </data>
+  <data name="TalismanPlugIn_Name" xml:space="preserve">
+    <value>HNMO 护符与属性道具</value>
+  </data>
+  <data name="TalismanPlugIn_Description" xml:space="preserve">
+    <value>背包携带护符/雕像获得被动加成，支持在上限内使用属性点卷轴（默认关闭）。</value>
+  </data>
+  <data name="TeleportNpcPlugIn_Name" xml:space="preserve">
+    <value>HNMO 传送NPC</value>
+  </data>
+  <data name="TeleportNpcPlugIn_Description" xml:space="preserve">
+    <value>允许玩家与配置的NPC对话并支付金币按等级条件传送到指定地图（默认关闭）。</value>
+  </data>
+  <data name="TimetablePlugIn_Name" xml:space="preserve">
+    <value>HNMO 活动与Boss时间表</value>
+  </data>
+  <data name="TimetablePlugIn_Description" xml:space="preserve">
+    <value>发布活动、入侵及Boss时间表与地图掉落信息（默认关闭）。</value>
+  </data>
+  <data name="TopUpMilestonesPlugIn_Name" xml:space="preserve">
+    <value>HNMO 充值里程碑</value>
+  </data>
+  <data name="TopUpMilestonesPlugIn_Description" xml:space="preserve">
+    <value>累计VND充值达到阈值时按阶段一次性奖励账号（默认关闭）。</value>
+  </data>
+  <data name="UltimateAutoPlayPlugIn_Name" xml:space="preserve">
+    <value>HNMO 终极挂机</value>
+  </data>
+  <data name="UltimateAutoPlayPlugIn_Description" xml:space="preserve">
+    <value>控制免费与VIP权限及终极挂机功能开关。</value>
+  </data>
+  <data name="GuildLimitsPlugIn_Name" xml:space="preserve">
+    <value>战盟限制</value>
+  </data>
+  <data name="GuildLimitsPlugIn_Description" xml:space="preserve">
+    <value>创建战盟所需的等级及战盟最大成员数。</value>
+  </data>
+  <data name="ActivityLogPlugIn_Name" xml:space="preserve">
+    <value>玩家活动日志</value>
+  </data>
+  <data name="ActivityLogPlugIn_Description" xml:space="preserve">
+    <value>记录交易、贵重掉落/拾取、玛雅合成、NPC商店、个人商店和物品市场操作。</value>
+  </data>
 </root>

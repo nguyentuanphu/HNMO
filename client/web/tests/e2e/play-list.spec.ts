@@ -39,6 +39,8 @@ const VAULT_KEEPER = 240;     // Lorencia Safety Guardian (144, 113)
 const CHAOS_GOBLIN = 238;     // Noria (180, 103)
 const GUILD_MASTER_NPC = 241; // Devias (215, 45)
 const GUILD_MINIMUM_LEVEL = 150; // the server's rule for a new guild, unless the host changed it
+const SEVINA_NPC = 235;       // Devias (183, 32)
+const SHOP_GRID_ORIGIN = { left: 15, top: 50 }; // npc_shop.rcss #item_grid
 const ELF_SOLDIER_NPC = 257;  // Lorencia (130, 128)
 
 const ALL_REALMS: readonly SeasonColumn[] = ['s6', 's9', 'arena', 'classic'];
@@ -125,12 +127,13 @@ for (const realm of selectedRealms()) {
       await walkAndTalkNpc(page, { x: 116, y: 141 }, HANZO_BLACKSMITH, '.rml-npc_shop #panel');
       const firstShopItem = await page.evaluate(() => {
         const g = (window as unknown as LiveGameWindow).__game;
-        const first = [...g.inventory.shop.entries()][0];
+        // The smallest one: it fits into a bag in which earlier runs left things.
+        const first = [...g.inventory.shop.entries()].sort(([, a], [, b]) => a.width * a.height - b.width * b.height)[0];
         return first ? { slot: first[0], width: first[1].width, height: first[1].height } : null;
       });
       expect(firstShopItem).not.toBeNull();
       const bagBeforeShop = await bagSnapshot(page);
-      const shopPt = await gridSlotPoint(page, 'npc_shop', { firstSlot: 0, columns: 8 }, 15, 110, firstShopItem!.slot);
+      const shopPt = await gridSlotPoint(page, 'npc_shop', { firstSlot: 0, columns: 8 }, SHOP_GRID_ORIGIN.left, SHOP_GRID_ORIGIN.top, firstShopItem!.slot);
       await clickAt(page, shopPt);
       await confirmPrimaryDialog(page, 10_000).catch(() => undefined);
       await expect.poll(async () => (await bagSnapshot(page)).length, { timeout: 15_000 }).toBeGreaterThan(bagBeforeShop.length);
@@ -176,9 +179,16 @@ for (const realm of selectedRealms()) {
         await page.keyboard.press('Escape');
       }
 
-      // 10. Quest (Elf Soldier dialogue window opens in Lorencia)
-      await moveAndSettle(page, 'lorencia');
-      await walkAndTalkNpc(page, { x: 130, y: 128 }, ELF_SOLDIER_NPC, '.rml-npc_dialogue #panel, .confirm-dialog');
+      // 10. Quest: the Elf Soldier in Lorencia. Classic has none; there Sevina in Devias gives the class quests, or tells
+      // a character with a low level to come back.
+      if (realm === 'classic') {
+        await moveAndSettle(page, 'devias');
+        await walkAndTalkNpc(page, { x: 183, y: 32 }, SEVINA_NPC, '.rml-npc_quest #panel, :text("Come back with more power")');
+      } else {
+        await moveAndSettle(page, 'lorencia');
+        await walkAndTalkNpc(page, { x: 130, y: 128 }, ELF_SOLDIER_NPC, '.rml-npc_dialogue #panel, .confirm-dialog');
+      }
+
       await page.waitForTimeout(1_000);
       await page.keyboard.press('Escape');
 

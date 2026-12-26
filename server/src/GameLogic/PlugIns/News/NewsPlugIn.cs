@@ -13,7 +13,7 @@ using HNMO.PlugIns;
 /// or when a player enters the world.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO News Manager", Description = "Bilingual EN/VI news posts for homepage, login screen news panel, and in-game chat notices.")]
+[Display(Name = nameof(PlugInResources.NewsPlugIn_Name), Description = nameof(PlugInResources.NewsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8F4625A0-F5EC-4D17-93C8-8437C75B4B19")]
 public sealed class NewsPlugIn :
     IPlayerStateChangedPlugIn,

@@ -797,9 +797,8 @@ function priceOf(item: Item, goldType: 0 | 1 | 2, pieces: number, petLevel?: num
     gold = toDword(petLevel * (group === 13 && item.number === 4 ? 2000000 : 1000000));
   }
 
-  // The items whose sell price doesn't drop with wear (the jumps to EXIT_CALCULATE).
-  const keepsPrice = type === ITEM_TRANSFORMATION_RING || type === ITEM_WIZARDS_RING || type === ITEM_ARMOR_OF_GUARDSMAN
-    || hasTag(p, 'ammunition') || type >= ITEM_POTION
+  // The items whose sell price doesn't drop with wear (the jumps to EXIT_CALCULATE): on the server that's all which can't be worn.
+  const keepsPrice = type === ITEM_ARMOR_OF_GUARDSMAN || type >= ITEM_POTION
     || (type >= ITEM_ORB_OF_TWISTING_SLASH && type <= ITEM_ORB_OF_DEATH_STAB)
     || (type >= ITEM_LOCHS_FEATHER && type <= ITEM_WEAPON_OF_ARCHANGEL) || type === ITEM_RENA
     || type === ITEM_SIEGE_POTION || type === ITEM_CONTRACT_SUMMON || type === ITEM_LIFE_STONE_ITEM
@@ -807,12 +806,12 @@ function priceOf(item: Item, goldType: 0 | 1 | 2, pieces: number, petLevel?: num
     || (p?.slot ?? '') === '' || hasTag(p, 'gambleItem')
     || (type >= t(13, 128) && type <= t(13, 134));
 
-  if (!keepsPrice && goldType === 1 && !(type >= ITEM_SPLINTER_OF_ARMOR && type <= ITEM_HORN_OF_FENRIR)) {
-    // Selling: 60% of the price times the share of durability lost comes off (float arithmetic, a DWORD).
+  if (!keepsPrice && goldType === 1) {
+    // Selling: 60% of the price times the share of durability lost comes off (ItemPriceCalculator.CalculateSellingPrice).
     const max = maxDurability(item);
     // An item with more durability than its maximum lost none; below 0 the price would wrap to a negative one.
     const percent = max > 0 ? Math.max(0, Math.fround(1 - Math.fround(Math.fround(item.durability) / Math.fround(max)))) : 0;
-    let repairGold = toDword(Math.fround(Math.fround(Math.fround(gold) * Math.fround(0.6)) * percent));
+    let repairGold = Math.trunc(gold * 0.6 * percent);
     if (type === ITEM_SPIRIT) repairGold = 0;
     gold -= repairGold;
   }
@@ -847,10 +846,10 @@ export function maxDurability(item: Item): number {
   }
   if (hasTag(p, 'darkLordPet')) max = 255;
   if (item.ancientSet > 0) max += 20;
-  // Excellent, not the Divine Archangel weapons.
-  else if (hasExcellentOptions(item, p) && !hasTag(p, 'divineArchangelWeapon')) max += 15;
+  // Excellent, also the Divine Archangel weapons, as on the server (ItemExtensions.GetMaximumDurabilityOfOnePiece).
+  else if (hasExcellentOptions(item, p)) max += 15;
   if (hasTag(p, 'luckyItem')) max = 255;
-  return max & 0xffff;
+  return Math.min(max, 255);
 }
 
 // ---------- the repair cost ----------
