@@ -9174,4 +9174,39 @@ public unsafe partial class ConnectionManager
             Debug.WriteLine(ex);
             ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoAccountLanguage" /> to this connection.
+    /// </summary>
+    /// <param name="handle">The handle of the connection.</param>
+    /// <param name="language">Two-letter ISO language code or locale tag (for example "en" or "vi").</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web or desktop client after login (when the player has an explicit UI language) or when the player switches language in the UI.
+    /// Causes reaction on server side: Updates the active session culture and persists the account message language across both the season database and shared account database.
+    /// </remarks>
+    [UnmanagedCallersOnly(EntryPoint = "SendHnmoAccountLanguage")]
+    public static void SendHnmoAccountLanguage(int handle, IntPtr @language)
+    {
+        if (!Connections.TryGetValue(handle, out var connection))
+        {
+            return;
+        }
+
+        try
+        {
+            connection.CreateAndSend(pipeWriter =>
+            {
+                var length = HnmoAccountLanguageRef.Length;
+                var packet = new HnmoAccountLanguageRef(pipeWriter.GetSpan(length)[..length]);
+                packet.Language = NativeInterop.PtrToWideString(@language);
+
+                return length;
+            });
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
+        }
     }}

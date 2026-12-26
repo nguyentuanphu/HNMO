@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -88,13 +89,25 @@ public sealed class AccountWriteOperations(
     /// <returns>Whether the account was created or already exists.</returns>
     [AdminOperation(AdminRole.Operator, ReadOnly = false)]
     public ValueTask<JsonObject> CreateAsync(string loginName, string password, string? email, CancellationToken cancellationToken)
+        => this.CreateWithLanguageAsync(loginName, password, email, null, cancellationToken);
+
+    /// <summary>Creates a normal account and persists the website UI language chosen during sign-up.</summary>
+    /// <param name="loginName">The new login name.</param>
+    /// <param name="password">The initial password; never recorded in the audit trail.</param>
+    /// <param name="email">The optional email address.</param>
+    /// <param name="languageIsoCode">The optional UI language code.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Whether the account was created or already exists.</returns>
+    [NotExposedToAgents("Used internally by website registration API; agents create accounts with CreateAsync.")]
+    public ValueTask<JsonObject> CreateWithLanguageAsync(string loginName, string password, string? email, string? languageIsoCode, CancellationToken cancellationToken)
         => executor.ExecuteAsync(
             AdminRoles.Operator,
             "accounts_create",
             new { loginName, email },
             async _ =>
             {
-                var registration = new AccountRegistration { LoginName = loginName, Password = password, EMail = email };
+                var normalizedLanguage = AccountLanguagePreferences.NormalizeIsoCode(languageIsoCode);
+                var registration = new AccountRegistration { LoginName = loginName, Password = password, EMail = email, LanguageIsoCode = normalizedLanguage };
                 var validation = new List<ValidationResult>();
                 if (!Validator.TryValidateObject(registration, new ValidationContext(registration), validation, true))
                 {
@@ -159,6 +172,10 @@ public sealed class AccountWriteOperations(
                         account.PasswordHash = passwordHash;
                         account.State = AccountState.Normal;
                         account.RegistrationDate = DateTime.UtcNow;
+                        if (normalizedLanguage is not null)
+                        {
+                            account.LanguageIsoCode = normalizedLanguage;
+                        }
                         var coins = withCoins
                             ? await WelcomeCoins.AddToNewAccountAsync(context, account, cancellationToken).ConfigureAwait(false)
                             : new WelcomeCoinResult(string.Empty, false);

@@ -142,3 +142,37 @@ test('every item the Season 9 server adds has a name and a model in the game dat
   }
   assert.deepEqual(missing, []);
 });
+
+test('spheres 12/73 and 12/74 have localized names and prices across Season 6 and Season 9', async () => {
+  const { applyItemOverrides, localizedItemName } = await import(pathToFileURL(path.join(web, 'public/js/game/items.js')).href);
+  const wingData = readJson(path.join(dataItemsDir, 'Group12_Wing.json'));
+  const wingModels = readJson(path.join(modelsDir, 'Group12_Wing.json'));
+  const s9Doc = readJson(s9OverridesPath);
+
+  for (const [number, expectedName, expectedPrice] of [
+    [73, 'Sphere (4)', 250000],
+    [74, 'Sphere (5)', 300000],
+  ]) {
+    const def = wingData.items.find((item) => item.number === number);
+    assert.ok(def, `Group12_Wing.json missing 12:${number}`);
+    assert.equal(localizedItemName(def, 'en'), expectedName);
+    assert.equal(localizedItemName(def, 'vi'), expectedName);
+    assert.equal(def.buyPrice, expectedPrice);
+    const model = wingModels.models.find((m) => m.number === number);
+    assert.ok(model?.file, `Models/Group12_Wing.json missing 12:${number}`);
+  }
+
+  const fakeCatalog = {
+    models: new Map(),
+    names: new Map([['12:73', 'Sphere (4)'], ['12:74', 'Sphere (5)']]),
+    definitions: new Map([
+      ['12:73', { ...wingData.items.find((item) => item.number === 73) }],
+      ['12:74', { ...wingData.items.find((item) => item.number === 74) }],
+    ]),
+  };
+  assert.equal(fakeCatalog.definitions.get('12:73').level ?? 0, 0);
+  applyItemOverrides(fakeCatalog, s9Doc.items);
+  assert.equal(fakeCatalog.definitions.get('12:73').level, 132);
+  assert.equal(localizedItemName(fakeCatalog.definitions.get('12:73'), 'vi'), 'Sphere (4)');
+  assert.equal(localizedItemName(fakeCatalog.definitions.get('12:74'), 'vi'), 'Sphere (5)');
+});

@@ -2876,4 +2876,10 @@
   <data name="PingResponseHandlerPlugIn_Description" xml:space="preserve">
     <value>Xử lý gói phản hồi giữ kết nối (0x71) do client gửi lại.</value>
   </data>
+  <data name="HnmoAccountLanguageHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: đồng bộ ngôn ngữ tài khoản (F5 70)</value>
+  </data>
+  <data name="HnmoAccountLanguageHandlerPlugIn_Description" xml:space="preserve">
+    <value>Cập nhật ngôn ngữ phiên chơi và tài khoản khi client gửi ngôn ngữ giao diện đang dùng.</value>
+  </data>
 </root>

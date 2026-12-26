@@ -288,6 +288,7 @@ body { --item-cell: 26px; }
 /* The Vietnamese names of the attributes are longer than the fields before their numbers: they start
    further left, up to the frame's edge. The fields' own places are set inline, so the box grows by its least width. */
 .s9-frame.lang-vi .attr-label { min-width: 56px; transform: translateX(-19px); }
+.s9-frame.lang-vi .level-label { min-width: 39px; transform: translateX(-8px); }
 .s9-frame .resets-text { color: #c8c0b0; }
 
 /* The gens info (gens_ranking.rml, themes/s9/gens_ranking.rml): its lines on the S9 fields at their font size,

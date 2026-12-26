@@ -4,7 +4,7 @@
 // window's data model drives the RML data bindings (data-for, data-if, {{…}}, data-attr-*,
 // data-class-*, data-style-*, data-event-*).
 
-import { watchRoot } from '../i18n.js';
+import { onLanguageChange, watchRoot } from '../i18n.js';
 import { decodeTGA } from '../formats.js';
 import { FONT_FAMILY, TEXT_RENDERING, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
 import { createDocumentScheduler } from './rmlScheduler.js';
@@ -1059,6 +1059,7 @@ export async function openDocument(
     // Opened in its other look, it keeps that one until it is opened again.
     if (Boolean(prepared.seasonNine) === Boolean(seasonNine)) style.textContent = prepared.css;
   });
+  const stopLang = seasonNine ? onLanguageChange(() => schedule()) : null;
   const tracksOverlay = !passive && !PASSIVE_DOCUMENTS.has(name);
   if (!tracksOverlay) host.dataset.passive = 'true';
   if (tracksOverlay) {
@@ -1070,6 +1071,7 @@ export async function openDocument(
     $: <E extends HTMLElement = HTMLElement>(selector: string) => shadow.querySelector<E>(selector),
     setScale(value: number) { root.style.setProperty('--root-scale', String(value)); },
     close() {
+      stopLang?.();
       openRmlRoots.delete(root);
       host.remove();
       if (tracksOverlay) {

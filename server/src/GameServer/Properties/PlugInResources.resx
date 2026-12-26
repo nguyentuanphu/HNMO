@@ -2977,4 +2977,10 @@
   <data name="PingResponseHandlerPlugIn_Description" xml:space="preserve">
     <value>Handles keep-alive ping responses (0x71) sent by the game client.</value>
   </data>
+  <data name="HnmoAccountLanguageHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: account language sync (F5 70)</value>
+  </data>
+  <data name="HnmoAccountLanguageHandlerPlugIn_Description" xml:space="preserve">
+    <value>Updates the session culture and account message language when the game client sends its active UI language.</value>
+  </data>
 </root>

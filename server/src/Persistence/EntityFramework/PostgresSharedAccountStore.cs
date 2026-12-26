@@ -194,7 +194,37 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     }
 
     /// <inheritdoc />
-    public async ValueTask<bool> SetAccountStateAsync(string loginName, AccountState state, CancellationToken cancellationToken = default)
+    public ValueTask<bool> SetAccountStateAsync(string loginName, AccountState state, CancellationToken cancellationToken = default)
+        => this.UpdateAccountColumnAsync(
+            loginName,
+            """
+            UPDATE data."Account"
+            SET "State" = @value
+            WHERE "Id" = @id;
+            """,
+            "value",
+            (int)state,
+            cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<bool> SetAccountLanguageAsync(string loginName, string languageIsoCode, CancellationToken cancellationToken = default)
+        => this.UpdateAccountColumnAsync(
+            loginName,
+            """
+            UPDATE data."Account"
+            SET "LanguageIsoCode" = @value
+            WHERE "Id" = @id;
+            """,
+            "value",
+            languageIsoCode,
+            cancellationToken);
+
+    private async ValueTask<bool> UpdateAccountColumnAsync(
+        string loginName,
+        string sql,
+        string parameterName,
+        object value,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -211,12 +241,8 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
 
             await using var command = connection.CreateCommand();
             command.Transaction = tx;
-            command.CommandText = """
-                UPDATE data."Account"
-                SET "State" = @state
-                WHERE "Id" = @id;
-                """;
-            command.Parameters.AddWithValue("state", (int)state);
+            command.CommandText = sql;
+            command.Parameters.AddWithValue(parameterName, value);
             command.Parameters.AddWithValue("id", target.Id);
             var updated = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);

@@ -2811,3 +2811,14 @@ void PacketFunctions_ClientToServer::SendHnmoMuRummyCommand(const char16_t* json
 
     dotnet_SendHnmoMuRummyCommand(this->GetHandle(), json);
 }
+
+void PacketFunctions_ClientToServer::SendHnmoAccountLanguage(const char16_t* language)
+{
+    static const auto dotnet_SendHnmoAccountLanguage = LoadManagedSymbol<::SendHnmoAccountLanguage>("SendHnmoAccountLanguage");
+    if (!dotnet_SendHnmoAccountLanguage)
+    {
+        return;
+    }
+
+    dotnet_SendHnmoAccountLanguage(this->GetHandle(), language);
+}

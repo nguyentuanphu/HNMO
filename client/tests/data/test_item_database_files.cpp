@@ -1544,14 +1544,21 @@ TEST_CASE("Every number with a model has an entry in the item files [data][items
         CHECK(false);
     }
 
-    // Sphere 4 and 5: the client draws them and code names them, but has no item there yet.
-    for (const int number : {73, 74})
+    // Sphere 4 and 5 now have names and models; 7,53 remains an entry without a name.
+    for (const auto [number, expectedName] :
+         std::array<std::pair<int, std::string_view>, 2>{{{73, "Sphere (4)"}, {74, "Sphere (5)"}}})
     {
         const auto entry = std::ranges::find_if(items.items, [number](const ItemDefinition& item)
                                                 { return item.group == 12 && item.number == number; });
         REQUIRE(entry != items.items.end());
-        CHECK(entry->entryWithoutName);
+        CHECK_FALSE(entry->entryWithoutName);
+        CHECK(entry->names.GetNeutral() == expectedName);
+        CHECK(entry->names.Get("vi") == expectedName);
     }
+    const auto unnamedHelm = std::ranges::find_if(items.items, [](const ItemDefinition& item)
+                                                  { return item.group == 7 && item.number == 53; });
+    REQUIRE(unnamedHelm != items.items.end());
+    CHECK(unnamedHelm->entryWithoutName);
 }
 
 // The items and their models are saved together: when one of the files
@@ -2332,20 +2339,20 @@ TEST_CASE("A bmd import puts a moved entry without a name back with its model [d
     REQUIRE_MESSAGE(g_ItemDataHandler.LoadModels(errorMessage), errorMessage);
     std::string changeLog;
     REQUIRE(g_ItemDataHandler.ExportAsBmd(changeLog));
-    // Sphere 4 moves to a free number; the bmd files have no item at either number.
-    const int sphere4Type = MakeItemType(12, 73);
-    const int movedType = MakeItemType(12, GetNextFreeItemNumber(12, 75));
-    REQUIRE(g_ItemDatabase.GetAllSlots()[sphere4Type].entryWithoutName);
-    REQUIRE(g_ItemModelDatabase.Find(sphere4Type) != nullptr);
-    const std::string sphere4ModelFile = g_ItemModelDatabase.Find(sphere4Type)->file;
-    REQUIRE(g_ItemDataHandler.MoveItem(sphere4Type, movedType));
-    REQUIRE(g_ItemModelDatabase.Find(sphere4Type) == nullptr);
+    // Entry 7,53 moves to a free number; the bmd files have no item at either number.
+    const int unnamedType = MakeItemType(7, 53);
+    const int movedType = MakeItemType(7, GetNextFreeItemNumber(7, 54));
+    REQUIRE(g_ItemDatabase.GetAllSlots()[unnamedType].entryWithoutName);
+    REQUIRE(g_ItemModelDatabase.Find(unnamedType) != nullptr);
+    const std::string unnamedModelFile = g_ItemModelDatabase.Find(unnamedType)->file;
+    REQUIRE(g_ItemDataHandler.MoveItem(unnamedType, movedType));
+    REQUIRE(g_ItemModelDatabase.Find(unnamedType) == nullptr);
 
     const ItemBmdImportResult result = g_ItemDataHandler.ImportFromBmd();
     REQUIRE_FALSE(HasFatal(result.issues));
-    CHECK(g_ItemDatabase.GetAllSlots()[sphere4Type].entryWithoutName);
-    REQUIRE(g_ItemModelDatabase.Find(sphere4Type) != nullptr);
-    CHECK(g_ItemModelDatabase.Find(sphere4Type)->file == sphere4ModelFile);
+    CHECK(g_ItemDatabase.GetAllSlots()[unnamedType].entryWithoutName);
+    REQUIRE(g_ItemModelDatabase.Find(unnamedType) != nullptr);
+    CHECK(g_ItemModelDatabase.Find(unnamedType)->file == unnamedModelFile);
     CHECK(IsFreeItemType(movedType));
     std::vector<ItemDataIssue> issues;
     ValidateModelsHaveItemEntries(g_ItemDatabase.GetAllSlots(), g_ItemModelDatabase.GetAllSlots(), issues);
@@ -2365,12 +2372,12 @@ TEST_CASE("After a bmd import every number with a model has an entry [data][item
     REQUIRE_MESSAGE(g_ItemDataHandler.LoadModels(errorMessage), errorMessage);
     std::string changeLog;
     REQUIRE(g_ItemDataHandler.ExportAsBmd(changeLog));
-    // Items the bmd files do not have: Sphere 4 named since the start, and an item added with a model.
-    const int sphere4Type = MakeItemType(12, 73);
-    ItemDefinition sphere4 = g_ItemDatabase.GetAllSlots()[sphere4Type];
-    sphere4.names = Data::LocalizedString::Parse("Sphere 4");
-    g_ItemDataHandler.SetItem(sphere4);
-    REQUIRE(g_ItemDatabase.Find(sphere4Type) != nullptr);
+    // Items the bmd files do not have: 7,53 named after the export, and an item added with a model.
+    const int unnamedType = MakeItemType(7, 53);
+    ItemDefinition helm53 = g_ItemDatabase.GetAllSlots()[unnamedType];
+    helm53.names = Data::LocalizedString::Parse("Helm 53");
+    g_ItemDataHandler.SetItem(helm53);
+    REQUIRE(g_ItemDatabase.Find(unnamedType) != nullptr);
     const int addedType = MakeItemType(0, 100);
     REQUIRE(IsFreeItemType(addedType));
     ItemDefinition added;
@@ -2382,7 +2389,7 @@ TEST_CASE("After a bmd import every number with a model has an entry [data][item
 
     const ItemBmdImportResult result = g_ItemDataHandler.ImportFromBmd();
     REQUIRE_FALSE(HasFatal(result.issues));
-    for (const int itemType : {sphere4Type, addedType})
+    for (const int itemType : {unnamedType, addedType})
     {
         CAPTURE(itemType);
         CHECK(g_ItemDatabase.Find(itemType) == nullptr);
@@ -3088,19 +3095,34 @@ TEST_CASE("A number that is not free names what takes it [data][items][editor]")
     CHECK(kris.item == "Kris (0,0)");
     CHECK(kris.model.empty());
 
-    // Sphere 4 has its entry without a name and its model, but no item yet.
+    // Sphere 4 is now a named item.
     const int sphere4Type = MakeItemType(12, 73);
     REQUIRE_FALSE(IsFreeItemType(sphere4Type));
     const MuEditor::Items::ItemNumberHolder sphere4 = MuEditor::Items::FindItemNumberHolder(sphere4Type);
-    CHECK(sphere4.item.empty());
-    CHECK(sphere4.entryWithoutName);
-    CHECK(sphere4.model == "Data/Item/s30_sphere_body04.bmd");
-    CHECK(MuEditor::Items::GetEntryLabel(sphere4Type) == "Entry without a name (12,73)");
+    CHECK(sphere4.item == "Sphere (4) (12,73)");
+    CHECK_FALSE(sphere4.entryWithoutName);
+    CHECK(sphere4.model.empty());
+    CHECK(MuEditor::Items::GetEntryLabel(sphere4Type) == "Sphere (4) (12,73)");
     CHECK(MuEditor::Items::GetEntryLabel(KrisType) == "Kris (0,0)");
-    CHECK(std::string(MuEditor::Items::GetNumberWithoutItemLabel(sphere4Type)) == "Entry without a name");
+    // Slot 7,53 has its entry without a name and its model, but no item.
+    const int unnamedHelmType = MakeItemType(7, 53);
+    REQUIRE_FALSE(IsFreeItemType(unnamedHelmType));
+    const MuEditor::Items::ItemNumberHolder unnamedHelm = MuEditor::Items::FindItemNumberHolder(unnamedHelmType);
+    CHECK(unnamedHelm.item.empty());
+    CHECK(unnamedHelm.entryWithoutName);
+    CHECK(unnamedHelm.model == "Data/Player/HelmMale54.bmd");
+    CHECK(MuEditor::Items::GetEntryLabel(unnamedHelmType) == "Entry without a name (7,53)");
+    CHECK(std::string(MuEditor::Items::GetNumberWithoutItemLabel(unnamedHelmType)) == "Entry without a name");
     CHECK(std::string(MuEditor::Items::GetNumberWithoutItemLabel(MakeItemType(0, 100))) == "No item at this number");
-    // The editor was built from these sources, which name it.
-    CHECK(sphere4.codeName == "ITEM_SPHERE_4");
+    // When Sphere 4 has no item, the editor still finds its source code constant.
+    ItemDefinition strippedSphere4 = g_ItemDatabase.GetAllSlots()[sphere4Type];
+    strippedSphere4.names = {};
+    strippedSphere4.entryWithoutName = true;
+    g_ItemDataHandler.RestoreItems(std::span<const ItemDefinition>(&strippedSphere4, 1));
+    const MuEditor::Items::ItemNumberHolder unnamedSphere4 = MuEditor::Items::FindItemNumberHolder(sphere4Type);
+    CHECK(unnamedSphere4.entryWithoutName);
+    CHECK(unnamedSphere4.model == "Data/Item/s30_sphere_body04.bmd");
+    CHECK(unnamedSphere4.codeName == "ITEM_SPHERE_4");
 
     const MuEditor::Items::ItemNumberHolder freeNumber = MuEditor::Items::FindItemNumberHolder(MakeItemType(0, 100));
     CHECK(freeNumber.item.empty());
@@ -3120,22 +3142,22 @@ TEST_CASE("An entry without a name moves and goes as an item does [data][items][
     REQUIRE(g_ItemDataHandler.Load(errorMessage));
     REQUIRE(g_ItemDataHandler.LoadModels(errorMessage));
     g_ItemEdits.GetHistory().Clear();
-    const int sphere4Type = MakeItemType(12, 73);
-    const int freeType = MakeItemType(12, GetNextFreeItemNumber(12, 75));
+    const int unnamedHelmType = MakeItemType(7, 53);
+    const int freeType = MakeItemType(7, GetNextFreeItemNumber(7, 54));
     REQUIRE(IsFreeItemType(freeType));
 
-    REQUIRE(g_ItemEdits.MoveItem("Move", sphere4Type, freeType));
-    CHECK(IsFreeItemType(sphere4Type));
+    REQUIRE(g_ItemEdits.MoveItem("Move", unnamedHelmType, freeType));
+    CHECK(IsFreeItemType(unnamedHelmType));
     CHECK(g_ItemDatabase.GetAllSlots()[freeType].entryWithoutName);
     CHECK(g_ItemModelDatabase.Find(freeType) != nullptr);
     REQUIRE(g_ItemEdits.Undo());
-    CHECK(g_ItemDatabase.GetAllSlots()[sphere4Type].entryWithoutName);
+    CHECK(g_ItemDatabase.GetAllSlots()[unnamedHelmType].entryWithoutName);
 
-    REQUIRE(g_ItemEdits.RemoveItem("Remove", sphere4Type));
-    CHECK(IsFreeItemType(sphere4Type));
+    REQUIRE(g_ItemEdits.RemoveItem("Remove", unnamedHelmType));
+    CHECK(IsFreeItemType(unnamedHelmType));
     REQUIRE(g_ItemEdits.Undo());
-    CHECK(g_ItemDatabase.GetAllSlots()[sphere4Type].entryWithoutName);
-    CHECK(g_ItemModelDatabase.Find(sphere4Type) != nullptr);
+    CHECK(g_ItemDatabase.GetAllSlots()[unnamedHelmType].entryWithoutName);
+    CHECK(g_ItemModelDatabase.Find(unnamedHelmType) != nullptr);
     g_ItemEdits.GetHistory().Clear();
 }
 

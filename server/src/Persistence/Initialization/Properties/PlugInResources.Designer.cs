@@ -1598,5 +1598,11 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized PandoraPickRepairMaxDurabilityUpdatePlugIn_Description text.</summary>
         public static string PandoraPickRepairMaxDurabilityUpdatePlugIn_Description => ResourceManager.GetString("PandoraPickRepairMaxDurabilityUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized LocalizeEventNoticesUpdatePlugIn_Name text.</summary>
+        public static string LocalizeEventNoticesUpdatePlugIn_Name => ResourceManager.GetString("LocalizeEventNoticesUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized LocalizeEventNoticesUpdatePlugIn_Description text.</summary>
+        public static string LocalizeEventNoticesUpdatePlugIn_Description => ResourceManager.GetString("LocalizeEventNoticesUpdatePlugIn_Description", resourceCulture)!;
     }
 }

@@ -629,4 +629,10 @@
   <data name="HolidayBoxContentsUpdatePlugInClassic_Description" xml:space="preserve"><value>Seeds default drops for empty Classic holiday boxes (Firecracker and Olive of Love).</value></data>
   <data name="PandoraPickRepairMaxDurabilityUpdatePlugIn_Name" xml:space="preserve"><value>Pandora Pick repair maximum durability (255)</value></data>
   <data name="PandoraPickRepairMaxDurabilityUpdatePlugIn_Description" xml:space="preserve"><value>Raises the Pandora Pick repair cap from 120 to 255 in Season 6 events settings, matching a new pick's durability, while preserving any custom value chosen by the host.</value></data>
+  <data name="LocalizeEventNoticesUpdatePlugIn_Name" xml:space="preserve">
+    <value>Bilingual event notices and command answers</value>
+  </data>
+  <data name="LocalizeEventNoticesUpdatePlugIn_Description" xml:space="preserve">
+    <value>Adds Vietnamese translations to untouched English event announcements, invasion notices, and chat command defaults while keeping any texts changed by the host.</value>
+  </data>
 </root>

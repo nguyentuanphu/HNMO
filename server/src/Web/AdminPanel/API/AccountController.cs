@@ -49,7 +49,7 @@ public class AccountController : ControllerBase
     {
         try
         {
-            var result = await this._operations.CreateAsync(registration.LoginName, registration.Password, registration.EMail, cancellationToken).ConfigureAwait(false);
+            var result = await this._operations.CreateWithLanguageAsync(registration.LoginName, registration.Password, registration.EMail, registration.LanguageIsoCode, cancellationToken).ConfigureAwait(false);
             return result["status"]?.GetValue<string>() == "created"
                 ? this.StatusCode(StatusCodes.Status201Created, new WelcomeCoinResult(result["coins"]?.GetValue<string>() ?? string.Empty, result["coinsFailed"]?.GetValue<bool>() ?? false))
                 : this.Conflict();

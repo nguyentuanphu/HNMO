@@ -639,6 +639,12 @@ void NewMoveLogInScene()
 
         SceneFlag = CHARACTER_SCENE;
         CurrentProtocolState = REQUEST_CHARACTERS_LIST;
+        if (SocketClient != nullptr && (GameConfig::GetInstance().HasExplicitUILocale() || GameConfig::GetInstance().IsVietnamese()))
+        {
+            const std::wstring locale = GameConfig::GetInstance().GetUILocale();
+            const std::u16string wireLocale(locale.begin(), locale.end());
+            SocketClient->ToGameServer()->SendHnmoAccountLanguage(wireLocale.c_str());
+        }
         SocketClient->ToGameServer()->SendRequestCharacterList(g_pMultiLanguage->GetLanguage());
     }
 
