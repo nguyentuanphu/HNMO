@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands;
 using System.Globalization;
 using System.Reflection;
 using System.Resources;
+using HNMO.Interfaces;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -55,6 +56,12 @@ public static class ChatCommandTypeExtensions
         return CreateChatCommandInfo(plugInType, help, culture);
     }
 
+    /// <summary>Gets or sets the Season 9 check used to gate season-specific commands (overridable in tests).</summary>
+    internal static Func<bool> IsSeasonNineRealm { get; set; } = static () => HnmoSeasonInstance.IsSeasonNine;
+
+    /// <summary>Gets or sets the Classic check used to hide non-Classic commands (overridable in tests).</summary>
+    internal static Func<bool> IsClassicRealm { get; set; } = static () => ClassicRules.Active;
+
     private static IEnumerable<(Type PlugInType, ChatCommandHelpAttribute Help)> GetAvailableCommands(Player player)
     {
         var plugInManager = player.GameContext?.PlugInManager;
@@ -63,9 +70,14 @@ public static class ChatCommandTypeExtensions
             return [];
         }
 
+        var isSeasonNine = IsSeasonNineRealm();
+        var isClassic = IsClassicRealm();
         return plugInManager
             .GetKnownPlugInsOf<IChatCommandPlugIn>()
             .Where(plugInManager.IsPlugInActive)
+            .Where(plugInType => plugInType != typeof(S6Events.RummyChatCommandPlugIn) || IsSeasonNineRealm())
+            .Where(plugInType => isSeasonNine || (plugInType != typeof(SeasonNineSystems.MuunChatCommandPlugIn) && plugInType != typeof(SeasonNineSystems.PentagramChatCommandPlugIn)))
+            .Where(plugInType => !isClassic || plugInType != typeof(S6Events.LuckyCoinChatCommandPlugIn))
             .Select(plugInType => (PlugInType: plugInType, Help: plugInType.GetCustomAttribute<ChatCommandHelpAttribute>()))
             .Where(command => command.Help is { })
             .Where(command => player.SelectedCharacter?.CharacterStatus >= command.Help!.MinimumCharacterStatus)

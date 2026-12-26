@@ -520,10 +520,21 @@ function textureFoldersOn(model: ModelEntry, place: MonsterPlace): string[] | un
   return model.mapTextureFolders?.find((row) => namesMap(row.maps, place))?.folders ?? model.textureFolders;
 }
 
+/**
+ * Where a monster's or an NPC's texture is searched after the model's own folders. The desktop takes a texture of the same
+ * name which another model has loaded already (Loren Market's Raul has the things on his table from Skill and Item,
+ * Selupan a part from Skill). Drawn without, they were white.
+ */
+const SHARED_TEXTURE_FOLDERS = ['Monster', 'NPC', 'Skill', 'Item', 'Effect'];
+
+function withSharedTextures(file: ModelFile): ModelFile {
+  return { ...file, textureDir: [...new Set([...file.textureDir, ...SHARED_TEXTURE_FOLDERS])] };
+}
+
 /** A body part's model: a part of the monster's own model (its `parts` by slot) or a player body. */
 function partModel(part: string, model: ModelEntry | undefined): ModelFile | null {
   const own = model?.parts?.find((entry) => entry.slot === part);
-  if (own) return fileOf(own.file, own.textureFolders);
+  if (own) return withSharedTextures(fileOf(own.file, own.textureFolders));
   const body = playerBodyFile(part);
   return body ? { dir: body.dir, fileName: body.fileName, textureDir: [body.textureDir] } : null;
 }
@@ -599,7 +610,7 @@ export function describeMonster(number: number, options: DescribeOptions = {}): 
     if (setup.scale === 'character') look.scale = (classStep === 0 ? CHARACTER_SCALE : CHARACTER_SCALE_SKIN)[classIndex];
   } else if (model) {
     look.body = {
-      ...fileOf(model.file, textureFoldersOn(model, options)),
+      ...withSharedTextures(fileOf(model.file, textureFoldersOn(model, options))),
       textureNames: Object.fromEntries(Object.entries(model.textureNames ?? {}).map(([mesh, name]) => [Number(mesh), name])),
       keysPerSecond: animationSpeeds(model),
       linkBones: model.linkBones?.length ? [model.linkBones[0], model.linkBones[1] ?? DEFAULT_LINK_BONES[1]] : [...DEFAULT_LINK_BONES],

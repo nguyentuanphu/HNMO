@@ -14,7 +14,7 @@ using HNMO.GameLogic.PlayerActions.Items;
 public class RefineStoneCrafting : SimpleItemCraftingHandler
 {
     // List of excluded Items (if item level < 4)
-    private readonly ISet<(byte Group, short Number)> _excludedItems = new HashSet<(byte, short)>
+    private static readonly ISet<(byte Group, short Number)> ExcludedItems = new HashSet<(byte, short)>
     {
         (0, 0), // Kris
         (0, 1), // Short Sword
@@ -121,6 +121,13 @@ public class RefineStoneCrafting : SimpleItemCraftingHandler
     /// </summary>
     public static byte HigherRefineStoneReference { get; } = 0x22;
 
+    /// <summary>
+    /// Determines whether an item is so simple that it is only refined from level 4 on.
+    /// </summary>
+    /// <param name="definition">The definition of the item.</param>
+    /// <returns><c>true</c>, if it is.</returns>
+    internal static bool IsTooSimple(ItemDefinition definition) => ExcludedItems.Contains((definition.Group, definition.Number));
+
     /// <inheritdoc />
     protected override bool RequiredItemMatches(Item item, ItemCraftingRequiredItem requiredItem)
     {
@@ -132,7 +139,7 @@ public class RefineStoneCrafting : SimpleItemCraftingHandler
                // the lower refine stone must not take them, no matter which one is checked first.
                && (requiredItem.Reference != LowerRefineStoneReference || !item.IsExcellent())
                && !item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.HarmonyOption)
-               && (!this._excludedItems.Contains((item.Definition!.Group, item.Definition.Number)) || item.Level > 3);
+               && (!ExcludedItems.Contains((item.Definition!.Group, item.Definition.Number)) || item.Level > 3);
     }
 
     /// <inheritdoc />

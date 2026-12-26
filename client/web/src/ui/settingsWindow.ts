@@ -12,6 +12,7 @@
 // kept in the browser (localStorage 'hnmo.settings'; the volumes in the audio system's own key)
 // and applied when the page loads.
 
+import { ensureGameArt, gameArtStyle, gameButtonLook } from './gameArt.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { currentSeason } from '../dataRoot.js';
 import { audioSystem, MAX_VOLUME_LEVEL } from '../audio/audioSystem.js';
@@ -46,6 +47,10 @@ const HUD_MODE_LABELS_VI = ['Tự động', 'Cảm ứng', 'Chuột & bàn phím
 export type TextureQuality = 'compressed' | 'original';
 const TEXTURE_QUALITY_VALUES: readonly TextureQuality[] = ['compressed', 'original'];
 const TEXTURE_QUALITY_LABELS = ['Compressed (faster)', 'Original'];
+const TEST_SPEED_DROPDOWN = 104;
+const TEST_SPEED_VALUES = [1, 2, 5, 10, 25, 50, 100] as const;
+const TEST_SPEED_LABELS_EN = ['Off (1x)', 'x2', 'x5', 'x10', 'x25', 'x50', 'x100'];
+const TEST_SPEED_LABELS_VI = ['Tắt (1x)', 'x2', 'x5', 'x10', 'x25', 'x50', 'x100'];
 /** How often new maps and the effect system get the view distance / effects switch. */
 const REFRESH_MS = 1000;
 
@@ -152,9 +157,6 @@ const EXTRA_CSS = `
 .option-row, .option-tab-btn, .option-close-btn, .option-dropdown-option, .option-dropdown-value, .level-gauge-hit { pointer-events: auto; }
 .level-gauge-hit { touch-action: none; }
 .hnmo-left-out { display: none !important; }
-/* The performance report's button: the window's own dropdown box look. */
-.hnmo-perf-button { pointer-events: auto; cursor: pointer; padding: 0.15rem 0.8rem; border: 1px solid #8a6a30; background: rgba(0, 0, 0, 0.45); color: #ffe9a8; }
-.hnmo-perf-button:hover { background: rgba(80, 60, 20, 0.6); }
 /* The UI size list (8 sizes) opens upward: it stays below the tabs and scrolls. */
 .option-opens-up .option-dropdown-list { max-height: 7.5em; overflow-y: auto; pointer-events: auto; }
 `;
@@ -201,6 +203,10 @@ export interface SettingsActions {
   switchCharacter?: () => void;
   /** Returns to the server selection screen. */
   switchServer?: () => void;
+  /** Host-only Test mode speed state (hidden off-host, off test mode, or on real accounts). */
+  testSpeedState?: () => { visible: boolean; speedMultiplier: number; waiting: boolean; fastClickToMove: boolean };
+  /** Host-only Test mode speed update request. */
+  testSpeedChanged?: (next: { speedMultiplier: number; fastClickToMove: boolean }) => void;
 }
 
 export class SettingsWindow {
@@ -215,7 +221,9 @@ export class SettingsWindow {
     hudValue?: HTMLDivElement; hudList?: HTMLDivElement; hudOptions: HTMLDivElement[];
     textValue?: HTMLDivElement; textList?: HTMLDivElement; textOptions: HTMLDivElement[]; wordFilter?: HTMLDivElement;
     switchCharRow?: HTMLDivElement; switchServerRow?: HTMLDivElement; installAppRow?: HTMLDivElement;
-  } = { viewOptions: [], texOptions: [], hudOptions: [], textOptions: [] };
+    testSpeedRow?: HTMLDivElement; testSpeedValue?: HTMLDivElement; testSpeedList?: HTMLDivElement; testSpeedOptions: HTMLDivElement[];
+    fastClickRow?: HTMLDivElement; fastClickBox?: HTMLDivElement;
+  } = { viewOptions: [], texOptions: [], hudOptions: [], textOptions: [], testSpeedOptions: [] };
   private toastEl: HTMLDivElement | null = null;
   private toastTimer = 0;
   private stopRealmFeatures: (() => void) | null = null;
@@ -313,12 +321,18 @@ export class SettingsWindow {
     this.model.open_dropdown = -1;
   }
 
+  refreshTestSpeed(): void {
+    this.update();
+  }
+
   private async openDocument(): Promise<void> {
     const doc = await openDocument('option_window', this.model);
     Object.assign(doc.host.style, { position: 'fixed', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '60' });
     const style = document.createElement('style');
     style.textContent = EXTRA_CSS;
-    doc.host.shadowRoot?.append(style);
+    doc.host.shadowRoot?.append(style, gameArtStyle(`${gameButtonLook('.hnmo-perf-button')}
+.hnmo-perf-button { border-width: 0 10px; }
+.hnmo-community-row a { color: token(accent-gold); }`));
     this.doc = doc;
     this.leaveOut(doc);
     this.addExtras(doc);
@@ -388,6 +402,12 @@ export class SettingsWindow {
       this.settings.hudMode = HUD_MODES[index];
       saveSettings(this.settings);
       this.actions.hudModeChanged?.(this.settings.hudMode);
+    } else if (id === TEST_SPEED_DROPDOWN && index >= 0 && index < TEST_SPEED_VALUES.length) {
+      const current = this.actions.testSpeedState?.();
+      this.actions.testSpeedChanged?.({
+        speedMultiplier: TEST_SPEED_VALUES[index],
+        fastClickToMove: current?.fastClickToMove ?? false,
+      });
     }
   }
 
@@ -444,10 +464,11 @@ export class SettingsWindow {
     if (!this.toastEl) {
       this.toastEl = document.createElement('div');
       this.toastEl.id = 'hnmo-perf-toast';
+      this.toastEl.className = 'hnmo-scoreboard';
+      ensureGameArt();
       Object.assign(this.toastEl.style, {
         position: 'fixed', top: '48px', left: '50%', transform: 'translateX(-50%)', zIndex: '95',
-        padding: '6px 14px', borderRadius: '6px', background: 'rgba(12, 18, 28, 0.88)', border: '1px solid #8a6a30',
-        color: '#ffe9a8', fontSize: '13px', pointerEvents: 'none', transition: 'opacity 0.2s',
+        pointerEvents: 'none', transition: 'opacity 0.2s',
       });
       document.body.append(this.toastEl);
     }
@@ -654,6 +675,29 @@ export class SettingsWindow {
         interfaceTab.append(row);
         this.extras.switchServerRow = row;
       }
+      if (this.actions.testSpeedState) {
+        const speedRow = this.dropdownRow(
+          vi ? 'Tốc độ thử nghiệm' : 'Game speed (Test mode)',
+          TEST_SPEED_DROPDOWN,
+          vi ? TEST_SPEED_LABELS_VI : TEST_SPEED_LABELS_EN,
+        );
+        speedRow.row.id = 'hnmo_test_speed';
+        const fastClick = checkboxRow(vi ? 'Nhấp chuột di chuyển nhanh (Thử nghiệm)' : 'Fast click-to-move (Test mode)', () => {
+          const cur = this.actions.testSpeedState?.();
+          this.actions.testSpeedChanged?.({
+            speedMultiplier: cur?.speedMultiplier ?? 1,
+            fastClickToMove: !(cur?.fastClickToMove ?? false),
+          });
+        });
+        fastClick.row.id = 'hnmo_fast_click_move';
+        interfaceTab.append(speedRow.row, fastClick.row);
+        this.extras.testSpeedRow = speedRow.row;
+        this.extras.testSpeedValue = speedRow.value;
+        this.extras.testSpeedList = speedRow.list;
+        this.extras.testSpeedOptions = speedRow.options;
+        this.extras.fastClickRow = fastClick.row;
+        this.extras.fastClickBox = fastClick.box;
+      }
       if (isServiceWorkerSupported() && !isStandalonePwa()) {
         const row = this.actionRow(
           'hnmo_pwa_install',
@@ -682,7 +726,7 @@ export class SettingsWindow {
       site.textContent = vi ? 'Trang web HNMO' : 'HNMO website';
       site.title = site.textContent;
       site.setAttribute('aria-label', site.textContent);
-      site.style.cssText = 'color:#d4af37;text-decoration:none;';
+      site.style.cssText = 'text-decoration:none;';
       const dot = document.createElement('span');
       dot.textContent = '·';
       dot.setAttribute('aria-hidden', 'true');
@@ -693,7 +737,7 @@ export class SettingsWindow {
       fb.textContent = 'Facebook';
       fb.title = vi ? 'HNMO trên Facebook' : 'HNMO on Facebook';
       fb.setAttribute('aria-label', fb.title);
-      fb.style.cssText = 'color:#d4af37;text-decoration:none;';
+      fb.style.cssText = 'text-decoration:none;';
       linksRow.append(site, dot, fb);
       if (currentSeason() === 's9') {
         const s9Open = (eventName: string) => () => { this.close(); window.dispatchEvent(new CustomEvent(eventName)); };
@@ -763,6 +807,25 @@ export class SettingsWindow {
     const inWorld = this.actions.canSwitchSession?.() ?? false;
     if (switchCharRow) switchCharRow.style.display = inWorld ? '' : 'none';
     if (switchServerRow) switchServerRow.style.display = inWorld ? '' : 'none';
+    const ts = this.actions.testSpeedState?.();
+    const showTestSpeed = Boolean(ts?.visible);
+    if (this.extras.testSpeedRow) this.extras.testSpeedRow.style.display = showTestSpeed ? '' : 'none';
+    if (this.extras.fastClickRow) this.extras.fastClickRow.style.display = showTestSpeed ? '' : 'none';
+    if (showTestSpeed && ts) {
+      const vi = currentLanguage() === 'vi';
+      const labels = vi ? TEST_SPEED_LABELS_VI : TEST_SPEED_LABELS_EN;
+      const presetIdx = TEST_SPEED_VALUES.indexOf(ts.speedMultiplier as typeof TEST_SPEED_VALUES[number]);
+      if (this.extras.testSpeedValue) {
+        const chosen = presetIdx >= 0 ? labels[presetIdx] : `x${ts.speedMultiplier}`;
+        this.extras.testSpeedValue.textContent = ts.waiting ? `${chosen} ${vi ? '(đang chờ)' : '(waiting)'}` : chosen;
+        this.extras.testSpeedValue.title = ts.waiting
+          ? (vi ? 'Có người chơi khác trên bản đồ này: bản đồ đang chạy tốc độ thường.' : 'Another player is on this map: it runs at normal speed.')
+          : '';
+      }
+      this.extras.testSpeedList?.classList.toggle('hidden', this.model.open_dropdown !== TEST_SPEED_DROPDOWN);
+      this.extras.testSpeedOptions.forEach((opt, i) => opt.classList.toggle('selected', i === presetIdx));
+      this.extras.fastClickBox?.classList.toggle('checked', ts.fastClickToMove);
+    }
     if (installAppRow) {
       const showInstall = isServiceWorkerSupported() && !isStandalonePwa() && (canPromptInstall() || isIosSafari());
       installAppRow.style.display = showInstall ? '' : 'none';

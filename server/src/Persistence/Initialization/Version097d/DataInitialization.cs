@@ -30,6 +30,7 @@ using HNMO.GameLogic.Raklion;
 using HNMO.Network.PlugIns;
 using HNMO.Persistence.Initialization.PlugIns.CharacterCreated;
 using HNMO.Persistence.Initialization.Properties;
+using HNMO.Persistence.Initialization.Updates;
 using HNMO.Persistence.Initialization.VersionSeasonSix.TestAccounts;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
@@ -65,6 +66,9 @@ public class DataInitialization : DataInitializationBase
         typeof(OfflineLevelingChatCommandPlugIn),
         typeof(UltimateAutoPlayPlugIn),
         typeof(AddManaRaysForMagicGladiator),
+        typeof(AddCrescentMoonSlashForDarkKnight),
+        typeof(AddStarfallForFairyElf),
+        typeof(AddSpiralSlashForMagicGladiator),
         typeof(LearnSkillsByLevelPlugIn),
     };
 
@@ -240,6 +244,7 @@ public class DataInitialization : DataInitializationBase
             }
         }
 
+        TrialQuestsUpdatePlugIn097d.CloseTrialQuests(configuration);
         ClassicEventData.ReplaceDevilSquareMonsters(configuration);
 
         foreach (var item in configuration.Items)

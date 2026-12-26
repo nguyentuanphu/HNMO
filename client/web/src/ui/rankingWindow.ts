@@ -282,7 +282,7 @@ export class RankingWindow {
       tx('Class', 'Chủng tộc'),
       tx('Resets', 'Reset'),
       tx('Level', 'Cấp'),
-      ...(this.classicMode ? [] : [tx('Master', 'Master')]),
+      ...(this.classicMode ? [] : [tx('Master Lv', 'Cấp Master')]),
       tx('Status', 'Trạng thái'),
     ]);
     const tbody = table.tBodies[0];
@@ -292,15 +292,15 @@ export class RankingWindow {
       const nameCell = tr.insertCell();
       nameCell.style.fontWeight = '600';
       nameCell.textContent = r.name;
-      tr.insertCell().textContent = r.className || '-';
+      this.classCell(tr, r.className);
       tr.insertCell().textContent = String(r.resets);
       tr.insertCell().textContent = String(r.level);
       if (!this.classicMode) tr.insertCell().textContent = String(r.masterLevel);
       const statusCell = tr.insertCell();
       statusCell.textContent = r.online ? tx('Online', 'Online') : '-';
-      if (r.online) statusCell.style.color = '#7cc98a';
+      if (r.online) statusCell.className = 'hnmo-ok';
     }
-    parent.appendChild(table);
+    this.appendTable(parent, table);
   }
 
   private renderOnline(parent: HTMLElement, rows: RankingOnlineEntry[]): void {
@@ -323,12 +323,12 @@ export class RankingWindow {
       const nameCell = tr.insertCell();
       nameCell.style.fontWeight = '600';
       nameCell.textContent = r.name;
-      tr.insertCell().textContent = r.className || '-';
+      this.classCell(tr, r.className);
       tr.insertCell().textContent = String(r.resets);
       tr.insertCell().textContent = `${r.level}${!this.classicMode && r.masterLevel > 0 ? ` (+${r.masterLevel})` : ''}`;
       tr.insertCell().textContent = r.mapName || '-';
     }
-    parent.appendChild(table);
+    this.appendTable(parent, table);
   }
 
   private renderGuilds(parent: HTMLElement, rows: RankingGuildEntry[]): void {
@@ -354,7 +354,7 @@ export class RankingWindow {
       tr.insertCell().textContent = String(g.memberCount);
       tr.insertCell().textContent = g.alliance || '-';
     }
-    parent.appendChild(table);
+    this.appendTable(parent, table);
   }
 
   private renderEvents(parent: HTMLElement, boards: RankingEventBoard[]): void {
@@ -388,23 +388,37 @@ export class RankingWindow {
         tr.insertCell().textContent = e.totalScore.toLocaleString();
         tr.insertCell().textContent = String(e.gameCount);
       }
-      parent.appendChild(table);
+      this.appendTable(parent, table);
     }
+  }
+
+  /** A class name takes at most two lines, also on a narrow phone. */
+  private classCell(row: HTMLTableRowElement, name: string): void {
+    const cell = row.insertCell();
+    cell.className = 'hnmo-class-cell';
+    cell.textContent = name || '-';
+  }
+
+  /** On a narrow phone a row takes two lines (gameArt.ts), so every value after the name carries its heading. */
+  private appendTable(parent: HTMLElement, table: HTMLTableElement): void {
+    const headings = [...table.tHead!.rows[0].cells].map((cell) => cell.textContent ?? '');
+    for (const row of table.tBodies[0].rows) {
+      [...row.cells].forEach((cell, column) => { if (column > 1) cell.dataset.label = headings[column]; });
+    }
+    parent.appendChild(table);
   }
 
   private createTable(headers: string[]): HTMLTableElement {
     const table = document.createElement('table');
-    table.style.cssText = 'width:100%;border-collapse:collapse;font-size:12.5px;';
+    table.className = 'hnmo-table';
     const thead = table.createTHead();
     const headRow = thead.insertRow();
     for (const label of headers) {
       const th = document.createElement('th');
       th.textContent = label;
-      th.style.cssText = 'text-align:left;padding:5px 6px;border-bottom:1px solid #5e4b28;color:#f2cf78;font-weight:600;';
       headRow.appendChild(th);
     }
     const tbody = table.createTBody();
-    tbody.style.borderBottom = '1px solid #352b18';
     return table;
   }
 

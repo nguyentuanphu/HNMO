@@ -72,7 +72,8 @@ public class TopRacesPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
     {
         var plugIn = (gameContext is null ? null : Get(gameContext))
             ?? Contexts.Values.Distinct().Select(Get).FirstOrDefault(p => p is not null);
-        if (plugIn is null || string.IsNullOrEmpty(characterId) || string.IsNullOrEmpty(login))
+        if (plugIn is null || string.IsNullOrEmpty(characterId) || string.IsNullOrEmpty(login)
+            || TestModeSpeedController.Default.HasUsedSpeedUp(login)) // i230: as in ParticipantOf
         {
             return;
         }
@@ -315,7 +316,7 @@ public class TopRacesPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
         player is not OfflinePlayer && player.Account is { IsBot: false } && !player.IsTemplatePlayer && player.SelectedCharacter is { } character && character.Id != Guid.Empty;
 
     private static TopRaceParticipant? ParticipantOf(Player player) =>
-        IsCounted(player) && player.Account?.LoginName is { Length: > 0 } login
+        IsCounted(player) && player.Account?.LoginName is { Length: > 0 } login && !TestModeSpeedController.Default.HasUsedSpeedUp(login)
             ? new TopRaceParticipant(player.SelectedCharacter!.Id.ToString(), player.SelectedCharacter.Name, login, TopRaceEngine.ClassOf(player.SelectedCharacter.CharacterClass?.Number ?? 0))
             : null;
 
@@ -391,7 +392,7 @@ public class TopRacesPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
 
         using var players = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
         var account = await players.GetAccountByCharacterNameAsync(name).ConfigureAwait(false);
-        if (account is null || account.IsBot)
+        if (account is null || account.IsBot || TestModeSpeedController.Default.HasUsedSpeedUp(account.LoginName))
         {
             return null;
         }

@@ -399,6 +399,9 @@ function pickBoxCorner(box: unknown, corner: 'min' | 'max'): number[] | null {
   return Array.isArray(value) && value.length === 3 && value.every((n) => typeof n === 'number') ? value as number[] : null;
 }
 
+/** The light of the player's own body, whatever the ground's (RenderCharacter: AbilityLight). */
+const OWN_HERO_LIGHT = new THREE.Color(1, 1, 1);
+
 export class Character {
   id: number;
   name: string;
@@ -457,6 +460,11 @@ export class Character {
   look: MonsterLook | null = null;
   /** Drawn without the scene's light (setup "light": false). */
   fullBright = false;
+  /**
+   * The player's own character: its body is always fully lit (RenderCharacter: c == Hero, AbilityLight), its weapons and
+   * wings are lit by the ground as everybody's (c->Light).
+   */
+  ownHero = false;
   /** A debuff's body colour (poisoned green, frozen blue...), drawn instead of the ground's light (b->BodyLight). */
   bodyTint: THREE.Color | null = null;
   /** Stands this high above the ground (setup "heightOffset"), or at this height whatever the ground ("height"). */
@@ -738,7 +746,7 @@ export class Character {
     if (this.looksDirty) this.applyItemLooks();
     this.clock += dt;
     const light = this.bodyTint ? this.light.copy(this.bodyTint) : this.fullBright ? this.light.setRGB(1, 1, 1) : sampleModelLight(world.light, x, y, this.light);
-    this.model.setLight(light, this.clock);
+    this.model.setLight(this.ownHero && !this.bodyTint ? OWN_HERO_LIGHT : light, this.clock);
     // Players carry their weapons on the back in a safe zone (AreWeaponsOnBack), never in Blood Castle and Chaos
     // Castle; a monster model shows no weapons there at all (only the player model has a back for them).
     const mapNumber = world.mapNumber ?? -1;
@@ -892,6 +900,7 @@ export async function createPlayerCharacter({ id, name, bodySet, equipment: worn
   if (kind === 'player') character.classIndex = Math.max(0, bodySet - 1);
   character.equipment = equipment ?? {};
   character.chaosCastle = chaosCastle;
+  character.ownHero = hero;
   character.pickBoxMax.fromArray(PLAYER_PICK_BOX_MAX);
   return character;
 }

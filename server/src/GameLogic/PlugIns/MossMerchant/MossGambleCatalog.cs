@@ -141,6 +141,8 @@ internal static class MossGambleCatalog
                 : (byte)randomizer.NextInt(pickedSpec.MinLevel, pickedSpec.MaxLevel + 1),
         };
 
+        item.OpenAllSockets();
+
         if (pickedSpec.AllowSkill && pickedDef.Skill is not null && RollMillion(randomizer, chosen.Tier.SkillChancePerMillion))
         {
             item.HasSkill = true;

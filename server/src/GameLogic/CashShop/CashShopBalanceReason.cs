@@ -51,4 +51,7 @@ public enum CashShopBalanceReason
 
     /// <summary>A VIP purchase rollback refund.</summary>
     VipRefund,
+
+    /// <summary>The Goblin Points which come with a cash shop package.</summary>
+    PackageBonus,
 }

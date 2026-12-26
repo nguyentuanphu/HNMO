@@ -799,6 +799,7 @@ internal static class StorageOverflowHandler
         item.SocketCount = snap.SocketCount;
         item.Serial = snap.Serial;
         item.PetExperience = snap.PetExperience;
+        item.ExpiresAtUtc = snap.ExpiresAtUtc is { } end ? TimedEffectPersistence.AsUtc(end) : null;
         item.PentagramElement = snap.PentagramElement;
         item.PentagramErrtels = snap.PentagramErrtels;
         item.StorePrice = snap.StorePrice;
@@ -890,7 +891,8 @@ internal static class StorageOverflowHandler
             setGroups,
             sourceStorage,
             item.ItemSlot,
-            DateTime.UtcNow);
+            DateTime.UtcNow,
+            item.GetExpiryUtc());
     }
 
     private static string FormatItemSummary(IEnumerable<Item> items)

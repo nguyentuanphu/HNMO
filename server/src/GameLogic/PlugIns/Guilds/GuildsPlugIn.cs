@@ -166,7 +166,8 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
     /// <returns>The task.</returns>
     public async ValueTask AddForPlayerAsync(Player player, GuildXpSource source, double times = 1)
     {
-        if (!IsCounted(player) || !TryGetKeys(player, out var characterId, out _))
+        if (!IsCounted(player) || !TryGetKeys(player, out var characterId, out var login)
+            || TestModeSpeedController.Default.HasUsedSpeedUp(login)) // i230: a guild of real players gets nothing from the speed-up
         {
             return;
         }
@@ -214,6 +215,11 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
             {
                 using var guilds = gameContext.PersistenceContextProvider.CreateNewGuildContext();
                 if (await guilds.GetGuildMembershipAsync(line.Name).ConfigureAwait(false) is not { } membership)
+                {
+                    continue;
+                }
+
+                if (await TestModeGameSpeed.HasUsedSpeedUpAsync(gameContext, line.Name).ConfigureAwait(false))
                 {
                     continue;
                 }
@@ -449,6 +455,7 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
                 var item = player.PersistenceContext.CreateNew<Item>();
                 item.Definition = definition;
                 item.Level = Math.Min(entry.Level, definition.MaximumItemLevel);
+                item.OpenAllSockets();
                 item.Durability = item.GetMaximumDurabilityOfOnePiece();
                 if (!await inventory.AddItemAsync(item).ConfigureAwait(false))
                 {

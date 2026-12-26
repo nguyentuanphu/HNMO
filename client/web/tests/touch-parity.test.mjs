@@ -12,11 +12,10 @@ function readSrc(rel) {
 }
 
 test('Web/Mobile touch parity: IME offset, scrollable #touchMore, gauge touch-action, Escrow buttons/dispute input, and VIP/Escrow flags', () => {
-  const hnmoPanelSrc = readSrc('src/ui/hnmoPanel.ts');
-  const imeMatches = hnmoPanelSrc.match(/calc\(env\(safe-area-inset-bottom, 0px\) \+ var\(--hnmo-keyboard-inset, 0px\)\)/g) ?? [];
-  assert.equal(imeMatches.length, 2, 'both pointer:coarse and modern-hud modal rules must offset by --hnmo-keyboard-inset');
-  const heightMatches = hnmoPanelSrc.match(/min\(calc\(100vh - 20px - var\(--hnmo-keyboard-inset, 0px\)\), 520px\)/g) ?? [];
-  assert.equal(heightMatches.length, 2, 'both responsive modal rules must clamp max-height against --hnmo-keyboard-inset');
+  const gameArtSrc = readSrc('src/ui/gameArt.ts');
+  assert.match(gameArtSrc, /\.hnmo-panel-backdrop \{[^}]*padding-bottom: calc\(env\(safe-area-inset-bottom, 0px\) \+ var\(--hnmo-keyboard-inset, 0px\)\)/, 'a window must stay above the keyboard');
+  assert.match(gameArtSrc, /\.hnmo-modal \{[^}]*top: calc\(50% - var\(--hnmo-keyboard-inset, 0px\)/, 'a window without a backdrop must stay above the keyboard');
+  assert.match(gameArtSrc, /max-height: calc\(\(100dvh - var\(--hnmo-keyboard-inset, 0px\)\)/, 'a window must fit into the space above the keyboard');
 
   const touchControlsSrc = readSrc('src/ui/touchControls.ts');
   assert.match(touchControlsSrc, /#touchMore\s*\{[^}]*max-height:\s*calc\(100vh - 24px\)[^}]*overflow-y:[ \t]*auto/);
@@ -49,6 +48,16 @@ test('Web/Mobile touch parity: IME offset, scrollable #touchMore, gauge touch-ac
   assert.match(escrowSrc, /tradeCreditLedger/);
 
   const buttonMatches = escrowSrc.match(/document\.createElement\('button'\)/g) ?? [];
-  const hnmoBtnMatches = escrowSrc.match(/\.className\s*=\s*'hnmo-btn'/g) ?? [];
-  assert.equal(hnmoBtnMatches.length, buttonMatches.length, 'every clickable button/tab in EscrowWindow must have class hnmo-btn');
+  const hnmoBtnMatches = escrowSrc.match(/\.className\s*=\s*'hnmo-(btn|tab)'/g) ?? [];
+  assert.equal(hnmoBtnMatches.length, buttonMatches.length, 'every clickable button/tab in EscrowWindow must have class hnmo-btn or hnmo-tab');
+});
+
+test('a table with many columns fits a narrow phone: its rows wrap and every value keeps its heading', () => {
+  const narrow = readSrc('src/ui/gameArt.ts').split('@media (max-width: 480px) {')[1].split('\n}')[0];
+  assert.match(narrow, /\.hnmo-table tr \{[^}]*flex-wrap: wrap/);
+  assert.match(narrow, /\.hnmo-table td, \.hnmo-table td:last-child \{[^}]*white-space: normal/);
+  assert.match(narrow, /td\[data-label\]::before \{ content: attr\(data-label\)/);
+  const ranking = readSrc('src/ui/rankingWindow.ts');
+  assert.equal(ranking.match(/this\.appendTable\(parent, table\)/g)?.length, 4);
+  assert.doesNotMatch(ranking, /style\.minWidth/, 'a fixed width in the cell would keep the row wide');
 });

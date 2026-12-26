@@ -10,7 +10,8 @@
 // then words are wrapped to a pixel width).
 
 import { fetchBytes } from '../bmd.js';
-import { FONT_FAMILY, nativeTextPx, typographyScale } from '../ui/nativeText.js';
+import { localText } from '../i18n.js';
+import { FONT_FAMILY, TEXT_RENDERING, nativeTextPx, typographyScale } from '../ui/nativeText.js';
 
 const BUX = [0xfc, 0xcf, 0xab];
 
@@ -169,6 +170,7 @@ export function textWidth(text: string): number {
   const px = nativeTextPx();
   if (!measureContext) return text.length * px * 0.6 / scale;
   measureContext.font = `${px}px ${measureFamily}`;
+  measureContext.textRendering = TEXT_RENDERING;
   return measureContext.measureText(text).width / scale;
 }
 
@@ -191,11 +193,11 @@ function cutText(text: string, width: number): string[] {
   return lines;
 }
 
-/** DivideStringByPixel: ';' breaks lines, each gets a leading space (spaceInsert), then words wrap to `width`. */
+/** DivideStringByPixel, of the text in the player's language: ';' breaks lines, each gets a leading space (spaceInsert), then words wrap to `width`. */
 export function divideStringByPixel(text: string | undefined, width: number, maxLines = 35, spaceInsert = true): string[] {
   if (!text) return [];
   const lines: string[] = [];
-  for (const part of text.split(';')) {
+  for (const part of localText(text).split(';')) {
     if (!part) continue;
     lines.push(...cutText(spaceInsert ? ` ${part}` : part, width));
   }

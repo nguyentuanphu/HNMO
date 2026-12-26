@@ -25,9 +25,11 @@ public partial class BufferNpc : ComponentBase
 {
     private BufferNpcConfiguration? _configuration;
     private bool _isActive;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
     private GameWords _words = new(null);
+    private int _levelLimit = 1000;
     private IReadOnlyList<(short Number, string Name)> _effects = [];
 
     [Inject]
@@ -118,6 +120,7 @@ public partial class BufferNpc : ComponentBase
                 typeof(BufferNpcPlugIn),
                 default).ConfigureAwait(true);
             this._isActive = isActive;
+            this._edit = PlugInSettingsEdit.Of(typeof(BufferNpcPlugIn), saved, this._isActive);
             var cfg = saved ?? new BufferNpcConfiguration();
             cfg = JsonSerializer.Deserialize<BufferNpcConfiguration>(JsonSerializer.Serialize(cfg)) ?? new BufferNpcConfiguration();
             this._configuration = cfg;
@@ -128,6 +131,7 @@ public partial class BufferNpc : ComponentBase
             // The game takes only effects which change a value of the character.
             var game = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
             this._words = new GameWords(game);
+            this._levelLimit = Math.Max(1000, (int)game.MaximumLevel);
             this._effects = game.MagicEffects
                 .Where(effect => effect.PowerUpDefinitions.Any(powerUp => powerUp.Boost is not null && powerUp.TargetAttribute is not null))
                 .GroupBy(effect => effect.Number)
@@ -156,7 +160,7 @@ public partial class BufferNpc : ComponentBase
         this._isSaving = true;
         try
         {
-            cfg.MaxLevel = Math.Clamp(cfg.MaxLevel, 1, 1000);
+            cfg.MaxLevel = Math.Clamp(cfg.MaxLevel, 1, this._levelLimit);
             cfg.MaxResets = Math.Clamp(cfg.MaxResets, -1, 10000);
             cfg.DurationSeconds = Math.Clamp(cfg.DurationSeconds, 0, 86400);
             cfg.ZenCost = Math.Max(0, cfg.ZenCost);
@@ -166,25 +170,7 @@ public partial class BufferNpc : ComponentBase
                 cfg.NpcNumbers.Add(257);
             }
 
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(BufferNpcPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<BufferNpcConfiguration>(this.PersistenceContextProvider, typeof(BufferNpcPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved Buffer NPC settings.", "Đã lưu cài đặt NPC Buffer."));
             await this.LoadAsync().ConfigureAwait(true);

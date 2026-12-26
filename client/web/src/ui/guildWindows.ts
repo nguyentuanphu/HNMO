@@ -7,23 +7,24 @@
 //    the question, then the name and the 8 x 8 mark editor, then the finished mark; Next creates.
 // Leaving, disbanding and releasing ask for the account's password, as the desktop does.
 
-import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { addWebStyle, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { editorCellColor, GuildStatus, markCellColor, MARK_CELLS, type Guild, type GuildMark } from '../game/guild.js';
 import { askInGame, noticeInGame, promptInGame } from './socialDialogs.js';
 import { MessageBox } from './gameDialogs.js';
-import { fitTextPx, measureText, nativeTextPx, uiScale, dockTop } from './nativeText.js';
+import { translate } from '../i18n.js';
+import { fitElementLine, fitTextPx, fittedDockTop, fittedPanelScale, measureText, minimumTextPx, nativeTextPx, panelTextPx, uiScale } from './nativeText.js';
 
-const PANEL_WIDTH = 190;
+const PANEL_WIDTH = 190, PANEL_HEIGHT = 429;
+/** The member list's headings stand clear of its first row, whose capitals carry marks in some languages. */
+const WEB_CSS = '#gi_hdr_name, #gi_hdr_position, #gi_hdr_server { top: 109px; }';
 
 /** RenderText()'s shrink (NativeTextPxInBox): the size a text of `px` screen pixels is drawn at so it
- * fits its box (reference px at the panel's scale), not below the native minimum; 0 means no box. */
+ * fits its box (reference px at the panel's scale), not below the native minimum (in a window drawn smaller
+ * than its layout, 6 px); 0 means no box. The text is measured in the language it is shown in. */
 export function fitPx(text: string, px: number, box: number, scale: number): number {
   if (!box || !text) return px;
-  return fitTextPx(px, measureText(text, px), box * scale);
+  return fitTextPx(px, measureText(translate(text) ?? text, px), box * scale, px < minimumTextPx() ? 6 : minimumTextPx());
 }
-
-/** The native text size (NativeTextPx), which grows more slowly than the panels. */
-const nativePx = (_scale: number) => nativeTextPx();
 
 interface GuildLine { text: string; text_px: number }
 interface ActionButton { label: string; shown: boolean }
@@ -110,9 +111,10 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
     this.docked.onOpen?.();
     this.opened();
     this.refresh();
-    const doc = await openDocument(this.documentName, this.model, { parent: this.docked.parent ?? document.body, scale: uiScale() });
+    const doc = await openDocument(this.documentName, this.model, { parent: this.docked.parent ?? document.body, scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
+    addWebStyle(doc, WEB_CSS);
     const panel = doc.$('#panel');
     if (panel) {
       panel.style.pointerEvents = 'auto';
@@ -137,13 +139,13 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
-    const scale = uiScale();
+    const scale = fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT);
     this.doc.setScale(scale);
     Object.assign(panel.style, {
-      left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
+      left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
     });
     this.scale = scale;
-    this.model.text_px = nativePx(scale);
+    this.model.text_px = panelTextPx(scale, this.doc.root);
     this.refresh();
   }
 
@@ -329,7 +331,7 @@ export class GuildInfoWindow extends DockedWindow<GuildInfoModel> {
         m.rival = line(`Hostility guild : ${guild.rivalName || 'None'}`);
       } else if (this.tab === Tab.MEMBERS) {
         m.header_name = line('Name', 40);
-        m.header_position = line('Position', 40);
+        m.header_position = line('Position', 34);
         m.header_server = line('Server', 40);
         if (master) {
           m.get_position_button = { label: 'Position', shown: true };
@@ -350,12 +352,14 @@ export class GuildInfoWindow extends DockedWindow<GuildInfoModel> {
     if (!guild.members.some((member) => member.name === this.selectedMember)) this.selectedMember = guild.members[0]?.name ?? '';
     m.member_rows = guild.members.map((member) => {
       const role = member.status === GuildStatus.MASTER ? 'Master' : member.status === GuildStatus.SUB_MASTER ? 'Assist. M.' : member.status === GuildStatus.BATTLE_MASTER ? 'Battle M.' : '';
-      return { name: member.name, role, role_text_px: this.fit(role, 70), server: member.server >= 0 ? String(member.server + 1) : '', selected: member.name === this.selectedMember, officer: role !== '' };
+      return { name: member.name, role, role_text_px: this.fit(role, 54), server: member.server >= 0 ? String(member.server + 1) : '', selected: member.name === this.selectedMember, officer: role !== '' };
     });
     m.union_rows = guild.alliances.map((entry) => ({
       name: entry.name, member_count: String(entry.memberCount), count_text_px: this.fit(String(entry.memberCount), 60), mark_cells: entry.cells.map(markCellColor), selected: entry.name === this.selectedUnion,
     }));
     this.doc?.update();
+    // A long name stays left of the position.
+    for (const name of this.doc?.root.querySelectorAll<HTMLElement>('.cell-member-name') ?? []) fitElementLine(name, 52 * this.scale, 6);
   }
 }
 

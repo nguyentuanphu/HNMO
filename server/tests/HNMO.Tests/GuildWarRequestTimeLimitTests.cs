@@ -12,6 +12,7 @@ using HNMO.GameLogic.GuildWar;
 using HNMO.GameLogic.PlayerActions.Guild;
 using HNMO.GameLogic.Views.Guild;
 using HNMO.GameServer;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
@@ -65,6 +66,26 @@ public class GuildWarRequestTimeLimitTests : GuildTestBase
 
         await action.RequestWarAsync(this._secondRequester, GuildName).ConfigureAwait(false);
         Assert.That(this._master.GuildWarContext?.Requester, Is.SameAs(this._secondRequester));
+    }
+
+    /// <summary>Without the function nobody is asked for a war; the player is told why.</summary>
+    [Test]
+    [NonParallelizable]
+    public async ValueTask NoRequestWhenTheHostDoesNotHaveGuildWarAsync()
+    {
+        HostFeatureSource.Use(now => new HostFeatureRules(true, null, now, hostSwitches: new HostFeatureSwitches(new Dictionary<string, bool> { [HostFeatureKeys.GuildWar] = false })));
+        try
+        {
+            await new GuildWarRequestAction().RequestWarAsync(this._firstRequester, GuildName).ConfigureAwait(false);
+        }
+        finally
+        {
+            HostFeatureSource.Use(null);
+        }
+
+        Assert.That(this._master.GuildWarContext, Is.Null);
+        await new GuildWarRequestAction().RequestWarAsync(this._firstRequester, GuildName).ConfigureAwait(false);
+        Assert.That(this._master.GuildWarContext, Is.Not.Null);
     }
 
     /// <summary>

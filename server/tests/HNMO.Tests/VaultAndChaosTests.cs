@@ -272,6 +272,38 @@ public sealed class VaultAndChaosTests
         Assert.That(plugIn.GetUnlockedVaultCount(player), Is.EqualTo(3), "reconciles against receipt retained in context");
     }
 
+    /// <summary>
+    /// If saving fails or throws during a vault switch, the active vault, items, and zen remain intact.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async ValueTask SwitchVaultSaveFailureOrStopPreservesAllPagesAsync()
+    {
+        var (plugIn, player) = await this.CreateVaultBuyerAsync("switchsafe", 0).ConfigureAwait(false);
+        player.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "switchsafe" };
+        var page0 = player.PersistenceContext.CreateNew<ItemStorage>();
+        page0.Money = 5000;
+        player.Account.Vault = page0;
+
+        plugIn.StopAfterVaultPageIdSaved = () => true;
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await plugIn.SwitchVaultAsync(player, 1).ConfigureAwait(false));
+        plugIn.StopAfterVaultPageIdSaved = null;
+
+        var (ok, message) = await plugIn.SwitchVaultAsync(player, 1).ConfigureAwait(false);
+        Assert.That(ok, Is.True, message);
+        Assert.That(player.Account.Vault, Is.Not.SameAs(page0));
+        var page1 = player.Account.Vault!;
+        page1.Money = 12000;
+
+        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(
+            player,
+            onSave: () => ValueTask.FromException<bool>(new InvalidOperationException("save error")));
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await plugIn.SwitchVaultAsync(player, 0).ConfigureAwait(false));
+        Assert.That(player.Account.Vault, Is.SameAs(page1));
+        Assert.That(page0.Money, Is.EqualTo(5000));
+        Assert.That(page1.Money, Is.EqualTo(12000));
+    }
+
     private async ValueTask<(MultiVaultPlugIn PlugIn, Player Player)> CreateVaultBuyerAsync(string login, int coins)
     {
         var vaultCfg = new PlugInConfiguration

@@ -226,6 +226,8 @@
   <data name="AddDoppelgangerDataUpdatePlugIn_Description" xml:space="preserve"><value>This update adds the doppelganger event configuration.</value></data>
   <data name="FinishSummonerMasterTreePlugIn_Name" xml:space="preserve"><value>Finish Summoner Master Tree PlugIn</value></data>
   <data name="FinishSummonerMasterTreePlugIn_Description" xml:space="preserve"><value>This update completes the summoner master tree and fixes some of its skill values.</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Name" xml:space="preserve"><value>Bots wear items up to +15</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Description" xml:space="preserve"><value>Bots wear items up to +15, so they also upgrade their items from +10 to +15. Any other level which the host set is kept.</value></data>
   <data name="AddMaximumAllianceSizeUpdatePlugInSeason6_Name" xml:space="preserve"><value>Add Maximum Alliance Size Attribute (Season 6)</value></data>
   <data name="AddMaximumAllianceSizeUpdatePlugInSeason6_Description" xml:space="preserve"><value>Adds the MaximumAllianceSize global base attribute with a default value of 5 to the Season 6 game configuration.</value></data>
   <data name="FixAncientDiscriminatorsUpdatePlugIn_Name" xml:space="preserve"><value>Fix Ancient Discriminators</value></data>
@@ -424,6 +426,8 @@
   <data name="NewerSkillsUpdatePlugIn097d_Description" xml:space="preserve"><value>New Magic Gladiators no longer get Mana Rays, and characters no longer learn HNMO's own skills by level: both are newer than Classic. Known skills are kept; the host can switch both plug-ins on again.</value></data>
   <data name="GoldenMonstersUpdatePlugIn097d_Name" xml:space="preserve"><value>Golden monsters in Classic</value></data>
   <data name="GoldenMonstersUpdatePlugIn097d_Description" xml:space="preserve"><value>The Golden Goblin, Golden Lizard King, Golden Vepar, Golden Tantallos and Golden Wheel appear in the golden invasion of Classic.</value></data>
+  <data name="TrialQuestsUpdatePlugIn097d_Name" xml:space="preserve"><value>No skills of later versions in Classic</value></data>
+  <data name="TrialQuestsUpdatePlugIn097d_Description" xml:space="preserve"><value>New characters no longer get Crescent Moon Slash, Starfall or Spiral Slash, and the trial quests no longer teach HNMO's own skills: all are newer than Classic. Characters keep the skills they know.</value></data>
   <data name="RespawnUpdatePlugIn097d_Name" xml:space="preserve"><value>Respawn times in Classic</value></data>
   <data name="RespawnUpdatePlugIn097d_Description" xml:space="preserve"><value>Gorgon and Dark Phoenix come back after 150 seconds. A time which you changed stays.</value></data>
   <data name="AddItemStatProfilesUpdatePlugIn_Name" xml:space="preserve">
@@ -472,8 +476,12 @@
   <data name="AddHitShockSettingsPlugIn_Description" xml:space="preserve"><value>Adds the global hit-shock chance and damage threshold settings, and the Uniria marker so Uniria-equipped players are excluded from hit shock.</value></data>
   <data name="FixKarutanTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Fix the ground of Karutan 1 and 2</value></data>
   <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Moves the walkable ground of Karutan 1 and Karutan 2 by one column, so that it is where the game shows it. A map whose ground was edited is kept.</value></data>
-  <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: ground of Blood Castle, Chaos Castle, Loren Market and Uruk Mountain</value></data>
-  <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Closes the ground outside of these Season 9 maps and corrects the walkable cells of Loren Market, so that they are where the game shows them. A map whose ground was edited is kept.</value></data>
+  <data name="MapGroundsUpdatePlugIn_Name" xml:space="preserve"><value>Correct the walkable ground of the maps</value></data>
+  <data name="MapGroundsUpdatePlugIn_Description" xml:space="preserve"><value>Lets characters walk where the game shows open ground, and closes the walls of the game on the server: Elvenland, Lorencia, Devias, Tarkan and ten other maps. A map whose ground was edited is kept.</value></data>
+  <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: walkable ground of the maps</value></data>
+  <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Gives the maps the ground which the Season 9 game shows, for example the Stadium, Noria, Lorencia, Devias and Dungeon. Gates and monsters which would stand in a wall move to the closest open place. A map whose ground was edited is kept.</value></data>
+  <data name="SeasonNineKeptItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: eggs and reward boxes stay in the bag</value></data>
+  <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>The eggs, Reward Jars and Evomon boxes can't be traded, so they can't be dropped on the ground either.</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: items which do nothing yet</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Switches off 12 Season 9 items which aren't finished: the Bloody Dragon set and seven items without a function, for example the Magic Backpacks. Monsters no longer drop them. Items which players already have stay. You can switch each of them on again in the item list.</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPCs without a function</value></data>
@@ -576,4 +584,8 @@
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Replaces the machine-translated Vietnamese names of the skills with corrected ones. Names the host changed are kept.</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Loren Market merchants (683–688)</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Equips the six Loren Market merchants (683–688) with their Season 9 shops and places them on Loren Market when running as Season 9.</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Name" xml:space="preserve"><value>Dark Side Mastery range (Season 6.3 / Arena)</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Description" xml:space="preserve"><value>Updates Dark Side Mastery (563) range from 5 to 6 in Season 6.3 and Arena while preserving customized values and keeping Season 9 at 5.</value></data>
+  <data name="SeasonNineRingsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: transformation and decoration rings</value></data>
+  <data name="SeasonNineRingsUpdatePlugIn_Description" xml:space="preserve"><value>Configures Brown Panda Ring (13/77), Robot Knight Ring (13/163), Mini Robot Ring (13/164), Great Heavenly Mage Ring (13/165), Decoration Ring (13/169), and Pet Panda (13/80) on existing Season 9 databases, keeping Pink Panda Ring (13/78) inactive. Values the host changed are kept.</value></data>
 </root>

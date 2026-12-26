@@ -20,6 +20,9 @@ public sealed partial class EscrowHostVndEngine
     /// <summary>Mode discriminator for Host-mediated VND contracts.</summary>
     public const string ModeName = "HostVnd";
 
+    /// <summary>The payout status of a contract whose payment arrived while an admin held it.</summary>
+    public const string PaidOnHoldStatus = "PaidOnHold";
+
     private const int MaxFeeLedgerEntries = 500;
     private readonly EscrowConfiguration _cfg;
     private readonly EscrowStore _store;
@@ -337,7 +340,7 @@ public sealed partial class EscrowHostVndEngine
                 return (false, ("Frozen", (EscrowContract?)null));
             }
 
-            if (c.Status != EscrowContractStatus.Open)
+            if (c.Status != EscrowContractStatus.Open || IsClosedByPayment(c))
             {
                 return (false, ("AlreadyClosed", (EscrowContract?)null));
             }
@@ -426,13 +429,24 @@ public sealed partial class EscrowHostVndEngine
                 return (false, ("AlreadyProcessed", (EscrowContract?)c));
             }
 
-            if (c.HostVnd.PaidAtUtc is not null)
+            if (c.HostVnd.PaidAtUtc is { } paidAt)
             {
+                if (c.HostVnd.ReservedAtUtc > paidAt)
+                {
+                    // The noted payment is the one of an earlier buyer; this money comes from the next one.
+                    return NoteLatePaymentLocked(data, c, reference, amountVnd, normalizedTxId, confirmedByHand, utcNow, "LatePaymentRefundOwed");
+                }
+
                 if (c.PaymentConfirmedByHand && normalizedTxId.Length > 0 && !confirmedByHand)
                 {
                     // The provider's message about the money which the host had confirmed already; the next one is another transfer.
                     c.PaymentConfirmedByHand = false;
                     c.HostVnd.PaymentTxId = normalizedTxId;
+                    if (c.HostVnd.PaidOnHoldVnd > 0)
+                    {
+                        c.HostVnd.PaidOnHoldVnd = amountVnd;
+                    }
+
                     return (true, ("AlreadyProcessed", (EscrowContract?)c));
                 }
 
@@ -441,7 +455,8 @@ public sealed partial class EscrowHostVndEngine
                     : NoteLatePaymentLocked(data, c, reference, amountVnd, normalizedTxId, confirmedByHand, utcNow, "LatePaymentRefundOwed");
             }
 
-            if (c.Status != EscrowContractStatus.ReservedForPayment || string.IsNullOrWhiteSpace(c.AcceptedByLogin))
+            var isHeld = c.Status == EscrowContractStatus.Frozen && c.StatusBeforeFreeze == EscrowContractStatus.ReservedForPayment;
+            if ((c.Status != EscrowContractStatus.ReservedForPayment && !isHeld) || string.IsNullOrWhiteSpace(c.AcceptedByLogin))
             {
                 return NoteLatePaymentLocked(data, c, reference, amountVnd, normalizedTxId, confirmedByHand, utcNow, "LatePaymentRefundOwed");
             }
@@ -451,44 +466,18 @@ public sealed partial class EscrowHostVndEngine
                 return NoteLatePaymentLocked(data, c, reference, amountVnd, normalizedTxId, confirmedByHand, utcNow, "Underpaid");
             }
 
-            if (EscrowEngine.RefuseBoundCompletionLocked(c, "The host payment confirmation", utcNow))
-            {
-                c.HostVnd.PaidAtUtc = utcNow;
-                c.HostVnd.PaymentTxId = normalizedTxId;
-                c.PaymentConfirmedByHand = confirmedByHand;
-                return (true, ("ItemBound", (EscrowContract?)c));
-            }
-
-            var hv = c.HostVnd;
-            c.Status = EscrowContractStatus.Completed;
-            c.ClosedAtUtc = utcNow;
-            hv.PaidAtUtc = utcNow;
+            c.HostVnd.PaidAtUtc = utcNow;
+            c.HostVnd.PaymentTxId = normalizedTxId;
             c.PaymentConfirmedByHand = confirmedByHand;
-            hv.PaymentTxId = string.IsNullOrEmpty(normalizedTxId) ? $"HOST-{Guid.NewGuid():N}"[..16] : normalizedTxId;
-            hv.DisputeWindowEndsUtc = utcNow.AddHours(Math.Max(1, this._cfg.HostVndDisputeWindowHours));
-            var payoutDue = utcNow.AddDays(Math.Max(0, this._cfg.HostVndPayoutDays));
-            hv.PayoutDueAtUtc = payoutDue;
-            hv.PayoutDueAtSydney = EscrowEngine.ToSydneyText(payoutDue);
-            hv.PayoutStatus = "Queued";
-
-            EscrowEngine.RecordCooldownAndDeliverToBuyerLocked(this._cfg, data, c, c.AcceptedByLogin, utcNow);
-
-            if (hv.HostFeeVnd > 0)
+            if (isHeld)
             {
-                EscrowEngine.RecordFeeLedgerLocked(data, new EscrowFeeLedgerEntry
-                {
-                    TimestampUtc = utcNow,
-                    TimestampSydney = EscrowEngine.ToSydneyText(utcNow),
-                    ContractId = c.ContractId,
-                    Mode = ModeName,
-                    Currency = "VND",
-                    FeeAmount = hv.HostFeeVnd,
-                });
+                // The buyer paid in time. Nothing is delivered before the admin ends the hold (EscrowEngine.SetFrozen, CancelContract).
+                c.HostVnd.PaidOnHoldVnd = amountVnd;
+                c.HostVnd.PayoutStatus = PaidOnHoldStatus;
+                return (true, ("PaymentOnHold", (EscrowContract?)c));
             }
 
-            EscrowEngine.ApplyReputationLocked(data, c.SellerLogin, completedDelta: 1, cancelledDelta: 0);
-            EscrowEngine.ApplyReputationLocked(data, c.AcceptedByLogin, completedDelta: 1, cancelledDelta: 0);
-            return (true, ("Ok", (EscrowContract?)c));
+            return (true, (CompletePaidLocked(this._cfg, data, c, utcNow), (EscrowContract?)c));
         });
     }
 
@@ -713,7 +702,24 @@ public sealed partial class EscrowHostVndEngine
         });
     }
 
-    /// <summary>Releases unpaid expired Host VND reservations back to Open or Expired.</summary>
+    /// <summary>
+    /// Whether money for the contract was received which the host has to send back, or sent back already: it isn't for sale
+    /// any more, so it never goes back to open or reserved. An admin ends it with a cancel, which returns the goods.
+    /// </summary>
+    /// <param name="contract">The contract.</param>
+    /// <returns><c>true</c>, if it can't be sold any more.</returns>
+    public static bool IsClosedByPayment(EscrowContract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return contract.HostVnd is { } host
+            && host.PayoutStatus != PaidOnHoldStatus
+            && (host.PaidAtUtc is not null || host.PayoutStatus == "RefundOwed");
+    }
+
+    /// <summary>
+    /// Releases unpaid expired Host VND reservations back to Open or Expired. One with received money
+    /// (<see cref="IsClosedByPayment"/>) is held for an admin instead.
+    /// </summary>
     /// <param name="utcNow">Current UTC timestamp.</param>
     /// <returns>Number of updated contracts.</returns>
     public int ProcessHostTimeouts(DateTime utcNow)
@@ -725,7 +731,15 @@ public sealed partial class EscrowHostVndEngine
             {
                 if (c.HostVnd!.PaymentDeadlineUtc is { } dl && utcNow >= dl)
                 {
-                    if (utcNow >= c.ExpiresAtUtc)
+                    if (IsClosedByPayment(c))
+                    {
+                        c.StatusBeforeFreeze = c.Status;
+                        c.Status = EscrowContractStatus.Frozen;
+                        c.FrozenAtUtc = utcNow;
+                        c.FrozenByAdmin = true;
+                        c.AdminReason = $"Money for this contract was received and is owed back; it isn't put on sale again ({EscrowEngine.ToSydneyText(utcNow)}).";
+                    }
+                    else if (utcNow >= c.ExpiresAtUtc)
                     {
                         c.Status = EscrowContractStatus.Expired;
                         c.ClosedAtUtc = utcNow;
@@ -759,6 +773,81 @@ public sealed partial class EscrowHostVndEngine
 
             return (changed > 0, changed);
         });
+    }
+
+    /// <summary>Delivers the goods of a paid contract to its buyer and queues the payout of the seller. Called under the store's lock.</summary>
+    /// <param name="cfg">The configuration.</param>
+    /// <param name="data">The state.</param>
+    /// <param name="c">The contract; its payment is noted already.</param>
+    /// <param name="utcNow">The time.</param>
+    /// <returns>"Ok", or "ItemBound" when the goods can't be delivered: the contract is frozen then, and the money owed back.</returns>
+    internal static string CompletePaidLocked(EscrowConfiguration cfg, EscrowStoreData data, EscrowContract c, DateTime utcNow)
+    {
+        if (EscrowEngine.RefuseBoundCompletionLocked(c, "The host payment confirmation", utcNow))
+        {
+            c.HostVnd!.PaidOnHoldVnd = 0;
+            return "ItemBound";
+        }
+
+        var hv = c.HostVnd!;
+        c.Status = EscrowContractStatus.Completed;
+        c.ClosedAtUtc = utcNow;
+        hv.PaymentTxId = string.IsNullOrEmpty(hv.PaymentTxId) ? $"HOST-{Guid.NewGuid():N}"[..16] : hv.PaymentTxId;
+        hv.DisputeWindowEndsUtc = utcNow.AddHours(Math.Max(1, cfg.HostVndDisputeWindowHours));
+        var payoutDue = utcNow.AddDays(Math.Max(0, cfg.HostVndPayoutDays));
+        hv.PayoutDueAtUtc = payoutDue;
+        hv.PayoutDueAtSydney = EscrowEngine.ToSydneyText(payoutDue);
+        hv.PayoutStatus = "Queued";
+        hv.PaidOnHoldVnd = 0;
+
+        EscrowEngine.RecordCooldownAndDeliverToBuyerLocked(cfg, data, c, c.AcceptedByLogin, utcNow);
+
+        if (hv.HostFeeVnd > 0)
+        {
+            EscrowEngine.RecordFeeLedgerLocked(data, new EscrowFeeLedgerEntry
+            {
+                TimestampUtc = utcNow,
+                TimestampSydney = EscrowEngine.ToSydneyText(utcNow),
+                ContractId = c.ContractId,
+                Mode = ModeName,
+                Currency = "VND",
+                FeeAmount = hv.HostFeeVnd,
+            });
+        }
+
+        EscrowEngine.ApplyReputationLocked(data, c.SellerLogin, completedDelta: 1, cancelledDelta: 0);
+        EscrowEngine.ApplyReputationLocked(data, c.AcceptedByLogin, completedDelta: 1, cancelledDelta: 0);
+        return "Ok";
+    }
+
+    /// <summary>
+    /// Puts the money which arrived while the contract was held on the list of transfers to send back, because the contract
+    /// is cancelled. Called under the store's lock.
+    /// </summary>
+    /// <param name="contract">The contract.</param>
+    internal static void OwePaymentOnHoldBackLocked(EscrowContract contract)
+    {
+        if (contract.HostVnd is not { PayoutStatus: PaidOnHoldStatus } host)
+        {
+            return;
+        }
+
+        contract.LatePayments.Add(new EscrowLatePayment
+        {
+            PaymentReference = host.PaymentReference,
+            BuyerLogin = contract.AcceptedByLogin,
+            AmountVnd = host.PaidOnHoldVnd,
+            TxId = host.PaymentTxId,
+            EnteredByHand = contract.PaymentConfirmedByHand,
+            ReceivedAtUtc = host.PaidAtUtc ?? DateTime.UtcNow,
+        });
+
+        // The entry of the list knows the transfer from now on, so the provider's repeated message is still found.
+        contract.PaymentConfirmedByHand = false;
+        host.PaidAtUtc = null;
+        host.PaymentTxId = string.Empty;
+        host.PaidOnHoldVnd = 0;
+        host.PayoutStatus = "None";
     }
 
     private static void QueueSellerReturnLocked(EscrowStoreData data, EscrowContract contract, DateTime utcNow, string en, string vi)

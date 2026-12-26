@@ -132,6 +132,7 @@ public class VipServersPageTests
             cut.WaitForState(() => cut.FindAll("#servers-plain-table tbody tr").Count == 1, TimeSpan.FromSeconds(5));
 
             Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("VIP only"));
+            Assert.That(cut.Find("#servers-pvp-hint").TextContent, Does.Contain("duels").And.Contain("castle siege"));
 
             cut.Find("tr[data-server-id='89'] .server-vip-toggle").Change(true);
             cut.Find("tr[data-server-id='89'] .server-drop-input").Change("2.0");

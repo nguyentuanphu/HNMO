@@ -82,12 +82,12 @@ public class BotFairnessAndBugFixesTests
         Assert.Multiple(() =>
         {
             Assert.That(config.ForbidBossAndGoldenTargets, Is.True);
-            Assert.That(config.MaxWearItemLevel, Is.EqualTo(9));
+            Assert.That(config.MaxWearItemLevel, Is.EqualTo(15));
             Assert.That(config.AllowExcellentGear, Is.True);
             Assert.That(config.AllowAncientGear, Is.False);
             Assert.That(config.AutoEquipMilestoneWings, Is.True);
             Assert.That(config.IncludeBotsInLoadIndicators, Is.True);
-            Assert.That(config.GetEffectiveMaxWearItemLevel(), Is.EqualTo(9));
+            Assert.That(config.GetEffectiveMaxWearItemLevel(), Is.EqualTo(15));
         });
 
         config.MaxWearItemLevel = -5;

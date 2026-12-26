@@ -16,7 +16,7 @@ using Microsoft.Extensions.Logging;
 /// <summary>
 /// A player that is playing through a remote connection.
 /// </summary>
-public class RemotePlayer : Player, IClientVersionProvider, IHasIpAddress, IHasClientMachineId
+public class RemotePlayer : Player, IClientVersionProvider, IHasIpAddress, IHasClientMachineId, IHasHostComputerOrigin
 {
     private readonly byte[] _packetBuffer = new byte[0xFF];
 
@@ -38,6 +38,7 @@ public class RemotePlayer : Player, IClientVersionProvider, IHasIpAddress, IHasC
         this._ipAddress = connection.EndPoint is System.Net.IPEndPoint ipEndPoint
             ? (ipEndPoint.Address.IsIPv4MappedToIPv6 ? ipEndPoint.Address.MapToIPv4() : ipEndPoint.Address).ToString()
             : null;
+        this.IsOnHostComputer = connection is Connection { IsRelayed: true } && IsHostEndPoint(connection.EndPoint);
         this.ClientMachineId = (connection as IHasClientMachineId)?.ClientMachineId;
         this.MainPacketHandler = new MainPacketHandlerPlugInContainer(this, gameContext.PlugInManager, gameContext.LoggerFactory);
         this.MainPacketHandler.Initialize();
@@ -50,6 +51,13 @@ public class RemotePlayer : Player, IClientVersionProvider, IHasIpAddress, IHasC
 
     /// <inheritdoc />
     public string? IpAddress => this._ipAddress;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Only HNMO's web bridge can say so: it knows how the browser reached it. A direct connection from this computer may
+    /// just as well be a tunnel which carries everybody's connections.
+    /// </remarks>
+    public bool IsOnHostComputer { get; }
 
     /// <inheritdoc />
     public string? ClientMachineId { get; set; }
@@ -101,6 +109,16 @@ public class RemotePlayer : Player, IClientVersionProvider, IHasIpAddress, IHasC
 
     /// <inheritdoc />
     protected override bool IsPlayerStoreOpeningAfterEnterSupported => this.ClientVersion.Season > 100;
+
+    /// <summary>
+    /// Whether an address the web bridge told is the host's own browser: this computer, with the browser's port. The
+    /// bridge sends port 0 for a visitor who came through a proxy or tunnel on this computer.
+    /// </summary>
+    /// <param name="endPoint">The address.</param>
+    /// <returns><c>true</c> for the host's own browser.</returns>
+    internal static bool IsHostEndPoint(System.Net.EndPoint? endPoint)
+        => endPoint is System.Net.IPEndPoint { Port: not 0 } ip
+           && System.Net.IPAddress.IsLoopback(ip.Address.IsIPv4MappedToIPv6 ? ip.Address.MapToIPv4() : ip.Address);
 
     /// <inheritdoc />
     protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer()

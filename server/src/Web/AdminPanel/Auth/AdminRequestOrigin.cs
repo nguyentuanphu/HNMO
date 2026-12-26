@@ -6,6 +6,10 @@ namespace HNMO.Web.AdminPanel.Auth;
 
 using System.Globalization;
 using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Threading;
+using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Http;
 
@@ -31,11 +35,12 @@ public enum AdminGoogleStartFailureKind
 public static class AdminRequestOrigin
 {
     /// <summary>
-    /// Determines whether the request arrived over HTTPS directly or via a trusted loopback gateway with <c>X-Forwarded-Proto: https</c>.
+    /// Determines whether the request arrived over HTTPS directly or via a trusted loopback or private-link proxy with <c>X-Forwarded-Proto: https</c>.
     /// </summary>
     /// <param name="context">The HTTP context.</param>
+    /// <param name="trustedProxyEntries">Optional trusted private-link proxy IP/CIDR entries.</param>
     /// <returns><see langword="true"/> when transport is effectively HTTPS.</returns>
-    public static bool IsEffectiveHttps(HttpContext? context)
+    public static bool IsEffectiveHttps(HttpContext? context, IEnumerable<string>? trustedProxyEntries = null)
     {
         if (context is null)
         {
@@ -48,13 +53,87 @@ public static class AdminRequestOrigin
         }
 
         if (context.Connection.RemoteIpAddress is { } remote
-            && IPAddress.IsLoopback(remote)
+            && (IPAddress.IsLoopback(remote) || AdminPanelEdgeProtection.IsTrustedPrivateProxy(remote, trustedProxyEntries))
             && string.Equals(context.Request.Headers["X-Forwarded-Proto"].FirstOrDefault()?.Trim(), Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="host"/> is a valid Tailscale MagicDNS hostname (<c>*.ts.net</c>).
+    /// </summary>
+    /// <param name="host">The hostname to validate.</param>
+    /// <returns><see langword="true"/> when valid MagicDNS host.</returns>
+    public static bool IsTailscaleMagicDnsHost(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host) || host.Length > 253)
+        {
+            return false;
+        }
+
+        var trimmed = host.Trim().Trim('[', ']');
+        return trimmed.EndsWith(".ts.net", StringComparison.OrdinalIgnoreCase)
+            && trimmed.Length > ".ts.net".Length
+            && !trimmed.Contains('/', StringComparison.Ordinal)
+            && !trimmed.Contains('\\', StringComparison.Ordinal)
+            && !trimmed.Any(char.IsWhiteSpace)
+            && Uri.CheckHostName(trimmed) == UriHostNameType.Dns;
+    }
+
+    /// <summary>Gets or sets how the addresses of a host name are looked up (tests only).</summary>
+    internal static Func<string, IReadOnlyCollection<IPAddress>> ResolveHostAddresses { get; set; } = LookUpHostAddresses;
+
+    /// <summary>Gets or sets how the Tailscale addresses of this computer are read (tests only).</summary>
+    internal static Func<IReadOnlyCollection<IPAddress>> OwnTailscaleAddresses { get; set; } = ReadOwnTailscaleAddresses;
+
+    /// <summary>
+    /// Whether <paramref name="host"/> is the MagicDNS name of this computer: it leads to a Tailscale address of its own.
+    /// The name of any other computer, in this tailnet or another one, is not.
+    /// </summary>
+    /// <param name="host">The hostname to check.</param>
+    /// <returns><see langword="true"/> for this computer's own name.</returns>
+    internal static bool IsOwnTailscaleHost(string? host)
+    {
+        if (!IsTailscaleMagicDnsHost(host))
+        {
+            return false;
+        }
+
+        var own = OwnTailscaleAddresses();
+        return own.Count > 0 && ResolveHostAddresses(host!.Trim()).Any(own.Contains);
+    }
+
+    private static IReadOnlyCollection<IPAddress> LookUpHostAddresses(string host)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            return Task.Run(() => Dns.GetHostAddressesAsync(host, timeout.Token)).GetAwaiter().GetResult();
+        }
+        catch (Exception ex) when (ex is SocketException or OperationCanceledException or ArgumentException)
+        {
+            return [];
+        }
+    }
+
+    private static IReadOnlyCollection<IPAddress> ReadOwnTailscaleAddresses()
+    {
+        try
+        {
+            return NetworkInterface.GetAllNetworkInterfaces()
+                .Where(ni => ni.OperationalStatus is not OperationalStatus.Down)
+                .SelectMany(ni => ni.GetIPProperties().UnicastAddresses)
+                .Select(unicast => unicast.Address)
+                .Where(HostSettingsValidator.IsTailscaleIpv4)
+                .ToList();
+        }
+        catch (NetworkInformationException)
+        {
+            return [];
+        }
     }
 
     /// <summary>
@@ -84,6 +163,7 @@ public static class AdminRequestOrigin
     /// <param name="webPort">Configured <c>HostSettings.WebPort</c>.</param>
     /// <param name="origin">The resolved canonical origin when successful.</param>
     /// <param name="failure">The refusal reason when unsuccessful.</param>
+    /// <param name="trustedProxyEntries">Optional trusted private-link proxy IP/CIDR entries.</param>
     /// <returns><see langword="true"/> if the origin is valid and trusted; otherwise <see langword="false"/>.</returns>
     public static bool TryResolveCallbackOrigin(
         HttpContext context,
@@ -92,7 +172,8 @@ public static class AdminRequestOrigin
         string? openBrowserUrl,
         int webPort,
         out string origin,
-        out AdminGoogleStartFailureKind failure)
+        out AdminGoogleStartFailureKind failure,
+        IEnumerable<string>? trustedProxyEntries = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(allowedOriginEntries);
@@ -147,7 +228,7 @@ public static class AdminRequestOrigin
         }
 
         // External / proxied request must arrive over HTTPS.
-        if (!IsEffectiveHttps(context))
+        if (!IsEffectiveHttps(context, trustedProxyEntries))
         {
             failure = AdminGoogleStartFailureKind.RequiresHttps;
             return false;
@@ -171,6 +252,12 @@ public static class AdminRequestOrigin
                 origin = FormatOrigin(Uri.UriSchemeHttps, candidate.Host, requestPort == 443 ? null : requestPort);
                 return true;
             }
+        }
+
+        if (IsOwnTailscaleHost(requestHost))
+        {
+            origin = FormatOrigin(Uri.UriSchemeHttps, requestHost, requestPort == 443 ? null : requestPort);
+            return true;
         }
 
         failure = AdminGoogleStartFailureKind.OriginNotAllowed;

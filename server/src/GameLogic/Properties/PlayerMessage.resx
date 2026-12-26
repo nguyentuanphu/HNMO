@@ -561,6 +561,9 @@
   <data name="MiniGamePlayerKillersCantEnter" xml:space="preserve">
     <value>Killers can't enter!</value>
   </data>
+  <data name="GuildWarIsOff" xml:space="preserve">
+    <value>Guild war is off on this server.</value>
+  </data>
   <data name="MiniGameNotDuringGuildWar" xml:space="preserve">
     <value>You can't enter this event during a guild war.</value>
   </data>
@@ -1307,5 +1310,35 @@ Inventory Extensions: {18}</value>
   </data>
   <data name="AccountCharacterSlotsFull" xml:space="preserve">
     <value>Your account has reached the maximum number of characters.</value>
+  </data>
+  <data name="TimeLimitedItemEnded" xml:space="preserve">
+    <value>Your {0} has expired.</value>
+  </data>
+  <data name="TimeLimitedItemStaysInBag" xml:space="preserve">
+    <value>This item is time-limited and stays with your character until it expires.</value>
+  </data>
+  <data name="PurchasedBoostIsActive" xml:space="preserve">
+    <value>A boost from the cash shop is still active; it can't be replaced.</value>
+  </data>
+  <data name="TimedBoostStarted" xml:space="preserve">
+    <value>Your {0} is active until its time runs out, also while you are offline.</value>
+  </data>
+  <data name="TalismanPlaceSaved" xml:space="preserve">
+    <value>The place was saved. Use the talisman again to return to it.</value>
+  </data>
+  <data name="TalismanNoPlaceOfDeath" xml:space="preserve">
+    <value>There is no place of death to return to yet.</value>
+  </data>
+  <data name="TalismanNotUsableHere" xml:space="preserve">
+    <value>You can't use the talisman here.</value>
+  </data>
+  <data name="CashShopGoblinPointsReceived" xml:space="preserve">
+    <value>You received {0} Goblin Points.</value>
+  </data>
+  <data name="TalismanAlreadyInUse" xml:space="preserve">
+    <value>Another Talisman of Mobility is already in use.</value>
+  </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>This seller has nothing more for you today (at most {0} items a day).</value>
   </data>
 </root>

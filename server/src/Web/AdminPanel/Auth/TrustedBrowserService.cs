@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Auth;
 
 using System.Security.Cryptography;
 using HNMO.Persistence.AdminAuth;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 
@@ -42,13 +43,21 @@ public class TrustedBrowserService
     /// <param name="context">The request.</param>
     /// <param name="value">The value from <see cref="Issue"/>.</param>
     public static void SetCookie(HttpContext context, string value)
+        => SetCookie(context, value, trustedProxyEntries: null);
+
+    /// <summary>Sets the trust cookie on a response using the provided or configured trusted proxy allowlist.</summary>
+    /// <param name="context">The request.</param>
+    /// <param name="value">The value from <see cref="Issue"/>.</param>
+    /// <param name="trustedProxyEntries">Optional trusted private-link proxy IP/CIDR entries.</param>
+    public static void SetCookie(HttpContext context, string value, IEnumerable<string>? trustedProxyEntries)
     {
         ArgumentNullException.ThrowIfNull(context);
         var pathBase = AdminRequestOrigin.EffectivePathBase(context);
+        var trustedProxies = trustedProxyEntries ?? AdminPanelEdgeProtection.ResolveTrustedControlProxies(context.RequestServices);
         context.Response.Cookies.Append(CookieName, value, new CookieOptions
         {
             HttpOnly = true,
-            Secure = AdminRequestOrigin.IsEffectiveHttps(context),
+            Secure = AdminRequestOrigin.IsEffectiveHttps(context, trustedProxies),
             SameSite = SameSiteMode.Lax,
             IsEssential = true,
             Path = string.IsNullOrEmpty(pathBase) ? "/" : pathBase,
