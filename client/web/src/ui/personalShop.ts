@@ -211,7 +211,7 @@ export class MyShopWindow extends ItemWindow<MyShopModel> {
       for (const type of ['keydown', 'keyup', 'keypress'] as const) field.addEventListener(type, (event) => event.stopPropagation());
     }
     if (!this.currencySelect) {
-      const host = this.doc.root.querySelector('.shop-btn')?.parentElement ?? this.doc.root;
+      const host = this.doc.root.querySelector('.shop-btn')?.parentElement ?? this.doc.root.querySelector('#panel') ?? this.doc.root;
       const sel = document.createElement('select');
       sel.id = 'hnmo_shop_currency';
       sel.setAttribute('data-testid', 'shop-currency-select');
@@ -228,7 +228,7 @@ export class MyShopWindow extends ItemWindow<MyShopModel> {
     }
     this.syncCurrencyOptions(this.currencyOptions);
     if (!this.offTradeBtn) {
-      const host = this.doc.root.querySelector('.shop-btn')?.parentElement ?? this.doc.root;
+      const host = this.doc.root.querySelector('.shop-btn')?.parentElement ?? this.doc.root.querySelector('#panel') ?? this.doc.root;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.id = 'hnmo_offtrade_btn';

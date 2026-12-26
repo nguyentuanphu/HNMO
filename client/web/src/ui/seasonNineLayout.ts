@@ -6,7 +6,7 @@ import { anchorPath, type FrameArt, type FrameRect, type FrameText, type SeasonN
 import { seasonNineFrame, seasonNinePart } from './seasonNinePictures.js';
 
 /** The windows the web draws from their frames so far; any other keeps the look it has. */
-const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'character_info', 'party_info', 'guild_info', 'guild_make', 'friend_shell']);
+const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'character_info', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'my_shop', 'purchase_shop']);
 
 /** One unit of the frames' canvas (768 high) in reference pixels (480 high). */
 export const SEASON_NINE_UNIT = 480 / 768;
@@ -187,7 +187,10 @@ const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
 .s9w-character_info.s9-short-readable .s9-caption-words { display: inline-block; transform: scaleX(var(--s9-text-scale-x, 1)) !important; transform-origin: center center !important; }
 .s9w-character_info.s9-short-readable .attr-value { transform-origin: right top !important; }
 .s9w-character_info.s9-short-readable .attr-label { width: 100px !important; }
-.s9w-friend_shell .actions .btn { font-size: 5.8px !important; }`;
+.s9w-friend_shell .actions .btn { font-size: 5.8px !important; }
+.s9w-my_shop #hnmo_shop_currency, .s9w-my_shop #hnmo_offtrade_btn { top: 242px !important; }
+.s9w-my_shop #hnmo_shop_currency { left: 22px !important; width: 68px !important; height: 22px !important; color: #e8e0d0 !important; background: rgba(16, 12, 8, 0.85) !important; border: 1px solid #6b5432 !important; }
+.s9w-my_shop #hnmo_offtrade_btn { right: 22px !important; }`;
 
 /**
  * Lays a parsed document out on its frame; returns the window's size in canvas units and the CSS of its bitmaps.
