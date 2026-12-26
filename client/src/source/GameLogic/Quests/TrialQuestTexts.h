@@ -31,8 +31,8 @@ inline void AddTrialQuestWords(std::map<int, std::wstring>& words)
 }
 
 // Step 0 starts the quest, 1 is the quest itself, 2 is the answer to a refusal. Entry is SQuestProgress.
-template <typename Entry>
-void AddTrialQuestSteps(std::map<unsigned long, Entry>& progress)
+template <typename Key, typename Entry>
+void AddTrialQuestSteps(std::map<Key, Entry>& progress)
 {
     const auto add = [&progress](int step, int npcWords, int playerWords, int firstAnswer, int secondAnswer)
     {
@@ -45,7 +45,7 @@ void AddTrialQuestSteps(std::map<unsigned long, Entry>& progress)
         entry.m_anAnswer[1] = word(secondAnswer);
         entry.m_nSubject = word(0);
         entry.m_nSummary = word(1);
-        progress.emplace(static_cast<unsigned long>(TrialQuestGroup * 0x10000 + step), entry);
+        progress.emplace(static_cast<Key>(TrialQuestGroup * 0x10000 + step), entry);
     };
     add(0, 2, 7, 3, 4);
     add(1, 5, -1, -1, -1);
