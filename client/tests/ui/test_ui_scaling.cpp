@@ -1017,3 +1017,37 @@ TEST_CASE("Desktop saved UI locale falls back to en for legacy or unknown INI co
         CHECK(config.GetUILocale() == L"vi");
     }
 }
+
+TEST_CASE("GameConfig Save persists UI Locale only when explicitly chosen [config][ui][u2]")
+{
+    const ExecutableConfigFile file;
+    GameConfig& config = GameConfig::GetInstance();
+    const auto readRawLocale = [&config]() -> std::wstring
+    {
+        wchar_t buffer[64]{};
+        GetPrivateProfileStringW(CfgSections::CfgSectionUI, CfgKeys::CfgKeyUILocale, L"<missing>", buffer,
+                                 static_cast<DWORD>(std::size(buffer)), config.GetConfigPath().c_str());
+        return buffer;
+    };
+
+    file.Write("[UI]\nFont=Arial\n");
+    config.Load();
+    CHECK(config.GetUILocale() == L"en");
+    CHECK_FALSE(config.HasExplicitUILocale());
+
+    config.Save();
+    CHECK(readRawLocale() == L"<missing>");
+    config.Load();
+    CHECK_FALSE(config.HasExplicitUILocale());
+
+    config.SetUILocale(L"en");
+    CHECK(config.HasExplicitUILocale());
+    config.Save();
+    CHECK(readRawLocale() == L"en");
+
+    config.SetUILocale(L"vi");
+    config.Save();
+    config.Load();
+    CHECK(config.HasExplicitUILocale());
+    CHECK(config.GetUILocale() == L"vi");
+}

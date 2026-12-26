@@ -32,18 +32,25 @@ public sealed class InspectInventoryChatCommandPlugIn : ChatCommandPlugInBase<Ch
             return;
         }
 
+        var vi = string.Equals(gameMaster.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
         var inv = target.Inventory;
         if (inv is null)
         {
-            await gameMaster.ShowBlueMessageAsync($"Inspect {target.Name}: inventory unavailable.").ConfigureAwait(false);
+            await gameMaster.ShowBlueMessageAsync(vi
+                ? $"Kiểm tra {target.Name}: không thể truy cập hành trang."
+                : $"Inspect {target.Name}: inventory unavailable.").ConfigureAwait(false);
             return;
         }
 
         var items = inv.ItemStorage.Items.OrderBy(i => i.ItemSlot).ToList();
-        await gameMaster.ShowBlueMessageAsync($"[{target.Name}] Zen: {target.Money:N0} | Items: {items.Count}").ConfigureAwait(false);
+        await gameMaster.ShowBlueMessageAsync(vi
+            ? $"[{target.Name}] Zen: {target.Money:N0} | Vật phẩm: {items.Count}"
+            : $"[{target.Name}] Zen: {target.Money:N0} | Items: {items.Count}").ConfigureAwait(false);
         foreach (var item in items.Take(20))
         {
-            var slotLabel = item.ItemSlot < InventoryConstants.EquippableSlotsCount ? $"Eq#{item.ItemSlot}" : $"Bag#{item.ItemSlot}";
+            var slotLabel = item.ItemSlot < InventoryConstants.EquippableSlotsCount
+                ? (vi ? $"Đang mặc #{item.ItemSlot}" : $"Eq#{item.ItemSlot}")
+                : (vi ? $"Túi #{item.ItemSlot}" : $"Bag#{item.ItemSlot}");
             var itemName = item.Definition?.Name.GetTranslation(gameMaster.Culture) ?? $"G{item.Definition?.Group}:{item.Definition?.Number}";
             await gameMaster.ShowBlueMessageAsync($"  {slotLabel}: {itemName} +{item.Level}").ConfigureAwait(false);
         }

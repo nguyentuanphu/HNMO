@@ -37,9 +37,7 @@ public class ChangeLanguageChatCommandPlugIn : ChatCommandPlugInBase<ChangeLangu
             return;
         }
 
-        var requestedCulture = languages.FirstOrDefault(cu => string.Equals(cu.Name, arguments.IsoLanguageCode, StringComparison.OrdinalIgnoreCase))
-                               ?? languages.FirstOrDefault(cu => cu.TwoLetterISOLanguageName == arguments.IsoLanguageCode
-                                                                 || cu.ThreeLetterISOLanguageName == arguments.IsoLanguageCode);
+        var requestedCulture = await AccountLanguagePreferences.ApplyAsync(player, arguments.IsoLanguageCode).ConfigureAwait(false);
         if (requestedCulture is null)
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.RequestedLanguageNotFound), arguments.IsoLanguageCode).ConfigureAwait(false);
@@ -47,13 +45,6 @@ public class ChangeLanguageChatCommandPlugIn : ChatCommandPlugInBase<ChangeLangu
         }
         else
         {
-            player.Culture = requestedCulture;
-            if (player.Account is { } account)
-            {
-                // The next login takes the language from the account.
-                account.LanguageIsoCode = requestedCulture.TwoLetterISOLanguageName;
-            }
-
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.LanguageChanged), requestedCulture.NativeName, requestedCulture.Name).ConfigureAwait(false);
         }
     }

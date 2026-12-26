@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.PlugIns.PeriodicTasks;
 
+using HNMO.Interfaces;
+
 /// <summary>
 /// The devil square start configuration.
 /// </summary>
@@ -16,8 +18,12 @@ public class DevilSquareStartConfiguration : MiniGameStartConfiguration
         new()
         {
             PreStartMessageDelay = TimeSpan.Zero,
-            EntranceOpenedMessage = "Devil Square entrance is open and closes in {0} minute(s).",
-            EntranceClosedMessage = "Devil Square entrance closed.",
+            EntranceOpenedMessage = LocalizedString.WithVietnamese(
+                "Devil Square entrance is open and closes in {0} minute(s).",
+                "Cổng Quảng Trường Quỷ đang mở và sẽ đóng sau {0} phút."),
+            EntranceClosedMessage = LocalizedString.WithVietnamese(
+                "Devil Square entrance closed.",
+                "Cổng Quảng Trường Quỷ đã đóng."),
             TaskDuration = TimeSpan.FromMinutes(25),
             Timetable = PeriodicTaskConfiguration.GenerateTimeSequence(TimeSpan.FromMinutes(240)).ToList(),
         };

@@ -627,4 +627,10 @@
   <data name="HolidayBoxContentsUpdatePlugInSeason6_Description" xml:space="preserve"><value>Seeds default drops for empty holiday boxes, fireworks, lucky pouches, GM Gift, and Season 9 boxes.</value></data>
   <data name="HolidayBoxContentsUpdatePlugInClassic_Name" xml:space="preserve"><value>Holiday box contents (Classic 0.97d)</value></data>
   <data name="HolidayBoxContentsUpdatePlugInClassic_Description" xml:space="preserve"><value>Seeds default drops for empty Classic holiday boxes (Firecracker and Olive of Love).</value></data>
+  <data name="LocalizeEventNoticesUpdatePlugIn_Name" xml:space="preserve">
+    <value>Bilingual event notices and command answers</value>
+  </data>
+  <data name="LocalizeEventNoticesUpdatePlugIn_Description" xml:space="preserve">
+    <value>Adds Vietnamese translations to untouched English event announcements, invasion notices, and chat command defaults while keeping any texts changed by the host.</value>
+  </data>
 </root>

@@ -1041,4 +1041,10 @@
   <data name="HolidayBoxContentsUpdatePlugInSeason6_Description" xml:space="preserve"><value>Thêm tỉ lệ rớt mặc định cho các hộp quà lễ hội còn trống, pháo hoa, túi may mắn, Quà tặng GM và hộp Season 9.</value></data>
   <data name="HolidayBoxContentsUpdatePlugInClassic_Name" xml:space="preserve"><value>Nội dung hộp quà lễ hội (Cổ điển 0.97d)</value></data>
   <data name="HolidayBoxContentsUpdatePlugInClassic_Description" xml:space="preserve"><value>Thêm tỉ lệ rớt mặc định cho các hộp quà Cổ điển còn trống (Pháo hoa và Nhành Ô-liu).</value></data>
+  <data name="LocalizeEventNoticesUpdatePlugIn_Name" xml:space="preserve">
+    <value>Thông báo sự kiện và phản hồi lệnh song ngữ</value>
+  </data>
+  <data name="LocalizeEventNoticesUpdatePlugIn_Description" xml:space="preserve">
+    <value>Bổ sung bản dịch tiếng Việt cho các thông báo sự kiện, xâm lăng và tin nhắn lệnh mặc định còn nguyên tiếng Anh, giữ nguyên các nội dung chủ server đã chỉnh sửa.</value>
+  </data>
 </root>

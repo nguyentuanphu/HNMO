@@ -3,7 +3,7 @@
 import { SpeechBalloons } from './game/speechBalloons.js';
 import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from './render/missingAssets.js';
 import { setHostTimeZone } from './hostTimeZone.js';
-import { availableLanguages, currentLanguage, initLanguage, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
+import { availableLanguages, currentLanguage, hasSavedLanguage, initLanguage, localText, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
 import { loadGameName } from './gameName.js';
 import { appendSeasonToUrl, parseLaunchSeason, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
 import { installMobileBridge } from './mobileBridge.js';
@@ -200,8 +200,15 @@ const showLanguage = (language: Language) => {
   const fb = document.getElementById('hnmoStageFacebook');
   if (fb) { const label = vi ? 'HNMO trên Facebook' : 'HNMO on Facebook'; fb.title = label; fb.setAttribute('aria-label', label); }
 };
+let activeLanguageConnection: Connection | null = null;
+const sendAccountLanguage = (connection: Connection | null | undefined, language: Language) => {
+  if (!connection || connection.closed) return;
+  try { connection.send('ClientToServer', 'HnmoAccountLanguage', { Language: language }); } catch { /* closing */ }
+};
 const chooseLanguage = (language: Language, from: HTMLElement) => {
-  void setLanguage(language).catch(() => showLanguage(currentLanguage()));
+  void setLanguage(language)
+    .then(() => { if (activeLanguageConnection) sendAccountLanguage(activeLanguageConnection, language); })
+    .catch(() => showLanguage(currentLanguage()));
   if (!from.closest('#loginLanguage')) from.blur(); // the game's keys (I, C, …) go back to the game
 };
 // The other languages of public/data/lang/index.json go into the list.
@@ -2231,7 +2238,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   setSeason(server.season);
   resetRealmFeatures(server.season);
   const address = await fetchGameServerAddress(settings.relay, server.connect, server.id);
-  setStatus(`Logging in to ${address.host}:${address.port}…`);
+  setStatus(currentLanguage() === 'vi'
+    ? `Đang đăng nhập vào ${address.host}:${address.port}…`
+    : `Logging in to ${address.host}:${address.port}…`);
   resumeStep('loggingIn');
   const connection = ticket
     ? await loginWithTicket(settings.relay, address, settings.username, ticket)
@@ -2244,6 +2253,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     renderSavedAccounts();
   }
   state.connection = connection; // tests feed recorded packets through it (dispatch)
+  activeLanguageConnection = connection;
+  if (hasSavedLanguage() || currentLanguage() !== 'en') sendAccountLanguage(connection, currentLanguage());
   resumeStep('characters');
   // A logout the server answers, or a ban notice, closes the connection on purpose: no reconnect after it.
   let closedByServer = false;
@@ -2408,8 +2419,14 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       if (inChaosCastle(map) !== state.hero!.chaosCastle) await dressHero(character.classIndex);
       state.hero!.placeAt(x, y);
       void prewarmMapMonsters(warmer, map, () => state.mapNumber === map);
-      chat.add(`Welcome to ${mapName(map)}.`, 'system');
-      setStatus(`${mapName(map)}. Enter opens the chat; /move <map> warps.`, 1);
+      const place = mapName(map);
+      if (currentLanguage() === 'vi') {
+        chat.add(`Chào mừng đến ${place}.`, 'system');
+        setStatus(`${place}. Nhấn Enter để mở khung chat; /move <bản đồ> để dịch chuyển.`, 1);
+      } else {
+        chat.add(`Welcome to ${place}.`, 'system');
+        setStatus(`${place}. Enter opens the chat; /move <map> warps.`, 1);
+      }
     },
   });
   const online = state.online;
@@ -2765,7 +2782,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   };
   online.onObjectMessage = (speaker, _id, message) => showSpeechBalloon(speaker, message);
   online.onTalk = (npc) => { itemWindows.shop.repairShop = [243, 246, 251, 416, 578].includes(npc.monsterNumber ?? -1); };
-  inventory.onChange((what) => { if (what === 'buyFailed') chat.add('You cannot buy this item.', 'system'); });
+  inventory.onChange((what) => { if (what === 'buyFailed') chat.add(localText('You cannot buy this item.'), 'system'); });
   window.addEventListener('keydown', (event) => {
     if (isTyping(event)) return;
     const slot = HOTKEY_LETTERS.indexOf(event.key.toUpperCase() as typeof HOTKEY_LETTERS[number]);

@@ -8604,5 +8604,15 @@ namespace HNMO.GameServer.Properties {
         ///   Looks up a localized string similar to Handles keep-alive ping responses (0x71) sent by the game client..
         /// </summary>
         public static string PingResponseHandlerPlugIn_Description => ResourceManager.GetString("PingResponseHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to HNMO: account language sync (F5 70).
+        /// </summary>
+        public static string HnmoAccountLanguageHandlerPlugIn_Name => ResourceManager.GetString("HnmoAccountLanguageHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Updates the session culture and account message language when the game client sends its active UI language..
+        /// </summary>
+        public static string HnmoAccountLanguageHandlerPlugIn_Description => ResourceManager.GetString("HnmoAccountLanguageHandlerPlugIn_Description", resourceCulture)!;
     }
 }
