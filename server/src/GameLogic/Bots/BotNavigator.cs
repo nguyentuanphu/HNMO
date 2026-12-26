@@ -1253,6 +1253,12 @@ internal sealed class BotNavigator : AsyncDisposable
                 return;
             }
 
+            if (DateTime.UtcNow - this._player.LastAttackUtc > StuckTimeout)
+            {
+                // A bot which fights from one spot isn't meant.
+                BotHourReport.Of(this._player.GameContext).AddStuck(map.Definition);
+            }
+
             if (leaderToFollow is not null && ReferenceEquals(leaderToFollow.CurrentMap, map))
             {
                 await this.TravelTowardAsync(map, leaderToFollow.Position, cancellationToken).ConfigureAwait(false);
