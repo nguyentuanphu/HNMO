@@ -60,12 +60,45 @@ public sealed class BotPlayer : OfflinePlayer
     /// </summary>
     public bool AwaitsFaultRestart { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether a test run plays the character itself for a moment (see
+    /// <see cref="TestRuns.BotTestScript"/>). The bot neither walks nor fights meanwhile.
+    /// </summary>
+    internal bool IsPaused { get; set; }
+
+    /// <summary>
+    /// Gets or sets the fight of a test run in which the bot is. It then only fights, and goes nowhere by itself.
+    /// </summary>
+    internal TestRuns.BotTestFight? Fight
+    {
+        get;
+        set
+        {
+            field = value;
+            this.LastFight = value ?? this.LastFight;
+        }
+    }
+
+    /// <summary>
+    /// Gets the fight of a test run in which the bot is or was last. The kill which ends a fight is only counted after it.
+    /// </summary>
+    internal TestRuns.BotTestFight? LastFight { get; private set; }
+
+    /// <summary>Gets a value indicating whether the bot is just planning or walking its way.</summary>
+    internal bool IsNavigating => this._navigator?.IsEvaluating is true;
+
     /// <inheritdoc />
     public override async ValueTask StopAsync()
     {
         await this.StopNavigatorAsync().ConfigureAwait(false);
         await base.StopAsync().ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Fills up its potions and arrows.
+    /// </summary>
+    /// <returns>The task.</returns>
+    internal ValueTask RefillAsync() => this._navigator?.EnsurePotionsAsync() ?? ValueTask.CompletedTask;
 
     /// <inheritdoc />
     internal override void OnAiTickSucceeded()

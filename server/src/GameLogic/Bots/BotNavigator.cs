@@ -343,6 +343,9 @@ internal sealed class BotNavigator : AsyncDisposable
     private Point _travelPathTarget;
     private Point? _shoppingTarget;
 
+    /// <summary>The map on which the target of the current trip stands.</summary>
+    private GameMap? _tripMap;
+
     /// <summary>Target position of the current buff trip, or null, if there is none.</summary>
     private Point? _buffTarget;
 
@@ -404,6 +407,9 @@ internal sealed class BotNavigator : AsyncDisposable
         this._teamPlay = new BotTeamPlay(player, timeProvider);
         this._store = new BotStore(player, timeProvider);
     }
+
+    /// <summary>Gets a value indicating whether the bot is just planning or walking its way.</summary>
+    internal bool IsEvaluating => Volatile.Read(ref this._isEvaluating) != 0;
 
     /// <summary>Gets the time the bot plans with; it runs faster in a test run.</summary>
     private DateTime UtcNow => this._timeProvider.GetUtcNow().UtcDateTime;
@@ -871,7 +877,7 @@ internal sealed class BotNavigator : AsyncDisposable
         }
 
         if (BotFeaturePlugIn.GetConfiguration(this._player.GameContext) is { CarefulFighting: false }
-            || this._player.Caution.BeginRetreat(this._player, map, DateTime.UtcNow) is not { } place)
+            || this._player.Caution.BeginRetreat(this._player, map, this._player.Caution.UtcNow) is not { } place)
         {
             return false;
         }
@@ -915,7 +921,7 @@ internal sealed class BotNavigator : AsyncDisposable
     }
 
     private bool IsAvoided(GameMapDefinition map)
-        => this._player.Caution.IsMapAvoided(map.Number, DateTime.UtcNow)
+        => this._player.Caution.IsMapAvoided(map.Number, this._player.Caution.UtcNow)
            && map.Number != this._player.SelectedCharacter?.CharacterClass?.HomeMap?.Number;
 
     private async ValueTask WaitForLeaderAsync(GameMap map, Point place, CancellationToken cancellationToken)
@@ -1070,9 +1076,44 @@ internal sealed class BotNavigator : AsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Sends the bot to the merchant.
+    /// </summary>
+    /// <param name="merchantPosition">Where the merchant stands on the current map.</param>
+    internal void StartShoppingTrip(Point merchantPosition)
+    {
+        this._shoppingTarget = merchantPosition;
+        this._tripMap = this._player.CurrentMap;
+        this._player.IsOnShoppingTrip = true;
+    }
+
+    /// <summary>
+    /// Ends a trip to an NPC when the bot came to another map meanwhile, e.g. because it died: the same coordinates
+    /// lead nowhere there.
+    /// </summary>
+    private void ForgetTripOnOtherMap(GameMap map)
+    {
+        if ((this._shoppingTarget is null && this._buffTarget is null && this._chaosMachineTarget is null) || ReferenceEquals(this._tripMap, map))
+        {
+            return;
+        }
+
+        this._shoppingTarget = null;
+        this._buffTarget = null;
+        this._chaosMachineTarget = null;
+        this._player.IsOnShoppingTrip = false;
+        this._player.IsOnBuffTrip = false;
+        this._player.IsOnChaosMachineTrip = false;
+    }
+
+    /// <summary>
+    /// Decides what the bot does next and does it.
+    /// </summary>
+    /// <param name="cancellationToken">The token which ends the walk on shutdown.</param>
     internal async ValueTask EvaluateAsync(CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested
+            || this._player is BotPlayer { IsPaused: true } or BotPlayer { Fight: not null }
             || this._player.PlayerState.CurrentState != PlayerState.EnteredWorld
             || !this._player.IsAlive
             || this._player.CurrentMap is not { } map
@@ -1089,6 +1130,8 @@ internal sealed class BotNavigator : AsyncDisposable
             await this.EvaluateInsideMiniGameAsync(map, cancellationToken).ConfigureAwait(false);
             return;
         }
+
+        this.ForgetTripOnOtherMap(map);
 
         // Party bookkeeping: answer a pending invitation from a player once its human-like delay
         // passed (see BotPartyHandler).
@@ -1494,7 +1537,7 @@ internal sealed class BotNavigator : AsyncDisposable
         }
 
         this._nextShoppingCheckUtc = this.UtcNow + ShoppingCheckInterval;
-        if (!BotShoppingHandler.NeedsShopping(this._player))
+        if (BotTestWorld.IsLeftOut(this._player, BotTestParts.Shop) || !BotShoppingHandler.NeedsShopping(this._player))
         {
             return false;
         }
@@ -1530,8 +1573,7 @@ internal sealed class BotNavigator : AsyncDisposable
             await this._player.WarpToAsync(townGate).ConfigureAwait(false);
         }
 
-        this._shoppingTarget = merchantPosition;
-        this._player.IsOnShoppingTrip = true;
+        this.StartShoppingTrip(merchantPosition);
         this._player.Logger.LogDebug("Bot '{Name}' heads to the merchant for a shopping trip.", this._player.Name);
         return true;
     }
@@ -1637,6 +1679,7 @@ internal sealed class BotNavigator : AsyncDisposable
         }
 
         this._buffTarget = buffNpcPosition;
+        this._tripMap = this._player.CurrentMap;
         this._player.IsOnBuffTrip = true;
         this._player.Logger.LogDebug("Bot '{Name}' heads to the buff NPC for its free buff.", this._player.Name);
         return true;
@@ -1695,7 +1738,8 @@ internal sealed class BotNavigator : AsyncDisposable
         }
 
         this._nextChaosMachineCheckUtc = this.UtcNow + ChaosMachineCheckInterval;
-        if (BotChaosMachineHandler.GetChaosMachine(this._player.GameContext.Configuration) is not { } goblin
+        if (BotTestWorld.IsLeftOut(this._player, BotTestParts.ChaosMachine)
+            || BotChaosMachineHandler.GetChaosMachine(this._player.GameContext.Configuration) is not { } goblin
             || BotChaosMachineHandler.PlanNextMix(this._player, goblin) is not { } plan)
         {
             return false;
@@ -1743,6 +1787,7 @@ internal sealed class BotNavigator : AsyncDisposable
         // The bot leaves its hunting ground for the trip; its claim would keep other bots off it meanwhile.
         this._player.HuntingSpot = null;
         this._chaosMachineTarget = goblinPosition;
+        this._tripMap = this._player.CurrentMap;
         this._chaosMachineStandingPoint = standingPoint;
         this._player.IsOnChaosMachineTrip = true;
         this._player.Logger.LogDebug("Bot '{Name}' heads to the chaos machine.", this._player.Name);
@@ -2221,7 +2266,7 @@ internal sealed class BotNavigator : AsyncDisposable
     /// stacks the first time (covering bots generated before they were granted) and refills them once they
     /// run low, so the bot never goes without a way to heal or to keep casting.
     /// </summary>
-    private async ValueTask EnsurePotionsAsync()
+    internal async ValueTask EnsurePotionsAsync()
     {
         await this.EnsurePotionStackAsync(HealPotionNumber).ConfigureAwait(false);
         await this.EnsurePotionStackAsync(ManaPotionNumber).ConfigureAwait(false);
