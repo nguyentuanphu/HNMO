@@ -16,7 +16,7 @@ using HNMO.PlugIns;
 /// Configurable Buffer NPC plug-in (OFF by default) granting a curated set of buffs to characters up to a configured level.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Buffer NPC", Description = "Gives a configurable set of buffs to characters under an admin-configured level (OFF by default).")]
+[Display(Name = nameof(PlugInResources.BufferNpcPlugIn_Name), Description = nameof(PlugInResources.BufferNpcPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3E41F8B0-7D22-4C9E-A510-1B8A2C6D4E01")]
 public sealed class BufferNpcPlugIn :
     IPlayerTalkToNpcPlugIn,

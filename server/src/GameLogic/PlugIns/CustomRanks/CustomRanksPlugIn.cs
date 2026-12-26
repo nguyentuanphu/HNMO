@@ -19,7 +19,7 @@ using HNMO.PlugIns;
 /// resets, VIP tier, and completed achievements/missions, displaying active badges beside character names.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Custom Ranks & Titles", Description = "Awards custom titles by level, resets, VIP level, or achievements and shows them next to character names (OFF by default).")]
+[Display(Name = nameof(PlugInResources.CustomRanksPlugIn_Name), Description = nameof(PlugInResources.CustomRanksPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("B74F2D19-6A8C-4E05-9F31-1E8B4A7C2D53")]
 public sealed class CustomRanksPlugIn :
     IPlayerStateChangedPlugIn,

@@ -18,7 +18,7 @@ using HNMO.PlugIns;
 /// Spawns a hidden GameMaster NPC on a scheduled map; the first player(s) to talk to the GM win coins and zen (OFF by default).
 /// </summary>
 [PlugIn]
-[Display(Name = "Find the GM Event", Description = "Spawns a hidden GameMaster NPC on a map on a schedule; finding and talking to it awards coins and zen (OFF by default).")]
+[Display(Name = nameof(PlugInResources.FindTheGmInvasionPlugIn_Name), Description = nameof(PlugInResources.FindTheGmInvasionPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F18C42A9-65E1-4B3D-A790-8E2D61C4F902")]
 public sealed class FindTheGmInvasionPlugIn : BaseInvasionPlugIn<FindTheGmConfiguration>, ISupportDefaultCustomConfiguration, IPlayerTalkToNpcPlugIn, IDisabledByDefault
 {

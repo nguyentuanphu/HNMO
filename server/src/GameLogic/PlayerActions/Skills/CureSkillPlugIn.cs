@@ -13,7 +13,7 @@ using HNMO.PlugIns;
 /// skill data's <c>Delay</c> which both clients show (owner decision, 5 Dec 2026; the Season 9 tooltip said 20 seconds).
 /// </summary>
 [PlugIn]
-[Display(Name = "Cure skill", Description = "Cure (master skill of the High Elf): removes the debuffs of a player, cool time 3 seconds.")]
+[Display(Name = nameof(PlugInResources.CureSkillPlugIn_Name), Description = nameof(PlugInResources.CureSkillPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9B466CD8-A5FC-406E-990B-0C188C0CF77F")]
 public class CureSkillPlugIn : CooldownSkillPlugInBase
 {

@@ -31,7 +31,7 @@ using Microsoft.Extensions.Logging;
 /// and pays out Zen/coins safely.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Item Auction", Description = "Per-season Item Auction with escrow, last-minute extension, and Gremory Case delivery (OFF by default).")]
+[Display(Name = nameof(PlugInResources.ItemAuctionPlugIn_Name), Description = nameof(PlugInResources.ItemAuctionPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("B9E3A640-9C2F-4F4A-9B3C-8D2A7D1E4F10")]
 public sealed class ItemAuctionPlugIn :
     IFeaturePlugIn,

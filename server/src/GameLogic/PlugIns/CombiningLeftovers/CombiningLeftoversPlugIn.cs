@@ -24,7 +24,7 @@ using HNMO.PlugIns;
 /// lets players upgrade leftover Kundun boxes using jewels + Zen, and trade surplus boss/event items for coins/Zen/items.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Combining Leftovers", Description = "Upgrade leftover boxes with jewels and exchange surplus event materials (OFF by default).")]
+[Display(Name = nameof(PlugInResources.CombiningLeftoversPlugIn_Name), Description = nameof(PlugInResources.CombiningLeftoversPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D62C91E4-4A18-4D72-8F1B-3C5E9A204711")]
 public sealed class CombiningLeftoversPlugIn :
     IPlayerStateChangedPlugIn,
