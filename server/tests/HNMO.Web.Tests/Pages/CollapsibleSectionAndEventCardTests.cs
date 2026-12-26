@@ -65,7 +65,7 @@ public sealed class CollapsibleSectionAndEventCardTests
             .AddChildContent("<div id=\"inner-fields\">Inner Settings</div>"));
 
         Assert.That(cut.Find(".event-card__summary").TextContent, Does.Contain("Players get 100 Zen."));
-        Assert.That(cut.FindAll("#inner-fields"), Is.Empty);
+        Assert.That(cut.Find("#inner-fields").ParentElement?.GetAttribute("hidden"), Is.EqualTo("until-found"));
     }
 
     [Test]
@@ -94,12 +94,11 @@ public sealed class CollapsibleSectionAndEventCardTests
             .Add(x => x.InitiallyExpanded, true)
             .AddChildContent("<div id=\"sec-body\">Body</div>"));
 
-        var btn = cut1.Find("button.collapsible-section__header");
-        Assert.That(btn.GetAttribute("type"), Is.EqualTo("button"));
+        var btn = cut1.Find(".collapsible-section__header");
         Assert.That(btn.GetAttribute("aria-expanded"), Is.EqualTo("true"));
 
         btn.Click();
-        Assert.That(cut1.FindAll("#sec-body"), Is.Empty);
+        Assert.That(cut1.Find("#sec-body").ParentElement?.GetAttribute("hidden"), Is.EqualTo("until-found"));
         var setInvocation = this._context.JSInterop.Invocations["localStorage.setItem"].Last();
         var savedKey = (string)setInvocation.Arguments[0]!;
         var savedVal = (string)setInvocation.Arguments[1]!;
@@ -113,8 +112,38 @@ public sealed class CollapsibleSectionAndEventCardTests
             .Add(x => x.InitiallyExpanded, true)
             .AddChildContent("<div id=\"sec-body\">Body</div>"));
 
-        cut2.WaitForAssertion(() => Assert.That(cut2.FindAll("#sec-body"), Is.Empty), TimeSpan.FromSeconds(5));
-        Assert.That(cut2.Find("button.collapsible-section__header").GetAttribute("aria-expanded"), Is.EqualTo("false"));
+        cut2.WaitForAssertion(() => Assert.That(cut2.Find("#sec-body").ParentElement?.GetAttribute("hidden"), Is.EqualTo("until-found")), TimeSpan.FromSeconds(5));
+        Assert.That(cut2.Find(".collapsible-section__header").GetAttribute("aria-expanded"), Is.EqualTo("false"));
+    }
+
+    [Test]
+    public void CollapsibleSection_TypingIntoField_FoldAndReopen_PreservesValue()
+    {
+        var typedValue = string.Empty;
+        var cut = this._context.Render<CollapsibleSection>(p => p
+            .Add(x => x.Title, "AutoPlay")
+            .Add(x => x.StorageKey, "autoplay")
+            .Add(x => x.InitiallyExpanded, true)
+            .AddChildContent(builder =>
+            {
+                builder.OpenElement(0, "input");
+                builder.AddAttribute(1, "id", "typed-field");
+                builder.AddAttribute(2, "type", "text");
+                builder.AddAttribute(3, "value", typedValue);
+                builder.AddAttribute(4, "oninput", EventCallback.Factory.Create<ChangeEventArgs>(this, e => typedValue = e.Value?.ToString() ?? string.Empty));
+                builder.CloseElement();
+            }));
+
+        cut.Find("#typed-field").Input("12345");
+        Assert.That(typedValue, Is.EqualTo("12345"));
+
+        var btn = cut.Find(".collapsible-section__header");
+        btn.Click(); // fold
+        Assert.That(cut.Find("#typed-field").ParentElement?.GetAttribute("hidden"), Is.EqualTo("until-found"));
+
+        btn.Click(); // reopen
+        Assert.That(cut.Find("#typed-field").ParentElement?.HasAttribute("hidden"), Is.False);
+        Assert.That(cut.Find("#typed-field").GetAttribute("value"), Is.EqualTo("12345"));
     }
 
     [Test]
@@ -158,12 +187,12 @@ public sealed class CollapsibleSectionAndEventCardTests
             cut.WaitForAssertion(() => Assert.That(cut.FindAll("#gmCharName"), Has.Count.EqualTo(1)), TimeSpan.FromSeconds(10));
 
             // Fold the Assign / Update GM Permissions section.
-            cut.Find("#gm-assign button.collapsible-section__header").Click();
-            Assert.That(cut.FindAll("#gmCharName"), Is.Empty);
+            cut.Find("#gm-assign .collapsible-section__header").Click();
+            Assert.That(cut.Find("#gm-assign .card-body").GetAttribute("hidden"), Is.EqualTo("until-found"));
 
             // Click Edit in the GM table below -> form opens and populates character name.
             cut.FindAll("button").First(b => b.TextContent.Trim() == "Edit").Click();
-            cut.WaitForAssertion(() => Assert.That(cut.FindAll("#gmCharName"), Has.Count.EqualTo(1)), TimeSpan.FromSeconds(5));
+            cut.WaitForAssertion(() => Assert.That(cut.Find("#gm-assign .card-body").HasAttribute("hidden"), Is.False), TimeSpan.FromSeconds(5));
             Assert.That(cut.Find("#gmCharName").GetAttribute("value"), Is.EqualTo("AdminGM"));
         }
         finally

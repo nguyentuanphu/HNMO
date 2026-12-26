@@ -3,50 +3,47 @@
 @inject NavigationManager NavigationManager
 
 @* One event: picture, name, one switch, "Start now", the sentence which explains the result, and the settings. *@
-<section class="card event-card @(this.IsOn ? null : "event-card--off")" id="@this.Id" aria-label="@this.Title">
-    <div class="card-header event-card__head">
-        <button type="button"
-                class="btn btn-sm btn-link text-body text-decoration-none p-0 me-1 event-card__fold"
-                title="@(this._isExpanded ? EventText.L("Collapse section", "Thu gọn mục") : EventText.L("Expand section", "Mở rộng mục"))"
-                aria-expanded="@(this._isExpanded ? "true" : "false")"
-                aria-label="@(this._isExpanded ? EventText.L("Collapse section", "Thu gọn mục") : EventText.L("Expand section", "Mở rộng mục"))"
-                @onclick="this.ToggleFoldAsync">
+<details class="card event-card @(this.IsOn ? null : "event-card--off")" id="@this.Id" aria-label="@this.Title" open="@this._isExpanded">
+    <summary class="card-header event-card__head"
+             style="cursor: pointer; list-style: none;"
+             @onclick="this.ToggleFoldAsync"
+             @onclick:preventDefault="true">
+        <span class="btn btn-sm btn-link text-body text-decoration-none p-0 me-1 event-card__fold"
+              title="@(this._isExpanded ? EventText.L("Collapse section", "Thu gọn mục") : EventText.L("Expand section", "Mở rộng mục"))"
+              aria-expanded="@(this._isExpanded ? "true" : "false")"
+              aria-label="@(this._isExpanded ? EventText.L("Collapse section", "Thu gọn mục") : EventText.L("Expand section", "Mở rộng mục"))">
             <span class="oi @(this._isExpanded ? "oi-chevron-bottom" : "oi-chevron-right")" aria-hidden="true"></span>
-        </button>
+        </span>
         @this.Picture
-        <div class="event-card__title" role="button" @onclick="this.ToggleFoldAsync">
+        <div class="event-card__title">
             <h4 class="h6 mb-0">@this.Title</h4>
             @if (!string.IsNullOrEmpty(this.About)) { <small class="text-muted">@this.About</small> }
         </div>
         @if (this.OnStart.HasDelegate)
         {
-            <button type="button" class="btn btn-sm btn-outline-warning" title="@this.StartHint" @onclick="this.OnStart">@EventText.L("Start now", "Bắt đầu ngay")</button>
+            <button type="button" class="btn btn-sm btn-outline-warning" title="@this.StartHint" @onclick="this.OnStart" @onclick:stopPropagation="true">@EventText.L("Start now", "Bắt đầu ngay")</button>
         }
         @if (this.HasSwitch)
         {
-            <div class="form-check form-switch event-card__switch mb-0">
+            <div class="form-check form-switch event-card__switch mb-0" @onclick:stopPropagation="true">
                 <input id="@(this.Id)-on" class="form-check-input" type="checkbox" role="switch" checked="@this.IsOn" @onchange="this.SwitchAsync" aria-label="@this.Title" />
                 <label class="form-check-label" for="@(this.Id)-on">@(this.IsOn ? EventText.L("On", "Đang bật") : EventText.L("Off", "Đang tắt"))</label>
             </div>
         }
-    </div>
-    @if (this._isExpanded || !string.IsNullOrEmpty(this.Summary) || !this.IsOn)
-    {
-        <div class="card-body">
-            @if (!string.IsNullOrEmpty(this.Summary) || !this.IsOn)
-            {
-                <p class="event-card__summary @(this._isExpanded ? null : "mb-0")" aria-live="polite">
-                    @if (!this.IsOn) { <strong>@EventText.L("Off.", "Đang tắt.")</strong>@(" ") }
-                    @this.Summary
-                </p>
-            }
-            @if (this._isExpanded)
-            {
-                @this.ChildContent
-            }
+    </summary>
+    <div class="card-body" hidden="@(this._isExpanded || !string.IsNullOrEmpty(this.Summary) || !this.IsOn ? null : "until-found")">
+        @if (!string.IsNullOrEmpty(this.Summary) || !this.IsOn)
+        {
+            <p class="event-card__summary @(this._isExpanded ? null : "mb-0")" aria-live="polite">
+                @if (!this.IsOn) { <strong>@EventText.L("Off.", "Đang tắt.")</strong>@(" ") }
+                @this.Summary
+            </p>
+        }
+        <div class="event-card__content" hidden="@(this._isExpanded ? null : "until-found")">
+            @this.ChildContent
         </div>
-    }
-</section>
+    </div>
+</details>
 
 @code {
     private bool _isExpanded = true;
