@@ -23,3 +23,12 @@ document.addEventListener('click', event => {
     status.hidden = false; status.textContent = document.documentElement.lang === 'vi' ? 'Chưa thể vào game. Hãy thử lại; phiên tài khoản của bạn vẫn được giữ.' : 'The game could not be opened. Try again; your account session is still available.';
   }).finally(() => target.removeAttribute('aria-busy'));
 });
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const target = event.target instanceof Element ? event.target : document.activeElement;
+  const openDetails = target?.closest<HTMLDetailsElement>('details[open]') ?? document.querySelector<HTMLDetailsElement>('header details[open]');
+  if (!openDetails) return;
+  openDetails.open = false;
+  openDetails.querySelector<HTMLElement>('summary')?.focus();
+});

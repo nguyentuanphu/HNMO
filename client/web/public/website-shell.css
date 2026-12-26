@@ -86,3 +86,8 @@ body[data-website-page="game"].stage-world:not(.stage-dialog) #loginForm > #hnmo
 body[data-website-page="game"].stage-pending:not(.stage-world) #hnmo-dev-credit {
   visibility: hidden !important;
 }
+
+:is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--gold, #dfb669);
+  outline-offset: 2px;
+}
