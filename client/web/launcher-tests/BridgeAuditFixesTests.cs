@@ -1954,6 +1954,12 @@ public sealed class BridgeAuditFixesTests
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var dbPort = ((IPEndPoint)listener.LocalEndpoint).Port;
+        if (!createDbVersion)
+        {
+            // Nothing can hold the port of a database which doesn't exist yet: the launcher refuses a start on a taken port.
+            listener.Stop();
+        }
+
         _ = Task.Run(async () =>
         {
             while (true)
