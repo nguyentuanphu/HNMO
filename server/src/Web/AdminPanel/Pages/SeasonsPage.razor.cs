@@ -580,7 +580,8 @@ public partial class SeasonsPage : IDisposable
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
             // The switches on the page keep showing what is in the file.
-            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "SeasonsPage.PutSwitchesBackAsync failed"));
+            this.Logger.LogError(ex, "SeasonsPage.PutSwitchesBackAsync failed");
+            this._errors.Add(L(HostSettingsUnreadableException.SeasonsNotTakenBackEn, HostSettingsUnreadableException.SeasonsNotTakenBackVi));
             return;
         }
 
