@@ -66,9 +66,65 @@ public class HostExtensions
     {
     }
 
+    /// <summary>Creates the builder of the host, or <c>null</c> to use the default generic builder.</summary>
+    /// <param name="args">The arguments of the command line.</param>
+    /// <returns>The builder, or <c>null</c>.</returns>
+    public virtual Microsoft.Extensions.Hosting.IHostApplicationBuilder? CreateBuilder(string[] args) => null;
+
+    /// <summary>Builds a host from a builder made by <see cref="CreateBuilder"/>.</summary>
+    /// <param name="builder">The builder.</param>
+    /// <returns>The built host.</returns>
+    public virtual Microsoft.Extensions.Hosting.IHost BuildHost(Microsoft.Extensions.Hosting.IHostApplicationBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        if (builder is Microsoft.Extensions.Hosting.HostApplicationBuilder generic)
+        {
+            return generic.Build();
+        }
+
+        if (builder.GetType().GetMethod("Build", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public, Type.EmptyTypes) is { } build
+            && typeof(Microsoft.Extensions.Hosting.IHost).IsAssignableFrom(build.ReturnType))
+        {
+            return (Microsoft.Extensions.Hosting.IHost)build.Invoke(builder, null)!;
+        }
+
+        throw new InvalidOperationException($"Override {nameof(this.BuildHost)} for the builder {builder.GetType().FullName}.");
+    }
+
+    /// <summary>Configures the built host before it starts.</summary>
+    /// <param name="host">The built host.</param>
+    public virtual void ConfigureHost(Microsoft.Extensions.Hosting.IHost host)
+    {
+    }
+
     /// <summary>Adds the plug-ins which aren't in the assemblies of the game. Usually these are all others which are loaded.</summary>
     /// <param name="plugInManager">The plug-ins.</param>
     public virtual void AddPlugIns(PlugInManager plugInManager) => plugInManager.DiscoverAndRegisterPlugIns();
+
+    /// <summary>Adds services which start before the server containers and end after them.</summary>
+    /// <param name="services">The services.</param>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="realm">The realm.</param>
+    /// <param name="options">The startup options.</param>
+    public virtual void AddServicesBeforeContainers(
+        IServiceCollection services,
+        Microsoft.Extensions.Configuration.IConfiguration configuration,
+        RealmProfile realm,
+        StartupOptions options)
+    {
+    }
+
+    /// <summary>Adds services which start after the server containers and end before them.</summary>
+    /// <param name="services">The services.</param>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="realm">The realm.</param>
+    /// <param name="options">The startup options.</param>
+    public virtual void AddServicesAfterContainers(
+        IServiceCollection services,
+        Microsoft.Extensions.Configuration.IConfiguration configuration,
+        RealmProfile realm,
+        StartupOptions options)
+        => this.AddServices(services);
 
     /// <summary>Adds more services. Hosted ones start after the servers, and end before them.</summary>
     /// <param name="services">The services.</param>

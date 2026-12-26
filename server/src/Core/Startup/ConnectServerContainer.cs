@@ -70,11 +70,24 @@ public sealed class ConnectServerContainer(
     /// <inheritdoc />
     protected override async Task StartInnerAsync(CancellationToken cancellationToken)
     {
-        using var context = persistenceContextProvider.CreateNewConfigurationContext();
-        foreach (var definition in await context.GetAsync<ConnectServerDefinition>(cancellationToken).ConfigureAwait(false))
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            await this.StartServerAsync(definition).ConfigureAwait(false);
+            using var context = persistenceContextProvider.CreateNewConfigurationContext();
+            foreach (var definition in await context.GetAsync<ConnectServerDefinition>(cancellationToken).ConfigureAwait(false))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await this.StartServerAsync(definition).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // The host and panel must still start when loading the connect servers fails.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            this.Logger.LogError(exception, "The connect servers couldn't be loaded.");
         }
     }
 
@@ -100,15 +113,22 @@ public sealed class ConnectServerContainer(
             return;
         }
 
+        var startedWithoutThrow = false;
         try
         {
             await server.StartAsync().ConfigureAwait(false);
+            startedWithoutThrow = true;
         }
 #pragma warning disable CA1031 // The other servers have to start.
         catch (Exception exception)
 #pragma warning restore CA1031
         {
             this.Logger.LogError(exception, "The connect server {Server} couldn't be started.", settings.Description);
+        }
+
+        if (startedWithoutThrow && server.ServerState != ServerState.Started)
+        {
+            this.Logger.LogError("The connect server {Server} doesn't run; it is {State}.", settings.Description, server.ServerState);
         }
     }
 

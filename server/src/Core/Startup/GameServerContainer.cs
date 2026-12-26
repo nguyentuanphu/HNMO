@@ -98,9 +98,22 @@ public sealed class GameServerContainer(
     /// <inheritdoc />
     protected override async Task StartInnerAsync(CancellationToken cancellationToken)
     {
-        foreach (var definition in (await this.GetDefinitionsAsync(cancellationToken).ConfigureAwait(false)).OrderBy(x => x.ServerID))
+        try
         {
-            this.AddServer(definition);
+            foreach (var definition in (await this.GetDefinitionsAsync(cancellationToken).ConfigureAwait(false)).OrderBy(x => x.ServerID))
+            {
+                this.AddServer(definition);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // The host and panel must still start when loading the game servers fails.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            this.Logger.LogError(exception, "The game servers couldn't be loaded.");
         }
     }
 

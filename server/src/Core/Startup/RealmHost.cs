@@ -7,6 +7,7 @@ namespace HNMO.Startup;
 using System.IO;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Seasons;
 using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Persistence;
@@ -111,12 +112,35 @@ public sealed class RealmHost(HostExtensions? extensions = null)
     }
 
     /// <summary>Sends numbers, traces and the log to a collector. All realms have the same name there.</summary>
-    private static void AddTelemetry(HostApplicationBuilder builder)
+    private static void AddTelemetry(IHostApplicationBuilder builder)
     {
         var meters = new MetricsRegistry();
         meters.AddNetworkMeters();
         meters.AddMeters(GameLogic.Metrics.Meters);
         builder.AddOpenTelemetry("hnmo").AddOpenTelemetryMetrics(meters);
+    }
+
+    private static void AddLoadedConfiguration(IConfigurationManager target, ConfigurationManager loaded)
+    {
+        var source = new Microsoft.Extensions.Configuration.ChainedConfigurationSource { Configuration = loaded };
+        var commandLineIndex = -1;
+        for (var i = 0; i < target.Sources.Count; i++)
+        {
+            if (target.Sources[i] is Microsoft.Extensions.Configuration.CommandLine.CommandLineConfigurationSource)
+            {
+                commandLineIndex = i;
+                break;
+            }
+        }
+
+        if (commandLineIndex >= 0)
+        {
+            target.Sources.Insert(commandLineIndex, source);
+        }
+        else
+        {
+            target.Sources.Add(source);
+        }
     }
 
     /// <summary>Uses the stored way to find the own address, if the settings of the program have none. An argument wins over both.</summary>
@@ -142,14 +166,38 @@ public sealed class RealmHost(HostExtensions? extensions = null)
             return;
         }
 
-        await services.GetRequiredService<ChatServerContainer>().StartServersAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await services.GetRequiredService<ChatServerContainer>().StartServersAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // The rest goes on, so that the host and the panel stay reachable.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            logger.LogError(exception, "The chat server doesn't run.");
+        }
+
         try
         {
             await services.GetRequiredService<GameServerContainer>().StartServersAsync(cancellationToken).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (GameServerRestartException exception)
         {
             // The rest goes on, so that the host can change the settings and start the game servers again.
+            logger.LogError(exception, "The game servers don't run.");
+        }
+#pragma warning disable CA1031 // Any other container error also leaves the host and the panel running.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
             logger.LogError(exception, "The game servers don't run.");
         }
     }
@@ -173,7 +221,13 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         }
 
         var options = new StartupOptions(args, this.GetVariable);
-        var builder = new HostApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true, Configuration = configuration });
+        var builder = this._extensions.CreateBuilder(args)
+            ?? new HostApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true, Configuration = configuration });
+        if (!ReferenceEquals(builder.Configuration, configuration))
+        {
+            AddLoadedConfiguration(builder.Configuration, configuration);
+        }
+
         if (collectors is not null)
         {
             AddTelemetry(builder);
@@ -194,8 +248,8 @@ public sealed class RealmHost(HostExtensions? extensions = null)
             });
         }
 
-        builder.Services.AddRealm(realm, args, options, configuration, this._extensions);
-        return builder.Build();
+        builder.Services.AddRealm(realm, args, options, builder.Configuration, this._extensions);
+        return this._extensions.BuildHost(builder);
     }
 
     private async Task RunHostAsync(IHost host, RealmProfile realm, CancellationToken cancellationToken)
@@ -215,11 +269,13 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         await services.GetRequiredService<PlugInLoader>().LoadAsync(cancellationToken).ConfigureAwait(false);
         await services.GetRequiredService<StoredConfigurationCheck>().RunAsync(cancellationToken).ConfigureAwait(false);
         await this._extensions.OnDatabaseReadyAsync(services, cancellationToken).ConfigureAwait(false);
+        this._extensions.ConfigureHost(host);
 
         var changes = services.GetRequiredService<ConfigurationChangeSwitch>();
         try
         {
             await host.StartAsync(cancellationToken).ConfigureAwait(false);
+            await this.RecoverSharedCoinsAsync(services, realm, logger, cancellationToken).ConfigureAwait(false);
             changes.Connect(services.GetRequiredService<ConfigurationChangeHandler>());
             await StartServersAsync(services, logger, cancellationToken).ConfigureAwait(false);
             this.Started?.Invoke(services);
@@ -245,5 +301,53 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         }
 
         await ended.Task.ConfigureAwait(false);
+    }
+
+    private async Task RecoverSharedCoinsAsync(
+        IServiceProvider services,
+        RealmProfile realm,
+        Microsoft.Extensions.Logging.ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        if (SharedAccountStore.Current is not ICoordinatedSharedCoinStore store)
+        {
+            return;
+        }
+
+        var realmId = SharedCoinRealm.Resolve(null, this.GetVariable, realm.Season);
+        try
+        {
+            var report = await SharedCoinCoordinator.RecoverAsync(
+                store,
+                services.GetRequiredService<IPersistenceContextProvider>(),
+                realmId,
+                logger,
+                cancellationToken).ConfigureAwait(false);
+            if (!report.LockAcquired)
+            {
+                logger.LogInformation("Skipped startup shared-coin recovery for {Realm}; another recovery already holds the lock.", realmId);
+            }
+            else if (report.FoundCount > 0)
+            {
+                logger.LogInformation(
+                    "Recovered shared coins for {Realm}: found {Found}, committed {Committed}, rolled back {RolledBack}, skipped active {Skipped}, indeterminate {Indeterminate}.",
+                    realmId,
+                    report.FoundCount,
+                    report.CommittedCount,
+                    report.RolledBackCount,
+                    report.SkippedActiveCount,
+                    report.IndeterminateCount);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // Failure of startup coin recovery is logged and must not prevent the host or panel from starting.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            logger.LogError(exception, "Shared-coin recovery failed for {Realm} at startup.", realmId);
+        }
     }
 }

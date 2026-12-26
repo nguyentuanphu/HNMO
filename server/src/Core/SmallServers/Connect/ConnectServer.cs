@@ -227,55 +227,80 @@ public class ConnectServer : HNMO.Interfaces.IConnectServer, IConnectionSource
             this._lifecycleLock.Release();
         }
 
-        var idleTimeout = GatewayClientSession.ResolveEffectiveIdleTimeout(this.Settings.Timeout);
-        var primary = this.CreateConfiguredListener(this.Settings.ClientListenerPort, bridge: false, idleTimeout);
-
-        var bound = await this.TryBindPrimaryWithRetriesAsync(primary, retryCts.Token).ConfigureAwait(false);
-        await this._lifecycleLock.WaitAsync().ConfigureAwait(false);
+        Listener? primary = null;
+        BridgeListenerHost? bridgeHost = null;
         try
         {
-            if (!bound || retryCts.IsCancellationRequested || this.ServerState != ServerState.Starting)
+            var idleTimeout = GatewayClientSession.ResolveEffectiveIdleTimeout(this.Settings.Timeout);
+            primary = this.CreateConfiguredListener(this.Settings.ClientListenerPort, bridge: false, idleTimeout);
+
+            var bound = await this.TryBindPrimaryWithRetriesAsync(primary, retryCts.Token).ConfigureAwait(false);
+            await this._lifecycleLock.WaitAsync().ConfigureAwait(false);
+            try
             {
-                primary.Stop();
+                if (!bound || retryCts.IsCancellationRequested || this.ServerState != ServerState.Starting)
+                {
+                    primary.Stop();
+                    this.CleanupStartupTokenUnlocked();
+                    this.ServerState = ServerState.Stopped;
+                    return;
+                }
+
+                var effectivePrimaryPort = primary.BoundPort > 0 ? primary.BoundPort : this.Settings.ClientListenerPort;
+                bridgeHost = new BridgeListenerHost(
+                    effectivePrimaryPort,
+                    bridgePort => this.CreateConfiguredListener(bridgePort, bridge: true, idleTimeout),
+                    this._logger,
+                    this.Settings.ListenerBacklog);
+                bridgeHost.Start();
+
+                var variantLabel = $"{this.ClientVersion.Season}.{this.ClientVersion.Episode} {this.Settings.Client.Description}".Trim();
+                this._primaryListener = primary;
+                this._bridgeHost = bridgeHost;
+                this._endpointRegistration = EndpointRegistry.Register(() => new EndpointSnapshot(
+                    Role: "ConnectServer",
+                    ServerId: this.Settings.ServerId,
+                    ClientVariant: variantLabel,
+                    PrimaryBindAddress: "0.0.0.0",
+                    PrimaryPort: effectivePrimaryPort,
+                    PrimaryState: primary.IsBound ? EndpointBindState.Bound : EndpointBindState.Stopped,
+                    AdvertisedHost: null,
+                    AdvertisedPort: effectivePrimaryPort,
+                    BridgeBindAddress: "127.0.0.1",
+                    BridgePort: bridgeHost.BridgePort,
+                    BridgeState: bridgeHost.State,
+                    BridgeError: bridgeHost.Error,
+                    BridgeAttempts: bridgeHost.Attempts,
+                    BridgeBoundUtc: bridgeHost.BoundUtc));
+
                 this.CleanupStartupTokenUnlocked();
-                this.ServerState = ServerState.Stopped;
-                return;
+                this.ServerState = ServerState.Started;
+                this._logger.LogInformation("Finished starting ConnectServer {ServerId} on port {Port}.", this.Settings.ServerId, effectivePrimaryPort);
+            }
+            finally
+            {
+                this._lifecycleLock.Release();
+            }
+        }
+        catch
+        {
+            bridgeHost?.Dispose();
+            primary?.Stop();
+            await this._lifecycleLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                this.CleanupStartupTokenUnlocked();
+                if (this.ServerState == ServerState.Starting)
+                {
+                    this.ServerState = ServerState.Stopped;
+                }
+            }
+            finally
+            {
+                this._lifecycleLock.Release();
             }
 
-            var effectivePrimaryPort = primary.BoundPort > 0 ? primary.BoundPort : this.Settings.ClientListenerPort;
-            var bridgeHost = new BridgeListenerHost(
-                effectivePrimaryPort,
-                bridgePort => this.CreateConfiguredListener(bridgePort, bridge: true, idleTimeout),
-                this._logger,
-                this.Settings.ListenerBacklog);
-            bridgeHost.Start();
-
-            var variantLabel = $"{this.ClientVersion.Season}.{this.ClientVersion.Episode} {this.Settings.Client.Description}".Trim();
-            this._primaryListener = primary;
-            this._bridgeHost = bridgeHost;
-            this._endpointRegistration = EndpointRegistry.Register(() => new EndpointSnapshot(
-                Role: "ConnectServer",
-                ServerId: this.Settings.ServerId,
-                ClientVariant: variantLabel,
-                PrimaryBindAddress: "0.0.0.0",
-                PrimaryPort: effectivePrimaryPort,
-                PrimaryState: primary.IsBound ? EndpointBindState.Bound : EndpointBindState.Stopped,
-                AdvertisedHost: null,
-                AdvertisedPort: effectivePrimaryPort,
-                BridgeBindAddress: "127.0.0.1",
-                BridgePort: bridgeHost.BridgePort,
-                BridgeState: bridgeHost.State,
-                BridgeError: bridgeHost.Error,
-                BridgeAttempts: bridgeHost.Attempts,
-                BridgeBoundUtc: bridgeHost.BoundUtc));
-
-            this.CleanupStartupTokenUnlocked();
-            this.ServerState = ServerState.Started;
-            this._logger.LogInformation("Finished starting ConnectServer {ServerId} on port {Port}.", this.Settings.ServerId, effectivePrimaryPort);
-        }
-        finally
-        {
-            this._lifecycleLock.Release();
+            throw;
         }
     }
 

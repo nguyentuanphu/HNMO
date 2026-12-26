@@ -47,6 +47,7 @@ public static class RealmServices
         AddPersistence(services, realm, args, configuration, extensions);
         AddSmallServers(services);
         AddGameServers(services, realm, configuration);
+        extensions.AddServicesBeforeContainers(services, configuration, realm, options);
 
         // They start in this order and end in the opposite one, so that the game servers can still tell the others that players leave.
         AddContainer<ConnectServerContainer>(services);
@@ -54,7 +55,7 @@ public static class RealmServices
         AddContainer<GameServerContainer>(services);
         services.AddSingleton<IConnectServerInstanceManager>(x => x.GetRequiredService<ConnectServerContainer>());
         services.AddSingleton<IGameServerInstanceManager>(x => x.GetRequiredService<GameServerContainer>());
-        extensions.AddServices(services);
+        extensions.AddServicesAfterContainers(services, configuration, realm, options);
         return services;
     }
 

@@ -25,6 +25,10 @@ public partial class Player
         {
             this._culture = value is null ? null : PlayerLanguage.Find(value.LanguageIsoCode);
             this._account = value;
+            if (value is not null)
+            {
+                Seasons.SharedCoinCoordinator.EnsureBaseline(value);
+            }
         }
     }
 

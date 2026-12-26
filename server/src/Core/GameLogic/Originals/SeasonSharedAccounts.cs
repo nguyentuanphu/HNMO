@@ -43,5 +43,6 @@ public static class SeasonSharedAccounts
     /// <param name="player">The player.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><c>false</c> if nothing was saved, or if nobody knows it. Then the saves of the player are blocked.</returns>
-    internal static ValueTask<bool> SaveWithCoordinatedCoinsAsync(ICoordinatedSharedCoinStore store, Player player, CancellationToken cancellationToken = default) => new(false);
+    internal static async ValueTask<bool> SaveWithCoordinatedCoinsAsync(ICoordinatedSharedCoinStore store, Player player, CancellationToken cancellationToken = default)
+        => (await SharedCoinCoordinator.SaveWithCoordinatedCoinsAsync(store, player, cancellationToken).ConfigureAwait(false)).IsSaved;
 }

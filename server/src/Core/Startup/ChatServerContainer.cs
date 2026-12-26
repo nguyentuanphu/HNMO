@@ -28,6 +28,7 @@ public sealed class ChatServerContainer(
     : ServerContainerBase(logger)
 {
     private bool _isInitialized;
+    private bool _isAdded;
 
     /// <inheritdoc />
     public override async Task StartServersAsync(CancellationToken cancellationToken)
@@ -37,7 +38,22 @@ public sealed class ChatServerContainer(
             return;
         }
 
-        await chatServer.StartAsync().ConfigureAwait(false);
+        try
+        {
+            await chatServer.StartAsync().ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // The host and the other servers stay up when the chat server can't start.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            this.Logger.LogError(exception, "The chat server {Server} couldn't be started.", chatServer.Description);
+            return;
+        }
+
         if (chatServer.ServerState != ServerState.Started)
         {
             this.Logger.LogError("The chat server {Server} doesn't run; it is {State}.", chatServer.Description, chatServer.ServerState);
@@ -47,19 +63,45 @@ public sealed class ChatServerContainer(
     /// <inheritdoc />
     protected override async Task StartInnerAsync(CancellationToken cancellationToken)
     {
-        using var context = persistenceContextProvider.CreateNewConfigurationContext();
-        var definitions = await context.GetAsync<ChatServerDefinition>(cancellationToken).ConfigureAwait(false);
-        if (definitions.FirstOrDefault() is not { } definition)
+        ChatServerDefinition? definition = null;
+        try
         {
-            this.Logger.LogWarning("There are no settings of a chat server.");
-            return;
-        }
+            using var context = persistenceContextProvider.CreateNewConfigurationContext();
+            var definitions = await context.GetAsync<ChatServerDefinition>(cancellationToken).ConfigureAwait(false);
+            if (definitions.FirstOrDefault() is not { } first)
+            {
+                this.Logger.LogWarning("There are no settings of a chat server.");
+                return;
+            }
 
-        var settings = definition.ConvertToSettings();
-        settings.PreAuthGate = hostSettings.PreAuthGate;
-        initialize(settings);
-        this._isInitialized = true;
-        servers.Add(chatServer);
+            definition = first;
+            var settings = definition.ConvertToSettings();
+            settings.PreAuthGate = hostSettings.PreAuthGate;
+            initialize(settings);
+            this._isInitialized = true;
+            servers.Add(chatServer);
+            this._isAdded = true;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // The host and panel must still start when configuring the chat server fails.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            this._isInitialized = false;
+            if (definition is not null)
+            {
+                servers.Add(chatServer);
+                this._isAdded = true;
+                this.Logger.LogError(exception, "The chat server {Server} couldn't be made.", definition.Description);
+            }
+            else
+            {
+                this.Logger.LogError(exception, "The chat server couldn't be loaded.");
+            }
+        }
     }
 
     /// <inheritdoc />
@@ -68,7 +110,13 @@ public sealed class ChatServerContainer(
         if (this._isInitialized)
         {
             this._isInitialized = false;
+            this._isAdded = false;
             await this.ShutdownAsync(chatServer).ConfigureAwait(false);
+            servers.Remove(chatServer);
+        }
+        else if (this._isAdded)
+        {
+            this._isAdded = false;
             servers.Remove(chatServer);
         }
     }
