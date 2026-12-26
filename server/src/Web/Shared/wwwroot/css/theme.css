@@ -722,8 +722,8 @@ label {
   .nav-tabs .nav-link,
   .nav-pills .nav-link,
   .quickgrid .col-title {
-    min-height: 40px;
-    min-width: 40px;
+    min-height: 44px;
+    min-width: 44px;
   }
 
   .btn-link {

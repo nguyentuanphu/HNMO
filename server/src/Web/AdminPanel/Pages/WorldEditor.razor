@@ -42,7 +42,7 @@ else
                     <select id="we-map-select" class="form-select form-select-sm" value="@this._selectedMap.GetId()" @onchange="this.OnMapChangedAsync">
                         @foreach (var map in this._maps)
                         {
-                            <option value="@map.GetId()">@($"{map.Number}: {map.Name.ToString()}")</option>
+                            <option value="@map.GetId()">@map.Name.ToString()</option>
                         }
                     </select>
                 </div>
