@@ -125,7 +125,7 @@
     body[data-website-page="game"] .website-back-home { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); bottom: auto; min-height: 36px; min-width: 72px; padding: 0 12px; font-size: 13px; }
     body.hnmo-offline #mobileHud, body.hnmo-offline #hud, body.hnmo-offline #touchBar, body.hnmo-offline #touchFight { pointer-events: none !important; opacity: 0.45 !important; }
     #stageLabels { position: fixed; inset: 0; pointer-events: none; z-index: 20; overflow: hidden; }
-    #stageBrand { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); font: 600 12px/1 Georgia, serif; letter-spacing: .4em; color: var(--gold); opacity: .55; text-shadow: 0 1px 2px #000; }
+    #stageBrand { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); font: 600 12px/1 'Palatino Linotype', 'Times New Roman', serif; letter-spacing: .4em; color: var(--gold); opacity: .55; text-shadow: 0 1px 2px #000; }
     .stage-label { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 1px; padding: 2px 8px; border-radius: 4px; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 6px #000; color: #d8d2c0; font: 12px/1.2 system-ui, sans-serif; opacity: .8; }
     .stage-label b { font-size: 13px; color: #f2e6c4; }
     .stage-label small { font-size: 11px; color: #b9b3a3; }
@@ -256,6 +256,13 @@
     body.in-world #hnmoCommunityCorner, body.stage-dialog #hnmoCommunityCorner, body:has(#hud:not([hidden])) #hnmoCommunityCorner { display: none !important; }
     #hnmoCommunityCorner { position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); z-index: 35; display: inline-flex; align-items: center; gap: 6px; pointer-events: auto; }
     #hnmoCommunityCorner a { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(16, 20, 30, 0.55); border: 1px solid rgba(212, 175, 55, 0.25); color: rgba(230, 232, 239, 0.65); text-decoration: none; transition: color 0.15s, border-color 0.15s, background 0.15s; }
+    /* A finger needs 40 pixels. */
+    @media (pointer: coarse) {
+      #hnmoCommunityCorner a { width: 40px; height: 40px; }
+      #loginLanguage button { height: 40px; min-width: 44px; }
+      #loginGuide { display: inline-flex; align-items: center; min-height: 40px; }
+      body[data-website-page="game"] .website-back-home { min-height: 40px; }
+    }
     #hnmoCommunityCorner a:hover, #hnmoCommunityCorner a:focus-visible { color: var(--gold); border-color: var(--gold); background: rgba(27, 20, 8, 0.85); outline: 2px solid var(--gold); outline-offset: 1px; }
     .map-picker { position: fixed; right: 12px; top: 12px; display: flex; gap: 8px; align-items: center; }
     .map-picker label { color: var(--muted); font-size: 12px; }

@@ -33,6 +33,18 @@
       "perLevel": 1
     },
     {
+      "name": "cloakOfDeathDamageAbsorb",
+      "caption": {"en": "Damage Absorption in % (Cloak of Death)"},
+      "values": 13,
+      "perLevel": 2
+    },
+    {
+      "name": "cloakOfDeathDamageIncrease",
+      "caption": {"en": "Damage Increase in % (Cloak of Death)"},
+      "values": 21,
+      "perLevel": 1
+    },
+    {
       "name": "damageIncreaseWeapons",
       "caption": {"en": "Damage Increase (Weapons)"},
       "values": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 31, 36, 42, 49, 57, 66]
@@ -118,6 +130,30 @@
       "caption": {"en": "Damage Increase in % (3rd Wings and Capes)"},
       "values": 39,
       "perLevel": 2
+    },
+    {
+      "name": "wingsOfChaosDamageAbsorb",
+      "caption": {"en": "Damage Absorption in % (Wings of Chaos)"},
+      "values": 30,
+      "perLevel": 2
+    },
+    {
+      "name": "wingsOfChaosDamageIncrease",
+      "caption": {"en": "Damage Increase in % (Wings of Chaos)"},
+      "values": 33,
+      "perLevel": 1
+    },
+    {
+      "name": "wingsOfMagicAndLifeDamageAbsorb",
+      "caption": {"en": "Damage Absorption in % (Wings of Magic and Life)"},
+      "values": 29,
+      "perLevel": 2
+    },
+    {
+      "name": "wingsOfMagicAndLifeDamageIncrease",
+      "caption": {"en": "Damage Increase in % (Wings of Magic and Life)"},
+      "values": 35,
+      "perLevel": 1
     }
   ],
   "default": {
@@ -211,6 +247,14 @@
       "requirements": {
         "strengthPerOptionLevel": 4
       }
+    },
+    {
+      "name": "wingsOfChaos",
+      "defense": {"table": "defenseBonus2ndWings"}
+    },
+    {
+      "name": "wingsOfMagicAndLife",
+      "defense": {"table": "defenseBonus2ndWings"}
     }
   ],
   "profileRules": [

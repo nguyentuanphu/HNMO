@@ -39,7 +39,6 @@
             <th>
                 <div class="d-flex flex-column gap-1">
                     <div class="input-group"><span class="input-group-text"><span class="oi oi-magnifying-glass" aria-hidden="true"></span></span><input type="search" class="form-control" placeholder="@Resources.Search" @bind="@this.PlugInController.NameFilter" @bind:event="oninput"/></div>
-                    <div class="input-group input-group-sm"><span class="input-group-text"><span class="oi oi-magnifying-glass" aria-hidden="true"></span></span><input type="search" class="form-control" placeholder="@Resources.PluginType" @bind="@this.PlugInController.TypeFilter" @bind:event="oninput"/></div>
                 </div>
             </th>
             <th>
@@ -65,9 +64,6 @@
                         <MarkedText Marked=@this.PlugInController.NameFilter Text=@item.PlugInDescription />
                     </details>
                 }
-                <div class="small text-muted mt-1">
-                    <MarkedText Marked=@this.PlugInController.TypeFilter Text=@item.TypeName />
-                </div>
             </td>
             <td class="text-nowrap">
                 <OnOffSwitch IsOn="@item.IsActive" Name="@item.PlugInName" Hint="@(item.IsActive ? HelpResources.PageHelpHintDisable : HelpResources.PageHelpHintEnable)" OnChange="@(async isOn => await (isOn ? this.PlugInController.ActivateAsync(item) : this.PlugInController.DeactivateAsync(item)))" />

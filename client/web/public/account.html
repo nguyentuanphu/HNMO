@@ -77,13 +77,14 @@
   <link rel="stylesheet" href="/website-themes.css">
   <script type="module" src="/js/websiteThemeEntry.js"></script>
 <link rel="stylesheet" href="/website-shell.css">
+  <script src="/website-shell.js" defer></script>
 <script type="module" src="/js/websiteShellEntry.js"></script>
 </head>
 <body data-page-label="Account" data-website-page="account">
   <main>
     <header>
       <h1><img data-brand-logo alt="" width="48" height="48" hidden><span data-game-name></span></h1>
-      <a href="/account.html?play=1" data-enter-game>Play the game →</a>
+      <a href="/account.html?play=1" data-enter-game style="display:inline-flex;align-items:center;min-height:40px">Play the game →</a>
       <span role="group" aria-label="Page language" style="display:inline-flex;gap:6px"><button type="button" data-site-language="en" data-account-language="en">English</button><button type="button" data-site-language="vi" data-account-language="vi">Tiếng Việt</button></span>
     </header>
 
@@ -266,7 +267,7 @@
   <script type="module" src="/js/accountRegistration.js"></script>
   <script type="module">
     import { deviceId } from '/js/deviceId.js';
-    import { giftCodeIdentityText } from '/js/giftCodeIdentity.js';
+    import { giftCodeCoinsNote, giftCodeIdentityText } from '/js/giftCodeIdentity.js';
     // The gift code panel (English and Vietnamese): the account's name and password are checked by the game server
     // through this site's bridge, which lists the characters; the code is then entered for the chosen character.
     const TEXT = {
@@ -326,7 +327,7 @@
       return t(answer.result)
         .replace('%code', answer.code ?? '').replace('%character', answer.character ?? '').replace('%reward', answer.reward ? rewardText(answer.reward) : '')
         .replace('%tries', String(answer.triesLeft ?? 0)).replace('%retry', answer.retryAt ? sydney(answer.retryAt) : '-')
-        .replace('%start', d.start ? sydney(d.start) : '-').replace('%min', String(minMax[0] ?? '')).replace('%max', String(minMax[1] ?? ''));
+        .replace('%start', d.start ? sydney(d.start) : '-').replace('%min', String(minMax[0] ?? '')).replace('%max', String(minMax[1] ?? '')) + giftCodeCoinsNote(answer.coinsLeftOut, lang);
     }
     function errorText(status, body) {
       if (status === 401) return t('loginWrong');

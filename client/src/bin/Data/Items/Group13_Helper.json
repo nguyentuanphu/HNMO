@@ -25,6 +25,7 @@
             "ru": "Поглощение 20% урона",
             "tl": "Isipsip ang 20% ng Pinsala",
             "uk": "Поглинання 20% шкоди",
+            "vi": "Hấp thụ 20% sát thương",
             "zh-CN": "伤害吸收 20%",
             "zh-TW": "吸收20%傷害"
           }
@@ -41,6 +42,7 @@
             "ru": "Макс. HP +50 увеличен.",
             "tl": "Tumaas ang Max HP +50",
             "uk": "Макс HP +50 збільшено",
+            "vi": "Tăng HP tối đa +50",
             "zh-TW": "最大生命值+50增加"
           }
         },
@@ -77,7 +79,8 @@
         "de": "Imp",
         "es": "Diablillo",
         "pl": "Chochlik",
-        "pt": "Diabrete"
+        "pt": "Diabrete",
+        "vi": "Imp"
       },
       "description": [
         {
@@ -92,6 +95,7 @@
             "ru": "Увеличение урона от атак и волшебства на 30%.",
             "tl": "Dagdagan ang pag-atake at Wizardry Dmg nang 30%",
             "uk": "Збільшує шкоду від атаки та магії на 30%",
+            "vi": "Tăng 30% sát thương và phép thuật",
             "zh-TW": "攻擊力和魔法傷害增加30%"
           }
         },
@@ -183,6 +187,7 @@
             "ru": "Увеличение урона на 15%",
             "tl": "Dagdagan ang Pinsala nang 15%",
             "uk": "Збільшення шкоди на 15%",
+            "vi": "Tăng 15% sát thương",
             "zh-CN": "伤害提高 15%",
             "zh-TW": "增加 15% 傷害"
           }
@@ -199,6 +204,7 @@
             "ru": "Поглощение 10% урона",
             "tl": "Isipsip ang 10% ng Pinsala",
             "uk": "Поглинання 10% шкоди",
+            "vi": "Hấp thụ 10% sát thương",
             "zh-CN": "伤害吸收 10%",
             "zh-TW": "吸收10%傷害"
           }
@@ -237,7 +243,8 @@
         "de": "Dunkles Pferd",
         "es": "Caballo Oscuro",
         "pl": "Mroczny Koń",
-        "pt": "Cavalo negro"
+        "pt": "Cavalo negro",
+        "vi": "Dark Horse"
       },
       "tags": ["mount", "flying", "darkLordPet", "valuable"],
       "description": [
@@ -296,7 +303,8 @@
         "de": "Vertrag (Beschwörung)",
         "es": "Contrato (Invocación)",
         "pl": "Kontrakt (przywołanie)",
-        "pt": "Contrato (Invocação)"
+        "pt": "Contrato (Invocação)",
+        "vi": "Hợp Đồng (Triệu Hồi)"
       },
       "description": [
         {
@@ -428,6 +436,7 @@
             "ru": "Прочность: [{durability}]",
             "tl": "Katatagan: [{durability}]",
             "uk": "Довговічність: [{durability}]",
+            "vi": "Độ bền: [{durability}]",
             "zh-TW": "耐久性：[{durability}]"
           }
         },
@@ -450,6 +459,7 @@
             "ru": "{monster} Кольцо Трансформации",
             "tl": "{monster} Singsing ng Pagbabago",
             "uk": "{monster} Перстень трансформації",
+            "vi": "Nhẫn Biến Hình {monster}",
             "zh-TW": "{monster} 變身戒指"
           },
           "values": {"monster": "monsterName:2"},
@@ -467,6 +477,7 @@
             "ru": "{monster} Кольцо Трансформации",
             "tl": "{monster} Singsing ng Pagbabago",
             "uk": "{monster} Перстень трансформації",
+            "vi": "Nhẫn Biến Hình {monster}",
             "zh-TW": "{monster} 變身戒指"
           },
           "values": {"monster": "monsterName:7"},
@@ -484,6 +495,7 @@
             "ru": "{monster} Кольцо Трансформации",
             "tl": "{monster} Singsing ng Pagbabago",
             "uk": "{monster} Перстень трансформації",
+            "vi": "Nhẫn Biến Hình {monster}",
             "zh-TW": "{monster} 變身戒指"
           },
           "values": {"monster": "monsterName:14"},
@@ -501,6 +513,7 @@
             "ru": "{monster} Кольцо Трансформации",
             "tl": "{monster} Singsing ng Pagbabago",
             "uk": "{monster} Перстень трансформації",
+            "vi": "Nhẫn Biến Hình {monster}",
             "zh-TW": "{monster} 變身戒指"
           },
           "values": {"monster": "monsterName:8"},
@@ -518,6 +531,7 @@
             "ru": "{monster} Кольцо Трансформации",
             "tl": "{monster} Singsing ng Pagbabago",
             "uk": "{monster} Перстень трансформації",
+            "vi": "Nhẫn Biến Hình {monster}",
             "zh-TW": "{monster} 變身戒指"
           },
           "values": {"monster": "monsterName:9"},
@@ -535,6 +549,7 @@
             "ru": "{monster} Кольцо Трансформации",
             "tl": "{monster} Singsing ng Pagbabago",
             "uk": "{monster} Перстень трансформації",
+            "vi": "Nhẫn Biến Hình {monster}",
             "zh-TW": "{monster} 變身戒指"
           },
           "values": {"monster": "monsterName:41"},
@@ -699,6 +714,7 @@
             "ru": "Используется для улучшения крыльев.",
             "tl": "Ginagamit sa pag-upgrade ng mga pakpak",
             "uk": "Використовується для покращення крил",
+            "vi": "Dùng để nâng cấp cánh",
             "zh-TW": "用於升級翅膀"
           },
           "levels": [0, 0]
@@ -715,6 +731,7 @@
             "ru": "Используется для объединения накидки лорда и плаща воина.",
             "tl": "Ginagamit sa pagsasama-sama ng Cape of Lord at Warrior's Cloak",
             "uk": "Використовується для поєднання накидки лорда та плаща воїна",
+            "vi": "Dùng để tạo áo choàng của Chúa Tể và Thiết Binh",
             "zh-TW": "用於組合領主斗篷和戰士斗篷"
           },
           "levels": [1, 1]
@@ -740,6 +757,7 @@
             "ru": "Герб монарха",
             "tl": "Crest of monarch",
             "uk": "Герб монарха",
+            "vi": "Huy hiệu của vua",
             "zh-TW": "君主的紋章"
           },
           "color": "yellow",
@@ -796,6 +814,7 @@
             "ru": "{stat} Увеличивает 1~3 очка характеристик.",
             "tl": "{stat} Tumataas ng 1~3 stat point",
             "uk": "{stat} Збільшує 1–3 очки статистики",
+            "vi": "{stat} tăng 1~3 điểm chỉ số",
             "zh-CN": "{stat} 增加 1～3 点属性",
             "zh-TW": "{stat} 增加1~3點屬性點"
           },
@@ -813,6 +832,7 @@
             "ru": "{stat} Возможно понижение показателя с 1 по 9.",
             "tl": "{stat} Posibleng bawasan ang stat 1~9 point",
             "uk": "{stat} Можливе зниження характеристики на 1~9 балів",
+            "vi": "{stat} có thể giảm 1~9 điểm chỉ số",
             "zh-CN": "{stat} 可减少 1～9 点属性",
             "zh-TW": "{stat} 可減少屬性1~9點"
           },
@@ -830,6 +850,7 @@
             "ru": "Его можно использовать, если предмет удален.",
             "tl": "Maaari itong magamit kapag tinanggal ang item.",
             "uk": "Його можна використовувати з вилученим предметом.",
+            "vi": "Chỉ dùng được khi đã tháo trang bị.",
             "zh-CN": "卸下装备后方可使用。",
             "zh-TW": "它可以在移除物品的情況下使用。"
           },
@@ -848,6 +869,7 @@
             "ru": "Может быть оснащен Темный Лорд.",
             "tl": "Maaaring gamitan ng Dark Lord",
             "uk": "Може бути оснащений Темний Лорд",
+            "vi": "Dùng cho Chúa Tể",
             "zh-CN": "适用职业：圣导师",
             "zh-TW": "可由黑暗領主配備"
           },
@@ -874,6 +896,7 @@
             "ru": "ЭНЕ",
             "tl": "ENG",
             "uk": "ЕНЕ",
+            "vi": "Năng lượng",
             "zh-CN": "智力",
             "zh-TW": "能量"
           },
@@ -888,6 +911,7 @@
             "ru": "ВЫН",
             "tl": "STA",
             "uk": "ВИТ",
+            "vi": "Thể lực",
             "zh-CN": "体力",
             "zh-TW": "體力"
           },
@@ -902,6 +926,7 @@
             "ru": "ЛВК",
             "tl": "AGI",
             "uk": "СПР",
+            "vi": "Nhanh nhẹn",
             "zh-CN": "敏捷",
             "zh-TW": "敏捷"
           },
@@ -916,6 +941,7 @@
             "ru": "СИЛ",
             "tl": "STR",
             "uk": "СИЛ",
+            "vi": "Sức mạnh",
             "zh-CN": "力量",
             "zh-TW": "力量"
           },
@@ -930,6 +956,7 @@
             "ru": "Командование",
             "tl": "Pamumuno",
             "uk": "Командування",
+            "vi": "Lệnh",
             "zh-CN": "统率",
             "zh-TW": "統率"
           }
@@ -1056,6 +1083,7 @@
             "ru": "Используется при входе в Кровавый Замок.",
             "tl": "Ginagamit kapag pumapasok sa Blood Castle",
             "uk": "Використовується при вході в Кривавий замок",
+            "vi": "Dùng để vào Huyết Lâu",
             "zh-TW": "進入血色城堡時使用"
           }
         },
@@ -1111,6 +1139,7 @@
             "ru": "Награда, полученная при возвращении в Архангельск",
             "tl": "Natanggap ang gantimpala nang ibalik sa Arkanghel",
             "uk": "Нагорода отримана після повернення до Архангела",
+            "vi": "Nhận thưởng khi trả lại cho Tổng Thiên Sứ",
             "zh-TW": "回到大天使身邊時獲得的獎勵"
           },
           "color": "darkRed"
@@ -1130,6 +1159,7 @@
             "ru": "Волшебный урон: 107 ~ 110",
             "tl": "Pinsala ng Wizardry: 107 ~ 110",
             "uk": "Пошкодження магії: 107 ~ 110",
+            "vi": "Phép thuật: 107 ~ 110",
             "zh-TW": "魔法傷害: 107 ~ 110"
           },
           "levels": [0, 0]
@@ -1146,6 +1176,7 @@
             "ru": "Урон одной рукой: 110 ~ 120",
             "tl": "Pinsala ng Isang Kamay: 110 ~ 120",
             "uk": "Пошкодження однією рукою: 110 ~ 120",
+            "vi": "Sát thương một tay: 110 ~ 120",
             "zh-TW": "單手傷害: 110 ~ 120"
           },
           "levels": [1, 1]
@@ -1162,6 +1193,7 @@
             "ru": "Двуручный урон: 120 ~ 140",
             "tl": "Pinsala ng Dalawang Kamay: 120 ~ 140",
             "uk": "Пошкодження двома руками: 120 ~ 140",
+            "vi": "Sát thương hai tay: 120 ~ 140",
             "zh-TW": "雙手傷害: 120 ~ 140"
           },
           "levels": [2, 2]
@@ -1178,6 +1210,7 @@
             "ru": "Скорость атаки: 20",
             "tl": "Bilis ng pag-atake: 20",
             "uk": "Швидкість атаки: 20",
+            "vi": "Tốc độ: 20",
             "zh-TW": "攻擊速度：20"
           },
           "levels": [0, 0]
@@ -1194,6 +1227,7 @@
             "ru": "Скорость атаки: 35",
             "tl": "Bilis ng pag-atake: 35",
             "uk": "Швидкість атаки: 35",
+            "vi": "Tốc độ: 35",
             "zh-TW": "攻擊速度：35"
           },
           "levels": [1, 1]
@@ -1210,6 +1244,7 @@
             "ru": "Скорость атаки: 35",
             "tl": "Bilis ng pag-atake: 35",
             "uk": "Швидкість атаки: 35",
+            "vi": "Tốc độ: 35",
             "zh-TW": "攻擊速度：35"
           },
           "levels": [2, 2]
@@ -1226,6 +1261,7 @@
             "ru": "Требование к прочности: 132",
             "tl": "Kinakailangan ng Lakas: 132",
             "uk": "Вимоги до міцності: 132",
+            "vi": "Sức mạnh yêu cầu: 132",
             "zh-TW": "強度要求：132"
           },
           "levels": [0, 0]
@@ -1242,6 +1278,7 @@
             "ru": "Требование к прочности: 381",
             "tl": "Kinakailangan ng Lakas: 381",
             "uk": "Вимоги до міцності: 381",
+            "vi": "Sức mạnh yêu cầu: 381",
             "zh-TW": "強度要求：381"
           },
           "levels": [1, 1]
@@ -1258,6 +1295,7 @@
             "ru": "Требование к прочности: 140",
             "tl": "Kinakailangan ng Lakas: 140",
             "uk": "Вимоги до міцності: 140",
+            "vi": "Sức mạnh yêu cầu: 140",
             "zh-TW": "強度要求：140"
           },
           "levels": [2, 2]
@@ -1274,6 +1312,7 @@
             "ru": "Требование к ловкости: 32",
             "tl": "Kinakailangan sa Liksi: 32",
             "uk": "Вимоги до спритності: 32",
+            "vi": "Nhanh nhẹn yêu cầu: 32",
             "zh-TW": "敏捷性需求：32"
           },
           "levels": [0, 0]
@@ -1290,6 +1329,7 @@
             "ru": "Требование к ловкости: 149",
             "tl": "Kinakailangan sa Liksi: 149",
             "uk": "Вимоги до спритності: 149",
+            "vi": "Nhanh nhẹn yêu cầu: 149",
             "zh-TW": "敏捷性需求：149"
           },
           "levels": [1, 1]
@@ -1306,6 +1346,7 @@
             "ru": "Требование к ловкости: 350",
             "tl": "Kinakailangan sa Liksi: 350",
             "uk": "Вимоги до спритності: 350",
+            "vi": "Nhanh nhẹn yêu cầu: 350",
             "zh-TW": "敏捷性需求：350"
           },
           "levels": [2, 2]
@@ -1325,6 +1366,7 @@
             "ru": "Удача (шанс успеха «Драгоценности души» +25%)",
             "tl": "Suwerte (rate ng tagumpay ng Jewel of Soul +25%)",
             "uk": "Удача (швидкість успіху Jewel of Soul +25%)",
+            "vi": "May mắn (tỉ lệ thành công của Ngọc Tâm Linh +25%)",
             "zh-TW": "幸運（靈魂寶石成功率+25%）"
           },
           "color": "blue"
@@ -1341,6 +1383,7 @@
             "ru": "Удача (коэффициент критического урона +5%)",
             "tl": "Swerte (critical damage rate +5%)",
             "uk": "Удача (рівень критичної шкоди +5%)",
+            "vi": "May mắn (tỉ lệ sát thương chí mạng +5%)",
             "zh-TW": "幸運（暴擊傷害率+5%）"
           },
           "color": "blue"
@@ -1357,6 +1400,7 @@
             "ru": "Волшебный урон 53% увеличивается",
             "tl": "Wizardry Dmg 53% tumaas",
             "uk": "Wizardry Dmg 53% зростання",
+            "vi": "Phép thuật tăng 53%",
             "zh-TW": "魔法傷害 53% 上漲"
           },
           "color": "blue",
@@ -1375,6 +1419,7 @@
             "ru": "Увеличение магического урона +уровень/20",
             "tl": "Taasan ang Wizardry Dmg +level/20",
             "uk": "Збільшити Wizardry Dmg +level/20",
+            "vi": "Tăng phép thuật +cấp độ/20",
             "zh-TW": "增加魔法傷害+level/20"
           },
           "color": "blue",
@@ -1392,6 +1437,7 @@
             "ru": "Увеличение урона от волшебства +2%",
             "tl": "Dagdagan ang Wizardry Dmg +2%",
             "uk": "Збільшити шкоду магії +2%",
+            "vi": "Tăng phép thuật +2%",
             "zh-TW": "增加魔法傷害+2%"
           },
           "color": "blue",
@@ -1409,6 +1455,7 @@
             "ru": "Навык циклонной резки (Мана:{mana})",
             "tl": "Kasanayan sa Cyclone Cutting (Mana:{mana})",
             "uk": "Навички Cyclone Cutting (Мана:{mana})",
+            "vi": "Kỹ năng Chém xoáy (Mana: {mana})",
             "zh-TW": "旋風切割技能（法力：{mana}）"
           },
           "values": {"mana": "skillMana:22"},
@@ -1432,6 +1479,7 @@
             "ru": "Увеличение урона +2%",
             "tl": "Palakihin ang Pinsala +2%",
             "uk": "Збільшення шкоди +2%",
+            "vi": "Tăng sát thương +2%",
             "zh-TW": "增加傷害+2%"
           },
           "color": "blue",
@@ -1449,6 +1497,7 @@
             "ru": "Навык «Тройной выстрел» (Мана:{mana})",
             "tl": "Triple Shot skill (Mana:{mana})",
             "uk": "Навичка «Потрійний постріл» (мана:{mana})",
+            "vi": "Kỹ năng Bắn ba tên (Mana: {mana})",
             "zh-TW": "三重射擊技能（法力：{mana}）"
           },
           "values": {"mana": "skillMana:24"},
@@ -1472,6 +1521,7 @@
             "ru": "Увеличение урона +2%",
             "tl": "Palakihin ang Pinsala +2%",
             "uk": "Збільшення шкоди +2%",
+            "vi": "Tăng sát thương +2%",
             "zh-TW": "增加傷害+2%"
           },
           "color": "blue",
@@ -1489,6 +1539,7 @@
             "ru": "Отличный урон +10%",
             "tl": "Napakahusay na Damage rate +10%",
             "uk": "Відмінний рівень шкоди +10%",
+            "vi": "Tỉ lệ sát thương hoàn hảo +10%",
             "zh-TW": "優 破損率+10%"
           },
           "color": "blue"
@@ -1505,6 +1556,7 @@
             "ru": "Увеличение скорости атаки (волшебства) +7",
             "tl": "Dagdagan ang bilis ng Pag-atake(Wizardry) +7",
             "uk": "Збільшити швидкість атаки (чарівництво) +7",
+            "vi": "Tăng tốc độ tấn công (phép) +7",
             "zh-TW": "增加攻擊（魔法）速度+7"
           },
           "color": "blue"
@@ -1521,6 +1573,7 @@
             "ru": "Увеличивает скорость получения жизни после охоты на монстров +жизнь/8.",
             "tl": "Pinapataas ang rate ng pagkuha ng Buhay pagkatapos manghuli ng mga halimaw +buhay/8",
             "uk": "Збільшує швидкість отримання життя після полювання на монстрів + життя/8",
+            "vi": "Phục hồi HP khi giết quái vật +HP/8",
             "zh-TW": "狩獵怪物後生命獲得率增加+life/8"
           },
           "color": "blue"
@@ -1543,6 +1596,7 @@
             "ru": "Абсолютный Посох Архангела",
             "tl": "Ganap na Staff ng Arkanghel",
             "uk": "Абсолютний посох Архангела",
+            "vi": "Trượng Tuyệt Đối Tổng Thiên Sứ",
             "zh-TW": "大天使的絕對法杖"
           },
           "color": "yellow",
@@ -1560,6 +1614,7 @@
             "ru": "Абсолютный Меч Архангела",
             "tl": "Ganap na Espada ng Arkanghel",
             "uk": "Абсолютний Меч Архангела",
+            "vi": "Kiếm Tuyệt Đối Tổng Thiên Sứ",
             "zh-TW": "絕對大天使之劍"
           },
           "color": "yellow",
@@ -1577,6 +1632,7 @@
             "ru": "Абсолютный арбалет Архангела",
             "tl": "Ganap na Crossbow ng Arkanghel",
             "uk": "Абсолютний арбалет Архангела",
+            "vi": "Nỏ Tuyệt Đối Tổng Thiên Sứ",
             "zh-TW": "大天使的絕對弩"
           },
           "color": "yellow",
@@ -1634,6 +1690,7 @@
             "ru": "Можно выбросить после уровня 40.",
             "tl": "Maaaring i-drop pagkatapos ng level 40",
             "uk": "Можна викинути після рівня 40",
+            "vi": "Có thể rơi ra từ cấp 40",
             "zh-TW": "等級 40 後可掉落"
           },
           "levels": [1, 1]
@@ -1650,6 +1707,7 @@
             "ru": "Можно выбросить после уровня 80.",
             "tl": "Maaaring i-drop pagkatapos ng level 80",
             "uk": "Можна викинути після рівня 80",
+            "vi": "Có thể rơi ra từ cấp 80",
             "zh-TW": "等級 80 後可掉落"
           },
           "levels": [2, 2]
@@ -1694,6 +1752,7 @@
             "ru": "Кольцо Воина",
             "tl": "Singsing ng mandirigma",
             "uk": "Перстень Воїна",
+            "vi": "Nhẫn Chiến Binh",
             "zh-TW": "戰士之戒"
           },
           "color": "yellow",
@@ -1711,6 +1770,7 @@
             "ru": "Кольцо славы",
             "tl": "Singsing ng kaluwalhatian",
             "uk": "Перстень слави",
+            "vi": "Nhẫn Danh Dự",
             "zh-TW": "榮耀之戒"
           },
           "color": "yellow",
@@ -2126,6 +2186,7 @@
             "ru": "Используется в воскрешении Темной Лошади.",
             "tl": "Ginamit sa Dark Horse resurrection",
             "uk": "Використовується у воскресінні Dark Horse",
+            "vi": "Dùng để hồi sinh Dark Horse",
             "zh-TW": "用於黑馬復活"
           },
           "levels": [0, 0]
@@ -2142,6 +2203,7 @@
             "ru": "Используется при воскрешении Темного Ворона.",
             "tl": "Ginamit sa Dark Raven resurrection",
             "uk": "Використовується у воскресінні Dark Raven",
+            "vi": "Dùng để hồi sinh Quạ Tinh",
             "zh-TW": "用於暗鴉復活"
           },
           "levels": [1, 1]
@@ -2160,6 +2222,7 @@
             "ru": "{name} (Темная лошадка)",
             "tl": "{name} (Maitim na kabayo)",
             "uk": "{name} (Темна конячка)",
+            "vi": "{name} Dark Horse",
             "zh-TW": "{name} (黑馬)"
           },
           "levels": [0, 0]
@@ -2176,6 +2239,7 @@
             "ru": "{name} (Темный ворон)",
             "tl": "{name} (Dark Raven)",
             "uk": "{name} (Темний ворон)",
+            "vi": "{name} Quạ Tinh",
             "zh-TW": "{name} (暗鴉)"
           },
           "levels": [1, 1]
@@ -2214,6 +2278,7 @@
             "ru": "Фрагмент рога можно сделать, используя Божественную защиту Богини и фрагмент брони.",
             "tl": "Ang fragment ng sungay ay maaaring gawin gamit ang Banal na proteksyon ng Diyosa at fragment ng baluti.",
             "uk": "Фрагмент рогу можна зробити за допомогою Божественного захисту Богині та фрагмента обладунку.",
+            "vi": "Dùng với Mảnh giáp và Phước Lành Hộ Vệ để tạo Mảnh sừng.",
             "zh-TW": "角碎片可以用女神的神聖保護和盔甲碎片來製作。"
           },
           "color": "yellow",
@@ -2269,6 +2334,7 @@
             "ru": "Фрагмент рога можно сделать, используя Божественную защиту Богини и фрагмент брони.",
             "tl": "Ang fragment ng sungay ay maaaring gawin gamit ang Banal na proteksyon ng Diyosa at fragment ng baluti.",
             "uk": "Фрагмент рогу можна зробити за допомогою Божественного захисту Богині та фрагмента обладунку.",
+            "vi": "Dùng với Mảnh giáp và Phước Lành Hộ Vệ để tạo Mảnh sừng.",
             "zh-TW": "角碎片可以用女神的神聖保護和盔甲碎片來製作。"
           },
           "color": "yellow",
@@ -2410,6 +2476,7 @@
             "ru": "Рог Фенрира можно сделать, комбинируя предметы.",
             "tl": "Ang sungay ni Fenrir ay maaaring gawin sa pamamagitan ng kumbinasyon ng item.",
             "uk": "Ріг Фенріра можна зробити за допомогою комбінації предметів.",
+            "vi": "Kết hợp vật phẩm để tạo Sừng Sói Tinh.",
             "zh-TW": "芬裡爾的號角可以透過物品組合來製作。"
           },
           "color": "yellow",
@@ -2468,6 +2535,7 @@
             "ru": "{name} +Уничтожить",
             "tl": "{name} + Wasakin",
             "uk": "{name} +Знищити",
+            "vi": "{name} +Phá Hủy",
             "zh-TW": "{name} +摧毀"
           },
           "when": ["excellentFlags=1"],
@@ -2485,6 +2553,7 @@
             "ru": "{name} +Защитить",
             "tl": "{name} +Protektahan",
             "uk": "{name} +Захистити",
+            "vi": "{name} +Bảo Hộ",
             "zh-TW": "{name} +保護"
           },
           "when": ["excellentFlags=2"],
@@ -2502,6 +2571,7 @@
             "ru": "{name} +Иллюзия",
             "tl": "{name} +Ilusyon",
             "uk": "{name} +Ілюзія",
+            "vi": "{name} +Ảo Ảnh",
             "zh-TW": "{name} +幻象"
           },
           "when": ["excellentFlags=4"],
@@ -2624,6 +2694,7 @@
             "ru": "Увеличение защитного навыка +10%",
             "tl": "Dagdagan ang defensive skill +10%",
             "uk": "Підвищити оборонний навик +10%",
+            "vi": "Tăng khả năng phòng thủ +10%",
             "zh-TW": "增加防禦技能+10%"
           },
           "color": "blue",
@@ -2641,6 +2712,7 @@
             "ru": "жизненная сила +{heroLevel}",
             "tl": "sigla +{heroLevel}",
             "uk": "життєва сила +{heroLevel}",
+            "vi": "HP +{heroLevel}",
             "zh-TW": "活力+{heroLevel}"
           },
           "color": "blue",
@@ -2742,6 +2814,7 @@
             "ru": "Дополнительный урон +20",
             "tl": "Karagdagang Dmg +20",
             "uk": "Додатковий Dmg +20",
+            "vi": "Sát thương cộng thêm +20",
             "zh-TW": "附加傷害+20"
           },
           "color": "blue",
@@ -2759,6 +2832,7 @@
             "ru": "Дополнительный магический урон +20",
             "tl": "Karagdagang Wizardry Dmg +20",
             "uk": "Додатковий Wizardry Dmg +20",
+            "vi": "Phép thuật cộng thêm +20",
             "zh-TW": "額外魔法傷害+20"
           },
           "color": "blue",
@@ -2780,6 +2854,7 @@
             "ru": "С Рождеством.",
             "tl": "Maligayang Pasko.",
             "uk": "Веселого Різдва.",
+            "vi": "Chúc mừng Giáng Sinh.",
             "zh-TW": "聖誕快樂。"
           },
           "color": "red",
@@ -2840,6 +2915,7 @@
             "ru": "Навык ледяного атрибута увеличивает урон +255",
             "tl": "Ang kakayahan ng katangian ng yelo ay nagpapataas ng pinsala +255",
             "uk": "Навичка льоду збільшує шкоду +255",
+            "vi": "Kỹ năng hệ Băng tăng sát thương +255",
             "zh-TW": "冰屬性技能傷害增加+255"
           },
           "color": "blue",
@@ -2857,6 +2933,7 @@
             "ru": "Навык атрибута яда увеличивает урон +255",
             "tl": "Ang kakayahan ng katangian ng lason ay nagpapataas ng pinsala +255",
             "uk": "Навик атрибута отрути збільшує шкоду +255",
+            "vi": "Kỹ năng hệ Độc tăng sát thương +255",
             "zh-TW": "毒屬性技能傷害增加+255"
           },
           "color": "blue",
@@ -2874,6 +2951,7 @@
             "ru": "Навык атрибута молнии увеличивает урон +255",
             "tl": "Ang kakayahan ng katangian ng kidlat ay nagpapataas ng pinsala +255",
             "uk": "Атрибут блискавки збільшує шкоду +255",
+            "vi": "Kỹ năng hệ Sét tăng sát thương +255",
             "zh-TW": "雷屬性技能傷害增加+255"
           },
           "color": "blue",
@@ -2891,6 +2969,7 @@
             "ru": "Навык атрибута огня увеличивает урон +255",
             "tl": "Ang kakayahan ng katangian ng sunog ay nagpapataas ng pinsala +255",
             "uk": "Навик атрибута вогню збільшує шкоду +255",
+            "vi": "Kỹ năng hệ Lửa tăng sát thương +255",
             "zh-TW": "火屬性技能傷害增加+255"
           },
           "color": "blue",
@@ -2908,6 +2987,7 @@
             "ru": "Навык атрибута земли увеличивает урон +255",
             "tl": "Ang kakayahan ng Earth attribute ay nagpapataas ng pinsala +255",
             "uk": "Навичка атрибута Землі збільшує шкоду +255",
+            "vi": "Kỹ năng hệ Đất tăng sát thương +255",
             "zh-TW": "土屬性技能傷害增加+255"
           },
           "color": "blue",
@@ -2925,6 +3005,7 @@
             "ru": "Навык атрибута ветра увеличивает урон +255",
             "tl": "Ang kakayahan ng katangian ng hangin ay nagpapataas ng pinsala +255",
             "uk": "Навик атрибута вітру збільшує шкоду +255",
+            "vi": "Kỹ năng hệ Gió tăng sát thương +255",
             "zh-TW": "風屬性技能傷害增加+255"
           },
           "color": "blue",
@@ -2942,6 +3023,7 @@
             "ru": "Навык атрибута воды увеличивает урон +255",
             "tl": "Ang kakayahan ng katangian ng tubig ay nagpapataas ng pinsala +255",
             "uk": "Водний атрибут навички збільшує шкоду +255",
+            "vi": "Kỹ năng hệ Nước tăng sát thương +255",
             "zh-TW": "水屬性技能傷害增加+255"
           },
           "color": "blue",
@@ -3106,6 +3188,7 @@
             "ru": "Мешает приобретению опыта.",
             "tl": "Pinipigilan ang mga karanasan na makuha.",
             "uk": "Заважає отримати досвід.",
+            "vi": "Không nhận kinh nghiệm.",
             "zh-TW": "阻止獲得經驗。"
           },
           "color": "blue"
@@ -3164,6 +3247,7 @@
             "ru": "Позволяет войти в Площадь Дьявола.",
             "tl": "Pinapagana ang pagpasok sa Devil Square.",
             "uk": "Дозволяє вхід у Площа диявола.",
+            "vi": "Cho phép vào Quảng Trường Quỷ.",
             "zh-TW": "允許進入 魔鬼廣場。"
           },
           "color": "blue"
@@ -3223,6 +3307,7 @@
             "ru": "Позволяет войти в Кровавый Замок.",
             "tl": "Pinapagana ang pagpasok sa Kastilyo ng Dugo.",
             "uk": "Дозволяє вхід у Кривавий замок.",
+            "vi": "Cho phép vào Huyết Lâu.",
             "zh-TW": "允許進入 血色城堡。"
           },
           "color": "blue"
@@ -3282,6 +3367,7 @@
             "ru": "Позволяет войти в Калима.",
             "tl": "Pinapagana ang pagpasok sa Kalima.",
             "uk": "Дозволяє вхід у Каліма.",
+            "vi": "Cho phép vào Kalima.",
             "zh-TW": "允許進入 卡利馬。"
           },
           "color": "blue"
@@ -3340,6 +3426,7 @@
             "ru": "Соберите Свиток Крови с помощью контракта Волшебства Иллюзий.",
             "tl": "Ipunin ang Scroll of Blood na may kontrata mula sa Illusion Sorcery.",
             "uk": "Зберіть Сувій крові за контрактом від Illusion Sorcery.",
+            "vi": "Kết hợp với khế ước của giáo phái Ảo Ảnh để tạo Huyết thư.",
             "zh-TW": "用幻象魔法的契約組裝血色捲軸。"
           },
           "color": "blue"
@@ -3382,6 +3469,7 @@
             "ru": "Соберите Свиток Крови из старых свитков.",
             "tl": "Ipunin ang Scroll of Blood gamit ang mga lumang scroll.",
             "uk": "Зберіть Сувій крові зі старих сувоїв.",
+            "vi": "Kết hợp với cuộn giấy cũ để tạo Huyết thư.",
             "zh-TW": "將血液捲軸與舊捲軸組裝起來。"
           },
           "color": "blue"
@@ -3424,6 +3512,7 @@
             "ru": "Это знак волшебства иллюзий; это необходимо для входа в храм.",
             "tl": "Ito ay isang marka ng Illusion Sorcery; ito ay kinakailangan upang makapasok sa templo.",
             "uk": "Це ознака магії ілюзій; це потрібно для входу в храм.",
+            "vi": "Dấu hiệu của giáo phái Ảo Ảnh, cần có để vào đền.",
             "zh-TW": "這是幻術的印記；這是進入寺廟所必需的。"
           },
           "color": "blue"
@@ -3672,7 +3761,8 @@
         "de": "Siegel der Mobilität",
         "es": "Sello de Movilidad",
         "pl": "Pieczęć Mobilności",
-        "pt": "Selo da mobilidade"
+        "pt": "Selo da mobilidade",
+        "vi": "Ấn Dịch Chuyển"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3688,6 +3778,7 @@
             "ru": "Вы можете свободно двигаться дальше.",
             "tl": "Maaari kang malayang magpatuloy.",
             "uk": "Ви можете вільно рухатися далі.",
+            "vi": "Bạn có thể đi lại tự do.",
             "zh-TW": "你可以自由地前進。"
           },
           "color": "blue"
@@ -3719,7 +3810,8 @@
         "de": "Ablassbrief",
         "es": "Indulgencia",
         "pl": "Odpust",
-        "pt": "Indulgência"
+        "pt": "Indulgência",
+        "vi": "Giấy Xá Tội"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3735,6 +3827,7 @@
             "ru": "Это снижает уровень убийств.",
             "tl": "Binabawasan nito ang rate ng pagpatay.",
             "uk": "Це знижує швидкість вбивства.",
+            "vi": "Giảm mức độ sát nhân.",
             "zh-TW": "它降低了殺滅率。"
           },
           "color": "blue"
@@ -3783,6 +3876,7 @@
             "ru": "Позволяет войти в Храм иллюзий.",
             "tl": "Pinapagana ang pagpasok sa Templo ng Ilusyon.",
             "uk": "Дозволяє вхід у Храм ілюзій.",
+            "vi": "Cho phép vào Đền Ảo Ảnh.",
             "zh-TW": "允許進入 幻像神殿。"
           },
           "color": "blue"
@@ -3842,6 +3936,7 @@
             "ru": "Процент опыта увеличен {addOptionValue1}%",
             "tl": "Tumaas ang rate ng karanasan {addOptionValue1}%",
             "uk": "Швидкість досвіду збільшено {addOptionValue1}%",
+            "vi": "Kinh nghiệm tăng {addOptionValue1}%",
             "zh-TW": "經驗率增加{addOptionValue1}%"
           },
           "color": "blue"
@@ -3858,6 +3953,7 @@
             "ru": "Увеличение автоматического восстановления ресурса {addOptionValue2}%",
             "tl": "Ang Awtomatikong Life Recover na pagtaas {addOptionValue2}%",
             "uk": "Приріст автоматичного відновлення життя {addOptionValue2}%",
+            "vi": "Tự động hồi HP tăng {addOptionValue2}%",
             "zh-TW": "自動生命復原增量 {addOptionValue2}%"
           },
           "color": "blue"
@@ -3874,6 +3970,7 @@
             "ru": "Достижение опыта и скорость автоматического восстановления жизни увеличиваются.",
             "tl": "EXP achievement at ang awtomatikong pagtaas ng rate ng pagbawi sa buhay.",
             "uk": "Досягнення EXP і швидкість автоматичного відновлення життя збільшуються.",
+            "vi": "Tăng kinh nghiệm nhận được và tốc độ tự hồi HP.",
             "zh-TW": "EXP成就和自動生命恢復率增加。"
           },
           "color": "blue"
@@ -3926,6 +4023,7 @@
             "ru": "Шанс выпадения предметов увеличен {addOptionValue1}%",
             "tl": "Ang rate ng pagbaba ng item ay tumaas {addOptionValue1}%",
             "uk": "Швидкість випадання предметів збільшена {addOptionValue1}%",
+            "vi": "Tỉ lệ rơi đồ tăng {addOptionValue1}%",
             "zh-TW": "物品掉落率增加 {addOptionValue1}%"
           },
           "color": "blue"
@@ -3942,6 +4040,7 @@
             "ru": "Автоматическое увеличение восстановления маны со скоростью {addOptionValue2}%.",
             "tl": "Awtomatikong pagtaas ng Mana recovery sa {addOptionValue2}% rate",
             "uk": "Автоматичне приріст відновлення мани в {addOptionValue2}%.",
+            "vi": "Tự động hồi Mana tăng {addOptionValue2}%",
             "zh-TW": "自動法力恢復增量（{addOptionValue2}% 率）"
           },
           "color": "blue"
@@ -3958,6 +4057,7 @@
             "ru": "Достижение предмета и автоматическое восстановление маны увеличиваются.",
             "tl": "Ang pagkamit ng item at ang awtomatikong pagbawi ng Mana ay tumataas.",
             "uk": "Досягнення предметів і автоматичне відновлення мани збільшуються.",
+            "vi": "Tăng tỉ lệ nhận vật phẩm và tốc độ tự hồi Mana.",
             "zh-TW": "物品成就和自動法力恢復量不斷增加。"
           },
           "color": "blue"
@@ -4006,6 +4106,7 @@
             "ru": "Увеличивает силу атаки и волшебство на 40%",
             "tl": "Pinapataas ng 40% ang Attack Power at Wizardry",
             "uk": "Збільшує силу атаки та магію на 40%",
+            "vi": "Tăng sát thương và phép thuật 40%",
             "zh-TW": "攻擊力和魔法增加40%"
           },
           "color": "blue"
@@ -4070,6 +4171,7 @@
             "ru": "Уменьшает урон монстра на 30%",
             "tl": "Binabawasan ang pinsala ng halimaw ng 30%",
             "uk": "Зменшує шкоду монстра на 30%",
+            "vi": "Giảm 30% sát thương từ quái vật",
             "zh-TW": "減少怪物傷害30%"
           },
           "color": "blue"
@@ -4086,6 +4188,7 @@
             "ru": "Увеличивает максимальное количество жизни на 50.",
             "tl": "Pinapataas ng 50 ang Pinakamataas na Buhay",
             "uk": "Збільшує максимальне життя на 50",
+            "vi": "Tăng HP tối đa thêm 50",
             "zh-TW": "最大生命增加 50"
           },
           "color": "purple"
@@ -4150,6 +4253,7 @@
             "ru": "Переместитесь в Деревню Санты по щелчку правой кнопки мыши.",
             "tl": "Lumipat sa Santa's Village sa pamamagitan ng right-mouse click.",
             "uk": "Перемістіть в село Діда Мороза, клацнувши правою кнопкою миші.",
+            "vi": "Nhấp chuột phải để đến làng Santa.",
             "zh-TW": "透過滑鼠右鍵重新定位到聖誕老人村。"
           },
           "color": "blue",
@@ -4310,6 +4414,7 @@
             "ru": "Сохраните местоположение приложения.",
             "tl": "I-save ang lokasyon ng application.",
             "uk": "Збережіть розташування програми.",
+            "vi": "Lưu vị trí sử dụng.",
             "zh-TW": "儲存應用程式位置。"
           },
           "color": "blue"
@@ -4326,6 +4431,7 @@
             "ru": "Сохраняет местоположение щелчком правой кнопки мыши.",
             "tl": "Sine-save ang lokasyon gamit ang right-mouse-click.",
             "uk": "Зберігає розташування клацанням правою кнопкою миші.",
+            "vi": "Nhấp chuột phải để lưu vị trí.",
             "zh-TW": "點選滑鼠右鍵儲存位置。"
           },
           "when": ["durability=2"],
@@ -4343,6 +4449,7 @@
             "ru": "Возвращается в сохраненное место по клику.",
             "tl": "Bumalik sa naka-save na lokasyon sa pamamagitan ng isang pag-click.",
             "uk": "Повернення до збереженого місця клацанням.",
+            "vi": "Nhấp lần nữa để quay về vị trí đã lưu.",
             "zh-TW": "單擊即可返回已儲存的位置。"
           },
           "when": ["durability=1"],
@@ -4552,6 +4659,7 @@
             "ru": "Превратитесь в Панду.",
             "tl": "Transform sa Panda.",
             "uk": "Перетворіться на панду.",
+            "vi": "Biến thành Gấu Trúc.",
             "zh-TW": "變身為熊貓。"
           },
           "color": "blue",
@@ -4569,6 +4677,7 @@
             "ru": "Дзен увеличение 50%",
             "tl": "50% ang pagtaas ng Zen",
             "uk": "Дзен збільшення 50%",
+            "vi": "Tăng 50% Zen",
             "zh-TW": "禪宗增加50%"
           },
           "color": "blue",
@@ -4586,6 +4695,7 @@
             "ru": "Урон/Магия/Проклятие +30",
             "tl": "Pinsala/Wizardry/Curse +30",
             "uk": "Пошкодження/Чарівництво/Прокляття +30",
+            "vi": "Sát thương/Phép thuật/Lời nguyền +30",
             "zh-TW": "傷害/魔法/詛咒 +30"
           },
           "color": "blue",
@@ -4710,6 +4820,7 @@
             "ru": "Скорость опыта 50% increase",
             "tl": "EXP rate 50% inadagdagan",
             "uk": "Швидкість досвіду збільшується на 50% in",
+            "vi": "Tăng 50% kinh nghiệm",
             "zh-TW": "EXP率50% i增加"
           },
           "color": "blue"
@@ -4774,6 +4885,7 @@
             "ru": "Опыт и предмет будут сохранены после смерти персонажа.",
             "tl": "Mase-secure ang exp at item kapag namatay ang character.",
             "uk": "Досвід і предмет будуть захищені, коли персонаж помре.",
+            "vi": "Giữ nguyên kinh nghiệm và vật phẩm khi nhân vật chết.",
             "zh-TW": "當角色死亡時，經驗值和物品將受到保護。"
           },
           "color": "blue"
@@ -4790,6 +4902,7 @@
             "ru": "Никакого наказания за смерть.",
             "tl": "Walang parusa sa pagkamatay.",
             "uk": "Жодного покарання за смерть.",
+            "vi": "Không bị phạt khi chết.",
             "zh-TW": "死亡沒有懲罰。"
           },
           "color": "blue"
@@ -4806,6 +4919,7 @@
             "ru": "Щелкните правой кнопкой мыши, чтобы использовать.",
             "tl": "I-right click para gamitin.",
             "uk": "Клацніть правою кнопкою миші, щоб використати.",
+            "vi": "Nhấp chuột phải để dùng.",
             "zh-TW": "右鍵點擊即可使用。"
           },
           "color": "blue"
@@ -4853,6 +4967,7 @@
             "ru": "Прочность предмета не будет уменьшаться в течение определенного периода.",
             "tl": "Ang tibay ng item ay hindi bababa sa isang tiyak na panahon.",
             "uk": "Стійкість предмета не буде знижуватися протягом певного періоду.",
+            "vi": "Độ bền vật phẩm không giảm trong một thời gian.",
             "zh-TW": "物品耐久度在一定時間內不會減少。"
           },
           "color": "blue"
@@ -4869,6 +4984,7 @@
             "ru": "Сохраняет вещь прочной",
             "tl": "Pinapanatiling matibay ang item",
             "uk": "Зберігає предмет міцним",
+            "vi": "Giữ độ bền vật phẩm",
             "zh-TW": "保持物品耐用"
           },
           "color": "blue"
@@ -4885,6 +5001,7 @@
             "ru": "Применимо только к монтируемым предметам, кроме питомца.",
             "tl": "Naaangkop sa mga naka-mount na item lamang bukod sa alagang hayop.",
             "uk": "Застосовується лише для встановлюваних елементів, крім домашніх тварин.",
+            "vi": "Chỉ dùng cho vật phẩm trang bị, trừ thú nuôi.",
             "zh-TW": "僅適用於寵物以外的可安裝物品。"
           },
           "color": "blue"
@@ -4915,7 +5032,8 @@
         "de": "Talisman der Satansflügel",
         "es": "Talismán de Alas de Satán",
         "pl": "Talizman Skrzydeł Szatana",
-        "pt": "Talismã das Asas de Satã"
+        "pt": "Talismã das Asas de Satã",
+        "vi": "Bùa Cánh Satan"
       },
       "description": [
         {
@@ -4954,7 +5072,8 @@
         "de": "Talisman der Himmelsflügel",
         "es": "Talismán de Alas de Cielo",
         "pl": "Talizman Skrzydeł Niebios",
-        "pt": "Talismã das Asas do Paraíso"
+        "pt": "Talismã das Asas do Paraíso",
+        "vi": "Bùa Cánh Thiên Đường"
       },
       "description": [
         {
@@ -4993,7 +5112,8 @@
         "de": "Talisman der Elfenflügel",
         "es": "Talismán de Alas de Elfo",
         "pl": "Talizman Skrzydeł Elfa",
-        "pt": "Talismã das Asas do Elfo"
+        "pt": "Talismã das Asas do Elfo",
+        "vi": "Bùa Cánh Tiên Nữ"
       },
       "description": [
         {
@@ -5032,7 +5152,8 @@
         "de": "Talisman der Fluchflügel",
         "es": "Talismán de Alas de Maldición",
         "pl": "Talizman Skrzydła Klątwy",
-        "pt": "Talismã da Asa da Maldição"
+        "pt": "Talismã da Asa da Maldição",
+        "vi": "Bùa Cánh Nguyền Rủa"
       },
       "description": [
         {
@@ -5071,7 +5192,8 @@
         "de": "Talisman des Umhangs des Imperators",
         "es": "Talismán de Capa de Emperador",
         "pl": "Talizman Peleryny Cesarza",
-        "pt": "Talismã da Capa do Imperador"
+        "pt": "Talismã da Capa do Imperador",
+        "vi": "Bùa Áo Choàng Hoàng Đế"
       },
       "description": [
         {
@@ -5110,7 +5232,8 @@
         "de": "Talisman der Drachenflügel",
         "es": "Talismán de Alas de Dragón",
         "pl": "Talizman Skrzydeł Smoka",
-        "pt": "Talismã das Asas do Dragão"
+        "pt": "Talismã das Asas do Dragão",
+        "vi": "Bùa Cánh Rồng"
       },
       "description": [
         {
@@ -5149,7 +5272,8 @@
         "de": "Talisman der Seelenflügel",
         "es": "Talismán de Alas del Alma",
         "pl": "Talizman Skrzydeł Duszy",
-        "pt": "Talismã das Asas da Alma"
+        "pt": "Talismã das Asas da Alma",
+        "vi": "Bùa Cánh Linh Hồn"
       },
       "description": [
         {
@@ -5188,7 +5312,8 @@
         "de": "Talisman der Geisterflügel",
         "es": "Talismán de Alas de Espíritus",
         "pl": "Talizman Skrzydeł Duchów",
-        "pt": "Talismã das Asas dos Esp."
+        "pt": "Talismã das Asas dos Esp.",
+        "vi": "Bùa Cánh Tinh Linh"
       },
       "description": [
         {
@@ -5227,7 +5352,8 @@
         "de": "Talisman der Flügel der Verzweiflung",
         "es": "Talismán Alas de Desolación",
         "pl": "Talizman Skrzydła Rozpaczy",
-        "pt": "Talismã da Asa do Desespero"
+        "pt": "Talismã da Asa do Desespero",
+        "vi": "Bùa Cánh Tuyệt Vọng"
       },
       "description": [
         {
@@ -5266,7 +5392,8 @@
         "de": "Talisman der Flügel der Dunkelheit",
         "es": "Talismán de Alas de Oscuridad",
         "pl": "Talizman Skrzydeł Ciemności",
-        "pt": "Talismã das Asas da Escuridão"
+        "pt": "Talismã das Asas da Escuridão",
+        "vi": "Bùa Cánh Bóng Tối"
       },
       "description": [
         {
@@ -5435,7 +5562,8 @@
         "de": "Siegel der Stärke",
         "es": "Sello de Fuerza",
         "pl": "Pieczęć Siły",
-        "pt": "Selo da Força"
+        "pt": "Selo da Força",
+        "vi": "Ấn Sức Mạnh"
       },
       "width": 1,
       "height": 1,
@@ -5456,7 +5584,8 @@
         "de": "Charakterkarte: Magischer Gladiator",
         "es": "Tarjeta de Personaje del Gladiador Mago",
         "pl": "Karta postaci: Magic Gladiator",
-        "pt": "Carta de Personagem - Gladiador Mágico"
+        "pt": "Carta de Personagem - Gladiador Mágico",
+        "vi": "Thẻ nhân vật Đấu sĩ"
       },
       "groundLabels": [{"style": "cashShopService"}],
       "tradable": false,
@@ -5470,7 +5599,8 @@
         "de": "Charakterkarte: Dunkler Lord",
         "es": "Tarjeta de Personaje del Señor Oscuro",
         "pl": "Karta postaci: Dark Lord",
-        "pt": "Carta de Personagem - Lorde Sombrio"
+        "pt": "Carta de Personagem - Lorde Sombrio",
+        "vi": "Thẻ nhân vật Chúa tể"
       },
       "groundLabels": [{"style": "cashShopService"}],
       "tradable": false,
@@ -5484,7 +5614,8 @@
         "de": "Charakterplatz-Schlüssel",
         "es": "Clave de Ranura de Personaje",
         "pl": "Klucz miejsca na postać",
-        "pt": "Fenda de Chave de Personagem"
+        "pt": "Fenda de Chave de Personagem",
+        "vi": "Chìa Khóa Ô Nhân Vật"
       },
       "groundLabels": [{"style": "cashShopService"}],
       "slot": "mainHand",
@@ -5499,7 +5630,8 @@
         "de": "Schriftrolle der Party-Erfahrung",
         "es": "Rollo EXP de Participación",
         "pl": "Zwój doświadczenia grupy",
-        "pt": "Pergaminho de EXP de grupo"
+        "pt": "Pergaminho de EXP de grupo",
+        "vi": "Cuộn Kinh Nghiệm Nhóm"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5515,6 +5647,7 @@
             "ru": "Увеличение получаемого урона до 170% EXP, в зависимости от количества членов вашей группы.",
             "tl": "Hanggang 170% EXP ang pagtaas ng kita, depende sa bilang ng mga miyembro sa iyong partido.",
             "uk": "Збільшення приросту до 170% EXP, залежно від кількості учасників у вашій групі.",
+            "vi": "Tăng tối đa 170% kinh nghiệm, tùy theo số người trong nhóm.",
             "zh-TW": "增益增加最多 170% EXP，取決於隊伍中的成員數量。"
           },
           "color": "blue"
@@ -5561,6 +5694,7 @@
             "ru": "Увеличить Макс. АГ + Уровень",
             "tl": "Dagdagan ang Max. AG + Level",
             "uk": "Збільшити Макс. AG + рівень",
+            "vi": "Tăng AG tối đa + cấp độ",
             "zh-TW": "增加最大。 AG+等級"
           },
           "color": "blue"
@@ -5607,6 +5741,7 @@
             "ru": "Увеличить Макс. СД + Уровеньx10",
             "tl": "Dagdagan ang Max. SD + Levelx10",
             "uk": "Збільшити Макс. SD + Рівеньx10",
+            "vi": "Tăng SD tối đa + cấp độ x10",
             "zh-TW": "增加最大。 SD + 等級x10"
           },
           "color": "blue"
@@ -5657,6 +5792,7 @@
             "ru": "Дзен увеличение 50%",
             "tl": "50% ang pagtaas ng Zen",
             "uk": "Дзен збільшення 50%",
+            "vi": "Tăng 50% Zen",
             "zh-TW": "禪宗增加50%"
           },
           "color": "blue"
@@ -5769,6 +5905,7 @@
             "ru": "Увеличивает максимальное количество маны на 4%",
             "tl": "Tumataas ng Max Mana 4%",
             "uk": "Збільшує максимальну ману на 4%",
+            "vi": "Tăng Mana tối đa 4%",
             "zh-TW": "最大法力增加 4%"
           }
         }
@@ -5820,6 +5957,7 @@
             "ru": "Увеличение максимального запаса здоровья +4%",
             "tl": "Taasan ang Max HP +4%",
             "uk": "Збільшити макс. HP +4%",
+            "vi": "Tăng HP tối đa +4%",
             "zh-TW": "最大生命值增加+4%"
           }
         }
@@ -5871,6 +6009,7 @@
             "ru": "Увеличивает скорость получения Дзен после охоты на монстров +30%",
             "tl": "Pinapataas ang rate ng pagkuha ng Zen pagkatapos ng pangangaso ng mga halimaw +30%",
             "uk": "Збільшує швидкість отримання Дзен після полювання на монстрів +30%",
+            "vi": "Tăng Zen nhận khi giết quái vật +30%",
             "zh-TW": "狩獵怪物後禪的獲得率增加+30%"
           }
         }
@@ -5922,6 +6061,7 @@
             "ru": "Уменьшение урона +4%",
             "tl": "Pagbawas ng Pinsala +4%",
             "uk": "Зменшення шкоди +4%",
+            "vi": "Giảm sát thương nhận vào +4%",
             "zh-TW": "傷害減少 +4%"
           }
         }
@@ -5973,6 +6113,7 @@
             "ru": "Отличный урон +10%",
             "tl": "Napakahusay na Damage rate +10%",
             "uk": "Відмінний рівень шкоди +10%",
+            "vi": "Tỉ lệ sát thương hoàn hảo +10%",
             "zh-TW": "優 破損率+10%"
           }
         }
@@ -6024,6 +6165,7 @@
             "ru": "Увеличение скорости атаки +7",
             "tl": "Tumaas ang Bilis ng Pag-atake +7",
             "uk": "Збільшення швидкості атаки +7",
+            "vi": "Tăng tốc độ tấn công +7",
             "zh-TW": "攻擊速度增加+7"
           }
         }
@@ -6094,7 +6236,8 @@
         "de": "Siegel des Wohlstands",
         "es": "Sello de Riqueza",
         "pl": "Pieczęć Bogactwa",
-        "pt": "Selo da riqueza"
+        "pt": "Selo da riqueza",
+        "vi": "Ấn Thịnh Vượng"
       },
       "tags": ["cashShop"],
       "description": [
@@ -6110,6 +6253,7 @@
             "ru": "Увеличивает шанс выпадения предметов.",
             "tl": "Pinapalakas ang rate ng pagbagsak ng item.",
             "uk": "Збільшує швидкість випадання предметів.",
+            "vi": "Tăng tỉ lệ rơi đồ.",
             "zh-TW": "提高物品掉落率。"
           },
           "color": "blue"
@@ -6141,7 +6285,8 @@
         "de": "Minimaler Vitalitätstrank",
         "es": "Pócima de Vitalidad Mínima",
         "pl": "Minimalna mikstura witalności",
-        "pt": "Poção de vitalidade mínima"
+        "pt": "Poção de vitalidade mínima",
+        "vi": "Bình Sinh Lực Rất Nhỏ"
       },
       "width": 1,
       "height": 1,
@@ -6162,7 +6307,8 @@
         "de": "Niedriger Vitalitätstrank",
         "es": "Pócima de Vitalidad Baja",
         "pl": "Słaba mikstura witalności",
-        "pt": "Poção de vitalidade baixa"
+        "pt": "Poção de vitalidade baixa",
+        "vi": "Bình Sinh Lực Nhỏ"
       },
       "width": 1,
       "height": 1,
@@ -6183,7 +6329,8 @@
         "de": "Mittlerer Vitalitätstrank",
         "es": "Pócima de Vitalidad Media",
         "pl": "Średnia mikstura witalności",
-        "pt": "Poção de vitalidade média"
+        "pt": "Poção de vitalidade média",
+        "vi": "Bình Sinh Lực Vừa"
       },
       "width": 1,
       "height": 1,
@@ -6204,7 +6351,8 @@
         "de": "Hoher Vitalitätstrank",
         "es": "Pócima de Vitalidad Alta",
         "pl": "Silna mikstura witalności",
-        "pt": "Poção de vitalidade alta"
+        "pt": "Poção de vitalidade alta",
+        "vi": "Bình Sinh Lực Lớn"
       },
       "width": 1,
       "height": 1,
@@ -6242,6 +6390,7 @@
             "ru": "Позволяет войти в Замок Хаоса.",
             "tl": "Pinapagana ang pagpasok sa Chaos Castle.",
             "uk": "Дозволяє вхід у Замок Хаосу.",
+            "vi": "Cho phép vào Hỗn Nguyên Lâu.",
             "zh-TW": "允許進入 混沌城堡。"
           }
         },
@@ -6304,6 +6453,7 @@
             "ru": "Экипируйтесь, чтобы превратиться в скелета-воина.",
             "tl": "Equip para magtransform sa isang Skeleton Warrior.",
             "uk": "Одягніть, щоб перетворитися на воїна-скелета.",
+            "vi": "Trang bị để biến thành Chiến Binh Bộ Xương.",
             "zh-TW": "裝備後可以變身為骷髏戰士。"
           },
           "color": "blue",
@@ -6321,6 +6471,7 @@
             "ru": "Урон/Магия/Проклятие +40",
             "tl": "Pinsala/Wizardry/Curse +40",
             "uk": "Пошкодження/Чарівництво/Прокляття +40",
+            "vi": "Sát thương/Phép thuật/Lời nguyền +40",
             "zh-TW": "傷害/魔法/詛咒 +40"
           },
           "color": "blue",
@@ -6342,6 +6493,7 @@
             "ru": "Экипировка вместе со скелетом питомца",
             "tl": "Equipping kasama ng Pet Skeleton",
             "uk": "Екіпірування разом зі скелетом домашньої тварини",
+            "vi": "Khi trang bị cùng Bộ xương thú cưng",
             "zh-TW": "與寵物骷髏一起裝備"
           },
           "color": "blue",
@@ -6359,6 +6511,7 @@
             "ru": "увеличивает опыт на 30%.",
             "tl": "nagpapataas ng EXP ng 30%.",
             "uk": "збільшує досвід на 30%.",
+            "vi": "tăng 30% kinh nghiệm.",
             "zh-TW": "經驗值增加 30%。"
           },
           "color": "blue",
@@ -6429,6 +6582,7 @@
             "ru": "увеличивает урон, волшебство и проклятие на 20%",
             "tl": "pinapataas ng 20% ang Damage, Wizardry at Curse",
             "uk": "збільшує шкоду, магію та прокляття на 20%",
+            "vi": "tăng 20% sát thương, phép thuật, lời nguyền",
             "zh-TW": "傷害、魔法和詛咒增加 20%"
           },
           "color": "blue"
@@ -6449,6 +6603,7 @@
             "ru": "и EXP на 30%.",
             "tl": "at EXP ng 30%.",
             "uk": "і EXP на 30%.",
+            "vi": "và 30% kinh nghiệm.",
             "zh-TW": "經驗值增加 30%。"
           },
           "color": "blue"
@@ -6469,6 +6624,7 @@
             "ru": "Экипировка вместе с кольцом трансформации скелета.",
             "tl": "Equipping kasama ng isang Skeleton Transformation Ring",
             "uk": "Екіпірування разом із кільцем трансформації скелета",
+            "vi": "Khi trang bị cùng Nhẫn Biến Hình Bộ Xương",
             "zh-TW": "與骷髏變身戒指一起裝備"
           },
           "color": "blue",
@@ -6486,6 +6642,7 @@
             "ru": "увеличивает опыт на 30%.",
             "tl": "nagpapataas ng EXP ng 30%.",
             "uk": "збільшує досвід на 30%.",
+            "vi": "tăng 30% kinh nghiệm.",
             "zh-TW": "經驗值增加 30%。"
           },
           "color": "blue",
@@ -6529,7 +6686,8 @@
         "de": "Zugangsticket für Bezahlkanal",
         "es": "Boleto Canal de Acceso Pago",
         "pl": "Bilet wstępu na płatny kanał",
-        "pt": "Bilhete Ac. a Canal Pago"
+        "pt": "Bilhete Ac. a Canal Pago",
+        "vi": "Vé Vào Kênh Trả Phí"
       },
       "tags": ["cashShop"],
       "description": [
@@ -6544,6 +6702,7 @@
             "ru": "Вы можете войти в Золотой канал.",
             "tl": "Maaari kang pumasok sa Gold Channel.",
             "uk": "Ви можете увійти в Gold Channel.",
+            "vi": "Bạn có thể vào Kênh Vàng.",
             "zh-TW": "您可以進入黃金通道。"
           },
           "color": "blue"
@@ -6560,6 +6719,7 @@
             "ru": "7 дней до истечения срока действия",
             "tl": "7 Araw bago ang Expiration",
             "uk": "7 днів до закінчення терміну дії",
+            "vi": "Hết hạn sau 7 ngày",
             "zh-TW": "距離到期還有 7 天"
           },
           "color": "yellow",
@@ -6591,7 +6751,7 @@
         "es": "Boleto Acceso a Doppenganger",
         "pl": "Bilet wolnego wstępu do Doppelganger",
         "pt": "Bilhete Ac. Livre Doppeganger",
-        "vi": "Vé Song Trùng Miễn Phí"
+        "vi": "Vé Doppelganger Miễn Phí"
       },
       "tags": ["cashShop"],
       "description": [
@@ -6607,6 +6767,7 @@
             "ru": "Позволяет войти в двойник.",
             "tl": "Pinapagana ang pagpasok sa Doppelganger.",
             "uk": "Дозволяє вхід у Двійник.",
+            "vi": "Cho phép vào Doppelganger.",
             "zh-TW": "允許進入 分身。"
           },
           "color": "blue"
@@ -6644,7 +6805,8 @@
         "de": "Freikarte für Varka",
         "es": "Boleto Acceso a Varka",
         "pl": "Bilet wolnego wstępu do Varka",
-        "pt": "Bilhete Ac. Livre Varka"
+        "pt": "Bilhete Ac. Livre Varka",
+        "vi": "Vé Tự Do Varka"
       },
       "tags": ["cashShop"],
       "description": [
@@ -6660,6 +6822,7 @@
             "ru": "Позволяет войти в Варка.",
             "tl": "Pinapagana ang pagpasok sa Varka.",
             "uk": "Дозволяє вхід у Варка.",
+            "vi": "Cho phép vào Varka.",
             "zh-TW": "允許進入 瓦爾卡。"
           },
           "color": "blue"
@@ -6682,6 +6845,7 @@
             "ru": "Можно войти на карту понедельник-суббота.",
             "tl": "Maaaring pumasok sa mapa ng Lunes - Sabado.",
             "uk": "Можна ввести карту понеділок - субота.",
+            "vi": "Vào được bản đồ từ thứ Hai đến thứ Bảy.",
             "zh-TW": "可以輸入週一-週六的地圖。"
           }
         }
@@ -6730,6 +6894,7 @@
             "ru": "Позволяет войти в Карта Варки 7.",
             "tl": "Pinapagana ang pagpasok sa Varka Mapa 7.",
             "uk": "Дозволяє вхід у Варка Карта 7.",
+            "vi": "Cho phép vào Varka bản đồ 7.",
             "zh-TW": "允許進入 瓦爾卡地圖 7。"
           },
           "color": "blue"
@@ -6752,6 +6917,7 @@
             "ru": "Можно войти в воскресную карту.",
             "tl": "Maaaring pumasok sa mapa ng Linggo.",
             "uk": "Можна ввести недільну карту.",
+            "vi": "Vào được bản đồ Chủ Nhật.",
             "zh-TW": "可以進入周日地圖。"
           }
         }
@@ -6858,7 +7024,8 @@
         "de": "Ahorn-Glücksbringer",
         "es": "Amuleto de Arce",
         "pl": "Klonowy amulet",
-        "pt": "Amuleto de bordo"
+        "pt": "Amuleto de bordo",
+        "vi": "Bùa Phong"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
@@ -6907,7 +7074,8 @@
         "de": "Goldener Ahorn-Glücksbringer",
         "es": "Amuleto Dorado de Arce",
         "pl": "Złoty klonowy amulet",
-        "pt": "Amuleto de bordo dourado"
+        "pt": "Amuleto de bordo dourado",
+        "vi": "Bùa Phong Vàng"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,

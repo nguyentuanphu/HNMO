@@ -14,6 +14,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.GiftBox;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.ItemMarket;
@@ -124,7 +125,8 @@ public sealed class WebsiteAccountController(
         var (cashShopExists, cashShopStoredActive, _) = await PlugInSettings.ReadStoredAsync<CashShopSettings>(persistence, typeof(CashShopFeaturePlugIn), cancellationToken).ConfigureAwait(false);
         var cashShopInConfig = configuration?.PlugInConfigurations.FirstOrDefault(p => p.TypeId == typeof(CashShopFeaturePlugIn).GUID);
         var cashShopEnabled = (cashShopExists ? cashShopStoredActive : cashShopInConfig?.IsActive ?? false)
-            && HubFeatureGate.Default.IsFeatureAllowed("payments-vip:cashshop");
+            && (HubFeatureGate.Default.IsFeatureAllowed("payments-vip:cashshop")
+                || (CashShopFeaturePlugIn.IsClosing && (wCoinC > 0 || wCoinP > 0 || goblinPoints > 0)));
         var (marketHistory, jewelBankHistory, giftCodeHistory, bankRequests) = await this.ReadEconomyHistoriesAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
         return this.Ok(new
         {
@@ -134,6 +136,8 @@ public sealed class WebsiteAccountController(
             vipLevel,
             vipEnabled = vipConfig is { Enabled: true },
             cashShopEnabled,
+            topUpShown = !HubFeatureGate.Default.IsFeatureClosing("payments-vip:bank-topups"),
+            escrowShown = !EscrowContractsPlugIn.IsClosing || await this.HasEscrowAsync(account.LoginName, cancellationToken).ConfigureAwait(false),
             vipNameEn = vipTier?.NameEn ?? string.Empty,
             vipNameVi = vipTier?.NameVi ?? string.Empty,
             storedItems = realmAccount is null ? EmptyStoredItems() : StoredItemRows(realmAccount),
@@ -356,6 +360,22 @@ public sealed class WebsiteAccountController(
         return resolved is not null && System.IO.File.Exists(resolved) ? resolved : null;
     }
 
+    /// <summary>Whether the account still has something in escrow; in doubt yes, so nobody loses the way to it.</summary>
+    private async Task<bool> HasEscrowAsync(string loginName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var settings = await PlugInSettings.ReadActiveOrClosingAsync(persistence, typeof(EscrowContractsPlugIn), () => new EscrowConfiguration(), cancellationToken).ConfigureAwait(false);
+            return settings is not null
+                && EscrowContractsPlugIn.HasSomethingFor(EscrowStore.Open(settings.FileName), loginName, DateTime.UtcNow);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Could not read the escrow of an account for its overview.");
+            return true;
+        }
+    }
+
     private async Task<(IReadOnlyList<object> Market, IReadOnlyList<object> JewelBank, IReadOnlyList<object> GiftCodes, IReadOnlyList<object> BankRequests)> ReadEconomyHistoriesAsync(
         string loginName,
         CancellationToken cancellationToken)
@@ -363,7 +383,7 @@ public sealed class WebsiteAccountController(
         IReadOnlyList<object> marketHistory = [];
         try
         {
-            var mktCfg = await PlugInSettings.ReadActiveAsync<MarketConfiguration>(persistence, typeof(MarketPlugIn), () => new MarketConfiguration(), cancellationToken).ConfigureAwait(false);
+            var mktCfg = await PlugInSettings.ReadActiveOrClosingAsync<MarketConfiguration>(persistence, typeof(MarketPlugIn), () => new MarketConfiguration(), cancellationToken).ConfigureAwait(false);
             if (mktCfg is { AllowWebsite: true } && ResolveExistingStorePath(mktCfg.FileName) is { } mktPath)
             {
                 marketHistory = MarketStateWriter.ProjectHistory(new MarketEngine(mktCfg, MarketStore.Open(mktPath), enabled: true), loginName);

@@ -5,6 +5,8 @@
 #include "stdafx.h"
 #include "QuestMng.h"
 #include "TrialQuestTexts.h"
+#include "QuestWordsTranslation.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "Data/DataHandler/DataFileIO.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Utilities/FileHandle.h"
@@ -19,8 +21,12 @@
 #include "Character/CharacterManager.h"
 #include "GameLogic/Skills/HnmoSkills.h"
 
+#include <string_view>
+#include <vector>
+
 #define	QM_NPCDIALOGUE_FILE			L"Data\\Local\\NPCDialogue.bmd"
 #define	QM_QUESTPROGRESS_FILE		L"Data\\Local\\QuestProgress.bmd"
+#define	QM_QUESTWORDS_VI_FILE		GameLogic::Quests::VietnameseWordsFile
 
 #define	QM_QUESTWORDS_FILE			std::wstring(L"Data\\Local\\"+g_strSelectedML+L"\\QuestWords_"+g_strSelectedML+L".bmd").c_str()
 
@@ -152,6 +158,12 @@ void CQuestMng::LoadQuestWordsScript()
     }
 
     GameLogic::Quests::AddTrialQuestWords(m_mapQuestWords);
+    std::vector<uint8_t> translation;
+    if (Data::SeasonData::ReadPakOrDiskBytes(QM_QUESTWORDS_VI_FILE, translation))
+        m_mapQuestWordsVietnamese = GameLogic::Quests::TranslateWords(
+            m_mapQuestWords, std::string_view(reinterpret_cast<const char*>(translation.data()), translation.size()));
+    if (m_mapQuestWordsVietnamese.empty())
+        g_ErrorReport.Write(L"%ls could not be read: the quest texts stay English.\r\n", QM_QUESTWORDS_VI_FILE);
 }
 
 void CQuestMng::SetQuestRequestReward(const BYTE* pbyRequestRewardPacket)
@@ -197,7 +209,7 @@ void CQuestMng::SetQuestRequestReward(const BYTE* pbyRequestRewardPacket)
 #endif	// ASG_ADD_TIME_LIMIT_QUEST
             if (pRequestPacket->m_dwType == QUEST_REQUEST_ITEM)
                 sRequestReward.m_aRequest[i].m_pItem
-                = g_pNewItemMng->CreateItemOld(pRequestPacket->m_byItemInfo);
+                = g_pNewItemMng->CreateItem(pRequestPacket->m_byItemInfo);
             ++pRequestPacket;
         }
     }
@@ -243,7 +255,7 @@ void CQuestMng::SetQuestRequestReward(const BYTE* pbyRequestRewardPacket)
                 aTempRandReward[byRandCount].m_dwValue = pRewardPacket->m_dwValue;
                 if (aTempRandReward[byRandCount].m_dwType == QUEST_REWARD_ITEM)
                     aTempRandReward[byRandCount].m_pItem
-                    = g_pNewItemMng->CreateItemOld(pRewardPacket->m_byItemInfo);
+                    = g_pNewItemMng->CreateItem(pRewardPacket->m_byItemInfo);
                 ++byRandCount;
             }
             else
@@ -252,7 +264,7 @@ void CQuestMng::SetQuestRequestReward(const BYTE* pbyRequestRewardPacket)
                 sRequestReward.m_aReward[byGeneralCount].m_wIndex = pRewardPacket->m_wIndex;
                 sRequestReward.m_aReward[byGeneralCount].m_dwValue = pRewardPacket->m_dwValue;
                 if (pRewardPacket->m_dwType == QUEST_REWARD_ITEM)
-                    sRequestReward.m_aReward[byGeneralCount].m_pItem = g_pNewItemMng->CreateItemOld(pRewardPacket->m_byItemInfo);
+                    sRequestReward.m_aReward[byGeneralCount].m_pItem = g_pNewItemMng->CreateItem(pRewardPacket->m_byItemInfo);
                 ++byGeneralCount;
             }
 
@@ -335,6 +347,13 @@ void CQuestMng::SetCurQuestProgress(DWORD dwQuestIndex)
 
 const wchar_t* CQuestMng::GetWords(int nWordsIndex)
 {
+    if (GameConfig::GetInstance().IsVietnamese())
+    {
+        const auto translated = m_mapQuestWordsVietnamese.find(nWordsIndex);
+        if (translated != m_mapQuestWordsVietnamese.end())
+            return translated->second.c_str();
+    }
+
     QuestWordsMap::const_iterator iter = m_mapQuestWords.find(nWordsIndex);
     if (iter == m_mapQuestWords.end())
         return NULL;

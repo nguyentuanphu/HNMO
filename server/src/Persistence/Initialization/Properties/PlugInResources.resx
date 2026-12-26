@@ -576,6 +576,8 @@
   <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>Shows the percentage in the tooltips of Mace, Spear, Fire Tome, Wind Tome and Lightning Tome Mastery and Summoned Monster Strengthener. They showed 0.09 instead of 9. The effect of the skills does not change.</value></data>
   <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>Apples heal at every level</value></data>
   <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>Apples heal 10 % of the maximum health, as in the original game. They healed nothing from level 50 on. Settings which you changed are kept.</value></data>
+  <data name="SeasonNineWingValuesUpdatePlugIn_Name" xml:space="preserve"><value>Season 9 wings: damage and absorption of the reference data</value></data>
+  <data name="SeasonNineWingValuesUpdatePlugIn_Description" xml:space="preserve"><value>The Cloak of Death and the Wings of Chaos, Magic and Life each get their own damage increase and absorption, like in the reference data. All four had the values of the second wings. Values which you changed are kept.</value></data>
   <data name="CapeOfLordAbsorptionUpdatePlugIn_Name" xml:space="preserve"><value>Cape of Lord: 1 % damage absorb per level</value></data>
   <data name="CapeOfLordAbsorptionUpdatePlugIn_Description" xml:space="preserve"><value>The Cape of Lord absorbs 10 % of the damage and 1 % more per item level (it was 2 % per level), like in the reference data. Wings and other capes stay as they are. Values which you changed are kept.</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Fixed item options: keep the same excellent options</value></data>
@@ -602,4 +604,19 @@
   <data name="DuelSpectatorsUpdatePlugIn_Description" xml:space="preserve"><value>Up to 10 players can watch a duel; before, every duel channel was full.</value></data>
   <data name="EventMonsterValuesUpdatePlugIn_Name" xml:space="preserve"><value>Values of five event monsters</value></data>
   <data name="EventMonsterValuesUpdatePlugIn_Description" xml:space="preserve"><value>The Cursed Goblin and four monsters of Loren Deep have their health, damage and defence again.</value></data>
+  <data name="AddLordsMixUpdatePlugIn_Name" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_MissingItems" xml:space="preserve">
+    <value>The Lord's Mix needs items which don't exist in the item list: {0}. Add them again with the same group and number, then install this update again.</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Description" xml:space="preserve">
+    <value>Adds the Lord's Mix to the castle senior: once per day, the guild master of the guild which owns the castle mixes 30 Jewels of Guardian, a Packed Jewel of Bless and a Packed Jewel of Soul (30 jewels each) and 1,000,000,000 zen into an excellent weapon or armor with two to four excellent options, or a normal one. Sets the limit of one mix per day, if there's no limit yet.</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Name" xml:space="preserve">
+    <value>Classic 0.97d: fruit level table</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
+    <value>Moves the chances of the fruit levels (0 to 4) of the fruit crafting from the code into a table which can be changed in the admin panel. The chances stay the same.</value>
+  </data>
 </root>

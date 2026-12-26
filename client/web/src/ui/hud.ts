@@ -10,6 +10,7 @@ import type { Item } from '../game/inventory.js';
 import { drawItem } from './itemIcons.js';
 import { skillCooldowns, skillIconSprite, type SkillList } from '../game/skills.js';
 import { hudScale } from './nativeText.js';
+import { SEASON_NINE_CANVAS_HEIGHT, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { onLanguageChange, translate } from '../i18n.js';
 
 /** What the skill bar shows: the skill list and whether a skill can be used now (lit or grey icon). */
@@ -121,7 +122,7 @@ export class Hud {
       skill_hotkey_click: (slot: number) => this.skillSlotClick(slot),
       skill_hotkey_hover: (slot: number) => this.skillTooltip(this.slotIndex(slot), this.doc?.$(`#skill_slot_${slot}`) ?? null, 'slot'),
       skill_unhover: () => { this.hoveredSkill = -1; this.skills?.tooltip?.(null, null); },
-      skill_current_click: () => { this.model.skill_grid_open = !this.model.skill_grid_open; this.refreshSkills(); },
+      skill_current_click: () => { this.model.skill_grid_open = !this.model.skill_grid_open; this.refreshSkills(); if (this.model.skill_grid_open) this.onSkillListOpen(); },
       skill_current_hover: () => { if (this.skills && this.skills.list.count > 0) this.skillTooltip(this.skills.list.current, this.doc?.$('#current_skill_slot') ?? null, 'current'); },
       skill_grid_click: (index: number) => this.pickSkill(index),
       skill_grid_hover: (index: number) => { this.hoveredSkill = index; this.skillTooltip(index, this.hoveredElement, 'grid'); },
@@ -212,6 +213,14 @@ export class Hud {
       transform: `scale(${scale})`, transformOrigin: 'left top', pointerEvents: 'none',
     });
     this.doc.setScale(scale);
+    // The Season 9 bar is laid out in its frame's units, at its own height above the canvas's lower edge.
+    const layout = this.doc.$('#hud_layout'), frame = this.doc.seasonNine;
+    if (layout && frame) {
+      Object.assign(layout.style, {
+        position: 'absolute', left: '50%', right: 'auto', top: 'auto', bottom: `${(SEASON_NINE_CANVAS_HEIGHT - frame.top - frame.height) * SEASON_NINE_UNIT}px`,
+        marginLeft: `${-frame.width / 2}px`, transform: `scale(${SEASON_NINE_UNIT})`, transformOrigin: '50% 100%',
+      });
+    }
     const strip = this.doc.$('#hud_strip');
     if (strip) strip.style.pointerEvents = 'auto';
     for (const part of ['#buttons', '#item_slots', '#skill_slots']) {
@@ -436,6 +445,17 @@ export class Hud {
     const skill = list.skillAt(index);
     if (skill === 0 || (skill >= 67 && skill <= 72)) return;
     list.select(index);
+  }
+
+  /** The skill list opened. */
+  onSkillListOpen: () => void = () => undefined;
+
+  /** Closes the skill list without picking a skill. */
+  closeSkillList(): void {
+    if (!this.model.skill_grid_open) return;
+    this.model.skill_grid_open = false;
+    this.refreshSkills();
+    this.doc?.update();
   }
 
   // OnGridCellClick / OnPetCellClick: pick the skill and close the popup.

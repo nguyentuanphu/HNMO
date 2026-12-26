@@ -104,9 +104,12 @@ public partial class NoGitHubLinksGuardTests
     private static readonly AllowEntry[] NarrowAllowList =
     [
         new("client/web/public/fonts/DejaVuSans-LICENSE", $"https://dejavu-fonts.{GitHubHostIo}/"),
+        new("client/web/public/fonts/NotoSerif-LICENSE", $"https://{GitHubHostCom}/notofonts/latin-greek-cyrillic"),
+        new("client/web/public/fonts/BeVietnamPro-LICENSE", $"https://{GitHubHostCom}/bettergui/BeVietnamPro"),
         new("client/web/public/vendor/three/examples/jsm/loaders/KTX2Loader.js", $"https://{GitHubHostCom}/mrdoob/three.js/pull/22928"),
         new("client/web/public/vendor/three/examples/jsm/utils/WorkerPool.js", $"https://{GitHubHostCom}/deepkolos"),
         new("client/src/bin/fonts/DejaVuSans-LICENSE", $"https://dejavu-fonts.{GitHubHostIo}/"),
+        new("client/web/public/fonts/LiberationSans-LICENSE", $"https://{GitHubHostCom}/liberationfonts"),
         new("client/src/bin/fonts/LiberationSans-LICENSE", $"https://{GitHubHostCom}/liberationfonts"),
         new("client/src/bin/fonts/NotoSansJP-NOTICE", $"https://{GitHubHostCom}/notofonts/noto-cjk/blob/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/SubsetOTF/JP/NotoSansJP-Regular.otf"),
         new("client/src/source/Core/Color/OklchMix.cpp", $"https://bottosson.{GitHubHostIo}/posts/oklab/"),

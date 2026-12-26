@@ -1264,6 +1264,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddHostedService<AdvertisedAddressRefreshService>()
             .AddHostedService<ItemTraceScanService>()
             .AddHostedService<ActivityLogRetentionService>()
+            .AddHostedService<SharedSettingsFollower>()
             .AddHostedService(provider => new HNMO.Web.AdminPanel.API.WebsiteHallOfFameService(
                 provider.GetRequiredService<IDictionary<int, IGameServer>>(),
                 provider.GetRequiredService<IPersistenceContextProvider>(),
@@ -1956,6 +1957,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     {
         if (PersistenceContextProvider.ResolveConnectionString() is not { Length: > 0 } connectionString)
         {
+            return;
+        }
+
+        if (!HNMO.GameLogic.CashShop.CashShopFeaturePlugIn.GivesNewCoins)
+        {
+            // They are given once: a start without coins mustn't use that up.
+            this._logger.Information("New coins aren't given now, so missed welcome coins wait for a later start.");
             return;
         }
 

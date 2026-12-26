@@ -1,0 +1,38 @@
+<rml>
+<!-- bound-geometry: progress bar fill width -->
+<head>
+	<title>HNMO Top-up milestones</title>
+	<link type="text/template" href="hnmo_window.rml"/>
+</head>
+<body template="hnmo_window" data-panel="390" data-model="topup_milestones_window">
+	<div class="hnmo-close" data-event-click="tm_close"></div>
+	<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
+	<div class="hnmo-note" data-if="is_off">{{off_label}}</div>
+	<div data-if="loading == false &amp;&amp; is_off == false">
+		<span class="hnmo-line hnmo-hint">{{total_text}}</span>
+		<div class="hnmo-bar"><div class="hnmo-bar-fill" data-style-width="width"></div></div>
+		<span class="hnmo-line">{{next_text}}</span>
+		<div class="hnmo-row" data-if="has_owed">
+			<div class="hnmo-row-text"><span class="hnmo-line hnmo-hint">{{owed_head}}</span></div>
+			<div class="hnmo-btn hnmo-btn-primary" data-event-click="tm_take">{{take_label}}</div>
+		</div>
+		<span class="hnmo-line hnmo-center hnmo-hint" data-if="message_text != ''" data-no-i18n="">{{message_text}}</span>
+		<div class="hnmo-scroll hnmo-scroll-low scroll-pane">
+			<div class="hnmo-row" data-for="r : rows">
+				<div class="hnmo-row-text">
+					<span class="hnmo-row-title" data-no-i18n="">{{r.name}}</span>
+					<span class="hnmo-line">{{r.reward}}</span>
+				</div>
+				<div class="hnmo-row-side">
+					<div class="hnmo-btn hnmo-btn-primary" data-if="r.claimable" data-event-click="tm_claim(r.id)">{{claim_label}}</div>
+					<span class="hnmo-line hnmo-muted" data-if="r.claimable == false" data-class-claimed="r.claimed">{{r.state}}</span>
+				</div>
+			</div>
+		</div>
+		<div class="hnmo-note">{{hint_text}}</div>
+	</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn" data-event-click="tm_close">{{close_label}}</div>
+	</div>
+</body>
+</rml>

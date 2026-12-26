@@ -7,13 +7,16 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.GiftBox;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Admin Panel page for composing, reviewing, and queueing bilingual Gift Box / Mail letters (ROADMAP 14.18).</summary>
@@ -45,6 +48,7 @@ public partial class GiftBox : IDisposable
 
     private bool _busy;
     private bool _canGift = true;
+    private CoinState _coinState;
     private string? _statusMessage;
     private bool _statusError;
     private ReviewSnapshot? _review;
@@ -62,6 +66,23 @@ public partial class GiftBox : IDisposable
     [Inject]
     private IServiceProvider? ServiceProvider { get; set; }
 
+    /// <summary>Whether this season gives coins now, and why not.</summary>
+    private enum CoinState
+    {
+        Given,
+        ShopOff,
+        Locked,
+    }
+
+    private string Season => this.ServiceProvider is { } services ? AdminPanelSeason.Of(services) : HnmoSeasonInstance.SeasonSix;
+
+    private string SeasonName => HnmoSeasonInstance.Describe(this.Season) is var season ? L(season.DisplayName, season.DisplayNameVi) : string.Empty;
+
+    /// <summary>Gets the page with the shop's switch; the Arena has no page for the shop's catalogue.</summary>
+    private string ShopSwitchAddress => this.Season == HnmoSeasonInstance.Arena
+        ? $"plugins?id={typeof(CashShopFeaturePlugIn).GUID}"
+        : "cash-shop-catalog";
+
     /// <inheritdoc />
     public void Dispose() => this._firstDraw?.Dispose();
 
@@ -73,11 +94,12 @@ public partial class GiftBox : IDisposable
 
         if (this.ServiceProvider is { } services)
         {
-            this._firstDraw = FirstDraw.Keep(services, FirstDrawName, () => this._isLoaded ? new GiftBoxDraw(this._itemDefinitions, this._canGift) : null);
+            this._firstDraw = FirstDraw.Keep(services, FirstDrawName, () => this._isLoaded ? new GiftBoxDraw(this._itemDefinitions, this._canGift, this._coinState) : null);
             if (FirstDraw.Take<GiftBoxDraw>(services, FirstDrawName) is { } restored)
             {
                 this._itemDefinitions = restored.Items;
                 this._canGift = restored.CanGift;
+                this._coinState = restored.Coins;
                 this._isLoaded = true;
                 return;
             }
@@ -85,7 +107,7 @@ public partial class GiftBox : IDisposable
 
         var itemsTask = this.LoadItemDefinitionsAsync();
         var canGiftTask = this.LoadCanGiftAsync();
-        await Task.WhenAll(itemsTask, canGiftTask).ConfigureAwait(true);
+        await Task.WhenAll(itemsTask, canGiftTask, this.LoadCoinStateAsync()).ConfigureAwait(true);
         this._isLoaded = true;
     }
 
@@ -118,7 +140,27 @@ public partial class GiftBox : IDisposable
         }
     }
 
-    private sealed record GiftBoxDraw(IReadOnlyList<ItemDefinition> Items, bool CanGift);
+    private async Task LoadCoinStateAsync()
+    {
+        try
+        {
+            if (!CashShopFeaturePlugIn.GivesNewCoins)
+            {
+                this._coinState = CoinState.Locked;
+            }
+            else if (this.ServiceProvider?.GetService<IPersistenceContextProvider>() is { } persistence
+                && !await CoinRewardSettings.AreCoinsGivenAsync(persistence).ConfigureAwait(false))
+            {
+                this._coinState = CoinState.ShopOff;
+            }
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Could not read whether this season gives coins for Gift Box page.");
+        }
+    }
+
+    private sealed record GiftBoxDraw(IReadOnlyList<ItemDefinition> Items, bool CanGift, CoinState Coins);
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;

@@ -1,4 +1,12 @@
 mu_add_test(
+    NAME test_quest_words_translation
+    SOURCES
+        test_quest_words_translation.cpp
+    LINK_LIBS
+        MuClient
+)
+
+mu_add_test(
     NAME test_boid_steering
     SOURCES
         test_boid_steering.cpp
@@ -209,6 +217,14 @@ mu_add_test(
     NAME test_move_cost
     SOURCES
         test_move_cost.cpp
+    LINK_LIBS
+        MuClient
+)
+
+mu_add_test(
+    NAME test_item_stack_limits
+    SOURCES
+        test_item_stack_limits.cpp
     LINK_LIBS
         MuClient
 )

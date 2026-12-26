@@ -25,6 +25,7 @@
 #include "GameLogic/Combat/ClassAttack.h"
 #include "GameLogic/Combat/SkillCast.h"
 #include "GameLogic/Combat/SkillExecution.h"
+#include "GameLogic/Commands/MoveCost.h"
 #include "Core/Input/ImeInput.h"
 #include "Engine/Object/ZzzInventory.h"
 #include "Engine/Object/ZzzOpenData.h"
@@ -2821,7 +2822,7 @@ void CheckGate()
 
                     if (gCharacterManager.GetBaseClass(Hero->Class) == CLASS_DARK || gCharacterManager.GetBaseClass(Hero->Class) == CLASS_DARK_LORD
                         || gCharacterManager.GetBaseClass(Hero->Class) == CLASS_RAGEFIGHTER)
-                        Level = gs->Level * 2 / 3;
+                        Level = GameLogic::Commands::EffectiveMoveLevel(gs->Level, true);
                     else
                         Level = gs->Level;
 

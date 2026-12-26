@@ -12,6 +12,7 @@
       "ru": "Прочность: [{durability}/{maxDurability}]",
       "tl": "Katatagan: [{durability}/{maxDurability}]",
       "uk": "Довговічність: [{durability}/{maxDurability}]",
+      "vi": "Độ bền: [{durability} / {maxDurability}]",
       "zh-CN": "耐久：[{durability}/{maxDurability}]",
       "zh-TW": "耐久性：[{durability}/{maxDurability}]"
     },
@@ -26,6 +27,7 @@
       "ru": "Количество предметов: {durability}",
       "tl": "Bilang ng mga item: {durability}",
       "uk": "Кількість позицій: {durability}",
+      "vi": "Số lượng: {durability}",
       "zh-CN": "数量：{durability}",
       "zh-TW": "商品數量：{durability}"
     },
@@ -40,6 +42,7 @@
       "ru": "Жизнь: {durability}",
       "tl": "Buhay: {durability}",
       "uk": "Життя: {durability}",
+      "vi": "HP: {durability}",
       "zh-CN": "生命：{durability}",
       "zh-TW": "壽命：{durability}"
     },
@@ -54,6 +57,7 @@
       "ru": "можно использовать {durability} раз",
       "tl": "magagamit nang {durability} beses",
       "uk": "можна використовувати {durability} разів",
+      "vi": "Dùng được {durability} lần",
       "zh-CN": "可使用 {durability} 次",
       "zh-TW": "可使用{durability}次"
     },
@@ -68,6 +72,7 @@
       "ru": "Урон одной рукой: {damageMin} ~ {damageMax}",
       "tl": "Pinsala ng Isang Kamay: {damageMin} ~ {damageMax}",
       "uk": "Пошкодження однією рукою: {damageMin} ~ {damageMax}",
+      "vi": "Sát thương một tay: {damageMin} ~ {damageMax}",
       "zh-CN": "单手攻击力：{damageMin} ~ {damageMax}",
       "zh-TW": "單手傷害: {damageMin} ~ {damageMax}"
     },
@@ -82,6 +87,7 @@
       "ru": "Двуручный урон: {damageMin} ~ {damageMax}",
       "tl": "Pinsala ng Dalawang Kamay: {damageMin} ~ {damageMax}",
       "uk": "Пошкодження двома руками: {damageMin} ~ {damageMax}",
+      "vi": "Sát thương hai tay: {damageMin} ~ {damageMax}",
       "zh-CN": "双手攻击力：{damageMin} ~ {damageMax}",
       "zh-TW": "雙手傷害: {damageMin} ~ {damageMax}"
     },
@@ -96,6 +102,7 @@
       "ru": "Волшебный урон: {damageMin} ~ {damageMax}",
       "tl": "Pinsala ng Wizardry: {damageMin} ~ {damageMax}",
       "uk": "Пошкодження магії: {damageMin} ~ {damageMax}",
+      "vi": "Phép thuật: {damageMin} ~ {damageMax}",
       "zh-CN": "魔法攻击力：{damageMin} ~ {damageMax}",
       "zh-TW": "魔法傷害: {damageMin} ~ {damageMax}"
     },
@@ -110,6 +117,7 @@
       "ru": "Защита: {defense}",
       "tl": "Depensa: {defense}",
       "uk": "Захист: {defense}",
+      "vi": "Phòng thủ: {defense}",
       "zh-CN": "防御力：{defense}",
       "zh-TW": "防禦：{defense}"
     },
@@ -124,6 +132,7 @@
       "ru": "Сопротивление заклинаниям: {magicDefense}",
       "tl": "Paglaban sa spell: {magicDefense}",
       "uk": "Стійкість до заклинань: {magicDefense}",
+      "vi": "Kháng phép: {magicDefense}",
       "zh-CN": "魔法抵抗力：{magicDefense}",
       "zh-TW": "法術抗力：{magicDefense}"
     },
@@ -138,6 +147,7 @@
       "ru": "Уровень защиты: {blockRate}",
       "tl": "Rate ng depensa: {blockRate}",
       "uk": "Швидкість захисту: {blockRate}",
+      "vi": "Tỉ lệ phòng thủ: {blockRate}",
       "zh-CN": "防御率：{blockRate}",
       "zh-TW": "防禦率：{blockRate}"
     },
@@ -152,6 +162,7 @@
       "ru": "Скорость атаки: {attackSpeed}",
       "tl": "Bilis ng pag-atake: {attackSpeed}",
       "uk": "Швидкість атаки: {attackSpeed}",
+      "vi": "Tốc độ: {attackSpeed}",
       "zh-CN": "攻击速度：{attackSpeed}",
       "zh-TW": "攻擊速度：{attackSpeed}"
     },
@@ -166,6 +177,7 @@
       "ru": "Скорость движения: {walkSpeed}",
       "tl": "Bilis ng paggalaw: {walkSpeed}",
       "uk": "Швидкість руху: {walkSpeed}",
+      "vi": "Tốc độ di chuyển: {walkSpeed}",
       "zh-CN": "移动速度：{walkSpeed}",
       "zh-TW": "移動速度：{walkSpeed}"
     },
@@ -180,6 +192,7 @@
       "ru": "Лед Сопротивление: {iceResistance}",
       "tl": "yelo Paglaban: {iceResistance}",
       "uk": "лід Опір: {iceResistance}",
+      "vi": "Kháng Băng: {iceResistance}",
       "zh-CN": "冰属性抵抗力：{iceResistance}",
       "zh-TW": "冰 電阻：{iceResistance}"
     },
@@ -194,6 +207,7 @@
       "ru": "Яд Сопротивление: {poisonResistance}",
       "tl": "lason Paglaban: {poisonResistance}",
       "uk": "Отрута Опір: {poisonResistance}",
+      "vi": "Kháng Độc: {poisonResistance}",
       "zh-CN": "毒属性抵抗力：{poisonResistance}",
       "zh-TW": "毒 電阻：{poisonResistance}"
     },
@@ -208,6 +222,7 @@
       "ru": "Молния Сопротивление: {lightningResistance}",
       "tl": "Kidlat Paglaban: {lightningResistance}",
       "uk": "Блискавка Опір: {lightningResistance}",
+      "vi": "Kháng Sét: {lightningResistance}",
       "zh-CN": "电属性抵抗力：{lightningResistance}",
       "zh-TW": "閃電 電阻：{lightningResistance}"
     },
@@ -222,6 +237,7 @@
       "ru": "Огонь Сопротивление: {fireResistance}",
       "tl": "Sunog Paglaban: {fireResistance}",
       "uk": "Вогонь Опір: {fireResistance}",
+      "vi": "Kháng Lửa: {fireResistance}",
       "zh-CN": "火属性抵抗力：{fireResistance}",
       "zh-TW": "火 電阻：{fireResistance}"
     },
@@ -236,6 +252,7 @@
       "ru": "Земля Сопротивление: {earthResistance}",
       "tl": "Lupa Paglaban: {earthResistance}",
       "uk": "земля Опір: {earthResistance}",
+      "vi": "Kháng Đất: {earthResistance}",
       "zh-CN": "土属性抵抗力：{earthResistance}",
       "zh-TW": "地球 電阻：{earthResistance}"
     },
@@ -250,6 +267,7 @@
       "ru": "Ветер Сопротивление: {windResistance}",
       "tl": "Hangin Paglaban: {windResistance}",
       "uk": "Вітер Опір: {windResistance}",
+      "vi": "Kháng Gió: {windResistance}",
       "zh-CN": "风属性抵抗力：{windResistance}",
       "zh-TW": "風 電阻：{windResistance}"
     },
@@ -264,6 +282,7 @@
       "ru": "Вода Сопротивление: {waterResistance}",
       "tl": "Tubig Paglaban: {waterResistance}",
       "uk": "вода Опір: {waterResistance}",
+      "vi": "Kháng Nước: {waterResistance}",
       "zh-CN": "水属性抵抗力：{waterResistance}",
       "zh-TW": "水 電阻：{waterResistance}"
     },
@@ -278,6 +297,7 @@
       "ru": "Минимальный уровень: {requiredLevel}.",
       "tl": "Pinakamababang Antas na Kinakailangan: {requiredLevel}",
       "uk": "Вимоги до мінімального рівня: {requiredLevel}",
+      "vi": "Cấp độ yêu cầu: {requiredLevel}",
       "zh-CN": "需求等级：{requiredLevel}",
       "zh-TW": "最低等級要求：{requiredLevel}"
     },
@@ -292,6 +312,7 @@
       "ru": "Требование к прочности: {requiredStrength}",
       "tl": "Kinakailangan ng Lakas: {requiredStrength}",
       "uk": "Вимоги до міцності: {requiredStrength}",
+      "vi": "Sức mạnh yêu cầu: {requiredStrength}",
       "zh-CN": "需求力量：{requiredStrength}",
       "zh-TW": "強度要求：{requiredStrength}"
     },
@@ -306,6 +327,7 @@
       "ru": "Требование к ловкости: {requiredDexterity}",
       "tl": "Kinakailangan sa Liksi: {requiredDexterity}",
       "uk": "Вимоги до спритності: {requiredDexterity}",
+      "vi": "Nhanh nhẹn yêu cầu: {requiredDexterity}",
       "zh-CN": "需求敏捷：{requiredDexterity}",
       "zh-TW": "敏捷性需求：{requiredDexterity}"
     },
@@ -320,6 +342,7 @@
       "ru": "Требование к выносливости: {requiredVitality}",
       "tl": "Kinakailangan ng Stamina: {requiredVitality}",
       "uk": "Вимоги до витривалості: {requiredVitality}",
+      "vi": "Thể lực yêu cầu: {requiredVitality}",
       "zh-CN": "需求体力：{requiredVitality}",
       "zh-TW": "體力需求：{requiredVitality}"
     },
@@ -334,6 +357,7 @@
       "ru": "Требование к энергии: {requiredEnergy}",
       "tl": "Kinakailangan ng Enerhiya: {requiredEnergy}",
       "uk": "Потреба в енергії: {requiredEnergy}",
+      "vi": "Yêu cầu năng lượng: {requiredEnergy}",
       "zh-CN": "需求智力：{requiredEnergy}",
       "zh-TW": "能量需求：{requiredEnergy}"
     },
@@ -348,6 +372,7 @@
       "ru": "Требование к харизме: {requiredLeadership}",
       "tl": "Kinakailangan ng Charisma: {requiredLeadership}",
       "uk": "Вимоги до харизми: {requiredLeadership}",
+      "vi": "Yêu cầu Charisma: {requiredLeadership}",
       "zh-CN": "需求统率：{requiredLeadership}",
       "zh-TW": "魅力要求：{requiredLeadership}"
     },
@@ -362,6 +387,7 @@
       "ru": "(отсутствует {missing})",
       "tl": "(kulang {missing})",
       "uk": "(без {missing})",
+      "vi": "(còn thiếu {missing})",
       "zh-CN": "（还差 {missing}）",
       "zh-TW": "（缺 {missing}）"
     },
@@ -376,6 +402,7 @@
       "ru": "Волшебный урон {magicPower}% увеличивается",
       "tl": "Wizardry Dmg {magicPower}% tumaas",
       "uk": "Wizardry Dmg {magicPower}% зростання",
+      "vi": "Phép thuật tăng {magicPower}%",
       "zh-CN": "魔力提高 {magicPower}%",
       "zh-TW": "魔法傷害 {magicPower}% 上漲"
     },
@@ -390,6 +417,7 @@
       "ru": "Приращение заклинания проклятия {magicPower}%",
       "tl": "Pagtaas ng Curse Spell {magicPower}%",
       "uk": "Приріст заклинань прокляття {magicPower}%",
+      "vi": "Lời nguyền tăng {magicPower}%",
       "zh-CN": "诅咒提高 {magicPower}%",
       "zh-TW": "詛咒法術增量 {magicPower}%"
     },
@@ -404,6 +432,7 @@
       "ru": "Увеличение атаки питомца на {magicPower}%",
       "tl": "Dagdagan ang pag-atake ng alagang hayop bilang {magicPower}%",
       "uk": "Збільшити атаку домашніх тварин як {magicPower}%",
+      "vi": "Tăng {magicPower}% sát thương của thú nuôi",
       "zh-CN": "宠物攻击力提高 {magicPower}%",
       "zh-TW": "寵物攻擊力增加為 {magicPower}%"
     },
@@ -418,6 +447,7 @@
       "ru": "Увеличение урона на {percent}%",
       "tl": "Dagdagan ang Pinsala nang {percent}%",
       "uk": "Збільшення шкоди на {percent}%",
+      "vi": "Tăng {percent}% sát thương",
       "zh-CN": "伤害提高 {percent}%",
       "zh-TW": "增加 {percent}% 傷害"
     },
@@ -432,6 +462,7 @@
       "ru": "Поглощение {percent}% урона",
       "tl": "Isipsip ang {percent}% ng Pinsala",
       "uk": "Поглинання {percent}% шкоди",
+      "vi": "Hấp thụ {percent}% sát thương",
       "zh-CN": "伤害吸收 {percent}%",
       "zh-TW": "吸收{percent}%傷害"
     },
@@ -446,6 +477,7 @@
       "ru": "Увеличить скорость",
       "tl": "Dagdagan ang bilis",
       "uk": "Збільште швидкість",
+      "vi": "Tăng tốc độ",
       "zh-CN": "移动速度提高",
       "zh-TW": "提高速度"
     },
@@ -460,6 +492,7 @@
       "ru": "Используется при создании плаща-невидимки.",
       "tl": "Ginagamit kapag gumagawa ng Cloak of Invisibility",
       "uk": "Використовується при створенні Плаща-Невидимки",
+      "vi": "Dùng để tạo Áo choàng tàng hình",
       "zh-TW": "建立隱形斗篷時使用"
     },
     "remainingTimeShown": {
@@ -473,6 +506,7 @@
       "ru": "Оставшееся время показано",
       "tl": "Ang natitirang oras ay ipinapakita",
       "uk": "Показано час, що залишився",
+      "vi": "Thời gian còn lại hiện ra",
       "zh-CN": "右键点击",
       "zh-TW": "顯示剩餘時間"
     },
@@ -487,6 +521,7 @@
       "ru": "когда вы щелкаете правой кнопкой мыши.",
       "tl": "kapag nag-right click ka sa iyong mouse.",
       "uk": "коли ви клацаєте правою кнопкою миші.",
+      "vi": "khi bạn nhấp chuột phải.",
       "zh-CN": "可查看剩余时间。",
       "zh-TW": "當您右鍵單擊滑鼠時。"
     },
@@ -520,6 +555,7 @@
       "ru": "Увеличивает получаемый опыт.",
       "tl": "Nagpapataas ng karanasang natamo.",
       "uk": "Збільшує отриманий досвід.",
+      "vi": "Tăng kinh nghiệm nhận được.",
       "zh-TW": "增加獲得的經驗。"
     },
     "warpCommandWindow": {
@@ -533,6 +569,7 @@
       "ru": "Доступно окно управления варпом.",
       "tl": "Available ang Warp Command Window.",
       "uk": "Доступне вікно команд Warp.",
+      "vi": "Dùng được cửa sổ dịch chuyển.",
       "zh-TW": "扭曲命令視窗可用。"
     },
     "notApplicableTo": {
@@ -546,6 +583,7 @@
       "ru": "Не применимо к",
       "tl": "Hindi naaangkop sa",
       "uk": "Не застосовується до",
+      "vi": "Không dùng được cho",
       "zh-TW": "不適用於"
     },
     "masterLevelCharacters": {
@@ -559,6 +597,7 @@
       "ru": "Персонажи уровня Мастер.",
       "tl": "Mga Master Level na Character.",
       "uk": "Персонажі майстерного рівня.",
+      "vi": "nhân vật Cấp Master.",
       "zh-TW": "大師級人物。"
     },
     "increasesExperienceAndDrops": {
@@ -572,6 +611,7 @@
       "ru": "Увеличивает получаемый опыт и шанс выпадения предметов.",
       "tl": "Pinapataas ang karanasang natamo at rate ng pagbaba ng item.",
       "uk": "Збільшує отриманий досвід і швидкість випадання предметів.",
+      "vi": "Tăng kinh nghiệm nhận được và tỉ lệ rơi đồ.",
       "zh-TW": "增加獲得的經驗值和物品掉落率。"
     },
     "noMasterExperience": {
@@ -604,6 +644,7 @@
       "ru": "Ингредиенты для сборки третьего крыла.",
       "tl": "Mga sangkap para sa 3rd wing assembly.",
       "uk": "Інгредієнти для складання 3-го крила.",
+      "vi": "Nguyên liệu tạo cánh cấp 3.",
       "zh-TW": "第三機翼組件的材料。"
     },
     "increasesAttackSpeed10": {
@@ -617,6 +658,7 @@
       "ru": "Увеличивает скорость атаки на 10.",
       "tl": "Pinapataas ng 10 ang Bilis ng Pag-atake",
       "uk": "Збільшує швидкість атаки на 10",
+      "vi": "Tăng tốc độ tấn công thêm 10",
       "zh-TW": "攻擊速度提高 10"
     },
     "collectsSurroundingZen": {
@@ -630,6 +672,7 @@
       "ru": "Окружающие дзены собираются автоматически.",
       "tl": "Ang mga nakapalibot na Zen ay awtomatikong kinokolekta.",
       "uk": "Навколишні дзени збираються автоматично.",
+      "vi": "Tự động nhặt Zen xung quanh.",
       "zh-TW": "周圍的禪宗會自動收集。"
     },
     "autoCollectsZen": {
@@ -643,6 +686,7 @@
       "ru": "Автоматически собирает дзен вокруг себя.",
       "tl": "Auto-collect ng zen sa paligid mo.",
       "uk": "Автоматично збирає дзен навколо вас.",
+      "vi": "Tự động nhặt Zen quanh bạn.",
       "zh-TW": "自動收集你周圍的禪宗。"
     },
     "increaseDefensiveSkill50": {
@@ -656,6 +700,7 @@
       "ru": "Увеличение навыка защиты +50",
       "tl": "Dagdagan ang Defensive Skill +50",
       "uk": "Підвищення навичок захисту +50",
+      "vi": "Tăng khả năng phòng thủ +50",
       "zh-TW": "防禦技能增加+50"
     },
     "automaticHpRecovery3": {
@@ -669,6 +714,7 @@
       "ru": "Автоматическое восстановление HP 3%",
       "tl": "Awtomatikong pagbawi ng HP 3%",
       "uk": "Автоматичне відновлення HP 3%",
+      "vi": "Tự động phục hồi 3% HP",
       "zh-TW": "HP自動恢復 3%"
     },
     "specialItemsWithCombinations": {
@@ -682,6 +728,7 @@
       "ru": "Вы можете получить особые предметы с помощью комбинаций.",
       "tl": "Makakamit mo ang mga espesyal na item na may mga kumbinasyon.",
       "uk": "Ви можете отримати спеціальні предмети за допомогою комбінацій.",
+      "vi": "Bạn có thể nhận vật phẩm đặc biệt nhờ kết hợp.",
       "zh-TW": "您可以透過組合獲得特殊物品。"
     },
     "devilSquareInvitationIngredient": {
@@ -740,6 +787,7 @@
       "ru": "Поздравляю. Пожалуйста, свяжитесь с командой CS и измените его на элемент.",
       "tl": "Binabati kita. Mangyaring makipag-ugnayan sa CS team at palitan ito ng item.",
       "uk": "Вітаю. Будь ласка, зв’яжіться з командою CS і змініть його на елемент.",
+      "vi": "Chúc mừng! Hãy liên hệ bộ phận hỗ trợ để đổi lấy vật phẩm.",
       "zh-TW": "恭喜。請聯絡CS團隊並將其變更為專案。"
     },
     "mayTurnIntoRareItem": {
@@ -753,6 +801,7 @@
       "ru": "Вы можете выбросить его с фиксированной вероятностью, что он превратится в редкий предмет.",
       "tl": "Maaari mong i-drop ito nang may nakapirming posibilidad na maging isang bihirang item.",
       "uk": "Ви можете скинути його з фіксованою ймовірністю того, що він перетвориться на рідкісний предмет.",
+      "vi": "Khi ném ra, có tỉ lệ biến thành vật phẩm hiếm.",
       "zh-TW": "你可以以固定的機率掉落它，使其變成稀有物品。"
     },
     "boxOfVariousItems": {
@@ -766,6 +815,7 @@
       "ru": "Это коробка, содержащая различные предметы.",
       "tl": "Ito ay isang kahon na naglalaman ng iba't ibang mga item.",
       "uk": "Це коробка з різними предметами.",
+      "vi": "Chiếc hộp chứa nhiều loại vật phẩm.",
       "zh-TW": "這是一個裝有各種物品的盒子。"
     },
     "throwForZenOrItems": {
@@ -779,6 +829,7 @@
       "ru": "Бросайте его, и вы можете получить немного Дзена или предметы.",
       "tl": "Itapon ito at maaari kang makatanggap ng ilang Zen o mga item",
       "uk": "Киньте його, і ви можете отримати дзен або предмети",
+      "vi": "Ném ra để có thể nhận Zen hoặc vật phẩm",
       "zh-TW": "丟掉它，你可能會收到一些禪宗或物品"
     },
     "cannotStoreInVault": {
@@ -792,6 +843,7 @@
       "ru": "Невозможно сохранить в хранилище.",
       "tl": "Hindi maiimbak sa vault.",
       "uk": "Не можна зберігати в сховищі.",
+      "vi": "Không thể cất vào kho.",
       "zh-CN": "无法存入仓库。",
       "zh-TW": "無法儲存在保管庫中。"
     },
@@ -806,6 +858,7 @@
       "ru": "Нельзя торговать.",
       "tl": "Hindi maaaring ipagpalit.",
       "uk": "Не можна торгувати.",
+      "vi": "Không thể giao dịch.",
       "zh-CN": "无法交易。",
       "zh-TW": "無法交易。"
     },
@@ -820,6 +873,7 @@
       "ru": "Опыт мастер-уровня не может быть достигнут во время использования предмета.",
       "tl": "Ang Master Level EXP ay hindi makakamit sa panahon ng paggamit ng item.",
       "uk": "Майстер-рівень EXP не може бути досягнутий під час використання предмета.",
+      "vi": "Không nhận kinh nghiệm Master khi đang dùng vật phẩm này.",
       "zh-TW": "使用物品期間無法獲得大師級經驗值。"
     },
     "youWillBeAssignedToAStageAccordingToYourLevel": {
@@ -833,6 +887,7 @@
       "ru": "Вам будет назначен этап в соответствии с вашим уровнем.",
       "tl": "Itatalaga ka sa isang yugto ayon sa iyong antas.",
       "uk": "Ви будете розподілені на етап відповідно до вашого рівня.",
+      "vi": "Bạn được xếp vào màn chơi theo cấp độ của mình.",
       "zh-TW": "您將根據您的等級被分配到一個階段。"
     },
     "itemSkillLuckOptionWillBeRandomlyAdded": {
@@ -846,6 +901,7 @@
       "ru": "предмет/навык/удача/опция будут добавлены случайным образом.",
       "tl": "item/kasanayan/swerte/opsyon ay random na idadagdag.",
       "uk": "предмет/уміння/удача/опція буде додано випадковим чином.",
+      "vi": "Vật phẩm/kỹ năng/may mắn/thuộc tính được thêm ngẫu nhiên.",
       "zh-TW": "物品/技能/運氣/選項將隨機添加。"
     },
     "increasesYourLuckToCreateWingOfYourWish": {
@@ -859,6 +915,7 @@
       "ru": "Увеличивает вашу удачу в создании крыла вашего желания.",
       "tl": "Pinapataas ang iyong kapalaran upang lumikha ng pakpak ng iyong nais.",
       "uk": "Збільшує вашу удачу, щоб створити крило за вашим бажанням.",
+      "vi": "Tăng cơ hội tạo được đôi cánh bạn muốn.",
       "zh-TW": "增加你的運氣來創造你想要的翅膀。"
     },
     "talismanOfWingsOfSatan": {
@@ -872,6 +929,7 @@
       "ru": "Талисман Крыльев Сатаны",
       "tl": "Talisman of Wings of Satanas",
       "uk": "Талісман крил сатани",
+      "vi": "Bùa Cánh Satan",
       "zh-TW": "撒旦之翼護身符"
     },
     "talismanOfWingsOfHeaven": {
@@ -885,6 +943,7 @@
       "ru": "Талисман Крыльев Небес",
       "tl": "Talisman of Wings of Heaven",
       "uk": "Талісман Крила Неба",
+      "vi": "Bùa Cánh Thiên Đường",
       "zh-TW": "天之翼護符"
     },
     "talismanOfWingsOfElf": {
@@ -898,6 +957,7 @@
       "ru": "Талисман Крыльев эльфа",
       "tl": "Talisman ng Wings of Elf",
       "uk": "Талісман Крила Ельфа",
+      "vi": "Bùa Cánh Tiên Nữ",
       "zh-TW": "精靈之翼護身符"
     },
     "talismanOfWingOfCurse": {
@@ -911,6 +971,7 @@
       "ru": "Талисман Крыла Проклятия",
       "tl": "Talisman ng Wing of Curse",
       "uk": "Талісман Крила Прокляття",
+      "vi": "Bùa Cánh Nguyền Rủa",
       "zh-TW": "詛咒之翼護符"
     },
     "talismanOfCapeOfEmperor": {
@@ -924,6 +985,7 @@
       "ru": "Талисман Мыса Императора",
       "tl": "Talisman ng Cape of Emperor",
       "uk": "Талісман накидки імператора",
+      "vi": "Bùa Áo Choàng Hoàng Đế",
       "zh-TW": "帝披風護身符"
     },
     "talismanOfWingsOfDragon": {
@@ -937,6 +999,7 @@
       "ru": "Талисман Крыльев Дракона",
       "tl": "Talisman ng Wings of Dragon",
       "uk": "Талісман Крила Дракона",
+      "vi": "Bùa Cánh Rồng",
       "zh-TW": "龍翼護符"
     },
     "talismanOfWingsOfSoul": {
@@ -950,6 +1013,7 @@
       "ru": "Талисман Крыльев Души",
       "tl": "Talisman ng Wings of Soul",
       "uk": "Талісман Крила Душі",
+      "vi": "Bùa Cánh Linh Hồn",
       "zh-TW": "靈魂之翼護符"
     },
     "talismanOfWingsOfSpirits": {
@@ -963,6 +1027,7 @@
       "ru": "Талисман Крыльев Духов",
       "tl": "Talisman of Wings of Spirits",
       "uk": "Талісман Крила Духів",
+      "vi": "Bùa Cánh Tinh Linh",
       "zh-TW": "靈魂之翼護符"
     },
     "talismanOfWingOfDespair": {
@@ -976,6 +1041,7 @@
       "ru": "Талисман Крыла Отчаяния",
       "tl": "Talisman of Wing of Despair",
       "uk": "Талісман Крила Відчаю",
+      "vi": "Bùa Cánh Tuyệt Vọng",
       "zh-TW": "絕望之翼護符"
     },
     "talismanOfWingsOfDarkness": {
@@ -989,6 +1055,7 @@
       "ru": "Талисман Крыльев Тьмы",
       "tl": "Talisman of Wings of Darkness",
       "uk": "Талісман крил темряви",
+      "vi": "Bùa Cánh Bóng Tối",
       "zh-TW": "黑暗之翼護身符"
     },
     "attackRateAndDefenseRateIncrease": {
@@ -1002,6 +1069,7 @@
       "ru": "Увеличивается скорость атаки и защита.",
       "tl": "Attack rate at defense rate increase.",
       "uk": "Збільшення швидкості атаки та захисту.",
+      "vi": "Tăng tỉ lệ tấn công và tỉ lệ phòng thủ.",
       "zh-TW": "攻擊率和防禦率增加。"
     },
     "questItem": {
@@ -1015,6 +1083,7 @@
       "ru": "Квестовый предмет",
       "tl": "Quest Item",
       "uk": "Предмет квесту",
+      "vi": "Vật phẩm nhiệm vụ",
       "zh-TW": "任務物品"
     },
     "youMayContinueToUseTheStrengthenerPower": {
@@ -1028,6 +1097,7 @@
       "ru": "Вы можете продолжать использовать силу усилителя.",
       "tl": "Maaari mong patuloy na gamitin ang lakas ng pampalakas.",
       "uk": "Ви можете продовжувати використовувати силу підсилювача.",
+      "vi": "Bạn có thể tiếp tục dùng sức mạnh cường hóa.",
       "zh-TW": "您可以繼續使用強化力量。"
     },
     "statusForTheSetPeriod": {
@@ -1041,6 +1111,7 @@
       "ru": "Статус за установленный период",
       "tl": "Katayuan para sa itinakdang panahon",
       "uk": "Статус за встановлений період",
+      "vi": "Chỉ số trong thời gian đã định",
       "zh-TW": "設定期間的狀態"
     },
     "thereSAnIncreaseEffectToIt": {
@@ -1054,6 +1125,7 @@
       "ru": "Есть эффект увеличения.",
       "tl": "Mayroong pagtaas ng epekto dito.",
       "uk": "Є ефект збільшення.",
+      "vi": "được tăng thêm.",
       "zh-TW": "對它有一個增加的效果。"
     },
     "available": {
@@ -1067,6 +1139,7 @@
       "ru": "Доступный",
       "tl": "Available",
       "uk": "в наявності",
+      "vi": "Dùng được",
       "zh-TW": "可用的"
     },
     "collectCherryBlossomsAndTakeItToTheSpiritForItemCompensation": {
@@ -1080,6 +1153,7 @@
       "ru": "Соберите цветы вишни и отнесите их духу для получения награды.",
       "tl": "Kolektahin ang Cherry Blossoms at dalhin ito sa espiritu para sa kabayaran sa item.",
       "uk": "Зберіть вишневий цвіт і віднесіть його духові за предмет компенсації.",
+      "vi": "Gom Hoa Anh Đào và đưa cho tinh linh để đổi vật phẩm.",
       "zh-TW": "收集櫻花並將其帶到精神處以獲得物品補償。"
     },
     "itSPartOfACompleteSecromicon": {
@@ -1093,6 +1167,7 @@
       "ru": "Это часть полного Секромикона.",
       "tl": "Ito ay bahagi ng isang Kumpletong Secromicon.",
       "uk": "Це частина повного Secromicon.",
+      "vi": "Một phần của Secromicon Hoàn Chỉnh.",
       "zh-TW": "它是 Complete Secromicon 的一部分。"
     },
     "unableToEquipWithADifferentTransformationRing": {
@@ -1106,6 +1181,7 @@
       "ru": "Невозможно использовать другое кольцо трансформации.",
       "tl": "Hindi Ma-equip ng Iba't Ibang Transformation Ring",
       "uk": "Неможливо спорядити інше кільце трансформації",
+      "vi": "Không thể trang bị cùng Nhẫn Biến Hình khác",
       "zh-TW": "無法裝備不同的變身戒指"
     },
     "increaseDamageLevel20": {
@@ -1119,6 +1195,7 @@
       "ru": "Увеличение урона +уровень/20",
       "tl": "Taasan ang Damage +level/20",
       "uk": "Збільшення шкоди + рівень/20",
+      "vi": "Tăng sát thương +cấp độ/20",
       "zh-TW": "傷害增加+level/20"
     },
     "increasesAcquisitionRateOfManaAfterHuntingMonstersMana8": {
@@ -1132,6 +1209,7 @@
       "ru": "Увеличивает скорость получения маны после охоты на монстров +Мана/8.",
       "tl": "Pinapataas ang rate ng pagkuha ng Mana pagkatapos manghuli ng mga halimaw +Mana/8",
       "uk": "Збільшує швидкість отримання мани після полювання на монстрів +Мана/8",
+      "vi": "Phục hồi Mana khi giết quái vật +Mana/8",
       "zh-TW": "狩獵怪物後魔力獲取率增加+魔力/8"
     },
     "brokenHornCanBeMadeUsingTheClawOfBeastAndFragmentOfHorn": {
@@ -1145,6 +1223,7 @@
       "ru": "Сломанный рог можно сделать из когтя зверя и фрагмента рога.",
       "tl": "Ang sirang sungay ay maaaring gawin gamit ang kuko ng hayop at fragment ng sungay.",
       "uk": "Зламаний ріг можна зробити за допомогою пазурі звіра і фрагмента рогу.",
+      "vi": "Dùng với Móng vuốt quái thú và Mảnh sừng để tạo Sừng gãy.",
       "zh-TW": "破碎的角可以用野獸的爪子和角的碎片來製作。"
     },
     "fireworksWillAppearOnceThrownInTheField": {
@@ -1158,6 +1237,7 @@
       "ru": "Фейерверк появится после того, как его бросят в поле.",
       "tl": "Lilitaw ang mga paputok sa sandaling ihagis sa field.",
       "uk": "Феєрверк з'явиться, коли його кинуть у поле.",
+      "vi": "Ném xuống đất để bắn pháo hoa.",
       "zh-TW": "一旦丟到田野裡就會出現煙火。"
     },
     "dropItToReceiveTheGift": {
@@ -1171,6 +1251,7 @@
       "ru": "Брось его, чтобы получить подарок.",
       "tl": "I-drop ito upang matanggap ang regalo.",
       "uk": "Киньте його, щоб отримати подарунок.",
+      "vi": "Ném xuống để nhận quà.",
       "zh-TW": "放下它即可收到禮物。"
     },
     "archer": {
@@ -1184,6 +1265,7 @@
       "ru": "Лучник",
       "tl": "mamamana",
       "uk": "лучник",
+      "vi": "Cung thủ",
       "zh-TW": "射手"
     },
     "spearman": {
@@ -1197,6 +1279,7 @@
       "ru": "Копейщик",
       "tl": "Spearman",
       "uk": "Списоносець",
+      "vi": "Lính giáo",
       "zh-TW": "斯皮爾曼"
     },
     "scrollOfGuardian": {
@@ -1210,6 +1293,7 @@
       "ru": "Свиток Стража",
       "tl": "Scroll ng Tagapangalaga",
       "uk": "Сувій Охоронця",
+      "vi": "Cuộn Hộ Vệ",
       "zh-TW": "守護者捲軸"
     },
     "placeLifeStone": {
@@ -1223,6 +1307,7 @@
       "ru": "Поместите Камень Жизни",
       "tl": "Place Life Stone",
       "uk": "Помістіть камінь життя",
+      "vi": "Đặt Đá Hồi Sinh",
       "zh-TW": "放置生命石"
     },
     "oliveOfLove": {
@@ -1236,6 +1321,7 @@
       "ru": "Оливка любви",
       "tl": "Olibo ng pag-ibig",
       "uk": "Оливка кохання",
+      "vi": "Rượu tình",
       "zh-TW": "愛的橄欖"
     },
     "cannotBeSold": {
@@ -1249,6 +1335,7 @@
       "ru": "Не подлежит продаже.",
       "tl": "Hindi maaaring ibenta.",
       "uk": "Не можна продати.",
+      "vi": "Không thể bán.",
       "zh-TW": "不能出售。"
     },
     "canBeUsedAfterDismantling": {
@@ -1262,6 +1349,7 @@
       "ru": "Можно использовать после демонтажа.",
       "tl": "Maaaring gamitin pagkatapos i-dismantling",
       "uk": "Можна використовувати після демонтажу",
+      "vi": "Dùng được sau khi tháo gỡ",
       "zh-TW": "拆卸後即可使用"
     },
     "additionalDamagePlusOne": {
@@ -1275,6 +1363,7 @@
       "ru": "Дополнительный урон +1",
       "tl": "Karagdagang Dmg +1",
       "uk": "Додатковий Dmg +1",
+      "vi": "Sát thương cộng thêm +1",
       "zh-TW": "附加傷害+1"
     },
     "canBeEquippedBy": {
@@ -1288,6 +1377,7 @@
       "ru": "Может быть оснащен {className}.",
       "tl": "Maaaring gamitan ng {className}",
       "uk": "Може бути оснащений {className}",
+      "vi": "Dùng cho {className}",
       "zh-TW": "可由{className}配備"
     },
     "increasesMovingSpeed": {
@@ -1301,6 +1391,7 @@
       "ru": "Увеличивает скорость передвижения",
       "tl": "Pinapataas ang bilis ng paggalaw",
       "uk": "Збільшує швидкість пересування",
+      "vi": "Tăng tốc độ di chuyển",
       "zh-CN": "移动速度提高",
       "zh-TW": "增加移動速度"
     },
@@ -1315,6 +1406,7 @@
       "ru": "Увеличение скорости плавания",
       "tl": "Tumaas ang bilis ng paglangoy",
       "uk": "Збільшення швидкості плавання",
+      "vi": "Tăng tốc độ bơi",
       "zh-CN": "游泳速度提高",
       "zh-TW": "游泳速度增加"
     },

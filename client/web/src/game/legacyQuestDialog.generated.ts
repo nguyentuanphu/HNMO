@@ -52,7 +52,7 @@ export const LEGACY_DIALOGS: Record<number, LegacyDialog> = {
  },
  "9": {
   "numAnswer": 0,
-  "text": "If you need a detailed guide of the MU continent ask in the game chat or the HNMO website",
+  "text": "If you need a detailed guide of the MU continent ask in the game chat or on the server website",
   "answers": []
  },
  "50": {
@@ -858,7 +858,7 @@ export const LEGACY_DIALOGS: Record<number, LegacyDialog> = {
  },
  "140": {
   "numAnswer": 1,
-  "text": "Benelope is of a knight descent. After his defeat in the War, he trained for new magic and fighting skills. These skills have been silently initiated to warriors with the blood of a knight in order to fight against the powerful force of Kundun.",
+  "text": "Benelope is of a knight descent. After his defeat in the War, he trained for new magic and fighting skills. These skills have been silently initiated to warriors with the blood of a knight to fight against the powerful force of Kundun.",
   "answers": [
    {
     "link": 141,

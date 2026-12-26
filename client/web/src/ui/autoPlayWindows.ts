@@ -22,6 +22,7 @@ import { onLanguageChange } from '../i18n.js';
 import { AutoPlayHnmoTabs } from './autoPlayHnmoTabs.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { nativeTextPx, uiScale, hudScale, dockTop } from './nativeText.js';
+import { placeSeasonNineDocked } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 280; // unified 1-page panel width in reference px
 const HUD_FRAME_HEIGHT = 51;
@@ -656,6 +657,16 @@ export class AutoPlaySettingsWindow {
   place(): void {
     if (!this.configDoc || !this.detailDoc || !this.pickerDoc) return;
     const right = this.options.dockRight?.() ?? 0;
+    const configPanel = this.configDoc.$('#panel');
+    if (configPanel && this.configDoc.seasonNine) {
+      const s9Scale = placeSeasonNineDocked(this.configDoc, configPanel, right);
+      if (s9Scale !== null) {
+        this.pickerDoc.setScale(s9Scale);
+        this.configModel.text_px = this.detailModel.text_px = textPx(s9Scale);
+        this.refresh();
+        return;
+      }
+    }
     const totalWidth = right + (1 + (!this.hnmoTabs && this.detailVisible ? 1 : 0)) * PANEL_WIDTH;
     const scale = fittedPanelScale(totalWidth, 429, uiScale());
     const top = fittedDockTop(429, scale);

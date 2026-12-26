@@ -172,6 +172,8 @@ typedef void(CORECLR_DELEGATE_CALLTYPE* SendCashShopStorageItemConsumeRequest)(i
 
 typedef void(CORECLR_DELEGATE_CALLTYPE* SendCashShopEventItemListRequest)(int32_t, uint32_t );
 
+typedef void(CORECLR_DELEGATE_CALLTYPE* SendCashShopPricesShownExtended)(int32_t, uint32_t );
+
 typedef void(CORECLR_DELEGATE_CALLTYPE* SendUnlockVault)(int32_t, uint16_t , const char16_t* );
 
 typedef void(CORECLR_DELEGATE_CALLTYPE* SendSetVaultPin)(int32_t, uint16_t , const char16_t* );

@@ -6,7 +6,8 @@
 
 import { coinName } from '../coinNames.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
-import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import type { HnmoPanel } from './hnmoPanel.js';
+import { createSeasonNinePanel } from './seasonNineLook.js';
 import { escapeHtml } from './escapeHtml.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { loadingLine, refusedInArena } from './serverAnswer.js';
@@ -237,7 +238,7 @@ export class GremoryCaseWindow {
   private keepClaimError = false;
 
   constructor(private readonly options: { message: (text: string) => void; send: SendPacket; claimTimeoutMs?: number }) {
-    this.panel = createHnmoPanel('hnmo-gremory-panel', tx('Gremory Case (Alt+K)', 'Kho Thưởng Gremory (Alt+K)'));
+    this.panel = createSeasonNinePanel('hnmo-gremory-panel', tx('Gremory Case (Alt+K)', 'Kho Thưởng Gremory (Alt+K)'));
     onLanguageChange(() => {
       this.panel.setTitle(tx('Gremory Case (Alt+K)', 'Kho Thưởng Gremory (Alt+K)'));
       if (this.panel.isOpen()) this.render();
@@ -416,7 +417,7 @@ export class EventInventoryRummyWindow {
   private lastReward = '';
 
   constructor(private readonly options: { message: (text: string) => void; send: SendPacket }) {
-    this.panel = createHnmoPanel('hnmo-rummy-panel', tx('Event Inventory & MU Rummy', 'Túi Sự Kiện & MU Rummy'));
+    this.panel = createSeasonNinePanel('hnmo-rummy-panel', tx('Event Inventory & MU Rummy', 'Túi Sự Kiện & MU Rummy'));
     onLanguageChange(() => {
       this.panel.setTitle(tx('Event Inventory & MU Rummy', 'Túi Sự Kiện & MU Rummy'));
       if (this.panel.isOpen()) this.render();
@@ -550,11 +551,14 @@ export class EventInventoryRummyWindow {
       if (card) {
         const color = RUMMY_COLORS[card.color] ?? { text: '#ffffff', en: '?', vi: '?' };
         const colorName = currentLanguage() === 'vi' ? color.vi : color.en;
-        btn.style.color = color.text;
-        btn.textContent = `#${i} ${colorName} ${card.number}`;
+        btn.dataset.card = String(card.number);
+        btn.dataset.color = String(card.color);
+        btn.setAttribute('aria-label', `#${i} ${colorName} ${card.number}`);
+        btn.title = `${colorName} ${card.number}`;
       } else {
-        btn.textContent = `#${i} —`;
+        btn.setAttribute('aria-label', `#${i}`);
       }
+      btn.textContent = '';
       styleBtn(btn, Boolean(state?.enabled && state.active && card));
       btn.setAttribute('aria-pressed', String(active));
       btn.onclick = () => {
@@ -602,7 +606,7 @@ export class MatchingWindow {
   private status = '';
 
   constructor(private readonly options: { level: () => number; message: (text: string) => void; send: SendPacket }) {
-    this.panel = createHnmoPanel('hnmo-matching-panel', tx('Party / Guild Matching', 'Tìm Nhóm / Bang Hội'));
+    this.panel = createSeasonNinePanel('hnmo-matching-panel', tx('Party / Guild Matching', 'Tìm Nhóm / Bang Hội'));
     onLanguageChange(() => {
       this.panel.setTitle(tx('Party / Guild Matching', 'Tìm Nhóm / Bang Hội'));
       if (this.panel.isOpen()) this.render();
@@ -653,7 +657,7 @@ export class MatchingWindow {
         <button type="button" class="hnmo-match-tab" data-tab="guild">${escapeHtml(tx('Guild Matching', 'Tìm Bang Hội'))}</button>
       </div>
       <div class="hnmo-row" style="flex-wrap:nowrap;">
-        <input id="hnmo-match-query" type="text" maxlength="40" value="${escapeHtml(this.query)}" placeholder="${escapeHtml(tx('Search title, leader or guild...', 'Tìm theo tiêu đề, chủ phòng hoặc bang...'))}" style="flex:1;" />
+        <input id="hnmo-match-query" type="text" maxlength="40" value="${escapeHtml(this.query)}" placeholder="${escapeHtml(tx('Title, leader or guild', 'Tiêu đề hoặc tên'))}" style="flex:1;" />
         <button type="button" id="hnmo-match-search" class="hnmo-btn">${escapeHtml(tx('Search', 'Tìm'))}</button>
       </div>
       <div id="hnmo-match-own" class="hnmo-box hnmo-column"></div>
@@ -788,7 +792,7 @@ export class StoreSearchWindow {
     openStore: (playerId: number) => void;
     send: SendPacket;
   }) {
-    this.panel = createHnmoPanel('hnmo-store-search-panel', tx('Personal Store Search', 'Tìm Cửa Hàng Cá Nhân'));
+    this.panel = createSeasonNinePanel('hnmo-store-search-panel', tx('Personal Store Search', 'Tìm Cửa Hàng Cá Nhân'));
     onLanguageChange(() => {
       this.panel.setTitle(tx('Personal Store Search', 'Tìm Cửa Hàng Cá Nhân'));
       if (this.panel.isOpen()) this.render();
@@ -831,7 +835,7 @@ export class StoreSearchWindow {
     const body = this.panel.body;
     body.innerHTML = `
       <div class="hnmo-row" style="flex-wrap:nowrap;">
-        <input id="hnmo-store-query" type="text" maxlength="40" value="${escapeHtml(this.query)}" placeholder="${escapeHtml(tx('Item name, e.g. Jewel of Bless', 'Tên vật phẩm, ví dụ Ngọc Ước Nguyện'))}" style="flex:1;" />
+        <input id="hnmo-store-query" type="text" maxlength="40" value="${escapeHtml(this.query)}" placeholder="${escapeHtml(tx('Item name', 'Tên vật phẩm'))}" style="flex:1;" />
         <button type="button" id="hnmo-store-refresh" class="hnmo-btn">${escapeHtml(tx('Search', 'Tìm'))}</button>
       </div>
       <div id="hnmo-store-status" class="hnmo-err"></div>
