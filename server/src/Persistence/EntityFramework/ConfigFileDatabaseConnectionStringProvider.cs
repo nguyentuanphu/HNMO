@@ -1,4 +1,4 @@
-﻿// <copyright file="ConfigFileDatabaseConnectionStringProvider.cs" company="HNMO">
+// <copyright file="ConfigFileDatabaseConnectionStringProvider.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -99,9 +99,11 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
     /// (<see cref="HnmoSeasonInstance.DatabaseNameFor(string, string, bool)"/>). The admin panel's
     /// users stay in the configured base database: one set of administrators across all seasons.
     /// </summary>
-    private static void ApplySeason(ConnectionSetting setting, Type contextType)
+    private static void ApplySeason(ConnectionSetting setting, Type contextType, string? season = null)
     {
-        if (!HnmoSeasonInstance.UsesSeparateSharedDatabase()
+        var splitSeasonSix = HnmoSeasonInstance.IsSplitSeasonSixEnabled();
+        var targetSeason = string.IsNullOrWhiteSpace(season) ? HnmoSeasonInstance.Current : HnmoSeasonInstance.Parse(season);
+        if (!HnmoSeasonInstance.UsesSeparateSharedDatabase(targetSeason, splitSeasonSix)
             || string.IsNullOrWhiteSpace(setting.ConnectionString)
             || contextType.Name == "AdminPanelContext")
         {
@@ -109,9 +111,9 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
         }
 
         setting.ConnectionString = SeasonConnectionString(
-            HnmoSeasonInstance.Current,
+            targetSeason,
             setting.ConnectionString,
-            HnmoSeasonInstance.IsSplitSeasonSixEnabled());
+            splitSeasonSix);
     }
 
     /// <summary>The connection string of a season's database, built from the base database connection string.</summary>
@@ -187,16 +189,12 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
 
                     if (Type.GetType(setting.ContextTypeName, false, true) is { } contextType)
                     {
-                        ApplyHostSettings(setting, hostSettings);
-                        this.ApplyEnvironmentVariables(setting);
-                        ApplySeason(setting, contextType);
+                        ApplyConfiguration(setting, contextType, hostSettings);
                         result.Add(contextType, setting);
                     }
                     else if (setting.ContextTypeName.EndsWith($".{nameof(TypedContext)}") || setting.ContextTypeName.EndsWith($".{nameof(TypedContext)}^1"))
                     {
-                        ApplyHostSettings(setting, hostSettings);
-                        this.ApplyEnvironmentVariables(setting);
-                        ApplySeason(setting, typeof(TypedContext));
+                        ApplyConfiguration(setting, typeof(TypedContext), hostSettings);
                         result.Add(typeof(TypedContext), setting);
                     }
                     else
@@ -210,8 +208,13 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
         return result;
     }
 
-    private void ApplyEnvironmentVariables(ConnectionSetting setting)
+    internal static void ApplyConfiguration(ConnectionSetting setting, Type contextType, HostSettings? hostSettings, string? season = null)
     {
-        DatabaseConnectionStringHelper.ApplyEnvironmentVariables(setting);
+        var isAdminConnection = !string.IsNullOrWhiteSpace(setting.ConnectionString)
+            && new NpgsqlConnectionStringBuilder(setting.ConnectionString).Username is var rawUser
+            && (string.IsNullOrEmpty(rawUser) || string.Equals(rawUser, "postgres", StringComparison.OrdinalIgnoreCase));
+        ApplyHostSettings(setting, hostSettings);
+        DatabaseConnectionStringHelper.ApplyEnvironmentVariables(setting, overrideAdminCredentials: isAdminConnection);
+        ApplySeason(setting, contextType, season);
     }
 }

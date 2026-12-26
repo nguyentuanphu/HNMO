@@ -28,7 +28,8 @@ using HNMO.Persistence.AdminAuth;
 /// <param name="clock">The authoritative clock.</param>
 /// <param name="rows">An optional isolated backend for tests; production uses the existing player-state registry.</param>
 /// <param name="activity">An optional isolated audit sink; production uses activity log45.</param>
-public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persistence, IDataSource<GameConfiguration> configurations, ILoginServer login, AdminOperationExecutor executor, AdminChangeConfirmation confirmations, AdminWriteSettings settings, TimeProvider clock, IHnmoPlayerStateRowBackend? rows = null, Action<ActivityLogEntry>? activity = null)
+/// <param name="users">Optional admin user repository for binding and verifying the host account.</param>
+public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persistence, IDataSource<GameConfiguration> configurations, ILoginServer login, AdminOperationExecutor executor, AdminChangeConfirmation confirmations, AdminWriteSettings settings, TimeProvider clock, IHnmoPlayerStateRowBackend? rows = null, Action<ActivityLogEntry>? activity = null, IAdminUserRepository? users = null)
 {
     private IHnmoPlayerStateRowBackend? _rows = rows;
 
@@ -43,7 +44,7 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
     {
         var actor = await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         var hostSettings = AdminGiftAuthorityService.LoadHostSettings();
-        if (await AdminGiftAuthorityService.IsHostAsync(actor.Name, actor.Id, null, hostSettings, cancellationToken).ConfigureAwait(false))
+        if (await AdminGiftAuthorityService.IsHostAsync(actor.Name, actor.Id, users ?? executor.Users, hostSettings, cancellationToken).ConfigureAwait(false))
         {
             return true;
         }

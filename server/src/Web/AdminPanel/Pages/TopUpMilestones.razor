@@ -7,19 +7,17 @@
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Components.Missions
 
-<AdminPageTitle>@L("Top-up milestones", "Thưởng mốc nạp", "Aufladestufen", "充值里程碑")</AdminPageTitle>
-<Breadcrumb IsFirstFromRoot="true" Caption="@L("Top-up milestones", "Thưởng mốc nạp", "Aufladestufen", "充值里程碑")" />
+<AdminPageTitle>@L("Top-up milestones", "Thưởng mốc nạp")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Top-up milestones", "Thưởng mốc nạp")" />
 
 <div class="d-flex align-items-center gap-2 mb-2">
-    <h1 class="mb-0">@L("Top-up milestones", "Thưởng mốc nạp", "Aufladestufen", "充值里程碑")</h1>
+    <h1 class="mb-0">@L("Top-up milestones", "Thưởng mốc nạp")</h1>
 </div>
 <PaymentsBetaNotice />
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextTopUpMilestones">
     @L(
     "Turn Active on to enable top-up milestone claims in the game and on the website. Add or edit VND steps below, then Save. Confirmed Casso/SePay bank transfers credit VND totals automatically; you can also confirm a manual transfer below using a unique transfer reference.",
-    "Bật Hoạt động để mở nhận thưởng mốc nạp trong game và trên web. Thêm hoặc sửa các mốc VND rồi Lưu. Chuyển khoản Casso/SePay tự động cộng tổng VND; bạn cũng có thể xác nhận chuyển khoản thủ công bên dưới bằng mã giao dịch riêng.",
-    "Aktivieren Sie die Aufladestufen, um Belohnungen im Spiel und auf der Website freizugeben. Legen Sie die VND-Stufen fest und speichern Sie sie. Bestätigte Casso-/SePay-Überweisungen werden automatisch angerechnet. Manuelle Überweisungen können Sie unten mit ihrer eindeutigen Referenz bestätigen.",
-    "启用后即可在游戏内和网站领取充值奖励。添加或编辑 VND 等级后保存。经 Casso 或 SePay 确认的银行转账会自动计入总额，也可在下方使用唯一转账编号确认手动转账。")
+    "Bật Hoạt động để mở nhận thưởng mốc nạp trong game và trên web. Thêm hoặc sửa các mốc VND rồi Lưu. Chuyển khoản Casso/SePay tự động cộng tổng VND; bạn cũng có thể xác nhận chuyển khoản thủ công bên dưới bằng mã giao dịch riêng.")
 </PageHelp>
 
 <OwedCoins />
@@ -35,7 +33,7 @@
 }
 else if (this._configuration is not { } c)
 {
-    <div class="alert alert-warning" role="status">@L("Top-up milestones plug-in is not registered.", "Plug-in thưởng mốc nạp chưa được đăng ký.", "Das Add-on für Aufladestufen ist nicht registriert.", "充值里程碑插件未注册。")</div>
+    <div class="alert alert-warning" role="status">@L("Top-up milestones plug-in is not registered.", "Plug-in thưởng mốc nạp chưa được đăng ký.")</div>
 }
 else
 {
@@ -54,25 +52,25 @@ else
     <SharedSettings Route="topup-milestones">
     <SaveBar Id="topup-milestones-save" IsSaving="this._isSaving" OnSave="this.SaveSettingsAsync" />
 
-    <EventCard Id="topup-milestones-settings" Title="@L("Top-up milestones", "Thưởng mốc nạp", "Aufladestufen", "充值里程碑")" About="@L("A thank-you gift for everything an account has topped up so far.", "Quà cảm ơn theo tổng số tiền tài khoản đã nạp.", "Ein Dankeschön für alles, was ein Konto bisher aufgeladen hat.", "根据账户累计充值金额赠送的礼物。")" @bind-IsOn="this._isActive" Summary="@this.Summary(c)">
+    <EventCard Id="topup-milestones-settings" Title="@L("Top-up milestones", "Thưởng mốc nạp")" About="@L("A thank-you gift for everything an account has topped up so far.", "Quà cảm ơn theo tổng số tiền tài khoản đã nạp.")" @bind-IsOn="this._isActive" Summary="@this.Summary(c)">
         <div class="event-fields">
             <ZoneField Id="topup-milestones-tz" @bind-Value="c.TimeZone" />
             <div class="event-fields__wide">
-                <label class="form-label" for="topup-milestones-file">@L("Totals are kept in", "Tổng tiền nạp lưu ở", "Summen werden gespeichert in", "累计金额保存在")</label>
+                <label class="form-label" for="topup-milestones-file">@L("Totals are kept in", "Tổng tiền nạp lưu ở")</label>
                 <input class="form-control form-control-sm" id="topup-milestones-file" @bind="c.FileName"
-                       title="@L("Leave it as it is. With another name every account starts again at 0 VND.", "Giữ nguyên. Đổi tên khác thì mọi tài khoản tính lại từ 0 đ.", "Bitte so lassen. Mit einem anderen Namen beginnt jedes Konto wieder bei 0 VND.", "请保持不变。更改名称后，所有账户将从 0 VND 重新累计。")" />
+                       title="@L("Leave it as it is. With another name every account starts again at 0 VND.", "Giữ nguyên. Đổi tên khác thì mọi tài khoản tính lại từ 0 đ.")" />
             </div>
             <div class="event-fields__all">
                 <label class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" role="switch" id="topup-milestones-website" @bind="c.AllowWebsite" />
-                    <span class="form-check-label">@L("Players may collect the coins on the website too", "Người chơi cũng nhận coin được trên trang web", "Spieler können die Münzen auch auf der Website abholen", "玩家也可在网站领取代币")</span>
+                    <span class="form-check-label">@L("Players may collect the coins on the website too", "Người chơi cũng nhận coin được trên trang web")</span>
                 </label>
             </div>
         </div>
     </EventCard>
 
     <section class="mt-3 mb-3" id="topup-milestones-steps">
-        <h2 class="h5">@L("Milestone steps", "Các mốc nạp", "Aufladestufen", "里程碑等级")</h2>
+        <h2 class="h5">@L("Milestone steps", "Các mốc nạp")</h2>
         @foreach (var draft in this._stepDrafts)
         {
             var picture = PictureOf(draft);
@@ -80,52 +78,52 @@ else
                 <Picture><GamePicture Kind="GamePictureKind.Item" Group="picture.Group" Number="picture.Number" Size="56" KeepSpace="true" /></Picture>
                 <ChildContent>
                     <div class="event-fields">
-                        <div class="step-threshold"><AmountField TValue="long" Label="@L("Topped up in total", "Tổng số tiền đã nạp", "Insgesamt aufgeladen", "累计充值")" Unit="VND" Min="1" Step="1000" @bind-Value="draft.ThresholdVnd" /></div>
-                        <div class="event-fields__all"><strong>@L("Gift", "Quà tặng", "Geschenk", "礼物")</strong><RewardEditor Reward="@draft.Reward" Row="@draft.RewardItems" MostCoins="int.MaxValue" Changed="this.StateHasChanged" /></div>
+                        <div class="step-threshold"><AmountField TValue="long" Label="@L("Topped up in total", "Tổng số tiền đã nạp")" Unit="VND" Min="1" Step="1000" @bind-Value="draft.ThresholdVnd" /></div>
+                        <div class="event-fields__all"><strong>@L("Gift", "Quà tặng")</strong><RewardEditor Reward="@draft.Reward" Row="@draft.RewardItems" MostCoins="int.MaxValue" Changed="this.StateHasChanged" /></div>
                         <div class="event-fields__all edit-row__texts">
-                            <strong class="edit-row__caption">@L("What the player reads", "Người chơi đọc thấy", "Text für den Spieler", "玩家看到的文字")</strong>
-                            <label>@L("English title", "Tên tiếng Anh", "Englischer Titel", "英文名称")<input class="form-control form-control-sm step-title-en" @bind="draft.TitleEn" /></label>
-                            <label>@L("Vietnamese title", "Tên tiếng Việt", "Vietnamesischer Titel", "越南语名称")<input class="form-control form-control-sm step-title-vi" @bind="draft.TitleVi" /></label>
-                            <label>@L("Short name for HNMO", "Tên ngắn cho HNMO", "Kurzname für HNMO", "HNMO 内部名称")<input class="form-control form-control-sm step-id" @bind="draft.Id"
-                                title="@L("HNMO remembers with it who has this gift already. With a new name everybody can collect it again.", "HNMO dùng tên này để nhớ ai đã nhận quà. Đổi tên thì mọi người nhận lại được lần nữa.", "Damit merkt sich HNMO, wer das Geschenk schon hat. Mit einem neuen Namen können es alle noch einmal abholen.", "HNMO 用它记录谁已领取。更改名称后所有人可再次领取。")" /></label>
+                            <strong class="edit-row__caption">@L("What the player reads", "Người chơi đọc thấy")</strong>
+                            <label>@L("English title", "Tên tiếng Anh")<input class="form-control form-control-sm step-title-en" @bind="draft.TitleEn" /></label>
+                            <label>@L("Vietnamese title", "Tên tiếng Việt")<input class="form-control form-control-sm step-title-vi" @bind="draft.TitleVi" /></label>
+                            <label>@L("Short name for HNMO", "Tên ngắn cho HNMO")<input class="form-control form-control-sm step-id" @bind="draft.Id"
+                                title="@L("HNMO remembers with it who has this gift already. With a new name everybody can collect it again.", "HNMO dùng tên này để nhớ ai đã nhận quà. Đổi tên thì mọi người nhận lại được lần nữa.")" /></label>
                         </div>
-                        <div class="event-fields__all"><button type="button" class="btn btn-sm btn-outline-danger step-remove" title="@L("Remove step", "Xóa mốc", "Stufe entfernen", "删除等级")" @onclick="() => this._stepDrafts.Remove(draft)">@L("Remove step", "Xóa mốc", "Stufe entfernen", "删除等级")</button></div>
+                        <div class="event-fields__all"><button type="button" class="btn btn-sm btn-outline-danger step-remove" title="@L("Remove step", "Xóa mốc")" @onclick="() => this._stepDrafts.Remove(draft)">@L("Remove step", "Xóa mốc")</button></div>
                     </div>
                 </ChildContent>
             </EditRow>
         }
         <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="topup-milestones-add-step"
-                title="@L("Add a new milestone step.", "Thêm mốc nạp mới.", "Neue Aufladestufe hinzufügen.", "添加充值里程碑。")" @onclick="this.AddStep">
-            + @L("Add step", "Thêm mốc", "Stufe hinzufügen", "添加等级")
+                title="@L("Add a new milestone step.", "Thêm mốc nạp mới.")" @onclick="this.AddStep">
+            + @L("Add step", "Thêm mốc")
         </button>
     </section>
 
     <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.TopUpMilestones.TopUpMilestonesPlugIn)]" IsSaving="this._isSaving" OnSave="this.SaveSettingsAsync" />
     </SharedSettings>
 
-    <SeasonData Id="topup-milestones-in-seasons" Route="topup-milestones" Text="@L("What each account has topped up and claimed is kept by each season. Open a season to see it or to record a transfer:", "Số đã nạp và mốc đã nhận của tài khoản do từng mùa giữ. Hãy mở một mùa để xem hoặc ghi nhận chuyển khoản:", "Was ein Konto aufgeladen und abgeholt hat, führt jede Saison selbst. Öffnen Sie eine Saison, um es zu sehen oder eine Überweisung zu erfassen:", "每个账号的充值和领取记录由各赛季保存。请打开一个赛季查看或登记转账：")">
+    <SeasonData Id="topup-milestones-in-seasons" Route="topup-milestones" Text="@L("What each account has topped up and claimed is kept by each season. Open a season to see it or to record a transfer:", "Số đã nạp và mốc đã nhận của tài khoản do từng mùa giữ. Hãy mở một mùa để xem hoặc ghi nhận chuyển khoản:")">
     <section class="card mb-3" id="topup-milestones-manual">
         <div class="card-body">
-            <h2 class="h5">@L("Confirm bank transfer / record VND", "Xác nhận chuyển khoản / cộng mốc VND", "Überweisung bestätigen / VND erfassen", "确认银行转账或登记 VND")</h2>
-            <p class="text-muted small">@L("Use this to record a confirmed manual bank transfer once by its unique bank reference.", "Dùng để ghi nhận chuyển khoản thủ công đã kiểm tra (mỗi mã giao dịch chỉ tính 1 lần).", "Eine bestätigte manuelle Überweisung anhand ihrer eindeutigen Bankreferenz einmalig erfassen.", "使用唯一银行转账编号一次性登记已确认的手动转账。")</p>
+            <h2 class="h5">@L("Confirm bank transfer / record VND", "Xác nhận chuyển khoản / cộng mốc VND")</h2>
+            <p class="text-muted small">@L("Use this to record a confirmed manual bank transfer once by its unique bank reference.", "Dùng để ghi nhận chuyển khoản thủ công đã kiểm tra (mỗi mã giao dịch chỉ tính 1 lần).")</p>
             <div class="row g-2 align-items-end">
                 <div class="col-sm-3">
-                    <label class="form-label" for="manual-login">@L("Account login", "Tài khoản", "Kontoname", "登录账号")</label>
+                    <label class="form-label" for="manual-login">@L("Account login", "Tài khoản")</label>
                     <input class="form-control" id="manual-login" @bind="this._manualLogin" />
                 </div>
                 <div class="col-sm-3">
-                    <label class="form-label" for="manual-vnd">@L("Amount (VND)", "Số tiền (VND)", "Betrag (VND)", "金额（VND）")</label>
+                    <label class="form-label" for="manual-vnd">@L("Amount (VND)", "Số tiền (VND)")</label>
                     <input class="form-control" id="manual-vnd" type="number" min="1000" step="1000" @bind="this._manualVnd" />
                 </div>
                 <div class="col-sm-3">
-                    <label class="form-label" for="manual-ref">@L("Unique transfer reference", "Mã giao dịch riêng", "Eindeutige Überweisungsreferenz", "唯一转账编号")</label>
+                    <label class="form-label" for="manual-ref">@L("Unique transfer reference", "Mã giao dịch riêng")</label>
                     <input class="form-control" id="manual-ref" placeholder="BANK-20261116-001" @bind="this._manualReference" />
                 </div>
                 <div class="col-sm-3">
                     <button type="button" class="btn btn-outline-success w-100" id="manual-record-btn"
-                            title="@L("Record this confirmed VND top-up for milestone progress.", "Ghi nhận số tiền VND đã xác nhận vào mốc nạp.", "Diese bestätigte VND-Aufladung für die Aufladestufen erfassen.", "登记此笔已确认的 VND 充值以更新进度。")"
+                            title="@L("Record this confirmed VND top-up for milestone progress.", "Ghi nhận số tiền VND đã xác nhận vào mốc nạp.")"
                             @onclick="this.RecordManualTopUp">
-                        @L("Record confirmed VND", "Ghi nhận đã nạp", "Bestätigten VND-Betrag erfassen", "登记已确认的 VND")
+                        @L("Record confirmed VND", "Ghi nhận đã nạp")
                     </button>
                 </div>
             </div>
@@ -134,20 +132,20 @@ else
 
     <section class="card" id="topup-milestones-accounts">
         <div class="card-body">
-            <h2 class="h5">@L("Recent accounts (Sydney time)", "Tài khoản gần đây (giờ Sydney)", "Kürzlich erfasste Konten (Sydney-Zeit)", "近期账户（悉尼时间）")</h2>
+            <h2 class="h5">@L("Recent accounts (Sydney time)", "Tài khoản gần đây (giờ Sydney)")</h2>
             @if (this._accounts.Count == 0)
             {
-                <p class="text-muted mb-0">@L("No top-up milestone activity yet.", "Chưa có dữ liệu nạp mốc.", "Noch keine Aktivität bei den Aufladestufen.", "暂无充值里程碑活动。")</p>
+                <p class="text-muted mb-0">@L("No top-up milestone activity yet.", "Chưa có dữ liệu nạp mốc.")</p>
             }
             else
             {
                 <table class="table table-sm align-middle">
                     <thead>
                         <tr>
-                            <th>@L("Account", "Tài khoản", "Konto", "账户")</th>
-                            <th>@L("Total VND", "Tổng VND", "Gesamtbetrag (VND)", "总额（VND）")</th>
-                            <th>@L("Claimed steps", "Mốc đã nhận", "Abgeholte Stufen", "已领取等级")</th>
-                            <th>@L("Last event (Sydney)", "Lần cuối (Sydney)", "Letztes Ereignis (Sydney)", "最近活动（悉尼）")</th>
+                            <th>@L("Account", "Tài khoản")</th>
+                            <th>@L("Total VND", "Tổng VND")</th>
+                            <th>@L("Claimed steps", "Mốc đã nhận")</th>
+                            <th>@L("Last event (Sydney)", "Lần cuối (Sydney)")</th>
                         </tr>
                     </thead>
                     <tbody>

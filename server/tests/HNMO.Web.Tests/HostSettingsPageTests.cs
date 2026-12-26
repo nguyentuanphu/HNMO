@@ -636,4 +636,34 @@ public class HostSettingsPageTests
             }
         }
     }
+
+    /// <summary>
+    /// B104: the database card states in English and Vietnamese that <c>DB_HOST</c>, <c>DB_ADMIN_USER</c>,
+    /// and <c>DB_ADMIN_PW</c> override the saved database settings when set.
+    /// </summary>
+    /// <param name="culture">The admin UI culture.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void HostSettingsDatabaseEnvOverrideNoticeIsShown(string culture)
+    {
+        var previousCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService());
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+            var note = ctx.Render<HostSettingsPage>().Find("#db-env-override-note").TextContent;
+            Assert.That(note, Does.Contain("DB_HOST").And.Contain("DB_ADMIN_USER").And.Contain("DB_ADMIN_PW"));
+            Assert.That(note, culture == "vi"
+                ? Does.Contain("ưu tiên")
+                : Does.Contain("precedence"));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = previousCulture;
+        }
+    }
 }

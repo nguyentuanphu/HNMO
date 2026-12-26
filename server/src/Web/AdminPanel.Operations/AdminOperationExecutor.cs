@@ -25,6 +25,9 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
     /// <summary>Gets the underlying audit repository (K3 daily limit &amp; chain checks).</summary>
     internal IAdminAuditRepository Audit => audit;
 
+    /// <summary>Gets the optional admin user repository used to bind and verify the host account.</summary>
+    internal IAdminUserRepository? Users => users;
+
     /// <summary>Gets the K3 gift check: host or delegate, reason, daily limit. Call it before giving items, zen, coins or points.</summary>
     public AdminGiftAuthority Gifts => new(audit, users, auditSettings);
 

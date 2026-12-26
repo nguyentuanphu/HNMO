@@ -56,6 +56,7 @@ public sealed class PostgresGiftItemStore(string connectionString) : IGiftItemSt
 
     private const int MaxCachedSerials = 100_000;
 
+    private static readonly ConcurrentDictionary<string, object> TableEnsureLocks = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<Guid, (GiftItemTag? Tag, long ReadAt)> _cache = new();
     private volatile bool _tableEnsured;
 
@@ -146,10 +147,28 @@ public sealed class PostgresGiftItemStore(string connectionString) : IGiftItemSt
             return;
         }
 
-        using var conn = new NpgsqlConnection(connectionString);
-        conn.Open();
-        using var cmd = new NpgsqlCommand(EnsureTableSql, conn);
-        cmd.ExecuteNonQuery();
-        this._tableEnsured = true;
+        lock (TableEnsureLocks.GetOrAdd(connectionString, static _ => new object()))
+        {
+            if (this._tableEnsured)
+            {
+                return;
+            }
+
+            using var conn = new NpgsqlConnection(connectionString);
+            conn.Open();
+            using var tx = conn.BeginTransaction();
+            using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_xact_lock(724819203);", conn, tx))
+            {
+                lockCmd.ExecuteNonQuery();
+            }
+
+            using (var cmd = new NpgsqlCommand(EnsureTableSql, conn, tx))
+            {
+                cmd.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+            this._tableEnsured = true;
+        }
     }
 }

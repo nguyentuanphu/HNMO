@@ -9,11 +9,13 @@ using System.IO;
 using System.Text.RegularExpressions;
 using Bunit;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
+using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components;
 using HNMO.Web.AdminPanel.Operations;
@@ -231,6 +233,92 @@ public sealed class AdminLinksContrastAndEnViRegressionTests
         {
             AdminResources.Culture = prevAdmin;
             CultureInfo.CurrentUICulture = prevUi;
+        }
+    }
+
+    /// <summary>
+    /// Verifies <see cref="DiscordSetup"/>, <see cref="TestStripeSettingsPanel"/>, <see cref="OwedCoins"/>,
+    /// <see cref="TopUpMilestones"/>, and <see cref="TestTopUpSettingsPanel"/> contain no leftover <c>de</c>/<c>zh-CN</c>
+    /// UI branches and fall back non-VI cultures to English.
+    /// </summary>
+    [Test]
+    public void RemainingAdminUiPagesUseEnglishAndVietnameseOnly()
+    {
+        string[] files =
+        [
+            "server/src/Web/AdminPanel/Pages/DiscordSetup.razor.cs",
+            "server/src/Web/AdminPanel/Pages/TestStripeSettingsPanel.razor",
+            "server/src/Web/AdminPanel/Components/OwedCoins.razor",
+            "server/src/Web/AdminPanel/Pages/TopUpMilestones.razor",
+            "server/src/Web/AdminPanel/Pages/TopUpMilestones.razor.cs",
+            "server/src/Web/AdminPanel/Pages/TestTopUpSettingsPanel.razor",
+        ];
+        foreach (var file in files)
+        {
+            var text = File.ReadAllText(FindRepositoryFile(file));
+            Assert.That(text, Does.Not.Contain("\"de\""), file);
+            Assert.That(text, Does.Not.Contain("\"zh\""), file);
+            Assert.That(text, Does.Not.Contain("zh-CN"), file);
+            Assert.That(text, Does.Not.Contain("Deutsch"), file);
+            Assert.That(Regex.IsMatch(text, @"[\u4E00-\u9FFF]"), Is.False, $"Chinese characters must not remain in {file}.");
+            Assert.That(Regex.IsMatch(text, @"\bstring\s+(?:L|Text)\s*\([^)]*,\s*[^)]*,\s*[^)]*\)"), Is.False, $"{file} helper must take only EN and VI.");
+        }
+
+        var prevUi = CultureInfo.CurrentUICulture;
+        var prevAdmin = AdminResources.Culture;
+        var dir = Directory.CreateTempSubdirectory("hnmo-envi-ui-");
+        var previousTestTools = AdminPanelEnvironment.AreTestToolsAvailable;
+        var owed = new HNMO.GameLogic.PlugIns.Missions.UnpaidCoinGrantStore(null);
+        HNMO.GameLogic.PlugIns.Missions.UnpaidCoinGrantStore.CurrentForTests = owed;
+        try
+        {
+            owed.Add(new HNMO.GameLogic.PlugIns.Missions.CoinGrant("p1", CashShopCoinType.WCoinC, 10, "reward", "r1"), "test", DateTime.UtcNow);
+            var state = HnmoStateStore.Open(Path.Combine(dir.FullName, HnmoStateStore.StateFileName))!;
+            AdminPanelEnvironment.AreTestToolsAvailable = true;
+
+            foreach (var fallbackCulture in new[] { "de", "zh-CN" })
+            {
+                var culture = CultureInfo.GetCultureInfo(fallbackCulture);
+                CultureInfo.CurrentUICulture = culture;
+                AdminResources.Culture = culture;
+
+                using var ctx = new BunitContext();
+                ctx.Services.AddSingleton(new WebsiteStripeTestSettings(state, new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider()));
+                ctx.Services.AddSingleton(new WebsiteTestTopUpStore(state, new AdminAuditSettings { IsDemo = true }));
+
+                var stripe = ctx.Render<TestStripeSettingsPanel>();
+                Assert.That(stripe.Find("h3").TextContent, Is.EqualTo("Stripe Checkout"));
+                Assert.That(stripe.Markup, Does.Not.Contain("Stripe-Testkarten"));
+
+                var topUp = ctx.Render<TestTopUpSettingsPanel>();
+                Assert.That(topUp.Find("h2").TextContent, Is.EqualTo("Test coin packages"));
+                Assert.That(topUp.Markup, Does.Not.Contain("Test-Münzpakete"));
+
+                var owedCut = ctx.Render<OwedCoins>();
+                Assert.That(owedCut.Find("#owed-coins").TextContent, Does.Contain("Coins not added yet: 1."));
+                Assert.That(owedCut.Markup, Does.Not.Contain("Noch nicht gutgeschriebene"));
+            }
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            AdminResources.Culture = CultureInfo.GetCultureInfo("vi");
+            using var viCtx = new BunitContext();
+            viCtx.Services.AddSingleton(new WebsiteStripeTestSettings(state, new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider()));
+            viCtx.Services.AddSingleton(new WebsiteTestTopUpStore(state, new AdminAuditSettings { IsDemo = true }));
+
+            Assert.That(viCtx.Render<TestStripeSettingsPanel>().Find("h3").TextContent, Is.EqualTo("Thanh toán Stripe"));
+            Assert.That(viCtx.Render<TestTopUpSettingsPanel>().Find("h2").TextContent, Is.EqualTo("Gói coin thử nghiệm"));
+            Assert.That(viCtx.Render<OwedCoins>().Find("#owed-coins").TextContent, Does.Contain("Coin chưa cộng được: 1."));
+        }
+        finally
+        {
+            HNMO.GameLogic.PlugIns.Missions.UnpaidCoinGrantStore.CurrentForTests = null;
+            AdminPanelEnvironment.AreTestToolsAvailable = previousTestTools;
+            AdminResources.Culture = prevAdmin;
+            CultureInfo.CurrentUICulture = prevUi;
+            if (dir.Exists)
+            {
+                dir.Delete(recursive: true);
+            }
         }
     }
 

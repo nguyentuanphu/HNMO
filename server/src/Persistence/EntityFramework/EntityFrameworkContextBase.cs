@@ -1,4 +1,4 @@
-﻿// <copyright file="EntityFrameworkContextBase.cs" company="HNMO">
+// <copyright file="EntityFrameworkContextBase.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -208,6 +208,7 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
 
         var ownTransaction = this._configurationEditTransaction is null;
         var transaction = this._configurationEditTransaction ?? await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var committed = false;
         object? sender = null;
         SavedChangesEventArgs? args = null;
         if (this._changeListener is { })
@@ -226,6 +227,7 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
                     origins,
                     cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                committed = true;
                 this.Context.ChangeTracker.AcceptAllChanges();
                 if (!ownTransaction)
                 {
@@ -239,7 +241,20 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
             }
             finally
             {
-                if (ownTransaction || this._configurationEditTransaction is null)
+                if (!committed && !ownTransaction)
+                {
+                    this._configurationEditTransaction = null;
+                    try
+                    {
+                        await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (Exception rollbackException)
+                    {
+                        this._logger.LogWarning(rollbackException, "Error while rolling back configuration edit transaction after failed save.");
+                    }
+                }
+
+                if (ownTransaction || !committed || this._configurationEditTransaction is null)
                 {
                     await transaction.DisposeAsync().ConfigureAwait(false);
                 }

@@ -207,6 +207,9 @@
     <div class="card mb-3">
         <div class="card-header fw-bold">@Resources.HostSettingsDatabaseSection</div>
         <div class="card-body row g-3">
+            <div id="db-env-override-note" class="col-12">
+                <div class="form-text mt-0">@L("Environment variables DB_HOST, DB_ADMIN_USER, and DB_ADMIN_PW take precedence over these saved database settings when set.", "Khi được đặt, các biến môi trường DB_HOST, DB_ADMIN_USER và DB_ADMIN_PW sẽ được ưu tiên dùng thay cho thiết lập cơ sở dữ liệu đã lưu ở đây.")</div>
+            </div>
             @if (DatabaseConnectionLimits.PreparedTransactionsAreOff)
             {
                 var (noticeEn, noticeVi) = DatabaseConnectionLimits.PreparedTransactionsAreOffNotice;
