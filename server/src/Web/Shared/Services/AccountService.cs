@@ -180,7 +180,12 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
                             || (context is IPlayerContext playerContext
                                 && await playerContext.GetAccountByLoginNameAsync(accountParameters.LoginName).ConfigureAwait(false) is not null))
                         {
-                            throw new AdminOperationException($"Account '{accountParameters.LoginName}' already exists.", AdminOperationErrorKind.Conflict);
+                            var isVi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+                            throw new AdminOperationException(
+                                isVi
+                                    ? $"Tài khoản '{accountParameters.LoginName}' đã tồn tại."
+                                    : $"Account '{accountParameters.LoginName}' already exists.",
+                                AdminOperationErrorKind.Conflict);
                         }
 
                         await context.SaveChangesAsync().ConfigureAwait(false);

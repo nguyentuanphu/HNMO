@@ -41,7 +41,9 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
             return actor;
         }
 
-        throw new AdminOperationException("The operation is not allowed for this caller.", AdminOperationErrorKind.Forbidden);
+        throw new AdminOperationException(
+            AdminOperationException.L("The operation is not allowed for this caller.", "Người gọi không được phép thực hiện thao tác này."),
+            AdminOperationErrorKind.Forbidden);
     }
 
     /// <summary>Checks an RBAC permission category and minimum access level independently of the front end.</summary>
@@ -56,7 +58,9 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
         var effective = actor.Permissions ?? AdminPermissionRegistry.FromCsvRoles(string.Join(',', actor.Roles));
         if (effective.GetValueOrDefault(permissionId, AdminPermissionLevel.None) < requiredLevel)
         {
-            throw new AdminOperationException("The operation is not allowed for this caller.", AdminOperationErrorKind.Forbidden);
+            throw new AdminOperationException(
+                AdminOperationException.L("The operation is not allowed for this caller.", "Người gọi không được phép thực hiện thao tác này."),
+                AdminOperationErrorKind.Forbidden);
         }
 
         return actor;
@@ -76,13 +80,19 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
         var actor = await this.RequireAsync(role, cancellationToken).ConfigureAwait(false);
         if (!AdminOperationPermissions.AllowsOperation(actor, role, operation))
         {
-            throw new AdminOperationException("The operation is not allowed for this caller.", AdminOperationErrorKind.Forbidden);
+            throw new AdminOperationException(
+                AdminOperationException.L("The operation is not allowed for this caller.", "Người gọi không được phép thực hiện thao tác này."),
+                AdminOperationErrorKind.Forbidden);
         }
 
         var customDeniedFeature = featureGateCheck?.Invoke(operation) ?? disabledFeatureLookup?.Invoke(operation);
         if (!string.IsNullOrWhiteSpace(customDeniedFeature))
         {
-            throw new AdminOperationException($"This operation is disabled by Hub feature policy ({customDeniedFeature}).", AdminOperationErrorKind.Forbidden);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    $"This operation is disabled by Hub feature policy ({customDeniedFeature}).",
+                    $"Thao tác này đang bị tắt theo chính sách tính năng Hub ({customDeniedFeature})."),
+                AdminOperationErrorKind.Forbidden);
         }
 
         var effectiveGate = featureGate ?? HubFeatureGate.Default;
@@ -92,17 +102,25 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
             var blockedFeature = FeatureGateCatalog.TryGetFeatureIdForOperation(operation, out var soldFeature)
                 ? soldFeature
                 : HostFeatureMap.Operations.GetValueOrDefault(operation, operation);
-            throw new AdminOperationException($"This operation is disabled by Hub feature policy ({blockedFeature}).", AdminOperationErrorKind.Forbidden);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    $"This operation is disabled by Hub feature policy ({blockedFeature}).",
+                    $"Thao tác này đang bị tắt theo chính sách tính năng Hub ({blockedFeature})."),
+                AdminOperationErrorKind.Forbidden);
         }
 
         if (actor.Frontend == "mcp" && !AdminToolGroups.Allows(actor.AllowedToolGroups, operation))
         {
-            throw new AdminOperationException("This tool is excluded by the API key's allowlist.", AdminOperationErrorKind.Forbidden);
+            throw new AdminOperationException(
+                AdminOperationException.L("This tool is excluded by the API key's allowlist.", "Công cụ này không nằm trong danh sách cho phép của khóa API."),
+                AdminOperationErrorKind.Forbidden);
         }
 
         if (actor.Frontend == "mcp" && settings.ReadOnly)
         {
-            throw new AdminOperationException("MCP writes are disabled. Enable AdminPanel:Mcp:ReadOnly=false explicitly.");
+            throw new AdminOperationException(AdminOperationException.L(
+                "MCP writes are disabled. Enable AdminPanel:Mcp:ReadOnly=false explicitly.",
+                "Quyền ghi MCP đang tắt. Hãy bật AdminPanel:Mcp:ReadOnly=false một cách tường minh."));
         }
 
         var entry = new AdminAuditEntry
@@ -136,7 +154,11 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
                 else
                 {
                     logger.LogError(ex, "The admin audit attempt could not be persisted; nothing was executed.");
-                    throw new AdminOperationException("Audit storage is unavailable; nothing was executed. Check the admin database connection.", AdminOperationErrorKind.Unavailable);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            "Audit storage is unavailable; nothing was executed. Check the admin database connection.",
+                            "Không thể ghi nhật ký kiểm toán nên thao tác chưa được thực hiện. Hãy kiểm tra kết nối cơ sở dữ liệu quản trị."),
+                        AdminOperationErrorKind.Unavailable);
                 }
             }
         }
@@ -170,7 +192,11 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
 
         if (!await this.RecordOutcomeAsync(entry.Id, succeeded?.Invoke(result) == false ? "Refused" : "Succeeded", AdminAuditSanitizer.Serialize(result), logOnly).ConfigureAwait(false))
         {
-            throw new AdminOperationException("The requested change may have completed, but its audit outcome could not be saved. Check the current state before retrying.", AdminOperationErrorKind.Uncertain);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "The requested change may have completed, but its audit outcome could not be saved. Check the current state before retrying.",
+                    "Thay đổi được yêu cầu có thể đã hoàn tất nhưng chưa lưu được kết quả kiểm toán. Hãy kiểm tra trạng thái hiện tại trước khi thử lại."),
+                AdminOperationErrorKind.Uncertain);
         }
 
         return result;

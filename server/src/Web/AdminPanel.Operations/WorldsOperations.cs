@@ -169,7 +169,11 @@ public sealed class WorldsOperations(
                 var reservation = RandomNumberGenerator.GetInt32(byte.MaxValue + 1, int.MaxValue);
                 if (loginServer is not null && !await loginServer.TryReserveAccountAsync(login, reservation).ConfigureAwait(false))
                 {
-                    throw new AdminOperationException("The account is logged in. Log it out before moving one of its characters.", AdminOperationErrorKind.Conflict);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            "The account is logged in. Log it out before moving one of its characters.",
+                            "Tài khoản đang đăng nhập. Vui lòng đăng xuất trước khi chuyển nhân vật."),
+                        AdminOperationErrorKind.Conflict);
                 }
 
                 try

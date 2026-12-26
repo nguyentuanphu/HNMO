@@ -1,4 +1,4 @@
-﻿// <copyright file="DiscordConfigurationService.cs" company="HNMO">
+// <copyright file="DiscordConfigurationService.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -342,7 +342,10 @@ public class DiscordConfigurationService
 
             if (!BugReportForwarder.TryValidateDiscordWebhook(url, out _))
             {
-                throw new InvalidOperationException($"The Discord webhook URL for {category} is invalid.");
+                var isVi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+                throw new HostVisibleException(isVi
+                    ? $"URL webhook Discord cho {category} không hợp lệ."
+                    : $"The Discord webhook URL for {category} is invalid.");
             }
 
             settings.Webhooks[category] = url.Trim();

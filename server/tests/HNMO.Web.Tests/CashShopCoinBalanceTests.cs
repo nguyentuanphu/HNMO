@@ -116,7 +116,7 @@ public sealed class CashShopCoinBalanceTests
         Assert.ThrowsAsync<PersistenceConflictException>(async () => await this._service.SetBalanceAsync("buyer", CashShopCoinType.WCoinC, 100, "set", "admin").ConfigureAwait(false));
 
         this._beforeSave = () => false;
-        Assert.ThrowsAsync<InvalidOperationException>(async () => await this._service.SetBalanceAsync("buyer", CashShopCoinType.WCoinC, 100, "set", "admin").ConfigureAwait(false));
+        Assert.CatchAsync<InvalidOperationException>(async () => await this._service.SetBalanceAsync("buyer", CashShopCoinType.WCoinC, 100, "set", "admin").ConfigureAwait(false));
         Assert.That(this._saved, Is.Empty);
 
         this._beforeSave = () => true;

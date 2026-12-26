@@ -350,7 +350,7 @@ public partial class ActivityLog : ComponentBase
             var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(store.FilePath);
             if (backend is not IArchivedActivityCleanupBackend cleanup)
             {
-                throw new NotSupportedException(L(
+                throw new HostVisibleException(L(
                     "Archived activity cleanup requires a PostgreSQL database backend.",
                     "Dọn dẹp nhật ký lưu trữ cần cơ sở dữ liệu PostgreSQL."));
             }

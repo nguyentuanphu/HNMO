@@ -107,7 +107,9 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
         var actor = await AdminChangeExecution.RequireAsync(executor, settings, AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         if (days is < 1 or > 365)
         {
-            throw new AdminOperationException("Choose 1-365 days.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L("Choose 1-365 days.", "Hãy chọn từ 1 đến 365 ngày."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         // The host or a gift delegate, as for the other reward settings; anyone else is refused here.
@@ -145,7 +147,9 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
             || (draft.CharacterName?.Trim().Length ?? 0) > 10 || draft.ExpiresInDays is < 1 or > 365 || draft.OptionLevel > 7 || draft.ExcellentOptions > 63 || draft.Level > 15
             || string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
         {
-            throw new AdminOperationException("Supply one account, an item, 1-365 days and a reason.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L("Supply one account, an item, 1-365 days and a reason.", "Cần nhập một tài khoản, một vật phẩm, số ngày từ 1 đến 365 và lý do."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         reason = reason.Trim();
@@ -158,12 +162,16 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
             var specification = new ItemSpecification(draft.Group, draft.Number, draft.Level, draft.Skill, draft.Luck, draft.OptionLevel, draft.ExcellentOptions);
             if (definition is null || !GameMasterItemFactory.IsValid(definition, specification))
             {
-                throw new AdminOperationException("The item or its options are not valid for this server.", AdminOperationErrorKind.InvalidInput);
+                throw new AdminOperationException(
+                    AdminOperationException.L("The item or its options are not valid for this server.", "Vật phẩm hoặc tùy chọn không hợp lệ cho máy chủ này."),
+                    AdminOperationErrorKind.InvalidInput);
             }
 
             if (!definition.IsActive)
             {
-                throw new AdminOperationException("This item is inactive in the current realm and cannot be granted.", AdminOperationErrorKind.InvalidInput);
+                throw new AdminOperationException(
+                    AdminOperationException.L("This item is inactive in the current realm and cannot be granted.", "Vật phẩm này đang tắt ở máy chủ hiện tại nên không thể cấp."),
+                    AdminOperationErrorKind.InvalidInput);
             }
 
             Guid accountId;
@@ -171,12 +179,16 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
             using (var context = persistence.CreateNewPlayerContext(game))
             {
                 var account = await context.GetAccountByLoginNameAsync(login, cancellationToken).ConfigureAwait(false)
-                    ?? throw new AdminOperationException("The account does not exist.", AdminOperationErrorKind.InvalidInput);
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L("The account does not exist.", "Tài khoản không tồn tại."),
+                        AdminOperationErrorKind.InvalidInput);
                 accountId = account.GetId();
                 if (characterName is not null)
                 {
                     var character = account.Characters.FirstOrDefault(c => string.Equals(c.Name, characterName, StringComparison.Ordinal))
-                        ?? throw new AdminOperationException("The character is not on this account.", AdminOperationErrorKind.InvalidInput);
+                        ?? throw new AdminOperationException(
+                            AdminOperationException.L("The character is not on this account.", "Nhân vật không thuộc tài khoản này."),
+                            AdminOperationErrorKind.InvalidInput);
                     characterId = character.GetId();
                 }
             }
@@ -221,7 +233,9 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
             var permit = await executor.Gifts.AuthorizeAsync(actor, reason, new GiftAmounts(1, 0), cancellationToken).ConfigureAwait(false);
             if (permit.ResolveBound(draft.Bound) != isBound)
             {
-                throw new AdminOperationException("The gift rule changed; review the gift again.", AdminOperationErrorKind.Conflict);
+                throw new AdminOperationException(
+                    AdminOperationException.L("The gift rule changed; review the gift again.", "Quy tắc quà tặng đã thay đổi; hãy kiểm tra lại quà tặng."),
+                    AdminOperationErrorKind.Conflict);
             }
 
             return await executor.ExecuteAsync(
@@ -232,7 +246,9 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
                 {
                     if (verified.Id != actor.Id || verified.Frontend != actor.Frontend)
                     {
-                        throw new AdminOperationException("The authenticated host changed; review the gift again.", AdminOperationErrorKind.Forbidden);
+                        throw new AdminOperationException(
+                            AdminOperationException.L("The authenticated host changed; review the gift again.", "Tài khoản chủ máy xác thực đã thay đổi; hãy kiểm tra lại quà tặng."),
+                            AdminOperationErrorKind.Forbidden);
                     }
 
                     var item = GremoryCaseItem.From(GameMasterItemFactory.CreateItem(definition, specification));
@@ -254,11 +270,15 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
                     {
                         if (result.Error == "conflict")
                         {
-                            throw new AdminOperationException("This reward id belongs to another gift. Review the gift again to get a new id.", AdminOperationErrorKind.Conflict);
+                            throw new AdminOperationException(
+                                AdminOperationException.L("This reward id belongs to another gift. Review the gift again to get a new id.", "Mã phần thưởng này thuộc về một quà tặng khác. Hãy kiểm tra lại để lấy mã mới."),
+                                AdminOperationErrorKind.Conflict);
                         }
 
                         // A database error may still have written it: the same reward id, unchanged, can be given again safely.
-                        throw new AdminOperationException("The gift needs confirmation. Give the same gift again unchanged to settle it.", AdminOperationErrorKind.Uncertain);
+                        throw new AdminOperationException(
+                            AdminOperationException.L("The gift needs confirmation. Give the same gift again unchanged to settle it.", "Quà tặng cần xác nhận lại. Hãy gửi lại đúng quà tặng này để hoàn tất."),
+                            AdminOperationErrorKind.Uncertain);
                     }
 
                     return new JsonObject
@@ -280,12 +300,16 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
     {
         if (string.IsNullOrWhiteSpace(login) || login.Trim().Length > 10)
         {
-            throw new AdminOperationException("Supply one account login.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L("Supply one account login.", "Cần nhập tên đăng nhập tài khoản."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         using var context = persistence.CreateNewPlayerContext(game);
         var account = await context.GetAccountByLoginNameAsync(login.Trim(), cancellationToken).ConfigureAwait(false)
-            ?? throw new AdminOperationException("The account does not exist.", AdminOperationErrorKind.InvalidInput);
+            ?? throw new AdminOperationException(
+                AdminOperationException.L("The account does not exist.", "Tài khoản không tồn tại."),
+                AdminOperationErrorKind.InvalidInput);
         return account.GetId();
     }
 }

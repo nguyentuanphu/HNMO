@@ -4,6 +4,8 @@
 
 namespace HNMO.Interfaces;
 
+using System.Globalization;
+
 /// <summary>Snapshot of the host-only test-mode speed and fast click-to-move settings.</summary>
 /// <param name="IsTestModeEnabled">Whether the server was started in Test mode (<c>-demo</c>).</param>
 /// <param name="SpeedMultiplier">Active game speed multiplier (<c>1</c> when off, or <c>2..100</c>).</param>
@@ -205,17 +207,17 @@ public sealed class TestModeSpeedController
             sink = this.AuditSink;
             if (!this._isTestModeEnabled)
             {
-                error = "Test mode is off.";
+                error = L("Test mode is off.", "Chế độ thử nghiệm đang tắt.");
                 entry = this.RecordLocked(who, "blocked", OffMultiplier, false, accepted: false, "Refused a test speed change: Test mode is off.", "Từ chối đổi tốc độ thử: chế độ thử nghiệm đang tắt.");
             }
             else if (!isHostCaller)
             {
-                error = "Host computer only.";
+                error = L("Host computer only.", "Chỉ thực hiện được trên máy chủ.");
                 entry = this.RecordLocked(who, "blocked", speedMultiplier, fastClickToMove, accepted: false, "Refused a test speed change which did not come from the host computer.", "Từ chối đổi tốc độ thử: yêu cầu không đến từ chính máy chủ.");
             }
             else if (!IsValidMultiplier(speedMultiplier))
             {
-                error = "Speed multiplier must be 1 (off) or between 2 and 100.";
+                error = L("Speed multiplier must be 1 (off) or between 2 and 100.", "Hệ số tốc độ phải là 1 (tắt) hoặc từ 2 đến 100.");
                 entry = this.RecordLocked(who, "blocked", speedMultiplier, fastClickToMove, accepted: false, $"Refused the speed x{speedMultiplier} (allowed: 1 = off, or 2 to 100).", $"Từ chối tốc độ x{speedMultiplier} (chỉ nhận 1 = tắt, hoặc từ 2 đến 100).");
             }
             else
@@ -415,4 +417,7 @@ public sealed class TestModeSpeedController
 
         return entry;
     }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }

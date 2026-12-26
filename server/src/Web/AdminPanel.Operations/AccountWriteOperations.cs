@@ -111,7 +111,11 @@ public sealed class AccountWriteOperations(
                 var validation = new List<ValidationResult>();
                 if (!Validator.TryValidateObject(registration, new ValidationContext(registration), validation, true))
                 {
-                    throw new AdminOperationException($"Use a login name of 3-10 ASCII letters or digits, a printable ASCII {nameof(password)} of 3-20 characters and a valid optional email address.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            $"Use a login name of 3-10 ASCII letters or digits, a printable ASCII {nameof(password)} of 3-20 characters and a valid optional email address.",
+                            "Hãy dùng tên đăng nhập gồm 3-10 chữ cái hoặc chữ số ASCII, mật khẩu 3-20 ký tự ASCII in được và địa chỉ email hợp lệ (nếu có)."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 if (AccountDeletionStore.IsPurgedTombstone(loginName))
@@ -128,7 +132,11 @@ public sealed class AccountWriteOperations(
                     var bannedMatch = BannedWordsPlugIn.EvaluateForAdminOrRegistration(loginName, config);
                     if (bannedMatch.IsMatched)
                     {
-                        throw new AdminOperationException($"That account name is reserved or restricted ({bannedMatch.MatchedTerm}, {bannedMatch.MatchMode}).", AdminOperationErrorKind.InvalidInput);
+                        throw new AdminOperationException(
+                            AdminOperationException.L(
+                                $"That account name is reserved or restricted ({bannedMatch.MatchedTerm}, {bannedMatch.MatchMode}).",
+                                $"Tên tài khoản này thuộc danh sách hạn chế hoặc dành riêng ({bannedMatch.MatchedTerm}, {bannedMatch.MatchMode})."),
+                            AdminOperationErrorKind.InvalidInput);
                     }
 
                     if (await ExistsNowAsync().ConfigureAwait(false))
@@ -207,16 +215,22 @@ public sealed class AccountWriteOperations(
                 ValidateReason(reason);
                 if (!Enum.IsDefined(state))
                 {
-                    throw new AdminOperationException("Unknown account state.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L("Unknown account state.", "Trạng thái tài khoản không hợp lệ."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 var (config, shared, context) = await this.OpenSharedContextAsync(cancellationToken).ConfigureAwait(false);
                 using var contextScope = context;
                 var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false)
-                    ?? throw new AdminOperationException("Account not found.", AdminOperationErrorKind.InvalidInput);
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L("Account not found.", "Không tìm thấy tài khoản."),
+                        AdminOperationErrorKind.InvalidInput);
                 if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
                 {
-                    throw new AdminOperationException("This account is soft-deleted. Use Restore instead.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L("This account is soft-deleted. Use Restore instead.", "Tài khoản này đang bị xóa tạm. Hãy dùng chức năng Khôi phục."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
@@ -249,16 +263,24 @@ public sealed class AccountWriteOperations(
                 ValidateReason(reason);
                 if (password.Length is < 3 or > 20 || password.Any(c => c is < ' ' or > '~'))
                 {
-                    throw new AdminOperationException($"The {nameof(password)} must contain 3-20 printable ASCII characters.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            $"The {nameof(password)} must contain 3-20 printable ASCII characters.",
+                            "Mật khẩu phải gồm 3-20 ký tự ASCII in được."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 var (config, shared, context) = await this.OpenSharedContextAsync(cancellationToken).ConfigureAwait(false);
                 using var contextScope = context;
                 var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false)
-                    ?? throw new AdminOperationException("Account not found.", AdminOperationErrorKind.InvalidInput);
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L("Account not found.", "Không tìm thấy tài khoản."),
+                        AdminOperationErrorKind.InvalidInput);
                 if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
                 {
-                    throw new AdminOperationException("This account is soft-deleted. Use Restore instead.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L("This account is soft-deleted. Use Restore instead.", "Tài khoản này đang bị xóa tạm. Hãy dùng chức năng Khôi phục."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
@@ -301,20 +323,30 @@ public sealed class AccountWriteOperations(
                 switch (details.Check(shown))
                 {
                     case SharedAccountDetailsProblem.EMail:
-                        throw new AdminOperationException("Use a valid email address.", AdminOperationErrorKind.InvalidInput);
+                        throw new AdminOperationException(
+                            AdminOperationException.L("Use a valid email address.", "Vui lòng nhập địa chỉ email hợp lệ."),
+                            AdminOperationErrorKind.InvalidInput);
                     case SharedAccountDetailsProblem.Language:
-                        throw new AdminOperationException("Use a language code of 2 or 3 letters, e.g. en or vi.", AdminOperationErrorKind.InvalidInput);
+                        throw new AdminOperationException(
+                            AdminOperationException.L("Use a language code of 2 or 3 letters, e.g. en or vi.", "Hãy dùng mã ngôn ngữ gồm 2 hoặc 3 chữ cái, ví dụ en hoặc vi."),
+                            AdminOperationErrorKind.InvalidInput);
                     case SharedAccountDetailsProblem.SecurityCode:
-                        throw new AdminOperationException("The security code must contain 3-10 characters.", AdminOperationErrorKind.InvalidInput);
+                        throw new AdminOperationException(
+                            AdminOperationException.L("The security code must contain 3-10 characters.", "Mã bảo mật phải gồm 3-10 ký tự."),
+                            AdminOperationErrorKind.InvalidInput);
                 }
 
                 var (config, shared, context) = await this.OpenSharedContextAsync(cancellationToken).ConfigureAwait(false);
                 using var contextScope = context;
                 var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false)
-                    ?? throw new AdminOperationException("Account not found.", AdminOperationErrorKind.InvalidInput);
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L("Account not found.", "Không tìm thấy tài khoản."),
+                        AdminOperationErrorKind.InvalidInput);
                 if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
                 {
-                    throw new AdminOperationException("This account is soft-deleted. Use Restore instead.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L("This account is soft-deleted. Use Restore instead.", "Tài khoản này đang bị xóa tạm. Hãy dùng chức năng Khôi phục."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
@@ -400,7 +432,9 @@ public sealed class AccountWriteOperations(
                 ValidateReason(reason);
                 if (loginNames is null || loginNames.Count == 0)
                 {
-                    throw new AdminOperationException("Select at least one account to delete.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L("Select at least one account to delete.", "Hãy chọn ít nhất một tài khoản để xóa."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 var (config, shared, context) = await this.OpenSharedContextAsync(cancellationToken).ConfigureAwait(false);
@@ -481,7 +515,9 @@ public sealed class AccountWriteOperations(
             async _ =>
             {
                 var record = AccountDeletionStore.LoadAll().FirstOrDefault(r => string.Equals(r.LoginName, loginName, StringComparison.OrdinalIgnoreCase))
-                    ?? throw new AdminOperationException($"Deleted account '{loginName}' was not found.", AdminOperationErrorKind.InvalidInput);
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L($"Deleted account '{loginName}' was not found.", $"Không tìm thấy tài khoản đã xóa '{loginName}'."),
+                        AdminOperationErrorKind.InvalidInput);
                 if (record.FinalDeletionStartedAtUtc is not null)
                 {
                     throw new AdminOperationException(
@@ -494,7 +530,9 @@ public sealed class AccountWriteOperations(
                 var (config, shared, context) = await this.OpenSharedContextAsync(cancellationToken).ConfigureAwait(false);
                 using var contextScope = context;
                 var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false)
-                    ?? throw new AdminOperationException($"Account '{record.LoginName}' no longer exists in the database.", AdminOperationErrorKind.InvalidInput);
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L($"Account '{record.LoginName}' no longer exists in the database.", $"Tài khoản '{record.LoginName}' không còn tồn tại trong cơ sở dữ liệu."),
+                        AdminOperationErrorKind.InvalidInput);
                 account.State = record.PreviousState;
                 await SaveAsync(context, cancellationToken).ConfigureAwait(false);
                 await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
@@ -525,10 +563,14 @@ public sealed class AccountWriteOperations(
                 this.EnsureCanDeleteForGood();
                 var now = DateTime.UtcNow;
                 var record = AccountDeletionStore.FindByLogin(loginName)
-                    ?? throw new AdminOperationException($"Account '{loginName}' must be soft-deleted before permanent purge.", AdminOperationErrorKind.InvalidInput);
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L($"Account '{loginName}' must be soft-deleted before permanent purge.", $"Tài khoản '{loginName}' phải được xóa tạm trước khi xóa vĩnh viễn."),
+                        AdminOperationErrorKind.InvalidInput);
                 if (now < record.PurgeAfterUtc)
                 {
-                    throw new AdminOperationException($"Account '{record.LoginName}' cannot be purged before {record.PurgeAfterUtc:yyyy-MM-dd HH:mm} UTC.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L($"Account '{record.LoginName}' cannot be purged before {record.PurgeAfterUtc:yyyy-MM-dd HH:mm} UTC.", $"Không thể xóa vĩnh viễn tài khoản '{record.LoginName}' trước {record.PurgeAfterUtc:yyyy-MM-dd HH:mm} UTC."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 if (!IsPurgeAllowedInCurrentTopology())
@@ -554,7 +596,11 @@ public sealed class AccountWriteOperations(
 
                     if (account.State != AccountState.Banned)
                     {
-                        throw new AdminOperationException($"Account '{record.LoginName}' is not Banned (state is {account.State}); restore or re-ban before purging.", AdminOperationErrorKind.InvalidInput);
+                        throw new AdminOperationException(
+                            AdminOperationException.L(
+                                $"Account '{record.LoginName}' is not Banned (state is {account.State}); restore or re-ban before purging.",
+                                $"Tài khoản '{record.LoginName}' không ở trạng thái Banned (đang là {account.State}); hãy khôi phục hoặc khóa lại trước khi xóa vĩnh viễn."),
+                            AdminOperationErrorKind.InvalidInput);
                     }
 
                     await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
@@ -916,7 +962,9 @@ public sealed class AccountWriteOperations(
             || (host is not null && (host.SeasonNineEnabled || host.ArenaEnabled || host.ClassicEnabled)))
         {
             throw new AdminOperationException(
-                "Permanent account purge is disabled while a secondary realm (Season 9, Arena, or Classic 0.97d), split Season 6.3 database, or standalone Shared Host mode is enabled.",
+                AdminOperationException.L(
+                    "Permanent account purge is disabled while a secondary realm (Season 9, Arena, or Classic 0.97d), split Season 6.3 database, or standalone Shared Host mode is enabled.",
+                    "Không thể xóa vĩnh viễn tài khoản khi đang bật máy chủ phụ (Season 9, Arena hoặc Classic 0.97d), tách cơ sở dữ liệu Season 6.3 hoặc chạy chế độ Shared Host độc lập."),
                 AdminOperationErrorKind.InvalidInput);
         }
     }
@@ -927,7 +975,11 @@ public sealed class AccountWriteOperations(
     {
         if (string.IsNullOrWhiteSpace(reason) || reason.Length > 1000)
         {
-            throw new AdminOperationException($"An audit {nameof(reason)} of 1-1000 characters is required.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    $"An audit {nameof(reason)} of 1-1000 characters is required.",
+                    "Cần nhập lý do kiểm toán dài 1-1000 ký tự."),
+                AdminOperationErrorKind.InvalidInput);
         }
     }
 
@@ -974,7 +1026,7 @@ public sealed class AccountWriteOperations(
     {
         if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
         {
-            throw new AdminOperationException("The account change could not be saved.");
+            throw new AdminOperationException(AdminOperationException.L("The account change could not be saved.", "Không thể lưu thay đổi tài khoản."));
         }
     }
 
@@ -982,7 +1034,9 @@ public sealed class AccountWriteOperations(
     {
         if ((await login.GetSnapshotAsync().ConfigureAwait(false)).Keys.Contains(loginName, StringComparer.OrdinalIgnoreCase))
         {
-            throw new AdminOperationException("The account is online. Use players_disconnect first, or players_ban to ban a live character.");
+            throw new AdminOperationException(AdminOperationException.L(
+                "The account is online. Use players_disconnect first, or players_ban to ban a live character.",
+                "Tài khoản đang trực tuyến. Hãy ngắt kết nối (players_disconnect) trước, hoặc dùng players_ban để khóa nhân vật đang chơi."));
         }
     }
 }

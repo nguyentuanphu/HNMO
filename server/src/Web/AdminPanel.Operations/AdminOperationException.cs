@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Operations;
 
+using System.Globalization;
+
 /// <summary>An operational error whose fixed message is safe to show to a caller.</summary>
 /// <param name="message">The safe error message.</param>
 /// <param name="kind">The operational error category.</param>
@@ -12,4 +14,7 @@ public sealed class AdminOperationException(string message, AdminOperationErrorK
 {
     /// <summary>Gets the operational error category.</summary>
     public AdminOperationErrorKind Kind { get; } = kind;
+
+    internal static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }

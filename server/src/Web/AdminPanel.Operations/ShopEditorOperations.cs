@@ -41,23 +41,37 @@ public sealed class ShopEditorOperations(IDataSource<GameConfiguration> source, 
         {
             if (actor.Frontend != "panel")
             {
-                throw new AdminOperationException("This graphical operation is available only to the panel.", AdminOperationErrorKind.Forbidden);
+                throw new AdminOperationException(
+                    AdminOperationException.L(
+                        "This graphical operation is available only to the panel.",
+                        "Thao tác đồ họa này chỉ khả dụng trên bảng điều khiển."),
+                    AdminOperationErrorKind.Forbidden);
             }
 
             // K3 (owner decision): NPC shop prices are reward settings: the host or a delegate only, audited here.
-            await executor.Gifts.RequireHostOrDelegateAsync(actor, "change NPC shop items or prices").ConfigureAwait(false);
+            await executor.Gifts.RequireHostOrDelegateAsync(
+                actor,
+                AdminOperationException.L("change NPC shop items or prices", "thay đổi vật phẩm hoặc giá cửa hàng NPC")).ConfigureAwait(false);
             using var gate = await confirmation.Gate.LockAsync(cancellationToken).ConfigureAwait(false);
             await source.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
             var context = await source.GetContextAsync(cancellationToken).ConfigureAwait(false);
             var merchant = source.GetAll<MonsterDefinition>().SingleOrDefault(m => m.GetId() == merchantId);
             if (merchant?.MerchantStore is not { } storage || context.HasChanges || !draft.MatchesSource(storage))
             {
-                throw new AdminOperationException("The shop or configuration changed. Reload before saving.", AdminOperationErrorKind.Conflict);
+                throw new AdminOperationException(
+                    AdminOperationException.L(
+                        "The shop or configuration changed. Reload before saving.",
+                        "Cửa hàng hoặc cấu hình đã thay đổi. Vui lòng tải lại trước khi lưu."),
+                    AdminOperationErrorKind.Conflict);
             }
 
             if (!draft.IsValid())
             {
-                throw new AdminOperationException("The shop has invalid items, overlaps or out-of-bounds rectangles.", AdminOperationErrorKind.InvalidInput);
+                throw new AdminOperationException(
+                    AdminOperationException.L(
+                        "The shop has invalid items, overlaps or out-of-bounds rectangles.",
+                        "Cửa hàng có vật phẩm không hợp lệ, bị chồng chéo hoặc vượt quá giới hạn ô."),
+                    AdminOperationErrorKind.InvalidInput);
             }
 
             var summary = draft.Summary;
@@ -78,7 +92,11 @@ public sealed class ShopEditorOperations(IDataSource<GameConfiguration> source, 
                 if (item.Definition is { IsActive: false } def
                     && !existingInactive.Contains((item.ItemSlot, def.GetId())))
                 {
-                    throw new AdminOperationException("This item is inactive in the current realm and cannot be stocked.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            "This item is inactive in the current realm and cannot be stocked.",
+                            "Vật phẩm này đang bị vô hiệu hóa ở máy chủ hiện tại và không thể bày bán."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
             }
 
@@ -90,7 +108,11 @@ public sealed class ShopEditorOperations(IDataSource<GameConfiguration> source, 
 
             if (!new ShopDraft(resolvedStorage).IsValid())
             {
-                throw new AdminOperationException("Item definitions changed and no longer fit this draft.", AdminOperationErrorKind.Conflict);
+                throw new AdminOperationException(
+                    AdminOperationException.L(
+                        "Item definitions changed and no longer fit this draft.",
+                        "Định nghĩa vật phẩm đã thay đổi và không còn khớp với bản nháp này."),
+                    AdminOperationErrorKind.Conflict);
             }
 
             try
@@ -98,7 +120,11 @@ public sealed class ShopEditorOperations(IDataSource<GameConfiguration> source, 
                 await ApplyAsync(context, storage, items).ConfigureAwait(false);
                 if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
                 {
-                    throw new AdminOperationException("The configuration save did not complete.", AdminOperationErrorKind.Unavailable);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            "The configuration save did not complete.",
+                            "Chưa hoàn tất lưu cấu hình."),
+                        AdminOperationErrorKind.Unavailable);
                 }
             }
             catch
@@ -116,17 +142,29 @@ public sealed class ShopEditorOperations(IDataSource<GameConfiguration> source, 
     private static async ValueTask ResolveAsync(IContext context, ShopItemDraft item, CancellationToken token)
     {
         item.Definition = await context.GetByIdAsync<ItemDefinition>(item.Definition!.GetId(), token).ConfigureAwait(false)
-            ?? throw new AdminOperationException("The item definition no longer exists.", AdminOperationErrorKind.Conflict);
+            ?? throw new AdminOperationException(
+                AdminOperationException.L(
+                    "The item definition no longer exists.",
+                    "Định nghĩa vật phẩm không còn tồn tại."),
+                AdminOperationErrorKind.Conflict);
         if (item.StorePriceItemDefinition is { } currency)
         {
             item.StorePriceItemDefinition = await context.GetByIdAsync<ItemDefinition>(currency.GetId(), token).ConfigureAwait(false)
-                ?? throw new AdminOperationException("The currency definition no longer exists.", AdminOperationErrorKind.Conflict);
+                ?? throw new AdminOperationException(
+                    AdminOperationException.L(
+                        "The currency definition no longer exists.",
+                        "Định nghĩa đơn vị tiền tệ không còn tồn tại."),
+                    AdminOperationErrorKind.Conflict);
         }
 
         foreach (var option in item.ItemOptions)
         {
             option.ItemOption = await context.GetByIdAsync<IncreasableItemOption>(option.ItemOption!.GetId(), token).ConfigureAwait(false)
-                ?? throw new AdminOperationException("An item option no longer exists.", AdminOperationErrorKind.Conflict);
+                ?? throw new AdminOperationException(
+                    AdminOperationException.L(
+                        "An item option no longer exists.",
+                        "Một tùy chọn vật phẩm không còn tồn tại."),
+                    AdminOperationErrorKind.Conflict);
         }
 
         var sets = item.ItemSetGroups.ToArray();
@@ -134,7 +172,11 @@ public sealed class ShopEditorOperations(IDataSource<GameConfiguration> source, 
         foreach (var set in sets)
         {
             item.ItemSetGroups.Add(await context.GetByIdAsync<ItemOfItemSet>(set.GetId(), token).ConfigureAwait(false)
-                ?? throw new AdminOperationException("An item set no longer exists.", AdminOperationErrorKind.Conflict));
+                ?? throw new AdminOperationException(
+                    AdminOperationException.L(
+                        "An item set no longer exists.",
+                        "Một bộ vật phẩm không còn tồn tại."),
+                    AdminOperationErrorKind.Conflict));
         }
     }
 

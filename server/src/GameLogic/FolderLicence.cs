@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -82,7 +83,10 @@ public static class FolderLicence
         ArgumentException.ThrowIfNullOrWhiteSpace(licence);
         if (!TryStore(licence, null))
         {
-            throw new IOException("The plan could not be saved in the server's save folder. Nothing was changed; please try again.");
+            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+            throw new HostVisibleIOException(isVi
+                ? "Không thể lưu gói dịch vụ vào thư mục save của máy chủ. Không có gì thay đổi; vui lòng thử lại."
+                : "The plan could not be saved in the server's save folder. Nothing was changed; please try again.");
         }
     }
 

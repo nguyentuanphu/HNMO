@@ -67,13 +67,19 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
         var type = plugins.KnownPlugInTypes.SingleOrDefault(t => t.GUID == pluginId)?.GetCustomConfigurationType();
         if (type is null || !type.IsInstanceOfType(configuration))
         {
-            throw new AdminOperationException("The editor model does not match the installed plugin.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "The editor model does not match the installed plugin.",
+                    "Mô hình trình chỉnh sửa không khớp với plugin đã cài đặt."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         if (serializedConfiguration.Length > settings.MaxPanelPluginConfigurationLength)
         {
             throw new AdminOperationException(
-                $"The plugin settings have {serializedConfiguration.Length} characters, more than the limit of {settings.MaxPanelPluginConfigurationLength}. Raise AdminPanel:Mcp:MaxPanelPluginConfigurationLength to save them.",
+                AdminOperationException.L(
+                    $"The plugin settings have {serializedConfiguration.Length} characters, more than the limit of {settings.MaxPanelPluginConfigurationLength}. Raise AdminPanel:Mcp:MaxPanelPluginConfigurationLength to save them.",
+                    $"Cài đặt plugin có {serializedConfiguration.Length} ký tự, vượt quá giới hạn {settings.MaxPanelPluginConfigurationLength}. Hãy tăng AdminPanel:Mcp:MaxPanelPluginConfigurationLength để lưu."),
                 AdminOperationErrorKind.InvalidInput);
         }
 
@@ -163,7 +169,12 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or NotSupportedException)
             {
-                throw new AdminOperationException("This season can't read the copied settings.", AdminOperationErrorKind.InvalidInput, ex);
+                throw new AdminOperationException(
+                    AdminOperationException.L(
+                        "This season can't read the copied settings.",
+                        "Season này không thể đọc cài đặt đã sao chép."),
+                    AdminOperationErrorKind.InvalidInput,
+                    ex);
             }
         }
 
@@ -205,7 +216,9 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
         if (change?["revertAvailable"]?.GetValue<bool>() is not true || change["before"] is not JsonObject before || !Guid.TryParse(change["pluginId"]?.GetValue<string>(), out var id)
             || change["afterStateFingerprint"]?.GetValue<string>() is not { } expected)
         {
-            throw new AdminOperationException("The audit entry has no complete reversible plugin diff.");
+            throw new AdminOperationException(AdminOperationException.L(
+                "The audit entry has no complete reversible plugin diff.",
+                "Bản ghi nhật ký này không có phần chênh lệch plugin hoàn chỉnh để hoàn tác."));
         }
 
         var patch = before["settings"] is JsonObject fields ? fields.ToJsonString() : null;
@@ -274,7 +287,11 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
         var actor = await AdminChangeExecution.RequireAsync(executor, settings, AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         if (actor.Frontend != "panel")
         {
-            throw new AdminOperationException("This needs an authenticated panel circuit.", AdminOperationErrorKind.Forbidden);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "This needs an authenticated panel circuit.",
+                    "Thao tác này cần phiên bảng điều khiển đã xác thực."),
+                AdminOperationErrorKind.Forbidden);
         }
     }
 
@@ -286,19 +303,31 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
         var actor = await AdminChangeExecution.RequireAsync(executor, settings, AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         if (panelConfiguration is not null && actor.Frontend != "panel")
         {
-            throw new AdminOperationException("The graphical configuration editor requires an authenticated panel circuit.", AdminOperationErrorKind.Forbidden);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "The graphical configuration editor requires an authenticated panel circuit.",
+                    "Trình chỉnh sửa cấu hình đồ họa yêu cầu phiên bảng điều khiển đã xác thực."),
+                AdminOperationErrorKind.Forbidden);
         }
 
         SharedPlugInSettingsAccess.EnsureWriteAllowed(pluginId, settings.HostMode);
 
         using var gate = apply ? await confirmations.Gate.LockAsync(cancellationToken).ConfigureAwait(false) : null;
         var pluginType = plugins.KnownPlugInTypes.FirstOrDefault(t => t.GUID == pluginId)
-            ?? throw new AdminOperationException("Plugin not found in the installed plugin catalog.", AdminOperationErrorKind.InvalidInput);
+            ?? throw new AdminOperationException(
+                AdminOperationException.L(
+                    "Plugin not found in the installed plugin catalog.",
+                    "Không tìm thấy plugin trong danh mục plugin đã cài đặt."),
+                AdminOperationErrorKind.InvalidInput);
         if (RewardPlugIns.Contains(pluginType.Name))
         {
             // K3 (owner decision): reward settings (starter kit, mission and milestone rewards) are changed by the host
             // or a delegate only, on every path (dedicated page, plug-in editor, MCP patch); the change is audited below.
-            await executor.Gifts.RequireHostOrDelegateAsync(actor, $"change the reward settings of {pluginType.Name}").ConfigureAwait(false);
+            await executor.Gifts.RequireHostOrDelegateAsync(
+                actor,
+                AdminOperationException.L(
+                    $"change the reward settings of {pluginType.Name}",
+                    $"thay đổi cài đặt phần thưởng của {pluginType.Name}")).ConfigureAwait(false);
         }
 
         var isShared = SharedPlugInSettingsCatalog.IsShared(pluginId);
@@ -324,7 +353,11 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
                 }
                 catch (OwnerNotFoundException) when (settings.HostMode == HnmoHostMode.Shared)
                 {
-                    throw new AdminOperationException("Each season has its own settings of this plugin. Open that season's admin panel.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            "Each season has its own settings of this plugin. Open that season's admin panel.",
+                            "Mỗi season có cài đặt riêng cho plugin này. Hãy mở bảng điều khiển của season đó."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
             }
 
@@ -354,7 +387,9 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
                 {
                     if (!allowMissingLocalRow)
                     {
-                        throw new AdminOperationException("The active configuration could not be loaded.");
+                        throw new AdminOperationException(AdminOperationException.L(
+                            "The active configuration could not be loaded.",
+                            "Không thể tải cấu hình đang hoạt động."));
                     }
 
                     hasGameConfig = false;
@@ -363,7 +398,9 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
                 {
                     if (matches.Length > 1 || (matches.Length == 0 && !allowMissingLocalRow))
                     {
-                        throw new AdminOperationException("Expected one installed plugin configuration. Initialize the plugin in the panel first.");
+                        throw new AdminOperationException(AdminOperationException.L(
+                            "Expected one installed plugin configuration. Initialize the plugin in the panel first.",
+                            "Cần đúng một cấu hình plugin đã cài đặt. Hãy khởi tạo plugin trong bảng điều khiển trước."));
                     }
 
                     item = matches.Length == 1 ? matches[0] : null;
@@ -407,11 +444,19 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
             if (patch is not null)
             {
                 var type = pluginType.GetCustomConfigurationType()
-                    ?? throw new AdminOperationException("This plugin has no custom configuration.", AdminOperationErrorKind.InvalidInput);
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L(
+                            "This plugin has no custom configuration.",
+                            "Plugin này không có cấu hình tùy chỉnh."),
+                        AdminOperationErrorKind.InvalidInput);
                 var requested = ConfigurationPatch.Parse(patch);
                 if (requested.Any(p => ConfigurationPatch.Fields(type, pluginSettings: true).All(f => f.Name != p.Key || !ConfigurationPatch.IsScalar(f.PropertyType))))
                 {
-                    throw new AdminOperationException("Only non-secret scalar plugin settings are supported. Use the panel for nested or sensitive configuration.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            "Only non-secret scalar plugin settings are supported. Use the panel for nested or sensitive configuration.",
+                            "Chỉ hỗ trợ các cài đặt plugin vô hướng không chứa bí mật. Hãy dùng bảng điều khiển cho cấu hình lồng nhau hoặc nhạy cảm."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 JsonObject current;
@@ -430,7 +475,9 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
                 }
                 catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException)
                 {
-                    throw new AdminOperationException("The existing custom configuration is invalid. Repair it in the panel first.");
+                    throw new AdminOperationException(AdminOperationException.L(
+                        "The existing custom configuration is invalid. Repair it in the panel first.",
+                        "Cấu hình tùy chỉnh hiện tại không hợp lệ. Hãy sửa trong bảng điều khiển trước."));
                 }
 
                 var values = await ConfigurationPatch.ConvertAsync(type, requested, context, cancellationToken, pluginSettings: true).ConfigureAwait(false);
@@ -462,7 +509,11 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
                 }
                 catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException)
                 {
-                    throw new AdminOperationException("The proposed custom configuration does not match the plugin's configuration type.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            "The proposed custom configuration does not match the plugin's configuration type.",
+                            "Cấu hình tùy chỉnh đề xuất không khớp với kiểu cấu hình của plugin."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 before["settings"] = changedBefore;
@@ -474,7 +525,9 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
             var fingerprint = Fingerprint(currentIsActive, currentConfiguration);
             if (expectedFingerprint is not null && expectedFingerprint != fingerprint)
             {
-                throw new AdminOperationException("The plugin changed after the audited operation. Revert refused.");
+                throw new AdminOperationException(AdminOperationException.L(
+                    "The plugin changed after the audited operation. Revert refused.",
+                    "Plugin đã thay đổi sau thao tác được ghi nhật ký. Từ chối hoàn tác."));
             }
 
             var nextActive = restored?.IsActive ?? active ?? currentIsActive;

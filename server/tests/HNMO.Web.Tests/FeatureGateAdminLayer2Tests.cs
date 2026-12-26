@@ -434,8 +434,8 @@ public sealed class FeatureGateAdminLayer2Tests
         ApplySignedPolicy(priv, revision: 1, issuedAt: now.AddMinutes(-1), expiresAt: now.AddDays(13), enforceFeatureGates: false, disabledFeatures: ["scale-bots:test-bots"]);
 
         Assert.That(service.ActiveBotCount, Is.EqualTo(0), "Active test bots must stop live when scale-bots:test-bots is disabled.");
-        Assert.Throws<InvalidOperationException>(() => service.StartBots(2, [0], TestBotBehaviour.Idle, startBackgroundTimer: false));
-        Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateTestAccountsAsync("qa", 1, TestAccountPreset.Lv1Empty));
+        Assert.Catch<InvalidOperationException>(() => service.StartBots(2, [0], TestBotBehaviour.Idle, startBackgroundTimer: false));
+        Assert.CatchAsync<InvalidOperationException>(() => service.CreateTestAccountsAsync("qa", 1, TestAccountPreset.Lv1Empty));
     }
 
     /// <summary>Verifies <see cref="AdminOperationExecutor"/> blocks feature-gated operations while preserving <c>world_ensure_default</c>.</summary>

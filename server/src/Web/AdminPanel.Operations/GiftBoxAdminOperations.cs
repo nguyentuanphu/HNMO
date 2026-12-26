@@ -84,7 +84,9 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
             var now = clock.GetUtcNow().UtcDateTime;
             if (frozen is null && draft.ExpiresAtUtc <= now)
             {
-                throw new AdminOperationException("The gift collection deadline must be in the future.", AdminOperationErrorKind.InvalidInput);
+                throw new AdminOperationException(
+                    AdminOperationException.L("The gift collection deadline must be in the future.", "Hạn nhận quà phải ở tương lai."),
+                    AdminOperationErrorKind.InvalidInput);
             }
 
             using var context = persistence.CreateNewPlayerContext(game);
@@ -93,7 +95,9 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
                 : await this.ResolveWithTargetAsync(context, draft, now, token).ConfigureAwait(false);
             if (recipients.Count == 0)
             {
-                throw new AdminOperationException("No accounts match the reviewed gift audience.", AdminOperationErrorKind.InvalidInput);
+                throw new AdminOperationException(
+                    AdminOperationException.L("No accounts match the reviewed gift audience.", "Không có tài khoản nào khớp với đối tượng nhận quà đã chọn."),
+                    AdminOperationErrorKind.InvalidInput);
             }
 
             var totalItems = draft.Reward.Items.Sum(i => i.Count) * recipients.Count;
@@ -143,13 +147,17 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
                 {
                     if (verified.Id != actor.Id || verified.Frontend != actor.Frontend)
                     {
-                        throw new AdminOperationException("The authenticated host changed; review the gift again.", AdminOperationErrorKind.Forbidden);
+                        throw new AdminOperationException(
+                            AdminOperationException.L("The authenticated host changed; review the gift again.", "Tài khoản chủ máy xác thực đã thay đổi; hãy kiểm tra lại quà tặng."),
+                            AdminOperationErrorKind.Forbidden);
                     }
 
                     var sendNow = clock.GetUtcNow().UtcDateTime;
                     if (frozen is null && draft.ExpiresAtUtc <= sendNow)
                     {
-                        throw new AdminOperationException("The gift collection deadline expired before queuing.", AdminOperationErrorKind.InvalidInput);
+                        throw new AdminOperationException(
+                            AdminOperationException.L("The gift collection deadline expired before queuing.", "Hạn nhận quà đã hết trước khi kịp xếp hàng gửi."),
+                            AdminOperationErrorKind.InvalidInput);
                     }
 
                     this.Record(verified, draft.SendId, reason, recipients.Count, "Requested");
@@ -164,7 +172,12 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
                     {
                         // This includes a lost commit response or failed final activity write. Do not mark
                         // the durable host audit as failed/refused when the immutable send may exist.
-                        throw new AdminOperationException("The gift send needs confirmation. Keep its original identifier and retry the same reviewed input.", AdminOperationErrorKind.Uncertain, exception);
+                        throw new AdminOperationException(
+                            AdminOperationException.L(
+                                "The gift send needs confirmation. Keep its original identifier and retry the same reviewed input.",
+                                "Lượt gửi quà cần xác nhận lại. Hãy giữ nguyên mã gốc và thử lại đúng dữ liệu đã duyệt."),
+                            AdminOperationErrorKind.Uncertain,
+                            exception);
                     }
                 },
                 token).ConfigureAwait(false);
@@ -178,7 +191,11 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
             || !Text(draft.MessageEn, 2000) || !Text(draft.MessageVi, 2000) || draft.Logins is null || draft.Logins.Length > 200000
             || draft.ExpiresAtUtc is { Kind: not DateTimeKind.Utc })
         {
-            throw new AdminOperationException("Supply a bounded bilingual gift, valid audience and operational reason.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "Supply a bounded bilingual gift, valid audience and operational reason.",
+                    "Cần nhập đầy đủ quà tặng song ngữ hợp lệ, đối tượng nhận và lý do thao tác."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         var reward = draft.Reward;
@@ -187,7 +204,9 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
             || reward.Items.Any(item => item is null || item.Count is < 1 or > 50 || item.Group is < 0 or > 15 || item.Number is < 0 or > 511 || item.Level > 15 || item.OptionLevel > 7 || item.ExcellentOptions > 63)
             || reward.Items.Sum(item => item.Count) > 50)
         {
-            throw new AdminOperationException("The gift reward is invalid or empty.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L("The gift reward is invalid or empty.", "Phần thưởng quà tặng không hợp lệ hoặc bị trống."),
+                AdminOperationErrorKind.InvalidInput);
         }
     }
 
@@ -198,7 +217,11 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
         var plan = await GiftBoxPacking.PlanAsync(game, [], 0, draft.Reward).ConfigureAwait(false);
         if (plan.Status != GiftBoxPackingStatus.Ready)
         {
-            throw new AdminOperationException("The promised items are unsupported or cannot fit in one empty bag. Split a large gift into separate sends.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "The promised items are unsupported or cannot fit in one empty bag. Split a large gift into separate sends.",
+                    "Các vật phẩm chọn không được hỗ trợ hoặc không vừa một túi đồ trống. Hãy tách quà lớn thành nhiều lượt gửi."),
+                AdminOperationErrorKind.InvalidInput);
         }
     }
 
@@ -218,14 +241,20 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
             var charName = draft.Logins.Trim();
             if (charName.Length is < 1 or > 10 || charName.Any(character => character is < '!' or > '~'))
             {
-                throw new AdminOperationException("Supply one exact character name.", AdminOperationErrorKind.InvalidInput);
+                throw new AdminOperationException(
+                    AdminOperationException.L("Supply one exact character name.", "Cần nhập chính xác một tên nhân vật."),
+                    AdminOperationErrorKind.InvalidInput);
             }
 
             var account = await context.GetAccountByCharacterNameAsync(charName, token).ConfigureAwait(false)
-                ?? throw new AdminOperationException("The reviewed character does not exist.", AdminOperationErrorKind.InvalidInput);
+                ?? throw new AdminOperationException(
+                    AdminOperationException.L("The reviewed character does not exist.", "Nhân vật đã chọn không tồn tại."),
+                    AdminOperationErrorKind.InvalidInput);
             var character = account.Characters.FirstOrDefault(c => string.Equals(c.Name, charName, StringComparison.Ordinal))
                 ?? account.Characters.FirstOrDefault(c => string.Equals(c.Name, charName, StringComparison.OrdinalIgnoreCase))
-                ?? throw new AdminOperationException("The reviewed character does not exist.", AdminOperationErrorKind.InvalidInput);
+                ?? throw new AdminOperationException(
+                    AdminOperationException.L("The reviewed character does not exist.", "Nhân vật đã chọn không tồn tại."),
+                    AdminOperationErrorKind.InvalidInput);
             targetCharacterId = character.GetId();
             Add(account);
         }
@@ -235,13 +264,17 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
                 : draft.Logins.Split(['\r', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal).ToArray();
             if (requested.Length is < 1 or > 10000 || requested.Any(name => name.Length is < 1 or > 10 || name.Any(character => character is < '!' or > '~')))
             {
-                throw new AdminOperationException("Supply exact account logins, one per line for a list.", AdminOperationErrorKind.InvalidInput);
+                throw new AdminOperationException(
+                    AdminOperationException.L("Supply exact account logins, one per line for a list.", "Cần nhập chính xác tên tài khoản, mỗi dòng một tên nếu là danh sách."),
+                    AdminOperationErrorKind.InvalidInput);
             }
 
             foreach (var name in requested)
             {
                 var account = await context.GetAccountByLoginNameAsync(name, token).ConfigureAwait(false)
-                    ?? throw new AdminOperationException("An account in the reviewed gift audience does not exist.", AdminOperationErrorKind.InvalidInput);
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L("An account in the reviewed gift audience does not exist.", "Có tài khoản trong danh sách nhận quà không tồn tại."),
+                        AdminOperationErrorKind.InvalidInput);
                 Add(account);
             }
         }

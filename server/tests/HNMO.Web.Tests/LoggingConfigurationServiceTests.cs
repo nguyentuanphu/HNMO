@@ -111,9 +111,9 @@ public class LoggingConfigurationServiceTests
     {
         var service = new LoggingConfigurationService(this._filePath);
 
-        Assert.ThrowsAsync<ArgumentException>(async () => await service.SaveMinimumLevelsAsync("Loud", []).ConfigureAwait(false));
-        Assert.ThrowsAsync<ArgumentException>(async () => await service.SaveMinimumLevelsAsync("Debug", [new LogLevelOverride { Source = string.Empty }]).ConfigureAwait(false));
-        Assert.ThrowsAsync<ArgumentException>(async () => await service.SaveMinimumLevelsAsync("Debug", [new LogLevelOverride { Source = "A" }, new LogLevelOverride { Source = "A " }]).ConfigureAwait(false));
+        Assert.CatchAsync<ArgumentException>(async () => await service.SaveMinimumLevelsAsync("Loud", []).ConfigureAwait(false));
+        Assert.CatchAsync<ArgumentException>(async () => await service.SaveMinimumLevelsAsync("Debug", [new LogLevelOverride { Source = string.Empty }]).ConfigureAwait(false));
+        Assert.CatchAsync<ArgumentException>(async () => await service.SaveMinimumLevelsAsync("Debug", [new LogLevelOverride { Source = "A" }, new LogLevelOverride { Source = "A " }]).ConfigureAwait(false));
         Assert.That(File.ReadAllText(this._filePath), Is.EqualTo(ConfigurationJson));
     }
 

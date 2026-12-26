@@ -9,6 +9,8 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
+using HNMO.Interfaces;
+using HNMO.Web.AdminPanel.Operations;
 using Nito.AsyncEx;
 
 /// <summary>
@@ -127,17 +129,23 @@ public class LoggingConfigurationService
     {
         if (!Levels.Contains(defaultLevel))
         {
-            throw new ArgumentException($"Unknown log level '{defaultLevel}'.", nameof(defaultLevel));
+            throw new HostVisibleArgumentException(
+                AdminOperationException.L($"Unknown log level '{defaultLevel}'.", $"Mức nhật ký không hợp lệ '{defaultLevel}'."),
+                nameof(defaultLevel));
         }
 
         if (overrides.FirstOrDefault(o => string.IsNullOrWhiteSpace(o.Source) || !Levels.Contains(o.Level)) is { } invalid)
         {
-            throw new ArgumentException($"Invalid override '{invalid.Source}' with level '{invalid.Level}'.", nameof(overrides));
+            throw new HostVisibleArgumentException(
+                AdminOperationException.L($"Invalid override '{invalid.Source}' with level '{invalid.Level}'.", $"Quy tắc ghi đè không hợp lệ '{invalid.Source}' với mức '{invalid.Level}'."),
+                nameof(overrides));
         }
 
         if (overrides.GroupBy(o => o.Source.Trim()).FirstOrDefault(g => g.Count() > 1) is { } duplicate)
         {
-            throw new ArgumentException($"The source '{duplicate.Key}' is defined more than once.", nameof(overrides));
+            throw new HostVisibleArgumentException(
+                AdminOperationException.L($"The source '{duplicate.Key}' is defined more than once.", $"Nguồn '{duplicate.Key}' được khai báo nhiều hơn một lần."),
+                nameof(overrides));
         }
 
         using var l = await this._lock.LockAsync(cancellationToken).ConfigureAwait(false);
@@ -200,7 +208,9 @@ public class LoggingConfigurationService
     {
         if (!Levels.Contains(level))
         {
-            throw new ArgumentException("Unknown logging level.", nameof(level));
+            throw new HostVisibleArgumentException(
+                AdminOperationException.L("Unknown logging level.", "Mức nhật ký không hợp lệ."),
+                nameof(level));
         }
 
         using var scope = await this._lock.LockAsync(cancellationToken).ConfigureAwait(false);

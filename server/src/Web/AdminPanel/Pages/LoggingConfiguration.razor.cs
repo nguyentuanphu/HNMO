@@ -229,6 +229,10 @@ public partial class LoggingConfiguration
             this._saveErrorDetail = this.IsHostComputer && !string.Equals(ex.Message, detail, StringComparison.Ordinal) ? ex.Message : null;
             this.ToastService.ShowError(string.Format(Resources.LoggingConfigurationSaveError, detail));
         }
+        catch (Exception ex) when (ex is AdminOperationException or System.ComponentModel.DataAnnotations.ValidationException or HNMO.Interfaces.IHostVisibleException)
+        {
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "LoggingConfiguration.SaveAsync failed"));
+        }
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "The audited logging configuration operation failed.");

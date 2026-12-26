@@ -120,7 +120,7 @@ public sealed class WebhookSecretProtectorTests
         try
         {
             WebhookSecretProtection.Configure(null);
-            var refused = Assert.ThrowsAsync<InvalidOperationException>(async () => await noProtectorService.SaveAsync(legacyLoaded).ConfigureAwait(false));
+            var refused = Assert.CatchAsync<InvalidOperationException>(async () => await noProtectorService.SaveAsync(legacyLoaded).ConfigureAwait(false));
             Assert.That(refused!.Message, Does.Contain("No webhook secret protector"));
         }
         finally

@@ -1803,7 +1803,10 @@ public static class LegacyServerImportEngine
     {
         if (!HubFeatureGate.Default.IsFeatureAllowed("studio-content:import-server"))
         {
-            throw new InvalidOperationException("Server import is disabled by Hub feature policy (studio-content:import-server).");
+            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+            throw new HostVisibleException(isVi
+                ? "Tính năng nhập máy chủ đã bị tắt theo chính sách tính năng Hub (studio-content:import-server)."
+                : "Server import is disabled by Hub feature policy (studio-content:import-server).");
         }
     }
 

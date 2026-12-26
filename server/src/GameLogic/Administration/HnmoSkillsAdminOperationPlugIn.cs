@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Administration;
 
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -76,7 +77,9 @@ public sealed class HnmoSkillsAdminOperationPlugIn : IAdminOperationPlugIn
                 var (_, character, skill) = Resolve(context, request);
                 if (expectedPreview is not null && !JsonNode.DeepEquals(CreatePreview(request, character, skill, player), expectedPreview))
                 {
-                    throw new ArgumentException("The character changed. Request a new preview.", nameof(expectedPreview));
+                    throw new HostVisibleArgumentException(
+                        L("The character changed. Request a new preview.", "Nhân vật đã thay đổi. Vui lòng tạo bản xem trước mới."),
+                        nameof(expectedPreview));
                 }
 
                 var learned = HnmoSkills.HasLearned(character, skill.Number);
@@ -108,6 +111,9 @@ public sealed class HnmoSkillsAdminOperationPlugIn : IAdminOperationPlugIn
             cancellationToken).ConfigureAwait(false);
     }
 
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
     private static JsonObject CreatePreview(Request request, Character character, Skill skill, Player player) => new()
     {
         ["characterName"] = character.Name,
@@ -129,11 +135,15 @@ public sealed class HnmoSkillsAdminOperationPlugIn : IAdminOperationPlugIn
             || character.Id != request.CharacterId
             || !string.Equals(character.Name, request.CharacterName, StringComparison.OrdinalIgnoreCase))
         {
-            throw new ArgumentException("The character is not in the game on this server.", nameof(request));
+            throw new HostVisibleArgumentException(
+                L("The character is not in the game on this server.", "Nhân vật không ở trong game trên máy chủ này."),
+                nameof(request));
         }
 
         var skill = HnmoSkills.GetSkillsOf(context.Configuration, characterClass).FirstOrDefault(s => s.Number == request.SkillNumber)
-            ?? throw new ArgumentException("The skill is not an HNMO skill of the character's class.", nameof(request));
+            ?? throw new HostVisibleArgumentException(
+                L("The skill is not an HNMO skill of the character's class.", "Kỹ năng này không phải kỹ năng HNMO thuộc lớp nhân vật."),
+                nameof(request));
         return (player, character, skill);
     }
 
@@ -150,14 +160,19 @@ public sealed class HnmoSkillsAdminOperationPlugIn : IAdminOperationPlugIn
                 if (string.IsNullOrWhiteSpace(name) || name.Length > 10 || !Guid.TryParse(id, out var characterId)
                     || number is not { } skillNumber || !HnmoSkills.IsHnmoSkill(skillNumber) || learn is not { } doLearn)
                 {
-                    throw new ArgumentException("Give characterName, characterId, skillNumber (700 to 727) and learn.", nameof(arguments));
+                    throw new HostVisibleArgumentException(
+                        L("Give characterName, characterId, skillNumber (700 to 727) and learn.", "Hãy nhập characterName, characterId, skillNumber (700 đến 727) và learn."),
+                        nameof(arguments));
                 }
 
                 return new Request(name, characterId, skillNumber, doLearn);
             }
             catch (Exception ex) when (ex is InvalidOperationException or FormatException)
             {
-                throw new ArgumentException("Give characterName, characterId, skillNumber (700 to 727) and learn.", nameof(arguments), ex);
+                throw new HostVisibleArgumentException(
+                    L("Give characterName, characterId, skillNumber (700 to 727) and learn.", "Hãy nhập characterName, characterId, skillNumber (700 đến 727) và learn."),
+                    nameof(arguments),
+                    ex);
             }
         }
     }

@@ -52,7 +52,9 @@ public sealed class CharacterToolsOperations(
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(config);
         var account = await context.GetAccountByCharacterNameAsync(trimmed, cancellationToken).ConfigureAwait(false)
-            ?? throw new AdminOperationException("Character not found.", AdminOperationErrorKind.InvalidInput);
+            ?? throw new AdminOperationException(
+                L("Character not found.", "Không tìm thấy nhân vật."),
+                AdminOperationErrorKind.InvalidInput);
         var character = account.Characters.Single(c => string.Equals(c.Name, trimmed, StringComparison.OrdinalIgnoreCase));
         var online = await login.GetSnapshotAsync().ConfigureAwait(false);
         var onlineEntry = online.FirstOrDefault(kv => string.Equals(kv.Key, account.LoginName, StringComparison.OrdinalIgnoreCase));
@@ -100,14 +102,20 @@ public sealed class CharacterToolsOperations(
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         using var lookup = persistence.CreateNewPlayerContext(config);
         var account = await lookup.GetAccountByCharacterNameAsync(trimmedName, cancellationToken).ConfigureAwait(false)
-            ?? throw new AdminOperationException("Character not found.", AdminOperationErrorKind.InvalidInput);
+            ?? throw new AdminOperationException(
+                L("Character not found.", "Không tìm thấy nhân vật."),
+                AdminOperationErrorKind.InvalidInput);
         var ch = account.Characters.Single(c => string.Equals(c.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
 
         var destination = targetMapNumber is { } num
             ? config.Maps.FirstOrDefault(m => m.Number == num && m.IsActive)
-                ?? throw new AdminOperationException("Target map was not found or is inactive.", AdminOperationErrorKind.InvalidInput)
+                ?? throw new AdminOperationException(
+                    L("Target map was not found or is inactive.", "Không tìm thấy bản đồ đích hoặc bản đồ đang tắt."),
+                    AdminOperationErrorKind.InvalidInput)
             : config.GetActiveSpawnMap(ch.CharacterClass?.HomeMap)
-                ?? throw new AdminOperationException("No active town spawn map is configured.", AdminOperationErrorKind.InvalidInput);
+                ?? throw new AdminOperationException(
+                    L("No active town spawn map is configured.", "Chưa cấu hình bản đồ thành phố hoạt động."),
+                    AdminOperationErrorKind.InvalidInput);
 
         var (destX, destY) = ResolveSafeTownCoordinates(destination);
 
@@ -123,11 +131,13 @@ public sealed class CharacterToolsOperations(
                 {
                     var liveServer = this.ResolveLiveServer(onlineEntry.Value);
                     var live = await liveServer.GetPlayerAsync(ch.Name, cancellationToken).ConfigureAwait(false)
-                        ?? throw new AdminOperationException("Character is not in an active live map session. Wait or retry.");
+                        ?? throw new AdminOperationException(L(
+                            "Character is not in an active live map session. Wait or retry.",
+                            "Nhân vật chưa vào bản đồ trực tuyến ổn định. Hãy đợi một lát rồi thử lại."));
                     var result = await liveServer.TeleportAsync(live.Character, live.CharacterId, checked((ushort)destination.Number), destX, destY, cancellationToken).ConfigureAwait(false);
                     if (!result.Succeeded)
                     {
-                        throw new AdminOperationException(result.Error ?? "Failed to move live character.");
+                        throw new AdminOperationException(result.Error ?? L("Failed to move live character.", "Không thể dịch chuyển nhân vật đang trực tuyến."));
                     }
                 }
                 else
@@ -138,7 +148,7 @@ public sealed class CharacterToolsOperations(
                         {
                             using var edit = persistence.CreateNewPlayerContext(config);
                             var lockedAccount = await edit.GetAccountByCharacterNameAsync(ch.Name, cancellationToken).ConfigureAwait(false)
-                                ?? throw new AdminOperationException("Character no longer exists.");
+                                ?? throw new AdminOperationException(L("Character no longer exists.", "Nhân vật không còn tồn tại."));
                             var lockedChar = lockedAccount.Characters.Single(c => string.Equals(c.Name, ch.Name, StringComparison.OrdinalIgnoreCase));
                             lockedChar.CurrentMap = config.Maps.Single(m => m.GetId() == destination.GetId());
                             lockedChar.PositionX = destX;
@@ -177,16 +187,22 @@ public sealed class CharacterToolsOperations(
         var cleanReason = ValidateReason(reason);
         if (durationSeconds is < 10 or > 86_400)
         {
-            throw new AdminOperationException("Buff duration must be between 10 and 86,400 seconds.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                L("Buff duration must be between 10 and 86,400 seconds.", "Thời gian hiệu ứng phải từ 10 đến 86.400 giây."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         var effectDef = config.MagicEffects.FirstOrDefault(e => e.Number == effectNumber)
-            ?? throw new AdminOperationException("Selected buff definition not found.", AdminOperationErrorKind.InvalidInput);
+            ?? throw new AdminOperationException(
+                L("Selected buff definition not found.", "Không tìm thấy hiệu ứng đã chọn."),
+                AdminOperationErrorKind.InvalidInput);
 
         using var lookup = persistence.CreateNewPlayerContext(config);
         var account = await lookup.GetAccountByCharacterNameAsync(trimmedName, cancellationToken).ConfigureAwait(false)
-            ?? throw new AdminOperationException("Character not found.", AdminOperationErrorKind.InvalidInput);
+            ?? throw new AdminOperationException(
+                L("Character not found.", "Không tìm thấy nhân vật."),
+                AdminOperationErrorKind.InvalidInput);
         var ch = account.Characters.Single(c => string.Equals(c.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
 
         return await executor.ExecuteAsync(
@@ -199,16 +215,20 @@ public sealed class CharacterToolsOperations(
                 var onlineEntry = snapshot.FirstOrDefault(kv => string.Equals(kv.Key, account.LoginName, StringComparison.OrdinalIgnoreCase));
                 if (onlineEntry.Key is null)
                 {
-                    throw new AdminOperationException("Character must be online to apply a live buff.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        L("Character must be online to apply a live buff.", "Nhân vật phải đang trực tuyến mới áp dụng được hiệu ứng."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 var liveServer = this.ResolveLiveServer(onlineEntry.Value);
                 var live = await liveServer.GetPlayerAsync(ch.Name, cancellationToken).ConfigureAwait(false)
-                    ?? throw new AdminOperationException("Character is not currently active in a map session.");
+                    ?? throw new AdminOperationException(L(
+                        "Character is not currently active in a map session.",
+                        "Nhân vật hiện không hoạt động trong phiên bản đồ."));
                 var result = await liveServer.ApplyBuffAsync(live.Character, live.CharacterId, effectNumber, durationSeconds, cancellationToken).ConfigureAwait(false);
                 if (!result.Succeeded)
                 {
-                    throw new AdminOperationException(result.Error ?? "Failed to apply buff.");
+                    throw new AdminOperationException(result.Error ?? L("Failed to apply buff.", "Không thể áp dụng hiệu ứng."));
                 }
 
                 this.RecordActivity(account.LoginName, ch.Name, actor.Name, 0, $"ApplyBuff #{effectNumber} ({effectDef.Name}) {durationSeconds}s | Reason: {cleanReason}");
@@ -239,7 +259,9 @@ public sealed class CharacterToolsOperations(
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         using var lookup = persistence.CreateNewPlayerContext(config);
         var account = await lookup.GetAccountByCharacterNameAsync(trimmedName, cancellationToken).ConfigureAwait(false)
-            ?? throw new AdminOperationException("Character not found.", AdminOperationErrorKind.InvalidInput);
+            ?? throw new AdminOperationException(
+                L("Character not found.", "Không tìm thấy nhân vật."),
+                AdminOperationErrorKind.InvalidInput);
         var ch = account.Characters.Single(c => string.Equals(c.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
 
         return await executor.ExecuteAsync(
@@ -252,16 +274,20 @@ public sealed class CharacterToolsOperations(
                 var onlineEntry = snapshot.FirstOrDefault(kv => string.Equals(kv.Key, account.LoginName, StringComparison.OrdinalIgnoreCase));
                 if (onlineEntry.Key is null)
                 {
-                    throw new AdminOperationException("Character must be online to clear live buffs.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        L("Character must be online to clear live buffs.", "Nhân vật phải đang trực tuyến mới xóa được hiệu ứng."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 var liveServer = this.ResolveLiveServer(onlineEntry.Value);
                 var live = await liveServer.GetPlayerAsync(ch.Name, cancellationToken).ConfigureAwait(false)
-                    ?? throw new AdminOperationException("Character is not currently active in a map session.");
+                    ?? throw new AdminOperationException(L(
+                        "Character is not currently active in a map session.",
+                        "Nhân vật hiện không hoạt động trong phiên bản đồ."));
                 var result = await liveServer.ClearBuffsAsync(live.Character, live.CharacterId, cancellationToken).ConfigureAwait(false);
                 if (!result.Succeeded)
                 {
-                    throw new AdminOperationException(result.Error ?? "Failed to clear buffs.");
+                    throw new AdminOperationException(result.Error ?? L("Failed to clear buffs.", "Không thể xóa hiệu ứng."));
                 }
 
                 this.RecordActivity(account.LoginName, ch.Name, actor.Name, 0, $"ClearBuffs | Reason: {cleanReason}");
@@ -294,26 +320,37 @@ public sealed class CharacterToolsOperations(
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         using var lookup = persistence.CreateNewPlayerContext(config);
         var account = await lookup.GetAccountByCharacterNameAsync(trimmedName, cancellationToken).ConfigureAwait(false)
-            ?? throw new AdminOperationException("Character not found.", AdminOperationErrorKind.InvalidInput);
+            ?? throw new AdminOperationException(
+                L("Character not found.", "Không tìm thấy nhân vật."),
+                AdminOperationErrorKind.InvalidInput);
 
         // K3: raising Zen, level, resets or stats sets a value, which only the host may do (like the /set... commands).
         var current = account.Characters.FirstOrDefault(c => string.Equals(c.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
         if (current is null || RaisesValue(current, request))
         {
-            await executor.Gifts.RequireHostAsync(caller, "raise a character's Zen, level, resets or stats", cancellationToken).ConfigureAwait(false);
+            await executor.Gifts.RequireHostAsync(
+                caller,
+                L("raise a character's Zen, level, resets or stats", "tăng Zen, cấp độ, số lần reset hoặc chỉ số của nhân vật"),
+                cancellationToken).ConfigureAwait(false);
         }
 
         var online = await login.GetSnapshotAsync().ConfigureAwait(false);
         if (online.Keys.Any(k => string.Equals(k, account.LoginName, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new AdminOperationException("Unsafe edit refused: character is currently online. Disconnect them before changing level, stats, Zen, or class.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                L(
+                    "Unsafe edit refused: character is currently online. Disconnect them before changing level, stats, Zen, or class.",
+                    "Từ chối chỉnh sửa không an toàn: nhân vật đang trực tuyến. Hãy ngắt kết nối trước khi đổi cấp, chỉ số, Zen hoặc lớp nhân vật."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         CharacterClass? requestedClass = null;
         if (request.CharacterClassId is { } classId)
         {
             requestedClass = config.CharacterClasses.SingleOrDefault(c => c.GetId() == classId)
-                ?? throw new AdminOperationException("Selected character class was not found in configuration.", AdminOperationErrorKind.InvalidInput);
+                ?? throw new AdminOperationException(
+                    L("Selected character class was not found in configuration.", "Không tìm thấy lớp nhân vật đã chọn trong cấu hình."),
+                    AdminOperationErrorKind.InvalidInput);
         }
 
         return await executor.ExecuteAsync(
@@ -346,7 +383,7 @@ public sealed class CharacterToolsOperations(
                     {
                         using var edit = persistence.CreateNewPlayerContext(config);
                         var lockedAccount = await edit.GetAccountByCharacterNameAsync(trimmedName, cancellationToken).ConfigureAwait(false)
-                            ?? throw new AdminOperationException("Character no longer exists.");
+                            ?? throw new AdminOperationException(L("Character no longer exists.", "Nhân vật không còn tồn tại."));
                         var lockedChar = lockedAccount.Characters.Single(c => string.Equals(c.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
 
                         var beforeLevel = ReadStat(lockedChar, Stats.Level);
@@ -369,7 +406,7 @@ public sealed class CharacterToolsOperations(
                                 throw OutOfRange("Zen", 0, config.MaximumInventoryMoney);
                             }
 
-                            var inv = lockedChar.Inventory ?? throw new AdminOperationException("Character inventory is missing.");
+                            var inv = lockedChar.Inventory ?? throw new AdminOperationException(L("Character inventory is missing.", "Thiếu túi đồ nhân vật."));
                             zenDelta = targetZen - inv.Money;
                             inv.Money = targetZen;
                         }
@@ -450,7 +487,9 @@ public sealed class CharacterToolsOperations(
         var trimmed = characterName?.Trim() ?? string.Empty;
         if (string.IsNullOrEmpty(trimmed) || trimmed.Length > 10)
         {
-            throw new AdminOperationException("A valid character name (1-10 characters) is required.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                L("A valid character name (1-10 characters) is required.", "Cần nhập tên nhân vật hợp lệ (1-10 ký tự)."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         return trimmed;
@@ -461,7 +500,9 @@ public sealed class CharacterToolsOperations(
         var trimmed = reason?.Trim() ?? string.Empty;
         if (trimmed.Length < 3)
         {
-            throw new AdminOperationException("An operator reason (at least 3 characters) is required.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                L("An operator reason (at least 3 characters) is required.", "Cần nhập lý do thao tác (tối thiểu 3 ký tự)."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         return trimmed;
@@ -627,14 +668,18 @@ public sealed class CharacterToolsOperations(
     private IGameServerAdministration ResolveLiveServer(int serverId)
         => servers.Servers.OfType<IGameServer>().SingleOrDefault(s => s.Id == serverId) is { ServerState: ServerState.Started } server && server is IGameServerAdministration administration
             ? administration
-            : throw new AdminOperationException("The owning game server or live administration channel is unavailable.", AdminOperationErrorKind.Unavailable);
+            : throw new AdminOperationException(
+                L("The owning game server or live administration channel is unavailable.", "Máy chủ trò chơi hoặc kênh quản trị trực tiếp hiện không khả dụng."),
+                AdminOperationErrorKind.Unavailable);
 
     private async ValueTask WithOfflineReservationAsync(string loginName, Func<ValueTask> work)
     {
         var reservationId = RandomNumberGenerator.GetInt32(byte.MaxValue + 1, int.MaxValue);
         if (!await login.TryReserveAccountAsync(loginName, reservationId).ConfigureAwait(false))
         {
-            throw new AdminOperationException("Account is online or reserved. Disconnect the account before editing.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                L("Account is online or reserved. Disconnect the account before editing.", "Tài khoản đang trực tuyến hoặc đang được giữ chỗ. Hãy ngắt kết nối trước khi chỉnh sửa."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         Exception? failure = null;
@@ -654,7 +699,7 @@ public sealed class CharacterToolsOperations(
         catch (Exception releaseEx)
         {
             throw new AdminOperationException(
-                "Offline operation completed, but releasing login reservation failed.",
+                L("Offline operation completed, but releasing login reservation failed.", "Thao tác ngoại tuyến đã xong, nhưng nhả giữ chỗ đăng nhập thất bại."),
                 AdminOperationErrorKind.Uncertain,
                 failure is null ? releaseEx : new AggregateException(failure, releaseEx));
         }

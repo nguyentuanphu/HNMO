@@ -221,7 +221,9 @@ public partial class EditAccount : EditBase
         }
 
         var actor = await this.Executor.RequireAsync(AdminRoles.Administrator, default).ConfigureAwait(true);
-        await this.Executor.Gifts.RequireHostAsync(actor, "add or improve items, or raise money, points or stats, in the account editor").ConfigureAwait(true);
+        await this.Executor.Gifts.RequireHostAsync(
+            actor,
+            L("add or improve items, or raise money, points or stats, in the account editor", "thêm hoặc cải thiện vật phẩm, hoặc tăng tiền, điểm hay chỉ số trong trình chỉnh sửa tài khoản")).ConfigureAwait(true);
         var bound = AdminGiftAuthorityService.ResolveBound(null);
         var tagged = gift.NewItems.Concat(gift.ImprovedItems).ToList();
         var realm = AdminPanelSeason.Of(this.ServiceProvider);
@@ -316,7 +318,9 @@ public partial class EditAccount : EditBase
         if (!string.Equals(account.LoginName, before.LoginName, StringComparison.Ordinal))
         {
             // It's in the data of all seasons: only the start of HNMO can change it everywhere.
-            throw new InvalidOperationException("Use \"Change login name\" for another login name. / Hãy dùng nút \"Đổi tên đăng nhập\" để đổi tên đăng nhập.");
+            throw new HostVisibleException(L(
+                "Use \"Change login name\" for another login name.",
+                "Hãy dùng nút \"Đổi tên đăng nhập\" để đổi tên đăng nhập."));
         }
 
         foreach (var character in account.Characters)
@@ -329,7 +333,9 @@ public partial class EditAccount : EditBase
 
             if (gameConfig is not null && !gameConfig.IsValidCharacterName(character.Name))
             {
-                throw new InvalidOperationException($"Character name '{character.Name}' does not match CharacterNameRegex ({gameConfig.CharacterNameRegex}).");
+                throw new HostVisibleException(L(
+                    $"Character name '{character.Name}' does not match CharacterNameRegex ({gameConfig.CharacterNameRegex}).",
+                    $"Tên nhân vật '{character.Name}' không khớp mẫu quy định ({gameConfig.CharacterNameRegex})."));
             }
 
             var charMatch = BannedWordsPlugIn.EvaluateForAdminOrRegistration(
@@ -338,22 +344,31 @@ public partial class EditAccount : EditBase
                 isGameMasterCharacter: character.CharacterStatus == CharacterStatus.GameMaster);
             if (charMatch.IsMatched)
             {
-                throw new InvalidOperationException($"Character name '{character.Name}' matches restricted rule '{charMatch.MatchedTerm}' ({charMatch.MatchMode}).");
+                throw new HostVisibleException(L(
+                    $"Character name '{character.Name}' matches restricted rule '{charMatch.MatchedTerm}' ({charMatch.MatchMode}).",
+                    $"Tên nhân vật '{character.Name}' trùng với quy tắc hạn chế '{charMatch.MatchedTerm}' ({charMatch.MatchMode})."));
             }
 
             if (account.Characters.Any(other => !ReferenceEquals(other, character) && string.Equals(other.Name, character.Name, StringComparison.OrdinalIgnoreCase)))
             {
-                throw new InvalidOperationException($"A character named '{character.Name}' already exists.");
+                throw new HostVisibleException(L(
+                    $"A character named '{character.Name}' already exists.",
+                    $"Đã có nhân vật tên '{character.Name}'."));
             }
 
             if (context is IPlayerContext charPlayerContext
                 && (!isKnown || !string.Equals(character.Name, originalName, StringComparison.OrdinalIgnoreCase))
                 && await charPlayerContext.CharacterNameExistsAsync(character.Name, character.GetId()).ConfigureAwait(true))
             {
-                throw new InvalidOperationException($"A character named '{character.Name}' already exists.");
+                throw new HostVisibleException(L(
+                    $"A character named '{character.Name}' already exists.",
+                    $"Đã có nhân vật tên '{character.Name}'."));
             }
         }
     }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     /// <summary>What an account held when the page loaded: its items (and their state), money, points and stats.</summary>
     internal sealed class AccountSnapshot

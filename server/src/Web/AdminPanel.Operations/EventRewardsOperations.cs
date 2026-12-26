@@ -124,9 +124,11 @@ public sealed class EventRewardsOperations(
                 using var context = persistence.CreateNewContext();
                 var configurationId = (await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false)).GetId();
                 var owner = await context.GetByIdAsync<GameConfiguration>(configurationId, cancellationToken).ConfigureAwait(false)
-                    ?? throw new AdminOperationException("The active game configuration could not be loaded.");
+                    ?? throw new AdminOperationException(AdminOperationException.L("The active game configuration could not be loaded.", "Không thể tải cấu hình trò chơi hiện tại."));
                 var def = owner.MiniGameDefinitions.FirstOrDefault(d => d is PersistenceIdentifiable id && id.Id == miniGameDefinitionId)
-                    ?? throw new InvalidOperationException($"MiniGameDefinition {miniGameDefinitionId} was not found.");
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L($"MiniGameDefinition {miniGameDefinitionId} was not found.", $"Không tìm thấy cấu hình mini-game {miniGameDefinitionId}."),
+                        AdminOperationErrorKind.InvalidInput);
 
                 // A row which exists already is changed in place, so what the page doesn't show (for example the
                 // gate or statue which has to be destroyed) stays as it is.

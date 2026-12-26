@@ -103,7 +103,11 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                 if (value is not JsonValue scalar || !scalar.TryGetValue<int>(out var number) || number < (field == "level" ? 1 : 0) || number > maximum
                     || existing is null)
                 {
-                    throw new AdminOperationException("A stat is missing or outside its configured range. Use characters_get to inspect it.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            "A stat is missing or outside its configured range. Use characters_get to inspect it.",
+                            "Chỉ số bị thiếu hoặc nằm ngoài giới hạn cấu hình. Hãy dùng characters_get để kiểm tra."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
             }
             else if (field is "money" or "mapNumber" or "x" or "y")
@@ -112,12 +116,20 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                     || (field is "x" or "y" && number > byte.MaxValue) || (field == "money" && number > config.MaximumInventoryMoney)
                     || (field == "mapNumber" && config.Maps.All(m => m.Number != number)))
                 {
-                    throw new AdminOperationException("Money or position is outside its configured range.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L(
+                            "Money or position is outside its configured range.",
+                            "Số tiền hoặc tọa độ nằm ngoài giới hạn cấu hình."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
             }
             else
             {
-                throw new AdminOperationException($"Unknown {nameof(character)} field. Allowed fields: level, masterLevel, resets, strength, agility, vitality, energy, leadership, money, mapNumber, x, y.", AdminOperationErrorKind.InvalidInput);
+                throw new AdminOperationException(
+                    AdminOperationException.L(
+                        $"Unknown {nameof(character)} field. Allowed fields: level, masterLevel, resets, strength, agility, vitality, energy, leadership, money, mapNumber, x, y.",
+                        $"Trường {nameof(character)} không hợp lệ. Các trường được phép: level, masterLevel, resets, strength, agility, vitality, energy, leadership, money, mapNumber, x, y."),
+                    AdminOperationErrorKind.InvalidInput);
             }
         }
     }
@@ -134,7 +146,9 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
         var config = read.Configuration;
         using var context = persistence.CreateNewPlayerContext(config);
         var account = await context.GetAccountByCharacterNameAsync(characterName, cancellationToken).ConfigureAwait(false)
-            ?? throw new AdminOperationException("Character not found.", AdminOperationErrorKind.InvalidInput);
+            ?? throw new AdminOperationException(
+                AdminOperationException.L("Character not found.", "Không tìm thấy nhân vật."),
+                AdminOperationErrorKind.InvalidInput);
         if (account.State is not (AccountState.Normal or AccountState.Banned or AccountState.TemporarilyBanned))
         {
             await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
@@ -147,13 +161,15 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
         {
             if (!await login.TryReserveAccountAsync(account.LoginName, reservationId).ConfigureAwait(false))
             {
-                throw new AdminOperationException("The account is online, reserved, or its login state is unavailable. Disconnect it first; in distributed deployments, log in and out once to initialize a new account's login state.");
+                throw new AdminOperationException(AdminOperationException.L(
+                    "The account is online, reserved, or its login state is unavailable. Disconnect it first; in distributed deployments, log in and out once to initialize a new account's login state.",
+                    "Tài khoản đang trực tuyến, đang được giữ chỗ hoặc trạng thái đăng nhập chưa sẵn sàng. Hãy ngắt kết nối trước; ở mô hình phân tán, hãy đăng nhập rồi thoát một lần để khởi tạo trạng thái đăng nhập cho tài khoản mới."));
             }
 
             // Reload only after the login reservation: an online session may have saved just before it was acquired.
             using var edit = persistence.CreateNewPlayerContext(config);
             account = await edit.GetAccountByCharacterNameAsync(characterName, cancellationToken).ConfigureAwait(false)
-                ?? throw new AdminOperationException("Character no longer exists.");
+                ?? throw new AdminOperationException(AdminOperationException.L("Character no longer exists.", "Nhân vật không còn tồn tại."));
             var character = account.Characters.Single(c => c.Name == characterName);
             if (account.State is not (AccountState.Normal or AccountState.Banned or AccountState.TemporarilyBanned) || character.CharacterStatus == CharacterStatus.GameMaster)
             {
@@ -172,20 +188,26 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
             if (itemId is { } definitionId)
             {
                 definition = config.Items.SingleOrDefault(d => d.GetId() == definitionId)
-                    ?? throw new AdminOperationException("Item definition not found.", AdminOperationErrorKind.InvalidInput);
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L("Item definition not found.", "Không tìm thấy định nghĩa vật phẩm."),
+                        AdminOperationErrorKind.InvalidInput);
                 if (!definition.IsActive)
                 {
-                    throw new AdminOperationException("This item is inactive in the current realm and cannot be granted.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L("This item is inactive in the current realm and cannot be granted.", "Vật phẩm này đang tắt ở máy chủ hiện tại nên không thể cấp."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
                 if (level > definition.MaximumItemLevel)
                 {
-                    throw new AdminOperationException("The requested item level exceeds its definition's maximum.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException(
+                        AdminOperationException.L("The requested item level exceeds its definition's maximum.", "Cấp độ vật phẩm vượt quá mức tối đa cho phép."),
+                        AdminOperationErrorKind.InvalidInput);
                 }
 
                 storage = vault ? (account.Vault ??= edit.CreateNew<ItemStorage>()) : character.Inventory;
                 if (storage is null)
                 {
-                    throw new AdminOperationException("The character has no inventory. Open it in game first.");
+                    throw new AdminOperationException(AdminOperationException.L("The character has no inventory. Open it in game first.", "Nhân vật chưa có túi đồ. Hãy mở trong game trước."));
                 }
 
                 // Use detached storage/items for placement checks: Storage repairs malformed layouts in its constructor.
@@ -199,7 +221,7 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                 slot = grid.CheckInvSpace(new Item { Definition = definition, Level = level });
                 if (slot is null)
                 {
-                    throw new AdminOperationException("The base bag or vault has no free rectangle for this item. Free space first.");
+                    throw new AdminOperationException(AdminOperationException.L("The base bag or vault has no free rectangle for this item. Free space first.", "Túi đồ chính hoặc rương không còn đủ chỗ trống cho vật phẩm này. Hãy dọn trống trước."));
                 }
 
                 before["storage"] = JsonSerializer.SerializeToNode(storage.Items.OrderBy(i => i.ItemSlot).Select(i => new { id = i.GetId(), i.ItemSlot, definitionId = i.Definition?.GetId(), i.Level, i.Durability }));
@@ -217,7 +239,10 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
             // only when the change is applied (a preview reserves nothing).
             if (RaisesValue(changes, character))
             {
-                await executor.Gifts.RequireHostAsync(actor, "raise a character's money, level, resets or stats", cancellationToken).ConfigureAwait(false);
+                await executor.Gifts.RequireHostAsync(
+                    actor,
+                    AdminOperationException.L("raise a character's money, level, resets or stats", "tăng tiền, cấp độ, số lần reset hoặc chỉ số của nhân vật"),
+                    cancellationToken).ConfigureAwait(false);
             }
 
             var bound = AdminGiftAuthorityService.ResolveBound(null);
@@ -267,7 +292,7 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                             switch (field)
                             {
                                 case "money":
-                                    (character.Inventory ?? throw new AdminOperationException("Inventory is missing.")).Money = number;
+                                    (character.Inventory ?? throw new AdminOperationException(AdminOperationException.L("Inventory is missing.", "Thiếu túi đồ nhân vật."))).Money = number;
                                     break;
                                 case "mapNumber":
                                     character.CurrentMap = config.Maps.Single(m => m.Number == number);
@@ -279,7 +304,9 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                                     character.PositionY = (byte)number;
                                     break;
                                 default:
-                                    throw new AdminOperationException("Unknown character field.", AdminOperationErrorKind.InvalidInput);
+                                    throw new AdminOperationException(
+                                        AdminOperationException.L("Unknown character field.", "Trường nhân vật không hợp lệ."),
+                                        AdminOperationErrorKind.InvalidInput);
                             }
                         }
                     }
@@ -323,7 +350,9 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
         catch (Exception exception)
         {
             throw new AdminOperationException(
-                "The offline edit or preview finished, but releasing its login reservation could not be confirmed. Check the current state and login coordination before retrying.",
+                AdminOperationException.L(
+                    "The offline edit or preview finished, but releasing its login reservation could not be confirmed. Check the current state and login coordination before retrying.",
+                    "Thao tác sửa hoặc xem trước khi ngoại tuyến đã xong, nhưng chưa xác nhận được việc nhả giữ chỗ đăng nhập. Hãy kiểm tra trạng thái hiện tại trước khi thử lại."),
                 AdminOperationErrorKind.Uncertain,
                 operationFailure is null ? exception : new AggregateException(operationFailure, exception));
         }
@@ -333,7 +362,7 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
             ExceptionDispatchInfo.Capture(operationFailure).Throw();
         }
 
-        return result ?? throw new InvalidOperationException("The offline operation produced no result.");
+        return result ?? throw new HostVisibleException(AdminOperationException.L("The offline operation produced no result.", "Thao tác ngoại tuyến không trả về kết quả."));
     }
 
     private sealed class PreviewStorage : ItemStorage

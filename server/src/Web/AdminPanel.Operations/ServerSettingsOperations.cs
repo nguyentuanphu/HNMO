@@ -103,7 +103,9 @@ public sealed class ServerSettingsOperations(
                 using var context = persistence.CreateNewContext();
                 var definitions = await context.GetAsync<GameServerDefinition>(cancellationToken).ConfigureAwait(false);
                 var def = definitions.FirstOrDefault(d => d.ServerID == model.ServerId)
-                    ?? throw new InvalidOperationException($"Game server #{model.ServerId} was not found.");
+                    ?? throw new AdminOperationException(
+                        AdminOperationException.L($"Game server #{model.ServerId} was not found.", $"Không tìm thấy máy chủ trò chơi #{model.ServerId}."),
+                        AdminOperationErrorKind.InvalidInput);
 
                 def.Description = desc;
                 def.ExperienceRate = exp;

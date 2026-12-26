@@ -22,16 +22,26 @@ internal static class AdminChangeExecution
         {
             if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
             {
-                throw new AdminOperationException("The change could not be saved.");
+                throw new AdminOperationException(AdminOperationException.L("The change could not be saved.", "Không thể lưu thay đổi."));
             }
         }
         catch (Exception exception) when (exception is PersistenceConflictException or ValidationException)
         {
-            throw new AdminOperationException("The change was rejected without being saved. Check constraints and request a new preview.", AdminOperationErrorKind.Conflict, exception);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "The change was rejected without being saved. Check constraints and request a new preview.",
+                    "Thay đổi bị từ chối và chưa được lưu. Hãy kiểm tra ràng buộc và tạo bản xem trước mới."),
+                AdminOperationErrorKind.Conflict,
+                exception);
         }
         catch (Exception exception) when (exception is not AdminOperationException)
         {
-            throw new AdminOperationException("The persistence outcome could not be confirmed. Check the current state before retrying; request a new preview if needed.", AdminOperationErrorKind.Uncertain, exception);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "The persistence outcome could not be confirmed. Check the current state before retrying; request a new preview if needed.",
+                    "Không thể xác nhận kết quả lưu dữ liệu. Hãy kiểm tra trạng thái hiện tại trước khi thử lại; tạo bản xem trước mới nếu cần."),
+                AdminOperationErrorKind.Uncertain,
+                exception);
         }
     }
 
@@ -45,7 +55,9 @@ internal static class AdminChangeExecution
         var actor = await executor.RequireAsync(role, cancellationToken).ConfigureAwait(false);
         if (actor.Frontend == "mcp" && settings.ReadOnly)
         {
-            throw new AdminOperationException("MCP writes are disabled. Enable AdminPanel:Mcp:ReadOnly=false explicitly.");
+            throw new AdminOperationException(AdminOperationException.L(
+                "MCP writes are disabled. Enable AdminPanel:Mcp:ReadOnly=false explicitly.",
+                "Quyền ghi MCP đang tắt. Hãy bật AdminPanel:Mcp:ReadOnly=false một cách tường minh."));
         }
 
         return actor;

@@ -510,10 +510,10 @@ public class NameRulesWebTests
 
         // Renaming character to reserved or duplicate is rejected.
         ch.Name = "HostHN";
-        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        Assert.CatchAsync<InvalidOperationException>(async () =>
             await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
         ch.Name = "herotwo";
-        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        Assert.CatchAsync<InvalidOperationException>(async () =>
             await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
 
         // Clean rename succeeds; GM status exemption preserved.
@@ -522,7 +522,7 @@ public class NameRulesWebTests
 
         // The login name is in the data of all seasons and has its own button.
         account.LoginName = "Moody";
-        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        Assert.CatchAsync<InvalidOperationException>(async () =>
             await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
     }
 }

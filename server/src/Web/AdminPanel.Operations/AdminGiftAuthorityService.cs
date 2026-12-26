@@ -41,7 +41,9 @@ public sealed record GiftPermit(bool IsHost, HostSettings Settings)
         if (perGiftOverride is { } choice && choice != this.Settings.GiftBoundByDefault)
         {
             throw new AdminOperationException(
-                "Delegated admins can't choose whether a gift is bound; the host's default is used.",
+                AdminOperationException.L(
+                    "Delegated admins can't choose whether a gift is bound; the host's default is used.",
+                    "Quản trị viên được ủy quyền không thể chọn khóa vật phẩm quà tặng; mặc định của chủ máy sẽ được áp dụng."),
                 AdminOperationErrorKind.Forbidden);
         }
 
@@ -262,7 +264,9 @@ public static class AdminGiftAuthorityService
         if (rule is null)
         {
             throw new AdminOperationException(
-                "Only the host account or host-delegated admins may give items or coins.",
+                AdminOperationException.L(
+                    "Only the host account or host-delegated admins may give items or coins.",
+                    "Chỉ tài khoản chủ máy hoặc quản trị viên được ủy quyền mới có thể tặng vật phẩm hoặc xu."),
                 AdminOperationErrorKind.Forbidden);
         }
 
@@ -313,13 +317,21 @@ public static class AdminGiftAuthorityService
         var trimmedReason = reason?.Trim() ?? string.Empty;
         if (trimmedReason.Length < DelegateMinimumReasonLength)
         {
-            return new GiftRefusal($"Delegated admins must enter a reason of at least {DelegateMinimumReasonLength} characters.", AdminOperationErrorKind.InvalidInput);
+            return new GiftRefusal(
+                AdminOperationException.L(
+                    $"Delegated admins must enter a reason of at least {DelegateMinimumReasonLength} characters.",
+                    $"Quản trị viên được ủy quyền phải nhập lý do tối thiểu {DelegateMinimumReasonLength} ký tự."),
+                AdminOperationErrorKind.InvalidInput);
         }
 
         if (audit is null)
         {
             // Fail closed: a limit that can't be counted is not a limit.
-            return new GiftRefusal("The daily gift limit can't be checked right now.", AdminOperationErrorKind.Forbidden);
+            return new GiftRefusal(
+                AdminOperationException.L(
+                    "The daily gift limit can't be checked right now.",
+                    "Không thể kiểm tra giới hạn tặng quà hằng ngày ngay lúc này."),
+                AdminOperationErrorKind.Forbidden);
         }
 
         var now = DateTime.UtcNow;
@@ -359,7 +371,9 @@ public static class AdminGiftAuthorityService
         }
         catch (InvalidOperationException)
         {
-            refusal = "The daily gift limit can't be checked right now.";
+            refusal = AdminOperationException.L(
+                "The daily gift limit can't be checked right now.",
+                "Không thể kiểm tra giới hạn tặng quà hằng ngày ngay lúc này.");
         }
 
         return refusal is null ? null : new GiftRefusal(refusal, AdminOperationErrorKind.Forbidden);
@@ -370,25 +384,33 @@ public static class AdminGiftAuthorityService
         var maxItems = rule.DailyItemLimit ?? GiftDelegateRule.DefaultDailyItemLimit;
         if (used.Items + amounts.Items > maxItems)
         {
-            return $"Daily item gift limit ({maxItems}) exceeded for delegated admin {name}.";
+            return AdminOperationException.L(
+                $"Daily item gift limit ({maxItems}) exceeded for delegated admin {name}.",
+                $"Quản trị viên được ủy quyền {name} đã vượt giới hạn tặng vật phẩm hằng ngày ({maxItems}).");
         }
 
         var maxCoins = rule.DailyCoinLimit ?? GiftDelegateRule.DefaultDailyCoinLimit;
         if (used.Coins + amounts.Coins > maxCoins)
         {
-            return $"Daily coin gift limit ({maxCoins}) exceeded for delegated admin {name}.";
+            return AdminOperationException.L(
+                $"Daily coin gift limit ({maxCoins}) exceeded for delegated admin {name}.",
+                $"Quản trị viên được ủy quyền {name} đã vượt giới hạn tặng xu hằng ngày ({maxCoins}).");
         }
 
         var maxZen = rule.DailyZenLimit ?? GiftDelegateRule.DefaultDailyZenLimit;
         if (used.Zen + amounts.Zen > maxZen)
         {
-            return $"Daily zen gift limit ({maxZen}) exceeded for delegated admin {name}.";
+            return AdminOperationException.L(
+                $"Daily zen gift limit ({maxZen}) exceeded for delegated admin {name}.",
+                $"Quản trị viên được ủy quyền {name} đã vượt giới hạn tặng Zen hằng ngày ({maxZen}).");
         }
 
         var maxPoints = rule.DailyPointLimit ?? GiftDelegateRule.DefaultDailyPointLimit;
         if (used.Points + amounts.Points > maxPoints)
         {
-            return $"Daily point gift limit ({maxPoints}) exceeded for delegated admin {name}.";
+            return AdminOperationException.L(
+                $"Daily point gift limit ({maxPoints}) exceeded for delegated admin {name}.",
+                $"Quản trị viên được ủy quyền {name} đã vượt giới hạn tặng điểm hằng ngày ({maxPoints}).");
         }
 
         return null;
@@ -501,7 +523,11 @@ public sealed class AdminGiftAuthority
         if (!settings.GiftDelegates.Any(d => string.Equals(d.LoginName, actor.Name, StringComparison.OrdinalIgnoreCase)
                                             || string.Equals(d.LoginName, actor.Id, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new AdminOperationException("Only the host account or host-delegated admins may give items or coins.", AdminOperationErrorKind.Forbidden);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    "Only the host account or host-delegated admins may give items or coins.",
+                    "Chỉ tài khoản chủ máy hoặc quản trị viên được ủy quyền mới có thể tặng vật phẩm hoặc xu."),
+                AdminOperationErrorKind.Forbidden);
         }
 
         return new GiftPermit(false, settings);
@@ -517,7 +543,9 @@ public sealed class AdminGiftAuthority
         if (!await this.IsHostAsync(actor.Name, actor.Id, cancellationToken).ConfigureAwait(false)
             && !await this.IsDemoWithoutUsersAsync(cancellationToken).ConfigureAwait(false))
         {
-            throw new AdminOperationException($"Only the host account may {what}.", AdminOperationErrorKind.Forbidden);
+            throw new AdminOperationException(
+                AdminOperationException.L($"Only the host account may {what}.", $"Chỉ tài khoản chủ máy mới có thể {what}."),
+                AdminOperationErrorKind.Forbidden);
         }
     }
 
@@ -541,7 +569,11 @@ public sealed class AdminGiftAuthority
         if (!settings.GiftDelegates.Any(d => string.Equals(d.LoginName, actor.Name, StringComparison.OrdinalIgnoreCase)
                                             || string.Equals(d.LoginName, actor.Id, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new AdminOperationException($"Only the host account or a host-delegated admin may {what}.", AdminOperationErrorKind.Forbidden);
+            throw new AdminOperationException(
+                AdminOperationException.L(
+                    $"Only the host account or a host-delegated admin may {what}.",
+                    $"Chỉ tài khoản chủ máy hoặc quản trị viên được ủy quyền mới có thể {what}."),
+                AdminOperationErrorKind.Forbidden);
         }
     }
 

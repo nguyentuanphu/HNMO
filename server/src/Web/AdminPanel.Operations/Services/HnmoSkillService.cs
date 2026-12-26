@@ -13,6 +13,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Administration;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Web.AdminPanel.Operations;
 
 /// <summary>
 /// Shows, grants and removes the HNMO skills (700 to 727) of characters, e.g. the fourth skill of the class without
@@ -217,7 +218,7 @@ public class HnmoSkillService
             var changed = await ApplyToStoredCharacterAsync(context, character, skill, learn).ConfigureAwait(false);
             if (changed && !await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
             {
-                throw new InvalidOperationException("The character could not be saved.");
+                throw new HostVisibleException(AdminOperationException.L("The character could not be saved.", "Không thể lưu nhân vật."));
             }
 
             return new(ToStatus(changed, learn), false);

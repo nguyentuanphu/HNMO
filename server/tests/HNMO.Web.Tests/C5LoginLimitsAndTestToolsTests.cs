@@ -475,7 +475,7 @@ public sealed class C5LoginLimitsAndTestToolsTests
             HNMO.GameLogic.Bots.BotLimit.MaximumForTests = () => 10;
             try
             {
-                Assert.Throws<InvalidOperationException>(() => service.StartBots(1, [0], TestBotBehaviour.Wander, startBackgroundTimer: false), "no linked account");
+                Assert.Catch<InvalidOperationException>(() => service.StartBots(1, [0], TestBotBehaviour.Wander, startBackgroundTimer: false), "no linked account");
             }
             finally
             {
@@ -556,10 +556,10 @@ public sealed class C5LoginLimitsAndTestToolsTests
         var persistence = new InMemoryPersistenceContextProvider();
         using var service = new TestToolsService(persistence);
 
-        Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateTestAccountsAsync("qatest", 1, TestAccountPreset.Lv1Empty));
-        Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateGmAccountsAsync("qagm", 1, TestGmRights.Helper));
-        Assert.Throws<InvalidOperationException>(() => service.StartBots(5, [0], TestBotBehaviour.Idle, startBackgroundTimer: false));
-        Assert.ThrowsAsync<InvalidOperationException>(() => service.DeleteAllTestDataAsync());
+        Assert.CatchAsync<InvalidOperationException>(() => service.CreateTestAccountsAsync("qatest", 1, TestAccountPreset.Lv1Empty));
+        Assert.CatchAsync<InvalidOperationException>(() => service.CreateGmAccountsAsync("qagm", 1, TestGmRights.Helper));
+        Assert.Catch<InvalidOperationException>(() => service.StartBots(5, [0], TestBotBehaviour.Idle, startBackgroundTimer: false));
+        Assert.CatchAsync<InvalidOperationException>(() => service.DeleteAllTestDataAsync());
 
         using var context = new BunitContext();
         context.Services.AddSingleton<HNMO.Persistence.IPersistenceContextProvider>(persistence);
