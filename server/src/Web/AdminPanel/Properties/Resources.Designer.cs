@@ -17442,5 +17442,14 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string WebsiteAdminPanelClosedNotice => ResourceManager.GetString("WebsiteAdminPanelClosedNotice", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountInvalidEMail => ResourceManager.GetString("SharedAccountInvalidEMail", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountInvalidLanguage => ResourceManager.GetString("SharedAccountInvalidLanguage", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountInvalidSecurityCode => ResourceManager.GetString("SharedAccountInvalidSecurityCode", resourceCulture)!;
     }
 }
