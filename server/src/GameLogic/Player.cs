@@ -2455,6 +2455,14 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     }
 
     /// <summary>
+    /// Claims a throttled position resync notification for an out-of-range skill hit.
+    /// </summary>
+    /// <param name="timeProvider">The time provider.</param>
+    /// <returns><c>true</c> if the notification should be sent.</returns>
+    internal bool TryClaimOutOfRangeResync(TimeProvider? timeProvider = null)
+        => this._movement.TryClaimOutOfRangeResync(timeProvider);
+
+    /// <summary>
     /// Called when this player is in a duel and was killed.
     /// Sets the player back to its starting position and reclaims the attributes
     /// so that they're ready for the next round.

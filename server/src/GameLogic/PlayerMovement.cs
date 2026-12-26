@@ -80,6 +80,9 @@ internal sealed class PlayerMovement : IDisposable
     /// <see cref="GetTimeSincePositionChange"/>.
     /// </summary>
     private long _lastPositionChangeTimestamp = TimeProvider.System.GetTimestamp();
+    private long _positionSequence;
+    private long _lastNotifiedPositionSequence = -1;
+    private long _lastNotifiedPositionTimestamp;
 
     /// <summary>
     /// The distance of small position corrections which was not charged to the walk speed check yet.
@@ -326,6 +329,10 @@ internal sealed class PlayerMovement : IDisposable
         if (moveType is MoveType.Instant or MoveType.Teleport)
         {
             this.MarkPositionChanged();
+            if (notifyMovedObject)
+            {
+                Volatile.Write(ref this._lastNotifiedPositionSequence, Volatile.Read(ref this._positionSequence));
+            }
         }
     }
 
@@ -447,8 +454,36 @@ internal sealed class PlayerMovement : IDisposable
         return steps.Length;
     }
 
+    /// <summary>
+    /// Claims a position resync notification for an out-of-range skill hit, at most once per second and not
+    /// again if the player's position was already sent since the last move.
+    /// </summary>
+    /// <param name="timeProvider">The time provider.</param>
+    /// <returns><c>true</c> if the resync notification should be sent.</returns>
+    public bool TryClaimOutOfRangeResync(TimeProvider? timeProvider = null)
+    {
+        var sequence = Volatile.Read(ref this._positionSequence);
+        if (sequence == Volatile.Read(ref this._lastNotifiedPositionSequence))
+        {
+            return false;
+        }
+
+        var provider = timeProvider ?? TimeProvider.System;
+        var now = provider.GetTimestamp();
+        var last = Volatile.Read(ref this._lastNotifiedPositionTimestamp);
+        if (last != 0 && provider.GetElapsedTime(last, now) < TimeSpan.FromSeconds(1))
+        {
+            return false;
+        }
+
+        Volatile.Write(ref this._lastNotifiedPositionSequence, sequence);
+        Volatile.Write(ref this._lastNotifiedPositionTimestamp, now);
+        return true;
+    }
+
     private void MarkPositionChanged()
     {
+        Interlocked.Increment(ref this._positionSequence);
         Volatile.Write(ref this._lastPositionChangeTimestamp, TimeProvider.System.GetTimestamp());
     }
 

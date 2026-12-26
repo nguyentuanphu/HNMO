@@ -526,10 +526,66 @@ public class CharacterMoveTest
             .Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Once);
     }
 
+    /// <summary>
+    /// Tests that an out-of-range skill resync is sent at most once a second per player and not repeated without moving.
+    /// </summary>
+    [Test]
+    public async ValueTask OutOfRangeSkillResyncIsThrottledAndNotRepeatedWithoutMovingAsync()
+    {
+        var (player, monster) = await CreatePlayerAndMonsterFourTilesApartAsync().ConfigureAwait(false);
+        var skill = new Skill { Number = 19, Range = 1, SkillType = SkillType.DirectHit };
+        await player.SkillList!.AddLearnedSkillAsync(skill).ConfigureAwait(false);
+
+        var clock = new SteppingTimeProvider(TimeSpan.FromSeconds(10));
+        var plugIn = new TargetedSkillDefaultPlugin { TimeProvider = clock };
+        var movedView = Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!);
+
+        // First out-of-range hit at t=10s sends the player's position.
+        await plugIn.PerformSkillAsync(player, monster, 19).ConfigureAwait(false);
+        movedView.Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Once);
+
+        // Even after >1 second (t=12s), if the player has not moved, it is not sent again.
+        clock.Advance(TimeSpan.FromSeconds(2));
+        await plugIn.PerformSkillAsync(player, monster, 19).ConfigureAwait(false);
+        movedView.Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Once);
+
+        // After a new move (>1s since t=10s), it sends once at t=12s.
+        var walkNext = new Point((byte)(StartPoint.X + 1), StartPoint.Y);
+        await player.WalkToAsync(walkNext, new WalkingStep[] { new() { From = StartPoint, To = walkNext, Direction = Direction.East } }).ConfigureAwait(false);
+        await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 4), StartPoint.Y)).ConfigureAwait(false);
+        await plugIn.PerformSkillAsync(player, monster, 19).ConfigureAwait(false);
+        movedView.Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Exactly(2));
+
+        // After another tolerated stop within 1 second (t=12.5s), the 1-second throttle prevents sending again.
+        await player.WalkToAsync(walkNext, new WalkingStep[] { new() { From = StartPoint, To = walkNext, Direction = Direction.East } }).ConfigureAwait(false);
+        await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 4), StartPoint.Y)).ConfigureAwait(false);
+        clock.Advance(TimeSpan.FromMilliseconds(500));
+        await plugIn.PerformSkillAsync(player, monster, 19).ConfigureAwait(false);
+        movedView.Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Exactly(2));
+
+        // Once 1 second has elapsed since the previous send (t=13.1s), the new move's position is sent.
+        clock.Advance(TimeSpan.FromMilliseconds(600));
+        await plugIn.PerformSkillAsync(player, monster, 19).ConfigureAwait(false);
+        movedView.Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Exactly(3));
+    }
+
+    private sealed class SteppingTimeProvider(TimeSpan initial) : TimeProvider
+    {
+        private long _ticks = initial.Ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => this._ticks;
+
+        public void Advance(TimeSpan delta) => this._ticks += delta.Ticks;
+    }
+
     private static async ValueTask<(Player Player, Monster Monster)> CreatePlayerAndMonsterFourTilesApartAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         await player.MoveAsync(StartPoint).ConfigureAwait(false);
+        var walkTarget = new Point((byte)(StartPoint.X + 1), StartPoint.Y);
+        await player.WalkToAsync(walkTarget, new WalkingStep[] { new() { From = StartPoint, To = walkTarget, Direction = Direction.East } }).ConfigureAwait(false);
         var stopAt = new Point((byte)(StartPoint.X + 4), StartPoint.Y);
         await HandleStopPacketAsync(player, stopAt).ConfigureAwait(false);
         Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!).Invocations.Clear();

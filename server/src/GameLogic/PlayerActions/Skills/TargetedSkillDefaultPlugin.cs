@@ -42,6 +42,9 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
         { 432, 353 },
     };
 
+    /// <summary>Gets or sets the time provider (test seam).</summary>
+    internal TimeProvider TimeProvider { get; set; } = TimeProvider.System;
+
     /// <inheritdoc/>
     public override short Key => 0;
 
@@ -104,7 +107,7 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
                 await player.InvokeViewPlugInAsync<IObjectMovedPlugIn>(p => p.ObjectMovedAsync(target, MoveType.Instant)).ConfigureAwait(false);
             }
 
-            if (!player.IsWalking)
+            if (!player.IsWalking && player.TryClaimOutOfRangeResync(this.TimeProvider))
             {
                 await player.InvokeViewPlugInAsync<IObjectMovedPlugIn>(p => p.ObjectMovedAsync(player, MoveType.Instant)).ConfigureAwait(false);
             }
