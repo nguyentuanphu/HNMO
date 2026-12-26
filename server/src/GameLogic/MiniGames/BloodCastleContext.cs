@@ -237,6 +237,16 @@ public sealed class BloodCastleContext : MiniGameContext
 
         this._highScoreTable = scoreList.AsReadOnly();
 
+        var winners = finishers
+            .Where(player => this.IsWinner(player) || this.IsInWinningParty(player))
+            .ToList();
+        await this.GrantExtraPrizeAsync(
+            winners,
+            finishers,
+            hasSeparateWinner: true,
+            reasonEn: $"Blood Castle {this.Definition.GameLevel}",
+            reasonVi: $"Huyết Lâu {this.Definition.GameLevel}").ConfigureAwait(false);
+
         await this.SaveRankingAsync(sortedFinishers.Select(state => (state.Rank, state.Player.SelectedCharacter!, state.Score))).ConfigureAwait(false);
         await base.GameEndedAsync(finishers).ConfigureAwait(false);
     }

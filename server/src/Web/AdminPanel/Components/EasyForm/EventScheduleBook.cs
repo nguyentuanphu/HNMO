@@ -5,8 +5,14 @@
 namespace HNMO.Web.AdminPanel.Components.EasyForm;
 
 using System.Globalization;
+using System.Text.Json.Serialization;
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.MiniGames.Doppelganger;
+using HNMO.GameLogic.MiniGames.ImperialGuardian;
+using HNMO.GameLogic.PlugIns.Arena;
+using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.PlugIns.InvasionEvents;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.S6Events;
@@ -27,15 +33,25 @@ using HNMO.Web.Shared.Components.GamePictures;
 /// <param name="persistence">The persistence context provider.</param>
 /// <param name="game">The game data of the season; without it every event is listed.</param>
 /// <param name="hostZone">The time zone of the host.</param>
-public sealed class EventScheduleBook(IPersistenceContextProvider persistence, GameConfiguration? game, string hostZone)
+/// <param name="gameSource">Optional game data source for resolving object references in plug-in defaults.</param>
+public sealed class EventScheduleBook(IPersistenceContextProvider persistence, GameConfiguration? game, string hostZone, IDataSource<GameConfiguration>? gameSource = null)
 {
     private const short LorenMap = 30;
 
     private readonly List<Source> _sources = [];
     private List<PlugInConfiguration>? _rows;
 
-    /// <summary>Gets the events this season has, and those which are on.</summary>
+    /// <summary>Gets an <see cref="AsyncLocal{T}"/> override for hiding extra prizes in Arena unit tests.</summary>
+    internal static AsyncLocal<bool?> IsArenaForTests { get; } = new();
+
+    /// <summary>Gets a value indicating whether extra prize UI must be hidden (Arena rules).</summary>
+    public static bool HideExtraPrizes => ArenaRules.Active || IsArenaForTests.Value == true;
+
+    /// <summary>Gets the events with daily times this season has, and those which are on.</summary>
     public List<EventSchedule> Events { get; } = [];
+
+    /// <summary>Gets the mini-game events without daily times (ticket or NPC entry).</summary>
+    public List<EventSchedule> OtherEvents { get; } = [];
 
     /// <summary>Gets the game data of the season.</summary>
     public GameConfiguration? Game => game;
@@ -50,11 +66,27 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
     /// <returns>The task.</returns>
     public async Task LoadAsync()
     {
-        await this.AddMiniGameAsync(typeof(BloodCastleStartPlugIn), MiniGameType.BloodCastle, (13, 18), BloodCastleStartConfiguration.Default).ConfigureAwait(false);
-        await this.AddMiniGameAsync(typeof(DevilSquareStartPlugIn), MiniGameType.DevilSquare, (14, 19), DevilSquareStartConfiguration.Default).ConfigureAwait(false);
-        await this.AddMiniGameAsync(typeof(ChaosCastleStartPlugIn), MiniGameType.ChaosCastle, (13, 29), ChaosCastleStartConfiguration.Default).ConfigureAwait(false);
-        await this.AddMiniGameAsync(typeof(IllusionTempleStartPlugIn), MiniGameType.IllusionTemple, (13, 51), IllusionTempleStartConfiguration.Default).ConfigureAwait(false);
-        await this.AddMiniGameAsync(typeof(KanturuStartPlugIn), MiniGameType.Kanturu, (13, 38), KanturuStartConfiguration.Default).ConfigureAwait(false);
+        await this.AddMiniGameAsync(typeof(BloodCastleStartPlugIn), MiniGameType.BloodCastle, (13, 18), BloodCastleStartConfiguration.Default, hasWinnerChoice: true).ConfigureAwait(false);
+        await this.AddMiniGameAsync(typeof(DevilSquareStartPlugIn), MiniGameType.DevilSquare, (14, 19), DevilSquareStartConfiguration.Default, hasWinnerChoice: true).ConfigureAwait(false);
+        await this.AddMiniGameAsync(typeof(ChaosCastleStartPlugIn), MiniGameType.ChaosCastle, (13, 29), ChaosCastleStartConfiguration.Default, hasWinnerChoice: true).ConfigureAwait(false);
+        await this.AddMiniGameAsync(typeof(IllusionTempleStartPlugIn), MiniGameType.IllusionTemple, (13, 51), IllusionTempleStartConfiguration.Default, hasWinnerChoice: true).ConfigureAwait(false);
+        await this.AddMiniGameAsync(typeof(KanturuStartPlugIn), MiniGameType.Kanturu, (13, 38), KanturuStartConfiguration.Default, hasWinnerChoice: false).ConfigureAwait(false);
+        await this.AddNoScheduleMiniGameAsync(
+            typeof(DoppelgangerFeaturePlugIn),
+            MiniGameType.Doppelganger,
+            EventText.L("Doppelganger", "Doppelganger"),
+            (14, 111),
+            () => game is not null ? DoppelgangerEventDefinition.CreateDefault(game) : new DoppelgangerEventDefinition(),
+            settings => settings.ExtraPrize,
+            useReferencesWhenNew: true).ConfigureAwait(false);
+        await this.AddNoScheduleMiniGameAsync(
+            typeof(ImperialGuardianFeaturePlugIn),
+            MiniGameType.ImperialGuardian,
+            EventText.L("Imperial Guardian", "Hộ Vệ Hoàng Gia (Imperial Guardian)"),
+            (14, 102),
+            static () => new ImperialGuardianEventDefinition(),
+            settings => settings.ExtraPrize,
+            useReferencesWhenNew: false).ConfigureAwait(false);
         await this.AddInvasionAsync(typeof(GoldenInvasionPlugIn), InvasionConfigurationDefaults.Golden).ConfigureAwait(false);
         await this.AddInvasionAsync(typeof(RedDragonInvasionPlugIn), InvasionConfigurationDefaults.RedDragon).ConfigureAwait(false);
         await this.AddInvasionAsync(typeof(WhiteWizardInvasionPlugIn), InvasionConfigurationDefaults.WhiteWizard).ConfigureAwait(false);
@@ -114,7 +146,7 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
         }
     }
 
-    private async Task<(Source Source, T Settings)> ReadAsync<T>(Type plugIn, T defaults, bool isOnWithoutRow)
+    private async Task<(Source Source, T Settings)> ReadAsync<T>(Type plugIn, T defaults, bool isOnWithoutRow, ReferenceHandler? references = null)
         where T : class
     {
         if (this._rows is null)
@@ -124,20 +156,26 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
         }
 
         var row = this._rows.FirstOrDefault(entry => entry.TypeId == plugIn.GUID);
+        var hasStored = !string.IsNullOrWhiteSpace(row?.CustomConfiguration);
+        var effectiveReferences = !hasStored ? references : null;
         var settings = PlugInSettings.Parse<T>(row?.CustomConfiguration) ?? defaults;
-        var source = new Source(new PlugInSettingsEdit(plugIn, settings, entry => PlugInSettings.Parse<T>(entry.CustomConfiguration), !string.IsNullOrWhiteSpace(row?.CustomConfiguration), row?.IsActive ?? isOnWithoutRow), settings, row?.IsActive ?? isOnWithoutRow);
+        Func<PlugInConfiguration, object?> parser = effectiveReferences is null
+            ? entry => PlugInSettings.Parse<T>(entry.CustomConfiguration)
+            : entry => entry.GetConfiguration<T>(effectiveReferences) ?? PlugInSettings.Parse<T>(entry.CustomConfiguration);
+        var source = new Source(new PlugInSettingsEdit(plugIn, settings, parser, hasStored, row?.IsActive ?? isOnWithoutRow, effectiveReferences), settings, row?.IsActive ?? isOnWithoutRow);
         this._sources.Add(source);
         return (source, settings);
     }
 
-    private async Task AddMiniGameAsync<T>(Type plugIn, MiniGameType type, (int Group, int Number) picture, T defaults)
-        where T : PeriodicTaskConfiguration
+    private async Task AddMiniGameAsync<T>(Type plugIn, MiniGameType type, (int Group, int Number) picture, T defaults, bool hasWinnerChoice)
+        where T : MiniGameStartConfiguration
     {
         var (source, settings) = await this.ReadAsync(plugIn, defaults, true).ConfigureAwait(false);
         var texts = TimetableSourceCollector.FromMiniGame(type, settings, null);
         source.Name = EventText.L(texts.NameEn, texts.NameVi);
         var rounds = game?.MiniGameDefinitions.Where(definition => definition.Type == type).ToList();
         var length = rounds is { Count: > 0 } ? rounds.Max(definition => definition.GameDuration) : settings.TaskDuration;
+        var isInSeason = rounds is null || rounds.Any(definition => definition.IsActive);
         this.Add(
             new EventSchedule
             {
@@ -149,8 +187,49 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
                 Minutes = () => (int)Math.Round(length.TotalMinutes),
                 Page = "plugins",
                 WinnerPrize = (settings as IllusionTempleStartConfiguration)?.WinnerPrize,
+                ExtraPrize = HideExtraPrizes ? null : settings.ExtraPrize,
+                HasWinnerChoice = hasWinnerChoice,
             },
-            rounds is not { Count: 0 });
+            isInSeason);
+    }
+
+    private async Task AddNoScheduleMiniGameAsync<T>(
+        Type plugIn,
+        MiniGameType type,
+        string title,
+        (int Group, int Number) picture,
+        Func<T> createDefault,
+        Func<T, ExtraEventPrize> extraPrizeSelector,
+        bool useReferencesWhenNew)
+        where T : class
+    {
+        var rounds = game?.MiniGameDefinitions.Where(definition => definition.Type == type).ToList();
+        var isInSeason = rounds is null ? gameSource is not null : rounds.Any(definition => definition.IsActive);
+        var isOnWithoutRow = !typeof(IDisabledByDefault).IsAssignableFrom(plugIn) && rounds is { Count: > 0 } && rounds.Any(definition => definition.IsActive);
+        var references = useReferencesWhenNew && gameSource is not null ? new ByDataSourceReferenceHandler(gameSource) : null;
+        var (source, settings) = await this.ReadAsync(plugIn, createDefault(), isOnWithoutRow, references).ConfigureAwait(false);
+        source.Name = title;
+        var length = rounds is { Count: > 0 } ? rounds.Max(definition => definition.GameDuration) : TimeSpan.FromMinutes(10);
+        var schedule = new EventSchedule
+        {
+            Id = $"event-{type.ToString().ToLowerInvariant()}",
+            Title = title,
+            Picture = (GamePictureKind.Item, picture.Group, picture.Number),
+            Switch = source.OnlySwitch(),
+            Times = [],
+            Minutes = () => (int)Math.Round(length.TotalMinutes),
+            Page = "plugins",
+            ExtraPrize = HideExtraPrizes ? null : extraPrizeSelector(settings),
+            HasWinnerChoice = false,
+            ScheduleDetailOverride = EventText.L(
+                "Entered via ticket or NPC — no fixed daily times.",
+                "Vào bằng vé hoặc NPC — không có giờ cố định hằng ngày."),
+        };
+
+        if (isInSeason || schedule.Switch.IsOn)
+        {
+            this.OtherEvents.Add(schedule);
+        }
     }
 
     private async Task AddInvasionAsync<T>(Type plugIn, T defaults)

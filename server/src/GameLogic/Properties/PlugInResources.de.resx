@@ -2742,4 +2742,10 @@
   <data name="VaultExpansionCertificateConsumeHandlerPlugIn_Description" xml:space="preserve">
     <value>Erweitert den Tresor des Kontos, wenn ein Spieler ein Tresorerweiterungszertifikat aus dem Inventar verwendet.</value>
   </data>
+  <data name="EventExtraPrizePlugIn_Name" xml:space="preserve">
+    <value>Zusatzpreise für Events</value>
+  </data>
+  <data name="EventExtraPrizePlugIn_Description" xml:space="preserve">
+    <value>Liefert zurückgestellte Event-Zusatzpreise beim Betreten der Spielwelt aus.</value>
+  </data>
 </root>

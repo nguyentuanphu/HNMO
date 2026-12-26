@@ -7033,5 +7033,11 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized HolidayGiftsPlugIn_Description text.</summary>
         public static string HolidayGiftsPlugIn_Description => ResourceManager.GetString("HolidayGiftsPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EventExtraPrizePlugIn_Name text.</summary>
+        public static string EventExtraPrizePlugIn_Name => ResourceManager.GetString("EventExtraPrizePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EventExtraPrizePlugIn_Description text.</summary>
+        public static string EventExtraPrizePlugIn_Description => ResourceManager.GetString("EventExtraPrizePlugIn_Description", resourceCulture)!;
     }
 }

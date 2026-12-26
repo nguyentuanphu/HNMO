@@ -10,6 +10,8 @@ using System.Threading;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.MiniGames;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.EventRewards;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.Pathfinding;
@@ -44,6 +46,12 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     private int _gameLoopStarted;
 
     private Stopwatch? _elapsedTimeSinceStart;
+
+    private readonly Guid _extraPrizeRunId = Guid.CreateVersion7();
+
+    private ExtraEventPrize? _extraPrize;
+
+    private int _extraPrizeGranted;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MiniGameContext"/> class.
@@ -460,6 +468,7 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     /// <param name="players">The player which started with the game.</param>
     protected virtual async ValueTask OnGameStartAsync(ICollection<Player> players)
     {
+        this._extraPrize = this.ResolveStartPlugInExtraPrize();
         this._elapsedTimeSinceStart = new Stopwatch();
         this._elapsedTimeSinceStart.Start();
 
@@ -697,6 +706,65 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     /// <param name="prize">The prize bag.</param>
     /// <returns>The task.</returns>
     protected ValueTask GivePrizeAsync(Player player, PrizeBag prize) => this._rewards.GivePrizeAsync(player, prize);
+
+    /// <summary>
+    /// Takes a snapshot of the players currently participating in this mini-game.
+    /// </summary>
+    /// <returns>The active players in this game.</returns>
+    protected ValueTask<List<Player>> GetPlayerSnapshotAsync() => this._players.GetSnapshotAsync();
+
+    /// <summary>
+    /// Grants the optional configured extra event prize at most once per mini-game run.
+    /// </summary>
+    /// <param name="winners">The winning players (when <paramref name="hasSeparateWinner"/> is true).</param>
+    /// <param name="allFinishers">All finishers eligible when awarding every finisher.</param>
+    /// <param name="hasSeparateWinner">Whether the event distinguishes winners from all finishers.</param>
+    /// <param name="reasonEn">The English reward reason.</param>
+    /// <param name="reasonVi">The Vietnamese reward reason.</param>
+    /// <param name="explicitPrize">Optional explicit extra prize override (for feature-plugin mini-games).</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    protected async ValueTask GrantExtraPrizeAsync(
+        ICollection<Player> winners,
+        ICollection<Player> allFinishers,
+        bool hasSeparateWinner,
+        string reasonEn,
+        string reasonVi,
+        ExtraEventPrize? explicitPrize = null)
+    {
+        if (Interlocked.CompareExchange(ref this._extraPrizeGranted, 1, 0) != 0)
+        {
+            return;
+        }
+
+        var prize = explicitPrize ?? this._extraPrize ?? this.ResolveStartPlugInExtraPrize();
+        if (prize is not { Enabled: true })
+        {
+            return;
+        }
+
+        var eventKey = $"{this.Definition.Type.ToString().ToLowerInvariant()}-l{this.Definition.GameLevel}";
+        await EventExtraPrizeService.GrantForEventAsync(
+            this._gameContext,
+            prize,
+            eventKey,
+            this._extraPrizeRunId.ToString("N"),
+            winners,
+            allFinishers,
+            hasSeparateWinner,
+            reasonEn,
+            reasonVi).ConfigureAwait(false);
+    }
+
+    private ExtraEventPrize? ResolveStartPlugInExtraPrize()
+    {
+        return this._gameContext.PlugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>()
+            .OfType<IPeriodicMiniGameStartPlugIn>()
+            .Concat(this._gameContext.PlugInManager.GetActivePlugInsOf<IPeriodicMiniGameStartPlugIn>())
+            .Where(plugIn => plugIn.Key == this.Definition.Type)
+            .OfType<IExtraEventPrizeSource>()
+            .FirstOrDefault()
+            ?.ExtraPrize;
+    }
 
     /// <summary>
     /// Determines whether the specified player is a winner of this game.

@@ -15,6 +15,7 @@ public sealed class DevilSquareContext : MiniGameContext
 {
     private readonly ConcurrentDictionary<string, PlayerGameState> _gameStates = new();
 
+    private Player? _winner;
     private IReadOnlyCollection<(string Name, int Score, int BonusExp, int BonusMoney)>? _highScoreTable;
 
     /// <summary>
@@ -28,6 +29,9 @@ public sealed class DevilSquareContext : MiniGameContext
         : base(key, definition, gameContext, mapInitializer)
     {
     }
+
+    /// <inheritdoc />
+    protected override Player? Winner => this._winner;
 
     /// <inheritdoc />
     protected override void OnMonsterDied(object? sender, DeathInformation e)
@@ -63,6 +67,7 @@ public sealed class DevilSquareContext : MiniGameContext
             .ToList();
 
         var scoreList = new List<(string Name, int Score, int BonusExp, int BonusMoney)>();
+        this._winner = sortedFinishers.FirstOrDefault()?.Player;
         int rank = 0;
         foreach (var state in sortedFinishers)
         {
@@ -78,6 +83,15 @@ public sealed class DevilSquareContext : MiniGameContext
         }
 
         this._highScoreTable = scoreList.AsReadOnly();
+
+        var rankedFinishers = sortedFinishers.Select(state => state.Player).ToList();
+        ICollection<Player> winners = this._winner is { } winner ? [winner] : [];
+        await this.GrantExtraPrizeAsync(
+            winners,
+            rankedFinishers,
+            hasSeparateWinner: true,
+            reasonEn: $"Devil Square {this.Definition.GameLevel}",
+            reasonVi: $"Quảng Trường Quỷ {this.Definition.GameLevel}").ConfigureAwait(false);
 
         await this.SaveRankingAsync(sortedFinishers.Select(state => (state.Rank, state.Player.SelectedCharacter!, state.Score))).ConfigureAwait(false);
         await base.GameEndedAsync(finishers).ConfigureAwait(false);

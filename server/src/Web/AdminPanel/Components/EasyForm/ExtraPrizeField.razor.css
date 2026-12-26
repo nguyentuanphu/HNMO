@@ -1,0 +1,72 @@
+.extra-prize {
+    display: grid;
+    gap: .6rem;
+    padding: .75rem;
+    border: 1px solid var(--omu-border, #c5cedf);
+    border-radius: .5rem;
+}
+
+.extra-prize__body {
+    display: grid;
+    gap: .75rem;
+    padding-top: .5rem;
+    border-top: 1px solid var(--omu-border, #c5cedf);
+}
+
+.extra-prize__top {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem 1rem;
+    align-items: end;
+}
+
+.extra-prize__recipients {
+    min-width: 12rem;
+    flex: 1 1 14rem;
+}
+
+.extra-prize__fixed-recipient {
+    flex: 1 1 14rem;
+    align-self: center;
+}
+
+.extra-prize__top > ::deep .amount-field {
+    flex: 0 1 15rem;
+    max-width: 16rem;
+}
+
+.extra-prize__items {
+    display: grid;
+    gap: .5rem;
+}
+
+.extra-prize__item {
+    display: grid;
+    grid-template-columns: minmax(11rem, 1fr) 5.5rem 5.5rem 6.5rem auto;
+    gap: .5rem .65rem;
+    align-items: end;
+    padding: .5rem 0;
+    border-top: 1px solid var(--omu-border, #c5cedf);
+}
+
+.extra-prize__warning {
+    grid-column: 1 / -1;
+}
+
+.extra-prize__add {
+    padding-top: .25rem;
+}
+
+@media (max-width: 991.98px) {
+    .extra-prize__item {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .extra-prize__item > ::deep .lookup-number {
+        grid-column: 1 / -1;
+    }
+
+    .extra-prize__remove {
+        justify-self: start;
+    }
+}

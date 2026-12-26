@@ -909,6 +909,14 @@ public sealed class IllusionTempleContext : MiniGameContext
             await this.GiveWinnerPrizeAsync(winner).ConfigureAwait(false);
         }
 
+        var extraWinners = finishers.Where(this.IsWinner).ToList();
+        await this.GrantExtraPrizeAsync(
+            extraWinners,
+            finishers,
+            hasSeparateWinner: true,
+            reasonEn: $"Illusion Temple {this.Definition.GameLevel}",
+            reasonVi: $"Bạch Long Điện {this.Definition.GameLevel}").ConfigureAwait(false);
+
         // base.GameEndedAsync() shows the score table to every finisher (via ShowScoreAsync), which
         // reads this._teams - so it has to run before anyone leaves the map. Warping a player off this
         // map fires OnObjectRemovedFromMapAsync, which removes him from _teams; doing that first would

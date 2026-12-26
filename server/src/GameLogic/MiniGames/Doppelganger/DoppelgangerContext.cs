@@ -330,12 +330,18 @@ public sealed class DoppelgangerContext : MiniGameContext
         this._interimChests.Clear();
 
         var result = this.IsDefenseFailed ? DoppelgangerResult.MonstersReachedMagicCircle : DoppelgangerResult.Success;
+        var succeededFinishers = new List<Player>();
         foreach (var player in finishers)
         {
             if (!this._playerResults.TryAdd(player, result))
             {
                 // The player already got its result, e.g. because it died.
                 continue;
+            }
+
+            if (result == DoppelgangerResult.Success)
+            {
+                succeededFinishers.Add(player);
             }
 
             await player.InvokeViewPlugInAsync<IDoppelgangerEventViewPlugIn>(async p =>
@@ -348,6 +354,17 @@ public sealed class DoppelgangerContext : MiniGameContext
         if (result == DoppelgangerResult.Success && finishers.FirstOrDefault(player => player.IsAlive) is { } firstFinisher)
         {
             this._finalChest = await this.SpawnDestructibleAsync(this._definition.FinalRewardChest, GetAreaAround(firstFinisher.Position, 1)).ConfigureAwait(false);
+        }
+
+        if (result == DoppelgangerResult.Success && succeededFinishers.Count > 0)
+        {
+            await this.GrantExtraPrizeAsync(
+                succeededFinishers,
+                succeededFinishers,
+                hasSeparateWinner: false,
+                reasonEn: "Doppelganger",
+                reasonVi: "Doppelganger",
+                explicitPrize: this._definition.ExtraPrize).ConfigureAwait(false);
         }
 
         await base.GameEndedAsync(finishers).ConfigureAwait(false);

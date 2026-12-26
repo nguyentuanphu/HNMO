@@ -2536,4 +2536,10 @@
   <data name="VaultExpansionCertificateConsumeHandlerPlugIn_Description" xml:space="preserve">
     <value>玩家使用物品栏中的仓库扩展证书时，扩展账号的仓库。</value>
   </data>
+  <data name="EventExtraPrizePlugIn_Name" xml:space="preserve">
+    <value>活动额外奖励发放</value>
+  </data>
+  <data name="EventExtraPrizePlugIn_Description" xml:space="preserve">
+    <value>在角色进入游戏世界时发放待领取的活动额外奖励。</value>
+  </data>
 </root>

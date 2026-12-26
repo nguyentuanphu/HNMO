@@ -3129,4 +3129,10 @@
   <data name="VaultExpansionCertificateConsumeHandlerPlugIn_Description" xml:space="preserve">
     <value>Mở rộng kho đồ của tài khoản khi người chơi dùng Vault Expansion Certificate trong hành trang.</value>
   </data>
+  <data name="EventExtraPrizePlugIn_Name" xml:space="preserve">
+    <value>Phát quà tặng thêm sự kiện</value>
+  </data>
+  <data name="EventExtraPrizePlugIn_Description" xml:space="preserve">
+    <value>Phát quà tặng thêm sự kiện còn chờ khi nhân vật vào lại thế giới.</value>
+  </data>
 </root>
