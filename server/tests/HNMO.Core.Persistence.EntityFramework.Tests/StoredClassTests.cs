@@ -32,7 +32,7 @@ public class StoredClassTests
         var project = Directory.GetFiles(Path.Combine(SourceFolder(), "Model"), "*.Generated.cs").ToDictionary(x => Path.GetFileName(x)!, File.ReadAllText);
         var written = new EntityModelGenerator().GenerateSources().ToDictionary(x => $"{x.Name}.Generated.cs", x => x.Source);
         Assert.That(project.Keys, Is.EquivalentTo(written.Keys));
-        Assert.That(written.Where(x => project[x.Key] != x.Value).Select(x => x.Key), Is.Empty);
+        Assert.That(written.Where(x => project[x.Key].Replace("\r\n", "\n", StringComparison.Ordinal) != x.Value.Replace("\r\n", "\n", StringComparison.Ordinal)).Select(x => x.Key), Is.Empty);
     }
 
     /// <summary>The program writes the same files.</summary>

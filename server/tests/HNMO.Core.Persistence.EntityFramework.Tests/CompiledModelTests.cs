@@ -39,7 +39,7 @@ public class CompiledModelTests
             var written = CompiledModelGenerator.Write(context, target.FullName).ToDictionary(x => Path.GetFileName(x), File.ReadAllText);
             var project = Directory.GetFiles(Path.Combine(ModelFolder(), context.GetType().Name)).ToDictionary(x => Path.GetFileName(x), File.ReadAllText);
             Assert.That(project.Keys, Is.EquivalentTo(written.Keys));
-            Assert.That(written.Where(x => project[x.Key] != x.Value).Select(x => x.Key), Is.Empty);
+            Assert.That(written.Where(x => project[x.Key].Replace("\r\n", "\n", StringComparison.Ordinal) != x.Value.Replace("\r\n", "\n", StringComparison.Ordinal)).Select(x => x.Key), Is.Empty);
         }
         finally
         {

@@ -18,7 +18,7 @@ public class AdminMigrationTests
 {
     private const string Entry = "INSERT INTO admin.\"AdminAuditEntry\" (\"Id\", \"PrincipalId\", \"PrincipalName\", \"Frontend\", \"Operation\", \"ArgumentsJson\", \"ResultJson\", \"Outcome\", \"StartedAt\", \"ChainSequence\", \"EntryHash\")";
 
-    private TestDatabase _database = null!;
+    private TestDatabase? _database;
 
     /// <summary>Migrates a new database.</summary>
     /// <returns>The task.</returns>
@@ -33,7 +33,14 @@ public class AdminMigrationTests
     /// <summary>Deletes the database.</summary>
     /// <returns>The task.</returns>
     [TearDown]
-    public async Task DeleteDatabaseAsync() => await this._database.DisposeAsync().ConfigureAwait(false);
+    public async Task DeleteDatabaseAsync()
+    {
+        if (this._database is { } database)
+        {
+            this._database = null;
+            await database.DisposeAsync().ConfigureAwait(false);
+        }
+    }
 
     /// <summary>The migration makes the model of today, in its own schema and with its own history. A second start changes nothing.</summary>
     /// <returns>The task.</returns>
@@ -45,7 +52,7 @@ public class AdminMigrationTests
         Assert.That(context.Database.GetMigrations().Single(), Does.EndWith("_AdminBaseline"));
         await context.Database.MigrateAsync().ConfigureAwait(false);
         Assert.That(
-            await this._database.GetTextAsync("SELECT string_agg(table_schema || '.' || table_name, ' ' ORDER BY table_name COLLATE \"C\") FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema')").ConfigureAwait(false),
+            await this._database!.GetTextAsync("SELECT string_agg(table_schema || '.' || table_name, ' ' ORDER BY table_name COLLATE \"C\") FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema')").ConfigureAwait(false),
             Is.EqualTo("admin.AdminAuditEntry admin.AdminUser admin.AdminUserExternalLogin admin.ApiKey admin.KeyRole admin.Role admin.RoleGrant admin.UserRole admin.__EFMigrationsHistory"));
 
         Assert.That(
@@ -89,7 +96,7 @@ public class AdminMigrationTests
         await this.ExecuteAsync($"{Entry} VALUES ('{Guid.NewGuid()}', '', '', '', '', '', '', 'Pending', now(), {sequence}, '{hash}')").ConfigureAwait(false);
         var expected = allowed ? null : PostgresErrorCodes.InsufficientPrivilege;
         Assert.That(await this.ExecuteAsync("UPDATE admin.\"AdminAuditEntry\" SET \"Outcome\" = 'Succeeded'").ConfigureAwait(false), Is.EqualTo(expected));
-        Assert.That(await this._database.GetTextAsync("SELECT \"Outcome\" FROM admin.\"AdminAuditEntry\"").ConfigureAwait(false), Is.EqualTo(allowed ? "Succeeded" : "Pending"));
+        Assert.That(await this._database!.GetTextAsync("SELECT \"Outcome\" FROM admin.\"AdminAuditEntry\"").ConfigureAwait(false), Is.EqualTo(allowed ? "Succeeded" : "Pending"));
         Assert.That(await this.ExecuteAsync("TRUNCATE admin.\"AdminAuditEntry\"").ConfigureAwait(false), Is.EqualTo(PostgresErrorCodes.InsufficientPrivilege));
         Assert.That(await this.ExecuteAsync("DELETE FROM admin.\"AdminAuditEntry\"").ConfigureAwait(false), Is.EqualTo(expected));
         Assert.That(await this._database.GetTextAsync("SELECT count(*) FROM admin.\"AdminAuditEntry\"").ConfigureAwait(false), Is.EqualTo(allowed ? "0" : "1"));
@@ -122,7 +129,7 @@ public class AdminMigrationTests
     {
         var role = Guid.NewGuid();
         Assert.That(await this.ExecuteAsync($"INSERT INTO admin.\"Role\" (\"Id\", \"Name\", \"CreatedAt\") VALUES ('{role}', 'Viewer', now())").ConfigureAwait(false), Is.Null);
-        Assert.That(await this._database.GetTextAsync("SELECT \"Description\" || '/' || \"IsBuiltIn\" FROM admin.\"Role\"").ConfigureAwait(false), Is.EqualTo("/false"));
+        Assert.That(await this._database!.GetTextAsync("SELECT \"Description\" || '/' || \"IsBuiltIn\" FROM admin.\"Role\"").ConfigureAwait(false), Is.EqualTo("/false"));
         Assert.That(await this.ExecuteAsync($"INSERT INTO admin.\"RoleGrant\" (\"RoleId\", \"PermissionId\", \"Level\") VALUES ('{role}', 'server', 1)").ConfigureAwait(false), Is.Null);
         Assert.That(await this.ExecuteAsync($"INSERT INTO admin.\"UserRole\" (\"RoleId\", \"UserId\") VALUES ('{role}', '{Guid.NewGuid()}')").ConfigureAwait(false), Is.Null);
         Assert.That(await this.ExecuteAsync($"INSERT INTO admin.\"KeyRole\" (\"RoleId\", \"KeyId\") VALUES ('{role}', '{Guid.NewGuid()}')").ConfigureAwait(false), Is.Null);
@@ -164,14 +171,14 @@ public class AdminMigrationTests
 
     private AdminPanelContext CreateContext()
     {
-        using var scope = ConnectionConfigurator.UseTemporarily(new FixedProvider(this._database.ConnectionString));
+        using var scope = ConnectionConfigurator.UseTemporarily(new FixedProvider(this._database!.ConnectionString));
         return new AdminPanelContext(ConnectionConfigurator.GetOptions(typeof(AdminPanelContext)));
     }
 
     /// <summary>Executes a command and gets the code of its error.</summary>
     private async Task<string?> ExecuteAsync(string text)
     {
-        await using var connection = new NpgsqlConnection(this._database.ConnectionString);
+        await using var connection = new NpgsqlConnection(this._database!.ConnectionString);
         await connection.OpenAsync().ConfigureAwait(false);
 #pragma warning disable CA2100 // The command comes from this test.
         await using var command = new NpgsqlCommand(text, connection);

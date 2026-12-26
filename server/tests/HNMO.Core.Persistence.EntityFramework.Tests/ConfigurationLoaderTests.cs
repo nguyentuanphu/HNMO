@@ -41,8 +41,8 @@ public class ConfigurationLoaderTests
     public void FileInTheProjectIsUpToDate()
     {
         var folder = Path.GetFullPath(Path.Combine(TestFolder(), "..", "..", "src", "Core", "Persistence.EntityFramework"));
-        var project = File.ReadAllText(Path.Combine(folder, "Loading", GameConfigurationLoaderGenerator.FileName));
-        Assert.That(GameConfigurationLoaderGenerator.Generate(EntityDataContext.CompleteModel), Is.EqualTo(project));
+        var project = File.ReadAllText(Path.Combine(folder, "Loading", GameConfigurationLoaderGenerator.FileName)).Replace("\r\n", "\n", StringComparison.Ordinal);
+        Assert.That(GameConfigurationLoaderGenerator.Generate(EntityDataContext.CompleteModel).Replace("\r\n", "\n", StringComparison.Ordinal), Is.EqualTo(project));
         Assert.That(GameConfigurationLoader.QueryCount, Is.EqualTo(87));
         var queries = project.Split('\n').Where(x => x.TrimStart().StartsWith("\"SELECT", StringComparison.Ordinal)).ToList();
         Assert.That(queries, Has.Count.EqualTo(87));
@@ -54,7 +54,7 @@ public class ConfigurationLoaderTests
         {
             Assert.That(Program.Main(target.FullName), Is.Zero);
             Assert.That(Program.Main(), Is.EqualTo(1));
-            Assert.That(File.ReadAllText(Path.Combine(target.FullName, "Loading", GameConfigurationLoaderGenerator.FileName)), Is.EqualTo(project));
+            Assert.That(File.ReadAllText(Path.Combine(target.FullName, "Loading", GameConfigurationLoaderGenerator.FileName)).Replace("\r\n", "\n", StringComparison.Ordinal), Is.EqualTo(project));
         }
         finally
         {

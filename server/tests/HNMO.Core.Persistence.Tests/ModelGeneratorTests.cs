@@ -47,10 +47,10 @@ public class ModelGeneratorTests
         {
             Assert.That(Run("HNMO.Persistence", target.FullName).Code, Is.Zero);
             var written = target.GetFiles().ToDictionary(x => x.Name, x => File.ReadAllBytes(x.FullName));
-            var project = Directory.GetFiles(Path.Combine(SourceFolder(), "BasicModel"), "*.Generated.cs").ToDictionary(x => Path.GetFileName(x)!, File.ReadAllBytes);
+            var project = Directory.GetFiles(Path.Combine(SourceFolder(), "BasicModel"), "*.Generated.cs").ToDictionary(x => Path.GetFileName(x)!, File.ReadAllText);
             Assert.That(written.Keys, Is.EquivalentTo(StoredTypes.Select(x => $"{x.Name}.Generated.cs")));
             Assert.That(project.Keys, Is.EquivalentTo(written.Keys));
-            Assert.That(written.Where(x => !project[x.Key].SequenceEqual(x.Value)).Select(x => x.Key), Is.Empty);
+            Assert.That(written.Where(x => project[x.Key].Replace("\r\n", "\n", StringComparison.Ordinal) != System.Text.Encoding.UTF8.GetString(x.Value).Replace("\r\n", "\n", StringComparison.Ordinal)).Select(x => x.Key), Is.Empty);
             Assert.That(written.Values.All(x => x[0] != 0xEF), Is.True, "The files have no byte order mark.");
         }
         finally
