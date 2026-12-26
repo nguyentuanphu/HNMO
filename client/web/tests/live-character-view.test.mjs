@@ -798,6 +798,10 @@ test('Live View CSS and frame handle 1024x768, phone sideways (landscape), and t
   assert.match(watchHtml, /#liveButtons\s*\{[^}]*env\(safe-area-inset-right\)[^}]*env\(safe-area-inset-bottom\)/);
   assert.match(watchPageSrc, /window\.addEventListener\('resize',\s*\(\)\s*=>\s*this\.showTexts\(\)\)/);
 
+  // Subpage .website-back-home docks in document flow at all widths so it never overlaps text on 1024x768 or 1280x720.
+  const shellCss = await fs.readFile(path.resolve(__dirname, '../public/website-shell.css'), 'utf8');
+  assert.match(shellCss, /^body:is\(\[data-website-page=account\][^)]*\)>\.website-back-home\{[^}]*position:\s*static/m);
+
   // Bag grid tracks use minmax(0, 1fr) so long fallback item names cannot stretch columns.
   await mounted(async ({ host }) => {
     const bag = host.querySelectorAll('.hnmo-live-bag')[0];

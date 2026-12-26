@@ -235,13 +235,37 @@ test('account page Live View tabs fit 1024x768 and phone sideways (844x390) with
 
   for (const viewport of [
     { width: 1024, height: 768 },
+    { width: 1280, height: 720 },
     { width: 844, height: 390 },
+    { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(viewport);
     for (const tab of ['stats', 'loot', 'map', 'controls', 'alerts']) {
       await page.locator(`#hnmoLiveTab-${tab}`).click();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       expect(overflow, `no horizontal overflow on tab ${tab} at ${viewport.width}x${viewport.height}`).toBe(false);
+      const overlap = await page.evaluate(() => {
+        const home = document.querySelector<HTMLElement>('.website-back-home');
+        if (!home) return null;
+        const style = getComputedStyle(home);
+        if (style.display === 'none' || style.visibility === 'hidden') return null;
+        const hr = home.getBoundingClientRect();
+        if (hr.width === 0 || hr.height === 0) return null;
+        const overlaps = (r: DOMRect) =>
+          r.width > 0 && r.height > 0
+          && hr.left < r.right && hr.right > r.left
+          && hr.top < r.bottom && hr.bottom > r.top;
+        for (const el of document.querySelectorAll<HTMLElement>('main .hnmo-live-stat-card, main .hnmo-live-metrics .coin, main h2, main h3, main p, main span, main strong, main small, main td, main th, main label, main button, main a')) {
+          if (el === home || !el.textContent?.trim()) continue;
+          const es = getComputedStyle(el);
+          if (es.display === 'none' || es.visibility === 'hidden') continue;
+          if (overlaps(el.getBoundingClientRect())) {
+            return `${el.tagName}.${el.className}: ${el.textContent.trim().slice(0, 40)}`;
+          }
+        }
+        return null;
+      });
+      expect(overlap, `.website-back-home must not overlap page text on tab ${tab} at ${viewport.width}x${viewport.height}`).toBeNull();
       if (process.env.LIVE_WATCH_PICTURES && (tab === 'stats' || tab === 'map')) {
         await page.screenshot({ path: `${process.env.LIVE_WATCH_PICTURES}/account-live-${viewport.width}x${viewport.height}-${tab}.png` });
       }
