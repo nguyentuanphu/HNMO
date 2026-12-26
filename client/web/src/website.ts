@@ -821,10 +821,10 @@ const copy = {
     intro:
       "Lập tổ đội, khám phá thế giới và bắt đầu cuộc phiêu lưu mới. Hành trình của bạn bắt đầu từ đây.",
     play: "Vào trò chơi →",
-    explore: "Khám phá máy chủ",
+    explore: "Khám phá server",
     downloadClient: "Tải bản PC",
     browser: "Chơi ngay trên trình duyệt thông qua trình khởi chạy.",
-    live: "MÁY CHỦ TRỰC TIẾP",
+    live: "SERVER ĐANG CHẠY",
     refresh: "Làm mới ↻",
     source: "Dữ liệu trực tiếp từ máy chủ trò chơi",
     realmTitle: "Tìm hiểu máy chủ.",
@@ -836,7 +836,7 @@ const copy = {
     worldOpensAt: "Mở lúc",
     worldLockedNotice: "Thế giới mở cửa lúc %s (giờ Sydney).",
     truth:
-      "Tỷ lệ và quy tắc lấy từ máy chủ đang chạy. Không dùng số liệu ước tính.",
+      "Tỷ lệ và quy tắc lấy từ server đang chạy. Không dùng số liệu ước tính.",
     eventsTitle: "Sự kiện",
     eventTitle: "Sẵn sàng thử thách.",
     eventHint: "Quy tắc sự kiện từ máy chủ · không ước tính giờ mở",
@@ -1635,7 +1635,7 @@ function table(id: string, headers: [string, boolean][], rows: (string | number)
     const row = document.createElement("tr");
     values.forEach((value, index) => {
       const td = node("td", String(value), index === 0 ? "rank" : headers[index]?.[1] ? "num" : "");
-      if (headers[index]?.[0]) td.dataset.label = headers[index][0];
+      if (headers[index]?.[0] && String(value).trim().length > 0) td.dataset.label = headers[index][0];
       row.append(td);
     });
     if (limitRows && rowIndex >= PREVIEW_ROWS) {
@@ -2275,7 +2275,8 @@ function raceCountdown(at: number): string {
     : (days > 0 ? `${days} d ${hours} h` : `${hours} h ${String(minutes % 60).padStart(2, "0")} min`);
 }
 
-function raceTable(kind: RaceKind, lines: PublicRaceLine[]): HTMLElement {
+const expandedRaces = new Set<string>();
+function raceTable(raceKey: string, kind: RaceKind, lines: PublicRaceLine[]): HTMLElement {
   if (lines.length === 0) return node("p", t("racesNobody"), "muted");
   const table = document.createElement("table");
   table.className = "table";
@@ -2283,6 +2284,7 @@ function raceTable(kind: RaceKind, lines: PublicRaceLine[]): HTMLElement {
   const labels = ["#", t("racesPlayer"), t("racesValue")];
   for (const label of labels) head.append(node("th", label));
   table.append(head);
+  let expanded = expandedRaces.has(raceKey);
   const extraRows: HTMLTableRowElement[] = [];
   lines.forEach((line, rowIndex) => {
     const row = document.createElement("tr");
@@ -2292,7 +2294,7 @@ function raceTable(kind: RaceKind, lines: PublicRaceLine[]): HTMLElement {
       row.append(td);
     });
     if (rowIndex >= PREVIEW_ROWS) {
-      row.hidden = true;
+      row.hidden = !expanded;
       extraRows.push(row);
     }
     table.append(row);
@@ -2300,13 +2302,19 @@ function raceTable(kind: RaceKind, lines: PublicRaceLine[]): HTMLElement {
   const wrap = node("div", "", "table-wrap");
   wrap.append(table);
   if (extraRows.length > 0) {
-    const btn = node("button", t("showMore"), "secondary table-more") as HTMLButtonElement;
+    const label = () => t(expanded ? "showLess" : "showMore");
+    const btn = node("button", label(), "secondary table-more") as HTMLButtonElement;
     btn.type = "button";
-    let expanded = false;
+    btn.title = label();
+    btn.setAttribute("aria-expanded", String(expanded));
     btn.addEventListener("click", () => {
       expanded = !expanded;
+      if (expanded) expandedRaces.add(raceKey);
+      else expandedRaces.delete(raceKey);
       for (const r of extraRows) r.hidden = !expanded;
-      btn.textContent = t(expanded ? "showLess" : "showMore");
+      btn.textContent = label();
+      btn.title = label();
+      btn.setAttribute("aria-expanded", String(expanded));
     });
     wrap.append(btn);
   }
@@ -2328,7 +2336,7 @@ function renderTopRaces(): void {
     box.append(node("p", `${t("racesEnds").replace("%s", raceCountdown(entry.end))} · ${t("racesEndsAt").replace("%s", bossClock(entry.end, getHostTimeZone())).replace("%s", bossClock(entry.end))}`, "race-time"));
     for (const table of entry.tables) {
       if (table.cls >= 0 && race.scope === "PerClass") box.append(node("h5", raceClass(table.cls)));
-      box.append(raceTable(race.kind, table.lines));
+      box.append(raceTable(`${race.id}:${table.cls}`, race.kind, table.lines));
     }
     if (entry.tables.length === 0) box.append(node("p", t("racesNobody"), "muted"));
     const prizes = node("ul", "", "boss-news race-prizes");

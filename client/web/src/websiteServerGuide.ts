@@ -27,7 +27,8 @@ function card(key: ServerGuideText): HTMLElement { const result = node('article'
 function line(parent: HTMLElement, key: ServerGuideText, ...values: (string | number)[]): void { parent.append(node('p', t(key, ...values))); }
 function name(value: { nameEn: string; nameVi: string }): string { return (vi() ? value.nameVi : value.nameEn) || t('unknown'); }
 const COLLAPSE_ROW_THRESHOLD = 5;
-function buildGuideTable(labels: ServerGuideText[], rows: (string | number | HTMLElement)[][], captionKey?: ServerGuideText): HTMLElement {
+type GuideCellValue = string | number | HTMLElement | (() => HTMLElement);
+function buildGuideTable(labels: ServerGuideText[], rows: GuideCellValue[][], captionKey?: ServerGuideText): HTMLElement {
   const scroll = node('div'); scroll.className = 'server-guide-scroll'; scroll.tabIndex = 0; scroll.setAttribute('role', 'region');
   if (captionKey) scroll.setAttribute('aria-label', t(captionKey));
   const table = node('table'); const thead = node('thead'); const head = node('tr');
@@ -40,7 +41,7 @@ function buildGuideTable(labels: ServerGuideText[], rows: (string | number | HTM
       const cell = node('td');
       const labelKey = labels[index];
       if (labelKey) cell.dataset.label = t(labelKey);
-      cell.append(value instanceof HTMLElement ? value.cloneNode(true) : String(value));
+      cell.append(typeof value === 'function' ? value() : value instanceof HTMLElement ? value.cloneNode(true) : String(value));
       row.append(cell);
     });
     tbody.append(row);
@@ -49,7 +50,7 @@ function buildGuideTable(labels: ServerGuideText[], rows: (string | number | HTM
   scroll.append(table);
   return scroll;
 }
-function table(labels: ServerGuideText[], rows: (string | number | HTMLElement)[][], captionKey?: ServerGuideText): HTMLElement {
+function table(labels: ServerGuideText[], rows: GuideCellValue[][], captionKey?: ServerGuideText): HTMLElement {
   const full = buildGuideTable(labels, rows, captionKey);
   if (rows.length <= COLLAPSE_ROW_THRESHOLD) return full;
   const wrap = node('div');
@@ -241,7 +242,7 @@ function dropAnalysis(loot: GuideLoot): HTMLElement {
 function crafting(extras: ServerGuideExtras): HTMLElement {
   const result = card('crafting'); line(result, 'craftingNote');
   if (!extras.crafts.length) { line(result, 'craftEmpty'); return result; }
-  const grouped = new Map<string, { recipeName: string; items: string[]; npc: string; chanceStr: string; price: string; ingredientsEl: HTMLElement }>();
+  const grouped = new Map<string, { recipeName: string; items: string[]; npc: string; chanceStr: string; price: string; recipe: GuideCraft }>();
   for (const recipe of extras.crafts) {
     const recipeName = name(recipe);
     const levelRange = recipe.randomMinimumLevel === 0 && recipe.randomMaximumLevel === 0 ? ''
@@ -260,12 +261,12 @@ function crafting(extras: ServerGuideExtras): HTMLElement {
     if (entry) {
       if (!entry.items.includes(itemText)) entry.items.push(itemText);
     } else {
-      grouped.set(key, { recipeName, items: [itemText], npc, chanceStr, price, ingredientsEl });
+      grouped.set(key, { recipeName, items: [itemText], npc, chanceStr, price, recipe });
     }
   }
   result.append(table(['result', 'npc', 'chance', 'cost', 'ingredients'], [...grouped.values()].map(g => {
     const summary = g.items.length > 4 ? `${g.items.slice(0, 4).join(', ')} (+${g.items.length - 4})` : g.items.join(', ');
-    return [`${g.recipeName}: ${summary}`, g.npc, g.chanceStr, g.price, g.ingredientsEl];
+    return [`${g.recipeName}: ${summary}`, g.npc, g.chanceStr, g.price, () => ingredients(g.recipe)];
   })));
   if (extras.craftsTruncated) line(result, 'moreRows'); return result;
 }

@@ -132,7 +132,7 @@ function applyStaticLabels(): void {
   el('calc-h-char').textContent = t('Character & Base Stats', 'Nhân vật & Điểm cơ bản');
   el('calc-h-items').textContent = t('Equipped Items', 'Trang bị mặc trên người');
   el('calc-h-out').textContent = t('Computed Server Stats', 'Chỉ số tính bởi máy chủ');
-  el('lbl-season').textContent = t('Realm', 'Cụm máy chủ');
+  el('lbl-season').textContent = t('Realm', 'Season');
   el('lbl-class').textContent = t('Class', 'Lớp nhân vật');
   el('lbl-level').textContent = t('Level', 'Cấp độ');
   el('lbl-mlevel').textContent = t('Master Level', 'Cấp Master');

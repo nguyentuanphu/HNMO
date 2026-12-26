@@ -86,7 +86,13 @@ function labelStaticGuideTables(): void {
     for (const row of table.querySelectorAll('tr')) {
       const cells = row.querySelectorAll('td');
       cells.forEach((cell, index) => {
-        if (!cell.dataset.label && headers[index]) cell.dataset.label = headers[index];
+        const hasContent = (cell.textContent?.trim().length ?? 0) > 0 || cell.children.length > 0;
+        if (!hasContent) {
+          cell.dataset.empty = '1';
+          delete cell.dataset.label;
+        } else if (!cell.dataset.label && headers[index]) {
+          cell.dataset.label = headers[index];
+        }
       });
     }
   }

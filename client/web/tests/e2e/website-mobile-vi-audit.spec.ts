@@ -258,6 +258,8 @@ for (const viewport of [
       await page.goto('/home.html');
       await expect(page.locator('#vi')).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('#vi')).toHaveText('VI');
+      await expect(page.locator('a.secondary[data-t="explore"]')).toHaveText('Khám phá server');
+      await expect(page.locator('[data-t="live"]')).toHaveText('SERVER ĐANG CHẠY');
       await expect(page.locator('#server-guide')).toContainText('EXP tổ đội');
       await expect(page.locator('#events')).toContainText('Hỗn Nguyên Lâu');
 
@@ -285,7 +287,7 @@ for (const viewport of [
       expect(heroCheck).not.toBeNull();
       expect(heroCheck!.footerTop).toBeGreaterThanOrEqual(heroCheck!.contentBottom - 1);
 
-      // 5. Lists show at most 5 rows initially, with "Xem thêm" expanding them
+      // 5. Lists show at most 5 rows initially, with "Xem thêm" expanding them (persisting across redraws)
       const visibleRanks = await page.locator('#ranking tr:not(:has(th)):visible').count();
       expect(visibleRanks).toBe(5);
       await expect(page.locator('#drops-more')).toHaveText('Xem thêm');
@@ -299,6 +301,17 @@ for (const viewport of [
       await expect(rankingMore).toHaveText('Thu gọn');
       await rankingMore.click();
       expect(await page.locator('#ranking tr:not(:has(th)):visible').count()).toBe(5);
+
+      const raceMore = page.locator('#races-running button.table-more').first();
+      if (await raceMore.count()) {
+        await expect(raceMore).toHaveText('Xem thêm');
+        await raceMore.click();
+        await expect(raceMore).toHaveText('Thu gọn');
+        await page.locator('#refresh').click();
+        await expect(page.locator('#races-running button.table-more').first()).toHaveText('Thu gọn');
+        await page.locator('#races-running button.table-more').first().click();
+        await expect(page.locator('#races-running button.table-more').first()).toHaveText('Xem thêm');
+      }
 
       // 6. All visible tables are contained (and zero sideways table scroll on 390px, stacked cards with data-label)
       const tableCheck = await page.evaluate((width) => {
@@ -387,11 +400,16 @@ test('guide.html, calculator.html, topup.html, tracker, and information pass 390
         const r = el.getBoundingClientRect();
         return r.height < 44 || r.width < 44;
       }).length;
-    return { labeled, wrapsScrolling, navBad };
+    const emptyShown = [...document.querySelectorAll<HTMLElement>('table[data-guide-lang="vi"] td[data-empty="1"]')]
+      .filter(el => getComputedStyle(el).display !== 'none').length;
+    const langBg = getComputedStyle(document.querySelector<HTMLElement>('button[data-site-language="vi"]')!).backgroundColor;
+    return { labeled, wrapsScrolling, navBad, emptyShown, langBg };
   });
   expect(guideMobile.labeled).toBeGreaterThan(10);
   expect(guideMobile.wrapsScrolling).toBe(0);
   expect(guideMobile.navBad).toBe(0);
+  expect(guideMobile.emptyShown).toBe(0);
+  expect(guideMobile.langBg).not.toBe('rgb(255, 255, 255)');
 
   // Wide-screen 1366x768 preserves original non-44px heights on compact controls
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -402,6 +420,7 @@ test('guide.html, calculator.html, topup.html, tracker, and information pass 390
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/calculator.html');
   await expect(page.locator('#calc-lang-vi')).toHaveText('VI');
+  await expect(page.locator('#lbl-season')).toHaveText('Season');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const calcFlagsOk = await page.evaluate(() => {
     const labels = [...document.querySelectorAll<HTMLElement>('.item-flags label')];

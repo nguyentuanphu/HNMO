@@ -376,7 +376,7 @@ function table(headers: readonly string[], rows: readonly (readonly string[])[],
     const row = node('tr');
     values.forEach((value, colIndex) => {
       const cell = node('td', value);
-      if (headers[colIndex]) cell.dataset.label = headers[colIndex];
+      if (headers[colIndex] && String(value).trim().length > 0) cell.dataset.label = headers[colIndex];
       row.append(cell);
     });
     if (rowIndex >= 5) {
@@ -425,6 +425,8 @@ function balances(): HTMLElement {
 function renderOverview(): void {
   if (!snapshot) return;
   const root = element('account-overview');
+  const activeElement = document.activeElement;
+  const focusedId = activeElement instanceof HTMLElement && root.contains(activeElement) ? activeElement.id : '';
   const playPanel = integrations?.play ?? document.getElementById('play');
   const header = node('div');
   header.className = 'account-profile-banner';
@@ -451,6 +453,7 @@ function renderOverview(): void {
     : (language === 'vi' ? 'Không' : 'None');
   root.append(node('p', t('lastSeenNote')), node('p', `VIP: ${vipLabel}`));
   if (playPanel) root.append(playPanel);
+  if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
 }
 
 function renderStoredItems(): void {

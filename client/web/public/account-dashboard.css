@@ -151,6 +151,7 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
     letter-spacing: .04em;
     flex: 0 0 auto;
   }
+  .account-scroll td:empty, .preview-scroll td:empty { display: none; }
 }
 @media (max-width: 850px), (pointer: coarse) {
   #accountMoreClose { min-height: 44px; min-width: 44px; }

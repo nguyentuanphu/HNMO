@@ -692,6 +692,7 @@ footer {
     flex: 0 0 auto;
   }
   .table td.muted:only-child { justify-content: flex-start; }
+  .table td:empty { display: none; }
 }
 
 @media (max-width: 850px), (pointer: coarse) {
