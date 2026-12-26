@@ -3150,6 +3150,16 @@ public partial class MainForm : Form
         this._heroSubtitleLabel.Location = new Point(sidePad, this._heroHeadlineLabel.Bottom + gap6);
 
         this._heroActionsPanel.MaximumSize = new Size(maxWidth, 0);
+        if (this._viewServerNewsButton is not null)
+        {
+            this._viewServerNewsButton.MaximumSize = new Size(maxWidth, 0);
+            this._viewServerNewsButton.AutoEllipsis = true;
+        }
+        if (this._resumeButton is not null)
+        {
+            this._resumeButton.MaximumSize = new Size(maxWidth, 0);
+            this._resumeButton.AutoEllipsis = true;
+        }
         var neededActionsTop = this._heroSubtitleLabel.Bottom + gap12;
         var targetHeroH = Math.Max(baseHeroH, neededActionsTop + this._heroActionsPanel.Height + bottomPad);
         if (this._heroPanel.Height != targetHeroH)
