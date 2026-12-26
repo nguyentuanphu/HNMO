@@ -347,7 +347,9 @@ internal static class ControlEndpoints
 
         bool HasHostToken(HttpContext ctx) => HostOnly.HasHostToken(ctx, options.HostSetupToken);
 
-        var pairedDevices = new PairedDeviceStore(Path.Combine(saveDir, ControlOperations.PairedDevicesFileName));
+        var pairedDevices = new PairedDeviceStore(
+            Path.Combine(saveDir, ControlOperations.PairedDevicesFileName),
+            isRemoteControlAllowed: () => HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.RemoteControl, saveDir));
 
         HostSettings? LoadLiveHostSettings() => LiveHostSettings.Read(options.SettingsFilePath).Settings;
 
@@ -391,6 +393,7 @@ internal static class ControlEndpoints
                         ["requiredRole"] = nameof(ControlDeviceRole.Administrator),
                         ["actualRole"] = PairedDeviceStore.RoleName(access.Role),
                     }),
+                ControlAccessDenyReason.FunctionLocked => ControlV2Endpoints.BuildNeedsGoogleResult(),
                 _ => ControlV2Endpoints.BuildErrorResult(
                     StatusCodes.Status403Forbidden,
                     "forbidden_peer",
@@ -1314,6 +1317,11 @@ internal static class ControlEndpoints
                 return denied;
             }
 
+            if (!pairedDevices.IsRemoteControlAllowed)
+            {
+                return ControlV2Endpoints.BuildNeedsGoogleResult();
+            }
+
             const int MaxPairingBodyBytes = 4 * 1024;
             var (bodyTooLarge, bodyBytes) = await ReadBoundedRequestBodyAsync(ctx.Request, MaxPairingBodyBytes, ctx.RequestAborted).ConfigureAwait(false);
             if (bodyTooLarge)
@@ -1477,6 +1485,11 @@ internal static class ControlEndpoints
                     "rate_limited",
                     "Too many pairing attempts. Please wait and try again.",
                     "Quá nhiều lượt thử ghép nối. Vui lòng chờ rồi thử lại.");
+            }
+
+            if (!pairedDevices.IsRemoteControlAllowed)
+            {
+                return ControlV2Endpoints.BuildNeedsGoogleResult();
             }
 
             string? code = null;

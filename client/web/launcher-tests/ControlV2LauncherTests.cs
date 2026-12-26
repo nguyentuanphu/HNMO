@@ -9,6 +9,7 @@ using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Web;
 using Microsoft.AspNetCore.Builder;
@@ -456,6 +457,58 @@ public sealed class ControlV2LauncherTests
 
         using var late = await api.SendAsync(HttpMethod.Post, "/api/control/pairing/redeem", body: JsonSerializer.Serialize(new { code = second, name = "Late" }));
         Assert.That(late.IsSuccessStatusCode, Is.False);
+    }
+
+    /// <summary>
+    /// A host without a linked account can't be managed from other devices when the notice is over: no code, no pairing and no
+    /// command of a device which was paired before. The host's own programs go on, and the devices work again after linking.
+    /// </summary>
+    [Test]
+    public async Task DevicesWaitUntilTheHostLinksAnAccountAsync()
+    {
+        var isLinked = true;
+        File.WriteAllText(
+            Path.Combine(this._saveDir, HubFolderLimits.StateFileName),
+            $$"""{"{{HostRulesNotice.StatePropertyName}}":"{{DateTime.UtcNow.AddDays(-400):yyyy-MM-ddTHH:mm:ssZ}}"}""");
+        SavedHostRules.LinkStatusForTests = _ => new HostHubLinkStatus(isLinked, null, null, [], null, isLinked ? "Linked" : "Not linked");
+        try
+        {
+            var (_, options) = this.CreateFakeLauncher(s6: true, s9: false);
+            await using var api = await this.StartApiAsync(launcher: null, options);
+            string code;
+            using (var pairing = await api.ReadAsync(HttpMethod.Post, "/api/control/pairing/start", api.Administrator, "{\"role\":\"Viewer\"}"))
+            {
+                code = pairing.RootElement.GetProperty("code").GetString()!;
+            }
+
+            isLinked = false;
+            foreach (var (path, bearer, hostToken, body) in new (string, string?, bool, string)[]
+            {
+                ("/api/control/pairing/start", null, true, "{\"role\":\"Viewer\"}"),
+                ("/api/control/pairing/start", api.Administrator, false, "{\"role\":\"Viewer\"}"),
+                ("/api/control/pairing/redeem", null, false, JsonSerializer.Serialize(new { code, name = "Phone" })),
+                ("/api/control/v2/host-window/maintenance", api.Operator, false, "{\"enabled\":true}"),
+            })
+            {
+                using var refused = await api.SendAsync(HttpMethod.Post, path, bearer, body: body, hostToken: hostToken);
+                Assert.That((int)refused.StatusCode, Is.EqualTo(409), path);
+                Assert.That(await refused.Content.ReadAsStringAsync(), Does.Contain("needs_google"), path);
+            }
+
+            using (var devices = await api.SendAsync(HttpMethod.Get, "/api/control/devices", hostToken: true))
+            {
+                Assert.That(devices.IsSuccessStatusCode, Is.True);
+            }
+
+            isLinked = true;
+            using var status = await api.SendAsync(HttpMethod.Get, "/api/control/v2/status", api.Viewer);
+            Assert.That(status.IsSuccessStatusCode, Is.True);
+        }
+        finally
+        {
+            SavedHostRules.LinkStatusForTests = null;
+            SavedHostRules.Forget();
+        }
     }
 
     private static async Task WaitForAsync(Func<bool> condition)

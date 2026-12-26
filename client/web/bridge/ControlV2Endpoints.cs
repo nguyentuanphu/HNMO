@@ -618,6 +618,14 @@ internal static class ControlV2Endpoints
         IReadOnlyList<string> lines)
         => new(ApiVersion, realm, files, lines);
 
+    /// <summary>Builds the answer to a device while this host has no function to be managed from other devices.</summary>
+    /// <returns>The result.</returns>
+    public static IResult BuildNeedsGoogleResult() => BuildErrorResult(
+        StatusCodes.Status409Conflict,
+        "needs_google",
+        "The host has to link a Google account on the host profile page before other devices can manage this server.",
+        "Chủ server cần liên kết tài khoản Google ở trang Hồ sơ máy chủ thì thiết bị khác mới quản lý được server này.");
+
     public static void Map(
         WebApplication app,
         GameLauncher? launcher,
@@ -672,6 +680,7 @@ internal static class ControlV2Endpoints
                         ["requiredRole"] = PairedDeviceStore.RoleName(minimumRole),
                         ["actualRole"] = PairedDeviceStore.RoleName(access.Role),
                     }),
+                ControlAccessDenyReason.FunctionLocked => BuildNeedsGoogleResult(),
                 _ => BuildErrorResult(
                     StatusCodes.Status403Forbidden,
                     "forbidden_peer",
