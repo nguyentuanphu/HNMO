@@ -22,13 +22,13 @@ std::string StatName(std::size_t stat)
     switch (stat)
     {
     case 0:
-        return Tx("Strength", "Sức Mạnh");
+        return Tx("Strength", "Sức mạnh");
     case 1:
-        return Tx("Agility", "Nhanh Nhẹn");
+        return Tx("Agility", "Nhanh nhẹn");
     case 2:
-        return Tx("Vitality", "Thể Lực");
+        return Tx("Vitality", "Thể lực");
     case 3:
-        return Tx("Energy", "Năng Lượng");
+        return Tx("Energy", "Năng lượng");
     default:
         return Tx("Command", "Mệnh Lệnh");
     }
