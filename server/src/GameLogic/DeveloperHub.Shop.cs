@@ -972,6 +972,10 @@ public static partial class DeveloperHub
                 NextCheckUtc = now + (firstWait ?? PurchaseBackoff[0]),
                 Bank = bank,
             };
+            if (s.HostMark is not null)
+            {
+                s.HostMarkNextUtc = now;
+            }
 
             // The request's answer is asked for on its schedule again, from now.
             if (s.Request is { } request)

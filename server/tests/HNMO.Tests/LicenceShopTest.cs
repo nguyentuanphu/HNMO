@@ -471,6 +471,45 @@ public sealed class LicenceShopTest
         Assert.That(hub.Count("/api/licence"), Is.EqualTo(1));
     }
 
+    /// <summary>
+    /// The fast looks are only for a host who is paying now: an order which a person reviews, one which waits for more than an
+    /// hour and a hub that doesn't answer are looked at every five minutes, and a finished purchase every half hour.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheFastLooksEndAsync()
+    {
+        using var hub = new StubHub { Mark = """{"all":5,"machines":{}}""" };
+        using var client = new HttpClient(hub);
+        await DeveloperHub.CheckHostMarkAsync(DateTime.UtcNow, client).ConfigureAwait(false);
+        await DeveloperHub.StartCheckoutAsync("standard-year", "aud", "stripe", string.Empty, string.Empty, client: client).ConfigureAwait(false);
+        var start = DeveloperHub.ReadState().Purchase!.StartedUtc;
+        Assert.That(DeveloperHub.IsHostMarkCheckDue(start), Is.True, "a purchase that begins is looked at at once");
+
+        async Task<double> MinutesToNextLookAsync(DateTime at)
+        {
+            await DeveloperHub.CheckHostMarkAsync(at, client).ConfigureAwait(false);
+            var next = at;
+            while (!DeveloperHub.IsHostMarkCheckDue(next))
+            {
+                next = next.AddSeconds(20);
+            }
+
+            return (next - at).TotalMinutes;
+        }
+
+        Assert.That(await MinutesToNextLookAsync(start).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await MinutesToNextLookAsync(start.AddHours(1)).ConfigureAwait(false), Is.EqualTo(5), "nobody pays for an hour");
+        DeveloperHub.ChangeState(s => s.Purchase!.HubStatus = "needs-review");
+        Assert.That(await MinutesToNextLookAsync(start).ConfigureAwait(false), Is.EqualTo(5), "a person reviews the order");
+        DeveloperHub.ChangeState(s => s.Purchase!.HubStatus = string.Empty);
+        hub.Mark = null;
+        Assert.That(await MinutesToNextLookAsync(start).ConfigureAwait(false), Is.EqualTo(5), "no usable answer");
+        hub.Mark = """{"all":5,"machines":{}}""";
+        DeveloperHub.CompletePurchase();
+        Assert.That(await MinutesToNextLookAsync(start).ConfigureAwait(false), Is.EqualTo(30));
+    }
+
     /// <summary>Money received but not issued: the purchase keeps waiting, shows the review status and asks slowly.</summary>
     /// <returns>The task.</returns>
     [Test]

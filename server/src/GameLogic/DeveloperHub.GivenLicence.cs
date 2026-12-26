@@ -31,6 +31,9 @@ public static partial class DeveloperHub
 
     private static readonly TimeSpan HostMarkTransferInterval = TimeSpan.FromMinutes(5);
 
+    // After that a card payment isn't being made any more, even when the purchase still waits.
+    private static readonly TimeSpan HostMarkPurchaseTime = TimeSpan.FromHours(1);
+
     private static readonly TimeSpan GivenLicenceSoonPause = TimeSpan.FromMinutes(1);
 
     private static DateTime _givenLicenceSoonUtc;
@@ -179,13 +182,13 @@ public static partial class DeveloperHub
     public static bool IsHostMarkCheckDue(DateTime nowUtc)
     {
         var state = ReadState();
-        var longestWait = state is { Purchase: not null, HostMark: not null } ? HostMarkIntervalOf(state) : TimeSpan.FromDays(2);
+        var longestWait = state is { Purchase: not null, HostMark: not null } ? HostMarkTransferInterval : TimeSpan.FromDays(2);
         return state.HostMarkNextUtc is not { } next || nowUtc >= next || next - nowUtc > longestWait;
     }
 
-    private static TimeSpan HostMarkIntervalOf(DeveloperHubState state)
+    private static TimeSpan HostMarkIntervalOf(DeveloperHubState state, DateTime nowUtc)
         => state.Purchase is not { } purchase ? HostMarkInterval
-            : purchase.Provider == "bank" ? HostMarkTransferInterval
+            : purchase.Provider == "bank" || purchase.HubStatus == "needs-review" || nowUtc - purchase.StartedUtc >= HostMarkPurchaseTime ? HostMarkTransferInterval
             : HostMarkPurchaseInterval;
 
     /// <summary>
@@ -210,13 +213,13 @@ public static partial class DeveloperHub
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            // Not reachable: tried again in an hour.
+            // Not reachable: tried again in an hour, in five minutes while the host pays.
         }
 
         var isChanged = mark is not null && mark != ReadState().HostMark;
         ChangeState(s =>
         {
-            s.HostMarkNextUtc = nowUtc + (mark is null && s.Purchase is null ? WaitAfter(status) : HostMarkIntervalOf(s));
+            s.HostMarkNextUtc = nowUtc + (mark is not null ? HostMarkIntervalOf(s, nowUtc) : s.Purchase is null ? WaitAfter(status) : HostMarkTransferInterval);
             if (isChanged)
             {
                 s.HostMark = mark;
