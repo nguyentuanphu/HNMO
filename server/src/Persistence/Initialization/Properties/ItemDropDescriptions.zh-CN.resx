@@ -227,4 +227,14 @@
     <value>银箱：金币</value>
   </data>
   <data name="CherryBlossomPlayBoxMoney" xml:space="preserve"><value>樱花游戏箱 - 金钱</value></data>
+  <data name="GiftBoxJewels" xml:space="preserve"><value>宝石</value></data>
+  <data name="GiftBoxMoney" xml:space="preserve"><value>金币</value></data>
+  <data name="GiftBoxGear" xml:space="preserve"><value>武器和防具</value></data>
+  <data name="GiftBoxExcellentGear" xml:space="preserve"><value>卓越物品（中级）</value></data>
+  <data name="GiftBoxExcellentHighGear" xml:space="preserve"><value>卓越物品（高级）</value></data>
+  <data name="GiftBoxExcellentJewelry" xml:space="preserve"><value>卓越戒指和项链</value></data>
+  <data name="GiftBoxJewelsAndRings" xml:space="preserve"><value>宝石和戒指</value></data>
+  <data name="GiftBoxJewelsAndScrolls" xml:space="preserve"><value>宝石和卷轴</value></data>
+  <data name="GiftBoxWeapons" xml:space="preserve"><value>武器</value></data>
+  <data name="GiftBoxPackedJewels" xml:space="preserve"><value>宝石包</value></data>
 </root>

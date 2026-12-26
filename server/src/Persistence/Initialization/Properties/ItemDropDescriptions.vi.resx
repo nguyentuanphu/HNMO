@@ -75,4 +75,14 @@
   <data name="SilverBoxJewels" xml:space="preserve"><value>Hộp Bạc - Trang Sức</value></data>
   <data name="SilverBoxMoney" xml:space="preserve"><value>Hộp Bạc - Tiền</value></data>
   <data name="CherryBlossomPlayBoxMoney" xml:space="preserve"><value>Hộp Hoa Anh Đào - Tiền</value></data>
+  <data name="GiftBoxJewels" xml:space="preserve"><value>Ngọc</value></data>
+  <data name="GiftBoxMoney" xml:space="preserve"><value>Tiền</value></data>
+  <data name="GiftBoxGear" xml:space="preserve"><value>Vũ khí và giáp</value></data>
+  <data name="GiftBoxExcellentGear" xml:space="preserve"><value>Đồ hoàn hảo hạng trung</value></data>
+  <data name="GiftBoxExcellentHighGear" xml:space="preserve"><value>Đồ hoàn hảo hạng cao</value></data>
+  <data name="GiftBoxExcellentJewelry" xml:space="preserve"><value>Nhẫn và dây chuyền hoàn hảo</value></data>
+  <data name="GiftBoxJewelsAndRings" xml:space="preserve"><value>Ngọc và nhẫn</value></data>
+  <data name="GiftBoxJewelsAndScrolls" xml:space="preserve"><value>Ngọc và sách phép</value></data>
+  <data name="GiftBoxWeapons" xml:space="preserve"><value>Vũ khí</value></data>
+  <data name="GiftBoxPackedJewels" xml:space="preserve"><value>Gói ngọc</value></data>
 </root>

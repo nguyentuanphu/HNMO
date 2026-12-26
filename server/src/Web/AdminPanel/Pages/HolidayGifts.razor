@@ -137,7 +137,7 @@ else
                                                        checked="@selected"
                                                        disabled="@(!row.Rule.Enabled || row.IsEmptyBox)"
                                                        @onchange="(e) => this.ToggleMap(row, map.Number, e)" />
-                                                <span>@map.Name</span>
+                                                <span>@map.Name.ToString()</span>
                                             </label>
                                         }
                                     </div>
