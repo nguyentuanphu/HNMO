@@ -8,6 +8,7 @@ using System.Globalization;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Styling;
 using HNMO.Tray;
 
 /// <content>Shows what HNMO reports.</content>
@@ -41,7 +42,7 @@ internal sealed partial class HostWindow
 
     private void CaptureInitialThemeRoles(Control? control)
     {
-        if (control is null)
+        if (control is null || control is ProgressBar or Image)
         {
             return;
         }
@@ -68,6 +69,10 @@ internal sealed partial class HostWindow
                 _ => ThemeRole.ButtonNormal,
             };
         }
+        else if (control is CheckBox or RadioButton)
+        {
+            this._themeRoles[control] = ThemeRole.TextPrimary;
+        }
         else if (control is TextBlock tb && tb.Foreground is ISolidColorBrush fg)
         {
             var c = fg.Color;
@@ -85,7 +90,10 @@ internal sealed partial class HostWindow
             }
             else if (c == ((ISolidColorBrush)Ui.Light).Color)
             {
-                this._themeRoles[tb] = ThemeRole.TextPrimary;
+                var onWindow = tb.Parent is Control parent
+                    && this._themeRoles.TryGetValue(parent, out var parentRole)
+                    && parentRole == ThemeRole.Window;
+                this._themeRoles[tb] = onWindow ? ThemeRole.TextOnWindow : ThemeRole.TextPrimary;
             }
         }
 
@@ -114,6 +122,7 @@ internal sealed partial class HostWindow
     private void ApplyTheme(HostWindowTheme next)
     {
         this._theme = next;
+        this.RequestedThemeVariant = Ui.IsLightRgb(next.BgWindow) ? ThemeVariant.Light : ThemeVariant.Dark;
         var nextWindow = Ui.ToBrush(next.BgWindow);
         var nextCard = Ui.ToBrush(next.BgCard);
         var nextInner = Ui.ToBrush(next.BgInner);
@@ -134,6 +143,9 @@ internal sealed partial class HostWindow
             nextLight,
             nextOnWindow,
             nextMuted);
+        Ui.Style(this._english, this.Language == "vi" ? ButtonKind.Normal : ButtonKind.Primary, next);
+        Ui.Style(this._vietnamese, this.Language == "vi" ? ButtonKind.Primary : ButtonKind.Normal, next);
+        this.StyleMenuButtons();
         this._footer.Foreground = nextMuted;
         this._footer.IsVisible = true;
     }
@@ -149,13 +161,25 @@ internal sealed partial class HostWindow
         IBrush nextOnWindow,
         IBrush nextMuted)
     {
-        if (control is null)
+        if (control is null || control is ProgressBar or Image)
         {
             return;
         }
 
-        this._themeRoles.TryGetValue(control, out var role);
-        if (control is Border border)
+        // Dynamic cards and pills tag their role directly so they never leak into _themeRoles; unmapped controls keep their colours.
+        ThemeRole role;
+        bool hasRole;
+        if (control.Tag is ThemeRole taggedRole)
+        {
+            hasRole = true;
+            role = taggedRole;
+        }
+        else
+        {
+            hasRole = this._themeRoles.TryGetValue(control, out role);
+        }
+
+        if (hasRole && control is Border border)
         {
             switch (role)
             {
@@ -176,7 +200,14 @@ internal sealed partial class HostWindow
         {
             Ui.Style(button, kind, next);
         }
-        else if (control is TextBlock tb)
+        else if (hasRole && control is CheckBox or RadioButton)
+        {
+            if (control is Avalonia.Controls.Primitives.TemplatedControl templated)
+            {
+                templated.Foreground = nextLight;
+            }
+        }
+        else if (hasRole && control is TextBlock tb)
         {
             switch (role)
             {
@@ -194,7 +225,7 @@ internal sealed partial class HostWindow
 
         if (control is Panel panel)
         {
-            if (role == ThemeRole.Window)
+            if (hasRole && role == ThemeRole.Window)
             {
                 panel.Background = nextWindow;
             }
@@ -212,6 +243,24 @@ internal sealed partial class HostWindow
         {
             this.ApplyThemeToAvaloniaTree(contentCtrl, next, nextWindow, nextCard, nextInner, nextLine, nextLight, nextOnWindow, nextMuted);
         }
+    }
+
+    private Border InnerCard(params Control[] rows)
+    {
+        var card = Ui.CardOf(Ui.CardInner, rows);
+        card.Tag = ThemeRole.Inner;
+        card.Background = Ui.ToBrush(this._theme.BgInner);
+        card.BorderBrush = Ui.ToBrush(this._theme.BorderLine);
+        return card;
+    }
+
+    private TextBlock DynamicText(string text, double size = 12.5, bool muted = false, bool bold = false, bool inline = false)
+    {
+        var block = inline
+            ? Ui.Inline(text, size, muted ? Ui.ToBrush(this._theme.TextMuted) : Ui.ToBrush(this._theme.TextPrimary), bold)
+            : Ui.Text(text, size, muted ? Ui.ToBrush(this._theme.TextMuted) : Ui.ToBrush(this._theme.TextPrimary), bold);
+        block.Tag = muted ? ThemeRole.TextMuted : ThemeRole.TextPrimary;
+        return block;
     }
 
     private void ApplyLogo(string? rawLogoUrl)
@@ -257,7 +306,7 @@ internal sealed partial class HostWindow
 
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                if (string.Equals(this._logoUrl, resolved, StringComparison.Ordinal))
+                if (!this._closed && string.Equals(this._logoUrl, resolved, StringComparison.Ordinal))
                 {
                     if (this.TrySetLogoBytes(downloaded))
                     {
@@ -336,7 +385,8 @@ internal sealed partial class HostWindow
 
     internal void AddRecent(string message)
     {
-        this._recent.Insert(0, $"{DateTime.Now:HH:mm}   {TrayState.TruncateNotice(message, 120)}");
+        var formatted = TrayState.FormatRecentActivityLine(message, this.Language) ?? message;
+        this._recent.Insert(0, $"{DateTime.Now:HH:mm}   {TrayState.TruncateNotice(formatted, 120)}");
         if (this._recent.Count > 8)
         {
             this._recent.RemoveRange(8, this._recent.Count - 8);
@@ -405,7 +455,7 @@ internal sealed partial class HostWindow
         var last = this._data?.LastBackup;
         this._backup.Text = last is null ? "—" : TrayState.FormatBackupClockTime(last.Created);
         this._backupBelow.Text = last is null ? this.T("Host local time", "Giờ trên máy host") : TrayState.FormatBackupDumpBadge(last.HasDump, this.Language);
-        this.SetText("online-players", $"☺ Online players ({this._data?.Online ?? 0})", $"☺ Người chơi online ({this._data?.Online ?? 0})");
+        this.SetText("online-players", $"Online players ({this._data?.Online ?? 0})", $"Người chơi online ({this._data?.Online ?? 0})");
     }
 
     private string WaitingText() => this._data is not null
@@ -471,18 +521,20 @@ internal sealed partial class HostWindow
 
     private Border RealmCard(string season, string name, RealmRow? realm, bool withSwitch)
     {
-        var pill = new Pill();
-        var below = Ui.Inline(string.Empty, 12, Ui.Muted);
+        var pill = new Pill { Tag = ThemeRole.Fixed };
+        var below = this.DynamicText(string.Empty, 12, muted: true, inline: true);
         this._realmStates.Add((season, pill, below));
         var buttons = Ui.Flow(
             this.Action($"realm-start:{season}", "▷ Start", "▷ Bật", () => this.RealmActionAsync(season, name, "start"), fixedText: true),
             this.Action($"realm-restart:{season}", "↻ Restart", "↻ Khởi động lại", () => this.RealmActionAsync(season, name, "restart"), fixedText: true),
             this.Action($"realm-stop:{season}", "■ Stop", "■ Dừng", () => this.RealmActionAsync(season, name, "stop"), ButtonKind.Danger, fixedText: true));
-        var rows = new List<Control> { Ui.Flow(Ui.Inline(name, 13.5, null, true), pill, below), buttons };
+        var rows = new List<Control> { Ui.Flow(this.DynamicText(name, 13.5, bold: true, inline: true), pill, below), buttons };
         var choice = this._data?.Switches.FirstOrDefault(s => Same(s.Season, season));
         if (withSwitch && choice is not null)
         {
             var box = Ui.Check(this.T("Starts with HNMO", "Chạy cùng HNMO"), choice.Enabled);
+            box.Foreground = Ui.ToBrush(this._theme.TextPrimary);
+            box.Tag = ThemeRole.TextPrimary;
             box.Click += async (_, _) => await this.ToggleRealmAsync(choice, box).ConfigureAwait(true);
             this._switchBoxes[season] = box;
             buttons.Children.Add(box);
@@ -502,7 +554,7 @@ internal sealed partial class HostWindow
             rows.Add(Ui.Text((choice.Enabled ? this.T("Can't turn off: ", "Không tắt được: ") : this.T("Can't turn on: ", "Không bật được: ")) + why, 11.5, Ui.Amber));
         }
 
-        return Ui.CardOf(Ui.CardInner, [.. rows]);
+        return this.InnerCard([.. rows]);
     }
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
@@ -531,7 +583,7 @@ internal sealed partial class HostWindow
         foreach (var p in all.Where(p => p.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
         {
             var row = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("*,Auto"), ColumnSpacing = 12 };
-            var info = Ui.Text($"{p.Name}  ·  {p.Season.ToUpperInvariant()}  ·  {p.Map}", 12.5, Ui.Light);
+            var info = this.DynamicText($"{p.Name}  ·  {p.Season.ToUpperInvariant()}  ·  {p.Map}", 12.5);
             info.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
             info.Margin = default;
             var msgBtn = this.Action($"player-message:{p.Season}:{p.Name}", "Message", "Nhắn", () => this.MessagePlayerAsync(p.Season, p.Name), fixedText: true);
@@ -548,7 +600,7 @@ internal sealed partial class HostWindow
             Grid.SetColumn(info, 0);
             Grid.SetColumn(btns, 1);
             row.Children.AddRange([info, btns]);
-            this._playerRows.Children.Add(Ui.CardOf(Ui.CardInner, row));
+            this._playerRows.Children.Add(this.InnerCard(row));
         }
 
         if (this._playerRows.Children.Count == 0)
@@ -578,20 +630,23 @@ internal sealed partial class HostWindow
 
     private Border BackupCard(BackupRow backup)
     {
-        var pill = new Pill();
+        var pill = new Pill { Tag = ThemeRole.Fixed };
         pill.Set("●  " + TrayState.FormatBackupDumpBadge(backup.HasDump, this.Language), backup.HasDump ? Ui.GreenBack : Ui.AmberBack, backup.HasDump ? Ui.Green : Ui.Amber);
-        return Ui.CardOf(
-            Ui.CardInner,
-            Ui.Text(backup.FileName, 12, null, true),
+        return this.InnerCard(
+            this.DynamicText(backup.FileName, 12, bold: true),
             Ui.Flow(
-                Ui.Inline($"{TrayState.FormatOrDash(backup.Created)}  ·  {TrayState.FormatBackupSize(backup.SizeBytes)}", 11.5, Ui.Muted),
+                this.DynamicText($"{TrayState.FormatOrDash(backup.Created)}  ·  {TrayState.FormatBackupSize(backup.SizeBytes)}", 11.5, muted: true, inline: true),
                 pill,
                 this.Action($"restore:{backup.FileName}", "Restore", "Khôi phục", () => this.RestoreAsync(backup), fixedText: true)));
     }
 
     private void ShowEvents()
     {
-        var server = this._data?.Events ?? [];
+        var server = this._data?.Events
+            .Select(e => (e.Time, Text: TrayState.FormatRecentActivityLine(e.Message, this.Language)))
+            .Where(e => e.Text is not null)
+            .Select(e => string.IsNullOrWhiteSpace(e.Time) ? e.Text! : $"{e.Time}   {e.Text}")
+            .ToList() ?? [];
         var lines = server.Count > 0 ? server : this._recent;
         this._recentText.Text = lines.Count == 0 ? "—" : string.Join('\n', lines.Take(4));
         var all = server.Concat(this._recent.Select(l => this.T("(this window) ", "(cửa sổ này) ") + l)).ToList();
@@ -661,7 +716,7 @@ internal sealed partial class HostWindow
             this.Localize(this._startTitle, "HNMO is starting...", "HNMO đang khởi động...");
         }
 
-        this._startBar.IsIndeterminate = startup is null;
+        this._startBar.IsIndeterminate = !failed && (startup is null || startup.Percent <= 0);
         this._startBar.Value = Math.Clamp(startup?.Percent ?? 0, 0, 100);
         this._startStep.Foreground = failed ? Ui.Red : Ui.Amber;
         this._startStep.Text = failed
