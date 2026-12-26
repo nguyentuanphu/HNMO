@@ -13,7 +13,7 @@
 //    the kill counts, the cost, "Proceed with quest" (LegacyQuestStateSetRequest).
 // The quest state and the packets are game/quests.ts.
 
-import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { addWebStyle, compileArtSheet, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { confirmInGame } from './confirmDialog.js';
 import { localText } from '../i18n.js';
 import { formatGold, goldTier } from './itemWindows.js';
@@ -21,13 +21,33 @@ import type { Connection } from '../net/connection.js';
 import type { Item } from '../game/inventory.js';
 import { itemName } from '../game/items.js';
 import { loadTooltipData } from '../game/itemTooltip.js';
-import { divideStringByPixel, loadQuestScripts, reduceStringByPixel, setMeasureFont } from '../game/questData.js';
+import { divideStringByPixel, loadQuestScripts, reduceStringByPixel, setMeasureFont, type Letters } from '../game/questData.js';
 import { LEGACY_DIALOGS, type LegacyDialog } from '../game/legacyQuestDialog.generated.js';
 import { QuestLog, formatText, monsterName, type QuestEvents, type QuestHero, type RewardRow } from '../game/quests.js';
-import { fitElementLine, fittedDockTop, fittedPanelScale, framedTop, panelTextPx } from './nativeText.js';
+import { fitElementLine, fittedDockTop, fittedPanelScale, framedTop, panelTextPx, textScale } from './nativeText.js';
 import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 190, PANEL_HEIGHT = 429;
+/** A phone held sideways: letters as small as the window makes them can't be read there. */
+const SMALL_SCREEN = '(pointer: coarse) and (max-height: 520px)';
+const READABLE_PX = 12;
+/** With those letters six rows stand where the desktop has seven, and nine answers' rows where it has eleven. */
+const smallScreen = (): boolean => matchMedia(SMALL_SCREEN).matches;
+const NPC_LINES_MAX = 70;
+const npcLinesPerPage = (): number => (smallScreen() ? 6 : 7);
+const TALK_CSS = `@media ${SMALL_SCREEN} {
+  .qp-npc-lines, .qp-answers, #npc_lines_container, #answers_container { line-height: 15px; }
+  /* A long name of a quest goes on in a second line. */
+  .qp-subject { left: 8px; width: calc(174px * var(--root-scale)); line-height: 13px; }
+  .qp-npc-name { top: 56px; }
+  #panel:not(.qp-etc) .qp-npc-lines { top: 70px; }
+  .qp-btn-l, .qp-btn-r { top: 173px; }
+  #panel.qp-etc .qp-btn-l, #panel.qp-etc .qp-btn-r { top: 170px; }
+  .qp-player-words { margin-bottom: 15px; }
+  .qp-answers { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; max-height: calc(165px * var(--root-scale)); }
+  #panel.qp-etc .qp-answers { max-height: calc(180px * var(--root-scale)); }
+}
+.qp-reward-list { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; }`;
 
 // The desktop's texts (Localization/Game.en.resx).
 const T = {
@@ -45,6 +65,14 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
   doc: RmlDocument | null = null;
   private opening: Promise<void> | null = null;
   column = 0;
+  /** The least size of the window's texts in screen pixels, where a window asks for one. */
+  smallestText = (): number => (matchMedia(SMALL_SCREEN).matches ? READABLE_PX : 0);
+  /** The letters its texts are cut into lines with: larger ones than the window's size gives, on a small screen. */
+  get letters(): Letters | undefined {
+    return matchMedia(SMALL_SCREEN).matches ? { px: this.model.text_px * textScale(), scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) } : undefined;
+  }
+  /** A fresh document, before its first layout. */
+  opened: (doc: RmlDocument) => void = () => undefined;
 
   constructor(private readonly name: string, readonly model: M, private readonly rootSelector = '#panel', private readonly parent: HTMLElement = document.body) {
     prepareDocument(name).catch((error: unknown) => console.warn('Interface', error));
@@ -60,13 +88,18 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
       if (this.doc) { doc.close(); return; }
       this.doc = doc;
       doc.host.style.zIndex = '30';
+      addWebStyle(doc, TALK_CSS);
+      this.opened(doc);
       const root = doc.$(this.rootSelector);
       if (root) {
         // The themes leave pointer events to the game (the desktop does its hit tests in C++).
         root.style.pointerEvents = 'auto';
         root.addEventListener('pointerdown', (event) => event.stopPropagation());
         // The texts wrap at the font the theme draws them with.
-        setMeasureFont(getComputedStyle(doc.$('.sharp-text') ?? root).fontFamily);
+        const family = getComputedStyle(doc.$('.sharp-text') ?? root).fontFamily;
+        setMeasureFont(family);
+        // Measured with another font, the first text ran over the frame.
+        await document.fonts.load(`12px ${family}`).catch(() => []);
       }
       this.place();
     })().finally(() => { this.opening = null; });
@@ -115,7 +148,7 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
     Object.assign(root.style, {
       left: `${window.innerWidth - (this.column + 1) * PANEL_WIDTH * scale}px`, top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
     });
-    this.model.text_px = panelTextPx(scale, this.doc.root);
+    this.model.text_px = Math.max(panelTextPx(scale, this.doc.root), this.smallestText());
     this.update();
   }
 
@@ -144,7 +177,9 @@ export interface QuestWindowsOptions {
 // ---------------------------------------------------------------------------------------------------------------
 // npc_dialogue.rml
 
-const ND_NPC_LINES_PER_PAGE = 7, ND_ANSWER_LINES_PER_PAGE = 11, ND_WRAP = 160, ND_PAGE_LIMIT = 4, ND_MAX_ANSWERS = 10, ND_SEL_LINE_MAX = 42;
+const ND_WRAP = 160, ND_MAX_ANSWERS = 10;
+/** An answer's rows, all answers' rows, and their pages. */
+const answerLimits = () => (smallScreen() ? { perPage: 9, each: 4, rows: 84, pages: 12 } : { perPage: 11, each: 2, rows: 42, pages: 4 });
 
 interface DialogueModel extends RmlModel {
   text_px: number; npc_name: string; npc_lines: { text: string }[]; npc_prev_enabled: boolean; npc_next_enabled: boolean;
@@ -220,10 +255,10 @@ class NpcDialogueWindow {
   /** SetCurNPCWords */
   private setNpcWords(questListCount = 0): void {
     const text = this.questListMode ? this.log.words(questListCount > 0 ? 1501 : 1502) : this.log.npcDialogueWords(this.dialogueState);
-    const lines = divideStringByPixel(text, ND_WRAP, 35);
+    const lines = divideStringByPixel(text, ND_WRAP, NPC_LINES_MAX, true, this.view.letters);
     this.npcLines = lines;
     if (lines.length < 1) return;
-    this.maxNpcPage = Math.floor((lines.length - 1) / ND_NPC_LINES_PER_PAGE);
+    this.maxNpcPage = Math.floor((lines.length - 1) / npcLinesPerPage());
     this.showAnswers = this.maxNpcPage < 1;
     this.npcPage = 0;
   }
@@ -235,10 +270,10 @@ class NpcDialogueWindow {
     for (; i < ND_MAX_ANSWERS; i++) {
       const answer = this.log.npcDialogueAnswer(this.dialogueState, i);
       if (answer === undefined) break;
-      const lines = divideStringByPixel(`${i + 1}. ${localText(answer)}`, ND_WRAP, 2, false);
+      const lines = divideStringByPixel(`${i + 1}. ${localText(answer)}`, ND_WRAP, answerLimits().each, false, this.view.letters);
       this.selTexts.push(lines);
       lineSum += lines.length;
-      if (lineSum >= ND_SEL_LINE_MAX) { i++; break; }
+      if (lineSum >= answerLimits().rows) { i++; break; }
     }
     this.selCount = this.selTexts.length;
     this.calculatePages();
@@ -252,10 +287,10 @@ class NpcDialogueWindow {
     let rows = 0;
     for (let i = 0; i < count; i++) {
       const text = i === count - 1 ? `${i + 1}. ${localText(this.log.words(1007) ?? '')}` : `${i + 1}. [Q]${localText(this.log.subject(this.questIndices[i]) ?? '')}`;
-      const lines = divideStringByPixel(text, ND_WRAP, 2, false);
+      const lines = divideStringByPixel(text, ND_WRAP, answerLimits().each, false, this.view.letters);
       this.selTexts.push(lines);
       rows += lines.length;
-      if (rows > ND_SEL_LINE_MAX) break;
+      if (rows > answerLimits().rows) break;
     }
     this.selCount = count;
     this.calculatePages();
@@ -265,15 +300,16 @@ class NpcDialogueWindow {
   private calculatePages(): void {
     this.selPage = 0;
     this.maxSelPage = 0;
-    this.countPerPage = new Array<number>(ND_PAGE_LIMIT).fill(0);
-    const linesPerPage = new Array<number>(ND_PAGE_LIMIT).fill(0);
+    const { perPage, pages } = answerLimits();
+    this.countPerPage = new Array<number>(pages).fill(0);
+    const linesPerPage = new Array<number>(pages).fill(0);
     for (const entry of this.selTexts) {
       this.countPerPage[this.maxSelPage]++;
       linesPerPage[this.maxSelPage] += entry.length;
-      if (linesPerPage[this.maxSelPage] > ND_ANSWER_LINES_PER_PAGE) {
+      if (linesPerPage[this.maxSelPage] > perPage) {
         this.countPerPage[this.maxSelPage]--;
         linesPerPage[this.maxSelPage] -= entry.length;
-        if (++this.maxSelPage === ND_PAGE_LIMIT) { this.maxSelPage--; break; }
+        if (++this.maxSelPage === pages) { this.maxSelPage--; break; }
         this.countPerPage[this.maxSelPage]++;
         linesPerPage[this.maxSelPage] += entry.length;
       }
@@ -327,7 +363,7 @@ class NpcDialogueWindow {
   sync(): void {
     const m = this.view.model;
     m.npc_name = this.log.npcName();
-    m.npc_lines = this.npcLines.slice(this.npcPage * ND_NPC_LINES_PER_PAGE, (this.npcPage + 1) * ND_NPC_LINES_PER_PAGE).map((text) => ({ text }));
+    m.npc_lines = this.npcLines.slice(this.npcPage * npcLinesPerPage(), (this.npcPage + 1) * npcLinesPerPage()).map((text) => ({ text }));
     m.npc_prev_enabled = this.npcPage > 0;
     m.npc_next_enabled = this.npcPage < this.maxNpcPage;
     m.show_answers = this.showAnswers;
@@ -352,7 +388,7 @@ class NpcDialogueWindow {
 // ---------------------------------------------------------------------------------------------------------------
 // quest_progress.rml / quest_progress_etc.rml
 
-const QP_LINES_PER_PAGE = 7, QP_WRAP = 160;
+const QP_WRAP = 160;
 type LowerView = 0 | 1 | 2; // NON_PLAYER_WORDS_MODE, PLAYER_WORDS_MODE, REQUEST_REWARD_MODE
 
 interface RewardEntry { text: string; style: string; index: number; clickable: boolean }
@@ -373,6 +409,8 @@ class QuestProgressWindow {
   private requestComplete = false;
   private canClick = false;
   private rewardRows: RewardRow[] = [];
+  private bands: ScrollBand[] = [];
+  private shown = '';
 
   constructor(private readonly quests: QuestWindows, readonly byEtc: boolean) {
     const prefix = byEtc ? 'questprogressetc' : 'questprogress';
@@ -392,6 +430,11 @@ class QuestProgressWindow {
       [`${prefix}_select_reward`]: (row: number) => this.selectReward(row),
       [`${prefix}_complete`]: () => this.complete(),
     });
+    window.addEventListener('resize', () => this.sync());
+    this.view.opened = (doc) => {
+      this.shown = '';
+      this.bands = scrollBands(doc, [['.qp-answers', SMALL_SCREEN], ['.qp-reward-list', '']]);
+    };
   }
 
   private get log(): QuestLog { return this.quests.log!; }
@@ -401,14 +444,14 @@ class QuestProgressWindow {
     if (!index) return;
     this.index = index;
     this.quests.hideItem();
-    this.npcLines = divideStringByPixel(this.log.npcWords(index), QP_WRAP, 35);
-    if (this.npcLines.length >= 1) { this.maxNpcPage = Math.floor((this.npcLines.length - 1) / QP_LINES_PER_PAGE); this.npcPage = 0; }
+    this.npcLines = divideStringByPixel(this.log.npcWords(index), QP_WRAP, NPC_LINES_MAX, true, this.view.letters);
+    if (this.npcLines.length >= 1) { this.maxNpcPage = Math.floor((this.npcLines.length - 1) / npcLinesPerPage()); this.npcPage = 0; }
     this.canClick = true;
     if (this.log.answer(index, 0) !== undefined) {
       this.lower = 0;
     } else {
       const { rows, complete } = this.log.requestRewardRows(index);
-      this.rewardRows = rows;
+      this.rewardRows = lineRows(rows, this.view.letters);
       this.requestComplete = complete;
       this.lower = 2;
     }
@@ -416,6 +459,16 @@ class QuestProgressWindow {
   }
 
   enableComplete(enable: boolean): void { this.requestComplete = enable; this.sync(); }
+
+  /** A quest's name has room for two rows on a small screen: a few English ones get smaller letters. */
+  private fitSubject(): void {
+    const subject = this.view.doc?.$('.qp-subject');
+    if (!subject) return;
+    subject.style.fontSize = '';
+    if (!smallScreen()) return;
+    const twoRows = 2 * parseFloat(getComputedStyle(subject).lineHeight) + 1;
+    for (let px = this.view.model.text_px - 0.5; px >= 8 && subject.offsetHeight > twoRows; px -= 0.5) subject.style.fontSize = `calc(${px}px * var(--hnmo-text-scale, 1))`;
+  }
 
   /** ProcessClosing */
   closing(): void {
@@ -451,7 +504,7 @@ class QuestProgressWindow {
     const m = this.view.model;
     m.subject = this.log.subject(this.index) ?? '';
     m.npc_name = this.log.npcName();
-    m.npc_lines = this.npcLines.slice(this.npcPage * QP_LINES_PER_PAGE, (this.npcPage + 1) * QP_LINES_PER_PAGE).map((text) => ({ text }));
+    m.npc_lines = this.npcLines.slice(this.npcPage * npcLinesPerPage(), (this.npcPage + 1) * npcLinesPerPage()).map((text) => ({ text }));
     m.prev_enabled = this.npcPage > 0;
     m.next_enabled = this.npcPage < this.maxNpcPage || this.lower === 0;
     m.active_view = this.lower;
@@ -468,6 +521,9 @@ class QuestProgressWindow {
     m.reward_rows = this.lower === 2 ? this.rewardRows.map((row, index) => ({ text: row.text, style: row.style, index, clickable: row.item !== null })) : [];
     m.request_complete = this.requestComplete;
     this.view.update();
+    this.fitSubject();
+    const shown = `${this.index}/${this.lower}`;
+    if (this.view.isOpen) { fitBands(this.bands, shown !== this.shown); this.shown = shown; }
   }
 }
 
@@ -489,6 +545,8 @@ class MyQuestWindow {
   tab = 0;
   selected = 0;
   private contentRows: RewardRow[] = [];
+  private bands: ScrollBand[] = [];
+  private shownQuest = 0;
 
   constructor(private readonly quests: QuestWindows) {
     this.view = new DockedDocument<MyQuestModel>('my_quest_info', {
@@ -527,6 +585,11 @@ class MyQuestWindow {
       },
       myquest_click_exit: () => this.quests.hide(this),
     });
+    window.addEventListener('resize', () => this.sync());
+    this.view.opened = (doc) => {
+      addWebStyle(doc, SUMMARY_CSS);
+      this.bands = scrollBands(doc, [['.quest-list', ''], ['.quest-contents', '']]);
+    };
   }
 
   private get log(): QuestLog { return this.quests.log!; }
@@ -582,8 +645,9 @@ class MyQuestWindow {
     this.contentRows = [];
     this.quests.hideItem();
     if (!this.selected) return;
-    this.contentRows.push({ text: this.log.subject(this.selected) ?? '', style: 'subject', item: null });
-    for (const line of divideStringByPixel(this.log.summary(this.selected), 150, 8)) this.contentRows.push({ text: line, style: 'summary', item: null });
+    this.contentRows.push(...lineRows([{ text: this.log.subject(this.selected) ?? '', style: 'subject', item: null }], this.view.letters));
+    // The desktop shows eight lines, enough for its letters. On a phone they are larger beside the window; the box scrolls.
+    for (const line of divideStringByPixel(this.log.summary(this.selected), this.view.letters ? 145 : 150, 30, true, this.view.letters)) this.contentRows.push({ text: line, style: 'summary', item: null });
   }
 
   /** SetSelQuestRequestReward */
@@ -591,7 +655,7 @@ class MyQuestWindow {
     if (!this.selected || !this.log.isRequestRewardStep(this.selected)) return;
     this.setSummary();
     this.contentRows.push({ text: ' ', style: 'plain', item: null });
-    this.contentRows.push(...this.log.requestRewardRows(this.selected).rows);
+    this.contentRows.push(...lineRows(this.log.requestRewardRows(this.selected).rows, this.view.letters));
     this.sync();
   }
 
@@ -602,14 +666,14 @@ class MyQuestWindow {
     const list = this.log.current;
     m.quest_list_empty = list.length === 0;
     m.empty_quest_lines = list.length === 0 ? [{ text: T.NoActiveQuests }] : [];
-    m.quests = list.map((index, i) => ({ text: reduceStringByPixel(`${i + 1}.${localText(this.log.subject(index) ?? '')}`, 150), index, selected: index === this.selected }));
+    m.quests = list.map((index, i) => ({ text: reduceStringByPixel(`${i + 1}.${localText(this.log.subject(index) ?? '')}`, !this.view.letters ? 150 : index === this.selected ? 128 : 145, this.view.letters), index, selected: index === this.selected }));
     m.contents = this.contentRows.map((row, index) => ({ text: row.text, style: row.style, index, clickable: row.item !== null }));
-    m.jobchange_lines = divideStringByPixel(this.log.dialogText(), 140, 15, false).map((text) => ({ text }));
+    m.jobchange_lines = divideStringByPixel(this.log.dialogText(), 140, 15, false, this.view.letters).map((text) => ({ text }));
     if (!m.jobchange_title) m.jobchange_title = this.log.windowQuestTitle();
     if (this.tab === 1) {
       const state = this.log.windowQuestState();
       const text = state === QuestLog.LegacyState.ING ? T.QuestInProgress : state === QuestLog.LegacyState.END ? T.QuestCompleted : T.QuestUnfinished;
-      m.jobchange_state_lines = divideStringByPixel(text, 140, 2).map((line) => ({ text: line }));
+      m.jobchange_state_lines = divideStringByPixel(text, 140, 2, true, this.view.letters).map((line) => ({ text: line }));
     }
     if (this.tab === 2) {
       m.castle_title = T.BloodCastle;
@@ -620,6 +684,8 @@ class MyQuestWindow {
       m.temple_line1 = formatText(T.EnterPerDay, 6);
     }
     this.view.update();
+    if (this.view.isOpen) fitBands(this.bands, this.selected !== this.shownQuest);
+    this.shownQuest = this.selected;
   }
 }
 
@@ -633,11 +699,129 @@ interface NpcQuestModel extends RmlModel {
   npcquest_click_close: () => void; npcquest_select_answer: (index: number) => void; npcquest_complete: () => void;
 }
 
+/** A phone held sideways: the window fills the height, but its texts would be under 9 pixels high. */
+
+const SCROLLING = ':is(.nq-message-line, .nq-answers, #conditions_anchor)';
+/** There the texts are larger, and what no longer fits its band scrolls. Lengths are the window's own pixels. */
+const SMALL_SCREEN_CSS = `@media ${SMALL_SCREEN} {
+  #title { top: 14px; }
+  .nq-quest-title { top: 45px; left: 9px; width: calc(172px * var(--root-scale)); line-height: 14px; }
+  #nq_dialogue { top: 80px; --flow-h: 140px; line-height: 16px; }
+  ${SCROLLING} { overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; }
+  .nq-message-line { flex: 0 1 auto; min-height: 0; }
+  .nq-answers { flex: none; max-height: 50%; }
+  #nq_dialogue.answers-anchored .nq-answers { top: calc(152px * var(--root-scale)); max-height: calc(124px * var(--root-scale)); }
+  .nq-answers { line-height: 19px; }
+  #conditions_anchor { left: 30px; top: 236px; width: calc(152px * var(--root-scale)); max-height: calc(88px * var(--root-scale)); line-height: 15px; }
+  .nq-condition-row { height: auto; }
+  .nq-condition-text { box-sizing: border-box; padding-left: 6px; text-indent: -6px; }
+}`;
+const BAND_CSS = `
+.scrolls { box-sizing: border-box; padding-right: 20px; scrollbar-width: none; }
+.scrolls::-webkit-scrollbar { display: none; }
+.scrolls > .quest-content-row, .scrolls > .qp-reward-row { white-space: nowrap; }
+.nq-more.hidden { display: none; }
+.nq-more { position: absolute; width: 18px; height: 16px; pointer-events: auto; cursor: pointer; }
+.nq-more::after { content: ""; position: absolute; inset: -7px -5px; }`;
+/** A quest's summary with what it asks for and gives: more rows than the box shows were hidden. */
+const SUMMARY_CSS = '.quest-list, .quest-contents { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; }';
+/** The game's own scroll arrows, beside a text which goes on. */
+const ARROW_PICTURES = `
+@spritesheet nq-web-up { src: "../../../newui_Bt_scroll_up.jpg"; nq-up: 0px 0px 15px 13px; nq-up-down: 0px 26px 15px 13px; }
+@spritesheet nq-web-down { src: "../../../newui_Bt_scroll_dn.jpg"; nq-down: 0px 0px 15px 13px; nq-down-down: 0px 26px 15px 13px; }`;
+const ARROW_CSS = `
+.nq-more-up { decorator: image(nq-up); }
+.nq-more-up:active { decorator: image(nq-up-down); }
+.nq-more-down { decorator: image(nq-down); }
+.nq-more-down:active { decorator: image(nq-down-down); }`;
+
+/** A text band which scrolls where its text doesn't fit: it shows whole lines only, with an arrow where the text goes on. */
+class ScrollBand {
+  private readonly up: HTMLElement;
+  private readonly down: HTMLElement;
+
+  constructor(private readonly root: HTMLElement, private readonly find: () => HTMLElement | null, private readonly media = '') {
+    this.up = this.arrow('up', -1);
+    this.down = this.arrow('down', 1);
+  }
+
+  private arrow(name: string, direction: number): HTMLElement {
+    const element = document.createElement('div');
+    element.className = `nq-more nq-more-${name} hidden`;
+    element.addEventListener('click', () => {
+      const box = this.find();
+      box?.scrollBy({ top: direction * Math.max(this.line(box), box.clientHeight - this.line(box)), behavior: 'smooth' });
+    });
+    this.root.append(element);
+    return element;
+  }
+
+  private line(box: HTMLElement): number {
+    // The rows of the quest list, a quest's summary and its rewards are one line each, with a space around it.
+    const row = box.matches('.quest-list, .quest-contents, .qp-reward-list') ? box.firstElementChild?.getBoundingClientRect().height ?? 0 : 0;
+    return row * box.offsetHeight / (box.getBoundingClientRect().height || 1) || parseFloat(getComputedStyle(box).lineHeight) || 1;
+  }
+
+  fit(fromStart: boolean): void {
+    const box = this.find();
+    if (!box) return;
+    box.classList.remove('scrolls');
+    box.style.maxHeight = '';
+    if (matchMedia(this.media).matches && box.offsetWidth && box.scrollHeight > box.clientHeight + 1) {
+      box.classList.add('scrolls');
+      box.style.maxHeight = `${Math.max(1, Math.floor(box.clientHeight / this.line(box))) * this.line(box)}px`;
+    }
+    if (fromStart) box.scrollTop = 0;
+    box.onscroll = () => this.arrows();
+    // A finger may stop between two lines.
+    box.onscrollend = () => {
+      if (box.scrollTop + box.clientHeight > box.scrollHeight - 2) return;
+      const top = Math.round(box.scrollTop / this.line(box)) * this.line(box);
+      if (Math.abs(top - box.scrollTop) > 1) box.scrollTo({ top, behavior: 'smooth' });
+    };
+  }
+
+  /** After every band has its size, since one moves the other. */
+  arrows(): void {
+    const box = this.find();
+    const scrolls = box?.classList.contains('scrolls') ?? false;
+    this.up.classList.toggle('hidden', !scrolls || box!.scrollTop < 2);
+    this.down.classList.toggle('hidden', !scrolls || box!.scrollTop + box!.clientHeight > box!.scrollHeight - 2);
+    if (!scrolls) return;
+    const outer = this.root.getBoundingClientRect(), inner = box!.getBoundingClientRect(), scale = outer.width / this.root.offsetWidth;
+    const left = `${(inner.right - outer.left) / scale - 18}px`;
+    Object.assign(this.up.style, { left, top: `${(inner.top - outer.top) / scale}px` });
+    Object.assign(this.down.style, { left, top: `${(inner.bottom - outer.top) / scale - 16}px` });
+  }
+}
+
+/** A row for each line of a longer row: a box which scrolls shows whole rows. */
+function lineRows(rows: RewardRow[], letters?: Letters): RewardRow[] {
+  return rows.flatMap((row) => {
+    const lines = divideStringByPixel(row.text, letters ? 145 : 150, 4, false, letters);
+    return lines.length < 2 ? [row] : lines.map((text) => ({ ...row, text }));
+  });
+}
+
+/** The bands of a window's boxes ([selector, the screens they scroll on]) with the game's arrows. */
+function scrollBands(doc: RmlDocument, boxes: [string, string][]): ScrollBand[] {
+  addWebStyle(doc, BAND_CSS);
+  compileArtSheet('npc_quest.rcss', ARROW_PICTURES, ARROW_CSS).then(({ css }) => addWebStyle(doc, css), (error: unknown) => console.warn('Interface', error));
+  const root = doc.$('#panel') ?? doc.$('#content_root');
+  return root ? boxes.map(([name, media]) => new ScrollBand(root, () => doc.$(name), media)) : [];
+}
+function fitBands(bands: ScrollBand[], fromStart: boolean): void {
+  for (const band of bands) band.fit(fromStart);
+  for (const band of bands) band.arrows();
+}
+
 const MET = 'rgba(223,191,103,255)', UNMET = 'rgba(255,30,30,255)';
 
 class NpcQuestWindow {
   readonly view: DockedDocument<NpcQuestModel>;
   private completeEnabled = false;
+  private shownText = '';
+  private bands: ScrollBand[] = [];
 
   constructor(private readonly quests: QuestWindows) {
     this.view = new DockedDocument<NpcQuestModel>('npc_quest', {
@@ -652,9 +836,30 @@ class NpcQuestWindow {
         this.quests.sound('SOUND_INTERFACE01');
       },
     }, '#content_root');
+    window.addEventListener('resize', () => this.sync());
+    // The window's font may come in after its first picture and break the lines elsewhere.
+    document.fonts.addEventListener('loadingdone', () => this.fitBands(false));
+    this.view.opened = (doc) => {
+      this.shownText = '';
+      addWebStyle(doc, SMALL_SCREEN_CSS);
+      addWebStyle(doc, BAND_CSS);
+      const root = doc.$('#content_root');
+      if (root) this.bands = ['.nq-answers', '.nq-message-line', '#conditions_anchor'].map((name) => new ScrollBand(root, () => doc.$(name), SMALL_SCREEN));
+      compileArtSheet('npc_quest.rcss', ARROW_PICTURES, ARROW_CSS).then(({ css }) => addWebStyle(doc, css), (error: unknown) => console.warn('Interface', error));
+    };
   }
 
   private get log(): QuestLog { return this.quests.log!; }
+
+  /** Now, and before the next picture once more: the Vietnamese words come in after the window's update. */
+  private fitBands(fromStart: boolean): void {
+    const fit = (start: boolean) => {
+      for (const band of this.bands) band.fit(start);
+      for (const band of this.bands) band.arrows();
+    };
+    fit(fromStart);
+    requestAnimationFrame(() => fit(false));
+  }
 
   /** ProcessOpening */
   async opening(): Promise<void> {
@@ -726,9 +931,14 @@ class NpcQuestWindow {
     m.show_cost = state === QuestLog.LegacyState.NO;
     m.cost_amount = formatGold(this.log.needZen);
     m.cost_tier = goldTier(this.log.needZen);
-    m.message_lines = divideStringByPixel(this.log.dialogText(), 160, 15, false).map((text) => ({ text }));
-    m.answers = this.log.dialogAnswers().map((text, i) => ({ text, index: i }));
+    // The window wraps both at its own width (npc_quest.rcss).
+    m.message_lines = [{ text: this.log.dialogText() }];
+    m.answers = this.log.dialogAnswers().map((text, index) => ({ text, index }));
     this.view.update();
+    // Another page starts at its first line.
+    const text = this.log.dialogText();
+    this.fitBands(text !== this.shownText);
+    this.shownText = text;
   }
 }
 

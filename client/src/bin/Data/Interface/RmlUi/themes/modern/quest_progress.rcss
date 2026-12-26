@@ -116,7 +116,7 @@
 	height: 150px;
 	background-color: token(surface-panel);
 	border-radius: token(radius-sm)dp;
-	overflow: auto hidden;
+	overflow: hidden auto; /* x, y */
 }
 
 /* #reward_popup_anchor (quest_progress.rml/quest_progress_etc.rml) marks where

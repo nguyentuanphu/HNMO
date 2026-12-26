@@ -539,6 +539,7 @@
             "ru": "{skill} Драгоценность",
             "tl": "{skill} Jewel",
             "uk": "{skill} Коштовність",
+            "vi": "Ngọc {skill}",
             "zh-TW": "{skill} 寶石"
           },
           "values": {"skill": "skillName:30"},
@@ -556,6 +557,7 @@
             "ru": "{skill} Драгоценность",
             "tl": "{skill} Jewel",
             "uk": "{skill} Коштовність",
+            "vi": "Ngọc {skill}",
             "zh-TW": "{skill} 寶石"
           },
           "values": {"skill": "skillName:31"},
@@ -573,6 +575,7 @@
             "ru": "{skill} Драгоценность",
             "tl": "{skill} Jewel",
             "uk": "{skill} Коштовність",
+            "vi": "Ngọc {skill}",
             "zh-TW": "{skill} 寶石"
           },
           "values": {"skill": "skillName:32"},
@@ -590,6 +593,7 @@
             "ru": "{skill} Драгоценность",
             "tl": "{skill} Jewel",
             "uk": "{skill} Коштовність",
+            "vi": "Ngọc {skill}",
             "zh-TW": "{skill} 寶石"
           },
           "values": {"skill": "skillName:33"},
@@ -607,6 +611,7 @@
             "ru": "{skill} Драгоценность",
             "tl": "{skill} Jewel",
             "uk": "{skill} Коштовність",
+            "vi": "Ngọc {skill}",
             "zh-TW": "{skill} 寶石"
           },
           "values": {"skill": "skillName:34"},
@@ -624,6 +629,7 @@
             "ru": "{skill} Драгоценность",
             "tl": "{skill} Jewel",
             "uk": "{skill} Коштовність",
+            "vi": "Ngọc {skill}",
             "zh-TW": "{skill} 寶石"
           },
           "values": {"skill": "skillName:35"},
@@ -641,6 +647,7 @@
             "ru": "{skill} Драгоценность",
             "tl": "{skill} Jewel",
             "uk": "{skill} Коштовність",
+            "vi": "Ngọc {skill}",
             "zh-TW": "{skill} 寶石"
           },
           "values": {"skill": "skillName:36"},
@@ -977,7 +984,8 @@
         "de": "Edelstein des Geheimnisses",
         "es": "gema del secreto",
         "pl": "Klejnot tajemnicy",
-        "pt": "gema do segredo"
+        "pt": "gema do segredo",
+        "vi": "Ngọc Bí Mật"
       },
       "tooltipLayout": "noClassLines",
       "width": 1,
@@ -1015,6 +1023,7 @@
             "ru": "{bundleCount} Драгоценный камень благословения комбинированный",
             "tl": "{bundleCount} Hiyas ng Pagpapala ay pinagsama-sama",
             "uk": "{bundleCount} Jewel of Bless комбінований",
+            "vi": "{bundleCount} Ngọc Ước Nguyện đã gộp",
             "zh-TW": "{bundleCount} 祝福寶石 組合"
           }
         },
@@ -1069,6 +1078,7 @@
             "ru": "{bundleCount} Драгоценность души комбинированный",
             "tl": "{bundleCount} Hiyas ng Kaluluwa ay pinagsama-sama",
             "uk": "{bundleCount} Перлина душі комбінований",
+            "vi": "{bundleCount} Ngọc Tâm Linh đã gộp",
             "zh-TW": "{bundleCount} 靈魂寶石 組合"
           }
         },
@@ -2271,7 +2281,8 @@
         "de": "Sphäre (Mono)",
         "es": "Esfera (Mono)",
         "pl": "Sfera (Mono)",
-        "pt": "Esfera (Mono)"
+        "pt": "Esfera (Mono)",
+        "vi": "Sphere (Mono)"
       },
       "tags": ["socketSphere"],
       "nameLines": [
@@ -2304,7 +2315,8 @@
         "de": "Sphäre (Di)",
         "es": "Esfera (Di)",
         "pl": "Sfera (Di)",
-        "pt": "Esfera (Di)"
+        "pt": "Esfera (Di)",
+        "vi": "Sphere (Di)"
       },
       "tags": ["socketSphere"],
       "nameLines": [
@@ -2337,7 +2349,8 @@
         "de": "Sphäre (Tri)",
         "es": "Esfera (Tri)",
         "pl": "Sfera (Tri)",
-        "pt": "Esfera (Tri)"
+        "pt": "Esfera (Tri)",
+        "vi": "Sphere (Tri)"
       },
       "tags": ["socketSphere"],
       "nameLines": [
@@ -3581,6 +3594,7 @@
             "ru": "{bundleCount} Жемчужина жизни комбинированный",
             "tl": "{bundleCount} Hiyas ng Buhay ay pinagsama-sama",
             "uk": "{bundleCount} Перлина життя комбінований",
+            "vi": "{bundleCount} Ngọc Sinh Mệnh đã gộp",
             "zh-TW": "{bundleCount} 生命寶石 組合"
           }
         },
@@ -3635,6 +3649,7 @@
             "ru": "{bundleCount} Драгоценность творения комбинированный",
             "tl": "{bundleCount} Hiyas ng Paglikha ay pinagsama-sama",
             "uk": "{bundleCount} Перлина Творіння комбінований",
+            "vi": "{bundleCount} Ngọc Sáng Tạo đã gộp",
             "zh-TW": "{bundleCount} 創造寶石 組合"
           }
         },
@@ -3689,6 +3704,7 @@
             "ru": "{bundleCount} Сокровище Хранителя комбинированный",
             "tl": "{bundleCount} Hiyas ng Tagapangalaga ay pinagsama-sama",
             "uk": "{bundleCount} Jewel of Guardian комбінований",
+            "vi": "{bundleCount} Ngọc Hộ Mệnh đã gộp",
             "zh-TW": "{bundleCount} 守護者寶石 組合"
           }
         },
@@ -3743,6 +3759,7 @@
             "ru": "{bundleCount} Драгоценный камень комбинированный",
             "tl": "{bundleCount} Bato ng hiyas ay pinagsama-sama",
             "uk": "{bundleCount} Коштовний камінь комбінований",
+            "vi": "{bundleCount} viên đá đã gộp",
             "zh-TW": "{bundleCount} 寶石石 組合"
           }
         },
@@ -3797,6 +3814,7 @@
             "ru": "{bundleCount} Жемчужина гармонии комбинированный",
             "tl": "{bundleCount} Jewel of Harmony ay pinagsama-sama",
             "uk": "{bundleCount} Перлина гармонії комбінований",
+            "vi": "{bundleCount} Đá Tạo Hóa đã gộp",
             "zh-TW": "{bundleCount} 和諧寶石 組合"
           }
         },
@@ -3851,6 +3869,7 @@
             "ru": "{bundleCount} Жемчужина хаоса комбинированный",
             "tl": "{bundleCount} Hiyas ng Chaos ay pinagsama-sama",
             "uk": "{bundleCount} Перлина Хаосу комбінований",
+            "vi": "{bundleCount} Ngọc Hỗn Nguyên đã gộp",
             "zh-TW": "{bundleCount} 混沌寶石 組合"
           }
         },
@@ -3905,6 +3924,7 @@
             "ru": "{bundleCount} Нижний очищающий камень комбинированный",
             "tl": "{bundleCount} Lower Refining Stone ay pinagsama-sama",
             "uk": "{bundleCount} Нижній очисний камінь комбінований",
+            "vi": "{bundleCount} Đá tinh luyện cấp thấp đã gộp",
             "zh-TW": "{bundleCount} 下層精煉石 組合"
           }
         },
@@ -3959,6 +3979,7 @@
             "ru": "{bundleCount} Камень высшей очистки комбинированный",
             "tl": "{bundleCount} Higher Refining Stone ay pinagsama-sama",
             "uk": "{bundleCount} Вищий очисний камінь комбінований",
+            "vi": "{bundleCount} Đá tinh luyện cấp cao đã gộp",
             "zh-TW": "{bundleCount} 高等精煉石 組合"
           }
         },
