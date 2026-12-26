@@ -141,14 +141,27 @@
         return result;
     }
 
-    private Task HandleKeyDownAsync(KeyboardEventArgs e)
+    private async Task HandleKeyDownAsync(KeyboardEventArgs e)
     {
         if (e.Key == "Escape" && this.ModalService.Current?.Options?.DisableBackgroundCancel != true)
         {
-            return this.DismissAsync(this.ModalService.Current?.Instance);
-        }
+            var hasOpenList = false;
+            try
+            {
+                this._jsModule ??= await this.JSRuntime.InvokeAsync<IJSObjectReference>(
+                    "import",
+                    "./_content/HNMO.Web.Shared/Components/Modal/ModalStack.razor.js").ConfigureAwait(true);
+                hasOpenList = await this._jsModule.InvokeAsync<bool>("hasOpenListOrPicker").ConfigureAwait(true);
+            }
+            catch (JSDisconnectedException)
+            {
+            }
 
-        return Task.CompletedTask;
+            if (!hasOpenList)
+            {
+                await this.DismissAsync(this.ModalService.Current?.Instance).ConfigureAwait(true);
+            }
+        }
     }
 
     private Task HandleBackdropClickAsync()
