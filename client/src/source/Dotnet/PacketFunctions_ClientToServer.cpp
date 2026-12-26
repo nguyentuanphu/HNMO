@@ -1547,6 +1547,17 @@ void PacketFunctions_ClientToServer::SendChaosMachineMixRequest(ChaosMachineMixT
     dotnet_SendChaosMachineMixRequest(this->GetHandle(), mixType, socketSlot);
 }
 
+void PacketFunctions_ClientToServer::SendChaosMachineMixRequestExtended(uint16_t mixNumber, BYTE socketSlot, BYTE runCount)
+{
+    static const auto dotnet_SendChaosMachineMixRequestExtended = LoadManagedSymbol<::SendChaosMachineMixRequestExtended>("SendChaosMachineMixRequestExtended");
+    if (!dotnet_SendChaosMachineMixRequestExtended)
+    {
+        return;
+    }
+
+    dotnet_SendChaosMachineMixRequestExtended(this->GetHandle(), mixNumber, socketSlot, runCount);
+}
+
 void PacketFunctions_ClientToServer::SendCraftingDialogCloseRequest()
 {
     static const auto dotnet_SendCraftingDialogCloseRequest = LoadManagedSymbol<::SendCraftingDialogCloseRequest>("SendCraftingDialogCloseRequest");
