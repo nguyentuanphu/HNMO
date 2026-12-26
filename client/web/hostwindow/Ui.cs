@@ -41,6 +41,50 @@ internal static class Ui
     private static readonly IBrush DangerBorder = Brush.Parse("#b5705c");
     private static readonly IBrush PrimaryText = Brush.Parse("#182019");
 
+    public static readonly FontFamily MacDefaultFont = new(".AppleSystemUIFont");
+    public const double VietnameseLineHeightFactor = 1.5;
+    private static bool _vietnameseTypographyRegistered;
+
+    /// <summary>Returns the minimum line height that keeps stacked uppercase Vietnamese marks unclipped.</summary>
+    public static double VietnameseLineHeight(double fontSize) => Math.Ceiling(fontSize * VietnameseLineHeightFactor);
+
+    /// <summary>Registers global TextBlock handlers so every control gets readable Vietnamese font metrics and line height.</summary>
+    public static void ApplyVietnameseTypography()
+    {
+        if (_vietnameseTypographyRegistered)
+        {
+            return;
+        }
+
+        _vietnameseTypographyRegistered = true;
+        Control.LoadedEvent.AddClassHandler<TextBlock>((tb, _) => EnsureVietnameseLineHeight(tb));
+        TextBlock.TextProperty.Changed.AddClassHandler<TextBlock>((tb, _) => EnsureVietnameseLineHeight(tb));
+        TextBlock.FontSizeProperty.Changed.AddClassHandler<TextBlock>((tb, _) => EnsureVietnameseLineHeight(tb));
+    }
+
+    private static void EnsureVietnameseLineHeight(TextBlock tb)
+    {
+        if (OperatingSystem.IsMacOS() &&
+            (tb.FontFamily == FontFamily.Default
+             || string.Equals(tb.FontFamily.Name, "Helvetica", StringComparison.OrdinalIgnoreCase)
+             || string.Equals(tb.FontFamily.Name, "Inter", StringComparison.OrdinalIgnoreCase)))
+        {
+            tb.FontFamily = MacDefaultFont;
+        }
+
+        var size = tb.FontSize;
+        if (double.IsNaN(size) || size <= 0)
+        {
+            return;
+        }
+
+        var minLine = VietnameseLineHeight(size);
+        if (double.IsNaN(tb.LineHeight) || tb.LineHeight < minLine)
+        {
+            tb.LineHeight = minLine;
+        }
+    }
+
     public static TextBlock Text(string text, double size = 12.5, IBrush? brush = null, bool bold = false) => new()
     {
         Text = text,

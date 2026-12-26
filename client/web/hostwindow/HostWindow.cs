@@ -111,6 +111,7 @@ internal sealed partial class HostWindow : Window
 
     public HostWindow(HostSession session)
     {
+        Ui.ApplyVietnameseTypography();
         this._session = session;
         this.Title = "HNMO";
         this.Width = 1080;

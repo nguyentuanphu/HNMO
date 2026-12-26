@@ -708,6 +708,36 @@ public sealed class AvaloniaUiLayoutTests
             Assert.That(phoneCs, Does.Contain("Tag = \"QrFrame\""));
             Assert.That(themeCs, Does.Contain("CheckBoxCheckBackgroundFillChecked"));
             Assert.That(themeCs, Does.Contain("SliderTrackValueFill"));
+            Assert.That(themeCs, Does.Contain("ApplyVietnameseTypography"));
+            Assert.That(File.ReadAllText(Path.Combine(macOsDir, "App.axaml.cs")), Does.Contain("LauncherThemeColors.ApplyVietnameseTypography();"));
+            Assert.That(File.ReadAllText(Path.Combine(macOsDir, "Program.cs")), Does.Contain("DefaultFamilyName = \".AppleSystemUIFont\""));
         });
+    }
+
+    [Test]
+    public void VietnameseUppercaseMarks_DrawnHeightFitsWithinLineHeight()
+    {
+        const string sample = "Ấ Ở Ẫ Ổ";
+        var skName = OperatingSystem.IsMacOS() ? ".AppleSystemUIFont" : null;
+        foreach (var size in new[] { 11.0, 11.5, 12.0, 12.5, 13.0, 14.0, 20.0 })
+        {
+            var lineHeight = LauncherThemeColors.VietnameseLineHeight(size);
+            foreach (var bold in new[] { false, true })
+            {
+                var skStyle = bold ? SkiaSharp.SKFontStyle.Bold : SkiaSharp.SKFontStyle.Normal;
+                using var skTypeface = SkiaSharp.SKTypeface.FromFamilyName(skName, skStyle);
+                using var skFont = new SkiaSharp.SKFont(skTypeface, (float)size);
+                skFont.GetFontMetrics(out var metrics);
+                skFont.MeasureText(sample, out var bounds);
+                Assert.That(bounds.Height, Is.LessThanOrEqualTo(lineHeight), $"'{sample}' taller than line at {size}px bold={bold}");
+                if (OperatingSystem.IsMacOS())
+                {
+                    var naturalLine = -metrics.Ascent + metrics.Descent + metrics.Leading;
+                    var baseline = -metrics.Ascent + ((lineHeight - naturalLine) / 2.0);
+                    Assert.That(baseline + bounds.Top, Is.GreaterThanOrEqualTo(0), $"'{sample}' clipped at top at {size}px bold={bold}");
+                    Assert.That(baseline + bounds.Bottom, Is.LessThanOrEqualTo(lineHeight), $"'{sample}' clipped at bottom at {size}px bold={bold}");
+                }
+            }
+        }
     }
 }
