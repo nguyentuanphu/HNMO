@@ -120,7 +120,8 @@ public sealed class PortOwnerListeningPidTests
     {
         if (OperatingSystem.IsWindows())
         {
-            Assert.That(PortOwner.NormalizePathForComparison(@"C:\hnmo\web\app.exe"), Is.EqualTo(Path.GetFullPath(@"C:\hnmo\web\app.exe")));
+            var samplePath = Path.Combine(Path.GetTempPath(), "hnmo", "web", "app.exe");
+            Assert.That(PortOwner.NormalizePathForComparison(samplePath), Is.EqualTo(Path.GetFullPath(samplePath)));
             return;
         }
 
