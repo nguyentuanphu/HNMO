@@ -49,10 +49,10 @@
     <value>Trao các phần thưởng tham gia Công thành chiến đang chờ khi nhân vật vào game.</value>
   </data>
   <data name="CastleSiegeLandOfTrialsGuardTalkPlugIn_Name" xml:space="preserve">
-    <value>Lính gác Land of Trials (Công thành chiến)</value>
+    <value>Lính gác Cấm địa Hoàng gia (Công thành chiến)</value>
   </data>
   <data name="CastleSiegeLandOfTrialsGuardTalkPlugIn_Description" xml:space="preserve">
-    <value>Cho biết Land of Trials có mở không và phí vào hiện áp dụng.</value>
+    <value>Cho biết Cấm địa Hoàng gia có mở không và phí vào hiện áp dụng.</value>
   </data>
   <data name="MuHelperFeaturePlugIn_Name" xml:space="preserve">
     <value>Tự động chơi</value>
@@ -2060,7 +2060,7 @@
     <value>Lính gác Công thành chiến</value>
   </data>
   <data name="CastleSiegeGuardsmanTalkPlugIn_Description" xml:space="preserve">
-    <value>Cho biết Land of Trials có mở không và phí vào hiện áp dụng.</value>
+    <value>Cho biết Cấm địa Hoàng gia có mở không và phí vào hiện áp dụng.</value>
   </data>
   <data name="GameEventPublisherConfiguration_PublishBossKills_Name" xml:space="preserve">
     <value>Phát việc hạ boss</value>

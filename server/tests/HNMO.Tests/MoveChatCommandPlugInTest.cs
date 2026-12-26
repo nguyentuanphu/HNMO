@@ -187,7 +187,7 @@ public class MoveChatCommandPlugInTest
         var devias = CreateMap(2, "Devias");
         var lostTower = CreateMap(4, "Lost Tower");
         var aida = CreateMap(33, "Aida");
-        var kanturu = CreateMap(37, "Kanturu_I");
+        var kanturu = CreateMap(37, "Kanturu I");
         var elveland = CreateMap(51, "Elvenland");
         var swamp = CreateMap(56, "Swamp Of Calmness");
 

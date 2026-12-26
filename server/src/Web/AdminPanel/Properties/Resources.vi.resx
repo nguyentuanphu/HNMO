@@ -976,7 +976,7 @@
     <value>Thuế cửa hàng NPC</value>
   </data>
   <data name="CastleSiegeLandOfTrialsFee" xml:space="preserve">
-    <value>Phí Land of Trials</value>
+    <value>Phí Cấm địa Hoàng gia</value>
   </data>
   <data name="CastleSiegeTribute" xml:space="preserve">
     <value>Cống nạp</value>
@@ -1000,7 +1000,7 @@
     <value>Tên guild</value>
   </data>
   <data name="CastleSiegeChangeOwnerHint" xml:space="preserve">
-    <value>Đổi chủ thành bắt đầu nhiệm kỳ mới và xóa thuế, cống nạp và quyền vào Land of Trials trước đó.</value>
+    <value>Đổi chủ thành bắt đầu nhiệm kỳ mới và xóa thuế, cống nạp và quyền vào Cấm địa Hoàng gia trước đó.</value>
   </data>
   <data name="CastleSiegeResetCycle" xml:space="preserve">
     <value>Xóa đăng ký và đặt lại về Idle1</value>
@@ -1072,7 +1072,7 @@
     <value>Đổi chủ thành?</value>
   </data>
   <data name="CastleSiegeConfirmOwner" xml:space="preserve">
-    <value>Giao thành cho '{0}'? Thuế, cống nạp và quyền vào Land of Trials trước đó sẽ bị xóa.</value>
+    <value>Giao thành cho '{0}'? Thuế, cống nạp và quyền vào Cấm địa Hoàng gia trước đó sẽ bị xóa.</value>
   </data>
   <data name="CastleSiegeConfirmResetTitle" xml:space="preserve">
     <value>Đặt lại chu kỳ công thành?</value>
