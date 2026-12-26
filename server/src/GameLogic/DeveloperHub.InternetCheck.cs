@@ -38,6 +38,12 @@ public static partial class DeveloperHub
     /// <returns>The result.</returns>
     public static async Task<InternetCheckResult> CheckFromInternetAsync(InternetCheckPlan plan, HttpClient? client = null)
     {
+        if (!InternetCheckPlan.IsAllowed())
+        {
+            var isLinked = HostFeatureSource.Current()?.IsLinked ?? IsHostLinkedToHub().IsLinked;
+            return InternetCheckPlan.OpenPortsLockedResult(isLinked);
+        }
+
         var hub = Url;
         if (hub.Length == 0)
         {
@@ -79,8 +85,8 @@ public static partial class DeveloperHub
         return (status, Refusal(answer)) switch
         {
             (null, _) => Problem("The Hub can't be reached right now. Please check this computer's internet connection.", "Hiện không kết nối được Hub. Vui lòng kiểm tra kết nối Internet của máy này."),
-            (_, { } reason) => Problem(reason.En, reason.Vi),
             (HttpStatusCode.NotFound, _) => Problem("The Hub can't do this check yet.", "Hub chưa hỗ trợ kiểm tra này."),
+            (_, { } reason) => Problem(reason.En, reason.Vi),
             _ => Problem("The Hub could not finish the check. Please try again later.", "Hub không hoàn thành được lần kiểm tra. Vui lòng thử lại sau."),
         };
     }

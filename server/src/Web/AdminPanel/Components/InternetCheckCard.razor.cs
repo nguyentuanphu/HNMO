@@ -9,6 +9,7 @@ using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -18,17 +19,56 @@ using Microsoft.Extensions.Logging;
 /// <summary>
 /// The card with which the host lets the hub try the public ports from the internet.
 /// </summary>
-public partial class InternetCheckCard : ComponentBase
+public partial class InternetCheckCard : ComponentBase, IDisposable
 {
+    private readonly PageLanguage _language = new();
+
     private InternetCheckResult? _result;
+    private IHubFeatureGate? _subscribedGate;
     private bool _linked;
     private bool _busy;
+    private bool _disposed;
+
+    /// <summary>Gets or sets an optional Hub-link status hint supplied by the parent page.</summary>
+    [Parameter]
+    public bool? HubLinked { get; set; }
 
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = null!;
 
+    private bool IsOpenPortsAllowed => InternetCheckPlan.IsAllowed();
+
+    private bool IsEffectivelyLinked => this._linked && (HostFeatureSource.Current()?.IsLinked ?? true);
+
+    private bool CanRun => this.IsOpenPortsAllowed && this.IsEffectivelyLinked;
+
     /// <inheritdoc />
-    protected override void OnInitialized() => this._linked = this.IsLinked();
+    public void Dispose()
+    {
+        this._disposed = true;
+        if (this._subscribedGate is not null)
+        {
+            this._subscribedGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
+            this._subscribedGate = null;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        this._subscribedGate = this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+        this._subscribedGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
+        this._linked = this.HubLinked ?? this.IsLinked();
+    }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (this.HubLinked is { } hubLinked)
+        {
+            this._linked = hubLinked;
+        }
+    }
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
@@ -84,6 +124,23 @@ public partial class InternetCheckCard : ComponentBase
             : L("Everything players need can be reached from the internet.", "Mọi thứ người chơi cần đều kết nối được từ Internet.");
     }
 
+    private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
+    {
+        if (this._disposed)
+        {
+            return;
+        }
+
+        _ = this._language.InvokeAsync(this.InvokeAsync, () =>
+        {
+            if (!this._disposed)
+            {
+                this._linked = this.HubLinked ?? this.IsLinked();
+                this.StateHasChanged();
+            }
+        });
+    }
+
     private bool IsLinked() =>
         (this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus() ?? DeveloperHub.IsHostLinkedToHub()).IsLinked;
 
@@ -98,9 +155,14 @@ public partial class InternetCheckCard : ComponentBase
         this._result = null;
         try
         {
-            // Asked anew: the role or the link can have been taken away while the page was open.
+            // Asked anew: the role, the link, or the open-ports rule can have changed while the page was open.
             this._linked = this.IsLinked();
-            if (this._linked && await this.IsAdministratorAsync().ConfigureAwait(true)
+            if (!this.CanRun)
+            {
+                return;
+            }
+
+            if (await this.IsAdministratorAsync().ConfigureAwait(true)
                 && this.ServiceProvider.GetService<IInternetCheckService>() is { } check)
             {
                 this._result = await check.RunAsync().ConfigureAwait(true);

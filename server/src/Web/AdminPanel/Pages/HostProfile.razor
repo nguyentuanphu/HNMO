@@ -178,7 +178,7 @@ else
         <AuthorizeView Policy="@AdminPolicies.Administrator">
             <Authorized>
                 <div class="col-12">
-                    <InternetCheckCard />
+                    <InternetCheckCard HubLinked="this._hubLinkStatus.IsLinked" />
                 </div>
                 <div class="col-12">
                     <CloudflareTunnelCard />

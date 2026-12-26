@@ -10,11 +10,17 @@
                     @L("The HNMO Hub tries once to reach the public ports of your running seasons, as a player outside your home would. It never tries the admin panel or the database, and it doesn't store the result.", "HNMO Hub thử kết nối một lần tới các cổng công khai của các season đang chạy, giống như người chơi ở ngoài nhà bạn. Hub không bao giờ thử trang quản trị hay cơ sở dữ liệu, và không lưu kết quả.")
                 </p>
 
-                @if (!this._linked)
+                @if (!this.IsEffectivelyLinked)
                 {
                     <div class="alert alert-warning py-2 small" id="internet-check-unlinked" role="status">
-                        @L("The button is off because this server is not linked to a Hub account. The Hub only tests servers whose host it knows. Link the account by signing in with Google on this computer.", "Nút này đang tắt vì máy chủ chưa liên kết với tài khoản Hub. Hub chỉ kiểm tra máy chủ của host mà nó biết. Hãy liên kết bằng cách đăng nhập Google trên máy này.")
+                        @L("The button is off because this server is not linked to a Hub account. Opening ports and checking them from the internet need a linked account. Link the account by signing in with Google on this computer.", "Nút này đang tắt vì máy chủ chưa liên kết với tài khoản Hub. Mở cổng và kiểm tra từ Internet cần tài khoản đã liên kết. Hãy liên kết bằng cách đăng nhập Google trên máy này.")
                         <a href="host-profile#host-hub-link">@L("Link the Hub account", "Liên kết tài khoản Hub")</a>
+                    </div>
+                }
+                else if (!this.IsOpenPortsAllowed)
+                {
+                    <div class="alert alert-info py-2 small" id="internet-check-locked" role="status">
+                        @L("Checking from the internet is off for this server because opening ports in the router is turned off.", "Kiểm tra từ Internet đang tắt cho máy chủ này vì chức năng mở cổng trên router đang tắt.")
                     </div>
                 }
 
@@ -61,7 +67,7 @@
                     </p>
                 }
 
-                <button type="button" class="btn btn-sm btn-primary" id="internet-check-run" title="@L("Let the Hub try the public ports of the running seasons", "Để Hub thử các cổng công khai của các season đang chạy")" disabled="@(this._busy || !this._linked)" @onclick="this.RunAsync">
+                <button type="button" class="btn btn-sm btn-primary" id="internet-check-run" title="@L("Let the Hub try the public ports of the running seasons", "Để Hub thử các cổng công khai của các season đang chạy")" disabled="@(this._busy || !this.CanRun)" @onclick="this.RunAsync">
                     @(this._busy ? L("Checking, about 10 seconds…", "Đang kiểm tra, khoảng 10 giây…") : L("Check now", "Kiểm tra ngay"))
                 </button>
             </div>

@@ -15,6 +15,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.GameLogic;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 
 /// <summary>The host's side of the internet check: which ports the hub is asked for, and what its answer means (i380).</summary>
@@ -54,6 +55,7 @@ public sealed class InternetCheckTests
     [TearDown]
     public void TearDown()
     {
+        HostFeatureSource.Use(null);
         Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, this._hub);
         DeveloperHub.StateFile = this._stateFile;
         DeveloperHub.MachineId = this._machine;
@@ -158,6 +160,11 @@ public sealed class InternetCheckTests
     {
         var plan = Plan(new HostSettings { AdminPort = 45950, DatabasePort = 45960 }, [8080, 44406, 45901, 45950, 45951, 45953, 45960, 45980]);
         Assert.That(plan.Request!["gamePorts"]!.AsArray().Select(p => (int)p!), Is.EqualTo(new[] { 45901 }));
+
+        var sharedPlan = Plan(
+            new HostSettings { AdminPort = 45950, DatabasePort = 45960, StandaloneSharedHostMode = true },
+            [8080, 44406, 45901, 45950, 45951, 45952, 45953, 45954, 45960, 45980]);
+        Assert.That(sharedPlan.Request!["gamePorts"]!.AsArray().Select(p => (int)p!), Is.EqualTo(new[] { 45901 }));
     }
 
     /// <summary>Only a website which the host really set with https is opened.</summary>
@@ -243,19 +250,47 @@ public sealed class InternetCheckTests
     /// <param name="body">The hub's text.</param>
     /// <param name="english">What the host reads.</param>
     /// <returns>The task.</returns>
-    [TestCase(HttpStatusCode.TooManyRequests, """{"error":"limit","detailEn":"Too many checks.","detailVi":"Quá nhiều lần."}""", "Too many checks.")]
-    [TestCase(HttpStatusCode.NotFound, "<html>not found</html>", "can't do this check yet")]
-    [TestCase(HttpStatusCode.InternalServerError, "", "try again later")]
-    [TestCase(HttpStatusCode.OK, "<html>", "try again later")]
-    [TestCase(null, "secret details", "can't be reached")]
-    public async Task SaysWhyTheCheckWasNotPossible(HttpStatusCode? status, string body, string english)
+    [TestCase(HttpStatusCode.TooManyRequests, """{"error":"limit","detailEn":"Too many checks.","detailVi":"Quá nhiều lần."}""", "Too many checks.", "Quá nhiều lần.")]
+    [TestCase(HttpStatusCode.NotFound, "<html>not found</html>", "can't do this check yet", "Hub chưa hỗ trợ kiểm tra này.")]
+    [TestCase(HttpStatusCode.NotFound, """{"error":"not_found","detailEn":"Not Found"}""", "can't do this check yet", "Hub chưa hỗ trợ kiểm tra này.")]
+    [TestCase(HttpStatusCode.InternalServerError, "", "try again later", "thử lại sau")]
+    [TestCase(HttpStatusCode.OK, "<html>", "try again later", "thử lại sau")]
+    [TestCase(null, "secret details", "can't be reached", "không kết nối được Hub")]
+    public async Task SaysWhyTheCheckWasNotPossible(HttpStatusCode? status, string body, string english, string vietnamese)
     {
         SaveLink();
         var result = await DeveloperHub.CheckFromInternetAsync(Plan(new HostSettings(), AllFour), new HttpClient(new Hub((status, body)))).ConfigureAwait(false);
 
         Assert.That(result.Items, Is.Empty);
         Assert.That(result.ProblemEn, Does.Contain(english).And.Not.Contain("secret").And.Not.Contain("<"));
-        Assert.That(result.ProblemVi, Is.Not.Null.And.Not.Empty.And.Not.EqualTo(result.ProblemEn));
+        Assert.That(result.ProblemVi, Does.Contain(vietnamese).And.Not.EqualTo(result.ProblemEn));
+    }
+
+    /// <summary>The check follows the open-ports rule: when locked for the host (even if linked), nothing is sent to the Hub.</summary>
+    /// <param name="isLinked">Whether the host is linked to a Hub account.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task FollowsOpenPortsRuleAndSendsNothingWhenLockedAsync(bool isLinked)
+    {
+        SaveLink();
+        var hub = new Hub((HttpStatusCode.OK, """{"items":[{"role":"web","port":8080,"status":"pass","detailEn":"open","detailVi":"mở"}]}"""));
+        var switches = isLinked
+            ? new HostFeatureSwitches(new Dictionary<string, bool> { [HostFeatureKeys.OpenPorts] = false })
+            : null;
+        HostFeatureSource.Use(now => new HostFeatureRules(isLinked, null, now, hostSwitches: switches));
+
+        var lockedResult = await DeveloperHub.CheckFromInternetAsync(Plan(new HostSettings(), AllFour), new HttpClient(hub)).ConfigureAwait(false);
+        Assert.That(lockedResult.Items, Is.Empty);
+        Assert.That(lockedResult.ProblemEn, Is.Not.Null.And.Not.Empty);
+        Assert.That(lockedResult.ProblemVi, Is.Not.Null.And.Not.Empty.And.Not.EqualTo(lockedResult.ProblemEn));
+        Assert.That(hub.Bodies, Is.Empty, "must not query the Hub when open-ports is locked");
+
+        HostFeatureSource.Use(now => new HostFeatureRules(true, null, now));
+        var unlockedResult = await DeveloperHub.CheckFromInternetAsync(Plan(new HostSettings(), AllFour), new HttpClient(hub)).ConfigureAwait(false);
+        Assert.That(unlockedResult.ProblemEn, Is.Null);
+        Assert.That(unlockedResult.Items.Single().State, Is.EqualTo(InternetCheckState.Open));
+        Assert.That(hub.Bodies, Has.Count.EqualTo(1));
     }
 
     /// <summary>Without a link, without a running season or with the hub off, nothing is sent.</summary>

@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using System.Net;
 using System.Text.Json.Nodes;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 
 /// <summary>What the hub found out about one port or address.</summary>
@@ -68,6 +69,11 @@ public sealed record InternetCheckPlan(JsonObject? Request, IReadOnlySet<int> Li
         foreach (var season in HnmoSeasonInstance.AllSeasons)
         {
             open.Remove(settings.AdminPort + season.AdminPortOffset);
+        }
+
+        if (HnmoSeasonInstance.IsStandaloneSharedHostEnabled(settings))
+        {
+            open.Remove(settings.AdminPort + HnmoSeasonInstance.SplitSeasonSixAdminPortOffset);
         }
 
         var notTested = new List<InternetCheckItem>();
@@ -151,6 +157,21 @@ public sealed record InternetCheckPlan(JsonObject? Request, IReadOnlySet<int> Li
             }
         }
     }
+
+    /// <summary>Gets whether checking ports from the internet is allowed under <see cref="HostFeatureKeys.OpenPorts"/>.</summary>
+    /// <returns><see langword="true"/> when allowed; otherwise <see langword="false"/>.</returns>
+    public static bool IsAllowed() => HostFeatureSource.IsAllowed(HostFeatureKeys.OpenPorts);
+
+    /// <summary>Returns the localized refusal result when <see cref="HostFeatureKeys.OpenPorts"/> is locked.</summary>
+    /// <param name="isLinked">Whether the host is linked to a Hub account.</param>
+    /// <returns>The localized <see cref="InternetCheckResult"/>.</returns>
+    public static InternetCheckResult OpenPortsLockedResult(bool isLinked) => isLinked
+        ? new([],
+            "Checking from the internet is off for this server because opening ports in the router is turned off.",
+            "Kiểm tra từ Internet đang tắt cho máy chủ này vì chức năng mở cổng trên router đang tắt.")
+        : new([],
+            "Checking ports from the internet needs a Google account. Sign in with Google on the Host profile page.",
+            "Cần đăng nhập Google để kiểm tra cổng từ Internet. Hãy đăng nhập ở trang Hồ sơ máy chủ.");
 
     /// <summary>Reads the hub's answer.</summary>
     /// <param name="answer">The answer.</param>

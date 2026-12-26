@@ -21,6 +21,12 @@ public sealed class InternetCheckService(IHostSettingsService settings) : IInter
     /// <inheritdoc />
     public Task<InternetCheckResult> RunAsync()
     {
+        if (!InternetCheckPlan.IsAllowed())
+        {
+            var isLinked = HostFeatureSource.Current()?.IsLinked ?? DeveloperHub.IsHostLinkedToHub().IsLinked;
+            return Task.FromResult(InternetCheckPlan.OpenPortsLockedResult(isLinked));
+        }
+
         // Every season runs as its own program on this computer: what really listens is the same for all of them.
         var listening = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners();
         return DeveloperHub.CheckFromInternetAsync(InternetCheckPlan.Create(settings.Load(), listening));
