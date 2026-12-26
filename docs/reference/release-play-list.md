@@ -20,12 +20,12 @@ npx playwright test tests/e2e/play-list.spec.ts
 | 3 | Warp | Move between Lorencia and Devias | ~20 s |
 | 4 | Fight | Exit east gate, attack and damage/kill monster | ~30 s |
 | 5 | Pick up | Collect dropped item/zen | ~15 s |
-| 6 | NPC shop | Talk to Hanzo Blacksmith (`.rml-npc_shop #panel`), buy an item, and verify bag count increases | ~20 s |
-| 7 | Drop | Drop an item from bag and verify bag count decreases by 1 | ~10 s |
-| 8 | Vault | Talk to Safety Guardian (`.rml-storage #panel`), move 1 item to vault, verify bag `-1` and vault `+1` | ~20 s |
+| 6 | NPC shop | Talk to Hanzo Blacksmith (`.rml-npc_shop #panel`), buy the smallest item (grid origin `15, 50`), and verify bag count increases | ~20 s |
+| 7 | Drop | Pick a walkable tile beside the hero (`walkableTapPoint`), drop an item from bag, and verify bag count decreases by 1 | ~10 s |
+| 8 | Vault | Talk to Safety Guardian (`.rml-storage #panel`), move 1 item to vault (container `2`), verify bag `-1` and vault `+1` | ~20 s |
 | 9 | Mix (window opens) | Talk to Chaos Goblin in Noria and verify `.rml-mix_inventory #panel` window opens (skipped on Classic; does not execute a full mix) | ~20 s |
-| 10 | Quest (window opens) | Talk to Elf Soldier in Lorencia and verify `.rml-npc_dialogue #panel` window opens | ~15 s |
-| 11 | Guild (window opens) | Talk to Guild Master in Devias and verify `.rml-guild_info #panel` / dialogue window opens | ~15 s |
+| 10 | Quest (window opens) | Talk to Elf Soldier in Lorencia (or Sevina in Devias on Classic) and verify `.rml-npc_dialogue #panel` / `.rml-npc_quest #panel` window opens | ~15 s |
+| 11 | Guild (window opens) | Talk to Guild Master in Devias and verify `.rml-guild_info #panel` / dialogue window opens (or level >= 150 message) | ~15 s |
 | 12 | One event (readiness check) | Fails if the season has no supported event (`bloodCastle`/`devilSquare`); otherwise verifies `resolveLiveEventPlan` readiness (does not enter a timed live event) | ~10 s |
 | 13 | Log out & in again | Re-enter character; verify zen, level, and exact `bagSnapshot` items persist | ~20 s |
 | 14 | Party | 2-player invite, accept, 2-member state, leave | ~30 s |

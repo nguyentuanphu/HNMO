@@ -94,8 +94,21 @@ const mobileNavigation = new AccountMobileNavigation(() => language, id => { voi
 let escrow: EscrowAccountHandle | null = null;
 let txHistory: AccountTransactionHistory | null = null;
 
+const failedModuleLoads = new Map<string, number>();
+
+/** Loads a part of the page. The browser remembers a module whose download failed and doesn't ask for it again, so every further try needs an address of its own. */
+async function loadModule<T>(path: string, firstTry: () => Promise<T>): Promise<T> {
+  const failed = failedModuleLoads.get(path) ?? 0;
+  try {
+    return failed === 0 ? await firstTry() : await import(`${path}?retry=${failed}`) as T;
+  } catch (error) {
+    failedModuleLoads.set(path, failed + 1);
+    throw error;
+  }
+}
+
 function ensurePlayModule(): Promise<unknown> {
-  return playModulePromise ??= import('./accountPlay.js').then((module) => { playModuleLoaded = true; return module; }, (error) => {
+  return playModulePromise ??= loadModule('./accountPlay.js', () => import('./accountPlay.js')).then((module) => { playModuleLoaded = true; return module; }, (error) => {
     playModulePromise = null;
     throw error;
   });
@@ -103,7 +116,7 @@ function ensurePlayModule(): Promise<unknown> {
 
 function ensureIntegrations(): Promise<AccountIntegrations> {
   if (integrations) return Promise.resolve(integrations);
-  return integrationsPromise ??= import('./accountIntegrations.js').then(({ AccountIntegrations }) => {
+  return integrationsPromise ??= loadModule('./accountIntegrations.js', () => import('./accountIntegrations.js')).then(({ AccountIntegrations }) => {
     const instance = new AccountIntegrations({ getCredentials: () => credentials, getLanguage: () => language }, logOut);
     integrations = instance;
     instance.refreshLanguage();
@@ -121,7 +134,7 @@ function ensureIntegrations(): Promise<AccountIntegrations> {
 
 function ensureMissions(): Promise<AccountMissions> {
   if (missions) return Promise.resolve(missions);
-  return missionsPromise ??= import('./accountMissions.js').then(({ AccountMissions }) => {
+  return missionsPromise ??= loadModule('./accountMissions.js', () => import('./accountMissions.js')).then(({ AccountMissions }) => {
     const instance = new AccountMissions({ language: () => language, request, error: showError });
     missions = instance;
     instance.updateCharacters(snapshot?.characters.map(c => c.name) ?? []);
@@ -141,7 +154,7 @@ function ensureMissions(): Promise<AccountMissions> {
 
 function ensureVip(): Promise<AccountVip> {
   if (vip) return Promise.resolve(vip);
-  return vipPromise ??= import('./accountVip.js').then(({ AccountVip }) => {
+  return vipPromise ??= loadModule('./accountVip.js', () => import('./accountVip.js')).then(({ AccountVip }) => {
     const instance = new AccountVip({
       language: () => language,
       accountKey: () => snapshot?.loginName ?? '',
@@ -165,7 +178,7 @@ function ensureVip(): Promise<AccountVip> {
 
 function ensureGiftBox(): Promise<AccountGiftBox> {
   if (giftBox) return Promise.resolve(giftBox);
-  return rewardsPromise ??= import('./accountGiftBox.js').then(({ AccountGiftBox }) => {
+  return rewardsPromise ??= loadModule('./accountGiftBox.js', () => import('./accountGiftBox.js')).then(({ AccountGiftBox }) => {
     const instance = new AccountGiftBox({ language: () => language, request, changed: () => { void refresh(snapshot?.page ?? 0); }, error: () => showMessage('serverError') });
     giftBox = instance;
     const rewardsPanel = document.getElementById('account-rewards');
@@ -184,9 +197,9 @@ function ensureGiftBox(): Promise<AccountGiftBox> {
 
 function ensureSecurityModules(): Promise<void> {
   return securityPromise ??= Promise.all([
-    import('./accountPassword.js'),
-    import('./accountEmail.js'),
-    import('./accountTrackerPrivacy.js'),
+    loadModule('./accountPassword.js', () => import('./accountPassword.js')),
+    loadModule('./accountEmail.js', () => import('./accountEmail.js')),
+    loadModule('./accountTrackerPrivacy.js', () => import('./accountTrackerPrivacy.js')),
   ]).then(([{ mountAccountPasswordForm }, { AccountEmail }, { AccountTrackerPrivacy }]) => {
     const security = element('account-security');
     mountAccountPasswordForm(security, { text: t, request, message: showMessage, error: showError, changed: passwordChanged });
@@ -204,7 +217,7 @@ function ensureSecurityModules(): Promise<void> {
 
 function ensureEscrow(): Promise<EscrowAccountHandle> {
   if (escrow) return Promise.resolve(escrow);
-  return escrowPromise ??= import('./escrowAccount.js').then(({ mountEscrowContractsSection }) => {
+  return escrowPromise ??= loadModule('./escrowAccount.js', () => import('./escrowAccount.js')).then(({ mountEscrowContractsSection }) => {
     const escrowSection = element('account-escrow');
     const escrowHost = node('div');
     escrowSection.append(escrowHost);
@@ -220,7 +233,7 @@ function ensureEscrow(): Promise<EscrowAccountHandle> {
 
 function ensureTxHistory(): Promise<AccountTransactionHistory> {
   if (txHistory) return Promise.resolve(txHistory);
-  return txHistoryPromise ??= import('./accountHistory.js').then(({ AccountTransactionHistory }) => {
+  return txHistoryPromise ??= loadModule('./accountHistory.js', () => import('./accountHistory.js')).then(({ AccountTransactionHistory }) => {
     const instance = new AccountTransactionHistory({
       language: () => language,
       loginName: () => snapshot?.loginName ?? '',
@@ -485,7 +498,7 @@ function showStoredItem(dialog: HTMLDialogElement, location: AccountTextKey, nam
     value.append(node('code', serial));
     facts.append(node('dt', t('storedItemSerial')), value);
     dialog.append(node('p', t('storedItemHistoryLimit')), itemHistoryLink(t('itemHistory'), serial));
-    void import('./accountStoredItemHistory.js').then(({ appendStoredItemHistory }) => {
+    void loadModule('./accountStoredItemHistory.js', () => import('./accountStoredItemHistory.js')).then(({ appendStoredItemHistory }) => {
       appendStoredItemHistory(dialog, serial, language);
     });
   } else {

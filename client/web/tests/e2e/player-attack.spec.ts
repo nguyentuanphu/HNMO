@@ -1,0 +1,107 @@
+// Two players, like on the desktop: a click on a peaceful player starts no fight, with Ctrl held it does; and what one
+// of them takes off or puts on is seen by the other.
+import { test, expect, type Page } from '@playwright/test';
+import {
+  BAG, BAG_GRID_ORIGIN, HELM_SLOT_CENTRE, bagSlots, clickAt, dismissOnboarding, enterWorld, expectNoPageErrors, gridSlotPoint,
+  moveAndLand, openInventory, panelPoint, screenPointOf, walkIntoView, type GameView,
+} from './helpers.js';
+
+interface Seen { name: string; kind: string; equipment?: { helm?: { group: number; number: number } | null } }
+interface FightGame {
+  hero: { name: string };
+  online: {
+    characters: Map<number, Seen>; hero: { isWalking: boolean }; walkTo(cell: { x: number; y: number }): boolean;
+    connection: { send(direction: string, name: string, fields: { TargetId?: number }): void };
+  };
+  combat: { target: Seen | null };
+}
+type Win = Window & { __game: FightGame; __hits?: number[] };
+type BagWin = Window & { __game: GameView };
+
+const nameOf = (page: Page) => page.evaluate(() => (window as unknown as Win).__game.hero.name);
+const targetOf = (page: Page) => page.evaluate(() => (window as unknown as Win).__game.combat.target?.name ?? null);
+
+async function pair(browser: import('@playwright/test').Browser, first: string, second: string) {
+  const contexts = [await browser.newContext(), await browser.newContext()];
+  const pages = [await contexts[0].newPage(), await contexts[1].newPage()];
+  const errors: string[] = [];
+  for (const page of pages) page.on('pageerror', (error) => errors.push(error.message));
+  await enterWorld(pages[0], first);
+  await enterWorld(pages[1], second);
+  await Promise.all(pages.map((page) => dismissOnboarding(page)));
+  await Promise.all(pages.map((page) => moveAndLand(page, 'lorencia')));
+  return { a: pages[0], b: pages[1], errors, close: () => Promise.all(contexts.map((context) => context.close())) };
+}
+
+test('a click on another player attacks only with Ctrl', async ({ browser }) => {
+  test.setTimeout(10 * 60_000);
+  const { a, b, errors, close } = await pair(browser, 'test7', 'test8');
+  try {
+    // Out of the town's safe zone, on the way to the spiders (combat.spec.ts).
+    for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }]) {
+      await a.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
+      await expect.poll(() => a.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
+    }
+    await walkIntoView(a, b);
+    await expect.poll(() => b.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
+    const enemy = await nameOf(b);
+    await a.evaluate(() => {
+      const w = window as unknown as Win, { connection } = w.__game.online, send = connection.send;
+      w.__hits = [];
+      connection.send = function (direction, name, fields) {
+        if (name === 'HitRequest') w.__hits!.push(fields.TargetId ?? -1);
+        return send.call(this, direction, name, fields);
+      };
+    });
+    const id = await a.evaluate((name) => [...(window as unknown as Win).__game.online.characters].find(([, c]) => c.name === name)?.[0], enemy);
+
+    await clickAt(a, (await screenPointOf(a, enemy))!);
+    await a.waitForTimeout(2_000);
+    expect(await targetOf(a)).not.toBe(enemy);
+    expect(await a.evaluate(() => (window as unknown as Win).__hits)).not.toContain(id);
+
+    await a.keyboard.down('Control');
+    await expect(async () => {
+      await clickAt(a, (await screenPointOf(a, enemy))!);
+      await expect.poll(() => a.evaluate(() => (window as unknown as Win).__hits), { timeout: 5_000 }).toContain(id);
+    }).toPass({ timeout: 60_000 });
+    await a.screenshot({ path: 'test-results/player-attack.png' });
+    await a.keyboard.up('Control');
+    await expectNoPageErrors(errors);
+  } finally {
+    await Promise.all([moveAndLand(a, 'lorencia'), moveAndLand(b, 'lorencia')]).catch(() => undefined);
+    await close();
+  }
+});
+
+test('what a player takes off and puts on is seen by the others', async ({ browser }) => {
+  test.setTimeout(10 * 60_000);
+  const { a, b, errors, close } = await pair(browser, 'test8', 'test400');
+  try {
+    await walkIntoView(a, b);
+    const wearer = await nameOf(b);
+    const helmSeen = () => a.evaluate((name) => {
+      const seen = [...(window as unknown as Win).__game.online.characters.values()].find((c) => c.name === name);
+      return seen ? Boolean(seen.equipment?.helm) : null;
+    }, wearer);
+    await openInventory(b);
+    test.skip(!(await bagSlots(b)).includes(2), 'this character wears no helm');
+    await expect.poll(helmSeen).toBe(true);
+    const free = await b.evaluate((bag) => {
+      const inventory = (window as unknown as BagWin).__game.inventory, helm = inventory.items.get(2)!;
+      for (let s = bag.firstSlot; s < bag.firstSlot + bag.columns * bag.rows; s++) if (inventory.fits(inventory.items, bag, s, helm, null)) return { slot: s, width: helm.width, height: helm.height };
+      return null;
+    }, BAG);
+    test.skip(!free, 'no room in the bag for the helm');
+    const helm = await panelPoint(b, 'my_inventory', HELM_SLOT_CENTRE.x, HELM_SLOT_CENTRE.y);
+    await clickAt(b, helm);
+    await clickAt(b, await gridSlotPoint(b, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, free!.slot, free!));
+    await expect.poll(helmSeen).toBe(false);
+    await clickAt(b, await gridSlotPoint(b, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, free!.slot));
+    await clickAt(b, helm);
+    await expect.poll(helmSeen).toBe(true);
+    await expectNoPageErrors(errors);
+  } finally {
+    await close();
+  }
+});

@@ -1127,7 +1127,8 @@ void CServerSelWin::QueueThemeForRealm(GameLogic::SeasonNine::RealmKey realm)
     }
     else if (UI::RmlBridge::GetActiveThemeName() == "s9")
     {
-        std::string restored = StringUtils::WideToNarrow(GameConfig::GetInstance().GetRmlTheme().c_str());
+        std::string restored = UI::RmlBridge::ResolvePlayerThemeName(
+            StringUtils::WideToNarrow(GameConfig::GetInstance().GetRmlTheme().c_str()));
         if (restored.empty() || restored == "s9")
         {
             restored = "legacy";

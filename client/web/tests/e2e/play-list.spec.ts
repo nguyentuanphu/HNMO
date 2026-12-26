@@ -1,6 +1,14 @@
 // Fixed pre-release Play List E2E suite across all four realms (Season 6.3, Season 9, Arena, Classic 0.97d).
 // Covers: log in, create character, warp, fight, pick up, drop, NPC shop, vault, trade, personal store,
 // mix, quest, party, guild, one event, and log out + log in again with state persisted.
+//
+// Server setup notes (PostgreSQL-backed):
+// - Set HNMO_TEST_ACCOUNTS=1 BEFORE the first start of an empty database so test3/test5/test6 are seeded
+//   in both the shared `hnmo` DB and each realm DB (`hnmo_s6`, `hnmo_s9`, `hnmo_classic`, `hnmo_arena`).
+// - Set HNMO_PORT_OFFSET=3000 (and custom WebPort/AdminUrl/ConnectServerPort/DatabasePort) when another
+//   server is on the default ports.
+// - Point --HNMO:VendorPath (or hnmo-settings.json VendorPath) to `client/web/node_modules` so
+//   `/vendor/three/build/three.module.min.js` loads (without it, ?devlogin=1 never reveals #username).
 import { expect, type Page } from '@playwright/test';
 import {
   BAG,
