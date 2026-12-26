@@ -181,6 +181,9 @@ test('fits 1024x768 and phone sideways (844x390 landscape) cleanly without horiz
       expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
       expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
     }
+    if (process.env.LIVE_WATCH_PICTURES) {
+      await page.screenshot({ path: `${process.env.LIVE_WATCH_PICTURES}/watch-${viewport.width}x${viewport.height}.png` });
+    }
   }
 });
 
@@ -239,6 +242,9 @@ test('account page Live View tabs fit 1024x768 and phone sideways (844x390) with
       await page.locator(`#hnmoLiveTab-${tab}`).click();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       expect(overflow, `no horizontal overflow on tab ${tab} at ${viewport.width}x${viewport.height}`).toBe(false);
+      if (process.env.LIVE_WATCH_PICTURES && (tab === 'stats' || tab === 'map')) {
+        await page.screenshot({ path: `${process.env.LIVE_WATCH_PICTURES}/account-live-${viewport.width}x${viewport.height}-${tab}.png` });
+      }
     }
   }
 });
