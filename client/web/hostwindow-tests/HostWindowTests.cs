@@ -899,6 +899,146 @@ public sealed class HostWindowTests
         return Task.CompletedTask;
     });
 
+    [Test]
+    public Task ProcessChecksRunOffUiThreadWithoutBlockingDispatcher() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        var uiThreadId = Environment.CurrentManagedThreadId;
+
+        async Task AssertDispatcherResponsiveAsync()
+        {
+            var uiRan = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Dispatcher.UIThread.Post(() => uiRan.TrySetResult(Environment.CurrentManagedThreadId));
+            var callbackThreadId = await uiRan.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.That(callbackThreadId, Is.EqualTo(uiThreadId));
+        }
+
+        // 1. PollAsync -> FollowMissingAsync: both RunningCheck and InstallingCheck run off the UI thread.
+        hnmo.GoAway();
+        var runningEntered = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var installingEntered = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseRunning = new ManualResetEventSlim(false);
+        using var releaseInstalling = new ManualResetEventSlim(false);
+        session.RunningCheck = _ =>
+        {
+            runningEntered.TrySetResult(Environment.CurrentManagedThreadId);
+            releaseRunning.Wait(TimeSpan.FromSeconds(5));
+            return null;
+        };
+        session.InstallingCheck = _ =>
+        {
+            installingEntered.TrySetResult(Environment.CurrentManagedThreadId);
+            releaseInstalling.Wait(TimeSpan.FromSeconds(5));
+            return false;
+        };
+
+        var poll = session.PollAsync();
+        try
+        {
+            Assert.That(await runningEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)), Is.Not.EqualTo(uiThreadId), "PollAsync RunningCheck");
+            Assert.That(poll.IsCompleted, Is.False);
+            await AssertDispatcherResponsiveAsync();
+            releaseRunning.Set();
+
+            Assert.That(await installingEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)), Is.Not.EqualTo(uiThreadId), "PollAsync InstallingCheck");
+            Assert.That(poll.IsCompleted, Is.False);
+            await AssertDispatcherResponsiveAsync();
+        }
+        finally
+        {
+            releaseRunning.Set();
+            releaseInstalling.Set();
+        }
+
+        await poll;
+
+        // 2. StartAsync -> StartCoreAsync: RunningCheck runs off the UI thread.
+        var startEntered = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseStart = new ManualResetEventSlim(false);
+        session.RunningCheck = _ =>
+        {
+            startEntered.TrySetResult(Environment.CurrentManagedThreadId);
+            releaseStart.Wait(TimeSpan.FromSeconds(5));
+            return (1234, DateTimeOffset.UtcNow);
+        };
+
+        var start = session.StartAsync();
+        try
+        {
+            Assert.That(await startEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)), Is.Not.EqualTo(uiThreadId), "StartAsync RunningCheck");
+            Assert.That(start.IsCompleted, Is.False);
+            await AssertDispatcherResponsiveAsync();
+        }
+        finally
+        {
+            releaseStart.Set();
+        }
+
+        Assert.That(await start, Is.True);
+
+        // 3. StopAsync -> IsGoneAsync: RunningCheck runs off the UI thread.
+        using var healthyHnmo = new FakeHnmo("en");
+        using var stopSession = new HostSession(healthyHnmo.Root, TraySettings.Load(healthyHnmo.Root), () => { });
+        healthyHnmo.Answers["/api/control/shutdown"] = (200, """{"ok":true}""");
+        var stopEntered = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseStop = new ManualResetEventSlim(false);
+        stopSession.RunningCheck = _ =>
+        {
+            stopEntered.TrySetResult(Environment.CurrentManagedThreadId);
+            releaseStop.Wait(TimeSpan.FromSeconds(5));
+            return null;
+        };
+
+        var stop = stopSession.StopAsync();
+        try
+        {
+            Assert.That(await stopEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)), Is.Not.EqualTo(uiThreadId), "StopAsync RunningCheck");
+            Assert.That(stop.IsCompleted, Is.False);
+            await AssertDispatcherResponsiveAsync();
+            healthyHnmo.GoAway();
+        }
+        finally
+        {
+            releaseStop.Set();
+        }
+
+        Assert.That(await stop, Is.True, stopSession.LastError);
+    });
+
+    [Test]
+    public Task FollowMissingStopsAfterLeaveWhileRunningCheckIsInFlight() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        hnmo.GoAway();
+        var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim(false);
+        var installingCalled = false;
+        session.RunningCheck = _ =>
+        {
+            entered.TrySetResult(true);
+            release.Wait(TimeSpan.FromSeconds(5));
+            return null;
+        };
+        session.InstallingCheck = _ =>
+        {
+            installingCalled = true;
+            return true;
+        };
+
+        var poll = session.PollAsync();
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            session.Leave();
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        await poll;
+        Assert.That(installingCalled, Is.False);
+        Assert.That(session.Updating, Is.False);
+    });
+
     private Task RunAsync(string language, Func<FakeHnmo, HostSession, HostWindow, Task> test) => this._session.Dispatch(
         async () =>
         {
