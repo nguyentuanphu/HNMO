@@ -498,12 +498,12 @@ public class HostWindowFormTests
         {
             viForm.UpdateStatus(TrayStatus.Starting);
             var viRecent = GetPrivateField<Label>(viForm, "_overviewEventsLabel");
-            Assert.That(viRecent.Text, Does.Contain("HNMO đang khởi động..."));
-            Assert.That(viRecent.Text, Does.Not.Contain("HNMO is starting..."));
+            Assert.That(viRecent.Text, Does.Contain("HNMO đang khởi động."));
+            Assert.That(viRecent.Text, Does.Not.Contain("HNMO is starting."));
 
             enForm.UpdateStatus(TrayStatus.Starting);
             var enRecent = GetPrivateField<Label>(enForm, "_overviewEventsLabel");
-            Assert.That(enRecent.Text, Does.Contain("HNMO is starting..."));
+            Assert.That(enRecent.Text, Does.Contain("HNMO is starting up."));
         }
         finally
         {
@@ -1463,8 +1463,8 @@ public class HostWindowFormTests
                 }
 
                 // The dialogs make their buttons with the same method, some of them light green.
-                using var green = (Button)typeof(HostWindowForm).GetMethod("CreateButton", BindingFlags.Static | BindingFlags.NonPublic)!
-                    .Invoke(null, ["Back up now", Color.FromArgb(158, 214, 174), Color.FromArgb(24, 32, 25), Color.FromArgb(158, 214, 174)])!;
+                using var green = (Button)typeof(HostWindowForm).GetMethod("CreateButton", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(form, ["Back up now", Color.FromArgb(158, 214, 174), Color.FromArgb(24, 32, 25), Color.FromArgb(158, 214, 174)])!;
                 form.Controls.Add(green);
                 green.Size = green.PreferredSize;
                 green.Enabled = false;
