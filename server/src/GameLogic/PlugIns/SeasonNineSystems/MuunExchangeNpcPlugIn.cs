@@ -14,7 +14,7 @@ using HNMO.PlugIns;
 /// client, which uses the same server logic as the Muun window (Alt+N). Only while the exchange is switched on.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Muun exchange NPC", Description = "Talking to the Muun exchange NPC (Monica) opens the Wizardry Stone exchange.")]
+[Display(Name = nameof(PlugInResources.MuunExchangeNpcPlugIn_Name), Description = nameof(PlugInResources.MuunExchangeNpcPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("B5D3A7E2-4C19-48F6-9E0A-6A2F1C83D7B4")]
 public sealed class MuunExchangeNpcPlugIn : IPlayerTalkToNpcPlugIn
 {

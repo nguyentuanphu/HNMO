@@ -14,7 +14,7 @@ using HNMO.PlugIns;
 /// so both actual rolls and player crafting previews reflect admin settings (ROADMAP 14.4).
 /// </summary>
 [PlugIn]
-[Display(Name = "Chaos machine rates", Description = "Per-recipe and global Chaos Machine success rate multiplier shown to players.")]
+[Display(Name = nameof(PlugInResources.ChaosRatesPlugIn_Name), Description = nameof(PlugInResources.ChaosRatesPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3C9E1B47-5D28-4A6F-8E91-2B4C6D8A0E17")]
 public sealed class ChaosRatesPlugIn :
     IFeaturePlugIn,

@@ -14,7 +14,7 @@ using HNMO.PlugIns;
 /// </summary>
 [Guid("5F1E9A30-4C6B-4D12-9A7E-8C2F4E1B3D01")]
 [PlugIn]
-[Display(Name = "Ranking Command (/rank)", Description = "Displays the top characters in chat and refreshes the in-game Ranking panel.")]
+[Display(Name = nameof(PlugInResources.RankingChatCommandPlugIn_Name), Description = nameof(PlugInResources.RankingChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class RankingChatCommandPlugIn : IChatCommandPlugIn
 {

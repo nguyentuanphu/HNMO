@@ -15,7 +15,7 @@ using HNMO.PlugIns;
 /// <summary>Chat command <c>/blossom [count]</c> exchanging Golden Cherry Blossom Branches for tiered buffs and bags.</summary>
 [Guid("3E2C9A44-6B7D-4D23-912A-7C8E9F0B1234")]
 [PlugIn]
-[Display(Name = "Cherry Blossom Command (/blossom)", Description = "Exchanges Golden Cherry Blossom Branches for rewards.")]
+[Display(Name = nameof(PlugInResources.BlossomChatCommandPlugIn_Name), Description = nameof(PlugInResources.BlossomChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class BlossomChatCommandPlugIn : IChatCommandPlugIn
 {

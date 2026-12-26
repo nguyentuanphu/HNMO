@@ -14,7 +14,7 @@ using HNMO.PlugIns;
 /// In-game <c>/clearmaster</c> command: refunds all invested master skill points when <see cref="JewelBankPlugIn"/> is active.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Clear Master Command", Description = "Lets players run /clearmaster to refund spent master skill points.")]
+[Display(Name = nameof(PlugInResources.ClearMasterCommandPlugIn_Name), Description = nameof(PlugInResources.ClearMasterCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("517F47DA-8C31-428C-9F60-44A39B7E32C4")]
 [ChatCommandHelp(Command, typeof(ClearMasterArguments), CharacterStatus.Normal)]
 public sealed class ClearMasterCommandPlugIn : ChatCommandPlugInBase<ClearMasterArguments>

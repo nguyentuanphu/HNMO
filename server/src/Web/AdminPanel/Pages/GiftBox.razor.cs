@@ -63,13 +63,7 @@ public partial class GiftBox : IDisposable
     [Inject]
     private ILogger<GiftBox> Logger { get; set; } = null!;
 
-    private static string CoinLabel(CashShopCoinType coin) => coin switch
-    {
-        CashShopCoinType.WCoinC => "W Coin (C)",
-        CashShopCoinType.WCoinP => "W Coin (P)",
-        CashShopCoinType.GoblinPoints => "Goblin Point",
-        _ => coin.ToString(),
-    };
+    private static string CoinLabel(CashShopCoinType coin) => coin.ToDisplayName();
 
     [Inject]
     private IServiceProvider? ServiceProvider { get; set; }

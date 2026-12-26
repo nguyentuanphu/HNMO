@@ -21,7 +21,7 @@ using HNMO.PlugIns;
 /// Zen drop scaling, and per-class PvP/PvM damage multipliers.
 /// </summary>
 [PlugIn]
-[Display(Name = "Rate & Balance Tuning", Description = "Jewel of Soul/Life rates, max Life option cap (+16/+28), +15 Chaos broadcast, Zen multiplier, and class PvP/PvM damage scaling.")]
+[Display(Name = nameof(PlugInResources.RateTuningPlugIn_Name), Description = nameof(PlugInResources.RateTuningPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9B42D1E8-6A3C-4F1D-8E55-1C7A2B9D4E20")]
 public sealed class RateTuningPlugIn :
     IFeaturePlugIn,

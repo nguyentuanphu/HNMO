@@ -25,7 +25,7 @@ using HNMO.PlugIns;
 /// and <c>/qolmine</c> excavation mini-system.
 /// </summary>
 [PlugIn]
-[Display(Name = "QoL Commands & Mining", Description = "/requests on|off auto-refuse, /srvinfo rate/VIP summary, and /qolmine excavation system.")]
+[Display(Name = nameof(PlugInResources.QolPlugIn_Name), Description = nameof(PlugInResources.QolPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6C9E4F12-3A8D-4B7E-9F10-2D5C8E7A1B34")]
 public sealed class QolPlugIn :
     IFeaturePlugIn,
