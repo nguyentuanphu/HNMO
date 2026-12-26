@@ -262,7 +262,7 @@ internal class BossDropsDataTest
             Assert.That(added.Select(m => (int)m.MonsterId), Is.EqualTo(Enumerable.Range(493, 10)));
             Assert.That(added.Select(m => string.Join("+", m.MapIds.Select(id => configuration.Maps.First(map => map.Number == id).Name.ValueInNeutralLanguage))), Is.EqualTo(new[]
             {
-                "Dungeon", "Lost Tower", "Aida", "Icarus", "Kanturu_I", "Kanturu_III", "LaCleon", "Swamp Of Calmness", "Kanturu_I+LaCleon", "Elvenland",
+                "Dungeon", "Lost Tower", "Aida", "Icarus", "Kanturu I", "Kanturu III", "LaCleon", "Swamp Of Calmness", "Kanturu I+LaCleon", "Elvenland",
             }));
             Assert.That(added.Select(m => (int)m.Count), Has.All.InRange(1, 5));
             var boxes = Enumerable.Range(493, 10).Select(number => Monster(configuration, number).DropItemGroups.Single()).ToList();

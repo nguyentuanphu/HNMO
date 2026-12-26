@@ -5,21 +5,31 @@
 namespace HNMO.Web.Tests;
 
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Bunit;
+using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
+using HNMO.Persistence;
+using HNMO.Persistence.InMemory;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.TerrainEditor;
+using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
+using AdminResources = HNMO.Web.AdminPanel.Properties.Resources;
+using SharedResources = HNMO.Web.Shared.Properties.Resources;
 
 /// <summary>
 /// Verification tests for ROADMAP 14.24 3D World Editor routes, authorization, asset unwrapping, and dual Server+Web terrain sync.
@@ -387,6 +397,252 @@ public class WorldEditorTests
         var s6Editor = s6Provider.GetRequiredService<WorldEditorDataService>();
         Assert.That(s6Editor.HasWorldAssets(82), Is.False);
         Assert.That(await s6Editor.TryReadDataBytesAsync("World83/TerrainHeight.OZB", CancellationToken.None), Is.Null);
+    }
+
+    /// <summary>Verifies #we-map-select orders maps by Number then Discriminator, omits numeric prefixes, and labels inactive maps in EN and VI.</summary>
+    /// <returns>Asynchronous task.</returns>
+    [Test]
+    [NonParallelizable]
+    public async Task MapSelect_OrdersByNumberThenDiscriminator_OmitsNumbers_AndMarksDisabledMapsInEnAndViAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var context = provider.CreateNewContext();
+        var config = context.CreateNew<GameConfiguration>();
+
+        var devilSquare2 = CreateMap(context, 9, 2, "Devil Square 2||vi=Quảng Trường Quỷ 2", isActive: true);
+        var devilSquare1 = CreateMap(context, 9, 1, "Devil Square 1||vi=Quảng Trường Quỷ 1", isActive: true);
+        var lorencia = CreateMap(context, 0, 0, "Lorencia||vi=Lorencia", isActive: true);
+        var aida = CreateMap(context, 33, 0, "Aida||vi=Aida", isActive: false);
+
+        config.Maps.Add(devilSquare2);
+        config.Maps.Add(aida);
+        config.Maps.Add(lorencia);
+        config.Maps.Add(devilSquare1);
+
+        var dataSource = new Mock<IDataSource<GameConfiguration>>();
+        dataSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(context);
+        dataSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+
+        var prevUi = CultureInfo.CurrentUICulture;
+        var prevAdmin = AdminResources.Culture;
+        var prevShared = SharedResources.Culture;
+        try
+        {
+            var en = CultureInfo.GetCultureInfo("en");
+            CultureInfo.CurrentUICulture = en;
+            AdminResources.Culture = en;
+            SharedResources.Culture = en;
+
+            await using (var ui = this.CreateWorldEditorBunitContext(dataSource.Object))
+            {
+                var cut = ui.Render<WorldEditor>();
+                cut.WaitForState(() => cut.FindAll("#we-map-select option").Count == 4, TimeSpan.FromSeconds(5));
+                var enOptions = cut.FindAll("#we-map-select option").Select(o => o.TextContent).ToList();
+                Assert.That(enOptions, Is.EqualTo(new[] { "Lorencia", "Devil Square 1", "Devil Square 2", "Aida (disabled)" }));
+            }
+
+            var vi = CultureInfo.GetCultureInfo("vi");
+            CultureInfo.CurrentUICulture = vi;
+            AdminResources.Culture = vi;
+            SharedResources.Culture = vi;
+
+            await using (var uiVi = this.CreateWorldEditorBunitContext(dataSource.Object))
+            {
+                var cutVi = uiVi.Render<WorldEditor>(p => p.Add(c => c.SelectedMapId, aida.GetId()));
+                cutVi.WaitForState(() => cutVi.FindAll("#we-map-select option").Count == 4, TimeSpan.FromSeconds(5));
+                var viOptions = cutVi.FindAll("#we-map-select option").Select(o => o.TextContent).ToList();
+                Assert.That(viOptions, Is.EqualTo(new[] { "Lorencia", "Quảng Trường Quỷ 1", "Quảng Trường Quỷ 2", "Aida (đang tắt)" }));
+                Assert.That(cutVi.Find("#world-editor-render-mode").ParentElement!.TextContent, Does.Contain("Đang tắt"));
+            }
+        }
+        finally
+        {
+            AdminResources.Culture = prevAdmin;
+            SharedResources.Culture = prevShared;
+            CultureInfo.CurrentUICulture = prevUi;
+        }
+    }
+
+    /// <summary>Verifies failed save reloads keep duplicate-Number selection (e.g., Devil Square 2) by Guid Id instead of jumping to Discriminator 1.</summary>
+    /// <returns>Asynchronous task.</returns>
+    [Test]
+    public async Task SaveAllAsync_WhenSaveFails_PreservesSelectedDuplicateNumberMapByIdAsync()
+    {
+        var initialProvider = new InMemoryPersistenceContextProvider();
+        using var initialCtx = initialProvider.CreateNewContext();
+        var initialConfig = initialCtx.CreateNew<GameConfiguration>();
+        var ds1 = CreateMap(initialCtx, 9, 1, "Devil Square 1", isActive: true);
+        var ds2 = CreateMap(initialCtx, 9, 2, "Devil Square 2", isActive: true);
+        initialConfig.Maps.Add(ds2);
+        initialConfig.Maps.Add(ds1);
+
+        var reloadedConfig = new HNMO.Persistence.BasicModel.GameConfiguration();
+        var reloadedDs1 = CloneMapWithId(ds1);
+        var reloadedDs2 = CloneMapWithId(ds2);
+        reloadedConfig.Maps.Add(reloadedDs2);
+        reloadedConfig.Maps.Add(reloadedDs1);
+
+        var failContext = new Mock<IContext>();
+        failContext.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
+
+        var currentConfig = initialConfig;
+        var dataSource = new Mock<IDataSource<GameConfiguration>>();
+        dataSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(failContext.Object);
+        dataSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(() => currentConfig);
+        dataSource.Setup(s => s.DiscardChangesAsync()).Callback(() => currentConfig = reloadedConfig).Returns(ValueTask.CompletedTask);
+
+        await using var ui = this.CreateWorldEditorBunitContext(dataSource.Object);
+        var cut = ui.Render<WorldEditor>();
+        cut.WaitForState(() => cut.FindAll("#we-map-select option").Count == 2, TimeSpan.FromSeconds(5));
+
+        cut.Find("#we-map-select").Change(ds2.GetId().ToString());
+        Assert.That(cut.Find(".card-header strong").TextContent, Is.EqualTo("Devil Square 2"));
+
+        cut.Find("#world-editor-save-btn").Click();
+        cut.WaitForState(() => cut.FindAll("#world-editor-status").Count == 1, TimeSpan.FromSeconds(5));
+
+        Assert.That(cut.Find(".card-header strong").TextContent, Is.EqualTo("Devil Square 2"));
+        Assert.That(cut.Find("#we-map-select").GetAttribute("value"), Is.EqualTo(ds2.GetId().ToString()));
+    }
+
+    /// <summary>Verifies colliding map names and colliding exit gates are told apart with localized words (and never raw map numbers).</summary>
+    [Test]
+    public void LabelFormatters_TellCollidingMapsAndGatesApartWithWords()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var context = provider.CreateNewContext();
+
+        var lorencia = CreateMap(context, 0, 0, "Lorencia||vi=Lorencia", isActive: true);
+        var devias = CreateMap(context, 2, 0, "Devias||vi=Devias", isActive: true);
+
+        // 1. Active vs disabled collision -> word cue ("disabled" / "đang tắt")
+        var activeArena = CreateMap(context, 6, 0, "Arena||vi=Đấu Trường", isActive: true);
+        var disabledArena = CreateMap(context, 6, 1, "Arena||vi=Đấu Trường", isActive: false);
+
+        // 2. Active collision differing by SafezoneMap -> word cue ("safe town" vs "via Devias")
+        var customViaTown = CreateMap(context, 30, 1, "Frontier||vi=Biên Ải", isActive: true);
+        customViaTown.SafezoneMap = customViaTown;
+        var customViaDevias = CreateMap(context, 30, 2, "Frontier||vi=Biên Ải", isActive: true);
+        customViaDevias.SafezoneMap = devias;
+
+        // 3. Identical-property collision -> alphabetical word cue ("variant A" / "variant B", zero digits)
+        var dupA = CreateMap(context, 9, 1, "Devil Square||vi=Quảng Trường Quỷ", isActive: true);
+        dupA.SafezoneMap = lorencia;
+        var dupB = CreateMap(context, 9, 2, "Devil Square||vi=Quảng Trường Quỷ", isActive: true);
+        dupB.SafezoneMap = lorencia;
+
+        var maps = new List<GameMapDefinition> { lorencia, devias, activeArena, disabledArena, customViaTown, customViaDevias, dupA, dupB };
+
+        var en = CultureInfo.GetCultureInfo("en");
+        var enMapLabels = WorldEditor.BuildMapOptionLabels(maps, en);
+        Assert.Multiple(() =>
+        {
+            Assert.That(enMapLabels[lorencia], Is.EqualTo("Lorencia"));
+            Assert.That(enMapLabels[activeArena], Is.EqualTo("Arena"));
+            Assert.That(enMapLabels[disabledArena], Is.EqualTo("Arena (disabled)"));
+            Assert.That(enMapLabels[customViaTown], Is.EqualTo("Frontier (safe town)"));
+            Assert.That(enMapLabels[customViaDevias], Is.EqualTo("Frontier (via Devias)"));
+            Assert.That(enMapLabels[dupA], Is.EqualTo("Devil Square (variant A)"));
+            Assert.That(enMapLabels[dupB], Is.EqualTo("Devil Square (variant B)"));
+            Assert.That(enMapLabels.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count(), Is.EqualTo(maps.Count));
+            Assert.That(enMapLabels[dupA].Any(char.IsDigit), Is.False);
+            Assert.That(enMapLabels[dupB].Any(char.IsDigit), Is.False);
+        });
+
+        var vi = CultureInfo.GetCultureInfo("vi");
+        var viMapLabels = WorldEditor.BuildMapOptionLabels(maps, vi);
+        Assert.Multiple(() =>
+        {
+            Assert.That(viMapLabels[disabledArena], Is.EqualTo("Đấu Trường (đang tắt)"));
+            Assert.That(viMapLabels[customViaTown], Is.EqualTo("Biên Ải (thành chính)"));
+            Assert.That(viMapLabels[customViaDevias], Is.EqualTo("Biên Ải (qua Devias)"));
+            Assert.That(viMapLabels[dupA], Is.EqualTo("Quảng Trường Quỷ (bản A)"));
+            Assert.That(viMapLabels[dupB], Is.EqualTo("Quảng Trường Quỷ (bản B)"));
+            Assert.That(viMapLabels.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count(), Is.EqualTo(maps.Count));
+        });
+
+        // 4. Exit gates with matching (Map, X1, Y1): area bounds, spawn role, and variant words
+        var arenaAreaGate = CreateExitGate(context, activeArena, 101, 115, 103, 117, isSpawnGate: true);
+        var arenaPointGate = CreateExitGate(context, activeArena, 101, 115, 101, 115, isSpawnGate: true);
+        var spawnSameBounds = CreateExitGate(context, lorencia, 131, 92, 138, 94, isSpawnGate: true);
+        var destSameBounds = CreateExitGate(context, lorencia, 131, 92, 138, 94, isSpawnGate: false);
+        var dupGate1 = CreateExitGate(context, devias, 78, 93, 82, 95, isSpawnGate: false);
+        var dupGate2 = CreateExitGate(context, devias, 78, 93, 82, 95, isSpawnGate: false);
+        var gates = new List<ExitGate> { arenaAreaGate, arenaPointGate, spawnSameBounds, destSameBounds, dupGate1, dupGate2 };
+
+        var enGateLabels = WorldEditor.BuildExitGateOptionLabels(gates, enMapLabels, en);
+        var viGateLabels = WorldEditor.BuildExitGateOptionLabels(gates, viMapLabels, vi);
+        Assert.Multiple(() =>
+        {
+            Assert.That(enGateLabels[arenaAreaGate], Is.EqualTo("Arena: (101,115)–(103,117)"));
+            Assert.That(enGateLabels[arenaPointGate], Is.EqualTo("Arena: (101,115)"));
+            Assert.That(enGateLabels[spawnSameBounds], Does.Contain("(spawn)"));
+            Assert.That(enGateLabels[destSameBounds], Does.Contain("(destination)"));
+            Assert.That(enGateLabels[dupGate1], Is.Not.EqualTo(enGateLabels[dupGate2]));
+            Assert.That(enGateLabels.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count(), Is.EqualTo(gates.Count));
+
+            Assert.That(viGateLabels[spawnSameBounds], Does.Contain("(hồi sinh)"));
+            Assert.That(viGateLabels[destSameBounds], Does.Contain("(cổng đến)"));
+            Assert.That(viGateLabels.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count(), Is.EqualTo(gates.Count));
+        });
+    }
+
+    private static GameMapDefinition CreateMap(IContext context, short number, int discriminator, string name, bool isActive)
+    {
+        var map = context.CreateNew<GameMapDefinition>();
+        map.Number = number;
+        map.Discriminator = discriminator;
+        map.Name = new LocalizedString(name);
+        map.IsActive = isActive;
+        map.TerrainData = new byte[ushort.MaxValue + 3];
+        return map;
+    }
+
+    private static HNMO.Persistence.BasicModel.GameMapDefinition CloneMapWithId(GameMapDefinition source) =>
+        new()
+        {
+            Id = source.GetId(),
+            Number = source.Number,
+            Discriminator = source.Discriminator,
+            Name = source.Name,
+            IsActive = source.IsActive,
+            TerrainData = source.TerrainData,
+        };
+
+    private static ExitGate CreateExitGate(IContext context, GameMapDefinition map, byte x1, byte y1, byte x2, byte y2, bool isSpawnGate)
+    {
+        var gate = context.CreateNew<ExitGate>();
+        gate.Map = map;
+        gate.X1 = x1;
+        gate.Y1 = y1;
+        gate.X2 = x2;
+        gate.Y2 = y2;
+        gate.Direction = Direction.South;
+        gate.IsSpawnGate = isSpawnGate;
+        map.ExitGates.Add(gate);
+        return gate;
+    }
+
+    private BunitContext CreateWorldEditorBunitContext(IDataSource<GameConfiguration> dataSource)
+    {
+        var serverDir = Path.Combine(this._tempRoot, "weServer");
+        var webDir = Path.Combine(this._tempRoot, "weWeb");
+        var ui = new BunitContext();
+        ui.JSInterop.Mode = JSRuntimeMode.Loose;
+        var module = ui.JSInterop.SetupModule("./_content/HNMO.Web.AdminPanel/js/world-editor.js");
+        module.Mode = JSRuntimeMode.Loose;
+        var editorHandle = module.SetupModule("createWorldEditor", _ => true);
+        editorHandle.Mode = JSRuntimeMode.Loose;
+        editorHandle.Setup<WorldEditor.ViewportLoadInfo>("setMap", _ => true)
+            .SetResult(new WorldEditor.ViewportLoadInfo { Mode = "full-3d-world", ObjectCount = 1 });
+        editorHandle.Setup<string>("getTileFlagsBase64", _ => true)
+            .SetResult(Convert.ToBase64String(new byte[TerrainFileConverter.TileCount]));
+        ui.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+        ui.Services.AddLogging();
+        ui.Services.AddSingleton(dataSource);
+        ui.Services.AddSingleton(new WorldEditorDataService(serverDir, webDir));
+        ui.Services.AddSingleton(new Mock<IToastService>().Object);
+        return ui;
     }
 
     private static byte[] WriteSingleEntryHpk2(string packPath, string entryPath, byte[] payload)

@@ -281,6 +281,94 @@ internal class ConfigurationNameResourcesTests
         });
     }
 
+    /// <summary>
+    /// All initialized maps in every season and supported culture have unique, non-empty, marker-free display names
+    /// so map selectors without leading numbers cannot show two maps under the same name.
+    /// </summary>
+    /// <param name="season">The season or legacy initialization key.</param>
+    /// <returns>The task.</returns>
+    [TestCase("075")]
+    [TestCase("095d")]
+    [TestCase("classic")]
+    [TestCase("s6")]
+    [TestCase("arena")]
+    [TestCase("s9")]
+    public async Task AllInitializedMapsHaveUniqueDisplayNamesAcrossCulturesAsync(string season)
+    {
+        ConfigurationNameSources.Register();
+        var provider = new InMemoryPersistenceContextProvider();
+        DataInitializationBase initializer = season switch
+        {
+            "075" => new Version075.DataInitialization(provider, NullLoggerFactory.Instance),
+            "095d" => new Version095d.DataInitialization(provider, NullLoggerFactory.Instance),
+            "classic" => new Version097d.DataInitialization(provider, NullLoggerFactory.Instance),
+            _ => new VersionSeasonSix.DataInitialization(provider, NullLoggerFactory.Instance),
+        };
+        await initializer.CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        if (season == "s9")
+        {
+            await new Updates.SeasonNine.SeasonNineMapsAndGatesUpdatePlugIn(() => true).ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+        }
+
+        Assert.That(configuration.Maps, Is.Not.Empty, season);
+        if (season == "classic")
+        {
+            Assert.That(configuration.Maps.Count(m => m.IsActive), Is.EqualTo(20), "classic active map count");
+            Assert.That(configuration.Maps.Count(m => !m.IsActive), Is.EqualTo(53), "classic disabled map count");
+        }
+        else if (season == "s9")
+        {
+            Assert.That(configuration.Maps.Count(m => m.IsActive), Is.EqualTo(83), "s9 active map count");
+        }
+        else if (season is "s6" or "arena")
+        {
+            Assert.That(configuration.Maps.Count(m => m.IsActive), Is.EqualTo(73), $"{season} active map count");
+        }
+
+        var cultures = new[]
+        {
+            CultureInfo.InvariantCulture,
+            CultureInfo.GetCultureInfo("en"),
+            CultureInfo.GetCultureInfo("pt-BR"),
+            CultureInfo.GetCultureInfo("vi"),
+            CultureInfo.GetCultureInfo("de"),
+            CultureInfo.GetCultureInfo("zh-CN"),
+        };
+
+        var duplicates = new List<string>();
+        var leaks = new List<string>();
+        foreach (var culture in cultures)
+        {
+            var seen = new Dictionary<string, GameMapDefinition>(StringComparer.Create(culture, ignoreCase: true));
+            foreach (var map in configuration.Maps)
+            {
+                var displayName = map.Name.GetTranslation(culture)?.Trim() ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(displayName)
+                    || displayName.Contains("||", StringComparison.Ordinal)
+                    || displayName.Contains("@src=", StringComparison.Ordinal)
+                    || displayName.Contains("@stamp=", StringComparison.Ordinal))
+                {
+                    leaks.Add($"[{season}/{culture.Name}] map {map.Number}#{map.Discriminator}: '{displayName}'");
+                    continue;
+                }
+
+                if (seen.TryGetValue(displayName, out var existing))
+                {
+                    duplicates.Add($"[{season}/{culture.Name}] '{displayName}' shared by ({existing.Number},{existing.Discriminator}) and ({map.Number},{map.Discriminator})");
+                }
+                else
+                {
+                    seen[displayName] = map;
+                }
+            }
+        }
+
+        Assert.That(leaks, Is.Empty, "Invalid or raw localized map names found:\n" + string.Join('\n', leaks));
+        Assert.That(duplicates, Is.Empty, "Duplicate map display names found:\n" + string.Join('\n', duplicates));
+    }
+
     private static IReadOnlyList<string> GetKeys(ResourceManager resourceManager, CultureInfo culture)
     {
         return resourceManager.GetResourceSet(culture, true, false)!

@@ -34,15 +34,15 @@
   <data name="Kalima5" xml:space="preserve"><value>Kalima 5</value></data>
   <data name="Kalima6" xml:space="preserve"><value>Kalima 6</value></data>
   <data name="ValleyOfLoren" xml:space="preserve"><value>Valley of Loren</value></data>
-  <data name="LandOfTrials" xml:space="preserve"><value>Land_of_Trials</value></data>
+  <data name="LandOfTrials" xml:space="preserve"><value>Land of Trials</value></data>
   <data name="DevilSquare5" xml:space="preserve"><value>Devil Square 5</value></data>
   <data name="DevilSquare6" xml:space="preserve"><value>Devil Square 6</value></data>
   <data name="DevilSquare7" xml:space="preserve"><value>Devil Square 7</value></data>
   <data name="Aida" xml:space="preserve"><value>Aida</value></data>
   <data name="CrywolfFortress" xml:space="preserve"><value>Crywolf Fortress</value></data>
   <data name="Kalima7" xml:space="preserve"><value>Kalima 7</value></data>
-  <data name="KanturuI" xml:space="preserve"><value>Kanturu_I</value></data>
-  <data name="KanturuIII" xml:space="preserve"><value>Kanturu_III</value></data>
+  <data name="KanturuI" xml:space="preserve"><value>Kanturu I</value></data>
+  <data name="KanturuIII" xml:space="preserve"><value>Kanturu III</value></data>
   <data name="KanturuEvent" xml:space="preserve"><value>Kanturu Event</value></data>
   <data name="BarracksOfBalgass" xml:space="preserve"><value>Barracks of Balgass</value></data>
   <data name="BalgassRefuge" xml:space="preserve"><value>Balgass Refuge</value></data>
@@ -68,7 +68,7 @@
   <data name="FortressOfImperialGuardian2" xml:space="preserve"><value>Fortress of Imperial Guardian 2</value></data>
   <data name="FortressOfImperialGuardian3" xml:space="preserve"><value>Fortress of Imperial Guardian 3</value></data>
   <data name="FortressOfImperialGuardian4" xml:space="preserve"><value>Fortress of Imperial Guardian 4</value></data>
-  <data name="LorenMarket" xml:space="preserve"><value>LorenMarket</value></data>
+  <data name="LorenMarket" xml:space="preserve"><value>Loren Market</value></data>
   <data name="Karutan1" xml:space="preserve"><value>Karutan 1</value></data>
   <data name="Karutan2" xml:space="preserve"><value>Karutan 2</value></data>
   <data name="Arena" xml:space="preserve">
@@ -78,7 +78,7 @@
     <value>Exile</value>
   </data>
   <data name="SilentMap" xml:space="preserve">
-    <value>Silent Map?</value>
+    <value>Silent Map</value>
   </data>
   <data name="SantaVillage" xml:space="preserve">
     <value>Santa Village</value>
