@@ -300,8 +300,10 @@ void mu::ui::window::CMyQuestInfoWindow::SetSelQuestSummary()
     m_ContentRows.push_back({StringUtils::WideToNarrow(g_QuestMng.GetSubject(dwSelQuestIndex)),
                              UI::Quests::RewardModel::RowStyle::Subject, 0, nullptr});
 
-    wchar_t aszSummary[8][64];
-    const int nLine = ::DivideStringByPixel(&aszSummary[0][0], 8, 64, g_QuestMng.GetSummary(dwSelQuestIndex), 150);
+    // The rows scroll, so a long summary is shown whole.
+    constexpr int SummaryRows = 40;
+    wchar_t aszSummary[SummaryRows][64];
+    const int nLine = ::DivideStringByPixel(&aszSummary[0][0], SummaryRows, 64, g_QuestMng.GetSummary(dwSelQuestIndex), 150);
     for (int i = 0; i < nLine; ++i)
         m_ContentRows.push_back(
             {StringUtils::WideToNarrow(aszSummary[i]), UI::Quests::RewardModel::RowStyle::Summary, 0, nullptr});

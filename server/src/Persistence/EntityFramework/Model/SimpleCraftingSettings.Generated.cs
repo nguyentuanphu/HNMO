@@ -46,6 +46,84 @@ internal partial class SimpleCraftingSettings : HNMO.DataModel.Configuration.Ite
     [NotMapped]
     public override ICollection<HNMO.DataModel.Configuration.ItemCrafting.ItemCraftingResultItem> ResultItems => base.ResultItems ??= new CollectionAdapter<HNMO.DataModel.Configuration.ItemCrafting.ItemCraftingResultItem, ItemCraftingResultItem>(this.RawResultItems);
 
+    /// <summary>
+    /// Gets or sets the identifier of <see cref="ResultItemExcellentOptionCountTable"/>.
+    /// </summary>
+    public Guid? ResultItemExcellentOptionCountTableId { get; set; }
+
+    /// <summary>
+    /// Gets the raw object of <see cref="ResultItemExcellentOptionCountTable" />.
+    /// </summary>
+    [ForeignKey(nameof(ResultItemExcellentOptionCountTableId))]
+    public WeightedValueTable RawResultItemExcellentOptionCountTable
+    {
+        get => base.ResultItemExcellentOptionCountTable as WeightedValueTable;
+        set => base.ResultItemExcellentOptionCountTable = value;
+    }
+
+    /// <inheritdoc/>
+    [NotMapped]
+    public override HNMO.DataModel.Configuration.WeightedValueTable ResultItemExcellentOptionCountTable
+    {
+        get => base.ResultItemExcellentOptionCountTable;set
+        {
+            base.ResultItemExcellentOptionCountTable = value;
+            this.ResultItemExcellentOptionCountTableId = this.RawResultItemExcellentOptionCountTable?.Id;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the identifier of <see cref="ResultItemSocketCountTable"/>.
+    /// </summary>
+    public Guid? ResultItemSocketCountTableId { get; set; }
+
+    /// <summary>
+    /// Gets the raw object of <see cref="ResultItemSocketCountTable" />.
+    /// </summary>
+    [ForeignKey(nameof(ResultItemSocketCountTableId))]
+    public WeightedValueTable RawResultItemSocketCountTable
+    {
+        get => base.ResultItemSocketCountTable as WeightedValueTable;
+        set => base.ResultItemSocketCountTable = value;
+    }
+
+    /// <inheritdoc/>
+    [NotMapped]
+    public override HNMO.DataModel.Configuration.WeightedValueTable ResultItemSocketCountTable
+    {
+        get => base.ResultItemSocketCountTable;set
+        {
+            base.ResultItemSocketCountTable = value;
+            this.ResultItemSocketCountTableId = this.RawResultItemSocketCountTable?.Id;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the identifier of <see cref="ResultItemLevelTable"/>.
+    /// </summary>
+    public Guid? ResultItemLevelTableId { get; set; }
+
+    /// <summary>
+    /// Gets the raw object of <see cref="ResultItemLevelTable" />.
+    /// </summary>
+    [ForeignKey(nameof(ResultItemLevelTableId))]
+    public WeightedValueTable RawResultItemLevelTable
+    {
+        get => base.ResultItemLevelTable as WeightedValueTable;
+        set => base.ResultItemLevelTable = value;
+    }
+
+    /// <inheritdoc/>
+    [NotMapped]
+    public override HNMO.DataModel.Configuration.WeightedValueTable ResultItemLevelTable
+    {
+        get => base.ResultItemLevelTable;set
+        {
+            base.ResultItemLevelTable = value;
+            this.ResultItemLevelTableId = this.RawResultItemLevelTable?.Id;
+        }
+    }
+
     /// <inheritdoc />
     public override HNMO.DataModel.Configuration.ItemCrafting.SimpleCraftingSettings Clone(HNMO.DataModel.Configuration.GameConfiguration gameConfiguration)
     {

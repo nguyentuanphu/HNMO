@@ -49,7 +49,8 @@ public sealed class RequiresHubFeatureAttribute : Attribute, IAsyncActionFilter
         ArgumentNullException.ThrowIfNull(next);
 
         var gate = context.HttpContext.RequestServices?.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
-        if (gate.IsFeatureAllowed(this._featureId))
+        if (gate.IsFeatureAllowed(this._featureId)
+            || (context.ActionDescriptor.EndpointMetadata?.OfType<OpenWhileClosingAttribute>().Any() == true && gate.IsFeatureClosing(this._featureId)))
         {
             await next().ConfigureAwait(false);
             return;
@@ -116,4 +117,13 @@ public sealed class RequiresHubFeatureAttribute : Attribute, IAsyncActionFilter
         return controllerType.IsDefined(typeof(AllowAnonymousAttribute), inherit: true)
             || metadata is not { Count: > 0 };
     }
+}
+
+/// <summary>
+/// An action which goes on while its feature is being closed (<see cref="IHubFeatureGate.IsFeatureClosing"/>): it takes the notice
+/// of a payment, or gives players back what they have. An action which begins something new never gets this mark.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class OpenWhileClosingAttribute : Attribute
+{
 }

@@ -309,6 +309,12 @@ public partial class Typeahead<TItem, TValue> : ComponentBase, IDisposable
             return;
         }
 
+        if (this._isOpen && args.Key == "Escape")
+        {
+            this._isOpen = false;
+            return;
+        }
+
         if (this._isOpen && this._suggestions.Any())
         {
             if (args.Key == "ArrowDown")
@@ -325,10 +331,6 @@ public partial class Typeahead<TItem, TValue> : ComponentBase, IDisposable
                 {
                     await this.SelectResultAsync(this._suggestions[this._focusedIndex]).ConfigureAwait(false);
                 }
-            }
-            else if (args.Key == "Escape")
-            {
-                this._isOpen = false;
             }
             else
             {

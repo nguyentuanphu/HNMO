@@ -77,6 +77,8 @@ public sealed class SeasonNineSystemsConfiguration
     public int MuunExchangeNpcNumber { get; set; } = 682;
 
     /// <summary>Gets or sets Muun drop bonus permille (n/10000, default 50 = 0.5%).</summary>
+    // Nothing reads it yet, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public int MuunDropRatePermille { get; set; } = 50;
 
     /// <summary>Gets or sets a value indicating whether the Pentagram / Elemental combat system is enabled.</summary>

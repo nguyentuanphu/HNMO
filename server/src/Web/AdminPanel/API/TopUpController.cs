@@ -124,11 +124,12 @@ public class TopUpController : Controller
     /// <param name="t">The tickets, comma separated.</param>
     /// <returns>The top-ups, newest first.</returns>
     [HttpGet("status")]
+    [OpenWhileClosing]
     public async Task<IActionResult> StatusAsync([FromQuery] string? t)
     {
         this.Response.Headers.CacheControl = "no-store";
         var tickets = (t ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var config = await this.ReadAsync().ConfigureAwait(false) ?? new BankTopUpConfiguration();
+        var config = await this.ReadForPaymentAsync().ConfigureAwait(false) ?? new BankTopUpConfiguration();
         return this.Json(new { topUps = this._topUps.Pending.ForTickets(tickets).Select(p => Describe(p, config)).ToList() });
     }
 
@@ -139,6 +140,7 @@ public class TopUpController : Controller
     /// <param name="body">The body.</param>
     /// <returns>The answer.</returns>
     [HttpPost("casso")]
+    [OpenWhileClosing]
     public async Task<IActionResult> CassoAsync([FromBody] JsonElement body)
     {
         if (!IsHere)
@@ -147,7 +149,7 @@ public class TopUpController : Controller
             return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false });
         }
 
-        var config = await this.ReadAsync().ConfigureAwait(false);
+        var config = await this.ReadForPaymentAsync().ConfigureAwait(false);
         var protector = this.HttpContext.RequestServices.GetService(typeof(HNMO.Interfaces.IWebhookSecretProtector)) as HNMO.Interfaces.IWebhookSecretProtector;
         if (config is null
             || !HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(config.CassoSecureToken, HNMO.Interfaces.WebhookSecretProtection.BankTopUpCassoContext, out var cassoToken, protector)
@@ -198,6 +200,7 @@ public class TopUpController : Controller
     /// <param name="body">The body.</param>
     /// <returns>The answer.</returns>
     [HttpPost("sepay")]
+    [OpenWhileClosing]
     public async Task<IActionResult> SepayAsync([FromBody] JsonElement body)
     {
         if (!IsHere)
@@ -205,7 +208,7 @@ public class TopUpController : Controller
             return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false });
         }
 
-        var config = await this.ReadAsync().ConfigureAwait(false);
+        var config = await this.ReadForPaymentAsync().ConfigureAwait(false);
         var authorization = this.Request.Headers.Authorization.ToString();
         const string scheme = "Apikey ";
         var key = authorization.StartsWith(scheme, StringComparison.OrdinalIgnoreCase) ? authorization[scheme.Length..].Trim() : string.Empty;
@@ -319,6 +322,10 @@ public class TopUpController : Controller
     private Task<BankTopUpConfiguration?> ReadAsync() =>
         PlugInSettings.ReadActiveAsync<BankTopUpConfiguration>(this._contextProvider, typeof(BankTopUpPlugIn), this.HttpContext.RequestAborted);
 
+    /// <summary>The settings for a payment which was sent: they count also while top-ups are being closed, so no money gets lost.</summary>
+    private Task<BankTopUpConfiguration?> ReadForPaymentAsync() =>
+        PlugInSettings.ReadActiveOrClosingAsync<BankTopUpConfiguration>(this._contextProvider, typeof(BankTopUpPlugIn), null, this.HttpContext.RequestAborted);
+
     private async Task<bool> TryHandleHostEscrowAsync(BankTransfer transfer, CancellationToken cancellationToken)
     {
         var memo = $"{transfer.Message} {transfer.BankReference}".Trim();
@@ -332,9 +339,10 @@ public class TopUpController : Controller
             return EscrowHostPayments.TryHandOver(memo, transfer.AmountVnd, $"{transfer.Provider}:{transfer.ProviderId}", DateTime.UtcNow);
         }
 
-        var cfg = await PlugInSettings.ReadActiveAsync<EscrowConfiguration>(
+        var cfg = await PlugInSettings.ReadActiveOrClosingAsync<EscrowConfiguration>(
             this._contextProvider,
             typeof(EscrowContractsPlugIn),
+            null,
             cancellationToken).ConfigureAwait(false);
         if (cfg is null || !EscrowHostVndEngine.IsCompliantAndEnabled(cfg))
         {

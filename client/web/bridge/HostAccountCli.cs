@@ -236,6 +236,31 @@ internal static class HostAccountCli
 
     public static bool IsEmail(string? email) => !string.IsNullOrWhiteSpace(email) && email.Length <= 254 && email.Contains('@') && !email.Any(char.IsWhiteSpace);
 
+    public static bool TryReadWebPort(JsonElement root, out int port)
+    {
+        var found = false;
+        port = 0;
+        if (root.TryGetProperty("WebPort", out var value) && value.TryGetInt32(out var webPort) && webPort is >= 1 and <= 65535)
+        {
+            port = webPort;
+            found = true;
+        }
+
+        if (root.TryGetProperty("WebUrls", out var urlsEl) && urlsEl.ValueKind == JsonValueKind.String)
+        {
+            var firstUrl = urlsEl.GetString()?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+            if (firstUrl is not null
+                && Uri.TryCreate(firstUrl.Replace("://*:", "://localhost:").Replace("://0.0.0.0:", "://localhost:"), UriKind.Absolute, out var webUri)
+                && webUri.Port is >= 1 and <= 65535)
+            {
+                port = webUri.Port;
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
     public static int ReadWebPort(string settingsFile)
     {
         try
@@ -243,7 +268,7 @@ internal static class HostAccountCli
             if (File.Exists(settingsFile))
             {
                 using var document = JsonDocument.Parse(File.ReadAllText(settingsFile));
-                if (document.RootElement.TryGetProperty("WebPort", out var value) && value.TryGetInt32(out var port) && port is > 0 and < 65536)
+                if (TryReadWebPort(document.RootElement, out var port))
                 {
                     return port;
                 }

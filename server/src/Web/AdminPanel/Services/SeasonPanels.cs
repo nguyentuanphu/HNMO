@@ -218,6 +218,69 @@ public static class SeasonPanels
         _ => Properties.Resources.SeasonSixButton,
     };
 
+    /// <summary>
+    /// Builds a target panel URL that preserves <paramref name="relativeRoute"/> when switching seasons,
+    /// stripping query parameters and item/account/character ID segments to go to the list or start page,
+    /// and falling back to the panel root when the route belongs only to the Shared Host.
+    /// </summary>
+    /// <param name="panel">The target season panel.</param>
+    /// <param name="relativeRoute">The current base-relative route.</param>
+    /// <returns>The target URL.</returns>
+    public static string PanelUrlForRoute(SeasonPanel panel, string? relativeRoute)
+    {
+        ArgumentNullException.ThrowIfNull(panel);
+        if (string.IsNullOrEmpty(panel.Url))
+        {
+            return string.Empty;
+        }
+
+        var clean = (relativeRoute ?? string.Empty).Trim().TrimStart('/');
+        var queryIndex = clean.IndexOfAny(['?', '#']);
+        var pathOnly = (queryIndex >= 0 ? clean[..queryIndex] : clean).TrimEnd('/');
+        var normalized = NormalizeRouteForSeasonSwitch(pathOnly);
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return panel.Url;
+        }
+
+        if (!string.Equals(panel.Season, SharedHost, StringComparison.OrdinalIgnoreCase)
+            && SharedHostSettingRoutes.Contains(normalized))
+        {
+            return panel.Url;
+        }
+
+        return panel.Url.TrimEnd('/') + "/" + normalized;
+    }
+
+    private static string NormalizeRouteForSeasonSwitch(string pathOnly)
+    {
+        if (string.IsNullOrEmpty(pathOnly))
+        {
+            return string.Empty;
+        }
+
+        if (!pathOnly.Contains('/', StringComparison.Ordinal))
+        {
+            return pathOnly;
+        }
+
+        if (string.Equals(pathOnly, "plugins/shared", StringComparison.OrdinalIgnoreCase))
+        {
+            return "plugins/shared";
+        }
+
+        var slashIndex = pathOnly.IndexOf('/', StringComparison.Ordinal);
+        var firstSegment = pathOnly[..slashIndex].ToLowerInvariant();
+        return firstSegment switch
+        {
+            "accounts" => "accounts",
+            "guild" or "alliance" => "guilds",
+            "network-analyzer" => "network-analyzer",
+            "world-editor" => "world-editor",
+            _ => string.Empty,
+        };
+    }
+
     private static readonly HashSet<string> SharedHostSettingRoutes = new(StringComparer.OrdinalIgnoreCase)
     {
         "accounts",

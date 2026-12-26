@@ -37,10 +37,13 @@ public class BotRevengePlugIn : IAttackableGotKilledPlugIn
         }
         else if (killer is NPC.Monster { SummonedBy: null }
                  && killed is OfflinePlayer { CurrentMiniGame: null } victim
-                 && BotFairnessRules.IsBot(victim)
-                 && BotFeaturePlugIn.GetConfiguration(victim.GameContext) is not { CarefulFighting: false })
+                 && BotFairnessRules.IsBot(victim))
         {
-            victim.RegisterDeathByMonster();
+            BotHourReport.Of(victim.GameContext).AddDeath(victim.CurrentMap?.Definition);
+            if (BotFeaturePlugIn.GetConfiguration(victim.GameContext) is not { CarefulFighting: false })
+            {
+                victim.RegisterDeathByMonster();
+            }
         }
         else
         {

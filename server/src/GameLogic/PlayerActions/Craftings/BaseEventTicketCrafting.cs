@@ -87,7 +87,8 @@ public abstract class BaseEventTicketCrafting : BaseItemCraftingHandler
             return this.IncorrectMixItemsResult;
         }
 
-        Item[] mixItems = [item1, item2, chaos];
+        var talismans = player.TemporaryStorage.Items.Where(LuckTalismans.IsTalisman).ToList();
+        Item[] mixItems = [item1, item2, chaos, .. talismans];
         if (player.TemporaryStorage.Items.Any(item => !mixItems.Any(mixItem => ReferenceEquals(mixItem, item))))
         {
             // Other items have no part in this mix.
@@ -121,6 +122,7 @@ public abstract class BaseEventTicketCrafting : BaseItemCraftingHandler
 
         var crywolfBenefit = CrywolfPlugIn.GetContext(player.GameContext)?.ChaosRateBenefit ?? 0;
         successRate = (byte)Math.Min(this.GetSuccessRate(item1.Level) + crywolfBenefit, this.MaximumSuccessRate);
+        successRate = LuckTalismans.Add(itemLinks, talismans, successRate, this.MaximumSuccessRate);
         return default;
     }
 

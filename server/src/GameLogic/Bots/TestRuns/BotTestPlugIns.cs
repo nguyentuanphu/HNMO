@@ -43,6 +43,7 @@ internal static class BotTestPlugIns
         typeof(BotSkillProgressionPlugIn),
         typeof(MuHelperFeaturePlugIn),
         typeof(BotTestKillCounter),
+        typeof(BotTestFightRules),
 
         // The rules of the game, as the host set them.
         typeof(BufferNpcPlugIn),

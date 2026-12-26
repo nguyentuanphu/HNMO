@@ -83,9 +83,12 @@ public sealed class SeasonNineSystemsPlugIn :
     /// Builds the live client realm feature flags (<c>F5 59</c>) for Classic, Season 6.3, or Season 9.
     /// </summary>
     /// <param name="gameContext">The game context.</param>
+    /// <param name="hidden">What this player doesn't see any more, see <see cref="ClosedForPlayer"/>.</param>
     /// <returns>Plain-ASCII JSON payload.</returns>
-    public static string BuildRealmClientStateJson(IGameContext gameContext)
+    public static string BuildRealmClientStateJson(IGameContext gameContext, IReadOnlySet<string>? hidden = null)
     {
+        var windowsOff = HnmoWindowSwitches.Off(gameContext).Union(hidden?.Where(name => name != ClosedForPlayer.CashShop) ?? []).ToList();
+        var cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null && hidden?.Contains(ClosedForPlayer.CashShop) != true;
         var payments = BankTopUpPlugIn.IsOffered(gameContext.FeaturePlugIns.GetPlugIn<BankTopUpPlugIn>()?.Configuration);
         if (Get(gameContext) is { } s9 && s9.IsActive() && s9.Configuration is { } cfg)
         {
@@ -95,19 +98,18 @@ public sealed class SeasonNineSystemsPlugIn :
                 season = HnmoSeasonInstance.SeasonNine,
                 isClassic = false,
                 minimap = cfg.SeasonNineMinimapEnabled,
-                cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null,
+                cashShop,
                 payments,
                 muHelper = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>()?.Configuration?.Enabled ?? true,
                 masterLevel = gameContext.Configuration.MaximumMasterLevel > 0,
                 sdShield = true,
                 gens = gameContext.FeaturePlugIns.GetPlugIn<Gens.GensFeaturePlugIn>() is not null,
                 sockets = true,
-                windowsOff = HnmoWindowSwitches.Off(gameContext),
+                windowsOff,
             });
         }
 
         var isClassic = ClassicRules.Active;
-        var cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null;
         var muHelperPlugin = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>();
         var muHelper = muHelperPlugin?.Configuration?.Enabled ?? !isClassic;
         var masterLevel = !isClassic && gameContext.Configuration.MaximumMasterLevel > 0;
@@ -125,7 +127,7 @@ public sealed class SeasonNineSystemsPlugIn :
             sdShield = !isClassic,
             gens,
             sockets = !isClassic,
-            windowsOff = HnmoWindowSwitches.Off(gameContext),
+            windowsOff,
         });
     }
 

@@ -10,8 +10,9 @@ import type { Inventory, Item } from '../game/inventory.js';
 import { loadTooltipData, socketOptionText } from '../game/itemTooltip.js';
 import type { TooltipCharacter } from '../game/itemTooltip.js';
 import { loadItemValueData } from '../game/itemValue.js';
-import { MIX_STORAGE, MixRecipes, MixType, SourceStatus, format, loadMixRecipes, mixItemsOf, recipeName, recipeText } from '../game/mixRecipes.js';
+import { MIX_STORAGE, MixRecipes, MixType, SourceStatus, format, loadMixRecipes, mixItemsOf, mixRequest, recipeName, recipeText } from '../game/mixRecipes.js';
 import type { MixItem, MixPreview } from '../game/mixRecipes.js';
+import { healPetAtTrainer } from '../game/petHealing.js';
 import { SocketChoice, seedOfSphere } from '../game/socketChoice.js';
 import type { SocketProblem } from '../game/socketChoice.js';
 import type { Connection } from '../net/connection.js';
@@ -40,6 +41,7 @@ const TEXT = {
   hasFailed: '%s has failed..', hasFailed2112: '%s has failed.', chaosCardOperation: 'Chaos card combination',
   cherryOperation: 'Cherry blossom branch assembly', level10: 'Must be over level 10 to combine the invitation to Devil Square.',
   level15: 'Must be over level 15 to combine a Cloak of Invisibility.', resurrectionFailed: 'Resurrection failed.',
+  trainer: 'Trainer', restoreLife: 'Restore life (durability)', loseLife: 'The life of the worn Dark Horse or Dark Raven', reviveDead: 'A pet which has lost all its life',
   selectMethod: 'Select method of combination', regularLines: ["Wings(7 types), Fruit, Devil's Invitation", 'Dinorant, +10, +15 items, Cloak of Invisibility', "Fenrir's Horn, Scroll of Blood, Condor's Feather"],
   chaosWeaponLines: ['Chaos Dragon Axe, Chaos Lightning Staff', 'Chaos Nature Bow'], close: 'Close',
   warning: '!! Warning !!', refinery: 'Refinery has started. Refinery is a part of process to change the item to Refining Stone to be reinforced. Refined item will be disapper, make sure to check the item.',
@@ -70,7 +72,6 @@ const TOOLTIPS: Partial<Record<MixType, string>> = {
   [MixType.DETACH_SOCKET]: TEXT.destruction,
 };
 const GOBLIN: MixType[] = [MixType.GOBLIN_NORMAL, MixType.GOBLIN_CHAOSITEM, MixType.GOBLIN_ADD380];
-const SHOWS_TAX: MixType[] = [...GOBLIN, MixType.TRAINER];
 const SHOWS_SUCCESS: MixType[] = [...GOBLIN, MixType.OSBOURNE, MixType.ELPIS, MixType.TRAINER, MixType.EXTRACT_SEED, MixType.SEED_SPHERE];
 const SHOWS_ZEN: MixType[] = [...GOBLIN, MixType.CASTLE_SENIOR, MixType.TRAINER, MixType.JERRIDON, MixType.EXTRACT_SEED, MixType.SEED_SPHERE,
   MixType.ATTACH_SOCKET, MixType.DETACH_SOCKET];
@@ -104,8 +105,9 @@ export interface MixModel extends ItemWindowModel {
   mix_inventory_mix_click: () => void; mix_inventory_select_socket: (index: number) => void;
 }
 
-// ConvertGold / ConvertChaosTaxGold.
-const withTax = (zen: number, tax: number): number => zen + Math.floor((zen * tax) / 100);
+/** The zen a mix costs with the castle's tax. The server takes the tax only at the Chaos Goblin. */
+export const mixPriceWithTax = (zen: number, tax: number, type: MixType): number =>
+  GOBLIN.includes(type) ? zen + Math.floor((zen * tax) / 100) : zen;
 
 // RenderText() shrinks a line to its box: the factor for a bold line of the window's text in a box of reference px.
 let measure: CanvasRenderingContext2D | null = null;
@@ -224,7 +226,7 @@ export class MixWindow extends ItemWindow<MixModel> {
     m.mix_tooltip = TOOLTIPS[type] ?? TEXT.combining;
     m.mix_visible = this.state !== MixState.FINISHED;
     m.mix_locked = this.state === MixState.REQUESTED;
-    m.show_tax_rate = SHOWS_TAX.includes(type);
+    m.show_tax_rate = GOBLIN.includes(type);
     m.tax_rate_text = format(TEXT.taxRate, this.taxRate);
     m.tax_rate_fit = fitScale(m.tax_rate_text, 160);
     m.show_recipe = this.state !== MixState.FINISHED;
@@ -250,7 +252,7 @@ export class MixWindow extends ItemWindow<MixModel> {
     const zen = recipes?.requiredZen ?? 0;
     m.show_required_zen = SHOWS_ZEN.includes(type);
     m.required_zen_text = format(ready && current?.zenType === 'C' ? TEXT.requiredZenPotion : TEXT.requiredZen,
-      formatGold(withTax(zen, this.taxRate)), formatGold(zen));
+      formatGold(mixPriceWithTax(zen, this.taxRate, type)), formatGold(zen));
 
     // The prediction, the most similar recipe's ingredients, or what's wrong.
     const sources: MixLine[] = [], status: MixLine[] = [], advice: MixLine[] = [];
@@ -368,6 +370,25 @@ export class ChaosMachine {
       inventory.openWindow = null;
       return;
     }
+    if (npcWindow === 0x07) {
+      // ShowTrainerMenuDialog: heal a living pet, or bring one back in the mix window.
+      const choice = await chooseInGame(TEXT.trainer, [
+        { label: TEXT.restoreLife, lines: [TEXT.loseLife] },
+        { label: TEXT.resurrectSpirit, lines: [TEXT.reviveDead] },
+      ], TEXT.close);
+      if (choice !== 1) {
+        if (choice === 0) {
+          await loadItemValueData();
+          await healPetAtTrainer({
+            items: inventory.items, money: () => inventory.money, choose: chooseInGame,
+            send: (name, fields) => connection.send('ClientToServer', name, fields), onPacket: (listener) => connection.onPacket(listener),
+          });
+        }
+        connection.send('ClientToServer', 'CloseNpcRequest', {});
+        inventory.openWindow = null;
+        return;
+      }
+    }
     if (npcWindow === 0x17) {
       const choice = await chooseInGame('Seed Master', [
         { label: 'Seed Extraction', lines: ['Extract a seed from an excellent/ancient item.'] },
@@ -446,7 +467,7 @@ export class ChaosMachine {
     play?.('SOUND_CLICK01');
     const recipes = window.recipes;
     if (!recipes) return;
-    if (withTax(recipes.requiredZen, window.taxRate) > inventory.money) { message(TEXT.notEnoughZen); return; }
+    if (mixPriceWithTax(recipes.requiredZen, window.taxRate, window.mixType) > inventory.money) { message(TEXT.notEnoughZen); return; }
     const recipe = recipes.current;
     if (!recipe) { message(format(TEXT.lackOf, TEXT.combining)); return; }
     if (level() < recipe.requiredLevel) { message(format(TEXT.fromLevel, recipe.requiredLevel, recipeName(recipe))); return; }
@@ -468,7 +489,8 @@ export class ChaosMachine {
     if (window.mixType !== type || window.recipes?.currentMixId !== id) return;
     if (isSocketMix(type) && (window.socketChoice.selected !== socket || window.socketProblem())) return;
     window.state = MixState.REQUESTED;
-    this.options.connection.send('ClientToServer', 'ChaosMachineMixRequest', { MixType: id, SocketSlot: socket });
+    const request = mixRequest(id, socket);
+    this.options.connection.send('ClientToServer', request.name, request.fields);
     itemWindows.refresh();
   }
 

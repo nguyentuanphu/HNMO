@@ -1,4 +1,4 @@
-// HNMO Season Plan e2e tests: website #season-plan timeline and in-game F8 modal (F5 3F).
+// HNMO Season Plan e2e tests: website #season-plan timeline and in-game Shift+V modal (F5 3F).
 import { test, expect } from '@playwright/test';
 
 type Win = Window & {
@@ -71,7 +71,7 @@ test('public website #season-plan renders stages and unlock progress cleanly', a
   expect(errors).toEqual([]);
 });
 
-test('in-game F8 Season Plan window renders packet F5 3F timeline cleanly', async ({ page }) => {
+test('in-game Shift+V Season Plan window renders packet F5 3F timeline cleanly', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/index.html');

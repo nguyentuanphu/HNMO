@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.Bots;
 
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions;
@@ -152,9 +153,19 @@ internal static class BotChaosMachineHandler
     /// <param name="player">The bot player.</param>
     /// <param name="npc">The chaos machine NPC.</param>
     /// <returns><c>True</c>, if a mix was performed (successful or not).</returns>
-    internal static async ValueTask<bool> MixAtAsync(Player player, NonPlayerCharacter npc)
+    internal static ValueTask<bool> MixAtAsync(Player player, NonPlayerCharacter npc)
+        => PlanNextMix(player, npc.Definition) is { } plan ? MixAtAsync(player, npc, plan) : ValueTask.FromResult(false);
+
+    /// <summary>
+    /// Mixes what was planned at the goblin.
+    /// </summary>
+    /// <param name="player">The bot player.</param>
+    /// <param name="npc">The chaos goblin.</param>
+    /// <param name="plan">The plan, see <see cref="PlanNextMix"/> and <see cref="PlanMix"/>.</param>
+    /// <returns><c>True</c>, if the mix happened, successful or not.</returns>
+    internal static async ValueTask<bool> MixAtAsync(Player player, NonPlayerCharacter npc, MixPlan plan)
     {
-        if (player.Inventory is not { } inventory || PlanNextMix(player, npc.Definition) is not { } plan)
+        if (player.Inventory is not { } inventory)
         {
             return false;
         }
@@ -163,6 +174,7 @@ internal static class BotChaosMachineHandler
         if (player.OpenedNpc is null || player.TemporaryStorage is not { } machine)
         {
             player.Logger.LogDebug("Bot '{Name}' could not open the chaos machine.", player.Name);
+            BotTestWorld.Failed(player, BotTestParts.ChaosMachine, "The chaos machine didn't open");
             return false;
         }
 
@@ -199,6 +211,7 @@ internal static class BotChaosMachineHandler
 
         if (mixed)
         {
+            BotTestWorld.Worked(player, BotTestParts.ChaosMachine);
             player.Logger.LogDebug(
                 "Bot '{Name}' mixed '{Item}' (+{Before}) at the chaos machine: {Outcome}.",
                 player.Name,
@@ -209,10 +222,23 @@ internal static class BotChaosMachineHandler
         else
         {
             player.Logger.LogDebug("Bot '{Name}' could not mix '{Item}' at the chaos machine.", player.Name, item.Definition?.Name.ValueInNeutralLanguage);
+            BotTestWorld.Failed(player, BotTestParts.ChaosMachine, "The chaos machine refused a mix", item.ToString());
         }
 
         return mixed;
     }
+
+    /// <summary>
+    /// Plans the mix of one worn piece, also above the level up to which the host lets bots wear gear.
+    /// </summary>
+    /// <param name="player">The bot player.</param>
+    /// <param name="goblin">The chaos machine NPC definition.</param>
+    /// <param name="item">The worn piece.</param>
+    /// <returns>The mix plan, or <c>null</c> when something is missing for it.</returns>
+    internal static MixPlan? PlanMix(Player player, MonsterDefinition goblin, Item item)
+        => player.Inventory is { } inventory
+            ? TryPlan(player, inventory, goblin, item, inventory.Items.Where(i => i.ItemSlot >= InventoryConstants.EquippableSlotsCount).ToList())
+            : null;
 
     /// <summary>
     /// Finds the crafting which takes one item of exactly the given level and returns it one level up.
@@ -288,7 +314,7 @@ internal static class BotChaosMachineHandler
     /// The most the crafting may charge before tax: its base price plus the price per success percent
     /// for a full 100 %.
     /// </summary>
-    private static long GetHighestPrice(SimpleCraftingSettings settings)
+    internal static long GetHighestPrice(SimpleCraftingSettings settings)
         => settings.Money + ((long)settings.MoneyPerFinalSuccessPercentage * 100);
 
     /// <summary>Puts the jewels of the plan into the machine.</summary>

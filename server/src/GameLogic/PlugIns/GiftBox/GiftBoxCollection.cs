@@ -21,7 +21,8 @@ using HNMO.Persistence;
 /// <param name="configuration">The authoritative inventory limits and item definitions.</param>
 /// <param name="logger">The operational logger; no credentials or private mail bodies are logged.</param>
 /// <param name="coinRewardsAllowed">Whether letters may give coins: not on a season whose cash shop is off (owner 2026-11-28).</param>
-public sealed class GiftBoxCollection(GiftBoxDispatch dispatch, GameConfiguration configuration, ILogger logger, bool coinRewardsAllowed = true)
+/// <param name="lettersWithCoinsWait">Whether this host may give no new coins now. A letter with coins stays in the box as a whole.</param>
+public sealed class GiftBoxCollection(GiftBoxDispatch dispatch, GameConfiguration configuration, ILogger logger, bool coinRewardsAllowed = true, bool lettersWithCoinsWait = false)
 {
     /// <summary>The receipt owner, distinct from arbitrary host coin grants.</summary>
     public const string GrantedBy = "Gift box";
@@ -146,6 +147,11 @@ public sealed class GiftBoxCollection(GiftBoxDispatch dispatch, GameConfiguratio
             if (!Enum.IsDefined(reward.CoinType) || reward.Coins < 0 || reward.Zen < 0)
             {
                 return new("InvalidReward");
+            }
+
+            if (reward.Coins > 0 && lettersWithCoinsWait)
+            {
+                return new("CoinsNotAvailable");
             }
 
             var coins = account.GetCashShopCoins(reward.CoinType);

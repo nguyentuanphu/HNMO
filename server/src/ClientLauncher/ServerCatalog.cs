@@ -171,6 +171,10 @@ public sealed class SavedServerEntry
     /// <summary>Gets or sets measured TCP ping in milliseconds, or null if unreachable.</summary>
     public int? PingMs { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the server's website endpoint failed to answer on the last check.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool WebsiteUnreachable { get; set; }
+
     /// <summary>Gets or sets when the player last launched this server.</summary>
     public DateTimeOffset? LastPlayedUtc { get; set; }
 

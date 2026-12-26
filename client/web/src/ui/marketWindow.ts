@@ -1,4 +1,4 @@
-// HNMO Item Market in-game window (F6, or the NPC the host chose): browse/search/filter listings, sell bag items into
+// HNMO Item Market in-game window (Shift+T, or the NPC the host chose): browse/search/filter listings, sell bag items into
 // escrow, cancel own listings, and claim bought items or earned Zen.
 // Uses F5 38 (HnmoMarketCommand) and F5 39 (HnmoMarketState).
 
@@ -146,9 +146,9 @@ export class MarketWindow {
   private askingPrice = '100';
 
   constructor(private readonly options: MarketWindowOptions) {
-    this.panel = createHnmoPanel('hnmo-market-panel', tx('Item Market (F6)', 'Chợ Vật Phẩm (F6)'));
+    this.panel = createHnmoPanel('hnmo-market-panel', tx('Item Market (Shift+T)', 'Chợ Vật Phẩm (Shift+T)'));
     onLanguageChange(() => {
-      this.panel.setTitle(tx('Item Market (F6)', 'Chợ Vật Phẩm (F6)'));
+      this.panel.setTitle(tx('Item Market (Shift+T)', 'Chợ Vật Phẩm (Shift+T)'));
       if (this.panel.isOpen()) this.render();
     });
   }
@@ -160,7 +160,7 @@ export class MarketWindow {
   public open(): void {
     if (refusedInArena()) return;
     this.pendingOpen = true;
-    this.panel.setTitle(tx('Item Market (F6)', 'Chợ Vật Phẩm (F6)'));
+    this.panel.setTitle(tx('Item Market (Shift+T)', 'Chợ Vật Phẩm (Shift+T)'));
     this.panel.open();
     this.requestState();
     this.render();

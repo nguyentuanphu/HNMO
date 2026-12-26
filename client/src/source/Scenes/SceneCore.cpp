@@ -76,7 +76,7 @@ int     g_iCustomMessageBoxButton_Cancel[NUM_PAR_BUTTON_CMB];
 
 int		g_iCancelSkillTarget = 0;
 
-#define NUM_LINE_DA		( 1)
+#define NUM_LINE_DA		( 2)
 int g_iCurrentDialogScript = -1;
 int g_iNumAnswer = 0;
 wchar_t g_lpszDialogAnswer[MAX_ANSWER_FOR_DIALOG][NUM_LINE_DA][MAX_LENGTH_CMB];

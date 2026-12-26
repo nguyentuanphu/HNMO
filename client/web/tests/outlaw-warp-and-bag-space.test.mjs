@@ -57,6 +57,20 @@ test('warpCost: the zen the server takes (base, 50x for outlaws, 2x for outlaws 
   assert.equal(warpsMod.warpCost(vulcanus, true), 30000);
 });
 
+test('canWarp: Icarus takes whole wings, a Dinorant, a Dark Horse or a Fenrir, as the server does', () => {
+  const icarus = { index: 23, mapName: 'Icarus', subName: '', level: 170, maxLevel: 400, zen: 10000, gate: 0 };
+  const go = (wings, helper) => warpsMod.canWarp(icarus, { classIndex: 1, level: 400, money: 1e6, outlaw: false, wings, helper, rings: [] });
+  const helper = (number, durability = 255) => ({ group: 13, number, durability });
+  assert.equal(go(undefined, undefined), false);
+  assert.equal(go({ group: 12, number: 2, durability: 200 }, undefined), true);
+  assert.equal(go({ group: 12, number: 2, durability: 0 }, undefined), false);
+  for (const number of [3, 4, 37]) {
+    assert.equal(go(undefined, helper(number)), true, `helper ${number}`);
+    assert.equal(go(undefined, helper(number, 0)), false, `helper ${number} at 0 durability`);
+  }
+  assert.equal(go(undefined, helper(2)), false);
+});
+
 test('offeredWarps: Classic offers only the maps it has, the other realms the whole list', () => {
   const list = [1, 2, 21, 23, 25, 31, 42, 46].map((index) => ({ index, mapName: '', subName: '', level: 10, maxLevel: 400, zen: 2000, gate: 0 }));
   assert.deepEqual(warpsMod.offeredWarps(list, true).map((warp) => warp.index), [1, 2, 21, 23]);

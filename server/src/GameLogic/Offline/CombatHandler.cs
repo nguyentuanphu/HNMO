@@ -207,7 +207,7 @@ public sealed class CombatHandler
         {
             if (!ReferenceEquals(previousTarget, this._currentTarget))
             {
-                this._engageAtUtc = DateTime.UtcNow.AddMilliseconds(Rand.NextInt(250, 900));
+                this._engageAtUtc = DateTime.UtcNow + this.ShortenForTestRun(TimeSpan.FromMilliseconds(Rand.NextInt(250, 900)));
             }
 
             if (DateTime.UtcNow < this._engageAtUtc)
@@ -231,7 +231,7 @@ public sealed class CombatHandler
                 // across a wall or river. Blacklist it briefly and drop it, so the bot picks another
                 // target (or moves on) instead of standing in front of the obstacle forever.
                 this._unreachableTargetId = this._currentTarget.Id;
-                this._unreachableTargetUntilUtc = DateTime.UtcNow + UnreachableTargetBlacklistDuration;
+                this._unreachableTargetUntilUtc = DateTime.UtcNow + this.ShortenForTestRun(UnreachableTargetBlacklistDuration);
                 this._currentTarget = null;
                 this._approachFailures = 0;
             }
@@ -655,7 +655,7 @@ public sealed class CombatHandler
         foreach (var slot in this._conditionalSkillSlots)
         {
             var skill = this.EvaluateConditionalSkill(slot);
-            if (skill is not null && this._player.HasEnoughResources(skill))
+            if (skill is not null && this.CanCastNow(skill))
             {
                 return skill;
             }
@@ -664,7 +664,7 @@ public sealed class CombatHandler
         if (this._config.BasicSkillId > 0)
         {
             var basicSkill = this._player.SkillList?.GetSkill((ushort)this._config.BasicSkillId);
-            if (basicSkill is not null && this._player.HasEnoughResources(basicSkill))
+            if (basicSkill is not null && this.CanCastNow(basicSkill))
             {
                 return basicSkill;
             }
@@ -680,6 +680,14 @@ public sealed class CombatHandler
 
         return null;
     }
+
+    /// <summary>
+    /// Whether a cast would go through now: enough mana and ability, and the skill's delay has passed. A skill which is
+    /// chosen although it still has to wait is refused silently, and the character would stand there without an attack.
+    /// </summary>
+    private bool CanCastNow(SkillEntry entry)
+        => this._player.HasEnoughResources(entry)
+           && !PlayerActions.Skills.RealmSkillCooldowns.IsCoolingDown(this._player, entry.Skill?.Number ?? 0, DateTime.UtcNow);
 
     /// <summary>
     /// Picks the strongest attack skill the character has learned and can currently afford (enough mana
@@ -722,7 +730,7 @@ public sealed class CombatHandler
                 // skill picked here would simply not go off - the basic attack only steps in when NO
                 // skill was selected, not when the selected one fails.
                 || !BotProgression.MeetsRequirements(skill, attribute => this._player.Attributes?[attribute])
-                || !this._player.HasEnoughResources(entry))
+                || !this.CanCastNow(entry))
             {
                 continue;
             }
@@ -811,7 +819,7 @@ public sealed class CombatHandler
             }
 
             var secondsSinceLastUse = (DateTime.UtcNow - slot.LastUseTime).TotalSeconds;
-            if (secondsSinceLastUse >= slot.TimerIntervalSeconds)
+            if (secondsSinceLastUse >= this.ShortenForTestRun(TimeSpan.FromSeconds(slot.TimerIntervalSeconds)).TotalSeconds)
             {
                 slot.LastUseTime = DateTime.UtcNow;
                 return this._player.SkillList?.GetSkill((ushort)slot.SkillId);
@@ -940,6 +948,9 @@ public sealed class CombatHandler
 
         return ids;
     }
+
+    /// <summary>A bot of a fast test run waits shorter, as it walks and strikes faster; everybody else waits the normal time.</summary>
+    private TimeSpan ShortenForTestRun(TimeSpan normal) => Bots.TestRuns.BotTestClock.Shorten(normal, Bots.TestRuns.BotTestWorld.GetSpeed(this._player));
 
     private byte GetEffectiveAttackRange()
     {

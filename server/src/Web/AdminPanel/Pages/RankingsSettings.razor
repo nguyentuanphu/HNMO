@@ -12,7 +12,7 @@
     </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextRankingsSettings">
     <ul class="mb-0 mt-1">
-        <li>@this.L("Players press Shift+R or type /rank to browse Top Characters (Resets/Level), Top Online, Top Guilds, and Mini-Game Events.", "Người chơi nhấn Shift+R hoặc gõ /rank để xem Top Nhân vật (Reset/Cấp), Top Online, Top Hội và BXH Sự kiện.")</li>
+        <li>@this.L("Players press Shift+H or type /rank to browse Top Characters (Resets/Level), Top Online, Top Guilds, and Mini-Game Events.", "Người chơi nhấn Shift+H hoặc gõ /rank để xem Top Nhân vật (Reset/Cấp), Top Online, Top Hội và BXH Sự kiện.")</li>
         <li>@this.L("Players press Shift+A or click 'Add Stats' inside the Character window (C) to distribute large amounts of level-up points at once.", "Nhấn Shift+A hoặc nút 'Cộng điểm' trong cửa sổ Nhân vật (C) để cộng nhanh hàng trăm/nghìn điểm tiềm năng cùng lúc.")</li>
         <li>@this.L("Cache duration keeps database queries light when many players open the leaderboard simultaneously.", "Thời gian lưu đệm giúp giảm tải truy vấn cơ sở dữ liệu khi nhiều người mở bảng xếp hạng cùng lúc.")</li>
     </ul>
@@ -39,7 +39,7 @@ else
 
             <div class="row g-3 mb-3">
                 <div class="col-md-4">
-                    <div class="form-check" title="@this.L("Allow players to open the in-game Player Rankings panel (Shift+R / /rank).", "Cho phép mở bảng Xếp hạng trong game (Shift+R / /rank).")">
+                    <div class="form-check" title="@this.L("Allow players to open the in-game Player Rankings panel (Shift+H / /rank).", "Cho phép mở bảng Xếp hạng trong game (Shift+H / /rank).")">
                         <input class="form-check-input" type="checkbox" id="rk-rankings" @bind="c.EnableRankings" />
                         <label class="form-check-label" for="rk-rankings">@this.L("Enable Player Rankings panel", "Bật bảng Xếp hạng trong game")</label>
                     </div>

@@ -134,6 +134,96 @@ public sealed class CastleSiegeRewardConfigurationTests
         Assert.That(configuration.CastleSiegeConfiguration.RewardItemDefinition, Is.Null);
     }
 
+    /// <summary>The Lord's Mix is on at first; switching it off is saved, counts at once in the running game, and a negative limit is refused.</summary>
+    [Test]
+    public async Task LordsMixIsSwitchedOffAsync()
+    {
+        using var context = new BunitContext();
+        var (management, configuration, persistence, _, _) = await CreateHarnessAsync().ConfigureAwait(false);
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(configuration);
+        var toast = new Mock<IToastService>();
+        context.Services.AddLogging();
+        context.Services.AddSingleton<NavigationHistory>();
+        context.Services.AddSingleton(management);
+        context.Services.AddSingleton(configSource.Object);
+        context.Services.AddSingleton<IToastService>(toast.Object);
+        context.Services.AddSingleton<IModalService>(new TestModalService());
+        context.Services.AddSingleton(AdminOperationTestServices.CreateExecutor());
+        var component = context.Render<CastleSiegeManagement>();
+        Assert.That(component.Find("#castle-siege-lords-mix-enabled").HasAttribute("checked"), Is.True);
+
+        component.Find("#castle-siege-lords-mix-enabled").Change(false);
+        component.Find("#castle-siege-lords-mix-limit").Change("2");
+        component.Find("#castle-siege-lords-mix-period").Change("SiegeCycle");
+        await component.Find("#castle-siege-save-lords-mix").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
+
+        toast.Verify(t => t.ShowSuccess(Resources.CastleSiegeLordsMixUpdated, null), Times.Once);
+        using (var check = persistence.CreateNewContext())
+        {
+            var saved = (await check.GetAsync<CastleSiegeConfiguration>().ConfigureAwait(false)).Single();
+            Assert.That((saved.LordsMixEnabled, saved.LordsMixLimit, saved.LordsMixLimitPeriod), Is.EqualTo((false, 2, LordsMixLimitPeriod.SiegeCycle)));
+        }
+
+        Assert.That(configuration.CastleSiegeConfiguration!.LordsMixEnabled, Is.False);
+        component.Find("#castle-siege-lords-mix-limit").Change("-1");
+        await component.Find("#castle-siege-save-lords-mix").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
+        toast.Verify(t => t.ShowError(Resources.CastleSiegeErrorLordsMixOutOfRange, null), Times.Once);
+        Assert.That(configuration.CastleSiegeConfiguration.LordsMixLimit, Is.EqualTo(2));
+    }
+
+    /// <summary>The Arena has no switch for the Lord's Mix, but says why; the other seasons have the switch and no such text.</summary>
+    /// <param name="season">The season of the panel.</param>
+    /// <param name="culture">The language.</param>
+    /// <param name="expected">A part of the reason; <c>null</c>, if the mix is available.</param>
+    [TestCase(HnmoSeasonInstance.Arena, "en", "the Arena has no Castle Siege")]
+    [TestCase(HnmoSeasonInstance.Arena, "vi", "Đấu trường không có Công Thành")]
+    [TestCase(HnmoSeasonInstance.SeasonSix, "en", null)]
+    [TestCase(HnmoSeasonInstance.SeasonNine, "en", null)]
+    public async Task ArenaSaysWhyThereIsNoLordsMixAsync(string season, string culture, string? expected)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+            using var context = new BunitContext();
+            var (management, configuration, _, _, _) = await CreateHarnessAsync().ConfigureAwait(false);
+            if (season == HnmoSeasonInstance.Arena)
+            {
+                // The Arena never runs a siege, so its game servers have no castle.
+                var server = new Mock<IGameServer>();
+                server.SetupGet(s => s.Id).Returns(4);
+                var provider = new Mock<IServerProvider>();
+                provider.SetupGet(p => p.Servers).Returns(new List<IManageableServer> { server.Object });
+                management = new CastleSiegeManagementService(provider.Object);
+            }
+
+            var configSource = new Mock<IDataSource<GameConfiguration>>();
+            configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(configuration);
+            context.Services.AddLogging();
+            context.Services.AddSingleton(new AdminPanelSeason(season));
+            context.Services.AddSingleton<NavigationHistory>();
+            context.Services.AddSingleton(management);
+            context.Services.AddSingleton(configSource.Object);
+            context.Services.AddSingleton<IToastService>(Mock.Of<IToastService>());
+            context.Services.AddSingleton<IModalService>(new TestModalService());
+            context.Services.AddSingleton(AdminOperationTestServices.CreateExecutor());
+
+            var component = context.Render<CastleSiegeManagement>();
+
+            Assert.That(component.FindAll("#castle-siege-lords-mix-enabled"), Has.Count.EqualTo(expected is null ? 1 : 0));
+            Assert.That(component.FindAll("#castle-siege-lords-mix-arena"), Has.Count.EqualTo(expected is null ? 0 : 1));
+            if (expected is not null)
+            {
+                Assert.That(component.Find("#castle-siege-lords-mix-arena").TextContent, Does.Contain(expected));
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
     /// <summary>When SaveChangesAsync returns false, the panel reports an error and leaves the in-memory configuration unchanged.</summary>
     [Test]
     public async Task SaveFailureReportsErrorAndDoesNotMutateConfigurationAsync()

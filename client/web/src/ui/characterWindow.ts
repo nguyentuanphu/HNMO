@@ -9,6 +9,7 @@ import { addWebStyle, openDocument, prepareDocument } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { ItemTooltipView } from './itemTooltipView.js';
 import type { Connection } from '../net/connection.js';
+import { currentSeason } from '../dataRoot.js';
 import type { CharacterStats } from '../game/stats.js';
 import { EQUIPMENT_SLOTS, type Inventory } from '../game/inventory.js';
 import { itemCombatValues, loadTooltipData, type TooltipLine } from '../game/itemTooltip.js';
@@ -121,10 +122,10 @@ export interface CharacterInfoModel extends RmlModel {
 }
 
 // The fruit points' chance texts (BuildTableTexts): 100% up to 10 points, then less the more were used.
-function fruitChance(used: number, maximum: number): number {
+export function fruitChance(used: number, maximum: number): number {
   if (used <= 10) return 100;
-  const share = maximum !== 0 ? Math.trunc(used * 100 / maximum) : 0;
-  return share <= 10 ? 70 : share <= 30 ? 60 : share <= 50 ? 50 : 40;
+  const beyond = used - 10;
+  return beyond < maximum * 0.1 ? 90 : beyond < maximum * 0.3 ? 80 : beyond < maximum * 0.5 ? 70 : beyond < maximum * 0.8 ? 60 : 50;
 }
 
 export interface CharacterWindowOptions {
@@ -167,6 +168,7 @@ export class CharacterWindow {
   private hovered = NO_HINT;
   private hoverTarget: Element | null = null;
   private masterLevelEnabled: () => boolean = () => false;
+  private masterLevel: () => number = () => 0;
 
   constructor(options: CharacterWindowOptions) {
     this.options = options;
@@ -204,8 +206,9 @@ export class CharacterWindow {
   }
 
   /** The Master Skill Tree button: lit for a master class (IsMasterLevel), opens the tree (RmlClickMasterLevel). */
-  setMasterLevel(enabled: () => boolean, open: () => void): void {
+  setMasterLevel(enabled: () => boolean, open: () => void, level: () => number = () => 0): void {
     this.masterLevelEnabled = enabled;
+    this.masterLevel = level;
     this.options.onMasterLevel = open;
     if (this.doc) this.refresh();
   }
@@ -338,7 +341,7 @@ export class CharacterWindow {
   private hero(): HeroStats {
     const { stats, classIndex } = this.options;
     return {
-      classIndex, classLevel: this.options.classLevel ?? 1, level: stats.level, strength: stats.strength,
+      classIndex, classLevel: this.options.classLevel ?? 1, level: stats.level, masterLevel: this.masterLevel(), isClassic: currentSeason() === 'classic', strength: stats.strength,
       agility: stats.agility, vitality: stats.vitality, energy: stats.energy, leadership: stats.leadership,
     };
   }

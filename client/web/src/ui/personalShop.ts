@@ -7,6 +7,7 @@
 // PlayerShopOpen / PlayerShopClose. Other players' stores open with /purchase (PlayerShopItemListRequest);
 // a click on an item asks and buys it (PlayerShopItemBuyRequest).
 
+import { ZEN_DIGITS, parseZenAmount } from '../game/zenAmount.js';
 import { gameArtStyle, gameButtonLook } from './gameArt.js';
 import { BAG, Storage, decodeItem } from '../game/inventory.js';
 import type { Inventory, Item, ItemGrid } from '../game/inventory.js';
@@ -24,6 +25,7 @@ import * as THREE from 'three';
 import { nativeTextPx, uiScale } from './nativeText.js';
 import { showConfirm } from './gameDialogs.js';
 import { currentLanguage } from '../i18n.js';
+import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 /** The store's own fields: the game's field and button. */
 const SHOP_LOOK = `${gameButtonLook('#hnmo_offtrade_btn')}
@@ -528,8 +530,8 @@ export class PersonalShop {
     this.hookInventoryButton();
     // S with the inventory open (CMyInventory::UpdateKeyEvent) opens or closes the own store.
     window.addEventListener('keydown', (event) => {
-      if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-      if (event.key.toLowerCase() !== 's' || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (isTyping(event)) return;
+      if (!isPlainKey(event, 'S')) return;
       if (!itemWindows.bag.isOpen || !this.canOpenMyShop() || options.level() < STORE_MIN_LEVEL) return;
       event.preventDefault();
       if (this.myShop.isOpen) this.closeMyShop(); else void this.showMyShop();
@@ -726,17 +728,17 @@ export class PersonalShop {
     this.options.itemWindows.refresh();
   }
 
-  // ShowItemPriceDialog: "Enter selling price." (up to 8 digits, 0 keeps the dialog open); a zen price under the
+  // ShowItemPriceDialog: "Enter selling price." (up to the most zen an inventory holds, 0 keeps the dialog open); a zen price under the
   // item's value asks again (ShowZenPriceConfirmation).
   private async askPrice(item: Item): Promise<{ amount: number; currency: ShopCurrencyOption } | null> {
     const currency = this.myShop.getSelectedCurrency();
     const promptLine = currency.kind === 'zen'
       ? SHOP_TEXT.enterPrice
       : `${SHOP_TEXT.enterPrice} (${currency.label})`;
-    const maxLen = currency.kind === 'item' ? 4 : 8;
+    const maxLen = currency.kind === 'item' ? 4 : currency.kind === 'zen' ? ZEN_DIGITS : 8;
     const text = await askInGame([promptLine], { numeric: true, maxLength: maxLen, keepOpen: (value) => !(Number(value) > 0) });
     if (text === null) return null;
-    const price = Number(text);
+    const price = currency.kind === 'zen' ? parseZenAmount(text) : Number(text);
     if (currency.kind === 'zen') {
       let value = 0;
       try { value = itemValue(item, 2); } catch { value = 0; }

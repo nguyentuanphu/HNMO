@@ -975,16 +975,16 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
 
     MuHelperConfigLabels& l = model.labels;
     l.title = Narrow(I18N::Game::OfficialMUHelper);
-    l.secCombat = Tx("1. Combat & Skills", "1. Chien dau & Ky nang");
-    l.secBuffs = Tx("2. Buffs & Party", "2. Ho tro & To doi");
-    l.secRecovery = Tx("3. Recovery & Survival", "3. Hoi phuc & Sinh ton");
-    l.secLoot = Tx("4. Loot, Repair & Town", "4. Nhat do, Sua & Ve thanh");
-    l.secPatrol = Tx("5. Patrol & Social", "5. Tuan tra & Xa hoi");
-    l.secHud = Tx("6. Live HUD & Stats", "6. HUD & Thong ke");
-    l.presetBalanced = Tx("Balanced", "Can bang");
-    l.presetAfk = Tx("AFK Farm", "Cay AFK");
-    l.presetBoss = Tx("Boss Hunt", "San Boss");
-    l.presetResetOff = Tx("Reset All OFF", "Tat het");
+    l.secCombat = Tx("1. Combat & Skills", "1. Chiến đấu & Kỹ năng");
+    l.secBuffs = Tx("2. Buffs & Party", "2. Hỗ trợ & Nhóm");
+    l.secRecovery = Tx("3. Recovery & Survival", "3. Hồi phục & Sinh tồn");
+    l.secLoot = Tx("4. Loot, Repair & Town", "4. Nhặt đồ, Sửa & Về thành");
+    l.secPatrol = Tx("5. Patrol & Social", "5. Tuần tra & Xã hội");
+    l.secHud = Tx("6. Live HUD & Stats", "6. HUD & Thống kê");
+    l.presetBalanced = Tx("Balanced", "Cân bằng");
+    l.presetAfk = Tx("AFK Farm", "Cày AFK");
+    l.presetBoss = Tx("Boss Hunt", "Săn Boss");
+    l.presetResetOff = Tx("Reset All OFF", "Tắt hết");
     l.range = Narrow(I18N::Game::Range);
     l.distance = Narrow(I18N::Game::Distance);
     l.basicSkill = Narrow(I18N::Game::BasicSkill);
@@ -992,14 +992,14 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     l.activationSkill2 = Narrow(I18N::Game::ActivationSkill2);
     l.seconds = "s";
     l.potion = Narrow(I18N::Game::Potion);
-    l.potionPct = Tx("Potion HP <= (%)", "Binh mau HP <= (%)");
-    l.healPct = Tx("Heal/Drain HP <= (%)", "Hoi mau HP <= (%)");
+    l.potionPct = Tx("Potion HP <= (%)", "Bình Máu HP <= (%)");
+    l.healPct = Tx("Heal/Drain HP <= (%)", "Hồi máu HP <= (%)");
     l.longDistance = Narrow(I18N::Game::LongDistanceCounterAttack);
     l.origPosition = Narrow(I18N::Game::OriginalPosition);
     l.delay = Narrow(I18N::Game::Delay);
     l.condition = Narrow(I18N::Game::Con);
-    l.condNear = Tx("Nearby", "Quai gan");
-    l.condAtk = Tx("Attacking", "Bi danh");
+    l.condNear = Tx("Nearby", "Quái gần");
+    l.condAtk = Tx("Attacking", "Bị đánh");
     l.cond2 = "2+";
     l.cond3 = "3+";
     l.cond4 = "4+";
@@ -1009,10 +1009,10 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     l.buffDuration = Narrow(I18N::Game::BuffDuration);
     l.usePet = Narrow(I18N::Game::UseDarkSpirits);
     l.party = Narrow(I18N::Game::Party);
-    l.partyHeal = Tx("Party Heal Priority", "Uu tien hoi mau to doi");
-    l.partyHealPct = Tx("Party Heal HP <= (%)", "Hoi mau PT HP <= (%)");
-    l.partyBuffAll = Tx("Buff All Party Members", "Buff tat ca thanh vien");
-    l.buffInterval = Tx("Buff Interval (s)", "Chu ky Buff (s)");
+    l.partyHeal = Tx("Party Heal Priority", "Ưu tiên hồi máu nhóm");
+    l.partyHealPct = Tx("Party Heal HP <= (%)", "Hồi máu nhóm HP <= (%)");
+    l.partyBuffAll = Tx("Buff All Party Members", "Buff cả nhóm");
+    l.buffInterval = Tx("Buff Interval (s)", "Chu kỳ Buff (s)");
     l.autoHeal = Narrow(I18N::Game::AutoHeal);
     l.drainLife = Narrow(I18N::Game::DrainLife);
     l.ravenCease = Narrow(I18N::Game::CeaseAttack);
@@ -1034,39 +1034,39 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     l.save = Narrow(I18N::Game::SaveSetting);
     l.init = Narrow(I18N::Game::Initialization);
     l.closeTip = Narrow(I18N::Game::Close388);
-    l.extrasBagFull = Tx("Back to town when bag is full", "Ve thanh khi tui do day");
-    l.extrasOutPotions = Tx("Back to town when out of potions", "Ve thanh khi het binh mau");
-    l.extrasPotionsBuy = Tx("Healing potions to buy", "So binh mau can mua");
-    l.extrasSellJunk = Tx("Sell junk in town", "Ban do rac o thanh");
-    l.tripToTown = Tx("Trip to Town Now", "Ve thanh ngay");
-    l.extrasStopMinutes = Tx("Stop after (min, 0 = never)", "Tu dung sau (phut, 0 = tat)");
-    l.extrasAlertDeath = Tx("Alert when character dies", "Canh bao khi nhan vat chet");
-    l.extrasAlertBagFull = Tx("Alert when bag is full", "Canh bao khi tui do day");
-    l.extrasHint = Tx("Trips go to Lorencia potion seller and return.", "Chuyen ve thanh gap NPC ban mau o Lorencia roi quay lai.");
-    l.uapUseMana = Tx("Auto-drink Mana Potion", "Tu uong binh Mana");
-    l.uapManaPct = Tx("Mana threshold MP <= (%)", "Uong Mana khi MP <= (%)");
-    l.uapManaBuy = Tx("Mana Potions to buy", "So binh Mana mua");
-    l.uapUseSd = Tx("Auto-drink SD Potion", "Tu uong binh SD");
-    l.uapSdPct = Tx("SD threshold SD <= (%)", "Uong SD khi SD <= (%)");
-    l.uapRetreatHp = Tx("Emergency retreat HP <= %", "Chay ve thanh HP <= %");
-    l.uapAutoReturn = Tx("Auto-return after death", "Tu quay lai sau khi chet");
-    l.uapShowHud = Tx("Show floating Ultimate HUD bar", "Hien thanh Ultimate noi");
-    l.uapSparkle = Tx("3D Sparkle Trail & Ring", "Vet sang 3D & Vong pham vi");
-    l.uapBossFocus = Tx("World Boss Sparkle Guide", "Dan duong Boss the gioi");
-    l.uapTargetPriority = Tx("Target priority", "Uu tien muc tieu");
-    l.uapRareDrops = Tx("Prioritize Rare Drops", "Uu tien nhat do hiem");
-    l.uapDepositJewels = Tx("Auto-deposit Jewels (F7)", "Tu gui Ngoc (F7)");
-    l.uapPatrol = Tx("Multi-spot patrol", "Tuan tra nhieu diem");
-    l.uapPatrolIdle = Tx("Switch spot idle (s)", "Doi diem sau (giay)");
-    l.uapAddSpot = Tx("+ Add Current Spot", "+ Luu vi tri hien tai");
-    l.uapClearSpots = Tx("Clear Spots", "Xoa diem");
-    l.statTime = Tx("Session time", "Thoi gian chay");
-    l.statKills = Tx("Kills", "Quai ha");
-    l.statExp = Tx("EXP gained", "EXP nhan duoc");
-    l.statZen = Tx("Zen gained", "Zen nhan duoc");
-    l.statTrips = Tx("Town trips", "So lan ve thanh");
-    l.uapResetStats = Tx("Reset Stats", "Dat lai thong ke");
-    l.uapAutopick = Tx("Auto-Pick Best Skills", "Tu chon Skill toi uu");
+    l.extrasBagFull = Tx("Back to town when bag is full", "Về thành khi túi đồ đầy");
+    l.extrasOutPotions = Tx("Back to town when out of potions", "Về thành khi hết Bình Máu");
+    l.extrasPotionsBuy = Tx("Healing potions to buy", "Số Bình Máu cần mua");
+    l.extrasSellJunk = Tx("Sell junk in town", "Bán đồ rác ở thành");
+    l.tripToTown = Tx("Trip to Town Now", "Về thành ngay");
+    l.extrasStopMinutes = Tx("Stop after (min, 0 = never)", "Tự dừng sau (phút, 0 = tắt)");
+    l.extrasAlertDeath = Tx("Alert when character dies", "Báo khi nhân vật chết");
+    l.extrasAlertBagFull = Tx("Alert when bag is full", "Báo khi túi đồ đầy");
+    l.extrasHint = Tx("Trips go to Lorencia potion seller and return.", "Về chỗ bán Bình Máu ở Lorencia rồi quay lại.");
+    l.uapUseMana = Tx("Auto-drink Mana Potion", "Tự uống Bình Mana");
+    l.uapManaPct = Tx("Mana threshold MP <= (%)", "Uống Mana khi MP <= (%)");
+    l.uapManaBuy = Tx("Mana Potions to buy", "Số Bình Mana cần mua");
+    l.uapUseSd = Tx("Auto-drink SD Potion", "Tự uống Bình SD");
+    l.uapSdPct = Tx("SD threshold SD <= (%)", "Uống SD khi SD <= (%)");
+    l.uapRetreatHp = Tx("Emergency retreat HP <= %", "Chạy về thành HP <= %");
+    l.uapAutoReturn = Tx("Auto-return after death", "Tự quay lại sau khi chết");
+    l.uapShowHud = Tx("Show floating Ultimate HUD bar", "Hiện thanh Ultimate nổi");
+    l.uapSparkle = Tx("3D Sparkle Trail & Ring", "Vệt sáng 3D & Vòng phạm vi");
+    l.uapBossFocus = Tx("World Boss Sparkle Guide", "Dẫn đường Boss thế giới");
+    l.uapTargetPriority = Tx("Target priority", "Ưu tiên mục tiêu");
+    l.uapRareDrops = Tx("Prioritize Rare Drops", "Ưu tiên nhặt đồ hiếm");
+    l.uapDepositJewels = Tx("Auto-deposit Jewels (Shift+B)", "Tự gửi Ngọc (Shift+B)");
+    l.uapPatrol = Tx("Multi-spot patrol", "Tuần tra nhiều điểm");
+    l.uapPatrolIdle = Tx("Switch spot idle (s)", "Đổi điểm sau (giây)");
+    l.uapAddSpot = Tx("+ Add Current Spot", "+ Lưu vị trí hiện tại");
+    l.uapClearSpots = Tx("Clear Spots", "Xóa điểm");
+    l.statTime = Tx("Session time", "Thời gian chạy");
+    l.statKills = Tx("Kills", "Quái hạ");
+    l.statExp = Tx("EXP gained", "EXP nhận được");
+    l.statZen = Tx("Zen gained", "Zen nhận được");
+    l.statTrips = Tx("Town trips", "Số lần về thành");
+    l.uapResetStats = Tx("Reset Stats", "Đặt lại thống kê");
+    l.uapAutopick = Tx("Auto-Pick Best Skills", "Tự chọn kỹ năng tốt nhất");
 }
 
 void CMuHelperConfigWindow::OnRmlBuilt()
@@ -1127,9 +1127,9 @@ void CMuHelperConfigWindow::SyncRmlModel()
     const bool running = g_MuHelper.IsActive();
     SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::helperActive, "helper_active", running);
     SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::statusText, "status_text",
-              running ? Tx("Running", "Dang chay") : Tx("Stopped", "Dang tat"));
+              running ? Tx("Running", "Đang chạy") : Tx("Stopped", "Đang tắt"));
     SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::toggleHelperLabel, "toggle_helper_label",
-              running ? Tx("Stop", "Dung") : Tx("Start", "Chay"));
+              running ? Tx("Stop", "Dừng") : Tx("Start", "Chạy"));
 
     SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::huntRange, "hunt_range", c.iHuntingRange);
     SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::pickRange, "pick_range", c.iObtainingRange);
@@ -1205,12 +1205,12 @@ void CMuHelperConfigWindow::SyncRmlModel()
 
     MuHelperHnmoModel& hnmo = model.hnmo;
     hnmo.tierLabel = !pol.enabled
-        ? Tx("Disabled by server administrator", "Da tat boi quan tri vien")
+        ? Tx("Disabled by server administrator", "Quản trị viên đã tắt")
         : (pol.vipLevel >= 2
-            ? Tx("Tier: Higher VIP (All Unlocked)", "Hang: VIP Cao cap (Mo toan bo)")
+            ? Tx("Tier: Higher VIP (All Unlocked)", "Hạng: VIP cao (Mở toàn bộ)")
             : (pol.vipLevel >= 1
-                ? Tx("Tier: VIP (Extras open, Ultimate needs VIP 2+)", "Hang: VIP (Mo Extras, Ultimate can VIP 2+)")
-                : Tx("Tier: Free (Standard only)", "Hang: Mien phi (Co ban)")));
+                ? Tx("Tier: VIP (Extras open, Ultimate needs VIP 2+)", "Hạng: VIP (Ultimate cần VIP 2+)")
+                : Tx("Tier: Free (Standard only)", "Hạng: Miễn phí (Cơ bản)")));
     hnmo.preset = static_cast<int>(hs.preset);
     hnmo.extrasTownAllowed = pol.enabled && pol.extrasTown.allowed;
     hnmo.manaSdAllowed = pol.enabled && pol.manaSdPotions.allowed;
@@ -1233,10 +1233,10 @@ void CMuHelperConfigWindow::SyncRmlModel()
     hnmo.sparkleGuide = hs.sparkleGuide;
     hnmo.bossFocus = hs.bossFocus;
     hnmo.targetPriorityLabel = hs.targetPriority == MUHelper::TargetPriority::AggroFirst
-        ? Tx("Aggro First", "Uu tien quai danh")
+        ? Tx("Aggro First", "Ưu tiên quái đánh mình")
         : (hs.targetPriority == MUHelper::TargetPriority::LowestHp
-            ? Tx("Lowest HP", "Quai it mau")
-            : Tx("Nearest", "Quai gan nhat"));
+            ? Tx("Lowest HP", "Quái ít máu")
+            : Tx("Nearest", "Quái gần nhất"));
     hnmo.prioritizeRare = hs.prioritizeRareDrops;
     hnmo.autoDepositJewels = hs.autoDepositJewels;
     hnmo.patrolEnabled = hs.patrolEnabled;

@@ -67,7 +67,7 @@
 	top: 0;
 	width: 172px;
 	height: 130px;
-	overflow: auto hidden;
+	overflow: hidden auto; /* x, y */
 }
 .quest-row {
 	display: block;
@@ -101,7 +101,7 @@
 	height: 169px;
 	background-color: token(surface-panel);
 	border-radius: token(radius-sm)dp;
-	overflow: auto hidden;
+	overflow: hidden auto; /* x, y */
 }
 
 /* #reward_popup_anchor (my_quest_info.rml) marks where MyQuestInfoWindow.cpp's still-native

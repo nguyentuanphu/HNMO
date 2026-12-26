@@ -207,13 +207,16 @@ internal sealed class BotGenerator
     /// <param name="level">The level it starts with.</param>
     /// <param name="startMap">The map it starts on; <c>null</c> for the home of its class.</param>
     /// <param name="index">The one-based number of the bot in this run.</param>
+    /// <param name="reservedNames">The names which are taken in this run; the new one is added.</param>
+    /// <param name="wantSupport">Whether an elf helps others instead of fighting.</param>
+    /// <param name="wantGearOfLevel">Whether it wears what it could have found until its level, instead of the gear bots start with.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The login name and the name of the character.</returns>
-    internal static async ValueTask<(string LoginName, string CharacterName)> CreateForTestAsync(BotTestWorld world, CharacterClass characterClass, int level, GameMapDefinition? startMap, int index, CancellationToken cancellationToken)
+    internal static async ValueTask<(string LoginName, string CharacterName)> CreateForTestAsync(BotTestWorld world, CharacterClass characterClass, int level, GameMapDefinition? startMap, int index, ISet<string> reservedNames, bool wantSupport, bool wantGearOfLevel, CancellationToken cancellationToken)
     {
         var generator = new BotGenerator(world, world.LoggerFactory.CreateLogger<BotGenerator>());
         using var context = world.PersistenceContextProvider.CreateNewPlayerContext(world.Configuration);
-        var name = await generator.GenerateBuildNameAsync(context, new HashSet<string>(StringComparer.OrdinalIgnoreCase), characterClass, wantSupport: false, cancellationToken).ConfigureAwait(false);
+        var name = await generator.GenerateBuildNameAsync(context, reservedNames, characterClass, wantSupport, cancellationToken).ConfigureAwait(false);
         var account = context.CreateNew<Account>();
         account.LoginName = GetLoginName(index);
         account.IsBot = true;
@@ -221,6 +224,11 @@ internal sealed class BotGenerator
         account.Vault = context.CreateNew<ItemStorage>();
         var profile = BotStartupProfile.For(startAsFreshCharacters: level <= 1);
         generator.CreateCharacter(context, account, name, characterClass, Math.Clamp(level, 1, world.Configuration.MaximumLevel), 0, world.ExperienceTable, 0, profile.StarterItemLevel, profile.EquipStarterArmor, BotResetHandler.GetResetConfiguration(world));
+        if (wantGearOfLevel)
+        {
+            GiveGearOfLevel(context, world.Configuration, account.Characters.First(), level, profile.StarterItemLevel);
+        }
+
         if (startMap is not null && BotTestWorld.FindStart(startMap) is { } start)
         {
             var character = account.Characters.First();
@@ -335,6 +343,14 @@ internal sealed class BotGenerator
         }
 
         return new Queue<CharacterClass>(pool);
+    }
+
+    /// <summary>Puts the gear on for which the points of the character were split: what it could have found until this level.</summary>
+    private static void GiveGearOfLevel(IPlayerContext context, GameConfiguration configuration, Character character, int level, byte itemLevel)
+    {
+        var points = CalculateLevelUpPoints(character.CharacterClass!, level, 0, null);
+        var worn = character.Inventory!.Items.Where(item => item.ItemSlot < InventoryConstants.EquippableSlotsCount).ToList();
+        new BotStarterGearEquipper(context, configuration, character, itemLevel).Replace(BotGearPlanner.ChooseGear(configuration, character, level, worn, points));
     }
 
     /// <summary>

@@ -30,7 +30,7 @@
 			<div class="sharp-text quest-empty-msg" data-class-hidden="!quest_list_empty" data-style-font-size="text_px + 'px'">
 				<span data-for="line : empty_quest_lines">{{line.text}}</span>
 			</div>
-			<div class="sharp-text quest-list" data-class-hidden="quest_list_empty" data-style-font-size="text_px + 'px'">
+			<div class="sharp-text scroll-pane quest-list" data-class-hidden="quest_list_empty" data-style-font-size="text_px + 'px'">
 				<div class="quest-row" data-for="q : quests" data-class-selected="q.selected"
 				     data-event-click="myquest_select_quest(q.index)">{{q.text}}</div>
 			</div>
@@ -39,7 +39,7 @@
 			     stretching it to fill would warp it vertically (RenderQuestInfo draws it at fixed size). -->
 			<div class="quest-divider"></div>
 
-			<div class="sharp-text quest-contents" data-style-font-size="text_px + 'px'">
+			<div class="sharp-text scroll-pane quest-contents" data-style-font-size="text_px + 'px'">
 				<span class="quest-content-row" data-for="c : contents"
 				      data-class-clickable="c.clickable"
 				      data-class-row-subject="c.style == 'subject'"

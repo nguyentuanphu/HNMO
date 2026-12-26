@@ -11,8 +11,10 @@ import { loadImage, openDocument, prepareDocument, type RmlDocument, type RmlMod
 import { divideStringByPixel, textWidth } from '../game/questData.js';
 import { GENS_DUPRIAN, GENS_VANERT, GensText, gensMarkCell, gensTitle, type Gens } from '../game/gens.js';
 import type { Character } from '../game/characters.js';
-import { FONT_FAMILY, fitTextPx, nativeTextPx, uiScale, dockTop } from './nativeText.js';
+import { FONT_FAMILY, fitTextPx, nativeTextPx, uiScale, dockTop, fittedPanelScale, framedTop } from './nativeText.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { cachedRect } from './layoutCache.js';
+import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 const PANEL_WIDTH = 190;
 const TEXT_PX = 12;
@@ -43,9 +45,9 @@ export class GensRankingWindow {
     options.gens.onChange(() => this.sync());
     window.addEventListener('resize', () => this.place());
     window.addEventListener('keydown', (event) => {
-      if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+      if (isTyping(event)) return;
       if (event.key === 'Escape' && this.isOpen) { this.close(); return; }
-      if (event.key.toLowerCase() === 'b' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void this.toggle(); }
+      if (isPlainKey(event, 'B')) { event.preventDefault(); void this.toggle(); }
     });
   }
 
@@ -119,6 +121,28 @@ export class GensRankingWindow {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
+    const frame = this.doc.seasonNine;
+    if (frame) {
+      const unit = SEASON_NINE_UNIT;
+      const width = frame.width * unit;
+      const height = frame.height * unit;
+      const scroll = isShortLandscape();
+      const scale = scroll ? 1 / unit : fittedPanelScale(width, height);
+      const effective = scale * unit;
+      this.doc.setScale(effective);
+      Object.assign(panel.style, {
+        left: `${window.innerWidth - width * scale}px`,
+        top: `${scroll ? 10 : framedTop(frame.top * unit, height, scale)}px`,
+        maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+        overflowY: scroll ? 'auto' : '',
+        overflowX: scroll ? 'hidden' : '',
+        transform: `scale(${effective})`,
+        transformOrigin: 'left top',
+      });
+      this.textPx = nativeTextPx();
+      this.sync();
+      return;
+    }
     const scale = uiScale();
     this.doc.setScale(scale);
     Object.assign(panel.style, { left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})`, transformOrigin: 'left top' });

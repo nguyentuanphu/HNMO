@@ -47,6 +47,9 @@ public sealed class CastleSiegeOperations(CastleSiegeManagementService siege, Ad
                 snapshot.GuildScoreCastleSiege,
                 snapshot.GuildScoreCastleSiegeMembers,
                 snapshot.ParticipantRewardMinSeconds,
+                snapshot.LordsMixEnabled,
+                snapshot.LordsMixLimit,
+                lordsMixLimitPeriod = snapshot.LordsMixLimitPeriod.ToString(),
                 registrations = snapshot.Registrations.Take(100),
                 npcs = snapshot.Npcs.Take(100),
             },
@@ -237,6 +240,33 @@ public sealed class CastleSiegeOperations(CastleSiegeManagementService siege, Ad
                     guildScoreCastleSiege,
                     guildScoreCastleSiegeMembers,
                     participantRewardMinSeconds).ConfigureAwait(false);
+                if (!result.IsSuccess)
+                {
+                    throw new AdminOperationException("Castle Siege refused the action: " + result.Error);
+                }
+
+                return AdminReadResult.From(new { succeeded = true });
+            },
+            cancellationToken);
+
+    /// <summary>Switches the Lord's Mix on or off and sets its limit.</summary>
+    /// <param name="serverId">The game server identifier.</param>
+    /// <param name="enabled">Whether the mix can be used.</param>
+    /// <param name="limit">The successful mixes per period; 0 is no limit.</param>
+    /// <param name="perSiegeCycle">Whether the limit is per siege cycle instead of per day.</param>
+    /// <param name="reason">The reason for the audit.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The operation status.</returns>
+    [AdminOperation(AdminRole.Operator, ReadOnly = false)]
+    public ValueTask<JsonObject> SetLordsMixAsync(int serverId, bool enabled, int limit, bool perSiegeCycle, string reason, CancellationToken cancellationToken)
+        => executor.ExecuteAsync(
+            AdminRoles.Operator,
+            "castle_siege_set_lords_mix",
+            new { serverId, enabled, limit, perSiegeCycle, reason },
+            async _ =>
+            {
+                AccountWriteOperations.ValidateReason(reason);
+                var result = await siege.SetLordsMixAsync(serverId, enabled, limit, perSiegeCycle ? LordsMixLimitPeriod.SiegeCycle : LordsMixLimitPeriod.Day).ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
                     throw new AdminOperationException("Castle Siege refused the action: " + result.Error);
