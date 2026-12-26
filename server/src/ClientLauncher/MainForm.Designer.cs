@@ -124,7 +124,7 @@ partial class MainForm
             Dock = DockStyle.Top,
             Height = 56,
             BackColor = Color.FromArgb(19, 24, 21),
-            Padding = new Padding(22, 10, 22, 10),
+            Padding = new Padding(22, 8, 22, 8),
         };
         this._topBarPanel.Paint += this.TopBarBottomBorderPaint;
 
@@ -160,16 +160,17 @@ partial class MainForm
         this._topActionsPanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
-            Width = 340,
+            Width = 360,
             FlowDirection = FlowDirection.RightToLeft,
             WrapContents = false,
-            Padding = new Padding(0, 2, 0, 2),
+            Padding = Padding.Empty,
             BackColor = Color.Transparent,
         };
 
         this._langToggleButton = new Button
         {
-            Size = new Size(76, 30),
+            Size = new Size(80, 40),
+            MinimumSize = new Size(80, 40),
             Margin = new Padding(8, 0, 0, 0),
             FlatStyle = FlatStyle.Flat,
             BackColor = btnBg,
@@ -186,7 +187,8 @@ partial class MainForm
 
         this._supportButton = new Button
         {
-            Size = new Size(92, 30),
+            Size = new Size(92, 40),
+            MinimumSize = new Size(92, 40),
             Margin = new Padding(8, 0, 0, 0),
             FlatStyle = FlatStyle.Flat,
             BackColor = btnBg,
@@ -203,7 +205,8 @@ partial class MainForm
 
         this._settingsButton = new Button
         {
-            Size = new Size(92, 30),
+            Size = new Size(92, 40),
+            MinimumSize = new Size(92, 40),
             Margin = new Padding(8, 0, 0, 0),
             FlatStyle = FlatStyle.Flat,
             BackColor = btnBg,
@@ -240,7 +243,7 @@ partial class MainForm
             Size = new Size(980, 628),
             ColumnCount = 2,
             RowCount = 1,
-            Padding = new Padding(14, 14, 14, 14),
+            Padding = new Padding(14, 10, 14, 10),
             BackColor = windowBg,
         };
         this._shellTable.SuspendLayout();
@@ -323,8 +326,8 @@ partial class MainForm
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(140, 34),
-            Height = 34,
+            MinimumSize = new Size(140, 40),
+            Height = 40,
             Padding = new Padding(12, 0, 12, 0),
             Margin = new Padding(0, 0, 10, 0),
             FlatStyle = FlatStyle.Flat,
@@ -344,8 +347,8 @@ partial class MainForm
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(130, 34),
-            Height = 34,
+            MinimumSize = new Size(130, 40),
+            Height = 40,
             Padding = new Padding(12, 0, 12, 0),
             Margin = new Padding(0),
             FlatStyle = FlatStyle.Flat,
@@ -469,7 +472,7 @@ partial class MainForm
             Location = new Point(392, 121),
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(86, 26),
+            MinimumSize = new Size(86, 40),
             Padding = new Padding(8, 2, 8, 2),
             Anchor = AnchorStyles.Top | AnchorStyles.Left,
             FlatStyle = FlatStyle.Flat,
@@ -576,7 +579,7 @@ partial class MainForm
             Dock = DockStyle.Fill,
             Margin = Padding.Empty,
             BackColor = cardBg,
-            Padding = new Padding(14),
+            Padding = new Padding(14, 10, 14, 10),
         };
         this._playBoxCard.SuspendLayout();
         this._playBoxCard.Paint += this.CardBorderPaint;
@@ -613,7 +616,7 @@ partial class MainForm
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 2,
             RowCount = 1,
-            Margin = new Padding(0, 0, 0, 8),
+            Margin = new Padding(0, 0, 0, 4),
             Padding = Padding.Empty,
             BackColor = cardBg,
         };
@@ -637,8 +640,8 @@ partial class MainForm
 
         this._serverMenuButton = new Button
         {
-            Size = new Size(34, 28),
-            MinimumSize = new Size(34, 28),
+            Size = new Size(40, 40),
+            MinimumSize = new Size(40, 40),
             Anchor = AnchorStyles.Right,
             Margin = new Padding(8, 0, 0, 0),
             FlatStyle = FlatStyle.Flat,
@@ -763,8 +766,8 @@ partial class MainForm
         this._signInWebsiteButton = new Button
         {
             Dock = DockStyle.Fill,
-            Size = new Size(174, 36),
-            MinimumSize = new Size(140, 34),
+            Size = new Size(174, 40),
+            MinimumSize = new Size(140, 40),
             Margin = new Padding(0, 0, 4, 0),
             FlatStyle = FlatStyle.Flat,
             BackColor = btnBg,
@@ -782,8 +785,8 @@ partial class MainForm
         this._playInBrowserButton = new Button
         {
             Dock = DockStyle.Fill,
-            Size = new Size(174, 36),
-            MinimumSize = new Size(140, 34),
+            Size = new Size(174, 40),
+            MinimumSize = new Size(140, 40),
             Margin = new Padding(4, 0, 0, 0),
             FlatStyle = FlatStyle.Flat,
             BackColor = btnBg,
@@ -806,7 +809,7 @@ partial class MainForm
             Dock = DockStyle.Fill,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(0, 30),
+            MinimumSize = new Size(0, 40),
             Margin = new Padding(0, 6, 0, 0),
             Padding = new Padding(10, 4, 10, 4),
             FlatStyle = FlatStyle.Flat,

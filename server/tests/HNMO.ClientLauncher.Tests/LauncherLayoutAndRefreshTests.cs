@@ -101,6 +101,23 @@ public sealed class LauncherLayoutAndRefreshTests
                 Assert.That(cardInForm.Right, Is.LessThanOrEqualTo(form.ClientSize.Width), $"_playBoxCard clipped horizontally: {cardInForm} vs {form.ClientSize}");
                 Assert.That(menuInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), "_serverMenuButton clipped inside _playBoxCard");
                 Assert.That(menuInForm.Right, Is.LessThanOrEqualTo(form.ClientSize.Width), "_serverMenuButton clipped outside form");
+                Assert.That(menuBtn.Width, Is.GreaterThanOrEqualTo((int)Math.Round(40F * scale)), "_serverMenuButton width < 40px touch target");
+                Assert.That(menuBtn.Height, Is.GreaterThanOrEqualTo((int)Math.Round(40F * scale)), "_serverMenuButton height < 40px touch target");
+                foreach (var chip in chipsPanel.Controls.OfType<Button>())
+                {
+                    Assert.That(chip.Height, Is.GreaterThanOrEqualTo((int)Math.Round(40F * scale)), $"Season chip '{chip.Text}' height < 40px touch target");
+                }
+
+                var settingsBtn = GetPrivateField<Button>(form, "_settingsButton");
+                var supportBtn = GetPrivateField<Button>(form, "_supportButton");
+                var langBtn = GetPrivateField<Button>(form, "_langToggleButton");
+                var usePasswordBtn = GetPrivateField<Button>(form, "_usePasswordButton");
+                var playInBrowserBtn = GetPrivateField<Button>(form, "_playInBrowserButton");
+                var minTouchH = (int)Math.Round(40F * scale);
+                foreach (var b in new[] { settingsBtn, supportBtn, langBtn, viewNewsBtn, resumeBtn, viewAllBtn, signInBtn, playInBrowserBtn, usePasswordBtn })
+                {
+                    Assert.That(b.Height, Is.GreaterThanOrEqualTo(minTouchH), $"Button '{b.Text}' height {b.Height} < {minTouchH} at {scale:P0} ({language})");
+                }
                 Assert.That(playBtn.Visible, Is.True);
                 Assert.That(playBtn.Text, Is.Not.Empty);
                 Assert.That(playInForm.Left, Is.GreaterThanOrEqualTo(cardInForm.Left));
@@ -924,6 +941,59 @@ public sealed class LauncherLayoutAndRefreshTests
         public int Top;
         public int Right;
         public int Bottom;
+    }
+
+    [TestCase("en", "Paste")]
+    [TestCase("vi", "Dán")]
+    public void CreateAddServerDialog_PasteButton_TrimsAndValidatesWithoutPreReadingClipboard(string language, string expectedPasteText)
+    {
+        using var http = new HttpClient(new AsyncStubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))));
+        var reads = 0;
+        var nextClipboard = "   not a valid url   ";
+        using var form = new MainForm(null, http)
+        {
+            ShowInTaskbar = false,
+            StartPosition = FormStartPosition.Manual,
+            Location = new Point(-32000, -32000),
+            SuppressMessageBoxesForTests = true,
+            SkipCatalogSaveForTests = true,
+            ReadClipboardTextForTests = () =>
+            {
+                reads++;
+                return nextClipboard;
+            },
+        };
+        form.SetLanguage(language);
+
+        using var dialog = form.CreateAddServerDialog(out var urlBox);
+        dialog.Show();
+        try
+        {
+            Application.DoEvents();
+            Assert.That(reads, Is.EqualTo(0), "Opening dialog must not read clipboard before Paste is pressed.");
+
+            var pasteBtn = dialog.Controls.Find("PasteServerUrlButton", searchAllChildren: true).OfType<Button>().Single();
+            var errorLbl = dialog.Controls.Find("InvalidUrlErrorLabel", searchAllChildren: true).OfType<Label>().Single();
+            Assert.That(pasteBtn.Text, Is.EqualTo(expectedPasteText));
+            Assert.That(pasteBtn.Height, Is.GreaterThanOrEqualTo(40));
+
+            pasteBtn.PerformClick();
+            Application.DoEvents();
+            Assert.That(reads, Is.EqualTo(1));
+            Assert.That(urlBox.Text, Is.EqualTo("not a valid url"));
+            Assert.That(errorLbl.Visible, Is.True);
+
+            nextClipboard = "  https://play.example.com:8080  ";
+            pasteBtn.PerformClick();
+            Application.DoEvents();
+            Assert.That(reads, Is.EqualTo(2));
+            Assert.That(urlBox.Text, Is.EqualTo("https://play.example.com:8080"));
+            Assert.That(errorLbl.Visible, Is.False);
+        }
+        finally
+        {
+            dialog.Close();
+        }
     }
 
     private static Rectangle ToAncestorClientRect(Control control, Control ancestor)
