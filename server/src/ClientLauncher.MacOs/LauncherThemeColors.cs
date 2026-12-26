@@ -4,6 +4,7 @@
 
 namespace HNMO.ClientLauncher.MacOs;
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -14,6 +15,12 @@ using HNMO.ClientLauncher.Core;
 /// </summary>
 public static class LauncherThemeColors
 {
+    /// <summary>Minimum line-height factor keeping stacked uppercase Vietnamese diacritics unclipped on macOS.</summary>
+    public const double VietnameseLineHeightFactor = 1.5;
+
+    private static readonly FontFamily MacSystemFont = new(".AppleSystemUIFont");
+    private static bool _vietnameseTypographyRegistered;
+
     /// <summary>Primary window background hex (<c>#111613</c>).</summary>
     public const string BgWindowHex = "#111613";
 
@@ -97,6 +104,25 @@ public static class LauncherThemeColors
 
     /// <summary>Gets the checking amber dot color.</summary>
     public static Color StatusChecking => Color.Parse(StatusCheckingHex);
+
+    /// <summary>Returns the minimum line height for <paramref name="fontSize"/> so stacked uppercase Vietnamese marks fit inside the line.</summary>
+    /// <param name="fontSize">The font size in DIPs.</param>
+    /// <returns>The minimum line height in DIPs.</returns>
+    public static double VietnameseLineHeight(double fontSize) => Math.Ceiling(fontSize * VietnameseLineHeightFactor);
+
+    /// <summary>Registers global <see cref="TextBlock"/> class handlers applying macOS system font and Vietnamese-safe line height.</summary>
+    public static void ApplyVietnameseTypography()
+    {
+        if (_vietnameseTypographyRegistered)
+        {
+            return;
+        }
+
+        _vietnameseTypographyRegistered = true;
+        Control.LoadedEvent.AddClassHandler<TextBlock>((tb, _) => EnsureVietnameseLineHeight(tb));
+        TextBlock.TextProperty.Changed.AddClassHandler<TextBlock>((tb, _) => EnsureVietnameseLineHeight(tb));
+        TextBlock.FontSizeProperty.Changed.AddClassHandler<TextBlock>((tb, _) => EnsureVietnameseLineHeight(tb));
+    }
 
     /// <summary>Converts a <see cref="BrandRgb"/> to an Avalonia <see cref="Color"/>.</summary>
     /// <param name="rgb">The RGB color.</param>
@@ -206,6 +232,29 @@ public static class LauncherThemeColors
                 warnBg,
                 warnText,
                 errorText);
+        }
+    }
+
+    private static void EnsureVietnameseLineHeight(TextBlock tb)
+    {
+        if (OperatingSystem.IsMacOS() &&
+            (tb.FontFamily == FontFamily.Default
+             || string.Equals(tb.FontFamily.Name, "Helvetica", StringComparison.OrdinalIgnoreCase)
+             || string.Equals(tb.FontFamily.Name, "Inter", StringComparison.OrdinalIgnoreCase)))
+        {
+            tb.FontFamily = MacSystemFont;
+        }
+
+        var size = tb.FontSize;
+        if (double.IsNaN(size) || size <= 0)
+        {
+            return;
+        }
+
+        var minLine = VietnameseLineHeight(size);
+        if (double.IsNaN(tb.LineHeight) || tb.LineHeight < minLine)
+        {
+            tb.LineHeight = minLine;
         }
     }
 

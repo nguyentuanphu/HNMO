@@ -34,14 +34,19 @@ internal static class Program
 
         try
         {
-            return AppBuilder.Configure(() => new HostWindowApp(root, single, again))
+            var builder = AppBuilder.Configure(() => new HostWindowApp(root, single, again))
                 .UsePlatformDetect()
                 .With(new MacOSPlatformOptions
                 {
                     ShowInDock = true,
                     DisableDefaultApplicationMenuItems = false,
-                })
-                .StartWithClassicDesktopLifetime([], ShutdownMode.OnExplicitShutdown);
+                });
+            if (OperatingSystem.IsMacOS())
+            {
+                builder = builder.With(new FontManagerOptions { DefaultFamilyName = ".AppleSystemUIFont" });
+            }
+
+            return builder.StartWithClassicDesktopLifetime([], ShutdownMode.OnExplicitShutdown);
         }
         catch (Exception ex) when (!HostWindowApp.Opened)
         {
@@ -62,6 +67,8 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
 
     public override void Initialize()
     {
+        Ui.ApplyVietnameseTypography();
+
         // Follow system light/dark appearance by default; HostWindow aligns its own theme variant with the rendered palette.
         this.RequestedThemeVariant = ThemeVariant.Default;
         this.Styles.Add(new FluentTheme

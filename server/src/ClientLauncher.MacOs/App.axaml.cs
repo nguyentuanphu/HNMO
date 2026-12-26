@@ -46,6 +46,7 @@ public sealed class App : Application
     /// <inheritdoc />
     public override void Initialize()
     {
+        LauncherThemeColors.ApplyVietnameseTypography();
         AvaloniaXamlLoader.Load(this);
     }
 

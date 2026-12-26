@@ -852,6 +852,53 @@ public sealed class HostWindowTests
         Assert.That(qrFrames.All(f => ((Avalonia.Media.ISolidColorBrush)f.Background!).Color == Avalonia.Media.Colors.White), Is.True);
     });
 
+    [Test]
+    public Task VietnameseUppercaseMarks_DrawnHeightFitsWithinLineHeight() => this.RunAsync("vi", (hnmo, session, window) =>
+    {
+        const string sample = "Ấ Ở Ẫ Ổ";
+        var fontFamily = OperatingSystem.IsMacOS() ? Ui.MacDefaultFont : Avalonia.Media.FontManager.Current.DefaultFontFamily;
+        var skName = OperatingSystem.IsMacOS() ? ".AppleSystemUIFont" : null;
+        foreach (var size in new[] { 11.0, 11.5, 12.0, 12.5, 13.0, 14.0, 20.0 })
+        {
+            var lineHeight = Ui.VietnameseLineHeight(size);
+            foreach (var bold in new[] { false, true })
+            {
+                var weight = bold ? Avalonia.Media.FontWeight.Bold : Avalonia.Media.FontWeight.Normal;
+                var skStyle = bold ? SkiaSharp.SKFontStyle.Bold : SkiaSharp.SKFontStyle.Normal;
+                using var skTypeface = skName is null
+                    ? SkiaSharp.SKTypeface.FromFamilyName(null, skStyle)
+                    : SkiaSharp.SKTypeface.FromFamilyName(skName, skStyle);
+                using var skFont = new SkiaSharp.SKFont(skTypeface, (float)size);
+                skFont.MeasureText(sample, out var bounds);
+                using var layout = new Avalonia.Media.TextFormatting.TextLayout(
+                    sample,
+                    new Avalonia.Media.Typeface(fontFamily, weight: weight),
+                    size,
+                    Avalonia.Media.Brushes.White,
+                    lineHeight: lineHeight);
+                var line = layout.TextLines[0];
+                Assert.That(bounds.Height, Is.LessThanOrEqualTo(line.Height), $"'{sample}' taller than line at {size}px bold={bold}");
+                if (OperatingSystem.IsMacOS())
+                {
+                    Assert.That(line.Baseline + bounds.Top, Is.GreaterThanOrEqualTo(0), $"'{sample}' clipped at top at {size}px bold={bold}");
+                    Assert.That(line.Baseline + bounds.Bottom, Is.LessThanOrEqualTo(line.Height), $"'{sample}' clipped at bottom at {size}px bold={bold}");
+                }
+            }
+        }
+
+        // Verify every visible TextBlock in the window picked up the global line-height handler.
+        var blocks = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.FontSize > 0).ToList();
+        Assert.That(blocks, Is.Not.Empty);
+        Assert.That(blocks.All(t => !double.IsNaN(t.LineHeight) && t.LineHeight >= Ui.VietnameseLineHeight(t.FontSize)), Is.True);
+        if (OperatingSystem.IsMacOS())
+        {
+            var wrong = blocks.Where(t => t.FontFamily.Name != ".AppleSystemUIFont").Select(t => $"{t.Text} -> '{t.FontFamily}' (Name='{t.FontFamily.Name}')").Take(5).ToList();
+            Assert.That(wrong, Is.Empty, string.Join("; ", wrong));
+        }
+
+        return Task.CompletedTask;
+    });
+
     private Task RunAsync(string language, Func<FakeHnmo, HostSession, HostWindow, Task> test) => this._session.Dispatch(
         async () =>
         {
