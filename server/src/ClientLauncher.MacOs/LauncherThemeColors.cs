@@ -154,11 +154,17 @@ public static class LauncherThemeColors
         var accentDisabledFore = new SolidColorBrush(ToColor(palette.PlayDisabledFore));
         var textPrimary = new SolidColorBrush(ToColor(palette.TextPrimary));
 
+        var isLight = IsLight(palette.BgWindow);
+        var btnDisabledBack = new SolidColorBrush(ToColor(isLight ? palette.PlayDisabledBack : palette.BgInner));
+        var btnDisabledFore = new SolidColorBrush(ToColor(isLight ? palette.PlayDisabledFore : palette.TextMuted));
         window.Resources["HnmoBtnBack"] = bgButton;
         window.Resources["HnmoBtnHoverBack"] = bgHover;
         window.Resources["HnmoBtnFore"] = textPrimary;
         window.Resources["HnmoBtnBorder"] = borderMuted;
         window.Resources["HnmoBtnHoverBorder"] = borderHover;
+        window.Resources["HnmoBtnDisabledBack"] = btnDisabledBack;
+        window.Resources["HnmoBtnDisabledFore"] = btnDisabledFore;
+        window.Resources["HnmoBtnDisabledBorder"] = borderMuted;
         window.Resources["HnmoAccent"] = accent;
         window.Resources["HnmoAccentHover"] = accentHover;
         window.Resources["HnmoAccentInk"] = accentInk;
