@@ -9,10 +9,13 @@ import { decodeTGA } from '../formats.js';
 import { FONT_FAMILY, TEXT_RENDERING, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
 import { createDocumentScheduler } from './rmlScheduler.js';
 import { cssUrl, decoratorList, onPaintArea, remToDocumentRem, screenLessDocument, tiledHorizontalCss } from './rcssUnits.js';
+import { currentSeason } from '../dataRoot.js';
+import { applySeasonNineFrame, fitSeasonNineTexts, hasSeasonNineFrame, parseThemeIni, rulesFor, type SeasonNineSize } from './seasonNineLayout.js';
+import { seasonNineCanvas } from './seasonNinePictures.js';
 import { completeLater, createFailureWaits, createRetryLimit, retryQuickFailures, type RetryLimit } from './pictureRetry.js';
 
 const ROOT = '/data/Interface/RmlUi';
-const THEMES: Record<string, string | null> = { classic: 'legacy', legacy: null, modern: null }; // a theme and the one it inherits from
+const THEMES: Record<string, string | null> = { classic: 'legacy', legacy: null, modern: null, s9: 'modern' }; // a theme and the one it inherits from
 export const REFERENCE_HEIGHT = 480; // the interface is laid out for a 640x480 screen and scaled up
 
 const PASSIVE_DOCUMENTS = new Set([
@@ -104,6 +107,8 @@ export interface RmlDocument {
   root: HTMLDivElement;
   update(): void;
   $<E extends HTMLElement = HTMLElement>(selector: string): E | null;
+  /** Set when the document is drawn from its Season 9 frame: the window's size in the frame's units. */
+  seasonNine: SeasonNineSize | null;
   setScale(value: number): void;
   close(): void;
 }
@@ -114,7 +119,7 @@ interface Sprite { src: string | null; rect: number[] }
 type Sprites = Map<string, Sprite>;
 interface Sheet { url: string; width: number; height: number }
 // complete: false when one of its pictures failed to load, so the next open prepares it again.
-interface PreparedDocument { xml: Document; css: string; complete: boolean }
+interface PreparedDocument { xml: Document; css: string; complete: boolean; seasonNine: SeasonNineSize | null }
 // A bound value's updater; runs with the scope of names the expressions see.
 type Scope = Record<string | symbol, unknown>;
 type Updater = (scope: Scope) => void;
@@ -122,9 +127,11 @@ type Locals = Record<string, unknown>;
 
 let theme = 'legacy';
 const textCache = new Map<string, Promise<string | null>>();
+/** How a stylesheet names a picture of the Season 9 interface (s9tex://scroll01.png). */
+const S9_PICTURE = 's9tex://';
 const imageCache = new Map<string, Promise<HTMLCanvasElement | null>>();
 const spriteCache = new Map<string, Promise<string | null>>();
-let tokensPromise: Promise<Record<string, string>> | null = null;
+const tokenCache = new Map<string, Promise<Record<string, string>>>();
 const RML_FETCH_TIMEOUT_MS = 30_000;
 /** Pictures that failed to load so far (a missing file, 404, is not a failure). */
 let pictureFailures = 0;
@@ -167,16 +174,16 @@ async function fetchText(url: string): Promise<string | null> {
   return textCache.get(url)!;
 }
 
-function themeChain(): string[] {
+function themeChain(look = theme): string[] {
   const chain: string[] = [];
-  for (let t: string | null = theme; t; t = THEMES[t]) chain.push(t);
+  for (let t: string | null = look; t; t = THEMES[t]) chain.push(t);
   return chain;
 }
 
 
 // A document as the desktop client finds it: the theme's fork, then its base theme's, then the shared one.
-async function findDocument(name: string): Promise<FoundFile> {
-  for (const t of themeChain()) {
+async function findDocument(name: string, look = theme): Promise<FoundFile> {
+  for (const t of themeChain(look)) {
     const url = `${ROOT}/themes/${t}/${name}.rml`;
     const text = await fetchText(url);
     if (text) return { url, text };
@@ -187,10 +194,10 @@ async function findDocument(name: string): Promise<FoundFile> {
   return { url, text };
 }
 
-async function findStylesheet(href: string, documentUrl: string): Promise<FoundFile | null> {
+async function findStylesheet(href: string, documentUrl: string, look = theme): Promise<FoundFile | null> {
   const relative = new URL(href, `http://x${documentUrl}`).pathname;
   const fileName = href.split('/').pop();
-  const themed = themeChain().map((t) => `${ROOT}/themes/${t}/${fileName}`);
+  const themed = themeChain(look).map((t) => `${ROOT}/themes/${t}/${fileName}`);
   // When a shared root .rml references a stylesheet by name, check the active theme chain first so it doesn't 404 on ROOT.
   const candidates = relative === `${ROOT}/${fileName}`
     ? [...themed, relative]
@@ -202,13 +209,14 @@ async function findStylesheet(href: string, documentUrl: string): Promise<FoundF
   return null;
 }
 
-async function loadTokens(): Promise<Record<string, string>> {
-  if (!tokensPromise) {
+async function loadTokens(look = theme): Promise<Record<string, string>> {
+  let tokens = tokenCache.get(look);
+  if (!tokens) {
     let pending!: Promise<Record<string, string>>;
     pending = (async () => {
       try {
         const values: Record<string, string> = {};
-        for (const t of themeChain().reverse()) {
+        for (const t of themeChain(look).reverse()) {
           const text = await fetchText(`${ROOT}/themes/${t}/tokens.ini`);
           for (const line of (text ?? '').split(/\r?\n/)) {
             const match = line.match(/^\s*([\w-]+)\s*=\s*(.*?)\s*$/);
@@ -217,13 +225,14 @@ async function loadTokens(): Promise<Record<string, string>> {
         }
         return values;
       } catch (error) {
-        if (tokensPromise === pending) tokensPromise = null;
+        if (tokenCache.get(look) === pending) tokenCache.delete(look);
         throw error;
       }
     })();
-    tokensPromise = pending;
+    tokens = pending;
+    tokenCache.set(look, tokens);
   }
-  return tokensPromise;
+  return tokens;
 }
 
 /** A token of the theme in use (tokens.ini, e.g. "server-load-base"), for values a window computes itself. */
@@ -265,6 +274,7 @@ export async function loadImage(url: string): Promise<HTMLCanvasElement | null> 
       let requestFailed!: () => void;
       requestFailures.set(url, new Promise<void>((resolve) => { requestFailed = resolve; }));
       try {
+        if (url.startsWith(S9_PICTURE)) return await seasonNineCanvas(url.slice(S9_PICTURE.length).replace(/\.\w+$/, ''));
         const bytes = await retryQuickFailures(async () => {
           const response = await fetchWithTimeout(url);
           if (response.status === 404) return null;
@@ -428,6 +438,7 @@ function parseSpritesheets(rcss: string, sheetUrl: string): { sprites: Sprites; 
 // The file behind a decorator's image name: its sprite's sheet, or a file named relative to the stylesheet.
 function decoratorImageUrl(sprites: Sprites, name: string, sheetUrl: string): string {
   const sprite = sprites.get(name);
+  if (!sprite && name.startsWith(S9_PICTURE)) return name;
   return sprite ? sprite.src ?? '' : new URL(name, `http://x${sheetUrl}`).pathname;
 }
 
@@ -568,11 +579,15 @@ export function applyDecorator(element: HTMLElement, value: unknown): void {
   });
 }
 
-export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites = new Map(), limit?: RetryLimit): Promise<string> {
-  const tokenValues = await loadTokens();
+export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites = new Map(), limit?: RetryLimit, look = theme): Promise<string> {
+  const tokenValues = await loadTokens(look);
   let text = rcss.replace(/\/\*[\s\S]*?\*\//g, '');
   const parsed = parseSpritesheets(text, sheetUrl);
-  for (const [name, sprite] of parsed.sprites) { sprites.set(name, sprite); knownSprites.set(name, sprite); }
+  for (const [name, sprite] of parsed.sprites) {
+    sprites.set(name, sprite);
+    // Another look's pictures of the same name must not reach the windows drawn in the page's own one.
+    if (look === theme || !knownSprites.has(name)) knownSprites.set(name, sprite);
+  }
   text = parsed.rest
     .replace(/token\(([\w-]+)\)/g, (_, name: string) => tokenValues[name] ?? 'inherit')
     .replace(/(\d)dp\b/g, '$1px');
@@ -769,6 +784,12 @@ function bindTree(node: Node, model: RmlModel, locals: Locals, updaters: Updater
 
 // ---------- documents ----------
 
+/** Settled once the font of a look's texts is there: words measured before that are measured in another font. */
+async function themeFontReady(look: string): Promise<void> {
+  const family = (await loadTokens(look))['font-body'];
+  if (family) await document.fonts.load(`12px "${family}"`).catch(() => undefined);
+}
+
 const BASE_CSS = `
 :host { all: initial; position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .rml-body { position: absolute; left: 0; top: 0; color: #fff; font-family: ${FONT_FAMILY}, sans-serif; font-size: calc(12px * var(--hnmo-text-scale, 1)); line-height: 1.2; text-rendering: ${TEXT_RENDERING}; }
@@ -805,8 +826,8 @@ const BASE_CSS = `
 
 // <body template="name">: the template's body (e.g. window_shell.rml's frame) takes the document's
 // place and the document's own content goes into the template's content element, as RmlUi does.
-async function applyTemplate(xml: Document, name: string): Promise<void> {
-  const found = await findDocument(name);
+async function applyTemplate(xml: Document, name: string, look = theme): Promise<void> {
+  const found = await findDocument(name, look);
   const shell = new DOMParser().parseFromString(found.text.replace(/&nbsp;/g, '&#160;').replace(/<\/?template\b[^>]*>/g, ''), 'text/html');
   const contentId = /<template\b[^>]*\bcontent="([^"]+)"/.exec(found.text)?.[1] ?? 'content';
   const slot = shell.getElementById(contentId);
@@ -840,14 +861,37 @@ export function deferBackgroundPrepare(defer: boolean): void {
   scheduler.setDeferred(defer);
 }
 
-async function compileDocument(name: string): Promise<PreparedDocument> {
+/** Before the name of a document drawn from its Season 9 frame, in the scheduler's keys. */
+const S9_KEY = 's9:';
+const S9_LOOK = 's9';
+
+async function compileDocument(key: string): Promise<PreparedDocument> {
+  if (!key.startsWith(S9_KEY)) return compileLook(key, theme);
+  const name = key.slice(S9_KEY.length);
+  try {
+    return await compileLook(name, S9_LOOK);
+  } catch (error) {
+    // Never half of each: without its frame or one of its pictures the window has its other look, and is tried again next time.
+    console.warn('Interface', error);
+    return { ...await compileLook(name, theme), complete: false };
+  }
+}
+
+async function seasonNineTheme(): Promise<ReturnType<typeof parseThemeIni>> {
+  const text = await fetchText(`${ROOT}/themes/${S9_LOOK}/theme.ini`);
+  if (!text) throw new Error('no Season 9 theme');
+  return parseThemeIni(text);
+}
+
+async function compileLook(name: string, look: string): Promise<PreparedDocument> {
   const failuresBefore = pictureFailures;
   // The stylesheets are converted one after another, so they share one limit for pictures that are asked for again.
   const limit = createRetryLimit();
-  const { url, text } = await findDocument(name);
+  const { url, text } = await findDocument(name, look);
   const xml = new DOMParser().parseFromString(text.replace(/&nbsp;/g, '&#160;'), 'text/html');
   const templateName = xml.body.getAttribute('template');
-  if (templateName) await applyTemplate(xml, templateName);
+  if (templateName) await applyTemplate(xml, templateName, look);
+  const frame = look === S9_LOOK ? await applySeasonNineFrame(xml, name, await seasonNineTheme()) : null;
   // The desktop fits a scaled panel's one-line text in a layer of its own (base.rcss, .fit-line). Here the text's outer
   // layer is fitted (nativeText.ts), which needs the text as its only child.
   for (const line of xml.querySelectorAll('.sharp-text > .text-fit.fit-line:only-child')) line.replaceWith(...line.childNodes);
@@ -857,15 +901,24 @@ async function compileDocument(name: string): Promise<PreparedDocument> {
   }
   const links = [...xml.querySelectorAll('link[type="text/rcss"], link[href$=".rcss"]')].map((link) => link.getAttribute('href') ?? '');
   const sprites: Sprites = new Map();
-  const sheets = await Promise.all(links.map((href) => findStylesheet(href, url)));
+  const sheets = await Promise.all(links.map((href) => findStylesheet(href, url, look)));
   const styles: string[] = [];
   // Sprite sheets of earlier stylesheets are known to later ones, so convert in order.
-  for (const sheet of sheets) if (sheet) styles.push(await rcssToCss(sheet.text, sheet.url, sprites, limit));
+  for (const sheet of sheets) if (sheet) styles.push(await rcssToCss(sheet.text, sheet.url, sprites, limit, look));
   // A document's own <style> (the HTML parser puts an <rml> document's head into its body) is
   // converted here and taken out, so its raw RCSS doesn't land in the window.
-  for (const style of xml.querySelectorAll('style')) { styles.push(await rcssToCss(style.textContent ?? '', url, sprites, limit)); style.remove(); }
+  for (const style of xml.querySelectorAll('style')) { styles.push(await rcssToCss(style.textContent ?? '', url, sprites, limit, look)); style.remove(); }
+  if (frame) {
+    const canvasText = Boolean(xml.querySelector('.s9-canvas-text'));
+    for (const file of ['s9_frames.rcss', 's9_windows.rcss']) {
+      const sheet = await findStylesheet(file, url, look);
+      if (!sheet) throw new Error(`${file} not found`);
+      styles.push(await rcssToCss(rulesFor(sheet.text, name, canvasText), sheet.url, sprites, limit, look));
+    }
+    styles.push(frame.css);
+  }
   const css = BASE_CSS + styles.join('\n').replace(/(^|[\s,}])body(?=[\s,{.#:[])/g, '$1.rml-body');
-  return { xml, css, complete: !limit.gaveUp() && pictureFailures === failuresBefore };
+  return { xml, css, complete: !limit.gaveUp() && pictureFailures === failuresBefore, seasonNine: frame && { width: frame.width, height: frame.height, top: frame.top } };
 }
 
 /**
@@ -884,7 +937,7 @@ export async function compileArtSheet(sheetName: string, morePictures: string, r
 
 // Loads a document and turns its stylesheets into CSS once; later opens reuse it.
 export function prepareDocument(name: string, urgent = false): Promise<PreparedDocument> {
-  return scheduler.prepare(name, urgent);
+  return scheduler.prepare(currentSeason() === 's9' && hasSeasonNineFrame(name) ? S9_KEY + name : name, urgent);
 }
 
 /** How much larger than the 640x480 layout's a scene window's rem may grow on a narrow screen. */
@@ -925,7 +978,7 @@ export async function openDocument(
   model: RmlModel,
   { parent = document.body as HTMLElement, scale = 1, sceneWidth, passive = false }: OpenDocumentOptions = {},
 ): Promise<RmlDocument> {
-  const { xml, css, complete } = await prepareDocument(name, true);
+  const { xml, css, complete, seasonNine } = await prepareDocument(name, true);
   ensureBodyClassObserver();
 
   const host = document.createElement('div');
@@ -979,6 +1032,7 @@ export async function openDocument(
       const rem = `${(remPx / (rootScale || 1)).toFixed(3)}px`;
       if (root.style.getPropertyValue('--rml-rem') !== rem) root.style.setProperty('--rml-rem', rem);
     }
+    if (seasonNine) fitSeasonNineTexts(shadow);
     fitTextToBoxes(shadow);
     fitOverflowingLines(shadow);
     if (hasMarquee && runMarquees(shadow)) schedule();
@@ -997,8 +1051,12 @@ export async function openDocument(
   model.__update = update;
   update();
   parent.append(host);
+  if (seasonNine) void themeFontReady(S9_LOOK).then(schedule);
   // The bottom bar is never closed, so a window that is open gets its missing pictures as well.
-  if (!complete) void completeLater(() => prepareDocument(name), () => host.isConnected, (prepared) => { style.textContent = prepared.css; });
+  if (!complete) void completeLater(() => prepareDocument(name), () => host.isConnected, (prepared) => {
+    // Opened in its other look, it keeps that one until it is opened again.
+    if (Boolean(prepared.seasonNine) === Boolean(seasonNine)) style.textContent = prepared.css;
+  });
   const tracksOverlay = !passive && !PASSIVE_DOCUMENTS.has(name);
   if (!tracksOverlay) host.dataset.passive = 'true';
   if (tracksOverlay) {
@@ -1006,7 +1064,7 @@ export async function openDocument(
     syncOpenPanelState();
   }
   return {
-    host, root, update,
+    host, root, update, seasonNine,
     $: <E extends HTMLElement = HTMLElement>(selector: string) => shadow.querySelector<E>(selector),
     setScale(value: number) { root.style.setProperty('--root-scale', String(value)); },
     close() {
@@ -1022,6 +1080,6 @@ export async function openDocument(
 
 export function setTheme(name: string): void {
   theme = THEMES[name] !== undefined ? name : 'legacy';
-  tokensPromise = null;
+  tokenCache.clear();
   scheduler.clearCache();
 }

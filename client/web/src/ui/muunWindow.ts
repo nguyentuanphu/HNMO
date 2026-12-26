@@ -4,7 +4,8 @@
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, write, type PacketValues } from '../net/packets.js';
-import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import type { HnmoPanel } from './hnmoPanel.js';
+import { createSeasonNinePanel } from './seasonNineLook.js';
 import { loadingLine, refusedInArena } from './serverAnswer.js';
 
 export interface MuunActiveState {
@@ -175,7 +176,7 @@ export class MuunWindow {
   private lastExchange: { ok: boolean; text: string } | null = null;
 
   constructor(private readonly options: MuunWindowOptions) {
-    this.panel = createHnmoPanel('hnmo-muun-panel', tx('Muun (Alt+N)', 'Muun (Alt+N)'));
+    this.panel = createSeasonNinePanel('hnmo-muun-panel', tx('Muun (Alt+N)', 'Muun (Alt+N)'));
     onLanguageChange(() => {
       if (this.panel.isOpen()) this.render();
     });
