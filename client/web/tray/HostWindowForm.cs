@@ -660,12 +660,12 @@ internal sealed class HostWindowForm : Form
         restartCard.AddRow(this.CardTitle("Restart all with warning", "Khởi động lại tất cả có báo trước"));
         restartCard.AddRow(this.Hint("Players see a countdown in the game before HNMO restarts.", "Người chơi thấy đếm ngược trong game trước khi HNMO khởi động lại."));
         var restartRow = NewFlow();
-        this._restartMinutesCombo = this.CreateTouchComboBox(140, new Padding(0, 4, 8, 6));
+        (var restartComboHost, this._restartMinutesCombo) = this.CreateTouchComboBox(140, new Padding(0, 4, 8, 6));
         var scheduleBtn = this.ActionButton("schedule-restart", "◷ Schedule restart", "◷ Hẹn khởi động lại", ButtonKind.Primary);
         scheduleBtn.Click += async (_, _) => await this.ScheduleRestartAsync().ConfigureAwait(true);
         var cancelRestartBtn = this.ActionButton("cancel-restart", "Cancel scheduled restart", "Hủy lịch khởi động lại", ButtonKind.Normal);
         cancelRestartBtn.Click += async (_, _) => await this.CancelScheduledRestartAsync().ConfigureAwait(true);
-        restartRow.Controls.AddRange([this._restartMinutesCombo, scheduleBtn, cancelRestartBtn]);
+        restartRow.Controls.AddRange([restartComboHost, scheduleBtn, cancelRestartBtn]);
         restartCard.AddRow(restartRow);
         AddRow(seasons, restartCard);
 
@@ -3395,7 +3395,7 @@ internal sealed class HostWindowForm : Form
         using var dlg = CreateModalDialog(this.T("Server logs", "Nhật ký máy chủ"), 720, 500);
         var layout = DialogLayout(dlg);
         var tools = NewFlow();
-        var fileSelect = this.CreateTouchComboBox(200, new Padding(0, 4, 8, 4));
+        (var fileSelectHost, var fileSelect) = this.CreateTouchComboBox(200, new Padding(0, 4, 8, 4));
         fileSelect.Items.AddRange(["all", "launcher.log", "server.log", "database.log", "tray.log"]);
         fileSelect.SelectedIndex = 0;
         var searchBox = new TextBox
@@ -3412,7 +3412,7 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(0, 4, 8, 4),
         };
         var refreshBtn = CreateButton(this.T("Refresh", "Làm mới"), BgButton, TextLight, ButtonBorder);
-        tools.Controls.AddRange([fileSelect, searchBox, refreshBtn]);
+        tools.Controls.AddRange([fileSelectHost, searchBox, refreshBtn]);
         AddRow(layout, tools);
 
         var logBox = new TextBox
@@ -3538,14 +3538,14 @@ internal sealed class HostWindowForm : Form
         using var dlg = CreateModalDialog(this.T("Schedule restart", "Hẹn khởi động lại"), 420, 175);
         var layout = DialogLayout(dlg);
         AddRow(layout, NewText(this.T("Choose how long players have to finish up before HNMO restarts:", "Chọn thời gian đếm ngược trước khi HNMO khởi động lại:"), 9.5f, TextLight));
-        var combo = this.CreateTouchComboBox(180, new Padding(0, 4, 0, 8));
+        (var comboHost, var combo) = this.CreateTouchComboBox(180, new Padding(0, 4, 0, 8));
         combo.Items.AddRange([
             this.T("5 minutes", "5 phút"),
             this.T("10 minutes", "10 phút"),
             this.T("30 minutes", "30 phút"),
         ]);
         combo.SelectedIndex = this._restartMinutesCombo.SelectedIndex is >= 0 and <= 2 ? this._restartMinutesCombo.SelectedIndex : 0;
-        AddRow(layout, combo);
+        AddRow(layout, comboHost);
         var buttons = NewFlow();
         var ok = CreateButton(this.T("Continue", "Tiếp tục"), GreenAccent, PrimaryBtnFore, GreenAccent);
         ok.DialogResult = DialogResult.OK;
@@ -3943,7 +3943,9 @@ internal sealed class HostWindowForm : Form
     private int TouchMinHeight() =>
         this.IsHandleCreated ? (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F)) : 40;
 
-    private ComboBox CreateTouchComboBox(int width, Padding margin)
+    internal void SelectSectionForTests(int index) => this.SelectSection(index);
+
+    private (Panel Host, ComboBox Combo) CreateTouchComboBox(int width, Padding margin)
     {
         var scale = Math.Max(1F, this.DeviceDpi / 96F);
         var targetH = (int)Math.Round(40F * scale);
@@ -3955,9 +3957,27 @@ internal sealed class HostWindowForm : Form
             BackColor = BgCardInner,
             ForeColor = TextLight,
             Width = width,
-            Margin = margin,
+            Margin = Padding.Empty,
         };
-        AttachDarkFocusRing(combo);
+        var host = new Panel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(3),
+            Margin = margin,
+            BackColor = BgCardInner,
+        };
+        host.Controls.Add(combo);
+        combo.GotFocus += (_, _) => host.Invalidate();
+        combo.LostFocus += (_, _) => host.Invalidate();
+        host.Paint += (_, e) =>
+        {
+            if (combo.Focused)
+            {
+                using var pen = new Pen(GreenAccent, 2F);
+                e.Graphics.DrawRectangle(pen, Rectangle.Inflate(host.ClientRectangle, -1, -1));
+            }
+        };
         combo.DrawItem += (_, e) =>
         {
             if (e.Index < 0 || e.Index >= combo.Items.Count)
@@ -3977,7 +3997,7 @@ internal sealed class HostWindowForm : Form
                 selected ? GreenAccent : TextLight,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         };
-        return combo;
+        return (host, combo);
     }
 
     private Button CreateButton(string text, Color back, Color fore, Color border)
