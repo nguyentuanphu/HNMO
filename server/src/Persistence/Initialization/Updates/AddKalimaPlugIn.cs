@@ -8,6 +8,8 @@ using System.Runtime.InteropServices;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic;
+using HNMO.Interfaces;
+using HNMO.Persistence.Initialization.Properties;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -100,7 +102,16 @@ public class AddKalimaPlugIn : UpdatePlugInBase
             dropItemGroup.ItemLevel = level;
             dropItemGroup.PossibleItems.Add(itemDefinition);
             dropItemGroup.Chance = 0.003; // 0.3 Percent
-            dropItemGroup.Description = $"The drop item group for Symbol of Kundun (Level {level})";
+            dropItemGroup.Description = LocalizedString.FromResource(level switch
+            {
+                1 => () => DropGroupDescriptions.TheDropItemGroupForSymbolOfKundunLevel1,
+                2 => () => DropGroupDescriptions.TheDropItemGroupForSymbolOfKundunLevel2,
+                3 => () => DropGroupDescriptions.TheDropItemGroupForSymbolOfKundunLevel3,
+                4 => () => DropGroupDescriptions.TheDropItemGroupForSymbolOfKundunLevel4,
+                5 => () => DropGroupDescriptions.TheDropItemGroupForSymbolOfKundunLevel5,
+                6 => () => DropGroupDescriptions.TheDropItemGroupForSymbolOfKundunLevel6,
+                _ => () => DropGroupDescriptions.TheDropItemGroupForSymbolOfKundunLevel7,
+            });
             (dropItemGroup.MinimumMonsterLevel, dropItemGroup.MaximumMonsterLevel) = dropLevels[level - 1];
 
             gameConfiguration.DropItemGroups.Add(dropItemGroup);

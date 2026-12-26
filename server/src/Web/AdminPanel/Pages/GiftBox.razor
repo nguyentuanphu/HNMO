@@ -19,7 +19,7 @@
     @if (!this._canGift)
     {
         <div id="gift-box-authority-notice" class="alert alert-warning py-2" role="alert">
-            <span>@L("Only the host account or host-delegated admins may give items or coins.", "Chỉ tài khoản chủ máy chủ hoặc quản trị viên được ủy quyền mới có thể tặng vật phẩm hoặc xu.")</span>
+            <span>@L("Only the host account or host-delegated admins may give items or coins.", "Chỉ tài khoản chủ server hoặc quản trị viên được ủy quyền mới có thể tặng vật phẩm hoặc xu.")</span>
             <a class="alert-link ms-2" href="team">@L("Manage delegation", "Quản lý ủy quyền")</a>
         </div>
     }
@@ -181,7 +181,7 @@
                     <div class="mb-2">
                         <div class="form-check">
                             <input id="gb-bound" class="form-check-input" type="checkbox" @bind="this._isBound" disabled="@(this._review is not null)" />
-                            <label class="form-check-label small" for="gb-bound" title="@L("Bound items cannot be traded, sold to NPC, listed in personal store/market, or dropped.", "Vật phẩm khóa không thể giao dịch, bán NPC, bày shop/chợ hay vứt.")">@L("Bind gift items to recipient (default: host setting)", "Khóa vật phẩm quà tặng vào người nhận (mặc định theo chủ máy chủ)")</label>
+                            <label class="form-check-label small" for="gb-bound" title="@L("Bound items cannot be traded, sold to NPC, listed in personal store/market, or dropped.", "Vật phẩm khóa không thể giao dịch, bán NPC, bày shop/chợ hay vứt.")">@L("Bind gift items to recipient (default: host setting)", "Khóa vật phẩm quà tặng vào người nhận (mặc định theo chủ server)")</label>
                         </div>
                     </div>
 

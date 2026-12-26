@@ -157,7 +157,7 @@ public partial class TeamPermissions : ComponentBase
         {
             this._isCurrentHost = false;
             this._statusError = true;
-            this._statusMessage = this.L("Only the host account can change gift authority.", "Chỉ tài khoản chủ máy chủ mới được đổi quyền tặng quà.");
+            this._statusMessage = this.L("Only the host account can change gift authority.", "Chỉ tài khoản chủ server mới được đổi quyền tặng quà.");
         }
 
         return isHost;

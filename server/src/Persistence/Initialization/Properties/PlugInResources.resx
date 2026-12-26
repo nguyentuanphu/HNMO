@@ -584,6 +584,8 @@
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Converts the chosen excellent options of the saved rules once, because a chosen option now gives exactly itself. New items get the same options as before.</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Name" xml:space="preserve"><value>Corrected Vietnamese names</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Description" xml:space="preserve"><value>Gives items, monsters, maps and other game data the corrected Vietnamese names. Names which you changed yourself stay as they are.</value></data>
+  <data name="DropGroupDescriptionsUpdatePlugIn_Name" xml:space="preserve"><value>Localize built-in drop group descriptions</value></data>
+  <data name="DropGroupDescriptionsUpdatePlugIn_Description" xml:space="preserve"><value>Replaces untouched English drop group descriptions from earlier updates with localized resource texts. Descriptions changed by the host stay as they are.</value></data>
   <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>Monsters of ten quests</value></data>
   <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>Ten quests of the Elf Soldier ask for the right monsters and counts (Summoner 15 to 25; levels 80 to 100, 141 to 160 and 206 to 209). Quests the host changed are kept.</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>Item sets, quest rewards and mixes of the reference data</value></data>

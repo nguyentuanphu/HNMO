@@ -74,7 +74,7 @@ public static class LauncherFailureMessages
                     if (status == 404)
                     {
                         return isVi
-                            ? "Máy chủ này không có tệp đó (HTTP 404). Hãy báo cho chủ máy chủ."
+                            ? "Máy chủ này không có tệp đó (HTTP 404). Hãy báo cho chủ server."
                             : "This server does not have that file (HTTP 404). Ask the server host.";
                     }
 
@@ -86,7 +86,7 @@ public static class LauncherFailureMessages
                     }
 
                     return isVi
-                        ? $"Máy chủ đã từ chối yêu cầu (HTTP {status}). Hãy kiểm tra đăng nhập hoặc báo cho chủ máy chủ."
+                        ? $"Máy chủ đã từ chối yêu cầu (HTTP {status}). Hãy kiểm tra đăng nhập hoặc báo cho chủ server."
                         : $"The server refused the request (HTTP {status}). Check your sign-in or ask the server host.";
                 }
 

@@ -1230,10 +1230,10 @@ Mở rộng hành trang: {18}</value>
     <value>Không thể dùng bùa ở đây.</value>
   </data>
   <data name="CashShopPricesUpdated" xml:space="preserve">
-    <value>Chủ máy chủ vừa đổi cửa hàng nên bạn chưa mua gì. Giá mới đã hiện: hãy xem lại rồi mua.</value>
+    <value>Chủ server vừa đổi cửa hàng nên bạn chưa mua gì. Giá mới đã hiện: hãy xem lại rồi mua.</value>
   </data>
   <data name="CashShopOpenAgain" xml:space="preserve">
-    <value>Chủ máy chủ vừa đổi cửa hàng nên bạn chưa mua gì. Hãy đóng cửa hàng, mở lại và xem giá.</value>
+    <value>Chủ server vừa đổi cửa hàng nên bạn chưa mua gì. Hãy đóng cửa hàng, mở lại và xem giá.</value>
   </data>
   <data name="CashShopHigherPriceThanShown" xml:space="preserve">
     <value>Món này trên máy chủ giá {0} {1}, cao hơn giá game của bạn đang hiện, nên bạn chưa mua gì. Hãy cập nhật game.</value>

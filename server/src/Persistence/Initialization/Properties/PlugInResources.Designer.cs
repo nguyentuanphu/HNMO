@@ -1568,5 +1568,11 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized SeasonNineRingsUpdatePlugIn_Description text.</summary>
         public static string SeasonNineRingsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineRingsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized DropGroupDescriptionsUpdatePlugIn_Name text.</summary>
+        public static string DropGroupDescriptionsUpdatePlugIn_Name => ResourceManager.GetString("DropGroupDescriptionsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized DropGroupDescriptionsUpdatePlugIn_Description text.</summary>
+        public static string DropGroupDescriptionsUpdatePlugIn_Description => ResourceManager.GetString("DropGroupDescriptionsUpdatePlugIn_Description", resourceCulture)!;
     }
 }
