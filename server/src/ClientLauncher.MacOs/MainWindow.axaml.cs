@@ -88,6 +88,9 @@ public sealed partial class MainWindow : Window
     private Border? _topBarBrandBadge;
     private TextBlock? _topBarBrandGlyph;
     private Border? _langSwitchBorder;
+
+    /// <summary>Optional user config directory override for deterministic tests.</summary>
+    internal string? UserConfigRootForTests { get; set; }
     private Border? _heroCardBorder;
     private Border? _selectedServerCardBorder;
     private Border? _serverMonogramBorder;
@@ -341,6 +344,12 @@ public sealed partial class MainWindow : Window
 
         var activeRoot = this.ResolveActiveClientRoot();
         var workDir = GameLauncher.ResolveGameWorkingDirectory(gameExe, activeRoot);
+        var iniPath = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+            activeRoot,
+            legacyExeDirectory: System.IO.Path.Combine(activeRoot, "HNMO-game.app", "Contents", "MacOS"),
+            userConfigRoot: this.UserConfigRootForTests);
+        var launcherLang = this._language == LauncherLanguage.Vietnamese ? "vi" : "en";
+        ConfigIniSettingsStore.EnsureDefaultLocaleBeforeLaunch(iniPath, launcherLang);
         var username = this._selectedServer.LastUsername;
         var ticket = this._selectedServer.PendingTicket;
 

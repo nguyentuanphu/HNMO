@@ -377,6 +377,42 @@ public static class ConfigIniSettingsStore
     }
 
     /// <summary>
+    /// Ensures <paramref name="iniPath"/> records <paramref name="launcherLanguage"/> when no saved language choice exists yet.
+    /// Does not modify an existing file that already specifies <c>[UI] Locale</c> or <c>[LOGIN] LanguageSelection</c>.
+    /// </summary>
+    /// <param name="iniPath">Target <c>client.ini</c> or <c>config.ini</c> path.</param>
+    /// <param name="launcherLanguage">Active launcher language (<c>en</c> or <c>vi</c>).</param>
+    /// <returns><c>true</c> if the file was written; <c>false</c> if a saved language already existed or the write was skipped.</returns>
+    public static bool EnsureDefaultLocaleBeforeLaunch(string iniPath, string? launcherLanguage)
+    {
+        if (string.IsNullOrWhiteSpace(iniPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (File.Exists(iniPath))
+            {
+                var values = ParseIniMap(File.ReadAllLines(iniPath, Encoding.UTF8));
+                if (TryGetString(values, "UI", "Locale", out _) ||
+                    TryGetString(values, "LOGIN", "LanguageSelection", out _))
+                {
+                    return false;
+                }
+            }
+
+            var settings = Load(iniPath, launcherLanguage);
+            Save(iniPath, settings);
+            return true;
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException or NotSupportedException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Updates the managed keys inside <paramref name="iniPath"/> while preserving all other sections,
     /// keys, comments, and formatting.
     /// </summary>

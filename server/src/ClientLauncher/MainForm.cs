@@ -4510,6 +4510,11 @@ public partial class MainForm : Form
                 s.LastPlayedSeason = string.IsNullOrWhiteSpace(s.SelectedSeason) ? "s6" : s.SelectedSeason;
                 ServerCatalog.Save(this._servers);
 
+                var iniPath = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+                    HostProfileLoader.LauncherDirectory,
+                    legacyExeDirectory: Path.GetDirectoryName(exePath) ?? Path.Combine(HostProfileLoader.LauncherDirectory, "game"));
+                ConfigIniSettingsStore.EnsureDefaultLocaleBeforeLaunch(iniPath, this._language);
+
                 var launcher = new Launcher
                 {
                     HostAddress = s.Host,

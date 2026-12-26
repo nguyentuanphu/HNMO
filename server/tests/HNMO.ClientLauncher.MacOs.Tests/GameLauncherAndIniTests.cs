@@ -643,6 +643,32 @@ public sealed class GameLauncherAndIniTests
         });
     }
 
+    [Test]
+    public void ConfigIniSettingsStore_EnsureDefaultLocaleBeforeLaunch_WritesOnlyWhenUnset()
+    {
+        var missingPath = Path.Combine(_tempDir, "launch-missing.ini");
+        var unsetPath = Path.Combine(_tempDir, "launch-unset.ini");
+        File.WriteAllText(unsetPath, "[Window]\nWidth=1280\nHeight=720\n");
+
+        var savedEnPath = Path.Combine(_tempDir, "launch-saved-en.ini");
+        const string savedEnRaw = "[UI]\nLocale=en\n# untouched-marker\n";
+        File.WriteAllText(savedEnPath, savedEnRaw);
+
+        var wroteMissing = ConfigIniSettingsStore.EnsureDefaultLocaleBeforeLaunch(missingPath, "vi");
+        var wroteUnset = ConfigIniSettingsStore.EnsureDefaultLocaleBeforeLaunch(unsetPath, "vi");
+        var wroteSaved = ConfigIniSettingsStore.EnsureDefaultLocaleBeforeLaunch(savedEnPath, "vi");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(wroteMissing, Is.True);
+            Assert.That(ConfigIniSettingsStore.Load(missingPath).Locale, Is.EqualTo("vi"));
+            Assert.That(wroteUnset, Is.True);
+            Assert.That(ConfigIniSettingsStore.Load(unsetPath).Locale, Is.EqualTo("vi"));
+            Assert.That(wroteSaved, Is.False);
+            Assert.That(File.ReadAllText(savedEnPath), Is.EqualTo(savedEnRaw));
+        });
+    }
+
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
