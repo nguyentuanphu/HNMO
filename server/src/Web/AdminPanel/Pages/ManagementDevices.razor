@@ -49,7 +49,7 @@ else
     }
     else
     {
-        @if (this._backupKey is { } backupKey)
+        @if (this._backupKeyStatus is { } backupKey)
         {
             <section class="card mb-3 @(backupKey.Saved ? string.Empty : "border-warning")" id="management-devices-backup-key">
                 <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -70,22 +70,44 @@ else
                             "Cất khóa này ở nơi khác, không phải trên máy này. Mất máy mà không có khóa thì không mở được bản sao.")
                     </div>
                     <div class="mb-2">
-                        <label class="form-label mb-1" for="remote-backup-key-value">@L("Recovery key", "Khóa khôi phục")</label>
-                        <div class="input-group input-group-sm">
-                            <input type="text"
-                                   readonly
-                                   id="remote-backup-key-value"
-                                   class="form-control font-monospace"
-                                   value="@backupKey.Key" />
+                        @if (this._revealedBackupKey is { Length: > 0 } revealedKey)
+                        {
+                            <div class="small fw-semibold mb-1">@L("Recovery key", "Khóa khôi phục")</div>
+                            <div id="remote-backup-key-value"
+                                 class="border rounded bg-light px-2 py-2 font-monospace small user-select-all text-break mb-2"
+                                 style="white-space: normal; overflow-wrap: anywhere; word-break: break-word; line-height: 1.5;"
+                                 tabindex="0"
+                                 aria-label='@L("Recovery key", "Khóa khôi phục")'>@revealedKey</div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary"
+                                        id="btn-copy-backup-key"
+                                        title='@L("Copy recovery key to clipboard", "Sao chép khóa khôi phục vào bộ nhớ tạm")'
+                                        disabled="@this._busy"
+                                        @onclick="this.CopyBackupKeyAsync">
+                                    @(this._copiedBackupKey ? L("Copied", "Đã sao chép") : L("Copy key", "Sao chép khóa"))
+                                </button>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary"
+                                        id="btn-hide-backup-key"
+                                        title='@L("Hide the recovery key from the screen", "Ẩn khóa khôi phục khỏi màn hình")'
+                                        disabled="@this._busy"
+                                        @onclick="this.HideBackupKey">
+                                    @L("Hide key", "Ẩn khóa")
+                                </button>
+                            </div>
+                        }
+                        else
+                        {
                             <button type="button"
-                                    class="btn btn-outline-secondary"
-                                    id="btn-copy-backup-key"
-                                    title='@L("Copy recovery key to clipboard", "Sao chép khóa khôi phục vào bộ nhớ tạm")'
+                                    class="btn btn-sm btn-outline-primary"
+                                    id="btn-show-backup-key"
+                                    title='@L("Reveal the recovery key and record this view in the activity log", "Hiển thị khóa khôi phục và ghi nhận lượt xem vào nhật ký hoạt động")'
                                     disabled="@this._busy"
-                                    @onclick="this.CopyBackupKeyAsync">
-                                @(this._copiedBackupKey ? L("Copied", "Đã sao chép") : L("Copy key", "Sao chép khóa"))
+                                    @onclick="this.RevealBackupKeyAsync">
+                                @L("Show key", "Hiện khóa")
                             </button>
-                        </div>
+                        }
                         <div class="small text-muted mt-1 text-break">
                             @L("Key ID:", "Mã khóa:") <code id="remote-backup-key-id">@backupKey.KeyId</code>
                         </div>

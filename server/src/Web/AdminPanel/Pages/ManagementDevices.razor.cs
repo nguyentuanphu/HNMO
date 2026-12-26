@@ -16,6 +16,7 @@ using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -42,7 +43,8 @@ public partial class ManagementDevices : ComponentBase, IDisposable
     private PairingStartDto? _activePairing;
     private string? _activePairingQrSvg;
     private PairedDeviceDto? _confirmRevokeDevice;
-    private RemoteBackupKeyDto? _backupKey;
+    private RemoteBackupKeyStatusDto? _backupKeyStatus;
+    private string? _revealedBackupKey;
     private bool _copiedBackupKey;
     private string _selectedRole = "Viewer";
     private string? _error;
@@ -68,6 +70,9 @@ public partial class ManagementDevices : ComponentBase, IDisposable
     private AuthenticationStateProvider? AuthenticationStateProvider { get; set; }
 
     [Inject]
+    private NavigationManager? NavigationManager { get; set; }
+
+    [Inject]
     private IJSRuntime? JsRuntime { get; set; }
 
     private HttpClient Http => this.Client ?? SharedHttp;
@@ -75,8 +80,23 @@ public partial class ManagementDevices : ComponentBase, IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        if (this.NavigationManager is not null)
+        {
+            this.NavigationManager.LocationChanged -= this.OnLocationChanged;
+        }
+
+        this.HideBackupKey();
         this._stop.Cancel();
         this._stop.Dispose();
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        if (this.NavigationManager is not null)
+        {
+            this.NavigationManager.LocationChanged += this.OnLocationChanged;
+        }
     }
 
     /// <inheritdoc />
@@ -96,6 +116,12 @@ public partial class ManagementDevices : ComponentBase, IDisposable
         }
 
         await this.RefreshDevicesAsync(clearMessages: false).ConfigureAwait(true);
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        this.HideBackupKey();
+        _ = this.InvokeAsync(this.StateHasChanged);
     }
 
     private async Task<bool> IsAdministratorAsync()
@@ -232,7 +258,7 @@ public partial class ManagementDevices : ComponentBase, IDisposable
             this._devices = payload?.Devices ?? [];
             this._error = null;
             this._launcherUnreachable = false;
-            await this.RefreshBackupKeyAsync().ConfigureAwait(true);
+            await this.RefreshBackupKeyStatusAsync().ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -362,21 +388,21 @@ public partial class ManagementDevices : ComponentBase, IDisposable
         }
     }
 
-    private async Task RefreshBackupKeyAsync()
+    private async Task RefreshBackupKeyStatusAsync()
     {
         try
         {
-            using var request = CreateLauncherRequest(HttpMethod.Get, "/api/control/remote-backup-key");
+            using var request = CreateLauncherRequest(HttpMethod.Get, "/api/control/remote-backup-key/status");
             using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
             if (!response.IsSuccessStatusCode)
             {
                 return;
             }
 
-            var keyDto = await response.Content.ReadFromJsonAsync<RemoteBackupKeyDto>(cancellationToken: this._stop.Token).ConfigureAwait(true);
-            if (keyDto is not null && !string.IsNullOrWhiteSpace(keyDto.Key) && !string.IsNullOrWhiteSpace(keyDto.KeyId))
+            var statusDto = await response.Content.ReadFromJsonAsync<RemoteBackupKeyStatusDto>(cancellationToken: this._stop.Token).ConfigureAwait(true);
+            if (statusDto is not null && !string.IsNullOrWhiteSpace(statusDto.KeyId))
             {
-                this._backupKey = keyDto;
+                this._backupKeyStatus = statusDto;
             }
         }
         catch (OperationCanceledException)
@@ -384,7 +410,103 @@ public partial class ManagementDevices : ComponentBase, IDisposable
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException or HttpRequestException or TaskCanceledException or InvalidOperationException)
         {
-            // Keep paired-devices panel usable when an older launcher or stub test omits the key endpoint.
+            // Keep paired-devices panel usable when an older launcher or stub test omits the key status endpoint.
+        }
+    }
+
+    private async Task RevealBackupKeyAsync()
+    {
+        if (this._accessDenied || !await this.IsAdministratorAsync().ConfigureAwait(true))
+        {
+            this._accessDenied = true;
+            return;
+        }
+
+        this._busy = true;
+        this._error = null;
+        this._copiedBackupKey = false;
+        try
+        {
+            using var request = CreateLauncherRequest(HttpMethod.Get, "/api/control/remote-backup-key");
+            using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            if (!response.IsSuccessStatusCode)
+            {
+                this._error = L(
+                    "Could not load the recovery key from the local launcher.",
+                    "Không thể tải khóa khôi phục từ trình khởi chạy trên máy.");
+                return;
+            }
+
+            var keyDto = await response.Content.ReadFromJsonAsync<RemoteBackupKeyDto>(cancellationToken: this._stop.Token).ConfigureAwait(true);
+            if (keyDto is null || string.IsNullOrWhiteSpace(keyDto.Key) || string.IsNullOrWhiteSpace(keyDto.KeyId))
+            {
+                this._error = L("Received an invalid response from the local launcher.", "Nhận được phản hồi không hợp lệ từ trình khởi chạy trên máy.");
+                return;
+            }
+
+            this._backupKeyStatus = new RemoteBackupKeyStatusDto(keyDto.KeyId, keyDto.Saved);
+            this._revealedBackupKey = keyDto.Key;
+            await this.AuditBackupKeyViewedAsync(keyDto.KeyId).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            this._error = L("Unable to reach the local launcher.", "Không thể kết nối trình khởi chạy trên máy.");
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    private void HideBackupKey()
+    {
+        this._revealedBackupKey = null;
+        this._copiedBackupKey = false;
+    }
+
+    private async Task AuditBackupKeyViewedAsync(string keyId)
+    {
+        try
+        {
+            if (this.Services?.GetService<IAdminAuditRepository>() is not { } audit)
+            {
+                return;
+            }
+
+            var actor = "host";
+            if (this.AuthenticationStateProvider is not null)
+            {
+                var state = await this.AuthenticationStateProvider.GetAuthenticationStateAsync().ConfigureAwait(true);
+                actor = state.User.Identity?.Name is { Length: > 0 } name ? name : actor;
+            }
+
+            var now = DateTime.UtcNow;
+            var entry = new AdminAuditEntry
+            {
+                Id = Guid.NewGuid(),
+                StartedAt = now,
+                CompletedAt = now,
+                PrincipalId = actor,
+                PrincipalName = actor,
+                Frontend = "AdminPanel",
+                Operation = "ViewRemoteBackupKey",
+                ArgumentsJson = JsonSerializer.Serialize(new { keyId }),
+                ResultJson = """{"shown":true}""",
+                Outcome = "Succeeded",
+            };
+            await audit.AddAsync(entry, this._stop.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            this.Services?.GetService<ILogger<ManagementDevices>>()?.LogWarning(
+                ex,
+                "Failed to record backup recovery key view in AdminAudit.");
         }
     }
 
@@ -396,7 +518,7 @@ public partial class ManagementDevices : ComponentBase, IDisposable
             return;
         }
 
-        var keyInfo = this._backupKey;
+        var keyInfo = this._backupKeyStatus;
         if (keyInfo is null || string.IsNullOrWhiteSpace(keyInfo.KeyId))
         {
             return;
@@ -411,17 +533,17 @@ public partial class ManagementDevices : ComponentBase, IDisposable
             using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
             if (!response.IsSuccessStatusCode)
             {
-                await this.RefreshBackupKeyAsync().ConfigureAwait(true);
+                await this.RefreshBackupKeyStatusAsync().ConfigureAwait(true);
                 this._error = L(
                     "Could not confirm the recovery key. Reload and verify the current key.",
                     "Không thể xác nhận khóa khôi phục. Hãy tải lại và kiểm tra khóa hiện tại.");
                 return;
             }
 
-            this._backupKey = keyInfo with { Saved = true };
+            this._backupKeyStatus = keyInfo with { Saved = true };
             this._message = L(
                 "Saved confirmation recorded. Keep that recovery key safely off this computer.",
-                "Đã ghi nhận bạn đã lưu khóa khôi phục. Hãy giữ khóa đó an toàn bên ngoài máy chủ này.");
+                "Đã ghi nhận bạn đã lưu khóa khôi phục. Hãy giữ khóa đó an toàn bên ngoài máy này.");
         }
         catch (OperationCanceledException)
         {
@@ -438,7 +560,7 @@ public partial class ManagementDevices : ComponentBase, IDisposable
 
     private async Task CopyBackupKeyAsync()
     {
-        var key = this._backupKey?.Key;
+        var key = this._revealedBackupKey;
         if (string.IsNullOrWhiteSpace(key) || this.JsRuntime is null)
         {
             return;
@@ -455,6 +577,8 @@ public partial class ManagementDevices : ComponentBase, IDisposable
             this._error = L("Could not copy automatically. Select the key box and press Ctrl+C.", "Không thể tự sao chép. Hãy chọn ô khóa và nhấn Ctrl+C.");
         }
     }
+
+    private sealed record RemoteBackupKeyStatusDto(string KeyId, bool Saved);
 
     private sealed record RemoteBackupKeyDto(
         string Key,

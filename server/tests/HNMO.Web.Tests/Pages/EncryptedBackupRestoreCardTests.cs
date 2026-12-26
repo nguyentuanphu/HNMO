@@ -5,6 +5,7 @@
 namespace HNMO.Web.Tests.Pages;
 
 using System.Globalization;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -214,6 +215,94 @@ public sealed class EncryptedBackupRestoreCardTests
             Assert.That(cut.Find("#encrypted-restore-success"), Is.Not.Null);
         });
         Assert.That(cut.Markup, Does.Not.Contain("never-leak-restore-token"));
+    }
+
+    [TestCase("en")]
+    [TestCase("vi")]
+    public async Task LowDiskAndOver256MbUpload_CheckDiskFirstAndAllowStreamingPast256MbAsync(string cultureName)
+    {
+        SetCulture(cultureName);
+        EncryptedBackupRestoreCard.LauncherUrlForTests = () => "http://127.0.0.1:18080";
+        EncryptedBackupRestoreCard.HostTokenForTests = () => "never-leak-restore-token";
+
+        const long sizeOver256Mb = 270L * 1024L * 1024L;
+        var prevDiskHook = EncryptedBackupRestoreCard.FreeDiskBytesForTests;
+        var postedCount = 0;
+        var streamDisposedOrOpened = false;
+        using var client = new HttpClient(new StubHandler(req =>
+        {
+            postedCount++;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""
+                    {
+                      "ok": true,
+                      "fileName": "hnmo-backup-20261227-072000.zip",
+                      "databases": ["hnmo"],
+                      "hasDatabaseDump": true,
+                      "fromOtherFolder": false,
+                      "isLegacyUnverified": false
+                    }
+                    """, Encoding.UTF8, "application/json"),
+            };
+        }));
+
+        try
+        {
+            using var bunit = new BunitContext();
+            bunit.JSInterop.Mode = JSRuntimeMode.Loose;
+            bunit.Services.AddLogging();
+            bunit.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+            var cut = bunit.Render<EncryptedBackupRestoreCard>(p => p.Add(c => c.Client, client));
+            var inputFile = cut.FindComponent<InputFile>();
+            var largeBrowserFile = new LargeStubBrowserFile("large-backup.enc", sizeOver256Mb, () => streamDisposedOrOpened = true);
+            await cut.InvokeAsync(() => inputFile.Instance.OnChange.InvokeAsync(new InputFileChangeEventArgs([largeBrowserFile])));
+
+            // 1. Insufficient disk space is refused cleanly before any upload starts.
+            EncryptedBackupRestoreCard.FreeDiskBytesForTests = () => 100L * 1024L * 1024L;
+            cut.Find("#encrypted-restore-key").Change("ABCD-2345-EFGH-6789-JKLM-NPQR-STVW-XYZ2");
+            await cut.InvokeAsync(() => cut.Find("#btn-restore-encrypted-submit").Click());
+            Assert.That(postedCount, Is.EqualTo(0));
+            Assert.That(
+                cut.Find("#encrypted-restore-error").TextContent,
+                Does.Contain(cultureName == "vi" ? "dung lượng trống" : "free disk space"));
+
+            // 2. Sufficient disk space allows >256 MB OpenReadStream(long.MaxValue) to stream cleanly.
+            EncryptedBackupRestoreCard.FreeDiskBytesForTests = () => 5L * 1024L * 1024L * 1024L;
+            await cut.InvokeAsync(() => cut.Find("#btn-restore-encrypted-submit").Click());
+            Assert.Multiple(() =>
+            {
+                Assert.That(streamDisposedOrOpened, Is.True);
+                Assert.That(postedCount, Is.GreaterThanOrEqualTo(1));
+            });
+        }
+        finally
+        {
+            EncryptedBackupRestoreCard.FreeDiskBytesForTests = prevDiskHook;
+        }
+    }
+
+    private sealed class LargeStubBrowserFile(string name, long size, Action onOpened) : IBrowserFile
+    {
+        public string Name => name;
+
+        public DateTimeOffset LastModified => DateTimeOffset.UtcNow;
+
+        public long Size => size;
+
+        public string ContentType => "application/octet-stream";
+
+        public System.IO.Stream OpenReadStream(long maxAllowedSize = 512000, CancellationToken cancellationToken = default)
+        {
+            if (this.Size > maxAllowedSize)
+            {
+                throw new IOException($"Supplied file with size {this.Size} bytes exceeds the maximum of {maxAllowedSize} bytes.");
+            }
+
+            onOpened();
+            return new MemoryStream(Encoding.UTF8.GetBytes("stream-head"));
+        }
     }
 
     private static void SetCulture(string cultureName)

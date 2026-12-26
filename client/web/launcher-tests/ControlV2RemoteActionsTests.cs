@@ -348,7 +348,12 @@ public class ControlV2RemoteActionsTests
                     using var receiverClient = new HttpClient { BaseAddress = new Uri(address) };
                     receiverClient.DefaultRequestHeaders.Authorization = new("Bearer", adminToken);
 
-                    // Paired remote Administrator must never obtain or confirm the recovery key.
+                    // Paired remote Administrator must never obtain status, key, or confirm the recovery key.
+                    using (var deniedStatus = await receiverClient.GetAsync("/api/control/remote-backup-key/status"))
+                    {
+                        Assert.That(deniedStatus.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+                    }
+
                     using (var deniedGet = await receiverClient.GetAsync("/api/control/remote-backup-key"))
                     {
                         Assert.That(deniedGet.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
@@ -359,9 +364,18 @@ public class ControlV2RemoteActionsTests
                         Assert.That(deniedPost.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
                     }
 
-                    // Loopback host token reads and confirms the key.
+                    // Loopback host token reads status (without key), then reveals key (recording keyless event) and confirms.
                     using var hostClient = new HttpClient { BaseAddress = new Uri(address) };
                     hostClient.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Token);
+
+                    using (var statusRes = await hostClient.GetAsync("/api/control/remote-backup-key/status"))
+                    {
+                        Assert.That(statusRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                        var statusRaw = await statusRes.Content.ReadAsStringAsync();
+                        Assert.That(statusRaw, Does.Not.Contain("\"key\""), "status endpoint must never return the secret key");
+                        using var statusDoc = JsonDocument.Parse(statusRaw);
+                        Assert.That(statusDoc.RootElement.GetProperty("saved").GetBoolean(), Is.False);
+                    }
 
                     using var keyRes = await hostClient.GetAsync("/api/control/remote-backup-key");
                     Assert.That(keyRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -369,6 +383,8 @@ public class ControlV2RemoteActionsTests
                     recoveryKey = keyDoc.RootElement.GetProperty("key").GetString()!;
                     var keyId = keyDoc.RootElement.GetProperty("keyId").GetString()!;
                     Assert.That(keyDoc.RootElement.GetProperty("saved").GetBoolean(), Is.False);
+                    var eventsText = JsonSerializer.Serialize(HostRecentEvents.Snapshot(oldDir.FullName, 16));
+                    Assert.That(eventsText, Does.Contain("Recovery key viewed").And.Not.Contain(recoveryKey));
 
                     using (var badConfirm = await hostClient.PostAsJsonAsync("/api/control/remote-backup-key/saved", new { keyId = "WRONGID" }))
                     {
@@ -380,7 +396,7 @@ public class ControlV2RemoteActionsTests
                         Assert.That(okConfirm.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                     }
 
-                    using var keyResAfter = await hostClient.GetAsync("/api/control/remote-backup-key");
+                    using var keyResAfter = await hostClient.GetAsync("/api/control/remote-backup-key/status");
                     using var keyDocAfter = JsonDocument.Parse(await keyResAfter.Content.ReadAsStringAsync());
                     Assert.That(keyDocAfter.RootElement.GetProperty("saved").GetBoolean(), Is.True);
 
@@ -417,17 +433,18 @@ public class ControlV2RemoteActionsTests
                 using var http = new HttpClient();
                 ControlEndpoints.Map(freshApp, launcher: null, maintenance: null, freshOptions, freshDir.FullName, freshDir.FullName, http, NullLogger.Instance);
                 await freshApp.StartAsync();
+                var prevDiskHook = ControlEndpoints.FreeDiskBytesForTests;
                 try
                 {
                     var address = freshApp.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
-                    using var hostClient = new HttpClient { BaseAddress = new Uri(address) };
+                    using var hostClient = new HttpClient { BaseAddress = new Uri(address), Timeout = TimeSpan.FromMinutes(5) };
                     hostClient.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Token);
 
                     static MultipartFormDataContent MakeForm(byte[] fileBytes, string key)
                     {
                         var form = new MultipartFormDataContent();
-                        form.Add(new ByteArrayContent(fileBytes), "file", "hnmo-backup.enc");
                         form.Add(new StringContent(key), "recoveryKey");
+                        form.Add(new ByteArrayContent(fileBytes), "file", "hnmo-backup.enc");
                         return form;
                     }
 
@@ -450,6 +467,61 @@ public class ControlV2RemoteActionsTests
                         Assert.That(ControlOperations.ListBackups(freshDir.FullName), Is.Empty);
                     }
 
+                    // Insufficient free disk space -> 507 insufficientDiskSpace with bilingual sentence before touching disk.
+                    ControlEndpoints.FreeDiskBytesForTests = _ => 1024 * 1024;
+                    using (var form = MakeForm(encBytes, recoveryKey))
+                    using (var res = await hostClient.PostAsync("/api/control/backups/import-encrypted", form))
+                    {
+                        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.InsufficientStorage));
+                        var errJson = await res.Content.ReadAsStringAsync();
+                        Assert.That(errJson, Does.Contain("insufficientDiskSpace").And.Contain("free disk space").And.Contain("dung lượng trống"));
+                    }
+                    ControlEndpoints.FreeDiskBytesForTests = prevDiskHook;
+
+                    // Real >256 MB random-bytes .enc streams straight to disk and imports cleanly with no 256 MB cap.
+                    var largeZipPath = Path.Combine(oldDir.FullName, "large-260mb.zip");
+                    var largeEncPath = Path.Combine(oldDir.FullName, "large-260mb.enc");
+                    using (var zip = System.IO.Compression.ZipFile.Open(largeZipPath, System.IO.Compression.ZipArchiveMode.Create))
+                    {
+                        var entry = zip.CreateEntry("save/random-payload.bin", System.IO.Compression.CompressionLevel.NoCompression);
+                        using var es = entry.Open();
+                        var chunk = new byte[1024 * 1024];
+                        System.Security.Cryptography.RandomNumberGenerator.Fill(chunk);
+                        for (var mb = 0; mb < 260; mb++)
+                        {
+                            es.Write(chunk, 0, chunk.Length);
+                        }
+                    }
+
+                    using (var zs = File.OpenRead(largeZipPath))
+                    using (var es = File.Create(largeEncPath))
+                    {
+                        RemoteBackup.Encrypt(zs, es, recoveryKey);
+                    }
+                    Assert.That(new FileInfo(largeEncPath).Length, Is.GreaterThan(268_435_456L), "encrypted test file must exceed 256 MB");
+
+                    using (var encStream = File.OpenRead(largeEncPath))
+                    {
+                        var largeForm = new MultipartFormDataContent();
+                        largeForm.Add(new StringContent(recoveryKey), "recoveryKey");
+                        var fileContent = new StreamContent(encStream, 81_920);
+                        fileContent.Headers.ContentLength = encStream.Length;
+                        largeForm.Add(fileContent, "file", "large-260mb.enc");
+                        using var largeRes = await hostClient.PostAsync("/api/control/backups/import-encrypted", largeForm);
+                        Assert.That(largeRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                        using var largeDoc = JsonDocument.Parse(await largeRes.Content.ReadAsStringAsync());
+                        Assert.That(largeDoc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
+                        var largeImported = largeDoc.RootElement.GetProperty("fileName").GetString()!;
+                        var largeStagedPath = Path.Combine(freshDir.FullName, "backups", largeImported);
+                        if (File.Exists(largeStagedPath))
+                        {
+                            File.Delete(largeStagedPath);
+                        }
+                    }
+
+                    File.Delete(largeZipPath);
+                    File.Delete(largeEncPath);
+
                     // Right key -> 200 OK, staged for restore, and restore brings back settings + installId.
                     string importedFile;
                     using (var form = MakeForm(encBytes, recoveryKey))
@@ -469,6 +541,7 @@ public class ControlV2RemoteActionsTests
                 }
                 finally
                 {
+                    ControlEndpoints.FreeDiskBytesForTests = prevDiskHook;
                     await freshApp.StopAsync();
                 }
             }

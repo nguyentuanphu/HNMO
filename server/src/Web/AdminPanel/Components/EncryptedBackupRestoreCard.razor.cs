@@ -29,15 +29,13 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class EncryptedBackupRestoreCard : ComponentBase, IDisposable
 {
-    private const long MaxEncryptedUploadBytes = 268_435_456;
-
     private static readonly HttpClient SharedHttp = new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
         UseProxy = false,
     })
     {
-        Timeout = TimeSpan.FromMinutes(15),
+        Timeout = TimeSpan.FromMinutes(30),
     };
 
     private readonly CancellationTokenSource _stop = new();
@@ -58,6 +56,9 @@ public partial class EncryptedBackupRestoreCard : ComponentBase, IDisposable
 
     /// <summary>Gets or sets the host token override (tests only).</summary>
     internal static Func<string?>? HostTokenForTests { get; set; }
+
+    /// <summary>Gets or sets a test override returning simulated free disk bytes on the host drive.</summary>
+    internal static Func<long?>? FreeDiskBytesForTests { get; set; }
 
     /// <summary>Gets or sets the HTTP client override (tests only).</summary>
     [Parameter]
@@ -123,6 +124,34 @@ public partial class EncryptedBackupRestoreCard : ComponentBase, IDisposable
         return request;
     }
 
+    private static bool TryGetHostFreeDiskBytes(out long freeBytes)
+    {
+        if (FreeDiskBytesForTests?.Invoke() is { } mocked)
+        {
+            freeBytes = Math.Max(0L, mocked);
+            return true;
+        }
+
+        try
+        {
+            var settingsPath = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+            var dir = Path.GetDirectoryName(Path.GetFullPath(settingsPath)) ?? AppContext.BaseDirectory;
+            var root = Path.GetPathRoot(dir) ?? dir;
+            var drive = new DriveInfo(root);
+            if (drive.IsReady && drive.TotalSize > 0)
+            {
+                freeBytes = Math.Max(0L, drive.AvailableFreeSpace);
+                return true;
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+        }
+
+        freeBytes = 0;
+        return false;
+    }
+
     private void OnFileSelected(InputFileChangeEventArgs e)
     {
         this._selectedFile = e.File;
@@ -178,9 +207,13 @@ public partial class EncryptedBackupRestoreCard : ComponentBase, IDisposable
             return;
         }
 
-        if (this._selectedFile.Size > MaxEncryptedUploadBytes)
+        var requiredBytes = checked((this._selectedFile.Size * 2L) + (16L * 1024L * 1024L));
+        if (TryGetHostFreeDiskBytes(out var freeBytes) && freeBytes < requiredBytes)
         {
-            this._error = L("The selected encrypted backup file exceeds the 256 MB upload limit.", "Tệp sao lưu mã hóa đã chọn vượt quá giới hạn tải lên 256 MB.");
+            var neededGb = Math.Max(0.1, requiredBytes / (1024.0 * 1024.0 * 1024.0));
+            this._error = L(
+                $"Not enough free disk space on this drive for this backup. Free at least {neededGb:0.1} GB and try again.",
+                $"Ổ đĩa không còn đủ dung lượng trống cho bản sao lưu này. Hãy dọn trống ít nhất {neededGb:0.1} GB rồi thử lại.");
             return;
         }
 
@@ -200,11 +233,12 @@ public partial class EncryptedBackupRestoreCard : ComponentBase, IDisposable
         try
         {
             using var content = new MultipartFormDataContent();
-            await using var fileStream = this._selectedFile.OpenReadStream(MaxEncryptedUploadBytes, this._stop.Token);
-            using var streamContent = new StreamContent(fileStream);
-            streamContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            content.Add(streamContent, "file", string.IsNullOrWhiteSpace(this._selectedFile.Name) ? "hnmo-backup.enc" : this._selectedFile.Name);
             content.Add(new StringContent(key), "recoveryKey");
+            await using var fileStream = this._selectedFile.OpenReadStream(long.MaxValue, this._stop.Token);
+            using var streamContent = new StreamContent(fileStream, 81_920);
+            streamContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            streamContent.Headers.ContentLength = this._selectedFile.Size;
+            content.Add(streamContent, "file", string.IsNullOrWhiteSpace(this._selectedFile.Name) ? "hnmo-backup.enc" : this._selectedFile.Name);
 
             using var request = CreateLauncherRequest(HttpMethod.Post, "/api/control/backups/import-encrypted");
             request.Content = content;
