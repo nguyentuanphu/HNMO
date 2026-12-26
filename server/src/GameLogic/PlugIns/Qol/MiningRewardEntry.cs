@@ -5,7 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.Qol;
 
 /// <summary>
-/// Weighted mineral / jewel reward row for the <c>/mine</c> excavation mini-system.
+/// Weighted mineral / jewel reward row for the <c>/qolmine</c> excavation mini-system.
 /// </summary>
 public sealed class MiningRewardEntry
 {

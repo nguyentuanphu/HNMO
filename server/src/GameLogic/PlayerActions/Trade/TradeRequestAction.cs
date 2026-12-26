@@ -43,6 +43,11 @@ public class TradeRequestAction
             || (partner is Player partnerBot && Bots.BotFairnessRules.IsBot(partnerBot)))
         {
             player.Logger.LogWarning("This or the requested player is template/bot player, cannot trade.");
+            if (player is Player requestingPlayer)
+            {
+                _ = Bots.BotReplies.DeclineAsync(requestingPlayer, partner as Player, Bots.BotReplies.Topic.Trade);
+            }
+
             return false;
         }
 
@@ -57,6 +62,12 @@ public class TradeRequestAction
                     : "Test accounts cannot trade with real players.").ConfigureAwait(false);
             }
 
+            return false;
+        }
+
+        if (TestModeGameSpeed.MustNotExchangeGoods(player as Player, partner as Player))
+        {
+            await TestModeGameSpeed.ShowExchangeRefusedAsync((Player)player).ConfigureAwait(false);
             return false;
         }
 

@@ -186,6 +186,46 @@ public class I312GrandfatherProtectionTests
         });
     }
 
+    /// <summary>A server without a linked account keeps its old seasons for the notice time, then one of them.</summary>
+    /// <param name="daysAgo">When the notice time began; none: not noted yet.</param>
+    /// <param name="areKept">Whether all seasons run.</param>
+    [TestCase(null, true)]
+    [TestCase(13, true)]
+    [TestCase(15, false)]
+    public void OldSeasonsAreKeptForTheNoticeTime(int? daysAgo, bool areKept)
+    {
+        var settingsPath = Path.Combine(this._saveDir, HostSettingsStore.FileName);
+        File.WriteAllText(settingsPath, """{ "seasonSixEnabled": true, "seasonNineEnabled": true, "arenaEnabled": true }""");
+        GrandfatherSealStore.RegisterPre108DatabaseProbe(_ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena]);
+        var stateFile = Path.Combine(this._saveDir, HubFolderLimits.StateFileName);
+        if (daysAgo is { } days)
+        {
+            var state = new HNMO.GameLogic.DeveloperHubState { HostRulesNoticeStartedUtc = DateTime.UtcNow.AddDays(-days) };
+            File.WriteAllText(stateFile, System.Text.Json.JsonSerializer.Serialize(state));
+        }
+
+        var loaded = HostSettingsStore.LoadOrMigrate(settingsPath, null, null);
+        var plan = SeasonAdmissionService.EvaluateUnattendedBoot(loaded, new HostHubLinkStatus(false, null, null, [], null, "Not linked"));
+        string[] expected = areKept
+            ? [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena]
+            : [HnmoSeasonInstance.SeasonSix];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plan.PermittedSeasons, Is.EquivalentTo(expected));
+            Assert.That(HnmoSeasonInstance.SeasonsWithoutHubLink(loaded), Is.EquivalentTo(expected));
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(loaded, HnmoSeasonInstance.SeasonNine, isHubLinked: true), Is.True, "a linked server keeps all");
+        });
+    }
+
+    /// <summary>A state file which can't be read never takes a season away.</summary>
+    [Test]
+    public void ADamagedStateFileDoesNotEndTheNoticeTime()
+    {
+        File.WriteAllText(Path.Combine(this._saveDir, HubFolderLimits.StateFileName), "{ \"HostRulesNoticeStartedUtc\": ");
+        Assert.That(HostRulesNotice.IsOver(this._saveDir, DateTime.UtcNow), Is.False);
+    }
+
     /// <summary>Verifies pre-1.0.8 single playable season + arena (i324) probes and grants grandfathering.</summary>
     /// <param name="playableSeason">Canonical playable season key paired with Arena.</param>
     /// <param name="playableDb">Database name of that playable season.</param>

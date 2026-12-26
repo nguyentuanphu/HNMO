@@ -55,6 +55,7 @@ internal class LoginNameRunPostgresTests
         await this.RunAsync(Template, context.Database.GenerateCreateScript()).ConfigureAwait(false);
         await this.RunAsync(Template, PostgresBootstrap.SharedSchemaSql).ConfigureAwait(false);
         await this.RunAsync(Template, PostgresArenaShared.SchemaSql).ConfigureAwait(false);
+        await new PostgresItemAuctionStore(new NpgsqlConnectionStringBuilder(this._server) { Database = Template }.ConnectionString).EnsureSchemaAsync().ConfigureAwait(false);
     }
 
     /// <summary>Removes the databases.</summary>
@@ -99,6 +100,16 @@ internal class LoginNameRunPostgresTests
         await this.RunAsync(Shared, """INSERT INTO data."HnmoLicensedLogin" VALUES ('mixed', 's6', now())""").ConfigureAwait(false);
         foreach (var name in Databases)
         {
+            await this.RunAsync(
+                name,
+                """
+                INSERT INTO hnmo.item_auctions VALUES
+                    ('sold', 'MiXed', 'Hero', '{"heldByLogin":"MiXed"}', 0, 1, 1, 1, 'other', 'Friend', now(), now(), 0),
+                    ('wanted', 'other', 'Friend', '{"heldByLogin":"other"}', 0, 1, 1, 1, 'MiXed', 'Hero', now(), now(), 0);
+                INSERT INTO hnmo.item_auction_bids VALUES ('b1', 'wanted', 'MiXed', 'Hero', 1, now()), ('b2', 'sold', 'other', 'Friend', 1, now());
+                INSERT INTO hnmo.item_auction_deliveries VALUES ('d1', 'x', 'MiXed', '{"heldByLogin":"other"}', 'won', now()), ('d2', 'y', 'other', '{"heldByLogin":"MiXed"}', 'won', now());
+                INSERT INTO hnmo.item_auction_payouts VALUES ('p1', 'x', 'MiXed', 0, 5, 'sold', now()), ('p2', 'y', 'other', 0, 6, 'sold', now());
+                """).ConfigureAwait(false);
             await this.RowAsync(name, "itemStacks.account", Old, """{"Unlocked":["potion"]}""").ConfigureAwait(false);
             await this.RowAsync(name, "giftCodes.claims", "code1", """["a:mixed","a:other","c:mixed"]""").ConfigureAwait(false);
 
@@ -165,6 +176,9 @@ internal class LoginNameRunPostgresTests
             {
                 Assert.That(await this.TextAsync(name, "SELECT string_agg(\"LoginName\", ',' ORDER BY \"LoginName\") FROM data.\"Account\"").ConfigureAwait(false), Is.EqualTo("FreshOne,other"), name);
                 Assert.That(await this.TextAsync(name, "SELECT payload_json::text FROM hnmo.player_feature_state WHERE feature = 'giftCodes.claims'").ConfigureAwait(false), Is.EqualTo("""["a:freshone", "a:other", "c:mixed"]"""), name);
+                Assert.That(await this.TextAsync(name, "SELECT string_agg(concat_ws(' ', id, seller_login, item_json ->> 'heldByLogin', highest_bidder_login), ', ' ORDER BY id) FROM hnmo.item_auctions").ConfigureAwait(false), Is.EqualTo("sold FreshOne FreshOne other, wanted other other FreshOne"), name);
+                Assert.That(await this.TextAsync(name, "SELECT string_agg(concat_ws(' ', id, recipient_login, item_json ->> 'heldByLogin'), ', ' ORDER BY id) FROM hnmo.item_auction_deliveries").ConfigureAwait(false), Is.EqualTo("d1 FreshOne other, d2 other FreshOne"), name);
+                Assert.That(await this.TextAsync(name, "SELECT string_agg(id || ' ' || recipient_login, ', ' ORDER BY id) FROM hnmo.item_auction_payouts").ConfigureAwait(false), Is.EqualTo("p1 FreshOne, p2 other"), name);
                 Assert.That(await this.TextAsync(name, "SELECT scope_id FROM hnmo.player_feature_state WHERE feature = 'itemStacks.account'").ConfigureAwait(false), Is.EqualTo(New), name);
                 Assert.That(await this.TextAsync(name, $"SELECT count(*)::text FROM data.\"AssetOperation\" WHERE \"Id\" = '{GoodsId($"giftcode:{name}:a:freshone:goods")}'").ConfigureAwait(false), Is.EqualTo("1"), name + ": the goods would be given once more");
                 Assert.That(await this.TextAsync(name, "SELECT \"Detail\" FROM data.\"AssetOperation\" WHERE \"PendingCount\" > 0").ConfigureAwait(false), Does.Contain("\"LoginName\":\"FreshOne\""), name);
@@ -391,6 +405,10 @@ internal class LoginNameRunPostgresTests
                          "SELECT \"Reference\" || ' ' || coalesce(\"Reason\", '') FROM data.\"CashShopCoinGrant\"",
                          "SELECT CASE WHEN \"PendingCount\" > 0 THEN 'waiting' ELSE \"Id\"::text END || ' ' || coalesce(\"Detail\", '') FROM data.\"AssetOperation\"",
                          "SELECT \"Login\" || ' ' || \"Points\" FROM data.\"HnmoArenaAccount\"",
+                         "SELECT concat_ws(' ', id, seller_login, highest_bidder_login, item_json) FROM hnmo.item_auctions",
+                         "SELECT concat_ws(' ', id, bidder_login) FROM hnmo.item_auction_bids",
+                         "SELECT concat_ws(' ', id, recipient_login, item_json) FROM hnmo.item_auction_deliveries",
+                         "SELECT concat_ws(' ', id, recipient_login) FROM hnmo.item_auction_payouts",
                          "SELECT feature || ' ' || scope_id || ' ' || (payload_json - 'purgedAtUtc')::text FROM hnmo.player_feature_state WHERE jsonb_typeof(payload_json) = 'object'",
                          "SELECT feature || ' ' || scope_id || ' ' || payload_json::text FROM hnmo.player_feature_state WHERE jsonb_typeof(payload_json) <> 'object'",
                      })

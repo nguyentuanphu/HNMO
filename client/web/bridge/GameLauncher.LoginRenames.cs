@@ -86,13 +86,14 @@ internal sealed partial class GameLauncher
     private async Task<string?> BackUpBeforeLoginRenamesAsync(CancellationToken cancellationToken)
     {
         var dumpPath = Path.Combine(this.SaveFullPath, "login-renames-db.sql.tmp");
+        using var files = new HNMO.Web.BackupFilesCopy(this.SaveFullPath, logger);
         try
         {
             var dumped = await ControlEndpoints.DumpDatabaseAsync(
                 dumpPath,
-                () => ControlEndpoints.RunPgDumpAsync(this.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, cancellationToken),
+                () => ControlEndpoints.RunPgDumpAsync(this.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, cancellationToken, stateFixed: files.Take),
                 logger).ConfigureAwait(false);
-            return dumped ? ControlOperations.CreateBackupZip(this.SaveFullPath, dumpPath).FileName : null;
+            return dumped ? ControlOperations.CreateBackupZip(this.SaveFullPath, dumpPath, filesDirectory: files.GetDirectory()).FileName : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
         {

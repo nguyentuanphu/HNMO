@@ -5585,5 +5585,35 @@ namespace HNMO.Persistence.Initialization.Properties {
                 return ResourceManager.GetString("ChaosCardMini", resourceCulture);
             }
         }
+
+        /// <summary>Gets the localized HawkFigurine text.</summary>
+        public static string HawkFigurine => ResourceManager.GetString("HawkFigurine", resourceCulture);
+
+        /// <summary>Gets the localized GoatFigurine text.</summary>
+        public static string GoatFigurine => ResourceManager.GetString("GoatFigurine", resourceCulture);
+
+        /// <summary>Gets the localized OakCharm text.</summary>
+        public static string OakCharm => ResourceManager.GetString("OakCharm", resourceCulture);
+
+        /// <summary>Gets the localized GoldenOakCharm text.</summary>
+        public static string GoldenOakCharm => ResourceManager.GetString("GoldenOakCharm", resourceCulture);
+
+        /// <summary>Gets the localized WornHorseshoe text.</summary>
+        public static string WornHorseshoe => ResourceManager.GetString("WornHorseshoe", resourceCulture);
+
+        /// <summary>Gets the localized GladiatorsHonor text.</summary>
+        public static string GladiatorsHonor => ResourceManager.GetString("GladiatorsHonor", resourceCulture);
+
+        /// <summary>Gets the localized TalismanOfResurrection text.</summary>
+        public static string TalismanOfResurrection => ResourceManager.GetString("TalismanOfResurrection", resourceCulture);
+
+        /// <summary>Gets the localized TalismanOfMobility text.</summary>
+        public static string TalismanOfMobility => ResourceManager.GetString("TalismanOfMobility", resourceCulture);
+
+        /// <summary>Gets the localized OpenAccessTicketToVarka7 text.</summary>
+        public static string OpenAccessTicketToVarka7 => ResourceManager.GetString("OpenAccessTicketToVarka7", resourceCulture);
+
+        /// <summary>Gets the localized GoblinGoldCoin text.</summary>
+        public static string GoblinGoldCoin => ResourceManager.GetString("GoblinGoldCoin", resourceCulture);
     }
 }

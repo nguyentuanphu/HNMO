@@ -107,3 +107,25 @@ test('every item with a price of its own costs and sells for what the server say
   }
   assert.deepEqual(wrong, []);
 });
+
+test("the host's own price is the price of one piece at +0, and everything else grows with it", async () => {
+  await loadItemValueData();
+  const { applyItemOverrides, loadItemCatalog } = await import(pathToFileURL(path.resolve(__dirname, '../public/js/game/items.js')).href);
+  const catalog = await loadItemCatalog();
+  const priceOf = (group, number, level, durability, goldType = 0) => itemValue({ ...item(group, number, level, 0), durability }, goldType);
+  const kris = priceOf(0, 0, 0, 20);
+  const krisPlusNine = priceOf(0, 0, 9, 20);
+  const potion = priceOf(14, 1, 0, 1);
+  const bundle = priceOf(4, 15, 0, 255);
+  try {
+    applyItemOverrides(catalog, [{ group: 0, number: 0, ownPrice: kris * 10 }, { group: 14, number: 1, ownPrice: 5000 }, { group: 4, number: 15, ownPrice: 7000 }]);
+    assert.equal(priceOf(0, 0, 0, 20), kris * 10);
+    assert.ok(Math.abs(priceOf(0, 0, 9, 20) / (krisPlusNine * 10) - 1) < 0.01, 'the +9 keeps its distance');
+    assert.equal(priceOf(14, 1, 0, 1), 5000);
+    assert.equal(priceOf(14, 1, 0, 4), 20000, 'each piece of the stack');
+    assert.equal(priceOf(4, 15, 0, 255), 7000, 'the full bundle of arrows');
+  } finally {
+    applyItemOverrides(catalog, [{ group: 0, number: 0, ownPrice: null }, { group: 14, number: 1, ownPrice: null }, { group: 4, number: 15, ownPrice: null }]);
+  }
+  assert.deepEqual([priceOf(0, 0, 0, 20), priceOf(14, 1, 0, 1), priceOf(4, 15, 0, 255)], [kris, potion, bundle], 'without it the standard prices');
+});

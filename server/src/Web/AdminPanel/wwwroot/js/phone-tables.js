@@ -4,8 +4,55 @@
 // forms.css and works on phones only.
 (() => {
     const label = (cell) => ((cell.querySelector('.col-title') ?? cell).textContent ?? '').replace(/\s+/g, ' ').trim();
+    const isVi = () => (document.documentElement.lang || '').toLowerCase().startsWith('vi');
+    const findLabelRow = (head) => {
+        if (!head?.rows?.length) {
+            return null;
+        }
+        let fallback = null;
+        for (const row of head.rows) {
+            const hasFilter = !!row.querySelector('input, select');
+            row.classList.toggle('stack-table__filter', hasFilter);
+            if (!hasFilter && !fallback) {
+                fallback = row;
+            }
+        }
+        return fallback ?? head.rows[0] ?? null;
+    };
+    const sortButtonsOf = (head) => [...(head?.querySelectorAll('th, td') ?? [])]
+        .map((cell) => ({ name: label(cell), button: cell.querySelector('button.col-title, button, a') }))
+        .filter((column) => column.button && column.name);
+    const syncSortPicker = (table, head) => {
+        const names = sortButtonsOf(head).map((column) => column.name);
+        const host = table.closest('.table-responsive') ?? table.parentElement;
+        if (!host) {
+            return;
+        }
+        let select = host.querySelector(':scope > select.stack-table-sort');
+        if (names.length === 0) {
+            select?.remove();
+            return;
+        }
+        if (!select) {
+            select = document.createElement('select');
+            select.className = 'form-select stack-table-sort';
+            select.setAttribute('aria-label', isVi() ? 'Sắp xếp' : 'Sort by');
+            host.insertBefore(select, host === table.parentElement ? table : host.firstChild);
+        }
+        const picker = select;
+        // Looked up at the moment of the choice: the page may have drawn its table anew since.
+        picker.onchange = () => {
+            sortButtonsOf(findLabelRow(table.tHead))[parseInt(picker.value, 10)]?.button?.click();
+        };
+        const optionsKey = names.join('|');
+        if (picker.dataset.optionsKey !== optionsKey) {
+            picker.dataset.optionsKey = optionsKey;
+            const placeholder = new Option(isVi() ? 'Sắp xếp theo...' : 'Sort by...', '');
+            picker.replaceChildren(placeholder, ...names.map((name, index) => new Option(name, String(index))));
+        }
+    };
     const prepare = (table) => {
-        const head = table.tHead?.rows[table.tHead.rows.length - 1];
+        const head = findLabelRow(table.tHead);
         if (!head || table.dataset.phone === 'off') {
             return;
         }
@@ -17,7 +64,7 @@
             }
         }
         table.classList.add('stack-table');
-        table.classList.toggle('stack-table--sorts', !!head.querySelector('button,a,input,select'));
+        syncSortPicker(table, head);
         for (const body of table.tBodies) {
             for (const row of body.rows) {
                 let column = 0;

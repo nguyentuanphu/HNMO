@@ -5,7 +5,9 @@
 namespace HNMO.GameLogic.PlayerActions.Guild;
 
 using HNMO.GameLogic.GuildWar;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Guild;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 
 /// <summary>
@@ -35,6 +37,12 @@ public class GuildWarRequestAction
 
     private async ValueTask TryRequestWarAsync(Player player, string targetGuildName, GuildWarType guildWarType)
     {
+        if (!HostFeatureSource.IsAllowed(HostFeatureKeys.GuildWar))
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.GuildWarIsOff)).ConfigureAwait(false);
+            return;
+        }
+
         if (player.GuildStatus is not { } guildStatus
             || player.GameContext is not IGameServerContext serverContext
             || await serverContext.GuildServer.GetGuildAsync(player.GuildStatus.GuildId).ConfigureAwait(false) is not { Name: not null } guild)
@@ -66,6 +74,13 @@ public class GuildWarRequestAction
         if (targetGuildMaster is null)
         {
             await player.InvokeViewPlugInAsync<IShowShowGuildWarRequestResultPlugIn>(p => p.ShowResultAsync(GuildWarRequestResult.GuildMasterOffline)).ConfigureAwait(false);
+            return;
+        }
+
+        if (Bots.BotFairnessRules.IsBot(targetGuildMaster))
+        {
+            // It never answers, so the player isn't kept waiting.
+            await player.InvokeViewPlugInAsync<IShowShowGuildWarRequestResultPlugIn>(p => p.ShowResultAsync(GuildWarRequestResult.Failed)).ConfigureAwait(false);
             return;
         }
 
