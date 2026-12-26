@@ -1346,24 +1346,18 @@ int GetJoinMapServerStage(std::span<const BYTE> packet)
     return packet.size() > StageIndex ? packet[StageIndex] : 0;
 }
 
-BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
+namespace
 {
-    MouseLButton = false;
-    HeroIndex = Random::Rand() % MAX_CHARACTERS_CLIENT;
-    CHARACTER* c = &CharactersClient[HeroIndex];
+// Whether the hero already stands in this map. The server sends the character information again then, after a reset, a
+// stat reset or an item that gives points, only for its numbers.
+bool IsHeroInMap(int serverMap)
+{
+    return SceneFlag == MAIN_SCENE && CurrentProtocolState == RECEIVE_JOIN_MAP_SERVER && Hero != nullptr
+        && Hero->Object.Live && Hero->Key == HeroKey && gMapManager.IsServerMapLoaded(serverMap);
+}
 
-    CharacterAttribute->Ability = 0;
-    CharacterAttribute->AbilityTime[0] = 0;
-    CharacterAttribute->AbilityTime[1] = 0;
-    CharacterAttribute->AbilityTime[2] = 0;
-
-    auto const Data = safe_cast<PRECEIVE_JOIN_MAP_SERVER_EXTENDED>(ReceiveBuffer, "PRECEIVE_JOIN_MAP_SERVER_EXTENDED");
-    if (Data == nullptr)
-    {
-        assert(false);
-        return false;
-    }
-
+void TakeCharacterNumbers(const PRECEIVE_JOIN_MAP_SERVER_EXTENDED* Data)
+{
     CharacterAttribute->Experience = ntoh64(Data->CurrentExperience);
     CharacterAttribute->NextExperience = ntoh64(Data->ExperienceForNextLevel);
     CharacterAttribute->LevelUpPoint = Data->LevelUpPoint;
@@ -1390,6 +1384,41 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
     CharacterAttribute->MagicSpeed = Data->MagicSpeed;
     CharacterAttribute->MaxAttackSpeed = Data->MaxAttackSpeed;
     CharacterMachine->Gold = Data->Gold;
+}
+} // namespace
+
+BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
+{
+    auto const Data = safe_cast<PRECEIVE_JOIN_MAP_SERVER_EXTENDED>(ReceiveBuffer, "PRECEIVE_JOIN_MAP_SERVER_EXTENDED");
+    if (Data == nullptr)
+    {
+        assert(false);
+        return false;
+    }
+
+    if (IsHeroInMap(Data->Map))
+    {
+        // Entering again would put a second hero with the same key beside this one, and take away the monsters, the
+        // worn items and the open windows.
+        TakeCharacterNumbers(Data);
+        Hero->PK = Data->PK;
+        Hero->CtlCode = Data->CtlCode;
+        CharacterMachine->CalculateAll();
+        gSkillManager.InvalidateSkillAttributeRequirementsCache();
+        return TRUE;
+    }
+
+    MouseLButton = false;
+    CharacterAttribute->Ability = 0;
+    CharacterAttribute->AbilityTime[0] = 0;
+    CharacterAttribute->AbilityTime[1] = 0;
+    CharacterAttribute->AbilityTime[2] = 0;
+    TakeCharacterNumbers(Data);
+
+    // Loading a world keeps the hero, and only one character may have its key.
+    DeleteCharacter(HeroKey);
+    HeroIndex = Random::Rand() % MAX_CHARACTERS_CLIENT;
+    CHARACTER* c = &CharactersClient[HeroIndex];
 
     // Before LoadWorld, which loads the stage's map parts.
     gMapManager.SetServerStage(GetJoinMapServerStage(ReceiveBuffer));
