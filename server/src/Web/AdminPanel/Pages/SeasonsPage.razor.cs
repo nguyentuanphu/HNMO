@@ -110,7 +110,8 @@ public partial class SeasonsPage : IDisposable
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender)
+        // Only the notice about a finished move can have been closed before; without it there is nothing to ask the browser.
+        if (!firstRender || this._worldDataMove is not { IsDone: true })
         {
             return;
         }
