@@ -19,6 +19,7 @@ using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Tests.Mcp;
 using Account = HNMO.DataModel.Entities.Account;
@@ -33,9 +34,11 @@ public sealed class MaintenanceToolsPageTests
     private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(10);
 
     private BunitContext _context = null!;
+    private Mock<IToastService> _toasts = null!;
+    private Mock<IControlBridgeClient> _bridge = null!;
     private CultureInfo _previousUiCulture = null!;
     private InMemoryAdminAuditRepository _audit = null!;
-    private MaintenanceToolsOperations _switchedOff = null!;
+    private Serials _serials = null!;
 
     /// <summary>Sets up bUnit context with seeded maintenance issues.</summary>
     /// <returns>The task.</returns>
@@ -43,6 +46,9 @@ public sealed class MaintenanceToolsPageTests
     public async Task SetUpAsync()
     {
         this._previousUiCulture = CultureInfo.CurrentUICulture;
+        this._toasts = new Mock<IToastService>();
+        this._bridge = new Mock<IControlBridgeClient>();
+        this.SetBackup(ok: true, databases: true);
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
 
         var provider = new InMemoryPersistenceContextProvider();
@@ -69,6 +75,10 @@ public sealed class MaintenanceToolsPageTests
             ch.Name = "HeroOne";
             ch.Attributes.Add(pctx.CreateNew<StatAttribute>(levelAttr, 5f));
             ch.Experience = -50;
+            ch.Inventory = pctx.CreateNew<ItemStorage>();
+            var serial = Guid.NewGuid();
+            ch.Inventory.Items.Add(new HNMO.Persistence.BasicModel.Item { Id = Guid.NewGuid(), Serial = serial, ItemSlot = 12 });
+            ch.Inventory.Items.Add(new HNMO.Persistence.BasicModel.Item { Id = Guid.NewGuid(), Serial = serial, ItemSlot = 13 });
             acc.Characters.Add(ch);
             await pctx.SaveChangesAsync().ConfigureAwait(false);
         }
@@ -76,13 +86,15 @@ public sealed class MaintenanceToolsPageTests
         var source = new Mock<IDataSource<GameConfiguration>>();
         source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
         this._audit = new InMemoryAdminAuditRepository();
-        var ops = new MaintenanceToolsOperations(provider, source.Object, AdminOperationTestServices.CreateExecutor(audit: this._audit), TimeProvider.System) { IsAvailable = true };
-        this._switchedOff = new MaintenanceToolsOperations(provider, source.Object, AdminOperationTestServices.CreateExecutor(audit: this._audit), TimeProvider.System);
+        this._serials = new Serials(provider, config);
+        var ops = new MaintenanceToolsOperations(provider, source.Object, AdminOperationTestServices.CreateExecutor(audit: this._audit), TimeProvider.System, itemSerials: this._serials);
 
         this._context = new BunitContext();
         this._context.JSInterop.Mode = JSRuntimeMode.Loose;
         this._context.Services.AddSingleton(ops);
-        this._context.Services.AddSingleton(Mock.Of<IToastService>());
+        this._context.Services.AddSingleton(this._toasts.Object);
+        this._context.Services.AddSingleton<IPersistenceContextProvider>(provider);
+        this._context.Services.AddSingleton(this._bridge.Object);
         this._context.Services.AddSingleton(Mock.Of<ILogger<MaintenanceTools>>());
         this._context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
     }
@@ -105,37 +117,83 @@ public sealed class MaintenanceToolsPageTests
         Assert.That(cut.Markup, Contains.Substring("href=\"server-control\""));
 
         cut.Find("#mt-inactive-preview").Click();
-        cut.WaitForAssertion(() => Assert.That(cut.Find("#mt-inactive-table").TextContent, Contains.Substring("staleuser")), LoadTimeout);
+        cut.WaitForState(() => cut.FindAll("#mt-inactive-table").Any(table => table.TextContent.Contains("staleuser", StringComparison.Ordinal)), LoadTimeout);
         cut.Find("#mt-inactive-apply").Click();
-        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#mt-inactive-none"), Has.Count.EqualTo(1)), LoadTimeout);
+        cut.WaitForElement("#mt-confirm-yes", LoadTimeout).Click();
+        cut.WaitForState(() => cut.FindAll("#mt-inactive-none").Count == 1, LoadTimeout);
 
         cut.Find("#mt-exp-preview").Click();
-        cut.WaitForAssertion(() => Assert.That(cut.Find("#mt-exp-table").TextContent, Contains.Substring("HeroOne")), LoadTimeout);
+        cut.WaitForState(() => cut.FindAll("#mt-exp-table").Any(table => table.TextContent.Contains("HeroOne", StringComparison.Ordinal)), LoadTimeout);
         cut.Find("#mt-exp-apply").Click();
-        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#mt-exp-none"), Has.Count.EqualTo(1)), LoadTimeout);
+        cut.WaitForElement("#mt-confirm-yes", LoadTimeout).Click();
+        cut.WaitForState(() => cut.FindAll("#mt-exp-none").Count == 1, LoadTimeout);
 
         var (entries, _) = await this._audit.ReadAsync(0, 50).ConfigureAwait(false);
         Assert.That(entries, Has.Count.EqualTo(2));
     }
 
-    /// <summary>While the tools are switched off, no button works and the page says why, in the host's language.</summary>
-    /// <param name="language">The language.</param>
-    /// <param name="reason">A part of the reason.</param>
-    [TestCase("en", "switched off")]
-    [TestCase("vi", "tạm tắt")]
-    public void SwitchedOffToolsSayWhy(string language, string reason)
+    /// <summary>Nothing changes without the host's yes, or without a backup which holds the databases.</summary>
+    /// <param name="culture">The language of the page.</param>
+    /// <param name="ok">Whether the launcher made a backup.</param>
+    /// <param name="databases">Whether the backup holds the databases.</param>
+    /// <param name="message">A part of the message.</param>
+    /// <returns>The task.</returns>
+    [TestCase("en", false, false, "Nothing was changed")]
+    [TestCase("vi", true, false, "Chưa thay đổi gì")]
+    public async Task ChangesNothingWithoutYesAndBackupAsync(string culture, bool ok, bool databases, string message)
     {
-        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
-        this._context.Services.AddSingleton(this._switchedOff);
-
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        this.SetBackup(ok, databases);
         var cut = this._context.Render<MaintenanceTools>();
+        cut.Find("#mt-exp-preview").Click();
+        cut.WaitForElement("#mt-exp-table", LoadTimeout);
 
-        Assert.That(cut.Find("#mt-off").TextContent, Contains.Substring(reason));
-        foreach (var button in new[] { "inactive", "dupe", "exp" })
+        cut.Find("#mt-exp-apply").Click();
+        cut.WaitForElement("#mt-confirm-no", LoadTimeout).Click();
+        cut.WaitForState(() => cut.FindAll("#mt-confirm").Count == 0, LoadTimeout);
+        this._bridge.Verify(b => b.CreateBackupAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        cut.Find("#mt-exp-apply").Click();
+        cut.WaitForElement("#mt-confirm-yes", LoadTimeout).Click();
+        cut.WaitForAssertion(() => this._toasts.Verify(t => t.ShowError(It.Is<string>(text => text.StartsWith(message, StringComparison.Ordinal))), Times.Once), LoadTimeout);
+        var (entries, _) = await this._audit.ReadAsync(0, 50).ConfigureAwait(false);
+        Assert.That(entries, Is.Empty);
+
+        cut.Find("#mt-exp-apply").Click();
+        cut.WaitForElement("#mt-confirm", LoadTimeout);
+        cut.Find("#mt-exp-preview").Click();
+        cut.WaitForState(() => cut.FindAll("#mt-confirm").Count == 0, LoadTimeout); // A new preview takes the question back.
+    }
+
+    /// <summary>The list shows each copy; one copy or all marked ones are removed after a yes.</summary>
+    /// <param name="all">Whether the button for all copies is used.</param>
+    [Test]
+    public void RemovesCopiesAfterAYes([Values] bool all)
+    {
+        var cut = this._context.Render<MaintenanceTools>();
+        cut.Find("#mt-dupe-preview").Click();
+        cut.WaitForState(() => cut.FindAll("#mt-dupe-table tbody tr").Count == 2, LoadTimeout);
+        Assert.That(cut.Find("#mt-dupe-table").TextContent, Contains.Substring("Bag of HeroOne").And.Contains("Stays").And.Contains("Copy"));
+        if (all)
         {
-            Assert.That(cut.Find($"#mt-{button}-preview").HasAttribute("disabled"), Is.True);
-            Assert.That(cut.Find($"#mt-{button}-apply").HasAttribute("disabled"), Is.True);
+            cut.Find("#mt-dupe-apply").Click();
         }
+        else
+        {
+            cut.FindAll(".mt-dupe-pick")[0].Change(true);
+            cut.FindAll(".mt-dupe-pick")[1].Change(true);
+            cut.Find("#mt-dupe-apply-picked").Click();
+            cut.WaitForAssertion(() => this._toasts.Verify(t => t.ShowWarning(It.IsAny<string>()), Times.Once), LoadTimeout);
+            Assert.That(cut.FindAll("#mt-confirm"), Is.Empty, "one copy must stay");
+            cut.FindAll(".mt-dupe-pick")[1].Change(false);
+            cut.Find("#mt-dupe-apply-picked").Click();
+        }
+
+        Assert.That(this._serials.Rows, Has.Count.EqualTo(2));
+        cut.WaitForElement("#mt-confirm-yes", LoadTimeout).Click();
+        cut.WaitForElement("#mt-dupe-none", LoadTimeout);
+        this._bridge.Verify(b => b.CreateBackupAsync(It.IsAny<CancellationToken>()), Times.Once);
+        cut.WaitForAssertion(() => this._toasts.Verify(t => t.ShowSuccess(It.IsAny<string>()), Times.Once), LoadTimeout);
     }
 
     /// <summary>Verifies Vietnamese localization renders properly.</summary>
@@ -145,5 +203,28 @@ public sealed class MaintenanceToolsPageTests
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
         var cut = this._context.Render<MaintenanceTools>();
         Assert.That(cut.Find("h1").TextContent, Is.EqualTo("Công cụ bảo trì"));
+    }
+
+    private void SetBackup(bool ok, bool databases) => this._bridge
+        .Setup(b => b.CreateBackupAsync(It.IsAny<CancellationToken>()))
+        .ReturnsAsync(new ControlBridgeResult<BackupResultDto>(ok, true, ok ? 200 : 400, ok ? new BackupResultDto(databases) : null, null));
+
+    /// <summary>The two copies of the hero, as long as they are there.</summary>
+    private sealed class Serials(InMemoryPersistenceContextProvider provider, GameConfiguration configuration) : IItemSerialDatabase
+    {
+        public IReadOnlyList<DuplicateItemRow> Rows => this.FindDuplicates();
+
+        public int AssignMissing() => 0;
+
+        public IReadOnlyList<DuplicateItemRow> FindDuplicates()
+        {
+            using var context = provider.CreateNewPlayerContext(configuration);
+            var hero = context.GetAccountByLoginNameAsync("player1").AsTask().GetAwaiter().GetResult()!.Characters.Single();
+            var rows = hero.Inventory!.Items
+                .Select(i => new DuplicateItemRow(i.Serial!.Value, ((HNMO.Persistence.IIdentifiable)i).Id, null, "inventory", hero.Name, "player1", "Blade", i.Level))
+                .OrderBy(r => r.ItemId)
+                .ToList();
+            return rows.Count > 1 ? rows : [];
+        }
     }
 }
