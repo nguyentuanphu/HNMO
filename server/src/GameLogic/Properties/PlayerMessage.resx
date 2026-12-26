@@ -1350,4 +1350,19 @@ Inventory Extensions: {18}</value>
   <data name="StoreSellsNoMoreToday" xml:space="preserve">
     <value>This seller has nothing more for you today (at most {0} items a day).</value>
   </data>
+  <data name="ItemCantBeUsedOnThisMap" xml:space="preserve">
+    <value>This item can't be used on this map.</value>
+  </data>
+  <data name="LordsMixOnlyForCastleOwner" xml:space="preserve">
+    <value>Only the guild master of the guild which owns the castle can use the Lord's Mix.</value>
+  </data>
+  <data name="LordsMixLimitReached" xml:space="preserve">
+    <value>The limit of the Lord's Mix is reached; it can be used again in the next period.</value>
+  </data>
+  <data name="LordsMixSwitchedOff" xml:space="preserve">
+    <value>The Lord's Mix is switched off on this server.</value>
+  </data>
+  <data name="CastleSeniorMixBoxNotEmpty" xml:space="preserve">
+    <value>Take all items out of the Castle Senior's mix box first.</value>
+  </data>
 </root>

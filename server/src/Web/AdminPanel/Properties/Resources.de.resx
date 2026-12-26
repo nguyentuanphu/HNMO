@@ -2985,4 +2985,10 @@
   <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
     <value>Arena benötigt eine weitere aktive Season: Season 6.3, Season 9 oder Classic. Verknüpfe dein HNMO-Hub-Konto (Google), um mehrere Seasons kostenlos gleichzeitig zu starten.</value>
   </data>
+  <data name="SocketCountTable" xml:space="preserve">
+    <value>Tabelle der Sockelanzahl</value>
+  </data>
+  <data name="SocketCountTableHint" xml:space="preserve">
+    <value>Bestimmt die Sockelanzahl der Sockelgegenstände, die diese Gruppe fallen lässt, auch über die drei eines normalen Drops hinaus, bis zur maximalen Sockelanzahl des Gegenstands. Leer bedeutet, dass die Tabelle des Gegenstands gilt.</value>
+  </data>
 </root>

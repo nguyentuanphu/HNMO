@@ -12,7 +12,7 @@ using System.ComponentModel.DataAnnotations;
 public sealed class ChaosRecipeOverride
 {
     /// <summary>Gets or sets the recipe number matching <c>ItemCrafting.Number</c>.</summary>
-    public byte RecipeNumber { get; set; }
+    public short RecipeNumber { get; set; }
 
     /// <summary>Gets or sets display name for admin clarity.</summary>
     [StringLength(80)]

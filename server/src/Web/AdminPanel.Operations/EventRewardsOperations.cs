@@ -29,7 +29,7 @@ public sealed class EventRewardsOperations(
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Recipe number/name pairs sorted by number.</returns>
     [NotExposedToAgents("Admin panel Chaos Machine rate picker only.")]
-    public async ValueTask<IReadOnlyList<(byte Number, string Name)>> LoadChaosRecipesAsync(CancellationToken cancellationToken)
+    public async ValueTask<IReadOnlyList<(short Number, string Name)>> LoadChaosRecipesAsync(CancellationToken cancellationToken)
     {
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         var owner = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);

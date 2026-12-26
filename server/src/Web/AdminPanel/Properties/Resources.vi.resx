@@ -6181,6 +6181,33 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="CastleSiegeSaveRewards" xml:space="preserve">
     <value>Lưu phần thưởng</value>
   </data>
+  <data name="CastleSiegeLordsMix" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeLordsMixHint" xml:space="preserve">
+    <value>Tại Castle Senior, chủ bang đang giữ lâu đài có thể ghép vũ khí hoặc giáp hoàn hảo có hai đến bốn dòng hoàn hảo.</value>
+  </data>
+  <data name="CastleSiegeLordsMixNotInArena" xml:space="preserve">
+    <value>Đấu trường không có Lord's Mix. Lượt ghép này dành cho bang giữ lâu đài, mà Đấu trường không có Công Thành. Trang bị của nhân vật cũng được tạo lại mỗi lần vào, nên đồ ghép ra không giữ được.</value>
+  </data>
+  <data name="CastleSiegeLordsMixEnabled" xml:space="preserve">
+    <value>Cho người chơi dùng Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeLordsMixLimit" xml:space="preserve">
+    <value>Số lần thành công mỗi kỳ (0: không giới hạn)</value>
+  </data>
+  <data name="CastleSiegeLordsMixPeriod" xml:space="preserve">
+    <value>Kỳ tính</value>
+  </data>
+  <data name="CastleSiegeSaveLordsMix" xml:space="preserve">
+    <value>Lưu Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeLordsMixUpdated" xml:space="preserve">
+    <value>Đã lưu Lord's Mix. Có hiệu lực ngay.</value>
+  </data>
+  <data name="CastleSiegeErrorLordsMixOutOfRange" xml:space="preserve">
+    <value>Số lần ghép không được là số âm.</value>
+  </data>
   <data name="CastleSiegeRewardsUpdated" xml:space="preserve">
     <value>Đã lưu phần thưởng Công Thành Chiến.</value>
   </data>
@@ -6195,6 +6222,12 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="AccountCoinHistoryPackageBonus" xml:space="preserve">
     <value>Điểm tặng kèm gói Cash Shop</value>
+  </data>
+  <data name="SocketCountTable" xml:space="preserve">
+    <value>Bảng số lỗ khảm</value>
+  </data>
+  <data name="SocketCountTableHint" xml:space="preserve">
+    <value>Chọn số lỗ khảm cho đồ khảm rơi từ nhóm này, có thể hơn ba lỗ của lần rơi thường, tối đa bằng số lỗ tối đa của vật phẩm. Để trống: dùng bảng của vật phẩm.</value>
   </data>
   <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
     <value>Trang quản trị chưa mở qua website: hãy tạo tài khoản quản trị trước, ngay trên máy chủ ({0}).</value>

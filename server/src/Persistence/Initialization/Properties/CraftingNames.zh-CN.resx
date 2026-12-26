@@ -144,4 +144,7 @@
   <data name="ChaosCardCombination" xml:space="preserve">
     <value>玛雅卡片合成</value>
   </data>
+  <data name="LordsMix" xml:space="preserve">
+    <value>领主合成</value>
+  </data>
 </root>
