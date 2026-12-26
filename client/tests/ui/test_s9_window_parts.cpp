@@ -17,6 +17,7 @@
 #include <fstream>
 #include <map>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -257,7 +258,57 @@ TEST_CASE("the windows Season 9 takes from the 6.3 interface have their pictures
     const std::filesystem::path root = MU_RMLUI_DIR;
     const Bridge::ThemeInheritance season(root / "themes/s9");
     const auto looks = season.Section("Looks");
-    CHECK(looks.size() > 30);
+    static const std::set<std::string> kIntentionalLegacyLooks{
+        "battle_soccer_score.rml",
+        "castle_window.rml",
+        "catapult.rml",
+        "chat_command.rml",
+        "chat_log.rml",
+        "chat_room.rml",
+        "credit_win.rml",
+        "gate_switch.rml",
+        "guard_window.rml",
+        "hud_status.rml",
+        "igs_buy_package.rml",
+        "igs_buy_select.rml",
+        "igs_send_gift.rml",
+        "in_game_shop.rml",
+        "kanturu_enter.rml",
+        "kanturu_info.rml",
+        "letter_read.rml",
+        "letter_write.rml",
+        "lucky_coin_exchange.rml",
+        "lucky_coin_registration.rml",
+        "lucky_item.rml",
+        "master_level.rml",
+        "match_status.rml",
+        "mu_helper_skill_picker.rml",
+        "reconnect_dialog.rml",
+        "siege_warfare.rml",
+        "system_log.rml",
+        "united_market_place.rml",
+    };
+    static const std::set<std::string> kGroupOnePendingLooks{
+        "buff_strip.rml",
+        "generic_menu_dialog.rml",
+        "message_box_view.rml",
+        "mu_helper_bar.rml",
+        "mu_helper_detail.rml",
+        "party_list.rml",
+        "storage_ext.rml",
+        "tooltip.rml",
+        "window_menu.rml",
+    };
+    for (const auto& expected : kIntentionalLegacyLooks)
+    {
+        CAPTURE(expected);
+        CHECK(looks.contains(expected));
+    }
+    for (const auto& [name, look] : looks)
+    {
+        CAPTURE(name);
+        CHECK((kIntentionalLegacyLooks.contains(name) || kGroupOnePendingLooks.contains(name)));
+    }
     const std::regex source(R"rcss(src:\s*"([^"]+)\.(tga|jpg)")rcss");
     const std::regex link(R"rcss(href="([^"]+\.(?:rcss|rml))")rcss");
     UI::Tests::RmlLayoutFixture fixture;
