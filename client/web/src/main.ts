@@ -2196,7 +2196,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       closedByServer = true; // HnmoKickNotice: never auto-reconnect after host kick
       clearResumePlan();
       const isVi = currentLanguage() === 'vi';
-      kickMessage = isVi ? 'Bạn đã bị chủ máy chủ ngắt kết nối.' : 'You were disconnected by the host.';
+      kickMessage = isVi ? 'Bạn đã bị chủ server ngắt kết nối.' : 'You were disconnected by the host.';
       try {
         const parsed = read<{ Json: string }>('ServerToClient', 'HnmoKickNotice', bytes);
         const data = JSON.parse(parsed.Json) as { reasonEn?: string; reasonVi?: string };

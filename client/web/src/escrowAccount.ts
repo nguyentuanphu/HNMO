@@ -264,7 +264,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
       betaNotice.setAttribute('data-payments-beta', 'true');
       betaNotice.textContent = t(
         'Beta: Trade Credit and VND cash-out payments are in beta. Please check amounts carefully before using real money; the server host is responsible for all payouts, refunds, and compliance.',
-        'Thử nghiệm (Beta): Ví Tín Dụng và rút tiền VND đang ở giai đoạn thử nghiệm (Beta). Vui lòng kiểm tra kỹ số tiền trước khi giao dịch tiền thật; chủ máy chủ tự chịu trách nhiệm về mọi khoản chi trả, hoàn tiền và tuân thủ quy định.',
+        'Thử nghiệm (Beta): Ví Tín Dụng và rút tiền VND đang ở giai đoạn thử nghiệm (Beta). Vui lòng kiểm tra kỹ số tiền trước khi giao dịch tiền thật; chủ server tự chịu trách nhiệm về mọi khoản chi trả, hoàn tiền và tuân thủ quy định.',
       );
       wrap.append(betaNotice);
 

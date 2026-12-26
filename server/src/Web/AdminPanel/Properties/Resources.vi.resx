@@ -4749,7 +4749,7 @@
   <data name="PageHelpTextHnmoSkills" xml:space="preserve"><value>Kiểm tra kỹ năng HNMO có thể dùng cho tài khoản này. Xác nhận tài khoản, lớp nhân vật và kỹ năng trước khi cấp hoặc thu hồi quyền dùng. Tránh sửa khi đang chơi, trừ khi công cụ cho biết có hỗ trợ phiên đang hoạt động.</value></data>
   <data name="PageHelpTextContentActivation" xml:space="preserve"><value>Chọn nội dung đã chuẩn bị sẽ được bật cho máy chủ. Đọc mô tả và điều kiện của từng tùy chọn trước khi kích hoạt. Giữ nội dung chưa hiểu rõ ở trạng thái tắt cho đến khi thử với dữ liệu máy chủ và người chơi.</value></data>
   <data name="PageHelpTextChatCommands" xml:space="preserve"><value>Xem các lệnh máy chủ chấp nhận và ai được dùng. Kiểm tra mô tả và quyền truy cập trước khi sửa lệnh. Không cấp lệnh quản trị cho người chơi bình thường.</value></data>
-  <data name="PageHelpTextChatLog" xml:space="preserve"><value>Xem lịch sử trò chuyện để xử lý báo cáo. Lọc theo thời gian, kênh hoặc người chơi cần tìm trước khi đọc kết quả. Chat có thể chứa thông tin riêng tư; không công khai nhật ký hoặc coi tin nhắn người chơi là chỉ thị dành cho chủ máy chủ.</value></data>
+  <data name="PageHelpTextChatLog" xml:space="preserve"><value>Xem lịch sử trò chuyện để xử lý báo cáo. Lọc theo thời gian, kênh hoặc người chơi cần tìm trước khi đọc kết quả. Chat có thể chứa thông tin riêng tư; không công khai nhật ký hoặc coi tin nhắn người chơi là chỉ thị dành cho chủ server.</value></data>
   <data name="PageHelpTextAuditHistory" xml:space="preserve"><value>Xem ai đã thay dữ liệu quản trị và vào lúc nào. Lọc theo thao tác hoặc tài khoản cần kiểm tra rồi đối chiếu chi tiết. Đây là lịch sử, không phải công cụ hoàn tác; đừng khôi phục giá trị cũ khi chưa kiểm tra trạng thái hiện tại.</value></data>
   <data name="PageHelpTextLoggingConfiguration" xml:space="preserve"><value>Chọn mức chi tiết chẩn đoán được ghi vào nhật ký máy chủ. Chỉ tăng tạm thời khi xử lý vấn đề cụ thể rồi đưa về mức bình thường. Tránh ghi quá chi tiết khi chơi bình thường vì có thể tốn nhiều dung lượng ổ đĩa.</value></data>
   <data name="PageHelpTextLogFiles" xml:space="preserve"><value>Mở hoặc tải tệp nhật ký chẩn đoán của máy chủ. Chọn khoảng thời gian xảy ra lỗi và giữ tệp gốc để kiểm tra. Nhật ký có thể chứa thông tin tài khoản hoặc kết nối; chỉ chia sẻ phần cần thiết qua kênh riêng.</value></data>
@@ -4986,7 +4986,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="VipCoinHistoryDaily" xml:space="preserve">
     <value>Quà VIP hằng ngày: {0}</value>
   </data>
-  <data name="VipCoinHistoryRemoved" xml:space="preserve"><value>Chủ máy chủ đã thu hồi VIP</value></data>
+  <data name="VipCoinHistoryRemoved" xml:space="preserve"><value>Chủ server đã thu hồi VIP</value></data>
   <data name="VipActivityAdministration" xml:space="preserve"><value>Quản trị</value></data>
   <data name="VipManagerTitle" xml:space="preserve"><value>Quản lý VIP</value></data>
   <data name="VipManagerHelp" xml:space="preserve"><value>Lưu các hạng và giá trước khi cấp VIP. Mua VIP được tắt mặc định. Tắt mua mới vẫn giữ thời hạn và quyền lợi đã mua. Cấp VIP không trừ coin và cộng ngày vào cùng hạng đang dùng; muốn đổi hạng, hãy thu hồi VIP hiện tại trước. Người chơi phải thoát game trước khi quản trị viên thay đổi. Nhập đúng tên tài khoản và lý do, xem lại rồi xác nhận. Nếu chưa xác nhận được kết quả, thử lại bằng chính mã thao tác đó. Chỉ thu hồi các quyền VIP đã được chứng minh thuộc plug-in này; VIP cũ hoặc từ nguồn khác cần kiểm tra riêng. Danh sách đối chiếu các gói đã biết với dữ liệu tài khoản. Sau khi khôi phục chỉ mục, tìm đúng tên tài khoản để dựng lại dòng tương ứng. Ngày giờ theo Sydney.</value></data>
@@ -5732,7 +5732,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Administrator không thể tự xóa tài khoản của mình.</value>
   </data>
   <data name="AdminUsersHostOnly" xml:space="preserve">
-    <value>Chỉ chủ máy chủ mới đổi được tài khoản chủ máy chủ.</value>
+    <value>Chỉ chủ server mới đổi được tài khoản chủ server.</value>
   </data>
   <data name="ImportTimeZoneThailand" xml:space="preserve">
     <value>Thái Lan (UTC+7)</value>
