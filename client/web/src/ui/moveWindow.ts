@@ -5,6 +5,7 @@ import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { realmFeatures } from '../game/seasonNineClient.js';
 import { BATTLE_ZONE_WARP_INDEX, canWarp, loadWarps, offeredWarps, warpCost, warpLevel, type Warp, type WarpCheck } from '../game/warps.js';
 import { fittedPanelScale, nativeTextPx, uiScale } from './nativeText.js';
+import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 interface Row { index: number; strife_text: string; map_name: string; req_level: string; req_zen: string; can_move: boolean; level_unmet: boolean; zen_unmet: boolean }
 interface MoveModel extends RmlModel {
@@ -13,12 +14,12 @@ interface MoveModel extends RmlModel {
 }
 
 const MOVE_FIX_CSS = `
-#list_box { overflow: hidden !important; bottom: 32px !important; }
-#close_bar { height: 24px !important; bottom: 4px !important; display: flex !important; align-items: center !important; justify-content: center !important; }
-#close_label { position: static !important; left: auto !important; top: auto !important; transform: none !important; }
+#panel:not(.s9-frame) #list_box { overflow: hidden !important; bottom: 32px !important; }
+#panel:not(.s9-frame) #close_bar { height: 24px !important; bottom: 4px !important; display: flex !important; align-items: center !important; justify-content: center !important; }
+#panel:not(.s9-frame) #close_label { position: static !important; left: auto !important; top: auto !important; transform: none !important; }
 @media (pointer: coarse) {
-  .mc-row { min-height: calc(32px * var(--root-scale, 1)) !important; display: flex !important; align-items: center !important; }
-  .mc-row .col { top: auto !important; }
+  #panel:not(.s9-frame) .mc-row { min-height: calc(32px * var(--root-scale, 1)) !important; display: flex !important; align-items: center !important; }
+  #panel:not(.s9-frame) .mc-row .col { top: auto !important; }
 }
 `;
 
@@ -66,18 +67,22 @@ export class MoveWindow {
 
   private place(): void {
     if (!this.doc) return;
-    const scale = fittedPanelScale(230, 431, uiScale());
-    this.doc.setScale(scale);
-    this.model.text_px = nativeTextPx();
+    const frame = this.doc.seasonNine;
+    const unit = frame ? SEASON_NINE_UNIT : 1;
     const panel = this.doc.$('#panel');
+    const baseW = (frame ? frame.width : (panel?.offsetWidth || 230)) * unit;
+    const baseH = (frame ? frame.height : (panel?.offsetHeight || 431)) * unit;
+    const scale = fittedPanelScale(baseW, baseH, uiScale());
+    this.doc.setScale(scale * unit);
+    this.model.text_px = nativeTextPx();
     if (panel) {
-      const width = (panel.offsetWidth || 230) * scale;
-      const height = (panel.offsetHeight || 431) * scale;
+      const width = baseW * scale;
+      const height = baseH * scale;
       Object.assign(panel.style, {
-        transform: `scale(${scale})`,
+        transform: `scale(${scale * unit})`,
         transformOrigin: 'left top',
-        left: `${Math.max(8, Math.round((window.innerWidth - width) / 2))}px`,
-        top: `${Math.max(10, Math.round((window.innerHeight - height) / 2))}px`,
+        left: `${Math.max(0, Math.round((window.innerWidth - width) / 2))}px`,
+        top: `${Math.max(0, Math.round((window.innerHeight - height) / 2))}px`,
       });
     }
     this.doc.update();

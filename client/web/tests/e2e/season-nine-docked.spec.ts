@@ -606,3 +606,57 @@ for (const season of ['s6', 'arena', 'classic']) {
     expect(res).toEqual({ isS9: false, outOfScreen: false, cells: 32 });
   });
 }
+
+async function openMove(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; rows: number }> {
+  const DATA = path.resolve(FILES, '../..');
+  await page.route('**/data/s9/**', (route) => {
+    const rel = new URL(route.request().url()).pathname.replace(/^\/data\/s9\//, '');
+    const s9File = path.join(FILES, '../..', rel);
+    const baseFile = path.join(DATA, '..', 'Data', rel);
+    const found = existsSync(s9File) ? s9File : existsSync(baseFile) ? baseFile : '';
+    return found ? route.fulfill({ body: readFileSync(found) }) : route.fulfill({ status: 404 });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ season, language }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    (await load('dataRoot')).setSeason(season);
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const { MoveWindow } = await load('ui/moveWindow');
+    const win = new MoveWindow({
+      check: () => ({ level: 400, zen: 10000000, classIndex: 0, outlaw: false, mountedDino: false, inChaosCastle: false }),
+      warp: () => undefined,
+    });
+    await win.open();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const panel = (win as any).doc.$('#panel') as HTMLElement;
+    const r = panel.getBoundingClientRect();
+    return {
+      isS9: panel.classList.contains('s9-frame') && panel.classList.contains('s9w-move_command'),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      rows: panel.querySelectorAll('.mc-row').length,
+    };
+  }, { season, language });
+}
+
+for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+  for (const language of ['en', 'vi'] as const) {
+    test(`move_command stands in MoveCommand (${label}, ${language})`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      const res = await openMove(page, 's9', language);
+      expect(res.isS9).toBe(true);
+      expect(res.outOfScreen).toBe(false);
+      expect(res.rows).toBeGreaterThan(5);
+    });
+  }
+}
+
+for (const season of ['s6', 'arena', 'classic']) {
+  test(`another season keeps its own move_command (${season})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const res = await openMove(page, season, 'vi');
+    expect(res.isS9).toBe(false);
+    expect(res.outOfScreen).toBe(false);
+    expect(res.rows).toBeGreaterThan(5);
+  });
+}
