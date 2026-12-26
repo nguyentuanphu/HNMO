@@ -13,7 +13,7 @@ import {
 } from '../public/js/ui/fullscreen.js';
 import { wheelZoomFactor } from '../public/js/wheelZoom.js';
 import { copyTextWithFallback } from '../public/js/clipboard.js';
-import { createWebGLRenderer } from '../public/js/webglGuard.js';
+import { canStartWebGL, createWebGLRenderer } from '../public/js/webglGuard.js';
 import { Connection } from '../public/js/net/connection.js';
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
@@ -229,6 +229,32 @@ test('S-06: AudioSystem keeps unlock listeners until running, re-attaches on int
   }
 });
 
+test('S-07: canStartWebGL and createWebGLRenderer reject born-lost Safari WebGL contexts', () => {
+  const prevDocument = globalThis.document;
+  try {
+    const lostCanvas = {
+      getContext() {
+        return { isContextLost: () => true };
+      },
+    };
+    globalThis.document = {
+      createElement() {
+        return lostCanvas;
+      },
+    };
+    assert.equal(canStartWebGL(lostCanvas), false);
+    let factoryCalled = false;
+    const renderer = createWebGLRenderer(lostCanvas, () => {
+      factoryCalled = true;
+      return {};
+    });
+    assert.equal(renderer, null);
+    assert.equal(factoryCalled, false);
+  } finally {
+    globalThis.document = prevDocument;
+  }
+});
+
 test('S-07: createWebGLRenderer probes an offscreen canvas without locking target canvas attributes', () => {
   const prevDocument = globalThis.document;
   try {
@@ -435,4 +461,7 @@ test('S-08 & S-12: viewport-fit=cover, safe-area-inset-right, 100dvh, and 16px t
   }
   assert.match(read('../src/ui/gameArt.ts'), /input:not\(\[type="checkbox"\], \[type="radio"\]\), select\) \{ zoom: 1; font-size: 16px; \}/);
   assert.match(read('../src/ui/mobileHud.ts'), /zoom:\s*var\(--mh-scale,\s*1\)/, 'S-14 mobileHud zoom must remain untouched until verified live');
+  const webCss = read('../public/website-themes.css');
+  assert.match(webCss, /@media\(min-width:851px\)[\s\S]*flex-wrap:nowrap/);
+  assert.match(webCss, /\.languages\s*\{flex-shrink:0\}/);
 });
