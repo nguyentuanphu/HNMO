@@ -1,9 +1,10 @@
 @using Microsoft.JSInterop
+@implements IAsyncDisposable
 @inject IJSRuntime JSRuntime
 @inject NavigationManager NavigationManager
 
 @* One event: picture, name, one switch, "Start now", the sentence which explains the result, and the settings. *@
-<details class="card event-card @(this.IsOn ? null : "event-card--off")" id="@this.Id" aria-label="@this.Title" open="@this._isExpanded" @ontoggle="this.OnNativeToggle">
+<details class="card event-card @(this.IsOn ? null : "event-card--off")" id="@this.Id" aria-label="@this.Title" open="@this._isExpanded" @ref="this._details" @ontoggle="this.OnNativeToggleAsync">
     <summary class="card-header"
              style="cursor: pointer; list-style: none;"
              @onclick="this.ToggleFoldAsync"
@@ -50,6 +51,8 @@
 @code {
     private bool _isExpanded = true;
     private bool _initialized;
+    private ElementReference _details;
+    private IJSObjectReference? _foldModule;
 
     /// <summary>Gets or sets a value indicating whether the card starts expanded.</summary>
     [Parameter]
@@ -171,11 +174,35 @@
         return $"hnmo:fold:{route}:{id}";
     }
 
-    private void OnNativeToggle()
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
     {
-        if (!this._isExpanded)
+        if (this._foldModule is not null)
         {
-            this._isExpanded = true;
+            try
+            {
+                await this._foldModule.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private async Task OnNativeToggleAsync()
+    {
+        try
+        {
+            this._foldModule ??= await this.JSRuntime.InvokeAsync<IJSObjectReference>("import", "./_content/HNMO.Web.AdminPanel/js/fold-details.js").ConfigureAwait(true);
+            var isOpen = await this._foldModule.InvokeAsync<bool>("isOpen", this._details).ConfigureAwait(true);
+            if (isOpen != this._isExpanded)
+            {
+                this._isExpanded = isOpen;
+            }
+        }
+        catch
+        {
+            // Ignore when JS interop is unavailable (e.g., unit tests).
         }
     }
 

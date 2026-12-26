@@ -1,8 +1,9 @@
 @using Microsoft.JSInterop
+@implements IAsyncDisposable
 @inject IJSRuntime JSRuntime
 @inject NavigationManager NavigationManager
 
-<details class="card mb-3" id="@this.StorageKey" open="@this._isExpanded" @ontoggle="this.OnNativeToggle">
+<details class="card mb-3" id="@this.StorageKey" open="@this._isExpanded" @ref="this._details" @ontoggle="this.OnNativeToggleAsync">
     <summary class="card-header d-flex align-items-center text-start px-3 py-2 collapsible-section__header"
              style="cursor: pointer; list-style: none;"
              aria-expanded="@(this._isExpanded ? "true" : "false")"
@@ -32,6 +33,8 @@
     private bool _isExpanded;
     private bool _hasEverExpanded;
     private bool _initialized;
+    private ElementReference _details;
+    private IJSObjectReference? _foldModule;
 
     /// <summary>
     /// Gets or sets the title.
@@ -154,12 +157,39 @@
         return $"hnmo:fold:{route}:{id}";
     }
 
-    private void OnNativeToggle()
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
     {
-        if (!this._isExpanded)
+        if (this._foldModule is not null)
         {
-            this._isExpanded = true;
-            this._hasEverExpanded = true;
+            try
+            {
+                await this._foldModule.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private async Task OnNativeToggleAsync()
+    {
+        try
+        {
+            this._foldModule ??= await this.JSRuntime.InvokeAsync<IJSObjectReference>("import", "./_content/HNMO.Web.AdminPanel/js/fold-details.js").ConfigureAwait(true);
+            var isOpen = await this._foldModule.InvokeAsync<bool>("isOpen", this._details).ConfigureAwait(true);
+            if (isOpen != this._isExpanded)
+            {
+                this._isExpanded = isOpen;
+                if (isOpen)
+                {
+                    this._hasEverExpanded = true;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore when JS interop is unavailable (e.g., unit tests).
         }
     }
 

@@ -147,8 +147,14 @@ public sealed class CollapsibleSectionAndEventCardTests
 
         // Fold and trigger native toggle (e.g. browser Ctrl+F) -> chevron/aria-expanded syncs.
         btn.Click();
+        var foldModule = this._context.JSInterop.SetupModule("./_content/HNMO.Web.AdminPanel/js/fold-details.js");
+        foldModule.Setup<bool>("isOpen", _ => true).SetResult(false);
         cut.Find("details").TriggerEvent("ontoggle", EventArgs.Empty);
-        Assert.That(cut.Find(".collapsible-section__header").GetAttribute("aria-expanded"), Is.EqualTo("true"));
+        cut.WaitForAssertion(() => Assert.That(cut.Find(".collapsible-section__header").GetAttribute("aria-expanded"), Is.EqualTo("false")));
+
+        foldModule.Setup<bool>("isOpen", _ => true).SetResult(true);
+        cut.Find("details").TriggerEvent("ontoggle", EventArgs.Empty);
+        cut.WaitForAssertion(() => Assert.That(cut.Find(".collapsible-section__header").GetAttribute("aria-expanded"), Is.EqualTo("true")));
         Assert.That(cut.Find(".card-body").HasAttribute("hidden"), Is.False);
     }
 
