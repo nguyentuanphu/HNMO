@@ -48,6 +48,7 @@ internal class UpdateFromReleasedVersionTest
     private static readonly Dictionary<Type, Type> ClassicTwins = new()
     {
         [typeof(CapeOfLordAbsorptionUpdatePlugInSeason6)] = typeof(CapeOfLordAbsorptionUpdatePlugIn097d),
+        [typeof(CrestOfMonarchPriceUpdatePlugIn)] = typeof(CrestOfMonarchPriceUpdatePlugIn097d),
         [typeof(DuelSpectatorsUpdatePlugInSeason6)] = typeof(DuelSpectatorsUpdatePlugIn097d),
         [typeof(AppleHealingUpdatePlugInSeason6)] = typeof(AppleHealingUpdatePlugIn097d),
         [typeof(BotGearLevelUpdatePlugIn)] = typeof(BotGearLevelUpdatePlugInClassic),

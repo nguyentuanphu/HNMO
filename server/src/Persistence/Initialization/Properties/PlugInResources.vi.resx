@@ -994,6 +994,8 @@
   <data name="SeasonNineWingValuesUpdatePlugIn_Description" xml:space="preserve"><value>Áo Choàng Tử Thần, Cánh Hỗn Nguyên, Cánh Phép Thuật và Cánh Sự Sống có mức tăng và hấp thụ sát thương riêng, đúng như dữ liệu tham chiếu. Trước đây cả bốn dùng số của cánh cấp 2. Giá trị bạn đã sửa được giữ lại.</value></data>
   <data name="CapeOfLordAbsorptionUpdatePlugIn_Name" xml:space="preserve"><value>Áo choàng Chúa Tể: hấp thụ thêm 1 % sát thương mỗi cấp</value></data>
   <data name="CapeOfLordAbsorptionUpdatePlugIn_Description" xml:space="preserve"><value>Áo choàng Chúa Tể hấp thụ 10 % sát thương và thêm 1 % mỗi cấp vật phẩm (trước đây 2 % mỗi cấp), đúng như dữ liệu tham chiếu. Các cánh và áo choàng khác giữ nguyên. Giá trị bạn đã sửa được giữ lại.</value></data>
+  <data name="CrestOfMonarchPriceUpdatePlugIn_Name" xml:space="preserve"><value>Giá Huy hiệu của vua</value></data>
+  <data name="CrestOfMonarchPriceUpdatePlugIn_Description" xml:space="preserve"><value>Huy hiệu của vua (Lông Vũ Loch +1) có giá 100.000 zen thay vì 7.500.000, đúng như dữ liệu tham chiếu. Lông Vũ Loch +0 vẫn là 180.000 zen. Giá bạn đã sửa được giữ lại.</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Cố định dòng trang bị: giữ nguyên các dòng hoàn hảo</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Chuyển đổi một lần các dòng hoàn hảo đã chọn trong quy tắc đã lưu, vì chọn dòng nào giờ ra đúng dòng đó. Vật phẩm mới vẫn có các dòng như trước.</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Name" xml:space="preserve"><value>Sửa tên tiếng Việt</value></data>
