@@ -23,8 +23,8 @@ const DARK_WORLD = {
   mapNumber: 10,
 };
 
-function installWatchGlobals(t) {
-  t.mock.method(console, 'warn', () => {});
+function installWatchGlobals(t, warnings = []) {
+  t.mock.method(console, 'warn', (...args) => { warnings.push(args.join(' ')); });
   const prevWin = globalThis.window;
   const prevDoc = globalThis.document;
   const prevRaf = globalThis.requestAnimationFrame;
@@ -239,23 +239,94 @@ test('LiveWatchView maps all 4 seasons and preserves ownHero behavior across s6,
       link.close();
     }
   } finally {
-    restore();
+    const { setSeason } = await import('../public/js/dataRoot.js');
+    setSeason('s6');
+    await restore();
   }
 });
 
-test('OnlineWorld passes isHero to createPlayerCharacter only when configured and matches id', async () => {
-  const seen = [];
-  const connection = { onPacket() { return () => {}; }, send() {} };
-  const online = new OnlineWorld({
-    connection,
-    root: new THREE.Group(),
-    world: DARK_WORLD,
-    hero: { id: 0, name: '', cell: { x: 0, y: 0 }, position: new THREE.Vector2(), group: new THREE.Group(), placeAt() {} },
-    playerId: 0,
-    isHero: (id) => { seen.push(id); return id === 0x0201; },
-  });
-  clearInterval(online.pingTimer);
-  assert.equal(online.isHero(0x0201), true);
-  assert.equal(online.isHero(0x0202), false);
-  assert.deepEqual(seen, [0x0201, 0x0202]);
+test('OnlineWorld propagates isHero to ownHero across spawn, equipment redraw, and transformation', async (t) => {
+  const warnings = [];
+  const restore = installWatchGlobals(t, warnings);
+  try {
+    const { loadItemCatalog } = await import('../public/js/game/items.js');
+    const { loadMonsterCatalog } = await import('../public/js/game/monsterData.js');
+    const { PACKETS } = await import('../public/js/net/packets.generated.js');
+    await Promise.all([loadItemCatalog(), loadMonsterCatalog()]);
+
+    const seen = [];
+    let listener = null;
+    const online = new OnlineWorld({
+      connection: { onPacket(fn) { listener = fn; return () => {}; }, send() {} },
+      root: new THREE.Group(),
+      world: DARK_WORLD,
+      hero: { id: 0, name: '', cell: { x: 0, y: 0 }, position: new THREE.Vector2(), group: new THREE.Group(), placeAt() {} },
+      playerId: 0,
+      isHero: (id) => { seen.push(id); return id === 0x0201; },
+    });
+    clearInterval(online.pingTimer);
+
+    const naked = [1, 0, ...Array.from({ length: 7 }, () => [0xff, 0xff, 0]).flat(), 0xff, 0xff, 0xff, 0xff, 0];
+    const sendAppearance = (changedId, itemNumber) => {
+      const info = PACKETS.ServerToClient.packets.AppearanceChangedExtended;
+      const bytes = new Uint8Array(info.length);
+      bytes[0] = 0xc1;
+      bytes[1] = bytes.length;
+      bytes[2] = info.code;
+      const set = (name, value) => {
+        const f = info.fields.find((x) => x.name === name);
+        if (f.type === 'ShortBigEndian') { bytes[f.index] = value >> 8; bytes[f.index + 1] = value & 0xff; }
+        else if (f.type === 'ShortLittleEndian') { bytes[f.index] = value & 0xff; bytes[f.index + 1] = value >> 8; }
+        else bytes[f.index] = value;
+      };
+      set('ChangedPlayerId', changedId);
+      set('ItemSlot', 0);
+      set('ItemGroup', 0);
+      set('ItemNumber', itemNumber);
+      set('ItemLevel', 9);
+      set('ExcellentFlags', 1);
+      set('AncientDiscriminator', 0);
+      listener(bytes);
+    };
+
+    const waitChar = async (id, pred, msg) => {
+      for (let i = 0; i < 400; i++) {
+        const c = online.characters.get(id);
+        if (c && pred(c)) return c;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      assert.fail(`Timed out waiting for ${msg}; warnings=${JSON.stringify(warnings)}`);
+    };
+
+    online.addPlayer({
+      Id: 0x0201, Name: 'WatchedHero', CurrentPositionX: 14, CurrentPositionY: 13,
+      TargetPositionX: 14, TargetPositionY: 13, Rotation: 0, HeroState: 0, AppearanceAndEffects: new Uint8Array(naked),
+    });
+    online.addPlayer({
+      Id: 0x0202, Name: 'OtherHero', CurrentPositionX: 15, CurrentPositionY: 13,
+      TargetPositionX: 15, TargetPositionY: 13, Rotation: 0, HeroState: 0, AppearanceAndEffects: new Uint8Array(naked),
+    });
+
+    const watchedSpawn = await waitChar(0x0201, () => true, 'watched initial spawn');
+    const otherSpawn = await waitChar(0x0202, () => true, 'other initial spawn');
+    assert.equal(watchedSpawn.ownHero, true);
+    assert.equal(otherSpawn.ownHero, false);
+    assert.ok(seen.includes(0x0201) && seen.includes(0x0202));
+
+    // Redraw on equipment change must keep ownHero = true on watched hero.
+    sendAppearance(0x0201, 3);
+    const watchedRedrawn = await waitChar(0x0201, (c) => c !== watchedSpawn, 'watched equipment redraw');
+    assert.equal(watchedRedrawn.ownHero, true);
+
+    // Transformation skin redraw must keep ownHero = true on watched hero.
+    online.addPlayer({
+      Id: 0x0201, Name: 'WatchedHero', CurrentPositionX: 14, CurrentPositionY: 13,
+      TargetPositionX: 14, TargetPositionY: 13, Rotation: 0, HeroState: 0, AppearanceAndEffects: new Uint8Array(naked),
+    }, 2);
+    const watchedTransformed = await waitChar(0x0201, (c) => c !== watchedRedrawn && c.transformed === true, 'watched transform');
+    assert.equal(watchedTransformed.ownHero, true);
+    online.dispose();
+  } finally {
+    await restore();
+  }
 });
