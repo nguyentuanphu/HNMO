@@ -8,6 +8,9 @@
     <SolidColorBrush x:Key="HnmoBtnFore">#ECEFEA</SolidColorBrush>
     <SolidColorBrush x:Key="HnmoBtnBorder">#303B32</SolidColorBrush>
     <SolidColorBrush x:Key="HnmoBtnHoverBorder">#48594C</SolidColorBrush>
+    <SolidColorBrush x:Key="HnmoBtnDisabledBack">#1D251F</SolidColorBrush>
+    <SolidColorBrush x:Key="HnmoBtnDisabledFore">#98A29A</SolidColorBrush>
+    <SolidColorBrush x:Key="HnmoBtnDisabledBorder">#303B32</SolidColorBrush>
     <SolidColorBrush x:Key="HnmoAccent">#F1C67E</SolidColorBrush>
     <SolidColorBrush x:Key="HnmoAccentHover">#F7D496</SolidColorBrush>
     <SolidColorBrush x:Key="HnmoAccentInk">#1B1710</SolidColorBrush>
@@ -34,6 +37,11 @@
       <Setter Property="Background" Value="{DynamicResource HnmoBtnHoverBack}" />
       <Setter Property="Foreground" Value="{DynamicResource HnmoBtnFore}" />
       <Setter Property="BorderBrush" Value="{DynamicResource HnmoBtnHoverBorder}" />
+    </Style>
+    <Style Selector="Button.secondary:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource HnmoBtnDisabledBack}" />
+      <Setter Property="Foreground" Value="{DynamicResource HnmoBtnDisabledFore}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource HnmoBtnDisabledBorder}" />
     </Style>
     <Style Selector="Button.goldCta">
       <Setter Property="Background" Value="{DynamicResource HnmoAccent}" />
