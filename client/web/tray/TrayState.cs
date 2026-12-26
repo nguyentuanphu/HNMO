@@ -808,22 +808,85 @@ public static class TrayState
     /// <param name="timeoutSeconds">The request's time limit.</param>
     /// <param name="language">UI language.</param>
     /// <returns>The reason text.</returns>
-    public static string DescribeRequestFailure(int statusCode, Exception? error, int timeoutSeconds, string? language = null) => error switch
+    public static string DescribeRequestFailure(int statusCode, Exception? error, int timeoutSeconds, string? language = null, string? rootDir = null)
     {
-        TaskCanceledException or OperationCanceledException or TimeoutException =>
-            L($"no answer within {timeoutSeconds} s", $"không phản hồi sau {timeoutSeconds} giây", language),
-        System.Net.Http.HttpRequestException =>
-            L("HNMO is not answering on this computer", "HNMO không phản hồi trên máy này", language),
-        System.Text.Json.JsonException =>
-            L("the answer could not be read", "không đọc được dữ liệu trả về", language),
-        not null => TruncateNotice(error.Message, 120),
-        _ => statusCode switch
+        if (error is not null)
         {
-            401 or 403 => L($"the host key was refused (HTTP {statusCode})", $"khóa máy chủ bị từ chối (HTTP {statusCode})", language),
-            404 => L("this HNMO version has no host window status (HTTP 404)", "phiên bản HNMO này chưa có trạng thái cửa sổ máy chủ (HTTP 404)", language),
-            _ => L($"HTTP {statusCode}", $"HTTP {statusCode}", language),
-        },
-    };
+            TrayLog.Write(rootDir, $"Request failure: {error}");
+        }
+
+        return error switch
+        {
+            TaskCanceledException or OperationCanceledException or TimeoutException =>
+                L(
+                    $"no answer within {timeoutSeconds} s — wait a moment or check that HNMO is running",
+                    $"không phản hồi sau {timeoutSeconds} giây — đợi một lát hoặc kiểm tra HNMO đang chạy",
+                    language),
+            System.Net.Http.HttpRequestException =>
+                L(
+                    "HNMO is not answering on this computer — start HNMO if it is closed",
+                    "HNMO không phản hồi trên máy này — hãy mở HNMO nếu đang tắt",
+                    language),
+            System.Text.Json.JsonException =>
+                L(
+                    "the answer could not be read — update or restart HNMO",
+                    "không đọc được dữ liệu trả về — cập nhật hoặc khởi động lại HNMO",
+                    language),
+            UnauthorizedAccessException =>
+                L(
+                    "no permission to write — check folder permissions or run as administrator",
+                    "không có quyền ghi — kiểm tra quyền thư mục hoặc chạy với quyền quản trị",
+                    language),
+            IOException io when IsDiskFull(io) =>
+                L(
+                    "disk is full — free disk space and try again",
+                    "ổ đĩa đã đầy — giải phóng dung lượng rồi thử lại",
+                    language),
+            IOException io when IsAccessDenied(io) =>
+                L(
+                    "no permission to write — check folder permissions or run as administrator",
+                    "không có quyền ghi — kiểm tra quyền thư mục hoặc chạy với quyền quản trị",
+                    language),
+            IOException io when IsFileInUse(io) =>
+                L(
+                    "a file is in use by another program — close it and try again",
+                    "tệp đang được chương trình khác sử dụng — đóng chương trình đó rồi thử lại",
+                    language),
+            not null =>
+                L(
+                    "unexpected error — see save/logs/tray.log and try again",
+                    "lỗi không xác định — xem save/logs/tray.log rồi thử lại",
+                    language),
+            _ => statusCode switch
+            {
+                401 or 403 => L(
+                    $"the host key was refused (HTTP {statusCode}) — close this window and open HNMO again",
+                    $"khóa máy chủ bị từ chối (HTTP {statusCode}) — đóng cửa sổ này và mở lại HNMO",
+                    language),
+                404 => L(
+                    "this HNMO version has no host window status (HTTP 404) — update HNMO",
+                    "phiên bản HNMO này chưa có trạng thái cửa sổ máy chủ (HTTP 404) — hãy cập nhật HNMO",
+                    language),
+                >= 500 => L(
+                    $"HNMO hit a server error (HTTP {statusCode}) — check save/logs/tray.log and try again",
+                    $"HNMO gặp lỗi máy chủ (HTTP {statusCode}) — kiểm tra save/logs/tray.log rồi thử lại",
+                    language),
+                _ => L(
+                    $"request failed (HTTP {statusCode}) — check HNMO and try again",
+                    $"yêu cầu thất bại (HTTP {statusCode}) — kiểm tra HNMO rồi thử lại",
+                    language),
+            },
+        };
+    }
+
+    private static bool IsDiskFull(IOException ex) =>
+        ex.HResult == unchecked((int)0x80070070) || ex.HResult == unchecked((int)0x80070027);
+
+    private static bool IsAccessDenied(IOException ex) =>
+        ex.HResult == unchecked((int)0x80070005);
+
+    private static bool IsFileInUse(IOException ex) =>
+        ex.HResult == unchecked((int)0x80070020) || ex.HResult == unchecked((int)0x80070021);
 
     /// <summary>Confirmation text for restarting or stopping one realm, naming how many players it disconnects (H6).</summary>
     /// <param name="action"><c>restart</c> or <c>stop</c>.</param>
