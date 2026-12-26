@@ -140,6 +140,23 @@ public class PowerUpFactoryTest
     }
 
     /// <summary>
+    /// Tests that an item which can't be worn (a charm) gives its power-ups in the bag, but not in the personal store.
+    /// </summary>
+    /// <param name="itemSlot">The slot of the charm.</param>
+    /// <param name="isActive">Whether the charm gives its power-ups there.</param>
+    [TestCase(12, true)]
+    [TestCase(203, true)]
+    [TestCase(204, false)]
+    [TestCase(236, false)]
+    public void CharmGivesPowerUpsOnlyInTheBag(int itemSlot, bool isActive)
+    {
+        var item = this.GetItemWithBasePowerUp();
+        item.ItemSlot = (byte)itemSlot;
+        var result = this.GetPowerUpFactory().GetPowerUps(item, this.GetAttributeSystem());
+        Assert.That(result.Sum(p => p.Value), Is.EqualTo(isActive ? PowerUpStrength : 0));
+    }
+
+    /// <summary>
     /// Tests if the power ups don't get created when the item has no options.
     /// </summary>
     [Test]

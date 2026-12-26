@@ -62,5 +62,10 @@ public class ItemMovedPlugIn : IItemMovedPlugIn
         }
 
         await connection.SendAsync(Write).ConfigureAwait(false);
+        if (targetStorage == ItemStorageKind.Inventory)
+        {
+            // The client knows the item under its new slot now.
+            await connection.SendItemExpiryAsync(item, toSlot).ConfigureAwait(false);
+        }
     }
 }

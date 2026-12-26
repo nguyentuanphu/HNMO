@@ -617,6 +617,22 @@ const FIXED_PRICES: ReadonlyMap<number, number> = new Map([
  * by its level, which comes from the pet's own data: without `petLevel` it is -1, as the desktop's "no pet info".
  */
 export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): number {
+  const standard = standardItemValue(item, goldType, petLevel);
+  const ownPrice = definitionOf(item)?.ownPrice ?? 0;
+  if (ownPrice <= 0 || standard <= 0) return standard;
+  // The host's price (the server's ItemOwnPrice) counts for one piece at +0: everything else grows in proportion.
+  const type = itemTypeOf(item);
+  const isCounted = standardItemValue({ ...item, durability: 1 }, 0, petLevel) !== standardItemValue({ ...item, durability: 2 }, 0, petLevel);
+  // One piece of a stack, but a full bundle of arrows or bolts.
+  const pieces = type === ITEM_BOLT || type === ITEM_ARROWS ? definitionOf(item)?.durability ?? 1 : isCounted ? 1 : item.durability;
+  const piece: Item = { ...item, level: 0, durability: pieces, luck: false, skill: false, guardian: false, optionLevel: 0,
+    optionType: 0, excellent: 0, ancientSet: 0, ancientBonus: 0, harmony: 0, sockets: [], socketBonus: 0 };
+  const base = standardItemValue(piece, 0);
+  return base > 0 ? roundGold(Math.min(2000000000, Math.trunc(standard * ownPrice / base))) : ownPrice;
+}
+
+/** The item's price without a price of the host. */
+function standardItemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): number {
   const type = itemTypeOf(item);
   const p = definitionOf(item);
   const pLevel = p?.level ?? 0;

@@ -355,6 +355,8 @@ public sealed class MultiVaultPlugIn :
     /// <summary>A stop between saving a purchase's payment and adding its page (tests only): <c>true</c> stops there.</summary>
     internal Func<bool>? StopAfterPaymentSaved { get; set; }
 
+    internal Func<bool>? StopAfterVaultPageIdSaved { get; set; }
+
     /// <summary>
     /// Finishes the purchases a stop left unfinished: a page for each one whose coin receipt was saved, nothing for the
     /// others (they weren't paid).
@@ -479,20 +481,23 @@ public sealed class MultiVaultPlugIn :
             return (true, isVi ? $"Bạn đang ở trang rương {targetIndex + 1}." : $"You are already on vault page {targetIndex + 1}.");
         }
 
-        ItemStorage target;
+        ItemStorage? target = null;
         var fromLegacy = false;
         var isNew = false;
         if (state.StorageIds.TryGetValue(targetIndex, out var targetId) && targetId != Guid.Empty)
         {
-            if (await player.PersistenceContext.GetByIdAsync<ItemStorage>(targetId).ConfigureAwait(false) is not { } loaded)
+            if (await player.PersistenceContext.GetByIdAsync<ItemStorage>(targetId).ConfigureAwait(false) is { } loaded)
             {
-                // Never replace a vault which can't be read right now by an empty one.
+                target = loaded;
+            }
+            else if (!state.UnconfirmedPages.Contains(targetIndex))
+            {
+                // Never replace a previously saved vault which can't be read right now by an empty one.
                 return (false, isVi ? $"Không đọc được trang rương {targetIndex + 1}. Vui lòng thử lại sau." : $"Vault page {targetIndex + 1} couldn't be read. Please try again later.");
             }
-
-            target = loaded;
         }
-        else
+
+        if (target is null)
         {
             target = player.PersistenceContext.CreateNew<ItemStorage>();
             isNew = true;
@@ -505,25 +510,63 @@ public sealed class MultiVaultPlugIn :
 
         // Record both storages before the save, so whichever one the account has afterwards is known.
         var previousActive = state.ActiveVaultIndex;
+        if (isNew)
+        {
+            state.UnconfirmedPages.Add(targetIndex);
+        }
+
         state.StorageIds[currentIndex] = currentId;
         state.StorageIds[targetIndex] = IdOf(target);
         state.ActiveVaultIndex = targetIndex;
         this.SaveAccountState(login, state);
 
+        if (this.StopAfterVaultPageIdSaved?.Invoke() == true)
+        {
+            throw new InvalidOperationException("Stopped after vault page id was saved (test).");
+        }
+
         account.Vault = target;
-        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        var saved = false;
+        Exception? saveException = null;
+        try
+        {
+            saved = await player.SaveProgressAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            saveException = ex;
+        }
+
+        if (!saved)
         {
             account.Vault = current;
             if (isNew)
             {
-                // The new storage was never saved: forget it, so the vault is created again next time.
+                // The new storage was never saved: forget it and remove any unsaved items, so the vault is created again next time.
                 state.StorageIds.Remove(targetIndex);
+                state.UnconfirmedPages.Remove(targetIndex);
+                foreach (var unsavedItem in target.Items.ToList())
+                {
+                    target.Items.Remove(unsavedItem);
+                    await player.PersistenceContext.DeleteAsync(unsavedItem).ConfigureAwait(false);
+                }
+
                 await player.PersistenceContext.DeleteAsync(target).ConfigureAwait(false);
             }
 
             state.ActiveVaultIndex = previousActive;
             this.SaveAccountState(login, state);
+            if (saveException is not null)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(saveException).Throw();
+            }
+
             return (false, isVi ? "Không lưu được, rương vẫn như cũ. Vui lòng thử lại." : "The switch couldn't be saved; your vault is unchanged. Please try again.");
+        }
+
+        if (state.UnconfirmedPages.Remove(targetIndex))
+        {
+            this.SaveAccountState(login, state);
         }
 
         if (fromLegacy)

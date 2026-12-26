@@ -111,6 +111,12 @@ public class MagicEffect : AsyncDisposable
     public bool KeepsAcrossLogout { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the effect was bought for a time in the cash shop. It stays until its time is
+    /// over: a death doesn't end it, and an effect which wasn't bought doesn't replace or change it.
+    /// </summary>
+    public bool IsPurchased { get; init; }
+
+    /// <summary>
     /// Gets or sets the power up elements.
     /// </summary>
     public IEnumerable<ElementWithTarget> PowerUpElements { get; set; }

@@ -199,6 +199,7 @@ public class StorageOverflowRecoveryTests
             });
         }
 
+        var end = DateTime.UtcNow.AddDays(7);
         var expectedSerial = Guid.NewGuid();
         character.Inventory!.Items.Add(new HNMO.Persistence.BasicModel.Item
         {
@@ -209,6 +210,7 @@ public class StorageOverflowRecoveryTests
             HasSkill = true,
             SocketCount = 3,
             Serial = expectedSerial,
+            ExpiresAtUtc = end,
         });
 
         await player.SetSelectedCharacterAsync(character).ConfigureAwait(false);
@@ -225,6 +227,7 @@ public class StorageOverflowRecoveryTests
         Assert.That(recovered[0].Serial, Is.EqualTo(expectedSerial));
         Assert.That(recovered[0].Level, Is.EqualTo(13));
         Assert.That(recovered[0].SocketCount, Is.EqualTo(3));
+        Assert.That(recovered[0].ExpiresAtUtc, Is.EqualTo(end));
 
         // Re-entering while still full must not duplicate.
         await player.SetSelectedCharacterAsync(null).ConfigureAwait(false);
@@ -242,8 +245,62 @@ public class StorageOverflowRecoveryTests
             Assert.That(character.Inventory.Items.Count, Is.EqualTo(1));
             Assert.That(character.Inventory.Items.Single().Serial, Is.EqualTo(expectedSerial));
             Assert.That(character.Inventory.Items.Single().Level, Is.EqualTo(13));
+            Assert.That(character.Inventory.Items.Single().ExpiresAtUtc, Is.EqualTo(end), "A time-limited item doesn't become a permanent one.");
             Assert.That(StorageOverflowRecoveryStore.LoadOverflowItems(null, "acc_fullvault", "FullVaultChar", "Inventory"), Is.Empty);
             Assert.That(StorageOverflowNoticeStore.GetCurrentNotices().Any(n => n.CharacterName == "FullVaultChar" && n.SourceStorage == "Inventory"), Is.False);
+        });
+    }
+
+    /// <summary>
+    /// Verifies that a time-limited item which ended while it waited for a free place is gone when the character enters the world.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ItemWhichEndedWhileItWaited_IsNotInTheInventoryAfterTheLoginAsync()
+    {
+        StorageOverflowHandler.CurrentRealm = () => "s6";
+        var definition = CreateItemDef(group: 13, number: 80, width: 1, height: 1, name: "Pet for seven days");
+        var (context, _) = CreateContextWithTestLogger(definition);
+        var player = await CreatePersistedTestPlayerAsync(context, "acc_ended").ConfigureAwait(false);
+        var character = CreatePersistedCharacter(context, player, "EndedChar");
+        await player.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+        StorageOverflowRecoveryStore.SaveOverflowItems(
+            null,
+            "acc_ended",
+            "EndedChar",
+            "Inventory",
+            [
+                new StorageOverflowItemSnapshot(
+                    Guid.NewGuid(),
+                    definition.Group,
+                    definition.Number,
+                    Level: 0,
+                    Durability: 20,
+                    HasSkill: false,
+                    SocketCount: 0,
+                    Serial: Guid.NewGuid(),
+                    PetExperience: 0,
+                    PentagramElement: 0,
+                    PentagramErrtels: null,
+                    StorePrice: null,
+                    StorePriceCoinTypeValue: null,
+                    StorePriceItemGroup: null,
+                    StorePriceItemNumber: null,
+                    Options: [],
+                    ItemSetGroups: [],
+                    SourceStorage: "Inventory",
+                    OriginalSlot: 12,
+                    MovedAtUtc: DateTime.UtcNow.AddDays(-2),
+                    ExpiresAtUtc: DateTime.UtcNow.AddDays(-1)),
+            ]);
+
+        await player.SetSelectedCharacterAsync(character).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.SelectedCharacter, Is.SameAs(character));
+            Assert.That(character.Inventory!.Items, Is.Empty);
+            Assert.That(StorageOverflowRecoveryStore.LoadOverflowItems(null, "acc_ended", "EndedChar", "Inventory"), Is.Empty);
         });
     }
 

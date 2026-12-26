@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Offline;
 
 using System.Threading;
+using HNMO.GameLogic.Bots.TestRuns;
 
 /// <summary>
 /// Server-side intelligence that drives an <see cref="OfflinePlayer"/> after the real
@@ -21,6 +22,8 @@ using System.Threading;
 /// </summary>
 public sealed class OfflinePlayerMuHelper : AsyncDisposable
 {
+    private static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(500);
+
     private readonly OfflinePlayer _player;
 
     private readonly CombatHandler _combatHandler;
@@ -33,7 +36,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     private readonly PetHandler _petHandler;
     private readonly CancellationTokenSource _cts = new();
     private readonly EventHandler<DeathInformation> _deathHandler;
-    private readonly PeriodicTimer _timer = new(TimeSpan.FromMilliseconds(500));
+    private readonly PeriodicTimer _timer = new(TickInterval);
 
     private Task? _loopTask;
 
@@ -81,7 +84,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         {
             if (!HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
             {
-                this.TriggerStopOfSession();
+                this.TriggerStopOfSession(LiveStopReason.Unavailable);
                 return;
             }
 
@@ -89,7 +92,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             {
                 if (!HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
                 {
-                    this.TriggerStopOfSession();
+                    this.TriggerStopOfSession(LiveStopReason.Unavailable);
                 }
             };
             HubFeatureGate.Default.FeatureAvailabilityChanged += this._featureGateHandler;
@@ -146,13 +149,15 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     /// <summary>
     /// Ends the session, once, outside of the tick: the end waits until the tick loop is done, so a tick which waits for the end never finishes.
     /// </summary>
-    private void TriggerStopOfSession()
+    /// <param name="reason">The reason which the player is told.</param>
+    private void TriggerStopOfSession(LiveStopReason reason)
     {
         if (Interlocked.CompareExchange(ref this._stopRequested, 1, 0) != 0)
         {
             return;
         }
 
+        this._player.LiveSessionTracker.StopReason = reason;
         _ = DetachedTask.Run(this.StopSessionAsync);
     }
 
@@ -190,6 +195,11 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             await this.SafeTickAsync(cancellationToken).ConfigureAwait(false);
+            if (this._player.GameContext is BotTestWorld)
+            {
+                // The map decides about the speed of a test run, and it can be another one now.
+                this._timer.Period = BotTestClock.Shorten(TickInterval, BotTestWorld.GetSpeed(this._player));
+            }
         }
     }
 
@@ -241,7 +251,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             && !this._player.IsOffTrade
             && !HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
         {
-            this.TriggerStopOfSession();
+            this.TriggerStopOfSession(LiveStopReason.Unavailable);
             return;
         }
 
@@ -252,7 +262,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
         if (!await this._zenHandler.DeductZenAsync().ConfigureAwait(false))
         {
-            this.TriggerStopOfSession();
+            this.TriggerStopOfSession(LiveStopReason.NoZen);
             return;
         }
 
@@ -271,6 +281,18 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         }
 
         await this._healingHandler.PerformHealthRecoveryAsync().ConfigureAwait(false);
+        if (this._player.Caution.IsRetreating)
+        {
+            // A nearly dead bot steps back (the navigator moves it) and only heals itself.
+            return;
+        }
+
+        if (this._player is { Account.IsBot: true, ShopStorage.StoreOpen: true })
+        {
+            // It stands at its store until the navigator closes it.
+            return;
+        }
+
         await this._combatHandler.PerformDrainLifeRecoveryAsync().ConfigureAwait(false);
         await this._itemPickupHandler.PickupItemsAsync().ConfigureAwait(false);
 
@@ -314,7 +336,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             if (this._player.Account?.LoginName is { } loginName)
             {
                 this._player.Logger.LogInformation("Offline player died and successfully respawned. Stopping session for {0}.", loginName);
-                this.TriggerStopOfSession();
+                this.TriggerStopOfSession(LiveStopReason.Died);
             }
 
             return true;

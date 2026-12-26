@@ -87,7 +87,14 @@ internal sealed class PlayerExperience
 
         var experience = killedObject.CalculateBaseExperience(attributes[Stats.TotalLevel]);
         experience *= gameRate;
-        experience *= attributes[expRateAttribute] + attributes[Stats.BonusExperienceRate];
+        var bonusExperienceRate = attributes[Stats.BonusExperienceRate];
+        if (attributes[Stats.IsPetPandaEquipped] > 0 && attributes[Stats.IsBrownPandaRingEquipped] > 0)
+        {
+            // Brown Panda Ring (13/77) gives +30% EXP alone, but +15% (+65% total) when paired with Pet Panda (13/80).
+            bonusExperienceRate -= 0.15f;
+        }
+
+        experience *= attributes[expRateAttribute] + bonusExperienceRate;
         experience *= this._player.CurrentMap?.Definition.ExpMultiplier ?? 1;
 
         if (this._player.GameContext.PlugInManager.GetPlugInPoint<IExperienceCalculationPlugIn>() is { } plugInPoint)

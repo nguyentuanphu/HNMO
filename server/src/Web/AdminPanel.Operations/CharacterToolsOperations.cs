@@ -351,11 +351,16 @@ public sealed class CharacterToolsOperations(
 
                         var beforeLevel = ReadStat(lockedChar, Stats.Level);
                         var beforeMasterLevel = ReadStat(lockedChar, Stats.MasterLevel);
+                        var beforeMasterPoints = lockedChar.MasterLevelUpPoints;
                         var beforeZen = lockedChar.Inventory?.Money ?? 0;
-                        var beforeClass = lockedChar.CharacterClass?.Name.ToString() ?? string.Empty;
+                        var beforeClassObj = lockedChar.CharacterClass;
+                        var beforeClass = beforeClassObj?.Name.ToString() ?? string.Empty;
 
                         // Everything is checked before the first change: a refused value must not leave the others changed.
                         var targetClass = requestedClass is null ? lockedChar.CharacterClass : config.CharacterClasses.Single(c => c.GetId() == requestedClass.GetId());
+                        var downgradedFromMaster = beforeClassObj?.IsMasterClass is true
+                            && targetClass is { IsMasterClass: false }
+                            && targetClass.GetId() != beforeClassObj.GetId();
                         var changes = GetStatChanges(lockedChar, targetClass, config, request);
                         if (request.Zen is { } targetZen && targetZen != beforeZen)
                         {
@@ -376,6 +381,25 @@ public sealed class CharacterToolsOperations(
                             foreach (var attribute in lockedChar.Attributes.Where(a => a.Definition?.Id == stat.Id))
                             {
                                 attribute.Value = value;
+                            }
+                        }
+
+                        var masterSkillsRemoved = 0;
+                        if (downgradedFromMaster)
+                        {
+                            foreach (var attribute in lockedChar.Attributes.Where(a => a.Definition?.Id == Stats.MasterLevel.Id))
+                            {
+                                attribute.Value = 0;
+                            }
+
+                            lockedChar.MasterExperience = 0;
+                            lockedChar.MasterLevelUpPoints = 0;
+                            var masterSkills = lockedChar.LearnedSkills.Where(e => e.Skill?.MasterDefinition is not null).ToList();
+                            masterSkillsRemoved = masterSkills.Count;
+                            foreach (var entry in masterSkills)
+                            {
+                                lockedChar.LearnedSkills.Remove(entry);
+                                await edit.DeleteAsync(entry).ConfigureAwait(false);
                             }
                         }
 
@@ -404,8 +428,9 @@ public sealed class CharacterToolsOperations(
 
                         await AdminChangeExecution.SaveAsync(edit, cancellationToken).ConfigureAwait(false);
                         var masterText = masterLevel != beforeMasterLevel ? $" M:{beforeMasterLevel}->{masterLevel}" : string.Empty;
+                        var masterResetText = downgradedFromMaster ? $" MasterSkills:{masterSkillsRemoved}->0 MasterPoints:{beforeMasterPoints}->0" : string.Empty;
                         var pointsText = (points > 0 ? $" Points:+{points}" : string.Empty) + (masterPoints > 0 ? $" MasterPoints:+{masterPoints}" : string.Empty);
-                        summary = $"EditOffline L:{beforeLevel}->{level}{masterText} Z:{beforeZen}->{lockedChar.Inventory?.Money ?? 0} C:{beforeClass}->{lockedChar.CharacterClass?.Name}{pointsText} | Reason: {cleanReason}";
+                        summary = $"EditOffline L:{beforeLevel}->{level}{masterText}{masterResetText} Z:{beforeZen}->{lockedChar.Inventory?.Money ?? 0} C:{beforeClass}->{lockedChar.CharacterClass?.Name}{pointsText} | Reason: {cleanReason}";
                     }).ConfigureAwait(false);
 
                 this.RecordActivity(account.LoginName, trimmedName, actor.Name, zenDelta, summary);
@@ -562,7 +587,8 @@ public sealed class CharacterToolsOperations(
             ReadStat(ch, Stats.BaseVitality),
             ReadStat(ch, Stats.BaseEnergy),
             ReadStat(ch, Stats.BaseLeadership),
-            ch.Inventory?.Money ?? 0);
+            ch.Inventory?.Money ?? 0,
+            ch.LearnedSkills.Count(e => e.Skill?.MasterDefinition is not null));
 
     private static (byte X, byte Y) ResolveSafeTownCoordinates(GameMapDefinition map)
     {

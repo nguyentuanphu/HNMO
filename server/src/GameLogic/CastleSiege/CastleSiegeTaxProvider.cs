@@ -324,8 +324,9 @@ public sealed class CastleSiegeTaxProvider
             return false;
         }
 
-        if (tax == 0)
+        if (tax == 0 || TestModeSpeedController.Default.HasUsedSpeedUp(player.Account?.LoginName))
         {
+            // i230: the castle's guild gets nothing from the test speed-up.
             return true;
         }
 

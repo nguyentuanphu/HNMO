@@ -132,7 +132,7 @@ public static class HeldItems
         }
 
         var storage = await context.GetByIdAsync<ItemStorage>(storageId).ConfigureAwait(false);
-        return storage?.Items.FirstOrDefault() is { } item && HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial);
+        return storage?.Items.FirstOrDefault() is { } item && item.IsBoundToOwner();
     }
 
     /// <summary>
@@ -151,7 +151,7 @@ public static class HeldItems
         }
 
         var storage = await context.GetByIdAsync<ItemStorage>(storageId).ConfigureAwait(false);
-        return storage?.Items.FirstOrDefault() is { } item ? (true, HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial)) : (false, false);
+        return storage?.Items.FirstOrDefault() is { } item ? (true, item.IsBoundToOwner()) : (false, false);
     }
 
     /// <summary>
@@ -202,7 +202,7 @@ public static class HeldItems
         // account editor binds existing items). A bound item goes only back to the account which put it in.
         if (heldByAccountId != Guid.Empty
             && (player.Account is { } account ? HNMO.Persistence.ObjectExtensions.GetId(account) : Guid.Empty) != heldByAccountId
-            && HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+            && item.IsBoundToOwner())
         {
             player.Logger.LogError("Held items: the item of storage {StorageId} is bound now; it isn't given to {Name}, of another account, and stays held.", storageId, player.Name);
             return (GiveResult.Bound, item);

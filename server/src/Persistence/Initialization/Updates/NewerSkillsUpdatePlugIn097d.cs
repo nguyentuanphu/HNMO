@@ -54,7 +54,11 @@ public class NewerSkillsUpdatePlugIn097d : UpdatePlugInBase
         return ValueTask.CompletedTask;
     }
 
-    private static void SwitchOff(IContext context, GameConfiguration gameConfiguration, Guid typeId)
+    /// <summary>Switches a plug-in off.</summary>
+    /// <param name="context">The persistence context.</param>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <param name="typeId">The id of the plug-in.</param>
+    internal static void SwitchOff(IContext context, GameConfiguration gameConfiguration, Guid typeId)
     {
         if (gameConfiguration.PlugInConfigurations.FirstOrDefault(c => c.TypeId == typeId) is not { } plugInConfiguration)
         {

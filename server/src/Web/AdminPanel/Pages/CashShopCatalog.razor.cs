@@ -100,9 +100,19 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
             || HNMO.GameLogic.PlugIns.ClassicRules.Active
             || CashShopCatalogCheck.IsClassic097dConfiguration(AdminPanelSeason.Of(this.ServiceProvider)));
 
-    private IReadOnlyList<ItemDefinition> PickerDefinitions => this.IsClassicSeason
-        ? this._gameItems.Where(CashShopCatalogCheck.IsAllowedInClassic097d).ToList()
-        : this._gameItems.Where(item => item.IsActive).ToList();
+    private IReadOnlyList<ItemDefinition> PickerDefinitions
+    {
+        get
+        {
+            var isSeasonNine = AdminPanelSeason.Of(this.ServiceProvider) == HNMO.Interfaces.HnmoSeasonInstance.SeasonNine;
+            var items = this.IsClassicSeason
+                ? this._gameItems.Where(CashShopCatalogCheck.IsAllowedInClassic097d)
+                : this._gameItems.Where(item => item.IsActive);
+            return isSeasonNine
+                ? items.ToList()
+                : items.Where(item => !(item.Group == 14 && item.Number is 215 or 216)).ToList();
+        }
+    }
 
     private IReadOnlyList<CashShopPackage> OrderedPackages => this._configuration is null
         ? []

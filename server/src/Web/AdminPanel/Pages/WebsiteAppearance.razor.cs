@@ -27,6 +27,7 @@ using Microsoft.Extensions.Logging;
 public partial class WebsiteAppearance : ComponentBase
 {
     private WebsiteConfiguration _configuration = new();
+    private PlugInSettingsEdit? _edit;
     private WebsiteTheme _saved;
     private WebsiteTheme _selected;
     private string _serverName = "HNMO";
@@ -62,6 +63,7 @@ public partial class WebsiteAppearance : ComponentBase
         try
         {
             var (_, _, saved) = await PlugInSettings.ReadStoredAsync<WebsiteConfiguration>(this.ContextProvider, typeof(WebsitePlugIn), default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(WebsitePlugIn), saved, true);
             this._configuration = saved ?? new WebsiteConfiguration();
             this._saved = this._selected = Enum.IsDefined(this._configuration.Theme) ? this._configuration.Theme : WebsiteTheme.Classic;
             var snapshot = await HostBrandResolver.LoadAsync(
@@ -101,15 +103,7 @@ public partial class WebsiteAppearance : ComponentBase
         try
         {
             this._configuration.Theme = this._selected;
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(this._configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(WebsitePlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, true, token, default).ConfigureAwait(true);
-            }
+            await this._edit!.SaveAsync(this.ContextProvider, this.PluginOperations, this._configuration, true).ConfigureAwait(true);
 
             this._saved = this._selected;
             this.ToastService.ShowSuccess(L("Saved. Players see the new theme when they open or reload the website.", "Đã lưu. Người chơi thấy giao diện mới khi mở hoặc tải lại website."));

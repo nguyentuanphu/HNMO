@@ -21,6 +21,7 @@
 }
 else if (this._page is { } page)
 {
+    <div class="table-responsive">
     <table class="table table-striped">
         <thead><tr>
             <th>@Text["AuditTime"]</th><th>@Text["AuditPrincipal"]</th><th>@Text["AuditFrontend"]</th>
@@ -31,12 +32,13 @@ else if (this._page is { } page)
         {
             <tr>
                 <td>@item?["startedAt"]</td><td>@item?["principalName"]</td><td>@item?["frontend"]</td>
-                <td>@item?["operation"]</td><td><pre>@item?["argumentsJson"]</pre></td>
-                <td>@item?["outcome"]<pre>@item?["resultJson"]</pre></td>
+                <td>@item?["operation"]</td><td><pre class="mb-0 text-break" style="white-space: pre-wrap;">@item?["argumentsJson"]</pre></td>
+                <td>@item?["outcome"]<pre class="mb-0 text-break" style="white-space: pre-wrap;">@item?["resultJson"]</pre></td>
             </tr>
         }
         </tbody>
     </table>
+    </div>
     <button title="@HelpResources.PageHelpHintPrevious" class="btn btn-secondary" disabled="@(this._offset == 0)" @onclick="this.PreviousAsync">@Text["AuditPrevious"]</button>
     <button title="@HelpResources.PageHelpHintNext" class="btn btn-secondary" disabled="@(this._offset + 50 >= page["total"]!.GetValue<int>())" @onclick="this.NextAsync">@Text["AuditNext"]</button>
 }
@@ -45,6 +47,7 @@ else if (this._page is { } page)
 <p>@Text["GmCommandLogExplanation"]</p>
 @if (this._gmCommands is { Count: > 0 } gmCommands)
 {
+    <div class="table-responsive">
     <table class="table table-striped" id="gm-command-log">
         <thead><tr>
             <th>@Text["AuditTime"]</th><th>@Text["GmCommandLogAccount"]</th><th>@Text["GmCommandLogCharacter"]</th>
@@ -62,6 +65,7 @@ else if (this._page is { } page)
         }
         </tbody>
     </table>
+    </div>
     <button class="btn btn-secondary" disabled="@(this._gmOffset == 0)" @onclick="this.PreviousGmAsync">@Text["AuditPrevious"]</button>
     <button class="btn btn-secondary" disabled="@(this._gmOffset + 50 >= this._gmTotal)" @onclick="this.NextGmAsync">@Text["AuditNext"]</button>
 }

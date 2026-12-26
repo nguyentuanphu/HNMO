@@ -371,7 +371,7 @@ public partial class LicenceConcurrencyL6Tests
     [TestCase("lic-installed", 3, true)]
     [TestCase("lic-installed", 2, false)]
     [TestCase("lic-another-id", 1, true)]
-    public async Task NewComputer_ReplacementFromTheHub_IsInstalledByIdAndRevisionAsync(string id, int revision, bool isInstalled)
+    public void NewComputer_ReplacementFromTheHub_IsInstalledByIdAndRevision(string id, int revision, bool isInstalled)
     {
         string Licence(string licenceId, string machine, int number) => Encoding.UTF8.GetString(this.SignLicenceJson($$"""{"id":"{{licenceId}}","licensee":"Host","maxPlayers":50,"expires":"2099-12-31","machine":"{{machine}}","revision":{{number}}}"""));
         this.UsePlanOfFormerComputer("lic-installed");
@@ -383,8 +383,8 @@ public partial class LicenceConcurrencyL6Tests
         licences.Setup(l => l.Check(It.IsAny<byte[]>())).Returns(status);
         licences.Setup(l => l.GetStatus(It.IsAny<string?>())).Returns(status);
         licences.Setup(l => l.Apply(It.IsAny<string?>())).Returns(status);
-        Assert.That(await HubLicenceInstaller.InstallAsync(replacement, licences.Object, NullLogger.Instance).ConfigureAwait(false), isInstalled ? Is.Not.Null : Is.Null);
-        Assert.That(File.Exists(path) ? File.ReadAllText(path) : null, Is.EqualTo(isInstalled ? replacement : null));
+        Assert.That(HubLicenceInstaller.Install(replacement, licences.Object, NullLogger.Instance), isInstalled ? Is.Not.Null : Is.Null);
+        Assert.That(FolderLicenceFiles.ReadStored(DeveloperHub.StateFile!), Is.EqualTo(isInstalled ? replacement : null));
     }
 
     /// <summary>The notice and the button are there from the first day, also when the hub didn't answer or answered something else.</summary>

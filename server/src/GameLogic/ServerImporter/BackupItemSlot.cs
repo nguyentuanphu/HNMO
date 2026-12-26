@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using HNMO.GameLogic.PlugIns.GremoryCase;
 
 /// <summary>Saved minimal item snapshot inside a merchant shop backup.</summary>
 public sealed class BackupItemSlot
@@ -40,4 +41,10 @@ public sealed class BackupItemSlot
 
     /// <summary>Gets or sets the item's excellent options as bits (bit n-1 for excellent option n).</summary>
     public byte ExcellentBits { get; set; }
+
+    /// <summary>
+    /// Gets or sets the whole item with its sockets, ancient set and every option. A backup which was written before
+    /// this existed doesn't have it; its item is restored with the fields above.
+    /// </summary>
+    public GremoryCaseItem? Item { get; set; }
 }

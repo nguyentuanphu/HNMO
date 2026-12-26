@@ -109,6 +109,7 @@ public class MuHelper : AsyncDisposable
             return false;
         }
 
+        this._player.LiveSessionTracker.RecordZenSpent(requiredMoney);
         await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.StartAsync()).ConfigureAwait(false);
         await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.ConsumeMoneyAsync((uint)requiredMoney)).ConfigureAwait(false);
 
@@ -242,6 +243,7 @@ public class MuHelper : AsyncDisposable
             cancellationToken).ConfigureAwait(false);
         if (amount > 0)
         {
+            this._player.LiveSessionTracker.RecordZenSpent(amount.Value);
             await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.ConsumeMoneyAsync((uint)amount.Value)).ConfigureAwait(false);
         }
 

@@ -42,6 +42,12 @@ public sealed class DeveloperHubState
     /// </summary>
     public DateTime? GraceStartedUtc { get; set; }
 
+    /// <summary>
+    /// Gets or sets when the notice time of a host without a linked account began (UTC), see
+    /// <see cref="DeveloperHub.NoteHostRulesStart"/>. For a new server it lies so far back that the time is over.
+    /// </summary>
+    public DateTime? HostRulesNoticeStartedUtc { get; set; }
+
     /// <summary>Gets or sets when the first-setup report was taken by the hub (UTC); none: not yet.</summary>
     public DateTime? SetupReportedUtc { get; set; }
 
@@ -59,6 +65,12 @@ public sealed class DeveloperHubState
 
     /// <summary>Gets or sets the ids of licences the developer withdrew.</summary>
     public List<string> WithdrawnLicences { get; set; } = [];
+
+    /// <summary>Gets or sets the licence of this folder, as it was signed (<see cref="FolderLicence"/>).</summary>
+    public string? Licence { get; set; }
+
+    /// <summary>Gets or sets the mark of the licence file of an earlier version which was taken over last (SHA-256).</summary>
+    public string? TakenLicenceFile { get; set; }
 
     /// <summary>Gets or sets the last genuine licence file this folder used; it counts while the file itself can't be read.</summary>
     public string? LastLicenceFile { get; set; }

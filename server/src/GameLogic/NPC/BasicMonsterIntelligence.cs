@@ -20,6 +20,9 @@ public class BasicMonsterIntelligence : INpcIntelligence, IDisposable
     private static readonly TimeSpan MaximumWalkHomeTime = TimeSpan.FromSeconds(20);
 
     private Timer? _aiTimer;
+    private TimeSpan _normalPause;
+    private TimeSpan _currentPause;
+    private int _isAcceleratedTickRunning;
     private Monster? _monster;
     private IAttackable? _provokedTarget;
     private bool _isReturningHome;
@@ -63,6 +66,11 @@ public class BasicMonsterIntelligence : INpcIntelligence, IDisposable
     public void Start()
     {
         var startDelay = this.Npc.Definition.AttackDelay + TimeSpan.FromMilliseconds(Rand.NextInt(0, 100));
+        if (this._aiTimer is null)
+        {
+            this._normalPause = this._currentPause = this.Npc.Definition.AttackDelay;
+        }
+
         this.OnStart();
         this._aiTimer ??= new Timer(_ => this.SafeTick(), null, startDelay, this.Npc.Definition.AttackDelay);
     }
@@ -213,8 +221,17 @@ public class BasicMonsterIntelligence : INpcIntelligence, IDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100:Avoid async void methods", Justification = "Catching all Exceptions.")]
     private async void SafeTick()
     {
+        var isAccelerated = false;
         try
         {
+            isAccelerated = this.AdaptPauseToTestSpeed();
+            if (isAccelerated && Interlocked.Exchange(ref this._isAcceleratedTickRunning, 1) != 0)
+            {
+                // The ticks come so fast that the last one is still at work: they don't pile up.
+                isAccelerated = false;
+                return;
+            }
+
             await this.TickAsync().ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -225,6 +242,31 @@ public class BasicMonsterIntelligence : INpcIntelligence, IDisposable
         {
             Trace.TraceError($"Monster intelligence tick failed: {ex}");
         }
+        finally
+        {
+            if (isAccelerated)
+            {
+                Volatile.Write(ref this._isAcceleratedTickRunning, 0);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Follows the host's test speed (i230, see <see cref="TestModeGameSpeed"/>). Only monsters somebody sees run faster.
+    /// </summary>
+    /// <returns><c>true</c> while the monster acts faster than normal.</returns>
+    private bool AdaptPauseToTestSpeed()
+    {
+        var pause = this.Npc.Observers.Count > 0
+            ? TestModeGameSpeed.Scale(this.Npc.CurrentMap, this._normalPause, TestModeGameSpeed.MinimumMonsterPause)
+            : this._normalPause;
+        if (pause != this._currentPause && this._aiTimer is { } timer)
+        {
+            this._currentPause = pause;
+            timer.Change(pause, pause);
+        }
+
+        return pause < this._normalPause;
     }
 
     private async ValueTask TickAsync()

@@ -112,6 +112,13 @@ export function isInsideCenterPlayArea(
   );
 }
 
+/** A phone starts with the top row (bag, Alt, menu, auto play) folded: opens it. */
+export async function openTopRow(page: Page): Promise<void> {
+  const fold = page.locator('#mobileRowFold');
+  await expect(fold).toBeVisible({ timeout: 20_000 });
+  if (await fold.getAttribute('aria-expanded') === 'false') await fold.tap();
+}
+
 /** Activates touch controls & MobileHud cleanly on both phone and tablet touch contexts. */
 export async function ensureTouchHudActive(
   page: Page,
@@ -119,13 +126,14 @@ export async function ensureTouchHudActive(
 ): Promise<void> {
   await dismissOnboarding(page);
   const hudVisible = await page.locator('#mobileHud').isVisible().catch(() => false);
-  const barShown = await page.locator('#touchBar.shown').isVisible().catch(() => false);
+  const barShown = (await page.locator('#touchBar.shown').count()) > 0;
   if (!hudVisible || !barShown) {
     // Tablets with isMobile=false reveal touch controls upon the first genuine touch pointerdown.
     await page.touchscreen.tap(Math.round(viewport.width * 0.5), Math.round(viewport.height * 0.5));
   }
   await expect(page.locator('body')).toHaveClass(/\bhnmo-modern-hud\b/, { timeout: 20_000 });
   await expect(page.locator('#mobileHud')).toBeVisible({ timeout: 20_000 });
+  await openTopRow(page);
   await expect(page.locator('#touchBar.shown')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('#touchFight.shown')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('#touchRotate')).toBeHidden({ timeout: 10_000 });

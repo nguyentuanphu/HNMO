@@ -1411,6 +1411,22 @@
   <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve">
     <value>启用后，机器人在180/280/400级自动获得里程碑翅膀（受最高装备等级限制）。</value>
   </data>
+  <data name="BotConfiguration_LongConversations_Name" xml:space="preserve"><value>更长的对话</value></data>
+  <data name="BotConfiguration_LongConversations_Description" xml:space="preserve"><value>同一机器人在10分钟内最多回复同一玩家15次。关闭时为5次。</value></data>
+  <data name="BotConfiguration_TeamPlay_Name" xml:space="preserve"><value>与玩家配合</value></data>
+  <data name="BotConfiguration_TeamPlay_Description" xml:space="preserve"><value>与玩家组队时，机器人攻击玩家正在攻击的怪物；队长玩家死亡时，最多等待2分钟。</value></data>
+  <data name="BotConfiguration_CarefulFighting_Name" xml:space="preserve"><value>谨慎战斗</value></data>
+  <data name="BotConfiguration_CarefulFighting_Description" xml:space="preserve"><value>机器人濒死时会后退，离开拥挤的地点，并在一段时间内避开多次被怪物杀死的地点或地图。</value></data>
+  <data name="BotConfiguration_OwnNature_Name" xml:space="preserve"><value>独特性格</value></data>
+  <data name="BotConfiguration_OwnNature_Description" xml:space="preserve"><value>每个机器人都有自己习惯的游戏时间，并偏向练级、战斗或聊天。在线机器人的数量不变。</value></data>
+  <data name="BotConfiguration_PersonalStores_Name" xml:space="preserve"><value>个人商店</value></data>
+  <data name="BotConfiguration_PersonalStores_Description" xml:space="preserve"><value>机器人有时会在城里开店，用金币出售捡到的普通装备。价格不低于商人的售价，并且总是高于商人的收购价。</value></data>
+  <data name="BotConfiguration_MaximumPurchasesPerDay_Name" xml:space="preserve"><value>每天向机器人购买的数量</value></data>
+  <data name="BotConfiguration_MaximumPurchasesPerDay_Description" xml:space="preserve"><value>一个账号每天可以向机器人购买多少件物品。</value></data>
+  <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>机器人回复玩家</value></data>
+  <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>机器人会用简短的私聊回复私聊消息以及交易、决斗或好友请求。</value></data>
+  <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>机器人战盟</value></data>
+  <data name="BotConfiguration_BotGuilds_Description" xml:space="preserve"><value>机器人会自行创建小型战盟（最多10名成员），并在数小时内陆续加入。这些战盟不参加战盟战、联盟或攻城战，玩家无法加入。关闭此项后，已有的战盟会保留。</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
     <value>负载指示计入机器人</value>
   </data>
@@ -2004,5 +2020,29 @@
   </data>
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>开启第 9 赛季系统及技能时将施法者传送到目标身旁。</value>
+  </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>复活护身符</value>
+  </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>将玩家送回上次死亡的地点。</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>移动护身符</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>第一次使用保存位置,第二次使用返回该位置。</value>
+  </data>
+  <data name="GoblinPointsDeliveryPlugIn_Name" xml:space="preserve">
+    <value>商城:哥布林点数</value>
+  </data>
+  <data name="GoblinPointsDeliveryPlugIn_Description" xml:space="preserve">
+    <value>将礼包中的哥布林点数存入账号。产品数量即为点数。</value>
+  </data>
+  <data name="UnpaidCoinGrantsPlugIn_Name" xml:space="preserve">
+    <value>补发未到账的金币</value>
+  </data>
+  <data name="UnpaidCoinGrantsPlugIn_Description" xml:space="preserve">
+    <value>重新发放未能保存的金币，例如数据库断开时。请保持开启：关闭期间，这些金币会一直等待。</value>
   </data>
 </root>

@@ -744,6 +744,162 @@ public class ServerImporterTests
 
     /// <summary>Verifies the Season 6 and Season 9 XML/DAT/INI configuration schemas (BonusEvent multipliers, SetItemDropManager, ItemBags, InvasionManager, IllusionTemple Monute typo, MonsterSpawn XML).</summary>
     /// <summary>
+    /// A stored item keeps everything the old server stored: ancient set and bonus, level 380 option, Jewel of Harmony
+    /// option, sockets with their seeds, and the options of wings, Fenrirs and Dinorants. Only the luck, the normal and the
+    /// excellent options were taken over.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task StoredItemsKeepAllTheirOptionsAsync()
+    {
+        var (context, config) = await CreateSeasonSixConfigAsync().ConfigureAwait(false);
+        var slots = StoredItems(config);
+        var blob = slots.SelectMany(slot => slot.Bytes).ToArray();
+        var database = new StubDatabaseReader(new LegacyDatabaseSnapshot
+        {
+            Accounts = [new LegacyAccountRow { LoginName = "legacyuser1", Email = "u1@example.com" }],
+            Vaults = [new LegacyVaultRow { AccountId = "legacyuser1", ItemsBlob = blob }],
+        });
+        var options = new LegacyImportOptions
+        {
+            FolderPath = this._tempDir,
+            MssqlConnectionString = "Server=localhost;Database=LegacySample;Trusted_Connection=True;",
+            ImportDatabaseEntities = true,
+            PasswordMode = LegacyPasswordMigrationMode.UseTemporaryPassphrase,
+            TemporaryPassphrase = "TempMigration#2026",
+        };
+
+        await LegacyServerImportEngine.ApplyImportAsync(options, context, config, this._backupDir, database).ConfigureAwait(false);
+
+        var items = (await context.GetAsync<Account>().ConfigureAwait(false)).First(a => a.LoginName == "legacyuser1").Vault!.Items;
+        Assert.Multiple(() =>
+        {
+            for (var i = 0; i < slots.Count; i++)
+            {
+                var item = items.SingleOrDefault(stored => stored.ItemSlot == i);
+                Assert.That(item is null ? "missing" : Wire(item), Is.EqualTo(Convert.ToHexString(ToWire(slots[i].Bytes))), slots[i].Name);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Undoing an import gives the merchants back their items as they were, with sockets, ancient sets and all options;
+    /// a backup which was written before the whole item was kept is still restored with what it has.
+    /// </summary>
+    /// <param name="oldBackup">Whether the backup is an old one.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task UndoGivesTheMerchantItsItemsBackAsync(bool oldBackup)
+    {
+        var (context, config) = await CreateSeasonSixConfigAsync().ConfigureAwait(false);
+        var merchant = config.Monsters.First(m => m.Number == 251);
+        merchant.MerchantStore!.Items.Clear();
+        var serializer = new HNMO.GameServer.RemoteView.ItemSerializer();
+        foreach (var (_, bytes) in StoredItems(config))
+        {
+            var item = serializer.DeserializeItem(ToWire(bytes), config, context);
+            item.ItemSlot = (byte)merchant.MerchantStore.Items.Count;
+            merchant.MerchantStore.Items.Add(item);
+        }
+
+        var before = merchant.MerchantStore.Items.Select(Wire).ToList();
+        Directory.CreateDirectory(Path.Combine(this._tempDir, "Config", "Shops"));
+        File.WriteAllText(
+            Path.Combine(this._tempDir, "Config", "ShopList.xml"),
+            "<ShopList><Shop NPCIndex=\"251\" MapNumber=\"0\" FileName=\"NPC251.xml\" /></ShopList>");
+        File.WriteAllText(
+            Path.Combine(this._tempDir, "Config", "Shops", "NPC251.xml"),
+            "<Shop><Tab><Item Cat=\"0\" Index=\"1\" Level=\"3\" Durability=\"22\" Skill=\"1\" /></Tab></Shop>");
+        var result = await LegacyServerImportEngine.ApplyImportAsync(new LegacyImportOptions { FolderPath = this._tempDir }, context, config, this._backupDir, new StubDatabaseReader(new LegacyDatabaseSnapshot())).ConfigureAwait(false);
+        Assert.That(merchant.MerchantStore.Items, Has.Count.EqualTo(1));
+        if (oldBackup)
+        {
+            var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(result.BackupFilePath))!;
+            foreach (var slot in node["PreviousMerchantShops"]!.AsArray().SelectMany(shop => shop!["PreviousItems"]!.AsArray()))
+            {
+                slot!.AsObject().Remove("Item");
+            }
+
+            File.WriteAllText(result.BackupFilePath, node.ToJsonString());
+        }
+
+        Assert.That(await LegacyServerImportEngine.UndoBackupAsync(result.BackupId, this._backupDir, context, config).ConfigureAwait(false), Is.True);
+
+        var after = merchant.MerchantStore!.Items.OrderBy(i => i.ItemSlot).ToList();
+        if (oldBackup)
+        {
+            Assert.That(after, Has.Count.EqualTo(before.Count));
+            Assert.That(after[1].ItemOptions.Count(o => o.ItemOption!.OptionType == ItemOptionTypes.Excellent), Is.EqualTo(2));
+        }
+        else
+        {
+            Assert.That(after.Select(Wire), Is.EqualTo(before));
+        }
+    }
+
+    private static async Task<(HNMO.Persistence.IContext Context, GameConfiguration Config)> CreateSeasonSixConfigAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        await new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(provider, new Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory()).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        var context = provider.CreateNewContext();
+        var config = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        return (context, config);
+    }
+
+    /// <summary>One stored 16-byte slot for each kind of option.</summary>
+    private static List<(string Name, byte[] Bytes)> StoredItems(GameConfiguration config)
+    {
+        var ancient = config.ItemSetGroups.SelectMany(g => g.Items).First(i => i.AncientSetDiscriminator != 0 && i.BonusOption is not null).ItemDefinition!;
+        var discriminator = ancient.PossibleItemSetGroups.SelectMany(g => g.Items).First(i => i.ItemDefinition == ancient && i.AncientSetDiscriminator != 0).AncientSetDiscriminator;
+        var guardian = config.Items.First(i => HasOption(i, ItemOptionTypes.GuardianOption));
+        var socket = config.Items.First(i => i.MaximumSockets == 5 && i.Group == 0);
+        var seeds = socket.PossibleItemOptions.SelectMany(o => o.PossibleOptions).Where(o => o.OptionType == ItemOptionTypes.SocketOption).Take(2).ToList();
+        var wings = config.Items.First(i => i.Group == 12 && i.Number == 36);
+        var wingOption = wings.PossibleItemOptions.SelectMany(o => o.PossibleOptions).First(o => o.OptionType == ItemOptionTypes.Option && o.Number > 0).Number;
+        int[] offsets = [0, 10, 16, 21, 29, 36];
+        var seed1 = (byte)(offsets[seeds[0].SubOptionType] + seeds[0].Number);
+        var seed2 = (byte)(100 + offsets[seeds[1].SubOptionType] + seeds[1].Number);
+        return
+        [
+            ("ancient set with bonus", Slot(ancient, level: 5, ancientByte: (byte)(discriminator | (2 << 2)))),
+            ("excellent, luck, option and harmony", Slot(config.Items.First(i => i.Group == 0 && i.Number == 5), level: 11, flags: 0x04 | 0x03, excellent: 0b1001, harmony: 0x23)),
+            ("level 380 option", Slot(guardian, level: 13, guardian: true)),
+            ("sockets", Slot(socket, level: 0, harmony: 0xFF, sockets: [seed1, 0xFE, seed2, 0xFE, 0xFF])),
+            ("wings with the second kind of option", Slot(wings, level: 9, flags: 0x02, excellent: (byte)((wingOption << 4) | 0b0101))),
+            ("golden Fenrir", Slot(config.Items.First(i => i.Group == 13 && i.Number == 37), level: 0, excellent: 0b100)),
+            ("Dinorant with two options", Slot(config.Items.First(i => i.Group == 13 && i.Number == 3), level: 0, flags: 0x03)),
+        ];
+
+        static bool HasOption(ItemDefinition definition, ItemOptionType type)
+            => definition.PossibleItemOptions.SelectMany(o => o.PossibleOptions).Any(o => o.OptionType == type);
+
+        static byte[] Slot(ItemDefinition definition, int level, byte flags = 0, byte excellent = 0, byte ancientByte = 0, bool guardian = false, byte harmony = 0, byte[]? sockets = null)
+        {
+            var slot = new byte[16];
+            slot[0] = (byte)definition.Number;
+            slot[1] = (byte)((level << 3) | flags);
+            slot[2] = 20;
+            slot[7] = excellent;
+            slot[8] = ancientByte;
+            slot[9] = (byte)((definition.Group << 4) | (guardian ? 0x08 : 0));
+            slot[10] = harmony;
+            (sockets ?? [0xFF, 0xFF, 0xFF, 0xFF, 0xFF]).CopyTo(slot, 11);
+            return slot;
+        }
+    }
+
+    /// <summary>The stored bytes without the serial number, which is the layout the item is sent with.</summary>
+    private static byte[] ToWire(byte[] slot) => [slot[0], slot[1], slot[2], .. slot[7..16]];
+
+    private static string Wire(Item item)
+    {
+        var bytes = new byte[12];
+        new HNMO.GameServer.RemoteView.ItemSerializer().SerializeItem(bytes, item);
+        return Convert.ToHexString(bytes);
+    }
+
+    /// <summary>
     /// The servers' databases keep 32 bytes per item slot (inventories of 7,584 bytes, vaults of 7,680); read as 16-byte
     /// slots, every item after the first came out at the wrong slot and with another item's bytes. Older 16-byte blobs
     /// stay 16.
