@@ -74,6 +74,7 @@ export class GensRankingWindow {
     const doc = await openDocument('gens_ranking', this.model, { parent: document.body, scale: uiScale() });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
+    doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');
     panel?.addEventListener('pointerdown', (event) => event.stopPropagation());
     for (const id of ['#btn_exit', '#frame_corner_close']) { const button = doc.$(id); if (button) button.style.pointerEvents = 'auto'; }

@@ -146,7 +146,7 @@ export class DockedWindow<M extends RmlModel> {
     this.opening ??= openDocument(this.name, this.model, { parent: document.body, scale: screenScale() }).then((doc) => {
       if (!this.wanted) { doc.close(); return; }
       this.doc = doc;
-      doc.host.style.zIndex = '30';
+      doc.host.style.zIndex = '28';
       doc.$('#panel')?.addEventListener('pointerdown', (event) => event.stopPropagation());
       const update = doc.update;
       this.model.__update = () => { this.options.sync(); update(); syncImages(doc); };

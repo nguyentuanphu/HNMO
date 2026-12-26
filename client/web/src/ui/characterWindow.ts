@@ -147,6 +147,10 @@ export interface CharacterWindowOptions {
   currentSkill?: () => number;
   /** Reference px between the screen's right edge and the window (0: docked at the right edge). */
   dockRight?: () => number;
+  /** Total docked row width and height when adjacent item windows share the right edge. */
+  dockMetrics?: () => { totalWidth: number; height: number } | null;
+  /** Called before opening the window (closes conflicting Group A panels). */
+  onOpen?: () => void;
   /** The Quest, Pet and Master Skill Tree buttons (the desktop opens those windows). */
   onQuest?: () => void;
   onPet?: () => void;
@@ -227,6 +231,7 @@ export class CharacterWindow {
 
   async open(): Promise<void> {
     if (this.doc) return;
+    this.options.onOpen?.();
     this.opening ??= this.openDocument().finally(() => { this.opening = null; });
     await this.opening;
   }
@@ -307,13 +312,19 @@ export class CharacterWindow {
     return this.doc?.seasonNine ? this.doc.seasonNine.width * SEASON_NINE_UNIT : PANEL_WIDTH;
   }
 
+  /** How tall the window is at the screen's right edge, in reference px. */
+  get dockedHeight(): number {
+    return this.doc?.seasonNine ? this.doc.seasonNine.height * SEASON_NINE_UNIT : PANEL_HEIGHT;
+  }
+
   /** Docks the window at the right edge (the workspace's dock-right column, where it is the first window). */
   place(): void {
     if (!this.doc || !this.panel) return;
     const right = this.options.dockRight?.() ?? 0;
     const frame = this.doc.seasonNine, unit = frame ? SEASON_NINE_UNIT : 1;
-    const width = this.dockedWidth, height = frame ? frame.height * unit : PANEL_HEIGHT;
-    const scale = fittedPanelScale(right + width, height);
+    const width = this.dockedWidth, height = this.dockedHeight;
+    const shared = this.options.dockMetrics?.();
+    const scale = fittedPanelScale(Math.max(right + width, shared?.totalWidth ?? 0), Math.max(height, shared?.height ?? 0));
     Object.assign(this.panel.style, {
       left: `${window.innerWidth - (right + width) * scale}px`,
       top: `${frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(height, scale)}px`,

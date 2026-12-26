@@ -176,11 +176,12 @@ export class KanturuGateway {
     this.npc = null;
   }
 
-  close(): void {
+  close(notify = true): void {
+    const hadUi = this.doc !== null || this.entering !== null;
     this.doc?.close();
     this.doc = null;
     this.stopEntering();
-    if (!this.enterRequested) this.release();
+    if (notify && hadUi && !this.enterRequested) this.release();
   }
 
   /** Each quarter second: the periodic refresh while open, and leaving the machine's range closes the dialog. */

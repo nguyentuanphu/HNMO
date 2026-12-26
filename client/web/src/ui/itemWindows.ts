@@ -239,6 +239,9 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   /** How wide the window is in the docked row, in reference pixels. */
   get dockedWidth(): number { return this.size.width * this.size.unit; }
 
+  /** How tall the window is in the docked row, in reference pixels. */
+  get dockedHeight(): number { return this.size.height * this.size.unit; }
+
   /** A Season 9 frame's own place: how far below the screen's top and how tall, in reference pixels. */
   get dockedLine(): { top: number; height: number } | null {
     const frame = this.doc?.seasonNine, { height, unit } = this.size;
@@ -1045,6 +1048,8 @@ export class ItemWindows {
   onVaultShown: (shown: boolean) => void = () => undefined;
   /** The bag opened or closed. */
   onBagToggle: (open: boolean) => void = () => undefined;
+  /** Called before opening the bag or a secondary window (closes conflicting Group A panels). */
+  onBeforeOpen: (kind: 'bag' | 'secondary') => void = () => undefined;
   private lastBagOpen = false;
   private _closeGeneration = 0;
   /** Monotonic count of closeAll calls, so pending async opens can abort if closed mid-flight. */
@@ -1145,7 +1150,7 @@ export class ItemWindows {
 
   async toggle(): Promise<void> {
     if (this.bag.isOpen) this.closeAll();
-    else { await this.bag.open(this.parent); this.placeAll(); this.syncBagToggle(); }
+    else { this.onBeforeOpen('bag'); await this.bag.open(this.parent); this.placeAll(); this.syncBagToggle(); }
   }
 
   async toggleExtension(): Promise<void> {
@@ -1157,6 +1162,7 @@ export class ItemWindows {
   async syncVault(): Promise<void> {
     const open = this.inventory.openWindow;
     if (open === NpcWindow.MERCHANT || open === NpcWindow.MERCHANT1) {
+      this.onBeforeOpen('secondary');
       await this.bag.open(this.parent);
       await this.shop.open(this.parent);
       this.placeAll();
@@ -1166,6 +1172,7 @@ export class ItemWindows {
     if (this.shop.isOpen) { this.shop.close(); this.repairMode = false; this.placeAll(); }
     if (this.inventory.openWindow === NpcWindow.VAULT) {
       const wasOpen = this.vault.isOpen;
+      this.onBeforeOpen('secondary');
       await this.bag.open(this.parent);
       await this.vault.open(this.parent);
       if (this.inventory.openWindow !== NpcWindow.VAULT) {
@@ -1213,6 +1220,7 @@ export class ItemWindows {
 
   /** Opens the trade window next to the inventory; the vault and a merchant close (HideAllGroupA). */
   async openTrade(): Promise<void> {
+    this.onBeforeOpen('secondary');
     this.tooltip.hide();
     if (this.picked.source) this.picked.drop();
     if (this.vault.isOpen) { this.vault.close(); this.inventory.closeVault(); this.vaultEnded(); this.onVaultShown(false); }
@@ -1238,6 +1246,9 @@ export class ItemWindows {
   /** How wide one of them is, in reference pixels: a Season 9 frame is wider than the page's own panels. */
   dockedRightWidth: () => number = () => PANEL.width;
 
+  /** How tall the panel docked at the right edge before these windows is, in reference pixels. */
+  dockedRightHeight: () => number = () => 0;
+
   /** The windows that stand left of the bag, one at a time. */
   private get secondary(): ItemWindow<ItemWindowModel>[] {
     return [this.vault, this.shop, this.trade, ...this.docked.map((d) => d.window)] as unknown as ItemWindow<ItemWindowModel>[];
@@ -1245,8 +1256,17 @@ export class ItemWindows {
 
   /** How much of the right edge the open windows take, in reference pixels. */
   get columnsWidth(): number {
-    const widths = [this.vault, this.shop, this.trade].map((window) => (window.isOpen ? window.dockedWidth : 0));
-    return this.dockedRight * this.dockedRightWidth() + (this.bag.isOpen ? this.bag.dockedWidth : 0) + (this.extension.isOpen ? this.extension.dockedWidth : 0) + Math.max(...widths);
+    const secondaryWidth = Math.max(0, ...this.secondary.map((window) => (window.isOpen ? window.dockedWidth : 0)));
+    return this.dockedRight * this.dockedRightWidth() + (this.bag.isOpen ? this.bag.dockedWidth : 0) + (this.extension.isOpen ? this.extension.dockedWidth : 0) + secondaryWidth;
+  }
+
+  /** Tallest docked row height across all currently open right-edge and item windows, in reference pixels. */
+  get dockedRowHeight(): number {
+    const openHeights = [this.bag, this.extension, ...this.secondary]
+      .filter((window) => window.isOpen)
+      .map((window) => window.dockedLine?.height ?? window.dockedHeight);
+    if (this.dockedRight > 0) openHeights.push(this.dockedRightHeight());
+    return Math.max(PANEL.height, ...openHeights);
   }
 
   placeAll(): void {
@@ -1256,9 +1276,10 @@ export class ItemWindows {
     const extWidth = this.extension.isOpen ? this.extension.dockedWidth : 0;
     const secondaryWidth = Math.max(0, ...this.secondary.map((window) => (window.isOpen ? window.dockedWidth : 0)));
     const totalWidth = right + (this.bag.isOpen ? bagWidth : 0) + extWidth + secondaryWidth;
-    // The frames beside the bag stand on the bag's line, with room for the tallest of them.
+    // The frames beside the bag stand on the bag's line, with room for the tallest of them (and the right-edge window).
     const lines = [this.bag, this.extension, ...this.secondary].map((window) => window.dockedLine).filter((line) => line !== null);
-    const line = lines.length ? { top: lines[0]!.top, height: Math.max(...lines.map((one) => one.height)) } : null;
+    const rightHeight = this.dockedRight > 0 ? this.dockedRightHeight() : 0;
+    const line = lines.length ? { top: lines[0]!.top, height: Math.max(rightHeight, ...lines.map((one) => one.height)) } : null;
     this.bag.place(right, totalWidth, line);
     this.extension.place(right + bagWidth, totalWidth, line);
     this.vault.place(right + bagWidth + extWidth, totalWidth, line);

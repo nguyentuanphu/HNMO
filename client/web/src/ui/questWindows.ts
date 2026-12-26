@@ -88,7 +88,7 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
       const doc = await openDocument(this.name, this.model, { parent: this.parent, scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) });
       if (this.doc) { doc.close(); return; }
       this.doc = doc;
-      doc.host.style.zIndex = '30';
+      doc.host.style.zIndex = '28';
       addWebStyle(doc, TALK_CSS);
       this.opened(doc);
       const root = doc.$(this.rootSelector);

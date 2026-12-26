@@ -209,6 +209,7 @@ export class DuelWatchWindow {
     const doc = await openDocument('duel_watch', this.model, { parent: document.body, scale: screenScale() });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
+    doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');
     panel?.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.place();

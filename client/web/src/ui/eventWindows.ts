@@ -82,7 +82,7 @@ export class EventEntryWindow {
     const doc = await openDocument(kind === 'bloodCastle' ? 'blood_castle_enter' : 'devil_square_enter', this.model, { parent: document.body, scale: screenScale() });
     if (this.kind !== kind || this.doc) { doc.close(); return; }
     this.doc = doc;
-    doc.host.style.zIndex = '30';
+    doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');
     panel?.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.place();
@@ -390,6 +390,7 @@ export interface EventSystem {
   countdown: CountdownLine;
   result: ResultBox;
   dialogs: EventDialogs;
+  close(sendClose?: boolean): void;
 }
 
 const MERCHANT_OR_VAULT = [0, 1, 2];
@@ -444,5 +445,5 @@ export function setUpEvents(options: EventSetupOptions): EventSystem {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
-  return { matches: events, entry, timer, countdown, result, dialogs };
+  return { matches: events, entry, timer, countdown, result, dialogs, close: (sendClose = false) => entry.close(sendClose) };
 }

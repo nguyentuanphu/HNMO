@@ -115,6 +115,7 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
     const doc = await openDocument(this.documentName, this.model, { parent: this.docked.parent ?? document.body, scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
+    doc.host.style.zIndex = '28';
     addWebStyle(doc, WEB_CSS);
     const panel = doc.$('#panel');
     if (panel) {
