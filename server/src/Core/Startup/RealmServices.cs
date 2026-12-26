@@ -66,6 +66,7 @@ public static class RealmServices
         services.AddSingleton<IDataSource<GameConfiguration>, GameConfigurationDataSource>();
         services.AddSingleton(x => PlugInLoader.CreateManager(x, x.GetRequiredService<IDataSource<GameConfiguration>>(), x.GetRequiredService<ILoggerFactory>(), extensions));
         services.AddSingleton<PlugInLoader>();
+        services.AddSingleton<StoredConfigurationCheck>();
         services.AddSingleton<DataUpdateService>();
 
         // The versions are plug-ins, too. There they have the content of this realm; here each has its own, because an argument can choose another version.

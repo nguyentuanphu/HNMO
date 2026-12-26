@@ -44,6 +44,21 @@ internal sealed class TestRealmDatabase : IAsyncDisposable
         return result;
     }
 
+    /// <summary>Changes the rows as an older version or a broken disk could have left them. The rules between the tables are off meanwhile.</summary>
+    /// <param name="sql">The command. Its last value is returned.</param>
+    /// <returns>The value; <c>null</c> without one.</returns>
+    public async Task<object?> ExecuteAsync(string sql)
+    {
+        // The first realm has the shared database, and the others have one of their own.
+        var name = this._season == "s6" ? this._owner.Database : $"{this._owner.Database}_{this._season}";
+        await using var connection = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(this._owner.ConnectionString) { Database = name }.ConnectionString);
+        await connection.OpenAsync().ConfigureAwait(false);
+#pragma warning disable CA2100 // The command comes from the test.
+        await using var command = new NpgsqlCommand($"SET session_replication_role = replica; {sql}", connection);
+#pragma warning restore CA2100
+        return await command.ExecuteScalarAsync().ConfigureAwait(false);
+    }
+
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {

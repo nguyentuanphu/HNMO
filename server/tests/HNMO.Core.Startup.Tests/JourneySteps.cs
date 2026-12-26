@@ -241,10 +241,11 @@ internal static class JourneySteps
         return new(x => new TableGameContent(name => Path.Combine(folder, x, name) is var path && File.Exists(path) ? File.ReadAllBytes(path) : null, _ => TestContent.Serial)) { DatabasePortOffset = offset };
     }
 
-    /// <summary>Checks that the log has only the two warnings which every start with these rows has.</summary>
+    /// <summary>Checks that the log has only the three warnings which every start with these rows has. One is about the values of five monsters, whose attributes are missing in them.</summary>
     /// <param name="extensions">The extensions.</param>
     public static void CheckProblems(TestExtensions extensions) => Assert.That(
-        extensions.Problems.Where(x => !x.Contains("stored plug-ins aren't in this program", StringComparison.Ordinal) && !x.Contains("HNMO_PORT_OFFSET is ignored", StringComparison.Ordinal)).Distinct(),
+        extensions.Problems.Where(x => !x.Contains("stored plug-ins aren't in this program", StringComparison.Ordinal) && !x.Contains("HNMO_PORT_OFFSET is ignored", StringComparison.Ordinal)
+            && !x.StartsWith("35 stored rows of \"MonsterAttribute\" have no valid \"AttributeDefinition\"", StringComparison.Ordinal)).Distinct(),
         Is.Empty);
 
     /// <summary>Gets the number of steps between two places when nothing is in the way.</summary>

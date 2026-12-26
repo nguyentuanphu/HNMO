@@ -213,6 +213,7 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         await services.GetRequiredService<DatabasePreparation>().PrepareAsync(cancellationToken).ConfigureAwait(false);
         await ApplyStoredResolverAsync(services, cancellationToken).ConfigureAwait(false);
         await services.GetRequiredService<PlugInLoader>().LoadAsync(cancellationToken).ConfigureAwait(false);
+        await services.GetRequiredService<StoredConfigurationCheck>().RunAsync(cancellationToken).ConfigureAwait(false);
         await this._extensions.OnDatabaseReadyAsync(services, cancellationToken).ConfigureAwait(false);
 
         var changes = services.GetRequiredService<ConfigurationChangeSwitch>();

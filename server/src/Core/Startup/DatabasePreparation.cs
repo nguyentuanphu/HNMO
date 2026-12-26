@@ -5,6 +5,7 @@
 namespace HNMO.Startup;
 
 using System.Threading;
+using HNMO.DataModel.Configuration;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization;
 using HNMO.Persistence.Initialization.Updates;
@@ -64,6 +65,11 @@ public sealed class DatabasePreparation(
         var decision = DatabaseInitializationDecision.Decide(exists, recreate, isInstalled);
         if (decision.ShouldInitializeData)
         {
+            if (exists && !recreate)
+            {
+                await this.EnsureThereIsNothingAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             await this.InitializeAsync(decision.RecreateSchema, realm.PortOffset + offset).ConfigureAwait(false);
             return;
         }
@@ -118,6 +124,20 @@ public sealed class DatabasePreparation(
             DataInitializationState.NotInitialized => false,
             _ => throw new StartupCancelledException("It couldn't be found out whether the database has data. Nothing was changed."),
         };
+
+    /// <summary>Without its configuration, a game which is there can't run. New data beside the old rows would mix both.</summary>
+    private async Task EnsureThereIsNothingAsync(CancellationToken cancellationToken)
+    {
+        using var context = contextProvider.CreateNewConfigurationContext();
+        if ((await context.GetAsync<GameServerConfiguration>(cancellationToken).ConfigureAwait(false)).Any()
+            || (await context.GetAsync<GameClientDefinition>(cancellationToken).ConfigureAwait(false)).Any())
+        {
+            throw new StartupCancelledException(
+                "The database has rows of a game, but its table GameConfiguration is empty. Nothing was changed. Restore a backup, or choose an empty database."
+                + Environment.NewLine
+                + "Cơ sở dữ liệu có dữ liệu của trò chơi, nhưng bảng GameConfiguration trống. Chưa có gì thay đổi. Hãy khôi phục một bản sao lưu, hoặc chọn một cơ sở dữ liệu trống.");
+        }
+    }
 
     private async Task InitializeAsync(bool recreate, int offset)
     {

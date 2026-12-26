@@ -70,6 +70,17 @@ public class GameDataTests(string realm)
         });
     }
 
+    /// <summary>The check at the start finds nothing in complete rows, besides the values of five monsters, whose attributes are missing in the export (question 218 b).</summary>
+    [Test]
+    public void StartFindsNoGaps()
+    {
+        var gaps = GameConfigurationCheck.FindGaps(this._configuration);
+        var gap = gaps.First(x => x.Table == nameof(MonsterAttribute));
+        Assert.That(gaps.Except([gap]).Select(x => $"{x.Table}.{x.Column}: {x.Rows.Count} {x.Rows.FirstOrDefault()}"), Is.Empty);
+        Assert.That(gap.Column, Is.EqualTo(nameof(MonsterAttribute.AttributeDefinition)));
+        Assert.That(gap.Rows.CountBy(x => x.Split(' ')[1]).ToDictionary(), Is.EquivalentTo(new[] { "300", "301", "302", "303", "466" }.ToDictionary(x => x, _ => 7)));
+    }
+
     /// <summary>An option and its levels have different effects, with the same values.</summary>
     [Test]
     public void EffectsAreNotShared()

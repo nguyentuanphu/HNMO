@@ -67,7 +67,7 @@ internal class RealmHostTests
         Assert.That(await realm.EndAsync().ConfigureAwait(false), Is.Zero);
         Assert.That(servers.Select(x => x.ServerState), Is.All.EqualTo(ServerState.Stopped));
         Assert.ThrowsAsync<SocketException>(() => realm.ConnectAsync(44405, 1));
-        Assert.That(this._extensions.Problems.Where(x => !x.Contains("new characters don't get it", StringComparison.Ordinal)), Is.Empty, "The small game has few items and skills.");
+        Assert.That(this._extensions.Problems.Where(x => !x.Contains("new characters don't get it", StringComparison.Ordinal) && !x.Contains("has nothing in", StringComparison.Ordinal)), Is.Empty, "The small game has few items and skills.");
     }
 
     /// <summary>The real game of each realm starts, too. Its tables aren't in this repository.</summary>
@@ -89,7 +89,8 @@ internal class RealmHostTests
         await using var realm = await RunningRealm.StartAsync(season, extensions, RunningRealm.FindPortOffset(), args: "-demo").ConfigureAwait(false);
         Assert.That(realm.Services.GetRequiredService<IServerProvider>().Servers.Select(x => x.ServerState), Is.All.EqualTo(ServerState.Started), string.Join(Environment.NewLine, extensions.Problems));
         Assert.That(await realm.EndAsync().ConfigureAwait(false), Is.Zero);
-        Assert.That(extensions.Problems.Single(), Does.Contain("stored plug-ins aren't in this program: 271 updates"), "The rows also have plug-ins which aren't in Core.");
+        Assert.That(extensions.Problems, Has.One.Contains("stored plug-ins aren't in this program: 271 updates"), "The rows also have plug-ins which aren't in Core.");
+        JourneySteps.CheckProblems(extensions);
     }
 
     /// <summary>The first start makes the database, and the second one uses it: same ports, and changes reach the servers.</summary>

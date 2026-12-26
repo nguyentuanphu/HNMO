@@ -344,6 +344,62 @@ public class GameTableTests
         Assert.That(texts, Has.None.EndsWith(": "), "There is no text at all.");
     }
 
+    /// <summary>A good configuration has only empty tables, and lists which are empty everywhere.</summary>
+    [Test]
+    public void EmptyTablesAreFound()
+    {
+        var gaps = GameConfigurationCheck.FindGaps(this.ReadCompleteGame());
+        Assert.That(gaps.SelectMany(x => x.Rows), Is.Empty);
+        var tables = gaps.Where(x => x.Column is null).Select(x => x.Table).ToList();
+        Assert.That(tables, Is.SupersetOf(new[] { "Skill", "WarpInfo", "MonsterAttribute", "DropItemGroup" }));
+        Assert.That(tables.Intersect(["GameConfiguration", "MonsterDefinition", "ItemStorage", "Item", "PowerUpDefinitionValue", "GameMapDefinition", "ExitGate"]), Is.Empty);
+        var lists = gaps.Where(x => x.Column is not null).Select(x => $"{x.Table}.{x.Column}").ToList();
+        Assert.That(lists, Has.Member("ItemDefinition.QualifiedCharacters"));
+        Assert.That(lists.Intersect(["ItemDefinition.PossibleItemSetGroups", "GameConfiguration.GlobalAttributeCombinations", "Item.ItemSetGroups", "MonsterDefinition.Attributes"]), Is.Empty);
+    }
+
+    /// <summary>A row without what it needs is named, with its owner. What it can be without isn't a gap.</summary>
+    [Test]
+    public void RowsWithoutTheirReferenceAreFound()
+    {
+        var game = this.ReadCompleteGame();
+        game.Maps.Single(x => x.Number == 0).MonsterSpawns.Single().MonsterDefinition = null;
+        game.Maps.Single(x => x.Number == 2).SafezoneMap = null;
+        game.MagicEffects.Single().PowerUpDefinitions.Single().TargetAttribute = null;
+        game.Items.Single().ItemSlot = null;
+        Assert.That(GetRows(game), Is.EquivalentTo(new[]
+        {
+            $"GameMapDefinition.SafezoneMap: GameMapDefinition 2 \"Snow\" ({SeedIds.Create<GameMapDefinition>(2)})",
+            $"MonsterSpawnArea.MonsterDefinition: GameMapDefinition 0 \"Map 0\" ({SeedIds.Create<GameMapDefinition>(0)}), MonsterSpawnArea (11111111-0000-0000-0000-00000000000a)",
+            "PowerUpDefinition.TargetAttribute: MagicEffectDefinition 0 (11111111-0000-0000-0000-000000000004), PowerUpDefinition (11111111-0000-0000-0000-000000000005)",
+        }));
+    }
+
+    /// <summary>The storage has an empty object for an identifier which isn't there. It isn't in the configuration, or has no values.</summary>
+    [Test]
+    public void EmptyObjectsAreNotRows()
+    {
+        const string Wrong = "11111111-0000-0000-0000-0000000000ff";
+        var game = this.ReadCompleteGame();
+        using var context = this._provider.CreateNewContext();
+        var item = game.Items.Single();
+        item.ItemSlot = Create<ItemSlotType>(context, Wrong);
+        item.PossibleItemSetGroups.Add(Create<ItemSetGroup>(context, Wrong));
+        game.Maps.Single(x => x.Number == 0).SafezoneMap = Create<GameMapDefinition>(context, Wrong);
+        game.MagicEffects.Single().PowerUpDefinitions.Single().Boost = Create<PowerUpDefinitionValue>(context, Wrong);
+        game.Monsters.Single().MerchantStore = Create<ItemStorage>(context, Wrong);
+        game.DuelConfiguration = Create<DuelConfiguration>(context, Wrong);
+        var sword = $"ItemDefinition 2 \"Sword\" ({item.GetId()}): there is no {Wrong}";
+        Assert.That(GetRows(game), Is.EquivalentTo(new[]
+        {
+            $"ItemDefinition.ItemSlot: {sword}",
+            $"ItemDefinition.PossibleItemSetGroups: {sword}",
+            $"GameMapDefinition.SafezoneMap: GameMapDefinition 0 \"Map 0\" ({SeedIds.Create<GameMapDefinition>(0)}): there is no {Wrong}",
+            $"GameConfiguration.DuelConfiguration: GameConfiguration ({RootId}): there is no {Wrong}",
+        }));
+        Assert.That(GameConfigurationCheck.FindGaps(game).Where(x => x.Column is null).Select(x => x.Table), Has.Member("DuelConfiguration").And.Member("Item").And.No.Member("ItemStorage").And.No.Member("PowerUpDefinitionValue"));
+    }
+
     /// <summary>The content comes from the tables. Maps without a terrain get it from the files, and the safe zones come at the end.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -374,6 +430,9 @@ public class GameTableTests
     }
 
     private static byte[] WritePlugIns(string rows) => Encoding.UTF8.GetBytes($$"""{"columns": ["TypeId", "IsActive", "Settings"], "rows": [{{rows}}]}""");
+
+    private static IEnumerable<string> GetRows(GameConfiguration game)
+        => GameConfigurationCheck.FindGaps(game).SelectMany(x => x.Rows, (gap, row) => $"{gap.Table}.{gap.Column}: {row}");
 
     private static T Create<T>(IContext context, string id)
         where T : class
@@ -479,6 +538,13 @@ public class GameTableTests
         var configuration = (GameConfiguration)context.CreateNewWithId(typeof(GameConfiguration), RootId);
         later = GameTableReader.Read(this._files.GetValueOrDefault).AddTo(context, configuration);
         return configuration;
+    }
+
+    private GameConfiguration ReadCompleteGame()
+    {
+        var result = this.ReadGame(out var later);
+        later();
+        return result;
     }
 
     private IReadOnlyList<string> GetErrors()
