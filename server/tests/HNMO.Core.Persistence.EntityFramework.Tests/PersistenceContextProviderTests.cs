@@ -13,7 +13,9 @@ using HNMO.Persistence.Initialization;
 using HNMO.Persistence.Initialization.Tables;
 using HNMO.Persistence.Initialization.Tests;
 using HNMO.Persistence.Initialization.Updates;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Configuration = HNMO.DataModel.Configuration;
@@ -44,8 +46,20 @@ public class PersistenceContextProviderTests
     [TearDown]
     public async Task DeleteDatabasesAsync()
     {
+        if (this._connections is null)
+        {
+            return;
+        }
+
         foreach (var name in new[] { this._connections.SharedName + "_s9", this._connections.SharedName })
         {
+            foreach (var copy in await this.GetCopyNamesAsync(name).ConfigureAwait(false))
+            {
+                await this.TerminateConnectionsAsync(copy).ConfigureAwait(false);
+                await PostgresBootstrap.DeleteDatabaseAsync(this._connections.GetOwner(copy), CancellationToken.None).ConfigureAwait(false);
+            }
+
+            await this.TerminateConnectionsAsync(name).ConfigureAwait(false);
             await PostgresBootstrap.DeleteDatabaseAsync(this._connections.GetOwner(name), CancellationToken.None).ConfigureAwait(false);
         }
 
@@ -380,7 +394,9 @@ public class PersistenceContextProviderTests
         using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
         await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => new PersistenceContextProvider(NullLoggerFactory.Instance).ApplyAllPendingUpdatesAsync())).ConfigureAwait(false);
         Assert.That(await this._provider.IsDatabaseUpToDateAsync().ConfigureAwait(false), Is.True);
-        Assert.That(await this.GetTextAsync("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())").ConfigureAwait(false), Is.EqualTo("0"));
+        var lockKey = PostgresBootstrap.GetLockKey(this._connections.GetOwner());
+        Assert.That(await this.GetTextAsync($"SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = 'postgres') AND ((classid::bigint << 32) | objid::bigint) = {lockKey}").ConfigureAwait(false), Is.EqualTo("0"));
+        Assert.That(await this.GetTextAsync($"SELECT pg_try_advisory_lock({lockKey}) AND pg_advisory_unlock({lockKey})", "postgres").ConfigureAwait(false), Is.EqualTo("true"));
     }
 
     /// <summary>The update waits for another program, also longer than for a usual lock.</summary>
@@ -392,7 +408,7 @@ public class PersistenceContextProviderTests
         using var scope = ConnectionConfigurator.UseTemporarily(new TestConnections(owner, this._suffix));
         await PostgresBootstrap.CreateDatabaseAsync(owner, CancellationToken.None).ConfigureAwait(false);
         Task update;
-        await using (var other = new NpgsqlConnection(owner))
+        await using (var other = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(owner) { Database = "postgres" }.ConnectionString))
         {
             await other.OpenAsync().ConfigureAwait(false);
             await using var command = new NpgsqlCommand($"SELECT pg_advisory_lock({PostgresBootstrap.GetLockKey(owner)})", other);
@@ -563,6 +579,292 @@ public class PersistenceContextProviderTests
         Assert.That(((CacheAwareRepositoryProvider)provider.RepositoryProvider).LoadedGameConfiguration!.RawMonsters.Select(x => x.Number), Is.EqualTo(new[] { 7 }));
     }
 
+    /// <summary>Stopping after each step of a restore swap preserves the old data until the <c>_rst_</c> copy gets the live name.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SwapInterruptionRecoveredAtEveryStepAsync()
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        var target = this._connections.SharedName;
+
+        // 1. Live refuses connections + _rst_ exists -> connections re-enabled, old data kept, _rst_ dropped.
+        await this.SeedMarkedDatabaseAsync(target, "old").ConfigureAwait(false);
+        var firstFilled = RestoreCopies.GetFilledName(target, Guid.NewGuid());
+        await this.SeedMarkedDatabaseAsync(firstFilled, "new").ConfigureAwait(false);
+        await this.ExecuteServerAsync($"ALTER DATABASE {Quote(target)} WITH ALLOW_CONNECTIONS false").ConfigureAwait(false);
+        await this._provider.RecoverInterruptedRestoreAsync().ConfigureAwait(false);
+        Assert.That(this._provider.Notices.Select(x => x.Kind), Does.Contain(InterruptedRestoreNoticeKind.ConnectionsEnabledAgain));
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        Assert.That(await this.GetMarkerAsync(target).ConfigureAwait(false), Is.EqualTo("old"));
+        Assert.That(await this.DatabaseExistsInCatalogAsync(firstFilled).ConfigureAwait(false), Is.False);
+
+        // 2. Live renamed to _old_ (missing live) + _rst_ exists -> _old_ renamed back to live, old data kept, _rst_ dropped.
+        var stepTwoId = Guid.NewGuid();
+        var secondOld = RestoreCopies.GetOldName(target, stepTwoId);
+        var secondFilled = RestoreCopies.GetFilledName(target, stepTwoId);
+        await this.SeedMarkedDatabaseAsync(secondFilled, "new").ConfigureAwait(false);
+        await this.TerminateConnectionsAsync(target).ConfigureAwait(false);
+        await this.ExecuteServerAsync($"ALTER DATABASE {Quote(target)} WITH ALLOW_CONNECTIONS false").ConfigureAwait(false);
+        await this.ExecuteServerAsync($"ALTER DATABASE {Quote(target)} RENAME TO {Quote(secondOld)}").ConfigureAwait(false);
+        await this._provider.RecoverInterruptedRestoreAsync().ConfigureAwait(false);
+        Assert.That(this._provider.Notices.Select(x => (x.Kind, x.CopyName)), Does.Contain((InterruptedRestoreNoticeKind.OldDatabaseRecovered, secondOld)));
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        Assert.That(await this.GetMarkerAsync(target).ConfigureAwait(false), Is.EqualTo("old"));
+        Assert.That(await this.DatabaseExistsInCatalogAsync(secondOld).ConfigureAwait(false), Is.False);
+        Assert.That(await this.DatabaseExistsInCatalogAsync(secondFilled).ConfigureAwait(false), Is.False);
+
+        // 2b. Empty database created at live while _old_ and _rst_ exist -> empty live moved aside, _old_ renamed back to live.
+        var emptyStepId = Guid.NewGuid();
+        var thirdOld = RestoreCopies.GetOldName(target, emptyStepId);
+        var thirdFilled = RestoreCopies.GetFilledName(target, emptyStepId);
+        await this.SeedMarkedDatabaseAsync(thirdFilled, "new").ConfigureAwait(false);
+        await this.TerminateConnectionsAsync(target).ConfigureAwait(false);
+        await this.ExecuteServerAsync($"ALTER DATABASE {Quote(target)} RENAME TO {Quote(thirdOld)}").ConfigureAwait(false);
+        await this.ExecuteServerAsync($"CREATE DATABASE {Quote(target)}").ConfigureAwait(false);
+        await this._provider.RecoverInterruptedRestoreAsync().ConfigureAwait(false);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        Assert.That(await this.GetMarkerAsync(target).ConfigureAwait(false), Is.EqualTo("old"));
+        Assert.That(await this.GetCopyNamesAsync(target).ConfigureAwait(false), Is.Empty);
+
+        // 3. _rst_ has been renamed to live -> restore counts, new data stays, _old_ is cleaned up.
+        var doneId = Guid.NewGuid();
+        var doneOld = RestoreCopies.GetOldName(target, doneId);
+        var doneFilled = RestoreCopies.GetFilledName(target, doneId);
+        await this.SeedMarkedDatabaseAsync(doneFilled, "new").ConfigureAwait(false);
+        await this.TerminateConnectionsAsync(target).ConfigureAwait(false);
+        await this.ExecuteServerAsync($"ALTER DATABASE {Quote(target)} RENAME TO {Quote(doneOld)}").ConfigureAwait(false);
+        await this.ExecuteServerAsync($"ALTER DATABASE {Quote(doneFilled)} RENAME TO {Quote(target)}").ConfigureAwait(false);
+        var postSwapProvider = new PersistenceContextProvider(NullLoggerFactory.Instance);
+        await postSwapProvider.RecoverInterruptedRestoreAsync().ConfigureAwait(false);
+        Assert.That(postSwapProvider.Notices.Select(x => x.Kind), Is.EqualTo(new[] { InterruptedRestoreNoticeKind.LeftoverCopy }));
+        await postSwapProvider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        Assert.That(postSwapProvider.Notices, Is.Empty);
+        Assert.That(await this.GetMarkerAsync(target).ConfigureAwait(false), Is.EqualTo("new"));
+        Assert.That(await this.DatabaseExistsInCatalogAsync(doneOld).ConfigureAwait(false), Is.False);
+    }
+
+    /// <summary>An <c>_rst_</c> leftover with no <c>_old_</c> partner is cleaned up only when idle.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LeftoverFilledCopyIsDroppedOnlyWhenIdleAsync()
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        var target = this._connections.SharedName;
+        await this.SeedMarkedDatabaseAsync(target, "old").ConfigureAwait(false);
+        var filled = RestoreCopies.GetFilledName(target, Guid.NewGuid());
+        await this.SeedMarkedDatabaseAsync(filled, "new").ConfigureAwait(false);
+
+        await using (var active = new NpgsqlConnection(this._connections.GetOwner(filled)))
+        {
+            await active.OpenAsync().ConfigureAwait(false);
+            await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+            Assert.That(await this.DatabaseExistsInCatalogAsync(filled).ConfigureAwait(false), Is.True);
+        }
+
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        Assert.That(await this.DatabaseExistsInCatalogAsync(filled).ConfigureAwait(false), Is.False);
+        Assert.That(await this.GetMarkerAsync(target).ConfigureAwait(false), Is.EqualTo("old"));
+    }
+
+    /// <summary>When multiple <c>_old_</c> copies exist, recovery prefers a partnered one, otherwise marks the older copies with <c>hnmo:keep</c>.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MultipleOldCopiesAndKeepCommentAsync()
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        var target = this._connections.SharedName;
+        var olderId = Guid.NewGuid();
+        var newerId = Guid.NewGuid();
+        var olderOld = RestoreCopies.GetOldName(target, olderId);
+        var newerOld = RestoreCopies.GetOldName(target, newerId);
+
+        await this.SeedMarkedDatabaseAsync(olderOld, "older").ConfigureAwait(false);
+        await this.SeedMarkedDatabaseAsync(newerOld, "newer").ConfigureAwait(false);
+        await this._provider.RecoverInterruptedRestoreAsync().ConfigureAwait(false);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+
+        Assert.That(await this.GetMarkerAsync(target).ConfigureAwait(false), Is.EqualTo("newer"));
+        Assert.That(await this.DatabaseExistsInCatalogAsync(olderOld).ConfigureAwait(false), Is.True);
+        Assert.That(await this.GetTextAsync($"SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = '{olderOld}'", "postgres").ConfigureAwait(false), Is.EqualTo(RestoreCopies.KeepComment));
+
+        // Taking back a kept copy removes its hnmo:keep comment from the live database.
+        await this.TerminateConnectionsAsync(target).ConfigureAwait(false);
+        await PostgresBootstrap.DeleteDatabaseAsync(this._connections.GetOwner(target), CancellationToken.None).ConfigureAwait(false);
+        await this._provider.RecoverInterruptedRestoreAsync().ConfigureAwait(false);
+        Assert.That(await this.GetMarkerAsync(target).ConfigureAwait(false), Is.EqualTo("older"));
+        Assert.That(await this.GetTextAsync($"SELECT coalesce(shobj_description(oid, 'pg_database'), '') FROM pg_database WHERE datname = '{target}'", "postgres").ConfigureAwait(false), Is.EqualTo(string.Empty));
+
+        // When one of two _old_ copies has an _rst_ partner, that unfinished swap wins even if older.
+        var partnerFilled = RestoreCopies.GetFilledName(target, Guid.NewGuid());
+        var partnerOld = RestoreCopies.GetOldName(target, Guid.Parse(partnerFilled[^32..]));
+        var strayNewerOld = RestoreCopies.GetOldName(target, Guid.NewGuid());
+        await this.SeedMarkedDatabaseAsync(partnerOld, "from_partner").ConfigureAwait(false);
+        await this.SeedMarkedDatabaseAsync(partnerFilled, "unfinished_new").ConfigureAwait(false);
+        await this.SeedMarkedDatabaseAsync(strayNewerOld, "stray_newer").ConfigureAwait(false);
+        await this.TerminateConnectionsAsync(target).ConfigureAwait(false);
+        await PostgresBootstrap.DeleteDatabaseAsync(this._connections.GetOwner(target), CancellationToken.None).ConfigureAwait(false);
+
+        await this._provider.RecoverInterruptedRestoreAsync().ConfigureAwait(false);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        Assert.That(await this.GetMarkerAsync(target).ConfigureAwait(false), Is.EqualTo("from_partner"));
+        Assert.That(await this.DatabaseExistsInCatalogAsync(strayNewerOld).ConfigureAwait(false), Is.False);
+    }
+
+    /// <summary>Interrupted restores are recovered across both shared and realm databases, while a deliberate recreate skips recovery and marks <c>hnmo.one_time_job</c>.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SharedAndRealmRecoveryAndMissedWelcomeCoinsMarkAsync()
+    {
+        this._connections.RealmSuffix = "_s9";
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        var shared = this._connections.SharedName;
+        var realm = shared + "_s9";
+
+        var sharedOld = RestoreCopies.GetOldName(shared, Guid.NewGuid());
+        var realmOld = RestoreCopies.GetOldName(realm, Guid.NewGuid());
+        await this.SeedMarkedDatabaseAsync(sharedOld, "shared_old").ConfigureAwait(false);
+        await this.SeedMarkedDatabaseAsync(realmOld, "realm_old").ConfigureAwait(false);
+
+        await this._provider.RecoverInterruptedRestoreAsync().ConfigureAwait(false);
+        Assert.That(await this.GetMarkerAsync(shared).ConfigureAwait(false), Is.EqualTo("shared_old"));
+        Assert.That(await this.GetMarkerAsync(realm).ConfigureAwait(false), Is.EqualTo("realm_old"));
+
+        // Deliberate recreate does not restore an _old_ copy of the realm database, and creates hnmo.one_time_job if missing.
+        await this.TerminateConnectionsAsync(realm).ConfigureAwait(false);
+        await this.ExecuteServerAsync($"ALTER DATABASE {Quote(realm)} RENAME TO {Quote(realmOld)}").ConfigureAwait(false);
+        (await this._provider.ReCreateDatabaseAsync().ConfigureAwait(false)).Dispose();
+        Assert.That(await this.DatabaseExistsInCatalogAsync(realmOld).ConfigureAwait(false), Is.False, "After recreate and migration cleanup, the old realm copy didn't become live and was cleaned up.");
+        Assert.That(await this.GetTextAsync("SELECT value FROM hnmo.item_trace_meta WHERE key = 'mark'", realm).ConfigureAwait(false), Is.Null);
+        Assert.That(await this.GetTextAsync("SELECT changed_rows FROM hnmo.one_time_job WHERE name = 'missed-welcome-coins-2026-12'", shared).ConfigureAwait(false), Is.EqualTo("0"));
+
+        // Existing mark row is preserved when recreating again.
+        await this.ExecuteAsync(shared, "UPDATE hnmo.one_time_job SET changed_rows = 42 WHERE name = 'missed-welcome-coins-2026-12'").ConfigureAwait(false);
+        (await this._provider.ReCreateDatabaseAsync().ConfigureAwait(false)).Dispose();
+        Assert.That(await this.GetTextAsync("SELECT changed_rows FROM hnmo.one_time_job WHERE name = 'missed-welcome-coins-2026-12'", shared).ConfigureAwait(false), Is.EqualTo("42"));
+    }
+
+    /// <summary>A leftover <c>_old_</c> copy that fails to drop records a notice and clears it when dropped later.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FailedCleanupRecordsAndClearsNoticeAsync()
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        var target = this._connections.SharedName;
+        await this.SeedMarkedDatabaseAsync(target, "new").ConfigureAwait(false);
+        var stuckOld = RestoreCopies.GetOldName(target, Guid.NewGuid());
+        await this.SeedMarkedDatabaseAsync(stuckOld, "old").ConfigureAwait(false);
+
+        await using (var blocker = new NpgsqlConnection(this._connections.GetOwner(stuckOld)))
+        {
+            await blocker.OpenAsync().ConfigureAwait(false);
+            await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+            Assert.That(await this.DatabaseExistsInCatalogAsync(stuckOld).ConfigureAwait(false), Is.True);
+            Assert.That(this._provider.Notices.Where(x => x.Kind == InterruptedRestoreNoticeKind.LeftoverCopy).Select(x => x.CopyName), Is.EqualTo(new[] { stuckOld }));
+        }
+
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        Assert.That(await this.DatabaseExistsInCatalogAsync(stuckOld).ConfigureAwait(false), Is.False);
+        Assert.That(this._provider.Notices.Where(x => x.Kind == InterruptedRestoreNoticeKind.LeftoverCopy), Is.Empty);
+    }
+
+    /// <summary>Two starts with the same leftover copy produce the same one notice, logged once per start; removing the copy clears it.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LeftoverNoticeSurvivesRestartAndDisappearsAfterRemovalAsync()
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        var target = this._connections.SharedName;
+        await this.SeedMarkedDatabaseAsync(target, "new").ConfigureAwait(false);
+        var keptOld = RestoreCopies.GetOldName(target, Guid.NewGuid());
+        await this.SeedMarkedDatabaseAsync(keptOld, "kept").ConfigureAwait(false);
+        await this.ExecuteServerAsync($"COMMENT ON DATABASE {Quote(keptOld)} IS '{RestoreCopies.KeepComment}'").ConfigureAwait(false);
+
+        var startOneLogs = new List<string>();
+        var firstStart = new PersistenceContextProvider(new RecordingLoggerFactory(startOneLogs));
+        await firstStart.RecoverInterruptedRestoreAsync().ConfigureAwait(false);
+        await firstStart.RecoverInterruptedRestoreAsync().ConfigureAwait(false);
+        await firstStart.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        Assert.That(firstStart.Notices.Where(x => x.Kind == InterruptedRestoreNoticeKind.LeftoverCopy).Select(x => x.CopyName), Is.EqualTo(new[] { keptOld }));
+        Assert.That(startOneLogs.Count(x => x.Contains(keptOld, StringComparison.Ordinal)), Is.EqualTo(1));
+
+        var startTwoLogs = new List<string>();
+        var secondStart = new PersistenceContextProvider(new RecordingLoggerFactory(startTwoLogs));
+        await secondStart.RecoverInterruptedRestoreAsync().ConfigureAwait(false);
+        await secondStart.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        Assert.That(secondStart.Notices.Where(x => x.Kind == InterruptedRestoreNoticeKind.LeftoverCopy).Select(x => x.CopyName), Is.EqualTo(new[] { keptOld }));
+        Assert.That(startTwoLogs.Count(x => x.Contains(keptOld, StringComparison.Ordinal)), Is.EqualTo(1));
+
+        await PostgresBootstrap.DeleteDatabaseAsync(this._connections.GetOwner(keptOld), CancellationToken.None).ConfigureAwait(false);
+        await secondStart.RecoverInterruptedRestoreAsync().ConfigureAwait(false);
+        Assert.That(secondStart.Notices.Where(x => x.Kind == InterruptedRestoreNoticeKind.LeftoverCopy), Is.Empty);
+
+        var thirdStartLogs = new List<string>();
+        var thirdStart = new PersistenceContextProvider(new RecordingLoggerFactory(thirdStartLogs));
+        await thirdStart.RecoverInterruptedRestoreAsync().ConfigureAwait(false);
+        Assert.That(thirdStart.Notices, Is.Empty);
+        Assert.That(thirdStartLogs.Count(x => x.Contains(keptOld, StringComparison.Ordinal)), Is.Zero);
+    }
+
+    private static string Quote(string name) => $"\"{name.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
+
+    private async Task SeedMarkedDatabaseAsync(string database, string mark)
+    {
+        await PostgresBootstrap.CreateDatabaseAsync(this._connections.GetOwner(database), CancellationToken.None).ConfigureAwait(false);
+        var saved = this._connections.RealmSuffix;
+        try
+        {
+            this._connections.RealmSuffix = database.StartsWith(this._connections.SharedName, StringComparison.Ordinal)
+                ? database[this._connections.SharedName.Length..]
+                : saved;
+            await using var context = new EntityDataContext(ConnectionConfigurator.GetOptions(typeof(EntityDataContext)));
+            context.Database.SetConnectionString(this._connections.GetOwner(database));
+            await context.Database.MigrateAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            this._connections.RealmSuffix = saved;
+        }
+
+        await PostgresBootstrap.EnsureBootstrappedAsync(this._connections.GetOwner(database), null, CancellationToken.None).ConfigureAwait(false);
+        await this.ExecuteAsync(database, $"INSERT INTO hnmo.item_trace_meta (key, value) VALUES ('mark', '{mark}') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value").ConfigureAwait(false);
+        await this.TerminateConnectionsAsync(database).ConfigureAwait(false);
+    }
+
+    private Task<string?> GetMarkerAsync(string database) => this.GetTextAsync("SELECT value FROM hnmo.item_trace_meta WHERE key = 'mark'", database);
+
+    private async Task<bool> DatabaseExistsInCatalogAsync(string database)
+        => await this.GetTextAsync($"SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = '{database}')", "postgres").ConfigureAwait(false) == "true";
+
+    private async Task<List<string>> GetCopyNamesAsync(string database)
+    {
+        var prefix = RestoreCopies.GetPrefix(database);
+        var result = new List<string>();
+        await using var connection = new NpgsqlConnection(this._connections.GetOwner("postgres"));
+        await connection.OpenAsync().ConfigureAwait(false);
+        await using var command = new NpgsqlCommand("SELECT datname::text FROM pg_database WHERE starts_with(datname::text, $1) OR starts_with(datname::text, $2)", connection);
+        command.Parameters.Add(new() { Value = prefix + "_old_" });
+        command.Parameters.Add(new() { Value = prefix + "_rst_" });
+        await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
+        while (await reader.ReadAsync().ConfigureAwait(false))
+        {
+            result.Add(reader.GetString(0));
+        }
+
+        return result;
+    }
+
+    private async Task TerminateConnectionsAsync(string database)
+    {
+        NpgsqlConnection.ClearAllPools();
+        await using var connection = new NpgsqlConnection(this._connections.GetOwner("postgres"));
+        await connection.OpenAsync().ConfigureAwait(false);
+        await using var command = new NpgsqlCommand("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", connection);
+        command.Parameters.Add(new() { Value = database });
+        await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+    }
+
+    private Task ExecuteServerAsync(string command) => this.ExecuteAsync("postgres", command);
+
     private async Task<(bool CanConnect, bool Exists, bool IsUpToDate, bool AutoUpdate)> GetStateAsync() => (
         await this._provider.CanConnectToDatabaseAsync().ConfigureAwait(false),
         await this._provider.DatabaseExistsAsync().ConfigureAwait(false),
@@ -617,5 +919,34 @@ public class PersistenceContextProviderTests
     private sealed class ClassicForTests(IPersistenceContextProvider provider, IGameContent content) : ClassicDataInitialization(provider, content, NullLoggerFactory.Instance)
     {
         protected override IReadOnlyList<GameClientProfile> Clients => [.. base.Clients.Select(x => x with { SerialHash = TestContent.SerialHash })];
+    }
+
+    private sealed class RecordingLoggerFactory(List<string> warnings) : ILoggerFactory
+    {
+        public void AddProvider(ILoggerProvider provider)
+        {
+        }
+
+        public ILogger CreateLogger(string categoryName) => new WarningLogger(warnings);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class WarningLogger(List<string> warnings) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (logLevel >= LogLevel.Warning)
+                {
+                    warnings.Add(formatter(state, exception));
+                }
+            }
+        }
     }
 }

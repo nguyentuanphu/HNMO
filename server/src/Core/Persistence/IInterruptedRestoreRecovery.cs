@@ -9,6 +9,10 @@ using System.Threading;
 /// <summary>Takes the old database back after a restore which was interrupted while it exchanged the databases.</summary>
 public interface IInterruptedRestoreRecovery
 {
+    /// <summary>Gets the notices about interrupted restores and copies which couldn't be deleted yet.</summary>
+    /// <remarks>Unconfirmed: how the admin panel reads the notes.</remarks>
+    IReadOnlyList<InterruptedRestoreNotice> Notices { get; }
+
     /// <summary>
     /// Looks for an interrupted restore, and undoes it. This has to happen before anything checks whether the database exists, before a new restore,
     /// and after one which failed. It's left out when the database is made anew on purpose.

@@ -30,11 +30,26 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
     private readonly NonCachingRepositoryProvider _directProvider = new(CreateOwnerContext);
     private readonly ILogger _logger = loggerFactory.CreateLogger<PersistenceContextProvider>();
     private readonly Lock _gateLock = new();
+    private readonly Lock _noticesLock = new();
+    private readonly List<InterruptedRestoreNotice> _notices = [];
+    private readonly HashSet<(InterruptedRestoreNoticeKind Kind, string DatabaseName, string? CopyName)> _loggedNotices = [];
     private TaskCompletionSource? _gate;
     private int _closedCount;
 
     /// <inheritdoc />
     public IRepositoryProvider RepositoryProvider => this._repositoryProvider;
+
+    /// <inheritdoc />
+    public IReadOnlyList<InterruptedRestoreNotice> Notices
+    {
+        get
+        {
+            lock (this._noticesLock)
+            {
+                return [.. this._notices];
+            }
+        }
+    }
 
     /// <summary>Gets what connects HNMO's own stores with this database: the state of players and accounts, serials and traces of items, gifts, the log of the commands, auctions, and notices.</summary>
     public Action? ConnectRowStores { get; init; }
@@ -109,7 +124,7 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
             {
                 await using (await PostgresBootstrap.LockAsync(connectionString, cancellationToken).ConfigureAwait(false))
                 {
-                    await RestoreCopies.RecoverAsync(connectionString, this._logger, cancellationToken).ConfigureAwait(false);
+                    await RestoreCopies.RecoverAsync(connectionString, this._logger, cancellationToken, this.TryRecordNotice, this.PruneCleanupNotices).ConfigureAwait(false);
                 }
             }
         }
@@ -329,7 +344,7 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
         {
             if (!isNew)
             {
-                await RestoreCopies.RecoverAsync(connectionString, this._logger, cancellationToken).ConfigureAwait(false);
+                await RestoreCopies.RecoverAsync(connectionString, this._logger, cancellationToken, this.TryRecordNotice, this.PruneCleanupNotices).ConfigureAwait(false);
             }
 
             await PostgresBootstrap.CreateDatabaseAsync(connectionString, cancellationToken).ConfigureAwait(false);
@@ -358,8 +373,50 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
             context.Database.SetConnectionString(connectionString);
             if ((await context.Database.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any())
             {
-                await RestoreCopies.CleanUpAsync(connectionString, this._logger, cancellationToken).ConfigureAwait(false);
+                await RestoreCopies.CleanUpAsync(
+                    connectionString,
+                    this._logger,
+                    cancellationToken,
+                    this.TryRecordNotice,
+                    this.ClearCleanupNotice,
+                    this.PruneCleanupNotices).ConfigureAwait(false);
             }
+        }
+    }
+
+    private bool TryRecordNotice(InterruptedRestoreNotice notice)
+    {
+        lock (this._noticesLock)
+        {
+            this._notices.RemoveAll(x =>
+                x.Kind == notice.Kind
+                && string.Equals(x.DatabaseName, notice.DatabaseName, StringComparison.Ordinal)
+                && string.Equals(x.CopyName, notice.CopyName, StringComparison.Ordinal));
+            this._notices.Add(notice);
+            return this._loggedNotices.Add((notice.Kind, notice.DatabaseName, notice.CopyName));
+        }
+    }
+
+    private void ClearCleanupNotice(string databaseName, string copyName)
+    {
+        lock (this._noticesLock)
+        {
+            this._notices.RemoveAll(x =>
+                x.Kind == InterruptedRestoreNoticeKind.LeftoverCopy
+                && string.Equals(x.DatabaseName, databaseName, StringComparison.Ordinal)
+                && string.Equals(x.CopyName, copyName, StringComparison.Ordinal));
+        }
+    }
+
+    private void PruneCleanupNotices(string databaseName, IReadOnlySet<string> presentNames)
+    {
+        lock (this._noticesLock)
+        {
+            this._notices.RemoveAll(x =>
+                x.Kind == InterruptedRestoreNoticeKind.LeftoverCopy
+                && string.Equals(x.DatabaseName, databaseName, StringComparison.Ordinal)
+                && x.CopyName is not null
+                && !presentNames.Contains(x.CopyName));
         }
     }
 

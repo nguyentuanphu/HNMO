@@ -4,6 +4,7 @@
 
 namespace HNMO.Persistence.EntityFramework;
 
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Threading;
 using Microsoft.Extensions.Logging;
@@ -19,6 +20,9 @@ using Npgsql;
 /// </remarks>
 internal static class RestoreCopies
 {
+    /// <summary>The maximum byte length of a database name in PostgreSQL.</summary>
+    public const int MaximumNameBytes = 63;
+
     /// <summary>The comment of a copy which must not be deleted.</summary>
     public const string KeepComment = "hnmo:keep";
 
@@ -27,6 +31,20 @@ internal static class RestoreCopies
     private const string FilledPart = "_rst_";
     private const int IdLength = 32;
     private const int Attempts = 3;
+
+    /// <summary>Determines whether a database name can be used as the target of a restore and its copies fit the byte limit.</summary>
+    /// <param name="database">The database name.</param>
+    /// <returns><c>true</c> if the name is valid for restores and its copy names stay within 63 UTF-8 bytes.</returns>
+    public static bool IsValidTargetName([NotNullWhen(true)] string? database)
+    {
+        if (string.IsNullOrWhiteSpace(database) || database == MaintenanceDatabase || Encoding.UTF8.GetByteCount(database) > MaximumNameBytes)
+        {
+            return false;
+        }
+
+        return Encoding.UTF8.GetByteCount(FormatCopyName(database, FilledPart, Guid.Empty)) <= MaximumNameBytes
+            && Encoding.UTF8.GetByteCount(FormatCopyName(database, OldPart, Guid.Empty)) <= MaximumNameBytes;
+    }
 
     /// <summary>Gets the beginning of the names of all copies of a database.</summary>
     /// <param name="database">The name of the database.</param>
@@ -41,24 +59,36 @@ internal static class RestoreCopies
     /// <param name="database">The name of the database.</param>
     /// <param name="id">The identifier of the restore.</param>
     /// <returns>The name.</returns>
-    public static string GetFilledName(string database, Guid id) => $"{GetPrefix(database)}{FilledPart}{id:N}";
+    public static string GetFilledName(string database, Guid id) => GetCopyName(database, FilledPart, id);
 
     /// <summary>Gets the name under which a restore moves the old database away.</summary>
     /// <param name="database">The name of the database.</param>
     /// <param name="id">The identifier of the restore.</param>
     /// <returns>The name.</returns>
-    public static string GetOldName(string database, Guid id) => $"{GetPrefix(database)}{OldPart}{id:N}";
+    public static string GetOldName(string database, Guid id) => GetCopyName(database, OldPart, id);
 
     /// <summary>Takes the old database back, if a restore was interrupted.</summary>
     /// <param name="connectionString">The connection to the database, with the login of its owner.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="addNotice">Called when a recovery action should be shown in the admin panel.</param>
+    /// <summary>Takes the old database back, if a restore was interrupted, and reports any leftover copies that remain.</summary>
+    /// <param name="connectionString">The connection to the database, with the login of its owner.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="recordNotice">Called for each active notice; returns <c>true</c> if this start hasn't logged it yet.</param>
+    /// <param name="pruneLeftoverNotices">Called with the names of copies currently in the server so notices for removed copies can be dropped.</param>
     /// <returns>The task.</returns>
     /// <exception cref="InterruptedRestoreException">There is an old database, but it can't be taken back.</exception>
-    public static async Task RecoverAsync(string connectionString, ILogger logger, CancellationToken cancellationToken)
+    public static async Task RecoverAsync(
+        string connectionString,
+        ILogger logger,
+        CancellationToken cancellationToken,
+        Func<InterruptedRestoreNotice, bool>? recordNotice = null,
+        Action<string, IReadOnlySet<string>>? pruneLeftoverNotices = null)
     {
         var name = new NpgsqlConnectionStringBuilder(connectionString).Database;
-        if (name is null or MaintenanceDatabase)
+        if (!IsValidTargetName(name))
         {
             return;
         }
@@ -74,10 +104,20 @@ internal static class RestoreCopies
                 if (live is { AcceptsConnections: false })
                 {
                     await ExecuteAsync(connection, $"ALTER DATABASE {Quote(name)} WITH ALLOW_CONNECTIONS true", cancellationToken).ConfigureAwait(false);
-                    logger.LogWarning(
-                        "An interrupted restore was undone: the database {Database} accepts connections again. / Đã hủy một lần khôi phục bị gián đoạn: cơ sở dữ liệu {Database} nhận kết nối trở lại.",
+                    var notice = new InterruptedRestoreNotice(
+                        InterruptedRestoreNoticeKind.ConnectionsEnabledAgain,
                         name,
-                        name);
+                        null,
+                        DateTimeOffset.UtcNow,
+                        $"An interrupted restore was undone: the database \"{name}\" accepts connections again.",
+                        $"Đã hủy một lần khôi phục bị gián đoạn: cơ sở dữ liệu \"{name}\" nhận kết nối trở lại.");
+                    if (recordNotice is null || recordNotice(notice))
+                    {
+                        logger.LogWarning(
+                            "An interrupted restore was undone: the database {Database} accepts connections again. / Đã hủy một lần khôi phục bị gián đoạn: cơ sở dữ liệu {Database} nhận kết nối trở lại.",
+                            name,
+                            name);
+                    }
                 }
 
                 if (live?.Comment == KeepComment)
@@ -85,18 +125,30 @@ internal static class RestoreCopies
                     await ExecuteAsync(connection, $"COMMENT ON DATABASE {Quote(name)} IS NULL", cancellationToken).ConfigureAwait(false);
                 }
 
-                if (old is null || (live is not null && !await IsEmptyAsync(connectionString, cancellationToken).ConfigureAwait(false)))
+                if (old is not null && (live is null || await IsEmptyAsync(connectionString, cancellationToken).ConfigureAwait(false)))
                 {
-                    return;
+                    await TakeBackAsync(connection, name, live is not null, old, databases, cancellationToken).ConfigureAwait(false);
+                    var recoveredNotice = new InterruptedRestoreNotice(
+                        InterruptedRestoreNoticeKind.OldDatabaseRecovered,
+                        name,
+                        old.Name,
+                        DateTimeOffset.UtcNow,
+                        $"An interrupted restore was undone: the database \"{name}\" was recovered from \"{old.Name}\" with the data from before the restore.",
+                        $"Đã hủy một lần khôi phục bị gián đoạn: cơ sở dữ liệu \"{name}\" được lấy lại từ \"{old.Name}\" với dữ liệu trước khi khôi phục.");
+                    if (recordNotice is null || recordNotice(recoveredNotice))
+                    {
+                        logger.LogWarning(
+                            "An interrupted restore was undone: the database {Database} was {Copy}, and has the data from before the restore. / Đã hủy một lần khôi phục bị gián đoạn: cơ sở dữ liệu {Database} được lấy lại từ {Copy}, với dữ liệu trước khi khôi phục.",
+                            name,
+                            old.Name,
+                            name,
+                            old.Name);
+                    }
+
+                    databases = await FindAsync(connection, name, cancellationToken).ConfigureAwait(false);
                 }
 
-                await TakeBackAsync(connection, name, live is not null, old, databases, cancellationToken).ConfigureAwait(false);
-                logger.LogWarning(
-                    "An interrupted restore was undone: the database {Database} was {Copy}, and has the data from before the restore. / Đã hủy một lần khôi phục bị gián đoạn: cơ sở dữ liệu {Database} được lấy lại từ {Copy}, với dữ liệu trước khi khôi phục.",
-                    name,
-                    old.Name,
-                    name,
-                    old.Name);
+                RecordLeftoverNotices(name, databases, logger, recordNotice, pruneLeftoverNotices);
                 return;
             }
             catch (PostgresException ex) when (attempt < Attempts && ex.SqlState is PostgresErrorCodes.InvalidCatalogName or PostgresErrorCodes.DuplicateDatabase or PostgresErrorCodes.UniqueViolation)
@@ -111,15 +163,24 @@ internal static class RestoreCopies
         }
     }
 
-    /// <summary>Deletes the copies which a finished restore, or one which never began to exchange the databases, has left. Errors are only logged.</summary>
+    /// <summary>Deletes the copies which a finished restore, or one which never began to exchange the databases, has left. Errors are only logged and noted.</summary>
     /// <param name="connectionString">The connection to the database, with the login of its owner. It must have its tables.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="recordNotice">Called when deleting a leftover copy fails; returns <c>true</c> if this start hasn't logged it yet.</param>
+    /// <param name="clearCleanupNotice">Called when a leftover copy was deleted so any older notice for it can be removed.</param>
+    /// <param name="pruneCleanupNotices">Called with the copies currently present so notices for copies that are already gone can be removed.</param>
     /// <returns>The task.</returns>
-    public static async Task CleanUpAsync(string connectionString, ILogger logger, CancellationToken cancellationToken)
+    public static async Task CleanUpAsync(
+        string connectionString,
+        ILogger logger,
+        CancellationToken cancellationToken,
+        Func<InterruptedRestoreNotice, bool>? recordNotice = null,
+        Action<string, string>? clearCleanupNotice = null,
+        Action<string, IReadOnlySet<string>>? pruneCleanupNotices = null)
     {
         var name = new NpgsqlConnectionStringBuilder(connectionString).Database;
-        if (name is null or MaintenanceDatabase)
+        if (!IsValidTargetName(name))
         {
             return;
         }
@@ -128,16 +189,32 @@ internal static class RestoreCopies
         {
             await using var connection = await OpenServerAsync(connectionString, cancellationToken).ConfigureAwait(false);
             var databases = await FindAsync(connection, name, cancellationToken).ConfigureAwait(false);
-            foreach (var copy in databases.Where(x => x.Name != name && x.Comment != KeepComment && !HasPartner(x, databases) && (IsOld(name, x) || !x.IsUsed)))
+            pruneCleanupNotices?.Invoke(name, databases.Select(x => x.Name).ToHashSet(StringComparer.Ordinal));
+            foreach (var copy in databases.Where(x => x.Name != name && x.Comment != KeepComment && !HasPartner(name, x, databases) && (IsOld(name, x) || !x.IsUsed)))
             {
                 try
                 {
                     await ExecuteAsync(connection, $"DROP DATABASE {Quote(copy.Name)}", cancellationToken).ConfigureAwait(false);
+                    clearCleanupNotice?.Invoke(name, copy.Name);
                     logger.LogInformation("The database {Copy}, which a restore of {Database} has left, was deleted.", copy.Name, name);
                 }
                 catch (PostgresException ex)
                 {
-                    logger.LogWarning(ex, "The database {Copy}, which a restore of {Database} has left, couldn't be deleted. The next start tries it again.", copy.Name, name);
+                    var notice = new InterruptedRestoreNotice(
+                        InterruptedRestoreNoticeKind.LeftoverCopy,
+                        name,
+                        copy.Name,
+                        DateTimeOffset.UtcNow,
+                        $"A copy left over from restoring \"{name}\" is still present: \"{copy.Name}\".",
+                        $"Bản sao còn sót lại sau khi khôi phục \"{name}\" vẫn còn tồn tại: \"{copy.Name}\".");
+                    if (recordNotice is null || recordNotice(notice))
+                    {
+                        logger.LogWarning(ex, "The database {Copy}, which a restore of {Database} has left, couldn't be deleted. The next start tries it again.", copy.Name, name);
+                    }
+                    else
+                    {
+                        logger.LogDebug(ex, "The database {Copy}, which a restore of {Database} has left, still couldn't be deleted.", copy.Name, name);
+                    }
                 }
             }
         }
@@ -148,16 +225,102 @@ internal static class RestoreCopies
     }
 
     /// <summary>Chooses the old database which has the data: the one of an unfinished exchange, otherwise the newest one.</summary>
-    private static Entry? Choose(string name, List<Entry> databases)
+    internal static Entry? Choose(string name, List<Entry> databases)
     {
         // A database keeps its number when it gets another name, and later ones have higher numbers.
         var old = databases.Where(x => IsOld(name, x)).OrderByDescending(x => x.Number).ToList();
-        return old.Find(x => HasPartner(x, databases)) ?? old.FirstOrDefault();
+        return old.Find(x => HasPartner(name, x, databases)) ?? old.FirstOrDefault();
+    }
+
+    internal static bool IsOld(string name, Entry entry) => entry.Name.StartsWith(GetPrefix(name) + OldPart, StringComparison.Ordinal) && entry.Name != name;
+
+    internal static bool IsFilled(string name, Entry entry) => entry.Name.StartsWith(GetPrefix(name) + FilledPart, StringComparison.Ordinal) && entry.Name != name;
+
+    internal static bool HasPartner(string name, Entry entry, List<Entry> databases)
+    {
+        var expectedLength = GetPrefix(name).Length + OldPart.Length + IdLength;
+        if (entry.Name.Length != expectedLength)
+        {
+            return false;
+        }
+
+        if (IsOld(name, entry))
+        {
+            return databases.Exists(x => x != entry && IsFilled(name, x) && x.Name.Length == entry.Name.Length && x.Name[^IdLength..] == entry.Name[^IdLength..]);
+        }
+
+        if (IsFilled(name, entry))
+        {
+            return databases.Exists(x => x != entry && IsOld(name, x) && x.Name.Length == entry.Name.Length && x.Name[^IdLength..] == entry.Name[^IdLength..]);
+        }
+
+        return false;
+    }
+
+    private static void RecordLeftoverNotices(
+        string name,
+        List<Entry> databases,
+        ILogger logger,
+        Func<InterruptedRestoreNotice, bool>? recordNotice,
+        Action<string, IReadOnlySet<string>>? pruneLeftoverNotices)
+    {
+        pruneLeftoverNotices?.Invoke(name, databases.Select(x => x.Name).ToHashSet(StringComparer.Ordinal));
+        foreach (var copy in databases.Where(x => x.Name != name && !HasPartner(name, x, databases)))
+        {
+            var notice = new InterruptedRestoreNotice(
+                InterruptedRestoreNoticeKind.LeftoverCopy,
+                name,
+                copy.Name,
+                DateTimeOffset.UtcNow,
+                $"A copy left over from restoring \"{name}\" is still present: \"{copy.Name}\".",
+                $"Bản sao còn sót lại sau khi khôi phục \"{name}\" vẫn còn tồn tại: \"{copy.Name}\".");
+            if (recordNotice is null || recordNotice(notice))
+            {
+                logger.LogWarning(
+                    "A leftover copy {Copy} from restoring {Database} is still present. / Bản sao {Copy} còn sót lại sau khi khôi phục {Database} vẫn còn tồn tại.",
+                    copy.Name,
+                    name,
+                    copy.Name,
+                    name);
+            }
+        }
+    }
+
+    private static string FormatCopyName(string database, string part, Guid id) => $"{GetPrefix(database)}{part}{id:N}";
+
+    private static string GetCopyName(string database, string part, Guid id)
+    {
+        EnsureValidTargetName(database);
+        var name = FormatCopyName(database, part, id);
+        if (Encoding.UTF8.GetByteCount(name) > MaximumNameBytes)
+        {
+            throw new ArgumentException($"The copy name exceeds {MaximumNameBytes} bytes.", nameof(database));
+        }
+
+        return name;
+    }
+
+    private static void EnsureValidTargetName(string? database)
+    {
+        if (string.IsNullOrWhiteSpace(database))
+        {
+            throw new ArgumentException("The database name is empty.", nameof(database));
+        }
+
+        if (database == MaintenanceDatabase)
+        {
+            throw new ArgumentException("The maintenance database cannot be restored.", nameof(database));
+        }
+
+        if (Encoding.UTF8.GetByteCount(database) > MaximumNameBytes)
+        {
+            throw new ArgumentException($"The database name exceeds {MaximumNameBytes} bytes.", nameof(database));
+        }
     }
 
     private static async Task TakeBackAsync(NpgsqlConnection connection, string name, bool isInUse, Entry old, List<Entry> databases, CancellationToken cancellationToken)
     {
-        if (!HasPartner(old, databases))
+        if (!HasPartner(name, old, databases))
         {
             // Nobody knows for sure that the newest one is right. As soon as the database is there, the others would be deleted.
             foreach (var other in databases.Where(x => x != old && IsOld(name, x)))
@@ -179,11 +342,6 @@ internal static class RestoreCopies
             await ExecuteAsync(connection, $"COMMENT ON DATABASE {Quote(name)} IS NULL", cancellationToken).ConfigureAwait(false);
         }
     }
-
-    private static bool IsOld(string name, Entry entry) => entry.Name.StartsWith(GetPrefix(name) + OldPart, StringComparison.Ordinal) && entry.Name != name;
-
-    private static bool HasPartner(Entry entry, List<Entry> databases)
-        => databases.Exists(x => x != entry && x.Name.Length == entry.Name.Length && x.Name[^IdLength..] == entry.Name[^IdLength..]);
 
     private static async Task<List<Entry>> FindAsync(NpgsqlConnection connection, string name, CancellationToken cancellationToken)
     {
@@ -264,5 +422,5 @@ internal static class RestoreCopies
 
     private static string Quote(string name) => $"\"{name.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
-    private sealed record Entry(string Name, long Number, bool AcceptsConnections, string? Comment, bool IsUsed);
+    internal sealed record Entry(string Name, long Number, bool AcceptsConnections, string? Comment, bool IsUsed);
 }
