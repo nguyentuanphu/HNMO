@@ -60,6 +60,12 @@
                 }
             });
         });
+        window.addEventListener('unhandledrejection', function (e) {
+            // Skipped before the page could ask for it, e.g. when the theme button loads the page again.
+            if (e.reason && e.reason.name === 'InvalidStateError' && /ViewTransition/.test(e.reason.message)) {
+                e.preventDefault();
+            }
+        });
 
         // The sign-in page is replaced once when it becomes interactive; auth.js puts back what was typed before that.
         if (/\/login\/?$/.test(location.pathname)) {
