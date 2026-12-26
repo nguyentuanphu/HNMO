@@ -4,6 +4,7 @@
 
 namespace HNMO.Startup.Tests;
 
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
@@ -100,14 +101,18 @@ internal static class CastleSteps
         await WaitForPhaseAsync(client, () => game.State == MiniGameState.Playing, "The game doesn't begin.", () => otherClient.PingAsync().AsTask()).ConfigureAwait(false);
         await WaitUntilAsync(client, () => Guards().Count() == MonstersInChaos, "The castle has another number of guards.").ConfigureAwait(false);
 
-        // Otherwise the guards could be faster.
+        // Otherwise the guards could be faster, or could strike the last blow.
         AddHealth(other);
+        var power = new SimpleElement(200_000, AggregateType.AddRaw);
+        player.Attributes!.AddElement(power, Stats.MinimumPhysBaseDmg);
+        player.Attributes.AddElement(power, Stats.MaximumPhysBaseDmg);
         while (other.IsAlive)
         {
             Assert.That(await ChaseAsync(client, player, other).ConfigureAwait(false), Is.True, "There is no way to the other player.");
             await otherClient.PingAsync().ConfigureAwait(false);
         }
 
+        Assert.That(other.LastDeath?.Killer, Is.SameAs(player), "Somebody else was faster.");
         for (var left = MonstersInChaos - KilledMonsters; Guards().Count() > left;)
         {
             Assert.That(player.IsAlive, Is.True, () => $"The winner died at {player.Position} after {MonstersInChaos - Guards().Count()} guards: {player.LastDeath}.");

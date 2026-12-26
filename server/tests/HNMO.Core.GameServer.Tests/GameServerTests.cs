@@ -84,8 +84,36 @@ internal class GameServerTests : GameServerTestBase
         this.World.Configuration.Items.Add(new Model.ItemDefinition { Id = Guid.NewGuid(), Name = "Armor", ItemSlot = slot, StatProfile = profile });
         this.World.Configuration.Items.Add(new Model.ItemDefinition { Id = Guid.NewGuid(), Name = "Potion" });
         Assert.That(ResolvedItemStatProfile.GetWearableItemsWithoutProfile(this.World.Configuration).Select(x => $"{x.Name}"), Is.EqualTo(new[] { "Helmet" }));
+        for (short i = 1; i < 11; i++)
+        {
+            this.World.Configuration.Items.Add(new Model.ItemDefinition { Id = Guid.NewGuid(), Name = "Boots", ItemSlot = slot, Group = 11, Number = i });
+        }
+
         await this.Server.StartAsync().ConfigureAwait(false);
         Assert.That(this.Server.ServerState, Is.EqualTo(ServerState.Started));
+        var text = this.World.Logger.Messages.Single(x => x.Contains("no own profile", StringComparison.Ordinal));
+        Assert.That(text, Does.StartWith("11 items").And.Contains("Helmet (0/0)").And.Contains("(11/9)").And.Not.Contains("(11/10)"));
+    }
+
+    /// <summary>There is no warning if every item which can be worn has a profile.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ItemsWithProfileAsync()
+    {
+        await this.Server.StartAsync().ConfigureAwait(false);
+        Assert.That(this.World.Logger.Messages.Where(x => x.Contains("no own profile", StringComparison.Ordinal)), Is.Empty);
+    }
+
+    /// <summary>Disposing a running server ends it like a shutdown.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DisposeAsync()
+    {
+        await this.Server.StartAsync().ConfigureAwait(false);
+        this.Events.Clear();
+        await this.Server.DisposeAsync().AsTask().WaitAsync(Limit).ConfigureAwait(false);
+        Assert.That(this.Events, Is.EqualTo(new[] { "Stopping", "stop", "Stopped" }));
+        Assert.That(await ((GameServerContext)this.Server.Context).GetOwnMapAsync(0).ConfigureAwait(false), Is.Null, "The game has ended.");
     }
 
     /// <summary>If a listener can't start, all are stopped, and the server can be started later.</summary>
@@ -221,6 +249,22 @@ internal class GameServerTests : GameServerTestBase
         await this.Server.ShutdownAsync().AsTask().WaitAsync(Limit).ConfigureAwait(false);
         Assert.That((this.Events[^1], this.Events.Contains("left"), guest.PlayerState.CurrentState.IsDisconnectedOrFinished()), Is.EqualTo(("Stopped", false, false)));
         Assert.That((guest.Position.X, guest.Position.Y), Is.EqualTo((77, 78)));
+        Assert.That(this.World.Logger.Messages.Where(IsStaying), Is.Empty);
+    }
+
+    /// <summary>If there is no safe zone for a guest, that's written into the log.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GuestWithoutSafezoneAsync()
+    {
+        await this.Server.StartAsync().ConfigureAwait(false);
+        var map = await ((GameServerContext)this.Server.Context).GetOwnMapAsync(0).ConfigureAwait(false);
+        var guest = await this.EnterAsync("Guest").ConfigureAwait(false);
+        await guest.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        await guest.CurrentMap!.RemoveAsync(guest).ConfigureAwait(false);
+        await map!.AddAsync(guest).ConfigureAwait(false);
+        await this.Server.ShutdownAsync().AsTask().WaitAsync(Limit).ConfigureAwait(false);
+        Assert.That(this.World.Logger.Messages.Where(IsStaying).ToList(), Has.Count.EqualTo(1));
     }
 
     /// <summary>The arguments of the events.</summary>
@@ -232,6 +276,8 @@ internal class GameServerTests : GameServerTestBase
         request.PlayerId = 5;
         Assert.That(request.PlayerId, Is.EqualTo(5));
     }
+
+    private static bool IsStaying(string text) => text.StartsWith("Player Guest of another server stays", StringComparison.Ordinal);
 
     private void AddSpawnGate(DataModel.Configuration.GameMapDefinition map)
         => map.ExitGates.Add(new Model.ExitGate { Id = Guid.NewGuid(), Map = map, IsSpawnGate = true, X1 = 77, X2 = 77, Y1 = 78, Y2 = 78 });

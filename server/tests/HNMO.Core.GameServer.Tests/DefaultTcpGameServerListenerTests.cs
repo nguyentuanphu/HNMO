@@ -15,6 +15,7 @@ using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Network.PlugIns;
+using Microsoft.Extensions.Logging;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Clients who come through the network.</summary>
@@ -111,9 +112,28 @@ internal class DefaultTcpGameServerListenerTests : GameServerTestBase
         Assert.That(await ReadAsync(first).ConfigureAwait(false), Is.Not.Null);
         using var second = await this.OpenAsync().ConfigureAwait(false);
         Assert.That(await ReadAsync(second).ConfigureAwait(false), Is.Null);
+        using var another = await this.OpenAsync().ConfigureAwait(false);
+        Assert.That(await ReadAsync(another).ConfigureAwait(false), Is.Null);
+        var logger = this.World.Logger;
+        var levels = logger.Messages.Zip(logger.Levels).Where(x => x.First.StartsWith("A connection was refused", StringComparison.Ordinal)).Select(x => x.Second);
+        Assert.That(levels, Is.EqualTo(new[] { LogLevel.Information, LogLevel.Debug }), "Only the first one is interesting.");
         await (await this.GetPlayerAsync().ConfigureAwait(false)).PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
         using var third = await this.OpenAsync().ConfigureAwait(false);
         Assert.That(await ReadAsync(third).ConfigureAwait(false), Is.Not.Null);
+    }
+
+    /// <summary>A client can't stay if nobody listens to the listener. Disposing the listener closes its port.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WithoutServerAsync()
+    {
+        this._tcp.Dispose();
+        this._tcp = this.Create(new PreAuthGateOptions { ExemptLoopback = false });
+        await this._tcp.StartAsync().ConfigureAwait(false);
+        using var client = await this.OpenAsync().ConfigureAwait(false);
+        Assert.That(await ReadAsync(client).ConfigureAwait(false), Is.Null);
+        this._tcp.Dispose();
+        Assert.That(this._tcp.BoundPort, Is.Zero);
     }
 
     /// <summary>One address can only have so many connections at the same time.</summary>
@@ -255,13 +275,18 @@ internal class DefaultTcpGameServerListenerTests : GameServerTestBase
 
     private void Add(PreAuthGateOptions options, IIpAddressResolver? resolver = null, ClientLanguage language = ClientLanguage.English)
     {
+        this._tcp = this.Create(options, resolver, language);
+        this.Server.AddListener(this._tcp);
+    }
+
+    private DefaultTcpGameServerListener Create(PreAuthGateOptions options, IIpAddressResolver? resolver = null, ClientLanguage language = ClientLanguage.English)
+    {
         var endpoint = new Model.GameServerEndpoint
         {
             Id = Guid.NewGuid(), NetworkPort = 55901, AlternativePublishedPort = 55901, Client = new Model.GameClientDefinition { Season = 6, Episode = 3, Description = "Client" },
         };
         endpoint.Client.Language = language;
-        this._tcp = new(endpoint, this.Server.CreateServerInfo(), (GameServerContext)this.Server.Context, this._observer, resolver ?? new Address("203.0.113.5"), this.World, 0, TimeSpan.FromSeconds(1), options);
-        this.Server.AddListener(this._tcp);
+        return new(endpoint, this.Server.CreateServerInfo(), (GameServerContext)this.Server.Context, this._observer, resolver ?? new Address("203.0.113.5"), this.World, 0, TimeSpan.FromSeconds(1), options);
     }
 
     private async Task<TcpClient> OpenAsync()

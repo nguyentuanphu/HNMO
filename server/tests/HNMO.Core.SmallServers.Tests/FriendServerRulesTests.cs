@@ -107,4 +107,22 @@ public sealed class FriendServerRulesTests
         old.Dispose();
         Assert.That(ann.HasSubscriber(ben), Is.True);
     }
+
+    /// <summary>Who has gone gives back its subscriptions, once, and tells nobody anything any more.</summary>
+    [Test]
+    public void GoneFriendEndsEverything()
+    {
+        var notifier = new Mock<IFriendNotifier>();
+        var (ann, ben) = (new OnlineFriend(notifier.Object, "Ann", 1), new OnlineFriend(notifier.Object, "Ben", 2));
+        var link = new Mock<IDisposable>();
+        ann.AddSubscription(link.Object);
+        ann.Subscribe(ben);
+        ann.Dispose();
+        ann.Dispose();
+        link.Verify(x => x.Dispose(), Times.Once);
+        Assert.That(ann.HasSubscriber(ben), Is.False);
+        ann.ChangeServer(5);
+        Assert.That(ann.ServerId, Is.EqualTo(1));
+        notifier.VerifyNoOtherCalls();
+    }
 }

@@ -70,6 +70,7 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
         var (weak, lazy) = (await this.AddGuildAsync("Weak", 10).ConfigureAwait(false), await this.AddGuildAsync("Lazy").ConfigureAwait(false));
         await this.StoreAsync((data, _) => (data.IsOccupied, data.OwnerGuildId) = (true, owner.Id)).ConfigureAwait(false);
         await this.GoToAsync(DayOfWeek.Thursday, "12:00").ConfigureAwait(false);
+        this.Settings.MaxAttackingGuilds = 9;
         await this.RegisterAsync((weak.Id, 5), (late.Id, 5), (even.Id, 5), (strong.Id, 9), (ally.Id, 99), (lazy.Id, 0), (Guid.NewGuid(), 50)).ConfigureAwait(false);
         Assert.That(this.Siege.Guilds, Is.Empty);
 
@@ -241,6 +242,25 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
         await this.PlugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
         Assert.That((this.Siege.State, this.Siege.Guilds.Count), Is.EqualTo((CastleSiegeState.RegisterGuild, 0)));
         Assert.That(await this.Siege.GetRegistrationsAsync().ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>One mark is enough. If the guilds are chosen again, the former choice is forgotten.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ChosenAgainAsync()
+    {
+        var (lions, bears) = (await this.AddGuildAsync("Lions").ConfigureAwait(false), await this.AddGuildAsync("Bears").ConfigureAwait(false));
+        await this.RegisterAsync((lions.Id, 1)).ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Friday, "12:00").ConfigureAwait(false);
+        Assert.That(this.Siege.Guilds.Select(x => (x.GuildName, x.Side)), Is.EqualTo(new[] { ("Lions", CastleSiegeJoinSide.Attack1) }));
+        await this.RegisterAsync((bears.Id, 9)).ConfigureAwait(false);
+        foreach (var (state, time) in new[] { (CastleSiegeState.Idle3, "12:01"), (CastleSiegeState.Notify, "12:02") })
+        {
+            Assert.That(this.PlugIn.Administration.ForceState(this.Game, state).IsSuccess, Is.True);
+            await this.GoToAsync(DayOfWeek.Friday, time).ConfigureAwait(false);
+        }
+
+        Assert.That(this.Siege.Guilds.Select(x => (x.GuildName, x.Side)), Is.EqualTo(new[] { ("Bears", CastleSiegeJoinSide.Attack1), ("Lions", CastleSiegeJoinSide.Attack2) }));
     }
 
     /// <summary>The choice stays, even if only one guild was chosen. If it was left out, it's made up for before the battle.</summary>

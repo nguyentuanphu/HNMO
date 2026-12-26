@@ -217,6 +217,9 @@ internal sealed class OfflineHelperTests : OfflineTestBase
         kind.PetExperienceFormula = "level";
         var item = await this.AddAsync(EquipmentSlots.RightHandSlot, kind, 10, this.Offline.Inventory).ConfigureAwait(false);
         manager.Orders.Clear();
+
+        // The last bit of durability is enough.
+        item.Durability = 1;
         var handler = new PetHandler(this.Offline, this.Settings);
         await handler.UpdateAsync().ConfigureAwait(false);
         await handler.UpdateAsync().ConfigureAwait(false);

@@ -89,23 +89,23 @@ internal class CastleSiegeRegistrationTests : CastleSiegeTestBase
         await this.GoToAsync(DayOfWeek.Monday, "08:00").ConfigureAwait(false);
         var (master, views) = await this.ComeAsync("Lion", 1).ConfigureAwait(false);
         await this.Siege.RegisterAsync(master).ConfigureAwait(false);
-        await AddMarkAsync(master, 12, 3, 2).ConfigureAwait(false);
+        await AddMarkAsync(master, 12, 3, 3).ConfigureAwait(false);
         await AddMarkAsync(master, 13, 2, 1).ConfigureAwait(false);
         await this.Siege.RegisterMarkAsync(master, 12).ConfigureAwait(false);
         Assert.That(views.TakeLog(), Is.EqualTo(new[] { "siege mark Failed Lions 0" }));
 
         await this.GoToAsync(DayOfWeek.Wednesday, "15:00").ConfigureAwait(false);
-        foreach (byte slot in new byte[] { 12, 13, 14, 12, 12 })
+        foreach (byte slot in new byte[] { 12, 13, 14, 12, 12, 12 })
         {
             await this.Siege.RegisterMarkAsync(master, slot).ConfigureAwait(false);
         }
 
         Assert.That(views.TakeLog().Where(x => x.StartsWith("siege", StringComparison.Ordinal)), Is.EqualTo(new[]
         {
-            "siege mark Success Lions 1", "siege mark IncorrectItem Lions 1", "siege mark IncorrectItem Lions 1", "siege mark Success Lions 2", "siege mark IncorrectItem Lions 2",
+            "siege mark Success Lions 1", "siege mark IncorrectItem Lions 1", "siege mark IncorrectItem Lions 1", "siege mark Success Lions 2", "siege mark Success Lions 3", "siege mark IncorrectItem Lions 3",
         }));
         Assert.That(master.Inventory!.Items.Select(x => x.ItemSlot), Is.EqualTo(new byte[] { 13 }));
-        Assert.That((await this.Siege.GetRegistrationsAsync().ConfigureAwait(false)).Single().Marks, Is.EqualTo(2));
+        Assert.That((await this.Siege.GetRegistrationsAsync().ConfigureAwait(false)).Single().Marks, Is.EqualTo(3));
 
         foreach (var (name, guild, position) in new[] { ("Lions", 1u, GuildPosition.AssistantMaster), ("Cubs", 2u, GuildPosition.GuildMaster), ("Bears", 3u, GuildPosition.GuildMaster) })
         {

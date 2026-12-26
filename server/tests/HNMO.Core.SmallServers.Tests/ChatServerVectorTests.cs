@@ -466,6 +466,23 @@ public sealed class ChatServerVectorTests
         Assert.That(HexPacketUtility.FormatHex(sent[1]), Is.EqualTo("C1 08 04 00 03 50 60 70"));
     }
 
+    /// <summary>The longest message which fits into a packet goes to everybody unchanged.</summary>
+    [Test]
+    public async Task LongestIncomingMessageAsync()
+    {
+        var sut = CreateSyntheticChatServer();
+        var roomId = await sut.CreateChatRoomAsync();
+        sut.RoomRegistry.TryGetChannel(roomId)!.RegisterTicket(new ChatServerAuthenticationInfo(0, roomId, "Alice", "127.0.0.1", "222"));
+        var conn = new InMemoryPacketPipeConnection();
+        var peer = sut.AttachTestConnection(conn);
+        await peer.ProcessFrameAsync(BuildAuthenticateFrame(roomId, "222", SyntheticXor3Key));
+        var text = Enumerable.Range(0, MessengerSocketPeer.MaxMessageLength).Select(x => (byte)('A' ^ SyntheticXor3Key[x % 3]));
+
+        await peer.ProcessFrameAsync(new byte[] { 0xC1, 0xFF, 0x04, 0x00, MessengerSocketPeer.MaxMessageLength }.Concat(text).ToArray());
+
+        Assert.That((await conn.DrainSentPacketsAsync())[1], Is.EqualTo(new byte[] { 0xC1, 0xFF, 0x04, 0x00, MessengerSocketPeer.MaxMessageLength }.Concat(text)));
+    }
+
     [Test]
     public async Task Vector_ChatPacketDispatchAndNonC1()
     {

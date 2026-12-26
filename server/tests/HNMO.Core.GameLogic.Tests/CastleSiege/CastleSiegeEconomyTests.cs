@@ -263,6 +263,31 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         }));
     }
 
+    /// <summary>With the last bit of health a structure still stands: it can be repaired, but not bought. Without any it's the other way round.</summary>
+    /// <param name="health">The health.</param>
+    /// <param name="bought">The result of buying.</param>
+    /// <param name="repaired">The result of repairing.</param>
+    /// <returns>The task.</returns>
+    [TestCase(1, "structure bought RequirementNotMet 277/1", "structure repaired Success 277/1 1900000/1900000")]
+    [TestCase(0, "structure bought Success 277/1", "structure repaired Failed 277/1 0/1900000")]
+    public async Task LastHealthAsync(int health, string bought, string repaired)
+    {
+        await this.AddStructuresAsync((CastleSiegeRules.GateNumber, 1, health, 0, 0, 0)).ConfigureAwait(false);
+        var (master, views) = await this.ComeAsync("Master", 1, money: 100_000_000).ConfigureAwait(false);
+        if (health > 0)
+        {
+            await this.Siege.BuyStructureAsync(master, 277, 1).ConfigureAwait(false);
+            await this.Siege.RepairStructureAsync(master, 277, 1).ConfigureAwait(false);
+        }
+        else
+        {
+            await this.Siege.RepairStructureAsync(master, 277, 1).ConfigureAwait(false);
+            await this.Siege.BuyStructureAsync(master, 277, 1).ConfigureAwait(false);
+        }
+
+        Assert.That(views.TakeLog().Where(x => x.StartsWith("structure", StringComparison.Ordinal)), Is.EquivalentTo(new[] { bought, repaired }));
+    }
+
     /// <summary>A gate which the host adds later isn't stored yet and counts as destroyed and without upgrades.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -370,6 +395,38 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         Assert.That((master.Inventory.Items.Single().Durability, master.Money), Is.EqualTo((1.0, 0)));
 
         string[] TakeItemLog() => [.. views.TakeLog().Where(x => x.StartsWith("removed", StringComparison.Ordinal) || x.StartsWith("new 1", StringComparison.Ordinal) || x.StartsWith("durability", StringComparison.Ordinal))];
+    }
+
+    /// <summary>If the castle can't be stored, nothing changes, and everything which was paid for an upgrade comes back.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CastleIsNotStoredAsync()
+    {
+        await this.AddStructuresAsync((CastleSiegeRules.GateNumber, 1, 1, 1, 0, 0)).ConfigureAwait(false);
+        var saves = this.WatchSaves();
+        saves.HasTypedContexts = true;
+        await this.ReplaceGameAsync(0).ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Monday, "12:01").ConfigureAwait(false);
+        var (master, _) = await this.ComeAsync("Master", 1, money: 5000).ConfigureAwait(false);
+        var (other, _) = await this.ComeAsync("Other", 3).ConfigureAwait(false);
+        var kind = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 31, Width = 1, Height = 1, Durability = 10 };
+        foreach (var (slot, pieces) in new[] { ((byte)12, 1), ((byte)13, 5) })
+        {
+            var stack = ModelBuilder.Item(kind);
+            stack.Durability = pieces;
+            Assert.That(await master.Inventory!.AddItemAsync(slot, stack).ConfigureAwait(false), Is.True);
+        }
+
+        // Both stacks and the player are stored before the castle.
+        var count = 0;
+        saves.Saving = () => saves.IsFailing = ++count == 4;
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await this.Siege.UpgradeStructureAsync(master, 277, 1, CastleSiegeUpgradeType.Defense, 2).ConfigureAwait(false));
+        Assert.That(master.Inventory!.Items.Select(x => (x.ItemSlot, x.Durability)).Order(), Is.EqualTo(new[] { ((byte)12, 1.0), ((byte)13, 5.0) }));
+        Assert.That(master.Money, Is.EqualTo(5000));
+
+        (saves.Saving, saves.IsFailing) = (null, true);
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await this.Siege.ChangeTaxAsync(master, CastleSiegeTaxType.Store, 2).ConfigureAwait(false));
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await this.Siege.RegisterAsync(other).ConfigureAwait(false));
     }
 
     private async Task AddStructuresAsync(params (short Number, int Instance, int Health, int Defense, int Regeneration, int Life)[] structures)

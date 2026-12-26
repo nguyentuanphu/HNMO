@@ -86,8 +86,9 @@ internal static class GuildSteps
     /// <param name="master">The master.</param>
     /// <param name="otherClient">The client of the new member.</param>
     /// <param name="member">The new member.</param>
+    /// <param name="others">The names of those who are in the guild already, without the master.</param>
     /// <returns>The task.</returns>
-    public static async Task JoinAsync(TestClient client, Player master, TestClient otherClient, Player member)
+    public static async Task JoinAsync(TestClient client, Player master, TestClient otherClient, Player member, params string[] others)
     {
         await otherClient.Connection.SendGuildJoinRequestAsync(master.Id).ConfigureAwait(false);
         await client.WaitForAsync("50").ConfigureAwait(false);
@@ -95,7 +96,7 @@ internal static class GuildSteps
         ToClient.GuildJoinResponse response = (await otherClient.WaitForAsync("51").ConfigureAwait(false)).AsMemory();
         Assert.That(response.Result, Is.EqualTo(ToClient.GuildJoinResponse.GuildJoinRequestResult.Accepted));
         await WaitUntilAsync(client, () => member.GuildStatus?.GuildId == master.GuildStatus!.GuildId, "The new one isn't in the guild.").ConfigureAwait(false);
-        await CheckListAsync(otherClient, master.Name, member.Name).ConfigureAwait(false);
+        await CheckListAsync(otherClient, [master.Name, member.Name, .. others]).ConfigureAwait(false);
     }
 
     /// <summary>Checks who is in the guild.</summary>

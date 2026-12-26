@@ -15,6 +15,9 @@ internal sealed class TestLogger : ILogger
     /// <summary>Gets the texts of the errors.</summary>
     public List<string> Messages { get; } = [];
 
+    /// <summary>Gets the levels of the texts.</summary>
+    public List<LogLevel> Levels { get; } = [];
+
     /// <inheritdoc />
     public IDisposable? BeginScope<TState>(TState state)
         where TState : notnull => null;
@@ -27,5 +30,6 @@ internal sealed class TestLogger : ILogger
     {
         this.Errors.Add(exception);
         this.Messages.Add(formatter(state, exception));
+        this.Levels.Add(logLevel);
     }
 }

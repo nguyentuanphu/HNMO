@@ -319,5 +319,6 @@ internal class GameServerMessageTests : GameServerTestBase
         var (_, views) = await this.JoinAsync("A").ConfigureAwait(false);
         await this.Server.ChatRoomCreatedAsync(new(0, room, "A", host, "123"), "B").ConfigureAwait(false);
         await ExpectAsync(views, $"chat with B {isUsable}").ConfigureAwait(false);
+        Assert.That(this.World.Logger.Messages.Any(x => x.StartsWith("A chat room can't be used", StringComparison.Ordinal)), Is.Not.EqualTo(isUsable));
     }
 }

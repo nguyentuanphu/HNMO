@@ -123,8 +123,20 @@ internal class CastleSiegeRulesTests : CastleSiegeTestBase
     /// <param name="price">The price.</param>
     [TestCase(CastleSiegeRules.GateNumber, 1_500_000, 3_500_000, 2, 0, 12_000_000)]
     [TestCase(CastleSiegeRules.StatueNumber, 2_000_000, 5_000_000, 3, 2, 14_000_000)]
+    [TestCase(CastleSiegeRules.GateNumber, 3_500_000, 3_500_000, 2, 0, 2_000_000)]
+    [TestCase(CastleSiegeRules.GateNumber, 3_500_001, 3_500_000, 0, 0, 0)]
     public void RepairPrice(short number, int health, int maximum, int defense, int regeneration, long price)
         => Assert.That(CastleSiegeRules.GetRepairPrice(this.Settings, new() { MonsterNumber = number, CurrentHp = health, DefenseLevel = (byte)defense, RegenLevel = (byte)regeneration }, maximum), Is.EqualTo(price));
+
+    /// <summary>A tax is never below zero nor above the highest one.</summary>
+    /// <param name="percent">The percentage.</param>
+    /// <param name="tax">The tax for a price of 1,000.</param>
+    [TestCase(-1, 0)]
+    [TestCase(0, 0)]
+    [TestCase(1, 10)]
+    [TestCase(3, 30)]
+    [TestCase(4, 30)]
+    public void Tax(int percent, long tax) => Assert.That(CastleSiegeRules.GetTax(1_000, percent), Is.EqualTo(tax));
 
     /// <summary>The taxes which are possible.</summary>
     /// <param name="type">The kind of tax.</param>

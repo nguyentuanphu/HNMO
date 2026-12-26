@@ -143,13 +143,42 @@ internal static class EventSteps
         await client.PingAsync().ConfigureAwait(false);
         if (GetDistance(target.Position, player.Position) <= 1)
         {
-            var id = ((GameLogic.IIdentifiable)target).Id;
-            await client.SendAsync([0xC1, 0x07, client.HitCode, (byte)(id >> 8), (byte)id, 120, player.Position.GetDirectionTo(target.Position).ToPacketByte()]).ConfigureAwait(false);
-            await Task.Delay(200).ConfigureAwait(false);
+            await HitAsync(client, player, target).ConfigureAwait(false);
             return true;
         }
 
         return await ApproachAsync(client, player, target.Position).ConfigureAwait(false);
+    }
+
+    /// <summary>Hits somebody who is near enough.</summary>
+    /// <param name="client">The client.</param>
+    /// <param name="player">Its player.</param>
+    /// <param name="target">Whom it hits.</param>
+    /// <returns>The task.</returns>
+    public static async Task HitAsync(TestClient client, Player player, IAttackable target)
+    {
+        var id = ((GameLogic.IIdentifiable)target).Id;
+        await client.SendAsync([0xC1, 0x07, client.HitCode, (byte)(id >> 8), (byte)id, 120, player.Position.GetDirectionTo(target.Position).ToPacketByte()]).ConfigureAwait(false);
+        await Task.Delay(200).ConfigureAwait(false);
+    }
+
+    /// <summary>Gets the middle of a gate.</summary>
+    /// <param name="gate">The gate.</param>
+    /// <returns>The place.</returns>
+    public static Point GetMiddle(EnterGate gate) => new((byte)((gate.X1 + gate.X2) / 2), (byte)((gate.Y1 + gate.Y2) / 2));
+
+    /// <summary>Walks to a gate and goes through it.</summary>
+    /// <param name="client">The client.</param>
+    /// <param name="player">Its player.</param>
+    /// <param name="gate">The gate.</param>
+    /// <param name="act">What happens again and again on the way.</param>
+    /// <returns>The task.</returns>
+    public static async Task EnterGateAsync(TestClient client, Player player, EnterGate gate, Func<Task>? act = null)
+    {
+        await GoToAsync(client, player, GetMiddle(gate), act).ConfigureAwait(false);
+        await client.Connection.SendEnterGateRequestAsync((ushort)gate.Number, 0, 0).ConfigureAwait(false);
+        await client.WaitForAsync("1C").ConfigureAwait(false);
+        await ArriveAsync(client, player, gate.TargetGate!.Map!.Number).ConfigureAwait(false);
     }
 
     /// <summary>Goes a part of the way to a place, which may be one where nobody can stand.</summary>
