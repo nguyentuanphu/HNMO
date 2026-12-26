@@ -16,7 +16,9 @@ using HNMO.ClientLauncher.Core;
 [TestFixture]
 public sealed class AvaloniaUiLayoutTests
 {
+    private static readonly Lock AvaloniaInitLock = new();
     private static bool _avaloniaInitialized;
+    private static bool _avaloniaSetupAttempted;
 
     [Test]
     public void MockupV2PaletteAndProceduralHero_HaveNoHeroBinaryAndDistinctStops()
@@ -65,11 +67,8 @@ public sealed class AvaloniaUiLayoutTests
     [Test]
     public void MainWindow_StateLanguageSeasonJoinAndLaunch_WorkEndToEnd()
     {
-        if (OperatingSystem.IsLinux() &&
-            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) &&
-            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+        if (ShouldSkipAvaloniaUi())
         {
-            // Linux CI headless jobs without an X11/Wayland server run Core + viewmodel tests cleanly.
             return;
         }
 
@@ -256,9 +255,7 @@ public sealed class AvaloniaUiLayoutTests
     [Test]
     public void MainWindow_SeasonChips_RenderAllFourRealmsAndHonorHostWorldNames()
     {
-        if (OperatingSystem.IsLinux() &&
-            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) &&
-            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+        if (ShouldSkipAvaloniaUi())
         {
             return;
         }
@@ -336,11 +333,8 @@ public sealed class AvaloniaUiLayoutTests
     [Test]
     public void MainWindow_DisplaysDeveloperCreditFooter_InEnglishAndVietnamese_WithoutClipping()
     {
-        if (OperatingSystem.IsLinux() &&
-            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) &&
-            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+        if (ShouldSkipAvaloniaUi())
         {
-            // Linux CI headless jobs without an X11/Wayland server run Core + parity tests cleanly.
             return;
         }
 
@@ -487,9 +481,7 @@ public sealed class AvaloniaUiLayoutTests
             Assert.That(axaml, Does.Contain("x:Name=\"SeasonChipsGrid\" Columns=\"2\" ColumnSpacing=\"6\" RowSpacing=\"6\""));
         });
 
-        if (OperatingSystem.IsLinux() &&
-            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) &&
-            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+        if (ShouldSkipAvaloniaUi())
         {
             return;
         }
@@ -546,24 +538,52 @@ public sealed class AvaloniaUiLayoutTests
         }
     }
 
-    private static void EnsureAvaloniaInitialized()
+    private static bool ShouldSkipAvaloniaUi()
     {
-        if (_avaloniaInitialized || Application.Current is not null)
+        if (OperatingSystem.IsLinux() &&
+            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) &&
+            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
         {
-            _avaloniaInitialized = true;
-            return;
+            // Linux CI headless jobs without an X11/Wayland server run Core + viewmodel tests cleanly.
+            return true;
         }
 
-        Program.BuildAvaloniaApp().SetupWithoutStarting();
-        _avaloniaInitialized = true;
+        if (OperatingSystem.IsMacOS())
+        {
+            // Program.BuildAvaloniaApp() uses Avalonia.Native on macOS, whose SetupWithoutStarting() throws
+            // "IDispatcherImpl belongs to a different thread" on NUnit's non-main worker thread.
+            Assert.Ignore("Avalonia.Native requires the macOS main thread (unavailable on NUnit worker threads without Avalonia.Headless).");
+            return true;
+        }
+
+        return false;
+    }
+
+    private static void EnsureAvaloniaInitialized()
+    {
+        lock (AvaloniaInitLock)
+        {
+            if (_avaloniaInitialized || Application.Current is not null)
+            {
+                _avaloniaInitialized = true;
+                return;
+            }
+
+            if (_avaloniaSetupAttempted)
+            {
+                throw new InvalidOperationException("Avalonia AppBuilder.SetupWithoutStarting() already ran and did not complete.");
+            }
+
+            _avaloniaSetupAttempted = true;
+            Program.BuildAvaloniaApp().SetupWithoutStarting();
+            _avaloniaInitialized = true;
+        }
     }
 
     [Test]
     public void MainWindow_BrandPalette_AppliesLightDarkBadAndSwitchesServers()
     {
-        if (OperatingSystem.IsLinux() &&
-            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) &&
-            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+        if (ShouldSkipAvaloniaUi())
         {
             return;
         }

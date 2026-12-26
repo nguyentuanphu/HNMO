@@ -86,8 +86,12 @@ public static class Program
         if (ipc is null)
         {
             var payload = joinUri ?? "ACTIVATE";
-            _ = SingleInstanceJoinIpc.TrySendToPrimary(payload);
-            return 0;
+            if (SingleInstanceJoinIpc.TrySendToPrimary(payload))
+            {
+                return 0;
+            }
+
+            Console.Error.WriteLine("Could not acquire or reach the single-instance IPC socket; starting launcher window directly.");
         }
 
         BuildAvaloniaApp(joinUri, ipc).StartWithClassicDesktopLifetime(args);
@@ -126,6 +130,7 @@ public static class Program
         var manifestUrl = GetFlagValue(args, "--manifest-url");
         if (string.IsNullOrWhiteSpace(manifestUrl) || !Directory.Exists(clientRoot))
         {
+            await Console.Error.WriteLineAsync("Missing --manifest-url or valid --client-root directory.").ConfigureAwait(false);
             return 2;
         }
 
@@ -133,8 +138,10 @@ public static class Program
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
             var pinDirectory = HostProfileLoader.GetUserDataDirectory(GetFlagValue(args, "--pin-dir"));
+            var updateRoot = ClientHostUpdater.ResolveUpdateTargetRoot(clientRoot, pinDirectory);
+            Directory.CreateDirectory(updateRoot);
             var plan = await ClientHostUpdater.FetchAndPlanAsync(
-                    clientRoot,
+                    updateRoot,
                     manifestUrl,
                     http,
                     cancellationToken: CancellationToken.None,
@@ -142,13 +149,14 @@ public static class Program
                 .ConfigureAwait(false);
             if (plan.FilesToUpdate.Count > 0)
             {
-                await ClientHostUpdater.ApplyAndResealAsync(clientRoot, plan, http).ConfigureAwait(false);
+                await ClientHostUpdater.ApplyAndResealAsync(updateRoot, plan, http).ConfigureAwait(false);
             }
 
             return 0;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            await Console.Error.WriteLineAsync(ProblemReporter.RedactSensitiveText($"Update failed: {exception.Message}")).ConfigureAwait(false);
             return 1;
         }
     }

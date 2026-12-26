@@ -8,19 +8,21 @@ using System;
 using System.IO;
 using System.IO.Pipes;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
 /// <summary>
 /// Cross-platform single-instance lock and <c>hnmo://join</c> forwarding channel.
-/// Uses a Unix domain socket on macOS/Linux (keeping socket path well under macOS 104-byte <c>sun_path</c>)
-/// and a named pipe on Windows so the IPC contract tests cleanly on all platforms.
+/// Uses a Unix domain socket inside a private per-user directory (<c>0700</c>) with socket mode <c>0600</c>
+/// on macOS/Linux (keeping the path well under macOS 104-byte <c>sun_path</c>) and a named pipe on Windows.
 /// </summary>
 public sealed class SingleInstanceJoinIpc : IDisposable
 {
     private const string DefaultPipeName = "HNMO.ClientLauncher.MacOs.JoinPipe";
     private const int MaxPayloadBytes = 4096;
+    private const int MaxUnixSocketPathBytes = 103;
 
     private readonly string _endpointName;
     private readonly Mutex? _instanceMutex;
@@ -35,7 +37,7 @@ public sealed class SingleInstanceJoinIpc : IDisposable
     }
 
     /// <summary>
-    /// Computes the default cross-platform IPC endpoint (short Unix socket path under <c>/tmp</c> on Unix,
+    /// Computes the default cross-platform IPC endpoint (private per-user directory on Unix,
     /// named pipe on Windows).
     /// </summary>
     /// <returns>The platform endpoint identifier.</returns>
@@ -47,7 +49,68 @@ public sealed class SingleInstanceJoinIpc : IDisposable
         }
 
         var user = SanitizeToken(Environment.UserName);
-        return $"/tmp/hnmo-mac-{user}.sock";
+        var baseTemp = ResolveUnixTempRoot();
+        var candidate = Path.Combine(baseTemp, $"hnmo-ipc-{user}", "join.sock");
+        if (Encoding.UTF8.GetByteCount(candidate) <= MaxUnixSocketPathBytes)
+        {
+            return candidate;
+        }
+
+        var shortHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(user))).ToLowerInvariant()[..8];
+        return Path.Combine("/tmp", $"hnmo-{shortHash}", "join.sock");
+    }
+
+    /// <summary>
+    /// Creates or validates a private Unix directory with owner-only (<c>0700</c>) permissions,
+    /// refusing symbolic links or directories owned by another user.
+    /// </summary>
+    /// <param name="directoryPath">Private subdirectory path to create or verify.</param>
+    /// <returns><c>true</c> if the directory is ready and owner-only; otherwise <c>false</c>.</returns>
+    public static bool EnsurePrivateDirectory(string directoryPath)
+    {
+        if (string.IsNullOrWhiteSpace(directoryPath))
+        {
+            return false;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(directoryPath);
+            return true;
+        }
+
+        try
+        {
+            var normalized = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directoryPath));
+            var existing = new DirectoryInfo(normalized);
+            if ((existing.Exists || File.Exists(normalized)) && existing.LinkTarget is not null)
+            {
+                return false;
+            }
+
+            if (!existing.Exists)
+            {
+                var parent = Path.GetDirectoryName(normalized);
+                if (!string.IsNullOrEmpty(parent))
+                {
+                    Directory.CreateDirectory(parent);
+                }
+
+                Directory.CreateDirectory(normalized, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            if (new DirectoryInfo(normalized).LinkTarget is not null)
+            {
+                return false;
+            }
+
+            File.SetUnixFileMode(normalized, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -57,7 +120,8 @@ public sealed class SingleInstanceJoinIpc : IDisposable
     /// <returns>The acquired <see cref="SingleInstanceJoinIpc"/> if primary; otherwise <c>null</c>.</returns>
     public static SingleInstanceJoinIpc? TryAcquirePrimary(string? endpoint = null)
     {
-        var resolvedEndpoint = string.IsNullOrWhiteSpace(endpoint) ? GetDefaultEndpoint() : endpoint.Trim();
+        var usingDefault = string.IsNullOrWhiteSpace(endpoint);
+        var resolvedEndpoint = usingDefault ? GetDefaultEndpoint() : endpoint!.Trim();
         if (OperatingSystem.IsWindows())
         {
             var mutexName = @"Local\" + SanitizeToken(resolvedEndpoint);
@@ -69,6 +133,30 @@ public sealed class SingleInstanceJoinIpc : IDisposable
             }
 
             return new SingleInstanceJoinIpc(resolvedEndpoint, mutex, null);
+        }
+
+        var dir = Path.GetDirectoryName(resolvedEndpoint);
+        if (!string.IsNullOrWhiteSpace(dir))
+        {
+            if (usingDefault)
+            {
+                if (!EnsurePrivateDirectory(dir))
+                {
+                    return null;
+                }
+            }
+            else if (!Directory.Exists(dir))
+            {
+                if (!EnsurePrivateDirectory(dir))
+                {
+                    return null;
+                }
+            }
+        }
+
+        if (IsSymlinkPath(resolvedEndpoint))
+        {
+            return null;
         }
 
         // Unix domain sockets treat connect()-ability as the liveness proof; remove stale unlistening sockets.
@@ -83,7 +171,7 @@ public sealed class SingleInstanceJoinIpc : IDisposable
             {
                 File.Delete(resolvedEndpoint);
             }
-            catch (IOException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 return null;
             }
@@ -92,17 +180,12 @@ public sealed class SingleInstanceJoinIpc : IDisposable
         var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         try
         {
-            var dir = Path.GetDirectoryName(resolvedEndpoint);
-            if (!string.IsNullOrWhiteSpace(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
             socket.Bind(new UnixDomainSocketEndPoint(resolvedEndpoint));
+            File.SetUnixFileMode(resolvedEndpoint, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             socket.Listen(8);
             return new SingleInstanceJoinIpc(resolvedEndpoint, null, socket);
         }
-        catch (SocketException)
+        catch (Exception exception) when (exception is SocketException or IOException or UnauthorizedAccessException or PlatformNotSupportedException)
         {
             socket.Dispose();
             return null;
@@ -140,6 +223,11 @@ public sealed class SingleInstanceJoinIpc : IDisposable
             {
                 return false;
             }
+        }
+
+        if (IsSymlinkPath(resolvedEndpoint))
+        {
+            return false;
         }
 
         try
@@ -194,6 +282,11 @@ public sealed class SingleInstanceJoinIpc : IDisposable
             {
                 return false;
             }
+        }
+
+        if (IsSymlinkPath(resolvedEndpoint))
+        {
+            return false;
         }
 
         try
@@ -264,7 +357,7 @@ public sealed class SingleInstanceJoinIpc : IDisposable
                 {
                     File.Delete(this._endpointName);
                 }
-                catch (IOException)
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
                 }
             }
@@ -281,6 +374,30 @@ public sealed class SingleInstanceJoinIpc : IDisposable
             }
 
             this._instanceMutex.Dispose();
+        }
+    }
+
+    private static string ResolveUnixTempRoot()
+    {
+        var tmpDir = Environment.GetEnvironmentVariable("TMPDIR");
+        if (!string.IsNullOrWhiteSpace(tmpDir) && Path.IsPathFullyQualified(tmpDir) && Directory.Exists(tmpDir))
+        {
+            return Path.TrimEndingDirectorySeparator(tmpDir);
+        }
+
+        return Path.TrimEndingDirectorySeparator(Path.GetTempPath());
+    }
+
+    private static bool IsSymlinkPath(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return info.LinkTarget is not null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
         }
     }
 
