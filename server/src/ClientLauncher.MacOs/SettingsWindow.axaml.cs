@@ -22,6 +22,7 @@ public sealed partial class SettingsWindow : Window
     private readonly LauncherLanguage _uiLanguage;
     private readonly ConfigIniSettings _iniSettings;
     private readonly ClientSettings _clientSettings;
+    private readonly LauncherBrandPalette _palette;
     private readonly bool _isWritable;
     private readonly List<(int Width, int Height)> _availableResolutions = new();
 
@@ -49,13 +50,15 @@ public sealed partial class SettingsWindow : Window
     /// <param name="uiLanguage">Current launcher UI language.</param>
     /// <param name="clientSettings">Launcher settings tracking mute restore volumes.</param>
     /// <param name="userDataDir">Optional writable user-data directory override.</param>
-    public SettingsWindow(string clientRoot, LauncherLanguage uiLanguage, ClientSettings clientSettings, string? userDataDir = null)
+    /// <param name="palette">Optional active brand palette.</param>
+    public SettingsWindow(string clientRoot, LauncherLanguage uiLanguage, ClientSettings clientSettings, string? userDataDir = null, LauncherBrandPalette? palette = null)
     {
         this.InitializeComponent();
         this._clientRoot = clientRoot;
         this._userDataDir = userDataDir;
         this._uiLanguage = uiLanguage;
         this._clientSettings = clientSettings;
+        this._palette = palette ?? LauncherBrandPalette.Default;
 
         this._iniPath = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
             clientRoot,
@@ -87,6 +90,8 @@ public sealed partial class SettingsWindow : Window
             save.IsEnabled = this._isWritable;
             save.Click += (_, _) => this.SaveAndClose();
         }
+
+        LauncherThemeColors.ApplyWindowPalette(this, this._palette);
     }
 
     private void InitializeComponent()

@@ -4,7 +4,9 @@
 
 namespace HNMO.ClientLauncher.MacOs;
 
+using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Styling;
 using HNMO.ClientLauncher.Core;
 
 /// <summary>
@@ -12,10 +14,6 @@ using HNMO.ClientLauncher.Core;
 /// </summary>
 public static class LauncherThemeColors
 {
-    /// <summary>Converts a <see cref="BrandRgb"/> to an Avalonia <see cref="Color"/>.</summary>
-    /// <param name="rgb">The RGB color.</param>
-    /// <returns>The Avalonia color.</returns>
-    public static Color ToColor(BrandRgb rgb) => Color.FromRgb(rgb.R, rgb.G, rgb.B);
     /// <summary>Primary window background hex (<c>#111613</c>).</summary>
     public const string BgWindowHex = "#111613";
 
@@ -99,4 +97,300 @@ public static class LauncherThemeColors
 
     /// <summary>Gets the checking amber dot color.</summary>
     public static Color StatusChecking => Color.Parse(StatusCheckingHex);
+
+    /// <summary>Converts a <see cref="BrandRgb"/> to an Avalonia <see cref="Color"/>.</summary>
+    /// <param name="rgb">The RGB color.</param>
+    /// <returns>The Avalonia color.</returns>
+    public static Color ToColor(BrandRgb rgb) => Color.FromRgb(rgb.R, rgb.G, rgb.B);
+
+    /// <summary>Returns whether a background color is light enough for dark text and light theme controls.</summary>
+    /// <param name="rgb">The RGB color.</param>
+    /// <returns><c>true</c> for light backgrounds; otherwise <c>false</c>.</returns>
+    public static bool IsLight(BrandRgb rgb) =>
+        (0.299 * rgb.R) + (0.587 * rgb.G) + (0.114 * rgb.B) >= 140;
+
+    /// <summary>Sets button, CheckBox, and Slider dynamic resource brushes on a window for the active palette.</summary>
+    /// <param name="window">The window whose resources should be updated.</param>
+    /// <param name="palette">The active brand palette.</param>
+    public static void ApplyPaletteResources(Window window, LauncherBrandPalette palette)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(palette);
+
+        var bgButton = new SolidColorBrush(ToColor(palette.BgButton));
+        var bgHover = new SolidColorBrush(ToColor(palette.BgChipSelected));
+        var borderMuted = new SolidColorBrush(ToColor(palette.BorderMuted));
+        var borderHover = new SolidColorBrush(ToColor(palette.ControlBorder));
+        var accent = new SolidColorBrush(ToColor(palette.Accent));
+        var accentHover = new SolidColorBrush(ToColor(palette.AccentHover));
+        var accentInk = new SolidColorBrush(ToColor(palette.AccentInk));
+        var accentDisabledBack = new SolidColorBrush(ToColor(palette.PlayDisabledBack));
+        var accentDisabledFore = new SolidColorBrush(ToColor(palette.PlayDisabledFore));
+        var textPrimary = new SolidColorBrush(ToColor(palette.TextPrimary));
+
+        window.Resources["HnmoBtnBack"] = bgButton;
+        window.Resources["HnmoBtnHoverBack"] = bgHover;
+        window.Resources["HnmoBtnFore"] = textPrimary;
+        window.Resources["HnmoBtnBorder"] = borderMuted;
+        window.Resources["HnmoBtnHoverBorder"] = borderHover;
+        window.Resources["HnmoAccent"] = accent;
+        window.Resources["HnmoAccentHover"] = accentHover;
+        window.Resources["HnmoAccentInk"] = accentInk;
+        window.Resources["HnmoAccentDisabledBack"] = accentDisabledBack;
+        window.Resources["HnmoAccentDisabledFore"] = accentDisabledFore;
+
+        // Replace default Fluent OS blue accents on CheckBox and Slider with the active brand accent.
+        foreach (var state in new[] { string.Empty, "PointerOver", "Pressed" })
+        {
+            window.Resources["CheckBoxCheckBackgroundFillChecked" + state] = accent;
+            window.Resources["CheckBoxCheckBackgroundStrokeChecked" + state] = accent;
+            window.Resources["CheckBoxCheckGlyphForegroundChecked" + state] = accentInk;
+            window.Resources["SliderTrackValueFill" + state] = accent;
+            window.Resources["SliderThumbBackground" + state] = state == "PointerOver" ? accentHover : accent;
+            window.Resources["SliderTrackFill" + state] = borderMuted;
+        }
+
+        window.Resources["CheckBoxForegroundUnchecked"] = textPrimary;
+        window.Resources["CheckBoxForegroundUncheckedPointerOver"] = textPrimary;
+        window.Resources["CheckBoxForegroundChecked"] = textPrimary;
+        window.Resources["CheckBoxForegroundCheckedPointerOver"] = textPrimary;
+    }
+
+    /// <summary>Applies the active brand palette and matching CheckBox/Slider resources to a sub-window.</summary>
+    /// <param name="window">The window to theme.</param>
+    /// <param name="palette">The active brand palette.</param>
+    public static void ApplyWindowPalette(Window window, LauncherBrandPalette palette)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(palette);
+
+        var isLight = IsLight(palette.BgWindow);
+        window.RequestedThemeVariant = isLight ? ThemeVariant.Light : ThemeVariant.Dark;
+
+        var bgWindow = new SolidColorBrush(ToColor(palette.BgWindow));
+        var bgCard = new SolidColorBrush(ToColor(palette.BgCard));
+        var bgInner = new SolidColorBrush(ToColor(palette.BgInner));
+        var bgButton = new SolidColorBrush(ToColor(palette.BgButton));
+        var bgHover = new SolidColorBrush(ToColor(palette.BgChipSelected));
+        var borderMuted = new SolidColorBrush(ToColor(palette.BorderMuted));
+        var accent = new SolidColorBrush(ToColor(palette.Accent));
+        var accentHover = new SolidColorBrush(ToColor(palette.AccentHover));
+        var accentInk = new SolidColorBrush(ToColor(palette.AccentInk));
+        var accentOnPanel = new SolidColorBrush(ToColor(palette.AccentOnPanel));
+        var textPrimary = new SolidColorBrush(ToColor(palette.TextPrimary));
+        var textMuted = new SolidColorBrush(ToColor(palette.TextMuted));
+        var warnBg = new SolidColorBrush(isLight ? Color.Parse("#FBE6E2") : Color.Parse("#2A2018"));
+        var warnText = new SolidColorBrush(isLight ? Color.Parse("#8E2419") : Color.Parse("#F6C8C1"));
+        var errorText = new SolidColorBrush(isLight ? Color.Parse("#A12A1C") : StatusOffline);
+
+        window.Background = bgWindow;
+        window.Foreground = new SolidColorBrush(ToColor(palette.TextOnWindow));
+        ApplyPaletteResources(window, palette);
+
+        if (window.Content is Control root)
+        {
+            ApplyControlPalette(
+                root,
+                bgWindow,
+                bgCard,
+                bgInner,
+                bgButton,
+                bgHover,
+                borderMuted,
+                accent,
+                accentHover,
+                accentInk,
+                accentOnPanel,
+                textPrimary,
+                textMuted,
+                warnBg,
+                warnText,
+                errorText);
+        }
+    }
+
+    private static void ApplyControlPalette(
+        Control control,
+        IBrush bgWindow,
+        IBrush bgCard,
+        IBrush bgInner,
+        IBrush bgButton,
+        IBrush bgHover,
+        IBrush borderMuted,
+        IBrush accent,
+        IBrush accentHover,
+        IBrush accentInk,
+        IBrush accentOnPanel,
+        IBrush textPrimary,
+        IBrush textMuted,
+        IBrush warnBg,
+        IBrush warnText,
+        IBrush errorText)
+    {
+        if (Equals(control.Tag, "QrFrame"))
+        {
+            return;
+        }
+
+        if (control is Border border)
+        {
+            if (border.Background is ISolidColorBrush bb)
+            {
+                if (bb.Color == BgCard)
+                {
+                    border.Background = bgCard;
+                }
+                else if (bb.Color == BgInner)
+                {
+                    border.Background = bgInner;
+                }
+                else if (bb.Color == BgWindow)
+                {
+                    border.Background = bgWindow;
+                }
+                else if (bb.Color == Color.Parse("#2A2018"))
+                {
+                    border.Background = warnBg;
+                }
+            }
+
+            if (border.BorderBrush is ISolidColorBrush br && br.Color == BorderMuted)
+            {
+                border.BorderBrush = borderMuted;
+            }
+        }
+        else if (control is TextBlock tb && tb.Foreground is ISolidColorBrush fg)
+        {
+            if (fg.Color == TextPrimary)
+            {
+                tb.Foreground = textPrimary;
+            }
+            else if (fg.Color == TextMuted)
+            {
+                tb.Foreground = textMuted;
+            }
+            else if (fg.Color == Gold)
+            {
+                tb.Foreground = accentOnPanel;
+            }
+            else if (fg.Color == Color.Parse("#F6C8C1"))
+            {
+                tb.Foreground = warnText;
+            }
+            else if (fg.Color == StatusOffline)
+            {
+                tb.Foreground = errorText;
+            }
+        }
+        else if (control is TextBox box)
+        {
+            var isMuted = box.Foreground is ISolidColorBrush boxFg && boxFg.Color == TextMuted;
+            box.Background = bgInner;
+            box.BorderBrush = borderMuted;
+            box.Foreground = isMuted ? textMuted : textPrimary;
+        }
+        else if (control is ComboBox combo)
+        {
+            combo.Background = bgInner;
+            combo.BorderBrush = borderMuted;
+            combo.Foreground = textPrimary;
+        }
+        else if (control is CheckBox check)
+        {
+            check.Foreground = textPrimary;
+        }
+        else if (control is Expander expander)
+        {
+            expander.Background = bgCard;
+            expander.BorderBrush = borderMuted;
+            expander.Foreground = textPrimary;
+        }
+        else if (control is Button button)
+        {
+            if (button.Classes.Contains("goldCta"))
+            {
+                button.Background = accent;
+                button.Foreground = accentInk;
+                button.BorderBrush = accent;
+                button.Resources["ButtonBackgroundPointerOver"] = accentHover;
+                button.Resources["ButtonBackgroundPressed"] = accentHover;
+                button.Resources["ButtonForegroundPointerOver"] = accentInk;
+                button.Resources["ButtonForegroundPressed"] = accentInk;
+            }
+            else if (button.Classes.Contains("secondary"))
+            {
+                button.Background = bgButton;
+                button.Foreground = textPrimary;
+                button.BorderBrush = borderMuted;
+                button.Resources["ButtonBackgroundPointerOver"] = bgHover;
+                button.Resources["ButtonBackgroundPressed"] = bgHover;
+                button.Resources["ButtonForegroundPointerOver"] = textPrimary;
+                button.Resources["ButtonForegroundPressed"] = textPrimary;
+            }
+        }
+
+        if (control is Panel panel)
+        {
+            foreach (var child in panel.Children)
+            {
+                ApplyControlPalette(
+                    child,
+                    bgWindow,
+                    bgCard,
+                    bgInner,
+                    bgButton,
+                    bgHover,
+                    borderMuted,
+                    accent,
+                    accentHover,
+                    accentInk,
+                    accentOnPanel,
+                    textPrimary,
+                    textMuted,
+                    warnBg,
+                    warnText,
+                    errorText);
+            }
+        }
+        else if (control is Decorator decorator && decorator.Child is Control child)
+        {
+            ApplyControlPalette(
+                child,
+                bgWindow,
+                bgCard,
+                bgInner,
+                bgButton,
+                bgHover,
+                borderMuted,
+                accent,
+                accentHover,
+                accentInk,
+                accentOnPanel,
+                textPrimary,
+                textMuted,
+                warnBg,
+                warnText,
+                errorText);
+        }
+        else if (control is ContentControl contentControl && contentControl.Content is Control inner)
+        {
+            ApplyControlPalette(
+                inner,
+                bgWindow,
+                bgCard,
+                bgInner,
+                bgButton,
+                bgHover,
+                borderMuted,
+                accent,
+                accentHover,
+                accentInk,
+                accentOnPanel,
+                textPrimary,
+                textMuted,
+                warnBg,
+                warnText,
+                errorText);
+        }
+    }
 }

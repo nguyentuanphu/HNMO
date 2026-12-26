@@ -663,4 +663,51 @@ public sealed class AvaloniaUiLayoutTests
 
         return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "ClientLauncher.MacOs"));
     }
+
+    [Test]
+    public void MacOsUiFixes_LocalizationCopyMarkupAndPaletteHelpers()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(LauncherLocalization.Get("SettingsWindowed", LauncherLanguage.Vietnamese), Is.EqualTo("Cửa sổ"));
+            Assert.That(LauncherLocalization.Get("NoNewsSummaryNotReady", LauncherLanguage.English), Does.Not.Contain("Select Play"));
+            Assert.That(LauncherLocalization.Get("NoNewsSummaryNotReady", LauncherLanguage.Vietnamese), Does.Not.Contain("Chơi ngay"));
+            Assert.That(LauncherLocalization.Get("SupportCopyCommand", LauncherLanguage.Vietnamese), Is.EqualTo("Sao chép lệnh"));
+            Assert.That(LauncherLocalization.Get("SupportCommandCopied", LauncherLanguage.English), Does.Contain(SupportWindow.GatekeeperCommand));
+            Assert.That(SupportWindow.GatekeeperCommand, Is.EqualTo("xattr -cr HNMO.app"));
+            Assert.That(LauncherThemeColors.IsLight(new BrandRgb(0xF5, 0xF7, 0xFA)), Is.True);
+            Assert.That(LauncherThemeColors.IsLight(new BrandRgb(0x11, 0x16, 0x13)), Is.False);
+        });
+
+        var macOsDir = FindMacOsLauncherProjectDir();
+        var appAxaml = File.ReadAllText(Path.Combine(macOsDir, "App.axaml"));
+        var mainAxaml = File.ReadAllText(Path.Combine(macOsDir, "MainWindow.axaml"));
+        var mainCs = File.ReadAllText(Path.Combine(macOsDir, "MainWindow.axaml.cs"));
+        var settingsAxaml = File.ReadAllText(Path.Combine(macOsDir, "SettingsWindow.axaml"));
+        var supportAxaml = File.ReadAllText(Path.Combine(macOsDir, "SupportWindow.axaml"));
+        var phoneCs = File.ReadAllText(Path.Combine(macOsDir, "PhoneWindow.cs"));
+        var themeCs = File.ReadAllText(Path.Combine(macOsDir, "LauncherThemeColors.cs"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(appAxaml, Does.Contain("VerticalContentAlignment\" Value=\"Center\""));
+            Assert.That(appAxaml, Does.Contain("Padding\" Value=\"12,7\""));
+            Assert.That(appAxaml, Does.Contain("DynamicResource HnmoBtnHoverBack"));
+            Assert.That(appAxaml, Does.Contain("DynamicResource HnmoAccentHover"));
+            Assert.That(mainAxaml, Does.Contain("Padding=\"0,3,0,1\""));
+            Assert.That(mainAxaml, Does.Contain("LineHeight=\"17\""));
+            Assert.That(settingsAxaml, Does.Contain("Margin=\"0,0,14,0\""));
+            Assert.That(supportAxaml, Does.Contain("Margin=\"0,0,14,0\""));
+            Assert.That(supportAxaml, Does.Contain("CopyGatekeeperCommandButton"));
+            Assert.That(mainCs, Does.Contain("NoNewsSummaryNotReady"));
+            Assert.That(mainCs, Does.Contain("new UpdateConfirmWindow(plan.TargetVersion, sizeMb, this._language, this._palette)"));
+            Assert.That(mainCs, Does.Contain("new SettingsWindow(this.ResolveActiveClientRoot(), this._language, this._settings, this._userDataDir, this._palette)"));
+            Assert.That(mainCs, Does.Contain("new NewsModalWindow(this._selectedServer, this._language, this._palette)"));
+            Assert.That(mainCs, Does.Contain("new PhoneWindow(server, this._language, this._palette)"));
+            Assert.That(mainCs, Does.Contain("new ServerInputWindow(this._language, this._palette)"));
+            Assert.That(phoneCs, Does.Contain("Tag = \"QrFrame\""));
+            Assert.That(themeCs, Does.Contain("CheckBoxCheckBackgroundFillChecked"));
+            Assert.That(themeCs, Does.Contain("SliderTrackValueFill"));
+        });
+    }
 }

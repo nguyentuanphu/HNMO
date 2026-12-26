@@ -16,6 +16,7 @@ internal sealed class PhoneCode : StackPanel
     private readonly TextBlock _title = Ui.Text(string.Empty, bold: true);
     private readonly TextBlock _address = Ui.Text(string.Empty, brush: Ui.Muted);
     private readonly Image _picture = new() { Width = 168, Height = 168, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly Border _pictureFrame;
     private byte[]? _shown;
 
     public PhoneCode()
@@ -24,11 +25,20 @@ internal sealed class PhoneCode : StackPanel
         this.Spacing = 6;
         this.Margin = new Thickness(0, 0, 18, 8);
         RenderOptions.SetBitmapInterpolationMode(this._picture, BitmapInterpolationMode.None);
-        this.Children.AddRange([this._title, this._picture, this._address]);
+        this._pictureFrame = new Border
+        {
+            Background = Brushes.White,
+            Padding = new Thickness(6),
+            CornerRadius = new CornerRadius(6),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Tag = HNMO.Tray.ThemeRole.Fixed,
+            Child = this._picture,
+        };
+        this.Children.AddRange([this._title, this._pictureFrame, this._address]);
     }
 
     /// <summary>Gets a value indicating whether a code is shown.</summary>
-    internal bool HasPicture => this._picture is { IsVisible: true, Source: not null };
+    internal bool HasPicture => this._pictureFrame.IsVisible && this._picture.Source is not null;
 
     /// <summary>Gets the text below the code.</summary>
     internal string AddressText => this._address.Text ?? string.Empty;
@@ -42,7 +52,7 @@ internal sealed class PhoneCode : StackPanel
     {
         this._title.Text = title;
         this._address.Text = url ?? missing;
-        this._picture.IsVisible = png is not null;
+        this._pictureFrame.IsVisible = png is not null;
         if (png is null || (this._shown is { } shown && shown.AsSpan().SequenceEqual(png)))
         {
             return;

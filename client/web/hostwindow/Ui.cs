@@ -105,6 +105,7 @@ internal static class Ui
         {
             ButtonKind.Primary when theme is not null => (ToBrush(theme.Accent), ToBrush(theme.AccentInk), ToBrush(theme.Accent)),
             ButtonKind.Primary => (Green, PrimaryText, Green),
+            ButtonKind.Danger when theme is not null => (RedBackFor(theme), RedFor(theme), RedBorderFor(theme)),
             ButtonKind.Danger => (RedBack, Red, DangerBorder),
             _ when theme is not null => (ToBrush(theme.ButtonBack), ToBrush(theme.ButtonFore), ToBrush(theme.ButtonBorder)),
             _ => (ButtonBack, Light, ButtonBorder),
@@ -112,19 +113,71 @@ internal static class Ui
         Paint(button, back, fore, border, theme);
     }
 
+    public static bool IsLight(HNMO.Tray.HostWindowTheme theme) => IsLightRgb(theme.BgWindow);
+
     public static bool IsLightRgb(HNMO.ClientLauncher.Core.BrandRgb rgb) =>
         (0.299 * rgb.R) + (0.587 * rgb.G) + (0.114 * rgb.B) >= 140;
 
     public static SolidColorBrush ToBrush(HNMO.ClientLauncher.Core.BrandRgb rgb) =>
         new(Color.FromRgb(rgb.R, rgb.G, rgb.B));
 
+    public static IBrush GreenFor(HNMO.Tray.HostWindowTheme theme) => IsLight(theme) ? LightGreen : Green;
+
+    public static IBrush GreenBackFor(HNMO.Tray.HostWindowTheme theme) => IsLight(theme) ? LightGreenBack : GreenBack;
+
+    public static IBrush GreenBorderFor(HNMO.Tray.HostWindowTheme theme) => IsLight(theme) ? LightGreenBorder : Line;
+
+    public static IBrush AmberFor(HNMO.Tray.HostWindowTheme theme) => IsLight(theme) ? LightAmber : Amber;
+
+    public static IBrush AmberBackFor(HNMO.Tray.HostWindowTheme theme) => IsLight(theme) ? LightAmberBack : AmberBack;
+
+    public static IBrush RedFor(HNMO.Tray.HostWindowTheme theme) => IsLight(theme) ? LightRed : Red;
+
+    public static IBrush RedBackFor(HNMO.Tray.HostWindowTheme theme) => IsLight(theme) ? LightRedBack : RedBack;
+
+    public static IBrush RedBorderFor(HNMO.Tray.HostWindowTheme theme) => IsLight(theme) ? LightRedBorder : DangerBorder;
+
+    public static IBrush NoticeBackFor(HNMO.Tray.HostWindowTheme theme) => IsLight(theme) ? LightNoticeBack : NoticeBack;
+
+    public static IBrush NoticeBorderFor(HNMO.Tray.HostWindowTheme theme) => IsLight(theme) ? LightNoticeBorder : DarkNoticeBorder;
+
+    public static IBrush NoticeForeFor(HNMO.Tray.HostWindowTheme theme) => IsLight(theme) ? LightNoticeFore : NoticeLight;
+
+    public static IBrush NeutralBackFor(HNMO.Tray.HostWindowTheme theme) => IsLight(theme) ? LightNeutralBack : NeutralBack;
+
+    public static IBrush MutedFor(HNMO.Tray.HostWindowTheme theme) => ToBrush(theme.TextMuted);
+
+    public static IBrush TrackFor(HNMO.Tray.HostWindowTheme theme) => IsLight(theme) ? LightTrack : CardInner;
+
+    private static readonly IBrush LightGreen = Brush.Parse("#1d6b38");
+    private static readonly IBrush LightGreenBack = Brush.Parse("#e1f2e6");
+    private static readonly IBrush LightGreenBorder = Brush.Parse("#95c7a4");
+    private static readonly IBrush LightAmber = Brush.Parse("#8a5700");
+    private static readonly IBrush LightAmberBack = Brush.Parse("#fdf2dc");
+    private static readonly IBrush LightRed = Brush.Parse("#a12a1c");
+    private static readonly IBrush LightRedBack = Brush.Parse("#fbe6e2");
+    private static readonly IBrush LightRedBorder = Brush.Parse("#e0a69c");
+    private static readonly IBrush LightNoticeBack = Brush.Parse("#fbf3e1");
+    private static readonly IBrush LightNoticeBorder = Brush.Parse("#e2c78c");
+    private static readonly IBrush DarkNoticeBorder = Brush.Parse("#594a33");
+    private static readonly IBrush LightNoticeFore = Brush.Parse("#6b4a08");
+    private static readonly IBrush LightNeutralBack = Brush.Parse("#e4e9ee");
+    private static readonly IBrush LightTrack = Brush.Parse("#dde3ea");
+    private static readonly IBrush DisabledDarkBack = Brush.Parse("#222824");
+    private static readonly IBrush DisabledDarkFore = Brush.Parse("#6f7a72");
+    private static readonly IBrush DisabledDarkBorder = Brush.Parse("#36403a");
+    private static readonly IBrush DisabledLightBack = Brush.Parse("#e6eaef");
+    private static readonly IBrush DisabledLightFore = Brush.Parse("#747e88");
+    private static readonly IBrush DisabledLightBorder = Brush.Parse("#c7cfd8");
+
     /// <summary>Gives a button its colours, also under the mouse and while it is locked.</summary>
     public static void Paint(Button button, IBrush back, IBrush fore, IBrush border, HNMO.Tray.HostWindowTheme? theme = null)
     {
+        var light = theme is not null && IsLight(theme);
         var hoverBorder = theme is not null ? ToBrush(theme.TextPrimary) : Light;
-        var disabledBack = theme is not null ? ToBrush(theme.BgInner) : CardInner;
-        var disabledFore = theme is not null ? ToBrush(theme.TextMuted) : Muted;
-        var disabledBorder = theme is not null ? ToBrush(theme.DisabledBorder) : Line;
+        var disabledBack = light ? DisabledLightBack : DisabledDarkBack;
+        var disabledFore = light ? DisabledLightFore : DisabledDarkFore;
+        var disabledBorder = light ? DisabledLightBorder : DisabledDarkBorder;
         button.Background = back;
         button.Foreground = fore;
         button.BorderBrush = border;
@@ -142,26 +195,30 @@ internal static class Ui
 
     public static CheckBox Check(string text, bool on) => new() { Content = text, IsChecked = on, Foreground = Light, FontSize = 12.5, Margin = new Thickness(0, 0, 10, 0), MinHeight = 28 };
 
-    public static (IBrush Back, IBrush Fore) Tone(string tone) => tone switch
+    public static (IBrush Back, IBrush Fore) Tone(string tone) => Tone(tone, HNMO.Tray.HostWindowTheme.Default);
+
+    public static (IBrush Back, IBrush Fore) Tone(string tone, HNMO.Tray.HostWindowTheme theme) => tone switch
     {
-        "healthy" => (GreenBack, Green),
-        "warn" => (AmberBack, Amber),
-        "bad" => (RedBack, Red),
-        _ => (NeutralBack, Muted),
+        "healthy" => (GreenBackFor(theme), GreenFor(theme)),
+        "warn" => (AmberBackFor(theme), AmberFor(theme)),
+        "bad" => (RedBackFor(theme), RedFor(theme)),
+        _ => (NeutralBackFor(theme), MutedFor(theme)),
     };
 
-    public static (IBrush Back, IBrush Fore) RealmTone(string state) => state switch
+    public static (IBrush Back, IBrush Fore) RealmTone(string state) => RealmTone(state, HNMO.Tray.HostWindowTheme.Default);
+
+    public static (IBrush Back, IBrush Fore) RealmTone(string state, HNMO.Tray.HostWindowTheme theme) => state switch
     {
-        "ready" => (GreenBack, Green),
-        "starting" or "restarting" => (AmberBack, Amber),
-        _ => (NeutralBack, Muted),
+        "ready" => (GreenBackFor(theme), GreenFor(theme)),
+        "starting" or "restarting" => (AmberBackFor(theme), AmberFor(theme)),
+        _ => (NeutralBackFor(theme), MutedFor(theme)),
     };
 
-    public static ScrollViewer Page(params Control[] rows)
+    public static StackPanel Page(params Control[] rows)
     {
-        var stack = new StackPanel { Margin = new Thickness(6, 14, 18, 6) };
+        var stack = new StackPanel { Margin = new Thickness(6, 14, 18, 12) };
         stack.Children.AddRange(rows);
-        return new ScrollViewer { Content = stack, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        return stack;
     }
 
     /// <summary>Three cards of the same width.</summary>

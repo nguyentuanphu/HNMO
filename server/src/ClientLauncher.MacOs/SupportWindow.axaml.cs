@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using HNMO.ClientLauncher.Core;
@@ -18,7 +19,11 @@ using HNMO.ClientLauncher.Core;
 /// </summary>
 public sealed partial class SupportWindow : Window
 {
+    /// <summary>The macOS command shown in the support tip and copied by its button.</summary>
+    public const string GatekeeperCommand = "xattr -cr HNMO.app";
+
     private readonly LauncherLanguage _uiLanguage;
+    private readonly LauncherBrandPalette _palette;
     private readonly SavedServerEntry? _server;
     private readonly ICredentialStore _credentialStore;
     private readonly Func<Task<(bool Ok, string Message)>> _onRepairRequested;
@@ -57,6 +62,7 @@ public sealed partial class SupportWindow : Window
     /// <param name="credentialStore">Keychain credential store.</param>
     /// <param name="onRepairRequested">Repair callback returning success status and human-readable result message.</param>
     /// <param name="onExportReportRequested">Report export callback returning archive path.</param>
+    /// <param name="palette">Optional active brand palette.</param>
     public SupportWindow(
         string clientRoot,
         LauncherLanguage uiLanguage,
@@ -64,12 +70,14 @@ public sealed partial class SupportWindow : Window
         IReadOnlyList<SavedServerEntry> servers,
         ICredentialStore credentialStore,
         Func<Task<(bool Ok, string Message)>> onRepairRequested,
-        Func<string> onExportReportRequested)
+        Func<string> onExportReportRequested,
+        LauncherBrandPalette? palette = null)
     {
         this.InitializeComponent();
         _ = clientRoot;
         _ = servers;
         this._uiLanguage = uiLanguage;
+        this._palette = palette ?? LauncherBrandPalette.Default;
         this._server = server;
         this._credentialStore = credentialStore;
         this._onRepairRequested = onRepairRequested;
@@ -121,8 +129,41 @@ public sealed partial class SupportWindow : Window
             tipText.Text = LauncherLocalization.Get("SupportMacGatekeeperTip", this._uiLanguage);
         }
 
+        if (this.FindControl<Button>("CopyGatekeeperCommandButton") is { } copyBtn)
+        {
+            copyBtn.Content = LauncherLocalization.Get("SupportCopyCommand", this._uiLanguage);
+            copyBtn.Click += (_, _) => _ = this.CopyGatekeeperCommandAsync();
+        }
+
         this.PopulateCommunityLinks();
         this.PopulateCredentialSection();
+        LauncherThemeColors.ApplyWindowPalette(this, this._palette);
+    }
+
+    private async Task CopyGatekeeperCommandAsync()
+    {
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is null)
+            {
+                this.ShowFeedback(GatekeeperCommand, isError: false);
+                return;
+            }
+
+            await clipboard.SetTextAsync(GatekeeperCommand).ConfigureAwait(true);
+            if (!this._isClosed)
+            {
+                this.ShowFeedback(LauncherLocalization.Get("SupportCommandCopied", this._uiLanguage), isError: false);
+            }
+        }
+        catch (Exception exception)
+        {
+            if (!this._isClosed)
+            {
+                this.ShowFeedback(LauncherFailureMessages.FormatException(exception, this._uiLanguage), isError: true);
+            }
+        }
     }
 
     private void PopulateCommunityLinks()
@@ -426,8 +467,12 @@ public sealed partial class SupportWindow : Window
             return;
         }
 
+        var isLight = LauncherThemeColors.IsLight(this._palette.BgWindow);
+        var color = isError
+            ? (isLight ? Color.Parse("#A12A1C") : LauncherThemeColors.StatusOffline)
+            : (isLight ? Color.Parse("#1D6B38") : LauncherThemeColors.StatusOnline);
         this._feedbackText.IsVisible = true;
         this._feedbackText.Text = text;
-        this._feedbackText.Foreground = new SolidColorBrush(isError ? LauncherThemeColors.StatusOffline : LauncherThemeColors.StatusOnline);
+        this._feedbackText.Foreground = new SolidColorBrush(color);
     }
 }
