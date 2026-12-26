@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using System.Diagnostics.Metrics;
 using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
@@ -33,6 +34,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     private const int DefaultRecoveryInterval = 3000;
 
     private static readonly TimeSpan EndLimit = TimeSpan.FromSeconds(10);
+    private static readonly Meter Meter = new(MeterName);
+    private static readonly UpDownCounter<int> PlayerCounter = Meter.CreateUpDownCounter<int>("PlayerCount");
+    private static readonly UpDownCounter<int> MapCounter = Meter.CreateUpDownCounter<int>("MapCount");
 
     private readonly Lock _lock = new();
     private readonly Dictionary<(short Number, int Discriminator), TaskCompletionSource<GameMap?>> _maps = [];
@@ -351,6 +355,8 @@ public class GameContext : IGameContext, IAsyncDisposable
             {
                 return false;
             }
+
+            PlayerCounter.Add(1);
         }
 
         player.PlayerDisconnected += this.OnPlayerDisconnectedAsync;
@@ -509,6 +515,7 @@ public class GameContext : IGameContext, IAsyncDisposable
             foreach (var map in this.Maps)
             {
                 map.Clear();
+                MapCounter.Add(-1);
             }
         }
         finally
@@ -569,6 +576,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 if (!this._isDisposed)
                 {
                     source.SetResult(map);
+                    MapCounter.Add(1);
                     return;
                 }
             }
@@ -598,7 +606,10 @@ public class GameContext : IGameContext, IAsyncDisposable
         player.PlayerState.StateChanged -= this.OnPlayerStateChanged;
         lock (this._lock)
         {
-            this._players.Remove(player);
+            if (this._players.Remove(player))
+            {
+                PlayerCounter.Add(-1);
+            }
         }
     }
 

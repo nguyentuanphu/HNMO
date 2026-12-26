@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using System.Diagnostics.Metrics;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Views;
@@ -17,6 +18,9 @@ using HNMO.GameLogic.Views.Party;
 /// </remarks>
 public sealed class Party
 {
+    private static readonly Meter Meter = new("HNMO.GameLogic.Party");
+    private static readonly UpDownCounter<int> Count = Meter.CreateUpDownCounter<int>("PartyCount");
+
     private readonly Lock _lock = new();
     private readonly GameConfiguration _configuration;
     private readonly LatestViews _healthViews = new();
@@ -114,6 +118,7 @@ public sealed class Party
                 return false;
             }
 
+            Count.Add(1);
             this.Change([master, member]);
         }
 
@@ -186,6 +191,7 @@ public sealed class Party
 
             this._isClosed = true;
             this._members = [];
+            Count.Add(-1);
             return;
         }
 

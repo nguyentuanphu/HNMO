@@ -33,6 +33,7 @@
     <ProjectReference Include="..\Persistence.Initialization\HNMO.Core.Persistence.Initialization.csproj" />
     <ProjectReference Include="..\PlugIns\HNMO.Core.PlugIns.csproj" />
     <ProjectReference Include="..\SmallServers\HNMO.Core.SmallServers.csproj" />
+    <ProjectReference Include="..\Telemetry\HNMO.Core.Telemetry.csproj" />
   </ItemGroup>
 
 </Project>

@@ -14,7 +14,10 @@ using HNMO.GameLogic.Views.Trade;
 /// </remarks>
 public class BaseTradeAction
 {
-    private static readonly Meter Meter = new("HNMO.GameLogic.PlayerActions.Trade");
+    /// <summary>The name of the meter for trades.</summary>
+    internal const string MeterName = "HNMO.GameLogic.PlayerActions.Trade";
+
+    private static readonly Meter Meter = new(MeterName);
     private static readonly Counter<int> FinishedTrades = Meter.CreateCounter<int>("FinishedTradesCount");
     private static readonly Counter<int> CancelledTrades = Meter.CreateCounter<int>("CancelledTradesCount");
 

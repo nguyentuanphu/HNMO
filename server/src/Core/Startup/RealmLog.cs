@@ -7,6 +7,7 @@ namespace HNMO.Startup;
 using Microsoft.Extensions.Configuration;
 using Serilog;
 using Serilog.Core;
+using Serilog.Extensions.Logging;
 
 /// <summary>Makes the log of a realm.</summary>
 public static class RealmLog
@@ -27,11 +28,17 @@ public static class RealmLog
     /// <summary>Makes the log.</summary>
     /// <param name="configuration">The settings of the program.</param>
     /// <param name="extensions">Adds more targets.</param>
+    /// <param name="providers">More targets which are only known when the host is there; <c>null</c> without any.</param>
     /// <returns>The log.</returns>
-    public static Logger Create(IConfiguration configuration, HostExtensions extensions)
+    public static Logger Create(IConfiguration configuration, HostExtensions extensions, LoggerProviderCollection? providers = null)
     {
         var settings = new LoggerConfiguration().ReadFrom.Configuration(configuration).Enrich.FromLogContext();
         extensions.AddLogTargets(settings);
+        if (providers is not null)
+        {
+            settings.WriteTo.Providers(providers);
+        }
+
         return settings.CreateLogger();
     }
 }

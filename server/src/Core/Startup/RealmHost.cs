@@ -12,11 +12,13 @@ using HNMO.Network;
 using HNMO.Persistence;
 using HNMO.Persistence.EntityFramework;
 using HNMO.Persistence.InMemory;
+using HNMO.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Serilog;
+using Serilog.Extensions.Logging;
 
 /// <summary>Runs all servers of one realm in this process.</summary>
 /// <param name="extensions">What HNMO adds to the start.</param>
@@ -57,6 +59,8 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         }
 
         Serilog.Core.Logger? log = null;
+        LoggerProviderCollection? collectors = null;
+        IHost? host = null;
         try
         {
             this._extensions.CheckProgram();
@@ -64,8 +68,11 @@ public sealed class RealmHost(HostExtensions? extensions = null)
             var configuration = this.ReadConfiguration();
             args = StartupDevPreset.NormalizeArgs(args, this.GetVariable);
             RealmLog.MovePaths(configuration, realm);
-            log = RealmLog.Create(configuration, this._extensions);
-            using var host = this.CreateHost(realm, args, configuration, log);
+
+            // The log is made before the host, but only the host knows where a collector gets it from.
+            collectors = configuration.IsOtlpExportConfigured() ? new LoggerProviderCollection() : null;
+            log = RealmLog.Create(configuration, this._extensions, collectors);
+            host = this.CreateHost(realm, args, configuration, log, collectors);
             await this.RunHostAsync(host, realm, cancellationToken).ConfigureAwait(false);
             return 0;
         }
@@ -92,11 +99,24 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         }
         finally
         {
+            // The log goes to a collector through the host. So the host must live until the last message is there.
+            host?.Services.FlushLogs();
+            host?.Dispose();
+            collectors?.Dispose();
             if (log is not null)
             {
                 await log.DisposeAsync().ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>Sends numbers, traces and the log to a collector. All realms have the same name there.</summary>
+    private static void AddTelemetry(HostApplicationBuilder builder)
+    {
+        var meters = new MetricsRegistry();
+        meters.AddNetworkMeters();
+        meters.AddMeters(GameLogic.Metrics.Meters);
+        builder.AddOpenTelemetry("hnmo").AddOpenTelemetryMetrics(meters);
     }
 
     /// <summary>Uses the stored way to find the own address, if the settings of the program have none. An argument wins over both.</summary>
@@ -145,7 +165,7 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         return result;
     }
 
-    private IHost CreateHost(RealmProfile realm, string[] args, ConfigurationManager configuration, Serilog.ILogger log)
+    private IHost CreateHost(RealmProfile realm, string[] args, ConfigurationManager configuration, Serilog.ILogger log, LoggerProviderCollection? collectors)
     {
         if (!ProtocolKeyStore.IsConfigured)
         {
@@ -154,7 +174,12 @@ public sealed class RealmHost(HostExtensions? extensions = null)
 
         var options = new StartupOptions(args, this.GetVariable);
         var builder = new HostApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true, Configuration = configuration });
-        builder.Services.AddSerilog(log);
+        if (collectors is not null)
+        {
+            AddTelemetry(builder);
+        }
+
+        builder.Services.AddSerilog(log, providers: collectors);
         if (options.IsDemo)
         {
             builder.Services.AddSingleton<IMigratableDatabaseContextProvider>(x => new InMemoryPersistenceContextProvider(x.GetRequiredService<ConfigurationChangeSwitch>()));

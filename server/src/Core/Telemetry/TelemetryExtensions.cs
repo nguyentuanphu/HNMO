@@ -8,7 +8,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using OpenTelemetry;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -22,6 +24,7 @@ public static class TelemetryExtensions
     private const string HttpInstrumentationName = "System.Net.Http";
     private const string NpgsqlInstrumentationName = "Npgsql";
     private const string RuntimeMeterName = "System.Runtime";
+    private const int FlushTimeoutMilliseconds = 5000;
 
     /// <summary>
     /// Determines whether an OTLP collector endpoint is configured with a non-whitespace value.
@@ -41,6 +44,18 @@ public static class TelemetryExtensions
     /// <param name="serviceName">The logical OTLP resource <c>service.name</c> value.</param>
     /// <returns>The same <paramref name="builder"/> instance for chaining.</returns>
     public static WebApplicationBuilder AddOpenTelemetry(this WebApplicationBuilder builder, string serviceName)
+    {
+        ((IHostApplicationBuilder)builder).AddOpenTelemetry(serviceName);
+        return builder;
+    }
+
+    /// <summary>
+    /// Does the same as <see cref="AddOpenTelemetry(WebApplicationBuilder, string)"/> for a host which isn't a web application.
+    /// </summary>
+    /// <param name="builder">The builder being configured.</param>
+    /// <param name="serviceName">The logical OTLP resource <c>service.name</c> value.</param>
+    /// <returns>The same <paramref name="builder"/> instance for chaining.</returns>
+    public static IHostApplicationBuilder AddOpenTelemetry(this IHostApplicationBuilder builder, string serviceName)
     {
         var fallbackLoggingSource = new MemoryConfigurationSource
         {
@@ -89,6 +104,18 @@ public static class TelemetryExtensions
     /// <returns>The same <paramref name="builder"/> instance for chaining.</returns>
     public static WebApplicationBuilder AddOpenTelemetryMetrics(this WebApplicationBuilder builder, MetricsRegistry registry)
     {
+        ((IHostApplicationBuilder)builder).AddOpenTelemetryMetrics(registry);
+        return builder;
+    }
+
+    /// <summary>
+    /// Does the same as <see cref="AddOpenTelemetryMetrics(WebApplicationBuilder, MetricsRegistry)"/> for a host which isn't a web application.
+    /// </summary>
+    /// <param name="builder">The builder being configured.</param>
+    /// <param name="registry">The populated application metrics registry.</param>
+    /// <returns>The same <paramref name="builder"/> instance for chaining.</returns>
+    public static IHostApplicationBuilder AddOpenTelemetryMetrics(this IHostApplicationBuilder builder, MetricsRegistry registry)
+    {
         var subscribedMeters = registry.Meters.ToArray();
 
         builder.Services
@@ -99,5 +126,15 @@ public static class TelemetryExtensions
                 .AddMeter(RuntimeMeterName, HttpInstrumentationName, NpgsqlInstrumentationName));
 
         return builder;
+    }
+
+    /// <summary>
+    /// Sends what is still waiting in the log. When the services are disposed, it's too late for that.
+    /// </summary>
+    /// <param name="services">The services of the host.</param>
+    /// <remarks>Without telemetry, it does nothing. It doesn't wait longer than five seconds.</remarks>
+    public static void FlushLogs(this IServiceProvider services)
+    {
+        services.GetService<LoggerProvider>()?.ForceFlush(FlushTimeoutMilliseconds);
     }
 }
