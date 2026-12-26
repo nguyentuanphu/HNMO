@@ -97,6 +97,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     private CancellationTokenSource? _exitCts;
     private WebApplication? _startingAdminHost;
     private ChatLogBatchSink? _chatLogBatchSink;
+    private bool _testAccountsAreNew;
     private SharedCoinUpkeep? _sharedCoinUpkeep;
 
     /// <summary>
@@ -1850,6 +1851,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             contextProvider = await this.PrepareRepositoryProviderAsync(reinit, initWorld, version, loggerFactory, changeListener).ConfigureAwait(false);
             await this.MoveSeasonNinePortsAsync().ConfigureAwait(false);
             await this.UseSharedAccountsAsync(loggerFactory, cancellationToken: CancellationToken.None).ConfigureAwait(false);
+            await this.ShareNewTestAccountsAsync().ConfigureAwait(false);
             await this.RecoverSharedCoinsAsync(contextProvider).ConfigureAwait(false);
             await this.GiveMissedWelcomeCoinsAsync().ConfigureAwait(false);
         }
@@ -1887,6 +1889,23 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     private static string SeasonLabel => HostMode == HnmoHostMode.Shared
         ? "Shared Host"
         : HnmoSeasonInstance.Describe(HnmoSeasonInstance.Current).DisplayName;
+
+    /// <summary>
+    /// A login is checked in the shared database, so the test accounts which this start made in the season's own
+    /// database have to be there as well. Only after this program made them, never for an existing database.
+    /// </summary>
+    private async Task ShareNewTestAccountsAsync()
+    {
+        if (!this._testAccountsAreNew
+            || SharedAccountStore.Current is not PostgresSharedAccountStore { IsSeparateDatabase: true } sharedStore
+            || PersistenceContextProvider.ResolveConnectionString() is not { Length: > 0 } connectionString)
+        {
+            return;
+        }
+
+        var added = await sharedStore.AddMissingAccountsAsync(connectionString, HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.SeededLoginNames).ConfigureAwait(false);
+        this._logger.Information("{Season}: {Count} test account(s) added to the shared accounts.", SeasonLabel, added);
+    }
 
     /// <summary>
     /// A Season 9 or Arena program takes logins and coins from the shared (Season 6.3) database (owner's decisions,
@@ -2561,6 +2580,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             }
 
             await this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts).ConfigureAwait(false);
+            this._testAccountsAreNew = createTestAccounts;
             if (PersistenceContextProvider.ResolveConnectionString() is { } initConnString)
             {
                 await PostgresBootstrap.EnsureSharedSchemaAsync(initConnString, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
