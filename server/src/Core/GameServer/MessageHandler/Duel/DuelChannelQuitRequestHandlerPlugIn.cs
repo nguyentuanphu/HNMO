@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Duel;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Duel;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Stops watching a duel.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DuelChannelQuitRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.DuelChannelQuitRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("47E7FBBD-F5FE-41D1-8086-934D4DE86828")]
 [MinimumClient(4, 0, ClientLanguage.Invariant)]
 [BelongsToGroup(DuelGroupHandlerPlugIn.GroupKey)]

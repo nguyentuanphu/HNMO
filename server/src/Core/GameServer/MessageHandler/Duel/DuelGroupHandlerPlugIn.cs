@@ -4,8 +4,10 @@
 
 namespace HNMO.GameServer.MessageHandler.Duel;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameServer.Properties;
 using Microsoft.Extensions.Logging;
 
 /// <summary>The packets about duels.</summary>
@@ -13,6 +15,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="manager">The plug-ins.</param>
 /// <param name="loggerFactory">Makes the loggers.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DuelGroupHandlerPlugIn_Name), Description = nameof(PlugInResources.DuelGroupHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("88A8E1DB-C3EC-45A0-98F9-E9DA6F17373C")]
 [MinimumClient(4, 0, ClientLanguage.Invariant)]
 public class DuelGroupHandlerPlugIn(IClientVersionProvider clientVersionProvider, PlugInManager manager, ILoggerFactory loggerFactory)

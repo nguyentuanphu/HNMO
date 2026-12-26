@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Asks for the state of the castle siege.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeStatusHandlerPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeStatusHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3E5E1A6A-A064-4F3E-8E96-B52860931601")]
 [BelongsToGroup(CastleSiegeGroupHandlerPlugIn.GroupKey)]
 public class CastleSiegeStatusHandlerPlugIn : CastleSiegePacketHandler, ISubPacketHandlerPlugIn

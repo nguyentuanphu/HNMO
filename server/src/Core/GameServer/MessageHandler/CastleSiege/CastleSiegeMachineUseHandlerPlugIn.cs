@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Fires with a siege machine.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeMachineUseHandlerPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeMachineUseHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A65E70D4-4BF9-4A03-A640-7B329FC1582D")]
 [BelongsToGroup(CastleSiegeMachineGroupHandlerPlugIn.GroupKey)]
 public class CastleSiegeMachineUseHandlerPlugIn : CastleSiegePacketHandler, ISubPacketHandlerPlugIn

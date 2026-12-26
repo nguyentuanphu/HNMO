@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Guild;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Guild;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Founds a guild.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GuildCreateHandlerPlugIn_Name), Description = nameof(PlugInResources.GuildCreateHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("0AAE71C1-72DF-47D6-AF88-CDDC5D5C7311")]
 [MinimumClient(1, 0, ClientLanguage.Invariant)]
 public class GuildCreateHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn

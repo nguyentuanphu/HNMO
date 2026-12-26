@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.Trade;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Trade;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 using TradeButtonState = HNMO.GameLogic.Views.Trade.TradeButtonState;
 
 /// <summary>Presses the button with which a player agrees to a trade, or takes that back.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.TradeButtonHandlerPlugIn_Name), Description = nameof(PlugInResources.TradeButtonHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("4E70BDEC-C890-4E7D-93A9-1801F821F322")]
 public class TradeButtonHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

@@ -4,13 +4,16 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Handles messages which more than one player gets, and commands.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ChatMessageHandlerPlugIn_Name), Description = nameof(PlugInResources.ChatMessageHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("EDECCEC6-9DC7-499F-8658-EAF94498BDEE")]
 public class ChatMessageHandlerPlugIn : ChatMessageBaseHandlerPlugIn, IPacketHandlerPlugIn
 {

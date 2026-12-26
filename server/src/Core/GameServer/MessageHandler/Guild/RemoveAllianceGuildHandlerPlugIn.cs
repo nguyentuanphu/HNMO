@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Guild;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Guild;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Removes a guild from the alliance.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.RemoveAllianceGuildHandlerPlugIn_Name), Description = nameof(PlugInResources.RemoveAllianceGuildHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D5E6F7A8-B9C0-4D1E-2F3A-4B5C6D7E8F9A")]
 [BelongsToGroup(AllianceGroupHandlerPlugIn.GroupKey)]
 public class RemoveAllianceGuildHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

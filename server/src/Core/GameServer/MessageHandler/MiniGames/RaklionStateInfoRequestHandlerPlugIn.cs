@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.World;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Asks how far the event in the hatchery of Raklion is.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.RaklionStateInfoRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.RaklionStateInfoRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8F4D2A63-7C19-4B5E-A0D8-3E6C1B9F7A24")]
 [BelongsToGroup(KanturuGroupHandlerPlugIn.GroupKey)]
 public class RaklionStateInfoRequestHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

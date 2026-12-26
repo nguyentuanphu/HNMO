@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Guild;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Guild;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Answers somebody who wants to join the guild.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GuildRequestAnswerHandlerPlugIn_Name), Description = nameof(PlugInResources.GuildRequestAnswerHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("30828257-EC3A-4B99-981D-EC105FC5E82E")]
 public class GuildRequestAnswerHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

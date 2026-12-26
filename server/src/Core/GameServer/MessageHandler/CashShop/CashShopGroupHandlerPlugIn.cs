@@ -4,8 +4,10 @@
 
 namespace HNMO.GameServer.MessageHandler.CashShop;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameServer.Properties;
 using Microsoft.Extensions.Logging;
 
 /// <summary>The packets about the cash shop.</summary>
@@ -13,6 +15,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="manager">The plug-ins.</param>
 /// <param name="loggerFactory">Makes the loggers.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CashShopGroupHandlerPlugIn_Name), Description = nameof(PlugInResources.CashShopGroupHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9FDA2830-43CA-46F6-A6E8-BA6FEDF6AF74")]
 public class CashShopGroupHandlerPlugIn(IClientVersionProvider clientVersionProvider, PlugInManager manager, ILoggerFactory loggerFactory)
     : GroupPacketHandlerPlugIn(clientVersionProvider, manager, loggerFactory)

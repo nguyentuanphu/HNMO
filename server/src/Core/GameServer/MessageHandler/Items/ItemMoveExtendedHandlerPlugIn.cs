@@ -4,13 +4,16 @@
 
 namespace HNMO.GameServer.MessageHandler.Items;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Moves an item with the client which doesn't send the item itself.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ItemMoveExtendedHandlerPlugIn_Name), Description = nameof(PlugInResources.ItemMoveExtendedHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F68AFB2B-CEE0-420E-89F2-30694045ED46")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class ItemMoveExtendedHandlerPlugIn : ItemMoveHandlerPlugInBase, IPacketHandlerPlugIn

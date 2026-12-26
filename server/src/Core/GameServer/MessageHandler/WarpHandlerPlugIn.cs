@@ -4,6 +4,7 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
@@ -11,9 +12,11 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.Properties;
 using HNMO.Network.Packets.ClientToServer;
+using PlugInResources = HNMO.GameServer.Properties.PlugInResources;
 
 /// <summary>Lets a player warp to a place of the list.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.WarpHandlerPlugIn_Name), Description = nameof(PlugInResources.WarpHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3D261A26-4357-4367-B999-703EA936F4E9")]
 public class WarpHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Character;
 using HNMO.GameLogic.Views.Login;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Shows a player its characters.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CharacterListRequestPacketHandlerPlugIn_Name), Description = nameof(PlugInResources.CharacterListRequestPacketHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("EBB70865-EF6B-4178-A84A-F94015900812")]
 [BelongsToGroup(CharacterGroupHandlerPlugIn.GroupKey)]
 public class CharacterListRequestPacketHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

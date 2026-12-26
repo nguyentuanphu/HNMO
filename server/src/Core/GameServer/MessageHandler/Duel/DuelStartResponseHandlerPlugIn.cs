@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.Duel;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Duel;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Answers the question for a duel.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DuelStartResponseHandlerPlugIn_Name), Description = nameof(PlugInResources.DuelStartResponseHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("C2A7FD08-3F93-467E-AE8B-13F97B7F7888")]
 [MinimumClient(4, 0, ClientLanguage.Invariant)]
 [BelongsToGroup(DuelGroupHandlerPlugIn.GroupKey)]

@@ -4,13 +4,16 @@
 
 namespace HNMO.GameServer.MessageHandler.Items;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Repairs one item, or all of them, with an old client.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ItemRepairHandlerPlugIn075_Name), Description = nameof(PlugInResources.ItemRepairHandlerPlugIn075_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A7F3C8E2-4B19-4D6E-9C01-2F5E8A3B7D41")]
 [MinimumClient(0, 75, ClientLanguage.Invariant)]
 public class ItemRepairHandlerPlugIn075 : ItemRepairHandlerPlugInBase, IPacketHandlerPlugIn

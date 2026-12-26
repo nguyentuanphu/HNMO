@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Asks for the contract with an altar.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CrywolfContractRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.CrywolfContractRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6F1B9A28-4D7C-4E53-B8A2-3C9E5F1D7B48")]
 [BelongsToGroup(CrywolfGroupHandlerPlugIn.GroupKey)]
 public class CrywolfContractRequestHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Talks to an NPC with an old client.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.TalkNpcHandlerPlugIn075_Name), Description = nameof(PlugInResources.TalkNpcHandlerPlugIn075_Description), ResourceType = typeof(PlugInResources))]
 [Guid("61732821-5881-41C1-931D-88CFE2A075FE")]
 [MaximumClient(0, 99, ClientLanguage.Invariant)]
 public class TalkNpcHandlerPlugIn075 : PlayerPacketHandler, IPacketHandlerPlugIn

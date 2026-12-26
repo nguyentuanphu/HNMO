@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Quests;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Quests;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Completes a quest.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.QuestCompletionRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.QuestCompletionRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("CB8A33FA-0060-43E2-92F7-BE4BC23FE0B8")]
 [BelongsToGroup(QuestGroupHandlerPlugIn.GroupKey)]
 public class QuestCompletionRequestHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

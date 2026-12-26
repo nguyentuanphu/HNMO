@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Asks for the taxes and the treasury.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeTaxInfoHandlerPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeTaxInfoHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("190A4CCF-F15E-483D-886A-7E960E7750D6")]
 [BelongsToGroup(CastleSiegeGroupHandlerPlugIn.GroupKey)]
 public class CastleSiegeTaxInfoHandlerPlugIn : CastleSiegeSeniorPacketHandler, ISubPacketHandlerPlugIn

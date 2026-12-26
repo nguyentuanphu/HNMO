@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.PlayerShop;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Sets the price of an item in money.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PlayerShopSetItemPricePacketHandlerPlugIn_Name), Description = nameof(PlugInResources.PlayerShopSetItemPricePacketHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("0E78ADBD-4B3D-4D3E-B5B1-34FA66BFC854")]
 [BelongsToGroup(StoreHandlerGroupPlugIn.GroupKey)]
 public class PlayerShopSetItemPricePacketHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

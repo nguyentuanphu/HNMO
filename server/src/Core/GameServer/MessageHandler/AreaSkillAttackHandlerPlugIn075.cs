@@ -4,13 +4,16 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Uses a skill at a place, with an old client.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AreaSkillAttackHandlerPlugIn075_Name), Description = nameof(PlugInResources.AreaSkillAttackHandlerPlugIn075_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A03821B8-2A8E-4A1D-A45D-C92C7621DC8A")]
 public class AreaSkillAttackHandlerPlugIn075 : AreaSkillAttackHandlerPlugInBase, IPacketHandlerPlugIn
 {

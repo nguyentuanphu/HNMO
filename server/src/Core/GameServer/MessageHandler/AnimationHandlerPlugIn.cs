@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.World;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Shows an animation of a player to the others. A resting character gets its health back faster.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AnimationHandlerPlugIn_Name), Description = nameof(PlugInResources.AnimationHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5CF7FA95-5CA2-4E14-BB08-4B64250A8EE8")]
 public class AnimationHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

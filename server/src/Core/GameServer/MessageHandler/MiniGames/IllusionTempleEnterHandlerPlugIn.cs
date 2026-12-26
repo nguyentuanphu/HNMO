@@ -4,17 +4,20 @@
 
 namespace HNMO.GameServer.MessageHandler.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.MiniGames;
 using HNMO.GameServer.MessageHandler.MuHelper;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 using MiniGameType = HNMO.DataModel.Configuration.MiniGameType;
 
 /// <summary>Asks for entering the illusion temple. The client names the level or the map.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.IllusionTempleEnterHandlerPlugIn_Name), Description = nameof(PlugInResources.IllusionTempleEnterHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D4F0076F-86D2-4712-B9FD-6B1C58B11969")]
 [BelongsToGroup(MuHelperGroupHandler.GroupKey)]
 public class IllusionTempleEnterHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

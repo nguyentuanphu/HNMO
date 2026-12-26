@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Items;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Puts jewels together to a bundle, or takes one apart.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.JewelMixHandlerPlugIn_Name), Description = nameof(PlugInResources.JewelMixHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D6067475-A910-488D-8450-9310AE394C47")]
 public class JewelMixHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

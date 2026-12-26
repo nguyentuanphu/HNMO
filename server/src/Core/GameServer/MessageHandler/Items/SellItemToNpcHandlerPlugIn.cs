@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.Items;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Sells an item to an NPC.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.SellItemToNpcHandlerPlugIn_Name), Description = nameof(PlugInResources.SellItemToNpcHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8BBF8737-8731-4975-BAA8-E14F77451B85")]
 public class SellItemToNpcHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

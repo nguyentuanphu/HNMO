@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Pet;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Shows the level and the health of a pet.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PetInfoRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.PetInfoRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("DA535FF5-A23D-4C36-877F-73D1D811F146")]
 [MinimumClient(0, 97, ClientLanguage.Invariant)]
 public class PetInfoRequestHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn

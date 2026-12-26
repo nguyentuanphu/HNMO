@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.Items;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views.NPC;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Combines the items in the window of an NPC. An old client doesn't say what it wants, so the items tell it.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ChaosMixHandlerPlugIn_Name), Description = nameof(PlugInResources.ChaosMixHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("0693E102-0ADC-41E4-B0D4-CE22687B6DBB")]
 public class ChaosMixHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

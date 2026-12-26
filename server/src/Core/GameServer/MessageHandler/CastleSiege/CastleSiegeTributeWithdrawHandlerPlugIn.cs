@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Takes money out of the treasury.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeTributeWithdrawHandlerPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeTributeWithdrawHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("79B23122-5450-4CEB-AA6F-9FD879BCCB0C")]
 [BelongsToGroup(CastleSiegeGroupHandlerPlugIn.GroupKey)]
 public class CastleSiegeTributeWithdrawHandlerPlugIn : CastleSiegeSeniorPacketHandler, ISubPacketHandlerPlugIn

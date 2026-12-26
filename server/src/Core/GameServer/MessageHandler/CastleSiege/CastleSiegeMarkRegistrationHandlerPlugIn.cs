@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.MessageHandler.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Hands in a mark. The client counts the slots of the bag without the worn items.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeMarkRegistrationHandlerPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeMarkRegistrationHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("676913C3-502D-409D-84FA-6BA283ACF349")]
 [BelongsToGroup(CastleSiegeGroupHandlerPlugIn.GroupKey)]
 public class CastleSiegeMarkRegistrationHandlerPlugIn : CastleSiegePacketHandler, ISubPacketHandlerPlugIn

@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.MessageHandler.Quests;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.Views.Quest;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Accepts or refuses a quest in the dialog.</summary>
 /// <remarks>Unconfirmed: if any quest of the group is active, the client is only told about that one.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.QuestProceedRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.QuestProceedRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D3773016-F156-4481-B080-A8C087444B78")]
 [BelongsToGroup(QuestGroupHandlerPlugIn.GroupKey)]
 public class QuestProceedRequestHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

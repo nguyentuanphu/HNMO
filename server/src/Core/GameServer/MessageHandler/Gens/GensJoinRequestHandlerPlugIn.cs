@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Gens;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Gens;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Joins a gens.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GensJoinRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.GensJoinRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7A1C5E93-2B64-4D8F-A0E7-C3B9F5D21A46")]
 [BelongsToGroup(GensGroupHandlerPlugIn.GroupKey)]
 [MinimumClient(6, 0, ClientLanguage.Invariant)]

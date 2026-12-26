@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.Items;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameServer.Properties;
 using HNMO.GameServer.RemoteView;
 using HNMO.Network.Packets;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Moves an item. The packet has the item in it, whose length depends on the version of the client.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ItemMoveHandlerPlugIn_Name), Description = nameof(PlugInResources.ItemMoveHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("C499C596-7711-4971-BC83-7ABD9E6B5553")]
 public class ItemMoveHandlerPlugIn : ItemMoveHandlerPlugInBase, IPacketHandlerPlugIn
 {

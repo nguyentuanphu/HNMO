@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Takes the registration of the own guild back.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeUnregisterHandlerPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeUnregisterHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F8DFF1B0-1DDA-4988-AAC4-65004A7FF087")]
 [BelongsToGroup(CastleSiegeGroupHandlerPlugIn.GroupKey)]
 public class CastleSiegeUnregisterHandlerPlugIn : CastleSiegePacketHandler, ISubPacketHandlerPlugIn

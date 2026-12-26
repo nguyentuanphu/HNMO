@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Items;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Picks up what lies on the ground.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PickupItemHandlerPlugIn_Name), Description = nameof(PlugInResources.PickupItemHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8BCB9D85-95AE-4611-AE64-E9CC801EC647")]
 [MinimumClient(0, 97, ClientLanguage.Invariant)]
 public class PickupItemHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn

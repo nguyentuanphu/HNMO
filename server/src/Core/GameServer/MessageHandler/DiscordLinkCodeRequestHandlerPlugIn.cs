@@ -4,13 +4,16 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Discord;
+using HNMO.GameServer.Properties;
 
 /// <summary>Handles the request for a code which links the account with a user of Discord.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DiscordLinkCodeRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.DiscordLinkCodeRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5D383E4B-82FC-448A-8AAB-B38682150657")]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]

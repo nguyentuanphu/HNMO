@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Messenger;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Messenger;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Ends a friendship.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DeleteFriendHandlerPlugIn_Name), Description = nameof(PlugInResources.DeleteFriendHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("82D21573-64BD-439E-9368-8FC227475942")]
 public class DeleteFriendHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

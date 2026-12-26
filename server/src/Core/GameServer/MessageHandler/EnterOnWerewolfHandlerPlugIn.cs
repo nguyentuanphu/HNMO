@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Asks the werewolf to bring the player into the barracks.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.EnterOnWerewolfHandlerPlugIn_Name), Description = nameof(PlugInResources.EnterOnWerewolfHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3ECA37DE-2D8E-4617-8A44-B1A616B7C74C")]
 [MinimumClient(3, 0, ClientLanguage.Invariant)]
 [BelongsToGroup(NpcActionGroupHandlerPlugIn.GroupKey)]

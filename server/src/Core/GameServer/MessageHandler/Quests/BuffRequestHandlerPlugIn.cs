@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Quests;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Quests;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Asks the opened NPC for its help.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.BuffRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.BuffRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("98F31A99-33CE-46FF-98BF-B66EF509C277")]
 [BelongsToGroup(QuestGroupHandlerPlugIn.GroupKey)]
 public class BuffRequestHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

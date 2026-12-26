@@ -4,8 +4,10 @@
 
 namespace HNMO.GameServer.MessageHandler.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameServer.Properties;
 using HNMO.GameServer.RemoteView;
 using Microsoft.Extensions.Logging;
 
@@ -14,6 +16,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="manager">The plug-ins.</param>
 /// <param name="loggerFactory">Makes the log.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeMachineGroupHandlerPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeMachineGroupHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("C517DA3B-C4EB-4807-9D7C-AED3CB396A38")]
 public class CastleSiegeMachineGroupHandlerPlugIn(IClientVersionProvider clientVersionProvider, PlugInManager manager, ILoggerFactory loggerFactory) : GroupPacketHandlerPlugIn(clientVersionProvider, manager, loggerFactory)
 {

@@ -4,9 +4,11 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -16,6 +18,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="manager">The plug-ins.</param>
 /// <param name="loggerFactory">Makes the loggers.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ChatCommandGroupHandlerPlugIn_Name), Description = nameof(PlugInResources.ChatCommandGroupHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("2F1B5B26-2E22-4E7D-9C8B-1C6E5B7A9D40")]
 [MinimumClient(0, 97, ClientLanguage.Invariant)]
 public class ChatCommandGroupHandlerPlugIn(IClientVersionProvider clientVersionProvider, PlugInManager manager, ILoggerFactory loggerFactory)

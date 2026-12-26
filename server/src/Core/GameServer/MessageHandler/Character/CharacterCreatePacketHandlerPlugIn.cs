@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Character;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Creates a character.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CharacterCreatePacketHandlerPlugIn_Name), Description = nameof(PlugInResources.CharacterCreatePacketHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A26831DE-4D67-44CD-9434-12BDC4B07F47")]
 [BelongsToGroup(CharacterGroupHandlerPlugIn.GroupKey)]
 public class CharacterCreatePacketHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

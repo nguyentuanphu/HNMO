@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.Trade;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.Views.Trade;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Answers the question for a trade.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.TradeAcceptHandlerPlugIn_Name), Description = nameof(PlugInResources.TradeAcceptHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("79014C54-17A3-4E5E-85BE-3E9C6051DBEF")]
 public class TradeAcceptHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

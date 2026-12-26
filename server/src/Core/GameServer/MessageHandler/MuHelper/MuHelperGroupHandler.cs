@@ -4,8 +4,10 @@
 
 namespace HNMO.GameServer.MessageHandler.MuHelper;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameServer.Properties;
 using Microsoft.Extensions.Logging;
 
 /// <summary>The packets about the helper, the market and some events.</summary>
@@ -13,6 +15,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="manager">The plug-ins.</param>
 /// <param name="loggerFactory">Makes the loggers.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.MuHelperGroupHandler_Name), Description = nameof(PlugInResources.MuHelperGroupHandler_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F92D5B35-02C9-4C95-9A29-B4E4323B63A2")]
 public class MuHelperGroupHandler(IClientVersionProvider clientVersionProvider, PlugInManager manager, ILoggerFactory loggerFactory)
     : GroupPacketHandlerPlugIn(clientVersionProvider, manager, loggerFactory)

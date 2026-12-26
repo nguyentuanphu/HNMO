@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Asks for the gates.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeGateListHandlerPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeGateListHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("904BE911-B46C-4C7A-BBC2-C5B845592C65")]
 [BelongsToGroup(CastleSiegeNpcGroupHandlerPlugIn.GroupKey)]
 public class CastleSiegeGateListHandlerPlugIn : CastleSiegeSeniorPacketHandler, ISubPacketHandlerPlugIn

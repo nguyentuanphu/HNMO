@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Messenger;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Messenger;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Asks somebody for friendship.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AddFriendHandlerPlugIn_Name), Description = nameof(PlugInResources.AddFriendHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("302870DB-59CC-4CF8-B5ED-B0EFA9F6CCBC")]
 public class AddFriendHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

@@ -4,8 +4,10 @@
 
 namespace HNMO.GameServer.MessageHandler.Vault;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameServer.Properties;
 using Microsoft.Extensions.Logging;
 
 /// <summary>The packets about the PIN of the vault.</summary>
@@ -13,6 +15,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="manager">The plug-ins.</param>
 /// <param name="loggerFactory">Makes the loggers.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.VaultLockGroupPlugIn_Name), Description = nameof(PlugInResources.VaultLockGroupPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("751B3608-D9D9-45F1-BEF1-7B42AE851ABB")]
 public class VaultLockGroupPlugIn(IClientVersionProvider clientVersionProvider, PlugInManager manager, ILoggerFactory loggerFactory)
     : GroupPacketHandlerPlugIn(clientVersionProvider, manager, loggerFactory)

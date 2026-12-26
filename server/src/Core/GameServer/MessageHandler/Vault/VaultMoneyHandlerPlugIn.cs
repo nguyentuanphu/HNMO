@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.Vault;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Vault;
 using HNMO.Network.Packets.ClientToServer;
+using PlugInResources = HNMO.GameServer.Properties.PlugInResources;
 
 /// <summary>Moves money into the vault, or out of it. The client gets both amounts in any case.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.VaultMoneyHandlerPlugIn_Name), Description = nameof(PlugInResources.VaultMoneyHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("E365F3F2-55C8-4890-9F6B-26FD39822B71")]
 public class VaultMoneyHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

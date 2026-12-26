@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Items;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Closes the window in which items are registered.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GoldenArcherWindowExitHandlerPlugIn_Name), Description = nameof(PlugInResources.GoldenArcherWindowExitHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("ED982BA5-39A0-449D-BB11-4BD31C77926A")]
 [MinimumClient(0, 90, ClientLanguage.Invariant)]
 public class GoldenArcherWindowExitHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn

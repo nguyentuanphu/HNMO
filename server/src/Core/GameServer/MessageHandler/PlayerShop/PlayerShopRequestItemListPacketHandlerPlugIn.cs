@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.PlayerShop;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.Properties;
 using HNMO.Network.Packets.ClientToServer;
+using PlugInResources = HNMO.GameServer.Properties.PlugInResources;
 
 /// <summary>Shows what another player sells.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PlayerShopRequestItemListPacketHandlerPlugIn_Name), Description = nameof(PlugInResources.PlayerShopRequestItemListPacketHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5A87AD36-1778-4CA4-AE08-B7BC12135C1B")]
 [BelongsToGroup(StoreHandlerGroupPlugIn.GroupKey)]
 public class PlayerShopRequestItemListPacketHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

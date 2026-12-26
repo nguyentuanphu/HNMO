@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.MessageHandler.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.MiniGames;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 using MiniGameType = HNMO.DataModel.Configuration.MiniGameType;
 
 /// <summary>Asks for entering the devil square. The client counts the levels from 0. The slot of the ticket is counted from the first one of the bag.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DevilSquareEnterHandlerPlugIn_Name), Description = nameof(PlugInResources.DevilSquareEnterHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("550FFF1B-E31C-44BA-8CC9-100D5649CC87")]
 public class DevilSquareEnterHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

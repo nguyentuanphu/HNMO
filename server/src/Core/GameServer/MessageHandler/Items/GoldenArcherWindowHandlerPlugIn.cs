@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.Items;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items.ItemRegistration;
 using HNMO.GameLogic.Views.NPC;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Registers an item at the NPC to which the player talks.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GoldenArcherWindowHandlerPlugIn_Name), Description = nameof(PlugInResources.GoldenArcherWindowHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F68AFB2B-CEE0-420E-89F2-30694045ED45")]
 [MinimumClient(0, 90, ClientLanguage.Invariant)]
 public class GoldenArcherWindowHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn

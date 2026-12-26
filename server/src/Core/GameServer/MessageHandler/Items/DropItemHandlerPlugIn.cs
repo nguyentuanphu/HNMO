@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Items;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Drops an item.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DropItemHandlerPlugIn_Name), Description = nameof(PlugInResources.DropItemHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("B79BC453-74A0-4EEA-8BC3-014D737AAA88")]
 public class DropItemHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Hits what the client names after a skill was used at a place.</summary>
@@ -15,6 +17,7 @@ using HNMO.Network.Packets.ClientToServer;
 /// Missing: how the counter of the hits is checked. Unconfirmed: a skill without a number is the last one, and then the number of its use doesn't matter.
 /// </remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AreaSkillHitHandlerPlugIn_Name), Description = nameof(PlugInResources.AreaSkillHitHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("2F5848FD-A1BD-488B-84B3-FD88BDEF5AC8")]
 [MinimumClient(1, 0, ClientLanguage.Invariant)]
 public class AreaSkillHitHandlerPlugIn : AreaSkillHitHandlerPlugInBase, IPacketHandlerPlugIn

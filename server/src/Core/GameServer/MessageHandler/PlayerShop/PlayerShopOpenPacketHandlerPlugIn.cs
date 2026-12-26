@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.PlayerShop;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.Views.PlayerShop;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Opens the own store.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PlayerShopOpenPacketHandlerPlugIn_Name), Description = nameof(PlugInResources.PlayerShopOpenPacketHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6997E1D3-B722-40AE-8F71-A65BB4377529")]
 [BelongsToGroup(StoreHandlerGroupPlugIn.GroupKey)]
 public class PlayerShopOpenPacketHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

@@ -4,8 +4,10 @@
 
 namespace HNMO.GameServer.MessageHandler.PlayerShop;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameServer.Properties;
 using Microsoft.Extensions.Logging;
 
 /// <summary>The packets about the stores of players.</summary>
@@ -13,6 +15,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="manager">The plug-ins.</param>
 /// <param name="loggerFactory">Makes the loggers.</param>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.StoreHandlerGroupPlugIn_Name), Description = nameof(PlugInResources.StoreHandlerGroupPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8C6DBAB0-FED6-4F4C-9924-6243FEB4E1F2")]
 public class StoreHandlerGroupPlugIn(IClientVersionProvider clientVersionProvider, PlugInManager manager, ILoggerFactory loggerFactory)
     : GroupPacketHandlerPlugIn(clientVersionProvider, manager, loggerFactory)

@@ -4,13 +4,16 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Lets a player go through a gate with an old client, or teleport with the skill of the wizards.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.WarpGateHandler075PlugIn_Name), Description = nameof(PlugInResources.WarpGateHandler075PlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("264CFC8C-30D1-4536-97FD-6811A9544997")]
 public class WarpGateHandler075PlugIn : WarpGateBaseHandlerPlugIn, IPacketHandlerPlugIn
 {

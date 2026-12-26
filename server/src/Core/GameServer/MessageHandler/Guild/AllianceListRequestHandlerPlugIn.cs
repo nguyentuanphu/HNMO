@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Guild;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views.Guild;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Sends the guilds of the alliance.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AllianceListRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.AllianceListRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("B3C4D5E6-F7A8-4B9C-0D1E-2F3A4B5C6D7E")]
 public class AllianceListRequestHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

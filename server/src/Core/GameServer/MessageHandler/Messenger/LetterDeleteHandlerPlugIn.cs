@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.Messenger;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Messenger;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Deletes a letter.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.LetterDeleteHandlerPlugIn_Name), Description = nameof(PlugInResources.LetterDeleteHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3334483B-2DE2-47FF-8D74-7407D3DDF15F")]
 public class LetterDeleteHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

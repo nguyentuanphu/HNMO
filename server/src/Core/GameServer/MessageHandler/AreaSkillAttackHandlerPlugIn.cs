@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Skills;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Uses a skill at a place.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AreaSkillAttackHandlerPlugIn_Name), Description = nameof(PlugInResources.AreaSkillAttackHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9681BED4-70E8-4017-B27C-5EEE164DD7B0")]
 [MinimumClient(1, 0, ClientLanguage.Invariant)]
 public class AreaSkillAttackHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn

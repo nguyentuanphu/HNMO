@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.CashShop;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.CashShop;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Takes something out of the storage of the cash shop.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CashShopStorageItemConsumeRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.CashShopStorageItemConsumeRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("2D189ACC-EA7D-4816-83CD-9B5C04E45D67")]
 [BelongsToGroup(CashShopGroupHandlerPlugIn.GroupKey)]
 public class CashShopStorageItemConsumeRequestHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

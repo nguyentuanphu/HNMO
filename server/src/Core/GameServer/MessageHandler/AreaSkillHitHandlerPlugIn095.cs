@@ -4,13 +4,16 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Hits what an old client names after a skill was used at a place.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AreaSkillHitHandlerPlugIn095_Name), Description = nameof(PlugInResources.AreaSkillHitHandlerPlugIn095_Description), ResourceType = typeof(PlugInResources))]
 [Guid("71C2E116-D1B2-4F07-9A3B-41CEA1975108")]
 [MinimumClient(0, 95, ClientLanguage.Invariant)]
 public class AreaSkillHitHandlerPlugIn095 : AreaSkillHitHandlerPlugInBase, IPacketHandlerPlugIn

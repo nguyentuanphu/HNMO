@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Character;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Notes which character a player has marked in its list.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CharacterFocusPacketHandlerPlugIn_Name), Description = nameof(PlugInResources.CharacterFocusPacketHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8687C77F-E26C-4510-AD85-E5F51305DE2A")]
 [BelongsToGroup(CharacterGroupHandlerPlugIn.GroupKey)]
 public class CharacterFocusPacketHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

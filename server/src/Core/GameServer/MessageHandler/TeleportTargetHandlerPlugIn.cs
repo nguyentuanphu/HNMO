@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Brings another member of the party to a place with a skill.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.TeleportTargetHandlerPlugIn_Name), Description = nameof(PlugInResources.TeleportTargetHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("279881F9-0AE9-4EDA-8EB1-34D99D3243CC")]
 public class TeleportTargetHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

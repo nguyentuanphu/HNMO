@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.Vault;
 
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Vault;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Opens the vault with its PIN.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.UnlockVaultPlugIn_Name), Description = nameof(PlugInResources.UnlockVaultPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("B035454B-8858-4F30-94CC-EFAAF868FEFE")]
 [BelongsToGroup(VaultLockGroupPlugIn.GroupKey)]
 public class UnlockVaultPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

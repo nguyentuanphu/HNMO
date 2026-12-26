@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Opens the hunting zone for guests, or closes it.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeHuntZoneToggleHandlerPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeHuntZoneToggleHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A97C3953-BE03-4C03-AB5A-C4FED16A629E")]
 [BelongsToGroup(CastleSiegeGroupHandlerPlugIn.GroupKey)]
 public class CastleSiegeHuntZoneToggleHandlerPlugIn : CastleSiegeSeniorPacketHandler, ISubPacketHandlerPlugIn

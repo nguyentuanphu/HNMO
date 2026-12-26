@@ -4,10 +4,12 @@
 
 namespace HNMO.GameServer.MessageHandler.Quests;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Quests;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets;
 using HNMO.Network.Packets.ClientToServer;
 using Microsoft.Extensions.Logging;
@@ -15,6 +17,7 @@ using Microsoft.Extensions.Logging;
 /// <summary>Starts, completes or cancels a quest of old clients.</summary>
 /// <remarks>Unconfirmed: a quest which is already active is completed, and any other one is started.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.QuestStateSetLegacyRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.QuestStateSetLegacyRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3D8D1510-E92C-4D0E-9282-1A932B1B8195")]
 public class QuestStateSetLegacyRequestHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

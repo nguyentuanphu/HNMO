@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Quests;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views.Quest;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Sends the quests which the opened NPC has for the player.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AvailableQuestsRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.AvailableQuestsRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("12722085-06FE-4D03-848E-89180C017CDB")]
 [BelongsToGroup(QuestGroupHandlerPlugIn.GroupKey)]
 public class AvailableQuestsRequestHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

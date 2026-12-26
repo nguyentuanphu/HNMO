@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Items;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Uses an item.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ConsumeItemHandlerPlugIn_Name), Description = nameof(PlugInResources.ConsumeItemHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("53992288-0D11-49DF-98A3-2912B7616558")]
 [MinimumClient(5, 0, ClientLanguage.Invariant)]
 public class ConsumeItemHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn

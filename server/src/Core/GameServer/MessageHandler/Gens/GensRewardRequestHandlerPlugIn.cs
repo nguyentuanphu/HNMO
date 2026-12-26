@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Gens;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Gens;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Asks for the reward of the gens.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GensRewardRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.GensRewardRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9B3D7F52-E6A1-4C08-B74F-1A5C8E2D9036")]
 [BelongsToGroup(GensGroupHandlerPlugIn.GroupKey)]
 [MinimumClient(6, 0, ClientLanguage.Invariant)]

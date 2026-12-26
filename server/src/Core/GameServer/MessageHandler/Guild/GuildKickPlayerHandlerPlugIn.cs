@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Guild;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Guild;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Removes a member from the guild, or leaves it.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GuildKickPlayerHandlerPlugIn_Name), Description = nameof(PlugInResources.GuildKickPlayerHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("DDC7E221-C3A9-47C3-881E-DC59BEECC03E")]
 public class GuildKickPlayerHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

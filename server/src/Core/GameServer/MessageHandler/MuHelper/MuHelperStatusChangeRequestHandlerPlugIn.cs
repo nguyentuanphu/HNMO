@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.MuHelper;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.PlayerActions.MuHelper;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Starts or stops the helper.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.MuHelperStatusChangeRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.MuHelperStatusChangeRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("91B5040E-44B6-41FC-A0AB-A881770B2A16")]
 [BelongsToGroup(MuHelperGroupHandler.GroupKey)]
 public class MuHelperStatusChangeRequestHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

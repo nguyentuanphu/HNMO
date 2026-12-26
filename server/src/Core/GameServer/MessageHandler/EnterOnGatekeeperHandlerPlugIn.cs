@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Asks the gatekeeper to bring the player into the refuge.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.EnterOnGatekeeperHandlerPlugIn_Name), Description = nameof(PlugInResources.EnterOnGatekeeperHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9133CB87-6776-48B8-987B-93806531B60C")]
 [MinimumClient(3, 0, ClientLanguage.Invariant)]
 [BelongsToGroup(NpcActionGroupHandlerPlugIn.GroupKey)]

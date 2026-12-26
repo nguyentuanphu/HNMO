@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Duel;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Duel;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Goes to a duel to watch it.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DuelChannelJoinRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.DuelChannelJoinRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6A4DB859-A06E-4AA9-9E85-AAC712265492")]
 [MinimumClient(4, 0, ClientLanguage.Invariant)]
 [BelongsToGroup(DuelGroupHandlerPlugIn.GroupKey)]

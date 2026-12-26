@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.MessageHandler.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.MiniGames;
 using HNMO.GameServer.MessageHandler.MuHelper;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Asks for entering the Doppelganger event, while the player talks to its NPC.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DoppelgangerEnterRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.DoppelgangerEnterRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("B21E6F93-4C7A-4D18-8E5B-9A30C2D7F615")]
 [BelongsToGroup(MuHelperGroupHandler.GroupKey)]
 public class DoppelgangerEnterRequestHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

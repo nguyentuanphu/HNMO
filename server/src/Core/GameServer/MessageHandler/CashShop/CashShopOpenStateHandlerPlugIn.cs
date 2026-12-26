@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.CashShop;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.CashShop;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Opens or closes the cash shop.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CashShopOpenStateHandlerPlugIn_Name), Description = nameof(PlugInResources.CashShopOpenStateHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A2F0468D-EE44-4EE4-AD47-19A4792F65DB")]
 [BelongsToGroup(CashShopGroupHandlerPlugIn.GroupKey)]
 public class CashShopOpenStateHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

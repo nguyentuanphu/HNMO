@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.CashShop;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.CashShop;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Asks for a page of the storage of the cash shop.</summary>
 /// <remarks>Unconfirmed: the packet has 9 or 10 bytes. The specifications differ, and only 9 are needed.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CashShopStorageListRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.CashShopStorageListRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F4068073-8FA2-4F02-B80C-2FFF76B384FA")]
 [BelongsToGroup(CashShopGroupHandlerPlugIn.GroupKey)]
 public class CashShopStorageListRequestHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

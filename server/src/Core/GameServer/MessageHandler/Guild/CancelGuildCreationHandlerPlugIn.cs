@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Guild;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Guild;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Ends the dialog in which a guild is founded.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CancelGuildCreationHandlerPlugIn_Name), Description = nameof(PlugInResources.CancelGuildCreationHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("CDB87F7F-24FC-42E1-B375-9EAAEAAC0F8C")]
 public class CancelGuildCreationHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

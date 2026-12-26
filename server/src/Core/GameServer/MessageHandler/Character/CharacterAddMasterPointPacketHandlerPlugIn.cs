@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Character;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Adds a point to a master skill.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CharacterAddMasterPointPacketHandlerPlugIn_Name), Description = nameof(PlugInResources.CharacterAddMasterPointPacketHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9F39C1FB-26F7-460F-A21B-C4DFEA234E66")]
 [BelongsToGroup(CharacterGroupHandlerPlugIn.GroupKey)]
 public class CharacterAddMasterPointPacketHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Character;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Character;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Deletes a character.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CharacterDeletePacketHandlerPlugIn_Name), Description = nameof(PlugInResources.CharacterDeletePacketHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5391D003-E244-42E8-AF30-33CB0654B66A")]
 [BelongsToGroup(CharacterGroupHandlerPlugIn.GroupKey)]
 public class CharacterDeletePacketHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

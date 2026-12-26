@@ -4,11 +4,13 @@
 
 namespace HNMO.GameServer.MessageHandler.Guild;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Guild;
 using HNMO.GameLogic.Views.Guild;
+using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Network.Packets.ServerToClient;
@@ -16,6 +18,7 @@ using Microsoft.Extensions.Logging;
 
 /// <summary>Gives a member another position in the guild.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GuildRoleAssignHandlerPlugIn_Name), Description = nameof(PlugInResources.GuildRoleAssignHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("76191DD2-AFC3-4FFF-8CB0-BB8DD1641B15")]
 public class GuildRoleAssignHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

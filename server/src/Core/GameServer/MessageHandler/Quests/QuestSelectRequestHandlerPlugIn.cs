@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Quests;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Quests;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Chooses a quest in the dialog.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.QuestSelectRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.QuestSelectRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("EF771EB5-9BC6-4DF3-BB0E-EADAB4295292")]
 [BelongsToGroup(QuestGroupHandlerPlugIn.GroupKey)]
 public class QuestSelectRequestHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

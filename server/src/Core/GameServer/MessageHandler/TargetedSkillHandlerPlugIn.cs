@@ -4,13 +4,16 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Uses a skill on something.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.TargetedSkillHandlerPlugIn_Name), Description = nameof(PlugInResources.TargetedSkillHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5B07D03C-509C-4AEC-972C-A99DB77561F2")]
 [MinimumClient(3, 0, ClientLanguage.Invariant)]
 public class TargetedSkillHandlerPlugIn : TargetedSkillHandlerPlugInBase, IPacketHandlerPlugIn

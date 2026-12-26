@@ -4,16 +4,19 @@
 
 namespace HNMO.GameServer.MessageHandler.CastleSiege;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Asks for the guilds which take part.</summary>
 /// <remarks>Unconfirmed: without a castle siege the list is empty.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeGuildListHandlerPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeGuildListHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("34BBD48A-1992-4F24-8A9E-6742D18E8C24")]
 public class CastleSiegeGuildListHandlerPlugIn : CastleSiegePacketHandler, IPacketHandlerPlugIn
 {

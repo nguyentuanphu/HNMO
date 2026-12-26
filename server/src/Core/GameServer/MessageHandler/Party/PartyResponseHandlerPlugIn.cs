@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Party;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Party;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Answers an invitation to a party.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PartyResponseHandlerPlugIn_Name), Description = nameof(PlugInResources.PartyResponseHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("BD1E7C33-A80E-439F-B8E2-B2C22A68126B")]
 public class PartyResponseHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

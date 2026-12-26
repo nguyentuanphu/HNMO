@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Messenger;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Messenger;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Invites a friend to a chat.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ChatRoomInvitationRequestPlugIn_Name), Description = nameof(PlugInResources.ChatRoomInvitationRequestPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("FC779867-7D2D-4409-83B4-B6616BB9234E")]
 public class ChatRoomInvitationRequestPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

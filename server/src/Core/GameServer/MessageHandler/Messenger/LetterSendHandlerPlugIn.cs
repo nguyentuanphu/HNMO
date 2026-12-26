@@ -4,6 +4,7 @@
 
 namespace HNMO.GameServer.MessageHandler.Messenger;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
@@ -11,9 +12,11 @@ using HNMO.GameLogic.PlayerActions.Messenger;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Messenger;
 using HNMO.Network.Packets.ClientToServer;
+using PlugInResources = HNMO.GameServer.Properties.PlugInResources;
 
 /// <summary>Sends a letter.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.LetterSendHandlerPlugIn_Name), Description = nameof(PlugInResources.LetterSendHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6D10D34D-BD20-4DCF-99EB-569D38EF1C1B")]
 public class LetterSendHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
 {

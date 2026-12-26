@@ -4,15 +4,18 @@
 
 namespace HNMO.GameServer.MessageHandler.MiniGames;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameServer.MessageHandler.MuHelper;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Uses a skill of the Illusion Temple.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.IllusionTempleSkillRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.IllusionTempleSkillRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3E9B2F7D-6C1A-4E3D-9A2E-5D8B1C7F0A6E")]
 [BelongsToGroup(MuHelperGroupHandler.GroupKey)]
 public class IllusionTempleSkillRequestHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

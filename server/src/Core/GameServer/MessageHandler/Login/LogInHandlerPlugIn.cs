@@ -4,11 +4,13 @@
 
 namespace HNMO.GameServer.MessageHandler.Login;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using System.Text;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameServer.Properties;
 using HNMO.GameServer.RemoteView;
 using HNMO.Network.Packets;
 using HNMO.Network.Packets.ClientToServer;
@@ -17,6 +19,7 @@ using HNMO.Network.Xor;
 /// <summary>Lets a player log in with a name and a password. There are three packets for it, which differ in their length.</summary>
 /// <remarks>The version of a client which only sends three bytes for it isn't known, so it counts as the default one.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.LogInHandlerPlugIn_Name), Description = nameof(PlugInResources.LogInHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("4A816FE5-809B-4D42-AF9F-1929FABD3295")]
 [BelongsToGroup(LogInOutGroup.GroupKey)]
 public class LogInHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn

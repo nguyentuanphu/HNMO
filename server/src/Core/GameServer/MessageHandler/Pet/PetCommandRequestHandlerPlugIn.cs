@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Pet;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Tells the raven what it has to do.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PetCommandRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.PetCommandRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9C084343-72D2-4517-9267-4A270CB53146")]
 [MinimumClient(0, 97, ClientLanguage.Invariant)]
 public class PetCommandRequestHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn

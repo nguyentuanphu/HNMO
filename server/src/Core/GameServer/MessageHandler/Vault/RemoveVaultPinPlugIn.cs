@@ -4,14 +4,17 @@
 
 namespace HNMO.GameServer.MessageHandler.Vault;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Vault;
+using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Removes the PIN of the vault.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.RemoveVaultPinPlugIn_Name), Description = nameof(PlugInResources.RemoveVaultPinPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("55ED4BC4-516F-490E-A065-B0150F2BD939")]
 [BelongsToGroup(VaultLockGroupPlugIn.GroupKey)]
 public class RemoveVaultPinPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn
