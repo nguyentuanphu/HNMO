@@ -32,10 +32,10 @@
                 $"{givePreview.GiftName} · {givePreview.OnlineCount} người chơi đang online · mỗi người 1 phần · gắn theo nhân vật · hạn nhận 7 ngày.")
         </div>
         <div class="d-flex gap-2">
-            <button type="button" class="btn btn-sm btn-primary" id="holiday-give-confirm-btn" disabled="@this._confirmBusy" @onclick="this.ConfirmGiveNowAsync">
+            <button type="button" class="btn btn-sm btn-primary" title='@L("Send the gift now", "Gửi quà ngay")' id="holiday-give-confirm-btn" disabled="@this._confirmBusy" @onclick="this.ConfirmGiveNowAsync">
                 @(this._confirmBusy ? L("Sending...", "Đang gửi...") : L("Confirm send", "Xác nhận gửi"))
             </button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@this._confirmBusy" @onclick="() => this._pendingGive = null">
+            <button type="button" class="btn btn-sm btn-outline-secondary" title='@L("Close without sending", "Đóng, không gửi")' disabled="@this._confirmBusy" @onclick="() => this._pendingGive = null">
                 @L("Cancel", "Hủy")
             </button>
         </div>
@@ -50,10 +50,10 @@
             @L($"Start {evPreview.Label} on the running game server now?", $"Bắt đầu {evPreview.Label} trên máy chủ game ngay bây giờ?")
         </div>
         <div class="d-flex gap-2">
-            <button type="button" class="btn btn-sm btn-success" id="holiday-event-confirm-btn" disabled="@this._confirmBusy" @onclick="this.ConfirmStartMiniGameAsync">
+            <button type="button" class="btn btn-sm btn-success" title='@L("Start the event now", "Mở event ngay")' id="holiday-event-confirm-btn" disabled="@this._confirmBusy" @onclick="this.ConfirmStartMiniGameAsync">
                 @(this._confirmBusy ? L("Starting...", "Đang mở...") : L("Confirm start", "Xác nhận mở"))
             </button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@this._confirmBusy" @onclick="() => this._pendingEvent = null">
+            <button type="button" class="btn btn-sm btn-outline-secondary" title='@L("Close without starting", "Đóng, không mở")' disabled="@this._confirmBusy" @onclick="() => this._pendingEvent = null">
                 @L("Cancel", "Hủy")
             </button>
         </div>
@@ -67,7 +67,7 @@
 else
 {
     <div class="d-flex flex-wrap gap-2 mb-3">
-        <button type="button" class="btn btn-primary" id="holiday-gifts-save" disabled="@this._saving" @onclick="this.SaveAsync">
+        <button type="button" class="btn btn-primary" title='@L("Save the switches, rates, maps and dates", "Lưu công tắc, tỉ lệ, bản đồ và ngày")' id="holiday-gifts-save" disabled="@this._saving" @onclick="this.SaveAsync">
             @(this._saving ? L("Saving...", "Đang lưu...") : L("Save", "Lưu"))
         </button>
         <a class="btn btn-outline-secondary" href="edit-item-drops">@L("Edit box contents & rates", "Sửa vật phẩm & tỉ lệ trong hộp")</a>
@@ -163,7 +163,7 @@ else
                                 <div class="d-flex flex-wrap gap-1">
                                     <button type="button"
                                             class="btn btn-sm btn-outline-primary"
-                                            disabled="@(this._givingKey == row.Item.Key)"
+                                            title='@L("Give this gift to every player who is online", "Tặng quà này cho mọi người chơi đang online")' disabled="@(this._givingKey == row.Item.Key)"
                                             @onclick="() => this.PreviewGiveNowAsync(row)">
                                         @L("Give now", "Tặng ngay")
                                     </button>
@@ -186,10 +186,10 @@ else
                     <div class="small text-muted">@L("Launches celebratory fireworks around every online player right now.", "Bắn pháo hoa chúc mừng quanh tất cả người chơi đang online ngay lập tức.")</div>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
-                    <button type="button" class="btn btn-outline-primary btn-sm" id="holiday-fireworks-btn" @onclick="() => this.LaunchFireworksAsync(false)">
+                    <button type="button" class="btn btn-outline-primary btn-sm" title='@L("Launch fireworks for the players online", "Bắn pháo hoa cho người chơi đang online")' id="holiday-fireworks-btn" @onclick="() => this.LaunchFireworksAsync(false)">
                         @L("Launch fireworks", "Bắn pháo hoa")
                     </button>
-                    <button type="button" class="btn btn-outline-danger btn-sm" id="holiday-xmas-fireworks-btn" @onclick="() => this.LaunchFireworksAsync(true)">
+                    <button type="button" class="btn btn-outline-danger btn-sm" title='@L("Launch Christmas fireworks for the players online", "Bắn pháo hoa Giáng sinh cho người chơi đang online")' id="holiday-xmas-fireworks-btn" @onclick="() => this.LaunchFireworksAsync(true)">
                         @L("Launch Christmas fireworks", "Bắn pháo hoa Giáng sinh")
                     </button>
                 </div>
@@ -206,7 +206,7 @@ else
                         {
                             <button type="button"
                                     class="btn btn-sm btn-outline-success"
-                                    disabled="@(!ev.Enabled || ev.Active)"
+                                    title='@L("Start this event now", "Mở event này ngay")' disabled="@(!ev.Enabled || ev.Active)"
                                     @onclick="() => this.PreviewStartMiniGameAsync(ev)">
                                 @ev.Label
                             </button>
