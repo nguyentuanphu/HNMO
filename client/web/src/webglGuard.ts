@@ -18,8 +18,8 @@ export interface WebGLUnavailableContent {
 export function canStartWebGL(canvas: HTMLCanvasElement): boolean {
   for (const kind of ['webgl2', 'webgl', 'experimental-webgl'] as const) {
     try {
-      const ctx = canvas.getContext(kind);
-      if (ctx) return true;
+      const ctx = canvas.getContext(kind) as (WebGLRenderingContext | WebGL2RenderingContext) | null;
+      if (ctx && ctx.isContextLost?.() !== true) return true;
     } catch {
       // Blocked or throwing getContext counts as unavailable.
     }
@@ -37,7 +37,7 @@ function probeWebGLWithoutLockingTarget(target: HTMLCanvasElement): boolean {
     for (const kind of ['webgl2', 'webgl', 'experimental-webgl'] as const) {
       try {
         const ctx = probe.getContext(kind) as WebGLRenderingContext | WebGL2RenderingContext | null;
-        if (ctx) {
+        if (ctx && ctx.isContextLost?.() !== true) {
           ctx.getExtension?.('WEBGL_lose_context')?.loseContext();
           return true;
         }
