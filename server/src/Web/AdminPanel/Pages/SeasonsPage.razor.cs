@@ -45,6 +45,8 @@ public partial class SeasonsPage : IDisposable
     private bool _needsRestart;
     private bool _confirmRestart;
     private WorldDataMoveStatus? _worldDataMove;
+    private bool _moveJustFinished;
+    private bool _moveDoneDismissed;
     private bool _confirmMoveAgain;
     private bool _switching;
     private bool _arenaAutoDisabledNotice;
@@ -751,7 +753,14 @@ public partial class SeasonsPage : IDisposable
                     linked ? "Linked" : "Not linked");
             }
 
-            this._worldDataMove = WorldDataMoveStatus.Read(doc.RootElement);
+            var previousMove = this._worldDataMove;
+            var nextMove = WorldDataMoveStatus.Read(doc.RootElement);
+            if (previousMove is { IsRunning: true } && nextMove is null)
+            {
+                this._moveJustFinished = true;
+            }
+
+            this._worldDataMove = nextMove;
             if (!doc.RootElement.TryGetProperty("realmStatuses", out var arr) || arr.ValueKind != JsonValueKind.Array)
             {
                 return;

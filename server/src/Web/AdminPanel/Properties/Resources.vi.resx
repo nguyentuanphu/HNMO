@@ -5354,7 +5354,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Chỉ có thể lưu thay đổi bật/tắt Season ngay trên máy chủ gốc (vd: http://127.0.0.1:8095/seasons). Hiện đang ở chế độ chỉ xem.</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
-    <value>Chính (luôn bật)</value>
+    <value>Chính</value>
   </data>
   <data name="SeasonsStatusOn" xml:space="preserve">
     <value>Đang bật</value>
