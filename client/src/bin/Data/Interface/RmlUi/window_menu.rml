@@ -42,7 +42,7 @@
 				<div class="hnmo-rows">
 					<div class="menu-row" data-for="row : hnmo_left" data-event-click="windowmenu_select(row.index)">
 						<div class="line"></div>
-						<span class="menu-label counter-scaled" data-style-font-size="text_px + 'px'">{{row.label}}</span>
+						<span class="menu-label counter-scaled" data-style-font-size="text_px + 'px'"><span class="text-fit menu-fit">{{row.label}}</span></span>
 						<div class="arrow arrow-left"></div>
 						<div class="arrow arrow-right"></div>
 					</div>
@@ -56,7 +56,7 @@
 				<div class="hnmo-rows">
 					<div class="menu-row" data-for="row : hnmo_right" data-event-click="windowmenu_select(row.index)">
 						<div class="line"></div>
-						<span class="menu-label counter-scaled" data-style-font-size="text_px + 'px'">{{row.label}}</span>
+						<span class="menu-label counter-scaled" data-style-font-size="text_px + 'px'"><span class="text-fit menu-fit">{{row.label}}</span></span>
 						<div class="arrow arrow-left"></div>
 						<div class="arrow arrow-right"></div>
 					</div>

@@ -3,6 +3,7 @@
 //*****************************************************************************
 
 #include "stdafx.h"
+#include "UI/Hnmo/HnmoShortcutWindows.h"
 #include "UI/Inventory/StorageInventory.h"
 #include "I18N/All.h"
 
@@ -440,7 +441,7 @@ bool CStorageInventory::UpdateKeyEvent()
         return false;
     }
 
-    if (CharacterAttribute->IsVaultExtended > 0 && IsPress('H'))
+    if (CharacterAttribute->IsVaultExtended > 0 && mu::ui::hnmo::PlainLetterPressed('H'))
     {
         g_pNewUISystem->Toggle(INTERFACE_STORAGE_EXT);
         PlayBuffer(SOUND_CLICK01);

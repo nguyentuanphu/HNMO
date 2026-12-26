@@ -1,4 +1,4 @@
-// HNMO Jewel Bank & Master Skill Reset window (F7): deposit/withdraw Bless, Soul, Life, Creation,
+// HNMO Jewel Bank & Master Skill Reset window (Shift+B): deposit/withdraw Bless, Soul, Life, Creation,
 // Chaos, Harmony, Guardian, and custom jewels, or clear & refund Master Skill points.
 // Uses F5 3A (HnmoJewelBankCommand) and F5 3B (HnmoJewelBankState).
 
@@ -77,9 +77,9 @@ export class JewelBankWindow {
   private qtyInputs: Map<string, number> = new Map();
 
   constructor(private readonly options: JewelBankWindowOptions) {
-    this.panel = createHnmoPanel('hnmo-jewel-bank-panel', tx('Jewel Bank (F7)', 'Ngân Hàng Ngọc (F7)'));
+    this.panel = createHnmoPanel('hnmo-jewel-bank-panel', tx('Jewel Bank (Shift+B)', 'Ngân Hàng Ngọc (Shift+B)'));
     onLanguageChange(() => {
-      this.panel.setTitle(tx('Jewel Bank (F7)', 'Ngân Hàng Ngọc (F7)'));
+      this.panel.setTitle(tx('Jewel Bank (Shift+B)', 'Ngân Hàng Ngọc (Shift+B)'));
       if (this.panel.isOpen()) this.render();
     });
   }
@@ -90,7 +90,7 @@ export class JewelBankWindow {
 
   public open(): void {
     if (refusedInArena()) return;
-    this.panel.setTitle(tx('Jewel Bank (F7)', 'Ngân Hàng Ngọc (F7)'));
+    this.panel.setTitle(tx('Jewel Bank (Shift+B)', 'Ngân Hàng Ngọc (Shift+B)'));
     this.panel.open();
     this.requestState();
     this.render();

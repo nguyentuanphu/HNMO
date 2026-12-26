@@ -3,9 +3,13 @@
 #include <doctest.h>
 
 #include <algorithm>
+#include <string>
+#include <vector>
 
 #include "I18N/All.h"
+#include "Core/Utilities/StringUtils.h"
 #include "UI/Dialogs/HelpPages.h"
+#include "UI/Hnmo/HnmoShortcutWindows.h"
 
 namespace
 {
@@ -19,7 +23,7 @@ TEST_CASE("help key page: heading, F1-F4, engine hotkeys, then the shipped keys 
 {
     const auto lines = UI::Help::BuildPage(UI::Help::KeyFunctionPage);
 
-    // Spacer, heading, spacer, 4 + 6 + 15 key rows, spacer -- the original's TextList.
+    // Spacer, heading, spacer, 4 + 5 + 15 key rows, the way to the next page, spacer.
     REQUIRE(lines.size() == 29);
     CHECK(lines.front().halfSpacer);
     CHECK(lines[2].halfSpacer);
@@ -31,9 +35,36 @@ TEST_CASE("help key page: heading, F1-F4, engine hotkeys, then the shipped keys 
     CHECK(lines[3].text == I18N::Game::F1HelpOnOff);
     CHECK(lines[6].text == I18N::Game::F4AdjustChatWindowSize);
     CHECK(lines[7].text == I18N::Game::F8ToggleMonsterHPBar);
-    CHECK(lines[12].text == I18N::Game::JToggleChatCommands);
-    CHECK(lines[13].text == I18N::Game::EnterChattingMode);
-    CHECK(lines[27].text == I18N::Game::PrintScreenSaveScreenshots);
+    CHECK(lines[12].text == I18N::Game::EnterChattingMode);
+    CHECK(lines[26].text == I18N::Game::PrintScreenSaveScreenshots);
+    CHECK(UI::Help::SplitKeyLine(lines[27].text).key == L"F1");
+}
+
+TEST_CASE("help window key page: every window this realm offers, with its key [ui][help]")
+{
+    const auto lines = UI::Help::BuildPage(UI::Help::WindowKeyPage);
+    CHECK(lines[1].heading);
+    CHECK(lines[1].text == UI::Help::PageTitle(UI::Help::WindowKeyPage));
+
+    std::vector<std::wstring> keys;
+    for (const auto& line : lines)
+    {
+        if (line.heading || line.halfSpacer)
+            continue;
+        const auto split = UI::Help::SplitKeyLine(line.text);
+        CHECK_FALSE(split.description.empty());
+        keys.push_back(split.key);
+    }
+    std::vector<std::wstring> expected{L"U"};
+    for (const auto& shortcut : mu::ui::hnmo::kWindowShortcuts)
+    {
+        CAPTURE(shortcut.name);
+        CHECK_FALSE(mu::ui::hnmo::ShortcutName(shortcut).empty());
+        if (mu::ui::hnmo::ShortcutOffered(shortcut))
+            expected.push_back(StringUtils::NarrowToWide(shortcut.key));
+    }
+    CHECK(keys == expected);
+    CHECK(keys.size() > 10);
 }
 
 TEST_CASE("help chat page: heading and the sixteen chat rows [ui][help]")

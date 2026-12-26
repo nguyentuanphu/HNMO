@@ -5195,7 +5195,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Bật hoặc tắt các lệnh /requests, /srvinfo và /qolmine, và chọn người chơi đào được gì.</value>
   </data>
   <data name="PageHelpTextRankingsSettings" xml:space="preserve">
-    <value>Cấu hình Bảng Xếp Hạng trong game (Shift+R / /rank): chu kỳ làm mới, cột hiển thị và giới hạn tính năng cộng điểm nhanh (Shift+A).</value>
+    <value>Cấu hình Bảng Xếp Hạng trong game (Shift+H / /rank): chu kỳ làm mới, cột hiển thị và giới hạn tính năng cộng điểm nhanh (Shift+A).</value>
   </data>
   <data name="PageHelpTextRateTuning" xml:space="preserve">
     <value>Tinh chỉnh tỉ lệ đập ngọc (Tâm Linh, Ước Nguyện, Sinh Mệnh), tỷ lệ xoay Chaos theo cấp và hệ số cân bằng sát thương PvP/PvM giữa các hệ phái.</value>
@@ -5204,7 +5204,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Chiến Trường Sinh Tử, Quái Xâm Lăng Loren Deep, đổi thưởng, Giáng Sinh, đào khoáng và trò chơi bài: bật tắt, chọn giờ và phần thưởng.</value>
   </data>
   <data name="PageHelpTextSeasonPlan" xml:space="preserve">
-    <value>Thiết lập lộ trình mở tính năng theo mùa (ngày mở theo giờ Sydney cho mốc reset, Cánh, Boss, Ngọc Khảm) hiển thị trực tiếp cho người chơi tại bảng F8.</value>
+    <value>Thiết lập lộ trình mở tính năng theo mùa (ngày mở theo giờ Sydney cho mốc reset, Cánh, Boss, Ngọc Khảm) hiển thị trực tiếp cho người chơi tại bảng Shift+V.</value>
   </data>
   <data name="PageHelpTextStateRetention" xml:space="preserve">
     <value>Kiểm tra dung lượng các bảng trạng thái tính năng PostgreSQL, nén/lưu trữ dữ liệu hết hạn an toàn và theo dõi tình trạng lưu trữ tập trung.</value>

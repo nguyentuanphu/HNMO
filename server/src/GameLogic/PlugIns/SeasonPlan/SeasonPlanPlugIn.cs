@@ -12,7 +12,7 @@ using HNMO.Interfaces;
 using HNMO.PlugIns;
 
 /// <summary>
-/// Progressive Season Plan plug-in (OFF by default, hotkey <kbd>F8</kbd>): opens stages on scheduled dates,
+/// Progressive Season Plan plug-in (OFF by default, hotkey <kbd>Shift+V</kbd>): opens stages on scheduled dates,
 /// boss kills, or player level counts, and gates Chaos mixes, Harmony, +10..+15, Master Levels, Wings, and 380 items until unlocked.
 /// </summary>
 [PlugIn]

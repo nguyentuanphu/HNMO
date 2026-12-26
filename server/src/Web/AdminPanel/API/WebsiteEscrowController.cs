@@ -224,8 +224,8 @@ public sealed class WebsiteEscrowController(
                     v = 1,
                     result = "Ok",
                     contractId = contract.ContractId,
-                    messageEn = "Contract cancelled. Claim returned goods in-game via Contracts (F9).",
-                    messageVi = "Đã hủy hợp đồng. Vào game mở Hợp đồng (F9) để nhận lại hàng.",
+                    messageEn = "Contract cancelled. Claim returned goods in-game via Contracts (Shift+C).",
+                    messageVi = "Đã hủy hợp đồng. Vào game mở Hợp đồng (Shift+C) để nhận lại hàng.",
                 },
                 JsonOptions),
             "application/json");

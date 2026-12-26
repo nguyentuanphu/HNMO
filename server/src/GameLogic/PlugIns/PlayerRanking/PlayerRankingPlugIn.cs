@@ -16,7 +16,7 @@ using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
-/// In-game Player Ranking panel (<c>Shift+R</c> / <c>/rank</c>) and bulk Add Stats window (<c>Shift+A</c>) plug-in.
+/// In-game Player Ranking panel (<c>Shift+H</c> / <c>/rank</c>) and bulk Add Stats window (<c>Shift+A</c>) plug-in.
 /// </summary>
 [PlugIn]
 [Display(Name = nameof(PlugInResources.PlayerRankingPlugIn_Name), Description = nameof(PlugInResources.PlayerRankingPlugIn_Description), ResourceType = typeof(PlugInResources))]

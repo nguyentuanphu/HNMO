@@ -26,7 +26,7 @@ using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
-/// Escrow Item Market plug-in (OFF by default): list bag items for Zen or CashShop coins (<kbd>F6</kbd>, Market Julia NPC, or website),
+/// Escrow Item Market plug-in (OFF by default): list bag items for Zen or CashShop coins (<kbd>Shift+T</kbd>, Market Julia NPC, or website),
 /// atomic concurrent purchase handling, market fee, banned item filters, and full audit logging.
 /// </summary>
 [PlugIn]

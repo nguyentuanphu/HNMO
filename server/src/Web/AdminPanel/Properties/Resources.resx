@@ -5155,7 +5155,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Switch the commands /requests, /srvinfo and /qolmine on or off and decide what players find when they dig.</value>
   </data>
   <data name="PageHelpTextRankingsSettings" xml:space="preserve">
-    <value>Configure the live in-game Player Rankings panel (Shift+R / /rank) cache refresh interval, visible columns, and bulk /add stat helper limits (Shift+A).</value>
+    <value>Configure the live in-game Player Rankings panel (Shift+H / /rank) cache refresh interval, visible columns, and bulk /add stat helper limits (Shift+A).</value>
   </data>
   <data name="PageHelpTextRateTuning" xml:space="preserve">
     <value>Fine-tune Jewel upgrade rates (Soul, Bless, Life), Chaos Mix tiers, and class-vs-class PvP/PvM damage balance multipliers cleanly.</value>
@@ -5164,7 +5164,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Last Man Standing, Loren Deep, the exchanges, Christmas, mining and the card game: turn them on or off, choose times and rewards.</value>
   </data>
   <data name="PageHelpTextSeasonPlan" xml:space="preserve">
-    <value>Define progressive Season Plan milestones (Sydney unlock dates for resets, Wing tiers, Bosses, and Socket/Harmony content) visible to players in the F8 timeline.</value>
+    <value>Define progressive Season Plan milestones (Sydney unlock dates for resets, Wing tiers, Bosses, and Socket/Harmony content) visible to players in the Shift+V timeline.</value>
   </data>
   <data name="PageHelpTextStateRetention" xml:space="preserve">
     <value>Inspect PostgreSQL plug-in feature row storage sizes, run safe archival/compaction on expired logs/claims, and verify single-store persistence health.</value>

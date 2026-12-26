@@ -119,7 +119,7 @@ public sealed class WebsiteMarketController(
             return this.StatusCode(403, new { error = "test_speed" });
         }
 
-        // The market's one-off access fee is paid in the game (F6).
+        // The market's one-off access fee is paid in the game (Shift+T).
         if (!engine.HasBuyerAccess(account.LoginName))
         {
             return this.StatusCode(403, new { error = "access", fee = engine.Configuration.BuyerAccessFee, coin = engine.Configuration.AccessFeeCoinType.ToString() });
@@ -132,7 +132,7 @@ public sealed class WebsiteMarketController(
 
         // While the account plays, a purchase in the game could spend the same coins at the same moment (audit 1.5):
         // the account is held at the login server for the purchase, as the VIP and gift box pages do. Playing, the
-        // player buys in the game (F6).
+        // player buys in the game (Shift+T).
         var reservation = System.Security.Cryptography.RandomNumberGenerator.GetInt32(byte.MaxValue + 1, int.MaxValue);
         var reserved = false;
         try
@@ -219,8 +219,8 @@ public sealed class WebsiteMarketController(
                         context,
                         account,
                         "zenGameOnly",
-                        "Zen listings must be bought in-game (F6).",
-                        "Vật phẩm bán bằng Zen chỉ có thể mua trong game (F6).",
+                        "Zen listings must be bought in-game (Shift+T).",
+                        "Vật phẩm bán bằng Zen chỉ có thể mua trong game (Shift+T).",
                         cancellationToken).ConfigureAwait(false);
                 }
 
@@ -445,8 +445,8 @@ public sealed class WebsiteMarketController(
             context,
             account,
             "Bought",
-            $"Bought {listing.Item.NameEn}! Claim it in-game via Market (F6).",
-            $"Đã mua {listing.Item.NameVi}! Vào game bấm Chợ (F6) để nhận.",
+            $"Bought {listing.Item.NameEn}! Claim it in-game via Market (Shift+T).",
+            $"Đã mua {listing.Item.NameVi}! Vào game bấm Chợ (Shift+T) để nhận.",
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -557,8 +557,8 @@ public sealed class WebsiteMarketController(
             context,
             account,
             "Canceled",
-            "Listing canceled. Claim your item in-game via Market (F6).",
-            "Đã hủy tin đăng. Vào game bấm Chợ (F6) để nhận lại đồ.",
+            "Listing canceled. Claim your item in-game via Market (Shift+T).",
+            "Đã hủy tin đăng. Vào game bấm Chợ (Shift+T) để nhận lại đồ.",
             cancellationToken).ConfigureAwait(false);
     }
 

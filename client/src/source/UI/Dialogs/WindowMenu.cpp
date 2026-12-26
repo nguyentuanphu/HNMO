@@ -81,8 +81,7 @@ std::vector<WindowMenuRowEntry> HnmoRows()
     for (std::size_t i = 0; i < windows.size(); ++i)
     {
         if (mu::ui::hnmo::OffersNow(windows[i]))
-            rows.push_back({mu::ui::hnmo::Tx(windows[i].en, windows[i].vi),
-                            CWindowMenu::MENU_HNMO_FIRST + static_cast<int>(i)});
+            rows.push_back({mu::ui::hnmo::MenuLabel(windows[i]), CWindowMenu::MENU_HNMO_FIRST + static_cast<int>(i)});
     }
     return rows;
 }
