@@ -359,6 +359,20 @@ public static class LauncherThemeColors
             expander.Background = bgCard;
             expander.BorderBrush = borderMuted;
             expander.Foreground = textPrimary;
+            expander.Resources["ExpanderHeaderBackground"] = bgCard;
+            expander.Resources["ExpanderHeaderBackgroundPointerOver"] = bgHover;
+            expander.Resources["ExpanderHeaderBackgroundPressed"] = bgHover;
+            expander.Resources["ExpanderHeaderBorderBrush"] = borderMuted;
+            expander.Resources["ExpanderHeaderBorderBrushPointerOver"] = borderMuted;
+            expander.Resources["ExpanderHeaderBorderBrushPressed"] = borderMuted;
+            expander.Resources["ExpanderHeaderForeground"] = textPrimary;
+            expander.Resources["ExpanderHeaderForegroundPointerOver"] = textPrimary;
+            expander.Resources["ExpanderHeaderForegroundPressed"] = textPrimary;
+            expander.Resources["ExpanderContentBackground"] = bgCard;
+            expander.Resources["ExpanderContentBorderBrush"] = borderMuted;
+            expander.Resources["ExpanderChevronForeground"] = textMuted;
+            expander.Resources["ExpanderChevronForegroundPointerOver"] = textPrimary;
+            expander.Resources["ExpanderChevronForegroundPressed"] = textPrimary;
         }
         else if (control is Button button)
         {
