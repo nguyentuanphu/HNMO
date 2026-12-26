@@ -282,6 +282,33 @@ test('A command which is too long is not sent, says so, and leaves the buttons u
     assert.match(messages.at(-1), /receipt picture/);
     pay();
     assert.deepEqual(JSON.parse(sent[0].fields.Payload), { contractId: 'ESC-1' });
+
+    // Rendered DirectVnd flow: when an oversized receipt is rejected on send, fileBtn label reverts immediately via render().
+    win.unlockActionLock();
+    sent.length = 0;
+    const direct = {
+      ...baseState().openContracts[0],
+      contractId: 'C-DIRECT-TOO-LONG',
+      mode: 'DirectVnd',
+      status: 'ReservedForPayment',
+      directVnd: { bankBin: '', bankName: 'Bank', bankAccountNumber: '', bankAccountName: '', paymentReference: 'HNMO-TL', sellerBondCoins: 0, serviceFeeCoins: 0, paymentDeadlineSydney: '2026-12-26 10:00' },
+    };
+    win.open('open');
+    win.handlePacket(statePacket(baseState({ openContracts: [direct] })));
+    sent.length = 0;
+    win.pendingReceiptName = 'receipt.png';
+    win.pendingReceiptMime = 'image/png';
+    win.pendingReceiptBase64 = 'A'.repeat(5000);
+    win.render();
+    assert.equal(win.panel.body.findButtons('Receipt: receipt.png').length, 1);
+    win.panel.body.findButtons("I've Paid")[0].click();
+    assert.equal(sent.length, 0);
+    assert.match(messages.at(-1), /receipt picture/);
+    assert.equal(win.panel.body.findButtons('Receipt: receipt.png').length, 0);
+    assert.equal(win.panel.body.findButtons('Attach Receipt').length, 1);
+    win.panel.body.findButtons("I've Paid")[0].click();
+    assert.equal(sent.length, 1);
+    assert.deepEqual(JSON.parse(sent[0].fields.Payload), { contractId: 'C-DIRECT-TOO-LONG' });
   } finally {
     undoDom();
   }

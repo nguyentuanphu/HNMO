@@ -486,6 +486,7 @@ export class EscrowWindow {
           "Not sent: the receipt picture can't be sent from the game. Press I've Paid again to send without it, and keep the picture.",
           'Chưa gửi được: game không gửi được ảnh biên lai. Bấm lại "Tôi đã chuyển khoản" để gửi không kèm ảnh, và hãy giữ lại ảnh.',
         ));
+        if (this.panel.isOpen()) this.render();
         return;
       }
       this.options.message(this.t(
