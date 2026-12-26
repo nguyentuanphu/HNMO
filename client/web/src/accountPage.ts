@@ -87,12 +87,13 @@ let rewardsPromise: Promise<AccountGiftBox> | null = null;
 let escrowPromise: Promise<EscrowAccountHandle> | null = null;
 let txHistoryPromise: Promise<AccountTransactionHistory> | null = null;
 let playModulePromise: Promise<unknown> | null = null;
+let playModuleLoaded = false;
 const mobileNavigation = new AccountMobileNavigation(() => language, id => { void openSection(id); });
 let escrow: EscrowAccountHandle | null = null;
 let txHistory: AccountTransactionHistory | null = null;
 
 function ensurePlayModule(): Promise<unknown> {
-  return playModulePromise ??= import('./accountPlay.js').catch((error) => {
+  return playModulePromise ??= import('./accountPlay.js').then((module) => { playModuleLoaded = true; return module; }, (error) => {
     playModulePromise = null;
     throw error;
   });
@@ -748,7 +749,13 @@ function mount(): void {
   }
   document.addEventListener('click', (event) => {
     const target = event.target;
-    if (target instanceof Element && target.closest('[data-enter-game], #playDesktopButton')) {
+    if (!(target instanceof Element)) return;
+    // A click before the play part has arrived isn't lost: the button gets it again as soon as the part listens.
+    const desktop = target.closest<HTMLElement>('#playDesktopButton');
+    if (desktop && !playModuleLoaded) {
+      event.stopImmediatePropagation();
+      void ensurePlayModule().then(() => desktop.click(), () => showMessage('serverError'));
+    } else if (desktop || target.closest('[data-enter-game]')) {
       void ensurePlayModule();
     }
   }, true);
