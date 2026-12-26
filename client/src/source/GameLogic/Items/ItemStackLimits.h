@@ -6,10 +6,23 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace GameLogic::Items
 {
+/// A kind of items as the server describes it, for the unlock menu.
+struct ItemStackKind
+{
+    std::string key;
+    std::string name; // in the player's language, UTF-8
+    int limit = 0;
+    int price = 0; // in coins; 0 can't be bought
+    bool unlocked = false;
+    bool free = false; // stacks for everybody, there is nothing to unlock
+};
+
 class ItemStackLimits
 {
 public:
@@ -18,6 +31,16 @@ public:
 
     /// Reads the server's answer. False when it isn't one, the limits stay as they were then.
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+
+    /// Every kind, in the server's order. Empty when the host switched the bigger stacks off.
+    const std::vector<ItemStackKind>& Kinds() const { return m_kinds; }
+
+    /// The coin which pays an unlock (the server's name of it), and how many of it the account has.
+    const std::string& CoinType() const { return m_coinType; }
+    long long Balance() const { return m_balance; }
+
+    /// What the server says about the last split or unlock (UTF-8), once; empty when there is nothing new.
+    std::string TakeMessage();
 
     /// The limit for this account, or nothing where the item's own limit counts (another item, or a locked kind).
     std::optional<int> LimitFor(int itemType) const;
@@ -38,6 +61,10 @@ private:
     };
 
     std::unordered_map<int, Entry> m_entries;
+    std::vector<ItemStackKind> m_kinds;
+    std::string m_coinType;
+    long long m_balance = 0;
+    std::string m_message;
 };
 
 ItemStackLimits& StackLimits();

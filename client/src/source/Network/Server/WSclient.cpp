@@ -69,6 +69,7 @@
 #include "GameLogic/Items/CComGem.h"
 #include "GameLogic/Items/InventoryUtils.h"
 #include "UI/Inventory/InventoryContents.h"
+#include "UI/Inventory/ItemStackMenu.h"
 #include "GameLogic/Commands/ChatCommandCatalog.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "GameLogic/SeasonNine/S9ServerFeatures.h"
@@ -14256,6 +14257,7 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         else if (!bIsC1C3 && subcode == 0x51)
         {
             GameLogic::Items::StackLimits().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+            mu::ui::window::ShowItemStackAnswer();
         }
         else if (!bIsC1C3 && subcode == 0x57)
         {

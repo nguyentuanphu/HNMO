@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "UI/Hnmo/HnmoShortcutWindows.h"
+#include "UI/Hnmo/HnmoWindowCommon.h"
 #include "UI/Inventory/StorageInventory.h"
 #include "I18N/All.h"
 
@@ -13,7 +14,9 @@
 #include "UI/RmlBridge/RmlWindowClose.h"
 #include "UI/Dialogs/CustomMessageBox.h"
 #include "UI/Dialogs/GenericConfirmDialog.h"
+#include "UI/Inventory/ItemStackMenu.h"
 #include "Engine/Object/ZzzInventory.h"
+#include "GameLogic/Items/ItemStackLimits.h"
 #include "GameLogic/Items/TradeRestrictions.h"
 #include "GameLogic/Items/ZenAmount.h"
 #include "UI/Inventory/MyInventory.h"
@@ -241,6 +244,12 @@ void CStorageInventory::BindRmlModel(Rml::DataModelConstructor& c, StorageRmlMod
     c.Bind("insert_tooltip", &model.insertTooltip);
     c.Bind("take_tooltip", &model.takeTooltip);
     c.Bind("lock_tooltip", &model.lockTooltip);
+
+    c.Bind("stacks_visible", &model.stacksVisible);
+    c.Bind("stacks_label", &model.stacksLabel);
+    c.Bind("stacks_tooltip", &model.stacksTooltip);
+    c.BindEventCallback("storage_stacks_click",
+                        [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ShowItemStackMenu(); });
 
     c.BindEventCallback(
         "storage_insert_click",
@@ -525,6 +534,11 @@ void CStorageInventory::SyncRmlModel()
     syncWide(&StorageRmlModel::insertTooltip, "insert_tooltip", I18N::Game::Deposit);
     syncWide(&StorageRmlModel::takeTooltip, "take_tooltip", I18N::Game::Withdraw);
     syncWide(&StorageRmlModel::lockTooltip, "lock_tooltip", I18N::Game::WarehouseLockUnlock);
+
+    syncBool(&StorageRmlModel::stacksVisible, "stacks_visible", !GameLogic::Items::StackLimits().Kinds().empty());
+    syncText(&StorageRmlModel::stacksLabel, "stacks_label", mu::ui::hnmo::Tx("Stacks", "Chồng"));
+    syncText(&StorageRmlModel::stacksTooltip, "stacks_tooltip",
+             mu::ui::hnmo::Tx("Which items stack, and unlocks", "Loại đồ chồng được và mở khoá"));
 }
 
 float CStorageInventory::GetLayerDepth()
