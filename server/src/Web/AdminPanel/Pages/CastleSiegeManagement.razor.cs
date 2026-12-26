@@ -353,4 +353,23 @@ public partial class CastleSiegeManagement : ComponentBase
             await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
         }
     }
+
+    internal static string FormatState(CastleSiegeState state, System.Globalization.CultureInfo? culture = null)
+    {
+        var vi = (culture ?? System.Globalization.CultureInfo.CurrentUICulture).TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        return state switch
+        {
+            CastleSiegeState.Idle1 => vi ? "Chờ (trước khi đăng ký)" : "Idle (before registration)",
+            CastleSiegeState.RegisterGuild => vi ? "Đăng ký bang hội" : "Guild registration",
+            CastleSiegeState.Idle2 => vi ? "Chờ (sau đăng ký bang)" : "Idle (after guild registration)",
+            CastleSiegeState.RegisterMark => vi ? "Nộp ấn tín (Mark of Lord)" : "Mark registration",
+            CastleSiegeState.Idle3 => vi ? "Chờ (trước thông báo)" : "Idle (before notify)",
+            CastleSiegeState.Notify => vi ? "Thông báo công thành" : "Siege notice",
+            CastleSiegeState.Ready => vi ? "Chuẩn bị (mở cổng)" : "Preparation (entry open)",
+            CastleSiegeState.Start => vi ? "Đang công thành" : "Siege in progress",
+            CastleSiegeState.End => vi ? "Kết thúc (tổng kết)" : "Ended (calculating results)",
+            CastleSiegeState.EndCycle => vi ? "Hoàn tất chu kỳ" : "Cycle completed",
+            _ => state.ToString(),
+        };
+    }
 }

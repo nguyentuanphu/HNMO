@@ -98,7 +98,7 @@ else
                                 <select id="castle-siege-state" class="form-select" @bind="this._forcedState" disabled="@this._isWorking">
                                     @foreach (var state in Enum.GetValues<CastleSiegeState>())
                                     {
-                                        <option value="@state">@state</option>
+                                        <option value="@state">@FormatState(state)</option>
                                     }
                                 </select>
                                 <button title="@HelpResources.PageHelpHintForceState" type="button" class="btn btn-warning" @onclick="this.ForceStateAsync" disabled="@this._isWorking">@Resources.CastleSiegeForce</button>

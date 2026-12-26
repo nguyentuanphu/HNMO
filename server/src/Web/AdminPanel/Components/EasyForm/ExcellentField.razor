@@ -51,10 +51,11 @@
     /// <returns>The bit and the name of each option.</returns>
     public static IEnumerable<(int Bit, string Name)> Of(IEnumerable<ItemDefinition> items, int saved)
     {
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
         var options = items.SelectMany(item => item.PossibleItemOptions).Distinct()
             .SelectMany(group => group.PossibleOptions)
             .Where(option => option.OptionType == ItemOptionTypes.Excellent)
-            .ToLookup(option => option.Number, option => option.PowerUpDefinition?.TargetAttribute?.Designation?.ToString());
+            .ToLookup(option => option.Number, option => TranslateDesignation(option.PowerUpDefinition?.TargetAttribute?.Designation?.ToString(), isVi));
         for (var number = 1; number <= 6; number++)
         {
             var bit = 1 << (number - 1);
@@ -64,5 +65,35 @@
                 yield return (bit, names.Count > 0 ? string.Join(" / ", names) : string.Format(CultureInfo.CurrentCulture, EventText.L("Option {0}", "Dòng {0}"), number));
             }
         }
+    }
+
+    private static string? TranslateDesignation(string? designation, bool isVi)
+    {
+        if (!isVi || string.IsNullOrWhiteSpace(designation))
+        {
+            return designation;
+        }
+
+        return designation switch
+        {
+            "Excellent Damage Chance" => "Tỉ lệ sát thương hoàn hảo",
+            "Damage Increase" => "Tăng sát thương",
+            "Attack Speed" => "Tăng tốc độ đánh",
+            "Mana After Monster Kill" => "Hồi Mana khi hạ quái",
+            "Health After Monster Kill" => "Hồi Máu khi hạ quái",
+            "Maximum Health" => "Tăng Máu tối đa",
+            "Maximum Mana" => "Tăng Mana tối đa",
+            "Damage Decrease" => "Giảm sát thương nhận vào",
+            "Damage Reflection" => "Phản hồi sát thương",
+            "Defense Success Rate" => "Tăng tỉ lệ phòng thủ",
+            "Money Drop" => "Tăng lượng Zen rơi",
+            "Maximum Physical Attack" => "Tăng sát thương vật lý tối đa",
+            "Minimum Physical Attack" => "Tăng sát thương vật lý tối thiểu",
+            "Maximum Wizardry" => "Tăng phép thuật tối đa",
+            "Minimum Wizardry" => "Tăng phép thuật tối thiểu",
+            "Shield Bypassing Chance" => "Tỉ lệ xuyên khiên SD",
+            "Ignore Opponent's Defense" => "Bỏ qua phòng thủ đối phương",
+            _ => designation,
+        };
     }
 }

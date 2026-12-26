@@ -108,15 +108,15 @@
                 <input id="relay-hosts" type="text" class="form-control" @bind="this._relayAllowedHostsText" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@Resources.HostSettingsWebRootHint">WebRoot</label>
+                <label class="form-label" title="@Resources.HostSettingsWebRootHint">@L("Web folder", "Thư mục web")</label>
                 <input type="text" class="form-control" @bind="this._settings.WebRoot" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@Resources.HostSettingsDataPathHint">DataPath</label>
+                <label class="form-label" title="@Resources.HostSettingsDataPathHint">@L("Data folder", "Thư mục dữ liệu")</label>
                 <input type="text" class="form-control" @bind="this._settings.DataPath" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@Resources.HostSettingsVendorPathHint">VendorPath</label>
+                <label class="form-label" title="@Resources.HostSettingsVendorPathHint">@L("Vendor folder", "Thư mục công cụ phụ trợ")</label>
                 <input type="text" class="form-control" @bind="this._settings.VendorPath" />
             </div>
             <div class="col-md-3">
@@ -172,19 +172,19 @@
                 <a class="btn btn-sm btn-outline-secondary mt-1" id="host-seasons-link" href="seasons">@Resources.SeasonsManageLink</a>
             </div>
             <div class="col-md-3">
-                <label class="form-label" title="@Resources.HostSettingsPostgresPathHint">PostgresPath</label>
+                <label class="form-label" title="@Resources.HostSettingsPostgresPathHint">@L("PostgreSQL folder", "Thư mục PostgreSQL")</label>
                 <input type="text" class="form-control" @bind="this._settings.PostgresPath" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@Resources.HostSettingsSavePathHint">SavePath</label>
+                <label class="form-label" title="@Resources.HostSettingsSavePathHint">@L("Save folder", "Thư mục lưu dữ liệu")</label>
                 <input type="text" class="form-control" @bind="this._settings.SavePath" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@Resources.HostSettingsServerPathHint">ServerPath</label>
+                <label class="form-label" title="@Resources.HostSettingsServerPathHint">@L("Server folder", "Thư mục máy chủ")</label>
                 <input type="text" class="form-control" @bind="this._settings.ServerPath" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@Resources.HostSettingsServerProgramHint">ServerProgram</label>
+                <label class="form-label" title="@Resources.HostSettingsServerProgramHint">@L("Server program", "Chương trình máy chủ")</label>
                 <input type="text" class="form-control" @bind="this._settings.ServerProgram" />
             </div>
             <div class="col-md-6">

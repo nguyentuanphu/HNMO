@@ -1,3 +1,5 @@
+import { currentLanguage, onLanguageChange } from './i18n.js';
+
 export function shouldHideClassicGuideRows(
   search: string,
   launcherSeasons?: ReadonlyArray<{ id?: string | null }> | null,
@@ -31,6 +33,16 @@ async function applyGuideRealmVisibility(): Promise<void> {
   }
 }
 
+function applyGuideLanguage(): void {
+  if (typeof document === 'undefined') return;
+  const lang = currentLanguage() === 'vi' ? 'vi' : 'en';
+  for (const el of document.querySelectorAll<HTMLElement>('[data-guide-lang]')) {
+    el.hidden = el.dataset.guideLang !== lang;
+  }
+}
+
 if (typeof document !== 'undefined') {
+  applyGuideLanguage();
+  onLanguageChange(applyGuideLanguage);
   void applyGuideRealmVisibility();
 }
