@@ -1,4 +1,12 @@
 mu_add_test(
+    NAME test_quest_words_translation
+    SOURCES
+        test_quest_words_translation.cpp
+    LINK_LIBS
+        MuClient
+)
+
+mu_add_test(
     NAME test_boid_steering
     SOURCES
         test_boid_steering.cpp

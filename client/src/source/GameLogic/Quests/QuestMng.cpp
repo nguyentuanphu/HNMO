@@ -5,6 +5,8 @@
 #include "stdafx.h"
 #include "QuestMng.h"
 #include "TrialQuestTexts.h"
+#include "QuestWordsTranslation.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "Data/DataHandler/DataFileIO.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Utilities/FileHandle.h"
@@ -19,8 +21,12 @@
 #include "Character/CharacterManager.h"
 #include "GameLogic/Skills/HnmoSkills.h"
 
+#include <string_view>
+#include <vector>
+
 #define	QM_NPCDIALOGUE_FILE			L"Data\\Local\\NPCDialogue.bmd"
 #define	QM_QUESTPROGRESS_FILE		L"Data\\Local\\QuestProgress.bmd"
+#define	QM_QUESTWORDS_VI_FILE		GameLogic::Quests::VietnameseWordsFile
 
 #define	QM_QUESTWORDS_FILE			std::wstring(L"Data\\Local\\"+g_strSelectedML+L"\\QuestWords_"+g_strSelectedML+L".bmd").c_str()
 
@@ -152,6 +158,12 @@ void CQuestMng::LoadQuestWordsScript()
     }
 
     GameLogic::Quests::AddTrialQuestWords(m_mapQuestWords);
+    std::vector<uint8_t> translation;
+    if (Data::SeasonData::ReadPakOrDiskBytes(QM_QUESTWORDS_VI_FILE, translation))
+        m_mapQuestWordsVietnamese = GameLogic::Quests::TranslateWords(
+            m_mapQuestWords, std::string_view(reinterpret_cast<const char*>(translation.data()), translation.size()));
+    if (m_mapQuestWordsVietnamese.empty())
+        g_ErrorReport.Write(L"%ls could not be read: the quest texts stay English.\r\n", QM_QUESTWORDS_VI_FILE);
 }
 
 void CQuestMng::SetQuestRequestReward(const BYTE* pbyRequestRewardPacket)
@@ -335,6 +347,13 @@ void CQuestMng::SetCurQuestProgress(DWORD dwQuestIndex)
 
 const wchar_t* CQuestMng::GetWords(int nWordsIndex)
 {
+    if (GameConfig::GetInstance().IsVietnamese())
+    {
+        const auto translated = m_mapQuestWordsVietnamese.find(nWordsIndex);
+        if (translated != m_mapQuestWordsVietnamese.end())
+            return translated->second.c_str();
+    }
+
     QuestWordsMap::const_iterator iter = m_mapQuestWords.find(nWordsIndex);
     if (iter == m_mapQuestWords.end())
         return NULL;

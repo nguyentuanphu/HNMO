@@ -198,7 +198,7 @@ class NpcDialogueWindow {
   /** SetCurNPCWords */
   private setNpcWords(questListCount = 0): void {
     const text = this.questListMode ? this.log.words(questListCount > 0 ? 1501 : 1502) : this.log.npcDialogueWords(this.dialogueState);
-    const lines = divideStringByPixel(text, ND_WRAP, 35);
+    const lines = divideStringByPixel(localText(text ?? ''), ND_WRAP, 35);
     this.npcLines = lines;
     if (lines.length < 1) return;
     this.maxNpcPage = Math.floor((lines.length - 1) / ND_NPC_LINES_PER_PAGE);
@@ -434,13 +434,13 @@ class QuestProgressWindow {
     m.next_enabled = this.npcPage < this.maxNpcPage || this.lower === 0;
     m.active_view = this.lower;
     m.player_name = this.quests.hero.name;
-    m.player_words_text = this.lower === 1 ? this.log.playerWords(this.index) ?? '' : '';
+    m.player_words_text = this.lower === 1 ? localText(this.log.playerWords(this.index) ?? '').replaceAll(';', ' ') : '';
     m.answers = [];
     if (this.lower === 1) {
       for (let i = 0; i < 5; i++) {
         const answer = this.log.answer(this.index, i);
         if (answer === undefined) break;
-        m.answers.push({ text: `${i + 1}.${answer}`, index: i });
+        m.answers.push({ text: `${i + 1}.${localText(answer).replaceAll(';', ' ')}`, index: i });
       }
     }
     m.reward_rows = this.lower === 2 ? this.rewardRows.map((row, index) => ({ text: row.text, style: row.style, index, clickable: row.item !== null })) : [];
