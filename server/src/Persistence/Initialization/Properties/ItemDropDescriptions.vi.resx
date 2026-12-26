@@ -36,18 +36,18 @@
   <data name="FirecrackerDropEffect" xml:space="preserve"><value>Pháo - Hiệu ứng thả</value></data>
   <data name="ChristmasFirecrackerDropEffect" xml:space="preserve"><value>Pháo Giáng Sinh - Hiệu Ứng Thả</value></data>
   <data name="ChristmasStarDropEffect" xml:space="preserve"><value>Ngôi Sao Giáng Sinh - Hiệu Ứng Thả Giọt</value></data>
-  <data name="BlueRibbonBoxMoney" xml:space="preserve"><value>Hộp Ruy Băng Xanh - Tiền</value></data>
-  <data name="BlueRibbonBoxExcellentItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh - Vật Phẩm Tuyệt Vời</value></data>
-  <data name="BlueRibbonBoxNormalItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh - Vật Phẩm Thông Thường</value></data>
+  <data name="BlueRibbonBoxMoney" xml:space="preserve"><value>Hộp Ruy Băng Xanh Dương - Tiền</value></data>
+  <data name="BlueRibbonBoxExcellentItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh Dương - Vật Phẩm Tuyệt Vời</value></data>
+  <data name="BlueRibbonBoxNormalItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh Dương - Vật Phẩm Thông Thường</value></data>
   <data name="GreenRibbonBoxMoney" xml:space="preserve"><value>Hộp Ruy Băng Xanh Lá - Tiền</value></data>
   <data name="GreenRibbonBoxExcellentItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh Lá - Vật Phẩm Tuyệt Vời</value></data>
   <data name="GreenRibbonBoxNormalItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh Lá - Vật Phẩm Thông Thường</value></data>
   <data name="RedRibbonBoxMoney" xml:space="preserve"><value>Hộp Ruy Băng Đỏ - Tiền</value></data>
   <data name="DeepBlueCandyBoxMoney" xml:space="preserve"><value>Hộp Kẹo Xanh Đậm - Tiền</value></data>
   <data name="DeepBlueCandyBoxNormalItems" xml:space="preserve"><value>Hộp Kẹo Xanh Đậm - Vật Phẩm Thông Thường</value></data>
-  <data name="BlueChocolateBoxExcellentItems" xml:space="preserve"><value>Hộp Sôcôla Xanh - Vật Phẩm Tuyệt Vời</value></data>
-  <data name="BlueChocolateBoxMoney" xml:space="preserve"><value>Hộp Socola Xanh - Tiền</value></data>
-  <data name="BlueChocolateBoxNormalItems" xml:space="preserve"><value>Hộp Socola Xanh - Vật Phẩm Thông Thường</value></data>
+  <data name="BlueChocolateBoxExcellentItems" xml:space="preserve"><value>Hộp Sô Cô La Xanh Dương - Vật Phẩm Tuyệt Vời</value></data>
+  <data name="BlueChocolateBoxMoney" xml:space="preserve"><value>Hộp Sô Cô La Xanh Dương - Tiền</value></data>
+  <data name="BlueChocolateBoxNormalItems" xml:space="preserve"><value>Hộp Sô Cô La Xanh Dương - Vật Phẩm Thông Thường</value></data>
   <data name="VermilionCandyBoxMoney" xml:space="preserve"><value>Hộp Kẹo Son - Tiền</value></data>
   <data name="VermilionCandyBoxExcellentItems" xml:space="preserve"><value>Hộp Kẹo Vermilion - Vật Phẩm Tuyệt Vời</value></data>
   <data name="VermilionCandyBoxNormalItems" xml:space="preserve"><value>Hộp Kẹo Son - Vật Phẩm Thường</value></data>
@@ -57,9 +57,9 @@
   <data name="LightPurpleCandyBoxMoney" xml:space="preserve"><value>Hộp Kẹo Tím Nhạt - Tiền</value></data>
   <data name="LightPurpleCandyBoxExcellentItems" xml:space="preserve"><value>Hộp Kẹo Tím Nhạt - Vật Phẩm Tuyệt Vời</value></data>
   <data name="LightPurpleCandyBoxNormalItems" xml:space="preserve"><value>Hộp Kẹo Tím Nhạt - Vật Phẩm Thông Thường</value></data>
-  <data name="PinkChocolateBoxMoney" xml:space="preserve"><value>Hộp Socola Hồng - Tiền</value></data>
-  <data name="PinkChocolateBoxExcellentItems" xml:space="preserve"><value>Hộp Socola Hồng - Vật Phẩm Tuyệt Vời</value></data>
-  <data name="PinkChocolateBoxNormalItems" xml:space="preserve"><value>Hộp Socola Hồng - Vật Phẩm Thông Thường</value></data>
+  <data name="PinkChocolateBoxMoney" xml:space="preserve"><value>Hộp Sô Cô La Hồng - Tiền</value></data>
+  <data name="PinkChocolateBoxExcellentItems" xml:space="preserve"><value>Hộp Sô Cô La Hồng - Vật Phẩm Tuyệt Vời</value></data>
+  <data name="PinkChocolateBoxNormalItems" xml:space="preserve"><value>Hộp Sô Cô La Hồng - Vật Phẩm Thông Thường</value></data>
   <data name="ShiningJewelleryCaseJewels" xml:space="preserve"><value>Hộp đựng trang sức Shining - Jewels</value></data>
   <data name="ShiningJewelleryCaseMoney" xml:space="preserve"><value>Hộp đựng trang sức sáng ngời - Tiền</value></data>
   <data name="ElegantJewelleryCaseJewels" xml:space="preserve"><value>Hộp đựng trang sức thanh lịch - Jewels</value></data>

@@ -19,14 +19,14 @@
   <data name="ItemsFromMedusa" xml:space="preserve"><value>Vật phẩm từ Medusa</value></data>
   <data name="BoxOfKundunPlus2" xml:space="preserve"><value>Hộp Kundun +2</value></data>
   <data name="BoxOfLuck" xml:space="preserve"><value>Hộp may mắn</value></data>
-  <data name="TheDropItemGroupForSymbolOfKundunLevel7" xml:space="preserve"><value>Nhóm vật phẩm rơi ra cho Biểu tượng Kundun (Cấp 7)</value></data>
-  <data name="TheDropItemGroupForSymbolOfKundunLevel6" xml:space="preserve"><value>Nhóm vật phẩm rơi ra cho Biểu tượng Kundun (Cấp 6)</value></data>
-  <data name="TheDropItemGroupForSymbolOfKundunLevel5" xml:space="preserve"><value>Nhóm vật phẩm rơi ra cho Biểu tượng Kundun (Cấp 5)</value></data>
-  <data name="TheDropItemGroupForSymbolOfKundunLevel4" xml:space="preserve"><value>Nhóm vật phẩm rơi ra cho Biểu tượng Kundun (Cấp 4)</value></data>
-  <data name="TheDropItemGroupForSymbolOfKundunLevel3" xml:space="preserve"><value>Nhóm vật phẩm rơi ra cho Biểu tượng Kundun (Cấp 3)</value></data>
-  <data name="TheDropItemGroupForSymbolOfKundunLevel2" xml:space="preserve"><value>Nhóm vật phẩm rơi ra cho Biểu tượng Kundun (Cấp 2)</value></data>
-  <data name="TheDropItemGroupForSymbolOfKundunLevel1" xml:space="preserve"><value>Nhóm vật phẩm rơi ra cho Biểu tượng Kundun (Cấp 1)</value></data>
-  <data name="DarkRavenSpirit" xml:space="preserve"><value>Linh hồn quạ đen</value></data>
+  <data name="TheDropItemGroupForSymbolOfKundunLevel7" xml:space="preserve"><value>Nhóm vật phẩm rơi ra cho Biểu tượng của Kundun (Cấp 7)</value></data>
+  <data name="TheDropItemGroupForSymbolOfKundunLevel6" xml:space="preserve"><value>Nhóm vật phẩm rơi ra cho Biểu tượng của Kundun (Cấp 6)</value></data>
+  <data name="TheDropItemGroupForSymbolOfKundunLevel5" xml:space="preserve"><value>Nhóm vật phẩm rơi ra cho Biểu tượng của Kundun (Cấp 5)</value></data>
+  <data name="TheDropItemGroupForSymbolOfKundunLevel4" xml:space="preserve"><value>Nhóm vật phẩm rơi ra cho Biểu tượng của Kundun (Cấp 4)</value></data>
+  <data name="TheDropItemGroupForSymbolOfKundunLevel3" xml:space="preserve"><value>Nhóm vật phẩm rơi ra cho Biểu tượng của Kundun (Cấp 3)</value></data>
+  <data name="TheDropItemGroupForSymbolOfKundunLevel2" xml:space="preserve"><value>Nhóm vật phẩm rơi ra cho Biểu tượng của Kundun (Cấp 2)</value></data>
+  <data name="TheDropItemGroupForSymbolOfKundunLevel1" xml:space="preserve"><value>Nhóm vật phẩm rơi ra cho Biểu tượng của Kundun (Cấp 1)</value></data>
+  <data name="DarkRavenSpirit" xml:space="preserve"><value>Linh hồn Quạ Tinh</value></data>
   <data name="DarkHorseSpirit" xml:space="preserve"><value>Tinh thần ngựa đen</value></data>
   <data name="SignOfDimensions" xml:space="preserve"><value>Dấu Hiệu Không Gian</value></data>
   <data name="QuestItemBrokenSwordDarkStoneBladeKnight" xml:space="preserve"><value>Vật phẩm nhiệm vụ 'Kiếm gãy; Viên Ngọc Cổ' (Kỵ sĩ)</value></data>

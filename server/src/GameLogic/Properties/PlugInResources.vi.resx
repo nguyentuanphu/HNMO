@@ -1523,7 +1523,7 @@
     <value>Quái xuất hiện</value>
   </data>
   <data name="WhiteWizardInvasionPlugIn_Name" xml:space="preserve">
-    <value>Phù Thủy Trắng xâm lăng</value>
+    <value>Pháp sư trắng xâm lăng</value>
   </data>
   <data name="WhiteWizardInvasionPlugIn_Description" xml:space="preserve">
     <value>Bật tính năng White Wizard xâm lăng.</value>
@@ -3083,7 +3083,7 @@
     <value>Lịch sự kiện &amp; Boss HNMO</value>
   </data>
   <data name="TimetablePlugIn_Description" xml:space="preserve">
-    <value>Công bố lịch sự kiện, xâm lăng (quái vàng, phù thủy trắng, thỏ, người tuyết, tìm GM) và boss kèm bản đồ, đồ rơi (mặc định TẮT).</value>
+    <value>Công bố lịch sự kiện, xâm lăng (quái vàng, pháp sư trắng, thỏ, người tuyết, tìm GM) và boss kèm bản đồ, đồ rơi (mặc định TẮT).</value>
   </data>
   <data name="TopUpMilestonesPlugIn_Name" xml:space="preserve">
     <value>Thưởng mốc nạp HNMO</value>
