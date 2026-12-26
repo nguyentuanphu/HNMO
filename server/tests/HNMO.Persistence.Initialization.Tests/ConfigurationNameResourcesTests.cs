@@ -34,6 +34,19 @@ internal class ConfigurationNameResourcesTests
         "CashShopPackageNames/PremiumService",
         "CashShopPackageNames/RareItemTicket11",
         "CashShopPackageNames/RareItemTicket8",
+
+        // Fireworks and stars without a content; since the gift boxes have one, only databases of earlier versions use these names.
+        "ItemDropDescriptions/ChristmasFirecrackerDropEffect",
+        "ItemDropDescriptions/ChristmasStarDropEffect",
+        "ItemDropDescriptions/FirecrackerDropEffect",
+    ];
+
+    /// <summary>The contents of the Season 9 gift boxes, which only an update adds (see HolidayBoxContentsTests).</summary>
+    private static readonly string[] KeysOfSeasonNineBoxes =
+    [
+        "ItemDropDescriptions/GiftBoxJewelsAndScrolls",
+        "ItemDropDescriptions/GiftBoxPackedJewels",
+        "ItemDropDescriptions/GiftBoxWeapons",
     ];
 
     private static readonly (string Name, ResourceManager ResourceManager)[] Sources =
@@ -151,7 +164,7 @@ internal class ConfigurationNameResourcesTests
 
         var allSourceKeys = Sources.SelectMany(source => GetKeys(source.ResourceManager, CultureInfo.InvariantCulture)
             .Select(key => LocalizedStringResources.CreateSourceKey(source.Name, key)));
-        Assert.That(usedSourceKeys, Is.EquivalentTo(allSourceKeys.Except(KeysOfFormerData)));
+        Assert.That(usedSourceKeys, Is.EquivalentTo(allSourceKeys.Except(KeysOfFormerData).Except(KeysOfSeasonNineBoxes)));
     }
 
     /// <summary>Every drop item group shown on the item drop page has a Vietnamese description.</summary>

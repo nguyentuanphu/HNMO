@@ -145,5 +145,11 @@ internal class HolidayBoxContentsTests
         var guardsBoxIds = s9Config.Items.First(i => i.Group == 14 && i.Number == 261)
             .DropItems.SelectMany(d => d.PossibleItems).Select(i => (i.Group, i.Number)).ToArray();
         Assert.That(guardsBoxIds, Has.Length.EqualTo(2));
+
+        // Every content has a name in Vietnamese, also those which only Season 9 has.
+        var vietnamese = System.Globalization.CultureInfo.GetCultureInfo("vi");
+        var unnamed = s9Config.Items.Where(i => i.Group == 14 && i.Number is >= 254 and <= 262).SelectMany(i => i.DropItems)
+            .Where(d => string.IsNullOrEmpty(d.Description.GetOwnTranslation(vietnamese))).Select(d => d.Description.ValueInNeutralLanguage);
+        Assert.That(unnamed, Is.Empty);
     }
 }

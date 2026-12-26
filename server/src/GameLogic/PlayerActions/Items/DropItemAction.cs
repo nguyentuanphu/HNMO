@@ -46,7 +46,8 @@ public class DropItemAction
         }
 
         var isOpenableBox = item.Definition is { IsDroppable: true }
-            && item.Definition.DropItems.Any(di => di.SourceItemLevel == item.Level);
+            && item.Definition.DropItems is { } dropItems
+            && dropItems.Any(di => di.SourceItemLevel == item.Level);
         if (item.Definition is { IsDroppable: false } || (item.IsBoundToOwner() && !isOpenableBox))
         {
             player.Logger.LogWarning(
