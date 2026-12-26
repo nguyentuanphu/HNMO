@@ -493,7 +493,7 @@ internal sealed partial class HostWindow
     }
 
     private string WaitingText() => this._data is not null
-        ? this.T("No realms are set up yet.", "Chưa có realm nào được cài đặt.")
+        ? this.T("No realms are set up yet.", "Chưa có season nào được cài đặt.")
         : this._summaryError is { } error
             ? TrayState.SummaryErrorText(error, this.Language)
             : this.T("Waiting for host status...", "Đang chờ trạng thái server...");

@@ -315,7 +315,7 @@ internal sealed partial class HostWindow
             }
         }
 
-        return (true, this.T($"{name}: still working in the background; watch the realm status.", $"{name}: vẫn đang xử lý; hãy theo dõi trạng thái realm."));
+        return (true, this.T($"{name}: still working in the background; watch the realm status.", $"{name}: vẫn đang xử lý; hãy theo dõi trạng thái season."));
     }
 
     internal Task OpenGameFromMenuAsync() =>
@@ -532,8 +532,8 @@ internal sealed partial class HostWindow
         var name = this.SeasonName(choice.Season);
         var online = this._data?.Realms.FirstOrDefault(r => Same(r.Season, choice.Season))?.Online ?? 0;
         var question = wanted
-            ? this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Realm sẽ chạy ngay và mỗi lần HNMO khởi động.")
-            : this.T($"Turn off {name}? It stops now and no longer starts with HNMO.", $"Tắt {name}? Realm dừng ngay và không chạy cùng HNMO nữa.") + " " + TrayState.RealmPlayersImpactText(online, this.Language);
+            ? this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Season sẽ chạy ngay và mỗi lần HNMO khởi động.")
+            : this.T($"Turn off {name}? It stops now and no longer starts with HNMO.", $"Tắt {name}? Season dừng ngay và không chạy cùng HNMO nữa.") + " " + TrayState.RealmPlayersImpactText(online, this.Language);
         var restarting = choice.Restarts.Select(s => this._data?.Realms.FirstOrDefault(r => Same(r.Season, s))).ToArray();
         int? players = restarting.All(r => r is { OnlineKnown: true }) ? restarting.Sum(r => r!.Online) : null;
         question += TrayState.SwitchRestartsText(choice.Restarts.Select(this.SeasonName).ToArray(), players, this.Language);

@@ -23,7 +23,7 @@ public sealed class HostWindowCopyParityTests
         RegexOptions.Compiled);
 
     private static readonly Regex TrayMenuRegex = new(
-        "(?:this\\.AddMenuItem\\(menu,\\s*|Add\\(\\s*)\"(?<en>(?:\\\\.|[^\"])*)\"\\s*,\\s*\"(?<vi>(?:\\\\.|[^\"])*)\"",
+        "(?:this\\.AddMenuItem\\(menu,\\s*|Add\\(\\s*)\"(?<en>(?:\\\\.|[^\"])*)\"\\s*,\\s*\"(?<vi>(?:\\\\.|[^\"])*)\"|\\(\\s*\"(?<en>(?:\\\\.|[^\"])*)\"\\s*,\\s*\"(?<vi>(?:\\\\.|[^\"])*)\"\\s*,\\s*\\(\\)\\s*=>",
         RegexOptions.Compiled);
 
     /// <summary>Every shared literal action button key must have identical EN and VI labels on Windows and Linux/macOS.</summary>
