@@ -20,6 +20,7 @@ public class AdminReducedMotionTests
         Assert.That(css, Does.Contain("animation-duration: 0.01ms !important;"));
         Assert.That(css, Does.Contain("transition-duration: 0.01ms !important;"));
         Assert.That(css, Does.Contain("scroll-behavior: auto !important;"));
+        Assert.That(css, Does.Contain("hn-reduced-pulse 2.5s ease-in-out infinite !important;"));
     }
 
     private static string Here([CallerFilePath] string file = "") => file;

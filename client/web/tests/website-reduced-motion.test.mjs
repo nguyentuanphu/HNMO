@@ -11,6 +11,7 @@ test('website-shell.css disables animations, transitions, and smooth scrolling u
   assert.match(css, /animation-duration:\s*0\.01ms\s*!important/);
   assert.match(css, /transition-duration:\s*0\.01ms\s*!important/);
   assert.match(css, /scroll-behavior:\s*auto\s*!important/);
+  assert.match(css, /hn-reduced-pulse\s+2\.5s\s+ease-in-out\s+infinite/);
 });
 
 test('smooth scrollIntoView calls respect prefers-reduced-motion: reduce', () => {
