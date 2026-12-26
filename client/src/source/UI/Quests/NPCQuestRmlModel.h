@@ -38,9 +38,8 @@ namespace mu::ui::window
         Rml::String costAmount;
         Rml::String costTier; // UI::RmlBridge::GoldTierKey() of the cost
 
-        std::vector<NPCQuestTextLine> messageLines; // g_lpszMessageBoxCustom
-        std::vector<NPCQuestAnswerEntry> answers;    // g_lpszDialogAnswer (NUM_LINE_DA == 1 in this
-                                                      // build, so each answer is already one line)
+        std::vector<NPCQuestTextLine> messageLines; // g_lpszMessageBoxCustom, one text
+        std::vector<NPCQuestAnswerEntry> answers;    // g_lpszDialogAnswer
 
         // Set once at BuildRmlUi() time (I18N::Game::ProceedWithQuest/Cost/Close388).
         Rml::String completeLabel;

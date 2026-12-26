@@ -13,6 +13,7 @@
 #include "GameLogic/Items/PersonalShopTitleImp.h"
 #include "I18N/All.h"
 #include "GameLogic/Items/ShopRestrictions.h"
+#include "GameLogic/Items/ZenAmount.h"
 
 // RmlUi migration -- see this class's header comment.
 #include "Render/RmlUi/RmlUiRuntime.h"
@@ -204,7 +205,8 @@ void ShowItemPriceDialog(const GameLogic::PersonalShop::ItemPrice& priceType, co
     cfg.lines = {{I18N::Game::EnterSellingPrice, false}};
     cfg.input = GenericDialogConfig::InputField{};
     cfg.input->mode = GenericDialogConfig::InputField::Mode::Text;
-    cfg.input->maxLength = 8;
+    cfg.input->maxLength =
+        priceType.Kind == GameLogic::PersonalShop::PriceKind::Zen ? GameLogic::Items::kMaxTradeZenDigits : 8;
     cfg.input->numericOnly = true;
     cfg.input->initialText = initialText;
 
@@ -221,7 +223,7 @@ void ShowItemPriceDialog(const GameLogic::PersonalShop::ItemPrice& priceType, co
     {
         const std::wstring strTextW = g_pGenericConfirmDialog->GetInputText();
         GameLogic::PersonalShop::ItemPrice price = priceType;
-        price.Amount = strTextW.empty() ? 0 : _wtoi(strTextW.c_str());
+        price.Amount = GameLogic::Items::ParseTradeZenAmount(strTextW);
         if (price.Amount == 0)
         {
             g_pGenericConfirmDialog->KeepOpen();

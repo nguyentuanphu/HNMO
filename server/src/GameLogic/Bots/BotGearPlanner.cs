@@ -172,6 +172,19 @@ internal static class BotGearPlanner
     }
 
     /// <summary>
+    /// Chooses the gear for which <see cref="GetStatMinimums"/> puts points aside.
+    /// </summary>
+    /// <param name="configuration">The game configuration which defines the items.</param>
+    /// <param name="character">The character.</param>
+    /// <param name="characterLevel">The character level.</param>
+    /// <param name="equippedItems">The items it wears.</param>
+    /// <param name="totalPoints">All its points.</param>
+    /// <returns>At most one piece of each kind.</returns>
+    internal static IReadOnlyList<ItemDefinition> ChooseGear(GameConfiguration configuration, Character character, int characterLevel, IEnumerable<Item> equippedItems, long totalPoints)
+        => [.. ChooseCandidates(configuration, character.CharacterClass!, character.Name, characterLevel, totalPoints, GetWornMinimums(configuration, character.CharacterClass!, equippedItems))
+            .Select(candidate => candidate.Definition)];
+
+    /// <summary>
     /// Whether the item is gear whose stat requirements the planner looks at: weapons, armor pieces and -
     /// if asked for - shields; never ammunition.
     /// </summary>

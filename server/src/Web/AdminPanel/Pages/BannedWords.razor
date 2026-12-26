@@ -51,8 +51,7 @@ else
             </button>
         </div>
     }
-    <div class="card mb-3">
-        <div class="card-body">
+    <CollapsibleSection Title="@this.L("Banned Words Filter", "Bộ lọc từ ngữ bị cấm")" Badge="@this.GetEditableWordModes().Count().ToString()" StorageKey="banned-words-main" InitiallyExpanded="true">
             <div class="form-check form-switch mb-3" title="@this.L("Master toggle for server-side chat and name filtering (ON by default on fresh installs).", "Công tắc chính bật/tắt lọc trò chuyện và tên trên máy chủ (mặc định BẬT trên cài đặt mới).")">
                 <input class="form-check-input" type="checkbox" id="bw-active" @bind="this._isActive" />
                 <label class="form-check-label fw-semibold" for="bw-active">@this.L("Enable Banned Words Filter", "Bật bộ lọc từ ngữ bị cấm")</label>
@@ -231,6 +230,5 @@ else
                     </div>
                 }
             </div>
-        </div>
-    </div>
+    </CollapsibleSection>
 }

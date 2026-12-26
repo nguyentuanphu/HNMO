@@ -2,6 +2,7 @@
 // decrypted like the models of that season, then a DDS texture. Each one is read once and kept as an address for CSS.
 
 import { decryptModulusPayload } from '../modulusCipher.js';
+import { SeasonNineFrame, type FrameArt } from './seasonNineFrame.js';
 
 export interface DecodedPicture { width: number; height: number; rgba: Uint8ClampedArray }
 
@@ -14,14 +15,27 @@ function color565(value: number): [number, number, number] {
   return [(r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2)];
 }
 
-/** Decodes the first image of a DXT1, DXT3 or DXT5 texture; null for anything else or a file cut short. */
+const BYTE_MASKS = [0xff, 0xff00, 0xff0000, 0xff000000];
+
+/** The pixels of a texture that is not packed, 32 bits each with a whole byte per colour; null for any other kind. */
+function decodePlain(bytes: Uint8Array, view: DataView, width: number, height: number): DecodedPicture | null {
+  const places = [92, 96, 100, 104].map((at) => BYTE_MASKS.indexOf(view.getUint32(at, true)));
+  const plain = view.getUint32(84, true) === 0 && view.getUint32(88, true) === 32;
+  if (!plain || places.includes(-1) || bytes.length < DDS_HEADER + width * height * 4) return null;
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < rgba.length; i++) rgba[i] = bytes[DDS_HEADER + (i & ~3) + places[i & 3]!]!;
+  return { width, height, rgba };
+}
+
+/** Decodes the first image of a DXT1, DXT3, DXT5 or plain 32-bit texture; null for anything else or a file cut short. */
 export function decodeDds(bytes: Uint8Array): DecodedPicture | null {
   if (bytes.length < DDS_HEADER) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (view.getUint32(0, true) !== DDS_MAGIC) return null;
   const height = view.getUint32(12, true), width = view.getUint32(16, true);
   const format = ['DXT1', 'DXT3', 'DXT5'].indexOf(String.fromCharCode(...bytes.subarray(84, 88)));
-  if (format < 0 || width < 1 || height < 1 || width > MAX_SIDE || height > MAX_SIDE) return null;
+  if (width < 1 || height < 1 || width > MAX_SIDE || height > MAX_SIDE) return null;
+  if (format < 0) return decodePlain(bytes, view, width, height);
   const blockSize = format === 0 ? 8 : 16;
   const columns = Math.ceil(width / 4), rows = Math.ceil(height / 4);
   if (bytes.length < DDS_HEADER + columns * rows * blockSize) return null;
@@ -67,9 +81,29 @@ export function decodeDds(bytes: Uint8Array): DecodedPicture | null {
   return { width, height, rgba };
 }
 
-const pictures = new Map<string, Promise<string>>();
+/** Keeps what `load` gives per key; a failed one is asked for again next time. */
+function once<T>(load: (key: string) => Promise<T>): (key: string) => Promise<T> {
+  const kept = new Map<string, Promise<T>>();
+  return (key) => {
+    let value = kept.get(key);
+    if (!value) {
+      value = load(key);
+      kept.set(key, value);
+      value.catch(() => { kept.delete(key); });
+    }
 
-async function load(name: string): Promise<string> {
+    return value;
+  };
+}
+
+async function blobUrl(canvas: HTMLCanvasElement, name: string): Promise<string> {
+  const blob = await new Promise<Blob | null>((resolve) => { canvas.toBlob(resolve); });
+  if (!blob) throw new Error(`${name}: no picture`);
+  return URL.createObjectURL(blob);
+}
+
+/** A picture's pixels, by its name without the ending. */
+export const seasonNineCanvas = once(async (name: string): Promise<HTMLCanvasElement> => {
   const answer = await fetch(`/data/s9/Interface/GFx/${name}.ozd`);
   if (!answer.ok) throw new Error(`${name}: ${answer.status}`);
   const picture = decodeDds(decryptModulusPayload(new Uint8Array(await answer.arrayBuffer())));
@@ -77,23 +111,40 @@ async function load(name: string): Promise<string> {
   const canvas = document.createElement('canvas');
   canvas.width = picture.width;
   canvas.height = picture.height;
-  canvas.getContext('2d')!.putImageData(new ImageData(picture.rgba, picture.width, picture.height), 0, 0);
-  const blob = await new Promise<Blob | null>((resolve) => { canvas.toBlob(resolve); });
-  if (!blob) throw new Error(`${name}: no picture`);
-  return URL.createObjectURL(blob);
-}
+  canvas.getContext('2d', { willReadFrequently: true })!.putImageData(new ImageData(picture.rgba, picture.width, picture.height), 0, 0);
+  return canvas;
+});
 
-/** The address of a picture, by its name without the ending. A picture which could not be read is asked for again next time. */
-export function seasonNinePicture(name: string): Promise<string> {
-  let picture = pictures.get(name);
-  if (!picture) {
-    picture = load(name);
-    pictures.set(name, picture);
-    picture.catch(() => { pictures.delete(name); });
-  }
+/** The address of a picture, by its name without the ending. */
+export const seasonNinePicture = once(async (name: string): Promise<string> => blobUrl(await seasonNineCanvas(name), name));
 
-  return picture;
-}
+/** A frame of the interface, by its name without the ending. */
+export const seasonNineFrame = once(async (name: string): Promise<SeasonNineFrame> => {
+  const answer = await fetch(`/data/s9/Interface/GFx/${name}.ozg`);
+  if (!answer.ok) throw new Error(`${name}: ${answer.status}`);
+  return new SeasonNineFrame(decryptModulusPayload(new Uint8Array(await answer.arrayBuffer())));
+});
+
+/** The part of a picture one bitmap of a frame draws, and how many of its pixels one unit of the frame has. */
+export interface PicturePart { url: string; scaleX: number; scaleY: number }
+
+const parts = once(async (key: string): Promise<PicturePart> => {
+  const [name = '', ...numbers] = key.split('|');
+  const [wholeWidth = 1, wholeHeight = 1, x = 0, y = 0, width = 1, height = 1] = numbers.map(Number);
+  const picture = await seasonNineCanvas(name);
+  const scaleX = picture.width / wholeWidth, scaleY = picture.height / wholeHeight;
+  if (x === 0 && y === 0 && width === wholeWidth && height === wholeHeight) return { url: await seasonNinePicture(name), scaleX, scaleY };
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width * scaleX));
+  canvas.height = Math.max(1, Math.round(height * scaleY));
+  canvas.getContext('2d', { willReadFrequently: true })!
+    .drawImage(picture, x * scaleX, y * scaleY, width * scaleX, height * scaleY, 0, 0, canvas.width, canvas.height);
+  return { url: await blobUrl(canvas, name), scaleX, scaleY };
+});
+
+/** Cuts one bitmap of a frame out of its picture: a frame may name parts of one large picture. */
+export const seasonNinePart = (art: FrameArt): Promise<PicturePart> => (
+  parts([art.picture, art.pictureWidth, art.pictureHeight, art.x, art.y, art.width, art.height].join('|')));
 
 /** Gives an element a picture as its background, stretched to the element: the files are scaled to powers of two. */
 export function setPicture(element: HTMLElement, name: string): void {

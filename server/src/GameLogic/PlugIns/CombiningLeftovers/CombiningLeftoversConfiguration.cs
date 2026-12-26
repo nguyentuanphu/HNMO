@@ -17,7 +17,7 @@ public sealed class CombiningLeftoversConfiguration
     [StringLength(260)]
     public string FileName { get; set; } = HnmoStateStore.StateFileName;
 
-    /// <summary>Gets or sets NPC number that opens Combining Leftovers &amp; Exchange when spoken to (0 = hotkey F10 only).</summary>
+    /// <summary>Gets or sets NPC number that opens Combining Leftovers &amp; Exchange when spoken to (0 = hotkey Shift+O only).</summary>
     [Range(0, 10000)]
     public short ExchangeNpcNumber { get; set; } = 546;
 

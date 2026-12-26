@@ -126,12 +126,6 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
                 await this.FetchLicenceAsync().ConfigureAwait(false);
             }
 
-            if ((DeveloperHub.IsGivenLicenceCheckDue(now) || DeveloperHub.IsSignInRenewalDue(now))
-                && await DeveloperHub.FetchGivenLicenceAsync(now).ConfigureAwait(false) is { Licence: { } given })
-            {
-                HubLicenceInstaller.Install(given, this._licences, this._logger, keepBetter: true);
-            }
-
             if (DeveloperHub.IsHeartbeatDue(now))
             {
                 try

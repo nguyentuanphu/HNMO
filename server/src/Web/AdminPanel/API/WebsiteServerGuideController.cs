@@ -65,8 +65,11 @@ public sealed class WebsiteServerGuideController(IDictionary<int, IGameServer> s
         return this.Ok(snapshot);
     }
 
+    /// <summary>The public guide doesn't know its visitor: a shop which is only open to spend what players have isn't shown.</summary>
+    private static bool IsShopShown(IGameContext context) => CashShopFeaturePlugIn.GetSettings(context) is not null && !CashShopFeaturePlugIn.IsClosing;
+
     private static Func<HNMO.DataModel.Configuration.CashShopProduct, bool> ShopEligibility(IGameContext context)
-        => CashShopFeaturePlugIn.GetSettings(context) is null
+        => !IsShopShown(context)
             ? static _ => false
             : product => CashShopProductDelivery.CanDeliver(context, product);
 
@@ -92,7 +95,7 @@ public sealed class WebsiteServerGuideController(IDictionary<int, IGameServer> s
                 helper = context.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>()?.Configuration is not null,
                 vip = VipPlugIn.Get(context)?.Configuration is { Enabled: true },
                 multiVault = context.FeaturePlugIns.GetPlugIn<MultiVaultPlugIn>()?.Configuration is { Enabled: true },
-                shop = CashShopFeaturePlugIn.GetSettings(context) is not null,
+                shop = IsShopShown(context),
             });
     }
 
@@ -105,7 +108,7 @@ public sealed class WebsiteServerGuideController(IDictionary<int, IGameServer> s
             context.FeaturePlugIns.GetPlugIn<RateTuningPlugIn>()?.Configuration,
             ShopEligibility(context),
             context.PlugInManager.GetActivePlugInsOf<ICashShopProductDeliveryPlugIn>().OfType<InventoryExtensionDeliveryPlugIn>().FirstOrDefault()?.Configuration,
-            CashShopFeaturePlugIn.GetSettings(context) is not null);
+            IsShopShown(context));
 
     private static object RealmRules(IGameContext context)
     {

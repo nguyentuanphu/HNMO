@@ -51,7 +51,7 @@ export class PartyOptionsWindow {
   private loadTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly send: (name: string, fields: PacketValues) => void) {
-    this.panel = createHnmoPanel('hnmo-party-options-panel', tx('Auto-Party & Password (P)', 'Tổ Đội Nhanh & Mật Khẩu (P)'));
+    this.panel = createHnmoPanel('hnmo-party-options-panel', tx('Auto-Party & Password (Shift+P)', 'Tổ Đội Nhanh & Mật Khẩu (Shift+P)'));
     this.dockBtn = document.createElement('button');
     this.dockBtn.type = 'button';
     this.dockBtn.id = 'hnmo-party-options-dock-btn';
@@ -69,7 +69,7 @@ export class PartyOptionsWindow {
     document.body.appendChild(this.dockBtn);
 
     onLanguageChange(() => {
-      this.panel.setTitle(tx('Auto-Party & Password (P)', 'Tổ Đội Nhanh & Mật Khẩu (P)'));
+      this.panel.setTitle(tx('Auto-Party & Password (Shift+P)', 'Tổ Đội Nhanh & Mật Khẩu (Shift+P)'));
       this.dockBtn.textContent = tx('Auto-Party & Password', 'Tìm nhóm & Mật khẩu');
       if (this.panel.isOpen()) this.render();
     });
@@ -91,7 +91,7 @@ export class PartyOptionsWindow {
 
   public open(): void {
     if (refusedInArena()) return;
-    this.panel.setTitle(tx('Auto-Party & Password (P)', 'Tổ Đội Nhanh & Mật Khẩu (P)'));
+    this.panel.setTitle(tx('Auto-Party & Password (Shift+P)', 'Tổ Đội Nhanh & Mật Khẩu (Shift+P)'));
     this.panel.open();
     this.requestState();
     this.render();

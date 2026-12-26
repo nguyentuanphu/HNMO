@@ -25,11 +25,11 @@ public sealed class SeasonStageDefinition
     [StringLength(80)]
     public string NameVi { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets English description shown on website and F8 window.</summary>
+    /// <summary>Gets or sets English description shown on website and Shift+V window.</summary>
     [StringLength(240)]
     public string DescriptionEn { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets Vietnamese description shown on website and F8 window.</summary>
+    /// <summary>Gets or sets Vietnamese description shown on website and Shift+V window.</summary>
     [StringLength(240)]
     public string DescriptionVi { get; set; } = string.Empty;
 

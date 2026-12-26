@@ -6,12 +6,11 @@
 
 namespace GameLogic::Items
 {
-// Most zen the vault dialogs let the vault hold after a move. Below the server's default vault
-// maximum (2,147,483,647), so it always fits CharacterMachine->StorageGold (an int).
-constexpr std::int64_t kMaxVaultZen = 2'100'000'000;
-
-// Most zen the client lets the inventory hold, as in the native client.
-constexpr std::int64_t kMaxInventoryZen = 2'000'000'000;
+// Most zen the vault and the inventory hold by default on the server (GameConfiguration.MaximumVaultMoney
+// and MaximumInventoryMoney). It is also the most CharacterMachine->StorageGold (an int) can hold. A host
+// may set a lower maximum; then the server refuses the move.
+constexpr std::int64_t kMaxVaultZen = 2'147'483'647;
+constexpr std::int64_t kMaxInventoryZen = 2'147'483'647;
 
 [[nodiscard]] constexpr int DigitCount(std::int64_t value)
 {
@@ -23,6 +22,7 @@ constexpr std::int64_t kMaxInventoryZen = 2'000'000'000;
 
 // The longest input worth accepting.
 constexpr int kMaxVaultZenDigits = DigitCount(kMaxVaultZen);
+constexpr int kMaxTradeZenDigits = DigitCount(kMaxInventoryZen);
 
 // Most zen a single move can carry, given what the vault and the inventory hold. Never negative.
 [[nodiscard]] constexpr std::int64_t MaxVaultDeposit(std::int64_t inventoryZen, std::int64_t vaultZen)
@@ -47,5 +47,11 @@ constexpr int kMaxVaultZenDigits = DigitCount(kMaxVaultZen);
         amount = amount * 10 + (digit - L'0');
     }
     return amount;
+}
+
+// The amount typed for a trade or a store price: at most what an inventory can hold.
+[[nodiscard]] inline int ParseTradeZenAmount(std::wstring_view text)
+{
+    return static_cast<int>(std::min(ParseVaultZenAmount(text), kMaxInventoryZen));
 }
 } // namespace GameLogic::Items

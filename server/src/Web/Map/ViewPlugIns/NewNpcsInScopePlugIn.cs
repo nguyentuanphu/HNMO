@@ -22,7 +22,7 @@ public class NewNpcsInScopePlugIn : JsViewPlugInBase, INewNpcsInScopePlugIn
     /// <param name="worldAccessor">The world accessor.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     public NewNpcsInScopePlugIn(IJSRuntime jsRuntime, ILoggerFactory loggerFactory, string worldAccessor, CancellationToken cancellationToken)
-        : base(jsRuntime, loggerFactory, $"{worldAccessor}.addOrUpdateNpc", cancellationToken)
+        : base(jsRuntime, loggerFactory, $"{worldAccessor}.addOrUpdateNpcs", cancellationToken)
     {
     }
 
@@ -31,14 +31,15 @@ public class NewNpcsInScopePlugIn : JsViewPlugInBase, INewNpcsInScopePlugIn
     {
         try
         {
-            foreach (var npc in newObjects)
+            if (this.CancellationToken.IsCancellationRequested)
             {
-                if (this.CancellationToken.IsCancellationRequested)
-                {
-                    return;
-                }
+                return;
+            }
 
-                await this.InvokeAsync(npc.CreateMapObject()).ConfigureAwait(false);
+            var batch = newObjects.Select(npc => npc.CreateMapObject()).ToList();
+            if (batch.Count > 0)
+            {
+                await this.InvokeAsync(batch).ConfigureAwait(false);
             }
         }
         catch (TaskCanceledException)

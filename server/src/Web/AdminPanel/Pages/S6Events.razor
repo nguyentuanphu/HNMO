@@ -67,7 +67,7 @@ else
 
         @if (this.Shows(this._loren, GamePictureKind.Map, 0, 30))
         {
-            <EventCard Id="s6-loren" Title="@L("Loren Deep Assault", "Quái Xâm Lăng Loren Deep")" About="@L("Monsters attack in three waves and everybody defends. /loren shows players how it stands.", "Quái tấn công ba đợt và mọi người cùng phòng thủ. /loren cho người chơi xem tình hình.")"
+            <EventCard Id="s6-loren" InitiallyExpanded="false" Title="@L("Loren Deep Assault", "Quái Xâm Lăng Loren Deep")" About="@L("Monsters attack in three waves and everybody defends. /loren shows players how it stands.", "Quái tấn công ba đợt và mọi người cùng phòng thủ. /loren cho người chơi xem tình hình.")"
                        @bind-IsOn="this._loren.IsOn" OnStart="this.TriggerLorenDeepNowAsync" StartHint="@L("Start the first wave now, without waiting for its time.", "Mở đợt đầu tiên ngay, không chờ đến giờ.")" Summary="@this.LorenSummary">
                 <Picture><GamePicture Kind="GamePictureKind.Map" Number="this._configuration.LorenDeepMapNumber" Size="56" /></Picture>
                 <ChildContent>
@@ -84,7 +84,7 @@ else
 
         @if (this.Shows(this._blossom, GamePictureKind.Item, 14, 90))
         {
-            <EventCard Id="s6-blossom" Title="@L("Cherry Blossom Exchange", "Đổi Hoa Đào")" About="@L("Players trade collected branches for rewards, at the NPC or with /blossom.", "Người chơi đổi cành đào lấy quà, tại NPC hoặc bằng /blossom.")"
+            <EventCard Id="s6-blossom" InitiallyExpanded="false" Title="@L("Cherry Blossom Exchange", "Đổi Hoa Đào")" About="@L("Players trade collected branches for rewards, at the NPC or with /blossom.", "Người chơi đổi cành đào lấy quà, tại NPC hoặc bằng /blossom.")"
                        @bind-IsOn="this._blossom.IsOn" Summary="@this.ExchangeSummary(this._configuration.CherryBlossomNpcNumber, this._configuration.CherryBlossomItemGroup, this._configuration.CherryBlossomItemNumber, this._configuration.CherryBlossomTiers, "/blossom")">
                 <Picture><GamePicture Kind="GamePictureKind.Item" Group="this._configuration.CherryBlossomItemGroup" Number="this._configuration.CherryBlossomItemNumber" Size="56" /></Picture>
                 <ChildContent>
@@ -99,7 +99,7 @@ else
 
         @if (this.Shows(this._luckyCoin, GamePictureKind.Item, 14, 100))
         {
-            <EventCard Id="s6-luckycoin" Title="@L("Lucky Coin Exchange", "Đổi Xu May Mắn")" About="@L("Players trade Lucky Coins for rewards, at the NPC or with /luckycoin.", "Người chơi đổi Xu May Mắn lấy quà, tại NPC hoặc bằng /luckycoin.")"
+            <EventCard Id="s6-luckycoin" InitiallyExpanded="false" Title="@L("Lucky Coin Exchange", "Đổi Xu May Mắn")" About="@L("Players trade Lucky Coins for rewards, at the NPC or with /luckycoin.", "Người chơi đổi Xu May Mắn lấy quà, tại NPC hoặc bằng /luckycoin.")"
                        @bind-IsOn="this._luckyCoin.IsOn" Summary="@this.ExchangeSummary(this._configuration.LuckyCoinNpcNumber, this._configuration.LuckyCoinItemGroup, this._configuration.LuckyCoinItemNumber, this._configuration.LuckyCoinTiers, "/luckycoin")">
                 <Picture><GamePicture Kind="GamePictureKind.Item" Group="this._configuration.LuckyCoinItemGroup" Number="this._configuration.LuckyCoinItemNumber" Size="56" /></Picture>
                 <ChildContent>
@@ -115,7 +115,7 @@ else
 
         @if (this.Shows(this._xmas, GamePictureKind.Npc, 0, SnowmanNumber))
         {
-            <EventCard Id="s6-xmas" Title="@L("Christmas: Santa and Snowman", "Giáng Sinh: Ông Già Noel và Người Tuyết")" About="@L("Little Santas bless players, the Snowman gives gifts, also with /xmas.", "Ông Già Noel nhỏ chúc phúc, Người Tuyết tặng quà, cũng có thể dùng /xmas.")"
+            <EventCard Id="s6-xmas" InitiallyExpanded="false" Title="@L("Christmas: Santa and Snowman", "Giáng Sinh: Ông Già Noel và Người Tuyết")" About="@L("Little Santas bless players, the Snowman gives gifts, also with /xmas.", "Ông Già Noel nhỏ chúc phúc, Người Tuyết tặng quà, cũng có thể dùng /xmas.")"
                        @bind-IsOn="this._xmas.IsOn" Summary="@this.XMasSummary">
                 <Picture><GamePicture Kind="GamePictureKind.Npc" Number="SnowmanNumber" Size="56" /></Picture>
                 <ChildContent>
@@ -139,7 +139,7 @@ else
 
         @if (this.Shows(this._mining, GamePictureKind.Item, 0, PandoraPickNumber))
         {
-            <EventCard Id="s6-mining" Title="@L("Mining", "Đào Khoáng")" About="@L("Players talk to a mine and dig for jewels with the Pandora Pick.", "Người chơi nói chuyện với mỏ và đào ngọc bằng Cuốc Pandora.")"
+            <EventCard Id="s6-mining" InitiallyExpanded="false" Title="@L("Mining", "Đào Khoáng")" About="@L("Players talk to a mine and dig for jewels with the Pandora Pick.", "Người chơi nói chuyện với mỏ và đào ngọc bằng Cuốc Pandora.")"
                        @bind-IsOn="this._mining.IsOn" Summary="@this.MiningSummary">
                 <Picture><GamePicture Kind="GamePictureKind.Item" Group="14" Number="13" Size="56" /></Picture>
                 <ChildContent>
@@ -153,7 +153,7 @@ else
 
         @if (HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine && this.Shows(this._rummy, GamePictureKind.Item, 14, CardPieceNumber))
         {
-            <EventCard Id="s6-rummy" Title="@L("Card Game (Rummy)", "Trò Chơi Bài (Rummy)")" About="@L("Monsters drop card pieces; a full deck is one game, with /rummy.", "Quái rơi mảnh bài; đủ một bộ bài được chơi một ván bằng /rummy.")"
+            <EventCard Id="s6-rummy" InitiallyExpanded="false" Title="@L("Card Game (Rummy)", "Trò Chơi Bài (Rummy)")" About="@L("Monsters drop card pieces; a full deck is one game, with /rummy.", "Quái rơi mảnh bài; đủ một bộ bài được chơi một ván bằng /rummy.")"
                        @bind-IsOn="this._rummy.IsOn" Summary="@this.RummySummary">
                 <Picture><GamePicture Kind="GamePictureKind.Item" Group="13" Number="37" Size="56" /></Picture>
                 <ChildContent>

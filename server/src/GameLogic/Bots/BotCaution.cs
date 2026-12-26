@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Bots;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.Pathfinding;
@@ -15,7 +16,8 @@ using HNMO.Pathfinding;
 /// What a bot learns from danger (see <see cref="BotConfiguration.CarefulFighting"/>): it steps back when it is nearly dead,
 /// and it keeps away from the place and the map where monsters killed it repeatedly.
 /// </summary>
-internal sealed class BotCaution
+/// <param name="timeProvider">The time the bot plans with; it runs faster in a test run.</param>
+internal sealed class BotCaution(TimeProvider? timeProvider = null)
 {
     /// <summary>The number of deaths near one place after which the bot avoids it.</summary>
     internal const int DeathsUntilPlaceIsAvoided = 2;
@@ -51,6 +53,8 @@ internal sealed class BotCaution
 
     private static readonly (int X, int Y)[] Directions = [(0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1)];
 
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
     private readonly Lock _lock = new();
 
     private readonly List<(short Map, Point Position, DateTime AtUtc)> _deaths = [];
@@ -59,10 +63,13 @@ internal sealed class BotCaution
 
     private long _retreatUntilTicks;
 
+    /// <summary>Gets the time the bot plans with.</summary>
+    public DateTime UtcNow => this._timeProvider.GetUtcNow().UtcDateTime;
+
     /// <summary>
     /// Gets a value indicating whether the bot steps back right now, so it doesn't attack.
     /// </summary>
-    public bool IsRetreating => DateTime.UtcNow.Ticks < Interlocked.Read(ref this._retreatUntilTicks);
+    public bool IsRetreating => this.UtcNow.Ticks < Interlocked.Read(ref this._retreatUntilTicks);
 
     /// <summary>
     /// Remembers that a monster killed the bot.
@@ -113,7 +120,7 @@ internal sealed class BotCaution
     {
         if (bot.Attributes is not { } attributes
             || nowUtc.Ticks < Interlocked.Read(ref this._retreatUntilTicks) + RetreatPause.Ticks
-            || bot.GetRecentMonsterAttacker(AttackMemory) is not { } attacker)
+            || bot.GetRecentMonsterAttacker(BotTestClock.Shorten(AttackMemory, BotTestWorld.GetSpeed(bot))) is not { } attacker)
         {
             return null;
         }

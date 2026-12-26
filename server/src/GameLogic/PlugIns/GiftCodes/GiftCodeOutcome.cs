@@ -21,4 +21,4 @@ using HNMO.GameLogic.PlugIns.TopRaces;
 /// <param name="Owed">The zen and items which wait for the character.</param>
 /// <param name="TriesLeft">How many wrong codes the account may still enter in the window.</param>
 /// <param name="RetryAtUtc">When the account may try again after <see cref="GiftCodeResult.TooManyTries"/>.</param>
-public sealed record GiftCodeOutcome(GiftCodeResult Result, GiftCodeDefinition? Code = null, GiftCodeLogEntry? Entry = null, GiftCodePendingCoins? Coins = null, GiftCodeOwedReward? Owed = null, int TriesLeft = 0, DateTime? RetryAtUtc = null);
+public sealed record GiftCodeOutcome(GiftCodeResult Result, GiftCodeDefinition? Code = null, GiftCodeLogEntry? Entry = null, GiftCodePendingCoins? Coins = null, GiftCodeOwedReward? Owed = null, int TriesLeft = 0, DateTime? RetryAtUtc = null, bool CoinsLeftOut = false);

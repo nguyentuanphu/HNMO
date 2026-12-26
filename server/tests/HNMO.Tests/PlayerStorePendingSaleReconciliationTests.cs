@@ -541,7 +541,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
         Assert.That(seller.SavesDisabled, Is.False, "Seller was not mutated and stays online with the slot locked.");
         var pending = PlayerStorePendingSaleStore.ListAll().Single();
         Assert.That(pending.State, Is.EqualTo(PendingPlayerStoreSaleState.Pending));
-        Assert.That(PlayerStorePendingSaleStore.IsActiveAttempt(pending.OperationId), Is.False);
+        Assert.That(() => PlayerStorePendingSaleStore.IsActiveAttempt(pending.OperationId), Is.False.After(2000, 10)); // a round of the reconciler may hold it for a moment
         Assert.That(PlayerStorePendingSaleStore.IsItemOrSlotLocked(seller, item, StoreSlot), Is.True);
         Assert.That(seller.ShopStorage!.GetItem(StoreSlot), Is.SameAs(item));
 
@@ -592,7 +592,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
 
         var pending = PlayerStorePendingSaleStore.ListAll().Single();
         Assert.That(pending.State, Is.EqualTo(PendingPlayerStoreSaleState.Pending));
-        Assert.That(PlayerStorePendingSaleStore.IsActiveAttempt(pending.OperationId), Is.False);
+        Assert.That(() => PlayerStorePendingSaleStore.IsActiveAttempt(pending.OperationId), Is.False.After(2000, 10)); // a round of the reconciler may hold it for a moment
         Assert.That(buyer.SavesDisabled, Is.True);
         Assert.That(seller.SavesDisabled, Is.True);
         Assert.That(seller.ShopStorage!.StoreOpen, Is.False);

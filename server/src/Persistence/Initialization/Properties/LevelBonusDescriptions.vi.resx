@@ -14,6 +14,7 @@
   <data name="FirstAndThirdWingsDamageIncrease" xml:space="preserve"><value>Hệ số tăng sát thương của cánh cấp một và cấp ba: tăng 2 % mỗi cấp cánh.</value></data>
   <data name="FirstAndSecondWingsDefenseBonus" xml:space="preserve"><value>Xác định phần thưởng phòng thủ theo cấp độ cho cánh cấp 1 và cấp 2.</value></data>
   <data name="WingDamageAbsorb" xml:space="preserve"><value>Khả năng hấp thụ sát thương của cánh theo cấp độ vật phẩm, 2 sát thương % less mỗi cấp.</value></data>
+  <data name="CapeOfLordDamageAbsorb" xml:space="preserve"><value>Khả năng hấp thụ sát thương của Áo choàng Chúa Tể theo cấp vật phẩm, mỗi cấp giảm thêm 1 % sát thương.</value></data>
   <data name="AmmunitionDamageIncrease" xml:space="preserve"><value>Sát thương tăng % theo cấp độ đạn dược.</value></data>
   <data name="ScepterRiseEven" xml:space="preserve"><value>Phần thưởng tăng quyền trượng cho mỗi cấp độ vật phẩm đối với cả quyền trượng sức mạnh ma thuật.</value></data>
   <data name="ScepterRiseOdd" xml:space="preserve"><value>Phần thưởng tăng quyền trượng cho mỗi cấp độ vật phẩm đối với quyền trượng sức mạnh ma thuật kỳ lạ.</value></data>

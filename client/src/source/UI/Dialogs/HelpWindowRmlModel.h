@@ -29,7 +29,7 @@ struct HelpWindowRmlModel
 
     std::vector<HelpLineEntry> lines;
 
-    // The open page (UI::Help::KeyFunctionPage or ChattingPage), the page's heading and both pages' headings,
+    // The open page (UI::Help::KeyFunctionPage, WindowKeyPage or ChattingPage), the page's heading and both pages' headings,
     // for a theme that shows the pages as tabs.
     int page = 0;
     Rml::String title;

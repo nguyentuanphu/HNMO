@@ -1,4 +1,4 @@
-// HNMO's top races in the web game: a window (F9, and the touch "more" menu) with the running races (what they count,
+// HNMO's top races in the web game: a window (Shift+D, and the touch "more" menu) with the running races (what they count,
 // who takes part, the time left in Sydney time and the player's own time), the player's rank and value, the top 10 of
 // the player's table, the prizes, the races to come, the past winners and the prizes waiting for room in the bag. It
 // has no desktop window, so it is HNMO's own interface document (public/data/Interface/RmlUi/hnmo_top_races.rml) in the
@@ -246,7 +246,7 @@ export class TopRacesWindow {
   /** The chat line of an event. */
   private notice(event: NonNullable<TopRacesState['event']>): void {
     const say = this.options.message;
-    const full = tr('Your bag is full: the top race prizes wait. Make room, then take them in the top races window (F9).');
+    const full = tr('Your bag is full: the top race prizes wait. Make room, then take them in the top races window (Shift+D).');
     switch (event.type) {
       case 'start': case 'end': {
         // The server's golden notice (in the player's language) already put it in the chat.

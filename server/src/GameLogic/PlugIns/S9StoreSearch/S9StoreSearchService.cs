@@ -242,7 +242,20 @@ public static class S9StoreSearchService
             return true;
         }
 
-        return gameContext.Configuration.MiniGameDefinitions?.Any(m => Equals(m.Entrance?.Map, map.Definition)) == true;
+        if (gameContext.Configuration.MiniGameDefinitions?.Any(m => Equals(m.Entrance?.Map, map.Definition)) == true)
+        {
+            return true;
+        }
+
+        // The server's WarpList defines the public maps reachable from afar; maps outside it
+        // (such as Land of Trials, Kalima, and gated/event maps) are excluded when WarpList is configured.
+        if (gameContext.Configuration.WarpList is { Count: > 0 } warpList
+            && !warpList.Any(w => Equals(w.Gate?.Map, map.Definition)))
+        {
+            return true;
+        }
+
+        return false;
     }
 
     private static bool Matches(DataModel.Configuration.Items.ItemDefinition definition, string text)

@@ -33,6 +33,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="TestData\old-map-grounds.json" LogicalName="old-map-grounds.json" />
+    <EmbeddedResource Include="TestData\released-1.0.8.json" LogicalName="released-1.0.8.json" />
     <Content Include="..\..\src\Persistence\EntityFramework\ConnectionSettings.xml" Link="ConnectionSettings.xml">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

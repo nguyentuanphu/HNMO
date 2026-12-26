@@ -37,7 +37,7 @@ const T = {
   ToRepairSelectedStatue: 'To repair selected statue', UpgradingDurabilityOfSelectedCastleGate: 'Upgrading durability of selected castle gate',
   UpgradingDefensivePowerOfSelectedStatue: 'Upgrading defensive power of selected statue', UpgradingRecoveryPowerOfSelectedStatue: 'Upgrading recovery power of selected statue',
   ChaosCombinationGoblinTaxRateD: 'Chaos combination Goblin tax rate %d%%', VariousNPCTaxRateD: 'Various NPC tax rate %d%%', Apply1568: 'Apply?',
-  EnterTheWithdrawalAmount: 'Enter the withdrawal amount.', Maximum15000000Zen: '(Maximum 15,000,000 Zen)', SeniorNPC: 'Senior NPC',
+  EnterTheWithdrawalAmount: 'Enter the withdrawal amount.', SeniorNPC: 'Senior NPC',
   CastleGate: 'Castle Gate', GuardianStatue: 'Guardian Statue', Tax: 'Tax', Store1640: 'Store', PurchaseAndRepair: 'Purchase and repair',
   Buy1124: 'Buy', Repair: 'Repair', Improve: 'Improve', DURDD: 'DUR : %s/%s', DPD: 'DP : %d', RRD: 'RR : %d%%', DURD: 'DUR +%s', DPD1564: 'DP +%s',
   RRD1565: 'RR +%s%%', AdjustTaxRate: 'Adjust tax rate', ChaosCombinationGoblinDD: 'Chaos combination Goblin: %d(%d)%%', NPCDD: 'NPC: %d(%d)%%',
@@ -339,8 +339,8 @@ export class SeniorWindow {
     } else if (this.tab === 2) {
       if (button === 5) confirm([format(T.ChaosCombinationGoblinTaxRateD, siege.chaosTaxRate), format(T.VariousNPCTaxRateD, siege.normalTaxRate), T.Apply1568], () => siege.applyTax());
       else if (button === 6) {
-        dialogs.askInput([T.EnterTheWithdrawalAmount, T.Maximum15000000Zen], (typed) => {
-          const amount = Number.parseInt(typed.replace(/\D/g, '').slice(0, 8) || '0', 10);
+        dialogs.askInput([T.EnterTheWithdrawalAmount], (typed) => {
+          const amount = Math.min(Number.parseInt(typed.replace(/\D/g, '') || '0', 10), 2_147_483_647);
           if (!amount) return false;
           siege.withdraw(amount);
           return true;

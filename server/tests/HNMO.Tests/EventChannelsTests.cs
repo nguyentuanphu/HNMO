@@ -229,6 +229,7 @@ public class EventChannelsTests
 
     private SeasonNineEventsPlugIn ActivateSeasonNine(GameServerContext channel, int chosenChannel)
     {
+        channel.Configuration.Monsters.Add(new MonsterDefinition { Number = 44 });
         var plugIn = Activate<SeasonNineEventsPlugIn>(channel);
         var allDays = string.Join(",", Enum.GetNames<DayOfWeek>());
         plugIn.Configuration = new SeasonNineEventsConfiguration
@@ -245,7 +246,7 @@ public class EventChannelsTests
             ChaosCastleSurvivalDailyTimes = TimesAroundNow(),
             TormentedSquareDailyTimes = TimesAroundNow(),
             InvasionManagerEnabled = true,
-            Invasions = [new S9InvasionScheduleEntry { Id = "test", NameEn = "Test", NameVi = "Thử", Enabled = true, DailyTimes = TimesAroundNow(), DayOfWeek = -1, MapNumbers = [] }],
+            Invasions = [new S9InvasionScheduleEntry { Id = "test", MonsterNumber = 44, NameEn = "Test", NameVi = "Thử", Enabled = true, DailyTimes = TimesAroundNow(), DayOfWeek = -1, MapNumbers = [] }],
         };
         return plugIn;
     }

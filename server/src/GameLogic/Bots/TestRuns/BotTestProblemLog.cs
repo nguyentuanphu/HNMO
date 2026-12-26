@@ -24,6 +24,7 @@ public sealed class BotTestProblemLog : ILoggerFactory
     private const int MaximumTextLength = 1000;
 
     private readonly ConcurrentDictionary<string, BotTestProblem> _problems = new(StringComparer.Ordinal);
+    private readonly AsyncLocal<BotTestParticipant?> _actor = new();
     private readonly long _start = Stopwatch.GetTimestamp();
     private int _dropped;
 
@@ -33,6 +34,13 @@ public sealed class BotTestProblemLog : ILoggerFactory
 
     /// <summary>Gets how many further problems didn't fit into the list.</summary>
     public int Dropped => Volatile.Read(ref this._dropped);
+
+    /// <summary>
+    /// Names the bot for which the running code works, and everything that starts from there (its timers). It ends with the
+    /// calling asynchronous method.
+    /// </summary>
+    /// <param name="bot">The bot.</param>
+    internal void WorkFor(BotTestParticipant bot) => this._actor.Value = bot;
 
     /// <inheritdoc />
     public ILogger CreateLogger(string categoryName) => new ProblemLogger(this, categoryName);
@@ -57,10 +65,11 @@ public sealed class BotTestProblemLog : ILoggerFactory
     /// <param name="template">The text without its values, by which the same problem is recognized.</param>
     /// <param name="text">The text.</param>
     /// <param name="exception">The exception.</param>
-    internal void Add(bool isError, string source, string template, string text, Exception? exception)
+    /// <param name="place">The bot and its map, if they are known better than by <see cref="WorkFor"/>.</param>
+    internal void Add(bool isError, string source, string template, string text, Exception? exception, (string Bot, string? Map)? place = null)
     {
-        var place = exception?.StackTrace?.Split('\n', 2)[0].Trim();
-        var key = $"{isError}|{source}|{template}|{exception?.GetType().Name}|{place}";
+        var codeLine = exception?.StackTrace?.Split('\n', 2)[0].Trim();
+        var key = $"{isError}|{source}|{template}|{exception?.GetType().Name}|{codeLine}";
         var after = Stopwatch.GetElapsedTime(this._start);
         if (this._problems.TryGetValue(key, out var known))
         {
@@ -74,8 +83,9 @@ public sealed class BotTestProblemLog : ILoggerFactory
             return;
         }
 
-        var details = exception is null ? text : $"{text} | {exception.GetType().Name}: {exception.Message} {place}";
-        var problem = new BotTestProblem(isError, source, details.Length > MaximumTextLength ? details[..MaximumTextLength] : details, after);
+        var details = exception is null ? text : $"{text} | {exception.GetType().Name}: {exception.Message} {codeLine}";
+        var (bot, map) = place is { } given ? (given.Bot, given.Map) : (this._actor.Value?.CharacterName, this._actor.Value?.Latest?.Map);
+        var problem = new BotTestProblem(isError, source, details.Length > MaximumTextLength ? details[..MaximumTextLength] : details, after, bot, map);
         var kept = this._problems.GetOrAdd(key, problem);
         if (!ReferenceEquals(kept, problem))
         {

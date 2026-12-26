@@ -2251,4 +2251,16 @@
   <data name="UnpaidCoinGrantsPlugIn_Description" xml:space="preserve">
     <value>Versucht erneut, Coins gutzuschreiben, die nicht gespeichert werden konnten, z. B. weil die Datenbank nicht erreichbar war. Eingeschaltet lassen: Solange es aus ist, warten solche Coins.</value>
   </data>
+  <data name="JewelBankPlugIn_Name" xml:space="preserve">
+    <value>HNMO Juwelenbank</value>
+  </data>
+  <data name="JewelBankPlugIn_Description" xml:space="preserve">
+    <value>Bless-, Soul-, Life-, Creation-, Chaos- und benutzerdefinierte Juwelen pro Konto ein- und auszahlen sowie Master-Skill-Zurücksetzung (standardmäßig AUS).</value>
+  </data>
+  <data name="PlayerRankingPlugIn_Name" xml:space="preserve">
+    <value>HNMO Rangliste &amp; Punkteverteilung</value>
+  </data>
+  <data name="PlayerRankingPlugIn_Description" xml:space="preserve">
+    <value>Stellt die Spielrangliste im Spiel (Top-Charaktere, Online, Gilden, Events) und das Fenster für die Massenverteilung von Statuspunkten bereit.</value>
+  </data>
 </root>

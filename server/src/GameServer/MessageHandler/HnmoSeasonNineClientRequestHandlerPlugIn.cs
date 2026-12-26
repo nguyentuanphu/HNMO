@@ -38,7 +38,7 @@ internal class HnmoSeasonNineClientRequestHandlerPlugIn : ISubPacketHandlerPlugI
             return;
         }
 
-        var json = SeasonNineSystemsPlugIn.BuildRealmClientStateJson(player.GameContext);
+        var json = SeasonNineSystemsPlugIn.BuildRealmClientStateJson(player.GameContext, await ClosedForPlayer.HiddenAsync(player).ConfigureAwait(false));
         await player.InvokeViewPlugInAsync<IHnmoSeasonNineClientViewPlugIn>(p => p.ShowSeasonNineClientStateAsync(json)).ConfigureAwait(false);
     }
 }

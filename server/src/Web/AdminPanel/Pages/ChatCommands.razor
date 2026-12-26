@@ -39,7 +39,7 @@
         </FilterHeader>
         <ItemTemplate Context="item">
             <td class="text-nowrap"><code>@item.Info.Command</code></td>
-            <td title="@item.PlugIn.TypeName">
+            <td>
                 <strong>@item.Info.Name</strong><br/>
                 @item.Info.Description
             </td>
@@ -60,12 +60,22 @@
                                         {
                                             <code class="text-muted">@parameter.ShortName</code>
                                         }
-                                        <span class="text-muted">@parameter.TypeName</span>
                                         @{
                                             var isVi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
                                             var reqLabel = parameter.IsRequired
                                                 ? (isVi ? "Bắt buộc" : "Required")
                                                 : (isVi ? "Không bắt buộc" : "Optional");
+                                            var kindLabel = parameter.TypeName switch
+                                            {
+                                                "System.String" or "String" => isVi ? "Chữ" : "Text",
+                                                "System.Boolean" or "Boolean" => isVi ? "Bật/Tắt" : "On/Off",
+                                                "System.Int32" or "Int32" or "System.Int16" or "Int16" or "System.Byte" or "Byte" or "System.UInt32" or "UInt32" => isVi ? "Số" : "Number",
+                                                _ => null,
+                                            };
+                                        }
+                                        @if (kindLabel is not null)
+                                        {
+                                            <span class="text-muted">@kindLabel</span>
                                         }
                                         <span class="badge @(parameter.IsRequired ? "bg-primary" : "bg-secondary")">
                                             @reqLabel
@@ -97,6 +107,9 @@
                 }
             </td>
         </ItemTemplate>
+        <EmptyTemplate>
+            <td colspan="5" class="text-center text-muted py-3">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Không có lệnh chat nào khớp với từ khóa tìm kiếm hoặc bộ lọc trạng thái hiện tại." : "No chat commands match your search or status filter.")</td>
+        </EmptyTemplate>
         <TableFooter>
             <td></td>
             <td></td>

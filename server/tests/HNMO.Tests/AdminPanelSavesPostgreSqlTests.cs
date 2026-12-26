@@ -202,6 +202,8 @@ internal class AdminPanelSavesPostgreSqlTests
         edited = (await operations.LoadRewardsAsync(default).ConfigureAwait(false)).Rewards.Where(r => r.MiniGameDefinitionId == definitionId).ToList();
         await operations.SaveRewardsForDefinitionAsync(definitionId, edited, default).ConfigureAwait(false);
         Check(running, "the running game after the second save");
+        var again = (await operations.LoadRewardsAsync(default).ConfigureAwait(false)).Rewards.Where(r => r.MiniGameDefinitionId == definitionId);
+        Assert.That(again.Select(r => r.RewardId), Is.EqualTo(edited.Select(r => r.RewardId)), "the rows stay in their places");
     }
 
     private static AdminOperationExecutor CreateExecutor()

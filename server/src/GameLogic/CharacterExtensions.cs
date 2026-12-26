@@ -102,7 +102,17 @@ public static class CharacterExtensions
     /// </returns>
     public static bool IsSpecialCharacter(this Character character)
     {
-        return character.CharacterClass?.LevelWarpRequirementReductionPercent > 30;
+        return character.CharacterClass?.IsSpecialClass() is true;
+    }
+
+    /// <summary>
+    /// Determines whether characters of this class are special characters (see <see cref="IsSpecialCharacter"/>).
+    /// </summary>
+    /// <param name="characterClass">The character class.</param>
+    /// <returns><c>true</c>, if they are.</returns>
+    public static bool IsSpecialClass(this CharacterClass characterClass)
+    {
+        return characterClass.LevelWarpRequirementReductionPercent > 30;
     }
 
     /// <summary>

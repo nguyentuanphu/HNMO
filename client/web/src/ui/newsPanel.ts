@@ -1,6 +1,6 @@
 // News & Announcements helpers for:
 // 1. Login & character selection screen collapsible news panel (#loginNewsPanel) fed by GET /website/news
-// 2. In-game chat notices pushed by ServerToClient HnmoNewsNotice (C2 F5 2A)
+// 2. In-game chat notices pushed by ServerToClient HnmoNewsNotice (C2 F5 2A); the window is in newsWindow.ts
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read } from '../net/packets.js';
@@ -47,7 +47,7 @@ function isVi(): boolean {
   return currentLanguage() === 'vi';
 }
 
-function pickLocalized(en: string | undefined, vi: string | undefined): string {
+export function pickLocalized(en: string | undefined, vi: string | undefined): string {
   return (isVi() ? vi || en : en || vi) ?? '';
 }
 
@@ -147,6 +147,16 @@ export function mountLoginNewsPanel(container: HTMLElement | null): () => void {
   };
 }
 
+/** The server's notice about the latest post; null for another packet or a broken one. */
+export function newsNotice(bytes: Uint8Array): NewsNoticePayload | null {
+  if (bytes.length < 5 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== NEWS_SUBCODE) return null;
+  try {
+    return JSON.parse(String(read('ServerToClient', 'HnmoNewsNotice', bytes).Json ?? '{}')) as NewsNoticePayload;
+  } catch {
+    return null;
+  }
+}
+
 export class NewsChatHandler {
   private readonly message: (text: string) => void;
   private readonly seenIds = new Set<string>();
@@ -166,17 +176,8 @@ export class NewsChatHandler {
   }
 
   handle(bytes: Uint8Array): boolean {
-    if (bytes.length < 5 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== NEWS_SUBCODE) {
-      return false;
-    }
-
-    const packet = read('ServerToClient', 'HnmoNewsNotice', bytes);
-    let payload: NewsNoticePayload;
-    try {
-      payload = JSON.parse(String(packet.Json ?? '{}')) as NewsNoticePayload;
-    } catch {
-      return false;
-    }
+    const payload = newsNotice(bytes);
+    if (!payload) return false;
 
     const post = payload.latest;
     if (!post || typeof post.id !== 'string' || !post.id) {

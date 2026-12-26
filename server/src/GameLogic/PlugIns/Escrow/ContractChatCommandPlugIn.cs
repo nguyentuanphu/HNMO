@@ -11,7 +11,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.PlugIns;
 
-/// <summary>Chat command <c>/contract [buyer]</c> opening the Escrow Contracts window (<c>F9</c>).</summary>
+/// <summary>Chat command <c>/contract [buyer]</c> opening the Escrow Contracts window (<c>Shift+C</c>).</summary>
 [Guid("1F8E2A3B-4C5D-4E6F-8A9B-0C1D2E3F4A5B")]
 [PlugIn]
 [Display(Name = "Escrow Contract Command (/contract)", Description = "Opens the Escrow Contracts window, optionally pre-filling a named buyer.")]

@@ -51,7 +51,7 @@ internal sealed class HostClient(string root, TraySettings settings) : IDisposab
             using var answer = await this._http.SendAsync(request, limit.Token).ConfigureAwait(true);
             if (!answer.IsSuccessStatusCode)
             {
-                return (null, TrayState.DescribeRequestFailure((int)answer.StatusCode, null, (int)Read.TotalSeconds, settings.Language));
+                return (null, TrayState.DescribeRequestFailure((int)answer.StatusCode, null, (int)Read.TotalSeconds, settings.Language, root));
             }
 
             using var doc = JsonDocument.Parse(await answer.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(true));
@@ -59,7 +59,7 @@ internal sealed class HostClient(string root, TraySettings settings) : IDisposab
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
         {
-            return (null, TrayState.DescribeRequestFailure(0, ex, (int)Read.TotalSeconds, settings.Language));
+            return (null, TrayState.DescribeRequestFailure(0, ex, (int)Read.TotalSeconds, settings.Language, root));
         }
     }
 
@@ -111,7 +111,7 @@ internal sealed class HostClient(string root, TraySettings settings) : IDisposab
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
-            return new PostResult(false, 0, null, TrayState.DescribeRequestFailure(0, ex, (int)time.TotalSeconds, settings.Language));
+            return new PostResult(false, 0, null, TrayState.DescribeRequestFailure(0, ex, (int)time.TotalSeconds, settings.Language, root));
         }
     }
 

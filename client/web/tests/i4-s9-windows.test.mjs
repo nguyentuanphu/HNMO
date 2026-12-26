@@ -162,7 +162,9 @@ test('EventInventoryRummyWindow wires F5 6C commands and F5 6D state updates end
       get innerHTML() { return this._innerHTML; },
       append(...els) { children.push(...els); },
       appendChild(el) { children.push(el); return el; },
-      setAttribute() {},
+      attributes: {},
+      setAttribute(name, value) { this.attributes[name] = String(value); },
+      getAttribute(name) { return this.attributes[name] ?? null; },
       addEventListener() {},
       removeEventListener() {},
       querySelector(sel) {
@@ -242,7 +244,7 @@ test('EventInventoryRummyWindow wires F5 6C commands and F5 6D state updates end
     assert.equal(win.handle(stateBytes), true);
     assert.equal(messages.at(-1), 'Mu Rummy started!');
     assert.equal(fakeSlotsList.length, 5);
-    assert.match(fakeSlotsList[0].textContent, /#1 .*2/);
+    assert.match(fakeSlotsList[0].getAttribute('aria-label'), /#1 .*2/);
 
     // Select slots 1, 2, 3 and send match command with rev 3.
     fakeSlotsList[0].onclick();

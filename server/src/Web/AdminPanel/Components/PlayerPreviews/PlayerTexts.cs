@@ -26,11 +26,11 @@ public static partial class PlayerTexts
     /// <summary>The most posts on the login screen (client/web/src/ui/newsPanel.ts, renderNewsPanel).</summary>
     public const int NewsOnLoginScreen = 5;
 
-    /// <summary>
-    /// What the game client puts before a green message (client/src/source/Network/Server/WSclient.cpp, ReceiveNotice);
-    /// it has no Vietnamese words for it (client/src/Localization/Game.vi.resx).
-    /// </summary>
+    /// <summary>What the game client puts before a green message (client/src/source/Network/Server/WSclient.cpp, ReceiveNotice).</summary>
     public const string GuildNoticeStart = "[Notice for guild members] ";
+
+    /// <summary>The same in Vietnamese (client/src/Localization/Game.vi.resx).</summary>
+    public const string GuildNoticeStartVietnamese = "Thông báo trong Hội: ";
 
     /// <summary>Gets a number with separators, like the website and the web game write it.</summary>
     /// <param name="number">The number.</param>

@@ -84,6 +84,7 @@ function makeShop({ available = true, realm = 's6' } = {}) {
   shop.notice = (title, text) => { notices.push(text); };
   shop.openDialog = async (name, model) => { shop.closeDialog(); dialogs.push({ name, model }); return null; };
   const feed = (name, values) => handlers.forEach((handler) => handler(write('ServerToClient', name, values)));
+  const feedBytes = (bytes) => handlers.forEach((handler) => handler(bytes));
   if (available) feed('CashShopScriptVersion', { SaleZone: 512, Year: 2012, YearId: 84 });
   feed('CashShopBannerVersion', { SaleZone: 583, Year: 2011, YearId: 1 });
   const count = (name) => sent.filter((s) => s.name === name).length;
@@ -95,7 +96,7 @@ function makeShop({ available = true, realm = 's6' } = {}) {
     await settle(() => shop.isOpen);
     await settle(() => shop.model.banner_src !== '' && !site.held);
   };
-  return { shop, sent, toggles, notices, dialogs, feed, count, open, press: (name, arg) => shop.model[name](arg) };
+  return { shop, sent, toggles, notices, dialogs, feed, feedBytes, count, open, press: (name, arg) => shop.model[name](arg) };
 }
 const points = { WCoinC: 100, WCoinP: 20, GoblinPoints: 3 };
 
@@ -466,4 +467,67 @@ test('every theme draws the locked refresh, the gift mode and the row without th
     assert.match(rcss, /#igs_gift\.active[^}]*igs-gift-down/, theme);
     assert.match(rcss, /#igs_gift\.no-charge \{ left: 546px; \}/, theme);
   }
+});
+
+// The server's own message with a price and a coin the host changed (written by CashShopShownPricesTests).
+const serverPrices = JSON.parse(fs.readFileSync(path.resolve(root, '../tests/ui/server-answers/cash-shop-prices.json'), 'utf8')).messages
+  .map((hex) => new Uint8Array(Buffer.from(hex, 'hex')));
+
+/** Opens the shop on the page which shows the package. */
+async function showPackage(shop, seq) {
+  for (let zone = 0; zone < shop.zones.length; zone++) {
+    shop.zoneIndex = zone;
+    for (let category = 0; category < shop.categories.length; category++) {
+      shop.categoryIndex = category;
+      const pack = shop.categoryPackages.find((one) => one.seq === seq);
+      if (pack) return pack;
+    }
+  }
+  return assert.fail(`package ${seq} is in no category`);
+}
+
+test('the shop shows and sends the price and coin which the server charges', async () => {
+  const { shop, sent, open, feedBytes } = makeShop();
+  await open();
+  const pack = await showPackage(shop, 98);
+  assert.deepEqual(shop.priceOf(pack), { price: '100 W Coin(C)', cashType: 508 });
+
+  feedBytes(serverPrices[0]);
+  assert.deepEqual(sent.filter((s) => s.name === 'CashShopPricesShownExtended').map((s) => s.fields), [{ ListNumber: 7 }]);
+  assert.deepEqual(shop.priceOf(pack), { price: '250 W Coin(P)', cashType: 509 });
+  assert.deepEqual([37, 38].map((option) => shop.priceOf(pack, option).price), ['250 W Coin(P)', '400 W Coin(P)']);
+  assert.deepEqual(shop.buyOptions(pack).map(({ priceSeq, price, cashType }) => ({ priceSeq, price, cashType })),
+    [{ priceSeq: 37, price: '250 W Coin(P)', cashType: 509 }, { priceSeq: 38, price: '400 W Coin(P)', cashType: 509 }]);
+});
+
+test('a new list closes what still shows an old price', async () => {
+  const { shop, open, feedBytes } = makeShop();
+  await open();
+  let closed = 0;
+  shop.cancelChoice = ((cancel) => function counted() { closed++; cancel.call(this); })(shop.cancelChoice);
+  feedBytes(serverPrices[0]);
+  assert.equal(closed, 1);
+});
+
+test('a list with a missing part is not shown and not confirmed', async () => {
+  const { shop, count, open, feedBytes } = makeShop();
+  await open();
+  const cut = serverPrices[0].slice();
+  cut[9] = 4; // four prices in all, three are here
+  feedBytes(cut);
+  assert.equal(count('CashShopPricesShownExtended'), 0);
+  assert.equal(shop.priceOf(await showPackage(shop, 98)).price, '100 W Coin(C)');
+
+  const rest = serverPrices[0].slice();
+  rest[9] = 4; rest[11] = 3; rest[13] = 1;
+  feedBytes(rest);
+  assert.equal(count('CashShopPricesShownExtended'), 1);
+});
+
+test('the script prices are back when the server names the script again', async () => {
+  const { shop, open, feed, feedBytes } = makeShop();
+  await open();
+  feedBytes(serverPrices[0]);
+  feed('CashShopScriptVersion', { SaleZone: 512, Year: 2012, YearId: 84 });
+  assert.equal(shop.priceOf(await showPackage(shop, 98)).price, '100 W Coin(C)');
 });

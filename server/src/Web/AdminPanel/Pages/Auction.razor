@@ -80,12 +80,10 @@ else
         </div>
     }
 
-    <div class="card mt-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <span class="fw-semibold">@L("Recent auctions", "Các phiên đấu giá gần đây") (@this._recent.Count)</span>
+    <CollapsibleSection Title="@L("Recent auctions", "Các phiên đấu giá gần đây")" Badge="@this._recent.Count.ToString()" StorageKey="auction-recent" InitiallyExpanded="false">
+        <div class="d-flex justify-content-end mb-2">
             <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Reload recent auctions and deliveries", "Tải lại danh sách đấu giá và giao dịch")" @onclick="this.RefreshRecentAsync">@Resources.Refresh</button>
         </div>
-        <div class="card-body">
             @if (this._recent.Count == 0)
             {
                 <p class="text-muted mb-0">@L("No auctions recorded yet.", "Chưa có phiên đấu giá nào.")</p>
@@ -108,6 +106,5 @@ else
                     }
                 </div>
             }
-        </div>
-    </div>
+    </CollapsibleSection>
 }

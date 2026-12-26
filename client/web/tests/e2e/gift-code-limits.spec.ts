@@ -70,7 +70,7 @@ test('game shares the website device id and sends the extended packet with bilin
         const bytes = write('ClientToServer', name, fields);
         sent.push({ name, bytes: [...bytes], decoded: read('ClientToServer', name, bytes) });
       },
-      message: () => undefined, itemName: () => '',
+      message: () => undefined,
     });
     const commandAccepted = panel.command('/CoDe GIFT');
     const unrelatedCommand = panel.command('/party');

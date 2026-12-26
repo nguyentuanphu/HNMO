@@ -1,4 +1,4 @@
-// HNMO Combining Leftovers & Surplus Material Exchange window (F10 or Exchange NPC):
+// HNMO Combining Leftovers & Surplus Material Exchange window (Shift+O or Exchange NPC):
 // lets players upgrade leftover Kundun boxes using jewels + Zen and trade surplus materials via F5 40 / F5 41.
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
@@ -83,9 +83,9 @@ export class LeftoversWindow {
   private loadTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly send: (name: string, fields: PacketValues) => void) {
-    this.panel = createHnmoPanel('hnmo-leftovers-panel', tx('Combining Leftovers & Exchange (F10)', 'Đổi Đồ Dư & Nâng Hộp (F10)'));
+    this.panel = createHnmoPanel('hnmo-leftovers-panel', tx('Combining Leftovers & Exchange (Shift+O)', 'Đổi Đồ Dư & Nâng Hộp (Shift+O)'));
     onLanguageChange(() => {
-      this.panel.setTitle(tx('Combining Leftovers & Exchange (F10)', 'Đổi Đồ Dư & Nâng Hộp (F10)'));
+      this.panel.setTitle(tx('Combining Leftovers & Exchange (Shift+O)', 'Đổi Đồ Dư & Nâng Hộp (Shift+O)'));
       if (this.panel.isOpen()) this.render();
     });
   }
@@ -96,7 +96,7 @@ export class LeftoversWindow {
 
   public open(): void {
     if (refusedInArena()) return;
-    this.panel.setTitle(tx('Combining Leftovers & Exchange (F10)', 'Đổi Đồ Dư & Nâng Hộp (F10)'));
+    this.panel.setTitle(tx('Combining Leftovers & Exchange (Shift+O)', 'Đổi Đồ Dư & Nâng Hộp (Shift+O)'));
     this.panel.open();
     this.requestState();
     this.render();

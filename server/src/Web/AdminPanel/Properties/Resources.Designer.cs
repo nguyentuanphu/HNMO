@@ -1255,7 +1255,7 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The game client shows the packages, names, prices and periods of its own cash shop script. Here you edit the server side of it: which packages are for sale, which items are delivered and which prices are charged. Packages and products are identified by the numbers of the client script, so keep them the same as in the script of the configured version; a different price isn&apos;t shown by the client..
+        ///   Looks up a localized string similar to The game client shows the packages, names and periods of its own cash shop script, with the prices and coins which you set here. Here you edit the server side of it: which packages are for sale, which items are delivered and which prices are charged. Packages and products are identified by the numbers of the client script, so keep them the same as in the script of the configured version..
         /// </summary>
         public static string CashShopCatalogDescription {
             get {
@@ -17366,6 +17366,51 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string CastleSiegeRewardsUpdated => ResourceManager.GetString("CastleSiegeRewardsUpdated", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeLordsMix => ResourceManager.GetString("CastleSiegeLordsMix", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeLordsMixNotInArena => ResourceManager.GetString("CastleSiegeLordsMixNotInArena", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeLordsMixHint => ResourceManager.GetString("CastleSiegeLordsMixHint", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeLordsMixEnabled => ResourceManager.GetString("CastleSiegeLordsMixEnabled", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeLordsMixLimit => ResourceManager.GetString("CastleSiegeLordsMixLimit", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeLordsMixPeriod => ResourceManager.GetString("CastleSiegeLordsMixPeriod", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeSaveLordsMix => ResourceManager.GetString("CastleSiegeSaveLordsMix", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeLordsMixUpdated => ResourceManager.GetString("CastleSiegeLordsMixUpdated", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
+        public static string CastleSiegeErrorLordsMixOutOfRange => ResourceManager.GetString("CastleSiegeErrorLordsMixOutOfRange", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string for the Castle Siege page.
+        /// </summary>
         public static string CastleSiegeErrorRewardOutOfRange => ResourceManager.GetString("CastleSiegeErrorRewardOutOfRange", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
@@ -17376,6 +17421,24 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Gets the localized AccountCoinHistoryPackageBonus text.</summary>
         public static string AccountCoinHistoryPackageBonus => ResourceManager.GetString("AccountCoinHistoryPackageBonus", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string similar to Socket count table.
+        /// </summary>
+        public static string SocketCountTable {
+            get {
+                return ResourceManager.GetString("SocketCountTable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Selects the number of sockets of the socket items this group drops, also above the three of a normal drop, up to the maximum sockets of the item. Empty means that the table of the item applies..
+        /// </summary>
+        public static string SocketCountTableHint {
+            get {
+                return ResourceManager.GetString("SocketCountTableHint", resourceCulture);
+            }
+        }
 
         /// <summary>Looks up a localized string.</summary>
         public static string WebsiteAdminPanelClosedNotice => ResourceManager.GetString("WebsiteAdminPanelClosedNotice", resourceCulture)!;

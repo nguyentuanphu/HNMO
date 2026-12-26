@@ -677,6 +677,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized GoldenMonstersAppearUpdatePlugIn_Description text.</summary>
         public static string GoldenMonstersAppearUpdatePlugIn_Description => ResourceManager.GetString("GoldenMonstersAppearUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized SecretOfTheDarkStoneUpdatePlugIn097d_Name text.</summary>
+        public static string SecretOfTheDarkStoneUpdatePlugIn097d_Name => ResourceManager.GetString("SecretOfTheDarkStoneUpdatePlugIn097d_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SecretOfTheDarkStoneUpdatePlugIn097d_Description text.</summary>
+        public static string SecretOfTheDarkStoneUpdatePlugIn097d_Description => ResourceManager.GetString("SecretOfTheDarkStoneUpdatePlugIn097d_Description", resourceCulture)!;
+
         /// <summary>Gets the localized GoldenSoldierBoxUpdatePlugInClassic_Name text.</summary>
         public static string GoldenSoldierBoxUpdatePlugInClassic_Name => ResourceManager.GetString("GoldenSoldierBoxUpdatePlugInClassic_Name", resourceCulture)!;
 
@@ -1205,6 +1211,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized SeasonNineUnfinishedItemsUpdatePlugIn_Description text.</summary>
         public static string SeasonNineUnfinishedItemsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineUnfinishedItemsUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized SeasonNineCompleteSetsUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineCompleteSetsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineCompleteSetsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineCompleteSetsUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineCompleteSetsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineCompleteSetsUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized SeasonNineIdleNpcsUpdatePlugIn_Name text.</summary>
         public static string SeasonNineIdleNpcsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineIdleNpcsUpdatePlugIn_Name", resourceCulture)!;
 
@@ -1271,6 +1283,24 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized SkillEnergyRequirementsUpdatePlugIn_Description text.</summary>
         public static string SkillEnergyRequirementsUpdatePlugIn_Description => ResourceManager.GetString("SkillEnergyRequirementsUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized DuelSpectatorsUpdatePlugIn_Name text.</summary>
+        public static string DuelSpectatorsUpdatePlugIn_Name => ResourceManager.GetString("DuelSpectatorsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized DuelSpectatorsUpdatePlugIn_Description text.</summary>
+        public static string DuelSpectatorsUpdatePlugIn_Description => ResourceManager.GetString("DuelSpectatorsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EventMonsterValuesUpdatePlugIn_Name text.</summary>
+        public static string EventMonsterValuesUpdatePlugIn_Name => ResourceManager.GetString("EventMonsterValuesUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EventMonsterValuesUpdatePlugIn_Description text.</summary>
+        public static string EventMonsterValuesUpdatePlugIn_Description => ResourceManager.GetString("EventMonsterValuesUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SkillEnergyAndShieldDecreaseUpdatePlugIn_Name text.</summary>
+        public static string SkillEnergyAndShieldDecreaseUpdatePlugIn_Name => ResourceManager.GetString("SkillEnergyAndShieldDecreaseUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SkillEnergyAndShieldDecreaseUpdatePlugIn_Description text.</summary>
+        public static string SkillEnergyAndShieldDecreaseUpdatePlugIn_Description => ResourceManager.GetString("SkillEnergyAndShieldDecreaseUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized FlameOfCondorDropLevelUpdatePlugIn_Name text.</summary>
         public static string FlameOfCondorDropLevelUpdatePlugIn_Name => ResourceManager.GetString("FlameOfCondorDropLevelUpdatePlugIn_Name", resourceCulture)!;
 
@@ -1294,6 +1324,18 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized AppleHealingUpdatePlugIn_Description text.</summary>
         public static string AppleHealingUpdatePlugIn_Description => ResourceManager.GetString("AppleHealingUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineWingValuesUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineWingValuesUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineWingValuesUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineWingValuesUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineWingValuesUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineWingValuesUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized CapeOfLordAbsorptionUpdatePlugIn_Name text.</summary>
+        public static string CapeOfLordAbsorptionUpdatePlugIn_Name => ResourceManager.GetString("CapeOfLordAbsorptionUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized CapeOfLordAbsorptionUpdatePlugIn_Description text.</summary>
+        public static string CapeOfLordAbsorptionUpdatePlugIn_Description => ResourceManager.GetString("CapeOfLordAbsorptionUpdatePlugIn_Description", resourceCulture)!;
 
         /// <summary>Gets the localized FenrirSecondClassUpdatePlugIn_Name text.</summary>
         public static string FenrirSecondClassUpdatePlugIn_Name => ResourceManager.GetString("FenrirSecondClassUpdatePlugIn_Name", resourceCulture)!;
@@ -1465,11 +1507,61 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized SeasonNineMarketShopsUpdatePlugIn_Description text.</summary>
         public static string SeasonNineMarketShopsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineMarketShopsUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>
+        ///   Looks up a localized string similar to Lord's Mix.
+        /// </summary>
+        public static string AddLordsMixUpdatePlugIn_Name {
+            get {
+                return ResourceManager.GetString("AddLordsMixUpdatePlugIn_Name", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Adds the Lord's Mix to the castle senior: once per day, the guild master of the guild which owns the castle mixes 30 Jewels of Guardian, a Packed Jewel of Bless and a Packed Jewel of Soul (30 jewels each) and 1,000,000,000 zen into an excellent weapon or armor with two to four excellent options, or a normal one. Sets the limit of one mix per day, if there's no limit yet..
+        /// </summary>
+        public static string AddLordsMixUpdatePlugIn_Description {
+            get {
+                return ResourceManager.GetString("AddLordsMixUpdatePlugIn_Description", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The Lord's Mix needs items which don't exist in the item list: {0}. Add them again with the same group and number, then install this update again..
+        /// </summary>
+        public static string AddLordsMixUpdatePlugIn_MissingItems {
+            get {
+                return ResourceManager.GetString("AddLordsMixUpdatePlugIn_MissingItems", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Classic 0.97d: fruit level table.
+        /// </summary>
+        public static string ClassicFruitLevelTableUpdatePlugIn_Name {
+            get {
+                return ResourceManager.GetString("ClassicFruitLevelTableUpdatePlugIn_Name", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Moves the chances of the fruit levels (0 to 4) of the fruit crafting from the code into a table which can be changed in the admin panel. The chances stay the same..
+        /// </summary>
+        public static string ClassicFruitLevelTableUpdatePlugIn_Description {
+            get {
+                return ResourceManager.GetString("ClassicFruitLevelTableUpdatePlugIn_Description", resourceCulture);
+            }
+        }
         /// <summary>Gets the localized DarkSideMasteryRangeUpdatePlugIn_Name text.</summary>
         public static string DarkSideMasteryRangeUpdatePlugIn_Name => ResourceManager.GetString("DarkSideMasteryRangeUpdatePlugIn_Name", resourceCulture)!;
 
         /// <summary>Gets the localized DarkSideMasteryRangeUpdatePlugIn_Description text.</summary>
         public static string DarkSideMasteryRangeUpdatePlugIn_Description => ResourceManager.GetString("DarkSideMasteryRangeUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineDeathKingUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineDeathKingUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineDeathKingUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineDeathKingUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineDeathKingUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineDeathKingUpdatePlugIn_Description", resourceCulture)!;
 
         /// <summary>Gets the localized SeasonNineRingsUpdatePlugIn_Name text.</summary>
         public static string SeasonNineRingsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineRingsUpdatePlugIn_Name", resourceCulture)!;

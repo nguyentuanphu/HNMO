@@ -100,6 +100,8 @@ protected:
     NPCDialogueMap m_mapNPCDialogue;
     QuestProgressMap m_mapQuestProgress;
     QuestWordsMap m_mapQuestWords;
+    // The Vietnamese of the words, by the same index; a word without one stays English.
+    QuestWordsMap m_mapQuestWordsVietnamese;
     QuestRequestRewardMap m_mapQuestRequestReward;
 
     std::map<WORD, bool> m_mapEPRequestRewardState;

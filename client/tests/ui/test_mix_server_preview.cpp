@@ -1,7 +1,15 @@
 #include "doctest.h"
 #include "GameLogic/Items/MixServerPreview.h"
 
+using GameLogic::Items::MixPriceWithTax;
 using GameLogic::Items::MixServerPreview;
+
+TEST_CASE("The castle's tax counts only at the Chaos Goblin")
+{
+    CHECK(MixPriceWithTax(1'000'000, 3, true) == 1'030'000);
+    CHECK(MixPriceWithTax(1'000'000, 3, false) == 1'000'000);
+    CHECK(MixPriceWithTax(1'000'000, 0, true) == 1'000'000);
+}
 
 TEST_CASE("The server's mix values count for the same mix of the same items only")
 {

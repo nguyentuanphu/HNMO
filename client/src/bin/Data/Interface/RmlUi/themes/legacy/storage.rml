@@ -42,8 +42,6 @@
 		      data-class-gold-hundred-thousand="zen_tier == 'hundred-thousand'"
 		      data-class-gold-million="zen_tier == 'million'"
 		      data-class-gold-ten-million="zen_tier == 'ten-million'">{{zen_text}}</span>
-		<span class="sharp-text" id="fee_label" data-style-font-size="text_px + 'px'">{{fee_label}}</span>
-		<span class="sharp-text sharp-right" id="fee_value" data-style-font-size="text_px + 'px'">{{fee_value}}</span>
 
 		<div id="btn_insert" class="stor-btn stor-btn-insert" data-event-click="storage_insert_click" data-attr-data-hint="insert_tooltip"></div>
 

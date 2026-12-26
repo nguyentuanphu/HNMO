@@ -80,6 +80,51 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
+    public async ValueTask<bool> TryCountLordsMixAsync(Guid siegeDataId, int limit, bool isLimitPerDay, DateTime day, CancellationToken cancellationToken = default)
+    {
+        if (limit <= 0)
+        {
+            return false;
+        }
+
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+
+        // One conditional statement: the database checks the limit again after waiting for a concurrent update.
+        var counted = await this.Context.Set<CastleSiegeData>()
+            .Where(data => data.Id == siegeDataId
+                           && (data.LordsMixCount < limit || (isLimitPerDay && (data.LordsMixCountDate == null || data.LordsMixCountDate != day))))
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(data => data.LordsMixCount, data => isLimitPerDay && (data.LordsMixCountDate == null || data.LordsMixCountDate != day) ? 1 : data.LordsMixCount + 1)
+                    .SetProperty(data => data.LordsMixCountDate, day),
+                cancellationToken)
+            .ConfigureAwait(false);
+        return counted == 1;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ReleaseLordsMixAsync(Guid siegeDataId, DateTime day, CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        await this.Context.Set<CastleSiegeData>()
+            .Where(data => data.Id == siegeDataId && data.LordsMixCount > 0 && data.LordsMixCountDate == day)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(data => data.LordsMixCount, data => data.LordsMixCount - 1), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ResetLordsMixAsync(Guid siegeDataId, DateTime siegeEndUtc, CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        await this.Context.Set<CastleSiegeData>()
+            .Where(data => data.Id == siegeDataId
+                           && data.LordsMixCount > 0
+                           && (data.LordsMixCountDate == null || data.LordsMixCountDate < siegeEndUtc))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(data => data.LordsMixCount, 0), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async ValueTask<(Guid AccountId, string? CharacterName, string? PreviousUserId)?> TryLinkAccountAsync(
         string provider,
         string codeHash,

@@ -1,36 +1,67 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
 @* One event: picture, name, one switch, "Start now", the sentence which explains the result, and the settings. *@
-<section class="card event-card @(this.IsOn ? null : "event-card--off")" id="@this.Id" aria-label="@this.Title">
-    <div class="card-header event-card__head">
-        @this.Picture
-        <div class="event-card__title">
-            <h4 class="h6 mb-0">@this.Title</h4>
-            @if (!string.IsNullOrEmpty(this.About)) { <small class="text-muted">@this.About</small> }
-        </div>
-        @if (this.OnStart.HasDelegate)
-        {
-            <button type="button" class="btn btn-sm btn-outline-warning" title="@this.StartHint" @onclick="this.OnStart">@EventText.L("Start now", "Bắt đầu ngay")</button>
-        }
-        @if (this.HasSwitch)
-        {
-            <div class="form-check form-switch event-card__switch mb-0">
-                <input id="@(this.Id)-on" class="form-check-input" type="checkbox" role="switch" checked="@this.IsOn" @onchange="this.SwitchAsync" aria-label="@this.Title" />
-                <label class="form-check-label" for="@(this.Id)-on">@(this.IsOn ? EventText.L("On", "Đang bật") : EventText.L("Off", "Đang tắt"))</label>
+<details class="card event-card @(this.IsOn ? null : "event-card--off")" id="@this.Id" aria-label="@this.Title" open="@this._isExpanded" @ref="this._details" @ontoggle="this.OnNativeToggleAsync">
+    <summary class="card-header"
+             style="cursor: pointer; list-style: none;"
+             @onclick="this.ToggleFoldAsync"
+             @onclick:preventDefault="true">
+        <div class="event-card__head">
+            <span class="btn btn-sm btn-link text-body text-decoration-none p-0 me-1 event-card__fold"
+                  title="@(this._isExpanded ? EventText.L("Collapse section", "Thu gọn mục") : EventText.L("Expand section", "Mở rộng mục"))"
+                  aria-expanded="@(this._isExpanded ? "true" : "false")"
+                  aria-label="@(this._isExpanded ? EventText.L("Collapse section", "Thu gọn mục") : EventText.L("Expand section", "Mở rộng mục"))">
+                <span class="oi @(this._isExpanded ? "oi-chevron-bottom" : "oi-chevron-right")" aria-hidden="true"></span>
+            </span>
+            @this.Picture
+            <div class="event-card__title">
+                <h4 class="h6 mb-0">@this.Title</h4>
+                @if (!string.IsNullOrEmpty(this.About)) { <small class="text-muted">@this.About</small> }
             </div>
-        }
-    </div>
-    <div class="card-body">
+            @if (this.OnStart.HasDelegate)
+            {
+                <button type="button" class="btn btn-sm btn-outline-warning" title="@this.StartHint" @onclick="this.OnStart" @onclick:stopPropagation="true">@EventText.L("Start now", "Bắt đầu ngay")</button>
+            }
+            @if (this.HasSwitch)
+            {
+                <div class="form-check form-switch event-card__switch mb-0" @onclick:stopPropagation="true">
+                    <input id="@(this.Id)-on" class="form-check-input" type="checkbox" role="switch" checked="@this.IsOn" @onchange="this.SwitchAsync" aria-label="@this.Title" />
+                    <label class="form-check-label" for="@(this.Id)-on">@(this.IsOn ? EventText.L("On", "Đang bật") : EventText.L("Off", "Đang tắt"))</label>
+                </div>
+            }
+        </div>
         @if (!string.IsNullOrEmpty(this.Summary) || !this.IsOn)
         {
-            <p class="event-card__summary" aria-live="polite">
+            <p class="event-card__summary mb-0 mt-2" aria-live="polite">
                 @if (!this.IsOn) { <strong>@EventText.L("Off.", "Đang tắt.")</strong>@(" ") }
                 @this.Summary
             </p>
         }
-        @this.ChildContent
+    </summary>
+    <div class="card-body" hidden="@(this._isExpanded ? null : "until-found")">
+        <div class="event-card__content">
+            @this.ChildContent
+        </div>
     </div>
-</section>
+</details>
 
 @code {
+    private bool _isExpanded = true;
+    private bool _initialized;
+    private ElementReference _details;
+    private IJSObjectReference? _foldModule;
+
+    /// <summary>Gets or sets a value indicating whether the card starts expanded.</summary>
+    [Parameter]
+    public bool InitiallyExpanded { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the card must stay open (e.g. warning or unsaved changes).</summary>
+    [Parameter]
+    public bool ForceExpanded { get; set; }
+
     /// <summary>Gets or sets the id.</summary>
     [Parameter, EditorRequired]
     public string Id { get; set; } = string.Empty;
@@ -74,6 +105,119 @@
     /// <summary>Gets or sets the settings.</summary>
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        var shouldForce = this.ForceExpanded || this.MatchesFragment();
+        if (!this._initialized)
+        {
+            this._isExpanded = this.InitiallyExpanded || shouldForce;
+            this._initialized = true;
+        }
+        else if (shouldForce && !this._isExpanded)
+        {
+            this._isExpanded = true;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || this.ForceExpanded || this.MatchesFragment())
+        {
+            return;
+        }
+
+        try
+        {
+            var saved = await this.JSRuntime.InvokeAsync<string?>("localStorage.getItem", this.BuildFoldKey()).ConfigureAwait(true);
+            if (saved == "open" || saved == "closed")
+            {
+                var expanded = saved == "open";
+                if (expanded != this._isExpanded)
+                {
+                    this._isExpanded = expanded;
+                    this.StateHasChanged();
+                }
+            }
+        }
+        catch
+        {
+            // Ignore when JS interop or storage is unavailable (e.g., unit tests).
+        }
+    }
+
+    private bool MatchesFragment()
+    {
+        if (string.IsNullOrWhiteSpace(this.Id))
+        {
+            return false;
+        }
+
+        try
+        {
+            var fragment = new Uri(this.NavigationManager.Uri, UriKind.Absolute).Fragment.TrimStart('#');
+            return string.Equals(fragment, this.Id, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private string BuildFoldKey()
+    {
+        var route = this.NavigationManager.ToBaseRelativePath(this.NavigationManager.Uri).Split('?', '#')[0];
+        var id = string.IsNullOrWhiteSpace(this.Id) ? this.Title : this.Id;
+        return $"hnmo:fold:{route}:{id}";
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (this._foldModule is not null)
+        {
+            try
+            {
+                await this._foldModule.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private async Task OnNativeToggleAsync()
+    {
+        try
+        {
+            this._foldModule ??= await this.JSRuntime.InvokeAsync<IJSObjectReference>("import", "./_content/HNMO.Web.AdminPanel/js/fold-details.js").ConfigureAwait(true);
+            var isOpen = await this._foldModule.InvokeAsync<bool>("isOpen", this._details).ConfigureAwait(true);
+            if (isOpen != this._isExpanded)
+            {
+                this._isExpanded = isOpen;
+            }
+        }
+        catch
+        {
+            // Ignore when JS interop is unavailable (e.g., unit tests).
+        }
+    }
+
+    private async Task ToggleFoldAsync()
+    {
+        this._isExpanded = !this._isExpanded;
+        try
+        {
+            await this.JSRuntime.InvokeVoidAsync("localStorage.setItem", this.BuildFoldKey(), this._isExpanded ? "open" : "closed").ConfigureAwait(true);
+        }
+        catch
+        {
+            // Ignore when JS interop or storage is unavailable.
+        }
+    }
 
     private Task SwitchAsync(ChangeEventArgs args) => this.IsOnChanged.InvokeAsync(args.Value is true);
 }

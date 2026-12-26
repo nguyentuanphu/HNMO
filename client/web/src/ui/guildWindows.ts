@@ -12,7 +12,8 @@ import { editorCellColor, GuildStatus, markCellColor, MARK_CELLS, type Guild, ty
 import { askInGame, noticeInGame, promptInGame } from './socialDialogs.js';
 import { MessageBox } from './gameDialogs.js';
 import { translate } from '../i18n.js';
-import { fitElementLine, fitTextPx, fittedDockTop, fittedPanelScale, measureText, minimumTextPx, nativeTextPx, panelTextPx, uiScale } from './nativeText.js';
+import { fitElementLine, fitTextPx, fittedDockTop, fittedPanelScale, framedTop, measureText, minimumTextPx, nativeTextPx, panelTextPx, uiScale } from './nativeText.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 190, PANEL_HEIGHT = 429;
 /** The member list's headings stand clear of its first row, whose capitals carry marks in some languages. */
@@ -139,6 +140,29 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
+    const frame = this.doc.seasonNine;
+    if (frame) {
+      const unit = SEASON_NINE_UNIT;
+      const width = frame.width * unit;
+      const height = frame.height * unit;
+      const scroll = isShortLandscape();
+      const scale = scroll ? 1 / unit : fittedPanelScale(width, height);
+      const effective = scale * unit;
+      this.doc.setScale(effective);
+      Object.assign(panel.style, {
+        left: `${window.innerWidth - width * scale}px`,
+        top: `${scroll ? 10 : framedTop(frame.top * unit, height, scale)}px`,
+        maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+        overflowY: scroll ? 'auto' : '',
+        overflowX: scroll ? 'hidden' : '',
+        transform: `scale(${effective})`,
+        transformOrigin: 'left top',
+      });
+      this.scale = effective;
+      this.model.text_px = panelTextPx(scale, this.doc.root);
+      this.refresh();
+      return;
+    }
     const scale = fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT);
     this.doc.setScale(scale);
     Object.assign(panel.style, {
@@ -155,11 +179,12 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
   protected fit(text: string, box = 0): number { return fitPx(text, this.px, box, this.scale); }
 }
 
+/** The most members a guild can have, whatever its master's level is (the server's GuildLimitsConfiguration.MaximumMembers). */
+const MAXIMUM_GUILD_MEMBERS = 80;
+
 export interface GuildInfoOptions extends DockedWindowOptions {
   guild: Guild;
   heroName: string;
-  /** The hero's level, leadership and whether it is a Dark Lord (the member limit). */
-  hero: () => { level: number; leadership: number; darkLord: boolean };
   heroId: () => number;
   onMessage: (text: string) => void;
 }
@@ -324,9 +349,7 @@ export class GuildInfoWindow extends DockedWindow<GuildInfoModel> {
         m.score = line(`Guild score: ${guild.totalScore}`, 80);
         const count = Math.max(0, guild.memberCount);
         if (master) {
-          const hero = this.options.hero();
-          const limit = hero.darkLord ? Math.min(80, Math.floor(hero.level / 10) + Math.floor(hero.leadership / 10)) : Math.floor(hero.level / 10);
-          m.member_count = line(`Guild members ${count}/${limit}`, 80);
+          m.member_count = line(`Guild members ${count}/${MAXIMUM_GUILD_MEMBERS}`, 80);
         } else m.member_count = line(`Guild member: ${count}`, 80);
         m.rival = line(`Hostility guild : ${guild.rivalName || 'None'}`);
       } else if (this.tab === Tab.MEMBERS) {

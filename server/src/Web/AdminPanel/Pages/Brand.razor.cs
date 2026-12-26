@@ -74,6 +74,27 @@ public partial class Brand : ComponentBase
 
     private string PreviewText => ValidHexOrFallback(this._brand.TextColor, "#eef2ff");
 
+    private bool HasLowTextContrast =>
+        ContrastRatio(this.PreviewText, this.PreviewBackground) < 4.5
+        || ContrastRatio(this.PreviewText, this.PreviewPanel) < 4.5;
+
+    private static double ContrastRatio(string hexA, string hexB)
+    {
+        static double Channel(string hex, int offset)
+        {
+            var v = Convert.ToInt32(hex.Substring(offset, 2), 16) / 255.0;
+            return v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+        }
+
+        static double Luminance(string hex) =>
+            (0.2126 * Channel(hex, 1)) + (0.7152 * Channel(hex, 3)) + (0.0722 * Channel(hex, 5));
+
+        var la = Luminance(hexA);
+        var lb = Luminance(hexB);
+        var (hi, lo) = la >= lb ? (la, lb) : (lb, la);
+        return (hi + 0.05) / (lo + 0.05);
+    }
+
     private bool HasStoredOrPendingUpload =>
         !this._removeStoredLogo
         && (this._pendingUpload is not null || !string.IsNullOrWhiteSpace(this._brand.LogoFileName));

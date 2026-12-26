@@ -153,7 +153,10 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
             }
             else
             {
-                <a href="login">@L("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)")</a>
+                <span class="d-inline-flex flex-wrap gap-3">
+                    <a id="checklist-link-google" href="host-profile">@L("Open Host profile to link Google", "Mở Hồ sơ máy chủ để liên kết Google")</a>
+                    <a href="login">@L("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)")</a>
+                </span>
             }
         </div>
         <div class="card-footer py-2 d-flex flex-wrap align-items-center justify-content-between gap-2" id="finish-setup-wizard-cta">

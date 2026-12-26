@@ -393,6 +393,12 @@ export function itemName(group: number, number: number): string {
   return catalog?.names.get(`${group}:${number}`) ?? `Item ${group},${number}`;
 }
 
+/** An item of a server's answer, named as in the bag; the server's own (English) name only for an item this client doesn't know. */
+export function rewardItemName(item: { group: number; number: number; name?: string | null }): string {
+  const key = `${item.group}:${item.number}`;
+  return localizedItemName(catalog?.definitions.get(key)) || catalog?.names.get(key) || item.name || `Item ${key}`;
+}
+
 // The items of a group that have both a name and a model, for pickers.
 // Called once the catalog is loaded (loadItemCatalog).
 export function itemsWithModels(group: number): ItemChoice[] {

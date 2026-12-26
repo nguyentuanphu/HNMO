@@ -81,12 +81,12 @@ else if (this._plainServers.Count > 0)
                     <tr>
                         <th>@L("ID", "Mã")</th>
                         <th>@L("Name", "Tên máy chủ")</th>
-                        <th>@L("VIP only", "Chỉ VIP")</th>
-                        <th>@L("EXP ×", "EXP ×")</th>
-                        <th>@L("Drop ×", "Drop ×")</th>
-                        <th>@L("Zen ×", "Zen ×")</th>
-                        <th>@L("PvP", "PvP")</th>
-                        <th>@L("Max players", "Giới hạn")</th>
+                        <th id="srv-col-vip">@L("VIP only", "Chỉ VIP")</th>
+                        <th id="srv-col-exp">@L("EXP ×", "EXP ×")</th>
+                        <th id="srv-col-drop">@L("Drop ×", "Drop ×")</th>
+                        <th id="srv-col-zen">@L("Zen ×", "Zen ×")</th>
+                        <th id="srv-col-pvp">@L("PvP", "PvP")</th>
+                        <th id="srv-col-max">@L("Max players", "Giới hạn")</th>
                         <th>@L("Online", "Đang chơi")</th>
                         <th></th>
                     </tr>
@@ -95,31 +95,31 @@ else if (this._plainServers.Count > 0)
                     @foreach (var entry in this._plainServers)
                     {
                         <tr data-server-id="@entry.ServerId">
-                            <td><code>#@(entry.ServerId + 1)</code></td>
+                            <td id="@($"srv-row-{entry.ServerId}")"><code>#@(entry.ServerId + 1)</code></td>
                             <td>
                                 <input class="form-control form-control-sm" aria-label="@Resources.ServersServerName" title="@L("Display name shown in AdminPanel and server list.", "Tên hiển thị của máy chủ.")" @bind="entry.Description" />
                             </td>
                             <td>
                                 <div class="form-check form-switch" title="@L("Require active VIP access (Stats.IsVip) to log into this server.", "Yêu cầu tài khoản VIP đang hoạt động để vào máy chủ.")">
-                                    <input class="form-check-input server-vip-toggle" type="checkbox" @bind="entry.VipOnly" />
+                                    <input class="form-check-input server-vip-toggle" type="checkbox" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-vip")" @bind="entry.VipOnly" />
                                 </div>
                             </td>
                             <td style="width:92px">
-                                <input class="form-control form-control-sm server-exp-input" type="number" step="0.1" min="0.1" title="@L("EXP rate multiplier for this server.", "Hệ số EXP riêng của máy chủ.")" @bind="entry.ExperienceRate" />
+                                <input class="form-control form-control-sm server-exp-input" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-exp")" title="@L("EXP rate multiplier for this server.", "Hệ số EXP riêng của máy chủ.")" @bind="entry.ExperienceRate" />
                             </td>
                             <td style="width:92px">
-                                <input class="form-control form-control-sm server-drop-input" type="number" step="0.1" min="0.1" title="@L("Item drop rate multiplier for this server.", "Hệ số rơi vật phẩm riêng của máy chủ.")" @bind="entry.DropRate" />
+                                <input class="form-control form-control-sm server-drop-input" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-drop")" title="@L("Item drop rate multiplier for this server.", "Hệ số rơi vật phẩm riêng của máy chủ.")" @bind="entry.DropRate" />
                             </td>
                             <td style="width:92px">
-                                <input class="form-control form-control-sm server-zen-input" type="number" step="0.1" min="0.1" title="@L("Zen drop amount multiplier for this server.", "Hệ số lượng Zen rơi riêng của máy chủ.")" @bind="entry.ZenRate" />
+                                <input class="form-control form-control-sm server-zen-input" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-zen")" title="@L("Zen drop amount multiplier for this server.", "Hệ số lượng Zen rơi riêng của máy chủ.")" @bind="entry.ZenRate" />
                             </td>
                             <td>
                                 <div class="form-check form-switch" title="@L("Allow player-versus-player combat.", "Cho phép PvP giữa người chơi.")">
-                                    <input class="form-check-input server-pvp-toggle" type="checkbox" @bind="entry.PvpEnabled" />
+                                    <input class="form-check-input server-pvp-toggle" type="checkbox" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-pvp")" @bind="entry.PvpEnabled" />
                                 </div>
                             </td>
                             <td style="width:96px">
-                                <input class="form-control form-control-sm server-max-input" type="number" min="1" max="5000" title="@L("Maximum concurrent players allowed.", "Số người chơi tối đa.")" @bind="entry.MaximumPlayers" />
+                                <input class="form-control form-control-sm server-max-input" type="number" min="1" max="5000" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-max")" title="@L("Maximum concurrent players allowed.", "Số người chơi tối đa.")" @bind="entry.MaximumPlayers" />
                             </td>
                             <td><span class="badge text-bg-secondary">@entry.OnlinePlayers</span></td>
                             <td>

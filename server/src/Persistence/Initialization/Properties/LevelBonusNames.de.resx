@@ -75,6 +75,7 @@
   <data name="WingAbsorb" xml:space="preserve">
     <value>Flügelabsorption</value>
   </data>
+  <data name="CapeOfLordAbsorb" xml:space="preserve"><value>Umhang des Lords: Absorption</value></data>
   <data name="DamageIncreasePercentBoltsArrows" xml:space="preserve">
     <value>Schadenserhöhung % (Bolzen/Pfeile)</value>
   </data>

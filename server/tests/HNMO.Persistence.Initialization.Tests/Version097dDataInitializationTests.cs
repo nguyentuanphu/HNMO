@@ -78,6 +78,83 @@ internal class Version097dDataInitializationTests
     }
 
     /// <summary>
+    /// The crafting additions of Season 6 stay out of Classic: no Lord's Mix or Gladiator's Honor for players, while the
+    /// fruits, which Classic has, keep the chances of their levels.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Version097dHasOnlyTheFruitLevelsOfTheCraftingAdditionsAsync()
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        await new Version097d.DataInitialization(contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        using var context = contextProvider.CreateNewContext();
+        var config = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(config.Monsters.Where(m => m.IsActive).SelectMany(m => m.ItemCraftings).Any(c => c.Number == 18), Is.False, "Lord's Mix");
+            Assert.That(config.Items.Any(i => i is { Group: 13, Number: 95, IsActive: true }), Is.False, "Gladiator's Honor");
+            var activeCraftings = config.Monsters.Where(m => m.IsActive).SelectMany(m => m.ItemCraftings).ToList();
+            var fruits = activeCraftings.Single(c => c.Number == 6 && c.SimpleCraftingSettings is not null).SimpleCraftingSettings!;
+            Assert.That(fruits.ResultItemLevelTable?.Values.Select(v => v.Value), Is.EquivalentTo(new[] { 0, 1, 2, 3, 4 }));
+        });
+    }
+
+    /// <summary>
+    /// Fruits of an existing Classic database get the table with the chances of their levels by an update of Classic,
+    /// because the updates of Season 6 don't run there. Running it again changes nothing.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ExistingClassicDatabaseGetsTheFruitLevelTableAsync()
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        await new Version097d.DataInitialization(contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        using var context = contextProvider.CreateNewContext();
+        var config = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        var settings = config.Monsters.Where(m => m.IsActive).SelectMany(m => m.ItemCraftings).Single(c => c.Number == 6 && c.SimpleCraftingSettings is not null).SimpleCraftingSettings!;
+        settings.ResultItemLevelTable = null;
+        config.WeightedValueTables.Clear();
+        foreach (var result in settings.ResultItems)
+        {
+            result.RandomMaximumLevel = 0;
+        }
+
+        var update = new Updates.ClassicFruitLevelTableUpdatePlugIn();
+        await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(update.DataInitializationKey, Is.EqualTo(Version097d.DataInitialization.Id));
+            Assert.That(config.WeightedValueTables, Has.Count.EqualTo(1));
+            Assert.That(settings.ResultItemLevelTable, Is.SameAs(config.WeightedValueTables.Single()));
+            Assert.That(settings.ResultItems.Single().RandomMaximumLevel, Is.EqualTo(4));
+        });
+    }
+
+    /// <summary>
+    /// The update of the fruit levels does nothing in a Classic database which has no chaos machine anymore.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ClassicFruitUpdateSupportsAMissingChaosMachineAsync()
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        await new Version097d.DataInitialization(contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        using var context = contextProvider.CreateNewContext();
+        var config = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        config.WeightedValueTables.Clear();
+        foreach (var machine in config.Monsters.Where(m => m.NpcWindow == NpcWindow.ChaosMachine))
+        {
+            machine.NpcWindow = NpcWindow.Undefined;
+        }
+
+        Assert.That(async () => await new Updates.ClassicFruitLevelTableUpdatePlugIn().ApplyUpdateAsync(context, config).ConfigureAwait(false), Throws.Nothing);
+        Assert.That(config.WeightedValueTables, Is.Empty);
+    }
+
+    /// <summary>
     /// Unknown-version (<see cref="GameVersion.Unknown"/>) and post-0.97d items and monsters
     /// must start inactive by default in <see cref="Version097d.DataInitialization"/> (C3).
     /// </summary>

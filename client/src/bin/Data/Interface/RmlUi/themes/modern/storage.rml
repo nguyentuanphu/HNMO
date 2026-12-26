@@ -54,8 +54,6 @@
 			<span class="modern-wallet-label-px">Zen</span>
 		</div>
 		<span id="zen_text" class="modern-wallet-value-px">{{zen_text}}</span>
-		<span id="fee_label" class="stor-fee-label-px">{{fee_label}}</span>
-		<span id="fee_value" class="modern-wallet-value-px">{{fee_value}}</span>
 
 		<div id="btn_insert" class="modern-icon-btn-px stor-btn-insert" data-event-click="storage_insert_click" data-attr-data-hint="insert_tooltip">
 			<span class="modern-icon-btn-glyph-px">&#8595;</span>

@@ -70,6 +70,38 @@ test('the top-up milestones game window renders progress and sends claims', asyn
   });
 });
 
+test('the rewards are named as in the bag, in the chosen language', async ({ page }) => {
+  await page.goto('/index.html');
+  const texts = await page.evaluate(async (state) => {
+    const load = (file: string) => import(`/js/${file}.js` as string);
+    const { write } = await load('net/packets') as { write(group: string, name: string, values: Record<string, unknown>): Uint8Array };
+    await (await load('game/items')).loadItemCatalog();
+    const { TopUpMilestonesWindow } = await load('ui/topUpMilestonesWindow');
+    const found: Record<string, string> = {};
+    for (const language of ['en', 'vi']) {
+      await (await load('i18n')).setLanguage(language);
+      const window = new TopUpMilestonesWindow({ send: () => undefined, message: () => undefined });
+      window.open();
+      window.handlePacket(write('ServerToClient', 'HnmoTopUpMilestonesState', { Json: JSON.stringify(state) }));
+      found[language] = [...document.querySelectorAll('[data-step-id="step-500k"]')].at(-1)?.textContent ?? '';
+      window.close();
+      document.getElementById('hnmo_topup_milestones')?.remove();
+    }
+    return found;
+  }, SAMPLE_STATE);
+  expect(texts.en).toContain('Jewel of Soul ×5');
+  expect(texts.vi).toContain('Ngọc Tâm Linh ×5');
+});
+
+for (const [file, list] of [['/home.html', '#topup-milestones-list'], ['/topup.html', '#milestonesList']] as const) {
+  test(`a Vietnamese visitor reads the rewards' Vietnamese names (${file})`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('hnmo.language', 'vi'));
+    await page.route('**/website/topup-milestones**', (route) => route.fulfill({ json: SAMPLE_STATE }));
+    await page.goto(file);
+    await expect(page.locator(list)).toContainText('Ngọc Tâm Linh ×5');
+  });
+}
+
 test('the website home page shows public top-up milestones from the API', async ({ page }) => {
   await page.route('**/website/topup-milestones', (route) => route.fulfill({ json: SAMPLE_STATE }));
   await page.goto('/home.html');

@@ -41,6 +41,17 @@ public sealed class CashShopShownCatalog
     }
 
     /// <summary>
+    /// Determines whether all packages have the same prices and contents.
+    /// </summary>
+    /// <param name="other">The other catalog.</param>
+    /// <returns><c>true</c>, if they are the same.</returns>
+    public bool IsSameAs(CashShopShownCatalog other)
+    {
+        return this._packages.Count == other._packages.Count
+               && this._packages.All(package => other._packages.TryGetValue(package.Key, out var description) && description == package.Value);
+    }
+
+    /// <summary>
     /// Describes what a buyer pays and gets. The name and the sale flags aren't included: they change neither
     /// of them, and the flags are checked with every purchase.
     /// </summary>

@@ -2,6 +2,9 @@
 #include "UI/Dialogs/HelpPages.h"
 
 #include "I18N/All.h"
+#include "Core/Utilities/StringUtils.h"
+#include "UI/Hnmo/HnmoShortcutWindows.h"
+#include "UI/Hnmo/HnmoWindowCommon.h"
 
 namespace
 {
@@ -72,13 +75,31 @@ void AddKeyFunctionLines(std::vector<UI::Help::PageLine>& lines)
     // Engine-added camera/MU Helper hotkey entries, inserted between F4 and the shipped entries.
     const wchar_t* const extraHelpLines[] = {
         I18N::Game::F8ToggleMonsterHPBar, I18N::Game::F9Toggle3DCamera,   I18N::Game::F10LockUnlockCameraZoom,
-        I18N::Game::F11ResetCameraView,   I18N::Game::HomeToggleMUHelper, I18N::Game::JToggleChatCommands,
+        I18N::Game::F11ResetCameraView,   I18N::Game::HomeToggleMUHelper,
     };
     for (const wchar_t* line : extraHelpLines)
         AddText(lines, line);
 
     for (int i = kFunctionKeyTextsBeforeExtras; i < kShippedKeyTextCount; ++i)
         AddText(lines, *kShippedKeyTexts[i]);
+}
+
+std::wstring Localized(const char* en, const char* vi)
+{
+    return StringUtils::NarrowToWide(mu::ui::hnmo::Tx(en, vi).c_str());
+}
+
+// The windows this realm offers, each with its key.
+void AddWindowKeyLines(std::vector<UI::Help::PageLine>& lines)
+{
+    AddText(lines, (L"U : " + Localized("Menu with all windows", "Menu có mọi cửa sổ")).c_str());
+    for (const auto& shortcut : mu::ui::hnmo::kWindowShortcuts)
+    {
+        if (!mu::ui::hnmo::ShortcutOffered(shortcut))
+            continue;
+        const std::string line = std::string(shortcut.key) + " : " + mu::ui::hnmo::ShortcutName(shortcut);
+        AddText(lines, StringUtils::NarrowToWide(line.c_str()).c_str());
+    }
 }
 } // namespace
 
@@ -92,6 +113,14 @@ std::vector<UI::Help::PageLine> UI::Help::BuildPage(int page)
         AddText(lines, I18N::Game::KeyFunction, true);
         AddHalfSpacer(lines);
         AddKeyFunctionLines(lines);
+        AddText(lines, (L"F1 : " + Localized("Press again for the keys of all windows",
+                                             "Bấm lần nữa để xem phím của mọi cửa sổ")).c_str());
+    }
+    else if (page == WindowKeyPage)
+    {
+        AddText(lines, PageTitle(page).c_str(), true);
+        AddHalfSpacer(lines);
+        AddWindowKeyLines(lines);
     }
     else
     {
@@ -107,12 +136,14 @@ std::vector<UI::Help::PageLine> UI::Help::BuildPage(int page)
 
 std::wstring UI::Help::PageTitle(int page)
 {
+    if (page == WindowKeyPage)
+        return Localized("Window keys", "Phím mở cửa sổ");
     return page == KeyFunctionPage ? I18N::Game::KeyFunction : I18N::Game::ChattingInstructions;
 }
 
 UI::Help::ColumnHeadings UI::Help::PageColumnHeadings(int page)
 {
-    return {page == KeyFunctionPage ? I18N::Game::HelpKeyColumn : I18N::Game::HelpCommandColumn,
+    return {page == ChattingPage ? I18N::Game::HelpCommandColumn : I18N::Game::HelpKeyColumn,
             I18N::Game::HelpFunctionColumn};
 }
 

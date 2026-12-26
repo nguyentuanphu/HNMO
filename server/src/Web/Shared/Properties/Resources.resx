@@ -367,6 +367,12 @@ Level: {2} - {3}</value>
   <data name="Delete" xml:space="preserve">
     <value>Delete</value>
   </data>
+  <data name="SwitchOnQuestion" xml:space="preserve">
+    <value>Switch on “{0}”?</value>
+  </data>
+  <data name="SwitchOffQuestion" xml:space="preserve">
+    <value>Switch off “{0}”?</value>
+  </data>
   <data name="Change" xml:space="preserve">
     <value>Change</value>
   </data>

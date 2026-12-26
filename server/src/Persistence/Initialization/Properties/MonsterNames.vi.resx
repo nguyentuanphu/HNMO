@@ -52,14 +52,14 @@
   <data name="GreatBahamut" xml:space="preserve"><value>Bahamut vĩ đại</value></data>
   <data name="SilverValkyrie" xml:space="preserve"><value>Valkyrie Bạc</value></data>
   <data name="IronWheel" xml:space="preserve"><value>Bánh xe sắt</value></data>
-  <data name="Tantallos" xml:space="preserve"><value>Tantallos</value></data>
+  <data name="Tantallos" xml:space="preserve"><value>Tantalos</value></data>
   <data name="Zaikan" xml:space="preserve"><value>Zaikan</value></data>
   <data name="BloodyWolf" xml:space="preserve"><value>Sói đẫm máu</value></data>
   <data name="BeamKnight" xml:space="preserve"><value>Hiệp sĩ tia</value></data>
   <data name="Mutant" xml:space="preserve"><value>Dị Nhân</value></data>
   <data name="DeathBeamKnight" xml:space="preserve"><value>Hiệp sĩ tia tử thần</value></data>
   <data name="Alquamos" xml:space="preserve"><value>Alquamos</value></data>
-  <data name="QueenRainer" xml:space="preserve"><value>Nữ hoàng Rainer</value></data>
+  <data name="QueenRainer" xml:space="preserve"><value>Nữ hoàng Rainier</value></data>
   <data name="MegaCrust" xml:space="preserve"><value>Mega Crust</value></data>
   <data name="PhantomKnight" xml:space="preserve"><value>Hiệp sĩ ma</value></data>
   <data name="Drakan" xml:space="preserve"><value>Drakan</value></data>
@@ -188,7 +188,7 @@
   <data name="MayaHandRight" xml:space="preserve"><value>Maya (Tay phải)</value></data>
   <data name="Maya" xml:space="preserve"><value>Maya</value></data>
   <data name="GatewayMachine" xml:space="preserve"><value>Máy Dịch Chuyển</value></data>
-  <data name="Elphis" xml:space="preserve"><value>Elphis</value></data>
+  <data name="Elphis" xml:space="preserve"><value>Elpis</value></data>
   <data name="Osbourne" xml:space="preserve"><value>Osbourne</value></data>
   <data name="Jerridon" xml:space="preserve"><value>Jerridon</value></data>
   <data name="ChaosCardMaster" xml:space="preserve"><value>Bậc Thầy Thẻ Hỗn Nguyên</value></data>
@@ -244,17 +244,17 @@
   <data name="RuthlessLavaGiant" xml:space="preserve"><value>Khổng Lồ Dung Nham Tàn Nhẫn</value></data>
   <data name="RuthlessLavaGiant491" xml:space="preserve"><value>Khổng Lồ Dung Nham Tàn Nhẫn</value></data>
   <data name="MossTheMerchant" xml:space="preserve"><value>Thương Gia Moss</value></data>
-  <data name="AdviserJerinteu" xml:space="preserve"><value>Cố vấn Jerinteu</value></data>
+  <data name="AdviserJerinteu" xml:space="preserve"><value>Trợ lý Jerint</value></data>
   <data name="TerribleButcher" xml:space="preserve"><value>Đồ tể khủng khiếp</value></data>
   <data name="MadButcher" xml:space="preserve"><value>Đồ tể điên</value></data>
   <data name="IceWalker531" xml:space="preserve"><value>Ice Walker</value></data>
   <data name="Larva532" xml:space="preserve"><value>Ấu trùng</value></data>
-  <data name="DoppelgangerElf" xml:space="preserve"><value>Song Trùng Tiên Nữ</value></data>
-  <data name="DoppelgangerKnight" xml:space="preserve"><value>Song Trùng Chiến Binh</value></data>
-  <data name="DoppelgangerWizard" xml:space="preserve"><value>Song Trùng Phù Thủy</value></data>
-  <data name="DoppelgangerMagicGladiator" xml:space="preserve"><value>Song Trùng Đấu Sĩ</value></data>
-  <data name="DoppelgangerDarkLord" xml:space="preserve"><value>Song Trùng Chúa Tể</value></data>
-  <data name="DoppelgangerSummoner" xml:space="preserve"><value>Song Trùng Thuật Sĩ</value></data>
+  <data name="DoppelgangerElf" xml:space="preserve"><value>Doppelganger Tiên Nữ</value></data>
+  <data name="DoppelgangerKnight" xml:space="preserve"><value>Doppelganger Chiến Binh</value></data>
+  <data name="DoppelgangerWizard" xml:space="preserve"><value>Doppelganger Phù Thủy</value></data>
+  <data name="DoppelgangerMagicGladiator" xml:space="preserve"><value>Doppelganger Đấu Sĩ</value></data>
+  <data name="DoppelgangerDarkLord" xml:space="preserve"><value>Doppelganger Chúa Tể</value></data>
+  <data name="DoppelgangerSummoner" xml:space="preserve"><value>Doppelganger Thuật Sĩ</value></data>
   <data name="Lugard" xml:space="preserve"><value>Lugard</value></data>
   <data name="BloodyOrc" xml:space="preserve"><value>Orc đẫm máu</value></data>
   <data name="BloodyDeathRider" xml:space="preserve"><value>Kỵ sĩ tử thần đẫm máu</value></data>
@@ -326,26 +326,26 @@
   <data name="Statue" xml:space="preserve"><value>Tượng</value></data>
   <data name="RushGate" xml:space="preserve"><value>Cổng Rush</value></data>
   <data name="StarGate" xml:space="preserve"><value>Cổng sao</value></data>
-  <data name="GayionTheGladiator" xml:space="preserve"><value>Đấu sĩ Gayion</value></data>
-  <data name="Forsaker" xml:space="preserve"><value>Forsaker</value></data>
+  <data name="GayionTheGladiator" xml:space="preserve"><value>Gaion Kharein</value></data>
+  <data name="Forsaker" xml:space="preserve"><value>Quân Y</value></data>
   <data name="Defender" xml:space="preserve"><value>Người Phòng Thủ</value></data>
-  <data name="EricTheGuard" xml:space="preserve"><value>Lính Canh Eric</value></data>
-  <data name="Jerry" xml:space="preserve"><value>Jerry</value></data>
+  <data name="EricTheGuard" xml:space="preserve"><value>Cận Vệ</value></data>
+  <data name="Jerry" xml:space="preserve"><value>Jerint</value></data>
   <data name="Raymond" xml:space="preserve"><value>Raymond</value></data>
-  <data name="Lucas" xml:space="preserve"><value>Lucas</value></data>
+  <data name="Lucas" xml:space="preserve"><value>Erkanne</value></data>
   <data name="LionGate" xml:space="preserve"><value>Cổng sư tử</value></data>
   <data name="EvilGate" xml:space="preserve"><value>Cổng Ác</value></data>
-  <data name="HeadMounter" xml:space="preserve"><value>Head Mounter</value></data>
-  <data name="Banshee" xml:space="preserve"><value>Banshee</value></data>
-  <data name="OcelotTheLord" xml:space="preserve"><value>Chúa Tể Ocelot</value></data>
-  <data name="DualBerserker" xml:space="preserve"><value>Song Berserker</value></data>
-  <data name="DarkGhost" xml:space="preserve"><value>Bóng ma</value></data>
-  <data name="AticlesHead" xml:space="preserve"><value>Đầu Aticle</value></data>
-  <data name="Hammerize" xml:space="preserve"><value>Hammerize</value></data>
-  <data name="DevilLord" xml:space="preserve"><value>Chúa quỷ</value></data>
+  <data name="HeadMounter" xml:space="preserve"><value>Đội Trưởng Kỵ Binh</value></data>
+  <data name="Banshee" xml:space="preserve"><value>Sát Thủ Bậc Thầy</value></data>
+  <data name="OcelotTheLord" xml:space="preserve"><value>Hiệp Sĩ</value></data>
+  <data name="DualBerserker" xml:space="preserve"><value>Kato</value></data>
+  <data name="DarkGhost" xml:space="preserve"><value>Đại Phù Thủy</value></data>
+  <data name="AticlesHead" xml:space="preserve"><value>Chỉ Huy Hiệp Sĩ</value></data>
+  <data name="Hammerize" xml:space="preserve"><value>Vermont</value></data>
+  <data name="DevilLord" xml:space="preserve"><value>Galia</value></data>
   <data name="CombatInstructor" xml:space="preserve"><value>Huấn luyện viên chiến đấu</value></data>
   <data name="QuarterMaster" xml:space="preserve"><value>Sĩ Quan Hậu Cần</value></data>
-  <data name="Fred" xml:space="preserve"><value>Fred</value></data>
+  <data name="Fred" xml:space="preserve"><value>Destler</value></data>
   <data name="ChaosCastle14" xml:space="preserve"><value>Hỗn Nguyên Lâu 14</value></data>
   <data name="ChaosCastle13" xml:space="preserve"><value>Hỗn Nguyên Lâu 13</value></data>
   <data name="ChaosCastle12" xml:space="preserve"><value>Hỗn Nguyên Lâu 12</value></data>
@@ -411,13 +411,13 @@
   <data name="DarkSkullSoldier1" xml:space="preserve"><value>Lính Đầu Lâu Bóng Tối 1</value></data>
   <data name="ChiefSkeletonArcher1" xml:space="preserve"><value>Thủ Lĩnh Cung Thủ Xương 1</value></data>
   <data name="ChiefSkeletonWarrior1" xml:space="preserve"><value>Thủ Lĩnh Chiến Binh Xương 1</value></data>
-  <data name="Doppelganger" xml:space="preserve"><value>Song Trùng</value></data>
+  <data name="Doppelganger" xml:space="preserve"><value>Doppelganger</value></data>
   <data name="ShadowMaster" xml:space="preserve"><value>Bậc thầy bóng tối</value></data>
   <data name="IceNapin" xml:space="preserve"><value>Napin Băng</value></data>
   <data name="DestructiveOgreArcher" xml:space="preserve"><value>Cung Thủ Ogre Hủy Diệt</value></data>
   <data name="DestructiveOgreSoldier" xml:space="preserve"><value>Lính Ogre Hủy Diệt</value></data>
   <data name="WhiteWizard" xml:space="preserve"><value>Pháp sư trắng</value></data>
-  <data name="GoldenTantallos" xml:space="preserve"><value>Tantallos vàng</value></data>
+  <data name="GoldenTantallos" xml:space="preserve"><value>Tantalos vàng</value></data>
   <data name="GoldenWheel" xml:space="preserve"><value>Bánh xe vàng</value></data>
   <data name="GoldenLizardKing" xml:space="preserve"><value>Vua thằn lằn vàng</value></data>
   <data name="GoldenVepar" xml:space="preserve"><value>Vepar Vàng</value></data>

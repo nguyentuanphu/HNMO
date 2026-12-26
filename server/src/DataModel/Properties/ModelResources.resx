@@ -6592,4 +6592,148 @@
   <data name="Item_PentagramErrtels_Caption" xml:space="preserve">
     <value>Socketed errtels</value>
   </data>
+  <data name="ItemCrafting_IntroducedIn_Caption" xml:space="preserve">
+    <value>Introduced In</value>
+  </data>
+  <data name="ItemCrafting_IntroducedIn_Description" xml:space="preserve">
+    <value>The version of the original game which introduced this crafting. It is informational.</value>
+  </data>
+  <data name="ItemCraftingRequiredItem_LevelAfterFail_Caption" xml:space="preserve">
+    <value>Level After Fail</value>
+  </data>
+  <data name="ItemCraftingRequiredItem_LevelAfterFail_Description" xml:space="preserve">
+    <value>The item level after a failed crafting, when the fail result is "Level Lowered".</value>
+  </data>
+  <data name="MixResult_LevelLowered_Caption" xml:space="preserve">
+    <value>Level Lowered</value>
+  </data>
+  <data name="MixResult_LevelLowered_Description" xml:space="preserve">
+    <value>The item stays, but its level is lowered to the "Level After Fail" of the required item.</value>
+  </data>
+  <data name="GameConfiguration_WeightedValueTables_Caption" xml:space="preserve">
+    <value>Weighted Value Tables</value>
+  </data>
+  <data name="GameConfiguration_WeightedValueTables_Description" xml:space="preserve">
+    <value>Tables of values with relative weights, e.g. for the number of sockets of dropped items.</value>
+  </data>
+  <data name="ItemDefinition_SocketCountTable_Caption" xml:space="preserve">
+    <value>Socket Count Table</value>
+  </data>
+  <data name="ItemDefinition_SocketCountTable_Description" xml:space="preserve">
+    <value>The table from which the number of sockets of a dropped item is selected. Values above the maximum sockets are never selected. If empty, the number is selected uniformly between 1 and the maximum sockets.</value>
+  </data>
+  <data name="DropItemGroup_SocketCountTable_Caption" xml:space="preserve">
+    <value>Socket Count Table</value>
+  </data>
+  <data name="DropItemGroup_SocketCountTable_Description" xml:space="preserve">
+    <value>The table from which the number of sockets of the socket items dropped by this group is selected. If empty, the socket count table of the item is used.</value>
+  </data>
+  <data name="WeightedValueTable_TypeCaption" xml:space="preserve">
+    <value>Weighted Value Table</value>
+  </data>
+  <data name="WeightedValueTable_TypeCaptionPlural" xml:space="preserve">
+    <value>Weighted Value Tables</value>
+  </data>
+  <data name="WeightedValueTable_TypeDescription" xml:space="preserve">
+    <value>A table of values with relative weights, from which a value is selected randomly.</value>
+  </data>
+  <data name="WeightedValueTable_Name_Caption" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="WeightedValueTable_Name_Description" xml:space="preserve">
+    <value></value>
+  </data>
+  <data name="WeightedValueTable_Description_Caption" xml:space="preserve">
+    <value>Description</value>
+  </data>
+  <data name="WeightedValueTable_Description_Description" xml:space="preserve">
+    <value></value>
+  </data>
+  <data name="WeightedValueTable_Values_Caption" xml:space="preserve">
+    <value>Values</value>
+  </data>
+  <data name="WeightedValueTable_Values_Description" xml:space="preserve">
+    <value>The values with their weights.</value>
+  </data>
+  <data name="WeightedValue_TypeCaption" xml:space="preserve">
+    <value>Weighted Value</value>
+  </data>
+  <data name="WeightedValue_TypeCaptionPlural" xml:space="preserve">
+    <value>Weighted Values</value>
+  </data>
+  <data name="WeightedValue_TypeDescription" xml:space="preserve">
+    <value></value>
+  </data>
+  <data name="WeightedValue_Value_Caption" xml:space="preserve">
+    <value>Value</value>
+  </data>
+  <data name="WeightedValue_Value_Description" xml:space="preserve">
+    <value></value>
+  </data>
+  <data name="WeightedValue_Weight_Caption" xml:space="preserve">
+    <value>Weight</value>
+  </data>
+  <data name="WeightedValue_Weight_Description" xml:space="preserve">
+    <value>The weight, relative to the other values of the table. A value with a weight of 0 is never selected.</value>
+  </data>
+  <data name="SimpleCraftingSettings_ResultItemExcellentOptionCountTable_Caption" xml:space="preserve">
+    <value>Result Item Excellent Option Count Table</value>
+  </data>
+  <data name="SimpleCraftingSettings_ResultItemExcellentOptionCountTable_Description" xml:space="preserve">
+    <value>The table from which the number of excellent options of a result item is selected, when it gets excellent options. If empty, each further option is added by the excellent option chance, up to the maximum of the item.</value>
+  </data>
+  <data name="SimpleCraftingSettings_ResultItemSocketCountTable_Caption" xml:space="preserve">
+    <value>Result Item Socket Count Table</value>
+  </data>
+  <data name="SimpleCraftingSettings_ResultItemSocketCountTable_Description" xml:space="preserve">
+    <value>The table from which the number of sockets of a socket result item is selected. Such a socket result item gets no excellent options. If empty, result items get no sockets.</value>
+  </data>
+  <data name="SimpleCraftingSettings_ResultItemLevelTable_Caption" xml:space="preserve">
+    <value>Result Item Level Table</value>
+  </data>
+  <data name="SimpleCraftingSettings_ResultItemLevelTable_Description" xml:space="preserve">
+    <value>The table from which the level of a result item is selected, within the random minimum and maximum level of the result item. If empty, the level is selected uniformly within that range.</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixLimit_Caption" xml:space="preserve">
+    <value>Lord's Mix Limit</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixEnabled_Caption" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixEnabled_Description" xml:space="preserve">
+    <value>Whether the guild master of the guild which owns the castle can use the Lord's Mix at the castle senior.</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixLimit_Description" xml:space="preserve">
+    <value>The number of successful Lord's Mixes which the guild master of the castle owner guild may do per period. 0 means no limit.</value>
+  </data>
+  <data name="CastleSiegeData_LordsMixCount_Caption" xml:space="preserve">
+    <value>Lord's Mix Count</value>
+  </data>
+  <data name="CastleSiegeData_LordsMixCount_Description" xml:space="preserve">
+    <value>The number of successful Lord's Mixes of the current period.</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixLimitPeriod_Caption" xml:space="preserve">
+    <value>Lord's Mix Limit Period</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixLimitPeriod_Description" xml:space="preserve">
+    <value>The period of the Lord's Mix limit: per day (reset at midnight, server time zone) or per siege cycle (reset when a siege ends).</value>
+  </data>
+  <data name="CastleSiegeData_LordsMixCountDate_Caption" xml:space="preserve">
+    <value>Lord's Mix Count Date</value>
+  </data>
+  <data name="CastleSiegeData_LordsMixCountDate_Description" xml:space="preserve">
+    <value>The date (server time zone) of the last counted Lord's Mix, for a limit per day.</value>
+  </data>
+  <data name="ItemCraftingResultItem_ExcellentOptionChance_Caption" xml:space="preserve">
+    <value>Excellent Option Chance</value>
+  </data>
+  <data name="ItemCraftingResultItem_ExcellentOptionChance_Description" xml:space="preserve">
+    <value>The chance of excellent options of this result item, in percent, instead of the chance of the crafting. If empty, the chance of the crafting applies.</value>
+  </data>
+  <data name="LordsMixLimitPeriod_Day_Caption" xml:space="preserve">
+    <value>Day</value>
+  </data>
+  <data name="LordsMixLimitPeriod_SiegeCycle_Caption" xml:space="preserve">
+    <value>Siege Cycle</value>
+  </data>
 </root>

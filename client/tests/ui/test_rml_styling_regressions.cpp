@@ -388,6 +388,41 @@ TEST_CASE("the legacy character window shows the points to spend between the sum
     }
 }
 
+TEST_CASE("a long name of an attribute stays on one line in the middle of its plate [ui][styling]")
+{
+    constexpr float Tolerance = 1.f;
+    constexpr float PlateLeft = 12.f, PlateWidth = 74.f; // .attr-label's box, in the panel's units
+    UI::Tests::RmlLayoutFixture fixture;
+    for (const Rml::Vector2i viewport : {Rml::Vector2i{800, 600}, Rml::Vector2i{1024, 768}, Rml::Vector2i{1920, 1080}})
+    {
+        CAPTURE(viewport.x);
+        fixture.Configure(viewport, 100);
+        auto* document = fixture.Load("legacy", "character_info");
+        REQUIRE(document);
+        const float scale = UI::Scaling::DockRightTransform(viewport.x, viewport.y).scaleX;
+        UI::RmlBridge::SlotPlacement placement;
+        placement.Set(0.f, 0.f, scale);
+        placement.Apply(document, "panel");
+        const int textPx = UI::Scaling::NativeTextPixelSize(UI::Scaling::FontRole::Normal, viewport.x, viewport.y);
+        for (const char* row : {".attr-label-str", ".attr-label-agi", ".attr-label-vit", ".attr-label-ene"})
+        {
+            CAPTURE(row);
+            auto& label = Required(*document, row);
+            label.SetProperty("font-size", std::to_string(textPx) + "px");
+            label.SetInnerRML("<span>Nhanh nh\xE1\xBA\xB9n</span>");
+            fixture.Refresh();
+            const DrawnRect text = Drawn(*label.GetFirstChild());
+            const float middle = Required(*document, "#panel").GetAbsoluteOffset(Rml::BoxArea::Border).x +
+                                 (PlateLeft + PlateWidth / 2.f) * scale;
+            CHECK(Drawn(label).bottom - Drawn(label).top < 2.f * textPx);
+            CHECK(text.right - text.left <= PlateWidth * scale);
+            CHECK((text.left + text.right) / 2.f == doctest::Approx(middle).epsilon(Tolerance / middle));
+        }
+        fixture.context->UnloadDocument(document);
+        fixture.Refresh();
+    }
+}
+
 TEST_CASE("every legacy attribute row sits the points' room lower than the original [ui][styling]")
 {
     // Each row's top is the original's plus --points-room. A var() that failed to resolve would leave

@@ -152,6 +152,7 @@ namespace mu::ui::window
             Rml::String pointProbabilityText;
             Rml::String pointText;
 
+            Rml::String language; // of the labels: the Vietnamese ones need wider fields (themes/s9)
             Rml::String strLabel, agiLabel, vitLabel, eneLabel, cmdLabel;
             // *ValueSource is where the attribute's current total comes from -- "potion" while a
             // Secret Potion is up, "boosted" when items or a buff add to it, "base" otherwise.

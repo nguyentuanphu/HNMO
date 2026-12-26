@@ -26,9 +26,11 @@ export const Q4_V7_DOCS = [
   { doc: 'bug_report_window' },
   { doc: 'news_window' },
   { doc: 'settings_window' },
+  { doc: 'add_stats_window' },
+  { doc: 'topup_milestones_window' },
 ];
 
-export const Q4_EXPECTED_COMBINATIONS = Q4_V7_DOCS.length * 2 * 2; // 27 * 2 locales * 2 viewports = 108
+export const Q4_EXPECTED_COMBINATIONS = Q4_V7_DOCS.length * 2 * 2; // 29 * 2 locales * 2 viewports = 116
 
 export function computeHpRatio(hero) {
   if (!hero || typeof hero.hp !== 'number' || typeof hero.maxHp !== 'number' || hero.maxHp <= 0) {

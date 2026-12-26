@@ -11,6 +11,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameServer.RemoteView.MuHelper;
@@ -197,6 +198,42 @@ public class CombatHandlerTests
         // Assert
         // We verify that rotation was updated, which happens during ExecuteAttackAsync
         Assert.That(player.Rotation, Is.Not.EqualTo(default(Direction)));
+    }
+
+    /// <summary>
+    /// A chosen skill which still has to wait isn't tried again: the character goes on with its next skill.
+    /// </summary>
+    [Test]
+    public async ValueTask PerformAttackAsync_TakesAnotherSkillWhileTheChosenOneWaitsAsync()
+    {
+        const short waiting = 705; // Meteor Rain, 5 seconds
+        const short free = 17; // Energy Ball
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        player.Position = this._origin;
+        var monster = await this.CreateMonsterAsync(new Point((byte)(this._origin.X + 1), this._origin.Y)).ConfigureAwait(false);
+        await player.CurrentMap!.AddAsync(monster).ConfigureAwait(false);
+        foreach (var number in new[] { waiting, free })
+        {
+            await player.SkillList!.AddLearnedSkillAsync(new TestSkill { Number = number, Range = 6, AttackDamage = number == waiting ? 50 : 10, SkillType = SkillType.DirectHit, DamageType = DamageType.Wizardry }).ConfigureAwait(false);
+        }
+
+        player.HuntingOrigin = this._origin;
+        var select = typeof(CombatHandler).GetMethod("SelectAttackSkill", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+
+        // A new handler each time: it keeps its choice for one round.
+        short? Selected(IMuHelperSettings config) => (select.Invoke(new CombatHandler(player, config, new MovementHandler(player, config)), null) as SkillEntry)?.Skill?.Number;
+        var bot = new HNMO.GameLogic.Bots.BotMuHelperSettings();
+        var ownChoice = new MuHelperSettings { HuntingRange = 5, BasicSkillId = waiting };
+
+        Assert.That(Selected(bot), Is.EqualTo(waiting));
+        Assert.That(Selected(ownChoice), Is.EqualTo(waiting));
+        Assert.That(await player.TryConsumeForSkillAsync(player.SkillList!.GetSkill((ushort)waiting)!).ConfigureAwait(false), Is.True);
+        Assert.That(Selected(bot), Is.EqualTo(free));
+        Assert.That(Selected(ownChoice), Is.Null, "the chosen skill waits: the normal attack");
+
+        player.SkillLastUses[waiting] = DateTime.UtcNow - TimeSpan.FromSeconds(5);
+        Assert.That(Selected(bot), Is.EqualTo(waiting));
+        Assert.That(Selected(ownChoice), Is.EqualTo(waiting));
     }
 
     /// <summary>

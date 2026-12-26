@@ -870,4 +870,38 @@ public partial class WorldEditor : IAsyncDisposable
 
         public string PreviewDataUrl { get; set; } = string.Empty;
     }
+
+    internal static string FormatSpawnTrigger(SpawnTrigger trigger, CultureInfo? culture = null)
+    {
+        var vi = (culture ?? CultureInfo.CurrentUICulture).TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        return trigger switch
+        {
+            SpawnTrigger.Automatic => vi ? "Tự động hồi sinh" : "Automatic respawn",
+            SpawnTrigger.AutomaticDuringEvent => vi ? "Tự động trong sự kiện" : "Automatic during event",
+            SpawnTrigger.OnceAtEventStart => vi ? "Một lần khi mở sự kiện" : "Once at event start",
+            SpawnTrigger.AutomaticDuringWave => vi ? "Tự động theo đợt" : "Automatic during wave",
+            SpawnTrigger.OnceAtWaveStart => vi ? "Một lần khi mở đợt" : "Once at wave start",
+            SpawnTrigger.ManuallyForEvent => vi ? "Điều khiển bởi sự kiện" : "Controlled by event",
+            SpawnTrigger.Wandering => vi ? "Di chuyển giữa các bản đồ" : "Wandering between maps",
+            _ => trigger.ToString(),
+        };
+    }
+
+    internal static string FormatDirection(Direction direction, CultureInfo? culture = null)
+    {
+        var vi = (culture ?? CultureInfo.CurrentUICulture).TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        return direction switch
+        {
+            Direction.Undefined => vi ? "Chưa xác định" : "Undefined",
+            Direction.West => vi ? "Tây" : "West",
+            Direction.SouthWest => vi ? "Tây Nam" : "South-West",
+            Direction.South => vi ? "Nam" : "South",
+            Direction.SouthEast => vi ? "Đông Nam" : "South-East",
+            Direction.East => vi ? "Đông" : "East",
+            Direction.NorthEast => vi ? "Đông Bắc" : "North-East",
+            Direction.North => vi ? "Bắc" : "North",
+            Direction.NorthWest => vi ? "Tây Bắc" : "North-West",
+            _ => direction.ToString(),
+        };
+    }
 }

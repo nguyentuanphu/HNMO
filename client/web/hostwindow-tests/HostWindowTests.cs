@@ -488,6 +488,16 @@ public sealed class HostWindowTests
         }
     }
 
+    [Test]
+    public Task SwitchingLanguageRefreshesRealmsAndPlayers() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        await session.PollAsync();
+        Assert.That(window.Buttons["realm-start:s6"].Select(b => b.Content?.ToString()), Has.All.EqualTo("▷ Start"));
+
+        window.SetLanguage("vi");
+        Assert.That(window.Buttons["realm-start:s6"].Select(b => b.Content?.ToString()), Has.All.EqualTo("▷ Bật"));
+    });
+
     [TestCase("en")]
     [TestCase("vi")]
     public Task SpecialStatesAreDrawn(string language) => this.RunAsync(language, async (hnmo, session, window) =>
@@ -548,6 +558,20 @@ public sealed class HostWindowTests
             frame!.Save(Path.Combine(folder, name + ".png"), new PngBitmapEncoderOptions());
         }
     }
+
+    [Test]
+    public Task EqualBrandColours_ThenResetToNoBrand_RestoresEveryPartColour() => this.RunAsync("en", (hnmo, _, window) =>
+    {
+        var initialBg = ((Avalonia.Media.ISolidColorBrush)window.Background!).Color;
+        var branded = System.Text.Json.JsonDocument.Parse("""{"gameName":"X","version":"1.0.9","accentColor":"#1E40AF","backgroundColor":"#222222","panelColor":"#222222","textColor":"#D0D0D0"}""").RootElement.Clone();
+        window.ApplySummary(branded);
+        Assert.That(((Avalonia.Media.ISolidColorBrush)window.Background!).Color, Is.Not.EqualTo(initialBg));
+
+        var reset = System.Text.Json.JsonDocument.Parse("""{"gameName":"HNMO","version":"1.0.9"}""").RootElement.Clone();
+        window.ApplySummary(reset);
+        Assert.That(((Avalonia.Media.ISolidColorBrush)window.Background!).Color, Is.EqualTo(initialBg));
+        return Task.CompletedTask;
+    });
 
     private Task RunAsync(string language, Func<FakeHnmo, HostSession, HostWindow, Task> test) => this._session.Dispatch(
         async () =>

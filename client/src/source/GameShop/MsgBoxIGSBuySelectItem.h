@@ -57,8 +57,7 @@ public:
 private:
     void SetAddCallbackFunc();
     void RenderItem();
-    void AddData(int iPackageSeq, int iDisplaySeq, int iPriceSeq, int iProductSeq, wchar_t* pszPriceUnit,
-                 int iCashType);
+    void AddData(const CShopPackage& package, int iPriceSeq, int iProductSeq);
 
     GameShop::BuyOptionSelection m_BuyOptions;
 

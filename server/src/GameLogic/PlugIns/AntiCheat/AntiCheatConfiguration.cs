@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.AntiCheat;
 
 using System.ComponentModel.DataAnnotations;
+using HNMO.GameLogic.Attributes;
 
 /// <summary>
 /// Configuration for <see cref="AntiCheatPlugIn"/> (per-IP connection cap, attack rate authority, safe-zone audit, and violation log).
@@ -53,7 +54,7 @@ public sealed class AntiCheatConfiguration
     public bool EnableHitHackAgilityCheck { get; set; }
 
     /// <summary>Gets or sets maximum agility threshold when <see cref="EnableHitHackAgilityCheck"/> is enabled.</summary>
-    [Range(1000, 65535)]
+    [Range(1000, StatLimits.MaximumBaseStat)]
     public int HitHackMaxAgility { get; set; } = 32767;
 
     /// <summary>

@@ -17,10 +17,10 @@ interface StatFieldDef {
 }
 
 const STAT_DEFS: readonly StatFieldDef[] = [
-  { key: 'str', labelEn: 'Strength (STR)', labelVi: 'Sức Mạnh (STR)', getCurrent: (s) => s.strength },
-  { key: 'agi', labelEn: 'Agility (AGI)', labelVi: 'Nhanh Nhẹn (AGI)', getCurrent: (s) => s.agility },
-  { key: 'vit', labelEn: 'Vitality (VIT)', labelVi: 'Thể Lực (VIT)', getCurrent: (s) => s.vitality },
-  { key: 'ene', labelEn: 'Energy (ENE)', labelVi: 'Năng Lượng (ENE)', getCurrent: (s) => s.energy },
+  { key: 'str', labelEn: 'Strength (STR)', labelVi: 'Sức mạnh (STR)', getCurrent: (s) => s.strength },
+  { key: 'agi', labelEn: 'Agility (AGI)', labelVi: 'Nhanh nhẹn (AGI)', getCurrent: (s) => s.agility },
+  { key: 'vit', labelEn: 'Vitality (VIT)', labelVi: 'Thể lực (VIT)', getCurrent: (s) => s.vitality },
+  { key: 'ene', labelEn: 'Energy (ENE)', labelVi: 'Năng lượng (ENE)', getCurrent: (s) => s.energy },
   { key: 'cmd', labelEn: 'Command (CMD)', labelVi: 'Mệnh Lệnh (CMD)', getCurrent: (s) => s.leadership },
 ];
 

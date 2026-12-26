@@ -84,10 +84,14 @@ export class Attackable<TData extends ObjectData> extends THREE.Mesh implements 
         this.scaleTween = new TWEEN.Tween(state)
             .to({ scale: 1 }, scaleUpDurationMs)
             .onUpdate(() => this.scale.setScalar(state.scale))
+            .onComplete(() => this.onRespawnComplete())
             .easing(TWEEN.Easing.Back.Out)
             .start();
         this.setObjectPositionOnMap(this.data.x, this.data.y);
         this.setRotation(this.data.direction);
+    }
+
+    protected onRespawnComplete(): void {
     }
 
     public moveTo(newX: number, newY: number, moveType: any, walkDelay: number, steps: Step[]): void {

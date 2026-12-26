@@ -48,6 +48,7 @@
   <data name="WingAbsorb" xml:space="preserve">
     <value>Wing absorb</value>
   </data>
+  <data name="CapeOfLordAbsorb" xml:space="preserve"><value>Cape of Lord absorb</value></data>
   <data name="DamageIncreasePercentBoltsArrows" xml:space="preserve">
     <value>Damage Increase % (Bolts/Arrows)</value>
   </data>

@@ -29,6 +29,9 @@ std::string GiftCodeResultText(const nlohmann::json& event)
     {
         const std::string reward = event.contains("reward") ? RewardText(event["reward"], true) : std::string();
         std::string text = Fill(Tx("Gift code %s accepted: %s.", "Đã nhận gift code %s: %s."), {JsonStr(event, "code"), reward});
+        if (JsonBool(event, "coinsLeftOut"))
+            text += Tx(" Coins aren't available right now, so the code's coins weren't given.",
+                       " Hiện chưa thể phát coin nên phần coin của mã không được trao.");
         if (JsonBool(event, "waiting"))
             text += Tx(" Your bag is full: the items wait. Make room, then take them here.",
                        " Túi đồ đã đầy: vật phẩm đang chờ. Hãy dọn chỗ trống rồi nhận tại đây.");
@@ -69,6 +72,9 @@ std::string GiftCodeResultText(const nlohmann::json& event)
                     {number("maxResets")});
     if (result == "WrongClass")
         return Tx("This gift code is not for your class.", "Gift code này không dành cho lớp nhân vật của bạn.");
+    if (result == "CoinsNotAvailable")
+        return Tx("This gift code gives only coins, and coins aren't available right now. The code wasn't used.",
+                  "Gift code này chỉ tặng coin, mà hiện chưa thể phát coin. Mã chưa bị tính là đã dùng.");
     if (result == "AlreadyUsedNetwork")
         return Tx("This code was already used from this network.", "Gift code này đã được dùng từ mạng này.");
     if (result == "AlreadyUsedDevice")

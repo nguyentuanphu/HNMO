@@ -76,7 +76,10 @@ public sealed class CastleSiegeAdministration
                 rewardItem?.Number,
                 context.Configuration.GuildScoreCastleSiege,
                 context.Configuration.GuildScoreCastleSiegeMembers,
-                context.Configuration.ParticipantRewardMinSeconds);
+                context.Configuration.ParticipantRewardMinSeconds,
+                context.Configuration.LordsMixEnabled,
+                context.Configuration.LordsMixLimit,
+                context.Configuration.LordsMixLimitPeriod);
         }
         finally
         {
@@ -475,6 +478,64 @@ public sealed class CastleSiegeAdministration
             context.Configuration.GuildScoreCastleSiege = guildScoreCastleSiege;
             context.Configuration.GuildScoreCastleSiegeMembers = guildScoreCastleSiegeMembers;
             context.Configuration.ParticipantRewardMinSeconds = participantRewardMinSeconds;
+            return CastleSiegeAdministrationResult.Succeeded;
+        }
+        finally
+        {
+            context.ExecutionLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Switches the Lord's Mix on or off and sets its limit.
+    /// </summary>
+    /// <param name="gameContext">The game context which hosts the Castle Siege event.</param>
+    /// <param name="isEnabled">Whether the guild master of the castle owner guild can use the mix.</param>
+    /// <param name="limit">The successful mixes per period; 0 is no limit.</param>
+    /// <param name="period">The period of the limit.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    public async ValueTask<CastleSiegeAdministrationResult> SetLordsMixAsync(IGameContext gameContext, bool isEnabled, int limit, LordsMixLimitPeriod period)
+    {
+        if (limit < 0 || !Enum.IsDefined(period))
+        {
+            return CastleSiegeAdministrationResult.Failed(CastleSiegeAdministrationError.LordsMixOutOfRange);
+        }
+
+        if (this._plugIn.GetContext(gameContext) is not { } context)
+        {
+            return CastleSiegeAdministrationResult.Failed(CastleSiegeAdministrationError.NotInitialized);
+        }
+
+        await context.ExecutionLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!context.IsInitialized)
+            {
+                return CastleSiegeAdministrationResult.Failed(CastleSiegeAdministrationError.NotInitialized);
+            }
+
+            using var persistence = context.GameContext.PersistenceContextProvider.CreateNewTypedContext(
+                typeof(CastleSiegeConfiguration),
+                false,
+                context.GameContext.Configuration);
+            var saved = context.Configuration is IIdentifiable identifiable
+                ? await persistence.GetByIdAsync<CastleSiegeConfiguration>(identifiable.Id).ConfigureAwait(false)
+                : (await persistence.GetAsync<CastleSiegeConfiguration>().ConfigureAwait(false)).FirstOrDefault();
+            if (saved is null)
+            {
+                return CastleSiegeAdministrationResult.Failed(CastleSiegeAdministrationError.NotInitialized);
+            }
+
+            var previous = (saved.LordsMixEnabled, saved.LordsMixLimit, saved.LordsMixLimitPeriod);
+            (saved.LordsMixEnabled, saved.LordsMixLimit, saved.LordsMixLimitPeriod) = (isEnabled, limit, period);
+            if (!await persistence.SaveChangesAsync().ConfigureAwait(false))
+            {
+                (saved.LordsMixEnabled, saved.LordsMixLimit, saved.LordsMixLimitPeriod) = previous;
+                return CastleSiegeAdministrationResult.Failed(CastleSiegeAdministrationError.SaveFailed);
+            }
+
+            var running = context.Configuration;
+            (running.LordsMixEnabled, running.LordsMixLimit, running.LordsMixLimitPeriod) = (isEnabled, limit, period);
             return CastleSiegeAdministrationResult.Succeeded;
         }
         finally

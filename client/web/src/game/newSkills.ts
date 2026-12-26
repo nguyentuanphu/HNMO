@@ -157,6 +157,9 @@ export const NEW_SKILL_LOOKS: Record<number, NewSkillLook> = {
 
 let entries: NewSkillEntry[] | null = null;
 
+/** The fourth skill of a class comes from the trial quest, which needs this level (HnmoSkillsInitializer.LevelOfSkillD). */
+const LEVEL_OF_TRIAL_SKILL = 250;
+
 /** Loads the list and returns each skill as the game's skill data (name, level, costs, range, cooldown, class). */
 export async function loadNewSkills(): Promise<Map<number, SkillData>> {
   if (!entries) {
@@ -169,7 +172,7 @@ export async function loadNewSkills(): Promise<Map<number, SkillData>> {
     const index = CLASS_INDEX[e.class];
     if (index !== undefined) classes[index] = 1;
     result.set(e.number, {
-      name: e.name, level: e.level ?? 0, damage: e.damage, mana: e.manaCost, ability: e.agCost, distance: e.range, delay: e.cooldownMs,
+      name: e.name, level: e.level ?? LEVEL_OF_TRIAL_SKILL, damage: e.damage, mana: e.manaCost, ability: e.agCost, distance: e.range, delay: e.cooldownMs,
       energy: 0, leadership: 0, masteryType: 0, useType: 0, brand: 0, killCount: 0, classes, icon: 0, strength: 0, dexterity: 0, rank: 0,
     });
   }

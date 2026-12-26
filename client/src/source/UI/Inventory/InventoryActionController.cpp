@@ -544,7 +544,8 @@ bool CInventoryActionController::ApplyJewels(CInventoryCtrl* targetControl, CPic
 
     bool bSuccess = true;
 
-    if (iType > ITEM_WINGS_OF_DARKNESS && !GameLogic::Items::IsWingItem(pItem))
+    if (iType > ITEM_WINGS_OF_DARKNESS && !GameLogic::Items::IsWingItem(pItem)
+        && !(pPickItem->Type == ITEM_JEWEL_OF_LIFE && GameLogic::Items::IsJewelryWithOption(iType)))
     {
         bSuccess = false;
     }

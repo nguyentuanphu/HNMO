@@ -40,6 +40,9 @@ public class TrayStateTests
             File.WriteAllText(Path.Combine(dir, "save", "hnmo-settings.json"), "{\"WebPort\":18081,\"AdminPort\":18095}");
             Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((18081, 18095)));
 
+            File.WriteAllText(Path.Combine(dir, "save", "hnmo-settings.json"), "{\"WebUrls\":\"http://0.0.0.0:18082;http://127.0.0.1:18083\",\"AdminPort\":18095}");
+            Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((18082, 18095)));
+
             File.WriteAllText(Path.Combine(dir, "save", "hnmo-settings.json"), "{bad json");
             Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((8080, 8095)));
         }
@@ -447,17 +450,209 @@ public class TrayStateTests
     }
 
     [Test]
-    public void SummaryErrorAndRequestFailureTexts_NameTheReasonInEnAndVi()
+    public void SummaryErrorText_FormatsReasonInEnAndVi()
     {
         Assert.That(TrayState.SummaryErrorText("no answer within 10 s", "en"), Is.EqualTo("Could not read status: no answer within 10 s — retrying"));
         Assert.That(TrayState.SummaryErrorText(null, "vi"), Does.StartWith("Không đọc được trạng thái:").And.EndWith("đang thử lại"));
+    }
 
-        Assert.That(TrayState.DescribeRequestFailure(0, new TaskCanceledException(), 10, "en"), Is.EqualTo("no answer within 10 s"));
-        Assert.That(TrayState.DescribeRequestFailure(0, new TaskCanceledException(), 10, "vi"), Is.EqualTo("không phản hồi sau 10 giây"));
-        Assert.That(TrayState.DescribeRequestFailure(0, new HttpRequestException("refused"), 10, "en"), Is.EqualTo("HNMO is not answering on this computer"));
-        Assert.That(TrayState.DescribeRequestFailure(0, new JsonException("bad"), 10, "en"), Is.EqualTo("the answer could not be read"));
-        Assert.That(TrayState.DescribeRequestFailure(403, null, 10, "en"), Does.Contain("host key was refused (HTTP 403)"));
-        Assert.That(TrayState.DescribeRequestFailure(500, null, 10, "en"), Is.EqualTo("HTTP 500"));
+    [Test]
+    public void DescribeRequestFailure_Timeout_IncludesNextStepInEnAndVi()
+    {
+        var en = TrayState.DescribeRequestFailure(0, new TaskCanceledException(), 10, "en");
+        var vi = TrayState.DescribeRequestFailure(0, new TaskCanceledException(), 10, "vi");
+
+        Assert.That(en, Does.Contain("no answer within 10 s").And.Contain("check that HNMO is running"));
+        Assert.That(vi, Does.Contain("không phản hồi sau 10 giây").And.Contain("kiểm tra HNMO đang chạy"));
+    }
+
+    [Test]
+    public void DescribeRequestFailure_HttpRequestException_IncludesNextStepInEnAndVi()
+    {
+        var en = TrayState.DescribeRequestFailure(0, new HttpRequestException("refused"), 10, "en");
+        var vi = TrayState.DescribeRequestFailure(0, new HttpRequestException("refused"), 10, "vi");
+
+        Assert.That(en, Does.Contain("HNMO is not answering on this computer").And.Contain("start HNMO"));
+        Assert.That(vi, Does.Contain("HNMO không phản hồi trên máy này").And.Contain("mở HNMO"));
+    }
+
+    [Test]
+    public void DescribeRequestFailure_JsonException_IncludesNextStepInEnAndVi()
+    {
+        var en = TrayState.DescribeRequestFailure(0, new JsonException("bad"), 10, "en");
+        var vi = TrayState.DescribeRequestFailure(0, new JsonException("bad"), 10, "vi");
+
+        Assert.That(en, Does.Contain("the answer could not be read").And.Contain("restart HNMO"));
+        Assert.That(vi, Does.Contain("không đọc được dữ liệu trả về").And.Contain("khởi động lại HNMO"));
+    }
+
+    [TestCase(401)]
+    [TestCase(403)]
+    public void DescribeRequestFailure_HostKeyRefused_TellsUserToCloseAndReopenHnmo(int statusCode)
+    {
+        var en = TrayState.DescribeRequestFailure(statusCode, null, 10, "en");
+        var vi = TrayState.DescribeRequestFailure(statusCode, null, 10, "vi");
+
+        Assert.That(en, Does.Contain($"host key was refused (HTTP {statusCode})").And.Contain("close this window and open HNMO again"));
+        Assert.That(vi, Does.Contain($"khóa máy chủ bị từ chối (HTTP {statusCode})").And.Contain("đóng cửa sổ này và mở lại HNMO"));
+    }
+
+    [Test]
+    public void DescribeRequestFailure_NotFound404_TellsUserToUpdateHnmo()
+    {
+        var en = TrayState.DescribeRequestFailure(404, null, 10, "en");
+        var vi = TrayState.DescribeRequestFailure(404, null, 10, "vi");
+
+        Assert.That(en, Does.Contain("HTTP 404").And.Contain("update HNMO"));
+        Assert.That(vi, Does.Contain("HTTP 404").And.Contain("cập nhật HNMO"));
+    }
+
+    [Test]
+    public void DescribeRequestFailure_ServerError5xx_IncludesNextStepInEnAndVi()
+    {
+        var en = TrayState.DescribeRequestFailure(500, null, 10, "en");
+        var vi = TrayState.DescribeRequestFailure(500, null, 10, "vi");
+
+        Assert.That(en, Does.Contain("HTTP 500").And.Contain("tray.log"));
+        Assert.That(vi, Does.Contain("HTTP 500").And.Contain("tray.log"));
+    }
+
+    [Test]
+    public void DescribeRequestFailure_OtherHttpStatus_IncludesNextStepInEnAndVi()
+    {
+        var en = TrayState.DescribeRequestFailure(418, null, 10, "en");
+        var vi = TrayState.DescribeRequestFailure(418, null, 10, "vi");
+
+        Assert.That(en, Does.Contain("HTTP 418").And.Contain("try again"));
+        Assert.That(vi, Does.Contain("HTTP 418").And.Contain("thử lại"));
+    }
+
+    [TestCase(unchecked((int)0x80070070))]
+    [TestCase(unchecked((int)0x80070027))]
+    [TestCase(28)]
+    [TestCase(122)]
+    public void DescribeRequestFailure_DiskFull_ShortScreenTextAndLogsFullException(int hresult)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo-tray-diskfull-{Guid.NewGuid():N}");
+        try
+        {
+            var ex = new IOException("There is not enough space on the disk. SecretDetailMarker", hresult);
+            var en = TrayState.DescribeRequestFailure(0, ex, 10, "en", root);
+            var vi = TrayState.DescribeRequestFailure(0, ex, 10, "vi", root);
+
+            Assert.That(en, Does.Contain("disk is full").And.Contain("free disk space").And.Not.Contain("SecretDetailMarker"));
+            Assert.That(vi, Does.Contain("ổ đĩa đã đầy").And.Contain("giải phóng dung lượng").And.Not.Contain("SecretDetailMarker"));
+            var logText = File.ReadAllText(Path.Combine(root, "save", "logs", "tray.log"));
+            Assert.That(logText, Does.Contain("System.IO.IOException").And.Contain("SecretDetailMarker"));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Test]
+    public void DescribeRequestFailure_PermissionDenied_ShortScreenTextAndLogsFullException()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo-tray-perm-{Guid.NewGuid():N}");
+        try
+        {
+            var ex = new UnauthorizedAccessException("Access to protected/secret.dat is denied.");
+            var en = TrayState.DescribeRequestFailure(0, ex, 10, "en", root);
+            var vi = TrayState.DescribeRequestFailure(0, ex, 10, "vi", root);
+
+            Assert.That(en, Does.Contain("no permission to write").And.Contain("check folder permissions").And.Not.Contain("secret.dat"));
+            Assert.That(vi, Does.Contain("không có quyền ghi").And.Contain("kiểm tra quyền thư mục").And.Not.Contain("secret.dat"));
+            var logText = File.ReadAllText(Path.Combine(root, "save", "logs", "tray.log"));
+            Assert.That(logText, Does.Contain("System.UnauthorizedAccessException").And.Contain("secret.dat"));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [TestCase(unchecked((int)0x80070005))]
+    [TestCase(13)]
+    [TestCase(1)]
+    public void DescribeRequestFailure_AccessDeniedIOException_ShortScreenTextAndLogsFullException(int hresult)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo-tray-perm-io-{Guid.NewGuid():N}");
+        try
+        {
+            var ex = new IOException("Access to protected/secret.dat is denied.", hresult);
+            var en = TrayState.DescribeRequestFailure(0, ex, 10, "en", root);
+            var vi = TrayState.DescribeRequestFailure(0, ex, 10, "vi", root);
+
+            Assert.That(en, Does.Contain("no permission to write").And.Contain("check folder permissions").And.Not.Contain("secret.dat"));
+            Assert.That(vi, Does.Contain("không có quyền ghi").And.Contain("kiểm tra quyền thư mục").And.Not.Contain("secret.dat"));
+            var logText = File.ReadAllText(Path.Combine(root, "save", "logs", "tray.log"));
+            Assert.That(logText, Does.Contain("System.IO.IOException").And.Contain("secret.dat"));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [TestCase(unchecked((int)0x80070020))]
+    [TestCase(unchecked((int)0x80070021))]
+    [TestCase(16)]
+    [TestCase(26)]
+    public void DescribeRequestFailure_FileInUse_ShortScreenTextAndLogsFullException(int hresult)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo-tray-inuse-{Guid.NewGuid():N}");
+        try
+        {
+            var ex = new IOException("The process cannot access the file because it is being used by another process. InternalPathMarker", hresult);
+            var en = TrayState.DescribeRequestFailure(0, ex, 10, "en", root);
+            var vi = TrayState.DescribeRequestFailure(0, ex, 10, "vi", root);
+
+            Assert.That(en, Does.Contain("file is in use").And.Contain("close it and try again").And.Not.Contain("InternalPathMarker"));
+            Assert.That(vi, Does.Contain("tệp đang được chương trình khác sử dụng").And.Contain("đóng chương trình đó rồi thử lại").And.Not.Contain("InternalPathMarker"));
+            var logText = File.ReadAllText(Path.Combine(root, "save", "logs", "tray.log"));
+            Assert.That(logText, Does.Contain("System.IO.IOException").And.Contain("InternalPathMarker"));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Test]
+    public void DescribeRequestFailure_OtherException_ShortScreenTextAndLogsFullException()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo-tray-other-{Guid.NewGuid():N}");
+        try
+        {
+            var ex = new InvalidOperationException("Unhandled inner detail XYZ_999");
+            var en = TrayState.DescribeRequestFailure(0, ex, 10, "en", root);
+            var vi = TrayState.DescribeRequestFailure(0, ex, 10, "vi", root);
+
+            Assert.That(en, Does.Contain("unexpected error").And.Contain("tray.log").And.Not.Contain("XYZ_999"));
+            Assert.That(vi, Does.Contain("lỗi không xác định").And.Contain("tray.log").And.Not.Contain("XYZ_999"));
+            var logText = File.ReadAllText(Path.Combine(root, "save", "logs", "tray.log"));
+            Assert.That(logText, Does.Contain("System.InvalidOperationException").And.Contain("XYZ_999"));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
     }
 
     [Test]
@@ -564,5 +759,66 @@ public class TrayStateTests
         {
             Assert.That(TrayState.RealmActionConfirmText("stop", realm, 0, "en"), Is.EqualTo($"Stop {realm}? No players are online there."));
         }
+    }
+
+    [Test]
+    public void UpdateStatusMessage_TranslatesKeysInEnAndVi_AndKeepsHashWord()
+    {
+        var parsed = TrayState.ParseUpdateStatus(JsonDocument.Parse("""{"current":"1.0.8","state":"failed","message":"A downloaded file doesn't match its hash; nothing was changed. Try again later.","messageKey":"wrongFile"}""").RootElement);
+        Assert.That(parsed, Is.Not.Null);
+        Assert.That(parsed!.MessageKey, Is.EqualTo("wrongFile"));
+
+        var wrongEn = TrayState.UpdateStatusMessage(parsed, "en");
+        var wrongVi = TrayState.UpdateStatusMessage(parsed, "vi");
+        Assert.That(wrongEn, Does.Contain("hash"));
+        Assert.That(wrongVi, Does.Contain("không khớp").And.Contain("hash"));
+
+        foreach (var key in new[] { "prefetching", "prefetched", "downloadFailed", "checkingFiles", "backingUp", "installing", "installerStillFinishing", "restoreInProgress", "backupFailed", "backupNotCreated", "backupMissingDb", "updateFailed", "rolledBack", "hubRefused" })
+        {
+            var en = TrayState.UpdateStatusMessage(key, "fallback", "en");
+            var vi = TrayState.UpdateStatusMessage(key, "fallback", "vi");
+            Assert.That(en, Is.Not.EqualTo("fallback"), key);
+            Assert.That(vi, Is.Not.EqualTo("fallback"), key);
+            Assert.That(vi, Is.Not.EqualTo(en), key);
+        }
+
+        Assert.That(TrayState.UpdateStatusMessage("unknownKey", "raw fallback", "vi"), Is.EqualTo("raw fallback"));
+    }
+
+    [Test]
+    public void FormatRecentActivityLine_TranslatesKnownLinesInEnAndVi_AndDropsUnknownLines()
+    {
+        var knownInputs = new[]
+        {
+            "HNMO is ready",
+            "HNMO is starting...",
+            "HNMO stopped",
+            "HNMO is stopping",
+            "2026-12-26 06:46:42 (Sydney) restored hnmo-backup-20261226-062342.zip: backup of this folder; install id unchanged.",
+            "ConnectServer port 44406 (bridge 30406), hello/server-list: the relay closed the connection",
+            "Starting S6 realm.",
+            "Restarting S6 realm.",
+            "Stopped S6 realm.",
+            "Maintenance mode enabled.",
+            "Maintenance mode disabled.",
+            "Weekend boost (2x EXP) enabled.",
+            "Weekend boost (2x EXP) disabled.",
+            "Scheduled restart in 5 min.",
+            "Scheduled restart cancelled.",
+            "Backup completed (hnmo-backup-1.zip, DB dump included).",
+            "Backup without the players' data (hnmo-backup-1.zip): the database could not be saved.",
+        };
+
+        foreach (var raw in knownInputs)
+        {
+            var en = TrayState.FormatRecentActivityLine(raw, "en");
+            var vi = TrayState.FormatRecentActivityLine(raw, "vi");
+            Assert.That(en, Is.Not.Null.And.Not.Empty, raw);
+            Assert.That(vi, Is.Not.Null.And.Not.Empty, raw);
+            Assert.That(vi, Is.Not.EqualTo(en), raw);
+        }
+
+        Assert.That(TrayState.FormatRecentActivityLine("Some internal debug stack trace line", "en"), Is.Null);
+        Assert.That(TrayState.FormatRecentActivityLine("Some internal debug stack trace line", "vi"), Is.Null);
     }
 }

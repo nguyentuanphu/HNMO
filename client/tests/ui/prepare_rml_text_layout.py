@@ -63,7 +63,7 @@ def translation(symbol, keys, localized):
     return value
 
 
-def event_state(window, source, keys, localized):
+def event_state(window, source, bands, keys, localized):
     title = "MessengerOfArchangel" if window == "blood_castle_enter" else "DevilSquare"
     lines = re.search(r'const std::vector<std::wstring> lines = \{(.*?)\};', source, re.S)
     symbols = re.findall(r'I18N::Game::(\w+)', lines[1]) if lines else ["YourWillToHelpTheArchangel"]
@@ -71,10 +71,10 @@ def event_state(window, source, keys, localized):
     blood = window == "blood_castle_enter"
     pattern = "CastleDLevelDD" if blood else "TheDSquareDDLevel"
     master = "CastleNoDMasterLevel" if blood else "SquareNoDMasterLevel"
-    levels = re.findall(r'm_i\w+LimitLevel\[(\d+)\]\[(\d+)\] = (\d+)', source)
-    limits = {(int(index), int(bound)): int(value) for index, bound, value in levels}
+    table = re.search(r'LevelBand ' + ("castle" if blood else "square") + r'\[\] = \{(.*)\};', bands)
+    limits = re.findall(r'\{(\d+), (\d+)\}', table[1])
     count = 8 if blood else 7
-    buttons = [translation(pattern, keys, localized) % (i + 1, limits[i, 0], limits[i, 1])
+    buttons = [translation(pattern, keys, localized) % (i + 1, int(limits[i][0]), int(limits[i][1]))
                for i in range(count - 1)]
     buttons.append(translation(master, keys, localized) % count)
     return {"title_text": translation(title, keys, localized)}, description, buttons
@@ -157,7 +157,8 @@ def prepare_document(repo, theme, window, keys, localized, locale="en"):
     state.update(literals)
     state.setdefault("title", translation("PersonalStore", keys, localized))
     if window.endswith("_enter"):
-        state, description, buttons = event_state(window, source, keys, localized)
+        bands = (repo / "src/source/GameLogic/Events/EventLevelBands.h").read_text(encoding="utf-8")
+        state, description, buttons = event_state(window, source, bands, keys, localized)
         expand_repeat(root, "line : lines", description)
         expand_repeat(root, "b, i : buttons", buttons)
     project_markup(root, state)

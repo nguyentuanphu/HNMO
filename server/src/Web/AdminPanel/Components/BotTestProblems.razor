@@ -1,0 +1,52 @@
+@using HNMO.GameLogic.Bots.TestRuns
+@using static HNMO.Web.AdminPanel.Components.BotTestTexts
+
+@* What went wrong in a test run: the same problem once, with the bot, the map and the time of its first time. *@
+<h3 class="h6">@L("What went wrong", "Lỗi gặp phải")</h3>
+@if (this.Run.Problems is { Count: > 0 } problems)
+{
+    <div class="table-responsive">
+        <table class="table table-sm" id="@this.Id">
+            <thead>
+                <tr>
+                    <th>@L("Kind", "Loại")</th>
+                    <th>@L("First after", "Lần đầu sau")</th>
+                    <th>@L("Times", "Số lần")</th>
+                    <th>@L("First bot and map", "Bot và bản đồ đầu tiên")</th>
+                    <th>@L("What", "Nội dung")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var problem in problems)
+                {
+                    <tr>
+                        <td><span class="badge @(problem.IsError ? "text-bg-danger" : "text-bg-warning")">@(problem.IsError ? L("Error", "Lỗi") : L("Warning", "Cảnh báo"))</span></td>
+                        <td>@Format(problem.FirstAfter)</td>
+                        <td>@problem.Count.ToString("N0")</td>
+                        <td>@problem.Bot@(problem.Map is { Length: > 0 } map ? $", {map}" : null)</td>
+                        <td class="text-break">@problem.Source: @problem.Text</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (this.Run.DroppedProblems > 0)
+    {
+        <p class="form-text">@L($"{this.Run.DroppedProblems} more didn't fit into the list.", $"Còn {this.Run.DroppedProblems} mục không đủ chỗ trong bảng.")</p>
+    }
+}
+else
+{
+    <p id="@(this.Id)-none">@L("Nothing so far.", "Chưa có gì.")</p>
+}
+
+@code {
+    /// <summary>Gets or sets the run.</summary>
+    [Parameter]
+    [EditorRequired]
+    public BotTestRun Run { get; set; } = null!;
+
+    /// <summary>Gets or sets the id of the table.</summary>
+    [Parameter]
+    public string Id { get; set; } = "bot-test-problems";
+}

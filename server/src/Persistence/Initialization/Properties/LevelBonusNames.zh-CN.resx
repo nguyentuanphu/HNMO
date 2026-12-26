@@ -48,6 +48,7 @@
   <data name="WingAbsorb" xml:space="preserve">
     <value>翅膀伤害吸收</value>
   </data>
+  <data name="CapeOfLordAbsorb" xml:space="preserve"><value>王者披风伤害吸收</value></data>
   <data name="DamageIncreasePercentBoltsArrows" xml:space="preserve">
     <value>箭矢伤害加成比例</value>
   </data>

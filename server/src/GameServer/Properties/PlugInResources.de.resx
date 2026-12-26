@@ -2601,6 +2601,18 @@
   <data name="CashShopStorageListRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Paket-Handler für Anfragen nach der Lagerliste des Cash-Shops (Kennung 0xD2, 0x05).</value>
   </data>
+  <data name="CashShopPricesShownHandlerPlugIn_Name" xml:space="preserve">
+    <value>Handler für angezeigte Cash-Shop-Preise</value>
+  </data>
+  <data name="CashShopPricesShownHandlerPlugIn_Description" xml:space="preserve">
+    <value>Paket-Handler für die Bestätigung, dass das Spiel die Preise des Servers anzeigt (Kennung 0xD2, 0x16).</value>
+  </data>
+  <data name="ShowCashShopPricesExtendedPlugIn_Name" xml:space="preserve">
+    <value>Preise des Cash-Shops anzeigen (erweitert)</value>
+  </data>
+  <data name="ShowCashShopPricesExtendedPlugIn_Description" xml:space="preserve">
+    <value>Die erweiterte Implementierung von IShowCashShopPricesPlugIn, die alles mit spezifischen Datenpaketen an den Spielclient weiterleitet.</value>
+  </data>
   <data name="CashShopViewPlugIn_Name" xml:space="preserve">
     <value>Cash-Shop-Ansicht</value>
   </data>

@@ -329,6 +329,36 @@ public class EconomyIntegrationLeftoversTests
     }
 
     /// <summary>
+    /// Where no new coins are given, an exchange for coins alone leaves the materials in the bag, and one which gives Zen
+    /// too is made without its coins.
+    /// </summary>
+    /// <param name="zen">The Zen of the offer.</param>
+    /// <returns>A task.</returns>
+    [TestCase(0)]
+    [TestCase(300)]
+    public async Task NoNewCoinsWhileTheShopClosesAsync(int zen)
+    {
+        var (plugIn, player, life, _) = await this.CreatePlayerAsync(outputWidth: 1).ConfigureAwait(false);
+        plugIn.Configuration!.ExchangeOffers.Single().RewardZen = zen;
+        var materials = await AddAsync(player, life, FirstBagSlot, 5).ConfigureAwait(false);
+        var money = player.Money;
+        HostFeatureSource.Use(now => new HNMO.Integrity.HostFeatureRules(false, null, now));
+        try
+        {
+            await plugIn.ExchangeAsync(player, ExchangeId).ConfigureAwait(false);
+            await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            HostFeatureSource.Use(null);
+        }
+
+        Assert.That(player.Account!.WCoinC, Is.Zero);
+        Assert.That(player.Money, Is.EqualTo(money + zen));
+        Assert.That(player.Inventory!.Items.Contains(materials), Is.EqualTo(zen == 0));
+    }
+
+    /// <summary>
     /// K3: only the bound part binds: with enough free materials in the bag, the exchange takes those (and pays its
     /// coins), and the bound ones stay, even when they come first in the bag.
     /// </summary>
@@ -452,6 +482,7 @@ public class EconomyIntegrationLeftoversTests
         var context = GameContextTestHelper.CreateGameContext();
         var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
         player.Account!.LoginName = "leftovers-test";
+        context.FeaturePlugIns.AddPlugIn(new HNMO.GameLogic.CashShop.CashShopFeaturePlugIn { Configuration = new CashShopSettings() }, true);
         var life = new BasicModel.ItemDefinition { Group = 14, Number = 16, Width = 1, Height = 1, Durability = 255 };
         var output = new BasicModel.ItemDefinition { Group = 13, Number = 90, Width = (byte)outputWidth, Height = (byte)outputWidth, Durability = 1 };
         context.Configuration.Items.Add(life);

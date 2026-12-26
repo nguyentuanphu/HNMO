@@ -18,6 +18,12 @@ public static class CollectibleAssert
     private const int MaximumCollectionAttempts = 3;
 
     /// <summary>
+    /// The attempts which are made at least, however long they take. On a busy build machine one collection of the whole
+    /// test process takes more than a second, so that the time alone was over after a few of them.
+    /// </summary>
+    private const int MinimumAsyncAttempts = 25;
+
+    /// <summary>
     /// Asserts that the object of the weak reference gets collected by the garbage collector.
     /// </summary>
     /// <param name="reference">The weak reference to the released object.</param>
@@ -41,13 +47,13 @@ public static class CollectibleAssert
     /// </summary>
     /// <param name="reference">The weak reference to the released object.</param>
     /// <param name="description">The description of the object, for the failure message.</param>
-    /// <param name="timeout">The time to wait for the object to become unreachable.</param>
+    /// <param name="timeout">The time to wait at least for the object to become unreachable.</param>
     /// <returns>The task.</returns>
     [SuppressMessage("Major Code Smell", "S1215:\"GC.Collect\" should not be called", Justification = "Forcing a collection is what this assertion is for.")]
     public static async Task IsCollectedAsync(WeakReference reference, string description, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow.Add(timeout);
-        while (DateTime.UtcNow < deadline)
+        for (var attempt = 0; attempt < MinimumAsyncAttempts || DateTime.UtcNow < deadline; attempt++)
         {
             GC.Collect();
             GC.WaitForPendingFinalizers();

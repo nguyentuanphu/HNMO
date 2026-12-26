@@ -50,8 +50,38 @@ public partial class TeleportNpc : ComponentBase
     private static bool IsVi =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
+    private bool _loadStarted;
+
     /// <inheritdoc />
-    protected override Task OnInitializedAsync() => this.LoadAsync();
+    protected override Task OnInitializedAsync()
+    {
+        this._isLoading = true;
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !this._loadStarted)
+        {
+            this._loadStarted = true;
+            _ = this.LoadInBackgroundAsync();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadInBackgroundAsync()
+    {
+        try
+        {
+            await this.LoadAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+        }
+    }
 
     private static List<short> ParseNpcNumbers(string raw)
     {

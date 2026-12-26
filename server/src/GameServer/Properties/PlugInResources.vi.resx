@@ -2574,6 +2574,18 @@
   <data name="CashShopStorageListRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Xử lý yêu cầu danh sách kho của cửa hàng tiền mặt (mã 0xD2, 0x05).</value>
   </data>
+  <data name="CashShopPricesShownHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý xác nhận giá cửa hàng</value>
+  </data>
+  <data name="CashShopPricesShownHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý gói tin xác nhận game đang hiện giá của máy chủ (mã 0xD2, 0x16).</value>
+  </data>
+  <data name="ShowCashShopPricesExtendedPlugIn_Name" xml:space="preserve">
+    <value>Hiện giá cửa hàng tiền mặt (mở rộng)</value>
+  </data>
+  <data name="ShowCashShopPricesExtendedPlugIn_Description" xml:space="preserve">
+    <value>Bản cài đặt mở rộng của IShowCashShopPricesPlugIn, chuyển mọi thứ đến game client bằng các gói dữ liệu riêng.</value>
+  </data>
   <data name="CashShopViewPlugIn_Name" xml:space="preserve">
     <value>Hiển thị cửa hàng tiền mặt</value>
   </data>

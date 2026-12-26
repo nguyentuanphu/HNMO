@@ -1,0 +1,115 @@
+@using HNMO.GameLogic.Bots.TestRuns
+@using HNMO.Web.AdminPanel.Services
+@using static HNMO.Web.AdminPanel.Components.BotTestTexts
+@implements IDisposable
+
+@if (this._service is { IsAvailable: true } service)
+{
+    <section class="card mb-3" id="bot-levels">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h2 class="h5 mb-0">@L("Levelling with bots", "Bot lên cấp")</h2>
+            <span class="badge @(this.IsLevelRunOn ? "text-bg-success" : "text-bg-secondary")" id="bot-levels-state">
+                @(this.IsLevelRunOn ? L("Running", "Đang chạy") : L("Not running", "Không chạy"))
+            </span>
+        </div>
+        <div class="card-body">
+            <p class="form-text mt-0">
+                @L("Bots hunt, buy, sell and put on what they find until all of them have the level you choose. The table shows how long each class played for it. This runs in a world of its own and only in memory; your players notice nothing.",
+                   "Bot tự săn, mua, bán và mặc đồ nhặt được cho đến khi tất cả đạt cấp bạn chọn. Bảng cho biết mỗi lớp phải chơi bao lâu. Lượt này chạy trong thế giới riêng, chỉ nằm trong bộ nhớ; người chơi không thấy gì.")
+                @L("They hunt alone with the experience rate of this server. Players with good gear, a party or events are faster.",
+                   "Bot săn một mình với tỉ lệ kinh nghiệm của máy chủ này. Người chơi có đồ tốt, có nhóm hoặc đi sự kiện sẽ nhanh hơn.")
+            </p>
+            @if (this._message is not null)
+            {
+                <div class="alert alert-warning" id="bot-levels-message" role="alert">@this._message</div>
+            }
+
+            <fieldset class="mb-3" disabled="@this.IsLocked">
+                <legend class="h6">@L("Classes", "Lớp nhân vật")</legend>
+                <div class="d-flex flex-wrap gap-3">
+                    @foreach (var item in this._classes)
+                    {
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="bot-levels-class-@item.Number" checked="@this._chosenClasses.Contains(item.Number)" @onchange="args => this.Choose(item.Number, args.Value is true)" />
+                            <label class="form-check-label" for="bot-levels-class-@item.Number">@item.Name.ToString()</label>
+                        </div>
+                    }
+                </div>
+            </fieldset>
+            <div class="row g-3 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label" for="bot-levels-level">@L("Level at the start", "Cấp lúc bắt đầu")</label>
+                    <input id="bot-levels-level" type="number" class="form-control" min="1" max="@(this._maximumLevel - 1)" @bind="this._level" @bind:event="oninput" disabled="@this.IsLocked" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="bot-levels-target">@L($"Goal (up to {this._maximumLevel})", $"Cấp cần đạt (tối đa {this._maximumLevel})")</label>
+                    <input id="bot-levels-target" type="number" class="form-control" min="2" max="@this._maximumLevel" @bind="this._target" @bind:event="oninput" disabled="@this.IsLocked" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="bot-levels-count">@L($"Bots per class (1 to {BotTestSettings.MaximumBotsPerClass})", $"Số bot mỗi lớp (1 đến {BotTestSettings.MaximumBotsPerClass})")</label>
+                    <input id="bot-levels-count" type="number" class="form-control" min="1" max="@BotTestSettings.MaximumBotsPerClass" @bind="this._count" @bind:event="oninput" disabled="@this.IsLocked" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="bot-levels-speed">@L($"Speed (x1 to x{BotTestSettings.MaximumLevelSpeed})", $"Tốc độ (x1 đến x{BotTestSettings.MaximumLevelSpeed})")</label>
+                    <input id="bot-levels-speed" type="number" class="form-control" min="1" max="@BotTestSettings.MaximumLevelSpeed" @bind="this._speed" @bind:event="oninput" disabled="@this.IsLocked" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="bot-levels-minutes">@L("At most minutes (1 to 120)", "Tối đa số phút (1 đến 120)")</label>
+                    <input id="bot-levels-minutes" type="number" class="form-control" min="1" max="120" @bind="this._minutes" @bind:event="oninput" disabled="@this.IsLocked" />
+                </div>
+            </div>
+            <p class="form-text">
+                @L("The times in the table are players' time: at speed x10 one minute counts 10. Up to x10 the bots kill monsters as fast as at normal speed; above it the times would be too long.",
+                   "Thời gian trong bảng là thời gian chơi thật: ở tốc độ x10, một phút tính là 10 phút. Đến x10, bot diệt quái nhanh như ở tốc độ thường; nhanh hơn nữa thì thời gian sẽ dài hơn thật.")
+            </p>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-primary" id="bot-levels-start" title="@L("Start levelling", "Bắt đầu lên cấp")" disabled="@(!this.CanStart)" @onclick="this.StartAsync">@L("Start", "Bắt đầu")</button>
+                <button type="button" class="btn btn-outline-danger" id="bot-levels-stop" title="@L("End the run now; the table stays", "Kết thúc ngay; bảng vẫn còn")" disabled="@(!this.IsLevelRunOn)" @onclick="this.StopAsync">@L("Stop", "Dừng")</button>
+            </div>
+
+            @if (service.Current is { Settings.IsLevelRun: true } run)
+            {
+                <hr />
+                <h3 class="h6" id="bot-levels-title">
+                    @L($"level {run.Settings.Level} to {run.Settings.TargetLevel}", $"cấp {run.Settings.Level} đến {run.Settings.TargetLevel}") · x@(run.Speed) · @Format(run.Elapsed)
+                    @if (!run.IsRunning && GetEndText(run.End) is { } end)
+                    {
+                        <span class="badge text-bg-secondary" id="bot-levels-end">@end</span>
+                    }
+                </h3>
+                <div class="table-responsive">
+                    <table class="table table-sm" id="bot-levels-table">
+                        <thead>
+                            <tr>
+                                <th>@L("Class", "Lớp nhân vật")</th>
+                                @foreach (var level in BotTestLevels.GetSteps(run.Settings.Level, run.Settings.TargetLevel))
+                                {
+                                    <th>@L($"To level {level}", $"Đến cấp {level}")</th>
+                                }
+                                <th>@L("Highest level", "Cấp cao nhất")</th>
+                                <th>@L("Monsters", "Quái")</th>
+                                <th>@L("Deaths", "Số lần chết")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in run.Levels)
+                            {
+                                <tr>
+                                    <td>@line.ClassName</td>
+                                    @foreach (var step in line.Steps)
+                                    {
+                                        <td>@Describe(step, line.Bots)</td>
+                                    }
+                                    <td>@line.HighestLevel</td>
+                                    <td>@line.Kills.ToString("N0")</td>
+                                    <td>@line.Deaths</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <BotTestProblems Run="run" Id="bot-levels-problems" />
+            }
+        </div>
+    </section>
+}

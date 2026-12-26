@@ -141,4 +141,7 @@
   <data name="ChaosCardCombination" xml:space="preserve">
     <value>Chaos-Karten-Kombination</value>
   </data>
+  <data name="LordsMix" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
 </root>

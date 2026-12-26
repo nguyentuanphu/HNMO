@@ -20,4 +20,8 @@ namespace HNMO.GameLogic.Bots.TestRuns;
 /// <param name="X">Where it is on the map.</param>
 /// <param name="Y">Where it is on the map, the other direction.</param>
 /// <param name="Activity">What it does.</param>
-public sealed record BotTestSample(TimeSpan After, int Level, int Resets, long Experience, int Monsters, long Zen, int Items, int NewItems, int Deaths, string Map, byte X, byte Y, BotTestActivity Activity);
+public sealed record BotTestSample(TimeSpan After, int Level, int Resets, long Experience, int Monsters, long Zen, int Items, int NewItems, int Deaths, string Map, byte X, byte Y, BotTestActivity Activity)
+{
+    /// <summary>Gets the number of the map it is on.</summary>
+    public short MapNumber { get; init; }
+}

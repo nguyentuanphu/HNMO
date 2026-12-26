@@ -86,6 +86,7 @@ public class OfflinePlayer : Player
     public OfflinePlayer(IGameContext gameContext)
         : base(gameContext)
     {
+        this.Caution = new Bots.BotCaution((gameContext as Bots.TestRuns.BotTestWorld)?.Clock);
     }
 
     /// <summary>
@@ -179,7 +180,7 @@ public class OfflinePlayer : Player
     /// <summary>
     /// Gets what this bot learned from danger.
     /// </summary>
-    internal Bots.BotCaution Caution { get; } = new();
+    internal Bots.BotCaution Caution { get; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the bot is currently on a shopping trip (walking to
@@ -394,7 +395,7 @@ public class OfflinePlayer : Player
     {
         deathSite = default;
         if (this._deathSiteToAvoid is not { } site
-            || DateTime.UtcNow > site.AvoidUntilUtc
+            || this.Caution.UtcNow > site.AvoidUntilUtc
             || !object.Equals(currentMap, site.Map))
         {
             return false;
@@ -415,7 +416,7 @@ public class OfflinePlayer : Player
             return;
         }
 
-        var now = DateTime.UtcNow;
+        var now = this.Caution.UtcNow;
         if (this.Caution.RegisterDeath(map.Number, this.Position, now))
         {
             this._deathSiteToAvoid = new DeathSite(this.Position, map, now + DeathSiteAvoidanceDuration);

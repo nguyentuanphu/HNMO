@@ -103,11 +103,11 @@ public static class BuildCalculatorService
 
         SetStatIfDefined(character, charClass, Stats.Level, Math.Clamp(input.Level, 1, 1000));
         SetStatIfDefined(character, charClass, Stats.MasterLevel, Math.Clamp(input.MasterLevel, 0, 1000));
-        SetStatIfDefined(character, charClass, Stats.BaseStrength, Math.Clamp(input.Strength, 0, 100_000));
-        SetStatIfDefined(character, charClass, Stats.BaseAgility, Math.Clamp(input.Agility, 0, 100_000));
-        SetStatIfDefined(character, charClass, Stats.BaseVitality, Math.Clamp(input.Vitality, 0, 100_000));
-        SetStatIfDefined(character, charClass, Stats.BaseEnergy, Math.Clamp(input.Energy, 0, 100_000));
-        SetStatIfDefined(character, charClass, Stats.BaseLeadership, Math.Clamp(input.Leadership, 0, 100_000));
+        SetStatIfDefined(character, charClass, Stats.BaseStrength, Math.Clamp(input.Strength, 0, StatLimits.MaximumBaseStat));
+        SetStatIfDefined(character, charClass, Stats.BaseAgility, Math.Clamp(input.Agility, 0, StatLimits.MaximumBaseStat));
+        SetStatIfDefined(character, charClass, Stats.BaseVitality, Math.Clamp(input.Vitality, 0, StatLimits.MaximumBaseStat));
+        SetStatIfDefined(character, charClass, Stats.BaseEnergy, Math.Clamp(input.Energy, 0, StatLimits.MaximumBaseStat));
+        SetStatIfDefined(character, charClass, Stats.BaseLeadership, Math.Clamp(input.Leadership, 0, StatLimits.MaximumBaseStat));
 
         using var attributes = new ItemAwareAttributeSystem(account, character, config);
         var powerUpFactory = new ItemPowerUpFactory(NullLogger<ItemPowerUpFactory>.Instance, config);

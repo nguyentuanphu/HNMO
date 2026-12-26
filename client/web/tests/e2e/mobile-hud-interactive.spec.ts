@@ -217,7 +217,7 @@ async function runMobileLandscapeControlSweep(
     label: 'Command Window',
   });
 
-  // 7. AutoPlay / MU Helper Settings, CashShop vs Classic disabled, VIP (Alt+U), Escrow (Shift+F6).
+  // 7. AutoPlay / MU Helper Settings, CashShop vs Classic disabled, VIP (Alt+U), Escrow (Shift+C).
   const vipSettingsUrl = compat.seasonColumn === 's6'
     ? '/website/settings'
     : `/website/settings?season=${encodeURIComponent(compat.seasonColumn)}`;
@@ -305,9 +305,9 @@ async function runMobileLandscapeControlSweep(
       closeSelectors: [{ selector: '#hnmo-escrow-panel .hnmo-panel-close' }],
       label: 'Escrow Panel',
     });
-    await page.keyboard.press('Shift+F6');
+    await page.keyboard.press('Shift+C');
     await expect(page.locator('#hnmo-escrow-panel .hnmo-panel')).toBeVisible({ timeout: 20_000 });
-    await page.keyboard.press('Shift+F6');
+    await page.keyboard.press('Shift+C');
     await expect(page.locator('#hnmo-escrow-panel')).toBeHidden({ timeout: 20_000 });
   }
 

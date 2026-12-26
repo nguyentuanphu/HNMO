@@ -92,6 +92,14 @@ internal sealed partial class HostWindow : Window
     private string? _hubEmail;
     private DateTimeOffset? _stoppingSince;
     private int _section;
+    private readonly Avalonia.Media.Imaging.Bitmap _defaultLogo;
+    private readonly Image _logoImage;
+    private Avalonia.Media.Imaging.Bitmap? _customLogo;
+    private string _logoUrl = string.Empty;
+    private HostWindowTheme _theme = HostWindowTheme.Default;
+    private string _themeKey = string.Empty;
+    private byte[]? _customLogoBytes;
+    private readonly Dictionary<Control, ThemeRole> _themeRoles = [];
 
     public HostWindow(HostSession session)
     {
@@ -106,12 +114,13 @@ internal sealed partial class HostWindow : Window
         this.Foreground = Ui.Light;
         this.FontSize = 13;
         using var picture = typeof(HostWindow).Assembly.GetManifestResourceStream("HNMO.HostWindow.HNMOIcon.png")!;
-        var logo = new Bitmap(picture);
-        this.Icon = new WindowIcon(logo);
+        this._defaultLogo = new Avalonia.Media.Imaging.Bitmap(picture);
+        this.Icon = new WindowIcon(this._defaultLogo);
+        this._logoImage = new Image { Source = this._defaultLogo, Width = 34, Height = 34, Margin = new Thickness(0, 0, 10, 0) };
 
         // ---------- Header ----------
         var header = new StackPanel { Spacing = 6 };
-        header.Children.Add(Ui.Flow(new Image { Source = logo, Width = 34, Height = 34, Margin = new Thickness(0, 0, 10, 0) }, this._badge, this._title));
+        header.Children.Add(Ui.Flow(this._logoImage, this._badge, this._title));
         header.Children.Add(this._meta);
         header.Children.Add(this._statusLine);
         header.Children.Add(Ui.Flow(
@@ -306,6 +315,7 @@ internal sealed partial class HostWindow : Window
         this.Closing += this.OnClosing;
         this.Select(Overview);
         this.ApplyLanguage();
+        this.CaptureInitialThemeRoles(this.Content as Control);
     }
 
     internal string Language => this._session.Settings.Language;
@@ -463,8 +473,8 @@ internal sealed partial class HostWindow : Window
         this._restartIn.SelectedIndex = selected;
         this._playerSearch.PlaceholderText = this.T("Search player…", "Tìm người chơi…");
         this._footer.Text = TrayState.DeveloperCreditText(this.Language) + this.T(" · HNMO Developments only develops the software; this server is run by its host.", " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.");
-        Ui.Style(this._english, this.Language == "vi" ? ButtonKind.Normal : ButtonKind.Primary);
-        Ui.Style(this._vietnamese, this.Language == "vi" ? ButtonKind.Primary : ButtonKind.Normal);
+        Ui.Style(this._english, this.Language == "vi" ? ButtonKind.Normal : ButtonKind.Primary, this._theme);
+        Ui.Style(this._vietnamese, this.Language == "vi" ? ButtonKind.Primary : ButtonKind.Normal, this._theme);
         this.ShowHubLink(this._hubLinked, this._hubEmail);
         this.ShowAll();
     }

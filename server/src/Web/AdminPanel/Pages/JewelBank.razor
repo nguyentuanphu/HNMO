@@ -13,9 +13,9 @@
 </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextJewelBank">
     <ul class="mb-0 mt-1">
-        <li>@L("The bank is off until you switch it on and save. Players then press F7 in the game to put jewels in or take them out.", "Ngân hàng tắt cho đến khi bạn bật và lưu. Sau đó người chơi bấm F7 trong game để gửi hoặc rút ngọc.")</li>
-        <li>@L("Jewels taken out on the website come into the bag when the player next enters the game or presses F7.", "Khi rút ngọc trên website, hệ thống tự động giao vào túi khi vào game (hoặc bấm F7).")</li>
-        <li>@L("Taking back master points returns every spent point, with F7, with /clearmaster or on the website.", "Tẩy điểm master trả lại toàn bộ điểm đã cộng, bằng phím F7, lệnh /clearmaster hoặc trên website.")</li>
+        <li>@L("The bank is off until you switch it on and save. Players then press Shift+B in the game to put jewels in or take them out.", "Ngân hàng tắt cho đến khi bạn bật và lưu. Sau đó người chơi bấm Shift+B trong game để gửi hoặc rút ngọc.")</li>
+        <li>@L("Jewels taken out on the website come into the bag when the player next enters the game or presses Shift+B.", "Khi rút ngọc trên website, hệ thống tự động giao vào túi khi vào game (hoặc bấm Shift+B).")</li>
+        <li>@L("Taking back master points returns every spent point, with Shift+B, with /clearmaster or on the website.", "Tẩy điểm master trả lại toàn bộ điểm đã cộng, bằng phím Shift+B, lệnh /clearmaster hoặc trên website.")</li>
     </ul>
 </PageHelp>
 
@@ -31,7 +31,7 @@ else
 {
     <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-    <EventCard Id="jb" Title="@L("Jewel bank", "Ngân hàng ngọc")" About="@L("Players put jewels in and take them out with F7, so they take no room in the bag.", "Người chơi bấm F7 để gửi và rút ngọc, không tốn chỗ trong túi đồ.")" @bind-IsOn="this._isActive" Summary="@this.BankSummary(c)">
+    <EventCard Id="jb" Title="@L("Jewel bank", "Ngân hàng ngọc")" About="@L("Players put jewels in and take them out with Shift+B, so they take no room in the bag.", "Người chơi bấm Shift+B để gửi và rút ngọc, không tốn chỗ trong túi đồ.")" @bind-IsOn="this._isActive" Summary="@this.BankSummary(c)">
         <Picture><GamePicture Kind="GamePictureKind.Item" Group="14" Number="13" Size="56" /></Picture>
         <ChildContent>
             <div class="event-fields">
@@ -76,7 +76,7 @@ else
     </EventCard>
 
     <div class="mt-3">
-        <EventCard Id="jb-clearmaster" Title="@L("Take back master skill points", "Tẩy điểm kỹ năng master")" About="@L("With F7, /clearmaster or on the website a player gets all spent master points back.", "Bằng F7, /clearmaster hoặc trên website, người chơi lấy lại toàn bộ điểm master đã cộng.")" @bind-IsOn="c.AllowClearMasterSkills" Summary="@ClearSummary(c)">
+        <EventCard Id="jb-clearmaster" Title="@L("Take back master skill points", "Tẩy điểm kỹ năng master")" About="@L("With Shift+B, /clearmaster or on the website a player gets all spent master points back.", "Bằng Shift+B, /clearmaster hoặc trên website, người chơi lấy lại toàn bộ điểm master đã cộng.")" @bind-IsOn="c.AllowClearMasterSkills" Summary="@ClearSummary(c)">
             <ChildContent>
                 <div class="event-fields">
                     <AmountField Id="jb-mzen" TValue="int" Label="@L("Price in Zen", "Giá bằng Zen")" Min="0" Max="2_000_000_000" @bind-Value="c.ClearMasterZen" />

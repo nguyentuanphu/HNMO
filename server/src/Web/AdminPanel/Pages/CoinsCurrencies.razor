@@ -46,7 +46,7 @@ else
 
     @if (this._playerShop.Settings is { } shop)
     {
-        <EventCard Id="coins-player-shop" Title="@ShopTitle" About="@L("What players may ask for besides Zen. Not every game client shows these prices; where it does not, players set them by chat command.", "Những gì người chơi được dùng làm giá ngoài Zen. Không phải client game nào cũng hiển thị các giá này; khi không có, người chơi đặt bằng lệnh chat.")" @bind-IsOn="this._playerShop.IsOn" Summary="@this.ShopSummary(shop)">
+        <EventCard Id="coins-player-shop" InitiallyExpanded="false" Title="@ShopTitle" About="@L("What players may ask for besides Zen. Not every game client shows these prices; where it does not, players set them by chat command.", "Những gì người chơi được dùng làm giá ngoài Zen. Không phải client game nào cũng hiển thị các giá này; khi không có, người chơi đặt bằng lệnh chat.")" @bind-IsOn="this._playerShop.IsOn" Summary="@this.ShopSummary(shop)">
             <ChildContent>
                 <div class="event-fields">
                     <div class="event-fields__all">

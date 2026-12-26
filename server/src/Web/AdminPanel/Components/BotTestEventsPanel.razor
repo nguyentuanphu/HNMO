@@ -1,0 +1,115 @@
+@using HNMO.GameLogic.Bots.TestRuns
+@using HNMO.Web.AdminPanel.Services
+@using static HNMO.Web.AdminPanel.Components.BotTestTexts
+@implements IDisposable
+
+@if (this._service is { IsAvailable: true } service)
+{
+    <section class="card mb-3" id="bot-events">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h2 class="h5 mb-0">@L("Events with bots", "Bot chơi sự kiện")</h2>
+            <span class="badge @(this.IsEventRunOn ? "text-bg-success" : "text-bg-secondary")" id="bot-events-state">
+                @(this.IsEventRunOn ? L("Running", "Đang chạy") : L("Not running", "Không chạy"))
+            </span>
+        </div>
+        <div class="card-body">
+            <p class="form-text mt-0">
+                @L("Bots play the events you choose from start to end, all at the same time and each with bots of its own. Only the wait for other players is left out; the event keeps its normal time. This runs in a world of its own and only in memory; your players notice nothing.",
+                   "Bot chơi các sự kiện bạn chọn từ đầu đến cuối, tất cả cùng lúc, mỗi sự kiện có bot riêng. Chỉ bỏ phần chờ người chơi khác; sự kiện vẫn chạy đúng thời gian thường. Lượt này chạy trong thế giới riêng, chỉ nằm trong bộ nhớ; người chơi không thấy gì.")
+                @L("The bots fight like auto play and don't know the tasks of an event, like bringing back the weapon in Blood Castle. No winner there is no fault.",
+                   "Bot đánh như tự động chơi và không biết nhiệm vụ của sự kiện, ví dụ mang vũ khí về trong Blood Castle. Ở đó không có người thắng không phải là lỗi.")
+            </p>
+            @if (this._message is not null)
+            {
+                <div class="alert alert-warning" id="bot-events-message" role="alert">@this._message</div>
+            }
+
+            <fieldset class="mb-3" disabled="@this.IsLocked">
+                <legend class="h6">@L("Events", "Sự kiện")</legend>
+                <div class="d-flex flex-wrap gap-3">
+                    @foreach (var type in BotTestSettings.AvailableEvents)
+                    {
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="bot-events-type-@type" checked="@this._chosenEvents.Contains(type)" @onchange="args => Choose(this._chosenEvents, type, args.Value is true)" />
+                            <label class="form-check-label" for="bot-events-type-@type">@GetName(type)</label>
+                        </div>
+                    }
+                </div>
+            </fieldset>
+            <fieldset class="mb-3" disabled="@this.IsLocked">
+                <legend class="h6">@L("Classes", "Lớp nhân vật")</legend>
+                <div class="d-flex flex-wrap gap-3">
+                    @foreach (var item in this._classes)
+                    {
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="bot-events-class-@item.Number" checked="@this._chosenClasses.Contains(item.Number)" @onchange="args => Choose(this._chosenClasses, item.Number, args.Value is true)" />
+                            <label class="form-check-label" for="bot-events-class-@item.Number">@item.Name.ToString()</label>
+                        </div>
+                    }
+                </div>
+            </fieldset>
+            <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label" for="bot-events-level">@L($"Level (1 to {this._maximumLevel})", $"Cấp (1 đến {this._maximumLevel})")</label>
+                    <input id="bot-events-level" type="number" class="form-control" min="1" max="@this._maximumLevel" @bind="this._level" disabled="@this.IsLocked" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="bot-events-count">@L($"Bots per class and event (1 to {BotTestSettings.MaximumBotsPerClass})", $"Số bot mỗi lớp trong một sự kiện (1 đến {BotTestSettings.MaximumBotsPerClass})")</label>
+                    <input id="bot-events-count" type="number" class="form-control" min="1" max="@BotTestSettings.MaximumBotsPerClass" @bind="this._count" disabled="@this.IsLocked" />
+                </div>
+            </div>
+            <p class="form-text">
+                @L("Each event opens in the part which fits the level, with no more bots than players may enter. Classes which players enter with a lower level, like the Magic Gladiator, get the highest level that fits. The run ends by itself when all events are over.",
+                   "Mỗi sự kiện mở bậc hợp với cấp đã chọn, và không nhận nhiều bot hơn số người được vào. Lớp được vào với cấp thấp hơn, như Magic Gladiator, sẽ có cấp cao nhất vừa với bậc đó. Lượt thử tự dừng khi mọi sự kiện kết thúc.")
+            </p>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-primary" id="bot-events-start" title="@L("Start the events", "Bắt đầu các sự kiện")" disabled="@(!this.CanStart)" @onclick="this.StartAsync">@L("Start", "Bắt đầu")</button>
+                <button type="button" class="btn btn-outline-danger" id="bot-events-stop" title="@L("End the run now; the table stays", "Kết thúc ngay; bảng vẫn còn")" disabled="@(!this.IsEventRunOn)" @onclick="this.StopAsync">@L("Stop", "Dừng")</button>
+            </div>
+
+            @if (service.Current is { Settings.IsEventRun: true } run)
+            {
+                <hr />
+                <h3 class="h6" id="bot-events-title">
+                    @L($"level {run.Settings.Level}", $"cấp {run.Settings.Level}") · @Format(run.Elapsed)
+                    @if (!run.IsRunning && GetEnd(run.End) is { } end)
+                    {
+                        <span class="badge text-bg-secondary" id="bot-events-end">@end</span>
+                    }
+                </h3>
+                <div class="table-responsive">
+                    <table class="table table-sm" id="bot-events-table">
+                        <thead>
+                            <tr>
+                                <th>@L("Event", "Sự kiện")</th>
+                                <th>@L("State", "Trạng thái")</th>
+                                <th>@L("Bots inside", "Bot còn bên trong")</th>
+                                <th>@L("Time", "Thời gian")</th>
+                                <th>@L("Monsters", "Quái")</th>
+                                <th>@L("Deaths", "Số lần chết")</th>
+                                <th>@L("Experience", "Kinh nghiệm")</th>
+                                <th>@L("Winner", "Người thắng")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in run.Events)
+                            {
+                                <tr>
+                                    <td>@GetName(line.Type) @(line.GameLevel > 0 ? line.GameLevel : null)</td>
+                                    <td>@GetState(line.State)</td>
+                                    <td>@line.Remaining / @line.Guests</td>
+                                    <td>@Format(line.Time) / @Format(line.LongestTime)</td>
+                                    <td>@line.Kills.ToString("N0")</td>
+                                    <td>@line.Deaths</td>
+                                    <td>@line.Experience.ToString("N0")</td>
+                                    <td>@(line.Winner ?? "-")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <BotTestProblems Run="run" Id="bot-events-problems" />
+            }
+        </div>
+    </section>
+}

@@ -3615,4 +3615,88 @@
   <data name="ItemRequirementFormula_Attribute_Description" xml:space="preserve">
     <value>Das Attribut der Gegenstandsanforderungen, für das diese Formel gilt.</value>
   </data>
+  <data name="ItemCrafting_IntroducedIn_Caption" xml:space="preserve">
+    <value>Eingeführt in</value>
+  </data>
+  <data name="ItemCrafting_IntroducedIn_Description" xml:space="preserve">
+    <value>Die Version des Originalspiels, in der diese Herstellung eingeführt wurde. Sie dient der Information.</value>
+  </data>
+  <data name="ItemCraftingRequiredItem_LevelAfterFail_Caption" xml:space="preserve">
+    <value>Stufe nach Fehlschlag</value>
+  </data>
+  <data name="ItemCraftingRequiredItem_LevelAfterFail_Description" xml:space="preserve">
+    <value>Die Stufe des Gegenstands nach einer fehlgeschlagenen Kombination, wenn das Ergebnis bei Fehlschlag "Stufe gesenkt" ist.</value>
+  </data>
+  <data name="MixResult_LevelLowered_Caption" xml:space="preserve">
+    <value>Stufe gesenkt</value>
+  </data>
+  <data name="MixResult_LevelLowered_Description" xml:space="preserve">
+    <value>Der Gegenstand bleibt, aber seine Stufe wird auf die "Stufe nach Fehlschlag" des benötigten Gegenstands gesenkt.</value>
+  </data>
+  <data name="GameConfiguration_WeightedValueTables_Caption" xml:space="preserve">
+    <value>Gewichtete Wertetabellen</value>
+  </data>
+  <data name="ItemDefinition_SocketCountTable_Caption" xml:space="preserve">
+    <value>Tabelle der Sockelanzahl</value>
+  </data>
+  <data name="DropItemGroup_SocketCountTable_Caption" xml:space="preserve">
+    <value>Tabelle der Sockelanzahl</value>
+  </data>
+  <data name="WeightedValueTable_TypeCaption" xml:space="preserve">
+    <value>Gewichtete Wertetabelle</value>
+  </data>
+  <data name="WeightedValueTable_TypeCaptionPlural" xml:space="preserve">
+    <value>Gewichtete Wertetabellen</value>
+  </data>
+  <data name="WeightedValueTable_Values_Caption" xml:space="preserve">
+    <value>Werte</value>
+  </data>
+  <data name="WeightedValue_TypeCaption" xml:space="preserve">
+    <value>Gewichteter Wert</value>
+  </data>
+  <data name="WeightedValue_TypeCaptionPlural" xml:space="preserve">
+    <value>Gewichtete Werte</value>
+  </data>
+  <data name="WeightedValue_Value_Caption" xml:space="preserve">
+    <value>Wert</value>
+  </data>
+  <data name="WeightedValue_Weight_Caption" xml:space="preserve">
+    <value>Gewichtung</value>
+  </data>
+  <data name="SimpleCraftingSettings_ResultItemExcellentOptionCountTable_Caption" xml:space="preserve">
+    <value>Tabelle der Anzahl exzellenter Optionen des Ergebnisses</value>
+  </data>
+  <data name="SimpleCraftingSettings_ResultItemSocketCountTable_Caption" xml:space="preserve">
+    <value>Tabelle der Sockelanzahl des Ergebnisses</value>
+  </data>
+  <data name="SimpleCraftingSettings_ResultItemLevelTable_Caption" xml:space="preserve">
+    <value>Tabelle der Stufe des Ergebnisses</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixLimit_Caption" xml:space="preserve">
+    <value>Lord's-Mix-Limit</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixEnabled_Caption" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixEnabled_Description" xml:space="preserve">
+    <value>Ob der Gildenmeister der Burgbesitzer den Lord's Mix beim Burgverwalter benutzen kann.</value>
+  </data>
+  <data name="CastleSiegeData_LordsMixCount_Caption" xml:space="preserve">
+    <value>Anzahl der Lord's Mixes</value>
+  </data>
+  <data name="CastleSiegeConfiguration_LordsMixLimitPeriod_Caption" xml:space="preserve">
+    <value>Zeitraum des Lord's-Mix-Limits</value>
+  </data>
+  <data name="CastleSiegeData_LordsMixCountDate_Caption" xml:space="preserve">
+    <value>Datum der Lord's-Mix-Anzahl</value>
+  </data>
+  <data name="ItemCraftingResultItem_ExcellentOptionChance_Caption" xml:space="preserve">
+    <value>Chance auf exzellente Optionen</value>
+  </data>
+  <data name="LordsMixLimitPeriod_Day_Caption" xml:space="preserve">
+    <value>Tag</value>
+  </data>
+  <data name="LordsMixLimitPeriod_SiegeCycle_Caption" xml:space="preserve">
+    <value>Belagerungszyklus</value>
+  </data>
 </root>

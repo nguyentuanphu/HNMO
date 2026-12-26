@@ -13,6 +13,10 @@ namespace GuildConstants
     constexpr int GUILD_MARK_SIZE = 64;
     constexpr int GUILD_MARK_PIXELS = 8;  // 8x8 grid
 
+    // The most members a guild can have, whatever its master's level is (the server's
+    // GuildLimitsConfiguration.MaximumMembers).
+    constexpr int kMaximumMembers = 80;
+
     // Mark Processing Constants
     constexpr int MARK_NIBBLE_SHIFT = 4;
     constexpr BYTE MARK_NIBBLE_MASK = 0x0F;

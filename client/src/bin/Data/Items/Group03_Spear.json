@@ -242,7 +242,8 @@
         "de": "Berdysch",
         "es": "Berdiche",
         "pl": "Berdysz",
-        "pt": "Berdysh"
+        "pt": "Berdysh",
+        "vi": "Berdysh"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,

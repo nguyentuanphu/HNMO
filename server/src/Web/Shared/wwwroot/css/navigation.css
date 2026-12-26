@@ -181,8 +181,51 @@
 }
 
 .sidebar .nav-link.active .hn-nav-desc,
+.sidebar .nav-link.is-pending-nav .hn-nav-desc,
 .sidebar .nav-link:hover .hn-nav-desc {
   color: var(--hn-sidebar-text);
+}
+
+.sidebar .nav-link.is-pending-nav {
+  color: var(--hn-sidebar-text-strong);
+  background: var(--hn-sidebar-active);
+  font-weight: 600;
+}
+
+.hn-nav-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 2000;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--hn-brand), transparent);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  transition: opacity 0.12s ease;
+}
+
+.hn-nav-progress.is-active {
+  opacity: 1;
+  animation: hn-progress-slide 0.9s infinite linear;
+}
+
+@keyframes hn-progress-slide {
+  0% { background-position: -40% 0; }
+  100% { background-position: 140% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hn-nav-progress.is-active {
+    animation: none;
+    background: var(--hn-brand);
+  }
+}
+
+main article.content {
+  min-height: 240px;
 }
 
 .sidebar .nav-section + .nav-item {

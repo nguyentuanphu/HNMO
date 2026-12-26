@@ -52,7 +52,7 @@ test.afterAll(() => {
 });
 
 test.describe('Performance mode (settings, EN/VI, hotkeys, and FPS/draw-call measurement)', () => {
-  test('toggles settings in EN and VI via panel and Alt+P/O/W/E hotkeys', async ({ page }) => {
+  test('toggles settings in EN and VI via panel and Alt+P/O/W/R hotkeys', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
@@ -68,7 +68,7 @@ test.describe('Performance mode (settings, EN/VI, hotkeys, and FPS/draw-call mea
     await expect(page.locator('#hnmo_perf_mode .option-row-label')).toHaveText('Performance mode (Alt+P)');
     await expect(page.locator('#hnmo_hide_players .option-row-label')).toHaveText('Hide other players (Alt+O)');
     await expect(page.locator('#hnmo_hide_wings_pets .option-row-label')).toHaveText('Hide wings and pets (Alt+W)');
-    await expect(page.locator('#hnmo_reduced_effects .option-row-label')).toHaveText('Fewer skill and item effects (Alt+E)');
+    await expect(page.locator('#hnmo_reduced_effects .option-row-label')).toHaveText('Fewer skill and item effects (Alt+R)');
 
     // Verify Vietnamese translations
     await page.evaluate(async () => {
@@ -78,7 +78,7 @@ test.describe('Performance mode (settings, EN/VI, hotkeys, and FPS/draw-call mea
     await expect(page.locator('#hnmo_perf_mode .option-row-label')).toHaveText('Chế độ mượt (Alt+P)');
     await expect(page.locator('#hnmo_hide_players .option-row-label')).toHaveText('Ẩn người chơi khác (Alt+O)');
     await expect(page.locator('#hnmo_hide_wings_pets .option-row-label')).toHaveText('Ẩn cánh và thú cưng (Alt+W)');
-    await expect(page.locator('#hnmo_reduced_effects .option-row-label')).toHaveText('Giảm hiệu ứng kỹ năng và vật phẩm (Alt+E)');
+    await expect(page.locator('#hnmo_reduced_effects .option-row-label')).toHaveText('Giảm hiệu ứng kỹ năng và vật phẩm (Alt+R)');
 
     // Close settings and toggle via hotkeys
     await page.keyboard.press('Escape');
@@ -96,9 +96,9 @@ test.describe('Performance mode (settings, EN/VI, hotkeys, and FPS/draw-call mea
     expect(afterO.quality.hideOtherPlayers).toBe(false);
     expect(afterO.quality.hideWingsPets).toBe(true);
 
-    // Individual hotkeys Alt+W and Alt+E
+    // Individual hotkeys Alt+W and Alt+R
     await page.keyboard.press('Alt+KeyW');
-    await page.keyboard.press('Alt+KeyE');
+    await page.keyboard.press('Alt+KeyR');
     const afterWE = await page.evaluate(() => JSON.parse(localStorage.getItem('hnmo.settings') || '{}'));
     expect(afterWE.quality.hideWingsPets).toBe(false);
     expect(afterWE.quality.reducedEffects).toBe(false);

@@ -356,5 +356,14 @@ namespace HNMO.Persistence.Initialization.Properties {
                 return ResourceManager.GetString("ChaosCardCombination", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Lord's Mix.
+        /// </summary>
+        public static string LordsMix {
+            get {
+                return ResourceManager.GetString("LordsMix", resourceCulture);
+            }
+        }
     }
 }

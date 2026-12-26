@@ -544,6 +544,24 @@ namespace HNMO.Web.Shared.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Switch on “{0}”?.
+        /// </summary>
+        public static string SwitchOnQuestion {
+            get {
+                return ResourceManager.GetString("SwitchOnQuestion", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Switch off “{0}”?.
+        /// </summary>
+        public static string SwitchOffQuestion {
+            get {
+                return ResourceManager.GetString("SwitchOffQuestion", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Change.
         /// </summary>
         public static string Change {

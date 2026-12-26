@@ -43,7 +43,20 @@ public sealed class AuctionChatCommandPlugIn : ChatCommandPlugInBase<AuctionChat
         {
             case "list":
             {
-                var active = await plugIn.GetStore().ListActiveAuctionsAsync(10).ConfigureAwait(false);
+                var active = await plugIn.GetStore().ListActiveAuctionsAsync(ItemAuctionPlugIn.IsClosing ? 1000 : 10).ConfigureAwait(false);
+                if (ItemAuctionPlugIn.IsClosing)
+                {
+                    // Auctions are over for everybody else: a player only sees what still runs with an item or a bid of theirs.
+                    var login = player.Account?.LoginName;
+                    active = active.Where(a => string.Equals(a.SellerLogin, login, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(a.HighestBidderLogin, login, StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (active.Count == 0)
+                    {
+                        await SendMsgAsync(player, "Item Auction is currently disabled.", "Đấu giá vật phẩm hiện đang tắt.").ConfigureAwait(false);
+                        return;
+                    }
+                }
+
                 if (active.Count == 0)
                 {
                     await SendMsgAsync(player, "No active auctions right now.", "Hiện chưa có phiên đấu giá nào.").ConfigureAwait(false);

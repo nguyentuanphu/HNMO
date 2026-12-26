@@ -380,6 +380,36 @@ public static class ConnectionConfigurator
     }
 
     /// <summary>
+    /// Tells the host in the log when the configured PostgreSQL can't prepare transactions, and keeps it for the admin
+    /// panel (<see cref="DatabaseConnectionLimits.PreparedTransactionsAreOff"/>). It stops nothing.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    public static async Task WarnWithoutPreparedTransactionsAsync(ILogger logger, CancellationToken cancellationToken = default)
+    {
+        Provider.Initialization?.WaitWithoutException();
+        await WarnWithoutPreparedTransactionsAsync(Provider.GetConnectionSetting(typeof(EntityDataContext)).ConnectionString, logger, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Tells the host in the log when the PostgreSQL of the connection string can't prepare transactions.
+    /// </summary>
+    /// <param name="connectionString">The connection string.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    public static async Task WarnWithoutPreparedTransactionsAsync(string? connectionString, ILogger logger, CancellationToken cancellationToken = default)
+    {
+        DatabaseConnectionLimits.PreparedTransactionsAreOff = await DetectPreparedTransactionsAsync(connectionString ?? string.Empty, cancellationToken).ConfigureAwait(false) == 0;
+        if (DatabaseConnectionLimits.PreparedTransactionsAreOff)
+        {
+            var (en, vi) = DatabaseConnectionLimits.PreparedTransactionsAreOffNotice;
+            logger.LogWarning("{Notice} / {NoticeVi}", en, vi);
+        }
+    }
+
+    /// <summary>
     /// Returns whether PostgreSQL <c>max_prepared_transactions &gt;= 1</c> preflight is required for the given season configuration.
     /// Limited to split Season 6.3 or standalone Shared Host deployments so existing all-in-one external PostgreSQL upgrades
     /// with <c>max_prepared_transactions = 0</c> do not regress.

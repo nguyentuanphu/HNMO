@@ -26,11 +26,16 @@ public sealed class WebsiteGuildsController(
     ILogger<WebsiteGuildsController> logger) : ControllerBase
 {
     /// <summary>Gets the guilds.</summary>
-    /// <returns>The JSON; "enabled": false when the plug-in is off.</returns>
+    /// <returns>The JSON; "enabled": false when the plug-in is off or the host doesn't have these pages.</returns>
     [HttpGet]
     public async Task<IActionResult> GetAsync()
     {
         this.Response.Headers.CacheControl = "no-store";
+        if (!CommunityPages.AreShown)
+        {
+            return this.Content(CommunityPages.NotShownJson, "application/json");
+        }
+
         var cancellationToken = this.HttpContext.RequestAborted;
         var configuration = await PlugInSettings.ReadActiveAsync<GuildsConfiguration>(persistence, typeof(GuildsPlugIn), () => new GuildsConfiguration(), cancellationToken).ConfigureAwait(false);
         if (configuration is null)

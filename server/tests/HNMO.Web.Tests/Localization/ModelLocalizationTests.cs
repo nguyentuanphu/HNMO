@@ -9,8 +9,12 @@ using System.Globalization;
 using System.Reflection;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
+using HNMO.AttributeSystem;
 using HNMO.DataModel;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.JewelBank;
+using HNMO.GameLogic.PlugIns.PlayerRanking;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.Shared.Components.Form;
 using HNMO.Web.Shared.Services;
@@ -217,6 +221,77 @@ public class ModelLocalizationTests
             culture.DateTimeFormat = (DateTimeFormatInfo)CultureInfo.InvariantCulture.DateTimeFormat.Clone();
             CultureInfo.CurrentUICulture = culture;
             Assert.That(CultureHelper.GetDayName(DayOfWeek.Saturday), Is.EqualTo("星期六"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+        }
+    }
+
+    [Test]
+    public void ExcellentOptionAttributes_AreTranslatedInVietnamese()
+    {
+        AttributeDefinition[] excellentStats =
+        [
+            Stats.ManaAfterMonsterKillMultiplier,
+            Stats.HealthAfterMonsterKillMultiplier,
+            Stats.AttackSpeedAny,
+            Stats.WizardryBaseDmgIncrease,
+            Stats.WizardryBaseDmg,
+            Stats.PhysicalBaseDmgIncrease,
+            Stats.PhysicalBaseDmg,
+            Stats.ExcellentDamageChance,
+            Stats.MoneyAmountRate,
+            Stats.DefenseRatePvm,
+            Stats.DamageReflection,
+            Stats.ArmorDamageDecrease,
+            Stats.MaximumMana,
+            Stats.MaximumHealth,
+        ];
+
+        var previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            foreach (var stat in excellentStats)
+            {
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+                var enName = stat.GetDisplayName();
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+                var viName = stat.GetDisplayName();
+
+                Assert.That(viName, Is.Not.Null.And.Not.Empty, $"Missing Vietnamese name for {stat.Designation}");
+                Assert.That(viName, Is.Not.EqualTo(enName), $"Excellent option '{stat.Designation}' fell back to English '{enName}' in Vietnamese.");
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+        }
+    }
+
+    [Test]
+    public void JewelBankAndPlayerRankingPlugIns_AreLocalizedInVietnamese()
+    {
+        var previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            foreach (var type in new[] { typeof(JewelBankPlugIn), typeof(PlayerRankingPlugIn) })
+            {
+                var display = type.GetCustomAttribute<DisplayAttribute>();
+                Assert.That(display, Is.Not.Null, $"{type.Name} must declare [Display].");
+                Assert.That(display!.ResourceType, Is.Not.Null, $"{type.Name} [Display] must set ResourceType.");
+
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+                var enName = display.GetName();
+                var enDesc = display.GetDescription();
+
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+                var viName = display.GetName();
+                var viDesc = display.GetDescription();
+
+                Assert.That(viName, Is.Not.Null.And.Not.Empty.And.Not.EqualTo(enName), $"{type.Name} name was not localized in Vietnamese.");
+                Assert.That(viDesc, Is.Not.Null.And.Not.Empty.And.Not.EqualTo(enDesc), $"{type.Name} description was not localized in Vietnamese.");
+            }
         }
         finally
         {

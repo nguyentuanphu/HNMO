@@ -53,12 +53,14 @@ public class OpenStoreAction
         if (player.ShopStorage?.Items.Any(i => i.GetStorePrice() is null) ?? true)
         {
             player.Logger.LogWarning("OpenStore request failed: Not all store items have a price assigned. Player: [{0}], StoreName: [{1}]", character.Name, character.StoreName);
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.PlayerShopItemWithoutPrice)).ConfigureAwait(false);
             return;
         }
 
-        if (player.ShopStorage?.Items.Any(i => i.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.HarmonyOption)) ?? true)
+        if (player.ShopStorage.Items.FirstOrDefault(i => i.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.HarmonyOption)) is { } harmonyItem)
         {
             player.Logger.LogWarning("OpenStore request failed: Items with an harmony option can't be traded. Player: [{0}], StoreName: [{1}]", character.Name, character.StoreName);
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.PlayerShopHarmonyItem), harmonyItem.Definition?.Name.GetTranslation(player.Culture) ?? string.Empty).ConfigureAwait(false);
             return;
         }
 

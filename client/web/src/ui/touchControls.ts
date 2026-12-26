@@ -55,6 +55,7 @@ const MORE: { label: string; title: string; key: string; event?: string }[] = [
   { label: 'Mnt', title: 'Mount chain collection', key: '', event: 'hnmo-mount-chain-open' },
   { label: 'Rnk', title: 'Player rankings', key: '', event: 'hnmo-ranking-open' },
   { label: '+', title: 'Add stats (bulk)', key: '', event: 'hnmo-add-stats-open' },
+  { label: 'News', title: 'News', key: '', event: 'hnmo-news-open' },
   { label: 'Cam', title: 'Screenshot / share', key: '', event: 'hnmo-share-open' },
   { label: 'Box', title: 'Mailbox / Gift Box', key: '', event: 'hnmo-giftbox-open' },
 ];

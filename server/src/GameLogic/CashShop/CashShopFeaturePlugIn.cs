@@ -16,6 +16,19 @@ using HNMO.PlugIns;
 [Guid("8F5E4988-DB22-4313-BDBD-09A680AD92F8")]
 public class CashShopFeaturePlugIn : IFeaturePlugIn, ISupportCustomConfiguration<CashShopSettings>, ISupportDefaultCustomConfiguration
 {
+    /// <summary>
+    /// Gets a value indicating whether the cash shop is only open for what players already have: they spend their coins and
+    /// take out what they bought, but no way to new coins is open. See <see cref="IHubFeatureGate.IsFeatureClosing"/>.
+    /// </summary>
+    public static bool IsClosing => HubFeatureGate.Default.IsFeatureClosing("payments-vip:cashshop");
+
+    /// <summary>
+    /// Gets a value indicating whether this host may give players new coins. Everything which makes coins that nobody had
+    /// before asks this; coins which only change hands, come back or are owed already don't. The test
+    /// <c>NewCoinsGuardTests</c> knows every place which writes coins.
+    /// </summary>
+    public static bool GivesNewCoins => HubFeatureGate.Default.IsFeatureAllowed("payments-vip:cashshop");
+
     /// <inheritdoc />
     public CashShopSettings? Configuration { get; set; }
 

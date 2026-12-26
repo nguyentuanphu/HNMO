@@ -70,6 +70,36 @@ public static class SkillDelays
         [619] = 60_000, // Spell of Restriction
         [620] = 120_000, // Spell of Pursuit
         [621] = 60_000, // Shield-Burn
+
+        // HNMO's own skills, the same times as in the clients' list (new-skills.json).
+        [700] = 3_000, // Earth Splitter
+        [701] = 2_000, // Blood Slash
+        [702] = 30_000, // Iron Guard
+        [703] = 5_000, // Charge
+        [704] = 3_000, // Ice Dragon
+        [705] = 5_000, // Meteor Rain
+        [706] = 4_000, // Thunder Cage
+        [707] = 60_000, // Mana Shield
+        [708] = 2_000, // Phoenix Arrow
+        [709] = 4_000, // Frost Arrow Rain
+        [710] = 20_000, // Forest Blessing
+        [711] = 10_000, // Spirit Wolf
+        [712] = 3_000, // Chain Lightning Blade
+        [713] = 3_000, // Flame Whirl
+        [714] = 30_000, // Twin Power
+        [715] = 6_000, // Heaven Sword
+        [716] = 3_000, // Shadow Ravens
+        [717] = 30_000, // War Command
+        [718] = 8_000, // Earth Stomp
+        [719] = 5_000, // Royal Beam
+        [720] = 4_000, // Poison Soul
+        [721] = 10_000, // Little Demon
+        [722] = 10_000, // Weakening Curse
+        [723] = 3_000, // Soul Drain
+        [724] = 2_000, // Dragon Fist
+        [725] = 3_000, // Whirl Kicks
+        [726] = 30_000, // Iron Body
+        [727] = 8_000, // Quake Fist
     }.ToFrozenDictionary();
 
     private static readonly FrozenDictionary<short, short> CooldownGroupReplacements = new Dictionary<short, short>

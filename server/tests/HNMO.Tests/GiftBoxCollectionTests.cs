@@ -127,6 +127,49 @@ public class GiftBoxCollectionTests
         Assert.That(other.Inventory.Items, Is.Empty);
     }
 
+    /// <summary>
+    /// While the host may give no coins, a letter with coins stays as a whole and its deadline stands still; another letter is
+    /// collected. Later it gives everything, and expires after the time which was left.
+    /// </summary>
+    [Test]
+    public async Task ALetterWithCoinsWaitsUntilCoinsAreGivenAsync()
+    {
+        var closed = new GiftBoxCollection(this._box, this._game, NullLogger.Instance, false, true);
+        var (letter, late) = (this.Send(), this.Send());
+        var withoutCoins = this.Send(new() { Zen = 5 });
+        this._box.NoteCoins(false, Now.AddMinutes(10));
+        this._box.NoteCoins(false, Now.AddMinutes(20));
+
+        ValueTask<GiftBoxCollectionResult> ClosedAsync(Guid id, DateTime now) => closed.CollectAsync(this._context, this._account, id, this._character.GetId(), now, () => this._context.SaveChangesAsync());
+        Assert.That((await ClosedAsync(letter, Now.AddDays(3)).ConfigureAwait(false)).Status, Is.EqualTo("CoinsNotAvailable"), "its hour is over, but it waits");
+        Assert.That((this._account.WCoinC, this._character.Inventory!.Money, this._character.Inventory.Items.Count), Is.EqualTo((100, 1000, 0)));
+        Assert.That(await this._context.GetCashShopCoinHistoryAsync(this._account.GetId(), 0, 20).ConfigureAwait(false), Is.Empty);
+        Assert.That((await ClosedAsync(withoutCoins, Now.AddMinutes(30)).ConfigureAwait(false)).Status, Is.EqualTo("Applied"));
+
+        // Held from minute 10 for three days: 50 minutes of the hour are left.
+        var open = Now.AddMinutes(10).AddDays(3);
+        this._box.NoteCoins(true, open);
+        this._box.NoteCoins(true, open.AddMinutes(5));
+        Assert.That(this._box.ReadLetter(this._account.GetId(), letter)!.ExpiresAtUtc, Is.EqualTo(open.AddMinutes(50)));
+        Assert.That((await this.CollectAsync(letter, open.AddMinutes(49)).ConfigureAwait(false)).Status, Is.EqualTo("Applied"));
+        Assert.That((this._account.WCoinC, this._character.Inventory.Money, this._character.Inventory.Items.Count), Is.EqualTo((150, 2005, 2)));
+        Assert.That((await this.CollectAsync(late, open.AddMinutes(50)).ConfigureAwait(false)).Status, Is.EqualTo("Expired"));
+    }
+
+    /// <summary>What expired before stays expired, and a time before the letter was sent gives it nothing.</summary>
+    [Test]
+    public void OnlyTheHeldTimeOfTheLetterCounts()
+    {
+        this._box.NoteCoins(false, Now.AddDays(-2));
+        this._box.NoteCoins(true, Now.AddMinutes(15));
+        var letter = this.Send();
+        Assert.That(Deadline(letter), Is.EqualTo(Now.AddMinutes(75)));
+        this._box.NoteCoins(false, Now.AddMinutes(76));
+        Assert.That(Deadline(letter), Is.EqualTo(Now.AddMinutes(75)), "expired one minute before");
+
+        DateTime? Deadline(Guid id) => this._box.Read(this._account.GetId()).Single(l => l.Id == id).ExpiresAtUtc;
+    }
+
     /// <summary>A partially fitting reward remains entirely owed with no receipt or balance change.</summary>
     [Test]
     public async Task FullBagLeavesAllRewardsOwedAsync()

@@ -310,10 +310,10 @@ public sealed class TalismanPlugIn :
         var label = isVi ? decision.DisplayNameVi : decision.DisplayNameEn;
         var bucketLabel = decision.TargetBucket switch
         {
-            "str" => isVi ? "Sức Mạnh" : "Strength",
-            "agi" => isVi ? "Nhanh Nhẹn" : "Agility",
-            "vit" => isVi ? "Thể Lực" : "Vitality",
-            "ene" => isVi ? "Năng Lượng" : "Energy",
+            "str" => isVi ? "Sức mạnh" : "Strength",
+            "agi" => isVi ? "Nhanh nhẹn" : "Agility",
+            "vit" => isVi ? "Thể lực" : "Vitality",
+            "ene" => isVi ? "Năng lượng" : "Energy",
             "cmd" => isVi ? "Mệnh Lệnh" : "Command",
             _ => isVi ? "điểm tiềm năng" : "Level-Up Points",
         };

@@ -71,7 +71,7 @@ test('opens the cash shop, buys the cheapest item and uses it', async ({ page })
   await page.waitForTimeout(2_000);
   await page.screenshot({ path: 'test-results/cash-shop.png' });
 
-  // The cheapest package of the first zone that goes to the inventory (one item, no seal, scroll, aura or charm).
+  // The cheapest package of the first zone that goes to the inventory (one item, no seal, scroll, aura, charm or other buff).
   const cheapest = await game(page, (g) => {
     const shop = g.cashShop, script = shop.script!;
     const zone = script.zones()[0];
@@ -79,7 +79,7 @@ test('opens the cash shop, buys the cheapest item and uses it', async ({ page })
     script.categoriesOf(zone).forEach((category, c) => {
       script.packagesOf(category).forEach((pack, index) => {
         if (pack.price <= 0 || pack.salesFlag !== 182 || pack.priceCount !== 1 || pack.productSeqs.length !== 1) return;
-        if (!(pack.itemCode >> 9 === 13 || pack.itemCode >> 9 === 14) || /seal|scroll|aura|charm|horseshoe|statue|card|ticket|back|certificate|fruit/i.test(pack.name)) return;
+        if (!(pack.itemCode >> 9 === 13 || pack.itemCode >> 9 === 14) || /seal|scroll|aura|charm|horseshoe|statue|card|ticket|back|certificate|fruit|honor/i.test(pack.name)) return;
         if (!best || pack.price < best.pack.price) best = { category: c, index, pack };
       });
     });

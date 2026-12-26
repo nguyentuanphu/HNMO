@@ -351,8 +351,8 @@ typedef struct
     DWORD ShieldMax;
     DWORD SkillMana;
     DWORD SkillManaMax;
-    WORD AttackRatingPK;
-    WORD SuccessfulBlockingPK;
+    int AttackRatingPK;
+    int SuccessfulBlockingPK;
     WORD AddStrength;
     WORD AddDexterity;
     WORD AddVitality;
@@ -369,7 +369,7 @@ typedef struct
     WORD wMaxMinusPoint;
     WORD AttackSpeed;
     WORD MaxAttackSpeed; // Maximum attack speed which can be reached on the server.
-    WORD AttackRating;
+    int AttackRating;
     WORD AttackDamageMinRight;
     WORD AttackDamageMaxRight;
     WORD AttackDamageMinLeft;

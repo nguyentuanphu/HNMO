@@ -52,8 +52,6 @@ namespace mu::ui::window
 
             Rml::String zenText;
             Rml::String zenTier; // UI::RmlBridge::GoldTierKey() of the amount, legacy only
-            Rml::String feeLabel;
-            Rml::String feeValue;
 
             bool expandVisible = false;
             Rml::String expandTooltip;

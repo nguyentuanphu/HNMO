@@ -37,7 +37,7 @@ internal static class Ui
     public static readonly IBrush NoticeBack = Brush.Parse("#29251e");
     public static readonly IBrush NoticeLight = Brush.Parse("#f3d9a9");
     private static readonly IBrush ButtonBack = Brush.Parse("#37483c");
-    private static readonly IBrush ButtonBorder = Brush.Parse("#6f8a77");
+    private static readonly IBrush ButtonBorder = Brush.Parse("#85a38d");
     private static readonly IBrush DangerBorder = Brush.Parse("#b5705c");
     private static readonly IBrush PrimaryText = Brush.Parse("#182019");
 
@@ -87,6 +87,7 @@ internal static class Ui
         var button = new Button
         {
             Content = text,
+            Tag = kind,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(4),
             Padding = new Thickness(12, 6),
@@ -97,16 +98,21 @@ internal static class Ui
         return button;
     }
 
-    public static void Style(Button button, ButtonKind kind)
+    public static void Style(Button button, ButtonKind kind, HNMO.Tray.HostWindowTheme? theme = null)
     {
         var (back, fore, border) = kind switch
         {
+            ButtonKind.Primary when theme is not null => (ToBrush(theme.Accent), ToBrush(theme.AccentInk), ToBrush(theme.Accent)),
             ButtonKind.Primary => (Green, PrimaryText, Green),
             ButtonKind.Danger => (RedBack, Red, DangerBorder),
+            _ when theme is not null => (ToBrush(theme.ButtonBack), ToBrush(theme.ButtonFore), ToBrush(theme.ButtonBorder)),
             _ => (ButtonBack, Light, ButtonBorder),
         };
         Paint(button, back, fore, border);
     }
+
+    public static SolidColorBrush ToBrush(HNMO.ClientLauncher.Core.BrandRgb rgb) =>
+        new(Color.FromRgb(rgb.R, rgb.G, rgb.B));
 
     /// <summary>Gives a button its colours, also under the mouse and while it is locked.</summary>
     public static void Paint(Button button, IBrush back, IBrush fore, IBrush border)

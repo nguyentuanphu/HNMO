@@ -25,11 +25,16 @@ public sealed class WebsiteTopRacesController(
     ILogger<WebsiteTopRacesController> logger) : ControllerBase
 {
     /// <summary>Gets the top races.</summary>
-    /// <returns>The JSON; "enabled": false when the plug-in is off.</returns>
+    /// <returns>The JSON; "enabled": false when the plug-in is off or the host doesn't have these pages.</returns>
     [HttpGet]
     public async Task<IActionResult> GetAsync()
     {
         this.Response.Headers.CacheControl = "no-store";
+        if (!CommunityPages.AreShown)
+        {
+            return this.Content(CommunityPages.NotShownJson, "application/json");
+        }
+
         var cancellationToken = this.HttpContext.RequestAborted;
         var configuration = await PlugInSettings.ReadActiveAsync<TopRacesConfiguration>(persistence, typeof(TopRacesPlugIn), () => new TopRacesConfiguration(), cancellationToken).ConfigureAwait(false);
         if (configuration is null)

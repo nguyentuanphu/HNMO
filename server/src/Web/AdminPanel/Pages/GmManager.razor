@@ -78,9 +78,7 @@ else
     </div>
 </div>
 
-<div class="card mb-3">
-    <div class="card-header fw-semibold">@this.L("Assign / Update GM Permissions", "Cấp / Cập nhật Quyền GM")</div>
-    <div class="card-body">
+<CollapsibleSection Title="@this.L("Assign / Update GM Permissions", "Cấp / Cập nhật Quyền GM")" StorageKey="gm-assign" InitiallyExpanded="true" ForceExpanded="this._forceExpandAssign">
         <div class="row g-2 mb-3">
             <div class="col-sm-4">
                 <label class="form-label" for="gmCharName">@this.L("Character name", "Tên nhân vật")</label>
@@ -158,8 +156,7 @@ else
                 @this.L("Clear all", "Bỏ chọn hết")
             </button>
         </div>
-    </div>
-</div>
+</CollapsibleSection>
 
 <div class="card mb-3">
     <div class="card-header fw-semibold">@this.L("Assigned GMs", "Danh sách GM đã phân quyền") (@this._assignments.Count)</div>

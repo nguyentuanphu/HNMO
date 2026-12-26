@@ -31,6 +31,8 @@
     <Compile Include="..\tray\TrayState.cs" Link="Shared\TrayState.cs" />
     <Compile Include="..\tray\TraySettings.cs" Link="Shared\TraySettings.cs" />
     <Compile Include="..\tray\TrayLog.cs" Link="Shared\TrayLog.cs" />
+    <Compile Include="..\tray\HostWindowBrand.cs" Link="Shared\HostWindowBrand.cs" />
+    <Compile Include="..\..\..\server\src\ClientLauncher.Core\LauncherBrandPalette.cs" Link="Shared\LauncherBrandPalette.cs" />
     <InternalsVisibleTo Include="HNMO.HostWindow.Tests" />
     <EmbeddedResource Include="..\..\src\bin\HNMOIcon.png" LogicalName="HNMO.HostWindow.HNMOIcon.png" />
   </ItemGroup>

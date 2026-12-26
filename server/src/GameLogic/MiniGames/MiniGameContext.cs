@@ -185,6 +185,11 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     protected virtual Player? Winner => null;
 
     /// <summary>
+    /// Gets the name of the player who won, for the report of a test run.
+    /// </summary>
+    internal string? WinnerName => this.Winner?.Name;
+
+    /// <summary>
     /// Gets the logger for this instance.
     /// </summary>
     protected ILogger Logger { get; }
@@ -229,7 +234,7 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     /// <returns>A value indicating whether entering had success.</returns>
     public async ValueTask<EnterResult> TryEnterAsync(Player player)
     {
-        if (player.Account?.IsBot == true)
+        if (player.Account?.IsBot == true && player.GameContext is not Bots.TestRuns.BotTestWorld)
         {
             return EnterResult.Failed;
         }

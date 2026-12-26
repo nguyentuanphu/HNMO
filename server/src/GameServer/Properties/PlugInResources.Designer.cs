@@ -727,6 +727,42 @@ namespace HNMO.GameServer.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Cash shop prices shown handler.
+        /// </summary>
+        public static string CashShopPricesShownHandlerPlugIn_Name {
+            get {
+                return ResourceManager.GetString("CashShopPricesShownHandlerPlugIn_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Packet handler for the confirmation that the game shows the prices of the server (0xD2, 0x16 identifier)..
+        /// </summary>
+        public static string CashShopPricesShownHandlerPlugIn_Description {
+            get {
+                return ResourceManager.GetString("CashShopPricesShownHandlerPlugIn_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Show Cash Shop Prices Extended.
+        /// </summary>
+        public static string ShowCashShopPricesExtendedPlugIn_Name {
+            get {
+                return ResourceManager.GetString("ShowCashShopPricesExtendedPlugIn_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The extended implementation of the IShowCashShopPricesPlugIn which is forwarding everything to the game client with specific data packets..
+        /// </summary>
+        public static string ShowCashShopPricesExtendedPlugIn_Description {
+            get {
+                return ResourceManager.GetString("ShowCashShopPricesExtendedPlugIn_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Packet handler for requests to use an item of the cash shop storage (0xD2, 0x0B identifier)..
         /// </summary>
         public static string CashShopStorageItemConsumeRequestHandlerPlugIn_Description {

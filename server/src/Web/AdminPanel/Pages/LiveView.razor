@@ -23,8 +23,7 @@
     <div class="alert alert-warning" role="status">@this.L("Your licence does not include the live character view, so players do not see it.", "Giấy phép của bạn chưa có phần xem nhân vật trực tiếp nên người chơi không thấy tính năng này.")</div>
 }
 
-<div class="card mb-3">
-    <div class="card-body">
+<CollapsibleSection Title="@this.L("Who can use which part", "Ai được dùng phần nào")" StorageKey="live-view-settings" InitiallyExpanded="true">
         <div class="form-check form-switch mb-3" title="@this.L("Show or hide the live view for all players of this season.", "Bật hoặc tắt xem trực tiếp cho mọi người chơi của mùa này.")">
             <input class="form-check-input" type="checkbox" id="lv-enabled" @bind="this._config.Enabled" />
             <label class="form-check-label fw-semibold" for="lv-enabled">@this.L("Players can use the live view", "Người chơi được xem trực tiếp")</label>
@@ -57,7 +56,6 @@
                 <input id="lv-duration" type="number" min="@LiveViewConfig.MinSpectatorDurationSeconds" max="@LiveViewConfig.MaxSpectatorDurationSeconds" class="form-control" @bind="this._config.SpectatorMaxDurationSeconds" />
             </div>
         </div>
-    </div>
-</div>
+</CollapsibleSection>
 
 <button id="lv-save" type="button" class="btn btn-primary" title="@this.L("Save the settings of this season.", "Lưu cài đặt của mùa này.")" @onclick="this.SaveAsync">@this.L("Save", "Lưu")</button>

@@ -33,6 +33,7 @@ public partial class GmManager
     private string _policyReason = "Security policy update";
     private string _characterName = string.Empty;
     private string _assignReason = string.Empty;
+    private bool _forceExpandAssign;
     private bool _promoteOffline = true;
     private GmPermission _selectedPermissions = GmPermission.Announce | GmPermission.MoveSummonGoto | GmPermission.InspectInventory;
     private bool _busy;
@@ -96,6 +97,7 @@ public partial class GmManager
         this._characterName = gm.CharacterName;
         this._selectedPermissions = gm.Permissions;
         this._assignReason = gm.Notes;
+        this._forceExpandAssign = true;
     }
 
     private async Task ReloadAsync()

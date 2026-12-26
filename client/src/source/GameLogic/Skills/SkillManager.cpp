@@ -8,6 +8,7 @@
 #include "Engine/Object/ZzzCharacter.h"
 #include "GameLogic/Skills/MasterActiveSkills.h"
 #include "GameLogic/Skills/SkillManaCost.h"
+#include "GameLogic/Skills/SkillDistances.h"
 #include "GameLogic/Skills/SkillCooldownMemory.h"
 
 CSkillManager gSkillManager;
@@ -168,7 +169,7 @@ void CSkillManager::GetSkillInformation(int iType, int iLevel, wchar_t* lpszName
     }
     if (piDistance)
     {
-        *piDistance = p->Distance;
+        *piDistance = GameLogic::Skills::SkillDistance(iType, static_cast<int>(p->Distance));
     }
     if (piSkillMana)
     {
@@ -237,7 +238,7 @@ void CSkillManager::GetSkillInformation_Damage(int iType, int* piDamage)
 
 float CSkillManager::GetSkillDistance(int Index, CHARACTER* c)
 {
-    auto Distance = (float)(SkillAttribute[Index].Distance);
+    auto Distance = static_cast<float>(GameLogic::Skills::SkillDistance(Index, static_cast<int>(SkillAttribute[Index].Distance)));
 
     if (c != nullptr && c->Helper.Type == MODEL_DARK_HORSE_ITEM)
     {

@@ -30,7 +30,7 @@
         }
         else
         {
-            <a class="hn-season-switch__option hn-season-@panel.Season" id="season-switch-@panel.Season" href="@panel.Url" target="_top" @onclick="() => this.ShowOpeningAsync(panel.Season)"
+            <a class="hn-season-switch__option hn-season-@panel.Season" id="season-switch-@panel.Season" href="@SeasonPanels.PanelUrlForRoute(panel, this.CurrentRoute)" target="_top" @onclick="() => this.ShowOpeningAsync(panel.Season)"
                title="@L($"Open the {name} admin panel", $"Mở trang quản trị {name}")">@if (this._opening == panel.Season)
                 {
                     <span class="spinner-border spinner-border-sm me-1" role="status" aria-label="@L("Opening", "Đang mở")"></span>
@@ -59,8 +59,20 @@
         _ => Resources.SeasonNineOff,
     };
 
+    private string CurrentRoute => this.Navigation.ToBaseRelativePath(this.Navigation.Uri);
+
     /// <inheritdoc />
-    protected override void OnInitialized() => this.LoadPanels();
+    protected override void OnInitialized()
+    {
+        this.Navigation.LocationChanged += this.OnLocationChanged;
+        this.LoadPanels();
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        this.LoadPanels();
+        _ = this.InvokeAsync(this.StateHasChanged);
+    }
 
     private void LoadPanels()
     {
@@ -83,6 +95,7 @@
     /// <inheritdoc />
     public void Dispose()
     {
+        this.Navigation.LocationChanged -= this.OnLocationChanged;
         RealmPanelStates.Changed -= this.OnSeasonsChanged;
         this._disposed.Cancel();
         this._disposed.Dispose();

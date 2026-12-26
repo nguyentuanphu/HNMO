@@ -92,16 +92,26 @@ public sealed class WebsiteDetailsController(
             await this.TryAsync("drop groups", () => Task.FromResult(Drops(running[0]))).ConfigureAwait(false));
     }
 
-    private async Task<object> PublishAsync(DetailsData data, GameConfiguration configuration, TimeZoneInfo serverTimeZone)
+    /// <summary>What the website gets of the data; without the rankings while the host doesn't have the community pages.</summary>
+    /// <param name="data">The data.</param>
+    /// <param name="configuration">The game configuration.</param>
+    /// <param name="serverTimeZone">The time zone of the server.</param>
+    /// <returns>The answer.</returns>
+    internal async Task<object> PublishAsync(DetailsData data, GameConfiguration configuration, TimeZoneInfo serverTimeZone)
     {
         var rankings = await this.TryAsync("ranking visibility", () => this.ProjectRankingsAsync(data, configuration, serverTimeZone)).ConfigureAwait(false);
+
+        // Also read while they are not shown: the month's first in the hall of fame is written down here.
+        var isShown = CommunityPages.AreShown;
+        var published = isShown ? rankings : null;
         return new
         {
             updatedAt = DateTimeOffset.UtcNow,
-            characters = rankings?.Characters,
-            eventRankings = rankings?.EventRankings,
-            hallOfFame = rankings?.HallOfFame,
-            bannedCharacters = rankings?.BannedCharacters,
+            shown = isShown,
+            characters = published?.Characters,
+            eventRankings = published?.EventRankings,
+            hallOfFame = published?.HallOfFame,
+            bannedCharacters = published?.BannedCharacters,
             data.Upcoming,
             data.Drops,
         };
@@ -231,7 +241,8 @@ public sealed class WebsiteDetailsController(
         return rankings;
     }
 
-    private sealed record EventRanking(string Type, MiniGameLeaderboardEntry[] Entries);
+    /// <summary>The ranking of one event.</summary>
+    internal sealed record EventRanking(string Type, MiniGameLeaderboardEntry[] Entries);
 
     private sealed record PublishedRankings(
         object? Characters,
@@ -242,7 +253,8 @@ public sealed class WebsiteDetailsController(
     /// <summary>Publicly visible character ban row (character name, reason, end time).</summary>
     internal sealed record PublicCharacterBan(string Name, string ReasonEn, string ReasonVi, DateTime? ExpiresAtUtc);
 
-    private sealed record DetailsData(IReadOnlyList<CharacterSummary>? Characters, IReadOnlyList<EventRanking>? EventRankings, object? Upcoming, object? Drops);
+    /// <summary>The data as it was read, before the visibility rules.</summary>
+    internal sealed record DetailsData(IReadOnlyList<CharacterSummary>? Characters, IReadOnlyList<EventRanking>? EventRankings, object? Upcoming, object? Drops);
 
     private static object Upcoming(GameServer[] running)
     {

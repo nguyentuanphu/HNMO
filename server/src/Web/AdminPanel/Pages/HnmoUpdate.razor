@@ -74,7 +74,7 @@
                 }
             }
 
-            @if (status.State is "done" or "failed" or "rolled-back" && status.Message is { } message)
+            @if (status.State is "done" or "failed" or "rolled-back" && LocalizeUpdateMessage(status) is { } message)
             {
                 <div class="alert @(status.State == "done" ? "alert-success" : "alert-warning") py-2 mt-2" id="hnmo-update-last">@message</div>
             }

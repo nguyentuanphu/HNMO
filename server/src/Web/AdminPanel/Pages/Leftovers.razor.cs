@@ -111,8 +111,8 @@ public partial class Leftovers : ComponentBase
     {
         var admin = Math.Max(1, c.MaxBoxLevel);
         var opens = c.ExchangeNpcNumber > 0
-            ? string.Format(L("Players press F10 or click {0}.", "Người chơi bấm F10 hoặc bấm vào {0}."), this._words.Name(GamePictureKind.Npc, 0, c.ExchangeNpcNumber))
-            : L("Players press F10.", "Người chơi bấm F10.");
+            ? string.Format(L("Players press Shift+O or click {0}.", "Người chơi bấm Shift+O hoặc bấm vào {0}."), this._words.Name(GamePictureKind.Npc, 0, c.ExchangeNpcNumber))
+            : L("Players press Shift+O.", "Người chơi bấm Shift+O.");
         var boxes = this._seasonCap > 0 && this._seasonCap < admin
             ? string.Format(L("They can make boxes up to +{0} now, because the Season Plan allows no more; your own limit is +{1}.", "Hiện ghép được hộp tới +{0} vì Lộ trình mùa giải chưa cho cao hơn; giới hạn của bạn là +{1}."), this._seasonCap, admin)
             : string.Format(L("They can make boxes up to +{0}.", "Có thể ghép hộp tới +{0}."), admin);

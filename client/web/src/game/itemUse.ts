@@ -383,6 +383,9 @@ export function isApplicableJewel(item: Item): boolean {
     || hasTag(type, 'refineStone') || type === POTION + 160 || type === POTION + 161;
 }
 
+/** The rings and pendants with an item option, which a Jewel of Life raises. */
+const isJewelryWithOption = (type: number): boolean => [8, 9, 12, 13, 21, 22, 23, 24, 25, 26, 27, 28].includes(type - HELPER);
+
 // CInventoryActionController::ApplyJewels: whether dropping the jewel on the item uses it on it.
 // 'confirm' for a Jewel of Bless on a worn Horn of Fenrir (it repairs the horn after asking).
 export function jewelApplies(jewel: Item, target: Item): boolean | 'confirm' {
@@ -390,7 +393,7 @@ export function jewelApplies(jewel: Item, target: Item): boolean | 'confirm' {
   const jewelType = typeOf(jewel), type = typeOf(target);
   const definition = itemDefinition(target.group, target.number);
   let ok = true;
-  if (type > WINGS_OF_DARKNESS && !definition?.wingTier) ok = false;
+  if (type > WINGS_OF_DARKNESS && !definition?.wingTier && !(jewelType === JEWEL_OF_LIFE && isJewelryWithOption(type))) ok = false;
   if (hasTag(type, 'ammunition')) ok = false;
   if ((jewelType === JEWEL_OF_BLESS && target.level >= 6) || (jewelType === JEWEL_OF_SOUL && target.level >= 9)) ok = false;
   if (jewelType === JEWEL_OF_BLESS && type === HORN_OF_FENRIR && target.durability !== 255) return 'confirm';

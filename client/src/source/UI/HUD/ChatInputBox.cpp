@@ -6,6 +6,7 @@
 
 #include "Audio/DSPlaySound.h"
 #include "UI/HUD/ChatLogWindow.h"
+#include "UI/HUD/SkillList.h"
 #include "UI/Social/SocialWindowBase.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/Core/WindowGeometry.h"
@@ -57,8 +58,8 @@ const wchar_t* GetButtonHint(size_t index)
 
 // The short names of the row's first buttons (ChatInputRmlModel::buttonLabels order).
 const wchar_t* const* const kButtonLabels[] = {
-    &I18N::Game::Normal, &I18N::Game::Party,  &I18N::Game::Guild, &I18N::Game::Gens,
-    &I18N::Game::Whisper, &I18N::Game::System, &I18N::Game::Chat,
+    &I18N::Game::ChatButtonNormal, &I18N::Game::Party,  &I18N::Game::Guild, &I18N::Game::Gens,
+    &I18N::Game::Whisper, &I18N::Game::System, &I18N::Game::ChatButtonChat,
 };
 } // namespace
 
@@ -693,6 +694,9 @@ void mu::ui::window::CChatInputBox::OpenningProcess()
     BuildRmlUi();
     SetFieldText("chat_field", L"");
     m_bFocusPending = true;
+    // The Season 9 bar lies where the opened skill list does: only one of them is open.
+    if (UI::RmlBridge::GetActiveThemeName() == "s9" && g_pSkillList != nullptr)
+        g_pSkillList->CloseGrid();
 }
 
 void mu::ui::window::CChatInputBox::ClosingProcess()

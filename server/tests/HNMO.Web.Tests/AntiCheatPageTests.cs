@@ -83,6 +83,7 @@ public class AntiCheatPageTests
             cut.Render();
             Assert.That(cut.FindAll("[role=status] a[href=host-profile]"), Has.Count.EqualTo(1), "a host without a linked account is told what is held back");
             Assert.That(cut.FindAll("#acStrikeLimit"), Has.Count.EqualTo(1), "the settings stay on the page");
+            Assert.That(cut.Find("#acMaxAgi").GetAttribute("max"), Is.EqualTo("16777216"), "a server whose players have more than 65,535 agility can set the limit above them");
             Assert.That(cut.Markup, Does.Not.Contain("Strikes Before Kick").And.Not.Contain("Ngưỡng Vi Phạm Ngắt"));
         }
         finally

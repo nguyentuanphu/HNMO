@@ -6,7 +6,8 @@
 import { addWebStyle, isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import type { Party } from '../game/party.js';
 import type { Connection } from '../net/connection.js';
-import { panelTextPx, fittedPanelScale, fittedDockTop } from './nativeText.js';
+import { panelTextPx, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 interface MemberRow {
   index: number; name: string; map_text: string; coord_text: string; hp_text: string; hp_percent: number;
@@ -140,10 +141,22 @@ export class PartyWindow {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
-    const scale = fittedPanelScale(PANEL_WIDTH, 429);
-    this.doc.setScale(scale);
+    const frame = this.doc.seasonNine;
+    const unit = frame ? SEASON_NINE_UNIT : 1;
+    const width = (frame ? frame.width : PANEL_WIDTH) * unit;
+    const height = (frame ? frame.height : 429) * unit;
+    const scroll = Boolean(frame && isShortLandscape());
+    const scale = scroll ? 1 / unit : fittedPanelScale(width, height);
+    const effective = scale * unit;
+    this.doc.setScale(effective);
     Object.assign(panel.style, {
-      left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${fittedDockTop(429, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
+      left: `${window.innerWidth - width * scale}px`,
+      top: `${scroll ? 10 : frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(429, scale)}px`,
+      maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+      overflowY: scroll ? 'auto' : '',
+      overflowX: scroll ? 'hidden' : '',
+      transform: `scale(${effective})`,
+      transformOrigin: 'left top',
     });
     this.model.text_px = panelTextPx(scale, this.doc.root);
     this.doc.update();

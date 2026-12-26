@@ -8,6 +8,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.TopRaces;
 
@@ -69,6 +70,9 @@ public enum GiftCodeResult
 
     /// <summary>A network-limited code cannot be checked without a valid connection address.</summary>
     NetworkAddressUnknown,
+
+    /// <summary>The code gives coins alone, and this host gives no new coins now. The code isn't used.</summary>
+    CoinsNotAvailable,
 }
 
 /// <summary>
@@ -313,6 +317,13 @@ public sealed class GiftCodeEngine
                 return new GiftCodeOutcome(result, code, TriesLeft: limit - tries.Count);
             }
 
+            // Where no new coins are given, a code gives the rest; one with coins alone stays unused for later.
+            var coinsLeftOut = code.Reward.Coins > 0 && !CashShopFeaturePlugIn.GivesNewCoins;
+            if (coinsLeftOut && !code.Reward.HasGoods)
+            {
+                return new GiftCodeOutcome(GiftCodeResult.CoinsNotAvailable, code, TriesLeft: limit - tries.Count);
+            }
+
             var reference = Reference(code, who);
             data.Uses[code.Id] = data.Uses.GetValueOrDefault(code.Id) + 1;
             if (!data.Claims.TryGetValue(code.Id, out var claims))
@@ -357,7 +368,7 @@ public sealed class GiftCodeEngine
             }
 
             GiftCodePendingCoins? coins = null;
-            if (code.Reward.Coins > 0 && Enum.IsDefined(code.Reward.CoinType))
+            if (code.Reward.Coins > 0 && !coinsLeftOut && Enum.IsDefined(code.Reward.CoinType))
             {
                 coins = new GiftCodePendingCoins
                 {
@@ -400,7 +411,7 @@ public sealed class GiftCodeEngine
             }
 
             this.Store.Changed();
-            return new GiftCodeOutcome(GiftCodeResult.Ok, code, entry, coins, owed, limit - tries.Count);
+            return new GiftCodeOutcome(GiftCodeResult.Ok, code, entry, coins, owed, limit - tries.Count, CoinsLeftOut: coinsLeftOut);
         }
     }
 

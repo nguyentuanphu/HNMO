@@ -445,7 +445,15 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
             await AssetOperationTestBarrier.ReachAsync("before-prepare", cancellationToken).ConfigureAwait(false);
             await using (var prepare = new NpgsqlCommand($"PREPARE TRANSACTION '{gid}'", connection))
             {
-                await prepare.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await prepare.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ObjectNotInPrerequisiteState)
+                {
+                    // max_prepared_transactions = 0: PostgreSQL has rolled the change back, so it's certain that nothing was taken.
+                    throw new PersistenceConflictException(ex);
+                }
             }
 
             await AssetOperationTestBarrier.ReachAsync("after-prepare", cancellationToken).ConfigureAwait(false);

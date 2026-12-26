@@ -7,6 +7,7 @@ void loadWebsiteSettings();
 import { mountBonusText, mountTierName, mountTooltip } from "./mountChainText.js";
 import { loadGameName, showCommunityLinks } from "./gameName.js";
 import { appendSeasonToUrl, parseLaunchSeason } from "./launchSeason.js";
+import { isPartShown, showPart } from "./websiteParts.js";
 import { resolveWebsiteCopy, shouldHideMasterForSeason } from "./websiteSeasonCopy.js";
 import { movingDataText, parseMovingData } from "./net/realmDiscovery.js";
 import { renderVietQrSvgDataUrl } from "./vietqr.js";
@@ -133,7 +134,7 @@ const copy = {
     communityUntil: "until",
     racesNav: "Top races",
     racesTitle: "Top races",
-    racesHint: "Race the other players by day, week or month: resets, levels, boss hunting, events and more, some per class. The best ranks win coins and items, paid once when a race ends. In the game: the top races window (F9).",
+    racesHint: "Race the other players by day, week or month: resets, levels, boss hunting, events and more, some per class. The best ranks win coins and items, paid once when a race ends. In the game: the top races window (Shift+D).",
     racesRunning: "Running now",
     racesNone: "No top race is running right now.",
     racesUpcoming: "Coming races",
@@ -372,7 +373,7 @@ const copy = {
     downloadLink: "Download HNMO →",
     marketNav: "Item Market",
     marketTitle: "Escrow Item Market",
-    marketHint: "Safe player-to-player escrow market in-game (F6) and on the website. Bought items arrive in your escrow mailbox in-game.",
+    marketHint: "Safe player-to-player escrow market in-game (Shift+T) and on the website. Bought items arrive in your escrow mailbox in-game.",
     marketOffline: "Item Market data is unavailable: the server didn't answer.",
     marketOff: "Item Market is turned off on this server.",
     marketNone: "No items listed right now.",
@@ -400,8 +401,8 @@ const copy = {
     jbNav: "Jewel Bank",
     jbTitle: "Jewel Bank & Master Skill Clear",
     jbTitleClassic: "Jewel Bank",
-    jbHint: "Deposit Bless, Soul, Life, Creation, Chaos, and more per account (F7 in-game) and withdraw in-game or on your account page. Clear master skill points via F7, /clearmaster, or Resets.",
-    jbHintClassic: "Deposit Bless, Soul, Life, Creation, Chaos, and more per account (F7 in-game) and withdraw in-game or on your account page.",
+    jbHint: "Deposit Bless, Soul, Life, Creation, Chaos, and more per account (Shift+B in-game) and withdraw in-game or on your account page. Clear master skill points via Shift+B, /clearmaster, or Resets.",
+    jbHintClassic: "Deposit Bless, Soul, Life, Creation, Chaos, and more per account (Shift+B in-game) and withdraw in-game or on your account page.",
     jbOffline: "Jewel Bank data is unavailable.",
     jbOff: "Jewel Bank is turned off on this server.",
     jbNone: "No jewels configured.",
@@ -426,10 +427,10 @@ const copy = {
     spLocked: "LOCKED",
     leftoversNav: "Leftovers & Exchange",
     leftoversTitle: "Combining leftovers & surplus exchange",
-    leftoversRecipesTitle: "Upgrade recipes (F10)",
+    leftoversRecipesTitle: "Upgrade recipes (Shift+O)",
     leftoversOffersTitle: "Surplus material exchange",
     leftoversEmpty: "Combining leftovers & surplus exchange is not enabled yet.",
-    leftoversCapNote: "Season box upgrade cap: +%s (in-game F10 or NPC %s)",
+    leftoversCapNote: "Season box upgrade cap: +%s (in-game Shift+O or NPC %s)",
     leftoversRecipeCol: "Recipe",
     leftoversInputsCol: "Required items",
     leftoversRateCol: "Rate / Zen",
@@ -615,7 +616,7 @@ const copy = {
     communityUntil: "đến",
     racesNav: "Đua top",
     racesTitle: "Đua top",
-    racesHint: "Đua với người chơi khác theo ngày, tuần hoặc tháng: reset, cấp, săn boss, sự kiện và nhiều hơn nữa, có cuộc đua theo từng lớp. Các hạng cao nhất nhận xu và vật phẩm, trả một lần khi cuộc đua kết thúc. Trong trò chơi: cửa sổ đua top (F9).",
+    racesHint: "Đua với người chơi khác theo ngày, tuần hoặc tháng: reset, cấp, săn boss, sự kiện và nhiều hơn nữa, có cuộc đua theo từng lớp. Các hạng cao nhất nhận xu và vật phẩm, trả một lần khi cuộc đua kết thúc. Trong trò chơi: cửa sổ đua top (Shift+D).",
     racesRunning: "Đang diễn ra",
     racesNone: "Hiện không có cuộc đua top nào.",
     racesUpcoming: "Cuộc đua sắp tới",
@@ -853,7 +854,7 @@ const copy = {
     downloadLink: "Tải HNMO →",
     marketNav: "Chợ vật phẩm",
     marketTitle: "Chợ vật phẩm an toàn",
-    marketHint: "Mua bán vật phẩm qua kho giữ đồ trong game (phím F6) và trên website. Đồ đã mua sẽ được chuyển vào Kho chợ trong game.",
+    marketHint: "Mua bán vật phẩm qua kho giữ đồ trong game (phím Shift+T) và trên website. Đồ đã mua sẽ được chuyển vào Kho chợ trong game.",
     marketOffline: "Không xem được Chợ vật phẩm: máy chủ không trả lời.",
     marketOff: "Chợ vật phẩm đang tắt trên máy chủ này.",
     marketNone: "Hiện chưa có vật phẩm nào được rao bán.",
@@ -881,8 +882,8 @@ const copy = {
     jbNav: "Ngân hàng ngọc",
     jbTitle: "Ngân hàng ngọc & Tẩy điểm Master",
     jbTitleClassic: "Ngân hàng ngọc",
-    jbHint: "Gửi Ngọc Ước Nguyện, Tâm Linh, Sinh Mệnh, Sáng Tạo, Hỗn Nguyên theo tài khoản (F7 trong game) và rút bất cứ lúc nào. Hỗ trợ tẩy hoàn điểm Master qua F7, /clearmaster hoặc trang Reset.",
-    jbHintClassic: "Gửi Ngọc Ước Nguyện, Tâm Linh, Sinh Mệnh, Sáng Tạo, Hỗn Nguyên theo tài khoản (F7 trong game) và rút bất cứ lúc nào.",
+    jbHint: "Gửi Ngọc Ước Nguyện, Tâm Linh, Sinh Mệnh, Sáng Tạo, Hỗn Nguyên theo tài khoản (Shift+B trong game) và rút bất cứ lúc nào. Hỗ trợ tẩy hoàn điểm Master qua Shift+B, /clearmaster hoặc trang Reset.",
+    jbHintClassic: "Gửi Ngọc Ước Nguyện, Tâm Linh, Sinh Mệnh, Sáng Tạo, Hỗn Nguyên theo tài khoản (Shift+B trong game) và rút bất cứ lúc nào.",
     jbOffline: "Không xem được Ngân hàng ngọc.",
     jbOff: "Ngân hàng ngọc đang tắt trên máy chủ này.",
     jbNone: "Chưa cấu hình loại ngọc nào.",
@@ -907,10 +908,10 @@ const copy = {
     spLocked: "ĐANG KHÓA",
     leftoversNav: "Đổi đồ dư",
     leftoversTitle: "Nâng cấp đồ dư & Đổi nguyên liệu",
-    leftoversRecipesTitle: "Công thức nâng hộp (F10)",
+    leftoversRecipesTitle: "Công thức nâng hộp (Shift+O)",
     leftoversOffersTitle: "Gói đổi nguyên liệu dư",
     leftoversEmpty: "Tính năng Đổi đồ dư & Nâng hộp hiện đang tắt.",
-    leftoversCapNote: "Giới hạn nâng hộp mùa hiện tại: +%s (mở F10 hoặc NPC %s)",
+    leftoversCapNote: "Giới hạn nâng hộp mùa hiện tại: +%s (mở Shift+O hoặc NPC %s)",
     leftoversRecipeCol: "Công thức",
     leftoversInputsCol: "Nguyên liệu cần",
     leftoversRateCol: "Tỉ lệ / Zen",
@@ -1085,7 +1086,10 @@ function refreshSeasonFeeds(): void {
   for (const fn of seasonFeedRefreshers) fn();
 }
 const REFRESH_MS = 30000;
+// The Arena's name for "explore" promises its ladders; without them the usual name stands there.
+let arenaLaddersShown = true;
 function t(key: CopyKey): string {
+  if (key === "explore" && !arenaLaddersShown) return copy[language].explore;
   return resolveWebsiteCopy(copy, language, activeSeason(), key);
 }
 function element(id: string): HTMLElement {
@@ -1110,6 +1114,9 @@ function loadGameVietnamese(): void {
       gameVietnamese = data?.texts ?? {};
       render();
       renderDetails();
+      renderMissions();
+      renderGiftCodes();
+      renderPublicMilestones();
     })
     .catch(() => { gameVietnamese = {}; });
 }
@@ -1542,6 +1549,7 @@ interface DropGroup { name: string | null; chancePercent: number; minimumMonster
 interface HallOfFameEntry { month: string; name: string | null; className: string; level: number; masterLevel: number; resets: number; wins: number; inProgress?: boolean }
 type BannedCharacterEntry = string | { name: string; reasonEn?: string | null; reasonVi?: string | null; expiresAtUtc?: string | null };
 interface Details {
+  shown?: boolean;
   characters: RankedCharacter[] | null;
   eventRankings: EventRanking[] | null;
   hallOfFame?: HallOfFameEntry[] | null;
@@ -1590,6 +1598,7 @@ function renderUpcomingEvent(event: UpcomingEvent): HTMLElement {
 }
 
 function renderDetails(): void {
+  if (details) showPart("rankings", isPartShown(details));
   element("details-notice").textContent = details ? "" : t("detailsOffline");
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   element("timezone").textContent = `${t("yourTime")}: ${zone}`;
@@ -1998,7 +2007,7 @@ setInterval(() => {
 
 interface GuildBonus { level: number; xp: number; exp: number; zen: number; defense: number }
 interface PublicGuilds {
-  enabled: boolean; now?: number; weekEnds?: number; dailyCap?: number; buffsEnabled?: boolean; buffNameEn?: string; buffNameVi?: string;
+  enabled: boolean; shown?: boolean; now?: number; weekEnds?: number; dailyCap?: number; buffsEnabled?: boolean; buffNameEn?: string; buffNameVi?: string;
   levels?: GuildBonus[]; sources?: { source: string; xp: number }[]; onlineMinutes?: number; siegeLadderBonus?: number;
   ladderOn?: boolean; ladderMinimumXp?: number;
   rewards?: { from: number; to: number; coins: number; masterBonus: number; coinType: string; zen: number; items: PublicReward["items"] }[];
@@ -2030,6 +2039,7 @@ function renderGuilds(): void {
   notice.textContent = !data ? t("guildsOffline") : !data.enabled ? t("guildsOff") : "";
   const on = !!data?.enabled;
   const members = (count?: number | null) => (count === null || count === undefined ? "—" : format(count));
+  if (data) showPart("guilds", isPartShown(data));
   element("guilds-week-ends").textContent = on && data?.weekEnds ? `${t("guildsWeekEnds")} ${bossCountdown(data.weekEnds)}` : "";
   table("guilds-ladder", [["#", false], [t("guildsGuild"), false], [t("guildsLevel"), true], [t("guildsMembers"), true], [t("guildsPoints"), true]],
     on ? (data?.ladder ?? []).map((l) => [l.rank, l.name, l.level, members(l.members), format(l.xp)]) : [], on ? t("guildsNone") : "");
@@ -2154,7 +2164,7 @@ interface PublicRacePrize { from: number; to: number; coins: number; coinType: s
 interface PublicRace { id: string; titleEn: string; titleVi: string; kind: RaceKind; event: string; scope: string; cls: number; period: string; minimum: number; prizes: PublicRacePrize[] }
 interface PublicRaceLine { rank: number; name: string; value: number; cls: number }
 interface PublicTopRaces {
-  enabled: boolean; now?: number;
+  enabled: boolean; shown?: boolean; now?: number;
   races?: { race: PublicRace; start: number; end: number; tables: { cls: number; lines: PublicRaceLine[] }[] }[];
   upcoming?: { race: PublicRace; start: number; end: number }[];
   history?: { raceId: string; titleEn: string; titleVi: string; kind: RaceKind; periodKey: string; start: number; end: number; tables: { cls: number; lines: PublicRaceLine[] }[] }[];
@@ -2212,6 +2222,7 @@ function raceTable(kind: RaceKind, lines: PublicRaceLine[]): HTMLElement {
 
 function renderTopRaces(): void {
   const data = topRaces;
+  if (data) showPart("races", isPartShown(data));
   element("races-notice").textContent = !data ? t("racesOffline") : !data.enabled ? t("racesOff") : "";
   const on = !!data?.enabled;
   const running = clear("races-running");
@@ -2463,7 +2474,7 @@ function renderPublicMilestones(): void {
     if (step.coins > 0) rewards.push(`${step.coins.toLocaleString(vi ? "vi-VN" : "en-AU")} ${coinName(step.coinType)}`);
     if (step.zen > 0) rewards.push(`${step.zen.toLocaleString(vi ? "vi-VN" : "en-AU")} Zen`);
     for (const item of step.items) {
-      rewards.push(`${item.name ?? `Item ${item.group}:${item.number}`}${item.level > 0 ? ` +${item.level}` : ""} ×${item.quantity}`);
+      rewards.push(`${item.name ? localized(item.name) : `Item ${item.group}:${item.number}`}${item.level > 0 ? ` +${item.level}` : ""} ×${item.quantity}`);
     }
     const p = document.createElement("p");
     p.textContent = rewards.join(" · ");
@@ -2759,6 +2770,8 @@ interface PublicMarketListing {
   item: { NameEn: string; NameVi: string; Level: number };
 }
 interface PublicMarket {
+  /** Set when the server's own rules don't allow the market. */
+  feature?: string;
   v: number;
   enabled: boolean;
   listings?: PublicMarketListing[];
@@ -2805,6 +2818,10 @@ function renderMarketSeasons(): void {
 function renderMarket(): void {
   const notice = element("market-notice");
   const data = marketData;
+  // The host may not use the market: the page doesn't show it at all. A market which is only switched off says so.
+  const locked = data !== null && !data.enabled && typeof data.feature === "string";
+  element("market").hidden = locked;
+  element("market-nav").hidden = locked;
   const vi = language === "vi";
   if (data === null) notice.textContent = t("marketOffline");
   else if (!data.enabled) notice.textContent = t("marketOff");
@@ -2885,7 +2902,7 @@ setInterval(() => {
 
 interface ArenaRow { name: string; className: string; rating: number; wins: number; losses: number; weekWins: number; weekLosses: number }
 interface GuildWarRow { name: string; wins: number; losses: number }
-interface PublicArena { enabled: boolean; week?: string; allTime?: ArenaRow[]; thisWeek?: ArenaRow[]; guildChampion?: string | null; guildWeek?: GuildWarRow[] }
+interface PublicArena { enabled: boolean; shown?: boolean; week?: string; allTime?: ArenaRow[]; thisWeek?: ArenaRow[]; guildChampion?: string | null; guildWeek?: GuildWarRow[] }
 let arenaData: PublicArena | null = null;
 
 function renderArena(): void {
@@ -2893,6 +2910,11 @@ function renderArena(): void {
   const on = arenaData?.enabled === true;
   element("arena").hidden = !on;
   element("arena-nav").hidden = !on;
+  if (arenaData) {
+    arenaLaddersShown = isPartShown(arenaData);
+    if (!arenaLaddersShown) showPart("arena", false);
+    for (const label of document.querySelectorAll<HTMLElement>('[data-t="explore"]')) label.textContent = t("explore");
+  }
   if (!on || !arenaData) return;
   const headers: [string, boolean][] = [[t("arenaRank"), true], [t("arenaPlayer"), false], [t("arenaClass"), false], [t("arenaRating"), true], [t("arenaWinsLosses"), true]];
   table("arena-week-table", headers, (arenaData.thisWeek ?? []).map((r, i) => [i + 1, r.name, r.className, r.rating, `${r.weekWins} / ${r.weekLosses}`]), t("arenaNone"));

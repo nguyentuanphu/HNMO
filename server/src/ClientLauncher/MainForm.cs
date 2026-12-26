@@ -32,6 +32,7 @@ public partial class MainForm : Form
     private Color BgButton => ToDrawing(this._palette.BgButton);
     private Color BgChipSelected => ToDrawing(this._palette.BgChipSelected);
     private Color BorderMuted => ToDrawing(this._palette.BorderMuted);
+    private Color ControlBorder => ToDrawing(this._palette.ControlBorder);
     private Color Gold => ToDrawing(this._palette.Accent);
     private Color GoldOnPanel => ToDrawing(this._palette.AccentOnPanel);
     private Color DarkInk => ToDrawing(this._palette.AccentInk);
@@ -237,6 +238,25 @@ public partial class MainForm : Form
             this._playButton.Invalidate();
         };
         this.RefreshServerList(selected ?? this._servers.FirstOrDefault());
+        this.AcceptButton = this._playButton;
+        foreach (var btn in new[]
+        {
+            this._settingsButton,
+            this._supportButton,
+            this._langToggleButton,
+            this._viewServerNewsButton,
+            this._resumeButton,
+            this._viewAllNewsButton,
+            this._serverMenuButton,
+            this._signInWebsiteButton,
+            this._playInBrowserButton,
+            this._usePasswordButton,
+        })
+        {
+            this.AttachTouchFocusRing(btn);
+        }
+
+        this.ConfigureTabOrder();
         this._signInWebsiteButton.Paint += this.SecondaryButtonPaint;
         this._playInBrowserButton.Paint += this.SecondaryButtonPaint;
         this.ApplyLocalization();
@@ -298,6 +318,11 @@ public partial class MainForm : Form
     /// <summary>Gets or sets a value indicating whether catalog refreshes skip writing user AppData during tests.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool SkipCatalogSaveForTests { get; set; }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal float TestDpiScale { get; set; }
+
+    private float CurrentDpiScale => Math.Max(1F, this.DeviceDpi / 96F);
 
     /// <summary>Gets or sets a value indicating whether update confirmation prompts auto-accept during tests.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -384,9 +409,37 @@ public partial class MainForm : Form
     /// <param name="language">Language code (<c>en</c> or <c>vi</c>).</param>
     public void SetLanguage(string language)
     {
+        var focusedChipSeasonId = (this.ActiveControl as Button)?.Tag is ServerSeasonOption opt ? opt.Id : null;
+        var previousActive = this.ActiveControl;
+        var typedUser = this._usernameTextBox.Text;
+        var typedPass = this._passwordTextBox.Text;
+        var passwordOpen = this._passwordTable.Visible;
         this._language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
         this.ClearTransientProgress();
         this.ApplyLocalization();
+        if (!string.IsNullOrEmpty(typedUser))
+        {
+            this._usernameTextBox.Text = typedUser;
+        }
+
+        if (!string.IsNullOrEmpty(typedPass))
+        {
+            this._passwordTextBox.Text = typedPass;
+        }
+
+        this._passwordTable.Visible = passwordOpen;
+        this.ConfigureTabOrder();
+        if (!string.IsNullOrEmpty(focusedChipSeasonId))
+        {
+            var matchingChip = this._realmChipsPanel.Controls
+                .OfType<Button>()
+                .FirstOrDefault(b => b.Tag is ServerSeasonOption s && string.Equals(s.Id, focusedChipSeasonId, StringComparison.OrdinalIgnoreCase));
+            matchingChip?.Focus();
+        }
+        else if (previousActive is not null && !previousActive.IsDisposed && previousActive.CanFocus)
+        {
+            previousActive.Focus();
+        }
     }
 
     /// <summary>Displays a transient status message in the progress label.</summary>
@@ -569,7 +622,7 @@ public partial class MainForm : Form
             return;
         }
 
-        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var scale = this.CurrentDpiScale;
         var baseMinW = (int)Math.Round(760F * scale);
         var baseMinH = (int)Math.Round(420F * scale);
         this.MinimumSize = new Size(Math.Min(baseMinW, workingArea.Width), Math.Min(baseMinH, workingArea.Height));
@@ -731,13 +784,15 @@ public partial class MainForm : Form
                     Margin = new Padding(0, 0, 0, 8),
                 };
 
-                foreach (var (label, url) in links)
-                {
-                    var linkBtn = new Button
-                    {
-                        AutoSize = true,
-                        AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                        MinimumSize = new Size(0, 30),
+        var scale = this.CurrentDpiScale;
+        var minTouchH = (int)Math.Round(40F * scale);
+        foreach (var (label, url) in links)
+        {
+            var linkBtn = new Button
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(0, minTouchH),
                         Padding = new Padding(10, 4, 10, 4),
                         Margin = new Padding(0, 0, 8, 6),
                         FlatStyle = FlatStyle.Flat,
@@ -748,7 +803,7 @@ public partial class MainForm : Form
                         UseVisualStyleBackColor = false,
                         Cursor = Cursors.Hand,
                     };
-                    linkBtn.FlatAppearance.BorderColor = BorderMuted;
+                    linkBtn.FlatAppearance.BorderColor = ControlBorder;
                     linkBtn.FlatAppearance.BorderSize = 1;
                     linkBtn.Click += (_, _) => OpenUrlSafely(url);
                     linkFlow.Controls.Add(linkBtn);
@@ -762,7 +817,7 @@ public partial class MainForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(100, 32),
+            MinimumSize = new Size(100, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Anchor = AnchorStyles.Right,
             Margin = new Padding(0, 8, 0, 0),
             Padding = new Padding(12, 4, 12, 4),
@@ -774,7 +829,7 @@ public partial class MainForm : Form
             UseMnemonic = false,
             UseVisualStyleBackColor = false,
         };
-        closeBtn.FlatAppearance.BorderColor = BorderMuted;
+        closeBtn.FlatAppearance.BorderColor = ControlBorder;
         closeBtn.FlatAppearance.BorderSize = 1;
         stack.Controls.Add(closeBtn);
 
@@ -865,7 +920,7 @@ public partial class MainForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(100, 32),
+            MinimumSize = new Size(100, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Anchor = AnchorStyles.Right,
             Margin = new Padding(0, 8, 0, 0),
             Padding = new Padding(12, 4, 12, 4),
@@ -877,7 +932,7 @@ public partial class MainForm : Form
             UseMnemonic = false,
             UseVisualStyleBackColor = false,
         };
-        closeBtn.FlatAppearance.BorderColor = BorderMuted;
+        closeBtn.FlatAppearance.BorderColor = ControlBorder;
         closeBtn.FlatAppearance.BorderSize = 1;
         stack.Controls.Add(closeBtn);
 
@@ -1050,7 +1105,7 @@ public partial class MainForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(100, 32),
+            MinimumSize = new Size(100, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Anchor = AnchorStyles.Right,
             Margin = new Padding(0, 8, 0, 0),
             Padding = new Padding(12, 4, 12, 4),
@@ -1062,7 +1117,7 @@ public partial class MainForm : Form
             UseMnemonic = false,
             UseVisualStyleBackColor = false,
         };
-        closeBtn.FlatAppearance.BorderColor = BorderMuted;
+        closeBtn.FlatAppearance.BorderColor = ControlBorder;
         closeBtn.FlatAppearance.BorderSize = 1;
         stack.Controls.Add(closeBtn);
 
@@ -1618,20 +1673,7 @@ public partial class MainForm : Form
             return false;
         }
 
-        entry.PingMs = pingMs;
-        if (fetchedLive && live is not null)
-        {
-            ServerCatalog.ApplyLauncherInfo(entry, live);
-        }
-        else if (string.IsNullOrWhiteSpace(entry.WebsiteUrl))
-        {
-            entry.Status = entry.PingMs.HasValue ? "online" : "offline";
-        }
-        else if (!entry.PingMs.HasValue && !preserveStatusWhenInfoUnavailable)
-        {
-            // Preserve cached news/notices while transitioning unreachable HTTP/TCP servers to offline.
-            entry.Status = "offline";
-        }
+        ApplyRefreshOutcome(entry, pingMs, live, fetchedLive, preserveStatusWhenInfoUnavailable);
 
         if (entry.Port != initialPort)
         {
@@ -1867,6 +1909,21 @@ public partial class MainForm : Form
         }
     }
 
+    private sealed class SelectableServerCard : TableLayoutPanel
+    {
+        public SelectableServerCard(SavedServerEntry server)
+        {
+            this.Server = server;
+            this.SetStyle(ControlStyles.Selectable, true);
+            this.TabStop = true;
+        }
+
+        public SavedServerEntry Server { get; }
+
+        protected override bool IsInputKey(Keys keyData) =>
+            (keyData & Keys.KeyCode) is Keys.Enter or Keys.Space || base.IsInputKey(keyData);
+    }
+
     private void RebuildServerCards()
     {
         if (this._isClosingOrDisposed || this.IsDisposed || this.Disposing)
@@ -1874,10 +1931,11 @@ public partial class MainForm : Form
             return;
         }
 
+        var focusedCardServer = (this.ActiveControl as SelectableServerCard)?.Server;
         this._serverCardsPanel.SuspendLayout();
         this.ClearAndDisposeControls(this._serverCardsPanel);
 
-        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var scale = this.CurrentDpiScale;
         var list = this.DisplayedServers;
         var cardWidth = this.ComputeServerCardWidth();
         if (list.Count == 0)
@@ -1912,7 +1970,7 @@ public partial class MainForm : Form
             var isSelected = ReferenceEquals(s, this._selectedServer) || AreSameServer(s, this._selectedServer);
             var isLan = !this._servers.Contains(s) && s.IsLanDiscovered;
 
-            var card = new TableLayoutPanel
+            var card = new SelectableServerCard(s)
             {
                 Width = cardWidth,
                 AutoSize = true,
@@ -1925,8 +1983,12 @@ public partial class MainForm : Form
                 Margin = new Padding(0, 0, 0, cardGap),
                 BackColor = isSelected ? BgChipSelected : BgInner,
                 Cursor = Cursors.Hand,
+                AccessibleRole = AccessibleRole.ListItem,
+                AccessibleName = string.IsNullOrWhiteSpace(s.Name) ? s.Host : s.Name,
                 Tag = isSelected,
             };
+            card.GotFocus += (_, _) => card.Invalidate();
+            card.LostFocus += (_, _) => card.Invalidate();
             card.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             card.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -2005,11 +2067,21 @@ public partial class MainForm : Form
             var captured = s;
             void ClickCard(object? _, EventArgs __) => this.OnServerCardClicked(captured);
             card.Click += ClickCard;
+            card.KeyDown += (_, e) =>
+            {
+                if (e.KeyCode is Keys.Enter or Keys.Space)
+                {
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    this.OnServerCardClicked(captured);
+                }
+            };
             dotLbl.Click += ClickCard;
             nameLbl.Click += ClickCard;
             badgeLbl.Click += ClickCard;
             subLbl.Click += ClickCard;
 
+            card.AccessibleDescription = subLbl.Text;
             card.Controls.Add(dotLbl, 0, 0);
             card.Controls.Add(nameLbl, 1, 0);
             card.Controls.Add(badgeLbl, 2, 0);
@@ -2020,6 +2092,14 @@ public partial class MainForm : Form
 
         this._serverCardsPanel.ResumeLayout(true);
         this.RelayoutServerCards();
+        this.ConfigureTabOrder();
+        if (focusedCardServer is not null)
+        {
+            var matching = this._serverCardsPanel.Controls
+                .OfType<SelectableServerCard>()
+                .FirstOrDefault(c => ReferenceEquals(c.Server, focusedCardServer) || AreSameServer(c.Server, focusedCardServer));
+            matching?.Focus();
+        }
     }
 
     private void OnServerCardClicked(SavedServerEntry clicked)
@@ -2048,7 +2128,7 @@ public partial class MainForm : Form
         this._isRelayoutingServerCards = true;
         try
         {
-            var scale = Math.Max(1F, this.DeviceDpi / 96F);
+            var scale = this.CurrentDpiScale;
             var minCardH = (int)Math.Round(56F * scale);
             var cardWidth = this.ComputeServerCardWidth();
             this._serverCardsPanel.SuspendLayout();
@@ -2116,7 +2196,7 @@ public partial class MainForm : Form
         {
             btn.BackColor = btn.Enabled ? this.BgButton : this.PlayButtonDisabledBackColor;
             btn.ForeColor = btn.Enabled ? this.TextLight : this.PlayButtonDisabledForeColor;
-            btn.FlatAppearance.BorderColor = this.BorderMuted;
+            btn.FlatAppearance.BorderColor = this.ControlBorder;
             btn.Invalidate();
         }
 
@@ -2230,7 +2310,8 @@ public partial class MainForm : Form
             s.PlayersOnline);
         var normalizedVer = ServerCatalog.NormalizeVersionString(s.ServerVersion);
         var verPart = normalizedVer is null ? string.Empty : $"  ·  v{normalizedVer}";
-        this._serverMetaLabel.Text = $"{statusLabel}  ·  {onlineCountText}  ·  {pingText}{verPart}";
+        var webPart = s.WebsiteUnreachable ? $"  ·  {LauncherLocalization.Get("WebsiteDoesNotAnswer", this._language)}" : string.Empty;
+        this._serverMetaLabel.Text = $"{statusLabel}  ·  {onlineCountText}  ·  {pingText}{verPart}{webPart}";
         this._serverDescriptionLabel.Text = s.Description;
 
         this.BindHeroBanner(s, needsUpdate);
@@ -2254,8 +2335,8 @@ public partial class MainForm : Form
 
         var isOnlineOrMaint = !string.Equals(s.Status, "offline", StringComparison.OrdinalIgnoreCase);
         var hasSite = !string.IsNullOrWhiteSpace(s.WebsiteUrl);
-        this._signInWebsiteButton.Enabled = hasSite && isOnlineOrMaint;
-        this._playInBrowserButton.Enabled = hasSite && isOnlineOrMaint;
+        this._signInWebsiteButton.Enabled = hasSite && isOnlineOrMaint && !s.WebsiteUnreachable;
+        this._playInBrowserButton.Enabled = hasSite && isOnlineOrMaint && !s.WebsiteUnreachable;
         this._signInWebsiteButton.BackColor = this._signInWebsiteButton.Enabled ? this.BgButton : this.PlayButtonDisabledBackColor;
         this._signInWebsiteButton.ForeColor = this._signInWebsiteButton.Enabled ? this.TextLight : this.PlayButtonDisabledForeColor;
         this._playInBrowserButton.BackColor = this._playInBrowserButton.Enabled ? this.BgButton : this.PlayButtonDisabledBackColor;
@@ -2279,9 +2360,9 @@ public partial class MainForm : Form
             : LauncherLocalization.Get("HeroHeadline", this._language);
         if (s is null)
         {
-            this._heroBadgeLabel.Text = $"● {LauncherLocalization.Get("Offline", this._language)}";
-            this._heroBadgeLabel.BackColor = Color.FromArgb(40, 29, 28);
-            this._heroBadgeLabel.ForeColor = StatusRed;
+            this._heroBadgeLabel.Text = $"● {LauncherLocalization.Get("ChooseServerBadge", this._language)}";
+            this._heroBadgeLabel.BackColor = this.BgInner;
+            this._heroBadgeLabel.ForeColor = this.TextMuted;
             this._viewServerNewsButton.Enabled = false;
             this._viewServerNewsButton.Text = string.Format(
                 CultureInfo.CurrentCulture,
@@ -2400,6 +2481,50 @@ public partial class MainForm : Form
         this.LayoutNewsHeaderRow();
     }
 
+    internal (bool SignInEnabled, bool PlayInBrowserEnabled, string MetaText, string DescriptionText, string PlayText, bool OfflineHintVisible) WaySnapshotForTests =>
+        (this._signInWebsiteButton.Enabled, this._playInBrowserButton.Enabled, this._serverMetaLabel.Text, this._serverDescriptionLabel.Text, this._playButton.Text, this._offlineHintLabel.Visible);
+
+    internal void BindServerForTests(SavedServerEntry? s)
+    {
+        this._selectedServer = s;
+        this.BindSelectedServer();
+    }
+
+    internal static void ApplyRefreshOutcome(
+        SavedServerEntry entry,
+        int? pingMs,
+        SavedServerEntry? live,
+        bool fetchedLive,
+        bool preserveStatusWhenInfoUnavailable)
+    {
+        entry.PingMs = pingMs;
+        if (fetchedLive && live is not null)
+        {
+            entry.WebsiteUnreachable = false;
+            ServerCatalog.ApplyLauncherInfo(entry, live);
+        }
+        else if (string.IsNullOrWhiteSpace(entry.WebsiteUrl))
+        {
+            entry.WebsiteUnreachable = false;
+            entry.Status = entry.PingMs.HasValue ? "online" : "offline";
+        }
+        else if (!entry.PingMs.HasValue && !preserveStatusWhenInfoUnavailable)
+        {
+            // Preserve cached news/notices while transitioning unreachable HTTP/TCP servers to offline.
+            entry.WebsiteUnreachable = false;
+            entry.Status = "offline";
+        }
+        else if (entry.PingMs.HasValue)
+        {
+            entry.WebsiteUnreachable = true;
+            if (string.Equals(entry.Status, "offline", StringComparison.OrdinalIgnoreCase))
+            {
+                // Game port responded after an earlier outage, so do not leave the server stuck as offline.
+                entry.Status = "online";
+            }
+        }
+    }
+
     private void ApplyPrimaryCtaState(SavedServerEntry? s, bool needsUpdate)
     {
         var cta = this.ResolveSelectedPrimaryCta(s);
@@ -2411,7 +2536,7 @@ public partial class MainForm : Form
                 this._playButton.Enabled = false;
                 this._playButton.BackColor = PlayButtonDisabledBackColor;
                 this._playButton.ForeColor = PlayButtonDisabledForeColor;
-                this._playButton.FlatAppearance.BorderColor = BorderMuted;
+                this._playButton.FlatAppearance.BorderColor = ControlBorder;
                 this._playButton.Text = LauncherLocalization.Get("UpdatingCta", this._language);
                 this._offlineHintLabel.Visible = false;
                 break;
@@ -2420,7 +2545,7 @@ public partial class MainForm : Form
                 this._playButton.Enabled = s is not null;
                 this._playButton.BackColor = s is not null ? BgButton : PlayButtonDisabledBackColor;
                 this._playButton.ForeColor = s is not null ? TextLight : PlayButtonDisabledForeColor;
-                this._playButton.FlatAppearance.BorderColor = BorderMuted;
+                this._playButton.FlatAppearance.BorderColor = ControlBorder;
                 this._playButton.Text = LauncherLocalization.Get("RetryConnectionCta", this._language);
                 this._offlineHintLabel.Visible = s is not null;
                 this._offlineHintLabel.Text = LauncherLocalization.Get("ServerUnreachableHint", this._language);
@@ -2477,6 +2602,64 @@ public partial class MainForm : Form
         e.Graphics.DrawRectangle(pen, 0, 0, ctrl.Width - 1, ctrl.Height - 1);
     }
 
+    private void AttachTouchFocusRing(Button btn)
+    {
+        btn.GotFocus += (_, _) => btn.Invalidate();
+        btn.LostFocus += (_, _) => btn.Invalidate();
+        btn.Paint += (_, e) =>
+        {
+            if (btn.Focused)
+            {
+                using var pen = new Pen(this.Gold, 2F);
+                e.Graphics.DrawRectangle(pen, Rectangle.Inflate(btn.ClientRectangle, -2, -2));
+            }
+        };
+    }
+
+    internal void ConfigureTabOrder()
+    {
+        this._topBarPanel.TabIndex = 0;
+        this._topActionsPanel.TabIndex = 0;
+        this._settingsButton.TabIndex = 0;
+        this._supportButton.TabIndex = 1;
+        this._langToggleButton.TabIndex = 2;
+
+        this._bodyScrollHost.TabIndex = 1;
+        this._shellTable.TabIndex = 0;
+        this._leftColumnPanel.TabIndex = 0;
+        this._heroPanel.TabIndex = 0;
+        this._viewServerNewsButton.TabIndex = 0;
+        this._resumeButton.TabIndex = 1;
+        this._newsPreviewCard.TabIndex = 1;
+        this._viewAllNewsButton.TabIndex = 0;
+
+        this._playBoxCard.TabIndex = 1;
+        this._playBoxTable.TabIndex = 0;
+        this._serversHeaderTable.TabIndex = 0;
+        this._serverMenuButton.TabIndex = 0;
+        this._serverCardsPanel.TabIndex = 1;
+        for (var i = 0; i < this._serverCardsPanel.Controls.Count; i++)
+        {
+            this._serverCardsPanel.Controls[i].TabIndex = i;
+        }
+
+        this._realmChipsPanel.TabIndex = 2;
+        for (var i = 0; i < this._realmChipsPanel.Controls.Count; i++)
+        {
+            this._realmChipsPanel.Controls[i].TabIndex = i;
+        }
+
+        this._playButton.TabIndex = 3;
+        this._secondaryWebTable.TabIndex = 4;
+        this._signInWebsiteButton.TabIndex = 0;
+        this._playInBrowserButton.TabIndex = 1;
+        this._usePasswordButton.TabIndex = 5;
+        this._passwordTable.TabIndex = 6;
+        this._usernameTextBox.TabIndex = 0;
+        this._passwordTextBox.TabIndex = 1;
+        this._rememberMeCheckBox.TabIndex = 2;
+    }
+
     private void ServerCardPaint(object? sender, PaintEventArgs e)
     {
         if (sender is not Control card)
@@ -2487,6 +2670,11 @@ public partial class MainForm : Form
         var isSelected = card.Tag is true;
         using var pen = new Pen(isSelected ? Gold : BorderMuted, isSelected ? 1.5F : 1F);
         e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
+        if (card.Focused)
+        {
+            using var focusPen = new Pen(Gold, 2F);
+            e.Graphics.DrawRectangle(focusPen, Rectangle.Inflate(card.ClientRectangle, -3, -3));
+        }
     }
 
     private void SecondaryButtonPaint(object? sender, PaintEventArgs e)
@@ -2588,8 +2776,8 @@ public partial class MainForm : Form
             return;
         }
 
-        var scale = Math.Max(1F, this.DeviceDpi / 96F);
-        var minChipH = (int)Math.Round(30F * scale);
+        var scale = Math.Max(1F, Math.Max(this.DeviceDpi / 96F, this.TestDpiScale));
+        var minChipH = (int)Math.Round(40F * scale);
         var chipPadX = (int)Math.Round(10F * scale);
         var chipPadY = (int)Math.Round(3F * scale);
         var chipGapX = (int)Math.Round(6F * scale);
@@ -2635,9 +2823,10 @@ public partial class MainForm : Form
             {
                 chip.AccessibleDescription = desc;
             }
-            chip.FlatAppearance.BorderColor = isSelected ? Gold : BorderMuted;
+            chip.FlatAppearance.BorderColor = isSelected ? Gold : ControlBorder;
             chip.FlatAppearance.BorderSize = 1;
             chip.Click += this.RealmChipClick;
+            this.AttachTouchFocusRing(chip);
             this._realmChipsPanel.Controls.Add(chip);
         }
 
@@ -2686,6 +2875,7 @@ public partial class MainForm : Form
         this._passwordUsernameLabel.Text = LauncherLocalization.Get("Username", this._language);
         this._passwordLabel.Text = LauncherLocalization.Get("Password", this._language);
         this._rememberMeCheckBox.Text = LauncherLocalization.Get("RememberMe", this._language);
+        this._serverMenuButton.AccessibleName = LauncherLocalization.Get("ServerActionsMenu", this._language);
         this._repairButton.Text = LauncherLocalization.Get("RepairFiles", this._language);
         this._reportProblemButton.Text = LauncherLocalization.Get("ReportProblem", this._language);
         this._developerCreditLabel.Text = LauncherLocalization.Get("DeveloperCredit", this._language);
@@ -2727,7 +2917,12 @@ public partial class MainForm : Form
         this._isRelayoutingShell = true;
         try
         {
-            var scale = Math.Max(1F, this.DeviceDpi / 96F);
+            var scale = this.CurrentDpiScale;
+            if (this._brandTitleLabel is not null && this._topActionsPanel is not null)
+            {
+                var maxBrandW = Math.Max((int)Math.Round(180F * scale), this._topActionsPanel.Left - this._brandTitleLabel.Left - (int)Math.Round(12F * scale));
+                this._brandTitleLabel.Width = maxBrandW;
+            }
             var secGap = (this._signInWebsiteButton?.Margin.Horizontal ?? 4) + (this._playInBrowserButton?.Margin.Horizontal ?? 4);
             var requiredRightW = Math.Max(
                 this._playButton?.MinimumSize.Width ?? (int)Math.Round(280F * scale),
@@ -2799,7 +2994,7 @@ public partial class MainForm : Form
             return;
         }
 
-        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var scale = this.CurrentDpiScale;
         var sidePad = (int)Math.Round(24F * scale);
         var bottomPad = (int)Math.Round(22F * scale);
         var gap6 = (int)Math.Round(6F * scale);
@@ -2855,7 +3050,7 @@ public partial class MainForm : Form
             return;
         }
 
-        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var scale = this.CurrentDpiScale;
         var gap = (int)Math.Round(8F * scale);
         var smallGap = (int)Math.Round(4F * scale);
         var padX = (int)Math.Round(18F * scale);
@@ -2891,13 +3086,16 @@ public partial class MainForm : Form
             var pref = this._cachedNewsBadgeLabel.GetPreferredSize(Size.Empty);
             if (this._viewAllNewsButton.Top < this._newsHeaderLabel.Bottom && inlineMaxW >= pref.Width)
             {
-                this._cachedNewsBadgeLabel.MaximumSize = new Size(Math.Max(48, inlineMaxW), 0);
+                var maxW = Math.Max(48, inlineMaxW);
+                this._cachedNewsBadgeLabel.MaximumSize = new Size(maxW, 0);
+                this._cachedNewsBadgeLabel.Size = this._cachedNewsBadgeLabel.GetPreferredSize(new Size(maxW, 0));
                 this._cachedNewsBadgeLabel.Location = new Point(this._newsHeaderLabel.Right + gap, this._newsHeaderLabel.Top);
                 innerTop = Math.Max(innerTop, this._cachedNewsBadgeLabel.Bottom + gap);
             }
             else
             {
                 this._cachedNewsBadgeLabel.MaximumSize = new Size(innerW, 0);
+                this._cachedNewsBadgeLabel.Size = this._cachedNewsBadgeLabel.GetPreferredSize(new Size(innerW, 0));
                 this._cachedNewsBadgeLabel.Location = new Point(
                     this._newsHeaderLabel.Left,
                     Math.Max(this._newsHeaderLabel.Bottom, this._viewAllNewsButton.Bottom) + smallGap);
@@ -3036,6 +3234,79 @@ public partial class MainForm : Form
         }
     }
 
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<string>? ReadClipboardTextForTests { get; set; }
+
+    private TableLayoutPanel CreateUrlWithPasteRow(TextBox box, Label errorLbl, string buttonName)
+    {
+        var scale = this.CurrentDpiScale;
+        var minTouchH = (int)Math.Round(40F * scale);
+        var row = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = new Padding(0, 0, 0, 6),
+            Padding = Padding.Empty,
+            BackColor = BgWindow,
+        };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        box.Dock = DockStyle.Fill;
+        box.Margin = new Padding(0, (int)Math.Round(6F * scale), (int)Math.Round(8F * scale), 0);
+
+        var pasteBtn = new Button
+        {
+            Name = buttonName,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size((int)Math.Round(76F * scale), minTouchH),
+            Padding = new Padding((int)Math.Round(12F * scale), 4, (int)Math.Round(12F * scale), 4),
+            Margin = Padding.Empty,
+            BackColor = BgButton,
+            ForeColor = TextLight,
+            FlatStyle = FlatStyle.Flat,
+            Text = string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase) ? "Dán" : "Paste",
+            UseMnemonic = false,
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+        };
+        pasteBtn.FlatAppearance.BorderColor = BorderMuted;
+        pasteBtn.FlatAppearance.BorderSize = 1;
+        pasteBtn.Click += (_, _) =>
+        {
+            string raw;
+            try
+            {
+                raw = this.ReadClipboardTextForTests is not null
+                    ? this.ReadClipboardTextForTests()
+                    : (Clipboard.ContainsText() ? Clipboard.GetText() : string.Empty);
+            }
+            catch (ExternalException)
+            {
+                raw = string.Empty;
+            }
+
+            box.Text = (raw ?? string.Empty).Trim();
+            if (!TryNormalizeServerUrl(box.Text, out _))
+            {
+                errorLbl.Text = LauncherLocalization.Get("InvalidServerUrlError", this._language);
+                errorLbl.Visible = true;
+            }
+            else
+            {
+                errorLbl.Visible = false;
+            }
+        };
+
+        row.Controls.Add(box, 0, 0);
+        row.Controls.Add(pasteBtn, 1, 0);
+        return row;
+    }
+
     internal Form CreateAddServerDialog(out TextBox urlBox)
     {
         var prompt = new Form
@@ -3095,7 +3366,7 @@ public partial class MainForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(88, 32),
+            MinimumSize = new Size(88, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Padding = new Padding(14, 4, 14, 4),
             Anchor = AnchorStyles.Right,
             Margin = Padding.Empty,
@@ -3126,12 +3397,41 @@ public partial class MainForm : Form
             }
         };
 
+        var actionsRow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            FlowDirection = FlowDirection.RightToLeft,
+            Margin = Padding.Empty,
+            BackColor = BgWindow,
+        };
+        var cancel = new Button
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(88, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
+            Padding = new Padding(14, 4, 14, 4),
+            Margin = new Padding(8, 0, 0, 0),
+            BackColor = BgButton,
+            ForeColor = TextLight,
+            FlatStyle = FlatStyle.Flat,
+            Text = LauncherLocalization.Get("Cancel", this._language),
+            DialogResult = DialogResult.Cancel,
+            UseMnemonic = false,
+            UseVisualStyleBackColor = false,
+        };
+        cancel.FlatAppearance.BorderColor = BorderMuted;
+        cancel.FlatAppearance.BorderSize = 1;
+        actionsRow.Controls.Add(cancel);
+        actionsRow.Controls.Add(ok);
+
         layout.Controls.Add(label, 0, 0);
-        layout.Controls.Add(box, 0, 1);
+        layout.Controls.Add(this.CreateUrlWithPasteRow(box, errorLbl, "PasteServerUrlButton"), 0, 1);
         layout.Controls.Add(errorLbl, 0, 2);
-        layout.Controls.Add(ok, 0, 3);
+        layout.Controls.Add(actionsRow, 0, 3);
         prompt.Controls.Add(layout);
         prompt.AcceptButton = ok;
+        prompt.CancelButton = cancel;
 
         urlBox = box;
         return this.ConfigureResponsiveModalDialog(prompt);
@@ -3256,7 +3556,7 @@ public partial class MainForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(88, 32),
+            MinimumSize = new Size(88, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Padding = new Padding(14, 4, 14, 4),
             Margin = new Padding(8, 0, 0, 0),
             BackColor = BgButton,
@@ -3267,14 +3567,14 @@ public partial class MainForm : Form
             UseMnemonic = false,
             UseVisualStyleBackColor = false,
         };
-        cancel.FlatAppearance.BorderColor = BorderMuted;
+        cancel.FlatAppearance.BorderColor = ControlBorder;
         cancel.FlatAppearance.BorderSize = 1;
 
         var ok = new Button
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(88, 32),
+            MinimumSize = new Size(88, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Padding = new Padding(14, 4, 14, 4),
             Margin = Padding.Empty,
             BackColor = Gold,
@@ -3309,7 +3609,7 @@ public partial class MainForm : Form
         layout.Controls.Add(nameLbl, 0, 0);
         layout.Controls.Add(nBox, 0, 1);
         layout.Controls.Add(urlLbl, 0, 2);
-        layout.Controls.Add(uBox, 0, 3);
+        layout.Controls.Add(this.CreateUrlWithPasteRow(uBox, errorLbl, "PasteEditServerUrlButton"), 0, 3);
         layout.Controls.Add(errorLbl, 0, 4);
         layout.Controls.Add(actionsRow, 0, 5);
         prompt.Controls.Add(layout);
@@ -3375,6 +3675,7 @@ public partial class MainForm : Form
             }
 
             target.WebsiteUrl = newWebsiteUrl;
+            target.WebsiteUnreachable = false;
             target.Host = parsedUri.Host;
             if (target.Port <= 0)
             {
@@ -3809,7 +4110,7 @@ public partial class MainForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(106, 34),
+            MinimumSize = new Size(106, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Padding = new Padding(14, 6, 14, 6),
             Margin = new Padding(8, 0, 0, 0),
             FlatStyle = FlatStyle.Flat,
@@ -3828,7 +4129,7 @@ public partial class MainForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(90, 34),
+            MinimumSize = new Size(90, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Padding = new Padding(14, 6, 14, 6),
             Margin = Padding.Empty,
             FlatStyle = FlatStyle.Flat,
@@ -3839,7 +4140,7 @@ public partial class MainForm : Form
             UseMnemonic = false,
             UseVisualStyleBackColor = false,
         };
-        cancelBtn.FlatAppearance.BorderColor = BorderMuted;
+        cancelBtn.FlatAppearance.BorderColor = ControlBorder;
         cancelBtn.FlatAppearance.BorderSize = 1;
 
         buttonRow.Controls.Add(okBtn);
@@ -3949,6 +4250,11 @@ public partial class MainForm : Form
             }
             else
             {
+                if (!string.IsNullOrWhiteSpace(result.DiagnosticReason))
+                {
+                    System.Diagnostics.Trace.TraceWarning($"[ClientUpdate] Failed: {result.DiagnosticReason}");
+                }
+
                 this.ShowMessageBoxOrCapture(
                     result.Message,
                     LauncherLocalization.Get("UpdateConfirmTitle", this._language),
@@ -4026,7 +4332,7 @@ public partial class MainForm : Form
 
         if (PakRepairAndUpdater.IsPackagedBuild || PakRepairAndUpdater.HasSignatureArtifacts(this._clientDir))
         {
-            var verify = PakRepairAndUpdater.VerifyLocalFiles(this._clientDir, this.TrustedPublicKeysPem);
+            var verify = PakRepairAndUpdater.VerifyLocalFiles(this._clientDir, this.TrustedPublicKeysPem, this._language);
             if (!verify.IsValid)
             {
                 this.LaunchBlockedCountForTests++;
@@ -4098,10 +4404,10 @@ public partial class MainForm : Form
                 }
             },
             showMissingExe: () => this.ShowMessageBoxOrCapture(
-                $"Could not find {GameExeLocator.DefaultFileName}. Run Repair files from Support.",
+                string.Format(CultureInfo.CurrentCulture, LauncherLocalization.Get("GameNotFound", this._language), GameExeLocator.DefaultFileName),
                 "HNMO",
                 MessageBoxIcon.Error),
-            verifyLocalFiles: dir => PakRepairAndUpdater.VerifyLocalFiles(dir, this.TrustedPublicKeysPem),
+            verifyLocalFiles: dir => PakRepairAndUpdater.VerifyLocalFiles(dir, this.TrustedPublicKeysPem, this._language),
             promptRunRepair: verify =>
             {
                 var message = string.Format(

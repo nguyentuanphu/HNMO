@@ -8,7 +8,7 @@ import type { Chat, ChatKind } from '../game/chat.js';
 import type { Item } from '../game/inventory.js';
 import { skillIconSprite } from '../game/skills.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
-import { isBlocked as chatIsBlocked, loadWindowSize, saveWindowSize, setBlocked as chatSetBlocked, type BoxWindowBounds } from '../game/chatExtras.js';
+import { CHAT_MAX, isBlocked as chatIsBlocked, loadWindowSize, saveWindowSize, setBlocked as chatSetBlocked, type BoxWindowBounds } from '../game/chatExtras.js';
 import { loadMiniMapData, type MiniMapMarker } from '../game/miniMapData.js';
 import { isWakeLockActive, type HudMode } from '../render/quality.js';
 import { drawItem } from './itemIcons.js';
@@ -356,7 +356,7 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
     { icon: 'MKT', en: 'Market', vi: 'Chợ', event: 'hnmo-market-open' },
     { icon: 'ESC', en: 'Escrow', vi: 'Ký quỹ', event: 'hnmo-escrow-open' },
     { icon: 'JWL', en: 'Jewel bank', vi: 'Ngân hàng ngọc', event: 'hnmo-jewel-bank-open' },
-    { icon: 'EXC', en: 'Leftovers', vi: 'Đồ thừa', event: 'hnmo-leftovers-open' },
+    { icon: 'EXC', en: 'Leftovers', vi: 'Đổi đồ dư', event: 'hnmo-leftovers-open' },
     { icon: 'TOP', en: 'Top-up', vi: 'Nạp', event: 'hnmo-topup-milestones-open' },
     { icon: 'GFT', en: 'Gift code', vi: 'Mã quà', event: 'hnmo-gift-codes-open' },
     { icon: 'VIP', en: 'VIP', vi: 'VIP', event: 'hnmo-vip-open' },
@@ -380,6 +380,7 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
   { id: 'help', entries: [
     { icon: 'i', en: 'Guide', vi: 'Cẩm nang', art: 'guide', run: (hud) => hud.openGuideFromMenu() },
     { icon: 'Y', en: 'New-player guide', vi: 'Hướng dẫn tân thủ', key: 'y' },
+    { icon: 'NEW', en: 'News', vi: 'Tin tức', event: 'hnmo-news-open' },
     { icon: 'CAM', en: 'Screenshot', vi: 'Chụp màn hình', event: 'hnmo-share-open' },
     { icon: 'BUG', en: 'Report a bug', vi: 'Báo lỗi', event: 'hnmo-bug-report-open' },
   ] },
@@ -1583,7 +1584,7 @@ export class MobileHud {
     inputRow.className = 'mh-chat-input-row';
     this.chatInputEl = document.createElement('input');
     this.chatInputEl.id = 'mobileChatInput';
-    this.chatInputEl.maxLength = 60;
+    this.chatInputEl.maxLength = CHAT_MAX;
     const sendBtn = this.btn((l) => l.send, () => this.submitChat(), 'mh-circle-btn');
     sendBtn.type = 'submit';
     inputRow.addEventListener('submit', (e) => { e.preventDefault(); this.submitChat(); });

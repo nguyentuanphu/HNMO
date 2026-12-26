@@ -80,11 +80,62 @@ internal sealed class BotStarterGearEquipper
             ?? this._configuration.Items
                 .Where(d => d.Group <= StaffGroup && !d.IsAmmunition && d.QualifiedCharacters.Contains(this._characterClass))
                 .MinBy(d => d.DropLevel);
-        if (weapon is null)
+        if (weapon is not null)
         {
-            return;
+            this.EquipWeapon(weapon);
+        }
+    }
+
+    /// <summary>
+    /// Puts better gear in the place of the starter gear. A piece whose requirements the character doesn't meet is left out.
+    /// </summary>
+    /// <param name="definitions">The better gear, at most one piece of each kind.</param>
+    public void Replace(IEnumerable<ItemDefinition> definitions)
+    {
+        foreach (var definition in definitions)
+        {
+            if (this.FindHighestLevel(definition) is not { } level)
+            {
+                continue;
+            }
+
+            if (definition.Group > StaffGroup)
+            {
+                this.RemoveEquipped(item => item.Definition?.Group == definition.Group);
+                this.AddEquippedItem((byte)definition.ItemSlot!.ItemSlots.First(), definition, level);
+                continue;
+            }
+
+            this.RemoveEquipped(static item => item.ItemSlot == InventoryConstants.LeftHandSlot || item.ItemSlot == InventoryConstants.RightHandSlot);
+            this.EquipWeapon(definition, level);
+        }
+    }
+
+    private void RemoveEquipped(Func<Item, bool> isReplaced)
+    {
+        foreach (var item in this._inventory.Items.Where(item => item.ItemSlot < InventoryConstants.EquippableSlotsCount && isReplaced(item)).ToList())
+        {
+            this._inventory.Items.Remove(item);
+        }
+    }
+
+    /// <summary>The highest item level up to the one of the starter gear which the character can wear; <c>null</c> when it can't wear the piece at all.</summary>
+    private byte? FindHighestLevel(ItemDefinition definition)
+    {
+        for (var level = (int)Math.Min(this._starterItemLevel, definition.MaximumItemLevel); level >= 0; level--)
+        {
+            var requirements = new TemporaryItem { Definition = definition, Level = (byte)level }.GetRequirements(this._configuration);
+            if (requirements.All(requirement => (this._character.Attributes.FirstOrDefault(a => a.Definition == (BotProgression.TotalToBaseStat(requirement.Item1) ?? requirement.Item1))?.Value ?? 0) >= requirement.Item2))
+            {
+                return (byte)level;
+            }
         }
 
+        return null;
+    }
+
+    private void EquipWeapon(ItemDefinition weapon, byte? level = null)
+    {
         if (weapon.Group == BowGroup)
         {
             // Bows use Arrows in the left hand; Crossbows go into the left hand and take Bolts in the right hand.
@@ -92,12 +143,12 @@ internal sealed class BotStarterGearEquipper
             var weaponSlot = ammoSlot == InventoryConstants.LeftHandSlot
                 ? InventoryConstants.RightHandSlot
                 : InventoryConstants.LeftHandSlot;
-            this.AddEquippedItem(weaponSlot, weapon);
+            this.AddEquippedItem(weaponSlot, weapon, level);
             this.AddAmmunition(weapon, ammoSlot);
         }
         else
         {
-            this.AddEquippedItem(InventoryConstants.LeftHandSlot, weapon);
+            this.AddEquippedItem(InventoryConstants.LeftHandSlot, weapon, level);
         }
     }
 
@@ -154,7 +205,7 @@ internal sealed class BotStarterGearEquipper
         this.AddEquippedItem(slot, definition);
     }
 
-    private void AddEquippedItem(byte slot, ItemDefinition definition)
+    private void AddEquippedItem(byte slot, ItemDefinition definition, byte? level = null)
     {
         if (!definition.QualifiedCharacters.Contains(this._characterClass))
         {
@@ -163,7 +214,10 @@ internal sealed class BotStarterGearEquipper
 
         var item = this._context.CreateNew<Item>();
         item.Definition = definition;
-        item.Level = this._starterItemLevel;
+        item.Level = level ?? this._starterItemLevel;
+
+        // Found weapons can come with their skill, those from the start don't.
+        item.HasSkill = level is not null && definition.Skill is not null;
         item.Durability = definition.Durability;
         item.ItemSlot = slot;
         this._inventory.Items.Add(item);

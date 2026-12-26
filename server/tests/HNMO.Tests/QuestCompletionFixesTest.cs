@@ -14,7 +14,9 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.Views.Quest;
+using HNMO.GameServer.RemoteView;
 using HNMO.GameServer.RemoteView.Quest;
+using HNMO.Network.Packets.ServerToClient;
 using BasicModel = HNMO.Persistence.BasicModel;
 
 /// <summary>
@@ -183,6 +185,49 @@ public class QuestCompletionFixesTest
     public void RewardCount(QuestRewardType type, int value, uint expected)
     {
         Assert.That(new BasicModel.QuestReward { RewardType = type, Value = value }.GetRewardCount(), Is.EqualTo(expected));
+    }
+
+    /// <summary>
+    /// The quest window shows the pieces of a stack, but one piece for equipment, whose durability is no count.
+    /// </summary>
+    /// <param name="isWearable">If set to <c>true</c>, the item can be worn.</param>
+    /// <param name="expected">The expected count.</param>
+    [TestCase(false, 20u)]
+    [TestCase(true, 1u)]
+    public void RewardCountOfStack(bool isWearable, uint expected)
+    {
+        var definition = new BasicModel.ItemDefinition { Name = "Reward", Group = 14, Number = 37, Width = 1, Height = 1, Durability = 50 };
+        if (isWearable)
+        {
+            definition.ItemSlot = new BasicModel.ItemSlotType();
+        }
+
+        var reward = new BasicModel.QuestReward
+        {
+            RewardType = QuestRewardType.Item,
+            ItemReward = new BasicModel.Item { Definition = definition, Durability = 20 },
+        };
+
+        Assert.That(reward.GetRewardCount(), Is.EqualTo(expected));
+    }
+
+    /// <summary>
+    /// The desktop game's test reads these bytes of an item reward: the layout can't change on one side only.
+    /// </summary>
+    [Test]
+    public void DesktopReadsTheItemOfARewardAsTheServerWritesIt()
+    {
+        var definition = new BasicModel.ItemDefinition { Name = "Reward", Group = 14, Number = 37, Width = 1, Height = 1, Durability = 50, MaximumItemLevel = 15 };
+        var reward = new BasicModel.QuestReward
+        {
+            RewardType = QuestRewardType.Item,
+            ItemReward = new BasicModel.Item { Definition = definition, Durability = 20, Level = 3 },
+        };
+
+        var data = new byte[QuestRewardExtendedRef.Length];
+        reward.AssignTo(new QuestRewardExtendedRef(data), RewardType.Item, new ItemSerializerExtended());
+
+        DesktopAnswerFiles.Check("quest-item-reward", $"{{\"bytes\":[{string.Join(',', data)}]}}");
     }
 
     private static ValueTask CompleteAsync(Player player) => new QuestCompletionAction().CompleteQuestAsync(player, Group, Number);

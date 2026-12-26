@@ -66,7 +66,9 @@ function render(): void {
   const text = strings[lang];
   panel.querySelector('h2')!.textContent = text.title;
   panel.querySelector('[data-hint]')!.textContent = text.hint;
-  panel.querySelector('[data-test-vip]')!.textContent = text.vip;
+  const vipLink = panel.querySelector('[data-test-vip]')!;
+  vipLink.textContent = text.vip;
+  vipLink.setAttribute('aria-label', text.vip);
   const format = new Intl.NumberFormat(lang === 'en' ? 'en-AU' : 'vi-VN');
   buttons.replaceChildren();
   for (const item of packages) {

@@ -24,7 +24,8 @@ public sealed class CastleSiegeHuntZoneToggleAction
         bool isPublic)
     {
         var result = CastleSiegeRequestResult.Failed;
-        if (context is { Configuration.Enabled: true })
+        using var operation = await CastleSeniorOperation.TryBeginAsync(player).ConfigureAwait(false);
+        if (operation is not null && context is { Configuration.Enabled: true })
         {
             var ownerGuildId = await CastleSiegeTaxProvider.GetPersistentGuildMasterIdAsync(player).ConfigureAwait(false);
             await context.ExecutionLock.WaitAsync().ConfigureAwait(false);

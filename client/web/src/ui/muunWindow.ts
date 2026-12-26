@@ -2,9 +2,11 @@
 // the bag, converting a Muun into energy, levelling up and evolving. Uses F5 2B (HnmoMuunCommand) and F5 2C
 // (HnmoMuunState); the server decides everything, this window shows its state.
 
+import { currentSeason } from '../dataRoot.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, write, type PacketValues } from '../net/packets.js';
-import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import type { HnmoPanel } from './hnmoPanel.js';
+import { createSeasonNinePanel } from './seasonNineLook.js';
 import { loadingLine, refusedInArena } from './serverAnswer.js';
 
 export interface MuunActiveState {
@@ -173,9 +175,10 @@ export class MuunWindow {
   private pending: { offer: number; intent: Uint8Array; hex: string; retry: boolean } | null = null;
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
   private lastExchange: { ok: boolean; text: string } | null = null;
+  private selectedSlot: number | null = null;
 
   constructor(private readonly options: MuunWindowOptions) {
-    this.panel = createHnmoPanel('hnmo-muun-panel', tx('Muun (Alt+N)', 'Muun (Alt+N)'));
+    this.panel = createSeasonNinePanel('hnmo-muun-panel', tx('Muun (Alt+N)', 'Muun (Alt+N)'));
     onLanguageChange(() => {
       if (this.panel.isOpen()) this.render();
     });
@@ -396,6 +399,74 @@ export class MuunWindow {
 
     if (s.bag.length === 0) {
       note(tx('No Muun in your bag.', 'Không có Muun trong túi.'));
+      return;
+    }
+
+    if (currentSeason() === 's9') {
+      const bagWrap = document.createElement('div');
+      bagWrap.className = 'hnmo-box';
+      const grid = document.createElement('div');
+      grid.className = 'muun-grid';
+      const bySlot = new Map(s.bag.map((m) => [m.slot, m]));
+      if (this.selectedSlot === null || !bySlot.has(this.selectedSlot)) {
+        this.selectedSlot = s.bag[0]?.slot ?? null;
+      }
+      const gridStart = Math.min(1, ...s.bag.map((m) => m.slot));
+      for (let i = 0; i < 20; i++) {
+        const slotIndex = gridStart + i;
+        const m = bySlot.get(slotIndex);
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'muun-slot';
+        if (m) {
+          cell.setAttribute('data-muun-slot', String(m.slot));
+          cell.setAttribute('aria-selected', String(this.selectedSlot === m.slot));
+          cell.title = `${m.name} (${m.evolved ? tx('evolved', 'đã tiến hóa') : `${tx('Lv', 'Cấp')} ${m.level}`})`;
+          const nm = document.createElement('span');
+          nm.className = 'muun-slot-name';
+          nm.textContent = m.name;
+          const lv = document.createElement('span');
+          lv.className = 'muun-slot-lv';
+          lv.textContent = m.evolved ? tx('Evo', 'TH') : `Lv.${m.level}`;
+          cell.append(nm, lv);
+          cell.addEventListener('click', () => { this.selectedSlot = m.slot; this.render(); });
+        } else {
+          cell.dataset.empty = 'true';
+          cell.disabled = true;
+          cell.setAttribute('aria-label', tx(`Empty slot ${i + 1}`, `Ô trống ${i + 1}`));
+        }
+        grid.append(cell);
+      }
+      bagWrap.append(grid);
+      body.append(bagWrap);
+
+      const selected = this.selectedSlot !== null ? bySlot.get(this.selectedSlot) : undefined;
+      if (selected) {
+        const detail = document.createElement('div');
+        detail.className = 'hnmo-card';
+        detail.setAttribute('data-muun-slot', String(selected.slot));
+        const left = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = `${selected.name} (${selected.evolved ? tx('evolved', 'đã tiến hóa') : `${tx('level', 'cấp')} ${selected.level}`})`;
+        left.append(title);
+        const right = document.createElement('div');
+        right.className = 'hnmo-row';
+        if (selected.active) {
+          const tag = document.createElement('span');
+          tag.className = 'hnmo-muted';
+          tag.textContent = tx('Active', 'Đang đồng hành');
+          right.append(tag);
+        } else {
+          const canFeed = Boolean(s.active && !s.active.evolved && s.active.level < s.active.maxLevel && s.active.group === selected.group && s.active.number === selected.number);
+          if (canFeed) right.append(this.button(tx('Feed (+1 lv)', 'Cho ăn (+1 cấp)'), () => this.send(MUUN_COMMAND.Feed, selected.slot), false));
+          right.append(
+            this.button(tx('Make active', 'Chọn đồng hành'), () => this.send(MUUN_COMMAND.Equip, selected.slot)),
+            this.button(tx(`Convert (+${selected.energy})`, `Chuyển đổi (+${selected.energy})`), () => this.send(MUUN_COMMAND.Convert, selected.slot), (s.converters ?? 0) <= 0),
+          );
+        }
+        detail.append(left, right);
+        body.append(detail);
+      }
       return;
     }
 

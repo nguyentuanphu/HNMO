@@ -193,6 +193,7 @@
             "ru": "Урон +20% увеличение эффекта",
             "tl": "Pinsala +20% pagtaas na epekto",
             "uk": "Пошкодження +20% посилення ефекту",
+            "vi": "Tăng sát thương +20%",
             "zh-TW": "傷害+20% 效果增加"
           },
           "color": "darkRed",
@@ -210,6 +211,7 @@
             "ru": "Продолжительность 60 секунд",
             "tl": "Tagal 60 segundo",
             "uk": "Тривалість 60 секунд",
+            "vi": "Kéo dài 60 giây",
             "zh-TW": "持續時間 60 秒"
           },
           "color": "darkRed",
@@ -227,6 +229,7 @@
             "ru": "Применимо только для ворот замка и статуи.",
             "tl": "Naaangkop lamang para sa gate ng kastilyo at rebulto",
             "uk": "Застосовується лише для воріт і статуї замку",
+            "vi": "Chỉ có tác dụng với cổng thành và tượng",
             "zh-TW": "僅適用於城堡大門和雕像"
           },
           "color": "darkRed",
@@ -244,6 +247,7 @@
             "ru": "Увеличение скорости восстановления AG на +8.",
             "tl": "Taasan ang +8 AG na bilis ng pagbawi",
             "uk": "Збільшити швидкість відновлення AG на +8",
+            "vi": "Tăng tốc độ hồi AG +8",
             "zh-TW": "增加+8 AG恢復速度"
           },
           "color": "darkRed",
@@ -261,6 +265,7 @@
             "ru": "Увеличение сопротивления молнии и льду.",
             "tl": "Dagdagan ang resistensya ng Kidlat at Yelo",
             "uk": "Збільшити опір блискавки та льоду",
+            "vi": "Tăng kháng Sét và Băng",
             "zh-TW": "增加閃電和冰的抗性"
           },
           "color": "darkRed",
@@ -278,6 +283,7 @@
             "ru": "Скорость атаки увеличится +20.",
             "tl": "Ang bilis ng pag-atake ay tataas ang +20",
             "uk": "Швидкість атаки збільшиться на +20",
+            "vi": "Tăng tốc độ tấn công +20",
             "zh-TW": "攻擊速度增加+20"
           },
           "color": "darkRed",
@@ -297,6 +303,7 @@
             "ru": "Зелье благословения",
             "tl": "Gayuma ng pagpapala",
             "uk": "Зілля благословення",
+            "vi": "Thuốc Ước Nguyện",
             "zh-TW": "祝福藥水"
           },
           "levels": [0, 0]
@@ -313,6 +320,7 @@
             "ru": "Зелье души",
             "tl": "Gayuma ng kaluluwa",
             "uk": "Зілля душі",
+            "vi": "Thuốc Tâm Linh",
             "zh-TW": "靈魂藥水"
           },
           "levels": [1, 1]
@@ -398,6 +406,7 @@
             "ru": "Переместитесь в соответствующую область через 3 секунд.",
             "tl": "Warp sa kaukulang lugar pagkatapos ng 3 segundo",
             "uk": "Деформація до відповідної області через 3 секунд",
+            "vi": "Dịch chuyển đến nơi tương ứng sau 3 giây",
             "zh-TW": "3秒後扭曲到對應區域"
           },
           "levels": [1, 8]
@@ -432,6 +441,7 @@
             "ru": "Когда ты уронишь его на землю,",
             "tl": "Kapag ibinagsak mo ito sa lupa,",
             "uk": "Коли ти впустиш його на землю,",
+            "vi": "Khi ném xuống đất,",
             "zh-TW": "當你把它丟到地上時，"
           },
           "levels": [7, 7]
@@ -448,6 +458,7 @@
             "ru": "[Рена/Дзен/Драгоценный камень/Предмет]",
             "tl": "[Rena/Zen/Jewel/Item]",
             "uk": "[Rena/Zen/Jewel/Item]",
+            "vi": "[Rena/Zen/Ngọc/Vật phẩm]",
             "zh-TW": "[蕾娜/禪/寶石/物品]"
           },
           "levels": [7, 7]
@@ -464,6 +475,7 @@
             "ru": "вы получите один из вышеперечисленных предметов.",
             "tl": "makakakuha ka ng isa sa mga item sa itaas.",
             "uk": "ви отримаєте один із зазначених вище предметів.",
+            "vi": "bạn sẽ nhận được một trong các món trên.",
             "zh-TW": "您將獲得上述物品之一。"
           },
           "levels": [7, 7]
@@ -480,6 +492,7 @@
             "ru": "Бесплатный вход в Калиму.",
             "tl": "Libreng pasukan sa Kalima",
             "uk": "Безкоштовний вхід в Каліму",
+            "vi": "Vào Kalima miễn phí",
             "zh-TW": "免費進入卡利馬"
           },
           "levels": [14, 14]
@@ -496,6 +509,7 @@
             "ru": "Увеличение выносливости",
             "tl": "Dagdagan ang tibay",
             "uk": "Підвищити витривалість",
+            "vi": "Tăng thể lực",
             "zh-TW": "增加耐力"
           },
           "levels": [14, 14]
@@ -533,6 +547,7 @@
             "ru": "Звезда Священного Рождения",
             "tl": "Bituin ng Sagradong Kapanganakan",
             "uk": "Зірка священного народження",
+            "vi": "Ngôi sao may mắn",
             "zh-TW": "神聖誕生之星"
           },
           "levels": [1, 1]
@@ -549,6 +564,7 @@
             "ru": "Петарда",
             "tl": "Paputok",
             "uk": "петарда",
+            "vi": "Pháo nổ",
             "zh-TW": "鞭炮"
           },
           "levels": [2, 2]
@@ -565,6 +581,7 @@
             "ru": "Сердце любви",
             "tl": "Puso ng pag-ibig",
             "uk": "Серце кохання",
+            "vi": "Trái tim tình yêu",
             "zh-TW": "愛的心"
           },
           "levels": [3, 3]
@@ -585,6 +602,7 @@
             "ru": "Серебряная медаль",
             "tl": "medalyang pilak",
             "uk": "Срібна медаль",
+            "vi": "Huy chương bạc",
             "zh-TW": "銀牌"
           },
           "levels": [5, 5]
@@ -601,6 +619,7 @@
             "ru": "Золотая медаль",
             "tl": "Gintong medalya",
             "uk": "Золота медаль",
+            "vi": "Huy chương vàng",
             "zh-TW": "金牌"
           },
           "levels": [6, 6]
@@ -617,6 +636,7 @@
             "ru": "Коробка Небес",
             "tl": "Kahon ng Langit",
             "uk": "Скринька Неба",
+            "vi": "Hộp của Vua",
             "zh-TW": "天堂之盒"
           },
           "levels": [7, 7]
@@ -633,6 +653,7 @@
             "ru": "Коробка Кундуна +1",
             "tl": "Kahon ng Kundun +1",
             "uk": "Коробка Кундуна +1",
+            "vi": "Hộp Kundun +1",
             "zh-TW": "昆頓之盒 +1"
           },
           "levels": [8, 8]
@@ -649,6 +670,7 @@
             "ru": "Коробка Кундуна +2",
             "tl": "Kahon ng Kundun +2",
             "uk": "Коробка Кундуна +2",
+            "vi": "Hộp Kundun +2",
             "zh-TW": "昆頓之盒 +2"
           },
           "levels": [9, 9]
@@ -665,6 +687,7 @@
             "ru": "Коробка Кундуна +3",
             "tl": "Kahon ng Kundun +3",
             "uk": "Коробка Кундуна +3",
+            "vi": "Hộp Kundun +3",
             "zh-TW": "昆頓之盒 +3"
           },
           "levels": [10, 10]
@@ -681,6 +704,7 @@
             "ru": "Коробка Кундуна +4",
             "tl": "Kahon ng Kundun +4",
             "uk": "Коробка Кундуна +4",
+            "vi": "Hộp Kundun +4",
             "zh-TW": "昆頓之盒 +4"
           },
           "levels": [11, 11]
@@ -697,6 +721,7 @@
             "ru": "Коробка Кундуна +5",
             "tl": "Kahon ng Kundun +5",
             "uk": "Коробка Кундуна +5",
+            "vi": "Hộp Kundun +5",
             "zh-TW": "昆頓之盒 +5"
           },
           "levels": [12, 12]
@@ -713,6 +738,7 @@
             "ru": "Сердце Темного Лорда",
             "tl": "Puso ng Dark Lord",
             "uk": "Серце Темного Лорда",
+            "vi": "Trái tim Chúa tể",
             "zh-TW": "黑暗領主之心"
           },
           "levels": [13, 13]
@@ -729,6 +755,7 @@
             "ru": "Синий счастливый мешочек",
             "tl": "Blue lucky pouch",
             "uk": "Синій мішечок на щастя",
+            "vi": "Túi may mắn xanh dương",
             "zh-TW": "藍色福袋"
           },
           "levels": [14, 14]
@@ -745,6 +772,7 @@
             "ru": "Красный счастливый мешочек",
             "tl": "Pulang lucky pouch",
             "uk": "Червоний щасливчик",
+            "vi": "Túi may mắn đỏ",
             "zh-TW": "紅色福袋"
           },
           "levels": [15, 15]
@@ -763,7 +791,8 @@
         "de": "Herz",
         "es": "Corazón",
         "pl": "Serce",
-        "pt": "Coração"
+        "pt": "Coração",
+        "vi": "Trái tim"
       },
       "description": [
         {
@@ -778,6 +807,7 @@
             "ru": "Зарегистрироваться можно отдав его NPC.",
             "tl": "Maaari kang magparehistro sa pamamagitan ng pagbibigay nito sa NPC",
             "uk": "Ви можете зареєструватися, передавши його NPC",
+            "vi": "Đưa cho NPC để đăng ký",
             "zh-TW": "交給NPC即可註冊"
           },
           "levels": [0, 1]
@@ -796,6 +826,7 @@
             "ru": "Дзен",
             "tl": "Zen",
             "uk": "Дзен",
+            "vi": "Zen",
             "zh-TW": "禪"
           },
           "levels": [0, 0]
@@ -812,6 +843,7 @@
             "ru": "Сердце",
             "tl": "Puso",
             "uk": "серце",
+            "vi": "Trái tim",
             "zh-TW": "心"
           },
           "levels": [1, 1]
@@ -828,6 +860,7 @@
             "ru": "Подарочный сертификат на событие Хаоса",
             "tl": "Chaos Event Gift Certificate",
             "uk": "Подарунковий сертифікат на подію Chaos",
+            "vi": "Phiếu Quà Sự Kiện Hỗn Nguyên",
             "zh-TW": "混沌活動禮券"
           },
           "levels": [2, 2]
@@ -929,7 +962,8 @@
         "de": "Zen",
         "es": "Zen",
         "pl": "Zen",
-        "pt": "Zen"
+        "pt": "Zen",
+        "vi": "Zen"
       },
       "groundLabels": [{"style": "zen"}],
       "width": 1,
@@ -1064,7 +1098,8 @@
         "de": "Heilmittel der Liebe",
         "es": "Remedio de Amor",
         "pl": "Lek Miłości",
-        "pt": "Remédio do amor"
+        "pt": "Remédio do amor",
+        "vi": "Phương thuốc tình yêu"
       },
       "width": 1,
       "height": 1,
@@ -1077,7 +1112,8 @@
         "de": "Rena",
         "es": "Rena",
         "pl": "Rena",
-        "pt": "Rena"
+        "pt": "Rena",
+        "vi": "Rena"
       },
       "description": [
         {
@@ -1092,6 +1128,7 @@
             "ru": "Используется в онлайн-мероприятии",
             "tl": "Ginamit sa online na kaganapan",
             "uk": "Використовується в онлайн-події",
+            "vi": "Dùng trong sự kiện trực tuyến",
             "zh-TW": "用於線上活動"
           },
           "levels": [1, 1]
@@ -1108,6 +1145,7 @@
             "ru": "Используется в событии «Мой друг».",
             "tl": "Ginamit sa kaganapang Aking Kaibigan.",
             "uk": "Використовується в події My Friend.",
+            "vi": "Dùng trong sự kiện Bạn Của Tôi.",
             "zh-TW": "在「我的朋友」活動中使用。"
           },
           "levels": [2, 2]
@@ -1124,6 +1162,7 @@
             "ru": "Использование при регистрации осады",
             "tl": "Gamitin sa pagpaparehistro ng pagkubkob",
             "uk": "Використання при реєстрації облоги",
+            "vi": "Dùng để đăng ký Công Thành",
             "zh-TW": "用於攻城登記"
           },
           "levels": [3, 3]
@@ -1154,6 +1193,7 @@
             "ru": "Камень",
             "tl": "Bato",
             "uk": "Камінь",
+            "vi": "Đá",
             "zh-TW": "結石"
           },
           "color": "yellow",
@@ -1171,6 +1211,7 @@
             "ru": "Камень Дружбы",
             "tl": "Bato ng Pagkakaibigan",
             "uk": "Камінь Дружби",
+            "vi": "Đá Tình Bạn",
             "zh-TW": "友誼之石"
           },
           "color": "yellow",
@@ -1188,6 +1229,7 @@
             "ru": "Знак лорда",
             "tl": "Tanda ng panginoon",
             "uk": "Знак владики",
+            "vi": "Dấu Hiệu Chúa Tể",
             "zh-TW": "主的標誌"
           },
           "color": "yellow",
@@ -1290,6 +1332,7 @@
             "ru": "Кольцо Почета",
             "tl": "Ring of Honor",
             "uk": "Перстень Пошани",
+            "vi": "Nhẫn Danh Dự",
             "zh-TW": "榮譽戒指"
           },
           "color": "yellow",
@@ -1352,6 +1395,7 @@
             "ru": "Темный камень",
             "tl": "Madilim na Bato",
             "uk": "Темний камінь",
+            "vi": "Viên Ngọc Cổ",
             "zh-TW": "暗黑石"
           },
           "color": "yellow",
@@ -1609,6 +1653,7 @@
             "ru": "Коробка конфет сиреневого цвета",
             "tl": "Lilac na kahon ng kendi",
             "uk": "Бузкова цукерниця",
+            "vi": "Hộp kẹo tím nhạt",
             "zh-TW": "紫丁香糖果盒"
           },
           "levels": [1, 1]
@@ -1659,6 +1704,7 @@
             "ru": "Коробочка апельсиновых конфет",
             "tl": "Kahon ng orange na kendi",
             "uk": "Помаранчева цукерниця",
+            "vi": "Hộp kẹo cam",
             "zh-TW": "橘色糖果盒"
           },
           "levels": [1, 1]
@@ -1709,6 +1755,7 @@
             "ru": "Коробка конфет темно-синего цвета",
             "tl": "Navy na kahon ng kendi",
             "uk": "Темно-синя цукерниця",
+            "vi": "Hộp kẹo xanh đậm",
             "zh-TW": "海軍藍糖果盒"
           },
           "levels": [1, 1]
@@ -2050,6 +2097,7 @@
             "ru": "Увеличение скорости атаки +{addOptionValue1}",
             "tl": "Tumaas ang Bilis ng Pag-atake +{addOptionValue1}",
             "uk": "Збільшення швидкості атаки +{addOptionValue1}",
+            "vi": "Tăng tốc độ tấn công +{addOptionValue1}",
             "zh-TW": "攻擊速度增加+{addOptionValue1}"
           },
           "color": "darkYellow"
@@ -2094,6 +2142,7 @@
             "ru": "Увеличение силы атаки +{addOptionValue1}",
             "tl": "Pagtaas ng Attack Power +{addOptionValue1}",
             "uk": "Збільшення сили атаки +{addOptionValue1}",
+            "vi": "Tăng sát thương +{addOptionValue1}",
             "zh-TW": "攻擊力增加+{addOptionValue1}"
           },
           "color": "darkYellow"
@@ -2138,6 +2187,7 @@
             "ru": "Увеличение защитной силы +{addOptionValue1}",
             "tl": "Pagtaas ng Defense Power +{addOptionValue1}",
             "uk": "Збільшення сили захисту +{addOptionValue1}",
+            "vi": "Tăng phòng thủ +{addOptionValue1}",
             "zh-TW": "防禦力增加+{addOptionValue1}"
           },
           "color": "darkYellow"
@@ -2182,6 +2232,7 @@
             "ru": "Увеличить макс. жизнь +{addOptionValue1}",
             "tl": "Taasan ang max. buhay +{addOptionValue1}",
             "uk": "Збільшити макс. життя +{addOptionValue1}",
+            "vi": "Tăng HP tối đa +{addOptionValue1}",
             "zh-TW": "增加最大生命+{addOptionValue1}"
           },
           "color": "darkYellow"
@@ -2226,6 +2277,7 @@
             "ru": "Увеличить макс. мана +{addOptionValue1}",
             "tl": "Taasan ang max. mana +{addOptionValue1}",
             "uk": "Збільшити макс. мана +{addOptionValue1}",
+            "vi": "Tăng Mana tối đa +{addOptionValue1}",
             "zh-TW": "增加最大法力+{addOptionValue1}"
           },
           "color": "darkYellow"
@@ -2291,6 +2343,7 @@
             "ru": "Компания GM подарила эту специальную коробку.",
             "tl": "Niregalo ni GM ang espesyal na kahon na ito.",
             "uk": "GM подарував цю особливу коробку.",
+            "vi": "GM tặng bạn chiếc hộp đặc biệt này.",
             "zh-TW": "通用汽車贈送了這個特殊的盒子。"
           },
           "after": "options"
@@ -2329,6 +2382,7 @@
             "ru": "Увеличивает коэффициент комбинации, но только до максимального коэффициента.",
             "tl": "Pinapataas ang rate ng kumbinasyon, ngunit hanggang sa maximum na rate lamang.",
             "uk": "Збільшує швидкість комбінації, але лише до максимальної швидкості.",
+            "vi": "Tăng tỉ lệ kết hợp, nhưng không quá mức tối đa.",
             "zh-TW": "增加組合速率，但僅達最大速率。"
           },
           "color": "blue"
@@ -2345,6 +2399,7 @@
             "ru": "{durability}% Увеличение шанса успешной комбинации",
             "tl": "{durability}% Pagtaas ng rate ng tagumpay ng kumbinasyon",
             "uk": "{durability}% Збільшення рівня успіху комбінації",
+            "vi": "Tăng tỉ lệ kết hợp thành công {durability}%",
             "zh-TW": "{durability}% 組合成功率提升"
           },
           "when": ["durability"]
@@ -2395,7 +2450,8 @@
         "de": "Grüne Chaosbox",
         "es": "Caja de Caos Verde",
         "pl": "Zielona Szkatuła Chaosu",
-        "pt": "Caixa do caos verde"
+        "pt": "Caixa do caos verde",
+        "vi": "Hộp Hỗn Nguyên Xanh Lá"
       },
       "width": 1,
       "height": 1,
@@ -2408,7 +2464,8 @@
         "de": "Rote Chaosbox",
         "es": "Caja de Caos Roja",
         "pl": "Czerwona Szkatuła Chaosu",
-        "pt": "Caixa do caos vermelha"
+        "pt": "Caixa do caos vermelha",
+        "vi": "Hộp Hỗn Nguyên Đỏ"
       },
       "width": 1,
       "height": 1,
@@ -2421,7 +2478,8 @@
         "de": "Lila Chaosbox",
         "es": "Caja de Caos Púrpura",
         "pl": "Fioletowa Szkatuła Chaosu",
-        "pt": "Caixa do caos roxa"
+        "pt": "Caixa do caos roxa",
+        "vi": "Hộp Hỗn Nguyên Tím"
       },
       "width": 1,
       "height": 1,
@@ -2434,7 +2492,8 @@
         "de": "Ticket für seltenen Gegenstand 1",
         "es": "Boleto de Ítem Raro1",
         "pl": "Bilet na rzadki przedmiot 1",
-        "pt": "Bilhete de item raro1"
+        "pt": "Bilhete de item raro1",
+        "vi": "Vé vật phẩm hiếm 1"
       },
       "tags": ["cashShop"],
       "description": [
@@ -2460,7 +2519,8 @@
         "de": "Ticket für seltenen Gegenstand 2",
         "es": "Boleto de Ítem Raro2",
         "pl": "Bilet na rzadki przedmiot 2",
-        "pt": "Bilhete de item raro2"
+        "pt": "Bilhete de item raro2",
+        "vi": "Vé vật phẩm hiếm 2"
       },
       "tags": ["cashShop"],
       "description": [
@@ -2486,7 +2546,8 @@
         "de": "Ticket für seltenen Gegenstand 3",
         "es": "Boleto de Ítem Raro3",
         "pl": "Bilet na rzadki przedmiot 3",
-        "pt": "Bilhete de item raro3"
+        "pt": "Bilhete de item raro3",
+        "vi": "Vé vật phẩm hiếm 3"
       },
       "tags": ["cashShop"],
       "description": [
@@ -2512,7 +2573,8 @@
         "de": "Ticket für seltenen Gegenstand 4",
         "es": "Boleto de Ítem Raro4",
         "pl": "Bilet na rzadki przedmiot 4",
-        "pt": "Bilhete de item raro4"
+        "pt": "Bilhete de item raro4",
+        "vi": "Vé vật phẩm hiếm 4"
       },
       "tags": ["cashShop"],
       "description": [
@@ -2538,7 +2600,8 @@
         "de": "Ticket für seltenen Gegenstand 5",
         "es": "Boleto de Ítem Raro5",
         "pl": "Bilet na rzadki przedmiot 5",
-        "pt": "Bilhete de item raro5"
+        "pt": "Bilhete de item raro5",
+        "vi": "Vé vật phẩm hiếm 5"
       },
       "tags": ["cashShop"],
       "description": [
@@ -2600,6 +2663,7 @@
             "ru": "Скорость мобильности снижается при достижении.",
             "tl": "Ang bilis ng paggalaw ay bumababa kapag nakamit.",
             "uk": "Швидкість рухливості знижується після досягнення.",
+            "vi": "Giảm tốc độ di chuyển khi nhận được.",
             "zh-TW": "成就後移動速度會降低。"
           },
           "color": "blue"
@@ -2787,6 +2851,7 @@
             "ru": "Мгновенно восстанавливает HP на 100% i.",
             "tl": "Ibinabalik ang HP nang 100% i kaagad.",
             "uk": "Негайно відновлює HP на 100% i.",
+            "vi": "Hồi ngay 100% HP.",
             "zh-TW": "立即恢復HP 100% i。"
           },
           "color": "blue"
@@ -2830,6 +2895,7 @@
             "ru": "Мгновенно восстанавливает ману на 100% i.",
             "tl": "Ibinabalik ang Mana ng 100% i kaagad.",
             "uk": "Негайно відновлює ману на 100% i.",
+            "vi": "Hồi ngay 100% Mana.",
             "zh-TW": "立即恢復 100% i 法力。"
           },
           "color": "blue"
@@ -2869,6 +2935,7 @@
             "ru": "Увеличивает скорость атаки на {addOptionValue1}.",
             "tl": "Pinapataas ng {addOptionValue1} ang Bilis ng Pag-atake",
             "uk": "Збільшує швидкість атаки на {addOptionValue1}",
+            "vi": "Tăng tốc độ tấn công thêm {addOptionValue1}",
             "zh-TW": "攻擊速度增加 {addOptionValue1}"
           },
           "color": "blue"
@@ -2912,6 +2979,7 @@
             "ru": "Увеличивает защиту на {addOptionValue1}.",
             "tl": "Pinapataas ang Depensa ng {addOptionValue1}",
             "uk": "Збільшує захист на {addOptionValue1}",
+            "vi": "Tăng phòng thủ thêm {addOptionValue1}",
             "zh-TW": "防禦力增加 {addOptionValue1}"
           },
           "color": "blue"
@@ -2955,6 +3023,7 @@
             "ru": "Увеличивает силу атаки на {addOptionValue1}.",
             "tl": "Pinapataas ng {addOptionValue1} ang Attack Power",
             "uk": "Збільшує силу атаки на {addOptionValue1}",
+            "vi": "Tăng sát thương thêm {addOptionValue1}",
             "zh-TW": "攻擊力增加 {addOptionValue1}"
           },
           "color": "blue"
@@ -2998,6 +3067,7 @@
             "ru": "Увеличивает волшебство на {addOptionValue1}",
             "tl": "Pinapataas ang Wizardry ng {addOptionValue1}",
             "uk": "Збільшує Wizardry на {addOptionValue1}",
+            "vi": "Tăng phép thuật thêm {addOptionValue1}",
             "zh-TW": "增加巫術 {addOptionValue1}"
           },
           "color": "blue"
@@ -3041,6 +3111,7 @@
             "ru": "Увеличивает HP на {addOptionValue1}.",
             "tl": "Tumataas ang HP ng {addOptionValue1}",
             "uk": "Збільшує HP на {addOptionValue1}",
+            "vi": "Tăng HP thêm {addOptionValue1}",
             "zh-TW": "HP 增加 {addOptionValue1}"
           },
           "color": "blue"
@@ -3084,6 +3155,7 @@
             "ru": "Увеличивает ману на {addOptionValue1}.",
             "tl": "Pinapataas ang Mana ng {addOptionValue1}",
             "uk": "Збільшує ману на {addOptionValue1}",
+            "vi": "Tăng Mana thêm {addOptionValue1}",
             "zh-TW": "法力增加 {addOptionValue1}"
           },
           "color": "blue"
@@ -3131,6 +3203,7 @@
             "ru": "Прирост силы +{addOptionValue1}",
             "tl": "Pagtaas ng lakas +{addOptionValue1}",
             "uk": "Приріст сили +{addOptionValue1}",
+            "vi": "Tăng sức mạnh +{addOptionValue1}",
             "zh-TW": "強度增量+{addOptionValue1}"
           },
           "color": "blue"
@@ -3191,6 +3264,7 @@
             "ru": "Увеличение быстроты +{addOptionValue1}",
             "tl": "Pagtaas ng bilis +{addOptionValue1}",
             "uk": "Приріст швидкості +{addOptionValue1}",
+            "vi": "Tăng nhanh nhẹn +{addOptionValue1}",
             "zh-TW": "速度增量+{addOptionValue1}"
           },
           "color": "blue"
@@ -3251,6 +3325,7 @@
             "ru": "прирост выносливости +{addOptionValue1}",
             "tl": "pagtaas ng tibay +{addOptionValue1}",
             "uk": "приріст витривалості +{addOptionValue1}",
+            "vi": "Tăng thể lực +{addOptionValue1}",
             "zh-TW": "體力增量+{addOptionValue1}"
           },
           "color": "blue"
@@ -3311,6 +3386,7 @@
             "ru": "Приращение энергии +{addOptionValue1}",
             "tl": "Pagtaas ng enerhiya +{addOptionValue1}",
             "uk": "Приріст енергії +{addOptionValue1}",
+            "vi": "Tăng năng lượng +{addOptionValue1}",
             "zh-TW": "能量增量+{addOptionValue1}"
           },
           "color": "blue"
@@ -3371,6 +3447,7 @@
             "ru": "Приращение управления +{addOptionValue1}",
             "tl": "Kontrolin ang pagtaas +{addOptionValue1}",
             "uk": "Приріст контролю +{addOptionValue1}",
+            "vi": "Tăng Charisma +{addOptionValue1}",
             "zh-TW": "控制增量+{addOptionValue1}"
           },
           "color": "blue"
@@ -3394,6 +3471,7 @@
             "ru": "Используйте только Темного Лорда.",
             "tl": "Dark Lord gamitin lang.",
             "uk": "Темний Лорд використовувати тільки.",
+            "vi": "Chỉ dành cho Chúa Tể.",
             "zh-TW": "僅限黑暗領主使用。"
           },
           "color": "yellow"
@@ -3425,7 +3503,8 @@
         "de": "Ticket für seltenen Gegenstand",
         "es": "Boleto de Ítem Raro",
         "pl": "Bilet na rzadki przedmiot",
-        "pt": "Bilhete de item raro"
+        "pt": "Bilhete de item raro",
+        "vi": "Vé vật phẩm hiếm"
       },
       "description": [
         {
@@ -3482,6 +3561,7 @@
             "ru": "700 Максимальное приращение маны",
             "tl": "700 Maximum Mana increment",
             "uk": "700 Максимальний приріст мани",
+            "vi": "Tăng 700 Mana tối đa",
             "zh-TW": "700 最大法力增量"
           },
           "color": "blue"
@@ -3521,6 +3601,7 @@
             "ru": "700 максимального увеличения жизни",
             "tl": "700 Maximum Life increment",
             "uk": "700 Максимальний приріст життя",
+            "vi": "Tăng 700 HP tối đa",
             "zh-TW": "700 最大生命增量"
           },
           "color": "blue"
@@ -3560,6 +3641,7 @@
             "ru": "Увеличение силы атаки +40.",
             "tl": "Pagtaas ng lakas ng pag-atake +40",
             "uk": "Приріст сили атаки +40",
+            "vi": "Tăng sát thương +40",
             "zh-TW": "攻擊力增量+40"
           },
           "color": "blue"
@@ -3583,7 +3665,8 @@
         "de": "Weißer Kirschblütenzweig",
         "es": "Rama Blanca Flor de Cerezo",
         "pl": "Biała gałązka kwitnącej wiśni",
-        "pt": "Galho de cereja branco"
+        "pt": "Galho de cereja branco",
+        "vi": "Nhánh hoa anh đào trắng"
       },
       "description": [
         {
@@ -3607,7 +3690,8 @@
         "de": "Roter Kirschblütenzweig",
         "es": "Rama Roja de Flor de Cerezo",
         "pl": "Czerwona gałązka kwitnącej wiśni",
-        "pt": "Galho de cereja vermelho"
+        "pt": "Galho de cereja vermelho",
+        "vi": "Nhánh hoa anh đào đỏ"
       },
       "description": [
         {
@@ -3751,6 +3835,7 @@
             "ru": "Мгновенно восстанавливает HP на 65% i.",
             "tl": "Ibinabalik ang HP nang 65% i kaagad.",
             "uk": "Відновлює HP на 65% iмразово.",
+            "vi": "Hồi ngay 65% HP.",
             "zh-TW": "立即恢復生命值65% i。"
           },
           "color": "blue"
@@ -3817,6 +3902,7 @@
             "ru": "Минимум +10–+15 повышение уровня предмета.",
             "tl": "Pinakamababang +10 - +15 na antas ng pag-upgrade ng item",
             "uk": "Мінімальне підвищення рівня +10 - +15",
+            "vi": "Khi nâng cấp vật phẩm từ +10 đến +15,",
             "zh-TW": "最低 +10 - +15 級物品升級"
           },
           "color": "blue"
@@ -3833,6 +3919,7 @@
             "ru": "блокирует рассеивание предмета.",
             "tl": "hinaharangan ang pagwawaldas ng item.",
             "uk": "блокує розсіювання предмета.",
+            "vi": "giữ cho vật phẩm không bị mất.",
             "zh-TW": "阻止物品耗散。"
           },
           "color": "purple"
@@ -3849,6 +3936,7 @@
             "ru": "+10~+15 При обновлении предмета уровня поместите его в окно комбинации.",
             "tl": "+10~+15 Kapag nag-a-upgrade ng item sa antas, mangyaring ilagay ito sa window ng kumbinasyon.",
             "uk": "+10~+15 Під час підвищення рівня предмета, будь ласка, помістіть його у вікно комбінацій.",
+            "vi": "Đặt vào cửa sổ kết hợp khi nâng cấp vật phẩm +10~+15.",
             "zh-TW": "+10~+15 升級等級項目時請將其放在組合視窗中。"
           },
           "color": "purple"
@@ -3888,6 +3976,7 @@
             "ru": "Увеличивает критический урон на 20%",
             "tl": "Pinapataas ng 20% ang Kritikal na Pinsala",
             "uk": "Збільшує критичну шкоду на 20%",
+            "vi": "Tăng sát thương chí mạng thêm 20%",
             "zh-TW": "暴擊傷害增加 20%"
           },
           "color": "blue"
@@ -3931,6 +4020,7 @@
             "ru": "Увеличивает отличный урон на 20%",
             "tl": "Pinapataas ng 20% ang Napakahusay na Pinsala",
             "uk": "Збільшує чудову шкоду на 20%",
+            "vi": "Tăng sát thương hoàn hảo thêm 20%",
             "zh-TW": "優秀傷害增加20%"
           },
           "color": "blue"
@@ -3971,7 +4061,8 @@
         "de": "Glücksmünze",
         "es": "Moneda de la Suerte",
         "pl": "Szczęśliwa moneta",
-        "pt": "Moeda da sorte"
+        "pt": "Moeda da sorte",
+        "vi": "Đồng Xu May Mắn"
       },
       "description": [
         {
@@ -3990,6 +4081,7 @@
             "ru": "Зарегистрируйтесь у NPC, чтобы получать различные подарки.",
             "tl": "Magrehistro sa NPC upang makatanggap ng iba't ibang mga regalo.",
             "uk": "Зареєструйтесь у NPC, щоб отримувати різні подарунки.",
+            "vi": "Đăng ký với NPC để nhận nhiều phần quà.",
             "zh-TW": "註冊NPC即可領取各種禮物。"
           },
           "color": "blue",
@@ -4035,6 +4127,7 @@
             "ru": "Это потертый листок бумаги с непонятным текстом.",
             "tl": "Isa itong pagod na papel na naglalaman ng hindi maintindihang teksto.",
             "uk": "Це потертий аркуш паперу з незрозумілим текстом.",
+            "vi": "Mảnh giấy sờn cũ với những dòng chữ khó hiểu.",
             "zh-TW": "這是一張破舊的紙，上面寫著難以理解的文字。"
           }
         }
@@ -4076,6 +4169,7 @@
             "ru": "В нем содержатся планы Гайона по разрушению империи.",
             "tl": "Naglalaman ito ng mga plano ni Gaion para sa pagkawasak ng imperyo",
             "uk": "Він містить плани Гайона щодо знищення імперії",
+            "vi": "Ghi kế hoạch hủy diệt đế quốc của Gaion",
             "zh-TW": "它包含蓋昂毀滅帝國的計劃"
           }
         },
@@ -4091,6 +4185,7 @@
             "ru": "и заказы для Стражей Империи.",
             "tl": "at mga order para sa Empire Guardians.",
             "uk": "і накази для Вартових Імперії.",
+            "vi": "và mệnh lệnh cho các Hộ Vệ Hoàng Gia.",
             "zh-TW": "以及帝國守護者的命令。"
           }
         },
@@ -4106,6 +4201,7 @@
             "ru": "Вы можете войти в Крепость Хранителей Империи.",
             "tl": "Maaari kang pumasok sa Fortress of Empire Guardians.",
             "uk": "Ви можете увійти до Фортеці Вартових Імперії.",
+            "vi": "Bạn có thể vào Pháo Đài Hộ Vệ Hoàng Gia.",
             "zh-TW": "您可以進入帝國守護者要塞。"
           }
         }
@@ -4314,6 +4410,7 @@
             "ru": "Неразрушимый металлический секромикон",
             "tl": "Hindi Masisirang Metal Secromicon",
             "uk": "Непорушний металевий секромікон",
+            "vi": "Secromicon bằng kim loại không thể phá hủy",
             "zh-TW": "堅不可摧的金屬 Secromicon"
           }
         },
@@ -4329,6 +4426,7 @@
             "ru": "Содержит информацию об исследованиях Великого Волшебника Этраму Леноса.",
             "tl": "Naglalaman ng impormasyon tungkol sa pananaliksik ni Grand Wizard Etramu Lenos.",
             "uk": "Містить інформацію про дослідження великого чарівника Етраму Леноса.",
+            "vi": "Ghi chép nghiên cứu của Đại Pháp Sư Etramu Lenos.",
             "zh-TW": "包含大巫師埃特拉姆·萊諾斯研究的資訊。"
           }
         }
@@ -4384,6 +4482,7 @@
             "ru": "Это единственное, что заставит Лугарда помочь вам.",
             "tl": "Iyan lang ang makakatutulong sa iyo ni Lugard",
             "uk": "Це єдине, що змусить Лугарда вам допомогти",
+            "vi": "Chỉ vật này mới khiến Lugard giúp bạn",
             "zh-TW": "這是唯一能讓盧加德幫助你的事情"
           },
           "color": "darkBlue"
@@ -4400,6 +4499,7 @@
             "ru": "войдите в зону Доппельгангера.",
             "tl": "pumasok sa lugar ng Doppelganger.",
             "uk": "увійдіть у зону Doppelganger.",
+            "vi": "vào khu vực Doppelganger.",
             "zh-TW": "進入分身區域。"
           },
           "color": "darkBlue"
@@ -4442,6 +4542,7 @@
             "ru": "Вы можете создать комбинацию Гоблина с Запечатанной Серебряной Коробкой, чтобы создать Серебряную Коробку.",
             "tl": "Maaari kang gumawa ng kumbinasyon ng Goblin na may Sealed Silver Box para gumawa ng Silver Box.",
             "uk": "Ви можете поєднати Гобліна з Запечатаною Срібною Скринькою, щоб створити Срібну Скриньку.",
+            "vi": "Kết hợp với Hộp Bạc Niêm Phong ở Goblin để tạo Hộp Bạc.",
             "zh-TW": "您可以將哥布林與密封銀盒進行組合來創建銀盒。"
           }
         }
@@ -4480,6 +4581,7 @@
             "ru": "Вы можете создать комбинацию Гоблина с Запечатанной Золотой Коробкой, чтобы создать Золотую Коробку.",
             "tl": "Maaari kang gumawa ng kumbinasyon ng Goblin na may Sealed Golden Box para gumawa ng Golden Box.",
             "uk": "Ви можете створити комбінацію гобліна із запечатаною золотою скринькою, щоб створити золоту скриньку.",
+            "vi": "Kết hợp với Hộp Vàng Niêm Phong ở Goblin để tạo Hộp Vàng.",
             "zh-TW": "您可以將哥布林與密封金盒進行組合來創建金盒。"
           }
         }
@@ -4501,7 +4603,8 @@
         "de": "Rücksetzung der Meisterfähigkeiten",
         "es": "Reinicio de Habilidad Maestra",
         "pl": "Reset umiejętności mistrzowskich",
-        "pt": "Reinic. de Habilidade Mestre"
+        "pt": "Reinic. de Habilidade Mestre",
+        "vi": "Tẩy Kỹ Năng Bậc Thầy"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4520,7 +4623,8 @@
         "de": "Anpassung der Werte",
         "es": "Ajuste de Estadísticas",
         "pl": "Korekta statystyk",
-        "pt": "Ajuste de atributos"
+        "pt": "Ajuste de atributos",
+        "vi": "Điều Chỉnh Chỉ Số"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4539,7 +4643,8 @@
         "de": "Charakter-Umzugsdienst",
         "es": "Cuarto Fragmento Secromicon",
         "pl": "Usługa przeniesienia postaci",
-        "pt": "Serviço Nova Local. de Pers."
+        "pt": "Serviço Nova Local. de Pers.",
+        "vi": "Dịch Vụ Chuyển Nhân Vật"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4558,7 +4663,8 @@
         "de": "Charakter-Umbenennungsdienst",
         "es": "Servicio Renombrar Personaje",
         "pl": "Usługa zmiany imienia postaci",
-        "pt": "Serviço Novo Nome do Pers."
+        "pt": "Serviço Novo Nome do Pers.",
+        "vi": "Dịch Vụ Đổi Tên Nhân Vật"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4577,7 +4683,8 @@
         "de": "Server-Umzugsdienst",
         "es": "Servicio Reubicar Servidor",
         "pl": "Usługa przeniesienia na inny serwer",
-        "pt": "Serviço Nova Local. de Serv."
+        "pt": "Serviço Nova Local. de Serv.",
+        "vi": "Dịch Vụ Chuyển Máy Chủ"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4596,7 +4703,8 @@
         "de": "Premiumpaket",
         "es": "Paquete Premium",
         "pl": "Pakiet Premium",
-        "pt": "Pacote Premium"
+        "pt": "Pacote Premium",
+        "vi": "Gói Cao Cấp"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4632,6 +4740,7 @@
             "ru": "Вы можете получить очки гоблинов, используя хранилище магазина предметов MU.",
             "tl": "Maaari kang makakuha ng Goblin Points sa pamamagitan ng paggamit ng storage ng MU Item Shop.",
             "uk": "Ви можете отримати бали гоблінів, використовуючи сховище MU Item Shop.",
+            "vi": "Dùng trong kho của Cửa Hàng Vật Phẩm để nhận Điểm Goblin.",
             "zh-TW": "您可以使用 MU 物品商店的存儲來獲取哥布林點數。"
           }
         }
@@ -4669,6 +4778,7 @@
             "ru": "Вы можете создать комбинацию Гоблина с Золотым ключом, чтобы создать Золотую шкатулку.",
             "tl": "Maaari kang gumawa ng kumbinasyon ng Goblin gamit ang isang Gold Key upang lumikha ng isang Golden Box.",
             "uk": "Ви можете створити комбінацію гобліна із золотим ключем, щоб створити золоту скриньку.",
+            "vi": "Kết hợp với Chìa Khóa Vàng ở Goblin để tạo Hộp Vàng.",
             "zh-TW": "您可以將哥布林與金鑰匙組合來創建金盒子。"
           }
         }
@@ -4703,6 +4813,7 @@
             "ru": "Вы можете создать комбинацию гоблина с серебряным ключом, чтобы создать серебряную шкатулку.",
             "tl": "Maaari kang gumawa ng kumbinasyon ng Goblin na may Silver Key para gumawa ng Silver Box.",
             "uk": "Ви можете створити комбінацію гобліна зі срібним ключем, щоб створити срібну скриню.",
+            "vi": "Kết hợp với Chìa Khóa Bạc ở Goblin để tạo Hộp Bạc.",
             "zh-TW": "您可以將哥布林與銀鑰匙組合來創建銀盒子。"
           }
         }
@@ -4770,7 +4881,8 @@
         "de": "Paketbox",
         "es": "Caja de Paquete",
         "pl": "Paczka",
-        "pt": "Caixa de pacote"
+        "pt": "Caixa de pacote",
+        "vi": "Hộp Quà"
       },
       "width": 1,
       "height": 1,
@@ -4783,7 +4895,8 @@
         "de": "30-Tage-Pass",
         "es": "Pase por 30 días",
         "pl": "Karnet 30-dniowy",
-        "pt": "Passe de 30 dias"
+        "pt": "Passe de 30 dias",
+        "vi": "Thẻ 30 Ngày"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4802,7 +4915,8 @@
         "de": "90-Tage-Pass",
         "es": "Pase por 90 días",
         "pl": "Karnet 90-dniowy",
-        "pt": "Passe de 90 dias"
+        "pt": "Passe de 90 dias",
+        "vi": "Thẻ 90 Ngày"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4821,7 +4935,8 @@
         "de": "30-Tage-Pass - Punkte",
         "es": "Puntos - Pase por 30 días",
         "pl": "Karnet 30-dniowy – punkty",
-        "pt": "Passe de 30 dias - Pontos"
+        "pt": "Passe de 30 dias - Pontos",
+        "vi": "Thẻ 30 Ngày - Điểm"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4840,7 +4955,8 @@
         "de": "90-Tage-Pass - Punkte",
         "es": "Puntos - Pase por 90 días",
         "pl": "Karnet 90-dniowy – punkty",
-        "pt": "Passe de 90 dias - Pontos"
+        "pt": "Passe de 90 dias - Pontos",
+        "vi": "Thẻ 90 Ngày - Điểm"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4859,7 +4975,8 @@
         "de": "3-Stunden-Pass",
         "es": "Pase por 3 horas",
         "pl": "Karnet 3-godzinny",
-        "pt": "Passe de 3 horas"
+        "pt": "Passe de 3 horas",
+        "vi": "Thẻ 3 Giờ"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4878,7 +4995,8 @@
         "de": "5-Stunden-Pass",
         "es": "Pase por 5 horas",
         "pl": "Karnet 5-godzinny",
-        "pt": "Passe de 5 horas"
+        "pt": "Passe de 5 horas",
+        "vi": "Thẻ 5 Giờ"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4897,7 +5015,8 @@
         "de": "10-Stunden-Pass",
         "es": "Pase por 10 horas",
         "pl": "Karnet 10-godzinny",
-        "pt": "Passe de 10 horas"
+        "pt": "Passe de 10 horas",
+        "vi": "Thẻ 10 Giờ"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4937,6 +5056,7 @@
             "ru": "Восстанавливает SD на 65% i сразу.",
             "tl": "Ibinabalik kaagad ang SD nang 65% i.",
             "uk": "Миттєво відновлює SD на 65% i.",
+            "vi": "Hồi ngay 65% SD.",
             "zh-TW": "立即恢復 SD 65% i。"
           },
           "color": "blue"
@@ -4958,7 +5078,8 @@
         "de": "Paketbox A",
         "es": "Caja de Paquete A",
         "pl": "Paczka A",
-        "pt": "Caixa de pacote A"
+        "pt": "Caixa de pacote A",
+        "vi": "Hộp Quà A"
       },
       "tags": ["cashShop"],
       "description": [
@@ -4982,7 +5103,8 @@
         "de": "Paketbox B",
         "es": "Caja de Paquete B",
         "pl": "Paczka B",
-        "pt": "Caixa de pacote B"
+        "pt": "Caixa de pacote B",
+        "vi": "Hộp Quà B"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5006,7 +5128,8 @@
         "de": "Paketbox C",
         "es": "Caja de Paquete C",
         "pl": "Paczka C",
-        "pt": "Caixa de pacote C"
+        "pt": "Caixa de pacote C",
+        "vi": "Hộp Quà C"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5030,7 +5153,8 @@
         "de": "Paketbox D",
         "es": "Caja de Paquete D",
         "pl": "Paczka D",
-        "pt": "Caixa de pacote D"
+        "pt": "Caixa de pacote D",
+        "vi": "Hộp Quà D"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5054,7 +5178,8 @@
         "de": "Paketbox E",
         "es": "Caja de Paquete E",
         "pl": "Paczka E",
-        "pt": "Caixa de pacote E"
+        "pt": "Caixa de pacote E",
+        "vi": "Hộp Quà E"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5078,7 +5203,8 @@
         "de": "Paketbox F",
         "es": "Caja de Paquete F",
         "pl": "Paczka F",
-        "pt": "Caixa de pacote F"
+        "pt": "Caixa de pacote F",
+        "vi": "Hộp Quà F"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5123,6 +5249,7 @@
             "ru": "Макс. Увеличение HP +100",
             "tl": "Max. Tumaas ang HP +100",
             "uk": "Макс. HP збільшення +100",
+            "vi": "Tăng HP tối đa +100",
             "zh-TW": "最大限度。生命值增加+100"
           },
           "color": "blue"
@@ -5243,7 +5370,8 @@
         "de": "Ticket für seltenen Gegenstand 7",
         "es": "Boleto de Ítem Raro 7",
         "pl": "Bilet na rzadki przedmiot 7",
-        "pt": "Bilhete de item raro7"
+        "pt": "Bilhete de item raro7",
+        "vi": "Vé vật phẩm hiếm 7"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5269,7 +5397,8 @@
         "de": "Ticket für seltenen Gegenstand 8",
         "es": "Boleto de Ítem Raro 8",
         "pl": "Bilet na rzadki przedmiot 8",
-        "pt": "Bilhete de item raro8"
+        "pt": "Bilhete de item raro8",
+        "vi": "Vé vật phẩm hiếm 8"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5295,7 +5424,8 @@
         "de": "Ticket für seltenen Gegenstand 9",
         "es": "Boleto de Ítem Raro 9",
         "pl": "Bilet na rzadki przedmiot 9",
-        "pt": "Bilhete de item raro9"
+        "pt": "Bilhete de item raro9",
+        "vi": "Vé vật phẩm hiếm 9"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5321,7 +5451,8 @@
         "de": "Ticket für seltenen Gegenstand 10",
         "es": "Boleto de Ítem Raro 10",
         "pl": "Bilet na rzadki przedmiot 10",
-        "pt": "Bilhete de item raro10"
+        "pt": "Bilhete de item raro10",
+        "vi": "Vé vật phẩm hiếm 10"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5347,7 +5478,8 @@
         "de": "Ticket für seltenen Gegenstand 11",
         "es": "Boleto de Ítem Raro 11",
         "pl": "Bilet na rzadki przedmiot 11",
-        "pt": "Bilhete de item raro11"
+        "pt": "Bilhete de item raro11",
+        "vi": "Vé vật phẩm hiếm 11"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5373,7 +5505,8 @@
         "de": "Ticket für seltenen Gegenstand 12",
         "es": "Boleto de Ítem Raro 12",
         "pl": "Bilet na rzadki przedmiot 12",
-        "pt": "Bilhete de item raro12"
+        "pt": "Bilhete de item raro12",
+        "vi": "Vé vật phẩm hiếm 12"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5399,7 +5532,8 @@
         "de": "Auftragsschreiben Lv. 1",
         "es": "Nivel 1 Carta de Petición",
         "pl": "List z prośbą (poz. 1)",
-        "pt": "Nvl. 1Carta de Requisição"
+        "pt": "Nvl. 1Carta de Requisição",
+        "vi": "Thư Yêu Cầu Cấp 1"
       },
       "width": 1,
       "height": 2,
@@ -5412,7 +5546,8 @@
         "de": "Abschlusszertifikat Lv. 1",
         "es": "Nivel 1 Certificado",
         "pl": "Świadectwo ukończenia (poz. 1)",
-        "pt": "Nvl. 1 Completada"
+        "pt": "Nvl. 1 Completada",
+        "vi": "Chứng Chỉ Hoàn Thành Cấp 1"
       },
       "width": 1,
       "height": 2,
@@ -5446,7 +5581,8 @@
         "de": "Kalt-Stein",
         "es": "Piedra Kalt",
         "pl": "Kamień Kalt",
-        "pt": "Pedra Kalt"
+        "pt": "Pedra Kalt",
+        "vi": "Đá Kalt"
       },
       "description": [
         {
@@ -5466,7 +5602,8 @@
         "de": "Tantalos' Rüstung",
         "es": "Armadura de Tantalos",
         "pl": "Zbroja Tantalosa",
-        "pt": "Armadura de Tântalos"
+        "pt": "Armadura de Tântalos",
+        "vi": "Giáp của Tantalos"
       },
       "description": [
         {
@@ -5486,7 +5623,8 @@
         "de": "Verbrannte Keule des Mörders",
         "es": "Garrote de Asesinos Calcinados",
         "pl": "Spalona Maczuga Mordercy",
-        "pt": "Porrete de Assassino Queimado"
+        "pt": "Porrete de Assassino Queimado",
+        "vi": "Chùy Cháy của Murderer"
       },
       "description": [
         {
@@ -5506,7 +5644,8 @@
         "de": "Grüne Box",
         "es": "Caja verde",
         "pl": "Zielona szkatuła",
-        "pt": "Caixa verde"
+        "pt": "Caixa verde",
+        "vi": "Hộp Xanh Lá"
       },
       "width": 1,
       "height": 1,
@@ -5520,7 +5659,8 @@
         "de": "Rote Box",
         "es": "Caja roja",
         "pl": "Czerwona szkatuła",
-        "pt": "Caixa vermelha"
+        "pt": "Caixa vermelha",
+        "vi": "Hộp Đỏ"
       },
       "width": 1,
       "height": 1,
@@ -5534,7 +5674,8 @@
         "de": "Lila Box",
         "es": "Caja púrpura",
         "pl": "Fioletowa szkatuła",
-        "pt": "Caixa roxa"
+        "pt": "Caixa roxa",
+        "vi": "Hộp Tím"
       },
       "width": 1,
       "height": 1,

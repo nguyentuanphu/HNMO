@@ -2638,4 +2638,16 @@
   <data name="BulletinBoardTalkPlugIn_Description" xml:space="preserve">
     <value>Mở cửa sổ tìm kiếm Cửa hàng cá nhân khi nói chuyện với Bảng tin ở Chợ Loren.</value>
   </data>
+  <data name="JewelBankPlugIn_Name" xml:space="preserve">
+    <value>Ngân hàng ngọc HNMO</value>
+  </data>
+  <data name="JewelBankPlugIn_Description" xml:space="preserve">
+    <value>Gửi và rút ngọc Bless, Soul, Life, Creation, Chaos và ngọc tùy biến theo tài khoản, kèm xóa bảng kỹ năng Master (mặc định tắt).</value>
+  </data>
+  <data name="PlayerRankingPlugIn_Name" xml:space="preserve">
+    <value>Bảng xếp hạng &amp; Cộng điểm nhanh HNMO</value>
+  </data>
+  <data name="PlayerRankingPlugIn_Description" xml:space="preserve">
+    <value>Cung cấp bảng xếp hạng trong game (Top nhân vật, Trực tuyến, Bang hội, Sự kiện) và cửa sổ cộng nhiều điểm chỉ số.</value>
+  </data>
 </root>

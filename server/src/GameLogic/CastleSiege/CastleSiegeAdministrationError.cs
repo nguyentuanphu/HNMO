@@ -95,6 +95,11 @@ public enum CastleSiegeAdministrationError
     RewardOutOfRange,
 
     /// <summary>
+    /// The number of Lord's Mixes is negative, or its period is unknown.
+    /// </summary>
+    LordsMixOutOfRange,
+
+    /// <summary>
     /// The selected reward item does not exist in this season.
     /// </summary>
     RewardItemNotFound,

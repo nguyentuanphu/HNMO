@@ -11,6 +11,27 @@ REPOSITORY = WEB.parents[1]
 PRINTF = re.compile(r'%(?:%|[-+#0]*\d*(?:\.\d+)?(?:I64|ll|l|h)?[dsfuxXc])')
 INDEXED = re.compile(r'\{\d+[^{}]*\}')
 
+# Word-by-word translations which said something else, and what the game says instead.
+WRONG_WORDING = [(re.compile(pattern, re.IGNORECASE), right) for pattern, right in (
+    (r'(?<!máy )chủ nhà', 'chủ server (the host); "máy chủ nhà" is the home server'),
+    (r'dự tiệc|bữa tiệc|tiệc tùng', 'nhóm (party)'),
+    (r'vây hãm|bao vây lâu đài', 'Công Thành (castle siege)'),
+    (r'lâu đài máu', 'Huyết Lâu (Blood Castle)'),
+    (r'lâu đài hỗn loạn', 'Hỗn Nguyên Lâu (Chaos Castle)'),
+    (r'quảng trường ác quỷ', 'Quảng Trường Quỷ (Devil Square)'),
+    (r'cỗ máy hỗn loạn', 'máy Chaos (chaos machine)'),
+    (r'(?<!bao )trùm thế giới|săn trùm|sóng trùm', 'boss'),
+    (r'khoảng không quảng cáo|hàng tồn kho', 'túi đồ (inventory)'),
+    (r'kho tiền', 'kho đồ (vault)'),
+    (r'tự động phát', 'tự động chơi (auto play)'),
+    (r'bậc thang', 'bảng xếp hạng (ladder)'),
+    (r'chú giải công cụ', 'thông tin món đồ (tooltip)'),
+)]
+
+
+def wrong_wording(vietnamese):
+    return [f'"{match.group()}", write {right}' for pattern, right in WRONG_WORDING if (match := pattern.search(vietnamese))]
+
 
 def read_resources(path):
     if not path.exists():
@@ -43,6 +64,7 @@ def check_resources():
                 errors.append(f'Missing Vietnamese: {source.relative_to(REPOSITORY)}: {key}')
             elif sorted(INDEXED.findall(english)) != sorted(INDEXED.findall(target)):
                 errors.append(f'Changed format placeholders: {vietnamese.relative_to(REPOSITORY)}: {key}')
+            errors.extend(f'Wrong wording: {vietnamese.relative_to(REPOSITORY)}: {key}: {found}' for found in wrong_wording(target))
     return total, errors
 
 
@@ -64,6 +86,7 @@ def check_game_dictionary():
             errors.append(f'Empty game translation: {english!r}')
         if PRINTF.findall(english) != PRINTF.findall(vietnamese):
             errors.append(f'Changed printf placeholders/order: {english!r}')
+        errors.extend(f'Wrong wording: {english!r}: {found}' for found in wrong_wording(vietnamese))
         if overrides.get(english) != vietnamese:
             errors.append(f'Translation missing from maintained overrides: {english!r}')
     for english in ['New here?', 'Read the guide', 'Page language', 'Create an account']:

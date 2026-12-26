@@ -5,6 +5,8 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
+#include <string>
 #ifdef _EDITOR
 #include <span>
 #endif
@@ -52,9 +54,9 @@ public:
 
     std::uint8_t getCurrQuestState(void);
     const wchar_t* GetNPCName(BYTE byQuestIndex);
-    wchar_t* getQuestTitle();
-    wchar_t* getQuestTitle(BYTE byQuestIndex);
-    wchar_t* getQuestTitleWindow();
+    const wchar_t* getQuestTitle();
+    const wchar_t* getQuestTitle(BYTE byQuestIndex);
+    const wchar_t* getQuestTitleWindow();
     void SetEventCount(std::uint8_t type, std::uint8_t count);
     int GetEventCount(std::uint8_t byType);
     std::uint32_t GetNeedZen() { return m_dwNeedZen; }
@@ -85,6 +87,8 @@ private:
 
     QuestEventCounters m_byEventCount;
     QuestAttributes    m_Quest;
+    // The Vietnamese names of the quests, by the quest; one without it stays English.
+    std::map<int, std::wstring> m_mapVietnameseNames;
 
     QuestStateList m_byQuestList;
     std::uint8_t   m_byCurrQuestIndex;

@@ -84,6 +84,24 @@ public static class RealmSkillCooldowns
     }
 
     /// <summary>
+    /// Checks whether a skill's delay still runs, so that a cast would be refused.
+    /// </summary>
+    internal static bool IsCoolingDown(Player player, short skillNumber, DateTime now)
+    {
+        if (SkillDelays.GetDelay(skillNumber) <= TimeSpan.Zero || player.SelectedCharacter is not { } character)
+        {
+            return false;
+        }
+
+        var bucket = GetBucket(player.GameContext, character);
+        lock (bucket.Gate)
+        {
+            return SkillDelays.GetCooldownGroupMembers(skillNumber)
+                .Any(member => bucket.LastUses.TryGetValue(member, out var lastUse) && !SkillDelays.HasPassed(skillNumber, lastUse, now));
+        }
+    }
+
+    /// <summary>
     /// Checks whether a plug-in cooldown is currently active for the player.
     /// </summary>
     internal static bool IsPlugInCoolingDown(Player player, short key, DateTime now)

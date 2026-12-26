@@ -863,6 +863,16 @@ public:
     void SendCashShopEventItemListRequest(uint32_t categoryIndex);
 
     /// <summary>
+    /// Sends a CashShopPricesShownExtended to this connection.
+    /// </summary>
+    /// <param name="listNumber">The number of the list.</param>
+    /// <remarks>
+    /// Is sent by the client when: The client got a whole list of prices (CashShopPricesExtended) and shows it. Windows which still show another price are closed before.
+    /// Causes reaction on server side: From now on, the server takes the prices of this list for a purchase.
+    /// </remarks>
+    void SendCashShopPricesShownExtended(uint32_t listNumber);
+
+    /// <summary>
     /// Sends a UnlockVault to this connection.
     /// </summary>
     /// <param name="pin">The pin.</param>
@@ -2441,10 +2451,10 @@ public:
     /// <summary>
     /// Sends a HnmoPentagramCommand to this connection.
     /// </summary>
-    /// <param name="action">1 = Request state, 2 = Wear the pentagram of a bag slot, 3 = Take off the pentagram, 4 = Put the errtel of a bag slot into an errtel slot, 5 = Take the errtel of an errtel slot out, 6 = Level up the errtel of a bag slot, 7 = Rank up the errtel of a bag slot with a second one.</param>
-    /// <param name="slot">The bag slot of the pentagram or errtel.</param>
-    /// <param name="index">The errtel slot of the pentagram (0..4), or the bag slot of the second errtel of a rank-up.</param>
-    /// <param name="terms">For the mixes and the extraction (actions 5, 6 and 7): the terms token of the state entry the player confirmed (F5 5C: levelUp, rankUp or worn.extract "terms"). The server refuses the action when the Zen, chance, place or items no longer match. Packets of 7 bytes (no token) are refused for these actions.</param>
+    /// <param name="action">1 = Request state, 2 = Wear the pentagram of a bag slot, 3 = Take off the pentagram, 4 = Put the errtel of a bag slot into an errtel slot, 5 = Take the errtel of an errtel slot out, 6 = Level up the errtel of a bag slot, 7 = Rank up the errtel of a bag slot, 8 = Do a pentagram mix.</param>
+    /// <param name="slot">The bag slot of the pentagram or errtel; 0 for a mix without a pentagram.</param>
+    /// <param name="index">The errtel slot of the pentagram (0..4), the bag slot of the second errtel of a rank-up without materials, or the number of the mix (F5 5C: mixes "mix").</param>
+    /// <param name="terms">For the mixes and the extraction (actions 5 to 8): the terms token of the state entry the player confirmed (F5 5C: levelUp, rankUp, mixes or worn.extract "terms"). The server refuses the action when the Zen, chance, place or items no longer match. Packets of 7 bytes (no token) are refused for these actions.</param>
     /// <remarks>
     /// Is sent by the client when: Sent by the web client in a Season 9 realm to open the pentagram window, wear or take off the pentagram, put an errtel into a slot or take it out, or mix an errtel.
     /// Causes reaction on server side: The server performs the action and responds with HnmoPentagramState (F5 5C).

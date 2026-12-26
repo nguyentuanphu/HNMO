@@ -83,8 +83,10 @@ public class ObjectMovedPlugIn : JsViewPlugInBase, IObjectMovedPlugIn
             }
 
             steps = walkSteps;
+            await this.InvokeAsync(movedObject.Id, targetPoint.X, targetPoint.Y, moveType, walkDelay, steps!).ConfigureAwait(false);
+            return;
         }
 
-        await this.InvokeAsync(movedObject.Id, targetPoint.X, targetPoint.Y, moveType, walkDelay, steps!).ConfigureAwait(false);
+        await this.InvokeAsync(movedObject.Id, targetPoint.X, targetPoint.Y, moveType).ConfigureAwait(false);
     }
 }

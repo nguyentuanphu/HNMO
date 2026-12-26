@@ -28,7 +28,12 @@ else if (this._page is { } page)
             <th>@Text["AuditOperation"]</th><th>@Text["AuditArguments"]</th><th>@Text["AuditOutcome"]</th>
         </tr></thead>
         <tbody>
-        @foreach (var item in page["items"]!.AsArray())
+        @{ var auditItems = page["items"]!.AsArray(); }
+        @if (auditItems.Count == 0)
+        {
+            <tr><td colspan="6" class="text-muted text-center py-3">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Nhật ký thao tác quản trị sẽ hiện ở đây sau khi quản trị viên lưu thay đổi trên bảng điều khiển." : "Admin audit entries appear here once an administrator saves changes in the panel.")</td></tr>
+        }
+        @foreach (var item in auditItems)
         {
             <tr>
                 <td>@item?["startedAt"]</td><td>@item?["principalName"]</td><td>@item?["frontend"]</td>

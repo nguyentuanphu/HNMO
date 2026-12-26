@@ -42,7 +42,8 @@
 
 namespace
 {
-    constexpr std::size_t kMinCharacterNameLength = 4;
+    // As on the server (GameConfiguration.CharacterNameRegex) and on the web.
+    constexpr std::size_t kMinCharacterNameLength = 3;
 
     // A class's name, indexed by CLASS_*.
     const wchar_t* const* const kJobNames[] = {

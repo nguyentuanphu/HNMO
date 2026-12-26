@@ -108,6 +108,32 @@ test('every item with a price of its own costs and sells for what the server say
   assert.deepEqual(wrong, []);
 });
 
+// client/tests/data/server_item_option_prices.csv: one option at a time, and stacks; from the same test of the server.
+test('an item with an option and a stack cost and sell for what the server says', async () => {
+  await loadItemValueData();
+  const table = await readFile(path.resolve(__dirname, '../../tests/data/server_item_option_prices.csv'), 'utf8');
+  const lines = table.trim().split(/\r?\n/).slice(1);
+  assert.ok(lines.length > 2000, `only ${lines.length} prices in the table`);
+  // The clients have no item 0/38, 12/73 and 12/74 yet; the Pandora Pick has another durability; the
+  // Devil's Invitation begins at +1.
+  const NOT_COMPARED = new Set(['0/38', '0/41', '12/73', '12/74', '14/19']);
+  const wrong = [];
+  for (const line of lines) {
+    const [group, number, level, durability, skill, luck, excellent, guardian, buying, selling] = line.split(',').map(Number);
+    if (NOT_COMPARED.has(`${group}/${number}`)) continue;
+    const one = { ...item(group, number, level, 0), durability, skill: skill === 1, luck: luck === 1, excellent, guardian: guardian === 1 };
+    const shown = [itemValue(one, 0), itemValue(one, 1)];
+    if (shown[0] !== buying || shown[1] !== selling) wrong.push(`${line}: ${shown}`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test('sockets do not change the price, as on the server', async () => {
+  await loadItemValueData();
+  const plain = item(0, 26, 0, 0);
+  assert.equal(itemValue({ ...plain, sockets: [1, 1, 1, 1, 1] }, 1), itemValue(plain, 1));
+});
+
 test("the host's own price is the price of one piece at +0, and everything else grows with it", async () => {
   await loadItemValueData();
   const { applyItemOverrides, loadItemCatalog } = await import(pathToFileURL(path.resolve(__dirname, '../public/js/game/items.js')).href);
@@ -128,4 +154,12 @@ test("the host's own price is the price of one piece at +0, and everything else 
     applyItemOverrides(catalog, [{ group: 0, number: 0, ownPrice: null }, { group: 14, number: 1, ownPrice: null }, { group: 4, number: 15, ownPrice: null }]);
   }
   assert.deepEqual([priceOf(0, 0, 0, 20), priceOf(14, 1, 0, 1), priceOf(4, 15, 0, 255)], [kris, potion, bundle], 'without it the standard prices');
+});
+
+test('the wings of Season 9 cost what the server takes for wings', async () => {
+  await loadItemValueData();
+  // ItemPriceCalculator: 40,000,000 + (level + 40) * level^2 * 11, with the drop levels of SeasonNineOnlyItemsCatalog.
+  const price = (dropLevel) => Math.floor((40_000_000 + (dropLevel + 40) * dropLevel * dropLevel * 11) / 100) * 100;
+  for (const number of [262, 263, 264, 265, 266, 268]) assert.equal(itemValue({ ...item(12, number, 0, 0), durability: 220 }, 0), price(150), `12/${number}`);
+  assert.equal(itemValue({ ...item(12, 267, 0, 0), durability: 220 }, 0), price(255));
 });

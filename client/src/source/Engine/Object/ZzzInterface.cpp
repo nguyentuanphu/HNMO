@@ -25,6 +25,7 @@
 #include "GameLogic/Combat/ClassAttack.h"
 #include "GameLogic/Combat/SkillCast.h"
 #include "GameLogic/Combat/SkillExecution.h"
+#include "GameLogic/Commands/MoveCost.h"
 #include "Core/Input/ImeInput.h"
 #include "Engine/Object/ZzzInventory.h"
 #include "Engine/Object/ZzzOpenData.h"
@@ -44,6 +45,8 @@
 #include "Character/CSParts.h"
 #include "UI/HUD/UIMapName.h"	// rozy
 #include "GameLogic/Events/Cinematic/CDirection.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
+#include "World/MapInfra/SeasonNineGates.h"
 #include "World/MapInfra/MapManager.h"
 #include "GameLogic/Events/Event.h"
 
@@ -2801,10 +2804,12 @@ void CheckGate()
         return;
     }
 
+    const bool isSeasonNine = Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine;
     for (int i = 0; i < MAX_GATES; i++)
     {
         GATE_ATTRIBUTE* gs = &GateAttribute[i];
-        if (gs->Flag == 1 && gs->Map == gMapManager.WorldActive)
+        if (gs->Flag == 1 && gs->Map == gMapManager.WorldActive
+            && (isSeasonNine || !World::SeasonNineGates::IsSeasonNineOnly(i)))
         {
             if ((Hero->PositionX) >= gs->x1 && (Hero->PositionY) >= gs->y1 &&
                 (Hero->PositionX) <= gs->x2 && (Hero->PositionY) <= gs->y2)
@@ -2817,7 +2822,7 @@ void CheckGate()
 
                     if (gCharacterManager.GetBaseClass(Hero->Class) == CLASS_DARK || gCharacterManager.GetBaseClass(Hero->Class) == CLASS_DARK_LORD
                         || gCharacterManager.GetBaseClass(Hero->Class) == CLASS_RAGEFIGHTER)
-                        Level = gs->Level * 2 / 3;
+                        Level = GameLogic::Commands::EffectiveMoveLevel(gs->Level, true);
                     else
                         Level = gs->Level;
 

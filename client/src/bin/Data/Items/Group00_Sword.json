@@ -9,7 +9,8 @@
         "de": "Kris",
         "es": "Kris",
         "pl": "Kris",
-        "pt": "Cris"
+        "pt": "Cris",
+        "vi": "Kris"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -79,7 +80,8 @@
         "de": "Rapier",
         "es": "Estoque",
         "pl": "Rapier",
-        "pt": "Rapieira"
+        "pt": "Rapieira",
+        "vi": "Rapier"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -213,7 +215,8 @@
         "de": "Gladius",
         "es": "Gladius",
         "pl": "Gladius",
-        "pt": "Gládio"
+        "pt": "Gládio",
+        "vi": "Gladius"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -245,7 +248,8 @@
         "de": "Falchion",
         "es": "Cimitarra",
         "pl": "Falchion",
-        "pt": "Cimitarra"
+        "pt": "Cimitarra",
+        "vi": "Falchion"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,

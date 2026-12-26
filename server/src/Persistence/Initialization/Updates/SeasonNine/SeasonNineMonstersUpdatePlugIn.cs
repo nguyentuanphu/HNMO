@@ -74,7 +74,12 @@ public class SeasonNineMonstersUpdatePlugIn : SeasonNineUpdatePlugInBase
         return ValueTask.CompletedTask;
     }
 
-    private static MonsterDefinition CreateMonster(
+    /// <summary>Creates the monster of the catalog.</summary>
+    /// <param name="context">The persistence context.</param>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <param name="spec">The values of the monster.</param>
+    /// <returns>The created monster; it isn't added to the configuration yet.</returns>
+    internal static MonsterDefinition CreateMonster(
         IContext context,
         GameConfiguration gameConfiguration,
         SeasonNineMonstersCatalog.SeasonNineMonsterSpec spec)

@@ -24,7 +24,7 @@ async function setUp(page: Page, season: string, language: string): Promise<void
       shown?.close();
       const stats = new CharacterStats(connection, 400, {
         CurrentExperience: 3512340000, ExperienceForNextLevel: 3640120000, LevelUpPoints: 12345,
-        Strength: 32000, Agility: 32000, Vitality: 32000, Energy: 32000, Leadership: 32000,
+        Strength: 300000, Agility: 300000, Vitality: 300000, Energy: 300000, Leadership: 300000,
         CurrentHealth: 129000, MaximumHealth: 142000, CurrentMana: 116000, MaximumMana: 119000, AttackSpeed: 262, MagicSpeed: 240,
         Resets: 1207, UsedFruitPoints: 112, MaxFruitPoints: 127, UsedNegativeFruitPoints: 101, MaxNegativeFruitPoints: 127,
       });

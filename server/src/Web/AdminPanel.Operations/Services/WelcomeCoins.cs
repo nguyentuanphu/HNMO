@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Services;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.CashShop;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Operations;
@@ -59,7 +60,7 @@ public static class WelcomeCoins
             }
 
             return Enum.TryParse<CashShopCoinType>(settings.WelcomeCoinType, true, out var coinType) && Enum.IsDefined(coinType)
-                ? new Offer(Math.Clamp(settings.WelcomeCoins, 0, MaximumAmount), coinType)
+                ? new Offer(CashShopFeaturePlugIn.GivesNewCoins ? Math.Clamp(settings.WelcomeCoins, 0, MaximumAmount) : 0, coinType)
                 : null;
         }
         catch (Exception ex) when (ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)

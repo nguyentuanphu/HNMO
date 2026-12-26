@@ -36,7 +36,7 @@ async function setUp(page: Page, language: string): Promise<void> {
     Object.assign(guild, { status: 128, guildId: 1, memberCount: 80, totalScore: 99999, rivalName: 'WWWWWWWW', notices: ['WWWWWWWWWWWWWWWWWWWW'],
       members: Array.from({ length: 12 }, (_, i) => ({ name: i % 2 ? 'DarkWizard' : `WWWWWWWWW${i % 10}`, number: i, server: i % 3 ? 1 : -1, status: [128, 64, 32, 0][Math.min(i, 3)] })) });
     guild.marks.set(1, { id: 1, name: 'WWWWWWWW', allianceName: '', cells: Array(64).fill(3) });
-    const guildWindow = new (await load('ui/guildWindows')).GuildInfoWindow({ guild, heroName: 'WWWWWWWWW0', hero: () => ({ level: 400, leadership: 32000, darkLord: true }), heroId: () => 1, onMessage: nothing });
+    const guildWindow = new (await load('ui/guildWindows')).GuildInfoWindow({ guild, heroName: 'WWWWWWWWW0', heroId: () => 1, onMessage: nothing });
     const quests = new (await load('ui/questWindows')).QuestWindows({ connection, message: nothing, sound: nothing, hero: { name: 'Hero', baseClass: 1, level: () => 400, money: () => 0, bagItems: () => [] } });
     const { MasterLevel } = await load('game/masterLevel');
     const master = new MasterLevel(connection, 3, { knowsSkill: () => false, weaponSkills: () => [] });

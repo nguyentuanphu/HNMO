@@ -1414,7 +1414,7 @@ public static partial class DeveloperHub
         return (ok, answer, en, vi, serverDateUtc);
     }
 
-    private static async Task<(bool Ok, int StatusCode, JsonNode? Answer, string En, string Vi, DateTimeOffset? ServerDateUtc)> PostWithStatusAndDateAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null, string? accountToken = null)
+    private static async Task<(bool Ok, int StatusCode, JsonNode? Answer, string En, string Vi, DateTimeOffset? ServerDateUtc)> PostWithStatusAndDateAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null, string? accountToken = null, bool totalsOnly = false)
     {
         var hub = Url;
         if (hub.Length == 0)
@@ -1434,14 +1434,19 @@ public static partial class DeveloperHub
             message["test"] = true;
         }
 
-        if (LegacyMachineId.Length > 0 && !string.Equals(LegacyMachineId, MachineId, StringComparison.OrdinalIgnoreCase))
+        if (!totalsOnly && LegacyMachineId.Length > 0 && !string.Equals(LegacyMachineId, MachineId, StringComparison.OrdinalIgnoreCase))
         {
             // Licences issued before the real machine id are bound to this one; the hub sees both as one computer.
             message["legacyMachine"] = LegacyMachineId;
         }
 
         message["version"] = Version;
-        message["licence"] = LicenceFile;
+        if (!totalsOnly)
+        {
+            // The licence names its owner; the statistics report has nothing but totals.
+            message["licence"] = LicenceFile;
+        }
+
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{hub}/{path}") { Content = JsonContent.Create(message) };

@@ -24,6 +24,7 @@ export class World extends THREE.Object3D {
     private terrainTexture: THREE.Texture | null = null;
     private lastLabelObjectId: number | null = null;
     private isDisposed: boolean = false;
+    private dirty: boolean = true;
     private monsterFilterMode: MonsterFilterMode = MonsterFilterMode.Contains;
 
     /* The lower-cased text of the monster filter; empty when no filter is set. */
@@ -62,64 +63,108 @@ export class World extends THREE.Object3D {
             texture.magFilter = THREE.NearestFilter;
             this.terrainTexture = texture;
             this.terrainMaterial.uniforms.tColor.value = texture;
+            this.markDirty();
         });
     }
 
     /**
-     * Updates attacks and player animations each frame.
+     * Marks the world as needing a redraw on the next animation frame.
+     */
+    public markDirty(): void {
+        this.dirty = true;
+    }
+
+    /**
+     * Consumes and returns whether the world changed since the last render.
+     */
+    public consumeDirty(): boolean {
+        const wasDirty = this.dirty;
+        this.dirty = false;
+        return wasDirty;
+    }
+
+    /**
+     * Updates attacks each frame (player highlights update on change).
      */
     public update(): void {
         this.attacks.update();
-        const objects = this.objects;
-        for (const o in objects) {
-            if (objects.hasOwnProperty(o)) {
-                const object = objects[o];
-                if (object instanceof Player) {
-                    object.update();
-                }
+    }
+
+    /**
+     * Adds or updates a batch of NPCs in a single interop call.
+     * @param npcs - The NPC data array from the server.
+     */
+    public async addOrUpdateNpcs(npcs: NpcData[]): Promise<void> {
+        if (!npcs || npcs.length === 0) {
+            return;
+        }
+
+        if (attackableAlphaMapTexture === undefined) {
+            const waitTimeMs = 50;
+            while (attackableAlphaMapTexture === undefined) {
+                await new Promise((resolve) => setTimeout(resolve, waitTimeMs));
             }
         }
+
+        for (const npcData of npcs) {
+            const obj = this.getObjectById(npcData.id);
+            if (obj === undefined || obj === null) {
+                logDebug("Adding npc", npcData);
+                this.addNpc(npcData);
+            } else {
+                logDebug("Updating npc", npcData);
+                obj.respawn(npcData);
+                this.applyMonsterFilter(obj);
+            }
+        }
+
+        this.markDirty();
     }
 
     /**
      * Adds a new NPC or updates an existing one.
      * @param npcData - The NPC data from the server.
      */
-    public async addOrUpdateNpc(npcData: NpcData): Promise<void> {
-        const obj = this.getObjectById(npcData.id);
-        if (obj === undefined || obj === null) {
+    public addOrUpdateNpc(npcData: NpcData): Promise<void> {
+        return this.addOrUpdateNpcs([npcData]);
+    }
+
+    /**
+     * Adds or updates a batch of players in a single interop call.
+     * @param players - The player data array from the server.
+     */
+    public async addOrUpdatePlayers(players: PlayerData[]): Promise<void> {
+        if (!players || players.length === 0) {
+            return;
+        }
+
+        if (attackableAlphaMapTexture === undefined) {
             const waitTimeMs = 50;
             while (attackableAlphaMapTexture === undefined) {
                 await new Promise((resolve) => setTimeout(resolve, waitTimeMs));
             }
-
-            logDebug("Adding npc", npcData);
-            this.addNpc(npcData);
-        } else {
-            logDebug("Updating npc", npcData);
-            obj.respawn(npcData);
-            this.applyMonsterFilter(obj);
         }
+
+        for (const playerData of players) {
+            const obj = this.getObjectById(playerData.id);
+            if (obj === undefined || obj === null) {
+                logDebug("Adding player", playerData);
+                this.addPlayer(playerData);
+            } else {
+                logDebug("Updating player", playerData, obj.data);
+                obj.respawn(playerData);
+            }
+        }
+
+        this.markDirty();
     }
 
     /**
      * Adds a new player or updates an existing one.
      * @param playerData - The player data from the server.
      */
-    public async addOrUpdatePlayer(playerData: PlayerData): Promise<void> {
-        const obj = this.getObjectById(playerData.id);
-        if (obj === undefined || obj === null) {
-            const waitTimeMs = 50;
-            while (attackableAlphaMapTexture === undefined) {
-                await new Promise((resolve) => setTimeout(resolve, waitTimeMs));
-            }
-
-            logDebug("Adding player", playerData);
-            this.addPlayer(playerData);
-        } else {
-            logDebug("Updating player", playerData, obj.data);
-            obj.respawn(playerData);
-        }
+    public addOrUpdatePlayer(playerData: PlayerData): Promise<void> {
+        return this.addOrUpdatePlayers([playerData]);
     }
 
     /**
@@ -129,7 +174,10 @@ export class World extends THREE.Object3D {
      */
     public killObject(killedObjectId: number, killerObjectId: number): void {
         const killedObject = this.getObjectById(killedObjectId);
-        killedObject?.gotKilled();
+        if (killedObject) {
+            killedObject.gotKilled();
+            this.markDirty();
+        }
     }
 
     /**
@@ -141,9 +189,12 @@ export class World extends THREE.Object3D {
      * @param walkDelay - Delay between walk steps.
      * @param steps - Array of walk steps.
      */
-    public objectMoved(id: number, newX: number, newY: number, moveType: any, walkDelay: number, steps: Step[]): void {
+    public objectMoved(id: number, newX: number, newY: number, moveType: any, walkDelay: number = 0, steps: Step[] | null = null): void {
         const obj = this.getObjectById(id);
-        obj?.moveTo(newX, newY, moveType, walkDelay, steps);
+        if (obj) {
+            obj.moveTo(newX, newY, moveType, walkDelay, steps ?? []);
+            this.markDirty();
+        }
     }
 
     /**
@@ -156,6 +207,7 @@ export class World extends THREE.Object3D {
         const animating = this.getObjectById(playerId);
         const target = this.getObjectById(targetId);
         this.attacks.addAttack(animating, target);
+        this.markDirty();
         // todo add effect
     }
 
@@ -172,6 +224,7 @@ export class World extends THREE.Object3D {
         if (animating !== undefined && animating !== null) {
             const rotationMultiplier = 0x10;
             animating.rotateTo(rotation / rotationMultiplier);
+            this.markDirty();
             // todo add effect
         }
     }
@@ -192,11 +245,14 @@ export class World extends THREE.Object3D {
                 const rotationMultiplier = 0x10;
                 animating.rotateTo(direction / rotationMultiplier);
             }
+
+            this.markDirty();
         }
 
         if (targetId !== null) {
             const target = this.getObjectById(targetId);
             this.attacks.addAttack(animating, target);
+            this.markDirty();
             // todo add effect instead of attack
         }
     }
@@ -246,6 +302,8 @@ export class World extends THREE.Object3D {
                 this.applyMonsterFilter(this.objects[id]);
             }
         }
+
+        this.markDirty();
     }
 
     /**
@@ -296,6 +354,11 @@ export class World extends THREE.Object3D {
         const player = this.getObjectById(objectId) as Player;
         if (player != null) {
             player.data = { ... player.data, isHighlighted: true };
+            if (player instanceof Player) {
+                player.update();
+            }
+
+            this.markDirty();
         }
     }
 
@@ -307,6 +370,11 @@ export class World extends THREE.Object3D {
         const player = this.getObjectById(objectId) as Player;
         if (player != null) {
             player.data = { ... player.data, isHighlighted: false };
+            if (player instanceof Player) {
+                player.update();
+            }
+
+            this.markDirty();
         }
     }
 
@@ -320,6 +388,7 @@ export class World extends THREE.Object3D {
         if (obj) {
             obj.showLabel();
             this.lastLabelObjectId = objectId;
+            this.markDirty();
         }
     }
 
@@ -331,6 +400,7 @@ export class World extends THREE.Object3D {
             const obj = this.getObjectById(this.lastLabelObjectId) as Attackable<ObjectData>;
             obj?.hideLabel();
             this.lastLabelObjectId = null;
+            this.markDirty();
         }
     }
 
@@ -340,6 +410,7 @@ export class World extends THREE.Object3D {
      */
     public onSizeChanged(newSize: number): void {
         this.terrainMaterial.uniforms.tPixelSize.value = World.sideLength / newSize;
+        this.markDirty();
     }
 
     /**
@@ -355,6 +426,7 @@ export class World extends THREE.Object3D {
         this.addObjectMesh(npc);
         npc.respawn(data);
         this.applyMonsterFilter(npc);
+        this.markDirty();
     }
 
     /**
@@ -369,6 +441,21 @@ export class World extends THREE.Object3D {
         const player = new Player(data);
         this.addObjectMesh(player);
         player.respawn(data);
+        this.markDirty();
+    }
+
+    /**
+     * Removes a batch of objects by their ids.
+     * @param objectIds - The ids of the objects to remove.
+     */
+    public removeObjects(objectIds: number[]): void {
+        if (!objectIds || objectIds.length === 0) {
+            return;
+        }
+
+        for (const objectId of objectIds) {
+            this.removeObject(objectId);
+        }
     }
 
     /**
@@ -389,6 +476,7 @@ export class World extends THREE.Object3D {
         }
 
         mesh.dispose();
+        this.markDirty();
     }
 
     /**

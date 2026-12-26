@@ -23,6 +23,9 @@ public partial class TeamPermissions : ComponentBase
 {
     private string _tab = "members";
     private string _reauthSecret = string.Empty;
+    private bool _isLoading = true;
+    private bool _loadStarted;
+    private bool _teamUnavailable;
     private string _statusMessage = string.Empty;
     private bool _statusError;
     private string? _newSecretKey;
@@ -70,9 +73,46 @@ public partial class TeamPermissions : ComponentBase
     public IServiceProvider ServiceProvider { get; set; } = null!;
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => Task.CompletedTask;
+
+    /// <inheritdoc />
+    protected override Task OnAfterRenderAsync(bool firstRender)
     {
-        await this.ReloadAsync().ConfigureAwait(true);
+        if (firstRender && !this._loadStarted)
+        {
+            this._loadStarted = true;
+            _ = this.LoadInitialAsync();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadInitialAsync()
+    {
+        try
+        {
+            await this.ReloadAsync().ConfigureAwait(true);
+            this._teamUnavailable = false;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        {
+            this._teamUnavailable = true;
+            this._statusError = true;
+            this._statusMessage = this.L(
+                "Admin account storage is unavailable in this mode; team management is disabled.",
+                "Kho lưu tài khoản quản trị chưa khả dụng ở chế độ này; không thể quản lý nhóm.");
+        }
+        catch (Exception ex)
+        {
+            this._teamUnavailable = true;
+            this._statusError = true;
+            this._statusMessage = ex.Message;
+        }
+        finally
+        {
+            this._isLoading = false;
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+        }
     }
 
     private static bool IsVi =>

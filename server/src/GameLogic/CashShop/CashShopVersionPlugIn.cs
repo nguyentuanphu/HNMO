@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.CashShop;
 
 using System.Runtime.InteropServices;
+using HNMO.GameLogic.PlayerActions.CashShop;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.CashShop;
 using HNMO.PlugIns;
@@ -27,6 +28,7 @@ public class CashShopVersionPlugIn : IPlayerStateChangedPlugIn
         if (currentState == PlayerState.CharacterSelection)
         {
             player.IsCashShopOpen = false;
+            CashShopActions.ResetPrices(player);
             return;
         }
 

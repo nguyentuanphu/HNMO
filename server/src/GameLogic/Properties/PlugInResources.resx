@@ -2409,4 +2409,16 @@
   <data name="BulletinBoardTalkPlugIn_Description" xml:space="preserve">
     <value>Opens the Personal Store search window when talking to the Private Store Bulletin Board in Loren Market.</value>
   </data>
+  <data name="JewelBankPlugIn_Name" xml:space="preserve">
+    <value>HNMO Jewel Bank</value>
+  </data>
+  <data name="JewelBankPlugIn_Description" xml:space="preserve">
+    <value>Deposit and withdraw Bless, Soul, Life, Creation, Chaos, and custom jewels per account, plus Master Skill clearing (OFF by default).</value>
+  </data>
+  <data name="PlayerRankingPlugIn_Name" xml:space="preserve">
+    <value>HNMO Player Ranking &amp; Add Stats</value>
+  </data>
+  <data name="PlayerRankingPlugIn_Description" xml:space="preserve">
+    <value>Provides the in-game Player Ranking panel (Top Characters, Online, Guilds, Events) and bulk Add Stats distribution window.</value>
+  </data>
 </root>

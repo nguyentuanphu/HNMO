@@ -254,7 +254,7 @@ private:
             ImGui::PushID(name.c_str());
             // An event plays at one moment at least.
             ImGui::BeginDisabled(chosen && event.moments.size() == 1);
-            if (ImGui::Selectable(name.c_str(), chosen, ImGuiSelectableFlags_DontClosePopups))
+            if (ImGui::Selectable(name.c_str(), chosen, ImGuiSelectableFlags_NoAutoClosePopups))
             {
                 m_draft.AfterChange(ToggleMoment(event, moment), m_label);
             }
@@ -271,7 +271,7 @@ private:
             ImGui::PushID(animation);
             // An event plays in one animation at least.
             ImGui::BeginDisabled(chosen && event.animations.size() == 1);
-            if (ImGui::Selectable(name.c_str(), chosen, ImGuiSelectableFlags_DontClosePopups))
+            if (ImGui::Selectable(name.c_str(), chosen, ImGuiSelectableFlags_NoAutoClosePopups))
             {
                 m_draft.AfterChange(ToggleAnimation(event, animation), m_label);
             }
@@ -301,7 +301,7 @@ private:
             ImGui::PushID(animation);
             // An event plays in one animation at least.
             ImGui::BeginDisabled(picked && chosen.size() == 1);
-            if (ImGui::Selectable(name.c_str(), picked, ImGuiSelectableFlags_DontClosePopups))
+            if (ImGui::Selectable(name.c_str(), picked, ImGuiSelectableFlags_NoAutoClosePopups))
             {
                 m_draft.AfterChange(toggle(event, animation), m_label);
             }
@@ -324,7 +324,7 @@ private:
             const bool chosen = std::find(event.cues.begin(), event.cues.end(), cue.name) != event.cues.end();
             ImGui::PushID(cue.name.c_str());
             ImGui::BeginDisabled(chosen && event.cues.size() == 1);
-            if (ImGui::Selectable(cue.name.c_str(), chosen, ImGuiSelectableFlags_DontClosePopups))
+            if (ImGui::Selectable(cue.name.c_str(), chosen, ImGuiSelectableFlags_NoAutoClosePopups))
             {
                 m_draft.AfterChange(ToggleCue(event, cue.name), m_label);
             }
@@ -379,7 +379,7 @@ private:
                 std::find(event.duringCues.begin(), event.duringCues.end(), cue.name) != event.duringCues.end();
             ImGui::PushID(cue.name.c_str());
             ImGui::BeginDisabled(chosen && event.duringCues.size() == 1);
-            if (ImGui::Selectable(cue.name.c_str(), chosen, ImGuiSelectableFlags_DontClosePopups))
+            if (ImGui::Selectable(cue.name.c_str(), chosen, ImGuiSelectableFlags_NoAutoClosePopups))
             {
                 m_draft.AfterChange(ToggleDuringCue(event, cue.name), m_label);
             }
@@ -405,7 +405,7 @@ private:
             const bool chosen = std::find(event.timers.begin(), event.timers.end(), timer.name) != event.timers.end();
             ImGui::PushID(timer.name.c_str());
             ImGui::BeginDisabled(chosen && event.timers.size() == 1);
-            if (ImGui::Selectable(timer.name.c_str(), chosen, ImGuiSelectableFlags_DontClosePopups))
+            if (ImGui::Selectable(timer.name.c_str(), chosen, ImGuiSelectableFlags_NoAutoClosePopups))
             {
                 m_draft.AfterChange(ToggleTimer(event, timer.name), m_label);
             }

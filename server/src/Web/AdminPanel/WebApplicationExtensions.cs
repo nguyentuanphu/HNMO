@@ -202,7 +202,16 @@ public static class WebApplicationExtensions
         app.UseAdminPanelForwardedHeaders();
 
         app.UseResponseCompression();
-        app.UseStaticFiles();
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = ctx =>
+            {
+                if (IsImmutableStaticAssetRequest(ctx.Context.Request.Path.Value, ctx.Context.Request.Query.ContainsKey("v")))
+                {
+                    ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+                }
+            },
+        });
         app.UseWebsiteThemePictures();
 
         app.UseRouting();
@@ -437,5 +446,30 @@ public static class WebApplicationExtensions
             })
             .ConfigureApplicationPartManager(setup =>
                 setup.FeatureProviders.Add(new GenericControllerFeatureProvider()));
+    }
+
+    /// <summary>
+    /// Returns <c>true</c> only for static requests with a <c>?v=</c> query string or a dot-separated build hash
+    /// containing at least one digit.
+    /// </summary>
+    /// <param name="path">The request path.</param>
+    /// <param name="hasVersionQuery">Whether the request has a <c>v</c> query parameter.</param>
+    /// <returns><c>true</c> when the response may be cached as immutable.</returns>
+    internal static bool IsImmutableStaticAssetRequest(string? path, bool hasVersionQuery)
+    {
+        if (hasVersionQuery)
+        {
+            return true;
+        }
+
+        if (string.IsNullOrEmpty(path))
+        {
+            return false;
+        }
+
+        return System.Text.RegularExpressions.Regex.IsMatch(
+            path,
+            @"\.(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{8,}\.(js|css|wasm|woff2?|png|webp|jpg|svg)$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
 }

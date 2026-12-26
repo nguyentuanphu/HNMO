@@ -19,6 +19,7 @@ using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -46,6 +47,12 @@ public sealed class ItemAuctionPlugIn :
 
     /// <inheritdoc />
     public AuctionConfiguration? Configuration { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether this host may not use auctions any more. Auctions have no entry in the signed feature
+    /// list, so the rules for this host are asked directly.
+    /// </summary>
+    public static bool IsClosing => !HostFeatureSource.IsAllowed(HostFeatureKeys.ItemAuction);
 
     /// <summary>Gets or sets an optional store override for unit tests.</summary>
     internal IAuctionStore? StoreOverride { get; set; }
@@ -129,6 +136,11 @@ public sealed class ItemAuctionPlugIn :
     /// <returns>True if created.</returns>
     public async ValueTask<bool> CreateAuctionAsync(Player player, byte slot, AuctionCurrency currency, int startPrice, int durationHours = 0)
     {
+        if (await RefuseWhileClosingAsync(player).ConfigureAwait(false))
+        {
+            return false;
+        }
+
         if (!MarketPlugIn.IsReadyForAccountFeatureAction(player, requireAlive: true))
         {
             await NotifyPlayerAsync(player, "Close open windows and stand alive in the world before starting an auction.", "Hãy đóng cửa sổ đang mở và đứng an toàn trước khi mở đấu giá.").ConfigureAwait(false);
@@ -346,6 +358,11 @@ public sealed class ItemAuctionPlugIn :
     /// <returns>True if bid succeeded.</returns>
     public async ValueTask<bool> PlaceBidAsync(Player player, string auctionId, int amount)
     {
+        if (await RefuseWhileClosingAsync(player).ConfigureAwait(false))
+        {
+            return false;
+        }
+
         if (amount <= 0)
         {
             await NotifyPlayerAsync(player, "Bid amount must be greater than 0.", "Giá đặt phải lớn hơn 0.").ConfigureAwait(false);
@@ -898,6 +915,18 @@ public sealed class ItemAuctionPlugIn :
         this.CommitForTests is not null
             ? this.CommitForTests(player, request)
             : AssetOperationCommitter.CommitAsync(player, request);
+
+    /// <summary>This host may not use auctions any more: no new ones and no new bids. Running ones end as usual and are paid out.</summary>
+    private static async ValueTask<bool> RefuseWhileClosingAsync(Player player)
+    {
+        if (!IsClosing)
+        {
+            return false;
+        }
+
+        await NotifyPlayerAsync(player, "Item Auction takes no new auctions and bids. Running auctions end as usual, and you can still claim what is yours.", "Đấu giá đã ngừng nhận phiên và lượt đặt giá mới. Các phiên đang chạy vẫn kết thúc bình thường, bạn vẫn nhận được đồ và tiền của mình.").ConfigureAwait(false);
+        return true;
+    }
 
     private static bool IsCashShopCurrencyAllowed(Player player) =>
         !ClassicRules.Active

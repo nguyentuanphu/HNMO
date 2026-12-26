@@ -52,7 +52,7 @@ int HarmonyCriticalDamage(ITEM& item)
     {
         return 0;
     }
-    // The option's level has 4 bits (0 to 15), the table values for the levels 0 to 13 only.
+    // The option's level has 4 bits (0 to 15), as many as the table.
     const HARMONYJEWELOPTION& option =
         g_pUIJewelHarmonyinfo->GetHarmonyJewelOptionInfo(type, item.Jewel_Of_Harmony_Option);
     if (static_cast<size_t>(item.Jewel_Of_Harmony_OptionLevel) >= std::size(option.HarmonyJewelLevel))

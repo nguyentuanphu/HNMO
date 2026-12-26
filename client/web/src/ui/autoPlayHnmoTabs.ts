@@ -660,7 +660,7 @@ export class AutoPlayHnmoTabs {
 
     return `<div class="hnmo-col">
       ${cfgPart}
-      ${uapCheckboxRow('autoDepositJewels', tx('Auto-deposit Jewels (F7)', 'Tự gửi Ngọc (F7)') + jwl.tag, d.autoDepositJewels, jwl.disabled)}
+      ${uapCheckboxRow('autoDepositJewels', tx('Auto-deposit Jewels (Shift+B)', 'Tự gửi Ngọc (Shift+B)') + jwl.tag, d.autoDepositJewels, jwl.disabled)}
       ${uapCheckboxRow('prioritizeRareDrops', tx('Prioritize Rare Drops', 'Ưu tiên nhặt đồ hiếm') + targ.tag, d.prioritizeRareDrops, targ.disabled)}
       <div class="hnmo-col">
         ${extrasCheckboxRow('returnWhenBagFull', tx('Back to town when bag is full', 'Về thành khi túi đồ đầy') + town.tag, d.returnWhenBagFull, town.disabled)}

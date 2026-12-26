@@ -80,9 +80,11 @@ internal class BotTestRunPostgresTests
         }
     }
 
-    /// <summary>The bot hunts, gets items and may die, and the database and the save folder don't change by one byte.</summary>
-    [Test]
-    public async Task ARunChangesNoRowAndNoFileAsync()
+    /// <summary>The bots hunt, get items and may die, and the database and the save folder don't change by one byte.</summary>
+    /// <param name="isBigRun">Whether bots of every class try every part of the game, with trades, quests and events.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ARunChangesNoRowAndNoFileAsync(bool isBigRun)
     {
         ItemTraceRegistry.ResetForTests();
         using var context = this._contextProvider.CreateNewContext();
@@ -93,16 +95,25 @@ internal class BotTestRunPostgresTests
 
         var copy = await GameConfigurationCopy.CreateAsync(original).ConfigureAwait(false);
         var world = BotTestWorld.Create(copy, new InMemoryPersistenceContextProvider(), 50);
-        await using var run = await BotTestRun.StartAsync(world, new BotTestSettings(4, 60, null, TimeSpan.FromMinutes(1))).ConfigureAwait(false);
+        var settings = isBigRun
+            ? new BotTestSettings([.. BotTestSettings.GetClasses(copy).Select(c => c.Number)], 2, 220, null, TimeSpan.FromMinutes(2), BotTestParts.All)
+            : new BotTestSettings(4, 60, null, TimeSpan.FromMinutes(1));
+        await using var run = await BotTestRun.StartAsync(world, settings).ConfigureAwait(false);
         while (run.IsRunning)
         {
             await Task.Delay(500).ConfigureAwait(false);
         }
 
-        TestContext.Out.WriteLine(run.Latest);
+        TestContext.Out.WriteLine(string.Join(Environment.NewLine, [.. run.Bots.Select(bot => bot.Latest), .. run.Parts, .. run.Problems]));
         Assert.That(run.End, Is.EqualTo(BotTestEnd.TimeOver));
-        Assert.That(run.Latest?.Monsters, Is.GreaterThan(4));
-        Assert.That(run.Latest?.NewItems, Is.GreaterThan(0));
+        Assert.That(run.Bots.Max(bot => bot.Latest?.Monsters), Is.GreaterThan(4));
+        Assert.That(run.Bots.Max(bot => bot.Latest?.NewItems), Is.GreaterThan(0));
+        if (isBigRun)
+        {
+            Assert.That(run.Parts.Single(part => part.Part == BotTestParts.Trade).Worked, Is.GreaterThan(0));
+            Assert.That(run.Parts.Single(part => part.Part == BotTestParts.Quests).Worked, Is.GreaterThan(0));
+        }
+
         Assert.That(run.Problems.Where(problem => problem.IsError).Select(problem => problem.Text), Is.Empty);
         Assert.That(ItemTraceRegistry.EnqueuedCount, Is.Zero, "no item of the run in the register of the items");
         Assert.That(context.HasChanges, Is.False, "the server's own settings stay as they are");

@@ -42,5 +42,7 @@ public sealed class S9InvasionScheduleEntry
     public int DurationMinutes { get; set; } = 15;
 
     /// <summary>Gets or sets a value indicating whether deaths are broadcast globally.</summary>
+    // Nothing reads it yet, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public bool AnnounceDeath { get; set; } = true;
 }

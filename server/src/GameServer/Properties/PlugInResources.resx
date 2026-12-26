@@ -2675,6 +2675,18 @@
   <data name="CashShopStorageListRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Packet handler for cash shop storage list requests (0xD2, 0x05 identifier).</value>
   </data>
+  <data name="CashShopPricesShownHandlerPlugIn_Name" xml:space="preserve">
+    <value>Cash shop prices shown handler</value>
+  </data>
+  <data name="CashShopPricesShownHandlerPlugIn_Description" xml:space="preserve">
+    <value>Packet handler for the confirmation that the game shows the prices of the server (0xD2, 0x16 identifier).</value>
+  </data>
+  <data name="ShowCashShopPricesExtendedPlugIn_Name" xml:space="preserve">
+    <value>Show Cash Shop Prices Extended</value>
+  </data>
+  <data name="ShowCashShopPricesExtendedPlugIn_Description" xml:space="preserve">
+    <value>The extended implementation of the IShowCashShopPricesPlugIn which is forwarding everything to the game client with specific data packets.</value>
+  </data>
   <data name="CashShopViewPlugIn_Name" xml:space="preserve">
     <value>Cash shop view</value>
   </data>

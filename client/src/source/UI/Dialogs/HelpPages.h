@@ -15,15 +15,16 @@ struct PageLine
     bool halfSpacer = false; // the "\n" row: half a text height, no text
 };
 
-// F1 opens the key page and turns to the chat page; one more press closes the window. The
+// F1 opens the key page, turns to the keys of the windows and to the chat page; one more press closes the window. The
 // original also built two further pages (clock, event times) that no key or menu ever reached.
 constexpr int KeyFunctionPage = 0;
-constexpr int ChattingPage = 1;
-constexpr int PageCount = 2;
+constexpr int WindowKeyPage = 1;
+constexpr int ChattingPage = 2;
+constexpr int PageCount = 3;
 
 std::vector<PageLine> BuildPage(int page);
 
-// The heading of a page ("Key Function", "Chatting Instructions"), localised.
+// The heading of a page ("Key Function", "Window keys", "Chatting Instructions"), localised.
 std::wstring PageTitle(int page);
 
 // The two column headings over a page's rows, for a theme that shows the key and what it does in two columns

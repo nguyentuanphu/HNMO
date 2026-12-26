@@ -81,7 +81,7 @@ internal class BoxOfKundunAndLuckyCoinDataTest
         Assert.Multiple(() =>
         {
             Assert.That(coin.Name.ValueInNeutralLanguage, Is.EqualTo("Lucky Coin"));
-            Assert.That(coin.Name.GetTranslation(System.Globalization.CultureInfo.GetCultureInfo("vi")), Is.EqualTo("Lucky Coin"));
+            Assert.That(coin.Name.GetTranslation(System.Globalization.CultureInfo.GetCultureInfo("vi")), Is.EqualTo("Đồng Xu May Mắn"));
             Assert.That(coin.PriceDefinition?.BasePriceFormula, Is.EqualTo("300"));
             AssertPrice(context, coin);
             Assert.That((coin.Width, coin.Height, coin.Durability), Is.EqualTo(((byte)1, (byte)1, (byte)255)));

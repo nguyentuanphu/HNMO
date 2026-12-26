@@ -1,4 +1,4 @@
-// HNMO Jewel Bank & Master Skill Reset e2e tests: website #jewel-bank section and in-game F7 window (F5 3A / F5 3B).
+// HNMO Jewel Bank & Master Skill Reset e2e tests: website #jewel-bank section and in-game Shift+B window (F5 3A / F5 3B).
 import { test, expect, type Page } from '@playwright/test';
 
 interface Sent { name: string; fields: Record<string, unknown> }

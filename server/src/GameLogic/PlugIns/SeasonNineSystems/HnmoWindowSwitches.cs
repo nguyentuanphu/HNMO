@@ -23,6 +23,7 @@ using HNMO.GameLogic.PlugIns.PlayerRanking;
 using HNMO.GameLogic.PlugIns.SeasonPlan;
 using HNMO.GameLogic.PlugIns.Timetable;
 using HNMO.GameLogic.PlugIns.TopRaces;
+using HNMO.GameLogic.PlugIns.TopUpMilestones;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Interfaces;
@@ -69,6 +70,8 @@ public static class HnmoWindowSwitches
         yield return ("luckyNumber", LuckyNumberPlugIn.Get(gameContext) is not null);
         yield return ("topRaces", TopRacesPlugIn.Get(gameContext) is not null);
         yield return ("rankings", PlayerRankingPlugIn.Get(gameContext) is { Configuration: null or { EnableRankings: true } });
+        yield return ("addStats", PlayerRankingPlugIn.Get(gameContext) is { Configuration: null or { EnableBulkAddStats: true } });
+        yield return ("topUpMilestones", TopUpMilestonesPlugIn.Get(gameContext) is not null);
         yield return ("seasonPlan", SeasonPlanPlugIn.Get(gameContext) is not null);
         yield return ("onboarding", OnboardingPlugIn.Get(gameContext) is not null);
         yield return ("news", NewsPlugIn.Get(gameContext) is not null);

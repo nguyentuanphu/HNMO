@@ -24,10 +24,16 @@ CSenatusInfo::~CSenatusInfo()
 
 int CSenatusInfo::GetRepairCost(LPPMSG_NPCDBLIST pInfo)
 {
+    // A destroyed one is bought again at the server's fixed price (CastleSiegeConfiguration.GateBuyPrice, StatueBuyPrice).
+    if (pInfo->btNpcLive == 0 && pInfo->iNpcNumber == GATENPC_NUMBER)
+        return 9500000;
+    if (pInfo->btNpcLive == 0 && pInfo->iNpcNumber == STATUENPC_NUMBER)
+        return 4500000;
+
     if (pInfo->iNpcNumber == GATENPC_NUMBER)
         return (pInfo->iNpcMaxHp - pInfo->iNpcHp) * 5 + pInfo->iNpcDfLevel * 1000000;
     else if (pInfo->iNpcNumber == STATUENPC_NUMBER)
-        return (pInfo->iNpcMaxHp - pInfo->iNpcHp) * 3 + pInfo->iNpcDfLevel * 1000000;
+        return (pInfo->iNpcMaxHp - pInfo->iNpcHp) * 3 + (pInfo->iNpcDfLevel + pInfo->iNpcRgLevel) * 1000000;
     else
         return -1;
 }
