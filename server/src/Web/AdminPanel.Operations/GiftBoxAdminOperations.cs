@@ -206,7 +206,9 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
 
     private async ValueTask<(IReadOnlyList<Guid> Recipients, Guid? TargetCharacterId)> ResolveWithTargetAsync(IPlayerContext context, GiftBoxSendDraft draft, DateTime now, CancellationToken token)
     {
-        var online = draft.ActiveDays is null ? new Dictionary<string, byte>() : await login.GetSnapshotAsync().AsTask().WaitAsync(token).ConfigureAwait(false);
+        var online = draft.ActiveDays is null && draft.Audience != GiftBoxAudienceKind.Online
+            ? new Dictionary<string, byte>()
+            : await login.GetSnapshotAsync().AsTask().WaitAsync(token).ConfigureAwait(false);
         var observed = draft.ActiveDays is null ? new Dictionary<Guid, DateTime>() : new GiftBoxActivity(this.Rows).Read();
         var accounts = new List<GiftBoxRecipient>();
         Guid? targetCharacterId = null;
@@ -241,6 +243,16 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
                 var account = await context.GetAccountByLoginNameAsync(name, token).ConfigureAwait(false)
                     ?? throw new AdminOperationException("An account in the reviewed gift audience does not exist.", AdminOperationErrorKind.InvalidInput);
                 Add(account);
+            }
+        }
+        else if (draft.Audience == GiftBoxAudienceKind.Online)
+        {
+            foreach (var name in online.Keys.OrderBy(static n => n, StringComparer.OrdinalIgnoreCase))
+            {
+                if (await context.GetAccountByLoginNameAsync(name, token).ConfigureAwait(false) is { } account)
+                {
+                    Add(account);
+                }
             }
         }
         else

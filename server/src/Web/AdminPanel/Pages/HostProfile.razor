@@ -178,6 +178,12 @@ else
         <AuthorizeView Policy="@AdminPolicies.Administrator">
             <Authorized>
                 <div class="col-12">
+                    <TailscaleForPlayersCard />
+                </div>
+                <div class="col-12">
+                    <InternetCheckCard HubLinked="this._hubLinkStatus.IsLinked" />
+                </div>
+                <div class="col-12">
                     <CloudflareTunnelCard />
                 </div>
                 <div class="col-12">

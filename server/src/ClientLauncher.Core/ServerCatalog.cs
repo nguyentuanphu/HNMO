@@ -693,6 +693,7 @@ public static class ServerCatalog
             server.ServerId = id;
         }
 
+        server.PhonePlay = PhonePlayAddress.Read(root);
         server.Tagline = GetOptionalString(root, "tagline")
             ?? GetOptionalString(root, "description")
             ?? server.Tagline;

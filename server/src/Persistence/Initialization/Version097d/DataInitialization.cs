@@ -156,6 +156,7 @@ public class DataInitialization : DataInitializationBase
     protected override void PostInitializeGameConfiguration()
     {
         RestrictToVersion097d(this.GameConfiguration);
+        Updates.HolidayBoxContentsSeeder.RestrictClassic(this.Context, this.GameConfiguration);
     }
 
     /// <inheritdoc />

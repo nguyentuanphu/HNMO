@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using HNMO.Web.AdminPanel.Services;
+
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlayerShopCurrencies;
@@ -205,8 +207,7 @@ public partial class CoinsCurrencies : ComponentBase
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.Logger.LogError(ex, "Could not load the settings of {PlugIn}.", stored.PlugInType.Name);
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, $"Could not load the settings of {stored.PlugInType.Name}."));
             stored.Settings = null;
         }
     }
@@ -270,8 +271,12 @@ public partial class CoinsCurrencies : ComponentBase
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.Logger.LogError(ex, "Could not save the settings of {PlugIn}.", stored.PlugInType.Name);
-            return $"{title}: {ex.Message}";
+            return AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                $"Could not save the settings of {stored.PlugInType.Name}.",
+                $"{title}: Could not save the settings. Check the server logs and try again.",
+                $"{title}: Không lưu được cài đặt. Vui lòng kiểm tra nhật ký server và thử lại.");
         }
     }
 

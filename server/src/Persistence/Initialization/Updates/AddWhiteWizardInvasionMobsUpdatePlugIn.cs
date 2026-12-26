@@ -9,6 +9,8 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.Interfaces;
+using HNMO.Persistence.Initialization.Properties;
 using HNMO.Persistence.Initialization.Skills;
 using HNMO.PlugIns;
 
@@ -95,7 +97,7 @@ public class AddWhiteWizardInvasionMobsUpdatePlugIn : UpdatePlugInBase
 
         var itemDrop = context.CreateNew<DropItemGroup>();
         itemDrop.Chance = 1.0;
-        itemDrop.Description = "Jewel of Bless from White Wizard";
+        itemDrop.Description = LocalizedString.FromResource(() => DropGroupDescriptions.JewelOfBlessFromWhiteWizard);
         itemDrop.Monster = monster;
         itemDrop.PossibleItems.Add(gameConfiguration.Items.First(item => item.Number == ItemConstants.JewelOfBless.Number && item.Group == ItemConstants.JewelOfBless.Group));
         monster.DropItemGroups.Add(itemDrop);
@@ -135,7 +137,7 @@ public class AddWhiteWizardInvasionMobsUpdatePlugIn : UpdatePlugInBase
 
         var itemDrop = context.CreateNew<DropItemGroup>();
         itemDrop.Chance = 0.8;
-        itemDrop.Description = "Wizard's Ring from Destructive Ogre Soldier";
+        itemDrop.Description = LocalizedString.FromResource(() => DropGroupDescriptions.WizardsRingFromDestructiveOgreSoldier);
         itemDrop.Monster = monster;
         itemDrop.PossibleItems.Add(gameConfiguration.Items.First(item => item.Number == ItemConstants.WizardsRing.Number && item.Group == ItemConstants.WizardsRing.Group));
         monster.DropItemGroups.Add(itemDrop);
@@ -175,7 +177,7 @@ public class AddWhiteWizardInvasionMobsUpdatePlugIn : UpdatePlugInBase
 
         var itemDrop = context.CreateNew<DropItemGroup>();
         itemDrop.Chance = 0.8;
-        itemDrop.Description = "Wizard's Ring from Destructive Ogre Archer";
+        itemDrop.Description = LocalizedString.FromResource(() => DropGroupDescriptions.WizardsRingFromDestructiveOgreArcher);
         itemDrop.Monster = monster;
         itemDrop.PossibleItems.Add(gameConfiguration.Items.First(item => item.Number == ItemConstants.WizardsRing.Number && item.Group == ItemConstants.WizardsRing.Group));
         monster.DropItemGroups.Add(itemDrop);

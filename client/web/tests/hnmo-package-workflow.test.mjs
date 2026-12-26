@@ -233,7 +233,7 @@ test('desktop-client.yml windows-x64 does not depend on macos job', () => {
   const raw = fs.readFileSync(desktopWorkflowPath, 'utf8');
   const { jobs } = parseWorkflowJobs(raw);
   const macosJobs = findMacosRunnerJobs(jobs);
-  assert.deepEqual([...macosJobs], ['macos']);
+  assert.deepEqual([...macosJobs].sort(), ['mac-intel-trial', 'macos']);
   const overlap = [...transitiveNeeds(jobs, 'windows-x64')].filter((dep) => macosJobs.has(dep));
   assert.deepEqual(overlap, []);
 });

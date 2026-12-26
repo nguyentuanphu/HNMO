@@ -3,7 +3,14 @@
 @using HNMO.Web.Shared.Models;
 @using Resources = HNMO.Web.AdminPanel.Properties.Resources
 
-@if (this._alliance is null && !this._isLoading)
+@if (this._loadError is not null)
+{
+    <AdminPageTitle>@Resources.Alliance</AdminPageTitle>
+    <Breadcrumb IsFirstFromRoot="false" Caption="@Resources.Alliance" />
+    <div class="alert alert-danger" role="alert">@this._loadError</div>
+    <NavLink title="@HelpResources.PageHelpHintNavigate" href="guilds" class="btn btn-secondary">&lt; @Resources.Back</NavLink>
+}
+else if (this._alliance is null && !this._isLoading)
 {
     <AdminPageTitle>@Resources.Alliance</AdminPageTitle>
     <Breadcrumb IsFirstFromRoot="false" Caption="@Resources.Alliance" />

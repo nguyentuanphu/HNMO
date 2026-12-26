@@ -114,7 +114,20 @@ public static class UriSchemeRegistrar
             return false;
         }
 
-        var query = ParseQueryString(uri.Query);
+        // Read the query from the raw input string because Uri.Query re-escapes bare '%' as '%25'.
+        var queryStart = trimmed.IndexOf('?');
+        var rawQuery = string.Empty;
+        if (queryStart >= 0)
+        {
+            var fragmentStart = trimmed.IndexOf('#', queryStart);
+            rawQuery = fragmentStart >= 0 ? trimmed[queryStart..fragmentStart] : trimmed[queryStart..];
+        }
+
+        if (!TryParseQueryString(rawQuery, out var query))
+        {
+            return false;
+        }
+
         if (query.ContainsKey("password") || query.ContainsKey("pass") || query.ContainsKey("pwd"))
         {
             return false;
@@ -203,28 +216,63 @@ public static class UriSchemeRegistrar
         return sb.ToString();
     }
 
-    private static Dictionary<string, string> ParseQueryString(string query)
+    private static bool TryParseQueryString(string query, out Dictionary<string, string> result)
     {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(query))
         {
-            return result;
+            return true;
         }
 
         var trimmed = query.StartsWith('?') ? query[1..] : query;
         foreach (var pair in trimmed.Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             var sepIndex = pair.IndexOf('=');
-            var key = Uri.UnescapeDataString((sepIndex >= 0 ? pair[..sepIndex] : pair).Replace('+', ' '));
-            var value = sepIndex >= 0
-                ? Uri.UnescapeDataString(pair[(sepIndex + 1)..].Replace('+', ' '))
-                : string.Empty;
+            var rawKey = (sepIndex >= 0 ? pair[..sepIndex] : pair).Replace('+', ' ');
+            var rawValue = sepIndex >= 0 ? pair[(sepIndex + 1)..].Replace('+', ' ') : string.Empty;
+            if (!HasValidPercentEncoding(rawKey) || !HasValidPercentEncoding(rawValue))
+            {
+                return false;
+            }
+
+            string key;
+            string value;
+            try
+            {
+                key = Uri.UnescapeDataString(rawKey);
+                value = Uri.UnescapeDataString(rawValue);
+            }
+            catch (UriFormatException)
+            {
+                return false;
+            }
+
             if (!string.IsNullOrWhiteSpace(key))
             {
                 result[key] = value;
             }
         }
 
-        return result;
+        return true;
+    }
+
+    private static bool HasValidPercentEncoding(string raw)
+    {
+        for (var i = 0; i < raw.Length; i++)
+        {
+            if (raw[i] != '%')
+            {
+                continue;
+            }
+
+            if (i + 2 >= raw.Length || !char.IsAsciiHexDigit(raw[i + 1]) || !char.IsAsciiHexDigit(raw[i + 2]))
+            {
+                return false;
+            }
+
+            i += 2;
+        }
+
+        return true;
     }
 }

@@ -182,7 +182,7 @@ public static class S9MatchingService
 
 /// <summary>Removes a player who leaves the world (logout, character selection) from the matching board.</summary>
 [PlugIn]
-[Display(Name = "HNMO Season 9 matching session", Description = "Removes a player's matching listings and requests when the player leaves the world.")]
+[Display(Name = nameof(PlugInResources.S9MatchingSessionPlugIn_Name), Description = nameof(PlugInResources.S9MatchingSessionPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6F1C2B84-0D3A-4E57-9B26-8A4E1C7D3F95")]
 public sealed class S9MatchingSessionPlugIn : IPlayerStateChangedPlugIn
 {

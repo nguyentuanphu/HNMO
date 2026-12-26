@@ -239,6 +239,36 @@ public class BuffHandlerTests
         }
     }
 
+    /// <summary>
+    /// A chosen or learned skill whose effect has no duration (like Heal) is skipped. Applying it as a buff throws,
+    /// which ended every tick of the helper before it could heal, attack or pick up items.
+    /// </summary>
+    /// <param name="automatic">Whether the helper chooses the buffs itself.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async ValueTask SkillWithoutEffectDurationIsSkippedAsync(bool automatic)
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        var heal = new Persistence.BasicModel.Skill
+        {
+            Number = 26,
+            SkillType = SkillType.Buff,
+            Target = SkillTarget.ImplicitPlayer,
+            Range = 3,
+            MagicEffectDef = new Persistence.BasicModel.MagicEffectDefinition { Number = 26 },
+        };
+        await player.SkillList!.AddLearnedSkillAsync(heal).ConfigureAwait(false);
+        var settings = new Mock<IMuHelperSettings>();
+        settings.SetupGet(s => s.AutoSelectBuffs).Returns(automatic);
+        settings.SetupGet(s => s.BuffSkill0Id).Returns(automatic ? 0 : heal.Number);
+        settings.SetupGet(s => s.HuntingRange).Returns(5);
+
+        var result = await new BuffHandler(player, settings.Object).PerformBuffsAsync().ConfigureAwait(false);
+
+        Assert.That(result, Is.True);
+        Assert.That(player.MagicEffectList.HasEffect(heal.MagicEffectDef!), Is.False);
+    }
+
     private static GameMap CreateMap(short number)
     {
         return new GameMap(new Persistence.BasicModel.GameMapDefinition { Number = number }, TimeSpan.FromMinutes(1), 8);

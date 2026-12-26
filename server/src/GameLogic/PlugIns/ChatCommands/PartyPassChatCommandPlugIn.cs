@@ -13,7 +13,7 @@ using HNMO.PlugIns;
 /// </summary>
 [Guid("1D9C4B60-3F2A-48E7-A112-8C6F5E4D2099")]
 [PlugIn]
-[Display(Name = "Party password command (/partypass)", Description = "Lets players set a party password or join a party by password with /partypass.")]
+[Display(Name = nameof(PlugInResources.PartyPassChatCommandPlugIn_Name), Description = nameof(PlugInResources.PartyPassChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(AccountSafetyChatCommandArgs), CharacterStatus.Normal)]
 public class PartyPassChatCommandPlugIn : ChatCommandPlugInBase<AccountSafetyChatCommandArgs>
 {

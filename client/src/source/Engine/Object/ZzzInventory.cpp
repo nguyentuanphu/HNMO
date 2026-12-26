@@ -1026,8 +1026,8 @@ WORD CalcMaxDurability(const ITEM* ip, ITEM_ATTRIBUTE* p, int Level)
     {
         maxDurability += 20;
     }
-    // Excellent, not the Divine Archangel weapons. The Horn of Fenrir's byte is its kind, no excellent options.
-    else if (GameLogic::Items::HasExcellentOptions(*ip) && !GameLogic::Items::IsDivineArchangelWeapon(ip))
+    // Excellent, also the Divine Archangel weapons, as on the server. The Horn of Fenrir's byte is its kind, no excellent options.
+    else if (GameLogic::Items::HasExcellentOptions(*ip))
     {
         maxDurability += 15;
     }
@@ -1037,7 +1037,8 @@ WORD CalcMaxDurability(const ITEM* ip, ITEM_ATTRIBUTE* p, int Level)
         maxDurability = 255;
     }
 
-    return  maxDurability;
+    // The server keeps the durability in a byte.
+    return maxDurability > 255 ? 255 : maxDurability;
 }
 
 std::optional<int> WriteDefinitionOptionLines(const ITEM& item, int slot, int textNum, int rowLimit)

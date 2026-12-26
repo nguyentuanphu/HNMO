@@ -54,7 +54,7 @@ internal class ItemPriceDefinitions : InitializerBase
         new(nameof(ItemPriceDefinitionNames.PackedJewelOfGuardian), "(level + 1) * 15000000 * 10", Items: [(12, 138)]),
         new(nameof(ItemPriceDefinitionNames.PackedGemstoneHarmonyAndRefineStones), "(level + 1) * 18600 * 10", Items: [(12, 139), (12, 140), (12, 142), (12, 143)]),
         new(nameof(ItemPriceDefinitionNames.Fruits), "33000000", Items: [(13, 15)]),
-        new(nameof(ItemPriceDefinitionNames.LochsFeather), "180000", Rows: [(1, 7_500_000)], Items: [(13, 14)]),
+        new(nameof(ItemPriceDefinitionNames.LochsFeather), "180000", Rows: [(1, 100_000)], Items: [(13, 14)]),
         new(nameof(ItemPriceDefinitionNames.LargeHealingAndManaPotion), "1500 * (level + 1)", Scaling: ItemPriceQuantityScaling.PerPiece, Rounding: ItemPriceRounding.Tens, Items: [(14, 3), (14, 6)]),
         new(nameof(ItemPriceDefinitionNames.SiegePotion), "450000", Scaling: ItemPriceQuantityScaling.PerPiece, Rounding: ItemPriceRounding.Tens, Rows: [(0, 900_000)], Items: [(14, 7)]),
         new(nameof(ItemPriceDefinitionNames.OrderGuardianLifeStone), "1000000", Rows: [(1, 2_400_000)], Items: [(13, 11)]),

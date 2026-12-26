@@ -719,6 +719,26 @@ public partial class RepoHygieneGuardTests
         Assert.That(missing, Is.Empty, $"Name {Variable} in the comment of these classes, and give the file the name of the class; otherwise the PostgreSQL job skips them.");
     }
 
+    /// <summary>
+    /// Marks of an unfinished merge must not stay in a file. Inside a text (a style sheet in a script) no compiler sees them,
+    /// and the browser silently leaves out the rules around them.
+    /// </summary>
+    [Test]
+    public void NoMergeConflictMarksInTextFiles()
+    {
+        var files = RepoTextFilesCache.GetOrAdd(FindRepoRoot(), CollectTextFiles);
+        var start = new string('<', 7) + " ";
+        var end = new string('>', 7) + " ";
+        var found = files
+            .SelectMany(file => file.Lines.Select((line, index) => (file.RelativePath, line, Number: index + 1)))
+            .Where(entry => entry.line.StartsWith(start, StringComparison.Ordinal) || entry.line.StartsWith(end, StringComparison.Ordinal))
+            .Select(entry => $"{entry.RelativePath}:{entry.Number}")
+            .ToList();
+
+        Assert.That(files, Is.Not.Empty);
+        Assert.That(found, Is.Empty, "Finish the merge in these files.");
+    }
+
     /// <summary>Scans all tracked/repo non-binary text files, binary printable runs, and filenames for banned vendor sequence regressions.</summary>
     [Test]
     public void NoBannedVendorSequenceInTextFilesOrPaths()

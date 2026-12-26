@@ -241,6 +241,24 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Your inventory already has the most extensions possible..
+        /// </summary>
+        public static string InventoryExtensionLimitReached {
+            get {
+                return ResourceManager.GetString("InventoryExtensionLimitReached", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Your vault is already extended..
+        /// </summary>
+        public static string VaultAlreadyExtended {
+            get {
+                return ResourceManager.GetString("VaultAlreadyExtended", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Your inventory has been extended. Select your character again to use the new space..
         /// </summary>
         public static string CashShopInventoryExtended {

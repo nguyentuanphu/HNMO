@@ -19,7 +19,7 @@ using HNMO.PlugIns;
 /// VND top-up passes configured steps. OFF by default until activated in the admin panel.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Top-up milestones", Description = "Rewards accounts once per milestone step when cumulative VND top-ups pass thresholds (OFF by default).")]
+[Display(Name = nameof(PlugInResources.TopUpMilestonesPlugIn_Name), Description = nameof(PlugInResources.TopUpMilestonesPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8F32B710-4D6E-49B2-A517-3C8F90D14E55")]
 public class TopUpMilestonesPlugIn :
     IPlayerStateChangedPlugIn,

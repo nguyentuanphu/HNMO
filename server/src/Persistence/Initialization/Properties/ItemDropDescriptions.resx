@@ -227,4 +227,14 @@
     <value>Silver Box - Money</value>
   </data>
   <data name="CherryBlossomPlayBoxMoney" xml:space="preserve"><value>Cherry Blossom Play-Box - Money</value></data>
+  <data name="GiftBoxJewels" xml:space="preserve"><value>Jewels</value></data>
+  <data name="GiftBoxMoney" xml:space="preserve"><value>Money</value></data>
+  <data name="GiftBoxGear" xml:space="preserve"><value>Weapons and armor</value></data>
+  <data name="GiftBoxExcellentGear" xml:space="preserve"><value>Excellent items, middle grade</value></data>
+  <data name="GiftBoxExcellentHighGear" xml:space="preserve"><value>Excellent items, high grade</value></data>
+  <data name="GiftBoxExcellentJewelry" xml:space="preserve"><value>Excellent rings and pendants</value></data>
+  <data name="GiftBoxJewelsAndRings" xml:space="preserve"><value>Jewels and rings</value></data>
+  <data name="GiftBoxJewelsAndScrolls" xml:space="preserve"><value>Jewels and scrolls</value></data>
+  <data name="GiftBoxWeapons" xml:space="preserve"><value>Weapons</value></data>
+  <data name="GiftBoxPackedJewels" xml:space="preserve"><value>Packed jewels</value></data>
 </root>

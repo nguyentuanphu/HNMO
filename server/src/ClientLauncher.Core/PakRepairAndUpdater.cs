@@ -481,13 +481,15 @@ public static class PakRepairAndUpdater
     /// <param name="requireManifestSignature">Whether <c>hnmo.pak.manifest.json.sig</c> must pass Ed25519 signature check.</param>
     /// <param name="publicKeyPem">Optional public key PEM override.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="userDataDirectory">Optional writable user-data directory holding the hash cache.</param>
     /// <returns>Verification outcome.</returns>
     public static async Task<PakVerificationResult> VerifyLocalFilesAsync(
         string clientRoot,
         bool forceFullHash = false,
         bool requireManifestSignature = true,
         byte[]? publicKeyPem = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? userDataDirectory = null)
     {
         var fullRoot = Path.GetFullPath(clientRoot);
         var pakPath = Path.Combine(fullRoot, "Data", "hnmo.pak");
@@ -572,7 +574,7 @@ public static class PakRepairAndUpdater
                 return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, "Pak manifest schemaVersion is unsupported.");
             }
 
-            var cachePath = Path.Combine(HostProfileLoader.GetUserDataDirectory(), PakCacheFileName);
+            var cachePath = Path.Combine(HostProfileLoader.GetUserDataDirectory(userDataDirectory), PakCacheFileName);
             var pakInfo = new FileInfo(pakPath);
             var format = GetOptionalString(root, "format");
             if (string.Equals(format, "HNMOPAK1", StringComparison.Ordinal))
@@ -595,6 +597,11 @@ public static class PakRepairAndUpdater
             mismatches.Add("Data/hnmo.pak.manifest.json (malformed JSON)");
             return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, exception.Message);
         }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            mismatches.Add("Data/hnmo.pak (unreadable)");
+            return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, exception.Message);
+        }
     }
 
     /// <summary>
@@ -610,6 +617,7 @@ public static class PakRepairAndUpdater
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <param name="filesBaseUrl">Optional HTTP/HTTPS base URL for resolving relative <c>path</c> entries when <c>url</c> is omitted.</param>
     /// <param name="detachedSignatureBytes">Optional detached signature bytes (<c>manifest.json.sig</c>) when not embedded in JSON.</param>
+    /// <param name="userDataDirectory">Optional writable user-data directory holding the hash cache.</param>
     /// <returns>The computed <see cref="ClientUpdatePlan"/>.</returns>
     public static async Task<ClientUpdatePlan> PlanUpdateAsync(
         string clientRoot,
@@ -619,7 +627,8 @@ public static class PakRepairAndUpdater
         bool forceFullHash = false,
         CancellationToken cancellationToken = default,
         string? filesBaseUrl = null,
-        byte[]? detachedSignatureBytes = null)
+        byte[]? detachedSignatureBytes = null,
+        string? userDataDirectory = null)
     {
         if (requireSignature)
         {
@@ -644,7 +653,7 @@ public static class PakRepairAndUpdater
         }
 
         var fullRoot = Path.GetFullPath(clientRoot);
-        var cachePath = Path.Combine(HostProfileLoader.GetUserDataDirectory(), PakCacheFileName);
+        var cachePath = Path.Combine(HostProfileLoader.GetUserDataDirectory(userDataDirectory), PakCacheFileName);
         var toUpdate = new List<ClientManifestFileEntry>();
         long totalDownloadBytes = 0;
 
@@ -672,7 +681,7 @@ public static class PakRepairAndUpdater
                 !Uri.TryCreate(url, UriKind.Absolute, out var parsedUrl) ||
                 !ClientHostUpdater.IsTrustedUpdateTransportUri(parsedUrl))
             {
-                throw new InvalidDataException($"Manifest download URL must use https (or loopback http for local testing): {relPath}");
+                throw new UntrustedUpdateUrlException($"Manifest download URL must use https (or loopback http for local testing): {relPath}");
             }
 
             var upToDate = false;
@@ -1002,6 +1011,7 @@ public static class PakRepairAndUpdater
             journal = journal with { State = ClientUpdateState.Committed, UpdatedUtc = DateTimeOffset.UtcNow };
             ClientUpdateTransactionStore.WriteJournalAtomic(fullRoot, journal);
             ClientUpdateTransactionStore.DeleteJournal(fullRoot);
+            ClientUpdateTransactionStore.CleanupJobDirectorySafe(jobDir);
             ClientUpdateTransactionStore.PruneDownloadResumeCache(resumeCacheDir);
             ClientUpdateTransactionStore.WriteLastStatus(fullRoot, ClientUpdateState.Committed, null);
             progress?.Invoke(1.0);

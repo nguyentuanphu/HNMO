@@ -76,7 +76,7 @@ public sealed class PaymentsBetaNoticeTests
     /// <param name="culture">The UI culture.</param>
     /// <param name="expectedText">Expected phrase inside the warning alert.</param>
     [TestCase("en", "you, the host, are responsible")]
-    [TestCase("vi", "chủ máy chủ")]
+    [TestCase("vi", "chủ server")]
     public void RendersLocalizedNoticeWithoutStripe(string culture, string expectedText)
     {
         var info = CultureInfo.GetCultureInfo(culture);
@@ -290,7 +290,7 @@ public sealed class PaymentsBetaNoticeTests
         }
         else
         {
-            Assert.That(notice.Find("div.alert.alert-warning").TextContent, Does.Contain(isVi ? "chủ máy chủ" : "you, the host, are responsible"));
+            Assert.That(notice.Find("div.alert.alert-warning").TextContent, Does.Contain(isVi ? "chủ server" : "you, the host, are responsible"));
         }
 
         Assert.That(notice.Markup, Does.Not.Contain("Stripe").IgnoreCase);

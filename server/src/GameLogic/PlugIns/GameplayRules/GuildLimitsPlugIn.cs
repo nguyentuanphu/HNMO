@@ -9,6 +9,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.Guild;
+using HNMO.Interfaces;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -16,7 +17,7 @@ using HNMO.PlugIns;
 /// guild can have. HNMO had neither.
 /// </summary>
 [PlugIn]
-[Display(Name = "Guild limits", Description = "The level needed to create a guild and the most members of a guild.")]
+[Display(Name = nameof(PlugInResources.GuildLimitsPlugIn_Name), Description = nameof(PlugInResources.GuildLimitsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5B8E2C41-9D37-4F6A-A2E8-61C4D07B93F5")]
 public sealed class GuildLimitsPlugIn :
     IGuildCreatingPlugIn,
@@ -39,7 +40,11 @@ public sealed class GuildLimitsPlugIn :
         }
 
         eventArgs.Cancel = true;
-        await creator.ShowBlueMessageAsync($"A guild can be created from level {cfg.MinimumCreateLevel}. / Cần cấp {cfg.MinimumCreateLevel} để lập bang hội.").ConfigureAwait(false);
+        await creator.ShowBlueMessageAsync(
+            LocalizedString.WithVietnamese(
+                $"A guild can be created from level {cfg.MinimumCreateLevel}.",
+                $"Cần cấp {cfg.MinimumCreateLevel} để lập bang hội.")
+                .GetTranslation(creator.Culture)!).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -91,7 +96,11 @@ public sealed class GuildLimitsPlugIn :
             if (guildId is not { } id || (await guildServer.GetGuildListAsync(id).ConfigureAwait(false)).Count < minimum)
             {
                 eventArgs.Cancel = true;
-                await requester.ShowBlueMessageAsync($"Each guild of an alliance needs at least {minimum} members. / Mỗi bang hội trong liên minh cần ít nhất {minimum} thành viên.").ConfigureAwait(false);
+                await requester.ShowBlueMessageAsync(
+                    LocalizedString.WithVietnamese(
+                        $"Each guild of an alliance needs at least {minimum} members.",
+                        $"Mỗi bang hội trong liên minh cần ít nhất {minimum} thành viên.")
+                        .GetTranslation(requester.Culture)!).ConfigureAwait(false);
                 return;
             }
         }

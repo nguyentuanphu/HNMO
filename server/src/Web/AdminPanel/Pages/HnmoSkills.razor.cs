@@ -79,8 +79,7 @@ public partial class HnmoSkills : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading the HNMO skills of account {LoginName}.", this.LoginName);
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, $"Error loading the HNMO skills of account {this.LoginName}."));
         }
         finally
         {
@@ -115,8 +114,7 @@ public partial class HnmoSkills : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error changing the HNMO skill {Skill} of {Character}.", skill.Number, characterName);
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, $"Error changing the HNMO skill {skill.Number} of {characterName}."));
         }
         finally
         {

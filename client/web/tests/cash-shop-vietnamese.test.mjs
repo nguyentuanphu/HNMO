@@ -62,10 +62,10 @@ test('every line the shop itself says is there in Vietnamese', async () => {
 });
 
 test('a product name loses the marks of the script file only in Vietnamese', () => {
-  const said = { 'Scroll of Wrath': 'Cuộn giận dữ', 'Chaos Card Mini': 'Thẻ Hỗn Loạn Mini', 'Gold Channel Ticket': 'Vé Kênh Vàng', Day: 'Ngày' };
+  const said = { 'Scroll of Wrath': 'Cuộn giận dữ', 'Chaos Card Mini': 'Thẻ Hỗn Nguyên Mini', 'Gold Channel Ticket': 'Vé Kênh Vàng', Day: 'Ngày' };
   const say = (text) => said[text] ?? null;
   assert.equal(productLabel('Scroll of Wrath-P', say), 'Cuộn giận dữ');
-  assert.equal(productLabel('Chaos Card  Mini_Bonus(3)', say), 'Thẻ Hỗn Loạn Mini');
+  assert.equal(productLabel('Chaos Card  Mini_Bonus(3)', say), 'Thẻ Hỗn Nguyên Mini');
   assert.equal(productLabel('[[Gold Channel Ticket_30 Day]]', say), 'Vé Kênh Vàng (30 ngày)');
   assert.equal(productLabel('Gold Channel Ticket**', say), 'Vé Kênh Vàng');
   assert.equal(productLabel('Something-P', say), 'Something-P');

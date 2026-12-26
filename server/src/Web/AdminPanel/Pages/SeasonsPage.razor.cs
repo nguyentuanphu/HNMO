@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -18,12 +20,16 @@ using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 /// <summary>
 /// Unified Admin Panel page for inspecting and enabling Season 6.3, Season 9, and Arena.
 /// </summary>
 public partial class SeasonsPage : IDisposable
 {
+    [Inject]
+    private ILogger<SeasonsPage> Logger { get; set; } = null!;
+
     internal static TimeSpan SwitchTimeout { get; set; } = TimeSpan.FromMinutes(15);
 
     private sealed record RealmLiveStatus(string Season, string State, int? ElapsedSeconds, bool FirstStartNote, string? DownReason, string? LastError, bool Waiting = false, string? ClosedPortsEn = null, string? ClosedPortsVi = null, int StartedForPrograms = 0, int? PlayersOnline = null)
@@ -44,7 +50,12 @@ public partial class SeasonsPage : IDisposable
     private bool _initialClassic;
     private bool _needsRestart;
     private bool _confirmRestart;
+    private const string MoveDoneDismissedKey = "hnmo.seasons.s6DataMoveDoneDismissed";
     private WorldDataMoveStatus? _worldDataMove;
+    private bool _moveDoneAsked;
+
+    // Closed until the browser said that the host didn't close it before, so that it never shows for a moment only.
+    private bool _moveDoneDismissed = true;
     private bool _confirmMoveAgain;
     private bool _switching;
     private bool _arenaAutoDisabledNotice;
@@ -65,6 +76,9 @@ public partial class SeasonsPage : IDisposable
 
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
+
+    [Inject]
+    private IJSRuntime JSRuntime { get; set; } = default!;
 
     private bool IsHostComputer { get; set; }
 
@@ -98,6 +112,52 @@ public partial class SeasonsPage : IDisposable
         {
             await this.FetchRealmStatusesAsync().ConfigureAwait(true);
             this.EnsurePollingIfStarting();
+        }
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Asked once, and only when there is a notice about a finished move; its state can come after the first render.
+        if (this._moveDoneAsked || this._worldDataMove is not { IsDone: true })
+        {
+            return;
+        }
+
+        this._moveDoneAsked = true;
+        string? dismissed = null;
+        try
+        {
+            dismissed = await this.JSRuntime.InvokeAsync<string?>("localStorage.getItem", MoveDoneDismissedKey).ConfigureAwait(true);
+        }
+        catch (JSDisconnectedException)
+        {
+            return;
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException)
+        {
+            // Without an answer the notice is shown.
+        }
+
+        if (!string.Equals(dismissed, "1", StringComparison.Ordinal))
+        {
+            this._moveDoneDismissed = false;
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+        }
+    }
+
+    private async Task DismissMoveDoneAsync()
+    {
+        this._moveDoneDismissed = true;
+        try
+        {
+            await this.JSRuntime.InvokeVoidAsync("localStorage.setItem", MoveDoneDismissedKey, "1").ConfigureAwait(true);
+        }
+        catch (JSException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
         }
     }
 
@@ -381,7 +441,7 @@ public partial class SeasonsPage : IDisposable
         }
         catch (HostSettingsUnreadableException ex)
         {
-            this._errors.Add(ex.Message);
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "SeasonsPage.SaveAsync failed"));
             return;
         }
 
@@ -422,7 +482,7 @@ public partial class SeasonsPage : IDisposable
         }
         catch (HostSettingsUnreadableException ex)
         {
-            this._errors.Add(ex.Message);
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "SeasonsPage.SaveAsync failed"));
             return;
         }
 
@@ -520,7 +580,8 @@ public partial class SeasonsPage : IDisposable
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
             // The switches on the page keep showing what is in the file.
-            this._errors.Add(ex.Message);
+            this.Logger.LogError(ex, "SeasonsPage.PutSwitchesBackAsync failed");
+            this._errors.Add(L(HostSettingsUnreadableException.SeasonsNotTakenBackEn, HostSettingsUnreadableException.SeasonsNotTakenBackVi));
             return;
         }
 
@@ -621,9 +682,12 @@ public partial class SeasonsPage : IDisposable
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             this._statusMessage = null;
-            this._errors.Add(isVi
-                ? $"Không kết nối được trình khởi chạy để khởi động lại {displayName} ({ex.Message})."
-                : $"Could not reach launcher to restart {displayName} ({ex.Message}).");
+            this._errors.Add(AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                $"Could not reach launcher to restart {displayName}",
+                $"Could not reach launcher to restart {displayName}.",
+                $"Không kết nối được trình khởi chạy để khởi động lại {displayName}."));
         }
     }
 
@@ -932,7 +996,12 @@ public partial class SeasonsPage : IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            this._errors.Add(L($"Could not reach the launcher ({ex.Message}).", $"Không kết nối được trình khởi chạy ({ex.Message})."));
+            this._errors.Add(AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                "Could not reach launcher",
+                "Could not reach the launcher.",
+                "Không kết nối được trình khởi chạy."));
         }
     }
 

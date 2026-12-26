@@ -223,6 +223,51 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
+    public async ValueTask<bool> SetAccountLanguageAsync(string loginName, string languageIsoCode, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(languageIsoCode))
+        {
+            return false;
+        }
+
+        var trimmed = loginName.Trim();
+        var normalized = trimmed.ToLowerInvariant();
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        var candidates = await this.Context.Set<Account>()
+            .AsNoTracking()
+            .Where(a => !a.IsTemplate && !a.IsBot && a.LoginName.ToLower() == normalized)
+            .OrderBy(a => a.Id)
+            .Select(a => new { a.Id, a.LoginName })
+            .Take(2)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (candidates.Count == 0)
+        {
+            return false;
+        }
+
+        Guid targetId;
+        if (candidates.Count == 1)
+        {
+            targetId = candidates[0].Id;
+        }
+        else if (candidates.FirstOrDefault(c => c.LoginName == trimmed) is { } exact)
+        {
+            targetId = exact.Id;
+        }
+        else
+        {
+            return false;
+        }
+
+        var updated = await this.Context.Set<Account>()
+            .Where(a => a.Id == targetId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(a => a.LanguageIsoCode, languageIsoCode), cancellationToken)
+            .ConfigureAwait(false);
+        return updated > 0;
+    }
+
+    /// <inheritdoc />
     public async ValueTask<IEnumerable<DataModel.Entities.Account>> GetAccountsOrderedByLoginNameAsync(int skip, int count, CancellationToken cancellationToken = default)
     {
         using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);

@@ -10,19 +10,31 @@ export async function copyText(text: string): Promise<boolean> {
         // Fall through to the fallback below.
     }
 
+    let textArea: HTMLTextAreaElement | null = null;
     try {
-        const textArea = document.createElement("textarea");
+        textArea = document.createElement("textarea");
         textArea.value = text;
-        textArea.setAttribute("readonly", "");
-        textArea.style.position = "absolute";
+        // Keep editable during selection so iOS Safari accepts setSelectionRange + execCommand('copy').
+        textArea.setAttribute("aria-hidden", "true");
+        textArea.style.position = "fixed";
         textArea.style.left = "-9999px";
+        textArea.style.top = "0";
+        textArea.style.fontSize = "16px";
         document.body.appendChild(textArea);
+        textArea.focus?.();
         textArea.select();
-        const copied = document.execCommand("copy");
-        document.body.removeChild(textArea);
-        return copied;
+        textArea.setSelectionRange?.(0, text.length);
+        return document.execCommand("copy");
     } catch {
         return false;
+    } finally {
+        if (textArea) {
+            if (typeof textArea.remove === "function") {
+                textArea.remove();
+            } else if (typeof document.body.removeChild === "function") {
+                document.body.removeChild(textArea);
+            }
+        }
     }
 }
 

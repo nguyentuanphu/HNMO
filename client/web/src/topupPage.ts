@@ -2,6 +2,7 @@ import { coinName } from './coinNames.js';
 import { loadGameName } from './gameName.js';
 import { buildVietQrPayload, renderVietQrSvgDataUrl } from './vietqr.js';
 import { appendRequestedSeason } from './launchSeason.js';
+import { copyTextWithFallback } from './clipboard.js';
 
 interface BankInfo {
   code: string;
@@ -91,7 +92,7 @@ const TEXT: Record<'vi' | 'en', Record<string, string>> = {
     historyHead: 'Lệnh nạp của tôi trên thiết bị này',
     storeModeOff: 'Không mở nạp coin bên trong ứng dụng cửa hàng này.',
     betaBadge: 'Thử nghiệm (Beta)',
-    betaNotice: 'Thanh toán đang ở giai đoạn thử nghiệm (Beta). Vui lòng kiểm tra kỹ trước khi giao dịch tiền thật; chủ máy chủ tự chịu trách nhiệm về mọi giao dịch, hoàn tiền và tuân thủ quy định.',
+    betaNotice: 'Thanh toán đang ở giai đoạn thử nghiệm (Beta). Vui lòng kiểm tra kỹ trước khi giao dịch tiền thật; chủ server tự chịu trách nhiệm về mọi giao dịch, hoàn tiền và tuân thủ quy định.',
   },
   en: {
     storeModeOff: 'Coin top-up is unavailable inside this store app.',
@@ -397,12 +398,10 @@ for (const button of document.querySelectorAll<HTMLElement>('.copy')) {
     const targetId = button.dataset.copy;
     if (!targetId) return;
     const text = byId(targetId).textContent ?? '';
-    try {
-      await navigator.clipboard.writeText(text);
+    const copied = await copyTextWithFallback(text);
+    if (copied) {
       button.textContent = t('copied');
       setTimeout(() => { button.textContent = t('copy'); }, 1200);
-    } catch {
-      /* ignore */
     }
   });
 }

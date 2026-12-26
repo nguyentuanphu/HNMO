@@ -20,6 +20,8 @@ import { openDocument, type RmlDocument, type RmlModel } from '../ui/rml.js';
 import { hudScale, nativeTextPx } from '../ui/nativeText.js';
 import { SEASON_NINE_CANVAS_HEIGHT, SEASON_NINE_UNIT } from '../ui/seasonNineLayout.js';
 import { currentLanguage, localText, onLanguageChange } from '../i18n.js';
+import { copyTextWithFallback } from '../clipboard.js';
+import { isImeComposing } from './windowKeys.js';
 import { blockedNames, CHAT_LINES_BOUNDS, CHAT_MAX, CHAT_WIDTH_BOUNDS, type ChatWindowSize, filterWords, type HistoryOwner, isBlocked, loadChatSize, loadHistory, saveChatSize, saveHistory, setBlocked } from './chatExtras.js';
 
 /** How a message shows: said (in public, to the party, guild, alliance or Gens), whispered, from the game, or from a game master. */
@@ -598,7 +600,7 @@ export class Chat {
       ...(actions.addFriend ? [['Add friend', () => actions.addFriend!(name)] as [string, () => void]] : []),
       [isBlocked(name) ? 'Unblock' : 'Block', () => this.block(name, !isBlocked(name))],
     ];
-    items.push(['Copy name', () => { void navigator.clipboard?.writeText(name).catch(() => undefined); }]);
+    items.push(['Copy name', () => { void copyTextWithFallback(name); }]);
     for (const [label, run] of items) {
       const item = document.createElement('button');
       item.type = 'button';
@@ -745,7 +747,7 @@ export class Chat {
   }
 
   private onKey(event: KeyboardEvent): void {
-    if (!this.enabled) return;
+    if (!this.enabled || isImeComposing(event)) return;
     const field = this.focusedField();
     const handled = () => { event.preventDefault(); event.stopImmediatePropagation(); };
     if (event.key === 'F2') {

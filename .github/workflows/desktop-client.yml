@@ -1,8 +1,16 @@
 name: Desktop Client (C++)
 
 on:
-  # By hand: all desktop tests on Windows, for the branch chosen there.
+  # By hand, for the branch chosen there: all desktop tests on Windows, or an unsigned trial game for Intel Macs.
   workflow_dispatch:
+    inputs:
+      what:
+        description: 'What to run'
+        type: choice
+        default: 'all desktop tests on Windows'
+        options:
+          - 'all desktop tests on Windows'
+          - 'unsigned trial game for Intel Macs'
   pull_request:
     branches: [main]
     paths:
@@ -21,6 +29,7 @@ concurrency:
 
 jobs:
   windows-x64:
+    if: github.event_name == 'pull_request' || inputs.what != 'unsigned trial game for Intel Macs'
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -100,3 +109,66 @@ jobs:
       - name: Run CTest ([data] and [i265])
         working-directory: client/out/build/${{ matrix.preset }}
         run: ctest -C Release --output-on-failure -R "\[data\]|\[i265\]"
+
+  # Only by hand. Builds HNMO.app for Intel Macs, to try it on a real Mac. It uses no secrets and releases nothing.
+  mac-intel-trial:
+    if: github.event_name == 'workflow_dispatch' && inputs.what == 'unsigned trial game for Intel Macs'
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install build tools
+        run: |
+          missing=()
+          for formula in cmake ninja openssl@3 jpeg-turbo brotli glslang spirv-cross cryptopp ccache; do
+            brew list --formula "$formula" >/dev/null 2>&1 || missing+=("$formula")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            brew install --quiet "${missing[@]}"
+          fi
+      - name: Configure and build
+        # The libraries of the build tools are linked into the game: other Macs don't have them.
+        working-directory: client
+        run: |
+          cmake --preset macos-x64 -DBUILD_TESTING=OFF \
+            -DOPENSSL_USE_STATIC_LIBS=TRUE \
+            "-DOPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" \
+            "-DTURBOJPEG_LIBRARY=$(brew --prefix jpeg-turbo)/lib/libturbojpeg.a"
+          cmake --build --preset macos-x64-release
+      - name: Launcher and HNMO.app
+        run: |
+          dotnet publish server/src/ClientLauncher.MacOs/HNMO.ClientLauncher.MacOs.csproj -c Release -r osx-x64 --self-contained \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:ci=true -o "$RUNNER_TEMP/launcher"
+          client/web/tools/hnmo/package-client-macos.sh -b client/out/build/macos-x64/src/Release -l "$RUNNER_TEMP/launcher" \
+            -v "$(tr -d '[:space:]' < VERSION)" -o "$RUNNER_TEMP/out" -z "$RUNNER_TEMP/out/HNMO-client-macos-x64-unsigned.zip"
+      - name: Nothing in the app needs a library of the build machine
+        run: |
+          app="$RUNNER_TEMP/out/HNMO.app"
+          bad=0
+          count=0
+          while IFS= read -r -d '' binary; do
+            case "$(file -b "$binary")" in *Mach-O*) ;; *) continue ;; esac
+            count=$((count + 1))
+            echo "${binary#"$app/"}: $(lipo -archs "$binary")"
+            if otool -L "$binary" | tail -n +2 | grep -E '/(usr/local|opt/homebrew)/'; then bad=1; fi
+          done < <(find "$app" -type f -print0)
+          if [ "$count" -lt 2 ]; then echo "The app has no launcher or no game."; exit 1; fi
+          exit "$bad"
+      - name: Check the names and the Season 9 files in the zip
+        run: |
+          python3 client/web/tools/hnmo/check-client-names.py "$RUNNER_TEMP/out/HNMO-client-macos-x64-unsigned.zip"
+          python3 client/web/tools/hnmo/check-s9-leak.py "$RUNNER_TEMP/out/HNMO-client-macos-x64-unsigned.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNMO-client-macos-x64-unsigned
+          path: ${{ runner.temp }}/out/HNMO-client-macos-x64-unsigned.zip
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

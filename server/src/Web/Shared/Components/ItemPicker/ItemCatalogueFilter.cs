@@ -33,6 +33,8 @@ public sealed class ItemCatalogueFilter
     /// <summary>Gets or sets the sort: name, group or level.</summary>
     public string Sort { get; set; } = "name";
 
+    private static bool IsVietnamese => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Gets the base required level rather than the unrelated drop level.</summary>
     /// <param name="definition">The definition.</param>
     /// <returns>The level required by an unupgraded item.</returns>
@@ -44,6 +46,21 @@ public sealed class ItemCatalogueFilter
     /// <param name="definition">The definition.</param>
     /// <returns>The Vietnamese text, or an empty string.</returns>
     public static string VietnameseName(ItemDefinition definition) => definition.Name.GetTranslation(CultureInfo.GetCultureInfo("vi"), false) ?? string.Empty;
+
+    /// <summary>Gets the name in the language of the page; the English one when there is none.</summary>
+    /// <param name="definition">The definition.</param>
+    /// <returns>The name which the list shows first and sorts by.</returns>
+    public static string NameOf(ItemDefinition definition) =>
+        IsVietnamese && VietnameseName(definition) is { Length: > 0 } name ? name : definition.Name.ValueInNeutralLanguage;
+
+    /// <summary>Gets the name in the other language.</summary>
+    /// <param name="definition">The definition.</param>
+    /// <returns>The other name; empty when there is none or when it is the same.</returns>
+    public static string OtherNameOf(ItemDefinition definition)
+    {
+        var other = IsVietnamese ? definition.Name.ValueInNeutralLanguage : VietnameseName(definition);
+        return other == NameOf(definition) ? string.Empty : other;
+    }
 
     /// <summary>Filters and sorts definitions, without touching any item or persistence state.</summary>
     /// <param name="definitions">All definitions.</param>
@@ -70,8 +87,8 @@ public sealed class ItemCatalogueFilter
         return (this.Sort switch
         {
             "group" => query.OrderBy(d => d.Group).ThenBy(d => d.Number),
-            "level" => query.OrderBy(RequiredLevel).ThenBy(d => d.Name.ValueInNeutralLanguage),
-            _ => query.OrderBy(d => d.Name.ValueInNeutralLanguage, StringComparer.CurrentCultureIgnoreCase),
+            "level" => query.OrderBy(RequiredLevel).ThenBy(NameOf, StringComparer.CurrentCultureIgnoreCase),
+            _ => query.OrderBy(NameOf, StringComparer.CurrentCultureIgnoreCase),
         }).ToList();
     }
 }

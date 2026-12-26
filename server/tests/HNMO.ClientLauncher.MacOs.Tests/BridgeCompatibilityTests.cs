@@ -448,9 +448,9 @@ public sealed class BridgeCompatibilityTests
             return new HttpResponseMessage(HttpStatusCode.OK);
         }));
 
-        Assert.ThrowsAsync<InvalidDataException>(async () =>
+        Assert.ThrowsAsync<UntrustedUpdateUrlException>(async () =>
             await ClientHostUpdater.FetchAndPlanAsync(_tempDir, "http://live.hnmo.example/api/client-update/manifest.json", noCallHttp, pinDirectory: _tempDir));
-        Assert.ThrowsAsync<InvalidDataException>(async () =>
+        Assert.ThrowsAsync<UntrustedUpdateUrlException>(async () =>
             await ClientHostUpdater.FetchAndPlanAsync(_tempDir, "http://hnmo.au/api/client-update/manifest.json", noCallHttp, pinDirectory: _tempDir));
         Assert.That(networkAttempted, Is.False);
 
@@ -471,7 +471,7 @@ public sealed class BridgeCompatibilityTests
             },
         }));
         var evilUrlSig = BuildBridgeDetachedSig(evilUrlManifest, priv, pubPem);
-        Assert.ThrowsAsync<InvalidDataException>(async () =>
+        Assert.ThrowsAsync<UntrustedUpdateUrlException>(async () =>
             await PakRepairAndUpdater.PlanUpdateAsync(
                 _tempDir,
                 evilUrlManifest,

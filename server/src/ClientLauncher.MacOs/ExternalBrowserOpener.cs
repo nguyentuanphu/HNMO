@@ -50,20 +50,20 @@ internal static class ExternalBrowserOpener
             {
                 var psi = new ProcessStartInfo { FileName = "/usr/bin/open", UseShellExecute = false };
                 psi.ArgumentList.Add(uri.AbsoluteUri);
-                Process.Start(psi);
-                return true;
+                using var proc = Process.Start(psi);
+                return proc is not null;
             }
 
             if (OperatingSystem.IsLinux())
             {
                 var psi = new ProcessStartInfo { FileName = "xdg-open", UseShellExecute = false };
                 psi.ArgumentList.Add(uri.AbsoluteUri);
-                Process.Start(psi);
-                return true;
+                using var proc = Process.Start(psi);
+                return proc is not null;
             }
 
-            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
-            return true;
+            using var winProc = Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+            return winProc is not null;
         }
         catch (Exception)
         {

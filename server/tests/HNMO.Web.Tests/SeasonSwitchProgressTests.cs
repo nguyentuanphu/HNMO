@@ -216,7 +216,7 @@ public class SeasonSwitchProgressTests
         await page.ClickWhenSteadyAsync("#save-seasons-btn").ConfigureAwait(false);
         page.WaitForState(() => page.FindAll("#seasons-errors").Count > 0, TimeSpan.FromSeconds(10));
 
-        Assert.That(page.Find("#seasons-errors").TextContent, Does.Contain("Not possible now.").And.Contain("The file is held."));
+        Assert.That(page.Find("#seasons-errors").TextContent, Does.Contain("Not possible now.").And.Contain("still holds the new choice").And.Not.Contain("The file is held."));
         Assert.That(page.FindAll("#seasons-status"), Is.Empty);
         Assert.That(page.Find("#classic-enabled").HasAttribute("checked"), Is.False, "what is in the file");
     }

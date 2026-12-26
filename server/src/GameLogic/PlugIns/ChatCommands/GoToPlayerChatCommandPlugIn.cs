@@ -11,7 +11,7 @@ using HNMO.PlugIns;
 /// <summary>GM command alias (<c>/goto &lt;character&gt;</c>).</summary>
 [Guid("C6083F44-AE46-4DB1-A1BD-6AF03751C403")]
 [PlugIn]
-[Display(Name = "Go To Player Command", Description = "Moves the Game Master to a target player's map and coordinates.")]
+[Display(Name = nameof(PlugInResources.GoToPlayerChatCommandPlugIn_Name), Description = nameof(PlugInResources.GoToPlayerChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(TraceChatCommandArgs), CharacterStatus.GameMaster)]
 public sealed class GoToPlayerChatCommandPlugIn : TraceChatCommandPlugIn
 {

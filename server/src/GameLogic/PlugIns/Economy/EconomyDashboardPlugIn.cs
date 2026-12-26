@@ -13,7 +13,7 @@ using HNMO.PlugIns;
 /// Configuration host plug-in for the Economy Dashboard (ROADMAP 14.25).
 /// </summary>
 [PlugIn]
-[Display(Name = "Economy dashboard", Description = "Tracks daily zen, coins, jewels, top holders, drop/sink rates, and sudden-jump anomalies.")]
+[Display(Name = nameof(PlugInResources.EconomyDashboardPlugIn_Name), Description = nameof(PlugInResources.EconomyDashboardPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5B9A1F83-2E4D-4A7C-9D31-8E6F0C2B5A19")]
 public sealed class EconomyDashboardPlugIn :
     IFeaturePlugIn,

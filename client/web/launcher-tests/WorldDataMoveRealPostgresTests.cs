@@ -97,6 +97,7 @@ public sealed partial class WorldDataMoveRealPostgresTests
                 }
 
                 if (season == "shared" && File.Exists("shared-fails.txt")) { Event("SHARED-FAILS"); return 3; }
+                if (season == "s6" && File.Exists("s6-fails.txt")) { Event("S6-FAILS"); return 3; }
                 int connect = int.Parse(cfg[0]);
                 string urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
                 int admin = new Uri(urls.Split(';')[0]).Port;
@@ -160,13 +161,17 @@ public sealed partial class WorldDataMoveRealPostgresTests
             Assert.That(events.Skip(2), Is.EquivalentTo(new[] { "START s6", "START s9" }));
             Assert.That(state?.State, Is.EqualTo(WorldDataMoveState.Done));
             Assert.That(host.Settings().StandaloneSharedHostMode, Is.True);
-            Assert.That(host.Launcher.DescribeWorldDataMove(), Is.Null);
+            Assert.That(host.Launcher.DescribeWorldDataMove()?.State, Is.EqualTo("done"));
         });
 
         await host.StopAsync().ConfigureAwait(false);
         host.ClearEvents();
         await host.StartAsync().ConfigureAwait(false);
         Assert.That(host.Events(), Is.EquivalentTo(new[] { "START shared", "START s6", "START s9" }));
+        Assert.That(host.Launcher.DescribeWorldDataMove()?.State, Is.EqualTo("done"), "after a restart");
+
+        (WorldDataMoveState.Read(host.SaveDir)! with { AtUtc = DateTime.UtcNow.AddDays(-8) }).Write(host.SaveDir);
+        Assert.That(host.Launcher.DescribeWorldDataMove(), Is.Null, "a week later");
     }
 
     /// <summary>When it doesn't work, the same start opens all games in the old mode, and says why.</summary>
@@ -209,6 +214,50 @@ public sealed partial class WorldDataMoveRealPostgresTests
             Assert.That(host.Events().Take(2), Is.EqualTo(new[] { "START shared", "MOVE s6 1" }));
             Assert.That(WorldDataMoveState.Read(host.SaveDir)?.State, Is.EqualTo(WorldDataMoveState.Done));
             Assert.That(host.Launcher.AllowWorldDataMoveAgain(), Is.False);
+        });
+    }
+
+    /// <summary>
+    /// The database ends in the middle of the move: the same start brings it back and opens every season in the old mode.
+    /// </summary>
+    [Test]
+    public async Task WithoutItsDatabaseTheMoveStopsAndTheGamesOpenAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true, classic: true).ConfigureAwait(false);
+        Task? session = null;
+        host.Launcher.MoveWorldDataForTests = async (_, cancellationToken) =>
+        {
+            session = host.ExecAsync("SELECT pg_sleep(3);");
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+            host.EndDatabase();
+            return new WorldDataMoveReportResult(false, "failed", "Connection is not open");
+        };
+        host.ClearEvents();
+        await host.StartAsync().ConfigureAwait(false);
+        await session!.ConfigureAwait(false);
+        await host.ExecAsync("SELECT 1;").ConfigureAwait(false);
+        var events = host.Events();
+        Assert.Multiple(() =>
+        {
+            Assert.That(events.TakeLast(3), Is.EquivalentTo(new[] { "START s6", "START s9", "START classic" }));
+            Assert.That(host.Launcher.DescribeWorldDataMove()?.TextEn, Does.Contain("the games open as before"));
+        });
+    }
+
+    /// <summary>When Season 6.3 doesn't open after a failed move, nothing says that the games run.</summary>
+    [Test]
+    public async Task AClosedSeasonIsSaidAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true, seasonNine: false).ConfigureAwait(false);
+        host.WriteServerFile("move.txt", "crash");
+        host.WriteServerFile("s6-fails.txt", string.Empty);
+        var (ok, _) = await host.Launcher.StartGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
+        var view = host.Launcher.DescribeWorldDataMove();
+        Assert.Multiple(() =>
+        {
+            Assert.That(ok, Is.False);
+            Assert.That(view?.TextEn, Does.Contain("Your data is safe").And.Contain("Season 6.3 isn't running now").And.Not.Contain("as before"));
+            Assert.That(view?.TextVi, Does.Contain("Dữ liệu vẫn an toàn").And.Contain("Season 6.3 không chạy").And.Not.Contain("như trước"));
         });
     }
 
@@ -981,6 +1030,20 @@ public sealed partial class WorldDataMoveRealPostgresTests
         }
 
         public Task ExecAsync(string sql, string database = "postgres") => Lifecycle.ExecSqlAsync(this._bin, this.Options.DatabasePort, database, sql);
+
+        // It runs until its last session ends, but takes no new one.
+        public void EndDatabase()
+        {
+            var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(this._bin, OperatingSystem.IsWindows() ? "pg_ctl.exe" : "pg_ctl")) { UseShellExecute = false };
+            foreach (var argument in new[] { "stop", "-D", Path.Combine(this.SaveDir, "database"), "-m", "smart", "-W" })
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            using var process = System.Diagnostics.Process.Start(start)!;
+            process.WaitForExit();
+            Assert.That(process.ExitCode, Is.Zero);
+        }
 
         public async Task StartAsync()
         {

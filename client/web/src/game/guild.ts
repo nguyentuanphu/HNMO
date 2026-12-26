@@ -268,6 +268,11 @@ export class Guild {
     return player && mark ? { player, mark } : null;
   }
 
+  /** GuildTeam 2: whether a player belongs to the guild the hero's guild is at war with. */
+  isWarEnemy(id: number): boolean {
+    return this.war !== null && this.guildOf(id)?.mark.name === this.war.enemyGuild;
+  }
+
   handle(bytes: Uint8Array): void {
     const type = bytes[0];
     if (type === 0xc2) {

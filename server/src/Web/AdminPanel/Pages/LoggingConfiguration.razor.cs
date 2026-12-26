@@ -160,7 +160,7 @@ public partial class LoggingConfiguration
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
-            this.Logger.LogError(ex, "Couldn't load the logging configuration from {filePath}.", this.LoggingConfigurationService.FilePath);
+            this.Logger.LogError(ex, "Could not load logging configuration.");
             this._settings = null;
             this._loadError = this.ScrubErrorMessage(ex.Message);
         }
@@ -215,7 +215,12 @@ public partial class LoggingConfiguration
         }
         catch (JsonException ex) when (this._showJson)
         {
-            this.ToastService.ShowError(string.Format(Resources.LoggingConfigurationInvalidJson, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                "Invalid logging configuration JSON",
+                "The JSON is invalid. Check the formatting and try again.",
+                "JSON không hợp lệ. Vui lòng kiểm tra lại định dạng và thử lại."));
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {

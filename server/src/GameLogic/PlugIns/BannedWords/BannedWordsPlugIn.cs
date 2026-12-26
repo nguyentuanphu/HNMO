@@ -14,7 +14,7 @@ using HNMO.PlugIns;
 /// Configurable EN/VI banned and reserved words filter for chat messages and character/guild/account names (ON by default).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Banned Words Filter", Description = "Filters banned and reserved English and Vietnamese words in chat and character, guild, and account names (ON by default).")]
+[Display(Name = nameof(PlugInResources.BannedWordsPlugIn_Name), Description = nameof(PlugInResources.BannedWordsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7F4B2C91-5A18-4D62-B390-8E2C1D4F09A1")]
 public sealed class BannedWordsPlugIn :
     IFeaturePlugIn,

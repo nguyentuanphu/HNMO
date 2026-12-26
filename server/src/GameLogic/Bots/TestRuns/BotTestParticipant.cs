@@ -191,7 +191,12 @@ public sealed class BotTestParticipant
         {
             try
             {
-                return storage.Items.ToList();
+                // When it got shorter in between, the copy has an empty place.
+                var items = storage.Items.ToList();
+                if (!items.Contains(null!))
+                {
+                    return items;
+                }
             }
             catch (Exception ex) when (ex is InvalidOperationException or IndexOutOfRangeException or ArgumentException)
             {

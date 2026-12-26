@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Reflection;
+using HNMO.Web.AdminPanel.Services;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.Persistence;
@@ -31,6 +32,7 @@ using Microsoft.JSInterop;
 public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
     where TEditor : IComponent
 {
+
     private List<GameMapDefinition>? _maps;
     private CancellationTokenSource? _disposeCts;
     private IContext? _context;
@@ -264,7 +266,7 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
                     this.Logger.LogError(
                         ex,
                         "Could not load game maps: {Message}{NewLine}{StackTrace}",
-                        ex.Message,
+                        AdminHostError.ForHost(ex, this.Logger, "Error during saving"),
                         Environment.NewLine,
                         ex.StackTrace);
 
@@ -306,8 +308,7 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error during saving");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorCheckLogs, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "MapEditorPageBase.SaveChangesAsync failed"));
         }
     }
 

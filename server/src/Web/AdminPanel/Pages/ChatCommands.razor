@@ -55,7 +55,7 @@
                                 var validValues = string.Join(" | ", parameter.ValidValues);
                                 <div class="border rounded p-2 small">
                                     <div class="d-flex flex-wrap align-items-baseline gap-2">
-                                        <strong>@parameter.Name</strong>
+                                        <strong>@LocalizeParameterName(parameter.Name)</strong>
                                         @if (!string.IsNullOrWhiteSpace(parameter.ShortName))
                                         {
                                             <code class="text-muted">@parameter.ShortName</code>
@@ -119,3 +119,52 @@
         </TableFooter>
     </DataTable>
 </div>
+
+@code {
+    internal static readonly IReadOnlyDictionary<string, string> VietnameseParameterNames = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["AccountName"] = "Tên tài khoản",
+        ["Action"] = "Hành động",
+        ["Amount"] = "Số lượng",
+        ["Ancient"] = "Đồ thần",
+        ["AncientBonusLevel"] = "Cấp thưởng đồ thần",
+        ["Arg1"] = "Tham số 1",
+        ["Arg2"] = "Tham số 2",
+        ["Arg3"] = "Tham số 3",
+        ["Arg4"] = "Tham số 4",
+        ["CharacterName"] = "Tên nhân vật",
+        ["Code"] = "Mã",
+        ["CommandName"] = "Tên lệnh",
+        ["Count"] = "Số lượng",
+        ["Currency"] = "Loại tiền",
+        ["DurationMinutes"] = "Thời lượng (phút)",
+        ["ExcellentNumber"] = "Số dòng hoàn hảo",
+        ["Group"] = "Nhóm",
+        ["GuildName"] = "Tên bang hội",
+        ["Id"] = "Mã ID",
+        ["IsIntelligent"] = "Thông minh",
+        ["IsoLanguageCode"] = "Mã ngôn ngữ (ISO)",
+        ["Level"] = "Cấp độ",
+        ["Luck"] = "May mắn",
+        ["MapIdOrName"] = "Mã hoặc tên bản đồ",
+        ["MonsterNumber"] = "Mã quái vật",
+        ["Number"] = "Số thứ tự",
+        ["Opt"] = "Tùy chọn",
+        ["Pin"] = "Mã PIN",
+        ["Reason"] = "Lý do",
+        ["Skill"] = "Kỹ năng",
+        ["SkinNumber"] = "Mã ngoại hình",
+        ["Slot"] = "Ô",
+        ["StatType"] = "Loại chỉ số",
+        ["Target"] = "Mục tiêu",
+        ["Type"] = "Loại",
+        ["Value"] = "Giá trị",
+        ["X"] = "Tọa độ X",
+        ["Y"] = "Tọa độ Y",
+    };
+
+    private static bool IsVi => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private static string LocalizeParameterName(string name) =>
+        IsVi && VietnameseParameterNames.TryGetValue(name, out var vi) ? vi : name;
+}

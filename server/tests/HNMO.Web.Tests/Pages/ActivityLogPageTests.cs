@@ -236,6 +236,31 @@ public sealed class ActivityLogPageTests
         Assert.That(ActivityLog.BuildQuery(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, nameof(ActivityPvpMode.Arena), null, null).PvpMode, Is.EqualTo(ActivityPvpMode.Arena));
     }
 
+    /// <summary>Changing the cleanup period after a preview clears both the preview and the typed confirmation word.</summary>
+    [Test]
+    public async Task ChangingCleanupPeriodClearsPreviewAndTypedConfirmationAsync()
+    {
+        var cut = this._context.Render<ActivityLog>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#al-cleanup-days"), Has.Count.EqualTo(1)), LoadTimeout);
+
+        var previewField = typeof(ActivityLog).GetField("_cleanupPreview", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        await cut.InvokeAsync(() =>
+        {
+            previewField.SetValue(cut.Instance, new HNMO.Persistence.ArchivedActivityCleanupPreview("Season 6.3", 5, 1024));
+        }).ConfigureAwait(false);
+        cut.Render();
+
+        Assert.That(cut.FindAll("#al-cleanup-summary"), Has.Count.EqualTo(1));
+        cut.Find("#al-cleanup-confirm").Input("CLEANUP");
+        Assert.That(cut.Find("#al-cleanup-run").HasAttribute("disabled"), Is.False);
+
+        cut.Find("#al-cleanup-days").Change("365");
+
+        Assert.That(cut.FindAll("#al-cleanup-summary"), Is.Empty);
+        Assert.That(cut.FindAll("#al-cleanup-confirm"), Is.Empty);
+        Assert.That(cut.FindAll("#al-cleanup-run"), Is.Empty);
+    }
+
     private ActivityLogConfiguration? Saved() =>
         this._plugin.CustomConfiguration is { } json ? JsonSerializer.Deserialize<ActivityLogConfiguration>(json) : null;
 }

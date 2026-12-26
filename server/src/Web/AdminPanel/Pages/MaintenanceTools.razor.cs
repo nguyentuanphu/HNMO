@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
@@ -110,8 +111,7 @@ public partial class MaintenanceTools : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Maintenance operation failed.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Maintenance operation failed."));
         }
         finally
         {

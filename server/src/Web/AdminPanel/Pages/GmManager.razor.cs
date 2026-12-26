@@ -4,7 +4,10 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Threading;
 using HNMO.GameLogic.PlugIns.GmManager;
 using HNMO.Interfaces;
@@ -14,6 +17,9 @@ using Microsoft.AspNetCore.Components;
 /// <summary>Code-behind for <see cref="GmManager"/> (ROADMAP 14.17 + 14.11).</summary>
 public partial class GmManager
 {
+    [Inject]
+    private ILogger<GmManager> Logger { get; set; } = null!;
+
     private static readonly TimeZoneInfo SydneyZone = HnmoTime.ResolveZone(null);
 
     private static readonly GmPermission[] PermissionFlags =
@@ -30,7 +36,7 @@ public partial class GmManager
     private IReadOnlyList<GmAssignment> _assignments = [];
     private IReadOnlyList<GmCommandAuditEntry> _audits = [];
     private bool _requireListed;
-    private string _policyReason = "Security policy update";
+    private string _policyReason = IsVi ? "Cập nhật chính sách bảo mật" : "Security policy update";
     private string _characterName = string.Empty;
     private string _assignReason = string.Empty;
     private bool _forceExpandAssign;
@@ -77,6 +83,38 @@ public partial class GmManager
     }
 
     private string L(string en, string vi) => IsVi ? vi : en;
+
+    private static string FormatAuditOutcome(string outcome)
+    {
+        if (!IsVi || string.IsNullOrWhiteSpace(outcome))
+        {
+            return outcome;
+        }
+
+        if (string.Equals(outcome, "Allowed", StringComparison.Ordinal))
+        {
+            return "Cho phép";
+        }
+
+        if (string.Equals(outcome, "Allowed (legacy unlisted GM)", StringComparison.Ordinal))
+        {
+            return "Cho phép (GM cũ chưa liệt kê)";
+        }
+
+        if (string.Equals(outcome, "Denied (GM not listed in GM Manager)", StringComparison.Ordinal))
+        {
+            return "Từ chối (GM chưa có trong Quản lý GM)";
+        }
+
+        const string missingPrefix = "Denied (missing ";
+        if (outcome.StartsWith(missingPrefix, StringComparison.Ordinal) && outcome.EndsWith(")", StringComparison.Ordinal))
+        {
+            var missing = outcome[missingPrefix.Length..^1];
+            return $"Từ chối (thiếu {missing})";
+        }
+
+        return outcome;
+    }
 
     private bool HasPermission(GmPermission flag) => (this._selectedPermissions & flag) == flag;
 
@@ -140,7 +178,7 @@ public partial class GmManager
             }
 
             this._loadError = true;
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, this.Logger, "GmManager.ReloadAsync failed");
         }
         finally
         {
@@ -161,7 +199,7 @@ public partial class GmManager
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, this.Logger, "GmManager.SavePolicyAsync failed");
         }
         finally
         {
@@ -189,7 +227,7 @@ public partial class GmManager
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, this.Logger, "GmManager.SaveAssignmentAsync failed");
         }
         finally
         {
@@ -211,7 +249,7 @@ public partial class GmManager
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, this.Logger, "GmManager.RevokeAsync failed");
 
             // The permissions may be withdrawn already, although the status of the character couldn't be lowered.
             await this.ReloadAsync().ConfigureAwait(true);

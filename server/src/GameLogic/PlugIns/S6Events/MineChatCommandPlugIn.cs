@@ -15,7 +15,7 @@ using HNMO.PlugIns;
 /// <summary>Chat command <c>/mine repair</c> to repair the Pandora Pick with Jewels of Bless.</summary>
 [Guid("6C8E3A29-9B41-4E22-A315-7D2E4F5A9C22")]
 [PlugIn]
-[Display(Name = "Mining System Chat Command (/mine)", Description = "Repairs the Pandora Pick with Jewels of Bless (/mine repair).")]
+[Display(Name = nameof(PlugInResources.S6MineChatCommandPlugIn_Name), Description = nameof(PlugInResources.S6MineChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class MineChatCommandPlugIn : IChatCommandPlugIn
 {

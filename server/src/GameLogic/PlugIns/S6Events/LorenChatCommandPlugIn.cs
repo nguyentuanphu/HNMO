@@ -15,7 +15,7 @@ using HNMO.PlugIns;
 /// <summary>Chat command <c>/loren</c> checking Loren Deep assault status.</summary>
 [Guid("5F4B2C18-7A3D-48B9-92E1-4C5D6E7F8A11")]
 [PlugIn]
-[Display(Name = "Loren Deep Chat Command (/loren)", Description = "Checks Loren Deep assault schedule and wave status.")]
+[Display(Name = nameof(PlugInResources.LorenChatCommandPlugIn_Name), Description = nameof(PlugInResources.LorenChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class LorenChatCommandPlugIn : IChatCommandPlugIn
 {

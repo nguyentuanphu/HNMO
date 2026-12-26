@@ -274,6 +274,38 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         this.AssertLoginOutcome(s9BannedTicket, LoginResult.AccountBlocked, expectAuthenticated: false);
     }
 
+    /// <summary>
+    /// The test accounts of a new season are made in its own database. Added to the shared accounts, they can log in;
+    /// an account which is there already keeps its password, and nobody else's account is added.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task NewTestAccountsOfASeasonCanLogInAsync()
+    {
+        var (sharedDb, s9Db, _) = await this.ProvisionSeparateDatabasesAsync("la_test").ConfigureAwait(false);
+        var sharedStore = new PostgresSharedAccountStore(sharedDb.ConnectionString, NullLoggerFactory.Instance);
+        SharedAccountStore.Current = sharedStore;
+        await SeedCanonicalAccountAsync(sharedDb.ConnectionString, "Test1", "players-own", AccountState.Normal).ConfigureAwait(false);
+        await SeedCanonicalAccountAsync(s9Db.ConnectionString, "test0", "test0", AccountState.Normal).ConfigureAwait(false);
+        await SeedCanonicalAccountAsync(s9Db.ConnectionString, "test1", "test1", AccountState.Normal).ConfigureAwait(false);
+        await SeedCanonicalAccountAsync(s9Db.ConnectionString, "testgm", "testgm", AccountState.GameMaster).ConfigureAwait(false);
+        await SeedCanonicalAccountAsync(s9Db.ConnectionString, "somebody", "secret-1", AccountState.Normal).ConfigureAwait(false);
+
+        string[] logins = ["test0", "test1", "testgm"];
+        Assert.That(await sharedStore.AddMissingAccountsAsync(s9Db.ConnectionString, logins).ConfigureAwait(false), Is.EqualTo(2));
+        Assert.That(await sharedStore.AddMissingAccountsAsync(s9Db.ConnectionString, logins).ConfigureAwait(false), Is.Zero, "a second time adds nothing");
+
+        Assert.That((await sharedStore.FindAsync("testgm").ConfigureAwait(false))?.State, Is.EqualTo(AccountState.GameMaster));
+        Assert.That(await sharedStore.FindAsync("somebody").ConfigureAwait(false), Is.Null);
+        var kept = await sharedStore.FindAsync("test1").ConfigureAwait(false);
+        Assert.That(BCrypt.Net.BCrypt.Verify("players-own", kept!.PasswordHash), Is.True);
+
+        await using var server = this.CreateGameServerContext(s9Db.ConnectionString, s9Db.Config);
+        var player = await LoginWithPasswordAsync(server, "test0", "test0").ConfigureAwait(false);
+        this.AssertLoginOutcome(player, LoginResult.Ok, expectAuthenticated: true);
+        await LogOffPlayerAsync(server, player, "test0").ConfigureAwait(false);
+    }
+
     /// <summary>A mute in one season is written to the shared account list, so that the next login doesn't take it back.</summary>
     /// <returns>The test task.</returns>
     [Test]

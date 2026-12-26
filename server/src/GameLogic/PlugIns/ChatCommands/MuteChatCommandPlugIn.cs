@@ -11,7 +11,7 @@ using HNMO.PlugIns;
 /// <summary>GM command alias (<c>/mute &lt;character&gt; &lt;minutes&gt;</c>).</summary>
 [Guid("A4E61D22-8C24-4B9E-8F9B-48DF1539A201")]
 [PlugIn]
-[Display(Name = "Mute Player Command", Description = "Mutes a target player's chat for the specified minutes.")]
+[Display(Name = nameof(PlugInResources.MuteChatCommandPlugIn_Name), Description = nameof(PlugInResources.MuteChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(ChatBanCharChatCommandArgs), CharacterStatus.GameMaster)]
 public sealed class MuteChatCommandPlugIn : ChatBanCharChatCommandPlugIn
 {

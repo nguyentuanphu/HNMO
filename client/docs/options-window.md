@@ -62,8 +62,9 @@ so a tab can take more rows.
   short for the window, it shrinks to fit and the settings scroll below the
   tab row. The small cross in the top-right corner closes it. The window can
   be dragged by any part that is not a control.
-- **Modern theme:** a full-screen settings page with the tabs on the left.
-  The page scrolls when its rows don't fit.
+- **Modern theme:** players can't choose it, because its panels are drawn by us
+  and not the game's own pictures. A saved `modern` starts as Legacy. Its files
+  stay, because the Season 9 look builds on them.
 
 Rows with a hint (UI Scale, Anti-aliasing, Anisotropic filtering and the
 Enhanced tuning sliders) show it while the pointer is over the row.

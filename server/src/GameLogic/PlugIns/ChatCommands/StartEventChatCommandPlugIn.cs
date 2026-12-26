@@ -12,7 +12,7 @@ using HNMO.PlugIns;
 /// <summary>GM command (<c>/startevent &lt;bc|cc|ds|it|kanturu&gt;</c>) force-starting a scheduled event.</summary>
 [Guid("9E10C7A1-4F6D-4B58-902A-31E84A810F02")]
 [PlugIn]
-[Display(Name = "Start Event Command", Description = "Starts a mini-game event by short key (bc, cc, ds, it, kanturu).")]
+[Display(Name = nameof(PlugInResources.StartEventChatCommandPlugIn_Name), Description = nameof(PlugInResources.StartEventChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, CharacterStatus.GameMaster)]
 public sealed class StartEventChatCommandPlugIn : IChatCommandPlugIn
 {

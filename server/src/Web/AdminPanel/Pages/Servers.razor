@@ -1,4 +1,6 @@
-﻿@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
+﻿@inject ILogger<Servers> Logger
+@using Microsoft.Extensions.Logging
+@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @page "/servers"
 
 @using System.ComponentModel
@@ -193,6 +195,11 @@ else if (this._plainServers.Count > 0)
     </tbody>
   </table>
 </div>
+<p class="text-muted small mb-3" id="server-types-help">
+  <strong>@L("Game Server:", "Máy chủ game (Game Server):")</strong> @L("runs a realm world (maps, monsters, players, and events).", "chạy một thế giới game (bản đồ, quái vật, người chơi và sự kiện).")
+  <strong>@L("Connect Server:", "Máy chủ kết nối (Connect Server):")</strong> @L("lists available game servers for the launcher and login screen.", "hiển thị danh sách máy chủ game cho launcher và màn hình đăng nhập.")
+  <strong>@L("Chat Server:", "Máy chủ chat (Chat Server):")</strong> @L("handles friend lists, in-game letters, and cross-server whispers.", "xử lý danh sách bạn bè, thư trong game và tin nhắn riêng liên máy chủ.")
+</p>
 }
 
 @code {
@@ -309,8 +316,9 @@ else if (this._plainServers.Count > 0)
             }
 
             this._plainLoadError = true;
-            this._plainErrorMessage = ex.Message;
-            this._toastService?.ShowError(ex.Message);
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "Servers.LoadPlainServersAsync failed");
+            this._plainErrorMessage = errorMessage;
+            this._toastService?.ShowError(errorMessage);
         }
         finally
         {
@@ -336,7 +344,7 @@ else if (this._plainServers.Count > 0)
         }
         catch (Exception ex)
         {
-            this._toastService?.ShowError(ex.Message);
+            this._toastService?.ShowError(AdminHostError.ForHost(ex, this.Logger, "Servers.SavePlainAsync failed"));
         }
         finally
         {

@@ -17,6 +17,6 @@ if [ "$status" -eq 77 ]; then
   exit 77
 fi
 if [ "$status" -ne 0 ]; then
-  "$osascript" -e 'display alert "HNMO could not start / HNMO chưa khởi động được" message "Open Start HNMO from the official download. If the first installation is already running, wait for HNMO to finish starting. / Hãy mở Start HNMO từ bản tải chính thức. Nếu đang cài đặt, hãy chờ HNMO khởi động xong." giving up after 60' >/dev/null 2>&1 || true
+  "$osascript" -e 'display alert "HNMO could not start / HNMO chưa khởi động được" message "Open Start HNMO from the official download. If the first installation is already running, wait for HNMO to finish starting. Otherwise check Library/Application Support/HNMO/save/logs/console.log in your home folder. / Hãy mở Start HNMO từ bản tải chính thức. Nếu đang cài đặt, hãy chờ HNMO khởi động xong. Nếu không, hãy xem Library/Application Support/HNMO/save/logs/console.log trong thư mục người dùng." giving up after 60' >/dev/null 2>&1 || true
   exit 1
 fi

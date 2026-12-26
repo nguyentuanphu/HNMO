@@ -91,4 +91,43 @@ public class S6EventsPageTests
             }
         }
     }
+
+    /// <summary>Verifies the Mining card defaults to 255, clamps to [1, 255], updates the EN/VI summary, and saves custom caps.</summary>
+    /// <param name="language">The UI language code (<c>en</c> or <c>vi</c>).</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void MiningCardShowsDefault255AndSavesRange1To255(string language)
+    {
+        using var page = new EasyPageHarness<IPeriodicTaskPlugIn, S6EventsPlugIn, S6EventsConfiguration>(
+            file => new S6EventsConfiguration { FileName = file },
+            language);
+        using (var setup = page.Persistence.CreateNewContext(page.Game))
+        {
+            page.AddItem(setup, 0, 41, "Pandora Pick");
+        }
+
+        var cut = page.Render<S6Events>("#s6-mining");
+        var summary = cut.Find("#s6-mining .event-card__summary").TextContent;
+        Assert.That(
+            summary,
+            Does.Contain(language == "vi"
+                ? "Dùng ngọc để sửa cuốc tối đa 255 độ bền."
+                : "Jewels repair the pick up to 255 durability."));
+
+        var repairCapInput = cut.Find("#s6-mining input[type='number'][max='255']");
+        Assert.Multiple(() =>
+        {
+            Assert.That(repairCapInput.GetAttribute("min"), Is.EqualTo("1"));
+            Assert.That(repairCapInput.GetAttribute("max"), Is.EqualTo("255"));
+            Assert.That(repairCapInput.GetAttribute("value"), Is.EqualTo("255"));
+        });
+
+        repairCapInput.Change("200");
+        page.SaveAndCompare(cut, "button.btn-primary", c => c.MiningRepairMaxDurability = 200);
+        Assert.That(cut.Find("#s6-mining .event-card__summary").TextContent, Does.Contain("200"));
+
+        cut.Find("#s6-mining input[type='number'][max='255']").Change("300");
+        page.Save(cut, "button.btn-primary");
+        Assert.That(page.Saved.MiningRepairMaxDurability, Is.EqualTo(255));
+    }
 }

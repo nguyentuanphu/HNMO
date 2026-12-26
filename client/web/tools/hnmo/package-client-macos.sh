@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Package the macOS Desktop Player & Launcher bundle (HNMO.app) and HNMO-client-macos.zip.
+# Package the macOS Desktop Player & Launcher bundle (HNMO.app) and HNMO-client-macos[-x64|-arm64].zip.
 # Usage:
-#   package-client-macos.sh -b <build-dir> -l <published-launcher-dir> -v <version> -o <out-app-or-dir> [-z <out-zip>]
+#   package-client-macos.sh -b <build-dir> -l <published-launcher-dir> -v <version> -o <out-app-or-dir> [-a <x64|arm64>] [-z <out-zip>]
 set -euo pipefail
 
 BUILD_DIR=""
@@ -9,6 +9,7 @@ LAUNCHER_DIR=""
 VERSION=""
 OUT_TARGET=""
 OUT_ZIP=""
+REQUESTED_ARCH=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -28,12 +29,16 @@ while [ "$#" -gt 0 ]; do
       OUT_TARGET="${2:?Missing value for $1}"
       shift 2
       ;;
+    -a|--arch)
+      REQUESTED_ARCH="${2:?Missing value for $1}"
+      shift 2
+      ;;
     -z|--zip)
       OUT_ZIP="${2:?Missing value for $1}"
       shift 2
       ;;
     -h|--help)
-      echo "Usage: $0 -b <build-dir> -l <published-launcher-dir> -v <version> -o <out-app-or-dir> [-z <out-zip>]"
+      echo "Usage: $0 -b <build-dir> -l <published-launcher-dir> -v <version> -o <out-app-or-dir> [-a <x64|arm64>] [-z <out-zip>]"
       exit 0
       ;;
     *)
@@ -42,6 +47,16 @@ while [ "$#" -gt 0 ]; do
       ;;
   esac
 done
+
+case "$(printf '%s' "$REQUESTED_ARCH" | tr '[:upper:]' '[:lower:]')" in
+  '') REQUESTED_ARCH="" ;;
+  x64|x86_64) REQUESTED_ARCH="x64" ;;
+  arm64|aarch64) REQUESTED_ARCH="arm64" ;;
+  *)
+    echo "ERROR: -a/--arch must be x64 or arm64 (got '$REQUESTED_ARCH')." >&2
+    exit 2
+    ;;
+esac
 
 if [ -z "$BUILD_DIR" ] || [ -z "$LAUNCHER_DIR" ] || [ -z "$VERSION" ] || [ -z "$OUT_TARGET" ]; then
   echo "ERROR: -b, -l, -v, and -o are required." >&2
@@ -90,7 +105,10 @@ MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
-# 1. Stage launcher executable (and any companion Mach-O .dylibs, keeping non-Mach-O debug files out of Contents/MacOS).
+# 1. Stage launcher executable (and any companion Mach-O .dylibs).
+#    Single-file builds live directly in Contents/MacOS/. Non-single-file builds place companion managed
+#    .dll/.deps.json/.runtimeconfig.json files under Contents/Resources/launcher/ with a thin exec wrapper at
+#    Contents/MacOS/HNMO so codesign --strict never rejects non-Mach-O payloads inside Contents/MacOS/.
 LAUNCHER_EXE=""
 if [ -f "$LAUNCHER_DIR/HNMO" ]; then
   LAUNCHER_EXE="$LAUNCHER_DIR/HNMO"
@@ -103,73 +121,59 @@ if [ -z "$LAUNCHER_EXE" ]; then
   exit 1
 fi
 
-cp "$LAUNCHER_EXE" "$MACOS_DIR/HNMO"
-chmod 0755 "$MACOS_DIR/HNMO"
-
-shopt -s nullglob
-for dylib in "$LAUNCHER_DIR"/*.dylib; do
-  cp "$dylib" "$MACOS_DIR/"
-  chmod 0755 "$MACOS_DIR/$(basename "$dylib")"
-done
-shopt -u nullglob
-
-# Check if launcher was built non-single-file with companion managed DLLs (for Obfuscar / framework-dependent verification).
+LAUNCHER_PAYLOAD_DIR="$RESOURCES_DIR/launcher"
 HAS_LOOSE_DLL=0
 shopt -s nullglob
-for dll in "$LAUNCHER_DIR"/*.dll; do
+LOOSE_DLLS=("$LAUNCHER_DIR"/*.dll)
+if [ "${#LOOSE_DLLS[@]}" -gt 0 ]; then
   HAS_LOOSE_DLL=1
-  cp "$dll" "$MACOS_DIR/"
-done
-if [ "$HAS_LOOSE_DLL" -eq 1 ]; then
-  for cfg in "$LAUNCHER_DIR"/*.deps.json "$LAUNCHER_DIR"/*.runtimeconfig.json; do
-    cp "$cfg" "$MACOS_DIR/"
-  done
 fi
 shopt -u nullglob
 
-# 2. Bundle icon and outer HNMO.app Info.plist with hnmo:// deep-link scheme.
+if [ "$HAS_LOOSE_DLL" -eq 1 ]; then
+  mkdir -p "$LAUNCHER_PAYLOAD_DIR"
+  cp "$LAUNCHER_EXE" "$LAUNCHER_PAYLOAD_DIR/HNMO"
+  chmod 0755 "$LAUNCHER_PAYLOAD_DIR/HNMO"
+  LAUNCHER_REAL_BIN="$LAUNCHER_PAYLOAD_DIR/HNMO"
+  shopt -s nullglob
+  for dylib in "$LAUNCHER_DIR"/*.dylib; do
+    cp "$dylib" "$LAUNCHER_PAYLOAD_DIR/"
+    chmod 0755 "$LAUNCHER_PAYLOAD_DIR/$(basename "$dylib")"
+  done
+  for dll in "$LAUNCHER_DIR"/*.dll; do
+    cp "$dll" "$LAUNCHER_PAYLOAD_DIR/"
+    chmod 0644 "$LAUNCHER_PAYLOAD_DIR/$(basename "$dll")"
+  done
+  for cfg in "$LAUNCHER_DIR"/*.deps.json "$LAUNCHER_DIR"/*.runtimeconfig.json; do
+    cp "$cfg" "$LAUNCHER_PAYLOAD_DIR/"
+    chmod 0644 "$LAUNCHER_PAYLOAD_DIR/$(basename "$cfg")"
+  done
+  shopt -u nullglob
+  cat > "$MACOS_DIR/HNMO" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+APP_MACOS_DIR="$(cd "$(dirname "$0")" && pwd)"
+exec "$APP_MACOS_DIR/../Resources/launcher/HNMO" "$@"
+SH
+  chmod 0755 "$MACOS_DIR/HNMO"
+else
+  cp "$LAUNCHER_EXE" "$MACOS_DIR/HNMO"
+  chmod 0755 "$MACOS_DIR/HNMO"
+  LAUNCHER_REAL_BIN="$MACOS_DIR/HNMO"
+  shopt -s nullglob
+  for dylib in "$LAUNCHER_DIR"/*.dylib; do
+    cp "$dylib" "$MACOS_DIR/"
+    chmod 0755 "$MACOS_DIR/$(basename "$dylib")"
+  done
+  shopt -u nullglob
+fi
+
+# 2. Bundle icon (Info.plist files are written after staging HNMO-game.app so LSMinimumSystemVersion inspects all Mach-O binaries).
 ICON_SRC="$REPO_ROOT/client/src/source/App/Platform/macOS/MuMain.icns"
 if [ -f "$ICON_SRC" ]; then
   cp "$ICON_SRC" "$RESOURCES_DIR/HNMO.icns"
   chmod 0644 "$RESOURCES_DIR/HNMO.icns"
 fi
-
-"$PYTHON_BIN" - "$CONTENTS_DIR/Info.plist" "$BUNDLE_VERSION" "$CLEAN_VERSION" <<'PY'
-import plistlib
-import sys
-from pathlib import Path
-
-out_path = Path(sys.argv[1])
-short_ver = sys.argv[2]
-full_ver = sys.argv[3]
-
-plist = {
-    "CFBundleDevelopmentRegion": "en",
-    "CFBundleDisplayName": "HNMO",
-    "CFBundleExecutable": "HNMO",
-    "CFBundleIconFile": "HNMO.icns",
-    "CFBundleIdentifier": "org.hnmo.launcher",
-    "CFBundleInfoDictionaryVersion": "6.0",
-    "CFBundleName": "HNMO",
-    "CFBundlePackageType": "APPL",
-    "CFBundleShortVersionString": short_ver,
-    "CFBundleVersion": full_ver,
-    "LSApplicationCategoryType": "public.app-category.games",
-    "LSMinimumSystemVersion": "13.0",
-    "NSHighResolutionCapable": True,
-    "NSSupportsAutomaticGraphicsSwitching": True,
-    "CFBundleURLTypes": [
-        {
-            "CFBundleURLName": "org.hnmo.join",
-            "CFBundleURLSchemes": ["hnmo"],
-        }
-    ],
-}
-
-with out_path.open("wb") as fh:
-    plistlib.dump(plist, fh)
-PY
-chmod 0644 "$CONTENTS_DIR/Info.plist"
 
 # 3. Locate and stage the C++ game client bundle as Contents/Resources/HNMO-game.app.
 SOURCE_GAME_APP=""
@@ -193,35 +197,6 @@ if [ -n "$SOURCE_GAME_APP" ]; then
   elif [ -d "$GAME_RESOURCES_DIR/Data" ]; then
     GAME_ASSET_ROOT="$GAME_RESOURCES_DIR"
   fi
-
-  # Rewrite inner HNMO-game.app Info.plist cleanly (zero leftover MuMainIcon/original product strings).
-  "$PYTHON_BIN" - "$TARGET_GAME_APP/Contents/Info.plist" "$BUNDLE_VERSION" "$CLEAN_VERSION" <<'PY'
-import plistlib
-import sys
-from pathlib import Path
-
-plist_path = Path(sys.argv[1])
-short_ver = sys.argv[2]
-full_ver = sys.argv[3]
-
-if plist_path.is_file():
-    with plist_path.open("rb") as fh:
-        data = plistlib.load(fh)
-else:
-    data = {}
-
-data["CFBundleDisplayName"] = "HNMO Game"
-data["CFBundleName"] = "HNMO Game"
-data["CFBundleIdentifier"] = "org.hnmo.game"
-data["CFBundleIconFile"] = "HNMO.icns"
-data["CFBundleExecutable"] = data.get("CFBundleExecutable", "Main")
-data["CFBundleShortVersionString"] = short_ver
-data["CFBundleVersion"] = full_ver
-data["NSHighResolutionCapable"] = True
-
-with plist_path.open("wb") as fh:
-    plistlib.dump(data, fh)
-PY
 
   # Drop the single build-seeded config.ini written beside Main by CMake POST_BUILD (SeedConfigIfMissing.cmake),
   # matching Windows package-client.ps1's $leaveOut. Any stray config.ini or client.ini anywhere else fails below.
@@ -256,6 +231,142 @@ else
   echo "ERROR: Could not find Main.app, HNMO-game.app, or Main binary in $BUILD_DIR" >&2
   exit 1
 fi
+
+# Collect all bundled Mach-O executables and .dylibs (launcher, HNMO-game.app Main, HNMO.Client.Library.dylib, etc.).
+MACHO_FILES=()
+if [ -f "$LAUNCHER_REAL_BIN" ]; then
+  MACHO_FILES+=("$LAUNCHER_REAL_BIN")
+fi
+if [ -f "$TARGET_GAME_APP/Contents/MacOS/Main" ]; then
+  MACHO_FILES+=("$TARGET_GAME_APP/Contents/MacOS/Main")
+fi
+MACHO_SEARCH_DIRS=("$MACOS_DIR" "$TARGET_GAME_APP/Contents/MacOS")
+if [ -d "$LAUNCHER_PAYLOAD_DIR" ]; then
+  MACHO_SEARCH_DIRS+=("$LAUNCHER_PAYLOAD_DIR")
+fi
+while IFS= read -r -d '' dylib_bin; do
+  MACHO_FILES+=("$dylib_bin")
+done < <(find "${MACHO_SEARCH_DIRS[@]}" -type f -name '*.dylib' -print0)
+
+# The oldest macOS the bundle runs on is the highest minimum across EVERY Mach-O binary and fat-binary slice
+# (LC_BUILD_VERSION minos and legacy LC_VERSION_MIN_MACOSX version), including HNMO.Client.Library.dylib.
+MIN_MACOS="15.0"
+if command -v otool >/dev/null 2>&1 && [ "${#MACHO_FILES[@]}" -gt 0 ]; then
+  MIN_MACOS="$("$PYTHON_BIN" - "${MACHO_FILES[@]}" <<'PY'
+import re
+import subprocess
+import sys
+
+ver_re = re.compile(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?$")
+
+def parse_ver(raw: str):
+    m = ver_re.match(raw.strip())
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2) or 0), int(m.group(3) or 0))
+
+def fmt_ver(v):
+    return f"{v[0]}.{v[1]}.{v[2]}" if v[2] else f"{v[0]}.{v[1]}"
+
+best = None
+for path in sys.argv[1:]:
+    res = subprocess.run(["otool", "-l", path], text=True, capture_output=True)
+    if res.returncode != 0:
+        continue
+    in_min_macosx = False
+    for line in res.stdout.splitlines():
+        s = line.strip()
+        parts = s.split()
+        if not parts:
+            continue
+        if parts[0] == "cmd":
+            in_min_macosx = (len(parts) > 1 and parts[1] == "LC_VERSION_MIN_MACOSX")
+            continue
+        if parts[0] == "minos" and len(parts) >= 2:
+            v = parse_ver(parts[1])
+            if v and (best is None or v > best):
+                best = v
+        elif in_min_macosx and parts[0] == "version" and len(parts) >= 2:
+            v = parse_ver(parts[1])
+            if v and (best is None or v > best):
+                best = v
+            in_min_macosx = False
+
+print(fmt_ver(best) if best else "15.0")
+PY
+)"
+fi
+
+# Write outer HNMO.app Info.plist with hnmo:// deep-link scheme and inner HNMO-game.app Info.plist cleanly.
+# Bundle IDs remain distinct from server LaunchAgent/build-dmg.sh (com.hnmo.launcher) and match MacOsCredentialStore (org.hnmo.launcher.account).
+"$PYTHON_BIN" - "$CONTENTS_DIR/Info.plist" "$BUNDLE_VERSION" "$CLEAN_VERSION" "$MIN_MACOS" <<'PY'
+import plistlib
+import sys
+from pathlib import Path
+
+out_path = Path(sys.argv[1])
+short_ver = sys.argv[2]
+full_ver = sys.argv[3]
+min_macos = sys.argv[4]
+
+plist = {
+    "CFBundleDevelopmentRegion": "en",
+    "CFBundleDisplayName": "HNMO",
+    "CFBundleExecutable": "HNMO",
+    "CFBundleIconFile": "HNMO.icns",
+    "CFBundleIdentifier": "org.hnmo.launcher",
+    "CFBundleInfoDictionaryVersion": "6.0",
+    "CFBundleName": "HNMO",
+    "CFBundlePackageType": "APPL",
+    "CFBundleShortVersionString": short_ver,
+    "CFBundleVersion": full_ver,
+    "LSApplicationCategoryType": "public.app-category.games",
+    "LSMinimumSystemVersion": min_macos,
+    "NSHighResolutionCapable": True,
+    "NSSupportsAutomaticGraphicsSwitching": True,
+    "CFBundleURLTypes": [
+        {
+            "CFBundleURLName": "org.hnmo.join",
+            "CFBundleURLSchemes": ["hnmo"],
+        }
+    ],
+}
+
+with out_path.open("wb") as fh:
+    plistlib.dump(plist, fh)
+PY
+chmod 0644 "$CONTENTS_DIR/Info.plist"
+
+"$PYTHON_BIN" - "$TARGET_GAME_APP/Contents/Info.plist" "$BUNDLE_VERSION" "$CLEAN_VERSION" "$MIN_MACOS" <<'PY'
+import plistlib
+import sys
+from pathlib import Path
+
+plist_path = Path(sys.argv[1])
+short_ver = sys.argv[2]
+full_ver = sys.argv[3]
+min_macos = sys.argv[4]
+
+if plist_path.is_file():
+    with plist_path.open("rb") as fh:
+        data = plistlib.load(fh)
+else:
+    data = {}
+
+data["CFBundleDisplayName"] = "HNMO Game"
+data["CFBundleName"] = "HNMO Game"
+data["CFBundleIdentifier"] = "org.hnmo.game"
+data["CFBundleIconFile"] = "HNMO.icns"
+data["CFBundleExecutable"] = data.get("CFBundleExecutable", "Main")
+data["CFBundleShortVersionString"] = short_ver
+data["CFBundleVersion"] = full_ver
+data["LSMinimumSystemVersion"] = min_macos
+data["NSHighResolutionCapable"] = True
+
+with plist_path.open("wb") as fh:
+    plistlib.dump(data, fh)
+PY
+chmod 0644 "$TARGET_GAME_APP/Contents/Info.plist"
 
 if [ -z "$GAME_ASSET_ROOT" ]; then
   if [ -d "$BUILD_DIR/Data" ]; then
@@ -416,38 +527,140 @@ rm -rf "$TARGET_GAME_APP/Contents/MacOS/Data" \
        "$TARGET_GAME_APP/Contents/MacOS/version.txt" \
        "$TARGET_GAME_APP/Contents/MacOS/release-version.txt" 2>/dev/null || true
 
+# Check architecture consistency across all Mach-O binaries before writing README/zip name.
+FINAL_ARCH="$REQUESTED_ARCH"
+if command -v lipo >/dev/null 2>&1 && [ "${#MACHO_FILES[@]}" -gt 0 ]; then
+  FINAL_ARCH="$("$PYTHON_BIN" - "$APP_DIR" "$REQUESTED_ARCH" "${MACHO_FILES[@]}" <<'PY'
+import subprocess
+import sys
+from pathlib import Path
+
+app_dir = Path(sys.argv[1])
+requested = sys.argv[2]
+binaries = [Path(p) for p in sys.argv[3:]]
+
+seen = {}
+for b in binaries:
+    res = subprocess.run(["lipo", "-archs", str(b)], text=True, capture_output=True)
+    if res.returncode != 0:
+        sys.stderr.write(f"ERROR: lipo -archs failed for {b.relative_to(app_dir)}: {res.stderr.strip()}\n")
+        sys.exit(1)
+    archs = tuple(sorted(set(res.stdout.split())))
+    if not archs:
+        sys.stderr.write(f"ERROR: lipo -archs returned no architecture for {b.relative_to(app_dir)}.\n")
+        sys.exit(1)
+    seen[str(b.relative_to(app_dir))] = archs
+
+unique_sets = set(seen.values())
+if len(unique_sets) != 1:
+    sys.stderr.write("ERROR: Architecture mismatch inside HNMO.app:\n")
+    for rel, archs in sorted(seen.items()):
+        sys.stderr.write(f"  {rel}: {' '.join(archs)}\n")
+    sys.exit(1)
+
+archs = next(iter(unique_sets))
+if archs == ("x86_64",):
+    detected = "x64"
+elif archs == ("arm64",):
+    detected = "arm64"
+elif archs == ("arm64", "x86_64"):
+    detected = "universal"
+else:
+    detected = "-".join(archs)
+
+if requested and detected != "universal" and detected != requested:
+    sys.stderr.write(f"ERROR: Requested arch '{requested}' does not match binary arch '{detected}' ({' '.join(archs)}).\n")
+    sys.exit(1)
+
+print(requested or detected)
+PY
+)"
+fi
+
+case "$FINAL_ARCH" in
+  x64)
+    ARCH_TEXT_EN="an Intel Mac (x64)"
+    ARCH_TEXT_VI="máy Mac dùng chip Intel (x64)"
+    ;;
+  arm64)
+    ARCH_TEXT_EN="a Mac with Apple silicon (M1 or newer)"
+    ARCH_TEXT_VI="máy Mac dùng chip Apple (M1 trở lên)"
+    ;;
+  *)
+    ARCH_TEXT_EN="an Intel or Apple silicon Mac"
+    ARCH_TEXT_VI="máy Mac dùng chip Intel hoặc Apple (M1 trở lên)"
+    ;;
+esac
+
 # 7. Write version markers and clean macOS README.txt into Contents/Resources/.
-# User settings live in ~/Library/Application Support/HNMO/client.ini (never inside the app bundle).
+# User settings (~/Library/Application Support/HNMO/client.ini), logs, saves, and updates stay outside HNMO.app.
 printf '%s\n' "$CLEAN_VERSION" > "$RESOURCES_DIR/version.txt"
 printf '%s\n' "$CLEAN_VERSION" > "$RESOURCES_DIR/release-version.txt"
 
-cat > "$RESOURCES_DIR/README.txt" <<'TXT'
-HNMO Desktop Player & Launcher (macOS)
+"$PYTHON_BIN" - "$RESOURCES_DIR/README.txt" "${MIN_MACOS%.0}" "$ARCH_TEXT_EN" "$ARCH_TEXT_VI" <<'PY'
+import sys
+from pathlib import Path
+
+out_path, min_macos, arch_en, arch_vi = sys.argv[1:5]
+text = f"""HNMO Desktop Player & Launcher (macOS)
 ======================================
 
 Getting Started
 ---------------
-1. Drag HNMO.app to /Applications or keep it in any writable folder.
-2. Double-click HNMO.app to open the launcher.
+HNMO needs {arch_en} and macOS {min_macos} or newer.
+
+1. Drag HNMO.app to the Applications folder first. Do not open it from Downloads:
+   macOS then runs a read-only copy, and updates cannot be saved.
+2. Double-click HNMO.app to open the launcher (see "First open" below).
    - Or click "Play" on an HNMO server website to open the hnmo://join link automatically.
 3. Choose your server and realm (Season 6.3, Season 9, Arena, or Classic 0.97d), then click Play.
    - To pre-configure a server offline, place hnmo-server.json beside HNMO.app.
+   - User settings (~/Library/Application Support/HNMO/client.ini), saves, logs, and launcher
+     updates are stored outside HNMO.app and never inside the app bundle.
 
-Gatekeeper & Code Signing (macOS)
----------------------------------
-If macOS displays an unidentified-developer prompt on first launch:
-  - Right-click HNMO.app -> Open (or open System Settings -> Privacy & Security -> Open Anyway), OR
-  - Run in Terminal:
-      xattr -cr HNMO.app
-      codesign --force --sign - --deep HNMO.app
-      codesign --verify --strict --deep HNMO.app
+First open
+----------
+HNMO is not registered with Apple, so macOS blocks it the first time and says it
+cannot check the app. Only continue if you downloaded HNMO from its official page
+or from a server you trust.
+1. Double-click HNMO.app, then close the message (do not move the app to the Trash).
+2. Open System Settings -> Privacy & Security and scroll down to Security.
+3. Next to the message about HNMO, click "Open Anyway" and confirm.
+macOS asks only once. Later you open HNMO with a normal double-click.
 
 Support & Maintenance
 ---------------------
 - Options: adjust resolution, windowed mode, graphics quality, sound/music volume, and language.
 - Support -> Verify & repair game files: re-hashes Data/hnmo.pak against its signed manifest.
 - Support -> Export problem report (.zip): creates a redacted diagnostic archive without passwords/tickets.
-TXT
+
+
+HNMO cho máy Mac (tiếng Việt)
+=============================
+
+HNMO cần {arch_vi} và macOS {min_macos} trở lên.
+
+Bắt đầu
+-------
+1. Kéo HNMO.app vào thư mục Applications (Ứng dụng) trước. Đừng mở ngay trong mục
+   Tải về: khi đó macOS chạy một bản chỉ đọc nên không lưu được bản cập nhật.
+2. Nhấp đúp vào HNMO.app để mở (xem mục "Mở lần đầu" bên dưới).
+3. Chọn máy chủ và thế giới (Season 6.3, Season 9, Arena hoặc Classic 0.97d) rồi bấm "Chơi ngay".
+   - Cài đặt người dùng (~/Library/Application Support/HNMO/client.ini), dữ liệu lưu, nhật ký và
+     bản cập nhật luôn nằm ngoài HNMO.app.
+
+Mở lần đầu
+----------
+HNMO chưa đăng ký với Apple nên lần đầu macOS sẽ chặn và báo không kiểm tra được
+ứng dụng. Chỉ mở tiếp nếu bạn tải HNMO từ trang chính thức hoặc từ máy chủ bạn tin tưởng.
+1. Nhấp đúp vào HNMO.app rồi đóng thông báo (đừng chuyển ứng dụng vào Thùng rác).
+2. Mở Cài đặt hệ thống -> Quyền riêng tư & Bảo mật, kéo xuống phần Bảo mật.
+3. Bên cạnh thông báo về HNMO, bấm "Vẫn mở" (Open Anyway) rồi xác nhận.
+macOS chỉ hỏi một lần. Những lần sau bạn chỉ cần nhấp đúp để mở.
+"""
+with Path(out_path).open("w", encoding="utf-8", newline="\n") as fh:
+    fh.write(text)
+PY
 
 # 8. Strip debug bloat and verify zero forbidden/leaked artifacts anywhere inside HNMO.app.
 find "$APP_DIR" -type f \( \
@@ -468,6 +681,11 @@ if [ -n "$(find "$APP_DIR" \( -iname 'config.ini' -o -iname 'client.ini' \) -pri
   exit 1
 fi
 
+if [ -n "$(find "$APP_DIR" \( -type d \( -iname 'save' -o -iname 'logs' -o -iname 'updates' \) -o -type f -iname '*.update' \) -print -quit)" ]; then
+  echo "ERROR: Writable runtime state or updates (save/, logs/, updates/, *.update) must not be bundled inside HNMO.app." >&2
+  exit 1
+fi
+
 if find "$APP_DIR" \( -iname 'main.exe' -o -iname 'muerror.log' -o -iname 'mumainicon*' -o -iname 'rocket_16x*' \) | grep -q .; then
   echo "ERROR: Forbidden legacy filenames found inside HNMO.app." >&2
   exit 1
@@ -483,37 +701,149 @@ if [ ! -d "$RESOURCES_DIR/licenses" ] || [ -z "$(find "$RESOURCES_DIR/licenses" 
   exit 1
 fi
 
-# Reject Windows drive-letter or home-directory path leaks in text/config/plist artifacts.
-if grep -rnE '([CD]:[\\/]|/(Users|home)/[A-Za-z0-9._-]+)' "$RESOURCES_DIR/README.txt" "$CONTENTS_DIR/Info.plist" 2>/dev/null; then
-  echo "ERROR: Local Windows path leak detected inside HNMO.app." >&2
-  exit 1
+# Reject Windows drive-letter paths (A:-Z:) or Unix home-directory path leaks across text, config, JSON, and plist files.
+"$PYTHON_BIN" - "$APP_DIR" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+app_dir = Path(sys.argv[1])
+drive_re = re.compile(r"(?<![A-Za-z0-9_:/\\])[A-Za-z]:[\\/]")
+home_re = re.compile(r"/(?:Users|home)/[A-Za-z0-9._-]+")
+scan_exts = {".plist", ".json", ".txt", ".xml", ".ini", ".sh"}
+hits = []
+for path in sorted(app_dir.rglob("*")):
+    if not path.is_file():
+        continue
+    rel = path.relative_to(app_dir)
+    parts_low = {p.lower() for p in rel.parts}
+    if "licenses" in parts_low or "shaders" in parts_low:
+        continue
+    if path.suffix.lower() not in scan_exts and path.name not in ("README.txt", "Info.plist"):
+        continue
+    text = path.read_text(encoding="utf-8", errors="ignore")
+    for line_no, line in enumerate(text.splitlines(), 1):
+        if drive_re.search(line) or home_re.search(line):
+            hits.append(f"{rel.as_posix()}:{line_no}: {line.strip()}")
+if hits:
+    sys.stderr.write("ERROR: Local path leak detected inside HNMO.app:\n" + "\n".join(hits) + "\n")
+    sys.exit(1)
+PY
+
+# Every program must run on a Mac without developer tools: it may only use macOS's own libraries and libraries inside the
+# app. A library from the build machine (Homebrew) would stop the game at start on every other Mac.
+if command -v otool >/dev/null 2>&1 && [ "${#MACHO_FILES[@]}" -gt 0 ]; then
+  "$PYTHON_BIN" - "$APP_DIR" "${MACHO_FILES[@]}" <<'PY'
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+app_dir = Path(sys.argv[1])
+binaries = [Path(p) for p in sys.argv[2:]]
+
+foreign = 0
+for binary in binaries:
+    rel_bin = binary.relative_to(app_dir)
+    own_res = subprocess.run(["otool", "-D", str(binary)], text=True, capture_output=True)
+    own_ids = set()
+    if own_res.returncode == 0:
+        for line in own_res.stdout.splitlines():
+            s = line.strip()
+            if s and not s.endswith(":"):
+                own_ids.add(s)
+    link_res = subprocess.run(["otool", "-L", str(binary)], text=True, capture_output=True)
+    if link_res.returncode != 0:
+        sys.stderr.write(f"ERROR: otool cannot read {rel_bin}.\n")
+        sys.exit(1)
+    # Locate enclosing bundle Contents/Frameworks when present.
+    frameworks_dir = None
+    for parent in binary.parents:
+        if parent.name == "Contents":
+            frameworks_dir = parent / "Frameworks"
+            break
+    for line in link_res.stdout.splitlines():
+        if not line or not line[0].isspace():
+            continue
+        lib = line.strip().split()[0]
+        if not lib or lib in own_ids or lib.startswith("/usr/lib/") or lib.startswith("/System/Library/"):
+            continue
+        if lib.startswith(("@rpath/", "@loader_path/", "@executable_path/")):
+            suffix = lib.split("/", 1)[1]
+            candidates = [
+                binary.parent / Path(suffix).name,
+                binary.parent / suffix,
+                binary.parent.parent / "Frameworks" / suffix,
+            ]
+            if frameworks_dir is not None:
+                candidates.append(frameworks_dir / suffix)
+            if any(c.is_file() for c in candidates):
+                continue
+        sys.stderr.write(f"ERROR: {rel_bin} needs {lib}, which is not in the app.\n")
+        foreign = 1
+
+if foreign:
+    sys.exit(1)
+PY
 fi
 
-# 9. Strip quarantine and apply ad-hoc macOS codesign (inner app first, then outer app).
+# 9. Strip quarantine and apply inside-out ad-hoc macOS codesign (NO deprecated --deep on signing; --deep stays on --verify).
 if command -v xattr >/dev/null 2>&1; then
   xattr -cr "$APP_DIR" || true
 fi
 
 if command -v codesign >/dev/null 2>&1; then
-  codesign --force --sign - --deep "$TARGET_GAME_APP"
-  codesign --force --sign - --deep "$APP_DIR"
+  shopt -s nullglob
+  for gdylib in "$TARGET_GAME_APP/Contents/MacOS"/*.dylib; do
+    codesign --force --sign - "$gdylib"
+  done
+  if [ -f "$TARGET_GAME_APP/Contents/MacOS/Main" ]; then
+    codesign --force --sign - "$TARGET_GAME_APP/Contents/MacOS/Main"
+  fi
+  codesign --force --sign - "$TARGET_GAME_APP"
+  if [ -d "$LAUNCHER_PAYLOAD_DIR" ]; then
+    for ldylib in "$LAUNCHER_PAYLOAD_DIR"/*.dylib; do
+      codesign --force --sign - "$ldylib"
+    done
+    if [ -f "$LAUNCHER_PAYLOAD_DIR/HNMO" ]; then
+      codesign --force --sign - "$LAUNCHER_PAYLOAD_DIR/HNMO"
+    fi
+  fi
+  for ldylib in "$MACOS_DIR"/*.dylib; do
+    codesign --force --sign - "$ldylib"
+  done
+  if [ "$HAS_LOOSE_DLL" -eq 0 ] && [ -f "$MACOS_DIR/HNMO" ]; then
+    codesign --force --sign - "$MACOS_DIR/HNMO"
+  fi
+  shopt -u nullglob
+  codesign --force --sign - "$APP_DIR"
   codesign --verify --strict --deep "$APP_DIR"
 fi
 
-# 10. Deliver HNMO.app and optional HNMO-client-macos.zip + .sha256.
+# 10. Deliver HNMO.app and optional HNMO-client-macos[-x64|-arm64].zip + .sha256.
 if [[ "$OUT_TARGET" == *.app ]]; then
   FINAL_APP_DIR="$OUT_TARGET"
   mkdir -p "$(dirname "$FINAL_APP_DIR")"
   rm -rf "$FINAL_APP_DIR"
-  cp -R "$APP_DIR" "$FINAL_APP_DIR"
+  if command -v ditto >/dev/null 2>&1 && [ "$(uname -s 2>/dev/null || echo '')" = "Darwin" ]; then
+    ditto "$APP_DIR" "$FINAL_APP_DIR"
+  else
+    cp -R "$APP_DIR" "$FINAL_APP_DIR"
+  fi
   FINAL_ZIP="$OUT_ZIP"
 else
   mkdir -p "$OUT_TARGET"
   FINAL_APP_DIR="$OUT_TARGET/HNMO.app"
   rm -rf "$FINAL_APP_DIR"
-  cp -R "$APP_DIR" "$FINAL_APP_DIR"
+  if command -v ditto >/dev/null 2>&1 && [ "$(uname -s 2>/dev/null || echo '')" = "Darwin" ]; then
+    ditto "$APP_DIR" "$FINAL_APP_DIR"
+  else
+    cp -R "$APP_DIR" "$FINAL_APP_DIR"
+  fi
   if [ -n "$OUT_ZIP" ]; then
     FINAL_ZIP="$OUT_ZIP"
+  elif [ "$FINAL_ARCH" = "x64" ] || [ "$FINAL_ARCH" = "arm64" ]; then
+    FINAL_ZIP="$OUT_TARGET/HNMO-client-macos-$FINAL_ARCH.zip"
   else
     FINAL_ZIP="$OUT_TARGET/HNMO-client-macos.zip"
   fi

@@ -41,7 +41,7 @@ public class GiftBoxItemPickerTests
             Assert.That(cut.FindAll(".picker-missing"), Is.Empty);
             Assert.That(cut.Find(".picker-entry").GetAttribute("draggable"), Is.EqualTo("false"));
             Assert.That(cut.Find(".picker-entry").GetAttribute("title"), Is.EqualTo(language == "vi" ? "Chọn vật phẩm để thêm vào quà này." : "Choose an item to add to this gift."));
-            Assert.That(cut.Find(".picker-add").GetAttribute("title"), Is.EqualTo(language == "vi" ? "Thêm Sword vào quà này." : "Add Sword to this gift."));
+            Assert.That(cut.Find(".picker-add").GetAttribute("title"), Is.EqualTo(language == "vi" ? "Thêm Kiếm vào quà này." : "Add Sword to this gift."));
             await cut.Find(".picker-search").InputAsync(new ChangeEventArgs { Value = "kiếm" }).ConfigureAwait(false);
             cut.WaitForAssertion(() => Assert.That(cut.Instance.Matches.Single(), Is.SameAs(definition)));
             await cut.Find(".picker-add").ClickAsync(new MouseEventArgs()).ConfigureAwait(false);
@@ -66,6 +66,7 @@ public class GiftBoxItemPickerTests
         cut.WaitForAssertion(() => Assert.That(cut.FindAll(".picker-add"), Has.Count.EqualTo(1)));
         Assert.That(cut.FindAll(".picker-missing"), Has.Count.EqualTo(1));
         Assert.That(cut.Find(".picker-entry").GetAttribute("draggable"), Is.EqualTo("true"));
+        Assert.That(cut.Find(".picker-add .game-picture").GetAttribute("style"), Does.Contain("width:84px"), "the picture is big enough to tell items apart");
     }
 
     private static ItemDefinition Definition() => new HNMO.Persistence.BasicModel.ItemDefinition

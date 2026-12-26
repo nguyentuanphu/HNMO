@@ -15,7 +15,7 @@ using HNMO.PlugIns;
 /// <summary>Chat command <c>/srvinfo</c> printing live rates, caps, coins, and QoL status.</summary>
 [Guid("8E2B3C4D-5F6A-4B7C-9D8E-0F1A2B3C4D5E")]
 [PlugIn]
-[Display(Name = "Server Info Command (/srvinfo)", Description = "Shows live server XP/drop/Zen rates, caps, and account coins.")]
+[Display(Name = nameof(PlugInResources.SrvInfoChatCommandPlugIn_Name), Description = nameof(PlugInResources.SrvInfoChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class SrvInfoChatCommandPlugIn : IChatCommandPlugIn
 {

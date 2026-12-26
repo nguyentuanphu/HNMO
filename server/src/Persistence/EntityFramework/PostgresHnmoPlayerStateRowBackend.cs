@@ -4,6 +4,8 @@
 
 namespace HNMO.Persistence.EntityFramework;
 
+using System.Threading;
+using System.Threading.Tasks;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -11,9 +13,35 @@ using NpgsqlTypes;
 /// PostgreSQL row store for per-account/per-character/per-guild plug-in state (<c>hnmo.player_feature_state</c>)
 /// and finished/expired archival (<c>hnmo.archived_feature_state</c>).
 /// </summary>
-public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQueryBackend, IHnmoVersionedRowBackend
+public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQueryBackend, IHnmoVersionedRowBackend, IArchivedActivityCleanupBackend
 {
     private readonly string _connectionString;
+
+    internal string ConnectionString => this._connectionString;
+
+    /// <inheritdoc />
+    public Task<ArchivedActivityCleanupPreview> PreviewArchivedActivityAsync(
+        string seasonName,
+        int olderThanDays,
+        CancellationToken cancellationToken = default)
+        => ArchivedActivityCleanup.PreviewAsync(this._connectionString, seasonName, olderThanDays, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ArchivedActivityCleanupResult> CleanupArchivedActivityAsync(
+        string seasonName,
+        string backupDirectory,
+        int olderThanDays,
+        int batchSize = ArchivedActivityCleanup.DefaultBatchSize,
+        CancellationToken cancellationToken = default)
+        => ArchivedActivityCleanup.CleanupAsync(
+            this._connectionString,
+            seasonName,
+            backupDirectory,
+            olderThanDays,
+            batchSize,
+            beforeBackupVerifyAsync: null,
+            onBatchDeletedAsync: null,
+            cancellationToken);
     private readonly object _schemaLock = new();
     private bool _schemaEnsured;
 

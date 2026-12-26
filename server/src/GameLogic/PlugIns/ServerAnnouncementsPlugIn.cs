@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using HNMO.GameLogic.Views;
+using HNMO.Interfaces;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -80,7 +81,12 @@ public class ServerAnnouncementsPlugIn : IPeriodicTaskPlugIn, ISupportCustomConf
         {
             Messages =
             {
-                new() { Text = "Our team will never ask you for your password." },
+                new()
+                {
+                    Text = LocalizedString.WithVietnamese(
+                        "Our team will never ask you for your password.",
+                        "Đội ngũ quản trị sẽ không bao giờ hỏi mật khẩu của bạn."),
+                },
             },
         };
     }

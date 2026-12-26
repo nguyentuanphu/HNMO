@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using HNMO.Web.AdminPanel.Services;
+
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.AccountLinking;
@@ -75,8 +77,7 @@ public partial class AccountLinks : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading the links of account {LoginName}.", this.LoginName);
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, $"Error loading the links of account {this.LoginName}."));
         }
         finally
         {
@@ -98,8 +99,7 @@ public partial class AccountLinks : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error removing the {Provider} link of account {LoginName}.", provider, this.LoginName);
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, $"Error removing the {provider} link of account {this.LoginName}."));
         }
         finally
         {

@@ -7,6 +7,8 @@ namespace HNMO.Persistence.Initialization.Updates;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
+using HNMO.Persistence.Initialization.Properties;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -23,7 +25,7 @@ public class AddItemDropGroupForJewelsUpdateSeason6 : AddItemDropGroupForJewelsU
     /// <inheritdoc />
     protected override async ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration)
     {
-        this.CreateDropItemGroupForJewels(context, gameConfiguration, 1, VersionSeasonSix.Maps.LandOfTrials.Number, "Jewel of Guardian");
+        this.CreateDropItemGroupForJewels(context, gameConfiguration, 1, VersionSeasonSix.Maps.LandOfTrials.Number, LocalizedString.FromResource(() => DropGroupDescriptions.JewelOfGuardian));
 
         await base.ApplyAsync(context, gameConfiguration).ConfigureAwait(false);
         this.AddJewelToItemDrop(gameConfiguration, 4, null, "Jewel of Creation");

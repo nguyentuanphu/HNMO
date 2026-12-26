@@ -63,9 +63,11 @@ internal sealed partial class HostWindow
             this.SetText(UpdateKey, "⇧ Check for updates", "⇧ Kiểm tra cập nhật");
         }
 
+        var kind = status.Available || status.IsRunning ? ButtonKind.Primary : ButtonKind.Normal;
         foreach (var button in this._buttons[UpdateKey])
         {
-            Ui.Style(button, status.Available || status.IsRunning ? ButtonKind.Primary : ButtonKind.Normal);
+            button.Tag = kind;
+            Ui.Style(button, kind, this._theme);
         }
     }
 
@@ -94,6 +96,9 @@ internal sealed partial class HostWindow
                 return this.HnmoUp && this._data?.Maintenance is not null;
             case "weekend-boost":
                 return this.HnmoUp && this._data?.WeekendBoost is not null;
+            case "show-tailscale":
+                // Without Tailscale there is nothing to show; what is on can always be turned off.
+                return this.HnmoUp && this._data?.Phone is { ShownToPlayers: { } shown } phone && (shown || phone.TailscaleUrl is not null);
         }
 
         var colon = key.IndexOf(':', StringComparison.Ordinal);
@@ -108,7 +113,7 @@ internal sealed partial class HostWindow
 
     private Button Action(string key, string en, string vi, Func<Task> click, ButtonKind kind = ButtonKind.Normal, bool fixedText = false)
     {
-        var button = Ui.Button(this.T(en, vi), kind);
+        var button = Ui.Button(this.T(en, vi), kind, this._theme);
         if (!fixedText)
         {
             this.Localize(button, en, vi);
@@ -180,6 +185,7 @@ internal sealed partial class HostWindow
             foreach (var button in list)
             {
                 button.IsEnabled = open;
+                button.Opacity = open ? 1.0 : 0.52;
             }
         }
 
@@ -200,7 +206,8 @@ internal sealed partial class HostWindow
         }
 
         this.UpdateButtons();
-        this.ShowResult(running, Ui.Muted);
+        this._showingStoppingResult = false;
+        this.ShowResult(running, Ui.MutedFor(this._theme));
         TrayLog.Write(this._session.Root, $"[{key}] {running}");
         var ok = false;
         string? message;
@@ -219,7 +226,7 @@ internal sealed partial class HostWindow
 
         var text = !string.IsNullOrWhiteSpace(message) ? message : ok ? done : this.T("The action failed.", "Thao tác thất bại.");
         TrayLog.Write(this._session.Root, $"[{key}] {(ok ? "OK" : "FAILED")}: {text}");
-        this.ShowResult(text, ok ? Ui.Green : Ui.Red);
+        this.ShowResult(text, ok ? Ui.GreenFor(this._theme) : Ui.RedFor(this._theme));
         if (ok)
         {
             this.AddRecent(text);
@@ -238,14 +245,14 @@ internal sealed partial class HostWindow
         try
         {
             await open().ConfigureAwait(true);
-            this.ShowResult(done, Ui.Green);
+            this.ShowResult(done, Ui.GreenFor(this._theme));
             this.AddRecent(done);
             TrayLog.Write(this._session.Root, $"[{key}] OK: {done}");
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or Win32Exception or UnauthorizedAccessException)
         {
             var text = this.T("Could not open it: ", "Không mở được: ") + ex.Message;
-            this.ShowResult(text, Ui.Red);
+            this.ShowResult(text, Ui.RedFor(this._theme));
             TrayLog.Write(this._session.Root, $"[{key}] FAILED: {ex.Message}");
             this.ShowError(text);
         }
@@ -311,13 +318,36 @@ internal sealed partial class HostWindow
         return (true, this.T($"{name}: still working in the background; watch the realm status.", $"{name}: vẫn đang xử lý; hãy theo dõi trạng thái realm."));
     }
 
+    internal Task OpenGameFromMenuAsync() =>
+        this.RunLocalAsync("web-game", this.T("Opened the web game.", "Đã mở game web."), () => HostSystem.OpenAsync(this._session.GameUrl));
+
+    internal Task OpenAdminPanelFromMenuAsync() => this.OpenAdminPanel();
+
+    internal Task OpenLogFromMenuAsync()
+    {
+        this.ShowAgain();
+        return this.ShowLogsAsync();
+    }
+
+    internal Task RestartFromMenuAsync()
+    {
+        this.ShowAgain();
+        return this.RestartHnmoAsync();
+    }
+
+    internal Task StopFromMenuAsync()
+    {
+        this.ShowAgain();
+        return this.StopHnmoAsync();
+    }
+
     // ---------- HNMO as a whole ----------
     private Task OpenAdminPanel() => this.NoHostAccount
         ? this.OpenSignUp("admin-panel", false)
         : this.RunLocalAsync("admin-panel", this.T("Opened the admin panel.", "Đã mở trang quản trị."), () => HostSystem.OpenAsync(this._session.AdminUrl()));
 
     private Task OpenSignUp(string key, bool offline) =>
-        this.RunLocalAsync(key, this.T("Opened the host sign-up page.", "Đã mở trang đăng ký tài khoản host."), () => HostSystem.OpenAsync(this._session.SignUpUrl(offline)));
+        this.RunLocalAsync(key, this.T("Opened the host sign-up page.", "Đã mở trang đăng ký tài khoản chủ server."), () => HostSystem.OpenAsync(this._session.SignUpUrl(offline)));
 
     private Task OpenSaveFolder() => this.RunLocalAsync("open-save-folder", this.T("Opened the save folder.", "Đã mở thư mục lưu."), () =>
         HostSystem.OpenAsync(Directory.CreateDirectory(Path.Combine(this._session.Root, "save")).FullName));
@@ -470,7 +500,7 @@ internal sealed partial class HostWindow
             }
 
             installing = status.State == "installing";
-            this.ShowResult(TrayState.UpdateProgressText(status, this.Language), Ui.Muted);
+            this.ShowResult(TrayState.UpdateProgressText(status, this.Language), Ui.MutedFor(this._theme));
         }
 
         return (true, null);
@@ -613,6 +643,26 @@ internal sealed partial class HostWindow
         await this._session.RefreshAsync().ConfigureAwait(true);
     }
 
+    private async Task ToggleShowTailscaleAsync()
+    {
+        if (this._data?.Phone.ShownToPlayers is not { } now)
+        {
+            return;
+        }
+
+        if (await this.RunAsync(
+            "show-tailscale",
+            this.T("Saving…", "Đang lưu…"),
+            () => this.PostAsync("/api/control/host-window/show-tailscale", new { enabled = !now }),
+            now ? this.T("Players no longer see the Tailscale address.", "Người chơi không còn thấy địa chỉ Tailscale.") : this.T("Players now see the Tailscale address.", "Người chơi nay thấy địa chỉ Tailscale.")).ConfigureAwait(true) && this._data is { } data)
+        {
+            data.Phone = data.Phone with { ShownToPlayers = !now };
+            this.ShowAll();
+        }
+
+        await this._session.RefreshAsync().ConfigureAwait(true);
+    }
+
     private async Task MessageAllAsync()
     {
         if (await this.AskTextAsync(this.T("Message all online players", "Nhắn cho tất cả người chơi")).ConfigureAwait(true) is { } text)
@@ -684,7 +734,7 @@ internal sealed partial class HostWindow
     {
         if (string.IsNullOrWhiteSpace(url) || url == "—")
         {
-            this.ShowResult(this.T("Nothing to copy yet.", "Chưa có địa chỉ để sao chép."), Ui.Amber);
+            this.ShowResult(this.T("Nothing to copy yet.", "Chưa có địa chỉ để sao chép."), Ui.AmberFor(this._theme));
             return;
         }
 
@@ -692,7 +742,7 @@ internal sealed partial class HostWindow
         {
             await (this.Clipboard ?? throw new InvalidOperationException("no clipboard")).SetTextAsync(url).ConfigureAwait(true);
             var text = this.T($"Copied {url}", $"Đã sao chép {url}");
-            this.ShowResult(text, Ui.Green);
+            this.ShowResult(text, Ui.GreenFor(this._theme));
             this.AddRecent(text);
         }
         catch (Exception ex) when (ex is InvalidOperationException or TimeoutException)

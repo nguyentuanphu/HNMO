@@ -722,7 +722,7 @@ body.hnmo-modern-hud:has(#mobileHud:not(.mh-row-folded)) #loading { top: calc(va
 .mh-chat.mh-collapsed { display: none; }
 .mh-chat-tabs { display: flex; gap: 2px; align-items: center; overflow-x: auto; scrollbar-width: none; }
 .mh-chat-tab { all: unset; cursor: pointer; flex: 1; text-align: center; font-size: 9.5px; min-width: 44px; height: 44px; box-sizing: border-box; padding: 2px; color: #a6aec2; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
-.mh-chat-lines { height: 46px; max-height: calc(100vh / var(--mh-scale, 1) - 300px); overflow-y: auto; font-size: 10.5px; line-height: 1.3; color: #dfe4f0; touch-action: pan-y; text-shadow: 0 1px 1px #000; }
+.mh-chat-lines { height: 46px; max-height: calc(100vh / var(--mh-scale, 1) - 300px); max-height: calc(100dvh / var(--mh-scale, 1) - 300px); overflow-y: auto; font-size: 10.5px; line-height: 1.3; color: #dfe4f0; touch-action: pan-y; text-shadow: 0 1px 1px #000; }
 .mh-chat-line.system { color: #9de2a8; }
 .mh-chat-line.error { color: #ff8e80; }
 .mh-chat-line.whisper { color: #f6b2ef; }
@@ -731,6 +731,7 @@ body.hnmo-modern-hud:has(#mobileHud:not(.mh-row-folded)) #loading { top: calc(va
 .mh-chat-line[data-sender] { cursor: context-menu; }
 .mh-chat-input-row { display: flex; gap: 4px; }
 .mh-chat-input-row input { flex: 1; min-width: 0; height: 44px; box-sizing: border-box; font-size: 11px; padding: 3px 6px; background: rgba(12, 11, 9, 0.8); color: #fff; }
+@media (pointer: coarse) { .mh-chat-input-row input { font-size: 16px; } }
 .mh-circle-btn {
   all: unset;
   box-sizing: border-box;
@@ -760,7 +761,7 @@ body.hnmo-modern-hud:has(#mobileHud:not(.mh-row-folded)) #loading { top: calc(va
 .mh-exp-ticks span:last-child { border-right: 0; }
 .mh-exp-label { display: none; }
 
-#hnmoTouchAssign { position: fixed; top: 10px; left: 50%; translate: -50% 0; z-index: 60; box-sizing: border-box; width: min(300px, 90vw); max-height: calc(100vh - 100px); overflow-y: auto; padding: 10px; display: grid; gap: 4px; font: 600 12px system-ui, sans-serif; color: #f3e2bd; }
+#hnmoTouchAssign { position: fixed; top: 10px; left: 50%; translate: -50% 0; z-index: 60; box-sizing: border-box; width: min(300px, 90vw); max-height: calc(100vh - 100px); max-height: calc(100dvh - 100px); overflow-y: auto; padding: 10px; display: grid; gap: 4px; font: 600 12px system-ui, sans-serif; color: #f3e2bd; }
 #hnmoTouchAssign .head { display: flex; justify-content: space-between; align-items: center; }
 #hnmoTouchAssign button { all: unset; box-sizing: border-box; min-height: 44px; padding: 4px 14px; display: flex; align-items: center; cursor: pointer; }
 .mh-assign-hint { position: fixed; top: 76px; left: 50%; translate: -50% 0; z-index: 27; display: none; align-items: center; gap: 10px; padding: 8px 12px; font-size: 12px; color: #f3e2bd; }

@@ -16,7 +16,7 @@ using HNMO.PlugIns;
 /// boss kills, or player level counts, and gates Chaos mixes, Harmony, +10..+15, Master Levels, Wings, and 380 items until unlocked.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Season Plan", Description = "Locks and unlocks progression stages (+9, Master, Harmony, Wing 2, Fenrir, 380, Wing 3) on dates, boss kills, or player counts (OFF by default).")]
+[Display(Name = nameof(PlugInResources.SeasonPlanPlugIn_Name), Description = nameof(PlugInResources.SeasonPlanPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F08D3B19-7C42-4850-A6B2-2E1C8D503792")]
 public sealed class SeasonPlanPlugIn :
     IPeriodicTaskPlugIn,

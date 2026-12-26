@@ -194,7 +194,37 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     }
 
     /// <inheritdoc />
-    public async ValueTask<bool> SetAccountStateAsync(string loginName, AccountState state, CancellationToken cancellationToken = default)
+    public ValueTask<bool> SetAccountStateAsync(string loginName, AccountState state, CancellationToken cancellationToken = default)
+        => this.UpdateAccountColumnAsync(
+            loginName,
+            """
+            UPDATE data."Account"
+            SET "State" = @value
+            WHERE "Id" = @id;
+            """,
+            "value",
+            (int)state,
+            cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<bool> SetAccountLanguageAsync(string loginName, string languageIsoCode, CancellationToken cancellationToken = default)
+        => this.UpdateAccountColumnAsync(
+            loginName,
+            """
+            UPDATE data."Account"
+            SET "LanguageIsoCode" = @value
+            WHERE "Id" = @id;
+            """,
+            "value",
+            languageIsoCode,
+            cancellationToken);
+
+    private async ValueTask<bool> UpdateAccountColumnAsync(
+        string loginName,
+        string sql,
+        string parameterName,
+        object value,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -211,12 +241,8 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
 
             await using var command = connection.CreateCommand();
             command.Transaction = tx;
-            command.CommandText = """
-                UPDATE data."Account"
-                SET "State" = @state
-                WHERE "Id" = @id;
-                """;
-            command.Parameters.AddWithValue("state", (int)state);
+            command.CommandText = sql;
+            command.Parameters.AddWithValue(parameterName, value);
             command.Parameters.AddWithValue("id", target.Id);
             var updated = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -236,6 +262,49 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
             SharedAccountHealth.RecordOutage(ex);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Adds accounts which a season's own database has and the shared database doesn't: the test accounts of a new
+    /// season, which are made in its own database while every login is checked in the shared one.
+    /// An account which the shared database already has, in any spelling, is never changed.
+    /// </summary>
+    /// <param name="seasonConnectionString">The connection string of the season's own database.</param>
+    /// <param name="loginNames">The login names to add.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The number of added accounts.</returns>
+    public async Task<int> AddMissingAccountsAsync(string seasonConnectionString, IReadOnlyCollection<string> loginNames, CancellationToken cancellationToken = default)
+    {
+        // The vault stays in the season's own database, so no vault is named here.
+        const string columns = """
+            "Id", "LoginName", "PasswordHash", "SecurityCode", "EMail", "RegistrationDate", "State", "TimeZone",
+            "VaultPassword", "IsVaultExtended", "ChatBanUntil", "IsTemplate", "LanguageIsoCode", "IsBot",
+            "IsNetworkObservationActive", "GoblinPoints", "WCoinC", "WCoinP"
+            """;
+        string rows;
+        await using (var season = new NpgsqlConnection(seasonConnectionString))
+        {
+            await season.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var read = season.CreateCommand();
+            read.CommandText = $"""
+                SELECT coalesce(json_agg(a), '[]')::text
+                FROM (SELECT {columns} FROM data."Account" WHERE "LoginName" = ANY(@logins) AND NOT "IsTemplate" AND NOT "IsBot") a;
+                """;
+            read.Parameters.AddWithValue("logins", loginNames.ToArray());
+            rows = (string)(await read.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+        }
+
+        await using var shared = new NpgsqlConnection(connectionString);
+        await shared.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var insert = shared.CreateCommand();
+        insert.CommandText = $"""
+            INSERT INTO data."Account" ({columns})
+            SELECT {columns} FROM json_populate_recordset(NULL::data."Account", @rows::json) a
+            WHERE NOT EXISTS (SELECT 1 FROM data."Account" b WHERE lower(b."LoginName") = lower(a."LoginName"))
+            ON CONFLICT DO NOTHING;
+            """;
+        insert.Parameters.AddWithValue("rows", rows);
+        return await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

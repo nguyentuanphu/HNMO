@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using System.Runtime.CompilerServices;
+using System.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using HNMO.DataModel.Configuration;
@@ -70,6 +71,29 @@ public class MiniGameMapReleaseTest
         var mapReference = await RunAndFinishMiniGameAsync(gameContext, weatherPlugIn).ConfigureAwait(false);
 
         await CollectibleAssert.IsCollectedAsync(mapReference, "map of the finished mini game", CollectionTimeout).ConfigureAwait(false);
+        GC.KeepAlive(mapInitializer);
+        GC.KeepAlive(weatherPlugIn);
+    }
+
+    /// <summary>
+    /// Tests that the map of a finished mini game is found released when the thread pool has a long queue, as late in a full
+    /// test run: the loop of the game still waits in it when the game ends, and holds the map until its turn comes.
+    /// </summary>
+    [Test]
+    public async Task FinishedMiniGameMapIsCollectedBehindQueuedWorkAsync()
+    {
+        const int WorkItemsPerProcessor = 600;
+        var (gameContext, mapInitializer, _) = CreateGameContext(withConfigurationChangeMediator: false);
+        await using var _ = gameContext.ConfigureAwait(false);
+        var weatherPlugIn = new WeatherUpdatePlugIn();
+        for (var i = 0; i < WorkItemsPerProcessor * Environment.ProcessorCount; i++)
+        {
+            ThreadPool.UnsafeQueueUserWorkItem(static _ => Thread.Sleep(20), null);
+        }
+
+        var mapReference = await RunAndFinishMiniGameAsync(gameContext, weatherPlugIn).ConfigureAwait(false);
+
+        await CollectibleAssert.IsCollectedAsync(mapReference, "map of the finished mini game", TimeSpan.Zero).ConfigureAwait(false);
         GC.KeepAlive(mapInitializer);
         GC.KeepAlive(weatherPlugIn);
     }

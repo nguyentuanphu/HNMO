@@ -17,7 +17,7 @@ using HNMO.PlugIns;
 /// Admin-defined Talismans/Figurines (passive bag bonuses &amp; buffs) and capped Stat-Point Consumables (OFF by default).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Talismans & Stat Consumables", Description = "Grants passive bonuses or buffs while carrying talismans/figurines in the bag, and supports stat-point consumables up to a configured cap (OFF by default).")]
+[Display(Name = nameof(PlugInResources.TalismanPlugIn_Name), Description = nameof(PlugInResources.TalismanPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D62E4F18-3A9C-4E75-B842-9A1D7E3F5C02")]
 public sealed class TalismanPlugIn :
     IPlayerStateChangedPlugIn,

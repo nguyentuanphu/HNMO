@@ -63,6 +63,17 @@ public sealed class HostSettings
     public bool UpnpEnabled { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the launcher of the players shows the Tailscale address of this computer with its
+    /// QR code. Off, no player is told the address.
+    /// </summary>
+    public bool ShowTailscaleToPlayers { get; set; }
+
+    /// <summary>
+    /// Gets or sets the theme of the server launcher: green, blue, gold, red or violet. The colours of <see cref="Brand"/> go before it.
+    /// </summary>
+    public string WindowTheme { get; set; } = "green";
+
+    /// <summary>
     /// Gets or sets a value indicating whether the web game port is included in automatic router port forwarding.
     /// </summary>
     public bool UpnpIncludeWebPort { get; set; }
@@ -824,7 +835,7 @@ public sealed class HostBrandSettings
     public const string DisclaimerEn = "HNMO Developments only develops the software; this server is run by its host.";
 
     /// <summary>Permanent unhideable software developer disclaimer (Vietnamese).</summary>
-    public const string DisclaimerVi = "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.";
+    public const string DisclaimerVi = "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.";
 
     /// <summary>Gets or sets the public server name shared across all surfaces and realms.</summary>
     public string Name { get; set; } = string.Empty;

@@ -166,7 +166,7 @@ public sealed class AdminHostBrandingTests
         Assert.That(viFooter, Does.Contain("Vận hành bởi HNMO, phát triển bởi HenryN"));
         Assert.That(viFooter, Does.Contain("phát triển bởi HenryN"));
         Assert.That(viFooter, Does.Contain("HNMO"));
-        Assert.That(viFooter, Does.Contain("HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành."));
+        Assert.That(viFooter, Does.Contain("HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành."));
 
         var viLoginLayout = viCtx.Render<LoginLayout>(p => p.Add(x => x.Body, (RenderFragment)(_ => { })));
         Assert.That(viLoginLayout.Find("h1").TextContent.Trim(), Is.EqualTo("Valkyrie MU"));

@@ -8,7 +8,11 @@
 // quests, cash shop, Gens, community, top races, gift codes, a screenshot to share), full screen in landscape. A phone
 // plays sideways only (owner, 2026-12-25): held upright it shows one screen which says to turn it.
 
+import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { ensureTouchArt, touchIcon, windowIcon, type TouchIcon } from './touchArt.js';
+import { activeFullscreenElement, enterFullscreen, isFullscreenSupported } from './fullscreen.js';
+
+export const LOBBY_STATE_EVENT = 'hnmo-lobby-state';
 
 const LONG_PRESS_MS = 500;
 /** How far a finger may move and still be a press, in pixels. */
@@ -79,13 +83,13 @@ const BUTTONS: { label: string; title: string; key: string }[] = [
 ];
 
 const CSS = `
-#touchBar { position: fixed; right: 8px; top: 50%; transform: translateY(-50%); z-index: 25; display: none;
+#touchBar { position: fixed; right: max(8px, env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%); z-index: 25; display: none;
   flex-direction: column; gap: 6px; pointer-events: auto; }
 #touchBar button { min-width: 44px; min-height: 44px; border: 0;
   background: rgba(12,11,9,.8); color: #f3e2bd; font: 600 14px system-ui, sans-serif; touch-action: manipulation; }
 #touchBar button, #touchMore button { display: grid; place-items: center; }
 #touchBar.shown { display: flex; }
-#touchMore { position: fixed; right: 62px; top: 50%; transform: translateY(-50%); z-index: 25; display: none; flex-direction: column; gap: 6px; max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+#touchMore { position: fixed; right: calc(62px + env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%); z-index: 25; display: none; flex-direction: column; gap: 6px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
 #touchMore.open { display: flex; }
 body.hnmo-no-cash-shop #touchMore [data-key="x"],
 body.hnmo-no-vip #touchMore [data-event="hnmo-vip-open"],
@@ -94,7 +98,7 @@ body.hnmo-no-market #touchMore [data-event="hnmo-market-open"],
 body.hnmo-no-escrow #touchMore [data-event="hnmo-escrow-open"] { display: none !important; }
 #touchMore button, #touchFight button { min-width: 44px; min-height: 44px; border: 0;
   background: rgba(12,11,9,.8); color: #f3e2bd; font: 600 14px system-ui, sans-serif; touch-action: manipulation; }
-#touchFight { position: fixed; right: 64px; bottom: calc(12vh + 8px); z-index: 25; display: none; grid-template-columns: repeat(5, 40px); gap: 5px; align-items: end; }
+#touchFight { position: fixed; right: calc(64px + env(safe-area-inset-right, 0px)); bottom: calc(12vh + 8px + env(safe-area-inset-bottom, 0px)); z-index: 25; display: none; grid-template-columns: repeat(5, 40px); gap: 5px; align-items: end; }
 #touchFight.shown { display: grid; }
 #touchFight button { min-width: 40px; min-height: 40px; padding: 0; }
 #touchFight .fight { grid-column: 4 / span 2; grid-row: 1 / span 2; width: 85px; height: 85px; font-size: 15px; display: grid; place-items: center; align-content: center; gap: 4px; }
@@ -111,7 +115,12 @@ body[data-panel-open="true"] #touchFight {
   pointer-events: none !important;
 }
 #touchInstall { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 90; display: flex; gap: 8px; align-items: center;
+  max-width: calc(100vw - 24px); box-sizing: border-box;
   padding: 6px 8px 6px 12px; background: rgba(12,11,9,.94); color: #f3e2bd; font: 600 12px system-ui, sans-serif; }
+#touchInstall.corner { left: auto; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); transform: none; }
+@media (max-width: 980px) {
+  #touchInstall.corner { top: max(10px, env(safe-area-inset-top, 0px)); bottom: auto; }
+}
 #touchInstall[hidden] { display: none; }
 #touchInstall button { all: unset; cursor: pointer; padding: 4px 10px; }
 body.hnmo-no-mu-helper #touchBar button[data-key="z"],
@@ -149,8 +158,8 @@ function button(label: string, title: string, run: () => void, className = '', i
 /** Full screen and, where the browser allows it, landscape. */
 function fullScreenLandscape(): void {
   const done = () => { (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape').catch(() => undefined); };
-  if (document.fullscreenElement) { done(); return; }
-  document.documentElement.requestFullscreen?.().then(done, () => undefined);
+  if (activeFullscreenElement()) { done(); return; }
+  void enterFullscreen().then((entered) => { if (entered) done(); });
 }
 
 /**
@@ -182,24 +191,141 @@ function landscapeFromFirstTap(): void {
   window.addEventListener('click', first, true);
 }
 
-/** "Add to home screen": a small dismissible hint where the browser offers the install, remembered once closed. */
-function installHint(vi: boolean): void {
+function isVietnameseLanguage(): boolean {
+  if (currentLanguage() === 'vi') return true;
+  if (typeof document !== 'undefined' && document.documentElement?.lang === 'vi') return true;
+  try { return localStorage.getItem('hnmo.language') === 'vi'; } catch { return false; }
+}
+
+function isInstallBlockedEnvironment(): boolean {
   let dismissed = false;
   try { dismissed = localStorage.getItem(INSTALL_HINT_KEY) === '1'; } catch { /* not remembered */ }
-  if (dismissed || window.matchMedia?.('(display-mode: fullscreen), (display-mode: standalone)').matches) return;
-  window.addEventListener('beforeinstallprompt', (event) => {
-    event.preventDefault();
-    const prompt = event as Event & { prompt?: () => Promise<void> };
-    const hint = document.createElement('div');
-    hint.id = 'touchInstall';
-    const label = document.createElement('span');
+  if (dismissed) return true;
+  if (window.matchMedia?.('(display-mode: fullscreen), (display-mode: standalone)').matches) return true;
+  return typeof navigator !== 'undefined' && (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+/** True when the player has reached the lobby and no loading bar, error banner, modal dialog, or world HUD is active. */
+export function canShowInstallHint(doc: Document = document): boolean {
+  const body = doc.body;
+  if (!body) return false;
+  const cls = body.classList;
+  if (
+    cls.contains('stage-pending')
+    || cls.contains('loading-bar')
+    || cls.contains('stage-dialog')
+    || cls.contains('ready')
+    || cls.contains('in-world')
+    || cls.contains('hnmo-offline')
+    || body.getAttribute('data-panel-open') === 'true'
+  ) {
+    return false;
+  }
+  const hud = doc.getElementById('hud');
+  if (hud && !hud.hidden) return false;
+  if (doc.getElementById('webgl-unavailable') || doc.getElementById('webgl-context-lost')) return false;
+  if (doc.querySelector('.loading-screen, .reconnect-dialog, .confirm-dialog, .game-dialog')) return false;
+
+  if (cls.contains('stage-world')) return true;
+
+  const servers = doc.getElementById('servers');
+  const characters = doc.getElementById('characters');
+  const inPlainLobby = Boolean((servers && !servers.hidden) || (characters && !characters.hidden));
+  if (!inPlainLobby) return false;
+  const loading = doc.getElementById('loading');
+  return !loading || loading.hidden || loading.style.display === 'none' || loading.style.opacity === '0';
+}
+
+/** "Add to home screen": captures the install prompt early, but waits to show until the player is in the lobby. */
+function installHint(): void {
+  if (isInstallBlockedEnvironment()) return;
+  type PromptEvent = Event & { prompt?: () => Promise<void> };
+  let deferredPrompt: PromptEvent | null = null;
+  let hint: HTMLDivElement | null = null;
+  let label: HTMLSpanElement | null = null;
+  let installBtn: HTMLButtonElement | null = null;
+  let closeBtn: HTMLButtonElement | null = null;
+  let disposed = false;
+
+  const updateTexts = () => {
+    if (!label || !installBtn || !closeBtn) return;
+    const vi = isVietnameseLanguage();
     label.textContent = vi ? 'Cài HNMO lên màn hình chính' : 'Put HNMO on your home screen';
-    const close = () => { hint.remove(); try { localStorage.setItem(INSTALL_HINT_KEY, '1'); } catch { /* not remembered */ } };
-    hint.append(label,
-      button(vi ? 'Cài' : 'Install', 'Install', () => { void prompt.prompt?.().catch(() => undefined); close(); }),
-      button(vi ? 'Đóng' : 'Close', vi ? 'Đóng' : 'Close', close));
-    document.body.append(hint);
+    installBtn.textContent = vi ? 'Cài' : 'Install';
+    installBtn.title = vi ? 'Cài đặt' : 'Install';
+    closeBtn.textContent = vi ? 'Đóng' : 'Close';
+    closeBtn.title = vi ? 'Đóng' : 'Close';
+  };
+
+  const unmount = () => {
+    hint?.remove();
+    hint = null;
+  };
+
+  const dismiss = () => {
+    deferredPrompt = null;
+    disposed = true;
+    unmount();
+    observer?.disconnect();
+    unsubLang();
+    window.removeEventListener(LOBBY_STATE_EVENT, sync);
+    try { localStorage.setItem(INSTALL_HINT_KEY, '1'); } catch { /* not remembered */ }
+  };
+
+  const sync = () => {
+    if (disposed || !deferredPrompt || isInstallBlockedEnvironment()) {
+      unmount();
+      return;
+    }
+    if (!canShowInstallHint(document)) {
+      unmount();
+      return;
+    }
+    if (!hint) {
+      hint = document.createElement('div');
+      hint.id = 'touchInstall';
+      hint.dataset.noI18n = '';
+      label = document.createElement('span');
+      installBtn = button('', 'Install', () => {
+        const prompt = deferredPrompt;
+        dismiss();
+        void prompt?.prompt?.().catch(() => undefined);
+      });
+      closeBtn = button('', 'Close', dismiss);
+      hint.append(label, installBtn, closeBtn);
+    }
+    updateTexts();
+    const hasQuickPlay = Boolean(document.body.classList.contains('stage-world') && document.querySelector('#servers:not([hidden]) #quickPlay'));
+    hint.classList.toggle('corner', hasQuickPlay);
+    if (!hint.isConnected) document.body.append(hint);
+  };
+
+  const observer = typeof MutationObserver === 'function'
+    ? new MutationObserver(sync)
+    : null;
+  if (observer) {
+    observer.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-panel-open'], childList: true });
+    for (const id of ['loading', 'servers', 'characters', 'hud'] as const) {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el, { attributes: true, attributeFilter: ['hidden', 'style'], childList: true });
+    }
+  }
+  const unsubLang = onLanguageChange(() => updateTexts());
+  window.addEventListener(LOBBY_STATE_EVENT, sync);
+  window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+    disposed = true;
+    unmount();
+    observer?.disconnect();
+    unsubLang();
+    window.removeEventListener(LOBBY_STATE_EVENT, sync);
   }, { once: true });
+  window.addEventListener('beforeinstallprompt', (event) => {
+    if (disposed || isInstallBlockedEnvironment()) return;
+    event.preventDefault();
+    deferredPrompt = event as PromptEvent;
+    sync();
+  });
 }
 
 export function installTouchControls(actions: TouchActions): HTMLElement {
@@ -331,7 +457,7 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
   sub.textContent = vi ? 'Nhân vật của bạn vẫn đang trong game.' : 'Your character stays in the game.';
   turnButton.textContent = vi ? 'Vào toàn màn hình' : 'Enter full screen';
   // An iPhone has no full screen for a page: the button would do nothing there.
-  turnButton.hidden = typeof document.documentElement.requestFullscreen !== 'function';
+  turnButton.hidden = !isFullscreenSupported();
   const card = document.createElement('div');
   card.className = 'card';
   card.append(text, sub, turnButton);
@@ -345,7 +471,7 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
     else rotate.close?.();
   };
   document.body.append(bar, more, fight, rotate);
-  installHint(vi);
+  installHint();
   landscapeFromFirstTap();
   window.addEventListener('resize', portrait);
   window.addEventListener('orientationchange', portrait);

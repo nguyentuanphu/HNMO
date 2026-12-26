@@ -104,7 +104,7 @@ internal class BotTestRunPostgresTests
             await Task.Delay(500).ConfigureAwait(false);
         }
 
-        TestContext.Out.WriteLine(string.Join(Environment.NewLine, [.. run.Bots.Select(bot => bot.Latest), .. run.Parts, .. run.Problems]));
+        TestContext.Out.WriteLine(string.Join(Environment.NewLine, [.. run.Bots.Select(bot => bot.Latest), .. run.Parts, .. run.Problems.Select(problem => problem.Text)]));
         Assert.That(run.End, Is.EqualTo(BotTestEnd.TimeOver));
         Assert.That(run.Bots.Max(bot => bot.Latest?.Monsters), Is.GreaterThan(4));
         Assert.That(run.Bots.Max(bot => bot.Latest?.NewItems), Is.GreaterThan(0));

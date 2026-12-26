@@ -1,5 +1,6 @@
 import { hubItems, hubEvents, localized, hubTime, type HubItem, type HubLanguage, type HubEvent } from './accountHubDemoData.js';
 import { getHostTimeZone } from './hostTimeZone.js';
+import { copyTextWithFallback } from './clipboard.js';
 
 const words = {
   events: ['Item event log', 'Nhật ký vật phẩm'], passport: ['Item passport', 'Hồ sơ vật phẩm'],
@@ -53,7 +54,7 @@ function grid(headings: readonly string[], rows: readonly (readonly (string | HT
   for (const row of rows) { const tr = document.createElement('tr'); for (const value of row) { const td = document.createElement('td'); if (typeof value === 'string') td.textContent = value; else td.append(value); tr.append(td); } tbody.append(tr); }
   table.append(thead, tbody); wrap.append(table); return wrap;
 }
-function download(name: string, body: string, type: string): void { const url = URL.createObjectURL(new Blob([body], { type })); const link = document.createElement('a'); link.href = url; link.download = name; link.click(); requestAnimationFrame(() => URL.revokeObjectURL(url)); }
+function download(name: string, body: string, type: string): void { const url = URL.createObjectURL(new Blob([body], { type })); const link = document.createElement('a'); link.href = url; link.download = name; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 10_000); }
 function csvCell(value: string): string { const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value; return `"${safe.replaceAll('"', '""')}"`; }
 function itemById(id: string): HubItem { return hubItems.find(item => item.id === id) ?? hubItems[0]; }
 function eventPlace(event: HubEvent, language: HubLanguage): string {
@@ -67,7 +68,11 @@ function eventRows(events: readonly HubEvent[], language: HubLanguage, open: (id
 export function itemPassport(language: HubLanguage, id = selected): HTMLElement {
   selected = id; const item = itemById(id); const root = card(tr('passport', language), el('h2', localized(item.name, language)), el('code', item.id), el('p', `${item.world} · ${localized(item.storage, language)}`), el('p', tr(item.locked ? 'locked' : 'unlocked', language)));
   const controls = el('div', '', 'account-hub-controls'); const message = el('p'); message.setAttribute('aria-live', 'polite');
-  controls.append(action(tr('copy', language), () => { if (!navigator.clipboard) { message.textContent = tr('copyFailed', language); return; } void navigator.clipboard.writeText(item.id).then(() => { message.textContent = tr('copied', language); }).catch(() => { message.textContent = tr('copyFailed', language); }); }));
+  controls.append(action(tr('copy', language), () => {
+    void copyTextWithFallback(item.id).then((copied) => {
+      message.textContent = tr(copied ? 'copied' : 'copyFailed', language);
+    });
+  }));
   const watch = action(tr(watched.has(id) ? 'watched' : 'watch', language), () => { if (watched.has(id)) watched.delete(id); else watched.add(id); watch.textContent = tr(watched.has(id) ? 'watched' : 'watch', language); watch.setAttribute('aria-pressed', String(watched.has(id))); }); watch.setAttribute('aria-pressed', String(watched.has(id))); controls.append(watch); root.append(controls, message, el('h3', tr('history', language)));
   for (const event of hubEvents.filter(event => event.traceId === id)) {
     const entry = el('article', '', 'account-hub-event'); entry.append(el('small', `${hubTime(event.at, language)} · ${tr(event.kind, language)}`), el('p', localized(event.description, language)), el('p', eventPlace(event, language), 'muted'));

@@ -80,7 +80,7 @@ public static class AdminGiftAuthorityService
     ];
 
     /// <summary>The audit operations a delegate's daily limits count: one row per gift, written before it is given.</summary>
-    public static readonly IReadOnlyCollection<string> CountedOperations = [ReservationOperation, GmGiftAuthority.AuditOperation];
+    public static readonly IReadOnlyCollection<string> CountedOperations = [ReservationOperation];
 
     /// <summary>Gets or sets an optional <see cref="HostSettings"/> file path override (used by tests).</summary>
     internal static string? HostSettingsPathOverride { get; set; }

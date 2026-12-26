@@ -34,7 +34,7 @@ test('generates local VietQR SVG with bank, account, amount and message without 
   await expect(page.locator('#paymentsBetaNotice')).not.toContainText(/stripe/i);
   await page.locator('[data-lang="vi"]').click();
   await expect(page.locator('header .beta-badge')).toHaveText('Thử nghiệm (Beta)');
-  await expect(page.locator('#paymentsBetaNotice')).toContainText('chủ máy chủ');
+  await expect(page.locator('#paymentsBetaNotice')).toContainText('chủ server');
   await page.getByRole('button', { name: '100.000 đ' }).click();
   await expect(page.locator('#coins')).toHaveText('1.000');
   await expect(page.locator('#message')).toHaveText('HNMO test2');

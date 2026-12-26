@@ -27,6 +27,32 @@ public static class ClientHostUpdater
     /// </summary>
     public const string DefaultManifestPath = "/api/client-update/manifest.json";
 
+    private const int MaxManifestBytes = 4 * 1024 * 1024;
+    private static readonly TimeSpan MacResignTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Resolves the writable directory where client updates and downloads are stored.
+    /// On macOS, redirects away from paths inside a <c>.app</c> bundle into
+    /// the per-user Application Support folder (<c>HNMO-client</c>, subfolder <c>client-data</c>).
+    /// </summary>
+    /// <param name="clientRoot">Detected client root directory.</param>
+    /// <param name="overrideUserDataDir">Optional test override user-data directory.</param>
+    /// <param name="forceBundleRedirect">When <c>true</c>, redirects bundle paths even on non-macOS hosts (for tests).</param>
+    /// <returns>Writable update target root path.</returns>
+    public static string ResolveUpdateTargetRoot(
+        string clientRoot,
+        string? overrideUserDataDir = null,
+        bool forceBundleRedirect = false)
+    {
+        var fullRoot = Path.GetFullPath(clientRoot);
+        if ((OperatingSystem.IsMacOS() || forceBundleRedirect) && FindEnclosingAppBundle(fullRoot) is not null)
+        {
+            return HostProfileLoader.GetUserClientDataDirectory(overrideUserDataDir);
+        }
+
+        return fullRoot;
+    }
+
     /// <summary>
     /// Builds the manifest query URL for the current OS and CPU architecture (<c>platform=macos&amp;arch=arm64|x64</c>).
     /// </summary>
@@ -96,7 +122,7 @@ public static class ClientHostUpdater
         if (!Uri.TryCreate(manifestUrl, UriKind.Absolute, out var manifestUri) ||
             !IsTrustedUpdateTransportUri(manifestUri))
         {
-            throw new InvalidDataException(
+            throw new UntrustedUpdateUrlException(
                 "Client update manifest URL must use HTTPS (or loopback HTTP for non-official local testing).");
         }
 
@@ -105,9 +131,9 @@ public static class ClientHostUpdater
         var client = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         try
         {
-            using var response = await client.GetAsync(manifestUri, cancellationToken).ConfigureAwait(false);
+            using var response = await client.GetAsync(manifestUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
-            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            var bytes = await ReadBoundedBytesAsync(response, MaxManifestBytes, cancellationToken).ConfigureAwait(false);
             var (filesBaseUrl, sigUrl, publicKeyUrl) = DeriveBridgeUpdateEndpoints(manifestUrl);
 
             if (!requireSignature)
@@ -279,7 +305,7 @@ public static class ClientHostUpdater
                 !Uri.TryCreate(publicKeyUrl, UriKind.Absolute, out var publicKeyUri) ||
                 !IsTrustedUpdateTransportUri(publicKeyUri))
             {
-                throw new InvalidDataException(
+                throw new UntrustedUpdateUrlException(
                     $"Refusing first-visit public-key.pem fetch over untrusted transport: {publicKeyUrl ?? "(missing)"}");
             }
 
@@ -336,11 +362,81 @@ public static class ClientHostUpdater
             var appBundle = FindEnclosingAppBundle(clientRoot);
             if (!string.IsNullOrWhiteSpace(appBundle))
             {
-                await TryRefreshMacOsAdHocSignatureAsync(appBundle, cancellationToken).ConfigureAwait(false);
+                var (ok, error) = await RefreshMacOsAdHocSignatureAsync(appBundle, cancellationToken).ConfigureAwait(false);
+                if (!ok)
+                {
+                    throw new InvalidOperationException(error ?? "Failed to refresh macOS app bundle signature after update.");
+                }
             }
         }
 
         return applied;
+    }
+
+    /// <summary>
+    /// Refreshes macOS extended attributes and ad-hoc signature on <paramref name="appBundlePath"/>,
+    /// returning structured failure information instead of ignoring non-zero exit codes.
+    /// </summary>
+    /// <param name="appBundlePath">Path to the <c>.app</c> bundle directory.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="xattrPath">Optional <c>xattr</c> executable override (for tests).</param>
+    /// <param name="codesignPath">Optional <c>codesign</c> executable override (for tests).</param>
+    /// <returns><c>(Ok, Error)</c> indicating whether both commands completed with exit code <c>0</c>.</returns>
+    public static async Task<(bool Ok, string? Error)> RefreshMacOsAdHocSignatureAsync(
+        string appBundlePath,
+        CancellationToken cancellationToken = default,
+        string xattrPath = "/usr/bin/xattr",
+        string codesignPath = "/usr/bin/codesign")
+    {
+        try
+        {
+            var xattr = new ProcessStartInfo
+            {
+                FileName = xattrPath,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            xattr.ArgumentList.Add("-cr");
+            xattr.ArgumentList.Add(appBundlePath);
+            var xattrResult = await MacOsCredentialStore.RunHelperProcessAsync(xattr, standardInput: null, MacResignTimeout, cancellationToken)
+                .ConfigureAwait(false);
+            if (xattrResult.TimedOut || xattrResult.ExitCode != 0)
+            {
+                var detail = string.IsNullOrWhiteSpace(xattrResult.StandardError)
+                    ? (xattrResult.TimedOut ? "timed out" : $"exit code {xattrResult.ExitCode}")
+                    : xattrResult.StandardError.Trim();
+                return (false, $"xattr failed while refreshing macOS bundle: {detail}");
+            }
+
+            var codesign = new ProcessStartInfo
+            {
+                FileName = codesignPath,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            codesign.ArgumentList.Add("--force");
+            codesign.ArgumentList.Add("--sign");
+            codesign.ArgumentList.Add("-");
+            codesign.ArgumentList.Add("--deep");
+            codesign.ArgumentList.Add(appBundlePath);
+            var signResult = await MacOsCredentialStore.RunHelperProcessAsync(codesign, standardInput: null, MacResignTimeout, cancellationToken)
+                .ConfigureAwait(false);
+            if (signResult.TimedOut || signResult.ExitCode != 0)
+            {
+                var detail = string.IsNullOrWhiteSpace(signResult.StandardError)
+                    ? (signResult.TimedOut ? "timed out" : $"exit code {signResult.ExitCode}")
+                    : signResult.StandardError.Trim();
+                return (false, $"codesign failed while refreshing macOS bundle: {detail}");
+            }
+
+            return (true, null);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return (false, $"Failed to refresh macOS bundle signature: {exception.Message}");
+        }
     }
 
     /// <summary>
@@ -525,48 +621,28 @@ public static class ClientHostUpdater
         throw new InvalidOperationException("Official HNMO client update manifest failed embedded Ed25519 signature verification.");
     }
 
-    private static async Task TryRefreshMacOsAdHocSignatureAsync(string appBundlePath, CancellationToken cancellationToken)
+    private static async Task<byte[]> ReadBoundedBytesAsync(HttpResponseMessage response, int maxBytes, CancellationToken cancellationToken)
     {
-        try
+        if (response.Content.Headers.ContentLength is { } cl && cl > maxBytes)
         {
-            var xattr = new ProcessStartInfo
+            throw new InvalidDataException($"Update manifest exceeds maximum allowed size ({maxBytes} bytes).");
+        }
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var ms = new MemoryStream();
+        var buffer = new byte[16384];
+        int read;
+        while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            if (ms.Length + read > maxBytes)
             {
-                FileName = "/usr/bin/xattr",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            xattr.ArgumentList.Add("-cr");
-            xattr.ArgumentList.Add(appBundlePath);
-            using (var xattrProc = Process.Start(xattr))
-            {
-                if (xattrProc is not null)
-                {
-                    await xattrProc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-                }
+                throw new InvalidDataException($"Update manifest exceeds maximum allowed size ({maxBytes} bytes).");
             }
 
-            var codesign = new ProcessStartInfo
-            {
-                FileName = "/usr/bin/codesign",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            codesign.ArgumentList.Add("--force");
-            codesign.ArgumentList.Add("--sign");
-            codesign.ArgumentList.Add("-");
-            codesign.ArgumentList.Add("--deep");
-            codesign.ArgumentList.Add(appBundlePath);
-            using var signProc = Process.Start(codesign);
-            if (signProc is not null)
-            {
-                await signProc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            }
+            await ms.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or OperationCanceledException)
-        {
-        }
+
+        return ms.ToArray();
     }
 
     private static (string? FilesBaseUrl, string? SigUrl, string? PublicKeyUrl) DeriveBridgeUpdateEndpoints(string manifestUrl)

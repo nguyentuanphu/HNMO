@@ -801,6 +801,8 @@ public class TrayStateTests
             "Stopped S6 realm.",
             "Maintenance mode enabled.",
             "Maintenance mode disabled.",
+            "Players see the Tailscale address.",
+            "Players no longer see the Tailscale address.",
             "Weekend boost (2x EXP) enabled.",
             "Weekend boost (2x EXP) disabled.",
             "Scheduled restart in 5 min.",
@@ -820,5 +822,20 @@ public class TrayStateTests
 
         Assert.That(TrayState.FormatRecentActivityLine("Some internal debug stack trace line", "en"), Is.Null);
         Assert.That(TrayState.FormatRecentActivityLine("Some internal debug stack trace line", "vi"), Is.Null);
+    }
+
+    [Test]
+    public void StartupStepLabel_HidesZeroPercentUntilPositiveValue()
+    {
+        var zeroEn = TrayState.StartupStepLabel(0, "startingDatabase", null, 12, "en");
+        Assert.That(zeroEn, Does.Not.Contain("0%"));
+        Assert.That(zeroEn, Does.Contain("Starting the save game database..."));
+
+        var zeroVi = TrayState.StartupStepLabel(0, "startingDatabase", null, 12, "vi");
+        Assert.That(zeroVi, Does.Not.Contain("0%"));
+        Assert.That(zeroVi, Does.Contain("Đang khởi động cơ sở dữ liệu game..."));
+
+        var realEn = TrayState.StartupStepLabel(42, "startingServer", null, 25, "en");
+        Assert.That(realEn, Does.StartWith("42%"));
     }
 }

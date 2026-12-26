@@ -13,7 +13,7 @@ using HNMO.PlugIns;
 /// Configurable offline personal shop plug-in (<c>/offtrade</c>, OFF by default).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Offline Trade (/offtrade)", Description = "Lets players leave their personal shop open in town while offline, selling for Zen or coins (OFF by default).")]
+[Display(Name = nameof(PlugInResources.OfflineTradePlugIn_Name), Description = nameof(PlugInResources.OfflineTradePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6C9D4A10-8F3B-4B7E-A2D5-91E40C8A7F12")]
 public sealed class OfflineTradePlugIn :
     IFeaturePlugIn,

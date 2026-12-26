@@ -204,6 +204,9 @@
   <data name="SavedChanges" xml:space="preserve">
     <value>更改已保存。</value>
   </data>
+  <data name="ItemsWithoutDefinitionNotSaved" xml:space="preserve">
+    <value>{0} 个未选择物品定义的物品未被保存。</value>
+  </data>
   <data name="NoChangesToSave" xml:space="preserve">
     <value>没有需要保存的更改。</value>
   </data>
@@ -2999,7 +3002,7 @@
     <value>只能在主机本机（如 http://127.0.0.1:8095/seasons）保存赛季开关。当前为只读模式。</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
-    <value>主大区（始终开启）</value>
+    <value>主大区</value>
   </data>
   <data name="SeasonsStatusOn" xml:space="preserve">
     <value>已开启</value>

@@ -241,6 +241,29 @@ internal sealed class BotGenerator
     }
 
     /// <summary>
+    /// Gives a character the gear of a bot of its class, and spends its points for it.
+    /// </summary>
+    /// <param name="context">The context of the character.</param>
+    /// <param name="configuration">The game configuration.</param>
+    /// <param name="character">The character, with its class, level and empty inventory.</param>
+    /// <param name="level">Its level.</param>
+    /// <param name="wantGearOfLevel">Whether it gets what it could have found until its level, instead of the gear bots start with.</param>
+    internal static void GiveGear(IPlayerContext context, GameConfiguration configuration, Character character, int level, bool wantGearOfLevel)
+    {
+        var profile = BotStartupProfile.For(startAsFreshCharacters: level <= 1);
+        character.LevelUpPoints = CalculateLevelUpPoints(character.CharacterClass!, level, 0, null);
+        var gear = new BotStarterGearEquipper(context, configuration, character, profile.StarterItemLevel);
+        gear.EquipWeapon();
+        gear.EquipArmorSet();
+        DistributeStatPoints(character, character.CharacterClass!, false, configuration, level);
+        gear.AddPotions();
+        if (wantGearOfLevel)
+        {
+            GiveGearOfLevel(context, configuration, character, level, profile.StarterItemLevel);
+        }
+    }
+
+    /// <summary>
     /// Deletes all bot accounts with their characters, item storages and items.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>

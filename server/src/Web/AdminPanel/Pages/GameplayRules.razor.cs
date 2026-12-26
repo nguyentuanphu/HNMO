@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.GameplayRules;
@@ -82,8 +83,7 @@ public partial class GameplayRules : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading gameplay rules.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading gameplay rules."));
         }
         finally
         {
@@ -195,8 +195,7 @@ public partial class GameplayRules : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Failed saving gameplay rules configuration.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Failed saving gameplay rules configuration."));
         }
         finally
         {

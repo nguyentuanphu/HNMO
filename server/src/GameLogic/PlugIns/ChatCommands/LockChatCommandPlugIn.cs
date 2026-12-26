@@ -15,7 +15,7 @@ using HNMO.PlugIns;
 /// </summary>
 [Guid("1D9E5C73-8F24-4A10-B36E-5A2F9C1D8E40")]
 [PlugIn]
-[Display(Name = "Lock Account Safety Command (/lock)", Description = "Re-locks the second password for vault, trade, and personal shop immediately.")]
+[Display(Name = nameof(PlugInResources.LockChatCommandPlugIn_Name), Description = nameof(PlugInResources.LockChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(AccountSafetyChatCommandArgs), CharacterStatus.Normal)]
 public sealed class LockChatCommandPlugIn : AccountSafetyChatCommandBase
 {

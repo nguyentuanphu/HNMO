@@ -32,6 +32,7 @@ using HNMO.ClientLauncher.Core;
 public sealed partial class MainWindow : Window
 {
     private readonly string _clientRoot;
+    private readonly string _updateRoot;
     private readonly string _userDataDir;
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
@@ -46,6 +47,7 @@ public sealed partial class MainWindow : Window
     private bool _localFilesHealthy = true;
     private string _installedVersion = "0.0.0";
     private string? _lastErrorOrInfo;
+    private int _serverRefreshGeneration;
     private bool _isClosed;
     private Bitmap? _activeLogoBitmap;
     private CancellationTokenSource _lifecycleCts = new();
@@ -77,6 +79,7 @@ public sealed partial class MainWindow : Window
     private Button? _primaryCtaButton;
     private Button? _webSignInButton;
     private Button? _playOnWebButton;
+    private Button? _playOnPhoneButton;
     private MenuItem? _menuAddByUrl;
     private MenuItem? _menuAddManual;
     private MenuItem? _menuScanLan;
@@ -127,6 +130,7 @@ public sealed partial class MainWindow : Window
         this._clientRoot = string.IsNullOrWhiteSpace(overrideClientRoot)
             ? HostProfileLoader.ResolveClientDataDirectory(HostProfileLoader.LauncherDirectory, this._settings.CustomClientDirectory)
             : System.IO.Path.GetFullPath(overrideClientRoot);
+        this._updateRoot = ClientHostUpdater.ResolveUpdateTargetRoot(this._clientRoot, this._userDataDir);
 
         this._ownsHttpClient = httpClient is null;
         this._httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
@@ -137,9 +141,13 @@ public sealed partial class MainWindow : Window
         this.ResolveNamedControls();
         this.WireEvents();
 
-        // Recover any interrupted update journal immediately on startup without freezing UI.
-        _ = ClientUpdateTransactionStore.RecoverOnStartup(this._clientRoot);
-        this._installedVersion = PakRepairAndUpdater.ReadInstalledClientVersion(this._clientRoot);
+        // Recover any interrupted update journal in writable storage only (never writes inside HNMO.app).
+        if (Directory.Exists(this._updateRoot))
+        {
+            _ = ClientUpdateTransactionStore.RecoverOnStartup(this._updateRoot);
+        }
+
+        this._installedVersion = this.ReadActiveInstalledVersion();
 
         this.LoadInitialServers(initialJoinUri);
         this.RenderAllUi();
@@ -234,12 +242,18 @@ public sealed partial class MainWindow : Window
     /// </summary>
     public void BringToFront()
     {
+        if (!this.IsVisible)
+        {
+            this.Show();
+        }
+
         if (this.WindowState == WindowState.Minimized)
         {
             this.WindowState = WindowState.Normal;
         }
 
         this.Activate();
+        this.Focus();
     }
 
     /// <summary>
@@ -251,6 +265,8 @@ public sealed partial class MainWindow : Window
     {
         if (!UriSchemeRegistrar.TryParseJoinUri(rawUri, out var req) || req is null)
         {
+            this._lastErrorOrInfo = LauncherLocalization.Get("ErrorJoinUriInvalid", this._language);
+            this.RenderPrimaryActions();
             return false;
         }
 
@@ -305,7 +321,7 @@ public sealed partial class MainWindow : Window
             return false;
         }
 
-        var gameExe = GameLauncher.LocateGameExecutable(this._clientRoot);
+        var gameExe = this.ResolveActiveGameExecutable();
         if (gameExe is null)
         {
             this._localFilesHealthy = false;
@@ -318,13 +334,15 @@ public sealed partial class MainWindow : Window
         var host = GameLauncher.ValidateClientHost(this._selectedServer.Host);
         if (host is null)
         {
+            this._lastErrorOrInfo = LauncherLocalization.Get("ErrorInvalidHost", this._language);
+            this.RenderPrimaryActions();
             return false;
         }
 
-        var workDir = GameLauncher.ResolveGameWorkingDirectory(gameExe, this._clientRoot);
+        var activeRoot = this.ResolveActiveClientRoot();
+        var workDir = GameLauncher.ResolveGameWorkingDirectory(gameExe, activeRoot);
         var username = this._selectedServer.LastUsername;
         var ticket = this._selectedServer.PendingTicket;
-        this._selectedServer.PendingTicket = null;
 
         try
         {
@@ -337,7 +355,15 @@ public sealed partial class MainWindow : Window
                 ticket,
                 this._selectedServer.Name);
             var proc = this._processStarter(startInfo);
-            return proc is not null || this._processStarter != GameLauncher.StartGameClient;
+            var started = proc is not null || this._processStarter != GameLauncher.StartGameClient;
+            if (started)
+            {
+                this._selectedServer.PendingTicket = null;
+                this._lastErrorOrInfo = null;
+                this.RenderPrimaryActions();
+            }
+
+            return started;
         }
         catch (Exception exception)
         {
@@ -402,6 +428,7 @@ public sealed partial class MainWindow : Window
         this._primaryCtaButton = this.FindControl<Button>("PrimaryCtaButton");
         this._webSignInButton = this.FindControl<Button>("WebSignInButton");
         this._playOnWebButton = this.FindControl<Button>("PlayOnWebButton");
+        this._playOnPhoneButton = this.FindControl<Button>("PlayOnPhoneButton");
         this._menuAddByUrl = this.FindControl<MenuItem>("MenuAddByUrl");
         this._menuAddManual = this.FindControl<MenuItem>("MenuAddManual");
         this._topBarBrandBadge = this.FindControl<Border>("TopBarBrandBadge");
@@ -458,20 +485,29 @@ public sealed partial class MainWindow : Window
         {
             this._webSignInButton.Click += (_, _) =>
             {
-                if (this._selectedServer is not null)
+                if (this._selectedServer is not null &&
+                    !ExternalBrowserOpener.TryOpen(ServerCatalog.BuildWebSignInUrl(this._selectedServer)))
                 {
-                    _ = ExternalBrowserOpener.TryOpen(ServerCatalog.BuildWebSignInUrl(this._selectedServer));
+                    this._lastErrorOrInfo = LauncherLocalization.Get("ErrorOpenBrowserFailed", this._language);
+                    this.RenderPrimaryActions();
                 }
             };
+        }
+
+        if (this._playOnPhoneButton is not null)
+        {
+            this._playOnPhoneButton.Click += (_, _) => this.RunUiTask(this.OpenPhoneWindowAsync);
         }
 
         if (this._playOnWebButton is not null)
         {
             this._playOnWebButton.Click += (_, _) =>
             {
-                if (this._selectedServer is not null)
+                if (this._selectedServer is not null &&
+                    !ExternalBrowserOpener.TryOpen(ServerCatalog.BuildPlayInBrowserUrl(this._selectedServer)))
                 {
-                    _ = ExternalBrowserOpener.TryOpen(ServerCatalog.BuildPlayInBrowserUrl(this._selectedServer));
+                    this._lastErrorOrInfo = LauncherLocalization.Get("ErrorOpenBrowserFailed", this._language);
+                    this.RenderPrimaryActions();
                 }
             };
         }
@@ -522,6 +558,10 @@ public sealed partial class MainWindow : Window
                 profile.ClientUpdatePublicKeyPem);
             this._selectedServer = entry;
         }
+        else if (profileResult.Status == HostProfileStatus.Invalid)
+        {
+            this._lastErrorOrInfo = LauncherLocalization.Get("ErrorHostProfileInvalid", this._language);
+        }
 
         if (!string.IsNullOrWhiteSpace(initialJoinUri) && this.HandleIncomingJoinUri(initialJoinUri))
         {
@@ -541,10 +581,13 @@ public sealed partial class MainWindow : Window
     {
         this.ApplyBrandTheme(this._selectedServer);
         var lang = this._language;
-        this.Title = LauncherLocalization.Get("WindowTitle", lang);
+        var brandTitle = !string.IsNullOrWhiteSpace(this._selectedServer?.Name)
+            ? this._selectedServer!.Name.Trim()
+            : LauncherLocalization.Get("WindowTitle", lang);
+        this.Title = brandTitle;
         if (this._appTitleText is not null)
         {
-            this._appTitleText.Text = LauncherLocalization.Get("WindowTitle", lang);
+            this._appTitleText.Text = brandTitle;
         }
 
         if (this._appSubtitleText is not null)
@@ -633,6 +676,7 @@ public sealed partial class MainWindow : Window
 
         this.Background = bgWindowBrush;
         this.Foreground = textOnWindowBrush;
+        LauncherThemeColors.ApplyPaletteResources(this, this._palette);
 
         if (this._topBarBrandBadge is not null)
         {
@@ -665,7 +709,7 @@ public sealed partial class MainWindow : Window
             this._langSwitchBorder.BorderBrush = borderBrush;
         }
 
-        foreach (var btn in new[] { this._optionsButton, this._supportButton, this._webSignInButton, this._playOnWebButton })
+        foreach (var btn in new[] { this._optionsButton, this._supportButton, this._webSignInButton, this._playOnWebButton, this._playOnPhoneButton })
         {
             if (btn is not null)
             {
@@ -673,6 +717,28 @@ public sealed partial class MainWindow : Window
                 btn.Foreground = textPrimaryBrush;
                 btn.BorderBrush = borderBrush;
             }
+        }
+
+        // Hero artwork is always dark, so keep hero overlay buttons dark even in light themes.
+        var heroBtnBack = new SolidColorBrush(Color.Parse("#CC191F1B"));
+        var heroBtnHover = new SolidColorBrush(Color.Parse("#E6283029"));
+        var heroBtnBorder = new SolidColorBrush(Color.Parse("#5A665D"));
+        var heroBtnHoverBorder = new SolidColorBrush(Color.Parse("#8A998E"));
+        var heroTextLight = new SolidColorBrush(Color.Parse("#ECEFEA"));
+        var heroTextGold = new SolidColorBrush(Color.Parse("#F1C67E"));
+        foreach (var (heroBtn, heroFg) in new[] { (this._viewNewsButton, heroTextLight), (this._resumeSeasonButton, heroTextGold) })
+        {
+            if (heroBtn is null)
+            {
+                continue;
+            }
+
+            heroBtn.Resources["HnmoBtnBack"] = heroBtnBack;
+            heroBtn.Resources["HnmoBtnHoverBack"] = heroBtnHover;
+            heroBtn.Resources["HnmoBtnBorder"] = heroBtnBorder;
+            heroBtn.Resources["HnmoBtnHoverBorder"] = heroBtnHoverBorder;
+            heroBtn.Resources["HnmoBtnFore"] = heroFg;
+            heroBtn.Foreground = heroFg;
         }
 
         if (this._heroCardBorder is not null)
@@ -834,7 +900,9 @@ public sealed partial class MainWindow : Window
 
             if (this._noticePreviewSummaryText is not null)
             {
-                this._noticePreviewSummaryText.Text = LauncherLocalization.Get("NoNewsSummary", this._language);
+                this._noticePreviewSummaryText.Text = LauncherLocalization.Get(
+                    this.GetPrimaryCtaAction() == PrimaryCtaAction.Play ? "NoNewsSummary" : "NoNewsSummaryNotReady",
+                    this._language);
             }
 
             return;
@@ -921,7 +989,9 @@ public sealed partial class MainWindow : Window
 
             if (this._noticePreviewSummaryText is not null)
             {
-                this._noticePreviewSummaryText.Text = LauncherLocalization.Get("NoNewsSummary", this._language);
+                this._noticePreviewSummaryText.Text = LauncherLocalization.Get(
+                    this.GetPrimaryCtaAction() == PrimaryCtaAction.Play ? "NoNewsSummary" : "NoNewsSummaryNotReady",
+                    this._language);
             }
         }
     }
@@ -1007,6 +1077,7 @@ public sealed partial class MainWindow : Window
             cardButton.Click += (_, _) =>
             {
                 this._selectedServer = server;
+                this._lastErrorOrInfo = null;
                 this._settings.SelectedServerKey = server.GetStableKey();
                 ClientSettings.Save(this._settings, ClientSettings.GetDefaultFilePath(this._userDataDir));
                 this.RenderAllUi();
@@ -1089,27 +1160,31 @@ public sealed partial class MainWindow : Window
 
         if (this._statusFeedbackText is not null)
         {
+            string statusMessage;
             if (!string.IsNullOrWhiteSpace(this._lastErrorOrInfo))
             {
-                this._statusFeedbackText.Text = this._lastErrorOrInfo;
+                statusMessage = this._lastErrorOrInfo;
             }
             else if (this._selectedServer is { Status: "offline" })
             {
-                this._statusFeedbackText.Text = LauncherFailureMessages.ServerOffline(this._language);
+                statusMessage = LauncherFailureMessages.ServerOffline(this._language);
             }
             else if (this._selectedServer is not null && cta == PrimaryCtaAction.UpdateAndPlay)
             {
-                var reqVer = this._selectedServer.MinClientVersion ?? "latest";
-                this._statusFeedbackText.Text = LauncherLocalization.Get("StatusUpdateRequired", this._language, reqVer);
+                var reqVer = this._selectedServer.MinClientVersion ?? LauncherLocalization.Get("LatestVersionLabel", this._language);
+                statusMessage = LauncherLocalization.Get("StatusUpdateRequired", this._language, reqVer);
             }
             else if (!this._localFilesHealthy)
             {
-                this._statusFeedbackText.Text = LauncherLocalization.Get("StatusIntegrityAlert", this._language);
+                statusMessage = LauncherLocalization.Get("StatusIntegrityAlert", this._language);
             }
             else
             {
-                this._statusFeedbackText.Text = $"v{this._installedVersion}";
+                statusMessage = $"v{this._installedVersion}";
             }
+
+            this._statusFeedbackText.Text = statusMessage;
+            ToolTip.SetTip(this._statusFeedbackText, statusMessage);
         }
 
         if (this._webSignInButton is not null)
@@ -1126,6 +1201,12 @@ public sealed partial class MainWindow : Window
             this._playOnWebButton.IsEnabled = !string.IsNullOrWhiteSpace(ServerCatalog.NormalizeWebsiteOrigin(this._selectedServer?.WebsiteUrl));
             this._playOnWebButton.Content = LauncherLocalization.Get("SecondaryPlayOnWeb", this._language);
         }
+
+        if (this._playOnPhoneButton is not null)
+        {
+            this._playOnPhoneButton.IsVisible = this._selectedServer is { PhonePlay.Count: > 0, Status: not "offline" };
+            this._playOnPhoneButton.Content = LauncherLocalization.Get("PlayOnPhone", this._language);
+        }
     }
 
     private void PersistCatalog()
@@ -1136,28 +1217,29 @@ public sealed partial class MainWindow : Window
 
     private async Task RefreshAllAsync(CancellationToken cancellationToken)
     {
-        var pakCheck = await PakRepairAndUpdater.VerifyLocalFilesAsync(this._clientRoot, forceFullHash: false, cancellationToken: cancellationToken)
+        var activeRoot = this.ResolveActiveClientRoot();
+        var pakCheck = await PakRepairAndUpdater.VerifyLocalFilesAsync(
+                activeRoot,
+                forceFullHash: false,
+                cancellationToken: cancellationToken,
+                userDataDirectory: this._userDataDir)
             .ConfigureAwait(true);
         if (this._isClosed || cancellationToken.IsCancellationRequested)
         {
             return;
         }
 
-        var hasGameBinary = GameLauncher.LocateGameExecutable(this._clientRoot) is not null;
+        var hasGameBinary = this.ResolveActiveGameExecutable() is not null;
         this._localFilesHealthy = pakCheck.IsValid && hasGameBinary;
-        if (!pakCheck.IsValid && !string.IsNullOrWhiteSpace(pakCheck.ErrorMessage))
+        if (!pakCheck.IsValid)
         {
-            this._lastErrorOrInfo = pakCheck.ErrorMessage;
+            this._lastErrorOrInfo = this.LocalizePakVerificationError(pakCheck);
         }
 
-        foreach (var server in this._servers.ToList())
+        var snapshot = this._servers.ToList();
+        if (snapshot.Count > 0)
         {
-            if (this._isClosed || cancellationToken.IsCancellationRequested)
-            {
-                return;
-            }
-
-            await this.RefreshServerAsync(server, cancellationToken).ConfigureAwait(true);
+            await Task.WhenAll(snapshot.Select(s => this.RefreshServerAsync(s, cancellationToken))).ConfigureAwait(true);
         }
 
         if (!this._isClosed && !cancellationToken.IsCancellationRequested)
@@ -1168,6 +1250,10 @@ public sealed partial class MainWindow : Window
 
     private async Task RefreshServerAsync(SavedServerEntry server, CancellationToken cancellationToken)
     {
+        var generation = ReferenceEquals(server, this._selectedServer)
+            ? ++this._serverRefreshGeneration
+            : this._serverRefreshGeneration;
+
         await ServerCatalog.RefreshLauncherInfoAsync(server, this._httpClient, cancellationToken).ConfigureAwait(true);
         if (this._isClosed || cancellationToken.IsCancellationRequested)
         {
@@ -1175,10 +1261,15 @@ public sealed partial class MainWindow : Window
         }
 
         this.PersistCatalog();
-        if (ReferenceEquals(server, this._selectedServer))
+        if (ReferenceEquals(server, this._selectedServer) && generation == this._serverRefreshGeneration)
         {
+            if (string.Equals(server.Status, "online", StringComparison.OrdinalIgnoreCase) && this._localFilesHealthy)
+            {
+                this._lastErrorOrInfo = null;
+            }
+
             await this.LoadServerLogoAsync(server, cancellationToken).ConfigureAwait(true);
-            if (this._isClosed || cancellationToken.IsCancellationRequested)
+            if (this._isClosed || cancellationToken.IsCancellationRequested || generation != this._serverRefreshGeneration)
             {
                 return;
             }
@@ -1193,6 +1284,7 @@ public sealed partial class MainWindow : Window
         string webTicket,
         CancellationToken cancellationToken)
     {
+        var generation = ++this._serverRefreshGeneration;
         await ServerCatalog.RefreshLauncherInfoAsync(server, this._httpClient, cancellationToken).ConfigureAwait(true);
         if (this._isClosed || cancellationToken.IsCancellationRequested)
         {
@@ -1210,17 +1302,19 @@ public sealed partial class MainWindow : Window
         {
             server.LastUsername = tokenPair.Username;
             server.PendingTicket = tokenPair.Ticket;
+            this._lastErrorOrInfo = null;
         }
         else if (string.Equals(server.PendingTicket, webTicket, StringComparison.Ordinal))
         {
             server.PendingTicket = null;
+            this._lastErrorOrInfo = LauncherFailureMessages.SignInRefused(this._language);
         }
 
         this.PersistCatalog();
-        if (ReferenceEquals(server, this._selectedServer))
+        if (ReferenceEquals(server, this._selectedServer) && generation == this._serverRefreshGeneration)
         {
             await this.LoadServerLogoAsync(server, cancellationToken).ConfigureAwait(true);
-            if (this._isClosed || cancellationToken.IsCancellationRequested)
+            if (this._isClosed || cancellationToken.IsCancellationRequested || generation != this._serverRefreshGeneration)
             {
                 return;
             }
@@ -1354,8 +1448,9 @@ public sealed partial class MainWindow : Window
 
         try
         {
+            Directory.CreateDirectory(this._updateRoot);
             var plan = await ClientHostUpdater.FetchAndPlanAsync(
-                this._clientRoot,
+                this._updateRoot,
                 manifestUrl,
                 this._httpClient,
                 cancellationToken: cancellationToken,
@@ -1369,8 +1464,8 @@ public sealed partial class MainWindow : Window
 
             if (plan.FilesToUpdate.Count == 0)
             {
-                this._installedVersion = PakRepairAndUpdater.ReadInstalledClientVersion(this._clientRoot);
-                this._localFilesHealthy = GameLauncher.LocateGameExecutable(this._clientRoot) is not null;
+                this._installedVersion = this.ReadActiveInstalledVersion();
+                this._localFilesHealthy = this.ResolveActiveGameExecutable() is not null;
                 if (this._localFilesHealthy && selected is not null && !this._isClosed && !cancellationToken.IsCancellationRequested)
                 {
                     await this.RefreshServerAsync(selected, cancellationToken).ConfigureAwait(true);
@@ -1380,7 +1475,7 @@ public sealed partial class MainWindow : Window
             }
 
             var sizeMb = $"{Math.Max(0.1, plan.TotalDownloadBytes / (1024.0 * 1024.0)):F1} MB";
-            var confirmDialog = new UpdateConfirmWindow(plan.TargetVersion, sizeMb, this._language);
+            var confirmDialog = new UpdateConfirmWindow(plan.TargetVersion, sizeMb, this._language, this._palette);
             var confirmed = await confirmDialog.ShowDialog<bool>(this).ConfigureAwait(true);
             if (!confirmed || this._isClosed || cancellationToken.IsCancellationRequested)
             {
@@ -1388,7 +1483,7 @@ public sealed partial class MainWindow : Window
             }
 
             var ok = await ClientHostUpdater.ApplyAndResealAsync(
-                this._clientRoot,
+                this._updateRoot,
                 plan,
                 this._httpClient,
                 frac => Dispatcher.UIThread.Post(() =>
@@ -1404,10 +1499,11 @@ public sealed partial class MainWindow : Window
                 return false;
             }
 
-            this._installedVersion = PakRepairAndUpdater.ReadInstalledClientVersion(this._clientRoot);
-            this._localFilesHealthy = ok && GameLauncher.LocateGameExecutable(this._clientRoot) is not null;
+            this._installedVersion = this.ReadActiveInstalledVersion();
+            this._localFilesHealthy = ok && this.ResolveActiveGameExecutable() is not null;
             if (ok && selected is not null && !this._isClosed && !cancellationToken.IsCancellationRequested)
             {
+                this._lastErrorOrInfo = null;
                 await this.RefreshServerAsync(selected, cancellationToken).ConfigureAwait(true);
             }
 
@@ -1442,25 +1538,39 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var result = await PakRepairAndUpdater.VerifyLocalFilesAsync(this._clientRoot, forceFullHash: true, cancellationToken: cancellationToken)
+            var activeRoot = this.ResolveActiveClientRoot();
+            var result = await PakRepairAndUpdater.VerifyLocalFilesAsync(
+                    activeRoot,
+                    forceFullHash: true,
+                    cancellationToken: cancellationToken,
+                    userDataDirectory: this._userDataDir)
                 .ConfigureAwait(true);
             if (this._isClosed || cancellationToken.IsCancellationRequested)
             {
                 return false;
             }
 
-            this._installedVersion = PakRepairAndUpdater.ReadInstalledClientVersion(this._clientRoot);
-            var hasGame = GameLauncher.LocateGameExecutable(this._clientRoot) is not null;
+            this._installedVersion = this.ReadActiveInstalledVersion();
+            var hasGame = this.ResolveActiveGameExecutable() is not null;
             this._localFilesHealthy = result.IsValid && hasGame;
             this._lastErrorOrInfo = this._localFilesHealthy
                 ? LauncherLocalization.Get("ProgressRepairComplete", this._language, result.CheckedFileCount)
-                : result.ErrorMessage ?? LauncherLocalization.Get("ErrorGameMissing", this._language);
+                : (!result.IsValid ? this.LocalizePakVerificationError(result) : LauncherLocalization.Get("ErrorGameMissing", this._language));
             if (this._localFilesHealthy && selected is not null && !this._isClosed && !cancellationToken.IsCancellationRequested)
             {
                 await this.RefreshServerAsync(selected, cancellationToken).ConfigureAwait(true);
             }
 
             return this._localFilesHealthy;
+        }
+        catch (Exception exception)
+        {
+            if (!this._isClosed)
+            {
+                this._lastErrorOrInfo = LauncherFailureMessages.FormatException(exception, this._language);
+            }
+
+            return false;
         }
         finally
         {
@@ -1480,7 +1590,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var dialog = new SettingsWindow(this._clientRoot, this._language, this._settings);
+        var dialog = new SettingsWindow(this.ResolveActiveClientRoot(), this._language, this._settings, this._userDataDir, this._palette);
         _ = await dialog.ShowDialog<bool>(this).ConfigureAwait(true);
     }
 
@@ -1491,8 +1601,9 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        var activeRoot = this.ResolveActiveClientRoot();
         var dialog = new SupportWindow(
-            this._clientRoot,
+            activeRoot,
             this._language,
             this._selectedServer,
             this._servers,
@@ -1501,17 +1612,18 @@ public sealed partial class MainWindow : Window
             {
                 if (this._isClosed)
                 {
-                    return string.Empty;
+                    return (false, string.Empty);
                 }
 
-                await this.RepairLocalFilesAsync(this._lifecycleCts.Token).ConfigureAwait(true);
-                return this._lastErrorOrInfo ?? string.Empty;
+                var ok = await this.RepairLocalFilesAsync(this._lifecycleCts.Token).ConfigureAwait(true);
+                return (ok, this._lastErrorOrInfo ?? string.Empty);
             },
             () => ProblemReporter.CreateReportArchive(
-                this._clientRoot,
+                activeRoot,
                 this._userDataDir,
                 this._servers,
-                this._selectedServer?.SelectedSeason));
+                this._selectedServer?.SelectedSeason),
+            this._palette);
         await dialog.ShowDialog(this).ConfigureAwait(true);
     }
 
@@ -1522,8 +1634,16 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var modal = new NewsModalWindow(this._selectedServer, this._language);
+        var modal = new NewsModalWindow(this._selectedServer, this._language, this._palette);
         await modal.ShowDialog(this).ConfigureAwait(true);
+    }
+
+    private async Task OpenPhoneWindowAsync()
+    {
+        if (!this._isClosed && this._selectedServer is { PhonePlay.Count: > 0 } server)
+        {
+            await new PhoneWindow(server, this._language, this._palette).ShowDialog(this).ConfigureAwait(true);
+        }
     }
 
     private async Task PromptAddServerAsync()
@@ -1534,7 +1654,7 @@ public sealed partial class MainWindow : Window
         }
 
         var ct = this._lifecycleCts.Token;
-        var dialog = new ServerInputWindow(this._language);
+        var dialog = new ServerInputWindow(this._language, this._palette);
         var added = await dialog.ShowDialog<SavedServerEntry?>(this).ConfigureAwait(true);
         if (added is null || this._isClosed || ct.IsCancellationRequested)
         {
@@ -1574,6 +1694,9 @@ public sealed partial class MainWindow : Window
                 this._selectedServer ??= merged;
             }
 
+            this._lastErrorOrInfo = found.Count == 0
+                ? LauncherLocalization.Get("StatusLanScanEmpty", this._language)
+                : LauncherLocalization.Get("StatusLanScanFound", this._language, found.Count);
             this.PersistCatalog();
             this.RenderAllUi();
         }
@@ -1584,6 +1707,69 @@ public sealed partial class MainWindow : Window
                 this.HideProgress();
             }
         }
+    }
+
+    private string ResolveActiveClientRoot()
+    {
+        if (!string.Equals(this._updateRoot, this._clientRoot, StringComparison.Ordinal) &&
+            (File.Exists(System.IO.Path.Combine(this._updateRoot, "Data", "hnmo.pak")) ||
+             Directory.Exists(System.IO.Path.Combine(this._updateRoot, "HNMO-game.app"))))
+        {
+            return this._updateRoot;
+        }
+
+        return this._clientRoot;
+    }
+
+    private string? ResolveActiveGameExecutable() =>
+        GameLauncher.LocateGameExecutable(this._updateRoot) ?? GameLauncher.LocateGameExecutable(this._clientRoot);
+
+    private string ReadActiveInstalledVersion()
+    {
+        if (!string.Equals(this._updateRoot, this._clientRoot, StringComparison.Ordinal))
+        {
+            var updatedVer = PakRepairAndUpdater.ReadInstalledClientVersion(this._updateRoot);
+            if (!string.Equals(updatedVer, "0.0.0", StringComparison.Ordinal))
+            {
+                return updatedVer;
+            }
+        }
+
+        return PakRepairAndUpdater.ReadInstalledClientVersion(this._clientRoot);
+    }
+
+    private string LocalizePakVerificationError(PakVerificationResult result)
+    {
+        var msg = result.ErrorMessage ?? string.Empty;
+        if (msg.Contains("unsigned test build", StringComparison.OrdinalIgnoreCase))
+        {
+            return LauncherLocalization.Get("PakErrorUnsignedBuild", this._language);
+        }
+
+        if (msg.Contains("Missing", StringComparison.OrdinalIgnoreCase))
+        {
+            var files = result.Mismatches.Count > 0 ? string.Join(", ", result.Mismatches) : "Data/hnmo.pak";
+            return LauncherLocalization.Get("PakErrorMissingFiles", this._language, files);
+        }
+
+        if (msg.Contains("signature", StringComparison.OrdinalIgnoreCase))
+        {
+            return LauncherLocalization.Get("PakErrorInvalidSignature", this._language);
+        }
+
+        if (msg.Contains("manifest", StringComparison.OrdinalIgnoreCase) || msg.Contains("schemaVersion", StringComparison.OrdinalIgnoreCase))
+        {
+            return LauncherLocalization.Get("PakErrorInvalidManifest", this._language);
+        }
+
+        if (msg.Contains("mismatch", StringComparison.OrdinalIgnoreCase))
+        {
+            return LauncherLocalization.Get("PakErrorMismatch", this._language);
+        }
+
+        return !string.IsNullOrWhiteSpace(msg)
+            ? msg
+            : LauncherLocalization.Get("StatusIntegrityAlert", this._language);
     }
 
     private void RemoveSelectedServer()
@@ -1612,6 +1798,7 @@ public sealed partial class MainWindow : Window
         if (this._statusFeedbackText is not null)
         {
             this._statusFeedbackText.Text = statusText;
+            ToolTip.SetTip(this._statusFeedbackText, statusText);
         }
     }
 

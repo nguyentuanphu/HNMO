@@ -46,7 +46,7 @@ const faults = (page: Page) => page.evaluate(() => {
   const boxes: { text: string; left: number; right: number; top: number; bottom: number }[] = [];
   const context = document.createElement('canvas').getContext('2d')!;
   const obstacles = [...root.querySelectorAll('.stat-btn, .info-btn, #frame_corner_close')].filter((button) => button.getClientRects().length > 0);
-  for (const element of root.querySelectorAll('#name, #classname, .level-text, .levelup-point-text, .exp-text, .point-probability-text, .point-text, .attr-label, .attr-value, .attr-lines > span')) {
+  for (const element of root.querySelectorAll('#name, #classname, .level-text, .level-label, .level-value, .resets-text, .levelup-point-text, .levelup-point-label, .levelup-point-value, .exp-text, .point-probability-text, .point-text, .attr-label, .attr-value, .attr-lines > span, #btn_quest, .s9-caption-words')) {
     const text = element.textContent ?? '';
     if (!text || element.getClientRects().length === 0) continue;
     texts.push(text);
@@ -89,8 +89,11 @@ for (const season of ['s6', 's9', 'arena', 'classic'] as const) {
             const { texts } = await faults(page);
             expect(texts.length, where).toBeGreaterThan(15);
             if (language === 'vi') {
-              expect(texts.filter((text) => /fruit|critical|damage|dmg|attack|defen|speed|rate\b|spell|added|removed|point|level|năng lượng: /i.test(text)), where).toEqual([]);
+              expect(texts.filter((text) => /fruit|critical|damage|dmg|attack|defen|speed|rate\b|spell|added|removed|point|level|\bpet\b|\bquest\b|năng lượng: /i.test(text)), where).toEqual([]);
               expect(texts.some((text) => text.startsWith('Mana: ')), where).toBe(true);
+              if (season === 's9') {
+                expect(texts, where).toEqual(expect.arrayContaining(['Cấp độ', 'Điểm', 'Thú nuôi', 'Nhiệm vụ']));
+              }
             }
           }
         }

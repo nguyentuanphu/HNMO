@@ -15,7 +15,7 @@ using HNMO.PlugIns;
 /// Server plug-in that resolves and delivers Free vs VIP Ultimate Autoplay feature switches to web clients.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Ultimate Autoplay", Description = "Controls Free vs VIP access and switches for Ultimate Autoplay features.")]
+[Display(Name = nameof(PlugInResources.UltimateAutoPlayPlugIn_Name), Description = nameof(PlugInResources.UltimateAutoPlayPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("C4E7B1A2-8D3F-4E91-9A2B-7F5C1E3D8904")]
 public sealed class UltimateAutoPlayPlugIn :
     IPlayerStateChangedPlugIn,

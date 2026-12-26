@@ -23,7 +23,7 @@ using HNMO.PlugIns;
 /// Off until enabled in Admin Panel (<c>/anti-cheat</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "Anti-Cheat Authority & Audit", Description = "Per-IP connection cap, agility-aware attack rate authority, safe-zone audit, and violation log.")]
+[Display(Name = nameof(PlugInResources.AntiCheatPlugIn_Name), Description = nameof(PlugInResources.AntiCheatPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7A18C4E9-5D3B-4B8F-9C21-38D6B9E10F44")]
 public sealed class AntiCheatPlugIn :
     IFeaturePlugIn,

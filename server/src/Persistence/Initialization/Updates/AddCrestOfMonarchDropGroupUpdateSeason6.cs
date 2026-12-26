@@ -6,6 +6,8 @@ namespace HNMO.Persistence.Initialization.Updates;
 
 using System.Runtime.InteropServices;
 using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
+using HNMO.Persistence.Initialization.Properties;
 using HNMO.Persistence.Initialization.VersionSeasonSix.Maps;
 using HNMO.PlugIns;
 
@@ -59,7 +61,7 @@ public class AddCrestOfMonarchDropGroupUpdateSeason6 : UpdatePlugInBase
             gameConfiguration.DropItemGroups.Add(crestGroup);
         }
 
-        crestGroup.Description = "Crest of Monarch";
+        crestGroup.Description = LocalizedString.FromResource(() => DropGroupDescriptions.CrestOfMonarch);
         crestGroup.Chance = 0.001;
         crestGroup.MinimumMonsterLevel = 82;
         crestGroup.MaximumMonsterLevel = null;

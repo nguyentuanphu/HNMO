@@ -134,6 +134,10 @@ internal sealed class HostWindowForm : Form
     private readonly Label _lanAddressLabel;
     private readonly Label _internetAddressLabel;
     private readonly Label _tailscaleAddressLabel;
+    private readonly (Label Title, PictureBox Picture, Label Address) _homeCode;
+    private readonly (Label Title, PictureBox Picture, Label Address) _tailscaleCode;
+    private readonly Label _showTailscalePill;
+    private readonly Label _showTailscaleLabel;
     private readonly Label _testOutsideResultLabel;
     private readonly Label _webConnBadge;
     private readonly Label _desktopConnBadge;
@@ -190,6 +194,7 @@ internal sealed class HostWindowForm : Form
     private string _lanUrl = "—";
     private string? _internetUrl;
     private string? _tailscaleUrl;
+    private PhoneAddresses _phone = PhoneAddresses.None;
     private bool _countdownActive;
     private DateTimeOffset? _countdownTargetUtc;
     private DateTimeOffset? _stoppingSinceUtc;
@@ -388,17 +393,17 @@ internal sealed class HostWindowForm : Form
         this._noAccountCard = new CardPanel(GreenBadgeBg, BgDark) { Margin = new Padding(0, 4, 0, 10), Padding = new Padding(20, 14, 20, 14), Visible = false };
         this._noAccountTitle = NewText(string.Empty, 15f, TextLight, bold: true);
         this._noAccountWhy = NewText(string.Empty, 10f, TextLight);
-        this.Loc(this._noAccountTitle, "Sign up as host first", "Đăng ký tài khoản host trước");
+        this.Loc(this._noAccountTitle, "Sign up as host first", "Đăng ký tài khoản chủ server trước");
         this.Loc(
             this._noAccountWhy,
             "Sign up with Google (recommended) or use the offline host link in the admin panel. The other sections open as soon as your host account is ready.",
-            "Đăng ký bằng Google (khuyên dùng) hoặc dùng liên kết tạo tài khoản host ngoại tuyến trong trang quản trị. Các mục khác sẽ mở ngay khi tài khoản host sẵn sàng.");
+            "Đăng ký bằng Google (khuyên dùng) hoặc dùng liên kết tạo tài khoản chủ server ngoại tuyến trong trang quản trị. Các mục khác sẽ mở ngay khi tài khoản chủ server sẵn sàng.");
         var createRow = NewFlow();
         var createBtn = this.ActionButton("create-account", "Sign up", "Đăng ký", ButtonKind.Primary);
         createBtn.Font = UiFont(11f, FontStyle.Bold);
         createBtn.EnabledChanged += (_, _) => createBtn.Font = UiFont(11f, FontStyle.Bold);
         createBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account", offline: false);
-        var offlineCreateBtn = this.ActionButton("create-account-offline", "Offline host sign-up", "Đăng ký tài khoản host ngoại tuyến", ButtonKind.Normal);
+        var offlineCreateBtn = this.ActionButton("create-account-offline", "Offline host sign-up", "Đăng ký tài khoản chủ server ngoại tuyến", ButtonKind.Normal);
         offlineCreateBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account-offline", offline: true);
         createRow.Controls.AddRange([createBtn, offlineCreateBtn]);
         this._noAccountCard.AddRow(this._noAccountTitle);
@@ -519,7 +524,7 @@ internal sealed class HostWindowForm : Form
         this._kpiTable = new EqualColumns { BackColor = BgDark };
         (var kpi1, this._kpiOnlineTitle, this._kpiOnline, this._kpiOnlineSub) = this.BuildKpiCard("Players online", "Người chơi online", "0", "Across running realms", "Tổng các realm đang chạy");
         (var kpi2, this._kpiRealmsTitle, this._kpiRealms, this._kpiRealmsSub) = this.BuildKpiCard("Realms running", "Realm đang chạy", "0/0", "Waiting for host status...", "Đang chờ trạng thái máy chủ...");
-        (var kpi3, this._kpiBackupTitle, this._kpiBackup, this._kpiBackupSub) = this.BuildKpiCard("Last backup", "Sao lưu gần nhất", "—", "Host local time", "Giờ trên máy host");
+        (var kpi3, this._kpiBackupTitle, this._kpiBackup, this._kpiBackupSub) = this.BuildKpiCard("Last backup", "Sao lưu gần nhất", "—", "Host local time", "Giờ trên máy chủ");
         this._kpiTable.Controls.AddRange([kpi1, kpi2, kpi3]);
         AddRow(overview, this._kpiTable, bottomGap: 12);
 
@@ -533,7 +538,7 @@ internal sealed class HostWindowForm : Form
         var quickCard = new CardPanel();
         quickCard.AddRow(this.CardTitle("Quick actions", "Thao tác nhanh"));
         var quick = NewFlow();
-        var playersBtn = this.ActionButton("online-players", "☺ Online players (0)", "☺ Người chơi online (0)", ButtonKind.Normal);
+        var playersBtn = this.ActionButton("online-players", "Online players (0)", "Người chơi online (0)", ButtonKind.Normal);
         playersBtn.Click += (_, _) => this.SelectSection(SectionPlayers);
         var msgAllQuick = this.ActionButton("message-all", "Message all", "Nhắn tất cả", ButtonKind.Normal);
         msgAllQuick.Click += async (_, _) => await this.MessageAllAsync().ConfigureAwait(true);
@@ -695,6 +700,22 @@ internal sealed class HostWindowForm : Form
         this._testOutsideResultLabel = NewText(string.Empty, 9f, AmberAccent);
         addrCard.AddRow(this._testOutsideResultLabel);
         AddRow(connection, addrCard);
+
+        var phoneCard = new CardPanel();
+        phoneCard.AddRow(this.CardTitle("Play on a phone", "Chơi trên điện thoại"));
+        phoneCard.AddRow(this.Hint(
+            "Scan the code with the phone's camera. Your players find the same codes in their launcher.",
+            "Quét mã bằng camera của điện thoại. Người chơi cũng thấy các mã này trong launcher của họ."));
+        var codes = NewFlow();
+        this._homeCode = AddPhoneCode(codes);
+        this._tailscaleCode = AddPhoneCode(codes);
+        phoneCard.AddRow(codes);
+        this._showTailscalePill = CreatePillLabel(NeutralBadgeBg, TextMuted);
+        this._showTailscaleLabel = NewText(string.Empty, 9f, TextMuted);
+        var showTailscaleButton = this.ActionButton("show-tailscale", "Turn on", "Bật", ButtonKind.Normal);
+        showTailscaleButton.Click += async (_, _) => await this.ToggleShowTailscaleAsync().ConfigureAwait(true);
+        phoneCard.AddRow(this.SwitchRow("Show Tailscale to players", "Hiện Tailscale cho người chơi", this._showTailscalePill, showTailscaleButton, this._showTailscaleLabel));
+        AddRow(connection, phoneCard);
 
         var healthCard = new CardPanel();
         healthCard.AddRow(this.CardTitle("Health", "Tình trạng"));
@@ -1204,6 +1225,8 @@ internal sealed class HostWindowForm : Form
             this._internetUrl = addr.TryGetProperty("internetUrl", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString() : null;
         }
 
+        this._phone = PhoneAddresses.Read(summary);
+
         // Realms
         this._realms.Clear();
         if (summary.TryGetProperty("realmStatuses", out var realms) && realms.ValueKind == JsonValueKind.Array)
@@ -1277,7 +1300,7 @@ internal sealed class HostWindowForm : Form
         this._kpiBackup.Text = latestBackup is not null ? TrayState.FormatBackupClockTime(latestBackup.CreatedSydney) : "—";
         this._kpiBackupSub.Text = latestBackup is not null
             ? TrayState.FormatBackupDumpBadge(latestBackup.HasDatabaseDump, this.CurrentLanguage)
-            : this.T("Host local time", "Giờ trên máy host");
+            : this.T("Host local time", "Giờ trên máy chủ");
 
         // Recent events from HNMO
         this._serverEvents.Clear();
@@ -1368,7 +1391,7 @@ internal sealed class HostWindowForm : Form
 
     private string DisclaimerText() => TrayState.L(
         " · HNMO Developments only develops the software; this server is run by its host.",
-        " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.",
+        " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.",
         this._tray.Settings.Language);
 
     private bool HnmoUp => !this._tray.IsStoppedByHost && this._currentStatus is not (TrayStatus.Stopping or TrayStatus.Stopped);
@@ -1398,7 +1421,7 @@ internal sealed class HostWindowForm : Form
             this._kpiRealmsSub.Text = this._summaryError is { } err
                 ? TrayState.SummaryErrorText(err, this.CurrentLanguage)
                 : this.T("Waiting for host status...", "Đang chờ trạng thái máy chủ...");
-            this._kpiBackupSub.Text = this.T("Host local time", "Giờ trên máy host");
+            this._kpiBackupSub.Text = this.T("Host local time", "Giờ trên máy chủ");
             this.ApplyStateTexts();
             this.RenderAllLists();
             this.UpdateStatusLine();
@@ -1466,7 +1489,7 @@ internal sealed class HostWindowForm : Form
     private static readonly int[] AccountLockedSections = [SectionPlayers, SectionConnection, SectionEvents, SectionSettings];
 
     private void OpenCreateHostAccount(string key, bool offline = false) =>
-        this.RunLocal(key, this.T("Opened the host sign-up page.", "Đã mở trang đăng ký tài khoản host."), () => this._tray.OpenCreateHostAccountPage(offline));
+        this.RunLocal(key, this.T("Opened the host sign-up page.", "Đã mở trang đăng ký tài khoản chủ server."), () => this._tray.OpenCreateHostAccountPage(offline));
 
     /// <summary>
     /// No host account yet (owner 21 Dec / i349): Admin panel becomes "Sign up" / "Đăng ký", and Players, Connection, Events and
@@ -1498,7 +1521,7 @@ internal sealed class HostWindowForm : Form
             {
                 var hint = NewText(string.Empty, 10.5f, AmberAccent, bold: true);
                 hint.Margin = new Padding(0, 0, 0, 10);
-                this.Loc(hint, "Create the host account first", "Tạo tài khoản host trước");
+                this.Loc(hint, "Create the host account first", "Tạo tài khoản chủ server trước");
                 stack.AddRow(hint);
                 stack.Controls.SetChildIndex(hint, 0);
                 this._lockHints.Add(hint);
@@ -1526,7 +1549,7 @@ internal sealed class HostWindowForm : Form
         this.ShowSwitch("maintenance", this._maintenancePill, this._maintenanceMode, AmberBadgeBg, AmberAccent);
         this.ShowSwitch("weekend-boost", this._boostPill, this._weekendBoost, GreenBadgeBg, GreenAccent);
         var online = this._totalOnline ?? 0;
-        this.SetActionText("online-players", $"☺ Online players ({online})", $"☺ Người chơi online ({online})");
+        this.SetActionText("online-players", $"Online players ({online})", $"Người chơi online ({online})");
         this._maintenanceStateLabel.Text = this._maintenanceMode switch
         {
             true => this.T("Maintenance mode is ON: only admins can log in.", "Đang bảo trì: chỉ quản trị viên đăng nhập được."),
@@ -1556,6 +1579,7 @@ internal sealed class HostWindowForm : Form
         }
         this.SetActionEnabledRule("copy-internet", !string.IsNullOrWhiteSpace(this._internetUrl));
         this.SetActionEnabledRule("copy-tailscale", !string.IsNullOrWhiteSpace(this._tailscaleUrl));
+        this.ShowPhone();
 
         var desktopReady = this._desktopReady ?? false;
         this._healthDetailsLabel.Text =
@@ -1566,6 +1590,59 @@ internal sealed class HostWindowForm : Form
     }
 
     // What is on now stands in the pill, what a click does stands on the button: never both in one label.
+    private static (Label Title, PictureBox Picture, Label Address) AddPhoneCode(FlowLayoutPanel codes)
+    {
+        var cell = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoSize = true,
+            BackColor = Color.Transparent,
+            Margin = new Padding(0, 0, 18, 8),
+        };
+        var title = NewText(string.Empty, 10f, TextLight, bold: true);
+        var picture = new PictureBox { Size = new Size(168, 168), SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White, Margin = new Padding(0, 4, 0, 4) };
+        var address = NewText(string.Empty, 9f, TextMuted);
+        title.MaximumSize = address.MaximumSize = new Size(220, 0);
+        cell.Controls.AddRange([title, picture, address]);
+        codes.Controls.Add(cell);
+        return (title, picture, address);
+    }
+
+    private static void ShowPhoneCode((Label Title, PictureBox Picture, Label Address) code, string title, string? url, byte[]? png, string missing)
+    {
+        code.Title.Text = title;
+        code.Address.Text = url ?? missing;
+        code.Picture.Visible = png is not null;
+        if (png is null || (code.Picture.Tag is byte[] shown && shown.AsSpan().SequenceEqual(png)))
+        {
+            return;
+        }
+
+        using var stream = new MemoryStream(png);
+        using var loaded = Image.FromStream(stream);
+        var old = code.Picture.Image;
+        code.Picture.Image = new Bitmap(loaded);
+        code.Picture.Tag = png;
+        old?.Dispose();
+    }
+
+    private void ShowPhone()
+    {
+        ShowPhoneCode(this._homeCode, this.T("Same Wi-Fi", "Cùng Wi-Fi"), this._phone.HomeUrl, this._phone.HomeQr, this.T("This computer is in no home network.", "Máy này không ở trong mạng gia đình nào."));
+        ShowPhoneCode(this._tailscaleCode, "Tailscale", this._phone.TailscaleUrl, this._phone.TailscaleQr, this.T("Tailscale isn't running on this computer.", "Tailscale không chạy trên máy này."));
+        this.ShowSwitch("show-tailscale", this._showTailscalePill, this._phone.ShownToPlayers, GreenBadgeBg, GreenAccent);
+        this._showTailscaleLabel.Text = this._phone switch
+        {
+            { ShownToPlayers: true } => this.T("The players' launcher shows the Tailscale code. It works for phones which joined your Tailscale network.", "Launcher của người chơi hiện mã Tailscale. Mã dùng được cho điện thoại đã vào mạng Tailscale của bạn."),
+            { TailscaleUrl: null } => this.T("Start Tailscale on this computer first.", "Hãy mở Tailscale trên máy này trước."),
+            _ => this.T("Players don't get the Tailscale address.", "Người chơi không nhận được địa chỉ Tailscale."),
+        };
+
+        // Without Tailscale there is nothing to show; what is on can always be turned off.
+        this.SetActionEnabledRule("show-tailscale", this._phone is { ShownToPlayers: { } shownNow } && (shownNow || this._phone.TailscaleUrl is not null));
+    }
+
     private void ShowSwitch(string key, Label pill, bool? isOn, Color onBack, Color onFore)
     {
         var text = isOn switch
@@ -1658,7 +1735,7 @@ internal sealed class HostWindowForm : Form
         }
         else if (desktopReady)
         {
-            SetPill(this._webConnBadge, this.T("Relay error", "Relay lỗi"), AmberBadgeBg, AmberAccent);
+            SetPill(this._webConnBadge, this.T("Relay error", "Kết nối game web lỗi"), AmberBadgeBg, AmberAccent);
         }
         else
         {
@@ -1680,7 +1757,7 @@ internal sealed class HostWindowForm : Form
         {
             this._relayBannerLabel.Text = this.T(
                 "Web relay not ready. Desktop players can still connect.",
-                "Web relay chưa sẵn sàng. Người chơi desktop vẫn có thể kết nối.");
+                "Kết nối game web chưa sẵn sàng. Người chơi desktop vẫn có thể kết nối.");
         }
 
         this._actionErrorBannerPanel.Visible = this._hasActionError;
@@ -1714,12 +1791,23 @@ internal sealed class HostWindowForm : Form
             }
             else if (this._startupStage == "starting")
             {
-                this._startupProgressBar.Style = ProgressBarStyle.Continuous;
-                this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                if (this._startupPercent > 0)
+                {
+                    this._startupProgressBar.Style = ProgressBarStyle.Continuous;
+                    this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                }
+                else
+                {
+                    this._startupProgressBar.Style = ProgressBarStyle.Marquee;
+                }
+
                 this._startupProgressStepLabel.ForeColor = AmberAccent;
-                var phaseLabel = TrayState.StartupPhaseText(this._startupPhase, this._startupText, this.CurrentLanguage);
-                var elapsed = TrayState.FormatDuration(this._startupElapsedSeconds);
-                this._startupProgressStepLabel.Text = $"{Math.Clamp(this._startupPercent, 0, 99)}%  ·  {phaseLabel} ({elapsed})";
+                this._startupProgressStepLabel.Text = TrayState.StartupStepLabel(
+                    this._startupPercent,
+                    this._startupPhase,
+                    this._startupText,
+                    this._startupElapsedSeconds,
+                    this.CurrentLanguage);
             }
             else
             {
@@ -1800,7 +1888,9 @@ internal sealed class HostWindowForm : Form
             all.Add(this.T("(this window) ", "(cửa sổ này) ") + local);
         }
 
-        this._eventsLabel.Text = all.Count == 0 ? "—" : string.Join(Environment.NewLine, all);
+        this._eventsLabel.Text = all.Count == 0
+            ? this.T("No events yet. Actions and server events appear here.", "Chưa có sự kiện nào. Các thao tác và sự kiện của máy chủ sẽ hiện ở đây.")
+            : string.Join(Environment.NewLine, all);
         this.RefitSections();
     }
 
@@ -2769,6 +2859,10 @@ internal sealed class HostWindowForm : Form
         {
             this._weekendBoost = enabled;
         }
+        else if (string.Equals(key, "show-tailscale", StringComparison.Ordinal))
+        {
+            this._phone = this._phone with { ShownToPlayers = enabled };
+        }
 
         this.ApplyStateTexts();
         this.UpdateHeaderBadgeAndBanners();
@@ -2836,6 +2930,30 @@ internal sealed class HostWindowForm : Form
                 return res;
             },
             next ? this.T("Weekend boost is on (double EXP).", "Đã bật tăng EXP cuối tuần (x2).") : this.T("Weekend boost is off.", "Đã tắt tăng EXP cuối tuần.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    private async Task ToggleShowTailscaleAsync()
+    {
+        if (this._phone.ShownToPlayers is not { } now)
+        {
+            return;
+        }
+
+        await this.RunActionAsync(
+            "show-tailscale",
+            this.T("Saving…", "Đang lưu…"),
+            async () =>
+            {
+                var res = await this.PostAsync("/api/control/host-window/show-tailscale", new { enabled = !now }).ConfigureAwait(true);
+                if (res.Ok)
+                {
+                    this.ApplyToggleState("show-tailscale", !now);
+                }
+
+                return res;
+            },
+            now ? this.T("Players no longer see the Tailscale address.", "Người chơi không còn thấy địa chỉ Tailscale.") : this.T("Players now see the Tailscale address.", "Người chơi nay thấy địa chỉ Tailscale.")).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
 
@@ -3399,7 +3517,7 @@ internal sealed class HostWindowForm : Form
     /// <param name="lines">How many lines from the end.</param>
     /// <param name="language">UI language for the messages.</param>
     /// <returns>The text to show.</returns>
-    internal static string ReadLogTail(string path, int lines, string? language)
+    internal static string ReadLogTail(string path, int lines, string? language, string? filter = null)
     {
         try
         {
@@ -3411,8 +3529,14 @@ internal sealed class HostWindowForm : Form
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream);
             var tail = new Queue<string>(lines);
+            var query = string.IsNullOrWhiteSpace(filter) ? null : filter.Trim();
             while (reader.ReadLine() is { } line)
             {
+                if (query is not null && !line.Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 if (tail.Count == lines)
                 {
                     tail.Dequeue();
@@ -3472,16 +3596,16 @@ internal sealed class HostWindowForm : Form
         async Task LoadAsync()
         {
             var file = fileSelect.SelectedItem?.ToString() ?? "all";
+            var q = searchBox.Text.Trim();
             var language = this.CurrentLanguage;
             string text;
             if (file == "tray.log")
             {
                 var trayLog = TrayLog.PathFor(this._tray.RootDir);
-                text = await Task.Run(() => ReadLogTail(trayLog, 200, language)).ConfigureAwait(true);
+                text = await Task.Run(() => ReadLogTail(trayLog, 200, language, q)).ConfigureAwait(true);
             }
             else
             {
-                var q = searchBox.Text.Trim();
                 var res = await this._tray.GetJsonAsync($"/api/control/logs?file={Uri.EscapeDataString(file)}&q={Uri.EscapeDataString(q)}&lines=200").ConfigureAwait(true);
                 if (res is { } doc && doc.TryGetProperty("lines", out var linesEl) && linesEl.ValueKind == JsonValueKind.Array)
                 {
@@ -3490,7 +3614,7 @@ internal sealed class HostWindowForm : Form
                 else
                 {
                     var fallback = Path.Combine(this._tray.RootDir, "save", "logs", "launcher.log");
-                    text = await Task.Run(() => ReadLogTail(fallback, 120, language)).ConfigureAwait(true);
+                    text = await Task.Run(() => ReadLogTail(fallback, 120, language, q)).ConfigureAwait(true);
                 }
             }
 
@@ -3500,6 +3624,14 @@ internal sealed class HostWindowForm : Form
             }
         }
 
+        searchBox.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await LoadAsync().ConfigureAwait(true);
+            }
+        };
         refreshBtn.Click += async (_, _) => await LoadAsync().ConfigureAwait(true);
 
         var buttons = NewFlow();
@@ -3520,9 +3652,40 @@ internal sealed class HostWindowForm : Form
                 this.ShowNotice(dlg, ok ? this.T("Log downloaded.", "Đã tải file nhật ký.") : this.T("Could not download log.", "Không thể tải file nhật ký."), "HNMO");
             }
         };
+        var copyBtn = CreateButton(this.T("Copy", "Sao chép"), BgButton, TextLight, ButtonBorder);
+        copyBtn.Click += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(logBox.Text))
+            {
+                this.ShowActionStatus(this.T("No logs to copy yet.", "Chưa có nhật ký để sao chép."), AmberAccent);
+                return;
+            }
+
+            try
+            {
+                Clipboard.SetText(logBox.Text);
+                var text = this.T("Copied logs.", "Đã sao chép nhật ký.");
+                this.ShowActionStatus(text, GreenAccent);
+                copyBtn.Text = text;
+            }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or InvalidOperationException)
+            {
+                this.SurfaceActionError(this.T("Could not copy: ", "Không sao chép được: ") + ex.Message);
+            }
+        };
+        var openLogsFolderBtn = CreateButton(this.T("Open logs folder", "Mở thư mục nhật ký"), BgButton, TextLight, ButtonBorder);
+        openLogsFolderBtn.Click += (_, _) =>
+        {
+            var logsDir = Path.Combine(this._tray.RootDir, "save", "logs");
+            this.RunLocal("open-logs-folder", this.T("Opened the logs folder.", "Đã mở thư mục nhật ký."), () =>
+            {
+                Directory.CreateDirectory(logsDir);
+                Process.Start(new ProcessStartInfo("explorer.exe", logsDir) { UseShellExecute = true });
+            });
+        };
         var closeBtn = CreateButton(this.T("Close", "Đóng"), BgButton, TextLight, ButtonBorder);
         closeBtn.DialogResult = DialogResult.Cancel;
-        buttons.Controls.AddRange([downloadBtn, closeBtn]);
+        buttons.Controls.AddRange([downloadBtn, copyBtn, openLogsFolderBtn, closeBtn]);
         AddRow(layout, buttons);
         dlg.CancelButton = closeBtn;
 

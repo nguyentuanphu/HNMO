@@ -12,7 +12,7 @@ using HNMO.PlugIns;
 /// time of 10 seconds (the suites' <c>Delay</c> 10000).
 /// </summary>
 [PlugIn]
-[Display(Name = "Poison Arrow skill", Description = "Poison Arrow (master skill of the High Elf): damage and poison for 10 seconds, cool time 10 seconds.")]
+[Display(Name = nameof(PlugInResources.PoisonArrowSkillPlugIn_Name), Description = nameof(PlugInResources.PoisonArrowSkillPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("2B3A4BAD-B8BD-42CA-859E-6AADC0BBA019")]
 public class PoisonArrowSkillPlugIn : CooldownSkillPlugInBase
 {

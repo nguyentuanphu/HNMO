@@ -70,6 +70,9 @@ public sealed class ActivityLogStore
         this._resolvedStatePath = resolvedStatePath;
     }
 
+    /// <summary>Gets the resolved store path used to bind the row backend.</summary>
+    public string FilePath => this._resolvedStatePath;
+
     /// <summary>
     /// Opens or returns the shared <see cref="ActivityLogStore"/> bound to the same database/store path as <paramref name="fileName"/>.
     /// </summary>

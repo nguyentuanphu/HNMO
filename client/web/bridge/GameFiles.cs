@@ -34,6 +34,7 @@ internal sealed class GameFiles : IDisposable
         [".png"] = "image/png",
         [".ktx2"] = "image/ktx2",
         [".opus"] = "audio/ogg",
+        [".ogg"] = "audio/ogg",
         [".m4a"] = "audio/mp4",
         [".wav"] = "audio/wav",
         [".mp3"] = "audio/mpeg",
@@ -169,27 +170,27 @@ internal sealed class GameFiles : IDisposable
                 && await this._fallback.TryServeAsync(context, relativePath).ConfigureAwait(false);
         }
 
-        var info = new FileInfo(file);
-        var etag = $"\"{info.LastWriteTimeUtc.Ticks:x}-{info.Length:x}\"";
-        context.Response.Headers.ETag = etag;
-        context.Response.Headers.CacheControl = "public, no-cache, must-revalidate";
-
-        var ifNoneMatch = context.Request.Headers.IfNoneMatch;
-        for (var i = 0; i < ifNoneMatch.Count; i++)
-        {
-            var tag = ifNoneMatch[i]?.Trim();
-            if (tag == "*" || string.Equals(tag, etag, StringComparison.Ordinal))
-            {
-                context.Response.StatusCode = StatusCodes.Status304NotModified;
-                return true;
-            }
-        }
-
         var ext = Path.GetExtension(file);
         if (ext.Equals(".ozj", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".ozt", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".ozp", StringComparison.OrdinalIgnoreCase))
         {
+            var info = new FileInfo(file);
+            var etag = $"\"{info.LastWriteTimeUtc.Ticks:x}-{info.Length:x}\"";
+            context.Response.Headers.ETag = etag;
+            context.Response.Headers.CacheControl = "public, no-cache, must-revalidate";
+
+            var ifNoneMatch = context.Request.Headers.IfNoneMatch;
+            for (var i = 0; i < ifNoneMatch.Count; i++)
+            {
+                var tag = ifNoneMatch[i]?.Trim();
+                if (tag == "*" || string.Equals(tag, etag, StringComparison.Ordinal))
+                {
+                    context.Response.StatusCode = StatusCodes.Status304NotModified;
+                    return true;
+                }
+            }
+
             var bytes = await File.ReadAllBytesAsync(file, context.RequestAborted).ConfigureAwait(false);
             var (offset, contentType) = Unwrap(file, bytes);
             context.Response.ContentType = contentType;
@@ -205,14 +206,113 @@ internal sealed class GameFiles : IDisposable
         var plainType = ext.Equals(".tga", StringComparison.OrdinalIgnoreCase)
             ? "image/x-tga"
             : ContentTypes.GetValueOrDefault(ext, "application/octet-stream");
-        context.Response.ContentType = plainType;
-        context.Response.ContentLength = info.Length;
-        if (!HttpMethods.IsHead(context.Request.Method))
+        await ServeLocalFileAsync(context, file, plainType).ConfigureAwait(false);
+        return true;
+    }
+
+    private enum ByteRangeStatus
+    {
+        Full,
+        Partial,
+        NotSatisfiable,
+    }
+
+    /// <summary>
+    /// Serves a plain local file with ETag, 304 revalidation, Accept-Ranges: bytes, 206 Partial Content,
+    /// 416 Range Not Satisfiable, and HEAD support (Safari audio streaming relies on byte-range responses).
+    /// </summary>
+    internal static async Task ServeLocalFileAsync(HttpContext context, string filePath, string contentType)
+    {
+        var info = new FileInfo(filePath);
+        var etag = $"\"{info.LastWriteTimeUtc.Ticks:x}-{info.Length:x}\"";
+        context.Response.Headers.ETag = etag;
+        context.Response.Headers.CacheControl = "public, no-cache, must-revalidate";
+        context.Response.Headers.AcceptRanges = "bytes";
+
+        var ifNoneMatch = context.Request.Headers.IfNoneMatch;
+        for (var i = 0; i < ifNoneMatch.Count; i++)
         {
-            await context.Response.SendFileAsync(file, context.RequestAborted).ConfigureAwait(false);
+            var tag = ifNoneMatch[i]?.Trim();
+            if (tag == "*" || string.Equals(tag, etag, StringComparison.Ordinal))
+            {
+                context.Response.StatusCode = StatusCodes.Status304NotModified;
+                return;
+            }
         }
 
-        return true;
+        var rangeStatus = TryResolveByteRange(context, etag, info.Length, out var rangeStart, out var rangeLength);
+        if (rangeStatus == ByteRangeStatus.NotSatisfiable)
+        {
+            context.Response.StatusCode = StatusCodes.Status416RangeNotSatisfiable;
+            context.Response.Headers.ContentRange = $"bytes */{info.Length}";
+            return;
+        }
+
+        context.Response.ContentType = contentType;
+        context.Response.ContentLength = rangeLength;
+        if (rangeStatus == ByteRangeStatus.Partial)
+        {
+            context.Response.StatusCode = StatusCodes.Status206PartialContent;
+            context.Response.Headers.ContentRange = $"bytes {rangeStart}-{rangeStart + rangeLength - 1}/{info.Length}";
+        }
+
+        if (HttpMethods.IsHead(context.Request.Method) || rangeLength == 0)
+        {
+            return;
+        }
+
+        await context.Response.SendFileAsync(filePath, rangeStart, rangeLength, context.RequestAborted).ConfigureAwait(false);
+    }
+
+    private static ByteRangeStatus TryResolveByteRange(
+        HttpContext context,
+        string etag,
+        long totalLength,
+        out long rangeStart,
+        out long rangeLength)
+    {
+        rangeStart = 0L;
+        rangeLength = totalLength;
+
+        var rangeHeader = context.Request.GetTypedHeaders().Range;
+        var ifRange = context.Request.Headers.IfRange.ToString().Trim();
+        var ifRangeMatches = string.IsNullOrEmpty(ifRange) || string.Equals(ifRange, etag, StringComparison.Ordinal);
+
+        if (!ifRangeMatches || rangeHeader is not { Unit.Value: "bytes", Ranges.Count: 1 })
+        {
+            return ByteRangeStatus.Full;
+        }
+
+        var range = rangeHeader.Ranges.First();
+        if (totalLength == 0 || (!range.From.HasValue && !range.To.HasValue))
+        {
+            return ByteRangeStatus.NotSatisfiable;
+        }
+
+        if (range.From.HasValue)
+        {
+            rangeStart = range.From.Value;
+            var end = range.To.HasValue ? Math.Min(range.To.Value, totalLength - 1) : totalLength - 1;
+            if (rangeStart >= totalLength || end < rangeStart)
+            {
+                return ByteRangeStatus.NotSatisfiable;
+            }
+
+            rangeLength = end - rangeStart + 1;
+        }
+        else if (range.To.HasValue)
+        {
+            var suffix = range.To.Value;
+            if (suffix <= 0)
+            {
+                return ByteRangeStatus.NotSatisfiable;
+            }
+
+            rangeLength = Math.Min(suffix, totalLength);
+            rangeStart = totalLength - rangeLength;
+        }
+
+        return ByteRangeStatus.Partial;
     }
 
     private async Task ServeFromPackAsync(HttpContext context, DataPackArchive packs, string relativePath)
@@ -231,7 +331,6 @@ internal sealed class GameFiles : IDisposable
             context.Response.Headers.Append("Vary", "Accept-Encoding");
         }
 
-        var rangeHeader = context.Request.GetTypedHeaders().Range;
         var hasRangeHeader = !string.IsNullOrEmpty(context.Request.Headers.Range);
         var serveCompressed = entry.Compression == HpkCompression.Zstd
             && !hasRangeHeader
@@ -272,52 +371,15 @@ internal sealed class GameFiles : IDisposable
         }
 
         var totalLength = entry.Length;
-        var rangeStart = 0L;
-        var rangeLength = totalLength;
-        var isPartial = false;
-
-        var ifRange = context.Request.Headers.IfRange.ToString().Trim();
-        var ifRangeMatches = string.IsNullOrEmpty(ifRange) || string.Equals(ifRange, etag, StringComparison.Ordinal);
-
-        if (ifRangeMatches && rangeHeader is { Unit.Value: "bytes", Ranges.Count: 1 })
+        var rangeStatus = TryResolveByteRange(context, etag, totalLength, out var rangeStart, out var rangeLength);
+        if (rangeStatus == ByteRangeStatus.NotSatisfiable)
         {
-            var range = rangeHeader.Ranges.First();
-            if (totalLength == 0 || (!range.From.HasValue && !range.To.HasValue))
-            {
-                context.Response.StatusCode = StatusCodes.Status416RangeNotSatisfiable;
-                context.Response.Headers.ContentRange = $"bytes */{totalLength}";
-                return;
-            }
-
-            if (range.From.HasValue)
-            {
-                rangeStart = range.From.Value;
-                var end = range.To.HasValue ? Math.Min(range.To.Value, totalLength - 1) : totalLength - 1;
-                if (rangeStart >= totalLength || end < rangeStart)
-                {
-                    context.Response.StatusCode = StatusCodes.Status416RangeNotSatisfiable;
-                    context.Response.Headers.ContentRange = $"bytes */{totalLength}";
-                    return;
-                }
-
-                rangeLength = end - rangeStart + 1;
-            }
-            else if (range.To.HasValue)
-            {
-                var suffix = range.To.Value;
-                if (suffix <= 0)
-                {
-                    context.Response.StatusCode = StatusCodes.Status416RangeNotSatisfiable;
-                    context.Response.Headers.ContentRange = $"bytes */{totalLength}";
-                    return;
-                }
-
-                rangeLength = Math.Min(suffix, totalLength);
-                rangeStart = totalLength - rangeLength;
-            }
-
-            isPartial = true;
+            context.Response.StatusCode = StatusCodes.Status416RangeNotSatisfiable;
+            context.Response.Headers.ContentRange = $"bytes */{totalLength}";
+            return;
         }
+
+        var isPartial = rangeStatus == ByteRangeStatus.Partial;
 
         context.Response.ContentType = entry.ContentType;
         context.Response.ContentLength = rangeLength;

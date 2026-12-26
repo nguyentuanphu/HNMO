@@ -448,8 +448,12 @@ public partial class EditConfigGrid : ComponentBase, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error duplicating {viewModelName}.", viewModel.Name);
-            this.ToastService.ShowError(string.Format(Resources.ErrorDuplicating, viewModel.Name, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                $"Error duplicating {viewModel.Name}.",
+                $"Error duplicating '{viewModel.Name}'. Check the server logs and try again.",
+                $"Lỗi khi nhân bản '{viewModel.Name}'. Vui lòng kiểm tra nhật ký server và thử lại."));
         }
     }
 

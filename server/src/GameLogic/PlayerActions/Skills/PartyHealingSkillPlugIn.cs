@@ -14,7 +14,7 @@ using HNMO.PlugIns;
 /// members around the target, each 20 % less than the one before; cool time 10 seconds.
 /// </summary>
 [PlugIn]
-[Display(Name = "Party Healing skill", Description = "Party Healing (master skill of the High Elf): heals the target and 3 party members around it, 20 % less each time, cool time 10 seconds.")]
+[Display(Name = nameof(PlugInResources.PartyHealingSkillPlugIn_Name), Description = nameof(PlugInResources.PartyHealingSkillPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("08A8506B-E491-44DE-B8DC-C079C005F3D2")]
 public class PartyHealingSkillPlugIn : CooldownSkillPlugInBase
 {

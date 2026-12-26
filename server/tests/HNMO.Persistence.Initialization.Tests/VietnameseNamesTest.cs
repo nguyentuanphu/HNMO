@@ -74,6 +74,38 @@ internal class VietnameseNamesTest
     }
 
     /// <summary>
+    /// Existing databases get the unified Vietnamese name for Gemstone (<c>Đá Nguyên Thủy</c>),
+    /// while a host's own customized text stays untouched.
+    /// </summary>
+    /// <param name="season">The season.</param>
+    /// <returns>The task.</returns>
+    [TestCaseSource(nameof(Seasons))]
+    public async Task GemstoneGetsConsistentNameAndOwnTextStaysAsync(string season)
+    {
+        var (context, game) = await CreateAsync(season).ConfigureAwait(false);
+        using var _ = context;
+        var gemstone = game.Items.First(item => item is { Group: 14, Number: 41 });
+        var bundled = game.Items.First(item => item is { Group: 12, Number: 139 });
+        var expected = gemstone.Name;
+        Assert.That(expected.GetOwnTranslation(Vietnamese), Is.EqualTo("Đá Nguyên Thủy"));
+        Assert.That(bundled.Name.GetOwnTranslation(Vietnamese), Is.EqualTo("Gói Đá Nguyên Thủy"));
+
+        gemstone.Name = gemstone.Name.WithTranslation(Vietnamese, "Đá quý").WithSourceStamp();
+        bundled.Name = bundled.Name.WithTranslation(Vietnamese, "Đá tự đặt");
+
+        ConsistentVietnameseNamesUpdatePlugInBase update = season == "classic"
+            ? new ConsistentVietnameseNamesUpdatePlugIn097d()
+            : new ConsistentVietnameseNamesUpdatePlugInSeason6();
+        await update.ApplyUpdateAsync(context, game).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gemstone.Name, Is.EqualTo(expected));
+            Assert.That(bundled.Name.GetOwnTranslation(Vietnamese), Is.EqualTo("Đá tự đặt"));
+        });
+    }
+
+    /// <summary>
     /// The drop groups of tickets with several levels have the name of the ticket. In older databases the level stood behind
     /// the stamp of the texts and kept corrected names away; the update corrects that and leaves the texts of the host alone.
     /// </summary>

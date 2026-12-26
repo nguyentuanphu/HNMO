@@ -559,5 +559,75 @@ namespace HNMO.Persistence.Initialization.Properties {
                 return ResourceManager.GetString("SilverBoxMoney", resourceCulture);
             }
         }
+
+        /// <summary>Gets GiftBoxJewels from the configuration name resources.</summary>
+        public static string GiftBoxJewels {
+            get {
+                return ResourceManager.GetString("GiftBoxJewels", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets GiftBoxMoney from the configuration name resources.</summary>
+        public static string GiftBoxMoney {
+            get {
+                return ResourceManager.GetString("GiftBoxMoney", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets GiftBoxGear from the configuration name resources.</summary>
+        public static string GiftBoxGear {
+            get {
+                return ResourceManager.GetString("GiftBoxGear", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets GiftBoxExcellentGear from the configuration name resources.</summary>
+        public static string GiftBoxExcellentGear {
+            get {
+                return ResourceManager.GetString("GiftBoxExcellentGear", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets GiftBoxExcellentHighGear from the configuration name resources.</summary>
+        public static string GiftBoxExcellentHighGear {
+            get {
+                return ResourceManager.GetString("GiftBoxExcellentHighGear", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets GiftBoxExcellentJewelry from the configuration name resources.</summary>
+        public static string GiftBoxExcellentJewelry {
+            get {
+                return ResourceManager.GetString("GiftBoxExcellentJewelry", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets GiftBoxJewelsAndRings from the configuration name resources.</summary>
+        public static string GiftBoxJewelsAndRings {
+            get {
+                return ResourceManager.GetString("GiftBoxJewelsAndRings", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets GiftBoxJewelsAndScrolls from the configuration name resources.</summary>
+        public static string GiftBoxJewelsAndScrolls {
+            get {
+                return ResourceManager.GetString("GiftBoxJewelsAndScrolls", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets GiftBoxWeapons from the configuration name resources.</summary>
+        public static string GiftBoxWeapons {
+            get {
+                return ResourceManager.GetString("GiftBoxWeapons", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets GiftBoxPackedJewels from the configuration name resources.</summary>
+        public static string GiftBoxPackedJewels {
+            get {
+                return ResourceManager.GetString("GiftBoxPackedJewels", resourceCulture);
+            }
+        }
     }
 }

@@ -45,7 +45,11 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
             var settings = HostSettingsStore.TryLoad(settingsPath) ?? new HostSettings();
             if (!settings.GmItemChatCommandEnabled)
             {
-                await gameMaster.ShowBlueMessageAsync("The /item command is disabled by the host.").ConfigureAwait(false);
+                await gameMaster.ShowBlueMessageAsync(
+                    LocalizedString.WithVietnamese(
+                        "The /item command is disabled by the host.",
+                        "Lệnh /item đang bị chủ server tắt.")
+                        .GetTranslation(gameMaster.Culture)!).ConfigureAwait(false);
                 return;
             }
 
@@ -65,43 +69,70 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
             // the GM's character is who receives it.
             if (gameMaster.Inventory is not { } inventory || inventory.CheckInvSpace(item) is not { } slot)
             {
-                await gameMaster.ShowBlueMessageAsync($"{Command}: the bag has no room for this item. Free space first.").ConfigureAwait(false);
+                await gameMaster.ShowBlueMessageAsync(
+                    LocalizedString.WithVietnamese(
+                        $"{Command}: the bag has no room for this item. Free space first.",
+                        $"{Command}: túi đồ không đủ chỗ trống cho vật phẩm này. Hãy dọn chỗ trước.")
+                        .GetTranslation(gameMaster.Culture)!).ConfigureAwait(false);
                 return;
             }
 
             // K3: the host, or a delegate with a reason of at least 10 characters inside the daily limits; logged either way.
+            var targetName = gameMaster.SelectedCharacter?.Name ?? string.Empty;
             var values = $"{arguments.Group}:{arguments.Number}+{arguments.Level}";
-            if (!await GmGiftCommandGate.AuthorizeAsync(gameMaster, Command, gameMaster.SelectedCharacter?.Name ?? string.Empty, values, reason, itemCount: 1, coinCount: 0, hostOnly: false).ConfigureAwait(false))
+            if (!await GmGiftCommandGate.AuthorizeAsync(gameMaster, Command, targetName, values, reason, itemCount: 1, coinCount: 0, hostOnly: false).ConfigureAwait(false))
             {
                 return;
             }
 
-            // The tag is written before the item exists: if it can't be written, no item is made, so a gift is never
-            // tradable for lack of its tag.
-            var serial = item.EnsureSerial();
-            var giftTag = new GiftItemTag(
-                serial,
-                IsGift: true,
-                IsBound: settings.GiftBoundByDefault,
-                GiftId: Guid.NewGuid(),
-                Source: "GmChatCommand",
-                GrantedBy: actorLogin,
-                Reason: string.IsNullOrWhiteSpace(reason) ? "Host /item command" : reason,
-                CreatedAtUtc: DateTimeOffset.UtcNow);
-            GiftItemRegistry.Register(giftTag);
-            var persistent = item.MakePersistent(gameMaster.PersistenceContext);
-            if (!await inventory.AddItemAsync(slot, persistent).ConfigureAwait(false))
+            var outcomeRecorded = false;
+            try
             {
-                gameMaster.PersistenceContext.Detach(persistent);
-                await gameMaster.ShowBlueMessageAsync($"{Command}: the bag changed before the item could be added. Try again.").ConfigureAwait(false);
-                return;
-            }
+                // The tag is written before the item exists: if it can't be written, no item is made, so a gift is never
+                // tradable for lack of its tag.
+                var serial = item.EnsureSerial();
+                var giftTag = new GiftItemTag(
+                    serial,
+                    IsGift: true,
+                    IsBound: settings.GiftBoundByDefault,
+                    GiftId: Guid.NewGuid(),
+                    Source: "GmChatCommand",
+                    GrantedBy: actorLogin,
+                    Reason: string.IsNullOrWhiteSpace(reason) ? "Host /item command" : reason,
+                    CreatedAtUtc: DateTimeOffset.UtcNow);
+                GiftItemRegistry.Register(giftTag);
 
-            AuditCallback?.Invoke(actorLogin, serial, values, reason);
-            await gameMaster.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(persistent)).ConfigureAwait(false);
-            ActivityLog.ActivityLogPlugIn.Get(gameMaster.GameContext)?.RecordGrant(gameMaster, persistent, "GameMaster");
-            ItemTraceHelper.RecordGiftOrigin(persistent, giftTag, gameMaster.Account?.LoginName, gameMaster.SelectedCharacter?.Name);
-            await gameMaster.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCreatedResult), this.Key, persistent).ConfigureAwait(false);
+                var persistent = item.MakePersistent(gameMaster.PersistenceContext);
+                if (!await inventory.AddItemAsync(slot, persistent).ConfigureAwait(false))
+                {
+                    gameMaster.PersistenceContext.Detach(persistent);
+                    outcomeRecorded = true;
+                    await GmGiftCommandGate.RecordOutcomeAsync(gameMaster, Command, targetName, values, reason, itemCount: 1, coinCount: 0, succeeded: false, "The bag changed before the item could be added.").ConfigureAwait(false);
+                    await gameMaster.ShowBlueMessageAsync(
+                        LocalizedString.WithVietnamese(
+                            $"{Command}: the bag changed before the item could be added. Try again.",
+                            $"{Command}: túi đồ đã thay đổi trước khi thêm vật phẩm. Hãy thử lại.")
+                            .GetTranslation(gameMaster.Culture)!).ConfigureAwait(false);
+                    return;
+                }
+
+                outcomeRecorded = true;
+                await GmGiftCommandGate.RecordOutcomeAsync(gameMaster, Command, targetName, values, reason, itemCount: 1, coinCount: 0, succeeded: true).ConfigureAwait(false);
+                AuditCallback?.Invoke(actorLogin, serial, values, reason);
+                await gameMaster.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(persistent)).ConfigureAwait(false);
+                ActivityLog.ActivityLogPlugIn.Get(gameMaster.GameContext)?.RecordGrant(gameMaster, persistent, "GameMaster");
+                ItemTraceHelper.RecordGiftOrigin(persistent, giftTag, gameMaster.Account?.LoginName, gameMaster.SelectedCharacter?.Name);
+                await gameMaster.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCreatedResult), this.Key, persistent).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                if (!outcomeRecorded)
+                {
+                    await GmGiftCommandGate.RecordOutcomeAsync(gameMaster, Command, targetName, values, reason, itemCount: 1, coinCount: 0, succeeded: false, ex.Message).ConfigureAwait(false);
+                }
+
+                throw;
+            }
         }
     }
 
@@ -117,7 +148,11 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
 
         if (!itemDefinition.IsActive)
         {
-            await gameMaster.ShowBlueMessageAsync($"Item {arguments.Group}:{arguments.Number} is inactive in this realm and cannot be created.").ConfigureAwait(false);
+            await gameMaster.ShowBlueMessageAsync(
+                LocalizedString.WithVietnamese(
+                    $"Item {arguments.Group}:{arguments.Number} is inactive in this realm and cannot be created.",
+                    $"Vật phẩm {arguments.Group}:{arguments.Number} đang tắt ở máy chủ này nên không thể tạo.")
+                    .GetTranslation(gameMaster.Culture)!).ConfigureAwait(false);
             return (false, null);
         }
 

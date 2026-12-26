@@ -388,6 +388,147 @@ public class ItemTraceK4Tests
         }
     }
 
+    /// <summary>A collected Gift Box letter writes a <c>gift_box_collect</c> row and counts as delivered.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CollectedGiftBoxLetterCountsAsDeliveredAsync()
+    {
+        var audit = new InMemoryAdminAuditRepository();
+        var at = Now.AddHours(-1);
+        var entry = GiftBoxCollectAuditWriter.ToEntry(new GiftBoxCollect(
+            Guid.NewGuid(),
+            "player1",
+            "Alice",
+            "admin1",
+            ItemCount: 2,
+            CoinCount: 150,
+            CoinType: "WCoinC",
+            Zen: 5000,
+            Title: "Event Reward",
+            AtUtc: at));
+
+        await audit.AddAsync(entry).ConfigureAwait(false);
+        var report = await WeeklyAdminGiftSummary.BuildReportAsync(audit, Now).ConfigureAwait(false);
+
+        Assert.That(report.Obligations, Is.Empty);
+        Assert.That(report.Delivered, Has.Count.EqualTo(1));
+        var row = report.Delivered[0];
+        Assert.That(row.AdminName, Is.EqualTo("admin1"));
+        Assert.That((row.Items, row.Zen, row.Actions), Is.EqualTo((2L, 5000L, 1)));
+        Assert.That(row.CoinsByType, Is.EquivalentTo(new Dictionary<string, long> { ["WCoinC"] = 150 }));
+    }
+
+    /// <summary>A gift code coin claim writes its <c>coinType</c> and never falls into <see cref="GiftAuditContract.UnknownCurrency"/>.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GiftCodeClaimWritesCoinTypeAndBucketsExactCurrencyAsync()
+    {
+        var audit = new InMemoryAdminAuditRepository();
+        var at = Now.AddHours(-1);
+        var entry = GiftCodeClaimAuditWriter.ToEntry(new GiftCodeClaim(
+            Reference: "claim-ref-1",
+            Code: "SPRING2026",
+            GrantedBy: "admin1",
+            Reason: "Spring event",
+            AccountLogin: "player1",
+            CharacterName: "Alice",
+            ItemCount: 0,
+            CoinCount: 250,
+            AtUtc: at,
+            CoinType: "WCoinP",
+            Zen: 0));
+
+        await audit.AddAsync(entry).ConfigureAwait(false);
+        var report = await WeeklyAdminGiftSummary.BuildReportAsync(audit, Now).ConfigureAwait(false);
+
+        Assert.That(report.Delivered, Has.Count.EqualTo(1));
+        var row = report.Delivered[0];
+        Assert.That(row.CoinsByType, Is.EquivalentTo(new Dictionary<string, long> { ["WCoinP"] = 250 }));
+        Assert.That(row.CoinsByType.ContainsKey(GiftAuditContract.UnknownCurrency), Is.False);
+    }
+
+    /// <summary>A GM command is recorded only after execution: failed commands are logged as <c>Failed</c> and do not count as delivered.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FailedGmCommandIsRecordedAsFailedAndExcludedFromDeliveredSummaryAsync()
+    {
+        var audit = new InMemoryAdminAuditRepository();
+        var authority = new GmGiftAuthority(audit, users: null, isDemo: false, logger: null)
+        {
+            SettingsOverride = new HostSettings { HostGameAccounts = ["hostgm"] },
+        };
+
+        var refusal = await authority.CheckAsync("hostgm", "/item", "Alice", "0:1+0", "prize", itemCount: 1, coinCount: 0, hostOnly: false).ConfigureAwait(false);
+        Assert.That(refusal, Is.Null);
+        var pendingRows = (await audit.ReadAsync(0, 10).ConfigureAwait(false)).Items;
+        Assert.That(pendingRows, Has.Count.EqualTo(1));
+        Assert.That(pendingRows[0].Outcome, Is.EqualTo("Pending"), "CheckAsync must not record Succeeded before the command runs");
+
+        var reportWhilePending = await WeeklyAdminGiftSummary.BuildReportAsync(audit, DateTime.UtcNow.AddMinutes(1)).ConfigureAwait(false);
+        Assert.That(reportWhilePending.Status, Is.EqualTo(WeeklyGiftSummaryStatus.Incomplete));
+        Assert.That(reportWhilePending.IncompleteActions, Is.EqualTo(1));
+        Assert.That(reportWhilePending.Delivered, Has.Count.EqualTo(1));
+        Assert.That((reportWhilePending.Delivered[0].Items, reportWhilePending.Delivered[0].UnknownAmounts), Is.EqualTo((0L, 1)));
+
+        await authority.RecordOutcomeAsync("hostgm", "/item", "Alice", "0:1+0", "prize", itemCount: 1, coinCount: 0, succeeded: false, failureReason: "The bag changed before the item could be added.").ConfigureAwait(false);
+        var failedRows = (await audit.ReadAsync(0, 10).ConfigureAwait(false)).Items;
+        Assert.That(failedRows, Has.Count.EqualTo(1));
+        Assert.That(failedRows[0].Outcome, Is.EqualTo("Failed"));
+
+        var reportAfterFailure = await WeeklyAdminGiftSummary.BuildReportAsync(audit, DateTime.UtcNow.AddMinutes(1)).ConfigureAwait(false);
+        Assert.That(reportAfterFailure.Status, Is.EqualTo(WeeklyGiftSummaryStatus.NoGifts));
+        Assert.That(reportAfterFailure.Delivered, Is.Empty);
+
+        await authority.CheckAsync("hostgm", "/item", "Alice", "0:1+0", "prize", itemCount: 1, coinCount: 0, hostOnly: false).ConfigureAwait(false);
+        await authority.RecordOutcomeAsync("hostgm", "/item", "Alice", "0:1+0", "prize", itemCount: 1, coinCount: 0, succeeded: true).ConfigureAwait(false);
+        var reportAfterSuccess = await WeeklyAdminGiftSummary.BuildReportAsync(audit, DateTime.UtcNow.AddMinutes(1)).ConfigureAwait(false);
+        Assert.That(reportAfterSuccess.Delivered, Has.Count.EqualTo(1));
+        Assert.That((reportAfterSuccess.Delivered[0].Items, reportAfterSuccess.Delivered[0].Actions), Is.EqualTo((1L, 1)));
+    }
+
+    /// <summary>A delegate's <c>/item</c> counts once even when game account matches login name, and keeps the delegate as principal.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DelegateSlashItemCountsOnceWithSameLoginNameAndKeepsDelegatePrincipalAsync()
+    {
+        var audit = new InMemoryAdminAuditRepository();
+        var authority = new GmGiftAuthority(audit, users: null, isDemo: false, logger: null)
+        {
+            SettingsOverride = new HostSettings
+            {
+                GiftDelegates =
+                [
+                    new GiftDelegateRule
+                    {
+                        LoginName = "alice",
+                        GameAccounts = ["alice", "alice_gm"],
+                        DailyItemLimit = 2,
+                    },
+                ],
+            },
+        };
+
+        Assert.That(await authority.CheckAsync("alice", "/item", "Bob", "0:1+0", "valid reason 1", itemCount: 1, coinCount: 0, hostOnly: false).ConfigureAwait(false), Is.Null);
+        await authority.RecordOutcomeAsync("alice", "/item", "Bob", "0:1+0", "valid reason 1", itemCount: 1, coinCount: 0, succeeded: true).ConfigureAwait(false);
+
+        Assert.That(await authority.CheckAsync("alice_gm", "/item", "Bob", "0:2+0", "valid reason 2", itemCount: 1, coinCount: 0, hostOnly: false).ConfigureAwait(false), Is.Null);
+        await authority.RecordOutcomeAsync("alice_gm", "/item", "Bob", "0:2+0", "valid reason 2", itemCount: 1, coinCount: 0, succeeded: true).ConfigureAwait(false);
+
+        var thirdRefusal = await authority.CheckAsync("alice", "/item", "Bob", "0:3+0", "valid reason 3", itemCount: 1, coinCount: 0, hostOnly: false).ConfigureAwait(false);
+        Assert.That(thirdRefusal, Does.Contain("Daily item gift limit (2)"));
+
+        var gmRows = (await audit.ReadAsync(0, 20).ConfigureAwait(false)).Items
+            .Where(e => e.Operation == GmGiftAuthority.AuditOperation)
+            .ToList();
+        Assert.That(gmRows, Has.Count.EqualTo(2));
+        Assert.That(gmRows.Select(r => r.PrincipalName), Is.All.EqualTo("alice"));
+        Assert.That(gmRows[0].ArgumentsJson, Does.Contain("alice_gm"));
+
+        var report = await WeeklyAdminGiftSummary.BuildReportAsync(audit, DateTime.UtcNow.AddMinutes(1)).ConfigureAwait(false);
+        Assert.That(report.Delivered, Has.Count.EqualTo(1));
+        Assert.That((report.Delivered[0].AdminName, report.Delivered[0].Items, report.Delivered[0].Actions), Is.EqualTo(("alice", 2L, 2)));
+    }
+
     private static AdminAuditEntry Entry(string admin, string operation, DateTime started, string arguments, string outcome = "Succeeded", string result = "{}") => new()
     {
         Id = Guid.NewGuid(),
@@ -459,6 +600,17 @@ public class ItemTraceK4Tests
         public ValueTask CompleteAsync(Guid id, string outcome, string resultJson, CancellationToken cancellationToken = default) => this._inner.CompleteAsync(id, outcome, resultJson, cancellationToken);
 
         public ValueTask<(IReadOnlyList<AdminAuditEntry> Items, int Total)> ReadAsync(int offset, int limit, CancellationToken cancellationToken = default) => this._inner.ReadAsync(offset, limit, cancellationToken);
+
+        public ValueTask<IReadOnlyList<AdminAuditEntry>> ReadForSummarySinceAsync(DateTime sinceUtc, IReadOnlyCollection<string> operations, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref this._giftReads);
+            if (this.Fail)
+            {
+                throw new InvalidOperationException("audit store offline");
+            }
+
+            return ((IAdminAuditRepository)this._inner).ReadForSummarySinceAsync(sinceUtc, operations, cancellationToken);
+        }
 
         public ValueTask<IReadOnlyList<AdminAuditEntry>> ReadSucceededSinceAsync(DateTime sinceUtc, IReadOnlyCollection<string> operations, CancellationToken cancellationToken = default)
         {

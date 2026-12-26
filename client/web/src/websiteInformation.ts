@@ -49,7 +49,7 @@ function render(): void {
   status.textContent = unavailable
     ? (vi ? 'Chưa thể tải nội dung. Hãy thử lại sau.' : 'Content is temporarily unavailable. Please try again later.')
     : content
-      ? (vi ? 'Chủ máy chủ chưa công bố nội dung bằng ngôn ngữ này.' : 'The host has not published content in this language.')
+      ? (vi ? 'Chủ server chưa công bố nội dung bằng ngôn ngữ này.' : 'The host has not published content in this language.')
       : (vi ? 'Đang tải nội dung…' : 'Loading content…');
 }
 

@@ -128,7 +128,7 @@ public sealed class LauncherFailureMessageTests
 
         var ex404 = new HttpRequestException("Not Found", null, HttpStatusCode.NotFound);
         Assert.That(LauncherFailureMessages.FormatException(ex404, LauncherLanguage.English, log), Does.Contain("404").And.Contain("Ask the server host"));
-        Assert.That(LauncherFailureMessages.FormatException(ex404, LauncherLanguage.Vietnamese, log), Does.Contain("404").And.Contain("chủ máy chủ"));
+        Assert.That(LauncherFailureMessages.FormatException(ex404, LauncherLanguage.Vietnamese, log), Does.Contain("404").And.Contain("chủ server"));
 
         var ex503 = new HttpRequestException("Service Unavailable", null, HttpStatusCode.ServiceUnavailable);
         Assert.That(LauncherFailureMessages.FormatException(ex503, LauncherLanguage.English, log), Does.Contain("503").And.Contain("Try again later"));

@@ -25,7 +25,7 @@ using HNMO.PlugIns;
 /// unlocked collection tiers grant modest PvE-only bonuses (monster defence only, never PvP; never in the Arena) and display on the website collection widget.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Mount Chain", Description = "Golden Boss shard drops, duplicate-mount upgrades, salvage, and PvE collection aura (OFF by default).")]
+[Display(Name = nameof(PlugInResources.MountChainPlugIn_Name), Description = nameof(PlugInResources.MountChainPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("B93F5E71-2C64-48D3-8E1A-4D7F6B209145")]
 public sealed class MountChainPlugIn :
     IPlayerStateChangedPlugIn,

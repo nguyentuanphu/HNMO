@@ -33,4 +33,29 @@ public interface IGmGiftAuthority
         long coinCount,
         bool hostOnly,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Records the execution outcome of an allowed GM command in the admin audit.</summary>
+    /// <param name="accountLogin">The GM's account login.</param>
+    /// <param name="command">The command, e.g. <c>/item</c>.</param>
+    /// <param name="target">The character the command changes.</param>
+    /// <param name="values">What the command asked for.</param>
+    /// <param name="reason">The reason given with the command, if any.</param>
+    /// <param name="itemCount">Item pieces the command creates.</param>
+    /// <param name="coinCount">Coins the command gives.</param>
+    /// <param name="succeeded">Whether the command actually succeeded.</param>
+    /// <param name="failureReason">Optional failure message when <paramref name="succeeded"/> is <see langword="false"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task representing the asynchronous write.</returns>
+    ValueTask RecordOutcomeAsync(
+        string accountLogin,
+        string command,
+        string target,
+        string values,
+        string? reason,
+        long itemCount,
+        long coinCount,
+        bool succeeded,
+        string? failureReason = null,
+        CancellationToken cancellationToken = default)
+        => ValueTask.CompletedTask;
 }

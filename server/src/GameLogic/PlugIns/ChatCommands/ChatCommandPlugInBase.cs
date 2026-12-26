@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
 using HNMO.AttributeSystem;
+using HNMO.Interfaces;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.GmManager;
 using HNMO.GameLogic.Seasons;
@@ -302,7 +303,11 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn, IGmPermissi
 
         if (accountState == AccountState.Normal && IsSoftDeleted(account.LoginName))
         {
-            await gameMaster.ShowLocalizedBlueMessageAsync("This account is soft-deleted. Use Restore in the admin panel instead.").ConfigureAwait(false);
+            await gameMaster.ShowBlueMessageAsync(
+                LocalizedString.WithVietnamese(
+                    "This account is soft-deleted. Use Restore in the admin panel instead.",
+                    "Tài khoản này đã bị xóa tạm thời. Hãy dùng chức năng Khôi phục trong trang quản trị.")
+                    .GetTranslation(gameMaster.Culture)!).ConfigureAwait(false);
             return false;
         }
 

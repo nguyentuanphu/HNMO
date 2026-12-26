@@ -320,7 +320,7 @@ public static class GremoryCaseService
 
 /// <summary>Forgets a player's loaded Gremory Case when the player leaves the world.</summary>
 [PlugIn]
-[Display(Name = "Gremory Case session", Description = "Forgets a player's loaded Gremory Case list when the player leaves the world.")]
+[Display(Name = nameof(PlugInResources.GremoryCaseSessionPlugIn_Name), Description = nameof(PlugInResources.GremoryCaseSessionPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("C41D7E2A-6B3F-4A95-8E10-2F7D5B9C3A64")]
 public sealed class GremoryCaseSessionPlugIn : IPlayerStateChangedPlugIn
 {

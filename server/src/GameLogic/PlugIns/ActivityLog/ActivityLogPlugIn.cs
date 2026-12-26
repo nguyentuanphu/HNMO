@@ -19,7 +19,7 @@ using HNMO.PlugIns;
 /// external Item Market actions into individual PostgreSQL rows (ROADMAP 14.9).
 /// </summary>
 [PlugIn]
-[Display(Name = "Player activity log", Description = "Records trades, valuable drops/pickups, Chaos mixes, NPC shops, personal store, and Item Market actions.")]
+[Display(Name = nameof(PlugInResources.ActivityLogPlugIn_Name), Description = nameof(PlugInResources.ActivityLogPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6E2B8D14-4C93-4F81-9A70-5D3E1C8A2B04")]
 public sealed partial class ActivityLogPlugIn :
     IPeriodicTaskPlugIn,

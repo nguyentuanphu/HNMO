@@ -18,7 +18,7 @@ using HNMO.PlugIns;
 /// party hunting EXP/defense bonuses, spouse warp, divorce cooldown rules, and public couples registry.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Marriage", Description = "Proposals, Devias Church ceremonies, couple titles, party hunting bonus, and divorce rules (OFF by default).")]
+[Display(Name = nameof(PlugInResources.MarriagePlugIn_Name), Description = nameof(PlugInResources.MarriagePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5F42A81D-8E13-4B76-A2E9-70B4F3D19248")]
 public sealed class MarriagePlugIn :
     IPeriodicTaskPlugIn,

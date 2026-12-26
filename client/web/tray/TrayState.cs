@@ -473,6 +473,16 @@ public static class TrayState
         _ => string.IsNullOrWhiteSpace(fallbackText) ? L("Starting HNMO...", "Đang khởi động HNMO...", language) : fallbackText!,
     };
 
+    /// <summary>Formats the startup progress step text, hiding the percentage until a real positive value arrives.</summary>
+    public static string StartupStepLabel(int percent, string? phase, string? fallbackText, int elapsedSeconds, string? language)
+    {
+        var phaseLabel = StartupPhaseText(phase, fallbackText, language);
+        var elapsed = FormatDuration(elapsedSeconds);
+        return percent > 0
+            ? $"{Math.Clamp(percent, 1, 99)}%  ·  {phaseLabel} ({elapsed})"
+            : $"{phaseLabel} ({elapsed})";
+    }
+
     public static string AdminUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/";
 
     public static string SharedHostAdminUrl(int adminPort) => AdminUrl(adminPort);
@@ -1847,6 +1857,27 @@ public static class TrayState
         if (string.Equals(trimmed, "Maintenance mode enabled.", StringComparison.OrdinalIgnoreCase))
         {
             return L("Maintenance mode turned on.", "Đã bật chế độ bảo trì.", language);
+        }
+
+        if (string.Equals(trimmed, "Players see the Tailscale address.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Players now see the Tailscale address.", "Người chơi nay thấy địa chỉ Tailscale.", language);
+        }
+
+        if (string.Equals(trimmed, "Players no longer see the Tailscale address.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Players no longer see the Tailscale address.", "Người chơi không còn thấy địa chỉ Tailscale.", language);
+        }
+
+        if (string.Equals(trimmed, "A message was sent to the players from another device.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("A message was sent to the players from another device.", "Một thiết bị khác đã gửi thông báo cho người chơi.", language);
+        }
+
+        if (trimmed.EndsWith(" was disconnected from another device.", StringComparison.OrdinalIgnoreCase))
+        {
+            var player = trimmed[..^" was disconnected from another device.".Length];
+            return L($"{player} was disconnected by another device.", $"Một thiết bị khác đã ngắt kết nối {player}.", language);
         }
 
         if (string.Equals(trimmed, "Maintenance mode disabled.", StringComparison.OrdinalIgnoreCase))

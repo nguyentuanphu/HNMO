@@ -252,7 +252,7 @@
   <data name="SpellOfPursuit" xml:space="preserve"><value>Phép thuật truy đuổi</value></data>
   <data name="SpellOfRestriction" xml:space="preserve"><value>Phép thuật hạn chế</value></data>
   <data name="SpellOfProtection" xml:space="preserve"><value>Phép thuật bảo vệ</value></data>
-  <data name="PotionOfSoul" xml:space="preserve"><value>Thuốc linh hồn</value></data>
+  <data name="PotionOfSoul" xml:space="preserve"><value>Thuốc Tâm Linh</value></data>
   <data name="PotionOfBless" xml:space="preserve"><value>Thuốc ban phước</value></data>
   <data name="PhysicalAttackImmunity" xml:space="preserve"><value>Miễn dịch tấn công vật lý</value></data>
   <data name="MagicAttackImmunity" xml:space="preserve"><value>Miễn dịch tấn công phép thuật</value></data>
@@ -328,8 +328,8 @@
   <data name="DimensionWingsDefPowUp" xml:space="preserve"><value>Tăng thủ Cánh Không Gian</value></data>
   <data name="DimensionWingsAttPowUp" xml:space="preserve"><value>Tăng công Cánh Không Gian</value></data>
   <data name="MaximumWizCurseIncrease" xml:space="preserve"><value>Tăng ma công / nguyền rủa tối đa</value></data>
-  <data name="WingOfRuinDefPowUp" xml:space="preserve"><value>Tăng thủ Cánh Hủy Diệt</value></data>
-  <data name="WingOfRuinAttPowUp" xml:space="preserve"><value>Tăng công Cánh Hủy Diệt</value></data>
+  <data name="WingOfRuinDefPowUp" xml:space="preserve"><value>Tăng thủ Cánh Tàn Phá</value></data>
+  <data name="WingOfRuinAttPowUp" xml:space="preserve"><value>Tăng công Cánh Tàn Phá</value></data>
   <data name="EmperorCapeDefPowUp" xml:space="preserve"><value>Tăng thủ Áo Choàng Đế Vương</value></data>
   <data name="AddsCommandStat" xml:space="preserve"><value>Tăng Mệnh lệnh</value></data>
   <data name="EmperorCapeAttPowUp" xml:space="preserve"><value>Tăng công Áo Choàng Đế Vương</value></data>

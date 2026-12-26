@@ -9,14 +9,17 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Styling;
 using HNMO.Tray;
 
 /// <content>The questions and the two lists which open in their own window.</content>
 internal sealed partial class HostWindow
 {
     private static readonly string[] LogFiles = ["all", "launcher.log", "server.log", "database.log", "tray.log"];
+    private static readonly FontFamily MonoFont = new(OperatingSystem.IsMacOS() ? "Menlo, Monaco, monospace" : "Consolas, DejaVu Sans Mono, monospace");
 
     /// <summary>Gets or sets the answers to questions in tests, instead of the dialog.</summary>
     internal Func<string, bool>? AnswerForTest { get; set; }
@@ -49,7 +52,7 @@ internal sealed partial class HostWindow
     }
 
     /// <summary>Reads the end of a log file which HNMO may be writing; never fails.</summary>
-    internal static string ReadLogEnd(string path, int lines, string language)
+    internal static string ReadLogEnd(string path, int lines, string language, string? filter = null)
     {
         try
         {
@@ -60,8 +63,14 @@ internal sealed partial class HostWindow
 
             using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
             var end = new Queue<string>(lines);
+            var query = string.IsNullOrWhiteSpace(filter) ? null : filter.Trim();
             while (reader.ReadLine() is { } line)
             {
+                if (query is not null && !line.Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 if (end.Count == lines)
                 {
                     end.Dequeue();
@@ -93,8 +102,9 @@ internal sealed partial class HostWindow
             Icon = this.Icon,
             Width = width,
             MinWidth = Math.Min(width, 360),
-            Background = Ui.Card,
-            Foreground = Ui.Light,
+            Background = Ui.ToBrush(this._theme.BgCard),
+            Foreground = Ui.ToBrush(this._theme.TextPrimary),
+            RequestedThemeVariant = Ui.IsLightRgb(this._theme.BgCard) ? ThemeVariant.Light : ThemeVariant.Dark,
             FontSize = 13,
             ShowInTaskbar = false,
             CanMinimize = false,
@@ -126,7 +136,7 @@ internal sealed partial class HostWindow
 
     private Button Closer(Window dialog, string text)
     {
-        var button = Ui.Button(text);
+        var button = Ui.Button(text, ButtonKind.Normal, this._theme);
         button.Click += (_, _) => dialog.Close();
         return button;
     }
@@ -338,33 +348,82 @@ internal sealed partial class HostWindow
         var dialog = this.Dialog(this.T("Server logs", "Nhật ký máy chủ"), 720, 500);
         var file = new ComboBox { Width = 200, ItemsSource = LogFiles, SelectedIndex = 0, Margin = new Thickness(0, 0, 8, 6) };
         var filter = new TextBox { Width = 200, PlaceholderText = this.T("Filter lines…", "Lọc dòng nhật ký…"), Margin = new Thickness(0, 0, 8, 6) };
-        var log = new TextBox { IsReadOnly = true, AcceptsReturn = true, FontFamily = new FontFamily("monospace"), FontSize = 12, Background = Ui.CardInner, TextWrapping = TextWrapping.NoWrap };
+        var log = new TextBox
+        {
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            FontFamily = MonoFont,
+            FontSize = 12,
+            Background = Ui.ToBrush(this._theme.BgInner),
+            Foreground = Ui.ToBrush(this._theme.TextPrimary),
+            TextWrapping = TextWrapping.NoWrap,
+        };
         async Task LoadAsync()
         {
             var name = file.SelectedItem as string ?? "all";
+            var query = filter.Text?.Trim() ?? string.Empty;
             var language = this.Language;
             if (name == "tray.log")
             {
-                log.Text = await Task.Run(() => ReadLogEnd(TrayLog.PathFor(this._session.Root), 200, language)).ConfigureAwait(true);
+                log.Text = await Task.Run(() => ReadLogEnd(TrayLog.PathFor(this._session.Root), 200, language, query)).ConfigureAwait(true);
             }
-            else if (await this._session.Client.GetAsync($"/api/control/logs?file={Uri.EscapeDataString(name)}&q={Uri.EscapeDataString(filter.Text?.Trim() ?? string.Empty)}&lines=200").ConfigureAwait(true) is { } doc
+            else if (await this._session.Client.GetAsync($"/api/control/logs?file={Uri.EscapeDataString(name)}&q={Uri.EscapeDataString(query)}&lines=200").ConfigureAwait(true) is { } doc
                 && doc.TryGetProperty("lines", out var lines) && lines.ValueKind == JsonValueKind.Array)
             {
                 log.Text = string.Join('\n', lines.EnumerateArray().Select(l => l.ValueKind == JsonValueKind.String ? l.GetString() : string.Empty));
             }
             else
             {
-                log.Text = await Task.Run(() => ReadLogEnd(Path.Combine(this._session.Root, "save", "logs", "launcher.log"), 120, language)).ConfigureAwait(true);
+                log.Text = await Task.Run(() => ReadLogEnd(Path.Combine(this._session.Root, "save", "logs", "launcher.log"), 120, language, query)).ConfigureAwait(true);
             }
         }
 
-        var refresh = Ui.Button(this.T("Refresh", "Làm mới"));
+        filter.KeyDown += async (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                await LoadAsync().ConfigureAwait(true);
+            }
+        };
+        var refresh = Ui.Button(this.T("Refresh", "Làm mới"), ButtonKind.Normal, this._theme);
         refresh.Click += async (_, _) => await LoadAsync().ConfigureAwait(true);
-        var download = Ui.Button(this.T("Download log", "Tải log"), ButtonKind.Primary);
+        var copy = Ui.Button(this.T("Copy", "Sao chép"), ButtonKind.Normal, this._theme);
+        copy.Click += async (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(log.Text))
+            {
+                var empty = this.T("No logs to copy yet.", "Chưa có nhật ký để sao chép.");
+                this.ShowResult(empty, Ui.Amber);
+                return;
+            }
+
+            try
+            {
+                await (dialog.Clipboard ?? this.Clipboard ?? throw new InvalidOperationException("no clipboard")).SetTextAsync(log.Text).ConfigureAwait(true);
+                var text = this.T("Copied logs.", "Đã sao chép nhật ký.");
+                this.ShowResult(text, Ui.Green);
+                copy.Content = text;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or TimeoutException)
+            {
+                this.ShowError(this.T("Could not copy: ", "Không sao chép được: ") + ex.Message);
+            }
+        };
+        var openFolder = Ui.Button(this.T("Open logs folder", "Mở thư mục nhật ký"), ButtonKind.Normal, this._theme);
+        openFolder.Click += async (_, _) => await this.RunLocalAsync("open-logs-folder", this.T("Opened the logs folder.", "Đã mở thư mục nhật ký."), () => HostSystem.OpenAsync(Directory.CreateDirectory(Path.Combine(this._session.Root, "save", "logs")).FullName)).ConfigureAwait(true);
+        var download = Ui.Button(this.T("Download log", "Tải log"), ButtonKind.Primary, this._theme);
         download.Click += async (_, _) =>
         {
             var name = file.SelectedItem is string s && s is not ("all" or "tray.log") ? s : "launcher.log";
-            var target = await dialog.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { SuggestedFileName = name }).ConfigureAwait(true);
+            var target = await dialog.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                SuggestedFileName = name,
+                FileTypeChoices =
+                [
+                    new FilePickerFileType("Log files") { Patterns = ["*.log", "*.gz"] },
+                    FilePickerFileTypes.All,
+                ],
+            }).ConfigureAwait(true);
             if (target?.TryGetLocalPath() is { } path)
             {
                 var ok = await this._session.Client.DownloadAsync($"/api/control/logs/download?file={Uri.EscapeDataString(name)}", path).ConfigureAwait(true);
@@ -373,7 +432,7 @@ internal sealed partial class HostWindow
                 download.Content = text;
             }
         };
-        dialog.Content = Filled(Ui.Flow(file, filter, refresh), log, Ui.Flow(download, this.Closer(dialog, this.T("Close", "Đóng"))));
+        dialog.Content = Filled(Ui.Flow(file, filter, refresh), log, Ui.Flow(download, copy, openFolder, this.Closer(dialog, this.T("Close", "Đóng"))));
         this.AddRecent(this.T("Opened the server logs.", "Đã mở nhật ký máy chủ."));
         await LoadAsync().ConfigureAwait(true);
         await this.AskAsync<object?>(dialog).ConfigureAwait(true);

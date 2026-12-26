@@ -949,9 +949,9 @@ function maxDurability(item: Item, definition: TooltipDefinition | null, attribu
   const tags = definition?.tags ?? [];
   if (tags.includes('darkLordPet')) value = 255;
   if (item.ancientSet > 0) value += 20;
-  else if (excellent && !tags.includes('divineArchangelWeapon')) value += 15;
+  else if (excellent) value += 15;
   if (tags.includes('luckyItem')) value = 255;
-  return value & 0xffff;
+  return Math.min(value, 255);
 }
 
 // The duration text of g_StringTime, in seconds.

@@ -115,6 +115,7 @@ export const ADMIN_NAV_ROUTES = Object.freeze([
   'season-plan',
   'gift-codes',
   'gift-box',
+  'holiday-gifts',
   'gremory-case',
   'servers',
   'rate-tuning',

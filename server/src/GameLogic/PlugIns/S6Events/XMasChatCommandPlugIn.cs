@@ -15,7 +15,7 @@ using HNMO.PlugIns;
 /// <summary>Chat command <c>/xmas</c> to claim Santa Village blessings and gifts.</summary>
 [Guid("8B2E0A55-4D63-4192-9F73-0B4C5D6E7F44")]
 [PlugIn]
-[Display(Name = "XMas Chat Command (/xmas)", Description = "Claims Santa Village Christmas blessings or Snowman seasonal gifts.")]
+[Display(Name = nameof(PlugInResources.XMasChatCommandPlugIn_Name), Description = nameof(PlugInResources.XMasChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class XMasChatCommandPlugIn : IChatCommandPlugIn
 {

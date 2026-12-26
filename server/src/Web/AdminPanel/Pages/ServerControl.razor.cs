@@ -24,6 +24,9 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class ServerControl : ComponentBase, IDisposable
 {
+    [Inject]
+    private ILogger<ServerControl> Logger { get; set; } = null!;
+
     private static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
     private readonly CancellationTokenSource _stop = new();
     private ControlStatusDto? _status;
@@ -382,7 +385,7 @@ public partial class ServerControl : ComponentBase, IDisposable
             if (this._status is null)
             {
                 this._launcherUnreachable = true;
-                this.LogLauncherUnreachable(ex.Message);
+                this.LogLauncherUnreachable(AdminHostError.ForHost(ex, this.Logger, "ServerControl.RefreshAsync failed"));
             }
         }
     }

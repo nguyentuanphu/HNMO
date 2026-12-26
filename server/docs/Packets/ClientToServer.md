@@ -242,6 +242,7 @@
   * [C1 F5 67 - HnmoMatchingCommand (by client)](C1-F5-67-HnmoMatchingCommand_by-client.md)
   * [C1 F5 6A - HnmoStoreSearchRequest (by client)](C1-F5-6A-HnmoStoreSearchRequest_by-client.md)
   * [C1 F5 6C - HnmoMuRummyCommand (by client)](C1-F5-6C-HnmoMuRummyCommand_by-client.md)
+  * [C1 F5 70 - HnmoAccountLanguage (by client)](C1-F5-70-HnmoAccountLanguage_by-client.md)
   * [C1 F6 0A - QuestSelectRequest (by client)](C1-F6-0A-QuestSelectRequest_by-client.md)
   * [C1 F6 0B - QuestProceedRequest (by client)](C1-F6-0B-QuestProceedRequest_by-client.md)
   * [C1 F6 0D - QuestCompletionRequest (by client)](C1-F6-0D-QuestCompletionRequest_by-client.md)

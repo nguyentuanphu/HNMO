@@ -1143,13 +1143,16 @@ if (Directory.Exists(Path.Combine(vendorRoot, "three")))
 // files of the same path; a matched endpoint skips the static files above, so it's looked up here.
 var webData = Path.Combine(webRoot, "data");
 var contentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+contentTypes.Mappings[".opus"] = "audio/ogg";
+contentTypes.Mappings[".ogg"] = "audio/ogg";
+contentTypes.Mappings[".m4a"] = "audio/mp4";
 async Task<bool> TryServeWebDataAsync(HttpContext context, string path)
 {
     var local = Path.GetFullPath(Path.Combine(webData, path));
     if (local.StartsWith(webData + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(local))
     {
-        context.Response.ContentType = contentTypes.TryGetContentType(local, out var type) ? type : "application/octet-stream";
-        await context.Response.SendFileAsync(local, context.RequestAborted).ConfigureAwait(false);
+        var type = contentTypes.TryGetContentType(local, out var foundType) ? foundType : "application/octet-stream";
+        await GameFiles.ServeLocalFileAsync(context, local, type).ConfigureAwait(false);
         return true;
     }
 

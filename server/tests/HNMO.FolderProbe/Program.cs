@@ -103,8 +103,10 @@ switch (command)
         var written = 0;
         while (!File.Exists(args[5]))
         {
+            // As long a pause as the write took: on a slow disk the file would be held nearly all the time otherwise.
+            var write = System.Diagnostics.Stopwatch.StartNew();
             running.WriteSection(args[2], ++written, JsonSerializerOptions.Default);
-            Thread.Sleep(1);
+            Thread.Sleep((int)Math.Max(1, write.ElapsedMilliseconds));
         }
 
         Console.WriteLine(written);

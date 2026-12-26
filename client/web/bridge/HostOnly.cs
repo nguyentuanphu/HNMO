@@ -22,6 +22,11 @@ internal static class HostOnly
 
     public const string HostTokenCookieName = "hnmo_host_token";
 
+    /// <summary>Returns whether the request carries the mark of a proxy or tunnel.</summary>
+    /// <param name="context">The request.</param>
+    /// <returns><c>true</c>, if the address of the connection may not be the one of the visitor.</returns>
+    internal static bool HasForwardingHeaders(HttpContext context) => ForwardingHeaders.Any(context.Request.Headers.ContainsKey);
+
     public static bool HasHostToken(HttpContext context, string expectedToken)
     {
         if (!IsHostRequest(context))
@@ -100,12 +105,9 @@ internal static class HostOnly
             return false;
         }
 
-        foreach (var header in ForwardingHeaders)
+        if (HasForwardingHeaders(context))
         {
-            if (context.Request.Headers.ContainsKey(header))
-            {
-                return false;
-            }
+            return false;
         }
 
         // Browsers say where a request was started from. Another site (or a page opened from a file) never

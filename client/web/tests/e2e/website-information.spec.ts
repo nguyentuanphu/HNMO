@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 const content = {
   roadmap: { en: 'Sample roadmap for the coming season.\n\nThe next milestone is under review.', vi: 'Lộ trình mẫu cho mùa sắp tới.\n\nCột mốc tiếp theo đang được xem xét.' },
-  about: { en: 'Sample host introduction.', vi: 'Lời giới thiệu mẫu của chủ máy chủ.' },
+  about: { en: 'Sample host introduction.', vi: 'Lời giới thiệu mẫu của chủ server.' },
   terms: { en: 'Sample terms of use. <b>Plain text only</b>', vi: 'Điều khoản sử dụng mẫu. <b>Chỉ là văn bản</b>' },
   privacy: { en: 'Sample privacy text.', vi: '' },
 };
@@ -37,7 +37,7 @@ for (const [language, viewport] of [['en', { width: 1440, height: 900 }], ['vi',
     await expect(info.getByRole('link', { name: vi ? 'Điều khoản sử dụng' : 'Terms of use' })).toHaveAttribute('aria-current', 'page');
     await info.getByRole('link', { name: vi ? 'Chính sách quyền riêng tư' : 'Privacy policy' }).click();
     if (vi) {
-      await expect(info.getByRole('status')).toHaveText('Chủ máy chủ chưa công bố nội dung bằng ngôn ngữ này.');
+      await expect(info.getByRole('status')).toHaveText('Chủ server chưa công bố nội dung bằng ngôn ngữ này.');
       await info.getByRole('button', { name: 'English', exact: true }).click();
     }
     await expect(info.locator('#information-body')).toHaveText('Sample privacy text.');

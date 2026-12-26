@@ -91,7 +91,7 @@ public sealed class AdminHostBrandingTests
     /// <param name="expectedCredit">The expected credit copy.</param>
     /// <param name="expectedDisclaimer">The expected developer disclaimer fragment.</param>
     [TestCase("en", "Powered by HNMO, developed by HenryN", "HNMO Developments only develops the software; this server is run by its host.")]
-    [TestCase("vi", "Vận hành bởi HNMO, phát triển bởi HenryN", "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.")]
+    [TestCase("vi", "Vận hành bởi HNMO, phát triển bởi HenryN", "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.")]
     public async Task MainLayoutAndLoginLayoutDisplayHostBrandAndFullCreditAsync(
         string cultureName,
         string expectedCredit,

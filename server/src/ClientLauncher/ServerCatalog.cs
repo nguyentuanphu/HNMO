@@ -153,6 +153,10 @@ public sealed class SavedServerEntry
     /// <summary>Gets or sets structured news/notice feed items.</summary>
     public List<ServerNoticeItem> Notices { get; set; } = new();
 
+    /// <summary>Gets or sets the addresses for phones, as the server told them last. They aren't saved: they change with the network.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public List<HNMO.ClientLauncher.Core.PhonePlayAddress> PhonePlay { get; set; } = new();
+
     /// <summary>Gets or sets the server theme identifier.</summary>
     public string Theme { get; set; } = "classic";
 
@@ -372,6 +376,7 @@ public static class ServerCatalog
             MaintenanceNote = root.TryGetProperty("maintenanceNote", out var mn) ? mn.GetString() ?? string.Empty : string.Empty,
             PlayersOnline = root.TryGetProperty("playersOnline", out var po) && po.TryGetInt32(out var count) ? count : 0,
             ServerVersion = NormalizeVersionString(root.TryGetProperty("version", out var v) ? v.GetString() : null),
+            PhonePlay = HNMO.ClientLauncher.Core.PhonePlayAddress.Read(root),
         };
 
         if (root.TryGetProperty("news", out var newsArr) && newsArr.ValueKind == JsonValueKind.Array)
@@ -500,6 +505,7 @@ public static class ServerCatalog
         target.Notices = live.Notices;
         target.Theme = live.Theme;
         target.Support = live.Support;
+        target.PhonePlay = live.PhonePlay;
         target.Status = live.Status;
         target.MaintenanceNote = live.MaintenanceNote;
         target.PlayersOnline = live.PlayersOnline;

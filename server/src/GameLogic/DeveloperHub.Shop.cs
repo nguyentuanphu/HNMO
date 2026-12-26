@@ -715,6 +715,8 @@ public static partial class DeveloperHub
                 return new HubCheckout(null, null, "That payment page is closed. Start a new purchase.", "Trang thanh toán đó đã đóng. Hãy mua lại từ đầu.", code);
             case "no licence":
                 return new HubCheckout(null, null, "Add-ons are for computers on a paid plan.", "Gói thêm dành cho máy đang dùng gói trả phí.", code);
+            case "lifetime-plan":
+                return new HubCheckout(null, null, "This server's plan has no end date, so a plan for a month or a year adds nothing to it. To get more players or folders, ask for a bigger plan with \"Ask for a plan\". Nothing was charged.", "Gói của server này không có ngày hết hạn, nên mua gói theo tháng hoặc theo năm không thêm được gì. Muốn thêm người chơi hoặc folder, hãy bấm \"Xin gói\" để xin gói lớn hơn. Chưa bị trừ tiền.", code);
             case "feature-disabled":
                 return new HubCheckout(null, null, "This feature or add-on is currently disabled by developer policy. Nothing was charged.", "Tính năng hoặc gói này hiện đã bị tắt theo chính sách nhà phát triển. Chưa bị trừ tiền.", code);
             default:
@@ -972,6 +974,10 @@ public static partial class DeveloperHub
                 NextCheckUtc = now + (firstWait ?? PurchaseBackoff[0]),
                 Bank = bank,
             };
+            if (s.HostMark is not null)
+            {
+                s.HostMarkNextUtc = now;
+            }
 
             // The request's answer is asked for on its schedule again, from now.
             if (s.Request is { } request)
@@ -1027,7 +1033,7 @@ public static partial class DeveloperHub
             }
         }
 
-        var seasons = (p["seasons"] as JsonArray ?? []).Select(Text).Where(s => s is "s6" or "s9" or "arena").Distinct().ToList();
+        var seasons = (p["seasons"] as JsonArray ?? []).Select(Text).Where(s => s is "s6" or "s9" or "arena" or "classic").Distinct().ToList();
         var durationDays = p["durationDays"] is JsonValue d && d.TryGetValue<int>(out var days) && days > 0 ? days : (int?)null;
         var addon = Text(p["addon"]);
         var features = ReadPackageFeatures(p, addon);

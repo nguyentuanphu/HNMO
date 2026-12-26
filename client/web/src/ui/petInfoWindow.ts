@@ -2,6 +2,7 @@
 // Displays Dark Horse (slot 8, group 13 number 4) and Dark Raven / Dark Spirit (slot 1, group 13
 // number 5) level, life, EXP, calculated damage/speed, charisma requirement, and Dark Raven commands.
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { localText, onLanguageChange } from '../i18n.js';
 import { fittedDockTop, fittedPanelScale, framedTop, nativeTextPx, panelTextPx } from './nativeText.js';
 import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { Equipment, type Inventory, type Item } from '../game/inventory.js';
@@ -32,20 +33,42 @@ interface PetInfoModel extends RmlModel {
   dh_has_pet: boolean;
   dh_no_pet_text: string;
   dh_level_text: string;
+  dh_level_label: string;
+  dh_level_value: string;
   dh_life_text: string;
+  dh_life_label: string;
+  dh_life_value: string;
   dh_hp_percent: number;
   dh_exp_text: string;
+  dh_exp_label: string;
+  dh_exp_value: string;
   dh_dmg_text: string;
+  dh_dmg_label: string;
+  dh_dmg_value: string;
   dh_atkspeed_text: string;
+  dh_atkspeed_label: string;
+  dh_atkspeed_value: string;
   ds_has_pet: boolean;
   ds_no_pet_text: string;
   ds_level_text: string;
+  ds_level_label: string;
+  ds_level_value: string;
   ds_life_text: string;
+  ds_life_label: string;
+  ds_life_value: string;
   ds_hp_percent: number;
   ds_exp_text: string;
+  ds_exp_label: string;
+  ds_exp_value: string;
   ds_dmg_text: string;
+  ds_dmg_label: string;
+  ds_dmg_value: string;
   ds_atkspeed_text: string;
+  ds_atkspeed_label: string;
+  ds_atkspeed_value: string;
   ds_charisma_text: string;
+  ds_charisma_label: string;
+  ds_charisma_value: string;
   commands_label: string;
   skill_basicaction_label: string;
   skill_randomattack_label: string;
@@ -77,11 +100,17 @@ function expForNextLevel(level: number): number {
 /** The attack rate of the Dark Raven, as the server counts it: 1000 and 16/15 for each level. */
 export const ravenAttackRate = (level: number): number => 1000 + Math.floor((level * 16) / 15);
 
+function splitLabelValue(text: string): [string, string] {
+  const colon = text.indexOf(':');
+  return colon < 0 ? [text.trim(), ''] : [text.slice(0, colon).trim(), text.slice(colon + 1).trim()];
+}
+
 /** CPetInfoWindow (`pet_info.rml`), docked left of CharacterWindow when CharacterWindow's Pet button is clicked. */
 export class PetInfoWindow {
   private doc: RmlDocument | null = null;
   private opening: Promise<void> | null = null;
   private activeTab = 0;
+  private stopLang: (() => void) | null = null;
   private readonly states: Record<number, PetState> = {
     [PET_TYPE_DARK_HORSE]: { level: 1, experience: 0, health: 255 },
     [PET_TYPE_DARK_RAVEN]: { level: 1, experience: 0, health: 255 },
@@ -106,21 +135,21 @@ export class PetInfoWindow {
       exit_tooltip: 'Close',
       dh_has_pet: false,
       dh_no_pet_text: 'No Dark Horse.',
-      dh_level_text: '',
-      dh_life_text: '',
+      dh_level_text: '', dh_level_label: '', dh_level_value: '',
+      dh_life_text: '', dh_life_label: '', dh_life_value: '',
       dh_hp_percent: 0,
-      dh_exp_text: '',
-      dh_dmg_text: '',
-      dh_atkspeed_text: '',
+      dh_exp_text: '', dh_exp_label: '', dh_exp_value: '',
+      dh_dmg_text: '', dh_dmg_label: '', dh_dmg_value: '',
+      dh_atkspeed_text: '', dh_atkspeed_label: '', dh_atkspeed_value: '',
       ds_has_pet: false,
       ds_no_pet_text: 'No Pet',
-      ds_level_text: '',
-      ds_life_text: '',
+      ds_level_text: '', ds_level_label: '', ds_level_value: '',
+      ds_life_text: '', ds_life_label: '', ds_life_value: '',
       ds_hp_percent: 0,
-      ds_exp_text: '',
-      ds_dmg_text: '',
-      ds_atkspeed_text: '',
-      ds_charisma_text: '',
+      ds_exp_text: '', ds_exp_label: '', ds_exp_value: '',
+      ds_dmg_text: '', ds_dmg_label: '', ds_dmg_value: '',
+      ds_atkspeed_text: '', ds_atkspeed_label: '', ds_atkspeed_value: '',
+      ds_charisma_text: '', ds_charisma_label: '', ds_charisma_value: '',
       commands_label: 'Commands',
       skill_basicaction_label: 'Basic Action',
       skill_randomattack_label: 'Random Automatic Attack',
@@ -129,6 +158,7 @@ export class PetInfoWindow {
       petinfo_select_tab: (tab: number) => this.selectTab(tab),
       window_close: () => { this.options.click?.(); this.close(); },
     };
+    this.syncLabels();
     prepareDocument('pet_info').catch((error: unknown) => console.warn('Interface', error));
     for (const pkt of options.earlyPackets) this.handlePacket(pkt);
     options.connection.onPacket((pkt) => this.handlePacket(pkt));
@@ -158,9 +188,26 @@ export class PetInfoWindow {
 
   close(): void {
     if (!this.doc) return;
+    this.stopLang?.();
+    this.stopLang = null;
     this.doc.close();
     this.doc = null;
     this.options.onToggle?.(false);
+  }
+
+  private syncLabels(): void {
+    const m = this.model;
+    m.window_title = localText('Pet');
+    m.tab_darkhorse_label = localText('Dark Horse');
+    m.tab_darkspirit_label = localText('Dark Spirit');
+    m.exit_tooltip = localText('Close');
+    m.dh_no_pet_text = localText('No Dark Horse.');
+    m.ds_no_pet_text = localText('No Pet');
+    m.commands_label = localText('Commands');
+    m.skill_basicaction_label = localText('Basic Action');
+    m.skill_randomattack_label = localText('Random Automatic Attack');
+    m.skill_attackwithowner_label = localText('Attack with Owner');
+    m.skill_attacktarget_label = localText('Attack Target');
   }
 
   private selectTab(tab: number): void {
@@ -203,10 +250,15 @@ export class PetInfoWindow {
   private async load(): Promise<void> {
     this.options.onOpen?.();
     this.requestPetInfo();
+    this.syncLabels();
     this.refresh();
     const doc = await openDocument('pet_info', this.model, { parent: document.body, scale: fittedPanelScale(PANEL_WIDTH * 2, PANEL_HEIGHT) });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
+    this.stopLang = onLanguageChange(() => {
+      this.syncLabels();
+      this.refresh();
+    });
     const panel = doc.$('#panel');
     if (panel) {
       panel.style.pointerEvents = 'auto';
@@ -242,12 +294,17 @@ export class PetInfoWindow {
       const speed = 20 + Math.floor((st.level * 4) / 5) + Math.floor(stats.leadership / 50);
       const rate = 1000 + st.level + st.level * 15;
       const life = horseItem?.durability ?? st.health;
-      m.dh_level_text = `Level: ${st.level}`;
-      m.dh_life_text = `Life: ${life} / 255`;
+      m.dh_level_text = localText(`Level: ${st.level}`);
+      m.dh_life_text = localText(`Life: ${life}/255`);
       m.dh_hp_percent = (Math.min(life, 255) * 100) / 255;
-      m.dh_exp_text = `EXP: ${st.experience} / ${expForNextLevel(st.level)}`;
-      m.dh_dmg_text = `Dmg(rate): ${dmgMin}~${dmgMax} (${rate})`;
-      m.dh_atkspeed_text = `Attack speed: ${speed}`;
+      m.dh_exp_text = localText(`Exp: ${st.experience}/${expForNextLevel(st.level)}`);
+      m.dh_dmg_text = localText(`Dmg(rate): ${dmgMin}~${dmgMax} (${rate})`);
+      m.dh_atkspeed_text = localText(`Attack speed: ${speed}`);
+      [m.dh_level_label, m.dh_level_value] = splitLabelValue(m.dh_level_text);
+      [m.dh_life_label, m.dh_life_value] = splitLabelValue(m.dh_life_text);
+      [m.dh_exp_label, m.dh_exp_value] = splitLabelValue(m.dh_exp_text);
+      [m.dh_dmg_label, m.dh_dmg_value] = splitLabelValue(m.dh_dmg_text);
+      [m.dh_atkspeed_label, m.dh_atkspeed_value] = splitLabelValue(m.dh_atkspeed_text);
     }
 
     const ravenItem = items.get(Equipment.LEFT_HAND);
@@ -259,13 +316,19 @@ export class PetInfoWindow {
       const speed = 20 + Math.floor((st.level * 4) / 5) + Math.floor(stats.leadership / 50);
       const rate = ravenAttackRate(st.level);
       const life = ravenItem?.durability ?? st.health;
-      m.ds_level_text = `Level: ${st.level}`;
-      m.ds_life_text = `Life: ${life} / 255`;
+      m.ds_level_text = localText(`Level: ${st.level}`);
+      m.ds_life_text = localText(`Life: ${life}/255`);
       m.ds_hp_percent = (Math.min(life, 255) * 100) / 255;
-      m.ds_exp_text = `EXP: ${st.experience} / ${expForNextLevel(st.level)}`;
-      m.ds_dmg_text = `Dmg(rate): ${dmgMin}~${dmgMax} (${rate})`;
-      m.ds_atkspeed_text = `Attack speed: ${speed}`;
-      m.ds_charisma_text = `Charisma Requirement: ${185 + st.level * 15}`;
+      m.ds_exp_text = localText(`Exp: ${st.experience}/${expForNextLevel(st.level)}`);
+      m.ds_dmg_text = localText(`Dmg(rate): ${dmgMin}~${dmgMax} (${rate})`);
+      m.ds_atkspeed_text = localText(`Attack speed: ${speed}`);
+      m.ds_charisma_text = localText(`Charisma Requirement: ${185 + st.level * 15}`);
+      [m.ds_level_label, m.ds_level_value] = splitLabelValue(m.ds_level_text);
+      [m.ds_life_label, m.ds_life_value] = splitLabelValue(m.ds_life_text);
+      [m.ds_exp_label, m.ds_exp_value] = splitLabelValue(m.ds_exp_text);
+      [m.ds_dmg_label, m.ds_dmg_value] = splitLabelValue(m.ds_dmg_text);
+      [m.ds_atkspeed_label, m.ds_atkspeed_value] = splitLabelValue(m.ds_atkspeed_text);
+      [m.ds_charisma_label, m.ds_charisma_value] = splitLabelValue(m.ds_charisma_text);
     }
     this.doc?.update();
   }

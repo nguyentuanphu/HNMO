@@ -1,0 +1,82 @@
+@using HNMO.Web.AdminPanel.Services.BotAccounts
+@using static HNMO.Web.AdminPanel.Components.BotTestTexts
+
+@if (this._service is { IsAvailable: true } service)
+{
+    <section class="card mb-3" id="bot-accounts">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h2 class="h5 mb-0">@L("Test saving with real accounts", "Thử lưu dữ liệu bằng tài khoản thật")</h2>
+            <span class="badge @(service.Current is { IsRunning: true } ? "text-bg-success" : "text-bg-secondary")" id="bot-accounts-state">
+                @(service.Current is { IsRunning: true } ? L("Running", "Đang chạy") : L("Not running", "Không chạy"))
+            </span>
+        </div>
+        <div class="card-body">
+            <p class="form-text mt-0">
+                @L("Four new test accounts sign in through the normal game port. They use the vault, trade, mix at the Chaos Goblin, make a party and a guild, use a jewel, buy from a personal store and the cash shop, do a quest, log out, come back, and one loses its connection in the middle of a trade. The test compares what the game showed with what is saved.",
+                   "Bốn tài khoản thử mới đăng nhập qua cổng game bình thường. Các nhân vật cất kho, giao dịch, ép đồ ở Yêu Tinh Hỗn Nguyên, lập tổ đội và hội, ép ngọc, mua ở gian hàng và cửa hàng, làm nhiệm vụ, thoát ra, vào lại, và một bên mất mạng giữa lúc giao dịch. Lượt thử so những gì thấy trong game với dữ liệu đã lưu.")
+            </p>
+            <p class="form-text">
+                @L("It takes a few minutes, and your players can go on playing. The characters stand in the town and may be seen there. At the end all four accounts and their guild are deleted; after a crash the server deletes them at its next start. The server's logs keep their names.",
+                   "Lượt thử mất vài phút, người chơi vẫn chơi bình thường. Các nhân vật đứng trong thành nên người khác có thể thấy. Xong việc, cả bốn tài khoản và hội của chúng được xoá; nếu máy chủ bị tắt giữa chừng thì lần mở sau sẽ xoá. Nhật ký của máy chủ vẫn giữ tên của chúng.")
+            </p>
+            @if (this._message is not null)
+            {
+                <div class="alert alert-warning" id="bot-accounts-message" role="alert">@this._message</div>
+            }
+
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-primary" id="bot-accounts-start" title="@L("Make four test accounts and start the test", "Tạo bốn tài khoản thử và bắt đầu")" disabled="@(this._isStarting || service.Current is { IsRunning: true })" @onclick="this.StartAsync">@L("Start", "Bắt đầu")</button>
+                <button type="button" class="btn btn-outline-danger" id="bot-accounts-stop" title="@L("End the test now; the accounts are still deleted", "Kết thúc ngay; tài khoản thử vẫn được xoá")" disabled="@(service.Current is not { IsRunning: true })" @onclick="service.Stop">@L("Stop", "Dừng")</button>
+            </div>
+
+            @if (service.Current is { } test)
+            {
+                <hr />
+                @if (!test.IsRunning)
+                {
+                    <div class="alert @(test.IsGood ? "alert-success" : "alert-danger")" id="bot-accounts-result" role="status">
+                        @(test.IsGood
+                            ? L("Everything the game showed was saved, and nothing got lost.", "Mọi thứ trong game đều được lưu đúng, không mất gì.")
+                            : L("The test found a problem. See the line below which didn't go well.", "Lượt thử phát hiện vấn đề. Xem dòng không đạt ở dưới."))
+                    </div>
+                }
+                <div class="table-responsive">
+                    <table class="table table-sm" id="bot-accounts-table">
+                        <thead>
+                            <tr>
+                                <th>@L("Part", "Phần thử")</th>
+                                <th>@L("Result", "Kết quả")</th>
+                                <th>@L("Time", "Thời gian")</th>
+                                <th>@L("Note", "Ghi chú")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var result in test.Results)
+                            {
+                                <tr>
+                                    <td>@GetStep(result.Step)</td>
+                                    <td>
+                                        @switch (result.IsGood)
+                                        {
+                                            case true:
+                                                <span class="badge text-bg-success">@L("Good", "Đạt")</span>
+                                                break;
+                                            case false:
+                                                <span class="badge text-bg-danger">@L("Not good", "Không đạt")</span>
+                                                break;
+                                            default:
+                                                <span class="badge text-bg-secondary">@L("Running", "Đang chạy")</span>
+                                                break;
+                                        }
+                                    </td>
+                                    <td>@(result.IsGood is null ? string.Empty : Format(result.Time))</td>
+                                    <td>@L(result.English ?? string.Empty, result.Vietnamese ?? string.Empty)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </section>
+}

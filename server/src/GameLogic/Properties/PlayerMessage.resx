@@ -1371,4 +1371,10 @@ Inventory Extensions: {18}</value>
   <data name="CastleSeniorMixBoxNotEmpty" xml:space="preserve">
     <value>Take all items out of the Castle Senior's mix box first.</value>
   </data>
+  <data name="InventoryExtensionLimitReached" xml:space="preserve">
+    <value>Your inventory already has the most extensions possible.</value>
+  </data>
+  <data name="VaultAlreadyExtended" xml:space="preserve">
+    <value>Your vault is already extended.</value>
+  </data>
 </root>

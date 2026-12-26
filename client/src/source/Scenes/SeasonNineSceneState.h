@@ -24,9 +24,9 @@ void SetLoaded(int world, bool seasonNine);
 [[nodiscard]] const World::SeasonNineScenes::ScenePose& CharacterPose();
 
 // Where a character of the list stands and faces in the character select scene of the active Realm (Season 6.3's
-// five places, or Season 9's), and its standing height there (`darkHorse` raises Season 9 from 169.5 to 194.5).
+// five places, or Season 9's), and its height there (in Season 9 a rider of a Dinorant stands higher).
 void CharacterPlace(int slot, float& x, float& y, float& angle);
-[[nodiscard]] float CharacterHeight(int slot, bool darkHorse = false);
+[[nodiscard]] float CharacterHeight(bool ridesDinorant);
 
 // The Realm is known (server list discovery, or a realm tab): remembered as the last Realm in config.ini.
 void RealmChosen();

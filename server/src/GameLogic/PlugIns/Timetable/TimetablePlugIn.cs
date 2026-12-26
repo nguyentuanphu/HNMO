@@ -14,7 +14,7 @@ using HNMO.PlugIns;
 /// in Sydney and local time for events, invasions, and world bosses via packet <c>F5 33</c>.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Event & Boss Timetable", Description = "Publishes events, invasions (golden, white wizard, rabbits, snowmen, find the GM) and boss schedules with maps and drops (OFF by default).")]
+[Display(Name = nameof(PlugInResources.TimetablePlugIn_Name), Description = nameof(PlugInResources.TimetablePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("B62D3841-904F-4E2A-B7C5-13D904A8E612")]
 public sealed class TimetablePlugIn :
     IPlayerStateChangedPlugIn,

@@ -1545,6 +1545,18 @@ public:
     void SendChaosMachineMixRequest(ChaosMachineMixType mixType, BYTE socketSlot);
 
     /// <summary>
+    /// Sends a ChaosMachineMixRequestExtended to this connection.
+    /// </summary>
+    /// <param name="mixNumber">The number of the crafting which should be executed.</param>
+    /// <param name="socketSlot">The 0-based slot index of the socket at which a seed sphere should be mounted or removed. May only be available for the corresponding mixes.</param>
+    /// <param name="runCount">How many times the crafting should be executed with the items of the dialog.</param>
+    /// <remarks>
+    /// Is sent by the client when: The player has the dialog of the chaos machine open and decided to mix (craft) the items which he put into the chaos machine dialog. It's sent instead of ChaosMachineMixRequest by clients which know crafting numbers above 255.
+    /// Causes reaction on server side: Based on the type of mix and it's corresponding success rate, the mix succeeds or fails. The client gets a corresponding response with the created, changed or lost items.
+    /// </remarks>
+    void SendChaosMachineMixRequestExtended(uint16_t mixNumber, BYTE socketSlot, BYTE runCount = 1);
+
+    /// <summary>
     /// Sends a CraftingDialogCloseRequest to this connection.
     /// </summary>
     /// <remarks>
@@ -2727,4 +2739,14 @@ public:
     /// Causes reaction on server side: The server validates the action against the character's persisted Mu Rummy state and inventory and answers with HnmoMuRummyState (F5 6D).
     /// </remarks>
     void SendHnmoMuRummyCommand(const char16_t* json);
+
+    /// <summary>
+    /// Sends a HnmoAccountLanguage to this connection.
+    /// </summary>
+    /// <param name="language">Two-letter ISO language code or locale tag (for example "en" or "vi").</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web or desktop client after login (when the player has an explicit UI language) or when the player switches language in the UI.
+    /// Causes reaction on server side: Updates the active session culture and persists the account message language across both the season database and shared account database.
+    /// </remarks>
+    void SendHnmoAccountLanguage(const char16_t* language);
 };

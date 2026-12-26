@@ -107,8 +107,8 @@ const LAYOUT = `
   /* A finger needs 36 pixels: the whole button grows, its picture keeps its shape. */
   .hnmo-btn, .hnmo-tab { --hnmo-button-side: 7px; }
   .hnmo-btn, .hnmo-tab { zoom: 1.6; font-size: 0.68em; }
-  :is(.hnmo-panel, .hnmo-modal) :is(input:not([type="checkbox"], [type="radio"]), select) { zoom: 1.6; font-size: 10px; }
-  :is(.hnmo-panel, .hnmo-modal) input[type="number"] { max-width: 48px; }
+  :is(.hnmo-panel, .hnmo-modal) :is(input:not([type="checkbox"], [type="radio"]), select) { zoom: 1; font-size: 16px; }
+  :is(.hnmo-panel, .hnmo-modal) input[type="number"] { max-width: 77px; }
   :is(.hnmo-panel, .hnmo-modal) input:is([type="checkbox"], [type="radio"]) { zoom: 1.6; }
   .hnmo-panel-close, .hnmo-modal-close { zoom: 1.25; top: 0; }
   .hnmo-panel-title, .hnmo-modal-title { padding-right: 52px; padding-left: 52px; }

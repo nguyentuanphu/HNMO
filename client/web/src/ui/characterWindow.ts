@@ -16,7 +16,7 @@ import { itemCombatValues, loadTooltipData, type TooltipLine } from '../game/ite
 import { loadSkillData, skillInfo } from '../game/skills.js';
 import { BaseClass, characterSheet, type CharacterSheet, type HeroStats, type LineSource, type WornItem } from '../game/characterCalc.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
-import { translate } from '../i18n.js';
+import { currentLanguage, localText, onLanguageChange } from '../i18n.js';
 import { measureText, panelTextPx, textScale, uiScale, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
 import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
@@ -102,6 +102,7 @@ export interface CharacterInfoModel extends RmlModel {
   exp_text: string;
   point_probability_text: string;
   point_text: string;
+  language: string;
   str_label: string; agi_label: string; vit_label: string; ene_label: string; cmd_label: string;
   str_value_text: string; str_value_source: string;
   agi_value_text: string; agi_value_source: string;
@@ -180,15 +181,16 @@ export class CharacterWindow {
       name_text: options.name, pk_level: PVP_NEUTRAL, classname_text: '', servername_text: options.serverName ?? '',
       classname_opacity: 1, servername_opacity: 0,
       level_text: '', level_label: '', level_value: '', resets_text: '', levelup_point_label: '', levelup_point_value: '', levelup_point_text: '', exp_text: '', point_probability_text: '', point_text: '',
-      str_label: T.STR, agi_label: T.AGI, vit_label: T.STA, ene_label: T.ENG, cmd_label: T.Command,
+      language: currentLanguage(),
+      str_label: '', agi_label: '', vit_label: '', ene_label: '', cmd_label: '',
       str_value_text: '', str_value_source: 'base', agi_value_text: '', agi_value_source: 'base',
       vit_value_text: '', vit_value_source: 'base', ene_value_text: '', ene_value_source: 'base',
       cmd_value_text: '', cmd_value_source: 'base',
       str_lines: empty, agi_lines: lines([]), vit_lines: lines([]), ene_lines: lines([]),
       critical_damage_rate_line: statLine('', 'base', CRITICAL_DAMAGE_RATE_HINT),
       master_level_enabled: false,
-      exit_tooltip: format(T.CloseS).replace('%s', 'C'), quest_tooltip: `${T.Quest}(T)`, pet_tooltip: T.Pet,
-      masterlevel_tooltip: T.MasterSkillTreeA,
+      exit_tooltip: '', quest_tooltip: '', pet_tooltip: '',
+      masterlevel_tooltip: '',
       chainfo_increase_stat: (stat) => this.increaseStat(stat),
       window_close: () => this.close(),
       chainfo_click_quest: () => this.options.onQuest?.(),
@@ -197,6 +199,7 @@ export class CharacterWindow {
       chainfo_line_hover: (hint) => { this.hovered = hint; this.showHint(); },
       chainfo_line_leave: () => { this.hovered = NO_HINT; this.tooltip.hide(); },
     };
+    this.syncLabels();
     // Get the document and data ready in the background, so it opens at once.
     prepareDocument('character_info').catch((error: unknown) => console.warn('Interface', error));
     window.addEventListener('keydown', (event) => {
@@ -228,10 +231,27 @@ export class CharacterWindow {
     await this.opening;
   }
 
+  private syncLabels(): void {
+    const model = this.model;
+    model.language = currentLanguage();
+    model.str_label = localText(T.STR);
+    model.agi_label = localText(T.AGI);
+    model.vit_label = localText(T.STA);
+    model.ene_label = localText(T.ENG);
+    model.cmd_label = localText(T.Command);
+    model.exit_tooltip = localText(format(T.CloseS).replace('%s', 'C'));
+    model.quest_tooltip = `${localText(T.Quest)}(T)`;
+    model.pet_tooltip = localText(T.Pet);
+    model.masterlevel_tooltip = localText(T.MasterSkillTreeA);
+    const quest = this.doc?.seasonNine && this.doc.$('#btn_quest');
+    if (quest) quest.textContent = localText(T.Quest);
+  }
+
   private async openDocument(): Promise<void> {
     await Promise.all([prepareDocument('character_info'), loadTooltipData(), loadSkillData()]);
     if (this.doc) return;
     const scale = uiScale();
+    this.syncLabels();
     this.refresh(false);
     const doc = await openDocument('character_info', this.model, { parent: this.parent, scale });
     this.doc = doc;
@@ -240,10 +260,8 @@ export class CharacterWindow {
     const panel = doc.$('#panel');
     this.panel = panel;
     const quest = doc.seasonNine && doc.$('#btn_quest');
-    if (quest) {
-      quest.classList.add('s9-like-btn_pet');
-      quest.append(T.Quest);
-    }
+    if (quest) quest.classList.add('s9-like-btn_pet');
+    this.syncLabels();
     if (panel) {
       // The theme leaves pointer events to the game (the desktop does its hit tests in C++).
       panel.style.pointerEvents = 'auto';
@@ -259,6 +277,10 @@ export class CharacterWindow {
       stats.onChange(() => this.refresh()),
       inventory.onChange(() => this.refresh()),
       onRealmFeaturesChange(() => this.refresh()),
+      onLanguageChange(() => {
+        this.syncLabels();
+        this.refresh();
+      }),
     ];
     this.syncRealmFeatures();
     this.timer = window.setInterval(() => this.refresh(), REFRESH_MS);
@@ -319,7 +341,7 @@ export class CharacterWindow {
         if (!text || element.getClientRects().length === 0) continue;
         const bold = Number(getComputedStyle(element).fontWeight) >= 600;
         const size = this.model.text_px;
-        const wide = measureText(translate(text) ?? text, size, bold) * textScale();
+        const wide = measureText(localText(text), size, bold) * textScale();
         element.style.fontSize = `calc(${(size * Math.min(1, room(element) / wide)).toFixed(2)}px * var(--hnmo-text-scale, 1))`;
       }
     };
@@ -378,7 +400,8 @@ export class CharacterWindow {
     this.syncRealmFeatures();
     model.pk_level = this.options.pkLevel?.() ?? PVP_NEUTRAL;
     const names = CLASS_NAMES[classIndex] ?? CLASS_NAMES[0];
-    model.classname_text = `(${names[Math.min(Math.max(this.options.classLevel ?? 1, 1), 3) - 1]})`;
+    const className = names[Math.min(Math.max(this.options.classLevel ?? 1, 1), 3) - 1];
+    model.classname_text = `(${localText(className)})`;
     if (this.options.serverName) {
       // RenderSubjectTexts' sine wave of the class name and the server name, but the one goes out before the other
       // comes: blended, the two names lay on each other and neither could be read.
@@ -388,23 +411,23 @@ export class CharacterWindow {
     }
 
     // BuildTableTexts.
-    model.level_text = format(T.LevelUResetsU, stats.level, stats.resets);
-    model.levelup_point_text = stats.levelUpPoints > 0 ? format(T.PointD, stats.levelUpPoints) : '';
+    model.level_text = localText(format(T.LevelUResetsU, stats.level, stats.resets));
+    model.levelup_point_text = stats.levelUpPoints > 0 ? localText(format(T.PointD, stats.levelUpPoints)) : '';
     // The Season 9 frame has a field for each part; a part alone has no translation, so the whole line is translated first.
-    const [levelPart = '', resets = ''] = (translate(model.level_text) ?? model.level_text).split('|');
+    const [levelPart = '', resets = ''] = model.level_text.split('|');
     [model.level_label, model.level_value] = labelAndValue(levelPart);
     model.resets_text = resets.trim();
-    [model.levelup_point_label, model.levelup_point_value] = labelAndValue(translate(model.levelup_point_text) ?? model.levelup_point_text);
-    model.exp_text = format(T.EXPI64dI64d, stats.experience, stats.nextExperience);
+    [model.levelup_point_label, model.levelup_point_value] = labelAndValue(model.levelup_point_text);
+    model.exp_text = localText(format(T.EXPI64dI64d, stats.experience, stats.nextExperience));
     const hasFruitActivity = stats.usedFruitPoints > 0 || stats.usedNegativeFruitPoints > 0;
     if (hasFruitActivity) {
       const addPct = fruitChance(stats.usedFruitPoints, stats.maxFruitPoints);
       const remPct = fruitChance(stats.usedNegativeFruitPoints, stats.maxNegativeFruitPoints);
-      model.point_probability_text = format(T.FruitChance, addPct, remPct);
+      model.point_probability_text = localText(format(T.FruitChance, addPct, remPct));
       const fruits = stats.level > 9
         ? [stats.usedFruitPoints, stats.maxFruitPoints, stats.usedNegativeFruitPoints, stats.maxNegativeFruitPoints]
         : [0, 0, 0, 0];
-      model.point_text = format(T.StatPointsDDDD, ...fruits);
+      model.point_text = localText(format(T.StatPointsDDDD, ...fruits));
     } else {
       model.point_probability_text = '';
       model.point_text = '';
@@ -418,11 +441,13 @@ export class CharacterWindow {
     model.cmd_value_text = String(sheet.charisma);
     model.cmd_value_source = sheet.addCharisma !== 0 ? 'boosted' : 'base';
 
+    const localLine = (text: string, source: LineSource = 'base', hint = NO_HINT): StatLine =>
+      statLine(localText(text), source, hint);
     const { damage } = sheet;
-    const strLines = [statLine(damage.rating > 0 ? format(T.DmgRateDDD, damage.min, damage.max, damage.rating)
+    const strLines = [localLine(damage.rating > 0 ? format(T.DmgRateDDD, damage.min, damage.max, damage.rating)
       : format(T.DmgDD, damage.min, damage.max), damage.source, DAMAGE_HINT)];
     if (sheet.attackRatingPK > 0) {
-      strLines.push(statLine(sheet.attackRatingPKBonus !== 0 ? format(T.AttackRateDD, sheet.attackRatingPK, sheet.attackRatingPKBonus)
+      strLines.push(localLine(sheet.attackRatingPKBonus !== 0 ? format(T.AttackRateDD, sheet.attackRatingPK, sheet.attackRatingPKBonus)
         : format(T.AttackRateD, sheet.attackRatingPK), damage.source));
     }
     model.str_lines = lines(strLines);
@@ -437,33 +462,33 @@ export class CharacterWindow {
     }
     const wizardSpeed = classIndex === BaseClass.WIZARD || classIndex === BaseClass.SUMMONER;
     model.agi_lines = lines([
-      statLine(defenseText),
-      statLine(format(T.AttackSpeedD, wizardSpeed ? stats.magicSpeed : stats.attackSpeed), sheet.attackSpeedSource),
-      statLine(sheet.defenseRatePKBonus !== 0 ? format(T.DefenseRateDD2110, sheet.defenseRatePK, sheet.defenseRatePKBonus)
+      localLine(defenseText),
+      localLine(format(T.AttackSpeedD, wizardSpeed ? stats.magicSpeed : stats.attackSpeed), sheet.attackSpeedSource),
+      localLine(sheet.defenseRatePKBonus !== 0 ? format(T.DefenseRateDD2110, sheet.defenseRatePK, sheet.defenseRatePKBonus)
         : format(T.DefenseRateD, sheet.defenseRatePK)),
     ]);
 
-    const vitLines = [statLine(format(T.HPDD, stats.life, stats.maxLife), sheet.lifeSource)];
-    if (sheet.meleeDamage !== null) vitLines.push(statLine(format(T.MeleeDamageD, sheet.meleeDamage)));
+    const vitLines = [localLine(format(T.HPDD, stats.life, stats.maxLife), sheet.lifeSource)];
+    if (sheet.meleeDamage !== null) vitLines.push(localLine(format(T.MeleeDamageD, sheet.meleeDamage)));
     model.vit_lines = lines(vitLines);
 
-    const eneLines = [statLine(format(T.ManaDD, stats.mana, stats.maxMana))];
+    const eneLines = [localLine(format(T.ManaDD, stats.mana, stats.maxMana))];
     if (sheet.magic) {
       const { min, max, staffBonus } = sheet.magic;
-      eneLines.push(statLine(staffBonus !== null ? format(T.WizardryDmgDDD, min, max, staffBonus) : format(T.WizardryDmgDD216, min, max)));
+      eneLines.push(localLine(staffBonus !== null ? format(T.WizardryDmgDDD, min, max, staffBonus) : format(T.WizardryDmgDD216, min, max)));
     }
     if (sheet.curse) {
       const { min, max, bookBonus } = sheet.curse;
-      eneLines.push(statLine(bookBonus !== null ? format(T.CurseSpellDDD, min, max, bookBonus) : format(T.CurseSpellDD1694, min, max)));
+      eneLines.push(localLine(bookBonus !== null ? format(T.CurseSpellDDD, min, max, bookBonus) : format(T.CurseSpellDD1694, min, max)));
     }
-    if (sheet.skillDamage !== null) eneLines.push(statLine(format(T.SkillDamageD, sheet.skillDamage)));
-    if (sheet.divineDamage !== null) eneLines.push(statLine(format(T.DivineDamageRoarSlasherD, sheet.divineDamage)));
-    if (sheet.areaDamage !== null) eneLines.push(statLine(format(T.AOEDamageDarkSideD, sheet.areaDamage)));
+    if (sheet.skillDamage !== null) eneLines.push(localLine(format(T.SkillDamageD, sheet.skillDamage)));
+    if (sheet.divineDamage !== null) eneLines.push(localLine(format(T.DivineDamageRoarSlasherD, sheet.divineDamage)));
+    if (sheet.areaDamage !== null) eneLines.push(localLine(format(T.AOEDamageDarkSideD, sheet.areaDamage)));
     model.ene_lines = lines(eneLines);
 
     // BuildCriticalHits: the critical damage rate line under the strength's lines.
     const rate = sheet.criticalRate.luck;
-    model.critical_damage_rate_line = statLine(format(T.CriticalDamageRateD, rate), rate > 0 ? 'boosted' : 'base',
+    model.critical_damage_rate_line = localLine(format(T.CriticalDamageRateD, rate), rate > 0 ? 'boosted' : 'base',
       CRITICAL_DAMAGE_RATE_HINT);
 
     if (update && this.doc) {
@@ -478,7 +503,7 @@ export class CharacterWindow {
     const sheet = this.sheet;
     const target = this.hoverTarget;
     if (!sheet || !target || this.hovered === NO_HINT) return;
-    const row = (text: string, color = 'white', bold = false): TooltipLine => ({ text, color, bold, background: null, spacer: false });
+    const row = (text: string, color = 'white', bold = false): TooltipLine => ({ text: localText(text), color, bold, background: null, spacer: false });
     const hint: TooltipLine[] = [];
     if (this.hovered === DAMAGE_HINT) {
       const { minimum, maximum } = sheet.damageRange;
@@ -486,7 +511,7 @@ export class CharacterWindow {
         row(format(T.CriticalHitD, sheet.criticalHit)), row(format(T.ExcellentHitD, sheet.excellentHit)),
         row(T.BeforeTheTargetSDefense, 'gray'));
       if (sheet.criticalDamage.harmony > 0) {
-        hint.push({ ...row(''), spacer: true }, row(T.CriticalDamage, 'yellow', true),
+        hint.push({ text: '', color: 'white', bold: false, background: null, spacer: true }, row(T.CriticalDamage, 'yellow', true),
           row(format(T.CriticalDamageFromHarmonyOptionsD, sheet.criticalDamage.harmony)),
           row(format(T.CriticalDamageTotalD, sheet.criticalDamage.harmony), 'white', true));
       }

@@ -5,6 +5,7 @@
 namespace HNMO.HostWindow;
 
 using System.Text.Json;
+using HNMO.Tray;
 
 /// <summary>One season as HNMO reports it.</summary>
 internal sealed record RealmRow(string Season, string Name, string State, int Online, int? Elapsed, string? DownReason, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false, bool OnlineKnown = true)
@@ -27,6 +28,9 @@ internal sealed record PlayerRow(string Name, string Season, string Map);
 
 /// <summary>How far a start of HNMO is.</summary>
 internal sealed record StartupState(string? Stage, int Percent, string? Phase, string? Text, bool FirstRun, int Elapsed, string? Error);
+
+/// <summary>One recent event reported by HNMO.</summary>
+internal sealed record EventRow(string? Time, string Message);
 
 /// <summary>What the window shows, read from <c>/api/control/host-window/summary</c> with the same rules as the Windows window.</summary>
 internal sealed class HostData
@@ -83,6 +87,9 @@ internal sealed class HostData
 
     public string? TailscaleUrl { get; private init; }
 
+    /// <summary>Gets or sets the addresses for phones with their QR codes.</summary>
+    public PhoneAddresses Phone { get; set; } = PhoneAddresses.None;
+
     public int Online { get; private set; }
 
     public List<PlayerRow> Players { get; } = [];
@@ -95,7 +102,7 @@ internal sealed class HostData
 
     public BackupRow? LastBackup { get; private init; }
 
-    public List<string> Events { get; } = [];
+    public List<EventRow> Events { get; } = [];
 
     /// <summary>Gets or sets when a planned restart begins; <c>null</c> without one.</summary>
     public DateTimeOffset? RestartAt { get; set; }
@@ -131,6 +138,7 @@ internal sealed class HostData
             LowDisk = disk is { } low && Flag(low, "isLowDisk") == true,
             LanUrl = (addresses is { } a ? Text(a, "lanUrl") : null) ?? "—",
             TailscaleUrl = addresses is { } t ? Text(t, "tailscaleUrl") : null,
+            Phone = PhoneAddresses.Read(root),
             InternetUrl = addresses is { } i ? Text(i, "internetUrl") : null,
             Backups = backups,
             LastBackup = backups.FirstOrDefault() ?? (Part(root, "lastBackup") is { } last ? ReadBackup(last) : null),
@@ -141,7 +149,7 @@ internal sealed class HostData
         {
             if (Text(e, "message") is { } message && !string.IsNullOrWhiteSpace(message))
             {
-                data.Events.Add(Text(e, "time") is { } time && !string.IsNullOrWhiteSpace(time) ? $"{time}   {message}" : message);
+                data.Events.Add(new EventRow(Text(e, "time"), message));
             }
         }
 

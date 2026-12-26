@@ -3,7 +3,7 @@
 # Fail-safe: any error computing the diff or an empty changed-files list on pull_request sets needs_macos=true.
 set -euo pipefail
 
-MACOS_PATH_RE='^(client/src/|client/tests/|client/CMake|client/cmake/|client/web/tools/|VERSION$|LICENSE|client/web/bridge/|client/web/tray/|client/web/launcher-tests/|server/src/ClientLauncher/|server/src/ClientLauncher\.Core/|server/src/ClientLauncher\.MacOs/|server/src/Security/|server/src/Integrity/|server/src/Native/|server/tests/HNMO\.ClientLauncher|server/src/HNMO\.sln$|\.github/workflows/(hnmo-package|desktop-client)\.yml$)'
+MACOS_PATH_RE='^(client/src/|client/tests/|client/CMake|client/cmake/|client/ClientLibrary/|client/ConstantsReplacer/|client/tools/ResxGen/|\.gitmodules$|client/web/tools/|VERSION$|LICENSE|client/web/bridge/|client/web/tray/|client/web/launcher-tests/|server/src/ClientLauncher/|server/src/ClientLauncher\.Core/|server/src/ClientLauncher\.MacOs/|server/src/Security/|server/src/Integrity/|server/src/Native/|server/src/Network/|server/src/PlugIns(\.Generators)?/|server/(src|tests)/Directory\.[A-Za-z]+\.(props|targets)$|server/tests/HNMO\.ClientLauncher|server/src/HNMO\.sln$|\.github/workflows/(hnmo-package|desktop-client)\.yml$)'
 
 write_output() {
   local value="$1"

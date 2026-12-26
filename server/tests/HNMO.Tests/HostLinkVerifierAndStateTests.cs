@@ -395,12 +395,24 @@ public sealed class HostLinkVerifierAndStateTests
         Assert.That(state.HostAccountToken, Is.EqualTo("secret-account-token-never-shown"));
 
         // A refusal is about the sign-in kept before: it stays while only the link is renewed, and goes with a new one or the link.
-        void Refuse() => DeveloperHub.ChangeState(s => s.HostAccountRefusedUtc = now.UtcDateTime);
+        // The licence, which waits a day after a refusal, is asked for at once after a new sign-in, but not after every renewal.
+        var nextDay = now.UtcDateTime.AddDays(1);
+        void Refuse() => DeveloperHub.ChangeState(s => (s.HostAccountRefusedUtc, s.GivenLicenceNextUtc) = (now.UtcDateTime, nextDay));
         bool Save(string? token) => HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
             DeveloperHub.StateFile!, payload, sig, "kid-1", token, "0123456789abcdef", null, "folder0011223344", now, this._publicKeyPem, out _);
         Refuse();
         Assert.That(Save(null), Is.True);
         Assert.That((DeveloperHub.ReadState().HostAccountToken, DeveloperHub.ReadState().HostAccountRefusedUtc), Is.EqualTo(("secret-account-token-never-shown", (DateTime?)now.UtcDateTime)));
+        Assert.That(DeveloperHub.ReadState().GivenLicenceNextUtc, Is.EqualTo(nextDay));
+        Assert.That(Save("new-token"), Is.True);
+        Assert.That(DeveloperHub.ReadState().GivenLicenceNextUtc, Is.Null);
+        DeveloperHub.ChangeState(s => s.GivenLicenceNextUtc = nextDay);
+        Assert.That(Save("new-token"), Is.True);
+        Assert.That(DeveloperHub.ReadState().GivenLicenceNextUtc, Is.EqualTo(nextDay), "only renewed");
+        Refuse();
+        DeveloperHub.ChangeState(s => DeveloperHub.TakeSignIn(s, "new-token"));
+        Assert.That((DeveloperHub.ReadState().GivenLicenceNextUtc, DeveloperHub.ReadState().HostAccountRefusedUtc), Is.EqualTo(((DateTime?)null, (DateTime?)null)), "signed in through the admin panel");
+        DeveloperHub.ChangeState(s => s.GivenLicenceNextUtc = nextDay);
         Assert.That(Save("new-token"), Is.True);
         Assert.That((DeveloperHub.ReadState().HostAccountToken, DeveloperHub.ReadState().HostAccountRefusedUtc), Is.EqualTo(("new-token", (DateTime?)null)));
         Refuse();

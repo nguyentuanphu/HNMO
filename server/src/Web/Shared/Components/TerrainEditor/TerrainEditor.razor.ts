@@ -82,6 +82,7 @@ export class TerrainEditor {
     private lastTile: TileCoord | null;
     private startTile: TileCoord | null;
     private pan: PanState | null;
+    private zoomNotifyTimer: ReturnType<typeof setTimeout> | undefined;
 
     private readonly context: CanvasRenderingContext2D;
     private readonly image: ImageData;
@@ -240,6 +241,7 @@ export class TerrainEditor {
     }
 
     dispose(): void {
+        clearTimeout(this.zoomNotifyTimer);
         this.host.removeEventListener("mousedown", this.onMouseDown);
         this.host.removeEventListener("mouseleave", this.onMouseLeave);
         this.host.removeEventListener("wheel", this.onWheel);
@@ -264,7 +266,10 @@ export class TerrainEditor {
         this.applyZoom();
         this.host.scrollLeft = contentX * newZoom - offsetX;
         this.host.scrollTop = contentY * newZoom - offsetY;
-        void this.dotNetRef?.invokeMethodAsync("OnZoomChanged", this.zoom);
+
+        // The zoom is complete here; the page only needs it for its label, after the last step.
+        clearTimeout(this.zoomNotifyTimer);
+        this.zoomNotifyTimer = setTimeout(() => void this.dotNetRef?.invokeMethodAsync("OnZoomChanged", this.zoom), 150);
     }
 
     applyZoom(): void {

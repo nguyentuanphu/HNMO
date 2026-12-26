@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.PeriodicTasks;
 
 using System;
+using HNMO.Interfaces;
 
 /// <summary>
 /// The Happy Hour event configuration.
@@ -18,8 +19,12 @@ public class HappyHourConfiguration : PeriodicTaskConfiguration
     {
         TaskDuration = TimeSpan.FromHours(2),
         PreStartMessageDelay = TimeSpan.FromSeconds(0),
-        StartMessage = "Happy Hour event has been started!",
-        EndMessage = "Happy Hour event has ended!",
+        StartMessage = LocalizedString.WithVietnamese(
+            "Happy Hour event has been started!",
+            "Sự kiện giờ vàng đã bắt đầu!"),
+        EndMessage = LocalizedString.WithVietnamese(
+            "Happy Hour event has ended!",
+            "Sự kiện giờ vàng đã kết thúc!"),
         Timetable = GenerateTimeSequence(TimeSpan.FromHours(6), new TimeOnly(2, 0)).ToList(), // 02:00, 08:00, 14:00, 20:00 server time (Season 6/9 server suites)
         ExperienceMultiplier = 1.5f,
         ItemDropBonusPercent = 15,

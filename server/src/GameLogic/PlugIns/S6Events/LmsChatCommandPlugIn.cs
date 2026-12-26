@@ -15,7 +15,7 @@ using HNMO.PlugIns;
 /// <summary>Chat command <c>/lms</c> allowing players to join or check Last Man Standing event status.</summary>
 [Guid("2D1B8F33-5A6C-4C12-901F-6B7D8E9A0123")]
 [PlugIn]
-[Display(Name = "LMS Chat Command (/lms)", Description = "Joins or checks the Last Man Standing arena event.")]
+[Display(Name = nameof(PlugInResources.LmsChatCommandPlugIn_Name), Description = nameof(PlugInResources.LmsChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class LmsChatCommandPlugIn : IChatCommandPlugIn
 {

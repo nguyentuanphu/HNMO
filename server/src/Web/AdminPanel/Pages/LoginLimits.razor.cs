@@ -4,7 +4,10 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.AntiCheat;
@@ -22,6 +25,9 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public partial class LoginLimits : ComponentBase
 {
+    [Inject]
+    private ILogger<LoginLimits> Logger { get; set; } = null!;
+
     private LoginLimitsSettings _settings = new();
     private string _newExceptionIp = string.Empty;
     private int _newExceptionLimit = 8;
@@ -139,7 +145,7 @@ public partial class LoginLimits : ComponentBase
         catch (Exception ex) when (ex is InvalidOperationException or JsonException or NotSupportedException)
         {
             this._hasPersistenceStatus = false;
-            this._statusError = ex.Message;
+            this._statusError = AdminHostError.ForHost(ex, this.Logger, "LoginLimits.LoadAntiCheatStatusAsync failed");
         }
     }
 
@@ -236,9 +242,15 @@ public partial class LoginLimits : ComponentBase
         catch (Exception ex) when (ex is AdminOperationException or InvalidOperationException or JsonException)
         {
             await this.LoadAntiCheatStatusAsync().ConfigureAwait(true);
+            var detail = AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                "Anti-Cheat enforcement update failed after saving login limits",
+                "Check the server logs and try again.",
+                "Vui lòng kiểm tra nhật ký server và thử lại.");
             this.ReportError(L(
-                $"Settings were saved to login-limits.json only, but Anti-Cheat enforcement could not be enabled: {ex.Message}",
-                $"Đã lưu cài đặt vào login-limits.json, nhưng không thể bật thực thi Anti-Cheat: {ex.Message}"));
+                $"Settings were saved to login-limits.json only, but Anti-Cheat enforcement could not be enabled: {detail}",
+                $"Đã lưu cài đặt vào login-limits.json, nhưng không thể bật thực thi Anti-Cheat: {detail}"));
         }
         finally
         {

@@ -495,6 +495,15 @@ public static class AuctionAccountGuardRegistry
         }
     }
 
+    /// <summary>Removes all guards (used by tests, whose databases are deleted afterwards).</summary>
+    internal static void ResetForTests()
+    {
+        lock (Gate)
+        {
+            Guards.Clear();
+        }
+    }
+
     /// <summary>Checks whether any registered auction store has open exposure for <paramref name="loginName"/>.</summary>
     /// <param name="loginName">Account login.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -534,5 +543,12 @@ public static class AuctionStoreRegistry
         ArgumentNullException.ThrowIfNull(store);
         Volatile.Write(ref _current, store);
         AuctionAccountGuardRegistry.Register(store.HasOpenExposureForAccountAsync);
+    }
+
+    /// <summary>Forgets the store and the deletion guards (used by tests, whose databases are deleted afterwards).</summary>
+    internal static void ResetForTests()
+    {
+        Volatile.Write(ref _current, null);
+        AuctionAccountGuardRegistry.ResetForTests();
     }
 }
