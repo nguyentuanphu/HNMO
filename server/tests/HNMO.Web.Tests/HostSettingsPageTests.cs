@@ -233,8 +233,8 @@ public class HostSettingsPageTests
             Assert.That(Label("db-password-new"), Is.EqualTo(vi ? "Mật khẩu cơ sở dữ liệu mới" : "New database password"));
             Assert.That(cut.Find("#season-nine-enabled").ParentElement!.QuerySelector("label")!.GetAttribute("title"), Does.Contain(vi ? "Trình khởi chạy cũng bật" : "The launcher also starts"));
 
-            // A technical setting name stays, its hint is translated.
-            var savePath = cut.FindAll("label").Single(l => l.TextContent.Trim() == "SavePath");
+            // The save folder label and its hint are localized.
+            var savePath = cut.FindAll("label").Single(l => l.TextContent.Trim() == (vi ? "Thư mục lưu dữ liệu" : "Save folder"));
             Assert.That(savePath.GetAttribute("title"), Is.EqualTo(vi ? "Thư mục save chứa hnmo-settings.json và cơ sở dữ liệu" : "Save directory containing hnmo-settings.json and database"));
 
             // No English label is left in Vietnamese.
