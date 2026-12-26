@@ -6,7 +6,7 @@
 <AdminPageTitle>@L("Management devices", "Thiết bị quản lý")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption='@L("Management devices", "Thiết bị quản lý")' />
 <h1>@L("Management devices", "Thiết bị quản lý")</h1>
-<PageHelp Text='@L("Pair remote management devices over your private network with scoped roles, review active sessions, and revoke access at any time.", "Ghép nối thiết bị quản lý từ xa qua mạng riêng với quyền hạn rõ ràng, xem các phiên đang hoạt động và thu hồi quyền bất cứ lúc nào.")' />
+<PageHelp Text='@L("Pair remote management devices over your private network with scoped roles, review active sessions, revoke access at any time, and save the recovery key needed to open encrypted backups kept on paired devices.", "Ghép nối thiết bị quản lý từ xa qua mạng riêng với quyền hạn rõ ràng, xem các phiên đang hoạt động, thu hồi quyền bất cứ lúc nào và lưu khóa khôi phục để mở các bản sao lưu mã hóa giữ trên thiết bị đã ghép nối.")' />
 
 @if (this._accessDenied)
 {
@@ -49,6 +49,66 @@ else
     }
     else
     {
+        @if (this._backupKey is { } backupKey)
+        {
+            <section class="card mb-3 @(backupKey.Saved ? string.Empty : "border-warning")" id="management-devices-backup-key">
+                <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h2 class="h5 mb-0">@L("Encrypted backup recovery key", "Khóa khôi phục bản sao lưu mã hóa")</h2>
+                    @if (backupKey.Saved)
+                    {
+                        <span class="badge bg-success" id="backup-key-status-saved">@L("Saved", "Đã lưu")</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-warning text-dark" id="backup-key-status-unsaved">@L("Not saved yet", "Chưa xác nhận đã lưu")</span>
+                    }
+                </div>
+                <div class="card-body">
+                    <div class="alert @(backupKey.Saved ? "alert-light border" : "alert-warning") py-2 mb-3" role="note" id="backup-key-warning">
+                        @L(
+                            "Store this key somewhere else, not on this computer. If this computer is lost without the key, backups cannot be opened.",
+                            "Cất khóa này ở nơi khác, không phải trên máy này. Mất máy mà không có khóa thì không mở được bản sao.")
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label mb-1" for="remote-backup-key-value">@L("Recovery key", "Khóa khôi phục")</label>
+                        <div class="input-group input-group-sm">
+                            <input type="text"
+                                   readonly
+                                   id="remote-backup-key-value"
+                                   class="form-control font-monospace"
+                                   value="@backupKey.Key" />
+                            <button type="button"
+                                    class="btn btn-outline-secondary"
+                                    id="btn-copy-backup-key"
+                                    title='@L("Copy recovery key to clipboard", "Sao chép khóa khôi phục vào bộ nhớ tạm")'
+                                    disabled="@this._busy"
+                                    @onclick="this.CopyBackupKeyAsync">
+                                @(this._copiedBackupKey ? L("Copied", "Đã sao chép") : L("Copy key", "Sao chép khóa"))
+                            </button>
+                        </div>
+                        <div class="small text-muted mt-1 text-break">
+                            @L("Key ID:", "Mã khóa:") <code id="remote-backup-key-id">@backupKey.KeyId</code>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+                        <button type="button"
+                                class="btn btn-sm @(backupKey.Saved ? "btn-outline-success" : "btn-primary")"
+                                id="btn-confirm-backup-key-saved"
+                                title='@L("Confirm you stored this recovery key somewhere safe outside this computer", "Xác nhận bạn đã cất khóa khôi phục này ở nơi an toàn ngoài máy này")'
+                                disabled="@(this._busy || backupKey.Saved)"
+                                @onclick="this.ConfirmBackupKeySavedAsync">
+                            @L("I saved it", "Tôi đã lưu")
+                        </button>
+                        <a class="small text-decoration-none"
+                           href="server-control"
+                           title='@L("Go to Server control to restore from encrypted backup", "Mở Điều khiển máy chủ để khôi phục từ bản sao lưu mã hóa")'>
+                            @L("Restore from encrypted backup", "Khôi phục từ bản sao lưu mã hóa")
+                        </a>
+                    </div>
+                </div>
+            </section>
+        }
+
         <section class="card mb-3" id="management-devices-pair">
             <div class="card-header">
                 <h2 class="h5 mb-0">@L("Start pairing", "Bắt đầu ghép nối")</h2>

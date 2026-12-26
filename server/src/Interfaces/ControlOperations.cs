@@ -614,6 +614,139 @@ public static class ControlOperations
     }
 
     /// <summary>
+    /// Decrypts an <c>.enc</c> encrypted backup file with <paramref name="recoveryKey"/>, verifies its archive integrity,
+    /// and saves a copy protected with this computer's local backup key into <c>save/backups</c> for restore.
+    /// Leaves all live <c>save/</c> files and databases untouched.
+    /// </summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <param name="encryptedFilePath">Path to the uploaded <c>.enc</c> file.</param>
+    /// <param name="recoveryKey">The recovery key shown on the original computer.</param>
+    /// <param name="utcNow">Optional timestamp override for deterministic filenames in tests.</param>
+    /// <returns>The imported archive metadata and origin info.</returns>
+    public static EncryptedBackupImportResult ImportEncryptedBackup(
+        string saveDirectory,
+        string encryptedFilePath,
+        string recoveryKey,
+        DateTimeOffset? utcNow = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(saveDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(encryptedFilePath);
+        if (RemoteBackup.ParseKey(recoveryKey) is null)
+        {
+            throw new ArgumentException("Invalid recovery key format.", nameof(recoveryKey));
+        }
+
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        var backupsDir = Path.Combine(fullSaveDir, "backups");
+        Directory.CreateDirectory(backupsDir);
+        EnsureNoReparsePointAlongPath(fullSaveDir, backupsDir);
+
+        var tempDecrypted = Path.Combine(backupsDir, $".hnmo-enc-import-{Guid.NewGuid():N}.zip.tmp");
+        try
+        {
+            RemoteBackup.DecryptFile(encryptedFilePath, tempDecrypted, recoveryKey);
+
+            BackupOrigin origin;
+            var isLegacyUnverified = false;
+            using (var zip = ZipFile.OpenRead(tempDecrypted))
+            {
+                try
+                {
+                    VerifyBackupChecksums(zip, allowLegacyUnverified: false);
+                }
+                catch (LegacyBackupUnverifiedException)
+                {
+                    if (!zip.Entries.Any(e => e.FullName.StartsWith("save/", StringComparison.OrdinalIgnoreCase) || string.Equals(e.FullName, "database.sql", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        throw new InvalidDataException("This archive is not a valid HNMO backup.");
+                    }
+
+                    isLegacyUnverified = true;
+                }
+
+                origin = OriginOf(fullSaveDir, zip);
+            }
+
+            var fileName = CreateBackupFileName(utcNow);
+            var targetPath = Path.Combine(backupsDir, fileName);
+            if (File.Exists(targetPath))
+            {
+                var stem = Path.GetFileNameWithoutExtension(fileName);
+                fileName = $"{stem}-{Guid.NewGuid().ToString("N")[..6]}.zip";
+                targetPath = Path.Combine(backupsDir, fileName);
+            }
+
+            var tempOut = targetPath + ".tmp";
+            var computerKey = BackupCrypto.ResolveOrCreateKey();
+            byte[]? plaintext = null;
+            byte[]? encrypted = null;
+            try
+            {
+                plaintext = File.ReadAllBytes(tempDecrypted);
+                encrypted = BackupCrypto.Encrypt(plaintext, computerKey, BackupCrypto.BackupZipContext);
+                using (var fs = new FileStream(tempOut, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    fs.Write(encrypted);
+                    fs.Flush(flushToDisk: true);
+                }
+
+                File.Move(tempOut, targetPath, overwrite: false);
+            }
+            catch
+            {
+                try
+                {
+                    if (File.Exists(tempOut))
+                    {
+                        File.Delete(tempOut);
+                    }
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+
+                throw;
+            }
+            finally
+            {
+                if (plaintext is not null)
+                {
+                    CryptographicOperations.ZeroMemory(plaintext);
+                }
+
+                if (encrypted is not null)
+                {
+                    CryptographicOperations.ZeroMemory(encrypted);
+                }
+
+                CryptographicOperations.ZeroMemory(computerKey);
+            }
+
+            var info = InspectBackupFileInfo(new FileInfo(targetPath), encryptionKey: null);
+            return new EncryptedBackupImportResult(info, origin, isLegacyUnverified);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tempDecrypted))
+                {
+                    File.Delete(tempDecrypted);
+                }
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    /// <summary>
     /// Restores <c>save/</c> files from a backup archive and returns the path to an extracted
     /// <c>database.sql</c> file if one was included. The admin panel's key ring (<c>save/keys/data-protection</c>) comes
     /// back with the other files, before the server is started again. A backup from another HNMO folder

@@ -123,6 +123,64 @@ public class RemoteBackupTests
     [TestCase("0000-0000-0000-0000-0000-0000-0000-0000-0")]
     public void OtherTextIsNoKey(string? text) => Assert.That(RemoteBackup.ParseKey(text), Is.Null);
 
+    /// <summary>Restoring an encrypted .enc backup handles wrong keys, cut files, and right keys on a fresh folder without mutating live data on failure.</summary>
+    [Test]
+    public async Task ImportAndRestoreEncryptedBackup_RejectsWrongKeyAndCutFile_AndRestoresWithRightKeyAsync()
+    {
+        var oldSave = Directory.CreateDirectory(Path.Combine(this._folder, "old-save")).FullName;
+        var freshSave = Directory.CreateDirectory(Path.Combine(this._folder, "fresh-save")).FullName;
+        File.WriteAllText(Path.Combine(oldSave, HostSettingsStore.FileName), """{"PublicAddress":"play.example.test"}""");
+        var oldInstallId = FolderIdentity.ReadOrCreateInstallId(oldSave);
+        var backup = ControlOperations.CreateBackupZip(oldSave, isManual: true);
+        var sourceZip = Path.Combine(oldSave, "backups", backup.FileName);
+
+        var keyState = RemoteBackup.GetOrCreateKey(oldSave);
+        var encPath = Path.Combine(this._folder, "remote-copy.enc");
+        using (var src = File.OpenRead(sourceZip))
+        using (var dst = File.Create(encPath))
+        {
+            var innerKey = BackupCrypto.TryResolveKey()!;
+            var plainZip = BackupCrypto.Decrypt(File.ReadAllBytes(sourceZip), innerKey, BackupCrypto.BackupZipContext);
+            RemoteBackup.Encrypt(new MemoryStream(plainZip), dst, keyState.RecoveryKey);
+        }
+
+        // Wrong recovery key leaves freshSave completely untouched.
+        var wrongKey = RemoteBackup.GetOrCreateKey(Directory.CreateDirectory(Path.Combine(this._folder, "wrong-owner")).FullName).RecoveryKey;
+        Assert.That(
+            () => ControlOperations.ImportEncryptedBackup(freshSave, encPath, wrongKey),
+            Throws.InstanceOf<CryptographicException>());
+        Assert.That(ControlOperations.ListBackups(freshSave), Is.Empty);
+        Assert.That(File.Exists(Path.Combine(freshSave, HostSettingsStore.FileName)), Is.False);
+
+        // Cut / truncated .enc file leaves freshSave untouched and leaves no temp file.
+        var encBytes = File.ReadAllBytes(encPath);
+        var cutPath = Path.Combine(this._folder, "cut.enc");
+        File.WriteAllBytes(cutPath, encBytes[..^32]);
+        Assert.That(
+            () => ControlOperations.ImportEncryptedBackup(freshSave, cutPath, keyState.RecoveryKey),
+            Throws.InstanceOf<CryptographicException>());
+        Assert.That(ControlOperations.ListBackups(freshSave), Is.Empty);
+        Assert.That(Directory.GetFiles(Path.Combine(freshSave, "backups"), "*.tmp"), Is.Empty);
+
+        // Right key decrypts, validates checksums, stages in save/backups, and restores cleanly onto the fresh folder.
+        var imported = ControlOperations.ImportEncryptedBackup(freshSave, encPath, keyState.RecoveryKey);
+        Assert.Multiple(() =>
+        {
+            Assert.That(imported.Origin.FromOtherFolder, Is.True);
+            Assert.That(imported.Origin.BackupHasInstallId, Is.True);
+            Assert.That(imported.Origin.ThisFolderHasInstallId, Is.False);
+            Assert.That(imported.Backup.FileName, Does.EndWith(".zip"));
+        });
+
+        await ControlOperations.RestoreBackupFilesAndStreamSqlAsync(
+            freshSave,
+            imported.Backup.FileName,
+            InstallIdChoice.TakeBackup).ConfigureAwait(false);
+
+        Assert.That(File.ReadAllText(Path.Combine(freshSave, HostSettingsStore.FileName)), Does.Contain("play.example.test"));
+        Assert.That(FolderIdentity.ReadInstallId(freshSave), Is.EqualTo(oldInstallId));
+    }
+
     private static byte[] Encrypt(byte[] backup, string key)
     {
         using var output = new MemoryStream();

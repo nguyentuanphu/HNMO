@@ -32,6 +32,7 @@ internal static class RemoteBackupExport
         }
 
         var temp = Path.Combine(saveDir, $"{TempPrefix}{Guid.NewGuid():N}.tmp");
+        var handedOff = false;
         try
         {
             if (refusal() is { } refused)
@@ -83,7 +84,9 @@ internal static class RemoteBackupExport
                 ctx.Response.Headers["x-backup-size-bytes"] = file.Length.ToString(CultureInfo.InvariantCulture);
                 ctx.Response.Headers["x-backup-created-utc"] = createdUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
                 ctx.Response.Headers["x-backup-key-id"] = RemoteBackup.GetKeyId(state.RecoveryKey);
-                return Results.Stream(file, "application/octet-stream");
+                var releasingStream = new GateReleasingStream(file, OneAtATime);
+                handedOff = true;
+                return Results.Stream(releasingStream, "application/octet-stream");
             }
             catch
             {
@@ -104,7 +107,10 @@ internal static class RemoteBackupExport
         }
         finally
         {
-            OneAtATime.Release();
+            if (!handedOff)
+            {
+                OneAtATime.Release();
+            }
         }
     }
 
@@ -131,6 +137,80 @@ internal static class RemoteBackupExport
         "backup_in_progress",
         "Another backup is already in progress.",
         "Đang có một tiến trình sao lưu khác.");
+
+    private sealed class GateReleasingStream(Stream inner, SemaphoreSlim gate) : Stream
+    {
+        private int _released;
+
+        public override bool CanRead => inner.CanRead;
+
+        public override bool CanSeek => inner.CanSeek;
+
+        public override bool CanWrite => false;
+
+        public override long Length => inner.Length;
+
+        public override long Position
+        {
+            get => inner.Position;
+            set => inner.Position = value;
+        }
+
+        public override void Flush() => inner.Flush();
+
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+
+        public override int Read(Span<byte> buffer) => inner.Read(buffer);
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            inner.ReadAsync(buffer, offset, count, cancellationToken);
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            inner.ReadAsync(buffer, cancellationToken);
+
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            try
+            {
+                if (disposing)
+                {
+                    inner.Dispose();
+                }
+            }
+            finally
+            {
+                if (Interlocked.Exchange(ref this._released, 1) == 0)
+                {
+                    gate.Release();
+                }
+
+                base.Dispose(disposing);
+            }
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            try
+            {
+                await inner.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                if (Interlocked.Exchange(ref this._released, 1) == 0)
+                {
+                    gate.Release();
+                }
+
+                await base.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
 
     private static BackupInfo? FindFresh(string saveDir)
         => ControlOperations.ListBackups(saveDir)

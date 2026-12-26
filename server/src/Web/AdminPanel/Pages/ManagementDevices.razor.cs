@@ -13,10 +13,12 @@ using System.Threading;
 using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
 using QRCoder;
 
 /// <summary>
@@ -40,6 +42,8 @@ public partial class ManagementDevices : ComponentBase, IDisposable
     private PairingStartDto? _activePairing;
     private string? _activePairingQrSvg;
     private PairedDeviceDto? _confirmRevokeDevice;
+    private RemoteBackupKeyDto? _backupKey;
+    private bool _copiedBackupKey;
     private string _selectedRole = "Viewer";
     private string? _error;
     private string? _message;
@@ -62,6 +66,9 @@ public partial class ManagementDevices : ComponentBase, IDisposable
 
     [Inject]
     private AuthenticationStateProvider? AuthenticationStateProvider { get; set; }
+
+    [Inject]
+    private IJSRuntime? JsRuntime { get; set; }
 
     private HttpClient Http => this.Client ?? SharedHttp;
 
@@ -93,6 +100,13 @@ public partial class ManagementDevices : ComponentBase, IDisposable
 
     private async Task<bool> IsAdministratorAsync()
     {
+        if (this.Services?.GetService<AdminAuditSettings>() is { IsDemo: true } demo
+            && this.Services.GetService<AdminUserAvailabilityService>() is { } availability
+            && demo.IsOpenDemo(await availability.AnyUserExistsAsync().ConfigureAwait(true)))
+        {
+            return true;
+        }
+
         if (this.AuthenticationStateProvider is null)
         {
             return false;
@@ -218,6 +232,7 @@ public partial class ManagementDevices : ComponentBase, IDisposable
             this._devices = payload?.Devices ?? [];
             this._error = null;
             this._launcherUnreachable = false;
+            await this.RefreshBackupKeyAsync().ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -346,6 +361,105 @@ public partial class ManagementDevices : ComponentBase, IDisposable
             this._busy = false;
         }
     }
+
+    private async Task RefreshBackupKeyAsync()
+    {
+        try
+        {
+            using var request = CreateLauncherRequest(HttpMethod.Get, "/api/control/remote-backup-key");
+            using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            if (!response.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            var keyDto = await response.Content.ReadFromJsonAsync<RemoteBackupKeyDto>(cancellationToken: this._stop.Token).ConfigureAwait(true);
+            if (keyDto is not null && !string.IsNullOrWhiteSpace(keyDto.Key) && !string.IsNullOrWhiteSpace(keyDto.KeyId))
+            {
+                this._backupKey = keyDto;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            // Keep paired-devices panel usable when an older launcher or stub test omits the key endpoint.
+        }
+    }
+
+    private async Task ConfirmBackupKeySavedAsync()
+    {
+        if (this._accessDenied || !await this.IsAdministratorAsync().ConfigureAwait(true))
+        {
+            this._accessDenied = true;
+            return;
+        }
+
+        var keyInfo = this._backupKey;
+        if (keyInfo is null || string.IsNullOrWhiteSpace(keyInfo.KeyId))
+        {
+            return;
+        }
+
+        this._busy = true;
+        this._error = null;
+        this._message = null;
+        try
+        {
+            using var request = CreateLauncherRequest(HttpMethod.Post, "/api/control/remote-backup-key/saved", new { keyId = keyInfo.KeyId });
+            using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            if (!response.IsSuccessStatusCode)
+            {
+                await this.RefreshBackupKeyAsync().ConfigureAwait(true);
+                this._error = L(
+                    "Could not confirm the recovery key. Reload and verify the current key.",
+                    "Không thể xác nhận khóa khôi phục. Hãy tải lại và kiểm tra khóa hiện tại.");
+                return;
+            }
+
+            this._backupKey = keyInfo with { Saved = true };
+            this._message = L(
+                "Saved confirmation recorded. Keep that recovery key safely off this computer.",
+                "Đã ghi nhận bạn đã lưu khóa khôi phục. Hãy giữ khóa đó an toàn bên ngoài máy chủ này.");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            this._error = L("Unable to reach the local launcher.", "Không thể kết nối trình khởi chạy trên máy.");
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    private async Task CopyBackupKeyAsync()
+    {
+        var key = this._backupKey?.Key;
+        if (string.IsNullOrWhiteSpace(key) || this.JsRuntime is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await this.JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", key).ConfigureAwait(true);
+            this._copiedBackupKey = true;
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        {
+            this._copiedBackupKey = false;
+            this._error = L("Could not copy automatically. Select the key box and press Ctrl+C.", "Không thể tự sao chép. Hãy chọn ô khóa và nhấn Ctrl+C.");
+        }
+    }
+
+    private sealed record RemoteBackupKeyDto(
+        string Key,
+        string KeyId,
+        bool Saved);
 
     private sealed record DeviceListResponseDto(List<PairedDeviceDto>? Devices);
 

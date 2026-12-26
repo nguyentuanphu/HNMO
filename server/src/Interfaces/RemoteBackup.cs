@@ -255,6 +255,43 @@ public static class RemoteBackup
         }
     }
 
+    /// <summary>Decrypts an encrypted backup file written by <see cref="Encrypt"/> and deletes any partial output on failure.</summary>
+    /// <param name="sourceFile">The encrypted <c>.enc</c> source path.</param>
+    /// <param name="destinationFile">The destination <c>.zip</c> path.</param>
+    /// <param name="recoveryKey">The recovery key.</param>
+    public static void DecryptFile(string sourceFile, string destinationFile, string recoveryKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceFile);
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationFile);
+        ArgumentNullException.ThrowIfNull(recoveryKey);
+
+        try
+        {
+            using var input = File.OpenRead(sourceFile);
+            using var output = new FileStream(destinationFile, FileMode.Create, FileAccess.Write, FileShare.None);
+            Decrypt(input, output, recoveryKey);
+            output.Flush(flushToDisk: true);
+        }
+        catch
+        {
+            try
+            {
+                if (File.Exists(destinationFile))
+                {
+                    File.Delete(destinationFile);
+                }
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+
+            throw;
+        }
+    }
+
     private static byte[] Nonce(ulong number, bool isLast)
     {
         var nonce = new byte[NonceSize];

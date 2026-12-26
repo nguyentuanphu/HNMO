@@ -915,4 +915,10 @@ public partial class ServerControl : ComponentBase, IDisposable
     private sealed record PortsSummaryDto(int Web, int Admin, int ConnectServer, int Database);
 
     private sealed record PortStatusDto(string Service, int Port, bool Listening, string? Owner);
+
+    private async Task OnEncryptedBackupRestoredAsync()
+    {
+        await this.RefreshAsync(false).ConfigureAwait(true);
+        await this.LoadOldWorldsAsync().ConfigureAwait(true);
+    }
 }

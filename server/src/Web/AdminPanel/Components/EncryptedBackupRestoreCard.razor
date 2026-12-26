@@ -1,0 +1,161 @@
+@using System.Globalization
+@using HNMO.Interfaces
+
+<section class="card mb-3" id="encrypted-backup-restore-card">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 mb-0">@L("Restore from encrypted backup", "Khôi phục từ bản sao lưu mã hóa")</h2>
+        <span class="small text-muted">.enc</span>
+    </div>
+    <div class="card-body">
+        <p class="small text-muted mb-3">
+            @L(
+                "Lost the old computer or starting fresh? Choose an encrypted backup (.enc) saved on a paired device and enter its recovery key to bring back your settings, worlds, and player accounts.",
+                "Mất máy cũ hoặc cài mới trên máy khác? Chọn bản sao lưu mã hóa (.enc) đã lưu trên thiết bị ghép nối và nhập khóa khôi phục để lấy lại cài đặt, thế giới và tài khoản người chơi.")
+        </p>
+
+        @if (!string.IsNullOrEmpty(this._error))
+        {
+            <div class="alert alert-warning py-2 mb-3" role="alert" id="encrypted-restore-error">@this._error</div>
+        }
+
+        @if (!string.IsNullOrEmpty(this._message))
+        {
+            <div class="alert alert-success py-2 mb-3" role="status" id="encrypted-restore-success">@this._message</div>
+        }
+
+        @if (this._launcherUnavailable)
+        {
+            <div class="alert alert-info py-2 mb-0" role="status" id="encrypted-restore-launcher-unavailable">
+                @L(
+                    $"Start Admin Panel through the HNMO launcher on this computer ({HostSettingsStore.LauncherWebPortVariableName}) to unlock and restore an encrypted backup.",
+                    $"Hãy mở trang quản trị qua trình khởi chạy HNMO trên máy này ({HostSettingsStore.LauncherWebPortVariableName}) để mở khóa và khôi phục bản sao lưu mã hóa.")
+            </div>
+        }
+        else if (this._pendingOriginFile is { } originFile)
+        {
+            <div class="alert alert-warning mb-0" id="encrypted-restore-origin-choice" role="alert">
+                <p class="mb-2">
+                    @L(
+                        $"Backup '{originFile}' came from another HNMO folder or computer. Take the backed-up server ID when replacing a lost computer, or keep this folder's ID to run side by side.",
+                        $"Bản sao lưu '{originFile}' đến từ thư mục hoặc máy chủ HNMO khác. Hãy dùng danh tính của bản sao lưu khi thay máy đã mất, hoặc giữ danh tính thư mục này nếu chạy song song.")
+                </p>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-primary"
+                            id="btn-encrypted-restore-take-id"
+                            title='@L("Restore and adopt the server ID from the backup", "Khôi phục và dùng danh tính máy chủ từ bản sao lưu")'
+                            disabled="@this._busy"
+                            @onclick='() => this.ExecuteRestoreAsync(originFile, "takeBackup")'>
+                        @L("Use backed-up server ID and restore", "Dùng danh tính bản sao lưu và khôi phục")
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            id="btn-encrypted-restore-keep-id"
+                            title='@L("Restore while keeping this folder\u0027s server ID", "Khôi phục nhưng giữ nguyên danh tính thư mục này")'
+                            disabled="@this._busy"
+                            @onclick='() => this.ExecuteRestoreAsync(originFile, "keepThisFolder")'>
+                        @L("Keep this folder's ID and restore", "Giữ danh tính thư mục này và khôi phục")
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-link text-secondary"
+                            id="btn-encrypted-restore-cancel"
+                            title='@L("Cancel this restore", "Hủy khôi phục này")'
+                            disabled="@this._busy"
+                            @onclick="this.CancelPendingRestore">
+                        @L("Cancel", "Hủy")
+                    </button>
+                </div>
+            </div>
+        }
+        else if (this._pendingMissingRealmsFile is { } missingFile)
+        {
+            <div class="alert alert-warning mb-0" id="encrypted-restore-missing-realms" role="alert">
+                <p class="mb-2">
+                    @L(
+                        $"Backup '{missingFile}' does not include every realm database currently configured on this server. Restore it anyway?",
+                        $"Bản sao lưu '{missingFile}' không chứa đủ mọi cơ sở dữ liệu cụm máy chủ hiện có. Vẫn khôi phục chứ?")
+                </p>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-danger"
+                            id="btn-encrypted-restore-anyway"
+                            title='@L("Proceed with restoring this backup despite missing realms", "Tiếp tục khôi phục dù thiếu cơ sở dữ liệu cụm")'
+                            disabled="@this._busy"
+                            @onclick="this.RestoreMissingRealmsAnywayAsync">
+                        @L("Restore anyway", "Vẫn khôi phục")
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            id="btn-encrypted-restore-missing-cancel"
+                            title='@L("Cancel this restore", "Hủy khôi phục này")'
+                            disabled="@this._busy"
+                            @onclick="this.CancelPendingRestore">
+                        @L("Cancel", "Hủy")
+                    </button>
+                </div>
+            </div>
+        }
+        else if (this._pendingLegacyFile is { } legacyFile)
+        {
+            <div class="alert alert-warning mb-0" id="encrypted-restore-legacy" role="alert">
+                <p class="mb-2">
+                    @L(
+                        $"Backup '{legacyFile}' uses an older format without file checksums. Restore it anyway?",
+                        $"Bản sao lưu '{legacyFile}' dùng định dạng cũ chưa có mã kiểm tra tệp. Vẫn khôi phục chứ?")
+                </p>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-danger"
+                            id="btn-encrypted-restore-legacy-yes"
+                            title='@L("Restore this older unverified backup anyway", "Vẫn khôi phục bản sao lưu cũ chưa kiểm tra này")'
+                            disabled="@this._busy"
+                            @onclick="this.RestoreLegacyAnywayAsync">
+                        @L("Restore legacy backup anyway", "Vẫn khôi phục bản cũ")
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            id="btn-encrypted-restore-legacy-cancel"
+                            title='@L("Cancel this restore", "Hủy khôi phục này")'
+                            disabled="@this._busy"
+                            @onclick="this.CancelPendingRestore">
+                        @L("Cancel", "Hủy")
+                    </button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-md-5">
+                    <label class="form-label mb-1" for="encrypted-restore-file">@L("Encrypted backup file (.enc)", "Tệp sao lưu mã hóa (.enc)")</label>
+                    <Microsoft.AspNetCore.Components.Forms.InputFile id="encrypted-restore-file"
+                                                                     OnChange="this.OnFileSelected"
+                                                                     accept=".enc"
+                                                                     class="form-control form-control-sm"
+                                                                     disabled="@this._busy" />
+                </div>
+                <div class="col-12 col-md-4">
+                    <label class="form-label mb-1" for="encrypted-restore-key">@L("Recovery key", "Khóa khôi phục")</label>
+                    <input type="text"
+                           id="encrypted-restore-key"
+                           class="form-control form-control-sm font-monospace"
+                           placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+                           disabled="@this._busy"
+                           @bind="this._recoveryKey" />
+                </div>
+                <div class="col-12 col-md-3 d-grid">
+                    <button type="button"
+                            class="btn btn-sm btn-primary"
+                            id="btn-restore-encrypted-submit"
+                            title='@L("Unlock the .enc file with the recovery key and restore HNMO", "Mở khóa tệp .enc bằng khóa khôi phục và khôi phục HNMO")'
+                            disabled="@this._busy"
+                            @onclick="this.SubmitAsync">
+                        @(this._busy
+                            ? L("Restoring...", "Đang khôi phục...")
+                            : L("Restore from encrypted backup", "Khôi phục từ bản sao lưu mã hóa"))
+                    </button>
+                </div>
+            </div>
+        }
+    </div>
+</section>

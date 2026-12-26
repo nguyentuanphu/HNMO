@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -213,6 +213,8 @@ internal sealed record ControlServiceRequest(string Action);
 internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null, bool AllowMissingRealms = false, bool AllowLegacyUnverified = false);
 
 internal sealed record ControlSnapshotActionRequest(string SnapshotId, bool Confirm = false);
+
+internal sealed record ControlConfirmBackupKeyRequest(string? KeyId);
 
 
 internal static class ControlEndpoints
@@ -1629,6 +1631,67 @@ internal static class ControlEndpoints
                     "Không tìm thấy thiết bị đã ghép nối.");
         });
 
+        app.MapGet("/api/control/remote-backup-key", (HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var state = RemoteBackup.GetOrCreateKey(saveDir);
+            return Results.Ok(new
+            {
+                key = state.RecoveryKey,
+                keyId = RemoteBackup.GetKeyId(state.RecoveryKey),
+                saved = state.IsSaved,
+            });
+        });
+
+        app.MapPost("/api/control/remote-backup-key/saved", async (HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            ControlConfirmBackupKeyRequest? req = null;
+            try
+            {
+                req = await ctx.Request.ReadFromJsonAsync<ControlConfirmBackupKeyRequest>(ctx.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                return Results.BadRequest(new
+                {
+                    ok = false,
+                    messageKey = "invalidJson",
+                    message = "Request body must be valid JSON.",
+                    messageEn = "Request body must be valid JSON.",
+                    messageVi = "Nội dung yêu cầu phải là JSON hợp lệ.",
+                });
+            }
+
+            if (!RemoteBackup.ConfirmKeySaved(saveDir, req?.KeyId))
+            {
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = "keyMismatch",
+                    message = "The recovery key changed. Reload this page and save the current key.",
+                    messageEn = "The recovery key changed. Reload this page and save the current key.",
+                    messageVi = "Khóa khôi phục đã thay đổi. Hãy tải lại trang và lưu khóa hiện tại.",
+                });
+            }
+
+            var state = RemoteBackup.GetOrCreateKey(saveDir);
+            return Results.Ok(new
+            {
+                ok = true,
+                keyId = RemoteBackup.GetKeyId(state.RecoveryKey),
+                saved = state.IsSaved,
+            });
+        });
+
         ControlV2Endpoints.Map(
             app,
             launcher,
@@ -1998,6 +2061,165 @@ internal static class ControlEndpoints
                 }
             }
         });
+
+        app.MapPost("/api/control/backups/import-encrypted", async (HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            const long MaxEncryptedUploadBytes = 268_435_456;
+            if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
+            {
+                bodyLimit.MaxRequestBodySize = MaxEncryptedUploadBytes;
+            }
+
+            var hnmoRoot = Path.GetFullPath(Path.Combine(contentRoot, ".."));
+            if (updater.IsBusy || (launcher?.IsRestoreBlockedByUpdate(null, saveDir) ?? UpdateApplier.IsForwardUpdateActive(hnmoRoot)))
+            {
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = "restoreBlockedByUpdate",
+                    messageEn = "Cannot restore an encrypted backup while an update is in progress.",
+                    messageVi = "Không thể khôi phục bản sao lưu mã hóa trong khi đang cập nhật.",
+                    message = "Cannot restore an encrypted backup while an update is in progress. / Không thể khôi phục bản sao lưu mã hóa trong khi đang cập nhật.",
+                });
+            }
+
+            if (ControlOperations.IsRestoreInProgress || ControlOperations.IsBackupInProgress)
+            {
+                var backupBusy = ControlOperations.IsBackupInProgress;
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = backupBusy ? "backupInProgress" : "restoreInProgress",
+                    messageEn = backupBusy
+                        ? "Another backup is in progress. Wait for it to finish and try again."
+                        : "Another restore is already in progress.",
+                    messageVi = backupBusy
+                        ? "Đang có một tiến trình sao lưu khác. Hãy chờ xong rồi thử lại."
+                        : "Đang có một tiến trình khôi phục khác.",
+                    message = backupBusy
+                        ? "Another backup is in progress. / Đang có một tiến trình sao lưu khác."
+                        : "Another restore is already in progress. / Đang có một tiến trình khôi phục khác.",
+                });
+            }
+
+            if (!ctx.Request.HasFormContentType)
+            {
+                return Results.BadRequest(new
+                {
+                    ok = false,
+                    messageKey = "missingBackupFile",
+                    messageEn = "Choose an encrypted backup file (.enc) and enter the recovery key.",
+                    messageVi = "Hãy chọn tệp sao lưu mã hóa (.enc) và nhập khóa khôi phục.",
+                    message = "Choose an encrypted backup file (.enc) and enter the recovery key. / Hãy chọn tệp sao lưu mã hóa (.enc) và nhập khóa khôi phục.",
+                });
+            }
+
+            IFormCollection form;
+            try
+            {
+                form = await ctx.Request.ReadFormAsync(
+                    new Microsoft.AspNetCore.Http.Features.FormOptions
+                    {
+                        MultipartBodyLengthLimit = MaxEncryptedUploadBytes,
+                        ValueLengthLimit = 4096,
+                    },
+                    ctx.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or Microsoft.AspNetCore.Http.BadHttpRequestException)
+            {
+                return Results.BadRequest(new
+                {
+                    ok = false,
+                    messageKey = "encryptedBackupInvalid",
+                    messageEn = "Could not read the uploaded encrypted backup file.",
+                    messageVi = "Không đọc được tệp sao lưu mã hóa đã tải lên.",
+                    message = "Could not read the uploaded encrypted backup file. / Không đọc được tệp sao lưu mã hóa đã tải lên.",
+                });
+            }
+
+            var recoveryKey = form["recoveryKey"].ToString().Trim();
+            if (RemoteBackup.ParseKey(recoveryKey) is null)
+            {
+                return Results.BadRequest(new
+                {
+                    ok = false,
+                    messageKey = "invalidRecoveryKey",
+                    messageEn = "Invalid recovery key format. Check every character and try again.",
+                    messageVi = "Định dạng khóa khôi phục không hợp lệ. Hãy kiểm tra lại từng ký tự rồi thử lại.",
+                    message = "Invalid recovery key format. / Định dạng khóa khôi phục không hợp lệ.",
+                });
+            }
+
+            var uploaded = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
+            if (uploaded is null || uploaded.Length <= 0)
+            {
+                return Results.BadRequest(new
+                {
+                    ok = false,
+                    messageKey = "missingBackupFile",
+                    messageEn = "Choose a non-empty encrypted backup file (.enc).",
+                    messageVi = "Hãy chọn tệp sao lưu mã hóa (.enc) hợp lệ và không rỗng.",
+                    message = "Choose a non-empty encrypted backup file (.enc). / Hãy chọn tệp sao lưu mã hóa (.enc) hợp lệ.",
+                });
+            }
+
+            var backupsDir = Path.Combine(saveDir, "backups");
+            Directory.CreateDirectory(backupsDir);
+            var tempEncPath = Path.Combine(backupsDir, $".hnmo-enc-upload-{Guid.NewGuid():N}.tmp");
+            try
+            {
+                await using (var target = new FileStream(tempEncPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    await using var source = uploaded.OpenReadStream();
+                    await source.CopyToAsync(target, ctx.RequestAborted).ConfigureAwait(false);
+                    await target.FlushAsync(ctx.RequestAborted).ConfigureAwait(false);
+                }
+
+                var imported = ControlOperations.ImportEncryptedBackup(saveDir, tempEncPath, recoveryKey);
+                return Results.Ok(new
+                {
+                    ok = true,
+                    fileName = imported.Backup.FileName,
+                    databases = imported.Backup.Databases,
+                    hasDatabaseDump = imported.Backup.HasDatabaseDump,
+                    fromOtherFolder = imported.Origin.FromOtherFolder,
+                    backupHasInstallId = imported.Origin.BackupHasInstallId,
+                    thisFolderHasInstallId = imported.Origin.ThisFolderHasInstallId,
+                    isLegacyUnverified = imported.IsLegacyUnverified,
+                });
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                return Results.BadRequest(new
+                {
+                    ok = false,
+                    messageKey = "encryptedBackupDecryptFailed",
+                    messageEn = "Could not open this encrypted backup. Check that the recovery key is right and the file is complete (not cut off).",
+                    messageVi = "Không thể mở bản sao lưu mã hóa này. Hãy kiểm tra lại khóa khôi phục có đúng không và tệp có đầy đủ, không bị cắt dở hay không.",
+                    message = "Could not open this encrypted backup. Check that the recovery key is right and the file is complete (not cut off).",
+                });
+            }
+            catch (InvalidDataException)
+            {
+                return Results.BadRequest(new
+                {
+                    ok = false,
+                    messageKey = "encryptedBackupInvalid",
+                    messageEn = "This file is not a valid or intact HNMO encrypted backup.",
+                    messageVi = "Tệp này không phải bản sao lưu mã hóa HNMO hợp lệ hoặc đã bị hỏng.",
+                    message = "This file is not a valid or intact HNMO encrypted backup. / Tệp này không phải bản sao lưu mã hóa HNMO hợp lệ hoặc đã bị hỏng.",
+                });
+            }
+            finally
+            {
+                TryDeleteFile(tempEncPath);
+            }
+        }).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(268_435_456));
 
         app.MapGet("/api/control/backup-origin", (HttpContext ctx, string file) =>
         {

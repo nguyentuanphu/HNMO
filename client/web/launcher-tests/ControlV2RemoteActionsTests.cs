@@ -172,6 +172,326 @@ public class ControlV2RemoteActionsTests
         }
     }
 
+    /// <summary>Holds the export gate until the encrypted stream finishes so a second request cannot sweep its temp file mid-stream.</summary>
+    [Test]
+    public async Task ConcurrentEncryptedExport_HoldsLockUntilStreamCompletesAsync()
+    {
+        var previous = BackupCrypto.EnvKeyOverrideForTests;
+        BackupCrypto.EnvKeyOverrideForTests = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        var save = Directory.CreateTempSubdirectory("hnmo-export-gate-").FullName;
+        try
+        {
+            var dump = Path.Combine(save, "dump.tmp");
+            File.WriteAllText(dump, "-- PostgreSQL database dump\n");
+            var created = ControlOperations.CreateBackupZip(save, dump, isManual: true);
+
+            var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+            var firstBodyEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseFirstBody = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var firstBuffer = new MemoryStream();
+            var firstCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = services };
+            firstCtx.Response.Body = new BlockingWriteStream(firstBuffer, firstBodyEntered, releaseFirstBody);
+
+            var firstResult = await RemoteBackupExport.SendAsync(
+                firstCtx,
+                save,
+                () => null,
+                _ => Task.FromResult(created),
+                NullLogger.Instance);
+            var firstStreamTask = firstResult.ExecuteAsync(firstCtx);
+
+            // Wait until the response stream is actively being written out (not yet disposed).
+            await firstBodyEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.That(Directory.GetFiles(save, "remote-backup-export-*"), Has.Length.EqualTo(1));
+
+            // A concurrent request must be refused (409 backup_in_progress) and must NOT delete the active temp file.
+            var secondCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = services };
+            secondCtx.Response.Body = new MemoryStream();
+            var secondResult = await RemoteBackupExport.SendAsync(
+                secondCtx,
+                save,
+                () => null,
+                _ => Task.FromResult(created),
+                NullLogger.Instance);
+            await secondResult.ExecuteAsync(secondCtx);
+            Assert.That(secondCtx.Response.StatusCode, Is.EqualTo((int)HttpStatusCode.Conflict));
+            Assert.That(Directory.GetFiles(save, "remote-backup-export-*"), Has.Length.EqualTo(1), "active temp file must survive overlapping call");
+
+            // Finish first stream and verify cleanup + decryption + subsequent request works.
+            releaseFirstBody.TrySetResult();
+            await firstStreamTask.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.That(Directory.GetFiles(save, "remote-backup-export-*"), Is.Empty);
+
+            var state = RemoteBackup.GetOrCreateKey(save);
+            using var opened = new MemoryStream();
+            RemoteBackup.Decrypt(new MemoryStream(firstBuffer.ToArray()), opened, state.RecoveryKey);
+            using var zip = new ZipArchive(opened);
+            Assert.That(zip.GetEntry("database.sql"), Is.Not.Null);
+
+            var thirdCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = services };
+            var thirdBuffer = new MemoryStream();
+            thirdCtx.Response.Body = thirdBuffer;
+            var thirdResult = await RemoteBackupExport.SendAsync(
+                thirdCtx,
+                save,
+                () => null,
+                _ => Task.FromResult(created),
+                NullLogger.Instance);
+            await thirdResult.ExecuteAsync(thirdCtx);
+            Assert.That(thirdCtx.Response.StatusCode, Is.EqualTo((int)HttpStatusCode.OK));
+            Assert.That(thirdBuffer.Length, Is.GreaterThan(0));
+            Assert.That(Directory.GetFiles(save, "remote-backup-export-*"), Is.Empty);
+        }
+        finally
+        {
+            BackupCrypto.EnvKeyOverrideForTests = previous;
+            try
+            {
+                Directory.Delete(save, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    private sealed class BlockingWriteStream(MemoryStream inner, TaskCompletionSource entered, TaskCompletionSource release) : Stream
+    {
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => inner.Length;
+
+        public override long Position
+        {
+            get => inner.Position;
+            set => inner.Position = value;
+        }
+
+        public override void Flush() => inner.Flush();
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            entered.TrySetResult();
+            release.Task.GetAwaiter().GetResult();
+            inner.Write(buffer, offset, count);
+        }
+
+        public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            entered.TrySetResult();
+            await release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await inner.WriteAsync(buffer.AsMemory(offset, count), cancellationToken).ConfigureAwait(false);
+        }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            entered.TrySetResult();
+            await release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await inner.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Recovery key stays host-only (never sent to paired receivers), confirms saved state, and restores an .enc file on a fresh server only with the right key and an intact file.</summary>
+    [Test]
+    public async Task RecoveryKeyAndEncryptedRestoreEndpoints_EnforceHostOnlyAndDecryptProperlyAsync()
+    {
+        var previous = BackupCrypto.EnvKeyOverrideForTests;
+        BackupCrypto.EnvKeyOverrideForTests = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        var oldDir = Directory.CreateTempSubdirectory("hnmo-enc-src-");
+        var freshDir = Directory.CreateTempSubdirectory("hnmo-enc-fresh-");
+        try
+        {
+            File.WriteAllText(Path.Combine(oldDir.FullName, HostSettingsStore.FileName), """{"PublicAddress":"restored.example.test"}""");
+            var oldInstallId = FolderIdentity.ReadOrCreateInstallId(oldDir.FullName);
+
+            var options = new LauncherOptions
+            {
+                HostSetupToken = Token,
+                SavePath = oldDir.FullName,
+                SettingsFilePath = Path.Combine(oldDir.FullName, HostSettingsStore.FileName),
+                WebPort = 8080,
+                DatabasePort = 1,
+                AdminUrl = "http://127.0.0.1:18095",
+            };
+
+            string recoveryKey;
+            byte[] encBytes;
+
+            // 1. Old server exposes recovery key ONLY to loopback host token, confirms saved, and exports encrypted .enc.
+            {
+                var builder = WebApplication.CreateBuilder();
+                builder.Logging.ClearProviders();
+                builder.WebHost.UseUrls("http://127.0.0.1:0");
+                builder.Services.AddHttpClient();
+                await using var oldApp = builder.Build();
+                using var http = new HttpClient();
+                ControlEndpoints.Map(oldApp, launcher: null, maintenance: null, options, oldDir.FullName, oldDir.FullName, http, NullLogger.Instance);
+                await oldApp.StartAsync();
+                try
+                {
+                    var address = oldApp.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                    var devices = new PairedDeviceStore(Path.Combine(oldDir.FullName, ControlOperations.PairedDevicesFileName));
+                    var adminToken = devices.RedeemPairing(devices.StartPairing("Administrator").Code, "RemoteReceiver", "127.0.0.1").Device!.Token;
+
+                    using var receiverClient = new HttpClient { BaseAddress = new Uri(address) };
+                    receiverClient.DefaultRequestHeaders.Authorization = new("Bearer", adminToken);
+
+                    // Paired remote Administrator must never obtain or confirm the recovery key.
+                    using (var deniedGet = await receiverClient.GetAsync("/api/control/remote-backup-key"))
+                    {
+                        Assert.That(deniedGet.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+                    }
+
+                    using (var deniedPost = await receiverClient.PostAsJsonAsync("/api/control/remote-backup-key/saved", new { keyId = "any" }))
+                    {
+                        Assert.That(deniedPost.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+                    }
+
+                    // Loopback host token reads and confirms the key.
+                    using var hostClient = new HttpClient { BaseAddress = new Uri(address) };
+                    hostClient.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Token);
+
+                    using var keyRes = await hostClient.GetAsync("/api/control/remote-backup-key");
+                    Assert.That(keyRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                    using var keyDoc = JsonDocument.Parse(await keyRes.Content.ReadAsStringAsync());
+                    recoveryKey = keyDoc.RootElement.GetProperty("key").GetString()!;
+                    var keyId = keyDoc.RootElement.GetProperty("keyId").GetString()!;
+                    Assert.That(keyDoc.RootElement.GetProperty("saved").GetBoolean(), Is.False);
+
+                    using (var badConfirm = await hostClient.PostAsJsonAsync("/api/control/remote-backup-key/saved", new { keyId = "WRONGID" }))
+                    {
+                        Assert.That(badConfirm.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+                    }
+
+                    using (var okConfirm = await hostClient.PostAsJsonAsync("/api/control/remote-backup-key/saved", new { keyId }))
+                    {
+                        Assert.That(okConfirm.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                    }
+
+                    using var keyResAfter = await hostClient.GetAsync("/api/control/remote-backup-key");
+                    using var keyDocAfter = JsonDocument.Parse(await keyResAfter.Content.ReadAsStringAsync());
+                    Assert.That(keyDocAfter.RootElement.GetProperty("saved").GetBoolean(), Is.True);
+
+                    // Create a backup archive and seal it as .enc with the recovery key.
+                    var backup = ControlOperations.CreateBackupZip(oldDir.FullName, isManual: true);
+                    var zipPath = Path.Combine(oldDir.FullName, "backups", backup.FileName);
+                    var plainZip = BackupCrypto.Decrypt(File.ReadAllBytes(zipPath), BackupCrypto.TryResolveKey()!, BackupCrypto.BackupZipContext);
+                    using var encMs = new MemoryStream();
+                    RemoteBackup.Encrypt(new MemoryStream(plainZip), encMs, recoveryKey);
+                    encBytes = encMs.ToArray();
+                }
+                finally
+                {
+                    await oldApp.StopAsync();
+                }
+            }
+
+            // 2. Fresh computer without any data restores using /api/control/backups/import-encrypted + /api/control/restore.
+            {
+                var freshOptions = new LauncherOptions
+                {
+                    HostSetupToken = Token,
+                    SavePath = freshDir.FullName,
+                    SettingsFilePath = Path.Combine(freshDir.FullName, HostSettingsStore.FileName),
+                    WebPort = 8080,
+                    DatabasePort = 1,
+                    AdminUrl = "http://127.0.0.1:18095",
+                };
+                var builder = WebApplication.CreateBuilder();
+                builder.Logging.ClearProviders();
+                builder.WebHost.UseUrls("http://127.0.0.1:0");
+                builder.Services.AddHttpClient();
+                await using var freshApp = builder.Build();
+                using var http = new HttpClient();
+                ControlEndpoints.Map(freshApp, launcher: null, maintenance: null, freshOptions, freshDir.FullName, freshDir.FullName, http, NullLogger.Instance);
+                await freshApp.StartAsync();
+                try
+                {
+                    var address = freshApp.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                    using var hostClient = new HttpClient { BaseAddress = new Uri(address) };
+                    hostClient.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Token);
+
+                    static MultipartFormDataContent MakeForm(byte[] fileBytes, string key)
+                    {
+                        var form = new MultipartFormDataContent();
+                        form.Add(new ByteArrayContent(fileBytes), "file", "hnmo-backup.enc");
+                        form.Add(new StringContent(key), "recoveryKey");
+                        return form;
+                    }
+
+                    // Wrong key -> 400 encryptedBackupDecryptFailed, nothing written.
+                    var wrongKey = RemoteBackup.GetOrCreateKey(Directory.CreateDirectory(Path.Combine(oldDir.FullName, "other")).FullName).RecoveryKey;
+                    using (var form = MakeForm(encBytes, wrongKey))
+                    using (var res = await hostClient.PostAsync("/api/control/backups/import-encrypted", form))
+                    {
+                        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                        Assert.That(await res.Content.ReadAsStringAsync(), Does.Contain("encryptedBackupDecryptFailed"));
+                        Assert.That(ControlOperations.ListBackups(freshDir.FullName), Is.Empty);
+                    }
+
+                    // Cut / truncated .enc -> 400 encryptedBackupDecryptFailed, nothing written.
+                    using (var form = MakeForm(encBytes[..^24], recoveryKey))
+                    using (var res = await hostClient.PostAsync("/api/control/backups/import-encrypted", form))
+                    {
+                        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                        Assert.That(await res.Content.ReadAsStringAsync(), Does.Contain("encryptedBackupDecryptFailed"));
+                        Assert.That(ControlOperations.ListBackups(freshDir.FullName), Is.Empty);
+                    }
+
+                    // Right key -> 200 OK, staged for restore, and restore brings back settings + installId.
+                    string importedFile;
+                    using (var form = MakeForm(encBytes, recoveryKey))
+                    using (var res = await hostClient.PostAsync("/api/control/backups/import-encrypted", form))
+                    {
+                        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+                        Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
+                        Assert.That(doc.RootElement.GetProperty("fromOtherFolder").GetBoolean(), Is.True);
+                        importedFile = doc.RootElement.GetProperty("fileName").GetString()!;
+                    }
+
+                    using var restoreRes = await hostClient.PostAsJsonAsync("/api/control/restore", new { fileName = importedFile, installId = "takeBackup" });
+                    Assert.That(restoreRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                    Assert.That(File.ReadAllText(Path.Combine(freshDir.FullName, HostSettingsStore.FileName)), Does.Contain("restored.example.test"));
+                    Assert.That(FolderIdentity.ReadInstallId(freshDir.FullName), Is.EqualTo(oldInstallId));
+                }
+                finally
+                {
+                    await freshApp.StopAsync();
+                }
+            }
+        }
+        finally
+        {
+            BackupCrypto.EnvKeyOverrideForTests = previous;
+            foreach (var d in new[] { oldDir, freshDir })
+            {
+                try
+                {
+                    if (d.Exists)
+                    {
+                        d.Delete(recursive: true);
+                    }
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+    }
+
     /// <summary>The look at the ports says what answers here, and never claims a look from the internet.</summary>
     [Test]
     public async Task TheLookAtThePortsSaysWhatWasTestedAsync()

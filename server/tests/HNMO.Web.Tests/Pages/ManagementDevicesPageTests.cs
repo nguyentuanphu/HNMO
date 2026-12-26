@@ -401,6 +401,89 @@ public sealed class ManagementDevicesPageTests
         });
     }
 
+    /// <summary>Verifies the encrypted backup recovery key card displays Main's warning text in EN/VI and persists "I saved it" confirmation.</summary>
+    /// <param name="cultureName">UI culture (<c>en</c> or <c>vi</c>).</param>
+    /// <returns>Async test task.</returns>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public async Task RecoveryKeyCard_ShowsPlainWarningAndConfirmsSavedInEnAndViAsync(string cultureName)
+    {
+        SetCulture(cultureName);
+        ManagementDevices.LauncherUrlForTests = () => "http://127.0.0.1:18080";
+        ManagementDevices.HostTokenForTests = () => "never-leak-key-token";
+
+        const string sampleKey = "ABCD-2345-EFGH-6789-JKLM-NPQR-STVW-XYZ2";
+        const string sampleKeyId = "KEYID123";
+        var saved = false;
+        string? postedKeyId = null;
+
+        using var client = new HttpClient(new StubHandler(req =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path == "/api/control/devices" && req.Method == HttpMethod.Get)
+            {
+                return OkJson("{\"devices\":[]}");
+            }
+
+            if (path == "/api/control/remote-backup-key" && req.Method == HttpMethod.Get)
+            {
+                return OkJson(JsonSerializer.Serialize(new { key = sampleKey, keyId = sampleKeyId, saved }));
+            }
+
+            if (path == "/api/control/remote-backup-key/saved" && req.Method == HttpMethod.Post)
+            {
+                var body = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+                using var doc = JsonDocument.Parse(body!);
+                postedKeyId = doc.RootElement.GetProperty("keyId").GetString();
+                saved = true;
+                return OkJson(JsonSerializer.Serialize(new { ok = true, keyId = sampleKeyId, saved = true }));
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.Services.AddLogging();
+        context.ComponentFactories.AddStub<Breadcrumb>();
+        context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+        var cut = context.Render<ManagementDevices>(p => p.Add(c => c.Client, client));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.Find("#management-devices-backup-key"), Is.Not.Null);
+            Assert.That(cut.Find("#remote-backup-key-value").GetAttribute("value"), Is.EqualTo(sampleKey));
+            Assert.That(cut.Find("#remote-backup-key-id").TextContent, Does.Contain(sampleKeyId));
+            Assert.That(cut.Find("#backup-key-status-unsaved"), Is.Not.Null);
+        });
+
+        var warning = cut.Find("#backup-key-warning").TextContent;
+        if (cultureName == "vi")
+        {
+            Assert.That(warning, Does.Contain("Cất khóa này ở nơi khác, không phải trên máy này. Mất máy mà không có khóa thì không mở được bản sao."));
+            Assert.That(cut.Find("#btn-confirm-backup-key-saved").TextContent, Does.Contain("Tôi đã lưu"));
+        }
+        else
+        {
+            Assert.That(warning, Does.Contain("Store this key somewhere else, not on this computer."));
+            Assert.That(cut.Find("#btn-confirm-backup-key-saved").TextContent, Does.Contain("I saved it"));
+        }
+
+        // Click "Copy key" — JSInterop handles clipboard write cleanly.
+        await cut.InvokeAsync(() => cut.Find("#btn-copy-backup-key").Click());
+
+        // Click "I saved it" -> calls /api/control/remote-backup-key/saved and updates badge & disabled state.
+        await cut.InvokeAsync(() => cut.Find("#btn-confirm-backup-key-saved").Click());
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(postedKeyId, Is.EqualTo(sampleKeyId));
+            Assert.That(cut.Find("#backup-key-status-saved"), Is.Not.Null);
+            Assert.That(cut.Find("#btn-confirm-backup-key-saved").HasAttribute("disabled"), Is.True);
+        });
+        Assert.That(cut.Markup, Does.Not.Contain("never-leak-key-token"));
+    }
+
     private static void SetCulture(string cultureName)
     {
         var culture = CultureInfo.GetCultureInfo(cultureName);
