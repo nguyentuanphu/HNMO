@@ -2128,7 +2128,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 false,
                 "seasonDisabled",
                 "Season 6.3 is turned off in host settings. Enable it on the Seasons page in the Admin Panel first.",
-                "Season 6.3 đang tắt trong cài đặt máy chủ. Hãy bật trên trang Các Season trong Admin Panel trước.");
+                "Season 6.3 đang tắt trong cài đặt server. Hãy bật trên trang Các Season trong Admin Panel trước.");
         }
 
         if (normalized == HnmoSeasonInstance.SeasonNine && !s9Enabled)
@@ -2137,7 +2137,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 false,
                 "seasonDisabled",
                 "Season 9 is turned off in host settings. Enable it on the Seasons page in the Admin Panel first.",
-                "Season 9 đang tắt trong cài đặt máy chủ. Hãy bật trên trang Các Season trong Admin Panel trước.");
+                "Season 9 đang tắt trong cài đặt server. Hãy bật trên trang Các Season trong Admin Panel trước.");
         }
 
         if (normalized == HnmoSeasonInstance.Arena && !this.IsArenaEnabled())
@@ -2146,7 +2146,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 false,
                 "seasonDisabled",
                 "Arena is turned off in host settings. Enable it on the Seasons page in the Admin Panel first.",
-                "Đấu trường (Arena) đang tắt trong cài đặt máy chủ. Hãy bật trên trang Các Season trong Admin Panel trước.");
+                "Đấu trường (Arena) đang tắt trong cài đặt server. Hãy bật trên trang Các Season trong Admin Panel trước.");
         }
 
         if (normalized == HnmoSeasonInstance.Classic && !this.IsClassicEnabled())
@@ -2155,7 +2155,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 false,
                 "seasonDisabled",
                 "Classic 0.97d is turned off in host settings. Enable it on the Seasons page in the Admin Panel first.",
-                "Cổ điển 0.97d đang tắt trong cài đặt máy chủ. Hãy bật trên trang Các Season trong Admin Panel trước.");
+                "Cổ điển 0.97d đang tắt trong cài đặt server. Hãy bật trên trang Các Season trong Admin Panel trước.");
         }
 
         if (this.CheckStartBlockedErrorLocalizedInternal() is { } startBlocked)
@@ -2291,7 +2291,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         {
             return (
                 $"Restore the backup {pendingRestore} (from before the update) {RescueText.RestoreEn()} first: this version's game server never runs on the newer version's database.",
-                $"Hãy khôi phục bản sao lưu {pendingRestore} (từ trước khi cập nhật) {RescueText.RestoreVi()} trước: máy chủ game của phiên bản này không chạy trên cơ sở dữ liệu của phiên bản mới hơn.");
+                $"Hãy khôi phục bản sao lưu {pendingRestore} (từ trước khi cập nhật) {RescueText.RestoreVi()} trước: server game của phiên bản này không chạy trên cơ sở dữ liệu của phiên bản mới hơn.");
         }
 
         var inProgressSnapshot = this.PruneAndListPendingSnapshots().FirstOrDefault(static s => s.CanRollback);
@@ -2317,7 +2317,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             return (
                 "restoreInProgress",
                 "A backup restore is currently in progress; wait until restore completes before starting any realm.",
-                "Quá trình khôi phục sao lưu đang chạy; vui lòng đợi hoàn tất trước khi bật máy chủ.");
+                "Quá trình khôi phục sao lưu đang chạy; vui lòng đợi hoàn tất trước khi bật server.");
         }
 
         if (this.CheckPendingRestoreErrorLocalized() is { } pending)
@@ -2331,7 +2331,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             return (
                 HostLockedMessageKey,
                 "HNMO is locked (emergency lock), so no realm starts. Press Start on this computer, or let an Administrator start a realm, to unlock it.",
-                "HNMO đang bị khóa khẩn cấp nên không cụm nào được bật. Bấm Bật trên máy chủ này, hoặc để Administrator bật một cụm, để mở khóa.");
+                "HNMO đang bị khóa khẩn cấp nên không cụm nào được bật. Bấm Bật trên máy chạy HNMO này, hoặc để Administrator bật một cụm, để mở khóa.");
         }
 
         // Only a start of HNMO finishes it, so a single season must not open before.
@@ -2734,7 +2734,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
             if (!this.HasServerBinary())
             {
-                return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "serverProgramMissing", "The game server executable is missing in the server folder.", "Thiếu tệp thực thi máy chủ game trong thư mục server.");
+                return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "serverProgramMissing", "The game server executable is missing in the server folder.", "Thiếu tệp thực thi server game trong thư mục server.");
             }
 
             if (string.Equals(normalized, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase) && !this.IsStandaloneSharedHostMode())
@@ -2751,7 +2751,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                         var err = stopOutcome.FailureReason ?? "Season 6.3 did not exit cleanly; keeping handle and database untouched.";
                         this._lastPrimaryError = err;
                         this.LastError = err;
-                        return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "processStillRunning", err, "Tiến trình Season 6.3 chưa thoát; hủy khởi động lại để tránh trùng lặp máy chủ.");
+                        return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "processStillRunning", err, "Tiến trình Season 6.3 chưa thoát; hủy khởi động lại để tránh trùng lặp server.");
                     }
 
                     if (!stopOutcome.GracefulSaveCommitted)
@@ -2947,7 +2947,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
             if (!this.HasServerBinary())
             {
-                return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "serverProgramMissing", "The game server executable is missing in the server folder.", "Thiếu tệp thực thi máy chủ game trong thư mục server.");
+                return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "serverProgramMissing", "The game server executable is missing in the server folder.", "Thiếu tệp thực thi server game trong thư mục server.");
             }
 
             if (string.Equals(normalized, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase) && !this.IsStandaloneSharedHostMode())
@@ -3397,7 +3397,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             if ((wantStartS6 || wantStartSecondaries.Count > 0) && !hasBinary && hostActiveBeforeSync)
             {
                 const string MissingEn = "The game server executable is missing in the server folder.";
-                const string MissingVi = "Thiếu tệp thực thi máy chủ game trong thư mục server.";
+                const string MissingVi = "Thiếu tệp thực thi server game trong thư mục server.";
                 this.LastError = $"{MissingEn} / {MissingVi}";
                 logger.LogWarning("Refused syncing realms before stopping running realms: {Reason}", MissingEn);
                 this.RevertSeasonFlagsAndPersistLocked(prevS6Enabled, prevS9Enabled, prevArenaEnabled, prevClassicEnabled, prevWasS6Enabled, settings);
@@ -3955,7 +3955,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     if ((!standalone && !s6Enabled) || !this.HasServerBinary())
                     {
                         const string MissingEn = "The game server executable is missing in the server folder.";
-                        const string MissingVi = "Thiếu tệp thực thi máy chủ game trong thư mục server.";
+                        const string MissingVi = "Thiếu tệp thực thi server game trong thư mục server.";
                         return await RollbackSyncFailureAsync(new RealmActionOutcome(
                             false,
                             StatusCodes.Status400BadRequest,
@@ -4441,14 +4441,14 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
             {
                 var err = stopReport.Error
-                    ?? "Cannot restore while a game realm is still running and could not be stopped. / Không thể khôi phục khi một cụm máy chủ vẫn đang chạy và chưa thể dừng.";
+                    ?? "Cannot restore while a game realm is still running and could not be stopped. / Không thể khôi phục khi một cụm server vẫn đang chạy và chưa thể dừng.";
                 logger.LogError("Aborted backup restore of {File}: realms remained running ({Error}).", fileName, err);
                 return new RestoreExecutionOutcome(false, false, StatusCodes.Status409Conflict, "restoreRealmsStillRunning", err);
             }
 
             if (!stopReport.DatabaseStoppedOk)
             {
-                var err = $"Cannot restore because stopping the server failed ({stopReport.Error}). / Không thể khôi phục vì tắt máy chủ thất bại ({stopReport.Error}).";
+                var err = $"Cannot restore because stopping the server failed ({stopReport.Error}). / Không thể khôi phục vì tắt server thất bại ({stopReport.Error}).";
                 logger.LogError("Aborted backup restore of {File}: database stop failed ({Error}).", fileName, stopReport.Error);
                 return new RestoreExecutionOutcome(false, false, StatusCodes.Status409Conflict, "restoreStopFailed", err);
             }
@@ -4614,7 +4614,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     false,
                     StatusCodes.Status409Conflict,
                     "restoreRealmsStillRunning",
-                    stopReport.Error ?? "Cannot roll back snapshot while a realm is running. / Không thể hoàn tác khi cụm máy chủ đang chạy.");
+                    stopReport.Error ?? "Cannot roll back snapshot while a realm is running. / Không thể hoàn tác khi cụm server đang chạy.");
             }
 
             if (!stopReport.DatabaseStoppedOk)
@@ -4624,7 +4624,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     false,
                     StatusCodes.Status409Conflict,
                     "restoreStopFailed",
-                    $"Cannot roll back snapshot because stopping the server failed ({stopReport.Error}). / Không thể hoàn tác vì tắt máy chủ thất bại ({stopReport.Error}).");
+                    $"Cannot roll back snapshot because stopping the server failed ({stopReport.Error}). / Không thể hoàn tác vì tắt server thất bại ({stopReport.Error}).");
             }
 
             var dbRestored = false;
@@ -5249,7 +5249,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
             if (!this.HasServerBinary())
             {
-                return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "serverProgramMissing", "The game server executable is missing in the server folder.", "Thiếu tệp thực thi máy chủ game trong thư mục server.");
+                return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "serverProgramMissing", "The game server executable is missing in the server folder.", "Thiếu tệp thực thi server game trong thư mục server.");
             }
 
             var hasUnblockedPermittedSeason = false;
@@ -5886,7 +5886,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         if (!report.AllRealmsExited)
         {
             enParts.Add("One or more realms stayed running during shutdown.");
-            viParts.Add("Một hoặc nhiều cụm máy chủ vẫn đang chạy khi tắt.");
+            viParts.Add("Một hoặc nhiều cụm server vẫn đang chạy khi tắt.");
         }
         else if (report.ForceKilledRealms.Count > 0)
         {
@@ -7398,7 +7398,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             logger.LogError(ex, "HNMO couldn't start. See the logs in {LogDirectory}.", this.LogDirectory);
             _ = openControlOnFailure;
 
-            return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "startupFailed", plain?.En ?? ex.Message, plain?.Vi ?? $"Không thể khởi động máy chủ: {ex.Message}");
+            return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "startupFailed", plain?.En ?? ex.Message, plain?.Vi ?? $"Không thể khởi động server: {ex.Message}");
         }
         finally
         {
@@ -8431,7 +8431,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     this._downReason = "missing-binary";
                     this._lastPrimaryError = MissingMsg;
                     this.LastError = MissingMsg;
-                    return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "serverProgramMissing", MissingMsg, "Thiếu tệp thực thi máy chủ game trong thư mục server.");
+                    return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "serverProgramMissing", MissingMsg, "Thiếu tệp thực thi server game trong thư mục server.");
                 }
 
                 this._primaryIntentionalStop = false;
@@ -8871,7 +8871,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     const string MissingMsg = "The game server executable is missing in the server folder.";
                     secondary.DownReason = "missing-binary";
                     secondary.LastError = MissingMsg;
-                    return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "serverProgramMissing", MissingMsg, "Thiếu tệp thực thi máy chủ game trong thư mục server.");
+                    return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "serverProgramMissing", MissingMsg, "Thiếu tệp thực thi server game trong thư mục server.");
                 }
 
                 var (gameAddress, refreshSeconds) = this.CurrentGameAddress();
@@ -9400,7 +9400,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var summaryVi = !decision.IsCrash
                 ? $"{primaryLabel} tự dừng ({why}); đang khởi động lại sau {selfHealDelaySeconds} giây."
                 : (decision.ShouldRestart && !autoRestartAllowed)
-                    ? $"{primaryLabel} gặp sự cố ({why}); đã bỏ qua tự động khởi động lại ({blockedReasonVi ?? "đang tắt trong cài đặt máy chủ"})."
+                    ? $"{primaryLabel} gặp sự cố ({why}); đã bỏ qua tự động khởi động lại ({blockedReasonVi ?? "đang tắt trong cài đặt server"})."
                     : decision.SummaryVi;
             var incident = new CrashIncident
             {
@@ -9569,7 +9569,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     Allowed: true,
                     ReasonKey: "bootPrimaryFallback",
                     ReasonEn: "Primary realm boot fallback allowed while no other playable realm is running.",
-                    ReasonVi: "Cho phép khởi động dự phòng máy chủ chính khi không có cụm máy chủ nào khác đang chạy.",
+                    ReasonVi: "Cho phép khởi động dự phòng server chính khi không có cụm server nào khác đang chạy.",
                     IsGrandfathered: decision.IsGrandfathered || bootPlan.Decision.IsGrandfathered,
                     EnabledCount: decision.EnabledCount,
                     MaxAllowed: decision.MaxAllowed,
@@ -9999,7 +9999,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var secSummaryVi = !decision.IsCrash
                 ? $"[{secondary.Name}] tự dừng ({why}); đang khởi động lại sau {selfHealDelaySeconds} giây."
                 : (decision.ShouldRestart && !autoRestartAllowed)
-                    ? $"[{secondary.Name}] gặp sự cố ({why}); đã bỏ qua tự động khởi động lại ({blockedReasonVi ?? "đang tắt trong cài đặt máy chủ"})."
+                    ? $"[{secondary.Name}] gặp sự cố ({why}); đã bỏ qua tự động khởi động lại ({blockedReasonVi ?? "đang tắt trong cài đặt server"})."
                     : $"[{secondary.Name}] {decision.SummaryVi}";
             var incident = new CrashIncident
             {
