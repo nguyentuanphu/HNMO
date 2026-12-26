@@ -12,7 +12,9 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.GameLogic.PlugIns.Missions;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.S6Events;
 using HNMO.GameLogic.PlugIns.SeasonNineEvents;
 using HNMO.GameServer;
@@ -50,6 +52,8 @@ public class PeriodicTasksOfSeveralServersTests
         ["PartyOptionsPlugIn"] = "one list of advertisements",
         ["EventAlertsPlugIn"] = "one schedule of alerts",
         ["EscrowContractsPlugIn"] = "one list of contracts",
+        ["UnpaidCoinGrantsPlugIn"] = "one shared unpaid coin grant queue",
+        ["ItemAuctionPlugIn"] = "one auction house per season",
     };
 
     /// <summary>
@@ -208,6 +212,28 @@ public class PeriodicTasksOfSeveralServersTests
         await first.DisposeAsync().ConfigureAwait(false);
         await plugIn.ExecuteTaskAsync(second).ConfigureAwait(false);
         Assert.That(lastTick.GetValue(plugIn), Is.EqualTo(now));
+    }
+
+    /// <summary>
+    /// Announcements check their schedule on every server, so a run on the first server doesn't skip the second.
+    /// </summary>
+    [Test]
+    public async Task AnnouncementsAreScheduledPerServerAsync()
+    {
+        var (first, _) = CreateServer(0);
+        var (second, _) = CreateServer(1);
+        var plugIn = new ArenaScheduleNoticesPlugIn();
+        var schedule = (PerServerSchedule)Field<ArenaScheduleNoticesPlugIn>("_schedule").GetValue(plugIn)!;
+
+        Assert.That(schedule.IsDue(first), Is.True);
+        Assert.That(schedule.IsDue(second), Is.True);
+
+        await plugIn.ExecuteTaskAsync(first).ConfigureAwait(false);
+        Assert.That(schedule.IsDue(first), Is.False);
+        Assert.That(schedule.IsDue(second), Is.True);
+
+        await plugIn.ExecuteTaskAsync(second).ConfigureAwait(false);
+        Assert.That(schedule.IsDue(second), Is.False);
     }
 
     private static FieldInfo Field<T>(string name) => typeof(T).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
