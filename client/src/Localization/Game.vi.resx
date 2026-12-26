@@ -3059,7 +3059,7 @@
     <value>Không có người chơi</value>
   </data>
   <data name="[Notice for guild members] %s" xml:space="preserve">
-    <value>[Thông báo của hội] %s</value>
+    <value>Thông báo trong Hội: %s</value>
   </data>
   <data name="Welcome to" xml:space="preserve">
     <value>Chào mừng đến với %s</value>
@@ -4473,6 +4473,18 @@
   </data>
   <data name="DEF rate" xml:space="preserve">
     <value>Đỡ đòn</value>
+  </data>
+  <data name="STR" xml:space="preserve">
+    <value>Sức mạnh</value>
+  </data>
+  <data name="AGI" xml:space="preserve">
+    <value>Nhanh nhẹn</value>
+  </data>
+  <data name="ENG" xml:space="preserve">
+    <value>Năng lượng</value>
+  </data>
+  <data name="STA" xml:space="preserve">
+    <value>Thể lực</value>
   </data>
   <data name="Do you wish to be the guild master?" xml:space="preserve">
     <value>Bạn có muốn làm Chủ Hội không?</value>
