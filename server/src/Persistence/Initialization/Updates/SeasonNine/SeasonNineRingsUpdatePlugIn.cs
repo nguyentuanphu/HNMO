@@ -47,6 +47,9 @@ public class SeasonNineRingsUpdatePlugIn : SeasonNineUpdatePlugInBase
     /// <inheritdoc />
     protected override ValueTask ApplySeasonNineAsync(IContext context, GameConfiguration gameConfiguration)
     {
+        this.AddStatIfNotExists(context, gameConfiguration, Stats.IsPetPandaEquipped);
+        this.AddStatIfNotExists(context, gameConfiguration, Stats.IsBrownPandaRingEquipped);
+
         if (gameConfiguration.Items.FirstOrDefault(i => i.Group == (byte)ItemGroups.Misc1 && i.Number == 80) is { } petPanda
             && !petPanda.BasePowerUpAttributes.Any(a => a.TargetAttribute?.Id == Stats.IsPetPandaEquipped.Id))
         {

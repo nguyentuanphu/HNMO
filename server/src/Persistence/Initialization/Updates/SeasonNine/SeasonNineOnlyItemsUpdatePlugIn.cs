@@ -101,6 +101,9 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
     {
         var createdSocketItems = new List<ItemDefinition>();
 
+        // The rings need it, and a database of an earlier version doesn't have it.
+        this.AddStatIfNotExists(context, gameConfiguration, Stats.IsBrownPandaRingEquipped);
+
         foreach (var spec in SeasonNineOnlyItemsCatalog.Weapons)
         {
             if (CreateWeapon(context, gameConfiguration, spec) is { } weapon && weapon.MaximumSockets > 0)
