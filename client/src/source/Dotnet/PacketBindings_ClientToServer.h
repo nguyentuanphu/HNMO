@@ -298,6 +298,8 @@ typedef void(CORECLR_DELEGATE_CALLTYPE* SendItemRepair)(int32_t, BYTE , BYTE );
 
 typedef void(CORECLR_DELEGATE_CALLTYPE* SendChaosMachineMixRequest)(int32_t, ChaosMachineMixType , BYTE );
 
+typedef void(CORECLR_DELEGATE_CALLTYPE* SendChaosMachineMixRequestExtended)(int32_t, uint16_t , BYTE , BYTE );
+
 typedef void(CORECLR_DELEGATE_CALLTYPE* SendCraftingDialogCloseRequest)(int32_t);
 
 typedef void(CORECLR_DELEGATE_CALLTYPE* SendFriendListRequest)(int32_t);
