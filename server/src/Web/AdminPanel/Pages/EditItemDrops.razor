@@ -27,6 +27,7 @@
 <div class="item-drops-toolbar d-flex flex-wrap align-items-center gap-2 mb-3">
     <div class="flex-grow-1 auto-form-search-group">
         <input type="text" class="form-control" placeholder="@($"{Resources.Search}...")"
+               aria-label="@Resources.Search"
                @bind="this._filter" @bind:event="oninput" />
     </div>
     <button title="@HelpResources.PageHelpHintSave" type="button" class="btn btn-primary" @onclick="this.OnSaveButtonClickAsync">@Resources.SaveChanges</button>

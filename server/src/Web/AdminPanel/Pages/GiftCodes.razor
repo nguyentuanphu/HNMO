@@ -336,7 +336,7 @@ else
 
     <section class="mb-3">
         <h2 class="h5">@Resources.GiftCodesLog</h2>
-        <input class="form-control mb-2" style="max-width: 20rem" id="gift-codes-log-filter" placeholder="@Resources.GiftCodesLogFilter" @bind="this._logFilter" @bind:event="oninput" />
+        <input class="form-control mb-2" style="max-width: 20rem" id="gift-codes-log-filter" aria-label="@Resources.GiftCodesLogFilter" placeholder="@Resources.GiftCodesLogFilter" @bind="this._logFilter" @bind:event="oninput" />
         @{ var log = this.Log(); }
         @if (log.Count == 0)
         {
