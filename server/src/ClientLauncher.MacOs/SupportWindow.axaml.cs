@@ -18,18 +18,19 @@ using HNMO.ClientLauncher.Core;
 /// </summary>
 public sealed partial class SupportWindow : Window
 {
-    private readonly string _clientRoot;
     private readonly LauncherLanguage _uiLanguage;
     private readonly SavedServerEntry? _server;
-    private readonly IReadOnlyList<SavedServerEntry> _servers;
     private readonly ICredentialStore _credentialStore;
-    private readonly Func<Task<string>> _onRepairRequested;
+    private readonly Func<Task<(bool Ok, string Message)>> _onRepairRequested;
     private readonly Func<string> _onExportReportRequested;
 
     private readonly TextBlock? _feedbackText;
     private readonly TextBox? _userBox;
     private readonly TextBox? _passwordBox;
     private readonly CheckBox? _rememberCheckBox;
+    private readonly Button? _saveCredsButton;
+    private readonly Button? _clearCredsButton;
+    private bool _isClosed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SupportWindow"/> class for XAML designer use.
@@ -41,7 +42,7 @@ public sealed partial class SupportWindow : Window
             null,
             Array.Empty<SavedServerEntry>(),
             new MacOsCredentialStore(),
-            () => Task.FromResult("OK"),
+            () => Task.FromResult((true, "OK")),
             () => string.Empty)
     {
     }
@@ -54,7 +55,7 @@ public sealed partial class SupportWindow : Window
     /// <param name="server">Currently selected server, if any.</param>
     /// <param name="servers">All saved servers for report generation.</param>
     /// <param name="credentialStore">Keychain credential store.</param>
-    /// <param name="onRepairRequested">Repair callback returning human-readable result message.</param>
+    /// <param name="onRepairRequested">Repair callback returning success status and human-readable result message.</param>
     /// <param name="onExportReportRequested">Report export callback returning archive path.</param>
     public SupportWindow(
         string clientRoot,
@@ -62,14 +63,14 @@ public sealed partial class SupportWindow : Window
         SavedServerEntry? server,
         IReadOnlyList<SavedServerEntry> servers,
         ICredentialStore credentialStore,
-        Func<Task<string>> onRepairRequested,
+        Func<Task<(bool Ok, string Message)>> onRepairRequested,
         Func<string> onExportReportRequested)
     {
         this.InitializeComponent();
-        this._clientRoot = clientRoot;
+        _ = clientRoot;
+        _ = servers;
         this._uiLanguage = uiLanguage;
         this._server = server;
-        this._servers = servers;
         this._credentialStore = credentialStore;
         this._onRepairRequested = onRepairRequested;
         this._onExportReportRequested = onExportReportRequested;
@@ -78,9 +79,17 @@ public sealed partial class SupportWindow : Window
         this._userBox = this.FindControl<TextBox>("AccountUserBox");
         this._passwordBox = this.FindControl<TextBox>("AccountPasswordBox");
         this._rememberCheckBox = this.FindControl<CheckBox>("RememberCredsCheckBox");
+        this._saveCredsButton = this.FindControl<Button>("SaveCredsButton");
+        this._clearCredsButton = this.FindControl<Button>("ClearCredsButton");
 
         this.Title = LauncherLocalization.Get("SupportTitle", uiLanguage);
+        this.Closed += (_, _) => this._isClosed = true;
         this.PopulateUi();
+
+        if (this._server is not null)
+        {
+            _ = this.LoadSavedCredentialsAsync(this._server.GetStableKey());
+        }
     }
 
     private void InitializeComponent()
@@ -128,16 +137,16 @@ public sealed partial class SupportWindow : Window
         panel.Children.Clear();
         var links = new List<(string Label, string? Url)>
         {
-            ("Website", this._server?.WebsiteUrl),
-            ("Discord", this._server?.SupportLinks?.DiscordUrl),
-            ("Facebook", this._server?.SupportLinks?.FacebookUrl),
-            ("Register", this._server?.SupportLinks?.RegisterUrl),
-            ("Support", this._server?.SupportLinks?.SupportUrl),
+            (LauncherLocalization.Get("LinkWebsite", this._uiLanguage), this._server?.WebsiteUrl),
+            (LauncherLocalization.Get("LinkDiscord", this._uiLanguage), this._server?.SupportLinks?.DiscordUrl),
+            (LauncherLocalization.Get("LinkFacebook", this._uiLanguage), this._server?.SupportLinks?.FacebookUrl),
+            (LauncherLocalization.Get("LinkRegister", this._uiLanguage), this._server?.SupportLinks?.RegisterUrl),
+            (LauncherLocalization.Get("LinkSupport", this._uiLanguage), this._server?.SupportLinks?.SupportUrl),
         };
 
         foreach (var (label, url) in links)
         {
-            if (string.IsNullOrWhiteSpace(url))
+            if (string.IsNullOrWhiteSpace(url) || !ExternalBrowserOpener.IsAllowedUrl(url, out _))
             {
                 continue;
             }
@@ -147,7 +156,13 @@ public sealed partial class SupportWindow : Window
                 Content = label,
                 Classes = { "secondary" },
             };
-            btn.Click += (_, _) => _ = ExternalBrowserOpener.TryOpen(url);
+            btn.Click += (_, _) =>
+            {
+                if (!ExternalBrowserOpener.TryOpen(url))
+                {
+                    this.ShowFeedback(LauncherLocalization.Get("ErrorOpenBrowserFailed", this._uiLanguage), isError: true);
+                }
+            };
             panel.Children.Add(btn);
         }
 
@@ -178,68 +193,189 @@ public sealed partial class SupportWindow : Window
             this._rememberCheckBox.IsChecked = true;
         }
 
-        if (this._server is not null && this._credentialStore.TryLoad(this._server.GetStableKey()) is { } creds)
+        if (this._saveCredsButton is not null)
         {
-            if (this._userBox is not null)
-            {
-                this._userBox.Text = creds.Username;
-            }
-
-            if (this._passwordBox is not null)
-            {
-                this._passwordBox.Text = creds.Password;
-            }
+            this._saveCredsButton.Content = LauncherLocalization.Get("SettingsSave", this._uiLanguage);
+            this._saveCredsButton.Click += (_, _) => _ = this.SaveCredentialsAsync();
         }
 
-        if (this.FindControl<Button>("SaveCredsButton") is { } saveCredsBtn)
+        if (this._clearCredsButton is not null)
         {
-            saveCredsBtn.Content = LauncherLocalization.Get("SettingsSave", this._uiLanguage);
-            saveCredsBtn.Click += (_, _) =>
-            {
-                if (this._server is null || this._userBox is null || this._passwordBox is null)
-                {
-                    return;
-                }
-
-                var key = this._server.GetStableKey();
-                if (this._rememberCheckBox?.IsChecked == true &&
-                    !string.IsNullOrWhiteSpace(this._userBox.Text) &&
-                    !string.IsNullOrEmpty(this._passwordBox.Text))
-                {
-                    var saved = this._credentialStore.Save(key, this._userBox.Text.Trim(), this._passwordBox.Text);
-                    this.ShowFeedback(saved ? "Saved in Keychain." : "Unable to access Keychain.", !saved);
-                }
-                else
-                {
-                    this._credentialStore.Delete(key);
-                    this.ShowFeedback("Cleared.", isError: false);
-                }
-            };
+            this._clearCredsButton.Content = LauncherLocalization.Get("SupportClearCreds", this._uiLanguage);
+            this._clearCredsButton.Click += (_, _) => _ = this.ClearCredentialsAsync();
         }
+    }
 
-        if (this.FindControl<Button>("ClearCredsButton") is { } clearBtn)
+    private async Task LoadSavedCredentialsAsync(string serverKey)
+    {
+        this.SetCredentialButtonsEnabled(false);
+        try
         {
-            clearBtn.Content = LauncherLocalization.Get("SupportClearCreds", this._uiLanguage);
-            clearBtn.Click += (_, _) =>
+            CredentialLoadResult result;
+            if (this._credentialStore is MacOsCredentialStore macStore)
             {
-                if (this._server is null)
-                {
-                    return;
-                }
+                result = await macStore.TryLoadAsync(serverKey).ConfigureAwait(true);
+            }
+            else
+            {
+                var loaded = await Task.Run(() => this._credentialStore.TryLoad(serverKey)).ConfigureAwait(true);
+                result = loaded is { } pair
+                    ? new CredentialLoadResult(CredentialStoreStatus.Found, pair)
+                    : new CredentialLoadResult(CredentialStoreStatus.NotFound);
+            }
 
-                this._credentialStore.Delete(this._server.GetStableKey());
+            if (this._isClosed)
+            {
+                return;
+            }
+
+            if (result.Status == CredentialStoreStatus.Found && result.Credentials is { } creds)
+            {
                 if (this._userBox is not null)
                 {
-                    this._userBox.Text = string.Empty;
+                    this._userBox.Text = creds.Username;
                 }
 
                 if (this._passwordBox is not null)
                 {
-                    this._passwordBox.Text = string.Empty;
+                    this._passwordBox.Text = creds.Password;
                 }
+            }
+            else if (result.Status is not CredentialStoreStatus.NotFound and not CredentialStoreStatus.Found)
+            {
+                this.ShowFeedback(LauncherFailureMessages.KeychainStatus(result.Status, this._uiLanguage), isError: true);
+            }
+        }
+        catch (Exception exception)
+        {
+            if (!this._isClosed)
+            {
+                this.ShowFeedback(LauncherFailureMessages.FormatException(exception, this._uiLanguage), isError: true);
+            }
+        }
+        finally
+        {
+            if (!this._isClosed)
+            {
+                this.SetCredentialButtonsEnabled(true);
+            }
+        }
+    }
 
-                this.ShowFeedback("Cleared.", isError: false);
-            };
+    private async Task SaveCredentialsAsync()
+    {
+        if (this._server is null || this._userBox is null || this._passwordBox is null)
+        {
+            return;
+        }
+
+        var key = this._server.GetStableKey();
+        if (this._rememberCheckBox?.IsChecked != true ||
+            string.IsNullOrWhiteSpace(this._userBox.Text) ||
+            string.IsNullOrEmpty(this._passwordBox.Text))
+        {
+            await this.ClearCredentialsAsync().ConfigureAwait(true);
+            return;
+        }
+
+        var user = this._userBox.Text.Trim();
+        var pass = this._passwordBox.Text;
+        this.SetCredentialButtonsEnabled(false);
+        try
+        {
+            CredentialSaveResult result;
+            if (this._credentialStore is MacOsCredentialStore macStore)
+            {
+                result = await macStore.SaveAsync(key, user, pass).ConfigureAwait(true);
+            }
+            else
+            {
+                var ok = await Task.Run(() => this._credentialStore.Save(key, user, pass)).ConfigureAwait(true);
+                result = ok
+                    ? new CredentialSaveResult(CredentialStoreStatus.Saved, Saved: true)
+                    : new CredentialSaveResult(CredentialStoreStatus.Error, Saved: false);
+            }
+
+            if (this._isClosed)
+            {
+                return;
+            }
+
+            this.ShowFeedback(
+                LauncherFailureMessages.KeychainStatus(result.Status, this._uiLanguage),
+                isError: !result.Saved);
+        }
+        catch (Exception exception)
+        {
+            if (!this._isClosed)
+            {
+                this.ShowFeedback(LauncherFailureMessages.FormatException(exception, this._uiLanguage), isError: true);
+            }
+        }
+        finally
+        {
+            if (!this._isClosed)
+            {
+                this.SetCredentialButtonsEnabled(true);
+            }
+        }
+    }
+
+    private async Task ClearCredentialsAsync()
+    {
+        if (this._server is null)
+        {
+            return;
+        }
+
+        var key = this._server.GetStableKey();
+        this.SetCredentialButtonsEnabled(false);
+        try
+        {
+            await Task.Run(() => this._credentialStore.Delete(key)).ConfigureAwait(true);
+            if (this._isClosed)
+            {
+                return;
+            }
+
+            if (this._userBox is not null)
+            {
+                this._userBox.Text = string.Empty;
+            }
+
+            if (this._passwordBox is not null)
+            {
+                this._passwordBox.Text = string.Empty;
+            }
+
+            this.ShowFeedback(LauncherLocalization.Get("KeychainCleared", this._uiLanguage), isError: false);
+        }
+        catch (Exception exception)
+        {
+            if (!this._isClosed)
+            {
+                this.ShowFeedback(LauncherFailureMessages.FormatException(exception, this._uiLanguage), isError: true);
+            }
+        }
+        finally
+        {
+            if (!this._isClosed)
+            {
+                this.SetCredentialButtonsEnabled(true);
+            }
+        }
+    }
+
+    private void SetCredentialButtonsEnabled(bool enabled)
+    {
+        if (this._saveCredsButton is not null)
+        {
+            this._saveCredsButton.IsEnabled = enabled;
+        }
+
+        if (this._clearCredsButton is not null)
+        {
+            this._clearCredsButton.IsEnabled = enabled;
         }
     }
 
@@ -248,16 +384,25 @@ public sealed partial class SupportWindow : Window
         repairButton.IsEnabled = false;
         try
         {
-            var message = await this._onRepairRequested().ConfigureAwait(true);
-            this.ShowFeedback(message, isError: false);
+            var (ok, message) = await this._onRepairRequested().ConfigureAwait(true);
+            if (!this._isClosed)
+            {
+                this.ShowFeedback(message, isError: !ok);
+            }
         }
         catch (Exception exception)
         {
-            this.ShowFeedback(exception.Message, isError: true);
+            if (!this._isClosed)
+            {
+                this.ShowFeedback(LauncherFailureMessages.FormatException(exception, this._uiLanguage), isError: true);
+            }
         }
         finally
         {
-            repairButton.IsEnabled = true;
+            if (!this._isClosed)
+            {
+                repairButton.IsEnabled = true;
+            }
         }
     }
 
@@ -270,7 +415,7 @@ public sealed partial class SupportWindow : Window
         }
         catch (Exception exception)
         {
-            this.ShowFeedback(exception.Message, isError: true);
+            this.ShowFeedback(LauncherFailureMessages.FormatException(exception, this._uiLanguage), isError: true);
         }
     }
 
