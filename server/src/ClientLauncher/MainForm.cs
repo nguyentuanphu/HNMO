@@ -319,6 +319,11 @@ public partial class MainForm : Form
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool SkipCatalogSaveForTests { get; set; }
 
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal float TestDpiScale { get; set; }
+
+    private float CurrentDpiScale => Math.Max(1F, this.DeviceDpi / 96F);
+
     /// <summary>Gets or sets a value indicating whether update confirmation prompts auto-accept during tests.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool SkipConfirmUpdateForTests { get; set; }
@@ -617,7 +622,7 @@ public partial class MainForm : Form
             return;
         }
 
-        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var scale = this.CurrentDpiScale;
         var baseMinW = (int)Math.Round(760F * scale);
         var baseMinH = (int)Math.Round(420F * scale);
         this.MinimumSize = new Size(Math.Min(baseMinW, workingArea.Width), Math.Min(baseMinH, workingArea.Height));
@@ -779,7 +784,7 @@ public partial class MainForm : Form
                     Margin = new Padding(0, 0, 0, 8),
                 };
 
-        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var scale = this.CurrentDpiScale;
         var minTouchH = (int)Math.Round(40F * scale);
         foreach (var (label, url) in links)
         {
@@ -1930,7 +1935,7 @@ public partial class MainForm : Form
         this._serverCardsPanel.SuspendLayout();
         this.ClearAndDisposeControls(this._serverCardsPanel);
 
-        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var scale = this.CurrentDpiScale;
         var list = this.DisplayedServers;
         var cardWidth = this.ComputeServerCardWidth();
         if (list.Count == 0)
@@ -2123,7 +2128,7 @@ public partial class MainForm : Form
         this._isRelayoutingServerCards = true;
         try
         {
-            var scale = Math.Max(1F, this.DeviceDpi / 96F);
+            var scale = this.CurrentDpiScale;
             var minCardH = (int)Math.Round(56F * scale);
             var cardWidth = this.ComputeServerCardWidth();
             this._serverCardsPanel.SuspendLayout();
@@ -2771,7 +2776,7 @@ public partial class MainForm : Form
             return;
         }
 
-        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var scale = Math.Max(1F, Math.Max(this.DeviceDpi / 96F, this.TestDpiScale));
         var minChipH = (int)Math.Round(40F * scale);
         var chipPadX = (int)Math.Round(10F * scale);
         var chipPadY = (int)Math.Round(3F * scale);
@@ -2912,7 +2917,7 @@ public partial class MainForm : Form
         this._isRelayoutingShell = true;
         try
         {
-            var scale = Math.Max(1F, this.DeviceDpi / 96F);
+            var scale = this.CurrentDpiScale;
             if (this._brandTitleLabel is not null && this._topActionsPanel is not null)
             {
                 var maxBrandW = Math.Max((int)Math.Round(180F * scale), this._topActionsPanel.Left - this._brandTitleLabel.Left - (int)Math.Round(12F * scale));
@@ -2989,7 +2994,7 @@ public partial class MainForm : Form
             return;
         }
 
-        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var scale = this.CurrentDpiScale;
         var sidePad = (int)Math.Round(24F * scale);
         var bottomPad = (int)Math.Round(22F * scale);
         var gap6 = (int)Math.Round(6F * scale);
@@ -3045,7 +3050,7 @@ public partial class MainForm : Form
             return;
         }
 
-        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var scale = this.CurrentDpiScale;
         var gap = (int)Math.Round(8F * scale);
         var smallGap = (int)Math.Round(4F * scale);
         var padX = (int)Math.Round(18F * scale);
@@ -3081,13 +3086,16 @@ public partial class MainForm : Form
             var pref = this._cachedNewsBadgeLabel.GetPreferredSize(Size.Empty);
             if (this._viewAllNewsButton.Top < this._newsHeaderLabel.Bottom && inlineMaxW >= pref.Width)
             {
-                this._cachedNewsBadgeLabel.MaximumSize = new Size(Math.Max(48, inlineMaxW), 0);
+                var maxW = Math.Max(48, inlineMaxW);
+                this._cachedNewsBadgeLabel.MaximumSize = new Size(maxW, 0);
+                this._cachedNewsBadgeLabel.Size = this._cachedNewsBadgeLabel.GetPreferredSize(new Size(maxW, 0));
                 this._cachedNewsBadgeLabel.Location = new Point(this._newsHeaderLabel.Right + gap, this._newsHeaderLabel.Top);
                 innerTop = Math.Max(innerTop, this._cachedNewsBadgeLabel.Bottom + gap);
             }
             else
             {
                 this._cachedNewsBadgeLabel.MaximumSize = new Size(innerW, 0);
+                this._cachedNewsBadgeLabel.Size = this._cachedNewsBadgeLabel.GetPreferredSize(new Size(innerW, 0));
                 this._cachedNewsBadgeLabel.Location = new Point(
                     this._newsHeaderLabel.Left,
                     Math.Max(this._newsHeaderLabel.Bottom, this._viewAllNewsButton.Bottom) + smallGap);
@@ -3231,7 +3239,7 @@ public partial class MainForm : Form
 
     private TableLayoutPanel CreateUrlWithPasteRow(TextBox box, Label errorLbl, string buttonName)
     {
-        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var scale = this.CurrentDpiScale;
         var minTouchH = (int)Math.Round(40F * scale);
         var row = new TableLayoutPanel
         {
