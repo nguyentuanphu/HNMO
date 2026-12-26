@@ -20,6 +20,15 @@ export class Player extends Attackable<PlayerData> {
         this.renderOrder = 1;
     }
 
+    public override respawn(newData: PlayerData): void {
+        super.respawn(newData);
+        this.update();
+    }
+
+    protected override onRespawnComplete(): void {
+        this.update();
+    }
+
     public update(): void {
         const highlightedScale = 1.5;
         const normalScale = 1.0;

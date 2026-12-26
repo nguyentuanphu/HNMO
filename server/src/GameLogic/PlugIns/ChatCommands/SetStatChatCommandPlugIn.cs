@@ -87,7 +87,8 @@ public class SetStatChatCommandPlugIn : ChatCommandPlugInBase<SetStatChatCommand
         /// <summary>
         /// Gets or sets the amount to set.
         /// </summary>
-        public ushort Amount { get; set; }
+        [Range(0, StatLimits.MaximumBaseStat)]
+        public int Amount { get; set; }
 
         /// <summary>
         /// Gets or sets the character name to set stat for.

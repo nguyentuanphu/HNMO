@@ -37,7 +37,7 @@ for (const width of [375, 820, 1280]) {
     await expect(page.locator('[data-game-name]')).toHaveText('Close');
     await page.screenshot({ path: `test-results/vietnamese/guide-${width}.png`, fullPage: true });
     await page.locator('[data-site-language="en"]').click();
-    await expect(page.locator('#phone')).toHaveText('Play on your phone');
+    await expect(page.locator('#phone')).toHaveText('Play on your phone', { useInnerText: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }

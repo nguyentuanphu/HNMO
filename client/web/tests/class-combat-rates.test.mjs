@@ -18,10 +18,13 @@ const HEROES = [
   { level: 400, masterLevel: 200, strength: 3210, agility: 4321, vitality: 1234, energy: 2345, leadership: 987 },
   // Rates above 65,535 don't start again at 0.
   { level: 400, masterLevel: 200, strength: 32000, agility: 32000, vitality: 32000, energy: 32000, leadership: 32000 },
+  // Nor do damage and defense, which are smaller than the stats.
+  ...[65535, 65536, 300000, 1000000].map((stat) => ({ level: 400, masterLevel: 200, strength: stat, agility: stat, vitality: stat, energy: stat, leadership: stat })),
 ];
 const inputs = (hero) => ({
   TotalLevel: hero.level + hero.masterLevel, TotalStrength: hero.strength, TotalAgility: hero.agility,
   TotalVitality: hero.vitality, TotalEnergy: hero.energy, TotalLeadership: hero.leadership,
+  TotalStrengthAndAgility: hero.strength + hero.agility,
 });
 
 /** The sum of the server's relationships which add to one attribute. */
@@ -82,9 +85,35 @@ for (const { index, server, desktop } of CLASSES) {
       const defense = serverValue(server, 'DefenseBase', hero);
       close(web.defense, defense, 'defense, web');
       close(hero.agility / Number(desktopReturn('DefenseAgilityDivisor', desktop)), defense, 'defense, desktop');
+
+      // The elf's damage without a weapon has attributes of its own.
+      const elf = server === 'FairyElf';
+      for (const [attribute, right, left] of [[elf ? 'MeleeMinDmg' : 'MinimumPhysBaseDmg', web.attackDamageMinRight, web.attackDamageMinLeft],
+        [elf ? 'MeleeMaxDmg' : 'MaximumPhysBaseDmg', web.attackDamageMaxRight, web.attackDamageMaxLeft]]) {
+        const expected = serverValue(server, attribute, hero);
+        close(right, expected, `${attribute}, web, right hand`);
+        close(left, expected, `${attribute}, web, left hand`);
+      }
     }
   });
 }
+
+test('items raise values above 65,535 and never lower them', () => {
+  const classes = Array(7).fill(1);
+  const nothing = { strength: 0, dexterity: 0, energy: 0, vitality: 0, leadership: 0, level: 0 };
+  const item = (weaponKind, values, options) => ({ level: 0, durability: 100, excellent: 0, ancient: 0, values: {
+    type: 6 * 512, weaponKind, tags: [], classes, require: nothing, harmony: nothing, baseDurability: 100, damageMin: 0, damageMax: 0,
+    defense: 0, blockRate: 0, ...values, options: options.map(([effect, value]) => ({ effect, value })) } });
+  const hero = { level: 400, masterLevel: 0, classIndex: 1, classLevel: 3, strength: 300000, agility: 300000, vitality: 0, energy: 0, leadership: 0 };
+  const worn = Array(12).fill(null);
+  worn[0] = item('sword', { type: 0, damageMin: 100, damageMax: 200 }, [['improveDamage', 28], ['improveDamagePercent', 2]]);
+  worn[1] = item(null, { defense: 50, blockRate: 40 }, [['improveDefense', 10], ['improveBlocking', 5], ['improveBlockingPercent', 10]]);
+  const web = calculateAll(hero, worn);
+  assert.equal(web.attackDamageMinRight, Math.trunc((50000 + 128) * 1.02));
+  assert.equal(web.attackDamageMaxRight, Math.trunc((75000 + 228) * 1.02));
+  assert.equal(web.defense, 100000 + 60);
+  assert.equal(web.successfulBlocking, Math.trunc((100000 + 45) * 1.1));
+});
 
 test('Magic Gladiator: energy gives the same physical damage on the server and in both clients', () => {
   const hero = HEROES[1];

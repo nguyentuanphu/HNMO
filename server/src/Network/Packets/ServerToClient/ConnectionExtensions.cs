@@ -11743,4 +11743,32 @@ public static class ConnectionExtensions
         }
 
         await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoLevelUpPoints" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="levelUpPoints">The level up points.</param>
+    /// <remarks>
+    /// Is sent by the server when: After CharacterInformationExtended or CharacterLevelUpdateExtended, when the character has more than 65,535 unspent level-up points. These two have only 16 bits for them.
+    /// Causes reaction on client side: The client takes the points of this message. A client which doesn't know it goes on with 65,535.
+    /// </remarks>
+    public static async ValueTask SendHnmoLevelUpPointsAsync(this IConnection? connection, uint @levelUpPoints)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoLevelUpPointsRef.Length;
+            var packet = new HnmoLevelUpPointsRef(connection.Output.GetSpan(length)[..length]);
+            packet.LevelUpPoints = @levelUpPoints;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
     }}
