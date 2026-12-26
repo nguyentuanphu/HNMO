@@ -9,6 +9,10 @@
 #   HNMO_SKIP_MACOS=1 : publish portable, Windows, Linux, and desktop client without HNMO-macos.zip or per-os/macos.
 #   HNMO_MACOS_ONLY=1 : publish only HNMO-macos.zip, macOS files/<sha256>, and manifest-macos.json(.sig) to the same
 #                       version without touching portable manifest.json or Windows/Linux archives.
+#   HNMO_MACOS_CLIENT_ONLY=1 : publish only the macOS game client (HNMO-client-macos-x64.zip, HNMO-client-macos-arm64.zip,
+#                       and/or legacy HNMO-client-macos.zip, each with its manifest and signature) to the same version.
+#                       Optional HNMO_MACOS_CLIENT_ARCH=x64|arm64 selects one arch zip. A run of its own, so a client
+#                       problem never stops the macOS server release.
 #
 # The desktop game client (HNMO-client.zip, Windows) is stored with the archives when the downloads folder has it, under
 # the same write-once rule; HNMO_REQUIRE_CLIENT=1 (the release job) makes a missing one fail before anything is written.
@@ -58,9 +62,20 @@ macos_only=0
 case "$(printf '%s' "${HNMO_MACOS_ONLY:-0}" | tr '[:upper:]' '[:lower:]')" in
   1|true|yes) macos_only=1 ;;
 esac
+macos_client_only=0
+case "$(printf '%s' "${HNMO_MACOS_CLIENT_ONLY:-0}" | tr '[:upper:]' '[:lower:]')" in
+  1|true|yes) macos_client_only=1 ;;
+esac
 if [ "$skip_macos" = 1 ] && [ "$macos_only" = 1 ]; then
   echo "::error::HNMO_SKIP_MACOS=1 and HNMO_MACOS_ONLY=1 cannot be used together." >&2
   exit 2
+fi
+if [ "$macos_client_only" = 1 ]; then
+  if [ "$skip_macos" = 1 ] || [ "$macos_only" = 1 ]; then
+    echo "::error::HNMO_MACOS_CLIENT_ONLY=1 is used alone, without HNMO_SKIP_MACOS or HNMO_MACOS_ONLY." >&2
+    exit 2
+  fi
+  macos_only=1  # nothing of the portable, Windows or Linux release is touched either
 fi
 case "$(printf '%s' "${HNMO_REQUIRE_PER_OS:-0}" | tr '[:upper:]' '[:lower:]')" in
   1|true|yes) HNMO_REQUIRE_PER_OS=1 ;;
@@ -69,7 +84,37 @@ esac
 
 client_present=0
 per_os=()  # the per-OS packages of this release (I7), by target
-if [ "$macos_only" = 1 ]; then
+macos_client_stems=()
+if [ "$macos_client_only" = 1 ]; then
+  req_arch="$(printf '%s' "${HNMO_MACOS_CLIENT_ARCH:-}" | tr '[:upper:]' '[:lower:]')"
+  case "$req_arch" in
+    '')
+      for stem in HNMO-client-macos-x64 HNMO-client-macos-arm64 HNMO-client-macos; do
+        if [ -e "$downloads/$stem.zip" ] || [ -e "$downloads/$stem.manifest.json" ] || [ -e "$downloads/$stem.manifest.json.sig" ]; then
+          macos_client_stems+=("$stem")
+        fi
+      done
+      if [ "${#macos_client_stems[@]}" -eq 0 ]; then
+        echo "::error::No macOS game client archive found (expected HNMO-client-macos-x64.zip, HNMO-client-macos-arm64.zip, or HNMO-client-macos.zip). Nothing was written."; exit 2
+      fi
+      ;;
+    x64|arm64)
+      macos_client_stems=("HNMO-client-macos-$req_arch")
+      ;;
+    *)
+      echo "::error::HNMO_MACOS_CLIENT_ARCH must be x64 or arm64 (got '${HNMO_MACOS_CLIENT_ARCH}'). Nothing was written."; exit 2
+      ;;
+  esac
+  archives=()
+  for stem in "${macos_client_stems[@]}"; do
+    for name in "$stem.manifest.json.sig" "$stem.manifest.json" "$stem.zip"; do
+      if [ ! -s "$downloads/$name" ]; then
+        echo "::error::$name is missing or empty. Nothing was written."; exit 2
+      fi
+      archives+=("$name")
+    done
+  done
+elif [ "$macos_only" = 1 ]; then
   archives=(HNMO-macos.zip)
   expected_per_os=(macos)
   if [ -f "$downloads/per-os/macos/HNMO/manifest.json" ]; then
@@ -114,7 +159,9 @@ else
     fi
   done
   if [ "${#per_os[@]}" -lt "${#expected_per_os[@]}" ]; then
-    echo "::warning::Per-OS packages in this release: ${per_os[*]:-none} (of ${expected_per_os[*]}); a host whose system has none keeps updating its folder as it is."
+    per_os_summary="none"
+    if [ "${#per_os[@]}" -gt 0 ]; then per_os_summary="${per_os[*]}"; fi
+    echo "::warning::Per-OS packages in this release: $per_os_summary (of ${expected_per_os[*]}); a host whose system has none keeps updating its folder as it is."
   fi
 fi
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
@@ -175,12 +222,36 @@ PY
 if [ "$macos_only" != 1 ]; then
   check_build "$folder" "" || exit 4
 fi
-for os_target in "${per_os[@]}"; do check_build "$downloads/per-os/$os_target/HNMO" "$os_target" || exit 4; done
-for name in "${archives[@]}"; do [ -s "$downloads/$name" ] || fail "$downloads/$name is missing or empty."; done
+for os_target in ${per_os[@]+"${per_os[@]}"}; do check_build "$downloads/per-os/$os_target/HNMO" "$os_target" || exit 4; done
+for name in ${archives[@]+"${archives[@]}"}; do [ -s "$downloads/$name" ] || fail "$downloads/$name is missing or empty."; done
 
 # 1b. The signature: verified when present, required when HNMO_REQUIRE_SIGNED_RELEASE=1.
 signed=0
-if [ "$macos_only" = 1 ]; then
+if [ "$macos_client_only" = 1 ]; then
+  for stem in ${macos_client_stems[@]+"${macos_client_stems[@]}"}; do
+    expected_arch=""
+    case "$stem" in
+      HNMO-client-macos-x64) expected_arch="x64" ;;
+      HNMO-client-macos-arm64) expected_arch="arm64" ;;
+    esac
+    verify_args=(verify-client --zip "$downloads/$stem.zip" --manifest "$downloads/$stem.manifest.json" --sig "$downloads/$stem.manifest.json.sig" --version "$version")
+    if [ -n "${HNMO_CLIENT_PUBLIC_KEY:-}" ]; then
+      verify_args+=(--public-key "$HNMO_CLIENT_PUBLIC_KEY")
+    fi
+    python3 "$(dirname "$0")/../package-signing.py" "${verify_args[@]}" || { echo "::error::The macOS game client signature for $stem.zip does not verify. Nothing was written."; exit 5; }
+    python3 - "$downloads/$stem.manifest.json" "$stem.zip" "$expected_arch" <<'PY' || exit 5
+import json, sys
+doc = json.load(open(sys.argv[1], encoding='utf-8'))
+expected_file, expected_arch = sys.argv[2], sys.argv[3]
+if (doc['file'], doc['platform']) != (expected_file, 'macos'):
+    print(f"::error::The manifest is for {doc['file']} ({doc['platform']}), not for {expected_file} (macos). Nothing was written."); sys.exit(1)
+if expected_arch and doc.get('arch') != expected_arch:
+    print(f"::error::The manifest for {expected_file} is for arch {doc.get('arch')!r}, expected {expected_arch!r}. Nothing was written."); sys.exit(1)
+if not expected_arch and doc.get('arch') not in ('x64', 'arm64'):
+    print(f"::error::The manifest for {expected_file} has unsupported arch {doc.get('arch')!r}. Nothing was written."); sys.exit(1)
+PY
+  done
+elif [ "$macos_only" = 1 ]; then
   os_folder="$downloads/per-os/macos/HNMO"
   if [ -f "$os_folder/manifest.json.sig" ]; then
     python3 "$(dirname "$0")/../package-signing.py" verify --folder "$os_folder" --target macos || { echo "::error::The signature of the macos package does not verify. Nothing was written."; exit 5; }
@@ -202,7 +273,7 @@ else
     echo "::warning::This release is UNSIGNED (no manifest.json.sig). Signed launchers refuse it."
   fi
 
-  for os_target in "${per_os[@]}"; do
+  for os_target in ${per_os[@]+"${per_os[@]}"}; do
     os_folder="$downloads/per-os/$os_target/HNMO"
     if [ -f "$os_folder/manifest.json.sig" ]; then
       python3 "$(dirname "$0")/../package-signing.py" verify --folder "$os_folder" --target "$os_target" || { echo "::error::The signature of the $os_target package does not verify. Nothing was written."; exit 5; }
@@ -223,7 +294,7 @@ fi
 # 2. Compare what is already stored for this version with this build, before anything is written.
 declare -A state
 conflicts=()
-for name in "${archives[@]}"; do
+for name in ${archives[@]+"${archives[@]}"}; do
   file="$downloads/$name"; key="releases/$version/$name"
   size="$(stat -c %s "$file")"; sha="$(sha256sum "$file" | cut -d' ' -f1)"
   rc=0; head_object "$key" || rc=$?
@@ -266,13 +337,13 @@ if [ "$macos_only" != 1 ]; then
 fi
 # The per-OS manifests (and signatures), stored under releases/<version>/manifest-<target>.json(.sig).
 per_os_objects=()  # "<stored name>\t<local file>"
-for os_target in "${per_os[@]}"; do
+for os_target in ${per_os[@]+"${per_os[@]}"}; do
   per_os_objects+=("manifest-$os_target.json"$'\t'"$downloads/per-os/$os_target/HNMO/manifest.json")
   if [ -f "$downloads/per-os/$os_target/HNMO/manifest.json.sig" ]; then
     per_os_objects+=("manifest-$os_target.json.sig"$'\t'"$downloads/per-os/$os_target/HNMO/manifest.json.sig")
   fi
 done
-for entry in "${per_os_objects[@]}"; do
+for entry in ${per_os_objects[@]+"${per_os_objects[@]}"}; do
   name="${entry%%$'\t'*}"; file="${entry#*$'\t'}"
   rc=0; head_object "releases/$version/$name" || rc=$?
   case "$rc" in
@@ -289,7 +360,7 @@ if [ "${#conflicts[@]}" -gt 0 ]; then
 fi
 
 # 3. Archives, then the files, then (last) the manifest.
-for name in "${archives[@]}"; do
+for name in ${archives[@]+"${archives[@]}"}; do
   if [ "${state[$name]}" = write ]; then
     sha="$(sha256sum "$downloads/$name" | cut -d' ' -f1)"
     r2 s3 cp "$downloads/$name" "s3://$bucket/releases/$version/$name" --metadata "sha256=$sha" --only-show-errors || fail "Upload of $name failed."
@@ -299,6 +370,7 @@ for name in "${archives[@]}"; do
   fi
 done
 
+if [ "$macos_client_only" != 1 ]; then
 r2 s3 ls "s3://$bucket/files/" > "$work/have.txt" || fail "Could not list files/ on the storage."
 awk 'NF >= 4 {print $4 "\t" $3}' "$work/have.txt" | sort -u > "$work/have.tsv"
 python3 - "$work/files.tsv" "$work/have.tsv" "$work/upload.tsv" <<'PY'
@@ -330,9 +402,10 @@ bad = [l.split('\t')[2].strip() for l in open(sys.argv[1]) if got.get(l.split('\
 if bad:
     print(f"missing or wrong size: {len(bad)} (first: {bad[0]})"); sys.exit(1)
 PY
+fi
 
 # The per-OS manifests (each signature before its manifest), after every file and before the main manifest.json.
-for os_target in "${per_os[@]}"; do
+for os_target in ${per_os[@]+"${per_os[@]}"}; do
   for name in "manifest-$os_target.json.sig" "manifest-$os_target.json"; do
     case "$name" in *.sig) local_file="$downloads/per-os/$os_target/HNMO/manifest.json.sig" ;; *) local_file="$downloads/per-os/$os_target/HNMO/manifest.json" ;; esac
     [ -f "$local_file" ] || continue
@@ -370,7 +443,7 @@ if [ "$macos_only" != 1 ]; then
 fi
 
 # 4. Everything of the release is there, with the sizes of this build.
-for name in "${archives[@]}"; do
+for name in ${archives[@]+"${archives[@]}"}; do
   rc=0; head_object "releases/$version/$name" || rc=$?
   [ "$rc" = 0 ] && [ "$(printf '%s' "$HEAD_JSON" | jget ContentLength)" = "$(stat -c %s "$downloads/$name")" ] || fail "releases/$version/$name is not on the storage as expected after the upload."
 done
@@ -382,13 +455,17 @@ if [ "$macos_only" != 1 ]; then
     [ "$rc" = 0 ] || fail "releases/$version/manifest.json.sig is not on the storage after the upload."
   fi
 fi
-for entry in "${per_os_objects[@]}"; do
+for entry in ${per_os_objects[@]+"${per_os_objects[@]}"}; do
   name="${entry%%$'\t'*}"
   rc=0; head_object "releases/$version/$name" || rc=$?
   [ "$rc" = 0 ] || fail "releases/$version/$name is not on the storage after the upload."
 done
-if [ "$macos_only" = 1 ]; then
+if [ "$macos_client_only" = 1 ]; then
+  echo "HNMO $version macOS game client is on the update storage."
+elif [ "$macos_only" = 1 ]; then
   echo "HNMO $version macOS release is complete on the update storage (per-OS package: macos)."
 else
-  echo "HNMO $version is complete on the update storage${per_os[*]:+ (per-OS packages: ${per_os[*]})}."
+  per_os_suffix=""
+  if [ "${#per_os[@]}" -gt 0 ]; then per_os_suffix=" (per-OS packages: ${per_os[*]})"; fi
+  echo "HNMO $version is complete on the update storage${per_os_suffix}."
 fi
