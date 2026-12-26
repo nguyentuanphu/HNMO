@@ -116,6 +116,17 @@ public interface IPlayerContext : IContext
         => await this.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not null;
 
     /// <summary>
+    /// Updates only the persisted <see cref="Account.LanguageIsoCode"/> column for the matching account
+    /// without flushing other tracked entities.
+    /// </summary>
+    /// <param name="loginName">The account login name.</param>
+    /// <param name="languageIsoCode">The two-letter ISO language code.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if an account row was updated; otherwise <c>false</c>.</returns>
+    ValueTask<bool> SetAccountLanguageAsync(string loginName, string languageIsoCode, CancellationToken cancellationToken = default)
+        => ValueTask.FromResult(false);
+
+    /// <summary>
     /// Gets the accounts ordered by login name.
     /// </summary>
     /// <param name="skip">The skip count.</param>

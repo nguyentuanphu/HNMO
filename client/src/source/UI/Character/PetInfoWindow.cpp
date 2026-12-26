@@ -111,22 +111,40 @@ void CPetInfoWindow::BindRmlModel(Rml::DataModelConstructor& c, PetInfoRmlModel&
                 RmlClickSelectTab(arguments[0].Get<int>(-1));
         });
     UI::RmlBridge::BindWindowClose(c, mu::ui::window::INTERFACE_PET);
+    SyncStaticLabels(nullptr);
+}
 
-    model.windowTitle = StringUtils::WideToNarrow(I18N::Game::Pet);
-    model.tabDarkHorseLabel = StringUtils::WideToNarrow(I18N::Game::DarkHorse);
-    model.tabDarkSpiritLabel = StringUtils::WideToNarrow(I18N::Game::DarkRaven);
-    model.exitTooltip = StringUtils::WideToNarrow(I18N::Game::Close388);
+void CPetInfoWindow::SyncStaticLabels(::RmlModelBinder<PetInfoRmlModel>* binder)
+{
+    auto& model = binder != nullptr ? binder->GetModel() : m_RmlView.GetModel();
+    auto sync = [&](Rml::String PetInfoRmlModel::* field, const char* name, Rml::String value)
+    {
+        if (model.*field == value)
+            return;
+        model.*field = std::move(value);
+        if (binder != nullptr)
+            binder->MarkDirty(name);
+    };
+
+    sync(&PetInfoRmlModel::windowTitle, "window_title", StringUtils::WideToNarrow(I18N::Game::Pet));
+    sync(&PetInfoRmlModel::tabDarkHorseLabel, "tab_darkhorse_label", StringUtils::WideToNarrow(I18N::Game::DarkHorse));
+    sync(&PetInfoRmlModel::tabDarkSpiritLabel, "tab_darkspirit_label", StringUtils::WideToNarrow(I18N::Game::DarkRaven));
+    sync(&PetInfoRmlModel::exitTooltip, "exit_tooltip", StringUtils::WideToNarrow(I18N::Game::Close388));
 
     wchar_t szText[256] = { 0, };
     mu_swprintf(szText, I18N::Game::NoS, I18N::Game::DarkHorse);
-    model.dhNoPetText = StringUtils::WideToNarrow(szText);
-    model.dsNoPetText = StringUtils::WideToNarrow(I18N::Game::NoPet);
+    sync(&PetInfoRmlModel::dhNoPetText, "dh_no_pet_text", StringUtils::WideToNarrow(szText));
+    sync(&PetInfoRmlModel::dsNoPetText, "ds_no_pet_text", StringUtils::WideToNarrow(I18N::Game::NoPet));
 
-    model.commandsLabel = StringUtils::WideToNarrow(I18N::Game::Commands);
-    model.skillBasicActionLabel = StringUtils::WideToNarrow(I18N::Game::BasicAction);
-    model.skillRandomAttackLabel = StringUtils::WideToNarrow(I18N::Game::RandomAutomaticAttack);
-    model.skillAttackWithOwnerLabel = StringUtils::WideToNarrow(I18N::Game::AttackWithOwner);
-    model.skillAttackTargetLabel = StringUtils::WideToNarrow(I18N::Game::AttackTarget);
+    sync(&PetInfoRmlModel::commandsLabel, "commands_label", StringUtils::WideToNarrow(I18N::Game::Commands));
+    sync(&PetInfoRmlModel::skillBasicActionLabel, "skill_basicaction_label",
+         StringUtils::WideToNarrow(I18N::Game::BasicAction));
+    sync(&PetInfoRmlModel::skillRandomAttackLabel, "skill_randomattack_label",
+         StringUtils::WideToNarrow(I18N::Game::RandomAutomaticAttack));
+    sync(&PetInfoRmlModel::skillAttackWithOwnerLabel, "skill_attackwithowner_label",
+         StringUtils::WideToNarrow(I18N::Game::AttackWithOwner));
+    sync(&PetInfoRmlModel::skillAttackTargetLabel, "skill_attacktarget_label",
+         StringUtils::WideToNarrow(I18N::Game::AttackTarget));
 }
 
 void CPetInfoWindow::BuildRmlUi()
@@ -257,6 +275,7 @@ void CPetInfoWindow::SyncRmlModel()
     wchar_t szText[256] = { 0, };
 
     UI::RmlBridge::SyncNativeTextSize(m_RmlView.Binder());
+    SyncStaticLabels(&m_RmlView.Binder());
 
     // Dark Horse tab
     {

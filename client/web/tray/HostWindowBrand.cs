@@ -118,6 +118,9 @@ internal enum ThemeRole
     ButtonPrimary,
     ButtonNormal,
     ButtonDanger,
+    GreenCard,
+    RedCard,
+    NoticeCard,
     Fixed,
 }
 

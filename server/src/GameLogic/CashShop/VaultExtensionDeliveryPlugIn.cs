@@ -31,18 +31,28 @@ public class VaultExtensionDeliveryPlugIn : ICashShopProductDeliveryPlugIn
     /// <inheritdoc />
     public ValueTask<CashShopUseResult> DeliverAsync(Player player, CashShopProduct product)
     {
-        if (player.Account is not { IsVaultExtended: false } account)
-        {
-            return ValueTask.FromResult(CashShopUseResult.CannotUse);
-        }
-
-        account.IsVaultExtended = true;
-        return ValueTask.FromResult(CashShopUseResult.Success);
+        return ValueTask.FromResult(TryExtendVault(player) ? CashShopUseResult.Success : CashShopUseResult.CannotUse);
     }
 
     /// <inheritdoc />
     public ValueTask DeliveredAsync(Player player, CashShopProduct product)
     {
         return player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.CashShopVaultExtended));
+    }
+
+    /// <summary>
+    /// Extends the vault of the player's account, unless it's extended already.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>True</c>, if the vault was extended.</returns>
+    internal static bool TryExtendVault(Player player)
+    {
+        if (player.Account is not { IsVaultExtended: false } account)
+        {
+            return false;
+        }
+
+        account.IsVaultExtended = true;
+        return true;
     }
 }

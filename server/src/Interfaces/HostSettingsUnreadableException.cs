@@ -10,7 +10,7 @@ using System.IO;
 /// The host's settings file is there, but it can't be read: it is damaged, or another program holds it, or HNMO isn't
 /// allowed to read it. It is never written over then, because every setting of the host would be lost.
 /// </summary>
-public sealed class HostSettingsUnreadableException : IOException
+public sealed class HostSettingsUnreadableException : IOException, IHostVisibleException
 {
     /// <summary>What happened and what to do, in English.</summary>
     public const string En = "HNMO can't read the host's settings file " + HostSettingsStore.FileName + " in the save folder. The file was not changed. "

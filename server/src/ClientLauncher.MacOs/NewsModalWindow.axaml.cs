@@ -30,7 +30,8 @@ public sealed partial class NewsModalWindow : Window
     /// </summary>
     /// <param name="server">Target server containing notices.</param>
     /// <param name="language">UI language.</param>
-    public NewsModalWindow(SavedServerEntry server, LauncherLanguage language)
+    /// <param name="palette">Optional active brand palette.</param>
+    public NewsModalWindow(SavedServerEntry server, LauncherLanguage language, LauncherBrandPalette? palette = null)
     {
         this.InitializeComponent();
         this.Title = server.Name;
@@ -44,6 +45,8 @@ public sealed partial class NewsModalWindow : Window
         {
             this.PopulateNotices(container, server.Notices, language);
         }
+
+        LauncherThemeColors.ApplyWindowPalette(this, palette ?? LauncherBrandPalette.Default);
     }
 
     private void InitializeComponent()

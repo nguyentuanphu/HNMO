@@ -2888,4 +2888,16 @@
   </data>
   <data name="HolidayGiftsPlugIn_Name" xml:space="preserve"><value>Holiday Gifts</value></data>
   <data name="HolidayGiftsPlugIn_Description" xml:space="preserve"><value>Schedules seasonal holiday gift drops from monsters.</value></data>
+  <data name="MagicBackpackConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Magic Backpack Consume Handler</value>
+  </data>
+  <data name="MagicBackpackConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Adds an inventory extension to the character when a player uses a Magic Backpack from the inventory.</value>
+  </data>
+  <data name="VaultExpansionCertificateConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Vault Expansion Certificate Consume Handler</value>
+  </data>
+  <data name="VaultExpansionCertificateConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Extends the vault of the account when a player uses a Vault Expansion Certificate from the inventory.</value>
+  </data>
 </root>

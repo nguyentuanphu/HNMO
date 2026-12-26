@@ -4,7 +4,10 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Threading;
 using HNMO.GameLogic.PlugIns.GmManager;
 using HNMO.Interfaces;
@@ -14,6 +17,9 @@ using Microsoft.AspNetCore.Components;
 /// <summary>Code-behind for <see cref="GmManager"/> (ROADMAP 14.17 + 14.11).</summary>
 public partial class GmManager
 {
+    [Inject]
+    private ILogger<GmManager> Logger { get; set; } = null!;
+
     private static readonly TimeZoneInfo SydneyZone = HnmoTime.ResolveZone(null);
 
     private static readonly GmPermission[] PermissionFlags =
@@ -172,7 +178,7 @@ public partial class GmManager
             }
 
             this._loadError = true;
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, this.Logger, "GmManager.ReloadAsync failed");
         }
         finally
         {
@@ -193,7 +199,7 @@ public partial class GmManager
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, this.Logger, "GmManager.SavePolicyAsync failed");
         }
         finally
         {
@@ -221,7 +227,7 @@ public partial class GmManager
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, this.Logger, "GmManager.SaveAssignmentAsync failed");
         }
         finally
         {
@@ -243,7 +249,7 @@ public partial class GmManager
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, this.Logger, "GmManager.RevokeAsync failed");
 
             // The permissions may be withdrawn already, although the status of the character couldn't be lowered.
             await this.ReloadAsync().ConfigureAwait(true);

@@ -329,10 +329,10 @@ public class HostWindowFormTests
             form.PerformLayout();
             Assert.That(form.NoHostAccount, Is.True);
             Assert.That(card.Visible, Is.True);
-            Assert.That(GetPrivateField<Label>(form, "_noAccountTitle").Text, Is.EqualTo(vi ? "Đăng ký tài khoản host trước" : "Sign up as host first"));
+            Assert.That(GetPrivateField<Label>(form, "_noAccountTitle").Text, Is.EqualTo(vi ? "Đăng ký tài khoản chủ server trước" : "Sign up as host first"));
             Assert.That(form.ActionButtons["create-account"].Single().Text, Is.EqualTo(vi ? "Đăng ký" : "Sign up"));
             Assert.That(form.ActionButtons["create-account"].Single().Enabled, Is.True);
-            Assert.That(form.ActionButtons["create-account-offline"].Single().Text, Is.EqualTo(vi ? "Đăng ký tài khoản host ngoại tuyến" : "Offline host sign-up"));
+            Assert.That(form.ActionButtons["create-account-offline"].Single().Text, Is.EqualTo(vi ? "Đăng ký tài khoản chủ server ngoại tuyến" : "Offline host sign-up"));
             Assert.That(form.ActionButtons["create-account-offline"].Single().Enabled, Is.True);
             Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Đăng ký" : "Sign up"));
             foreach (var key in new[] { "start-hnmo", "restart-hnmo", "stop-hnmo", "web-game" })
@@ -361,7 +361,7 @@ public class HostWindowFormTests
             Assert.That(GetPrivateField<Button>(form, "_hubLinkBtn").Enabled, Is.False, "Settings locked");
             Assert.That(GetPrivateField<TextBox>(form, "_playersSearchBox").Enabled, Is.False, "Players locked");
             Assert.That(form.LockHintTexts, Has.Count.EqualTo(4));
-            Assert.That(form.LockHintTexts, Is.All.EqualTo(vi ? "Tạo tài khoản host trước" : "Create the host account first"));
+            Assert.That(form.LockHintTexts, Is.All.EqualTo(vi ? "Tạo tài khoản chủ server trước" : "Create the host account first"));
 
             // Card text is not clipped at 100 % and 150 %.
             AssertNoClippedLabels(card, $"{language} 100%");
@@ -948,14 +948,14 @@ public class HostWindowFormTests
         try
         {
             var tray = GetPrivateField<TrayAppContext>(form, "_tray");
-            var items = new[] { ("Host window", "Cửa sổ chủ máy"), ("Restart HNMO", "Khởi động lại HNMO"), ("Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)") }
+            var items = new[] { ("Host window", "Cửa sổ server"), ("Restart HNMO", "Khởi động lại HNMO"), ("Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)") }
                 .Select(t => (new ToolStripMenuItem(t.Item1), t.Item1, t.Item2)).ToList();
             SetTrayField(tray, "<LocalizedMenuItems>k__BackingField", items);
             using var credit = new ToolStripMenuItem("credit");
             SetTrayField(tray, "_creditMenuItem", credit);
 
             form.SetLanguage("vi");
-            Assert.That(items.Select(i => i.Item1.Text), Is.EqualTo(new[] { "Cửa sổ chủ máy", "Khởi động lại HNMO", "Thoát (tắt HNMO và đóng)" }));
+            Assert.That(items.Select(i => i.Item1.Text), Is.EqualTo(new[] { "Cửa sổ server", "Khởi động lại HNMO", "Thoát (tắt HNMO và đóng)" }));
             Assert.That(credit.Text, Is.EqualTo(TrayState.DeveloperCreditText("vi")));
             form.SetLanguage("en");
             Assert.That(items.Select(i => i.Item1.Text), Is.EqualTo(new[] { "Host window", "Restart HNMO", "Quit (stop HNMO and close)" }));

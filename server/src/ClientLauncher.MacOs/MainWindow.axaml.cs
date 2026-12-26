@@ -79,6 +79,7 @@ public sealed partial class MainWindow : Window
     private Button? _primaryCtaButton;
     private Button? _webSignInButton;
     private Button? _playOnWebButton;
+    private Button? _playOnPhoneButton;
     private MenuItem? _menuAddByUrl;
     private MenuItem? _menuAddManual;
     private MenuItem? _menuScanLan;
@@ -427,6 +428,7 @@ public sealed partial class MainWindow : Window
         this._primaryCtaButton = this.FindControl<Button>("PrimaryCtaButton");
         this._webSignInButton = this.FindControl<Button>("WebSignInButton");
         this._playOnWebButton = this.FindControl<Button>("PlayOnWebButton");
+        this._playOnPhoneButton = this.FindControl<Button>("PlayOnPhoneButton");
         this._menuAddByUrl = this.FindControl<MenuItem>("MenuAddByUrl");
         this._menuAddManual = this.FindControl<MenuItem>("MenuAddManual");
         this._topBarBrandBadge = this.FindControl<Border>("TopBarBrandBadge");
@@ -490,6 +492,11 @@ public sealed partial class MainWindow : Window
                     this.RenderPrimaryActions();
                 }
             };
+        }
+
+        if (this._playOnPhoneButton is not null)
+        {
+            this._playOnPhoneButton.Click += (_, _) => this.RunUiTask(this.OpenPhoneWindowAsync);
         }
 
         if (this._playOnWebButton is not null)
@@ -669,6 +676,7 @@ public sealed partial class MainWindow : Window
 
         this.Background = bgWindowBrush;
         this.Foreground = textOnWindowBrush;
+        LauncherThemeColors.ApplyPaletteResources(this, this._palette);
 
         if (this._topBarBrandBadge is not null)
         {
@@ -701,7 +709,7 @@ public sealed partial class MainWindow : Window
             this._langSwitchBorder.BorderBrush = borderBrush;
         }
 
-        foreach (var btn in new[] { this._optionsButton, this._supportButton, this._webSignInButton, this._playOnWebButton })
+        foreach (var btn in new[] { this._optionsButton, this._supportButton, this._webSignInButton, this._playOnWebButton, this._playOnPhoneButton })
         {
             if (btn is not null)
             {
@@ -709,6 +717,28 @@ public sealed partial class MainWindow : Window
                 btn.Foreground = textPrimaryBrush;
                 btn.BorderBrush = borderBrush;
             }
+        }
+
+        // Hero artwork is always dark, so keep hero overlay buttons dark even in light themes.
+        var heroBtnBack = new SolidColorBrush(Color.Parse("#CC191F1B"));
+        var heroBtnHover = new SolidColorBrush(Color.Parse("#E6283029"));
+        var heroBtnBorder = new SolidColorBrush(Color.Parse("#5A665D"));
+        var heroBtnHoverBorder = new SolidColorBrush(Color.Parse("#8A998E"));
+        var heroTextLight = new SolidColorBrush(Color.Parse("#ECEFEA"));
+        var heroTextGold = new SolidColorBrush(Color.Parse("#F1C67E"));
+        foreach (var (heroBtn, heroFg) in new[] { (this._viewNewsButton, heroTextLight), (this._resumeSeasonButton, heroTextGold) })
+        {
+            if (heroBtn is null)
+            {
+                continue;
+            }
+
+            heroBtn.Resources["HnmoBtnBack"] = heroBtnBack;
+            heroBtn.Resources["HnmoBtnHoverBack"] = heroBtnHover;
+            heroBtn.Resources["HnmoBtnBorder"] = heroBtnBorder;
+            heroBtn.Resources["HnmoBtnHoverBorder"] = heroBtnHoverBorder;
+            heroBtn.Resources["HnmoBtnFore"] = heroFg;
+            heroBtn.Foreground = heroFg;
         }
 
         if (this._heroCardBorder is not null)
@@ -870,7 +900,9 @@ public sealed partial class MainWindow : Window
 
             if (this._noticePreviewSummaryText is not null)
             {
-                this._noticePreviewSummaryText.Text = LauncherLocalization.Get("NoNewsSummary", this._language);
+                this._noticePreviewSummaryText.Text = LauncherLocalization.Get(
+                    this.GetPrimaryCtaAction() == PrimaryCtaAction.Play ? "NoNewsSummary" : "NoNewsSummaryNotReady",
+                    this._language);
             }
 
             return;
@@ -957,7 +989,9 @@ public sealed partial class MainWindow : Window
 
             if (this._noticePreviewSummaryText is not null)
             {
-                this._noticePreviewSummaryText.Text = LauncherLocalization.Get("NoNewsSummary", this._language);
+                this._noticePreviewSummaryText.Text = LauncherLocalization.Get(
+                    this.GetPrimaryCtaAction() == PrimaryCtaAction.Play ? "NoNewsSummary" : "NoNewsSummaryNotReady",
+                    this._language);
             }
         }
     }
@@ -1166,6 +1200,12 @@ public sealed partial class MainWindow : Window
         {
             this._playOnWebButton.IsEnabled = !string.IsNullOrWhiteSpace(ServerCatalog.NormalizeWebsiteOrigin(this._selectedServer?.WebsiteUrl));
             this._playOnWebButton.Content = LauncherLocalization.Get("SecondaryPlayOnWeb", this._language);
+        }
+
+        if (this._playOnPhoneButton is not null)
+        {
+            this._playOnPhoneButton.IsVisible = this._selectedServer is { PhonePlay.Count: > 0, Status: not "offline" };
+            this._playOnPhoneButton.Content = LauncherLocalization.Get("PlayOnPhone", this._language);
         }
     }
 
@@ -1435,7 +1475,7 @@ public sealed partial class MainWindow : Window
             }
 
             var sizeMb = $"{Math.Max(0.1, plan.TotalDownloadBytes / (1024.0 * 1024.0)):F1} MB";
-            var confirmDialog = new UpdateConfirmWindow(plan.TargetVersion, sizeMb, this._language);
+            var confirmDialog = new UpdateConfirmWindow(plan.TargetVersion, sizeMb, this._language, this._palette);
             var confirmed = await confirmDialog.ShowDialog<bool>(this).ConfigureAwait(true);
             if (!confirmed || this._isClosed || cancellationToken.IsCancellationRequested)
             {
@@ -1550,7 +1590,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var dialog = new SettingsWindow(this.ResolveActiveClientRoot(), this._language, this._settings, this._userDataDir);
+        var dialog = new SettingsWindow(this.ResolveActiveClientRoot(), this._language, this._settings, this._userDataDir, this._palette);
         _ = await dialog.ShowDialog<bool>(this).ConfigureAwait(true);
     }
 
@@ -1582,7 +1622,8 @@ public sealed partial class MainWindow : Window
                 activeRoot,
                 this._userDataDir,
                 this._servers,
-                this._selectedServer?.SelectedSeason));
+                this._selectedServer?.SelectedSeason),
+            this._palette);
         await dialog.ShowDialog(this).ConfigureAwait(true);
     }
 
@@ -1593,8 +1634,16 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var modal = new NewsModalWindow(this._selectedServer, this._language);
+        var modal = new NewsModalWindow(this._selectedServer, this._language, this._palette);
         await modal.ShowDialog(this).ConfigureAwait(true);
+    }
+
+    private async Task OpenPhoneWindowAsync()
+    {
+        if (!this._isClosed && this._selectedServer is { PhonePlay.Count: > 0 } server)
+        {
+            await new PhoneWindow(server, this._language, this._palette).ShowDialog(this).ConfigureAwait(true);
+        }
     }
 
     private async Task PromptAddServerAsync()
@@ -1605,7 +1654,7 @@ public sealed partial class MainWindow : Window
         }
 
         var ct = this._lifecycleCts.Token;
-        var dialog = new ServerInputWindow(this._language);
+        var dialog = new ServerInputWindow(this._language, this._palette);
         var added = await dialog.ShowDialog<SavedServerEntry?>(this).ConfigureAwait(true);
         if (added is null || this._isClosed || ct.IsCancellationRequested)
         {

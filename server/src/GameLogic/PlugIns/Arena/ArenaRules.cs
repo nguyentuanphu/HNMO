@@ -21,6 +21,9 @@ public static class ArenaRules
     /// <summary>The F5 sub code of the bug report command (F5 54), which works in the Arena too.</summary>
     public const byte BugReportSubCode = 0x54;
 
+    /// <summary>The F5 sub code of the UI account language sync message (F5 70).</summary>
+    public const byte AccountLanguageSubCode = 0x70;
+
     /// <summary>
     /// The F5 sub code of the web ticket login (F5 24, <c>HnmoTicketLogin.SubCode</c>). It arrives before the player is logged in,
     /// so the Arena must let it through or a reconnect and the travel to the Arena (which logs in with a ticket) never get F1 01.
@@ -117,6 +120,6 @@ public static class ArenaRules
     /// <summary>Gets a value indicating whether an HNMO message (F5 sub code 2 and up) is handled.</summary>
     /// <param name="subCode">The sub code.</param>
     /// <param name="arena">Whether the program is the Arena.</param>
-    /// <returns><c>true</c>, if it's handled: everywhere but the Arena, and in the Arena only the ticket login, the travel request and the bug report.</returns>
-    public static bool AllowsHnmoMessage(byte subCode, bool arena) => !arena || subCode is TicketLoginSubCode or ArenaTravelSubCode or BugReportSubCode;
+    /// <returns><c>true</c>, if it's handled: everywhere but the Arena, and in the Arena only the ticket login, the travel request, the bug report and the account language sync.</returns>
+    public static bool AllowsHnmoMessage(byte subCode, bool arena) => !arena || subCode is TicketLoginSubCode or ArenaTravelSubCode or BugReportSubCode or AccountLanguageSubCode;
 }

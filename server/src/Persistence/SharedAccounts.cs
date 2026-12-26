@@ -119,6 +119,14 @@ public interface ISharedAccountStore
     ValueTask<bool> SetAccountStateAsync(string loginName, AccountState state, CancellationToken cancellationToken = default)
         => ValueTask.FromResult(false);
 
+    /// <summary>Updates the canonical <see cref="Account.LanguageIsoCode"/> in the shared database.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="languageIsoCode">The normalized ISO language code.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if a shared account row was updated; otherwise <c>false</c>.</returns>
+    ValueTask<bool> SetAccountLanguageAsync(string loginName, string languageIsoCode, CancellationToken cancellationToken = default)
+        => ValueTask.FromResult(false);
+
     /// <summary>
     /// Atomically records and settles a daily coin grant keyed by <c>vip-daily:{realm}:{canonicalAccountId:N}:{hostDay}</c>
     /// inside the canonical shared database, ensuring per-realm idempotent settlement when shadow account identifiers differ.

@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
@@ -21,6 +23,9 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public partial class TeamPermissions : ComponentBase
 {
+    [Inject]
+    private ILogger<TeamPermissions> Logger { get; set; } = null!;
+
     private string _tab = "members";
     private string _reauthSecret = string.Empty;
     private bool _isLoading = true;
@@ -106,7 +111,7 @@ public partial class TeamPermissions : ComponentBase
         {
             this._teamUnavailable = true;
             this._statusError = true;
-            this._statusMessage = ex.Message;
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger, "TeamPermissions.LoadInitialAsync failed");
         }
         finally
         {

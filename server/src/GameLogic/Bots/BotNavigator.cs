@@ -15,6 +15,7 @@ using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Pathfinding;
 using HNMO.Persistence;
 
@@ -344,6 +345,19 @@ internal sealed class BotNavigator : AsyncDisposable
     private Point _destination;
     private bool _hasDestination;
     private DateTimeOffset _lastWarpUtc = DateTimeOffset.MinValue;
+
+    /// <summary>
+    /// The time (UTC ticks) of the last free warp home for an errand, a shopping or buff trip.
+    /// </summary>
+    private long _errandWarpTicks = long.MinValue;
+
+    /// <summary>
+    /// The time (UTC ticks) of the warp home whose errand is done, so it holds the bot in town no longer
+    /// (see <see cref="IsInWarpCooldown"/>). Written in the MU Helper tick and read in the navigation
+    /// tick, hence only accessed through <see cref="Volatile"/>.
+    /// </summary>
+    private long _doneErrandWarpTicks = long.MinValue;
+
     private DateTimeOffset _nextMapSearchUtc = DateTimeOffset.MinValue;
     private FruitlessMapSearch _fruitlessMapSearch;
     private DateTimeOffset _nextFollowWarpSearchUtc = DateTimeOffset.MinValue;
@@ -529,9 +543,10 @@ internal sealed class BotNavigator : AsyncDisposable
     /// </summary>
     /// <param name="map">The bot's current map.</param>
     /// <param name="leader">The party leader.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>True, if evaluation should stop because a follow action was taken or the leader is on
     /// another map; false, if the bot can continue its normal local behavior.</returns>
-    internal async ValueTask<bool> TryHandleCrossMapLeaderFollowAsync(GameMap map, Player leader)
+    internal async ValueTask<bool> TryHandleCrossMapLeaderFollowAsync(GameMap map, Player leader, CancellationToken cancellationToken = default)
     {
         if (ReferenceEquals(leader.CurrentMap, map))
         {
@@ -543,21 +558,14 @@ internal sealed class BotNavigator : AsyncDisposable
             && (BotFeaturePlugIn.GetConfiguration(this._player.GameContext)?.IsMapForbidden(targetMap.Definition) == true
                 || (this.TryGetLegalWarp(targetMap.Definition, out var leaderWarp)
                     ? (warpListGate = leaderWarp.Gate) is null
-                    : targetMap.Definition.Number != this._player.SelectedCharacter?.CharacterClass?.HomeMap?.Number)))
+                    : targetMap.Definition.Number != this._player.SelectedCharacter?.CharacterClass?.HomeMap?.Number)
+                || targetMap.Definition.TryGetRequirementError(this._player, out _)))
         {
-            // The leader moved to a map the bot's plain character level cannot legally enter
-            // (level gates map access, the same rule as everywhere else). Rather than trail
-            // behind unreachable or sneak in through a back door, the bot leaves the group.
-            if (this._player.Party is { } party)
-            {
-                this._player.Logger.LogDebug(
-                    "Bot {Character} leaves its party: it cannot legally follow '{Leader}' to map {Map}.",
-                    this._player.Name,
-                    leader.Name,
-                    targetMap.Definition.Name);
-                await party.KickMySelfAsync(this._player).ConfigureAwait(false);
-            }
-
+            // The leader moved to a map the bot cannot legally enter: its plain character level is too
+            // low (level gates map access, the same rule as everywhere else), or it misses one of the
+            // map's own requirements, like wings for Icarus. Rather than trail behind unreachable or
+            // sneak in through a back door, the bot leaves the group.
+            await this.LeavePartyOfUnreachableLeaderAsync(leader, targetMap).ConfigureAwait(false);
             return true;
         }
 
@@ -570,14 +578,24 @@ internal sealed class BotNavigator : AsyncDisposable
             return true;
         }
 
-        // Prefer a spawn gate of the leader's map; maps without one (the Dungeon has no town)
-        // fall back to the warp list gate - the same spot the leader warped to. Without the
-        // fallback a follower could neither warp after its leader nor hunt (following consumed
-        // its ticks), and only the stuck watchdog kept it twitching between hunting grounds.
+        // Prefer the warp entry closest to the leader: the spawn gate of a map with several floors
+        // (Lost Tower) lies on another floor than he does, and the follower had to wait out the
+        // cooldown there for a second warp. When no entry can reach him, take a spawn gate; maps
+        // without one (the Dungeon has no town) fall back to the warp list gate - the same spot the
+        // leader warped to. Without the fallback a follower could neither warp after its leader nor hunt
+        // (following consumed its ticks), and only the stuck watchdog kept it twitching between hunting grounds.
         if (this._timeProvider.GetUtcNow() - this._lastWarpUtc >= FollowWarpCooldown
             && leader.CurrentMap is { } leaderMap
-            && (leaderMap.Definition.ExitGates.Where(g => g.IsSpawnGate).SelectRandom() ?? warpListGate) is { } leaderGate)
+            && (this.FindBestReachableLegalWarp(leaderMap, leader.Position, cancellationToken)?.Gate
+                ?? leaderMap.Definition.ExitGates.Where(g => g.IsSpawnGate).SelectRandom()
+                ?? warpListGate) is { } leaderGate)
         {
+            if (await WarpGateRules.RefuseAsync(this._player, leaderGate).ConfigureAwait(false))
+            {
+                await this.LeavePartyOfUnreachableLeaderAsync(leader, leaderMap).ConfigureAwait(false);
+                return true;
+            }
+
             this._lastWarpUtc = this._timeProvider.GetUtcNow();
             this._nextFollowWarpSearchUtc = DateTimeOffset.MinValue;
             this._hasDestination = false;
@@ -820,6 +838,62 @@ internal sealed class BotNavigator : AsyncDisposable
     internal ValueTask<bool> TryEscapeOrWarpAsync() => this.TryWarpToBetterMapAsync();
 
     /// <summary>
+    /// Runs one step of a shopping trip, starting one if it is due and the bot needs it.
+    /// </summary>
+    /// <param name="map">The current map.</param>
+    /// <returns><c>true</c>, if the bot is on a shopping trip.</returns>
+    internal ValueTask<bool> TryShopAsync(GameMap map)
+        => this.TryShoppingAsync(map, map.Terrain.SafezoneMap[this._player.Position.X, this._player.Position.Y], CancellationToken.None);
+
+    /// <summary>
+    /// Runs one step of a buff trip, starting one if it is due and the bot needs it.
+    /// </summary>
+    /// <param name="map">The current map.</param>
+    /// <returns><c>true</c>, if the bot is on a buff trip.</returns>
+    internal ValueTask<bool> TryGetBuffAsync(GameMap map)
+        => this.TryBuffTripAsync(map, map.Terrain.SafezoneMap[this._player.Position.X, this._player.Position.Y], CancellationToken.None);
+
+    /// <summary>
+    /// Gets the legal warp entries to a map which the bot could hunt through, each with the level of the
+    /// strongest safe monster in its zone (see <see cref="BotMapZones"/> and <see cref="BestSafeLevel"/>).
+    /// </summary>
+    /// <param name="mapDefinition">The map.</param>
+    /// <param name="minimumLevel">The lowest monster level worth counting.</param>
+    /// <returns>The warp entries with their monster level.</returns>
+    /// <remarks>
+    /// Each entry only counts the monsters closer to it on foot than to any other entry: the floors of
+    /// the Lost Tower can't be walked between at all, and the zones of Elvenland or Atlans lie up to a
+    /// few hundred steps apart. Judging the whole map by its strongest monsters and entering through the
+    /// first entry sent the bots to a floor which held none of them, or on a long walk. The bot's own
+    /// map counts too, through the entries to the other zones - a bot on the first floor of the Lost
+    /// Tower may warp up to a better one.
+    /// </remarks>
+    internal IEnumerable<(WarpInfo Warp, int Level)> GetHuntingWarps(GameMapDefinition mapDefinition, int minimumLevel)
+        => this.GetHuntingWarps(new SafeTargetJudge(this._player), mapDefinition, minimumLevel);
+
+    private IEnumerable<(WarpInfo Warp, int Level)> GetHuntingWarps(SafeTargetJudge judge, GameMapDefinition mapDefinition, int minimumLevel)
+    {
+        if (this.GetHuntingZones(mapDefinition) is not { } hunting)
+        {
+            yield break;
+        }
+
+        var currentZone = ReferenceEquals(mapDefinition, this._player.CurrentMap?.Definition)
+            ? hunting.Zones.GetZone(this._player.Position)
+            : -1;
+        for (var entry = 0; entry < hunting.Entries.Count; entry++)
+        {
+            if (!hunting.Zones.HasZone(entry) || entry == currentZone)
+            {
+                continue;
+            }
+
+            var zone = entry;
+            yield return (hunting.Entries[entry], BestSafeLevel(judge, mapDefinition, minimumLevel, area => hunting.Zones.IsAreaWithin(area, zone, GroundScatterSpan, HuntingRange)));
+        }
+    }
+
+    /// <summary>
     /// Hunts around the party leader on the same map: monsters within hunting range
     /// (<see cref="HuntingRange"/>, mirroring the follower's effective combat range of
     /// <see cref="Bots.BotMuHelperSettings.HuntingRange"/>) of the leader are fought via the combat
@@ -983,7 +1057,7 @@ internal sealed class BotNavigator : AsyncDisposable
             .Where(monster => monster.IsAlive && monster.SummonedBy is null && judge.IsSafe(monster.Definition))
             .Select(monster => HuntableMonsters.LevelOf(monster.Definition))
             .ToList();
-        var best = BestSafeLevel(judge, map.Definition);
+        var best = BestSafeLevel(judge, map.Definition, 0, this.GetCurrentRegionFilter());
         var ownLevel = this.GetBotLevel();
         if (monsters.Count == 0 || !monsters.TrueForAll(level => IsTooWeak(level, best, ownLevel)))
         {
@@ -1427,7 +1501,7 @@ internal sealed class BotNavigator : AsyncDisposable
         // if the leader idles in town or is wedged, its followers idle with him.
         if (leaderToFollow is not null)
         {
-            if (await this.TryHandleCrossMapLeaderFollowAsync(map, leaderToFollow).ConfigureAwait(false))
+            if (await this.TryHandleCrossMapLeaderFollowAsync(map, leaderToFollow, cancellationToken).ConfigureAwait(false))
             {
                 return;
             }
@@ -1628,7 +1702,8 @@ internal sealed class BotNavigator : AsyncDisposable
             // (the open NPC dialog only holds off the NEXT tick) - and both write through the same,
             // not-thread-safe persistence context. The same rule as for every other bot-initiated mutation,
             // see PendingBotActions. The jewels are spent right after the trade, in the same tick.
-            this._player.PendingBotActions.Enqueue(() => this.TradeAndUpgradeAsync(map, target));
+            var errandWarpTicks = this._errandWarpTicks;
+            this._player.PendingBotActions.Enqueue(() => this.TradeAndUpgradeAsync(map, target, errandWarpTicks));
 
             this._shoppingTarget = null;
             this._player.IsOnShoppingTrip = false;
@@ -1659,6 +1734,7 @@ internal sealed class BotNavigator : AsyncDisposable
                 this._travelPath = null;
                 this._hasDestination = false;
                 this._lastWarpUtc = this._timeProvider.GetUtcNow();
+                this._errandWarpTicks = this._lastWarpUtc.UtcTicks;
                 this._nextShoppingCheckUtc = this.UtcNow; // start the trip on the new map right away
                 this._player.Logger.LogDebug("Bot '{Name}' warps home to {Map} for a shopping trip - no merchant on its map.", this._player.Name, homeMap.Name);
                 await this._player.WarpToAsync(homeGate).ConfigureAwait(false);
@@ -1689,13 +1765,18 @@ internal sealed class BotNavigator : AsyncDisposable
     /// potions and - still standing safely at the shop with the dialog closed - spend a few of the
     /// looted jewels on the own gear, the player-like moment for it (see <see cref="BotJewelHandler"/>).
     /// </summary>
-    private async ValueTask TradeAndUpgradeAsync(GameMap map, Point merchantPosition)
+    /// <param name="map">The current map.</param>
+    /// <param name="merchantPosition">The position of the merchant.</param>
+    /// <param name="errandWarpTicks">The time of the last warp home for an errand (see <see cref="IsInWarpCooldown"/>).</param>
+    private async ValueTask TradeAndUpgradeAsync(GameMap map, Point merchantPosition, long errandWarpTicks)
     {
         if (await BotShoppingHandler.TryTradeAsync(this._player, map, merchantPosition).ConfigureAwait(false))
         {
             await BotJewelHandler.TryUpgradeGearAsync(this._player).ConfigureAwait(false);
             await this._store.TryOpenAsync().ConfigureAwait(false);
         }
+
+        Volatile.Write(ref this._doneErrandWarpTicks, errandWarpTicks);
     }
 
     /// <summary>
@@ -1732,7 +1813,8 @@ internal sealed class BotNavigator : AsyncDisposable
             // The dialog itself runs in the MU Helper tick, not here: it pauses the combat AI on the
             // next tick and applies the effect to the character, a player-state mutation which must run
             // where all other bot mutations run (see PendingBotActions).
-            this._player.PendingBotActions.Enqueue(() => this.ClaimBuffAsync(map, target));
+            var errandWarpTicks = this._errandWarpTicks;
+            this._player.PendingBotActions.Enqueue(() => this.ClaimBuffAsync(map, target, errandWarpTicks));
 
             this._buffTarget = null;
             this._player.IsOnBuffTrip = false;
@@ -1764,6 +1846,7 @@ internal sealed class BotNavigator : AsyncDisposable
                 this._travelPath = null;
                 this._hasDestination = false;
                 this._lastWarpUtc = this._timeProvider.GetUtcNow();
+                this._errandWarpTicks = this._lastWarpUtc.UtcTicks;
                 this._nextBuffCheckUtc = this.UtcNow; // start the trip on the new map right away
                 this._player.Logger.LogDebug("Bot '{Name}' warps home to {Map} for its buff - no buff NPC on its map.", this._player.Name, homeMap.Name);
                 await this._player.WarpToAsync(homeGate).ConfigureAwait(false);
@@ -1797,9 +1880,11 @@ internal sealed class BotNavigator : AsyncDisposable
     /// </summary>
     /// <param name="map">The current map.</param>
     /// <param name="buffNpcPosition">The position of the buff NPC.</param>
-    private async ValueTask ClaimBuffAsync(GameMap map, Point buffNpcPosition)
+    /// <param name="errandWarpTicks">The time of the last warp home for an errand (see <see cref="IsInWarpCooldown"/>).</param>
+    private async ValueTask ClaimBuffAsync(GameMap map, Point buffNpcPosition, long errandWarpTicks)
     {
         await BotBuffHandler.TryRequestBuffAsync(this._player, map, buffNpcPosition).ConfigureAwait(false);
+        Volatile.Write(ref this._doneErrandWarpTicks, errandWarpTicks);
     }
 
     /// <summary>
@@ -1853,7 +1938,7 @@ internal sealed class BotNavigator : AsyncDisposable
 
         if (BotChaosMachineHandler.FindChaosMachinePosition(map) is not { } goblinPosition)
         {
-            if (this._timeProvider.GetUtcNow() - this._lastWarpUtc < WarpCooldown)
+            if (this.IsInWarpCooldown())
             {
                 // Just warped (e.g. to its hunting map): wait, rather than bouncing between maps.
                 return false;
@@ -2089,6 +2174,40 @@ internal sealed class BotNavigator : AsyncDisposable
     }
 
     /// <summary>
+    /// Leaves the party, because its leader went to a map which the bot may not enter.
+    /// </summary>
+    /// <param name="leader">The party leader.</param>
+    /// <param name="leaderMap">The map of the leader.</param>
+    private async ValueTask LeavePartyOfUnreachableLeaderAsync(Player leader, GameMap leaderMap)
+    {
+        if (this._player.Party is not { } party)
+        {
+            return;
+        }
+
+        this._player.Logger.LogDebug(
+            "Bot {Character} leaves its party: it cannot legally follow '{Leader}' to map {Map}.",
+            this._player.Name,
+            leader.Name,
+            leaderMap.Definition.Name);
+        await party.KickMySelfAsync(this._player).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Determines whether the bot warped too recently to warp to another map on its own.
+    /// </summary>
+    /// <returns><c>true</c>, if the cooldown of its last warp is still running.</returns>
+    /// <remarks>
+    /// The cooldown keeps a bot from hopping between hunting grounds. The free warp home for an errand is
+    /// no such hop: counting it kept the bot among the weakest monsters of its starter map for the rest of
+    /// the three minutes, every ten to fifteen minutes again. It ends when the errand is done and not
+    /// before, so that a bot which finds nothing to do in town can't warp back and forth, paying each time.
+    /// </remarks>
+    private bool IsInWarpCooldown()
+        => this._timeProvider.GetUtcNow() - this._lastWarpUtc < WarpCooldown
+           && Volatile.Read(ref this._doneErrandWarpTicks) != this._lastWarpUtc.UtcTicks;
+
+    /// <summary>
     /// Performs the bot's character reset once it is due (reset feature enabled, required level
     /// reached, reset limit not exhausted). The reset is not executed the moment the bot becomes
     /// eligible: a random grace delay (<see cref="MinResetDelay"/>..<see cref="MaxResetDelay"/>) is
@@ -2167,7 +2286,7 @@ internal sealed class BotNavigator : AsyncDisposable
     {
         if (this._player.PlayerState.CurrentState != PlayerState.EnteredWorld
             || this._player.SelectedCharacter is null
-            || this._timeProvider.GetUtcNow() - this._lastWarpUtc < WarpCooldown)
+            || this.IsInWarpCooldown())
         {
             return false;
         }
@@ -2183,7 +2302,7 @@ internal sealed class BotNavigator : AsyncDisposable
         // there, so neither may the bot (e.g. a veteran stranded on a high map after its reset).
         var currentMap = this._player.CurrentMap?.Definition;
         var isCurrentMapForbidden = BotFeaturePlugIn.GetConfiguration(this._player.GameContext)?.IsMapForbidden(currentMap) == true;
-        var mapIsHostile = currentMap is not null && BestSafeLevel(judge, currentMap) == 0;
+        var mapIsHostile = currentMap is not null && BestSafeLevel(judge, currentMap, 0, this.GetCurrentRegionFilter()) == 0;
         var mapIsIllegal = currentMap is not null
                            && (isCurrentMapForbidden
                                || (!this.TryGetLegalWarp(currentMap, out _)
@@ -2247,10 +2366,11 @@ internal sealed class BotNavigator : AsyncDisposable
         this._travelPath = null;
         this._player.HuntingSpot = null;
         this._player.Logger.LogDebug(
-            "Bot {Character} (level {Level}) warping to map {Map} (monsters ~{MonsterLevel}, fare {Fare} zen).",
+            "Bot {Character} (level {Level}) warping to map {Map} through {Warp} (monsters ~{MonsterLevel}, fare {Fare} zen).",
             this._player.Name,
             botLevel,
             targetMap!.Name,
+            fare?.ToString() ?? "its spawn gate",
             targetLevel,
             fare?.Costs ?? 0);
 
@@ -2570,10 +2690,12 @@ internal sealed class BotNavigator : AsyncDisposable
     /// </remarks>
     private WarpInfo? FindBestReachableLegalWarp(GameMap map, Point target, CancellationToken cancellationToken)
     {
+        // An entry leading to where the bot stands already doesn't help - on another map, its position says nothing.
+        var isOnMap = ReferenceEquals(this._player.CurrentMap, map);
         var candidates = this.GetLegalWarps(map.Definition)
             .Where(candidate => candidate.Gate is not null)
             .Select(candidate => (Warp: candidate, Gate: candidate.Gate!, LandingPoints: candidate.Gate!.GetPossibleLandingPoints().ToArray()))
-            .Where(candidate => !candidate.LandingPoints.Contains(this._player.Position))
+            .Where(candidate => !isOnMap || !candidate.LandingPoints.Contains(this._player.Position))
             .ToArray();
         if (candidates.Length == 0)
         {
@@ -2845,6 +2967,82 @@ internal sealed class BotNavigator : AsyncDisposable
         return 0;
     }
 
+    private static int BestSafeLevel(SafeTargetJudge judge, GameMapDefinition mapDefinition, int minimumLevel, Func<MonsterSpawnArea, bool>? isWithin)
+    {
+        if (isWithin is null)
+        {
+            return BestSafeLevel(judge, mapDefinition, minimumLevel);
+        }
+
+        var best = 0;
+        foreach (var area in mapDefinition.MonsterSpawns)
+        {
+            if (!HuntableMonsters.IsPermanent(area) || !isWithin(area))
+            {
+                continue;
+            }
+
+            var level = HuntableMonsters.LevelOf(area.MonsterDefinition!);
+            if (level >= minimumLevel && level > best && judge.IsSafe(area.MonsterDefinition!))
+            {
+                best = level;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Gets a filter for the monsters the bot can walk to from where it stands (see <see cref="BotMapRegions"/>).
+    /// </summary>
+    /// <returns>The filter, or <c>null</c> if the bot is on no map or stands on a tile which is not walkable.</returns>
+    private Func<MonsterSpawnArea, bool>? GetCurrentRegionFilter()
+    {
+        if (this._player.CurrentMap?.Definition is not { } current
+            || BotMapRegions.Get(current) is not { } regions
+            || regions.GetRegion(this._player.Position) is not (var region and not 0))
+        {
+            return null;
+        }
+
+        int[] reachable = [region];
+        return area => regions.IsAreaWithin(area, reachable, GroundScatterSpan, HuntingRange);
+    }
+
+    /// <summary>
+    /// Gets a filter for the monsters of the zone the bot stands in (see <see cref="BotMapZones"/>), so
+    /// its current place is compared with the zones of the other entries on equal terms. Outside of every
+    /// zone, it's the reachable part of the map.
+    /// </summary>
+    /// <returns>The filter, or <c>null</c> to judge the whole map.</returns>
+    private Func<MonsterSpawnArea, bool>? GetCurrentZoneFilter()
+    {
+        if (this._player.CurrentMap?.Definition is not { } current
+            || this.GetHuntingZones(current) is not { } hunting
+            || hunting.Zones.GetZone(this._player.Position) is not (var zone and >= 0))
+        {
+            return this.GetCurrentRegionFilter();
+        }
+
+        return area => hunting.Zones.IsAreaWithin(area, zone, GroundScatterSpan, HuntingRange);
+    }
+
+    /// <summary>
+    /// Gets the zones of a map for the warp entries the bot may legally use (see <see cref="BotMapZones"/>).
+    /// </summary>
+    /// <param name="mapDefinition">The map.</param>
+    /// <returns>The zones with their entries, in the same order; <c>null</c>, if the bot may use no entry.</returns>
+    private (BotMapZones Zones, IReadOnlyList<WarpInfo> Entries)? GetHuntingZones(GameMapDefinition mapDefinition)
+    {
+        var entries = this.GetLegalWarps(mapDefinition).Where(w => w.Gate is not null).ToList();
+        if (entries.Count == 0)
+        {
+            return null;
+        }
+
+        return (BotMapRegions.Get(mapDefinition).GetZones(entries.Select(w => w.Gate!).ToList()), entries);
+    }
+
     /// <summary>
     /// Picks the legally warpable map with the strongest monsters the bot can safely fight among those
     /// EASIER than where it stands now - one step down, not a retreat to the starter map. Used when the
@@ -2852,6 +3050,7 @@ internal sealed class BotNavigator : AsyncDisposable
     /// barren stretch until it finds ground it can actually farm, and the regular map choice carries it
     /// back up as its gear and level recover.
     /// </summary>
+    /// <param name="judge">The judge of this decision.</param>
     /// <param name="warp">The warp info of the chosen map.</param>
     /// <param name="mapDefinition">The chosen map.</param>
     /// <param name="monsterLevel">The level of the strongest safe monster there.</param>
@@ -2865,7 +3064,7 @@ internal sealed class BotNavigator : AsyncDisposable
 
         // With nothing safe here at all, every huntable map is a step down - the comparison must not
         // rule them all out.
-        var currentLevel = current is null ? int.MaxValue : BestSafeLevel(judge, current);
+        var currentLevel = current is null ? int.MaxValue : BestSafeLevel(judge, current, 0, this.GetCurrentZoneFilter());
         if (currentLevel <= 0)
         {
             currentLevel = int.MaxValue;
@@ -2873,26 +3072,25 @@ internal sealed class BotNavigator : AsyncDisposable
 
         foreach (var candidate in this._player.GameContext.Configuration.Maps)
         {
-            if (ReferenceEquals(candidate, current))
+            // The whole map is an upper bound for every part of it, and cheap to judge.
+            var mapBest = BestSafeLevel(judge, candidate);
+            if (mapBest <= 0
+                || mapBest <= monsterLevel
+                || this.IsAvoided(candidate)
+                || candidate.TryGetRequirementError(this._player, out _)
+                || !HasWalkableSpawnGate(candidate))
             {
                 continue;
             }
 
-            var best = BestSafeLevel(judge, candidate);
-            if (best <= 0 || best >= currentLevel || best <= monsterLevel)
+            foreach (var (candidateWarp, best) in this.GetHuntingWarps(judge, candidate, 0))
             {
-                continue;
-            }
-
-            if (!candidate.TryGetRequirementError(this._player, out _)
-                && !this.IsAvoided(candidate)
-                && this.TryGetLegalWarp(candidate, out var candidateWarp)
-                && this.CanAffordWarp(candidateWarp)
-                && HasWalkableSpawnGate(candidate))
-            {
-                warp = candidateWarp;
-                mapDefinition = candidate;
-                monsterLevel = best;
+                if (best > 0 && best < currentLevel && best > monsterLevel && this.CanAffordWarp(candidateWarp))
+                {
+                    warp = candidateWarp;
+                    mapDefinition = candidate;
+                    monsterLevel = best;
+                }
             }
         }
 
@@ -2949,27 +3147,36 @@ internal sealed class BotNavigator : AsyncDisposable
     private List<(WarpInfo Warp, GameMapDefinition Map, int Level)> GetBetterMaps(SafeTargetJudge judge, bool escape, int minimumMonsterLevel)
     {
         var current = this._player.CurrentMap?.Definition;
-        var threshold = escape ? 1 : (current is null ? 0 : BestSafeLevel(judge, current, minimumMonsterLevel)) + WarpImprovementMargin;
+        var threshold = escape ? 1 : (current is null ? 0 : BestSafeLevel(judge, current, minimumMonsterLevel, this.GetCurrentZoneFilter())) + WarpImprovementMargin;
 
         var candidates = new List<(WarpInfo Warp, GameMapDefinition Map, int Level)>();
         foreach (var candidate in this._player.GameContext.Configuration.Maps)
         {
-            if (ReferenceEquals(candidate, current))
+            // The whole map is an upper bound for every part of it, and cheap to judge.
+            if (BestSafeLevel(judge, candidate, minimumMonsterLevel) < threshold
+                || this.IsAvoided(candidate)
+                || candidate.TryGetRequirementError(this._player, out _)
+                || !HasWalkableSpawnGate(candidate))
             {
                 continue;
             }
 
-            var best = BestSafeLevel(judge, candidate, minimumMonsterLevel);
-            if (best < threshold || this.IsAvoided(candidate) || candidate.TryGetRequirementError(this._player, out _))
+            // One candidate per map, through the entry to its best part: the ranking below spreads the
+            // bots over maps, and several floors of one map must not crowd the others out of it.
+            (WarpInfo Warp, int Level)? bestEntry = null;
+            foreach (var entry in this.GetHuntingWarps(judge, candidate, minimumMonsterLevel))
             {
-                continue;
+                if (entry.Level >= threshold
+                    && entry.Level > (bestEntry?.Level ?? 0)
+                    && this.CanAffordWarp(entry.Warp))
+                {
+                    bestEntry = entry;
+                }
             }
 
-            if (this.TryGetLegalWarp(candidate, out var candidateWarp)
-                && this.CanAffordWarp(candidateWarp)
-                && HasWalkableSpawnGate(candidate))
+            if (bestEntry is { } chosen)
             {
-                candidates.Add((candidateWarp, candidate, best));
+                candidates.Add((chosen.Warp, candidate, chosen.Level));
             }
         }
 
@@ -2987,8 +3194,14 @@ internal sealed class BotNavigator : AsyncDisposable
         ground = default;
         groundLevel = 0;
 
+        // Only grounds in the part of the map the bot can walk to: on the Lost Tower, the strongest
+        // monsters stand on a floor above, and picking them made every walk fail and the bot stand idle.
+        var mapRegions = BotMapRegions.Get(map.Definition);
+        var region = mapRegions.GetRegion(this._player.Position);
+        int[] regions = [region];
         var candidates = map.Definition.MonsterSpawns
             .Where(HuntableMonsters.IsPermanent)
+            .Where(a => region == 0 || mapRegions.IsAreaWithin(a, regions, GroundScatterSpan, HuntingRange))
             .Select(a => (Area: a, Level: HuntableMonsters.LevelOf(a.MonsterDefinition!)))
             .Where(x => x.Level > 0)
             .ToList();
@@ -3059,10 +3272,10 @@ internal sealed class BotNavigator : AsyncDisposable
         }
 
         groundLevel = chosen.Level;
-        return this.TryPickWalkablePoint(map, chosen.Area, siteToAvoid, competitorSpots, out ground);
+        return this.TryPickWalkablePoint(map, chosen.Area, siteToAvoid, competitorSpots, region == 0 ? null : mapRegions, region, out ground);
     }
 
-    private bool TryPickWalkablePoint(GameMap map, MonsterSpawnArea area, Point? avoidCenter, IReadOnlyList<HuntingSpot> competitorSpots, out Point point)
+    private bool TryPickWalkablePoint(GameMap map, MonsterSpawnArea area, Point? avoidCenter, IReadOnlyList<HuntingSpot> competitorSpots, BotMapRegions? mapRegions, int region, out Point point)
     {
         int minX = Math.Min(area.X1, area.X2);
         int maxX = Math.Max(area.X1, area.X2);
@@ -3086,7 +3299,9 @@ internal sealed class BotNavigator : AsyncDisposable
                 : new Point((byte)Rand.NextInt(minX, maxX + 1), (byte)Rand.NextInt(minY, maxY + 1));
             int x = candidate.X;
             int y = candidate.Y;
-            if (!map.Terrain.WalkMap[x, y] || map.Terrain.SafezoneMap[x, y])
+            if (!map.Terrain.WalkMap[x, y]
+                || map.Terrain.SafezoneMap[x, y]
+                || (mapRegions is not null && mapRegions.GetRegion(candidate) != region))
             {
                 continue;
             }

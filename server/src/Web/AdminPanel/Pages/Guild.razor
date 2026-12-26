@@ -4,7 +4,14 @@
 @using HNMO.Web.Shared.Models;
 @using Resources = HNMO.Web.AdminPanel.Properties.Resources
 
-@if (this._guild is null && !this._isLoading)
+@if (this._loadError is not null)
+{
+    <AdminPageTitle>@Resources.Guild</AdminPageTitle>
+    <Breadcrumb IsFirstFromRoot="false" Caption="@Resources.Guild" />
+    <div class="alert alert-danger" role="alert">@this._loadError</div>
+    <NavLink title="@HelpResources.PageHelpHintNavigate" href="guilds" class="btn btn-secondary">&lt; @Resources.Back</NavLink>
+}
+else if (this._guild is null && !this._isLoading)
 {
     <AdminPageTitle>@Resources.Guild</AdminPageTitle>
     <Breadcrumb IsFirstFromRoot="false" Caption="@Resources.Guild" />

@@ -115,11 +115,13 @@ void GameConfig::Load()
     m_chatCommandFavourites = ReadStringList(L"ChatCommands", L"Favourite");
     m_chatCommandTemplates = ReadStringList(L"ChatCommands", L"Template");
 
+    const std::wstring rawUiLocale = ReadString(CfgSectionUI, CfgKeyUILocale, L"");
+    m_uiLocaleExplicit = !rawUiLocale.empty();
+    const std::wstring configuredLocale = m_uiLocaleExplicit ? rawUiLocale : CfgDefaultUILocale;
 #ifdef _EDITOR
-    m_uiLocale = ReadString(CfgSectionUI, CfgKeyUILocale, CfgDefaultUILocale);
+    m_uiLocale = configuredLocale;
 #else
-    m_uiLocale = GameConfigValidation::NormalizeDesktopUiLocale(
-        ReadString(CfgSectionUI, CfgKeyUILocale, CfgDefaultUILocale));
+    m_uiLocale = GameConfigValidation::NormalizeDesktopUiLocale(configuredLocale);
 #endif
     m_translateItemNames = ReadBool(CfgSectionUI, CfgKeyTranslateItemNames, CfgDefaultTranslateItemNames);
     m_fontSelection = ReadString(CfgSectionUI, CfgKeyFont, CfgDefaultFont);
@@ -211,7 +213,8 @@ void GameConfig::Save()
     WriteStringList(L"ChatCommands", L"Favourite", m_chatCommandFavourites);
     WriteStringList(L"ChatCommands", L"Template", m_chatCommandTemplates);
 
-    WriteString(CfgSectionUI, CfgKeyUILocale, m_uiLocale);
+    if (m_uiLocaleExplicit)
+        WriteString(CfgSectionUI, CfgKeyUILocale, m_uiLocale);
     WriteBool(CfgSectionUI, CfgKeyTranslateItemNames, m_translateItemNames);
     WriteString(CfgSectionUI, CfgKeyFont, m_fontSelection);
     WriteString(CfgSectionUI, CfgKeyRmlTheme, m_rmlTheme);
@@ -390,6 +393,7 @@ void GameConfig::SetLanguageSelection(const std::wstring& lang)
 
 void GameConfig::SetUILocale(const std::wstring& locale)
 {
+    m_uiLocaleExplicit = true;
 #ifdef _EDITOR
     m_uiLocale = locale;
 #else

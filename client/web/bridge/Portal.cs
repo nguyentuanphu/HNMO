@@ -56,11 +56,11 @@ internal sealed class PortalOptions
     public Func<string?>? ClassicApiBaseUrl { get; set; }
 }
 
-internal sealed record GoogleSignInRequest(string Credential, string? LoginName, string? Password, string? NewPassword);
+internal sealed record GoogleSignInRequest(string Credential, string? LoginName, string? Password, string? NewPassword, string? LanguageIsoCode = null);
 
 internal sealed record GoogleSessionRequest(string Credential);
 
-internal sealed record RegisterRequest(string LoginName, string Password, string? EMail);
+internal sealed record RegisterRequest(string LoginName, string Password, string? EMail, string? LanguageIsoCode = null);
 
 internal sealed class Portal(
     PortalOptions options,
@@ -683,7 +683,7 @@ internal sealed class Portal(
             return Results.Json(new { error = "The account name needs 3 to 10 ASCII letters or digits (A-Z, a-z, 0-9)." }, statusCode: 400);
         }
 
-        using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/accounts", new { loginName, password = request.Password, eMail = request.EMail }, apiKey), context.RequestAborted).ConfigureAwait(false);
+        using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/accounts", new { loginName, password = request.Password, eMail = request.EMail, languageIsoCode = request.LanguageIsoCode }, apiKey), context.RequestAborted).ConfigureAwait(false);
         switch (response.StatusCode)
         {
             case HttpStatusCode.Created:
@@ -1889,7 +1889,7 @@ internal sealed class Portal(
                 {
                     context.Response.Headers.CacheControl = "no-store";
                     var merged = this.MergeLauncherInfoJson(body, requestReadiness);
-                    return Results.Content(merged ?? body, "application/json", statusCode: 200);
+                    return Results.Content(this.WithPhonePlay(merged ?? body, context), "application/json", statusCode: 200);
                 }
             }
             catch (HttpRequestException)
@@ -1903,10 +1903,32 @@ internal sealed class Portal(
         if (this.TryBuildFallbackLauncherInfoJson(requestReadiness) is { } fallbackJson)
         {
             context.Response.Headers.CacheControl = "no-store";
-            return Results.Content(fallbackJson, "application/json", statusCode: 200);
+            return Results.Content(this.WithPhonePlay(fallbackJson, context), "application/json", statusCode: 200);
         }
 
         return this.FallbackLauncherInfo(context);
+    }
+
+    /// <summary>Adds the addresses for phones which this player may see; the information for launchers is public.</summary>
+    private string WithPhonePlay(string json, HttpContext context)
+    {
+        var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+            ? options.SettingsFilePath
+            : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        try
+        {
+            if (JsonNode.Parse(json) is JsonObject info)
+            {
+                PhonePlay.AddTo(info, context, context.Connection.LocalPort, settingsPath);
+                return info.ToJsonString();
+            }
+        }
+        catch (JsonException)
+        {
+            // Not our own answer; it is passed on as it is.
+        }
+
+        return json;
     }
 
     private IResult FallbackLauncherInfo(HttpContext context)
@@ -1971,7 +1993,7 @@ internal sealed class Portal(
         }
 
         context.Response.Headers.CacheControl = "no-store";
-        return Results.Json(new
+        var info = JsonSerializer.SerializeToNode(new
         {
             serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(brand.EffectiveName))).ToLowerInvariant()[..16],
             name = brand.EffectiveName,
@@ -1989,7 +2011,9 @@ internal sealed class Portal(
             connectPort,
             seasons,
             webPlayUrl = "/account.html#play",
-        });
+        })!.AsObject();
+        PhonePlay.AddTo(info, context, context.Connection.LocalPort, settingsPath);
+        return Results.Content(info.ToJsonString(), "application/json", statusCode: 200);
     }
 
     private string? TryBuildFallbackLauncherInfoJson(RealmReadiness? requestReadiness = null)
@@ -2406,7 +2430,7 @@ internal sealed class Portal(
             return Results.Json(new { needsAccount = true, email });
         }
 
-        return await this.RegisterAsync(context, new RegisterRequest(request.LoginName.Trim(), request.Password, email)).ConfigureAwait(false);
+        return await this.RegisterAsync(context, new RegisterRequest(request.LoginName.Trim(), request.Password, email, request.LanguageIsoCode)).ConfigureAwait(false);
     }
 
     // Asks Google whether the ID token is genuine, for this site, unexpired and for a verified address.

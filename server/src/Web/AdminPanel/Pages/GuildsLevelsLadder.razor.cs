@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Text.Json;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.Guilds;
 using HNMO.GameLogic.PlugIns.Missions;
@@ -231,8 +232,7 @@ public partial class GuildsLevelsLadder : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading the guilds configuration.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading the guilds configuration."));
         }
         finally
         {
@@ -292,8 +292,7 @@ public partial class GuildsLevelsLadder : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving the guilds configuration.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving the guilds configuration."));
         }
         finally
         {

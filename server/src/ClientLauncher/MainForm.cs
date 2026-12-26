@@ -62,6 +62,7 @@ public partial class MainForm : Form
     private string? _boundLogoUrl;
     private int _logoRequestGeneration;
     private int _serverRefreshGeneration;
+    private bool _isPhoneButtonShown;
     private bool _isRelayoutingShell;
     private bool _isRelayoutingServerCards;
     private bool _isPlayButtonHovered;
@@ -250,6 +251,7 @@ public partial class MainForm : Form
             this._serverMenuButton,
             this._signInWebsiteButton,
             this._playInBrowserButton,
+            this._playOnPhoneButton,
             this._usePasswordButton,
         })
         {
@@ -259,6 +261,7 @@ public partial class MainForm : Form
         this.ConfigureTabOrder();
         this._signInWebsiteButton.Paint += this.SecondaryButtonPaint;
         this._playInBrowserButton.Paint += this.SecondaryButtonPaint;
+        this._playOnPhoneButton.Paint += this.SecondaryButtonPaint;
         this.ApplyLocalization();
         this.RelayoutShellContent();
         this.LayoutHeroActionsRow();
@@ -943,6 +946,112 @@ public partial class MainForm : Form
     }
 
     /// <summary>Builds the Mock-up V2 full News feed modal without blocking tests.</summary>
+    /// <summary>Creates the window with the QR codes for phones.</summary>
+    /// <param name="server">The server.</param>
+    /// <returns>The window.</returns>
+    internal Form CreatePhoneDialog(SavedServerEntry server)
+    {
+        var scale = this.CurrentDpiScale;
+        int Scaled(int value) => (int)Math.Round(value * scale);
+        var dialog = new Form
+        {
+            BackColor = this.BgWindow,
+            ForeColor = this.TextOnWindow,
+            Font = this.GetCachedFont(9.5F),
+            Text = $"{server.Name} — {LauncherLocalization.Get("PhoneTitle", this._language)}",
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        };
+        var columns = new TableLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = server.PhonePlay.Count,
+            Padding = new Padding(Scaled(18)),
+            BackColor = this.BgWindow,
+        };
+        var hint = new Label
+        {
+            AutoSize = true,
+            MaximumSize = new Size((Scaled(260) * server.PhonePlay.Count) - Scaled(12), 0),
+            Margin = new Padding(0, 0, 0, Scaled(12)),
+            ForeColor = this.TextOnWindow,
+            Text = LauncherLocalization.Get("PhoneHint", this._language),
+            UseMnemonic = false,
+        };
+        columns.Controls.Add(hint, 0, 0);
+        columns.SetColumnSpan(hint, server.PhonePlay.Count);
+        for (var i = 0; i < server.PhonePlay.Count; i++)
+        {
+            var address = server.PhonePlay[i];
+            var card = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoSize = true,
+                BackColor = this.BgCard,
+                Padding = new Padding(Scaled(12)),
+                Margin = new Padding(0, 0, i < server.PhonePlay.Count - 1 ? Scaled(12) : 0, 0),
+            };
+            card.Paint += this.CardBorderPaint;
+            var title = address.NeedsTailscale ? "Tailscale" : LauncherLocalization.Get("PhoneHome", this._language);
+            card.Controls.Add(Line(title, this.TextLight, this.GetCachedFont(10.5F, FontStyle.Bold)));
+            card.Controls.Add(new PictureBox
+            {
+                Size = new Size(Scaled(220), Scaled(220)),
+                SizeMode = PictureBoxSizeMode.Zoom,
+                BackColor = Color.White,
+                Margin = new Padding(0, Scaled(8), 0, Scaled(8)),
+                Image = ReadQrPicture(address.QrPng),
+                AccessibleName = $"{title}: {address.Url}",
+            });
+            card.Controls.Add(Line(address.Url, this.TextLight, this.GetCachedFont(9F)));
+            card.Controls.Add(Line(LauncherLocalization.Get(address.NeedsTailscale ? "PhoneTailscaleHint" : "PhoneHomeHint", this._language), this.TextMuted, this.GetCachedFont(8.5F)));
+            columns.Controls.Add(card, i, 1);
+        }
+
+        dialog.Controls.Add(columns);
+        dialog.Disposed += (_, _) =>
+        {
+            foreach (var picture in columns.Controls.OfType<FlowLayoutPanel>().SelectMany(card => card.Controls.OfType<PictureBox>()))
+            {
+                picture.Image?.Dispose();
+            }
+        };
+        return dialog;
+
+        Label Line(string text, Color color, Font font) => new()
+        {
+            AutoSize = true,
+            MaximumSize = new Size(Scaled(220), 0),
+            Margin = new Padding(0, 0, 0, Scaled(4)),
+            ForeColor = color,
+            BackColor = Color.Transparent,
+            Font = font,
+            Text = text,
+            UseMnemonic = false,
+        };
+    }
+
+    /// <summary>Reads the picture; a server may send one which isn't any, then only the address stands there.</summary>
+    private static Bitmap? ReadQrPicture(byte[] png)
+    {
+        try
+        {
+            using var stream = new MemoryStream(png);
+            using var loaded = Image.FromStream(stream);
+            return new Bitmap(loaded);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
     internal Form CreateNewsModal(SavedServerEntry s)
     {
         var dialog = new Form
@@ -2192,7 +2301,7 @@ public partial class MainForm : Form
         this._developerCreditLabel.ForeColor = this.TextOnWindow;
         this._creditFooterLabel.ForeColor = this.TextOnWindow;
 
-        foreach (var btn in new[] { this._settingsButton, this._supportButton, this._langToggleButton, this._viewAllNewsButton, this._serverMenuButton, this._signInWebsiteButton, this._playInBrowserButton, this._usePasswordButton, this._repairButton, this._reportProblemButton })
+        foreach (var btn in new[] { this._settingsButton, this._supportButton, this._langToggleButton, this._viewAllNewsButton, this._serverMenuButton, this._signInWebsiteButton, this._playInBrowserButton, this._playOnPhoneButton, this._usePasswordButton, this._repairButton, this._reportProblemButton })
         {
             btn.BackColor = btn.Enabled ? this.BgButton : this.PlayButtonDisabledBackColor;
             btn.ForeColor = btn.Enabled ? this.TextLight : this.PlayButtonDisabledForeColor;
@@ -2273,6 +2382,7 @@ public partial class MainForm : Form
             this.ApplyPrimaryCtaState(null, false);
             this._signInWebsiteButton.Enabled = false;
             this._playInBrowserButton.Enabled = false;
+            this.ShowPhoneButton(false);
             return;
         }
 
@@ -2343,6 +2453,18 @@ public partial class MainForm : Form
         this._playInBrowserButton.ForeColor = this._playInBrowserButton.Enabled ? this.TextLight : this.PlayButtonDisabledForeColor;
         this._signInWebsiteButton.Invalidate();
         this._playInBrowserButton.Invalidate();
+        this.ShowPhoneButton(isOnlineOrMaint && !s.WebsiteUnreachable && s.PhonePlay.Count > 0);
+    }
+
+    /// <summary>Shows the button for phones. The server decides whether there is anything to show.</summary>
+    private void ShowPhoneButton(bool visible)
+    {
+        if (this._isPhoneButtonShown != visible)
+        {
+            this._isPhoneButtonShown = visible;
+            this._playOnPhoneButton.Visible = visible;
+            this.RelayoutShellContent();
+        }
     }
 
     private void BindHeroBanner(SavedServerEntry? s, bool needsUpdate)
@@ -2483,6 +2605,9 @@ public partial class MainForm : Form
 
     internal (bool SignInEnabled, bool PlayInBrowserEnabled, string MetaText, string DescriptionText, string PlayText, bool OfflineHintVisible) WaySnapshotForTests =>
         (this._signInWebsiteButton.Enabled, this._playInBrowserButton.Enabled, this._serverMetaLabel.Text, this._serverDescriptionLabel.Text, this._playButton.Text, this._offlineHintLabel.Visible);
+
+    /// <summary>Gets a value indicating whether the button for phones is shown.</summary>
+    internal bool IsPhoneButtonShown => this._isPhoneButtonShown;
 
     internal void BindServerForTests(SavedServerEntry? s)
     {
@@ -2653,6 +2778,7 @@ public partial class MainForm : Form
         this._secondaryWebTable.TabIndex = 4;
         this._signInWebsiteButton.TabIndex = 0;
         this._playInBrowserButton.TabIndex = 1;
+        this._playOnPhoneButton.TabIndex = 2;
         this._usePasswordButton.TabIndex = 5;
         this._passwordTable.TabIndex = 6;
         this._usernameTextBox.TabIndex = 0;
@@ -2869,6 +2995,7 @@ public partial class MainForm : Form
         this._seasonLabel.Text = LauncherLocalization.Get("ChooseSeason", this._language);
         this._signInWebsiteButton.Text = LauncherLocalization.Get("SignInWebShort", this._language);
         this._playInBrowserButton.Text = LauncherLocalization.Get("PlayOnWebShort", this._language);
+        this._playOnPhoneButton.Text = LauncherLocalization.Get("PlayOnPhone", this._language);
         this._usePasswordButton.Text = LauncherLocalization.Get(
             this._passwordRowPanel.Visible ? "HidePasswordLogin" : "UsePasswordInstead",
             this._language);
@@ -3665,6 +3792,7 @@ public partial class MainForm : Form
                 target.Status = "offline";
                 target.MaintenanceNote = string.Empty;
                 target.PlayersOnline = 0;
+                target.PhonePlay.Clear();
                 target.PingMs = null;
                 target.LastPlayedUtc = null;
                 target.LastPlayedSeason = null;
@@ -4460,6 +4588,15 @@ public partial class MainForm : Form
 
         var target = BuildPlayInBrowserUrl(url, this._selectedServer.SelectedSeason);
         this.OpenUrlForUser(target);
+    }
+
+    private void PlayOnPhoneButtonClick(object? sender, EventArgs e)
+    {
+        if (this._selectedServer is { PhonePlay.Count: > 0 } server)
+        {
+            using var dialog = this.CreatePhoneDialog(server);
+            dialog.ShowDialog(this);
+        }
     }
 
     private void OpenUrlForUser(string target)

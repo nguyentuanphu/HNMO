@@ -1,7 +1,7 @@
 // The login flow of the client (Scenes/LoginScene, CharacterScene): server list from
 // the connect server, then login and character list on the chosen game server.
 
-import { currentLanguage } from '../i18n.js';
+import { currentLanguage, localText } from '../i18n.js';
 import { Connection, ConnectionError } from './connection.js';
 import type { ServerAddress } from './connection.js';
 import { read } from './packets.js';
@@ -120,7 +120,9 @@ export function loginResultMessage(code: number): string {
       ? 'Thời hạn VIP vào máy chủ này đã hết.'
       : 'Your VIP access for this server has expired.';
   }
-  return LOGIN_RESULTS[code] ?? `Login refused (code ${code}).`;
+  const message = LOGIN_RESULTS[code];
+  if (message) return localText(message);
+  return vi ? `Từ chối đăng nhập (mã ${code}).` : `Login refused (code ${code}).`;
 }
 
 function xor3Field(text: string, length: number): Uint8Array {
@@ -354,8 +356,14 @@ export async function createCharacter(connection: Connection, name: string, clas
   try {
     const result = await connection.request<CharacterCreated>('ClientToServer', 'CreateCharacter', { Name: name, Class: classIndex * 4 }, 'ServerToClient', 'CharacterCreationSuccessful');
     if (result.Success !== true) {
-      if (serverReason) throw new Error(`The server didn't create ${name}: ${serverReason}`);
-      throw new Error(`The server didn't create ${name}: the name may already be taken or not allowed, or the class isn't unlocked yet.`);
+      if (serverReason) {
+        throw new Error(currentLanguage() === 'vi'
+          ? `Máy chủ không tạo được nhân vật ${name}: ${serverReason}`
+          : `The server didn't create ${name}: ${serverReason}`);
+      }
+      throw new Error(currentLanguage() === 'vi'
+        ? `Máy chủ không tạo được nhân vật ${name}: tên có thể đã tồn tại hoặc không được phép, hoặc lớp nhân vật chưa được mở khóa.`
+        : `The server didn't create ${name}: the name may already be taken or not allowed, or the class isn't unlocked yet.`);
     }
     return result;
   } finally {

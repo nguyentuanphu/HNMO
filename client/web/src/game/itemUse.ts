@@ -20,6 +20,7 @@ export const ItemKind = {
   BOX_OF_LUCK: POTION + 11, REMEDY_OF_LOVE: POTION + 20, SMALL_SHIELD_POTION: POTION + 35, LARGE_COMPLEX_POTION: POTION + 40,
   JACK_OLANTERN_BLESSINGS: POTION + 46, JACK_OLANTERN_DRINK: POTION + 50, ELITE_HEALING_POTION: POTION + 70, ELITE_MANA_POTION: POTION + 71,
   MEDIUM_ELITE_HEALING_POTION: POTION + 94, CHERRY_BLOSSOM_WINE: POTION + 85, CHERRY_BLOSSOM_FLOWER_PETAL: POTION + 87, ELITE_SD_POTION: POTION + 133,
+  MAGIC_BACKPACK: POTION + 162, VAULT_EXPANSION_CERTIFICATE: POTION + 163,
   INDULGENCE: HELPER + 60, TALISMAN_OF_GUARDIAN: HELPER + 81, TALISMAN_OF_ITEM_PROTECTION: HELPER + 82,
   KALIMA_TICKET: HELPER + 48, LIFE_STONE: HELPER + 11, WIZARDS_RING: HELPER + 20,
 } as const;
@@ -215,7 +216,7 @@ const between = (type: number, first: number, last: number) => type >= first && 
 // fruits, event tickets and talismans that open a dialog first come with their windows.
 export function consumeDecision(item: Item, context: UseContext): UseDecision {
   const type = typeOf(item);
-  if (type === ItemKind.TOWN_PORTAL_SCROLL) return 'use';
+  if (type === ItemKind.TOWN_PORTAL_SCROLL || type === ItemKind.MAGIC_BACKPACK || type === ItemKind.VAULT_EXPANSION_CERTIFICATE) return 'use';
   const isPotion = between(type, ItemKind.APPLE, ItemKind.ALE) || between(type, ItemKind.SMALL_SHIELD_POTION, ItemKind.LARGE_COMPLEX_POTION);
   if (isPotion || (type === ItemKind.REMEDY_OF_LOVE && item.level === 0)
     || between(type, ItemKind.JACK_OLANTERN_BLESSINGS, ItemKind.JACK_OLANTERN_DRINK)

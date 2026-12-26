@@ -284,7 +284,8 @@ TEST_CASE("The items each shipped profile rule gives its profile [data][items]")
         CAPTURE(rule);
         CHECK(counts[rule] == expected[rule]);
     }
-    CHECK(withoutRule == 521);
+    // Includes Sphere (4) (12/73) and Sphere (5) (12/74), which share NoStatProfileRule with 12/70..72.
+    CHECK(withoutRule == 523);
 }
 
 // The fixed excellent bonus of the three chaos weapons is item data.

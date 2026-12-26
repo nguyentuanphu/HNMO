@@ -6604,6 +6604,15 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to {0} item(s) without a chosen item definition were not saved..
+        /// </summary>
+        public static string ItemsWithoutDefinitionNotSaved {
+            get {
+                return ResourceManager.GetString("ItemsWithoutDefinitionNotSaved", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to There were no changes to save..
         /// </summary>
         public static string NoChangesToSave {
@@ -17442,5 +17451,14 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string WebsiteAdminPanelClosedNotice => ResourceManager.GetString("WebsiteAdminPanelClosedNotice", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountInvalidEMail => ResourceManager.GetString("SharedAccountInvalidEMail", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountInvalidLanguage => ResourceManager.GetString("SharedAccountInvalidLanguage", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountInvalidSecurityCode => ResourceManager.GetString("SharedAccountInvalidSecurityCode", resourceCulture)!;
     }
 }

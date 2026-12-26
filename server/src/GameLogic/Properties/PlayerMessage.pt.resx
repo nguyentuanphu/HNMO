@@ -1371,4 +1371,10 @@ Extensões de inventário: {18}</value>
   <data name="CastleSeniorMixBoxNotEmpty" xml:space="preserve">
     <value>Esvazie primeiro a caixa de combinação do Castle Senior.</value>
   </data>
+  <data name="InventoryExtensionLimitReached" xml:space="preserve">
+    <value>Seu inventário já tem o máximo de expansões.</value>
+  </data>
+  <data name="VaultAlreadyExtended" xml:space="preserve">
+    <value>Seu baú já foi expandido.</value>
+  </data>
 </root>

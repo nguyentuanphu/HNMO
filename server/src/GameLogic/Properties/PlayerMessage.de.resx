@@ -1120,4 +1120,10 @@ Inventarerweiterungen: {18}</value>
   <data name="CastleSeniorMixBoxNotEmpty" xml:space="preserve">
     <value>Leere zuerst das Mischfeld des Castle Senior.</value>
   </data>
+  <data name="InventoryExtensionLimitReached" xml:space="preserve">
+    <value>Ihr Inventar hat bereits die höchste Zahl an Erweiterungen.</value>
+  </data>
+  <data name="VaultAlreadyExtended" xml:space="preserve">
+    <value>Ihr Tresor ist bereits erweitert.</value>
+  </data>
 </root>

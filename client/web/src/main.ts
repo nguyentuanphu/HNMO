@@ -3,7 +3,7 @@
 import { SpeechBalloons } from './game/speechBalloons.js';
 import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from './render/missingAssets.js';
 import { setHostTimeZone } from './hostTimeZone.js';
-import { availableLanguages, currentLanguage, initLanguage, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
+import { availableLanguages, currentLanguage, hasSavedLanguage, initLanguage, localText, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
 import { loadGameName } from './gameName.js';
 import { appendSeasonToUrl, parseLaunchSeason, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
 import { installMobileBridge } from './mobileBridge.js';
@@ -64,7 +64,7 @@ import { ArenaWindow, savedArenaHome, type ArenaHome, type ArenaRealm } from './
 import { setHomeOnlyWindows } from './ui/serverAnswer.js';
 import { BugReportWindow, installErrorLog } from './ui/bugReportWindow.js';
 import { autoErrorScope, installAutoErrorReports, reportAutoError, setAutoErrorSender, setPreAuthAutoErrorSender } from './autoErrors.js';
-import { createWebGLRenderer, handleWebGLContextLost, showWebGLUnavailable } from './webglGuard.js';
+import { createWebGLRenderer, handleWebGLContextLost, isWebGLContextLostSuppressed, showWebGLUnavailable } from './webglGuard.js';
 import { EscrowWindow } from './ui/escrowWindow.js';
 import { VaultPages } from './ui/vaultPages.js';
 import { ItemStacks } from './ui/itemStacks.js';
@@ -123,7 +123,7 @@ import { MiniMap } from './ui/miniMap.js';
 import { SysMenu, WindowMenu } from './ui/menuWindows.js';
 import { isNewSkill, playNewSkillEffect } from './game/newSkills.js';
 import { inChaosCastle, PlayerActions } from './game/combatLook.js';
-import { installTouchControls } from './ui/touchControls.js';
+import { installTouchControls, LOBBY_STATE_EVENT } from './ui/touchControls.js';
 import { installWindowFold } from './ui/windowFold.js';
 import { loadAutoLootFilter, MobileHud } from './ui/mobileHud.js';
 import { GateWatcher } from './game/gates.js';
@@ -200,8 +200,15 @@ const showLanguage = (language: Language) => {
   const fb = document.getElementById('hnmoStageFacebook');
   if (fb) { const label = vi ? 'HNMO trên Facebook' : 'HNMO on Facebook'; fb.title = label; fb.setAttribute('aria-label', label); }
 };
+let activeLanguageConnection: Connection | null = null;
+const sendAccountLanguage = (connection: Connection | null | undefined, language: Language) => {
+  if (!connection || connection.closed) return;
+  try { connection.send('ClientToServer', 'HnmoAccountLanguage', { Language: language }); } catch { /* closing */ }
+};
 const chooseLanguage = (language: Language, from: HTMLElement) => {
-  void setLanguage(language).catch(() => showLanguage(currentLanguage()));
+  void setLanguage(language)
+    .then(() => { if (activeLanguageConnection) sendAccountLanguage(activeLanguageConnection, language); })
+    .catch(() => showLanguage(currentLanguage()));
   if (!from.closest('#loginLanguage')) from.blur(); // the game's keys (I, C, …) go back to the game
 };
 // The other languages of public/data/lang/index.json go into the list.
@@ -455,8 +462,12 @@ const ui = {
 
 const escapeHtml = (text: unknown): string => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+let webglStarted = false;
 installErrorLog();
-installAutoErrorReports(() => handleWebGLContextLost({ language: currentLanguage }));
+installAutoErrorReports(() => {
+  if (!webglStarted || isWebGLContextLostSuppressed()) return false;
+  handleWebGLContextLost({ language: currentLanguage });
+});
 setPreAuthAutoErrorSender((json) => {
   void fetch('/api/auto-error', {
     method: 'POST',
@@ -470,6 +481,7 @@ if (!renderer) {
   reportAutoError('webgl', 'WebGL unavailable', '', 'main.js', 396);
   showWebGLUnavailable(savedLanguage());
 } else {
+  webglStarted = true;
   startGame(renderer);
 }
 
@@ -562,6 +574,8 @@ state.debug = {
 const perfWindow = new PerfReportWindow(perfRecorder, { click: () => sounds.click(), beforeRecord: () => settingsWindow?.close() });
 state.perfReport = perfWindow;
 
+const notifyLobbyState = (): void => { window.dispatchEvent(new Event(LOBBY_STATE_EVENT)); };
+
 // The loading line; once something has finished loading (progress 1) it goes away after a few
 // seconds, so nothing but the game's own interface stays on screen.
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
@@ -574,7 +588,13 @@ function setStatus(text: string, progress?: number): void {
   box.style.transition = 'opacity .6s';
   box.style.opacity = text || progress !== undefined ? '1' : '0'; // nothing to say: no empty bar
   // The touch HUD's toast goes sooner.
-  if (progress === 1) statusTimer = setTimeout(() => { box.style.opacity = '0'; }, document.body.classList.contains('hnmo-modern-hud') ? 4000 : 6000);
+  if (progress === 1) {
+    statusTimer = setTimeout(() => {
+      box.style.opacity = '0';
+      notifyLobbyState();
+    }, document.body.classList.contains('hnmo-modern-hud') ? 4000 : 6000);
+  }
+  notifyLobbyState();
 }
 
 function resize() {
@@ -1333,7 +1353,7 @@ function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer
   const target = (): SeasonServer | undefined => source.servers().find((s) => columnOfServer(s) === quick.column && s.id === quick.serverId);
   const sync = (): void => {
     const server = target();
-    if (!server) { button?.remove(); button = null; return; }
+    if (!server) { button?.remove(); button = null; notifyLobbyState(); return; }
     if (!button) {
       const created = document.createElement('button');
       created.type = 'button';
@@ -1342,6 +1362,7 @@ function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer
       created.addEventListener('click', () => { const now = target(); if (now) { requested = now; source.pick(now); } });
       container.prepend(created);
       button = created;
+      notifyLobbyState();
     }
     const groupName = server.meta?.worldLabel || (vi ? DEFAULT_SERVER_GROUP_NAME_VI : DEFAULT_SERVER_GROUP_NAME);
     const label = formatSharedChannelLabel({
@@ -1360,7 +1381,7 @@ function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer
   return choice.then((chosen) => {
     if (chosen === requested) quickPlayCharacter = quick.character;
     return chosen;
-  }).finally(() => { stop(); button?.remove(); });
+  }).finally(() => { stop(); button?.remove(); notifyLobbyState(); });
 }
 
 /** A random valid name: 4 to 10 letters and digits. */
@@ -1415,6 +1436,7 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
         }
       });
       document.body.classList.remove('stage-dialog');
+      notifyLobbyState();
       // Delete (char_sel_main's btn_delete): for the picked character, after a yes/no and the account's code.
       let deleteRequested: (name: string) => void = () => {};
       const deleting = new Promise<{ delete: string }>((resolve) => { deleteRequested = (name) => resolve({ delete: name }); });
@@ -1549,6 +1571,7 @@ function startStage(season: SeasonKey): CharacterStage {
   state.characterStage = stage;
   // Until world 74 is drawn the plain lists stay out of sight: the background and the loading bar only (index.html).
   document.body.classList.add('stage-pending');
+  notifyLobbyState();
   // The loading bar while world 74 comes (its data, its objects, the rings), over the plain list that already works.
   const bar = new LoadingProgress(loadingWord(), 25);
   const meter = new LoadMeter((reading) => bar.set(reading));
@@ -1563,6 +1586,7 @@ function startStage(season: SeasonKey): CharacterStage {
       // The world is drawn: the login screen's art and boxes give way to it (index.html, body.stage-world).
       document.body.classList.add('stage-world');
       document.body.classList.remove('stage-pending');
+      notifyLobbyState();
       resize();
       return true;
     })
@@ -1598,6 +1622,7 @@ function releaseStage(options: { keepChoice?: boolean } = {}): void {
   stageLoaded = null;
   // Without the stage (it couldn't load, the plain screens, or the world comes next) the plain lists may show.
   document.body.classList.remove('stage-world', 'stage-pending', 'character-stage', 'stage-dialog', 'stage-create');
+  notifyLobbyState();
 }
 
 /**
@@ -1703,6 +1728,7 @@ window.addEventListener('keydown', (event) => {
  */
 function askDeleteCharacter(name: string): Promise<string | null> {
   document.body.classList.add('stage-dialog');
+  notifyLobbyState();
   const vi = currentLanguage() === 'vi';
   ui.characters.replaceChildren();
   const form = document.createElement('div');
@@ -1734,6 +1760,7 @@ function askDeleteCharacter(name: string): Promise<string | null> {
 
 function askNewCharacter(): Promise<{ name: string; classIndex: number } | null> {
   document.body.classList.add('stage-dialog', 'stage-create');
+  notifyLobbyState();
   ui.characters.replaceChildren();
   // The classes this account may create (the character list's unlock flags, as the desktop's CharMakeWin).
   const activeSeason = currentSeason();
@@ -1771,6 +1798,7 @@ function askNewCharacter(): Promise<{ name: string; classIndex: number } | null>
   const done = (value: { name: string; classIndex: number } | null, resolve: (v: { name: string; classIndex: number } | null) => void) => {
     void characterStage?.showPreview(null);
     document.body.classList.remove('stage-create');
+    notifyLobbyState();
     resolve(value);
   };
   return new Promise((resolve) => {
@@ -2231,7 +2259,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   setSeason(server.season);
   resetRealmFeatures(server.season);
   const address = await fetchGameServerAddress(settings.relay, server.connect, server.id);
-  setStatus(`Logging in to ${address.host}:${address.port}…`);
+  setStatus(currentLanguage() === 'vi'
+    ? `Đang đăng nhập vào ${address.host}:${address.port}…`
+    : `Logging in to ${address.host}:${address.port}…`);
   resumeStep('loggingIn');
   const connection = ticket
     ? await loginWithTicket(settings.relay, address, settings.username, ticket)
@@ -2244,6 +2274,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     renderSavedAccounts();
   }
   state.connection = connection; // tests feed recorded packets through it (dispatch)
+  activeLanguageConnection = connection;
+  if (hasSavedLanguage() || currentLanguage() !== 'en') sendAccountLanguage(connection, currentLanguage());
   resumeStep('characters');
   // A logout the server answers, or a ban notice, closes the connection on purpose: no reconnect after it.
   let closedByServer = false;
@@ -2408,8 +2440,14 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       if (inChaosCastle(map) !== state.hero!.chaosCastle) await dressHero(character.classIndex);
       state.hero!.placeAt(x, y);
       void prewarmMapMonsters(warmer, map, () => state.mapNumber === map);
-      chat.add(`Welcome to ${mapName(map)}.`, 'system');
-      setStatus(`${mapName(map)}. Enter opens the chat; /move <map> warps.`, 1);
+      const place = mapName(map);
+      if (currentLanguage() === 'vi') {
+        chat.add(`Chào mừng đến ${place}.`, 'system');
+        setStatus(`${place}. Nhấn Enter để mở khung chat; /move <bản đồ> để dịch chuyển.`, 1);
+      } else {
+        chat.add(`Welcome to ${place}.`, 'system');
+        setStatus(`${place}. Enter opens the chat; /move <map> warps.`, 1);
+      }
     },
   });
   const online = state.online;
@@ -2765,7 +2803,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   };
   online.onObjectMessage = (speaker, _id, message) => showSpeechBalloon(speaker, message);
   online.onTalk = (npc) => { itemWindows.shop.repairShop = [243, 246, 251, 416, 578].includes(npc.monsterNumber ?? -1); };
-  inventory.onChange((what) => { if (what === 'buyFailed') chat.add('You cannot buy this item.', 'system'); });
+  inventory.onChange((what) => { if (what === 'buyFailed') chat.add(localText('You cannot buy this item.'), 'system'); });
   window.addEventListener('keydown', (event) => {
     if (isTyping(event)) return;
     const slot = HOTKEY_LETTERS.indexOf(event.key.toUpperCase() as typeof HOTKEY_LETTERS[number]);
@@ -4507,6 +4545,7 @@ function startGame(play: () => Promise<void>): void {
     if (!state.connection || state.connection.closed) return;
     document.body.classList.add('ready');
     ui.hud.hidden = false;
+    notifyLobbyState();
     window.__viewerReady = true;
     window.__viewer = {
       get missingAssetCount() { return getMissingAssetCount(); },
@@ -4530,6 +4569,7 @@ function startGame(play: () => Promise<void>): void {
     ui.loginForm.querySelector('fieldset')!.disabled = false;
     // The login screen comes back with the error: the website's login button (the ticket is spent).
     document.body.classList.remove('stage-pending', 'ticket-entry');
+    notifyLobbyState();
     showError(error);
     // A come-back that failed after the reload (the server still busy with the old session, say): the next try.
     const plan = resuming;

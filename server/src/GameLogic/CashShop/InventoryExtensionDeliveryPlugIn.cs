@@ -38,16 +38,7 @@ public class InventoryExtensionDeliveryPlugIn : ICashShopProductDeliveryPlugIn, 
     /// <inheritdoc />
     public ValueTask<CashShopUseResult> DeliverAsync(Player player, CashShopProduct product)
     {
-        var configuration = this.Configuration ?? new InventoryExtensionDeliveryConfiguration();
-        var maximumExtensions = Math.Min(configuration.MaximumExtensions, InventoryConstants.MaximumNumberOfExtensions);
-        if (player.SelectedCharacter is not { } character
-            || character.InventoryExtensions >= maximumExtensions)
-        {
-            return ValueTask.FromResult(CashShopUseResult.CannotUse);
-        }
-
-        character.InventoryExtensions++;
-        return ValueTask.FromResult(CashShopUseResult.Success);
+        return ValueTask.FromResult(TryExtendInventory(player, this.Configuration) ? CashShopUseResult.Success : CashShopUseResult.CannotUse);
     }
 
     /// <inheritdoc />
@@ -58,4 +49,25 @@ public class InventoryExtensionDeliveryPlugIn : ICashShopProductDeliveryPlugIn, 
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new InventoryExtensionDeliveryConfiguration();
+
+    /// <summary>
+    /// Adds an inventory extension to the character of the player, unless it has the most the host allows.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="configuration">The configuration with the limit, <c>null</c> for the default one.</param>
+    /// <returns><c>True</c>, if the extension was added.</returns>
+    internal static bool TryExtendInventory(Player player, InventoryExtensionDeliveryConfiguration? configuration)
+    {
+        var maximumExtensions = Math.Min(
+            (configuration ?? new InventoryExtensionDeliveryConfiguration()).MaximumExtensions,
+            InventoryConstants.MaximumNumberOfExtensions);
+        if (player.SelectedCharacter is not { } character
+            || character.InventoryExtensions >= maximumExtensions)
+        {
+            return false;
+        }
+
+        character.InventoryExtensions++;
+        return true;
+    }
 }

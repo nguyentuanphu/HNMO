@@ -4,7 +4,10 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
@@ -16,6 +19,9 @@ using Microsoft.AspNetCore.Components;
 /// <summary>Code-behind for <see cref="CharacterTools"/> (ROADMAP 14.15).</summary>
 public partial class CharacterTools
 {
+    [Inject]
+    private ILogger<CharacterTools> Logger { get; set; } = null!;
+
     private readonly List<GameMapDefinition> _towns = new();
     private readonly List<CharacterClass> _classes = new();
     private readonly List<MagicEffectDefinition> _buffs = new();
@@ -106,7 +112,7 @@ public partial class CharacterTools
             }
 
             this._loadError = true;
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, this.Logger, "CharacterTools.LoadCatalogDataAsync failed");
         }
         finally
         {
@@ -129,7 +135,7 @@ public partial class CharacterTools
         catch (Exception ex)
         {
             this._snapshot = null;
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, this.Logger, "CharacterTools.LoadCharacterAsync failed");
         }
         finally
         {
@@ -161,7 +167,7 @@ public partial class CharacterTools
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, this.Logger, "CharacterTools.MoveToTownAsync failed");
         }
         finally
         {
@@ -188,7 +194,7 @@ public partial class CharacterTools
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, this.Logger, "CharacterTools.ApplyBuffAsync failed");
         }
         finally
         {
@@ -213,7 +219,7 @@ public partial class CharacterTools
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, this.Logger, "CharacterTools.ClearBuffsAsync failed");
         }
         finally
         {
@@ -240,7 +246,7 @@ public partial class CharacterTools
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, this.Logger, "CharacterTools.SaveOfflineEditsAsync failed");
         }
         finally
         {

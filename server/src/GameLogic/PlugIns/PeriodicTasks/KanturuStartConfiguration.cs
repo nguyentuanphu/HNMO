@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.PeriodicTasks;
 
 using HNMO.GameLogic.MiniGames.Kanturu;
+using HNMO.Interfaces;
 
 /// <summary>
 /// The Kanturu event start configuration.
@@ -24,8 +25,12 @@ public class KanturuStartConfiguration : MiniGameStartConfiguration
         new()
         {
             PreStartMessageDelay = TimeSpan.Zero,
-            EntranceOpenedMessage = "Kanturu Refinery Tower entrance is open and closes in {0} minute(s).",
-            EntranceClosedMessage = "Kanturu Refinery Tower entrance closed.",
+            EntranceOpenedMessage = LocalizedString.WithVietnamese(
+                "Kanturu Refinery Tower entrance is open and closes in {0} minute(s).",
+                "Cổng Tháp Tinh Luyện Kanturu đang mở và sẽ đóng sau {0} phút."),
+            EntranceClosedMessage = LocalizedString.WithVietnamese(
+                "Kanturu Refinery Tower entrance closed.",
+                "Cổng Tháp Tinh Luyện Kanturu đã đóng."),
             TaskDuration = TimeSpan.FromHours(6),
             Timetable = GenerateTimeSequence(TimeSpan.FromHours(8), startLimit: new TimeOnly(3, 0)).ToList(),
             TowerOpenDuration = TimeSpan.FromHours(23),

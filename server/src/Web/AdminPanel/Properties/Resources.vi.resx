@@ -99,6 +99,9 @@
   <data name="SavedChanges" xml:space="preserve">
     <value>Đã lưu các thay đổi.</value>
   </data>
+  <data name="ItemsWithoutDefinitionNotSaved" xml:space="preserve">
+    <value>{0} vật phẩm chưa chọn loại nên không được lưu.</value>
+  </data>
   <data name="NoChangesToSave" xml:space="preserve">
     <value>Không có thay đổi nào để lưu.</value>
   </data>
@@ -6231,5 +6234,14 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
     <value>Trang quản trị chưa mở qua website: hãy tạo tài khoản quản trị trước, ngay trên máy chủ ({0}).</value>
+  </data>
+  <data name="SharedAccountInvalidEMail" xml:space="preserve">
+    <value>Hãy nhập địa chỉ e-mail hợp lệ hoặc để trống.</value>
+  </data>
+  <data name="SharedAccountInvalidLanguage" xml:space="preserve">
+    <value>Hãy nhập mã ngôn ngữ gồm 2 hoặc 3 chữ cái, ví dụ en hoặc vi.</value>
+  </data>
+  <data name="SharedAccountInvalidSecurityCode" xml:space="preserve">
+    <value>Mã bảo mật cần từ 3 đến 10 ký tự.</value>
   </data>
 </root>

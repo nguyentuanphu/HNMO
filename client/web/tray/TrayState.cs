@@ -1859,6 +1859,27 @@ public static class TrayState
             return L("Maintenance mode turned on.", "Đã bật chế độ bảo trì.", language);
         }
 
+        if (string.Equals(trimmed, "Players see the Tailscale address.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Players now see the Tailscale address.", "Người chơi nay thấy địa chỉ Tailscale.", language);
+        }
+
+        if (string.Equals(trimmed, "Players no longer see the Tailscale address.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Players no longer see the Tailscale address.", "Người chơi không còn thấy địa chỉ Tailscale.", language);
+        }
+
+        if (string.Equals(trimmed, "A message was sent to the players from another device.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("A message was sent to the players from another device.", "Một thiết bị khác đã gửi thông báo cho người chơi.", language);
+        }
+
+        if (trimmed.EndsWith(" was disconnected from another device.", StringComparison.OrdinalIgnoreCase))
+        {
+            var player = trimmed[..^" was disconnected from another device.".Length];
+            return L($"{player} was disconnected by another device.", $"Một thiết bị khác đã ngắt kết nối {player}.", language);
+        }
+
         if (string.Equals(trimmed, "Maintenance mode disabled.", StringComparison.OrdinalIgnoreCase))
         {
             return L("Maintenance mode turned off.", "Đã tắt chế độ bảo trì.", language);

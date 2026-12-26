@@ -5898,6 +5898,25 @@
         </Field>
       </Fields>
     </Packet>
+    <Packet>
+      <HeaderType>C1HeaderWithSubCode</HeaderType>
+      <Code>F5</Code>
+      <SubCode>70</SubCode>
+      <Length>12</Length>
+      <Name>HnmoAccountLanguage</Name>
+      <Direction>ClientToServer</Direction>
+      <SentWhen>Sent by the web or desktop client after login (when the player has an explicit UI language) or when the player switches language in the UI.</SentWhen>
+      <CausedReaction>Updates the active session culture and persists the account message language across both the season database and shared account database.</CausedReaction>
+      <Fields>
+        <Field>
+          <Index>4</Index>
+          <Type>String</Type>
+          <Name>Language</Name>
+          <Description>Two-letter ISO language code or locale tag (for example "en" or "vi").</Description>
+          <Length>8</Length>
+        </Field>
+      </Fields>
+    </Packet>
   </Packets>
   <Enums>
     <Enum>

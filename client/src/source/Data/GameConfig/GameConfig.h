@@ -89,6 +89,7 @@ public:
     std::wstring GetUILocale() const { return m_uiLocale; }
     // Whether the player chose Vietnamese in the options. GetLanguageSelection stays "Eng" then: it only picks files.
     bool IsVietnamese() const { return m_uiLocale == L"vi"; }
+    bool HasExplicitUILocale() const { return m_uiLocaleExplicit; }
     void SetUILocale(const std::wstring& locale);
 
     // Whether item names are shown in the UI language (GetUILocale); off keeps them English
@@ -257,6 +258,7 @@ private:
     std::wstring m_lastRealm;
 
     std::wstring m_uiLocale;
+    bool m_uiLocaleExplicit = false;
     bool m_translateItemNames;
     std::wstring m_fontSelection;
     std::wstring m_rmlTheme;

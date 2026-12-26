@@ -40,7 +40,9 @@ public sealed class ArenaRulesTest
     public void ArenaLetsThroughOnlyTicketLoginTravelAndBugReport()
     {
         Assert.That(ArenaRules.TicketLoginSubCode, Is.EqualTo(HNMO.Network.Packets.ClientToServer.HnmoTicketLogin.SubCode));
-        var allowed = new[] { ArenaRules.TicketLoginSubCode, ArenaRules.ArenaTravelSubCode, ArenaRules.BugReportSubCode };
+        Assert.That(ArenaRules.AccountLanguageSubCode, Is.EqualTo((byte)0x70));
+        Assert.That(ArenaRules.AccountLanguageSubCode, Is.EqualTo(HNMO.Network.Packets.ClientToServer.HnmoAccountLanguage.SubCode));
+        var allowed = new[] { ArenaRules.TicketLoginSubCode, ArenaRules.ArenaTravelSubCode, ArenaRules.BugReportSubCode, ArenaRules.AccountLanguageSubCode };
         for (var code = 2; code <= 0xFF; code++)
         {
             Assert.That(ArenaRules.AllowsHnmoMessage((byte)code, true), Is.EqualTo(allowed.Contains((byte)code)), $"F5 {code:X2} in the Arena");

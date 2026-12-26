@@ -91,12 +91,12 @@ namespace mu::ui::window
             };
             std::array<LabelValue, 11> statSplits{};
 
-            // Set once at Create(); static I18N labels, never re-synced (this window has no
-            // language switcher of its own).
+            // Synced in SyncRmlModel() so in-game language changes update them immediately.
             Rml::String commandsLabel;
             Rml::String skillBasicActionLabel, skillRandomAttackLabel, skillAttackWithOwnerLabel, skillAttackTargetLabel;
         };
 
+        void SyncStaticLabels(::RmlModelBinder<PetInfoRmlModel>* binder);
         void BindRmlModel(Rml::DataModelConstructor& c, PetInfoRmlModel& model);
         UI::RmlBridge::ThemedView<PetInfoRmlModel> m_RmlView{"pet_info",
             [this](Rml::DataModelConstructor& c, PetInfoRmlModel& model) { BindRmlModel(c, model); },

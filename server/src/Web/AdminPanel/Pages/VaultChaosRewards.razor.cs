@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
@@ -236,8 +237,7 @@ public partial class VaultChaosRewards : ComponentBase
             }
 
             this._loadError = true;
-            this.Logger.LogError(ex, "Error loading Chaos/Vault/Rewards page.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Chaos/Vault/Rewards page."));
         }
         finally
         {
@@ -385,8 +385,7 @@ public partial class VaultChaosRewards : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving event rewards.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving event rewards."));
         }
         finally
         {
@@ -408,8 +407,7 @@ public partial class VaultChaosRewards : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Failed saving plugin configuration.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Failed saving plugin configuration."));
         }
         finally
         {

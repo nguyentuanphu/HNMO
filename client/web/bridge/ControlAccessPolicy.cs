@@ -18,6 +18,9 @@ internal enum ControlAccessDenyReason
     ForbiddenPeer,
     Unauthorized,
     InsufficientRole,
+
+    /// <summary>The device is known, but this host may not be managed from other devices (no Google account is linked).</summary>
+    FunctionLocked,
 }
 
 /// <summary>Result of evaluating access to a Bridge control API endpoint.</summary>
@@ -144,6 +147,11 @@ internal static class ControlAccessPolicy
         if (device is null)
         {
             return new ControlAccessResult(false, null, ViaHostToken: false, Device: null, ControlAccessDenyReason.Unauthorized);
+        }
+
+        if (!deviceStore.IsRemoteControlAllowed)
+        {
+            return new ControlAccessResult(false, device.ParsedRole, ViaHostToken: false, Device: device, ControlAccessDenyReason.FunctionLocked);
         }
 
         return device.ParsedRole >= minimumRole

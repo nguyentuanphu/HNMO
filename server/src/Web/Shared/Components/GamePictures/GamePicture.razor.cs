@@ -26,6 +26,10 @@ public partial class GamePicture
     [Parameter]
     public int Number { get; set; }
 
+    /// <summary>Gets or sets the item level; used when an item has level-specific icons.</summary>
+    [Parameter]
+    public int Level { get; set; }
+
     /// <summary>Gets or sets the object itself, in place of the kind and the number.</summary>
     [Parameter]
     public object? Object { get; set; }
@@ -51,6 +55,12 @@ public partial class GamePicture
             if (this.Resolved is not { Kind: GamePictureKind.Item } item || GamePictureSheets.FindItem(item.Group, item.Number) is not { } cut)
             {
                 return null;
+            }
+
+            if (this.Level > 0 && item.Group == 14 && item.Number == 11 && this.Level <= 15)
+            {
+                var boxSize = Math.Max(16, this.Size - 8);
+                return FormattableString.Invariant($"width:{boxSize}px;height:{boxSize}px;background-image:url(_content/HNMO.Web.ItemEditor/img/items/item_{item.Group}_{item.Number}_{this.Level}.png);background-size:contain;background-position:center;background-repeat:no-repeat");
             }
 
             // Without its empty edges the drawing fills the box; tiny drawings aren't blown up without limit.

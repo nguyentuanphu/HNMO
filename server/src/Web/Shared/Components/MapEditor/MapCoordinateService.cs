@@ -62,15 +62,4 @@ public sealed class MapCoordinateService
     /// <param name="zoomLevel">The current zoom level.</param>
     /// <returns>The effective pixel scale factor.</returns>
     public float GetEffectiveScale(float zoomLevel) => BaseScale * zoomLevel;
-
-    /// <summary>
-    /// Builds a CSS background-size style string for the map grid overlay.
-    /// </summary>
-    /// <param name="effectiveScale">The effective pixel scale factor.</param>
-    /// <returns>A CSS style string for the grid background size.</returns>
-    public string GetGridStyle(float effectiveScale)
-    {
-        var gridSizeString = effectiveScale.ToString(CultureInfo.InvariantCulture);
-        return $"background-size: {gridSizeString}px {gridSizeString}px;";
-    }
 }
