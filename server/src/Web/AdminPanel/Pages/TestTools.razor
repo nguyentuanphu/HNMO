@@ -41,6 +41,7 @@ else
                             <option value="@TestAccountPreset.Lv400StarterKit">@L("Lv 400 · starter kit", "Cấp 400 · bộ khởi đầu")</option>
                             <option value="@TestAccountPreset.Lv400FullSet">@L("Lv 400 · full set", "Cấp 400 · trang bị đầy đủ")</option>
                         </select>
+                        <div class="form-text" id="tt-acc-preset-help">@L("One account for each class in turn. Starter kit: a simple weapon, a simple armor set and potions. Full set: the weapon and armor a test bot of level 400 wears, and more zen.", "Mỗi tài khoản một lớp nhân vật, lần lượt hết các lớp. Bộ khởi đầu: vũ khí và bộ giáp đơn giản, kèm bình máu và mana. Trang bị đầy đủ: vũ khí và giáp như bot thử cấp 400, nhiều zen hơn.")</div>
                     </div>
                     <button type="button" class="btn btn-sm btn-primary" id="test-tools-create-accounts" title="@L("Create bulk test player accounts", "Tạo hàng loạt tài khoản thử nghiệm")" @onclick="this.CreateTestAccountsAsync">
                         @L("Create test accounts", "Tạo tài khoản thử")

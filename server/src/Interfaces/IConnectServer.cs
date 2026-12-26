@@ -9,4 +9,6 @@ namespace HNMO.Interfaces;
 /// </summary>
 public interface IConnectServer : IManageableServer, IGameServerStateObserver
 {
+    /// <summary>Gets the settings, for example the port and for which game version it is.</summary>
+    IConnectServerSettings Settings { get; }
 }
