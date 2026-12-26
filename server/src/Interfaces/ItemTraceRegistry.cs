@@ -217,6 +217,9 @@ public static class ItemMoveKinds
 
     /// <summary>Escrow contract hold, delivery, return, or bound-item seizure.</summary>
     public const string Escrow = "Escrow";
+
+    /// <summary>The time of a time-limited item (cash shop) was over, and it was removed.</summary>
+    public const string Expired = "Expired";
 }
 
 /// <summary>

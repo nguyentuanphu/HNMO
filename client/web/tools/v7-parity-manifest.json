@@ -30,6 +30,7 @@
     "friendWindows.ts": { "kind": "desktop", "desktopRml": "friend_shell.rml" },
     "gameDialogs.ts": { "kind": "desktop", "desktopRml": "message_box_view.rml" },
     "gensWindow.ts": { "kind": "desktop", "desktopRml": "gens_ranking.rml" },
+    "gameArt.ts": { "kind": "helper", "note": "The game's frames, buttons and tabs for the windows without an RML document" },
     "giftBoxWindow.ts": { "kind": "planned", "group": 4, "targetRml": "gift_box_window.rml" },
     "giftCodesWindow.ts": { "kind": "planned", "group": 4, "targetRml": "gift_codes_window.rml" },
     "guide.ts": { "kind": "planned", "group": 2, "targetRml": "guide_window.rml" },
@@ -104,7 +105,9 @@
     "tradeWindow.ts": { "kind": "desktop", "desktopRml": "generic_confirm_dialog.rml" },
     "ultimateAutoPlayWindow.ts": { "kind": "planned", "group": 1, "targetRml": "ultimate_autoplay_window.rml" },
     "vaultPages.ts": { "kind": "helper", "note": "Shared vault pagination helper" },
+    "touchArt.ts": { "kind": "helper", "note": "The pictures of mobileHud.ts and touchControls.ts" },
     "vipWindow.ts": { "kind": "planned", "group": 6, "targetRml": "vip_window.rml" },
+    "windowFold.ts": { "kind": "helper", "note": "Puts the open windows of the touch HUD away and brings them back" },
     "worldBossWindow.ts": { "kind": "planned", "group": 3, "targetRml": "world_boss_window.rml" }
   }
 }

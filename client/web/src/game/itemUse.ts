@@ -330,6 +330,8 @@ export interface RightClickContext extends UseContext {
   heroCell: () => { x: number; y: number } | null;
   /** Sells to the open merchant (HandleSellToNPC). */
   sell?: (slot: number, item: Item) => void;
+  /** Asks before a Talisman of Resurrection or Mobility is used; false for other items. */
+  talisman?: (slot: number, item: Item) => boolean;
 }
 
 // CInventoryActionController::HandleRightClick for a bag item: into the vault while it's open; else
@@ -348,6 +350,7 @@ export function rightClickBagItem(slot: number, item: Item, context: RightClickC
     return;
   }
   if (slot < BAG.firstSlot) return; // worn items are taken off by dragging
+  if (context.talisman?.(slot, item)) return;
   const decision = consumeDecision(item, context);
   if (decision === 'use') { context.user.use(slot); return; }
   if (decision === 'handled') return;

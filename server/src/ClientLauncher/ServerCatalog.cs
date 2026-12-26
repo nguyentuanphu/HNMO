@@ -135,6 +135,15 @@ public sealed class SavedServerEntry
     /// <summary>Gets or sets the optional brand accent hex color (<c>#RRGGBB</c>).</summary>
     public string? AccentColor { get; set; }
 
+    /// <summary>Gets or sets the optional brand background hex color (<c>#RRGGBB</c>).</summary>
+    public string? BackgroundColor { get; set; }
+
+    /// <summary>Gets or sets the optional brand panel hex color (<c>#RRGGBB</c>).</summary>
+    public string? PanelColor { get; set; }
+
+    /// <summary>Gets or sets the optional brand text hex color (<c>#RRGGBB</c>).</summary>
+    public string? TextColor { get; set; }
+
     /// <summary>Gets or sets the short server description.</summary>
     public string Description { get; set; } = string.Empty;
 
@@ -351,6 +360,9 @@ public static class ServerCatalog
             WebsiteUrl = baseUri.GetLeftPart(UriPartial.Authority),
             LogoUrl = ResolveLogoUrl(baseUri, root.TryGetProperty("logoUrl", out var l) ? l.GetString() : null),
             AccentColor = root.TryGetProperty("accentColor", out var ac) && ac.ValueKind == JsonValueKind.String ? ac.GetString() : null,
+            BackgroundColor = root.TryGetProperty("backgroundColor", out var bc) && bc.ValueKind == JsonValueKind.String ? bc.GetString() : null,
+            PanelColor = root.TryGetProperty("panelColor", out var pc) && pc.ValueKind == JsonValueKind.String ? pc.GetString() : null,
+            TextColor = root.TryGetProperty("textColor", out var tc) && tc.ValueKind == JsonValueKind.String ? tc.GetString() : null,
             Description = root.TryGetProperty("description", out var d) ? d.GetString() ?? string.Empty : string.Empty,
             Status = root.TryGetProperty("status", out var st) ? st.GetString() ?? "online" : "online",
             MaintenanceNote = root.TryGetProperty("maintenanceNote", out var mn) ? mn.GetString() ?? string.Empty : string.Empty,

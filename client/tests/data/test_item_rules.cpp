@@ -194,8 +194,9 @@ TEST_CASE("Rented items have their own rules [data][items][rules]")
 
     CHECK(StoreBan(KrisType, {0, true}));
 
-    CHECK_FALSE(DropBan(ITEM_CHAOS_CARD));
-    CHECK(DropBan(ITEM_CHAOS_CARD, {0, true}));
+    CHECK_FALSE(DropBan(ITEM_DEMON));
+    CHECK(DropBan(ITEM_DEMON, {0, true}));
+    CHECK(DropBan(ITEM_CHAOS_CARD));
 
     CHECK_FALSE(PersonalShopBan(ITEM_DEMON));
     CHECK(PersonalShopBan(ITEM_DEMON, {0, true}));

@@ -27,6 +27,7 @@ public partial class Leftovers : ComponentBase
     private CombiningLeftoversConfiguration? _configuration;
     private IReadOnlyList<LeftoversLogEntry> _logs = [];
     private bool _isActive;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
     private int _seasonCap;
@@ -193,6 +194,7 @@ public partial class Leftovers : ComponentBase
                 default).ConfigureAwait(true);
 
             this._isActive = isActive;
+            this._edit = PlugInSettingsEdit.Of(typeof(CombiningLeftoversPlugIn), saved, this._isActive);
             this._words = new GameWords(await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true));
             var cfg = saved ?? new CombiningLeftoversConfiguration();
             cfg = JsonSerializer.Deserialize<CombiningLeftoversConfiguration>(JsonSerializer.Serialize(cfg)) ?? new CombiningLeftoversConfiguration();
@@ -231,25 +233,7 @@ public partial class Leftovers : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(CombiningLeftoversPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<CombiningLeftoversConfiguration>(this.PersistenceContextProvider, typeof(CombiningLeftoversPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved Combining Leftovers.", "Đã lưu Đổi đồ dư."));
             await this.LoadAsync().ConfigureAwait(true);

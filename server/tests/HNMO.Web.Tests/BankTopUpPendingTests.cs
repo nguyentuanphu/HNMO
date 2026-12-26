@@ -135,6 +135,30 @@ public sealed class BankTopUpPendingTests
         Assert.That(topUp.Coins, Is.EqualTo(500));
     }
 
+    /// <summary>
+    /// A transfer below the minimum waits for the host, once, with the account it belongs to; the host can give its coins.
+    /// One which has its coins already isn't parked when it is reported again after the minimum was raised.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ATransferBelowTheMinimumIsParkedAsync()
+    {
+        var small = new BankTransfer("casso", "501", "FTSMALL1", 5_000, "HNMO buyer", "0123456789", "VND");
+        Assert.That(await this._service.CreditAsync(small, this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.BelowMinimum));
+        Assert.That(await this._service.CreditAsync(small, this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.BelowMinimum));
+        var parked = this._store.Parked().Single();
+        Assert.That((parked.AmountVnd, parked.SuggestedLogin, parked.Reason, parked.Status), Is.EqualTo((5_000L, "buyer", nameof(BankTopUpResult.BelowMinimum), BankTopUpParkedStatus.NeedsReview)));
+
+        Assert.That(await this._service.ResolveParkedAsync(parked.Id, "buyer", this._config, "admin").ConfigureAwait(false), Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(await this._service.CreditAsync(small, this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.AlreadyCredited));
+        Assert.That((await this._wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants.Select(g => g.Amount), Is.EqualTo(new[] { 50 }));
+
+        var (_, topUp) = await this._service.CreatePendingAsync("other", 50_000, "970436", "0123456789", this._config, Ticket).ConfigureAwait(false);
+        var part = new BankTransfer("casso", "502", "FTSMALL2", 5_000, topUp!.Code, "0123456789", "VND");
+        Assert.That(await this._service.CreditAsync(part, this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.BelowMinimum));
+        Assert.That(this._store.Parked().Single(p => p.ProviderId == "502").SuggestedLogin, Is.EqualTo("other"), "found by the code");
+    }
+
     /// <summary>Two clicks on Received at once and a retry add the coins once.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -185,6 +209,89 @@ public sealed class BankTopUpPendingTests
         Assert.That(this._service.RejectPending(topUp!.Id, "admin"), Is.EqualTo(BankTopUpResult.Rejected));
         Assert.That(await this._service.CreditAsync(new BankTransfer("sepay", "5", "FT5", 50_000, topUp.Code), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.Credited));
         Assert.That(this._store.Find(topUp.Id)!.Status, Is.EqualTo(BankTopUpPendingStatus.Credited));
+    }
+
+    /// <summary>
+    /// The host changes the rate while a top-up waits: its amount still gives the coins the player was shown, by the bank
+    /// and by hand. Another amount, or a second transfer with the same code, is counted with the new rate.
+    /// </summary>
+    /// <param name="newRate">The new VND per coin; with the highest one the amount buys less than one coin.</param>
+    /// <returns>The task.</returns>
+    [TestCase(50)]
+    [TestCase(200)]
+    [TestCase(100_000)]
+    public async Task ARequestedAmountGivesTheCoinsWhichWereShownAsync(int newRate)
+    {
+        var (_, byBank) = await this._service.CreatePendingAsync("buyer", 50_000, "970436", "0123456789", this._config, Ticket).ConfigureAwait(false);
+        var (_, byHand) = await this._service.CreatePendingAsync("other", 50_000, "970436", "0123456789", this._config, Ticket).ConfigureAwait(false);
+        this._config.VndPerCoin = newRate;
+
+        Assert.That(await this._service.CreditAsync(new BankTransfer("casso", "1", "FT1", 50_000, byBank!.Code), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(await this._service.ConfirmPendingAsync(byHand!.Id, this._config, "admin").ConfigureAwait(false), Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(await this.GrantsOfAsync("buyer").ConfigureAwait(false), Is.EqualTo(new[] { 500 }));
+        Assert.That(await this.GrantsOfAsync("other").ConfigureAwait(false), Is.EqualTo(new[] { 500 }));
+
+        // The same transfer from the other service adds nothing; a new one with the used code gets today's rate.
+        Assert.That(await this._service.CreditAsync(new BankTransfer("sepay", "7", "FT1", 200_000, byBank.Code), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.AlreadyCredited));
+        Assert.That(await this._service.CreditAsync(new BankTransfer("casso", "2", "FT2", 200_000, byBank.Code), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(await this.GrantsOfAsync("buyer").ConfigureAwait(false), Is.EquivalentTo(new[] { 500, 200_000 / newRate }));
+    }
+
+    /// <summary>A second transfer of the same amount with a used code doesn't keep the old rate, and neither does a larger first one.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OtherTransfersAreCountedWithTodaysRateAsync()
+    {
+        var (_, topUp) = await this._service.CreatePendingAsync("buyer", 50_000, "970436", "0123456789", this._config, Ticket).ConfigureAwait(false);
+        var (_, larger) = await this._service.CreatePendingAsync("other", 50_000, "970436", "0123456789", this._config, Ticket).ConfigureAwait(false);
+        this._config.VndPerCoin = 200;
+        Assert.That(await this._service.CreditAsync(new BankTransfer("casso", "1", "FT1", 50_000, topUp!.Code), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(await this._service.CreditAsync(new BankTransfer("casso", "2", "FT2", 50_000, topUp.Code), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(await this._service.CreditAsync(new BankTransfer("casso", "3", "FT3", 60_000, larger!.Code), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(await this.GrantsOfAsync("buyer").ConfigureAwait(false), Is.EquivalentTo(new[] { 500, 250 }));
+        Assert.That(await this.GrantsOfAsync("other").ConfigureAwait(false), Is.EqualTo(new[] { 300 }));
+    }
+
+    /// <summary>
+    /// The shown number of coins counts for a day after the top-up ran out, for slow banks; a transfer which comes later is
+    /// counted with today's rate. That the host refused the top-up in the meantime changes neither.
+    /// </summary>
+    /// <param name="hoursAgo">How long ago the top-up was asked for; it runs out after 24 hours.</param>
+    /// <param name="refused">Whether the host refused it.</param>
+    /// <param name="expected">The coins.</param>
+    /// <returns>The task.</returns>
+    [TestCase(47, false, 500)]
+    [TestCase(47, true, 500)]
+    [TestCase(49, false, 250)]
+    [TestCase(49, true, 250)]
+    [TestCase(24 * 30, false, 250)]
+    public async Task AnOldRequestIsCountedWithTodaysRateAsync(int hoursAgo, bool refused, int expected)
+    {
+        var (topUp, _) = this._store.Create("buyer", 50_000, 500, this._config.Accounts.First(), this._config.TransferPrefix, Ticket, DateTime.UtcNow.AddHours(-hoursAgo));
+        if (refused)
+        {
+            this._store.Finish(topUp!.Id, BankTopUpPendingStatus.Rejected, "admin", null, DateTime.UtcNow);
+        }
+
+        this._config.VndPerCoin = 200;
+        Assert.That(await this._service.CreditAsync(new BankTransfer("casso", "1", "FT1", 50_000, topUp!.Code), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(await this.GrantsOfAsync("buyer").ConfigureAwait(false), Is.EqualTo(new[] { expected }));
+    }
+
+    /// <summary>A requested amount which waits for the host, as the minimum was raised, gives the shown coins to its player only.</summary>
+    /// <param name="login">The account the host chooses.</param>
+    /// <param name="expected">The coins.</param>
+    /// <returns>The task.</returns>
+    [TestCase("buyer", 500)]
+    [TestCase("other", 250)]
+    public async Task AParkedRequestGivesTheCoinsWhichWereShownAsync(string login, int expected)
+    {
+        var (_, topUp) = await this._service.CreatePendingAsync("buyer", 50_000, "970436", "0123456789", this._config, Ticket).ConfigureAwait(false);
+        this._config.VndPerCoin = 200;
+        this._config.MinimumVnd = 100_000;
+        Assert.That(await this._service.CreditAsync(new BankTransfer("casso", "1", "FT1", 50_000, topUp!.Code), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.BelowMinimum));
+        Assert.That(await this._service.ResolveParkedAsync(this._store.Parked().Single().Id, login, this._config, "admin").ConfigureAwait(false), Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(await this.GrantsOfAsync(login).ConfigureAwait(false), Is.EqualTo(new[] { expected }));
     }
 
     /// <summary>The admin panel's QR preview is the same VietQR text as the web game's top-up page (CRC included).</summary>
@@ -254,4 +361,7 @@ public sealed class BankTopUpPendingTests
     {
         Assert.That(typeof(BankTopUps).GetCustomAttributes<AuthorizeAttribute>().Select(a => a.Policy), Does.Contain(AdminPolicies.CashShop));
     }
+
+    private async Task<IEnumerable<int>> GrantsOfAsync(string login)
+        => (await this._wallet.GetSummaryAsync(login).ConfigureAwait(false))!.Grants.Select(g => g.Amount);
 }

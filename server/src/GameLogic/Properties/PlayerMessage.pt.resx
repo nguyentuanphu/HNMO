@@ -1183,6 +1183,9 @@ Extensões de inventário: {18}</value>
   <data name="MiniGameNotConfigured" xml:space="preserve">
     <value>Este evento não está configurado neste servidor e não pode ser iniciado.</value>
   </data>
+  <data name="GuildWarIsOff" xml:space="preserve">
+    <value>A guerra de guilds está desativada neste servidor.</value>
+  </data>
   <data name="MiniGameNotDuringGuildWar" xml:space="preserve">
     <value>Você não pode entrar neste evento durante uma guerra de guilds.</value>
   </data>
@@ -1307,5 +1310,35 @@ Extensões de inventário: {18}</value>
   </data>
   <data name="AccountCharacterSlotsFull" xml:space="preserve">
     <value>Sua conta atingiu o número máximo de personagens.</value>
+  </data>
+  <data name="TimeLimitedItemEnded" xml:space="preserve">
+    <value>Seu item {0} expirou.</value>
+  </data>
+  <data name="TimeLimitedItemStaysInBag" xml:space="preserve">
+    <value>Este item tem tempo limitado e fica com seu personagem até expirar.</value>
+  </data>
+  <data name="PurchasedBoostIsActive" xml:space="preserve">
+    <value>Um bônus da loja ainda está ativo e não pode ser substituído.</value>
+  </data>
+  <data name="TimedBoostStarted" xml:space="preserve">
+    <value>{0} está ativo até o tempo acabar, mesmo offline.</value>
+  </data>
+  <data name="TalismanPlaceSaved" xml:space="preserve">
+    <value>O local foi salvo. Use o talismã novamente para voltar a ele.</value>
+  </data>
+  <data name="TalismanNoPlaceOfDeath" xml:space="preserve">
+    <value>Ainda não há um local de morte para onde voltar.</value>
+  </data>
+  <data name="TalismanNotUsableHere" xml:space="preserve">
+    <value>Você não pode usar o talismã aqui.</value>
+  </data>
+  <data name="CashShopGoblinPointsReceived" xml:space="preserve">
+    <value>Você recebeu {0} Goblin Points.</value>
+  </data>
+  <data name="TalismanAlreadyInUse" xml:space="preserve">
+    <value>Outro talismã da mobilidade já está em uso.</value>
+  </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>Este vendedor não tem mais nada para você hoje (no máximo {0} itens por dia).</value>
   </data>
 </root>

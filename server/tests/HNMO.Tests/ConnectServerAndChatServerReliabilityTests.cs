@@ -255,12 +255,20 @@ public class ConnectServerAndChatServerReliabilityTests
     [Test]
     public async Task ChatServer_StartAsync_CleansUpPartialListenersWhenBindFailsAsync()
     {
-        var (port1, bridge1) = GetFreePortPair();
-        var (port2, _) = GetFreePortPair();
+        using var port1Hold = new TcpListener(IPAddress.Any, 0);
+        using var bridge1Hold = new TcpListener(IPAddress.Any, 0);
+        using var blocker = new TcpListener(IPAddress.Any, 0);
+        port1Hold.Start();
+        bridge1Hold.Start();
+        blocker.Start();
+
+        var port1 = ((IPEndPoint)port1Hold.LocalEndpoint).Port;
+        var bridge1 = ((IPEndPoint)bridge1Hold.LocalEndpoint).Port;
+        var port2 = ((IPEndPoint)blocker.LocalEndpoint).Port;
         ProxyHeader.BridgePortOffset = bridge1 - port1;
 
-        using var blocker = new TcpListener(IPAddress.Any, port2);
-        blocker.Start();
+        port1Hold.Stop();
+        bridge1Hold.Stop();
 
         using var chatServer = new ChatServer(new LoopbackIpAddressResolver(), NullLoggerFactory.Instance, new PlugInManager(null, NullLoggerFactory.Instance, null, null));
         var settings = new ChatServerSettings
@@ -498,8 +506,8 @@ public class ConnectServerAndChatServerReliabilityTests
 
     private static (int Port, int BridgePort) GetFreePortPair()
     {
-        using var first = new TcpListener(IPAddress.Loopback, 0);
-        using var second = new TcpListener(IPAddress.Loopback, 0);
+        using var first = new TcpListener(IPAddress.Any, 0);
+        using var second = new TcpListener(IPAddress.Any, 0);
         first.Start();
         second.Start();
         var a = ((IPEndPoint)first.LocalEndpoint).Port;

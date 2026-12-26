@@ -474,9 +474,10 @@ internal class TestInitializationWithEfCore
         Assert.Multiple(() =>
         {
             Assert.That(maximumHealth.Value, Is.EqualTo(12_345));
+            // Life Stone (278) base defense was corrected from 0 to 70 in the monster table.
             Assert.That(
                 lifeStone.Attributes.Single(attribute => attribute.AttributeDefinition?.Id == Stats.DefenseBase.Id).Value,
-                Is.Zero);
+                Is.EqualTo(70));
         });
 
         gameConfiguration.Items.Add(signOfLord);

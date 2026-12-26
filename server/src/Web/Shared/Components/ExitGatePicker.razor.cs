@@ -52,7 +52,9 @@ public partial class ExitGatePicker
                 this._map = value;
                 if (this._map is { })
                 {
-                    this._terrainImageDataUrl = new GameMapTerrain(this._map).ToPngDataUrl();
+                    this._terrainImageDataUrl = GamePictures.GamePictureSheets.MapFileNumber(this._map.Number) is { } file
+                        ? FormattableString.Invariant($"_content/HNMO.Web.Shared/img/game/map_{file}.webp")
+                        : new GameMapTerrain(this._map).ToPngDataUrl();
                 }
             }
         }

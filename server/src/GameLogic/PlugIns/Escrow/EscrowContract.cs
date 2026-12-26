@@ -89,6 +89,10 @@ public sealed class EscrowContract
     /// <summary>Gets or sets the contract status immediately prior to being frozen by admin or bound-item refusal.</summary>
     public EscrowContractStatus? StatusBeforeFreeze { get; set; }
 
+    /// <summary>Gets or sets when the contract was frozen; <c>null</c> when it isn't, or was frozen before this was noted.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? FrozenAtUtc { get; set; }
+
     /// <summary>Gets or sets admin freeze/cancel reason.</summary>
     public string AdminReason { get; set; } = string.Empty;
 

@@ -120,6 +120,8 @@ export interface ItemDefinition {
   options?: string[];
   tags?: string[];
   buyPrice?: number;
+  /** The price a host gave one piece at +0 without options; the price of other levels and stacks grows with it. */
+  ownPrice?: number | null;
   tooltip?: LocalizedText;
   /** The many other fields of the format (docs/item-data.md). */
   [field: string]: unknown;
@@ -147,6 +149,8 @@ export interface WebsiteItemOverride {
   skill?: number;
   options?: string[];
   buyPrice?: number;
+  /** The price a host gave one piece at +0 without options; the price of other levels and stacks grows with it. */
+  ownPrice?: number | null;
   tradable?: boolean;
   sellable?: boolean;
   storable?: boolean;
@@ -327,6 +331,7 @@ export function applyItemOverrides(targetCatalog: ItemCatalog, overrides: Websit
       skill: entry.skill ?? existing?.skill,
       options: entry.options ?? existing?.options,
       buyPrice: entry.buyPrice ?? existing?.buyPrice,
+      ownPrice: entry.ownPrice === undefined ? existing?.ownPrice : entry.ownPrice,
       tradable: entry.tradable ?? existing?.tradable,
       sellable: entry.sellable ?? existing?.sellable,
       storable: entry.storable ?? existing?.storable,

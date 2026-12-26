@@ -36,6 +36,8 @@ let busy = false;
 const listeners = new Set<(language: Language) => void>();
 
 const FORMAT = /%(?:I64d|lld|[-+ #0]*\d*(?:\.\d+)?[dsfuxXlc])/g;
+/** Stands for "%%", a percent sign in a text with values, which a window shows as "%". */
+const PERCENT = '\u0001';
 
 export function currentLanguage(): Language {
   return language;
@@ -59,7 +61,7 @@ export function translate(english: string): string | null {
       const match = regex.exec(key);
       if (!match) continue;
       let index = 1;
-      result = template.replace(FORMAT, () => match[index++] ?? '');
+      result = template.replace(FORMAT, () => match[index++] ?? '').replaceAll(PERCENT, '%');
       break;
     }
   }
@@ -74,6 +76,11 @@ export function translate(english: string): string | null {
   return result;
 }
 
+/** The text in the player's language, or as it is. For a text which is cut into lines: a line alone has no translation. */
+export function localText(english: string): string {
+  return translate(english) ?? english;
+}
+
 function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -81,12 +88,12 @@ function escapeRegex(text: string): string {
 function buildPatterns(entries: Record<string, string>): Pattern[] {
   const list: Pattern[] = [];
   for (const [english, vietnamese] of Object.entries(entries)) {
-    const parts = english.split(FORMAT);
-    if (parts.length < 2) continue;
+    const parts = english.replaceAll('%%', PERCENT).split(FORMAT);
+    if (parts.length < 2 && !english.includes('%%')) continue;
     const literal = parts.join('').replace(/\W/g, '');
     if (literal.length < 3) continue; // "%d", "%s %s": too general to recognise
-    const source = parts.map(escapeRegex).join('(.+?)');
-    list.push({ regex: new RegExp(`^${source}$`), template: vietnamese });
+    const source = parts.map(escapeRegex).join('(.+?)').replaceAll(PERCENT, '%');
+    list.push({ regex: new RegExp(`^${source}$`), template: vietnamese.replaceAll('%%', PERCENT) });
   }
   // Longer texts first, so "Level: %d (%d)" wins over "Level: %d".
   return list.sort((a, b) => b.regex.source.length - a.regex.source.length);

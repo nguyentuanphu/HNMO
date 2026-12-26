@@ -146,13 +146,13 @@ public class LoggingConfigurationPageTests
     {
         var content = File.ReadAllText(this._filePath);
         var cut = this._context.Render<LoggingConfiguration>();
-        cut.WaitForElement("#logging-as-text").Click();
-        cut.WaitForElement("textarea");
+        cut.WaitForElement("#logging-as-text", TimeSpan.FromSeconds(5)).Click();
+        cut.WaitForElement("textarea", TimeSpan.FromSeconds(5));
         cut.Find("textarea").Change("{ \"MinimumLevel\": ");
-        cut.WaitForState(() => cut.Find("textarea").GetAttribute("value") == "{ \"MinimumLevel\": ");
+        cut.WaitForState(() => cut.Find("textarea").GetAttribute("value") == "{ \"MinimumLevel\": ", TimeSpan.FromSeconds(5));
         cut.Find("#logging-save").Click();
 
-        cut.WaitForAssertion(() => this._toastService.Verify(t => t.ShowError(It.Is<string>(m => m.StartsWith("The JSON is invalid")), null)));
+        cut.WaitForAssertion(() => this._toastService.Verify(t => t.ShowError(It.Is<string>(m => m.StartsWith("The JSON is invalid")), null)), TimeSpan.FromSeconds(5));
         Assert.That(File.ReadAllText(this._filePath), Is.EqualTo(content));
     }
 

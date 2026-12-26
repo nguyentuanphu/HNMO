@@ -38,6 +38,7 @@ import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
 import { MovementRecorder } from './game/movementRecorder.js';
 import { PerfReportWindow } from './ui/perfReportWindow.js';
 import { applyPixelRatio, frameDue, isBatterySaver, performanceFlags, type HudMode } from './render/quality.js';
+import { Talismans } from './game/talismans.js';
 import { findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem } from './game/itemUse.js';
 import { loadSkillData, masterSkillToBaseSkill, parseServerCooldownsPacket, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
 import { skillTooltipLines } from './game/skillTooltip.js';
@@ -92,7 +93,7 @@ import { Resets } from './game/resets.js';
 import { AccountSafety, text as safetyText } from './game/accountSafety.js';
 import { Screenshots } from './ui/screenshot.js';
 import { OnboardingWindow } from './ui/onboardingWindow.js';
-import { BuffTracker, loadBuffData } from './game/buffs.js';
+import { buffName, buffStripOrder, BuffTracker, loadBuffData } from './game/buffs.js';
 import { BuffStrip } from './ui/buffStrip.js';
 import { MoveWindow } from './ui/moveWindow.js';
 import { loadWarps } from './game/warps.js';
@@ -109,7 +110,7 @@ import { hideLoadingScreen, loadingScreenProgress, showLoadingScreen } from './u
 import { setupSocial, decorateLabel, setCustomRankLookup, type Social } from './game/social.js';
 import { createCustomRanks, type CustomRanksManager } from './game/customRanks.js';
 import { levelAndClass } from './ui/characterLabel.js';
-import { confirmInGame } from './ui/confirmDialog.js';
+import { confirmInGame, messageInGame } from './ui/confirmDialog.js';
 import { installExtraNpcWindows, openClientNpcDialog } from './ui/npcWindows.js';
 import { QuestWindows } from './ui/questWindows.js';
 import { setUpEvents, type EventSystem } from './ui/eventWindows.js';
@@ -122,6 +123,7 @@ import { SysMenu, WindowMenu } from './ui/menuWindows.js';
 import { isNewSkill, playNewSkillEffect } from './game/newSkills.js';
 import { inChaosCastle, PlayerActions } from './game/combatLook.js';
 import { installTouchControls } from './ui/touchControls.js';
+import { installWindowFold } from './ui/windowFold.js';
 import { loadAutoLootFilter, MobileHud } from './ui/mobileHud.js';
 import { GateWatcher } from './game/gates.js';
 import { Trade } from './ui/tradeWindow.js';
@@ -473,6 +475,7 @@ const notNearby = (name: string) => chat.add(`${name} is not nearby.`, 'system')
 const chat = new Chat({
   click: () => sounds.click(),
   owner: () => state.online?.hero.name ?? '',
+  realm: () => ({ season: playedServer?.column, account: playedAccount }),
   titlePrefix: (name) => state.customRanks?.chatPrefix(name) ?? null,
   nameActions: {
     party: (name) => { const p = playerNamed(name); if (p) state.party?.invite(p); else notNearby(name); },
@@ -1110,10 +1113,11 @@ function step(dt: number, rec: PerfRecorder | null, uiDt = dt): void {
       const inSafe = !!(world && ((world.flags[hero.cell.y * TERRAIN_SIZE + hero.cell.x] & TerrainFlag.SAFEZONE) !== 0));
       const nextExp = Math.max(1, s?.nextExperience ?? 1);
       const expRatio = s ? Math.max(0, Math.min(1, s.experience / nextExp)) : 0;
-      const activeBuffs = state.buffs?.of(pid).slice(0, 6).map((b) => ({
-        label: skillInfo(b)?.name.slice(0, 8) || `B${b}`,
+      const activeBuffs = buffStripOrder([...(state.buffs?.of(pid) ?? [])]).slice(0, 6).map((b) => ({
+        buff: b,
+        label: buffName(b, currentLanguage()) ?? `B${b}`,
         secondsLeft: state.buffs?.secondsLeft(b) ?? 0,
-      })) ?? [];
+      }));
       const partyDots = (state.party?.members ?? []).flatMap((member) => {
         const ch = [...(state.online?.characters.values() ?? [])].find((c) => c.kind === 'player' && c.name === member.name);
         return ch ? [{ name: member.name, cell: { ...ch.cell } }] : [];
@@ -1832,6 +1836,8 @@ const destinationGone = (): string => (currentLanguage() === 'vi'
 
 /** The server being played (its start screen column and id): where "Leave the Arena" comes back to. */
 let playedServer: ArenaHome | null = null;
+/** The account which plays. */
+let playedAccount = '';
 
 /** The Arena as the Arena window sees it: the shared discovery of the web server's seasons.json (net/realmDiscovery.ts). */
 const arenaRealm: ArenaRealm = {
@@ -2158,6 +2164,7 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
 async function enterChosenServer(settings: LoginSettings, server: SeasonServer, ticket?: string): Promise<void> {
   const columnOf = (s: SeasonServer) => s.column ?? s.season;
   playedServer = { column: columnOf(server), serverId: server.id };
+  playedAccount = settings.username;
   setHomeOnlyWindows(columnOf(server) === 'arena', (text) => { chat.add(text, 'system'); });
   // The game data of the picked world's season, before anything of the world is loaded.
   setSeason(server.season);
@@ -2523,6 +2530,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     },
     onKilled: (dead) => {
       deaths.died(dead, dead.kind === 'player' ? null : dead.monsterNumber);
+      if (dead === online.hero) talismans.heroDied();
       if (dead.kind === 'player' || dead === online.hero) sounds.playerHurt(dead === online.hero ? character.classIndex : dead.classIndex ?? 0, true);
       else {
         // SetPlayerDie: a skeleton (and the Death Cow) bursts into bones; another player-shaped one screams.
@@ -2625,11 +2633,18 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     const { x, y } = online.hero.cell;
     return state.world ? (state.world.flags[y * TERRAIN_SIZE + x] & TerrainFlag.SAFEZONE) !== 0 : false;
   };
+  const talismans = new Talismans(connection, {
+    place: () => ({ map: state.mapNumber ?? 0, x: online.hero.cell.x, y: online.hero.cell.y }),
+    confirm: (text) => confirmInGame(text),
+    message: (text) => { void messageInGame(text); },
+    use: (slot, item) => { if (!online.hero.dead && inventory.items.get(slot) === item) itemUser.use(slot); },
+  });
   const onBagRightClick = (slot: number, item: Parameters<typeof rightClickBagItem>[1]) => rightClickBagItem(slot, item, {
     inventory, user: itemUser, classIndex: character.classIndex, level: stats.level, strength: stats.strength, energy: stats.energy,
     safeZone: inSafeZone(), message: (text) => chat.add(text, 'system'),
     heroCell: () => (online.hero.dead ? null : { ...online.hero.cell }),
     sell: (slot, item) => itemWindows.sell(slot, item),
+    talisman: (slot, item) => !online.hero.dead && talismans.tryUse(slot, item),
   });
   itemWindows.bag.onRightClick = onBagRightClick;
   itemWindows.extension.onRightClick = onBagRightClick;
@@ -2996,7 +3011,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     huntingRange: () => autoPlayConfig.huntingRange,
     setOrigin: (cell) => autoPlay.setOrigin(cell),
     applyUltimateHooks: (hooks) => autoPlay.setUltimateHooks(hooks),
-  });
+  }, playedServer?.column);
   state.autoPlayExtras = autoPlayExtras;
   const onAutoPickSkills = () => {
     const learned = [...skills.skills.values()];
@@ -3322,9 +3337,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { muun.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'n' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); muun.toggle(); }
+    if (event.key.toLowerCase() === 'n' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && currentSeason() === 's9') { event.preventDefault(); muun.toggle(); }
   });
-  window.addEventListener('hnmo-muun-open', () => { muun.open(); });
+  window.addEventListener('hnmo-muun-open', () => { if (currentSeason() === 's9') muun.open(); });
   // Season 9 pentagram and errtels (Ctrl+P); the server sends their state only in a Season 9 realm.
   bindPentagramInventory(inventory.items);
   const pentagram = new PentagramWindow({
@@ -3336,9 +3351,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { pentagram.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if ((event.key === 'p' || event.key === 'P') && event.ctrlKey && !event.altKey && !event.metaKey && pentagramState()?.enabled) { event.preventDefault(); pentagram.toggle(); }
+    if ((event.key === 'p' || event.key === 'P') && event.ctrlKey && !event.altKey && !event.metaKey && currentSeason() === 's9' && pentagramState()?.enabled) { event.preventDefault(); pentagram.toggle(); }
   });
-  window.addEventListener('hnmo-pentagram-open', () => { pentagram.open(); });
+  window.addEventListener('hnmo-pentagram-open', () => { if (currentSeason() === 's9') pentagram.open(); });
   // Season 9 extra system windows (Gremory Case [K], Event Inventory/MU Rummy, Party/Guild Matching, Store Search).
   const gremoryCase = new GremoryCaseWindow({
     message: (text) => chat.add(text, 'system'),
@@ -3362,15 +3377,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { rummyWindow.handle(bytes); matchingWindow.handle(bytes); storeSearch.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'k' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && currentSeason() === 's9') {
+    if (event.key.toLowerCase() === 'k' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (currentSeason() === 's9' || gremoryCase.hasItems())) {
       event.preventDefault();
       gremoryCase.toggle();
     }
   });
-  window.addEventListener('hnmo-gremory-open', () => { gremoryCase.open(); });
-  window.addEventListener('hnmo-rummy-open', () => { rummyWindow.open(); });
-  window.addEventListener('hnmo-matching-open', () => { matchingWindow.open(); });
-  window.addEventListener('hnmo-store-search-open', () => { storeSearch.open(); });
+  window.addEventListener('hnmo-gremory-open', () => { if (currentSeason() === 's9' || gremoryCase.hasItems()) gremoryCase.open(); });
+  window.addEventListener('hnmo-rummy-open', () => { if (currentSeason() === 's9') rummyWindow.open(); });
+  window.addEventListener('hnmo-matching-open', () => { if (currentSeason() === 's9') matchingWindow.open(); });
+  window.addEventListener('hnmo-store-search-open', () => { if (currentSeason() === 's9') storeSearch.open(); });
   // HNMO's guild levels: a panel next to the guild window (G) with the level, the experience, this week's ladder rank and
   // the buff (also on the buff strip); level-ups and ladder rewards are told in the chat.
   const guildLevels = new GuildLevelsWindow({
@@ -3937,6 +3952,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.fieldEvents = setUpFieldEvents({ connection, online, hero: () => ({ level: stats.level, classIndex: character.classIndex }), inventory, mapNumber: () => state.mapNumber, world: () => state.world, worldGroup: () => state.worldGroup ?? null, camera, canvas: ui.canvas, audio: sounds.audio, music: sounds.musicStates, message: (text) => chat.add(text, 'system'), safeZone: inSafeZone, closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, bag: itemWindows.bag, guild: () => state.social?.guild ?? null, openMix: (type) => { void state.chaosMachine?.open(type); } });
   chat.add(`Welcome to ${mapName(info.MapId)}. Try /move devias or /move noria.`, 'system');
   heroClassIndex = character.classIndex;
+  installWindowFold(() => document.body.classList.contains('hnmo-modern-hud'));
   state.mobileHud = new MobileHud({
     chat,
     stickMove: (nx, ny) => { stickVector = { nx, ny }; },
@@ -4110,39 +4126,25 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     document.getElementById('hnmoTouchAssign')?.remove();
     const box = document.createElement('div');
     box.id = 'hnmoTouchAssign';
-    Object.assign(box.style, {
-      position: 'fixed', right: '16px', bottom: '180px', zIndex: '60',
-      minWidth: '180px', maxWidth: '260px', maxHeight: '240px', overflowY: 'auto',
-      padding: '8px', borderRadius: '10px', border: '1px solid rgba(255,220,150,.55)',
-      background: 'rgba(12,16,26,.94)', color: '#f3e2bd', display: 'grid', gap: '4px',
-      font: '600 12px system-ui, sans-serif',
-    });
+    // Its look: the touch controls' style (mobileHud.ts, touchArt.ts).
     const header = document.createElement('div');
-    header.style.display = 'flex';
-    header.style.justifyContent = 'space-between';
-    header.style.alignItems = 'center';
+    header.className = 'head';
     header.textContent = title;
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
-    closeBtn.textContent = '×';
-    Object.assign(closeBtn.style, { all: 'unset', cursor: 'pointer', padding: '0 6px', fontSize: '16px' });
+    closeBtn.textContent = currentLanguage() === 'vi' ? 'Đóng' : 'Close';
     closeBtn.onclick = () => box.remove();
     header.append(closeBtn);
     box.append(header);
     if (choices.length === 0) {
       const empty = document.createElement('div');
-      empty.style.color = '#9aa0b2';
-      empty.textContent = 'None available';
+      empty.textContent = currentLanguage() === 'vi' ? 'Chưa có gì để chọn' : 'Nothing to choose yet';
       box.append(empty);
     }
     for (const c of choices) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = c.label;
-      Object.assign(btn.style, {
-        textAlign: 'left', padding: '6px 8px', borderRadius: '6px',
-        border: '1px solid rgba(255,220,150,.28)', background: 'rgba(30,36,52,.85)', color: '#f3e2bd',
-      });
       btn.onclick = () => { c.onPick(); box.remove(); };
       box.append(btn);
     }
@@ -4164,7 +4166,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       const name = skillInfo(skillNum)?.name || `Skill #${skillNum}`;
       choices.push({ label: name, onPick: () => { skills.setHotkey(hotkey, idx); } });
     }
-    openTouchAssignPicker(`Assign Skill (${detail.key})`, choices);
+    openTouchAssignPicker(currentLanguage() === 'vi' ? `Chọn kỹ năng cho ô ${detail.slot + 1}` : `Skill for place ${detail.slot + 1}`, choices);
   });
 
   window.addEventListener('hnmo-assign-potion', (event) => {
@@ -4186,7 +4188,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       seen.add(id);
       choices.push({ label, onPick: () => { hotkeys.bind(detail.slot, item); } });
     }
-    openTouchAssignPicker(`Assign Potion (${detail.key})`, choices);
+    openTouchAssignPicker(currentLanguage() === 'vi' ? `Chọn bình cho ô ${detail.slot + 1}` : `Potion for place ${detail.slot + 1}`, choices);
   });
   earlyPackets.forEach((bytes) => online.handle(bytes));
   cleanupStartupUi = () => {

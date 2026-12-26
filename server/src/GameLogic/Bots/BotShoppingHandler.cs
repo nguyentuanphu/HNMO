@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Bots;
 
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
@@ -39,10 +40,17 @@ internal static class BotShoppingHandler
     private const int MinZenReserve = 10000;
 
     /// <summary>
-    /// Zen below which a trip for potions alone is pointless - the cheapest healing item a stock
-    /// merchant sells still costs more than this, so the bot would walk there and buy nothing.
+    /// Zen beyond the travel reserve (see <see cref="GetTravelReserve"/>) below which a trip for potions alone is
+    /// pointless - the cheapest healing item a stock merchant sells still costs more than this, so the bot would walk
+    /// there and buy nothing.
     /// </summary>
     private const int MinPotionMoney = 1000;
+
+    /// <summary>
+    /// The share of the maximum health or mana which a potion should restore. The smallest one which does is enough: a
+    /// large potion costs far more, and restores little more than a small one to a character of a low level.
+    /// </summary>
+    private const double SufficientPotionPercentage = 25;
 
     /// <summary>
     /// Zen a bot keeps back before it spends anything on jewels. Jewels are a luxury next to potions and
@@ -80,7 +88,7 @@ internal static class BotShoppingHandler
         // The emergency refill (see BotNavigator) keeps it alive meanwhile, at a stock deliberately
         // below this target - which is exactly what made the loop permanent rather than occasional.
         if (GetLowPotionKinds(player).Any()
-            && (player.Money >= MinPotionMoney || GetSellableJunk(player, inventory).Count > 0))
+            && (player.Money >= GetTravelReserve(player) + MinPotionMoney || GetSellableJunk(player, inventory).Count > 0))
         {
             return true;
         }
@@ -91,6 +99,45 @@ internal static class BotShoppingHandler
         // tidy bot would sit on a hoard it can neither sell nor spend, forever.
         return BotJewelHandler.HasSurplus(player)
                || BotJewelHandler.HasPendingUpgrade(player);
+    }
+
+    /// <summary>
+    /// Gets the Zen which a bot doesn't spend on potions: the highest fare of the warps which its level allows. Without
+    /// it, a bot of a middle level spends all it earns on potions and never gets to a better map. It doesn't run dry
+    /// meanwhile, because the emergency refill (see <see cref="BotNavigator"/>) keeps a small stock of potions up.
+    /// </summary>
+    /// <param name="player">The bot player.</param>
+    /// <returns>The reserve in Zen.</returns>
+    internal static int GetTravelReserve(Player player)
+    {
+        var level = (int)(player.Attributes?[Stats.Level] ?? 0);
+        return player.GameContext.Configuration.WarpList
+            .Where(warp => (player.SelectedCharacter?.GetEffectiveMoveLevelRequirement(warp.LevelRequirement) ?? warp.LevelRequirement) <= level)
+            .Select(warp => warp.Costs)
+            .DefaultIfEmpty(0)
+            .Max();
+    }
+
+    /// <summary>
+    /// Orders the kinds of a potion list by how well they suit the character: first the smallest one which restores
+    /// enough, then the smaller ones, and the larger ones last, for merchants which have nothing else.
+    /// </summary>
+    /// <param name="priority">The potion kinds, largest first.</param>
+    /// <param name="level">The level of the character.</param>
+    /// <param name="maximum">The maximum health or mana of the character.</param>
+    /// <returns>The kinds in the order in which the bot buys them.</returns>
+    internal static IEnumerable<ItemIdentifier> OrderBySuitability(ItemIdentifier[] priority, int level, double maximum)
+    {
+        // A potion restores 10 % per size, and more on low levels (see HealthPotionConsumeHandlerPlugIn).
+        bool IsEnough(ItemIdentifier identifier)
+        {
+            var size = GetPotionSize(identifier);
+            return (size * 10 * maximum / 100) + Math.Max(0, ((size + 1) * 50) - level) >= maximum * SufficientPotionPercentage / 100;
+        }
+
+        var best = Array.FindLastIndex(priority, IsEnough);
+        best = Math.Max(0, best);
+        return priority.Skip(best).Concat(priority.Take(best).Reverse());
     }
 
     /// <summary>
@@ -494,18 +541,18 @@ internal static class BotShoppingHandler
     }
 
     /// <summary>
-    /// Finds the best offer for a potion list: the highest priority kind the merchant has and the bot can
-    /// afford, and of that kind the biggest stack - one purchase of a 255 charge stack beats twenty
+    /// Finds the best offer for a potion list: the most suitable kind (see <see cref="OrderBySuitability"/>) the merchant
+    /// has and the bot can afford besides its travel reserve, and of that kind the biggest stack - one purchase of a 255 charge stack beats twenty
     /// purchases of a stack of three, in Zen spent per charge as well as in backpack slots used.
     /// </summary>
-    private static Item? FindBestOffer(Player player, ItemStorage store, ItemIdentifier[] priority)
+    internal static Item? FindBestOffer(Player player, ItemStorage store, ItemIdentifier[] priority)
     {
-        foreach (var identifier in priority)
+        var level = (int)(player.Attributes?[Stats.Level] ?? 0);
+        var maximum = player.Attributes?[priority == HealingHandler.ManaPotionPriority ? Stats.MaximumMana : Stats.MaximumHealth] ?? 0;
+        var reserve = GetTravelReserve(player);
+        foreach (var identifier in OrderBySuitability(priority, level, maximum))
         {
-            // No reserve for potions on purpose: they are what keeps the bot alive and hunting, so
-            // spending the last coin on them is right. Holding a reserve back here meant a bot which
-            // the repair had left just under it walked to the merchant and bought nothing at all.
-            if (FindAffordableOffer(player, store, identifier, 0) is { } offer)
+            if (FindAffordableOffer(player, store, identifier, reserve) is { } offer)
             {
                 return offer;
             }
@@ -565,6 +612,22 @@ internal static class BotShoppingHandler
         var identifier = new ItemIdentifier(definition.Number, definition.Group);
         return BotJewelHandler.UsableJewels.Contains(identifier)
                || BotJewelHandler.UnusableJewels.Contains(identifier);
+    }
+
+    /// <summary>The size of a potion: 3 for a large one, 0 for an apple.</summary>
+    private static int GetPotionSize(ItemIdentifier identifier)
+    {
+        if (identifier == ItemConstants.LargeHealingPotion || identifier == ItemConstants.LargeManaPotion)
+        {
+            return 3;
+        }
+
+        if (identifier == ItemConstants.MediumHealingPotion || identifier == ItemConstants.MediumManaPotion)
+        {
+            return 2;
+        }
+
+        return identifier == ItemConstants.SmallHealingPotion || identifier == ItemConstants.SmallManaPotion ? 1 : 0;
     }
 
     private static bool SellsPotions(ItemStorage store)

@@ -41,6 +41,7 @@ public class DuelActions
         if (target is Offline.OfflinePlayer || Bots.BotFairnessRules.IsBot(target))
         {
             await player.InvokeViewPlugInAsync<IShowDuelRequestResultPlugIn>(p => p.ShowDuelRequestResultAsync(DuelStartResult.Refused, target)).ConfigureAwait(false);
+            _ = Bots.BotReplies.DeclineAsync(player, target, Bots.BotReplies.Topic.Duel);
             return;
         }
 

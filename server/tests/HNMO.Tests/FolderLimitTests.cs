@@ -85,7 +85,7 @@ public class FolderLimitTests
         DeveloperHub.ChangeState(s => s.GraceStartedUtc = this._now);
         var before = File.ReadAllText(file);
 
-        using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        using (HoldFile(file))
         {
             Assert.DoesNotThrow(() => DeveloperHub.RememberFolderLimits(new System.Text.Json.Nodes.JsonObject { ["limits"] = new System.Text.Json.Nodes.JsonObject { ["enforce"] = true } }, this._now));
         }
@@ -101,11 +101,33 @@ public class FolderLimitTests
         var file = Path.Combine(this._dir.FullName, "developer-hub.json");
         File.WriteAllText(file, "{}");
         DeveloperHub.StateFile = file;
-        using var held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        using var held = HoldFile(file);
 
         Assert.DoesNotThrow(() => DeveloperHub.ReadState());
         Assert.That(DeveloperHub.FolderLimitEnforced(this._now), Is.True, "i312 H1: folder limit defaults ON when state is unreadable");
         Assert.DoesNotThrow(() => FolderSeat.Evaluate(this._now));
+    }
+
+    /// <summary>Holds a file so that nobody else can open it; a reader of another thread may still have it for a moment.</summary>
+    private static FileStream HoldFile(string file)
+    {
+        FileStream? held = null;
+        Assert.That(
+            () =>
+            {
+                try
+                {
+                    held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                    return true;
+                }
+                catch (IOException)
+                {
+                    return false;
+                }
+            },
+            Is.True.After(5000, 20),
+            "the file is free");
+        return held!;
     }
 
     /// <summary>
@@ -809,26 +831,37 @@ public class FolderLimitTests
         var liveOffset = new DateTimeOffset(liveNow, TimeSpan.Zero);
         this.PersistSignedPolicy(key, "machine1", folderLimitEnforced: false, developerMachine: true, liveOffset.AddMinutes(-1), liveOffset.AddDays(13));
 
-        var live1 = DeveloperHub.EvaluateFeaturePolicy();
-        var live2 = DeveloperHub.EvaluateFeaturePolicy();
-        Assert.That(live2, Is.SameAs(live1), "live calls reuse the 500 ms shared cache");
-
-        Assert.Multiple(() =>
+        // The cache holds for 500 ms: a round which a busy computer made longer than that proves nothing, so it is done again.
+        for (var round = 1; ; round++)
         {
-            Assert.That(DeveloperHub.EvaluateFeaturePolicy(liveNow.AddMinutes(5)).IsVerified, Is.True);
-            Assert.That(DeveloperHub.IsDeveloperMachineExempt(liveNow.AddMinutes(5)), Is.True);
-            Assert.That(DeveloperHub.FolderLimitEnforced(liveNow.AddMinutes(5)), Is.False);
-        });
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var live1 = DeveloperHub.EvaluateFeaturePolicy();
+            var live2 = DeveloperHub.EvaluateFeaturePolicy();
+            var isVerified = DeveloperHub.EvaluateFeaturePolicy(liveNow.AddMinutes(5)).IsVerified;
+            var isExempt = DeveloperHub.IsDeveloperMachineExempt(liveNow.AddMinutes(5));
+            var isEnforced = DeveloperHub.FolderLimitEnforced(liveNow.AddMinutes(5));
+            var live3 = DeveloperHub.EvaluateFeaturePolicy();
+            var isExemptNow = DeveloperHub.IsDeveloperMachineExempt();
+            var isEnforcedNow = DeveloperHub.FolderLimitEnforced();
+            var live4 = DeveloperHub.EvaluateFeaturePolicy();
+            if (watch.ElapsedMilliseconds >= 400 && round < 20)
+            {
+                continue;
+            }
 
-        var live3 = DeveloperHub.EvaluateFeaturePolicy();
-        Assert.That(live3, Is.SameAs(live1), "deterministic DateTime overloads must not clear the live cache");
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(DeveloperHub.IsDeveloperMachineExempt(), Is.True);
-            Assert.That(DeveloperHub.FolderLimitEnforced(), Is.False);
-            Assert.That(DeveloperHub.EvaluateFeaturePolicy(), Is.SameAs(live1));
-        });
+            Assert.Multiple(() =>
+            {
+                Assert.That(live2, Is.SameAs(live1), "live calls reuse the 500 ms shared cache");
+                Assert.That(isVerified, Is.True);
+                Assert.That(isExempt, Is.True);
+                Assert.That(isEnforced, Is.False);
+                Assert.That(live3, Is.SameAs(live1), "deterministic DateTime overloads must not clear the live cache");
+                Assert.That(isExemptNow, Is.True);
+                Assert.That(isEnforcedNow, Is.False);
+                Assert.That(live4, Is.SameAs(live1));
+            });
+            return;
+        }
     }
 
     /// <summary><see cref="DeveloperHub.FeaturePolicyChanged"/> re-evaluates <see cref="FolderSeat"/> immediately and unsubscribes cleanly when unconfigured.</summary>

@@ -19,6 +19,12 @@ const POINT_RANGE: Record<FontRole, [number, number]> = { normal: [11, 16], big:
 /** The family the legacy theme's texts use (tokens.ini). */
 export const FONT_FAMILY = '"DejaVu Sans"';
 
+/**
+ * How the windows' texts are drawn and measured. Without it Chrome on Linux rounds each letter's width to whole pixels,
+ * and a small text gets wider than its box.
+ */
+export const TEXT_RENDERING = 'geometricPrecision';
+
 /** The interface size the player chose (the options' UI size, GameConfig::GetUIScalePercent), in percent. */
 let uiScalePercent = 100;
 export function setUiScalePercent(percent: number): void { uiScalePercent = percent; }
@@ -90,6 +96,32 @@ export function nativeTextPx(role: FontRole = 'normal', width = window.innerWidt
   return Math.round(minimum + (maximum - minimum) * growth);
 }
 
+/** The page's text size setting, which the windows' text sizes are multiplied with. */
+export const textScale = (): number => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hnmo-text-scale')) || 1;
+
+/** The largest text of a window, in the units of its layout: the rows are 13 apart, so a larger text would touch the next row. */
+const LARGEST_PANEL_TEXT: Record<FontRole, number> = { normal: 10, big: 20, fixed: 12 };
+/** The smallest size a text gets which is fitted into its box in a window drawn smaller than its layout. */
+const MINIMUM_PANEL_TEXT_PX = 6;
+const PANEL_TEXT = '--panel-text-px';
+
+/**
+ * The text size of a window drawn at `panelScale`. The native size never gets smaller than 11 px, but on a phone the
+ * window itself does, and its texts then ran over each other and over the frame. `root`: the window's document, whose
+ * texts are then fitted into their boxes from this size too (fitTextToBoxes, fitOverflowingLines).
+ */
+export function panelTextPx(panelScale: number, root?: HTMLElement, role: FontRole = 'normal'): number {
+  const native = nativeTextPx(role);
+  const px = Math.min(native, LARGEST_PANEL_TEXT[role] * panelScale / textScale());
+  if (root) { if (px < native) root.style.setProperty(PANEL_TEXT, String(px)); else root.style.removeProperty(PANEL_TEXT); }
+  return px;
+}
+
+/** The size panelTextPx gave the window of an element, or null in a window with the native size. */
+function panelTextOf(element: Element): number | null {
+  return parseFloat(getComputedStyle(element).getPropertyValue(PANEL_TEXT)) || null;
+}
+
 /** MinimumTextPixelSize: the smallest size a text shrunk into its box keeps. */
 export function minimumTextPx(role: FontRole = 'normal'): number {
   return POINT_RANGE[role][0];
@@ -123,12 +155,12 @@ export function measureText(text: string, px: number, bold = false): number {
   measureContext ??= document.createElement('canvas').getContext('2d');
   if (!measureContext) return text.length * px * 0.6;
   measureContext.font = `${bold ? 'bold ' : ''}${px}px ${FONT_FAMILY}, sans-serif`;
+  measureContext.textRendering = TEXT_RENDERING;
   return measureContext.measureText(text).width;
 }
 
 /** NativeTextPxInBox: the native size of a text drawn into a box of `boxPx` screen pixels. */
-export function nativeTextPxInBox(text: string, boxPx: number, bold = false, role: FontRole = 'normal', minimumPx = minimumTextPx(role)): number {
-  const px = nativeTextPx(role);
+export function nativeTextPxInBox(text: string, boxPx: number, bold = false, role: FontRole = 'normal', minimumPx = minimumTextPx(role), px = nativeTextPx(role)): number {
   if (!text || boxPx <= 0) return px;
   let fitted = fitTextPx(px, measureText(text, px, bold), boxPx, minimumPx);
   // Letters don't get narrower as evenly as their size: a hair too wide at the computed size is no reason to cut the text.
@@ -174,7 +206,9 @@ export function fitTextToBoxes(root: ParentNode): void {
     if (box <= 0 || text <= box + 0.5) continue;
     const parentPx = parseFloat(getComputedStyle(element).fontSize) || 12;
     // The native minimum, in the units the element's text is laid out in.
-    const minimum = element.classList.contains('native-fit') ? Math.min(parentPx * minimumTextPx() / nativePx, parentPx) : 1;
+    const panelPx = panelTextOf(element);
+    const smallest = panelPx === null ? minimumTextPx() / nativePx : MINIMUM_PANEL_TEXT_PX / panelPx;
+    const minimum = element.classList.contains('native-fit') ? Math.min(parentPx * smallest, parentPx) : 1;
     const px = Math.max(parentPx * box / text, minimum);
     element.style.fontSize = `${(px / parentPx).toFixed(4)}em`;
   }
@@ -268,8 +302,8 @@ export function runMarquees(root: ParentNode, now = performance.now() / 1000): b
  * towards the native minimum (FitTextPixelSizeToWidth), and when even that is too wide, cut with ".."
  * (RmlMarquee's resting state).
  */
-export function fitLine(text: string, boxPx: number, bold = false, role: FontRole = 'normal', minimumPx = minimumTextPx(role)): { text: string; px: number } {
-  const px = nativeTextPxInBox(text, boxPx, bold, role, minimumPx);
+export function fitLine(text: string, boxPx: number, bold = false, role: FontRole = 'normal', minimumPx = minimumTextPx(role), largestPx = nativeTextPx(role)): { text: string; px: number } {
+  const px = nativeTextPxInBox(text, boxPx, bold, role, minimumPx, largestPx);
   if (!text || boxPx <= 0 || measureText(text, px, bold) <= boxPx) return { text, px };
   let fit = 0;
   for (let end = 1; end <= text.length; end++) {
@@ -317,10 +351,10 @@ export function fitElementLine(element: HTMLElement, boxPx: number, minimumPx?: 
   state.minimumPx = minimumPx;
   remember(element);
   const full = element.closest('[data-no-i18n], [data-game-name]') ? state.full : translate(state.full) ?? state.full;
-  // The page's text size setting scales the bound sizes (--hnmo-text-scale): fit at the scaled size.
-  const textScale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hnmo-text-scale')) || 1;
+  const panelPx = panelTextOf(element) ?? undefined;
   const bold = Number(getComputedStyle(element).fontWeight) >= 600;
-  const line = fitLine(full, boxPx / textScale, bold, 'normal', minimumPx);
+  // The page's text size setting scales the bound sizes (--hnmo-text-scale): fit at the scaled size.
+  const line = fitLine(full, boxPx / textScale(), bold, 'normal', minimumPx ?? (panelPx && MINIMUM_PANEL_TEXT_PX), panelPx);
   if (node.data !== line.text) node.data = line.text;
   state.shown = line.text;
   element.style.fontSize = `calc(${line.px}px * var(--hnmo-text-scale, 1))`;
@@ -343,7 +377,7 @@ const FITTED_ELSEWHERE = ['sharp-centre', 'sharp-flow', 'marquee', 'native-fit',
  * spilling out of its box or being clipped mid-letter. Runs after each update (ui/rml.ts).
  */
 export function fitOverflowingLines(root: ParentNode): void {
-  for (const element of root.querySelectorAll<HTMLElement>('.sharp-text')) {
+  for (const element of root.querySelectorAll<HTMLElement>('.sharp-text, .item-count-text')) {
     if (element.childNodes.length !== 1 || !(element.firstChild instanceof Text)) continue;
     if (FITTED_ELSEWHERE.some((name) => element.classList.contains(name))) continue;
     if (fittedStates.get(element)?.minimumPx !== undefined) continue; // its window fits it, down to a size of its own

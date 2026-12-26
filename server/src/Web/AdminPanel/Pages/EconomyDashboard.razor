@@ -260,7 +260,7 @@ else if (this._configuration is { } c)
                     {
                         <div class="col-md-3">
                             <div class="border rounded p-2">
-                                <div class="small text-muted">@row.Currency (@row.Count)</div>
+                                <div class="small text-muted">@row.Currency</div>
                                 <div class="fw-bold">@row.TotalFee.ToString("N0", CultureInfo.InvariantCulture)</div>
                             </div>
                         </div>
@@ -277,7 +277,7 @@ else if (this._configuration is { } c)
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var entry in this._escrowFeeLedger.Take(10))
+                            @foreach (var entry in this._escrowFeeLedger)
                             {
                                 <tr>
                                     <td>@entry.TimestampSydney</td>

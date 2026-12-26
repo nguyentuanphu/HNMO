@@ -32,6 +32,15 @@ public sealed class TailscaleTests
         Assert.That(TailscaleHelper.IsTailscaleHost("my-pc.tail1234.ts.net"), Is.True);
 
         Assert.That(TailscaleHelper.IsTailscaleHost("evil.ts.net.attacker.com"), Is.False);
+        Assert.That(TailscaleHelper.IsTailscaleHost(".ts.net"), Is.False);
+        Assert.That(TailscaleHelper.IsTailscaleHost(".bad.ts.net"), Is.False);
+        Assert.That(TailscaleHelper.IsTailscaleHost("bad..ts.net"), Is.False);
+        Assert.That(TailscaleHelper.IsTailscaleHost("evil@pc.ts.net"), Is.False);
+        Assert.That(TailscaleHelper.IsTailscaleHost("pc:8080.ts.net"), Is.False);
+        Assert.That(TailscaleHelper.IsTailscaleHost("pc?a=1.ts.net"), Is.False);
+        Assert.That(TailscaleHelper.IsTailscaleHost("pc#x.ts.net"), Is.False);
+        Assert.That(TailscaleHelper.IsTailscaleHost("pc/path.ts.net"), Is.False);
+        Assert.That(TailscaleHelper.IsTailscaleHost("pc\\path.ts.net"), Is.False);
         Assert.That(TailscaleHelper.IsTailscaleHost("example.com"), Is.False);
         Assert.That(TailscaleHelper.IsTailscaleHost("192.168.0.5"), Is.False);
     }

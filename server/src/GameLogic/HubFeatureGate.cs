@@ -303,6 +303,12 @@ public sealed class HubFeatureGate : IHubFeatureGate
             return false;
         }
 
+        if (HostFeatureMap.Features.TryGetValue(canonical, out var hostKey)
+            && HostFeatureSource.Current(nowUtc)?.IsAllowed(hostKey) == false)
+        {
+            return false;
+        }
+
         return !this.IsPausedLocally(canonical, realm);
     }
 
@@ -358,6 +364,13 @@ public sealed class HubFeatureGate : IHubFeatureGate
     /// <inheritdoc />
     public bool IsOperationAllowed(string? operation)
     {
+        if (operation is not null
+            && HostFeatureMap.Operations.TryGetValue(operation.Trim(), out var hostKey)
+            && !HostFeatureSource.IsAllowed(hostKey))
+        {
+            return false;
+        }
+
         if (!FeatureGateCatalog.TryGetFeatureIdForOperation(operation, out var featureId))
         {
             return true;
@@ -445,6 +458,12 @@ public sealed class HubFeatureGate : IHubFeatureGate
 
     private string? ResolveRouteFeatureId(string? routeOrUrl, DateTime? nowUtc)
     {
+        if (HostFeatureMap.KeyOfRoute(FeatureGateCatalog.NormalizeRoute(routeOrUrl)) is { } routeKey
+            && HostFeatureSource.Current(nowUtc)?.IsAllowed(routeKey) == false)
+        {
+            return HostFeatureSource.IdPrefix + routeKey;
+        }
+
         if (!FeatureGateCatalog.TryGetFeatureIdForRoute(routeOrUrl, out var featureId, out var requiresExplicitGroupDisable))
         {
             return null;
@@ -455,7 +474,16 @@ public sealed class HubFeatureGate : IHubFeatureGate
             return this.IsGroupExplicitlyDisabled(featureId, realm: null, nowUtc) ? featureId : null;
         }
 
-        return this.IsFeatureAllowed(featureId, nowUtc) ? null : featureId;
+        if (this.IsFeatureAllowed(featureId, nowUtc))
+        {
+            return null;
+        }
+
+        // Closed for this host only: the page says what to do about it instead of "turned off by HNMO".
+        return HostFeatureMap.Features.TryGetValue(featureId, out var hostKey)
+            && HostFeatureSource.Current(nowUtc)?.IsAllowed(hostKey) == false
+                ? HostFeatureSource.IdPrefix + hostKey
+                : featureId;
     }
 
     private bool IsGroupExplicitlyDisabled(string? groupId, string? realm, DateTime? nowUtc)

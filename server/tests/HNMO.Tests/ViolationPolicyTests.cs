@@ -145,6 +145,18 @@ public class ViolationPolicyTests
     }
 
     /// <summary>
+    /// A host without automatic bans still puts the player out of the game; the account stays free.
+    /// </summary>
+    /// <param name="disconnects">The disconnect setting.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void DecideSanction_HostWithoutAutoBan_Disconnects(bool disconnects)
+    {
+        var config = new SpeedHackDetectConfiguration { MaxWarnings = 3, AutoBan = true, DisconnectOnViolation = disconnects };
+        Assert.That(ViolationPolicy.DecideSanction(config, 4, true, true, false), Is.EqualTo(new ViolationPolicy.Sanction(WarnPlayer: false, DisconnectPlayer: true, BanAccount: false)));
+    }
+
+    /// <summary>
     /// Tests that exempt players are not punished at all, even when exceeding the limit.
     /// </summary>
     [Test]

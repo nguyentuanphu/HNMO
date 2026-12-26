@@ -179,7 +179,7 @@ export class MarriageWindow {
         input.maxLength = 32;
         input.value = me.customTitle;
         input.placeholder = L('Custom couple title...', 'Nhập danh hiệu phu thê...');
-        input.style.cssText = 'flex:1;padding:4px 8px;border-radius:5px;border:1px solid #8a6a30;background:#111520;color:#fff;';
+        input.style.cssText = 'flex:1;';
         const saveBtn = el('button', L('Set title', 'Đặt danh hiệu'), 'hnmo-btn');
         saveBtn.type = 'submit';
         form.addEventListener('submit', (e) => {
@@ -218,7 +218,7 @@ export class MarriageWindow {
       input.type = 'text';
       input.maxLength = 10;
       input.placeholder = L('Partner character name', 'Tên nhân vật bạn đời');
-      input.style.cssText = 'flex:1;padding:4px 8px;border-radius:5px;border:1px solid #8a6a30;background:#111520;color:#fff;';
+      input.style.cssText = 'flex:1;';
       const sendBtn = el('button', L('Propose', 'Cầu hôn'), 'hnmo-btn hnmo-btn-primary');
       sendBtn.type = 'submit';
       form.addEventListener('submit', (e) => {

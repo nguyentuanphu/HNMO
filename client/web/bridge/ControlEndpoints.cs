@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using HNMO.Interfaces;
+using HNMO.Web;
 
 internal sealed record HostWindowMessageDto(string? Season, string? PlayerName, string Message);
 
@@ -109,20 +110,20 @@ internal static class HostRestartCountdown
     private static DateTimeOffset? _targetUtc;
     private static int? _totalMinutes;
 
-    public static object Status()
+    public static ControlV2ScheduledRestartStatus StatusSnapshot()
     {
         lock (Gate)
         {
             var active = _cts is not null && _targetUtc is not null;
-            return new
-            {
+            return new ControlV2ScheduledRestartStatus(
                 active,
-                minutes = active ? _totalMinutes : null,
-                targetUtc = _targetUtc,
-                remainingSeconds = _targetUtc is { } t ? Math.Max(0, (int)(t - DateTimeOffset.UtcNow).TotalSeconds) : (int?)null,
-            };
+                active ? _totalMinutes : null,
+                _targetUtc,
+                _targetUtc is { } t ? Math.Max(0, (int)(t - DateTimeOffset.UtcNow).TotalSeconds) : null);
         }
     }
+
+    public static object Status() => StatusSnapshot();
 
     public static IReadOnlyList<int> NoticeMinutesFor(int totalMinutes) => totalMinutes switch
     {
@@ -216,6 +217,16 @@ internal sealed record ControlSnapshotActionRequest(string SnapshotId, bool Conf
 
 internal static class ControlEndpoints
 {
+    /// <summary>Gets the Tailscale address which is offered to phones; <c>null</c> without Tailscale, or when this host doesn't have the function.</summary>
+    /// <param name="saveDirectory">The save folder.</param>
+    /// <param name="detect">Finds the address of this computer (tests).</param>
+    /// <param name="isAllowed">Whether this host has a function (tests).</param>
+    /// <returns>The address.</returns>
+    internal static string? FindTailscaleAddress(string saveDirectory, Func<string?>? detect = null, Func<string, bool>? isAllowed = null)
+        => isAllowed?.Invoke(HNMO.Integrity.HostFeatureKeys.Tailscale) ?? HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.Tailscale, saveDirectory)
+            ? (detect ?? HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4)()
+            : null;
+
     internal static string? ResolveInternetPlayUrl(
         HostSettings? hostSettings,
         int webPort,
@@ -297,6 +308,9 @@ internal static class ControlEndpoints
         return null;
     }
 
+    /// <summary>With this in the query, <c>POST /api/control/start</c> starts nothing while HNMO is locked instead of unlocking it.</summary>
+    internal const string KeepLockQueryName = "keepLock";
+
     public static void Map(
         WebApplication app,
         GameLauncher? launcher,
@@ -332,6 +346,59 @@ internal static class ControlEndpoints
         static bool IsLoopback(HttpContext ctx) => HostOnly.IsHostRequest(ctx);
 
         bool HasHostToken(HttpContext ctx) => HostOnly.HasHostToken(ctx, options.HostSetupToken);
+
+        var pairedDevices = new PairedDeviceStore(Path.Combine(saveDir, ControlOperations.PairedDevicesFileName));
+
+        HostSettings? LoadLiveHostSettings() => LiveHostSettings.Read(options.SettingsFilePath).Settings;
+
+        IReadOnlyCollection<string>? LoadTrustedProxies() => LoadLiveHostSettings()?.TrustedControlProxies;
+
+        IReadOnlyCollection<string>? LoadManagementAllowedPeers() => LoadLiveHostSettings()?.ManagementAllowedPeers;
+
+        int ResolveManagementPort() => LiveHostSettings.ReadManagementPort(options.SettingsFilePath);
+
+        IResult? RequireControlAdmin(HttpContext ctx) => AuthorizeControlAdmin(ctx).Denied;
+
+        (IResult? Denied, AuthenticatedControlDevice? Device) AuthorizeControlAdmin(HttpContext ctx)
+        {
+            var access = ControlAccessPolicy.Authorize(
+                ctx,
+                options.HostSetupToken,
+                pairedDevices,
+                LoadTrustedProxies(),
+                ControlDeviceRole.Administrator,
+                LoadManagementAllowedPeers(),
+                ResolveManagementPort());
+            if (access.Allowed)
+            {
+                return (null, access.Device);
+            }
+
+            var denied = access.DenyReason switch
+            {
+                ControlAccessDenyReason.Unauthorized => ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status401Unauthorized,
+                    "unauthorized",
+                    "Authentication is required.",
+                    "Cần xác thực thiết bị để truy cập."),
+                ControlAccessDenyReason.InsufficientRole => ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status403Forbidden,
+                    "insufficient_role",
+                    "This action requires the Administrator role.",
+                    "Thao tác này yêu cầu quyền Administrator.",
+                    new Dictionary<string, object?>
+                    {
+                        ["requiredRole"] = nameof(ControlDeviceRole.Administrator),
+                        ["actualRole"] = PairedDeviceStore.RoleName(access.Role),
+                    }),
+                _ => ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status403Forbidden,
+                    "forbidden_peer",
+                    "Requests must originate from loopback, an allowlisted management peer, a verified Tailscale peer, or a trusted private proxy.",
+                    "Yêu cầu phải đến từ máy chủ cục bộ, thiết bị quản lý được phép, thiết bị Tailscale hợp lệ hoặc proxy riêng đáng tin cậy."),
+            };
+            return (denied, null);
+        }
 
         static IResult Forbidden() => Results.StatusCode(StatusCodes.Status403Forbidden);
 
@@ -391,7 +458,7 @@ internal static class ControlEndpoints
             // webGame: active primary realm's web readiness (its server list and game servers' greetings through /relay), not
             // only "the web server runs"; desktopReady: the players' listeners of its endpoint snapshot are bound.
             var s6Readiness = readiness?.Get(primarySeason);
-            var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
+            var tailscaleIp = FindTailscaleAddress(saveDir);
             var tailscaleUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
             var tailscaleQrSvg = tailscaleUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tailscaleUrl);
             var hubLinked = launcher?.IsHubAccountLinked()
@@ -577,7 +644,9 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            var op = await launcher.BeginControlOperationRichAsync("start", null, ct => launcher.StartGameCoreAsync(ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
+            // The host's own Start removes the emergency lock; the updater asks to keep it.
+            var keepLock = ctx.Request.Query.ContainsKey(KeepLockQueryName);
+            var op = await launcher.BeginControlOperationRichAsync("start", null, ct => keepLock ? launcher.StartGameCoreAsync(ct) : launcher.UnlockAndStartGameAsync(ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
             return ToOperationHttpResult(op);
         });
 
@@ -678,7 +747,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            var op = await launcher.BeginControlOperationRichAsync("start", normalized, ct => launcher.StartRealmCoreAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
+            var op = await launcher.BeginControlOperationRichAsync("start", normalized, ct => launcher.UnlockAndStartRealmAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
             if (op.State is "done" or "accepted")
             {
                 HostRecentEvents.Record($"Starting {normalized.ToUpperInvariant()} realm.", options.SettingsFilePath);
@@ -730,7 +799,7 @@ internal static class ControlEndpoints
                 TimeSpan.FromSeconds(60),
                 () =>
                 {
-                    var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
+                    var tailscaleIp = FindTailscaleAddress(saveDir);
                     var tsUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
                     var tsQr = tsUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tsUrl);
                     var lanIp = HomeNetwork.FindAddress();
@@ -1211,6 +1280,7 @@ internal static class ControlEndpoints
         if (launcher is not null)
         {
             launcher.IsUpdateInProgress = () => updater.IsBusy;
+            updater.IsHostLocked = () => launcher.IsHostLocked;
             updater.OnFeaturePolicyUpdated = () => _ = Task.Run(async () =>
             {
                 try
@@ -1233,6 +1303,299 @@ internal static class ControlEndpoints
         var activeHubLink = hubLinkService ?? new HubLinkService(saveDir, () => http, logger, loopbackPortProvider: () => options.WebPort);
         HubLinkEndpoints.Map(app, options, activeHubLink);
         app.Lifetime.ApplicationStarted.Register(() => activeHubLink.Start(TimeSpan.FromHours(6), app.Lifetime.ApplicationStopping, initialDelay: TimeSpan.FromMinutes(5)));
+        app.MapPost("/api/control/pairing/start", async (HttpContext ctx) =>
+        {
+            var (denied, issuer) = AuthorizeControlAdmin(ctx);
+            if (denied is not null)
+            {
+                return denied;
+            }
+
+            const int MaxPairingBodyBytes = 4 * 1024;
+            var (bodyTooLarge, bodyBytes) = await ReadBoundedRequestBodyAsync(ctx.Request, MaxPairingBodyBytes, ctx.RequestAborted).ConfigureAwait(false);
+            if (bodyTooLarge)
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status413PayloadTooLarge,
+                    "payload_too_large",
+                    "Request body exceeds the 4 KB limit.",
+                    "Nội dung yêu cầu vượt quá giới hạn 4 KB.",
+                    new Dictionary<string, object?> { ["maxBytes"] = MaxPairingBodyBytes });
+            }
+
+            string? role = null;
+            int? ttlSeconds = null;
+            try
+            {
+                if (bodyBytes.Length > 0 && !bodyBytes.All(b => b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
+                {
+                    using var doc = JsonDocument.Parse(bodyBytes);
+                    if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                    {
+                        return ControlV2Endpoints.BuildErrorResult(
+                            StatusCodes.Status400BadRequest,
+                            "invalid_json",
+                            "Request body must be a valid JSON object.",
+                            "Nội dung yêu cầu phải là JSON hợp lệ.");
+                    }
+
+                    if (doc.RootElement.TryGetProperty("role", out var roleEl) && roleEl.ValueKind != JsonValueKind.Null)
+                    {
+                        if (roleEl.ValueKind != JsonValueKind.String)
+                        {
+                            return ControlV2Endpoints.BuildErrorResult(
+                                StatusCodes.Status400BadRequest,
+                                "invalid_json",
+                                "role must be a string.",
+                                "Trường role phải là chuỗi văn bản.");
+                        }
+
+                        role = roleEl.GetString();
+                    }
+
+                    if (doc.RootElement.TryGetProperty("ttlSeconds", out var ttlEl) && ttlEl.ValueKind != JsonValueKind.Null)
+                    {
+                        if (ttlEl.ValueKind != JsonValueKind.Number || !ttlEl.TryGetInt32(out var secs))
+                        {
+                            return ControlV2Endpoints.BuildErrorResult(
+                                StatusCodes.Status400BadRequest,
+                                "invalid_json",
+                                "ttlSeconds must be an integer.",
+                                "Trường ttlSeconds phải là số nguyên.");
+                        }
+
+                        ttlSeconds = secs;
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status400BadRequest,
+                    "invalid_json",
+                    "Request body must be a valid JSON object.",
+                    "Nội dung yêu cầu phải là JSON hợp lệ.");
+            }
+
+            var effectiveRole = string.IsNullOrWhiteSpace(role) ? nameof(ControlDeviceRole.Viewer) : role!;
+            if (!PairedDeviceStore.TryParseRole(effectiveRole, out _, out var canonicalRole))
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status400BadRequest,
+                    "invalid_role",
+                    "Role must be Viewer, Operator, or Administrator.",
+                    "Vai trò phải là Viewer, Operator hoặc Administrator.");
+            }
+
+            TimeSpan? ttl = ttlSeconds is > 0 ? TimeSpan.FromSeconds(Math.Min(ttlSeconds.Value, 900)) : null;
+            if (pairedDevices.TryStartPairing(canonicalRole, ttl, issuer) is not { } started)
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status401Unauthorized,
+                    "unauthorized",
+                    "Authentication is required.",
+                    "Cần xác thực thiết bị để truy cập.");
+            }
+
+            var qrSvg = TailscaleHelper.BuildQrSvg($"hnmo-pair://{started.Code}");
+            return Results.Ok(new
+            {
+                code = started.Code,
+                role = started.Role,
+                expiresUtc = started.ExpiresUtc,
+                qrSvg,
+            });
+        });
+
+        const int MaxPairingRedeemBodyBytes = 4 * 1024;
+        const int MaxGlobalPairingRedeemAttemptsPerWindow = 20;
+        var globalRedeemGate = new object();
+        var globalRedeemAttempts = new Queue<DateTimeOffset>();
+
+        bool TryConsumeGlobalRedeemAttempt()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var cutoff = now - PairedDeviceStore.RedeemRateLimitWindow;
+            lock (globalRedeemGate)
+            {
+                while (globalRedeemAttempts.Count > 0 && globalRedeemAttempts.Peek() <= cutoff)
+                {
+                    globalRedeemAttempts.Dequeue();
+                }
+
+                if (globalRedeemAttempts.Count >= MaxGlobalPairingRedeemAttemptsPerWindow)
+                {
+                    return false;
+                }
+
+                globalRedeemAttempts.Enqueue(now);
+                return true;
+            }
+        }
+
+        app.MapPost("/api/control/pairing/redeem", async (HttpContext ctx) =>
+        {
+            if (!ControlAccessPolicy.IsManagementPortAllowed(ctx, ResolveManagementPort())
+                || !ControlAccessPolicy.IsPrivateNetworkPeer(ctx, LoadTrustedProxies(), LoadManagementAllowedPeers()))
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status403Forbidden,
+                    "forbidden_peer",
+                    "This peer is not permitted to redeem pairing codes.",
+                    "Thiết bị này không được phép sử dụng mã ghép nối.");
+            }
+
+            var (bodyTooLarge, bodyBytes) = await ReadBoundedRequestBodyAsync(ctx.Request, MaxPairingRedeemBodyBytes, ctx.RequestAborted).ConfigureAwait(false);
+            if (bodyTooLarge)
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status413PayloadTooLarge,
+                    "payload_too_large",
+                    "Request body exceeds the 4 KB limit.",
+                    "Nội dung yêu cầu vượt quá giới hạn 4 KB.",
+                    new Dictionary<string, object?> { ["maxBytes"] = MaxPairingRedeemBodyBytes });
+            }
+
+            // Enforce per-IP rate limit before consuming the global quota so one noisy peer cannot starve others.
+            var rateKey = ResolvePairingRedeemRateKey(ctx);
+            if (!pairedDevices.TryConsumeRedeemAttemptForPeer(rateKey))
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status429TooManyRequests,
+                    "rate_limited",
+                    "Too many pairing attempts from this peer. Please wait and try again.",
+                    "Quá nhiều lượt thử ghép nối từ thiết bị này. Vui lòng chờ rồi thử lại.");
+            }
+
+            if (!TryConsumeGlobalRedeemAttempt())
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status429TooManyRequests,
+                    "rate_limited",
+                    "Too many pairing attempts. Please wait and try again.",
+                    "Quá nhiều lượt thử ghép nối. Vui lòng chờ rồi thử lại.");
+            }
+
+            string? code = null;
+            string? name = null;
+            try
+            {
+                if (bodyBytes.Length == 0)
+                {
+                    return ControlV2Endpoints.BuildErrorResult(
+                        StatusCodes.Status400BadRequest,
+                        "invalid_json",
+                        "Request body must be a valid JSON object.",
+                        "Nội dung yêu cầu phải là JSON hợp lệ.");
+                }
+
+                using var doc = JsonDocument.Parse(bodyBytes);
+                if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                {
+                    return ControlV2Endpoints.BuildErrorResult(
+                        StatusCodes.Status400BadRequest,
+                        "invalid_json",
+                        "Request body must be a valid JSON object.",
+                        "Nội dung yêu cầu phải là JSON hợp lệ.");
+                }
+
+                if (doc.RootElement.TryGetProperty("code", out var codeEl) && codeEl.ValueKind == JsonValueKind.String)
+                {
+                    code = codeEl.GetString();
+                }
+
+                if (doc.RootElement.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String)
+                {
+                    name = nameEl.GetString();
+                }
+            }
+            catch (JsonException)
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status400BadRequest,
+                    "invalid_json",
+                    "Request body must be a valid JSON object.",
+                    "Nội dung yêu cầu phải là JSON hợp lệ.");
+            }
+
+            var redeemed = pairedDevices.RedeemPairing(code, name, rateKey, rateLimitAlreadyChecked: true);
+            return redeemed.Status switch
+            {
+                PairingRedeemStatus.Ok when redeemed.Device is { } d => Results.Ok(new
+                {
+                    deviceId = d.DeviceId,
+                    name = d.Name,
+                    role = d.Role,
+                    token = d.Token,
+                    createdUtc = d.CreatedUtc,
+                }),
+                PairingRedeemStatus.RateLimited => ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status429TooManyRequests,
+                    "rate_limited",
+                    "Too many pairing attempts from this peer. Please wait and try again.",
+                    "Quá nhiều lượt thử ghép nối từ thiết bị này. Vui lòng chờ rồi thử lại."),
+                PairingRedeemStatus.InvalidName => ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status400BadRequest,
+                    "invalid_name",
+                    "Device name is required and must be valid.",
+                    "Cần nhập tên thiết bị hợp lệ."),
+                PairingRedeemStatus.Expired => ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status401Unauthorized,
+                    "pairing_expired",
+                    "This pairing code has expired. Start a new pairing on the host.",
+                    "Mã ghép nối đã hết hạn. Vui lòng tạo mã mới trên máy chủ."),
+                _ => ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status401Unauthorized,
+                    "invalid_pairing_code",
+                    "Invalid pairing code.",
+                    "Mã ghép nối không hợp lệ."),
+            };
+        });
+
+        app.MapGet("/api/control/devices", (HttpContext ctx) =>
+        {
+            if (RequireControlAdmin(ctx) is { } denied)
+            {
+                return denied;
+            }
+
+            return Results.Ok(new { devices = pairedDevices.ListDevices() });
+        });
+
+        app.MapPost("/api/control/devices/{deviceId}/revoke", (HttpContext ctx, string deviceId) =>
+        {
+            if (RequireControlAdmin(ctx) is { } denied)
+            {
+                return denied;
+            }
+
+            return pairedDevices.RevokeDevice(deviceId)
+                ? Results.Ok(new { revoked = true, deviceId })
+                : ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status404NotFound,
+                    "device_not_found",
+                    "Paired device not found.",
+                    "Không tìm thấy thiết bị đã ghép nối.");
+        });
+
+        ControlV2Endpoints.Map(
+            app,
+            launcher,
+            options,
+            saveDir,
+            contentRoot,
+            http,
+            updater,
+            readiness,
+            pairedDevices,
+            LoadTrustedProxies,
+            logger,
+            portalOptions,
+            hostStopping,
+            hostUpdate,
+            getManagementAllowedPeers: LoadManagementAllowedPeers,
+            getManagementPort: ResolveManagementPort);
+
         app.MapGet("/api/control/update", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
@@ -1267,10 +1630,23 @@ internal static class ControlEndpoints
             if (!ok)
             {
                 logger.LogWarning("Could not start the update: {Reason}", message);
-                var restoreBlocked = (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress;
-                return restoreBlocked
-                    ? Results.Conflict(new { ok = false, message, messageKey = "restoreInProgress" })
-                    : Results.BadRequest(new { message, messageKey = "updateFailed" });
+                var restoreBlocked = (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress;
+                if (restoreBlocked)
+                {
+                    return Results.Conflict(new { ok = false, message, messageKey = "restoreInProgress" });
+                }
+
+                if (ControlOperations.IsBackupInProgress)
+                {
+                    return Results.Conflict(new { ok = false, message, messageKey = "backupInProgress" });
+                }
+
+                if (launcher?.IsHostLocked ?? false)
+                {
+                    return Results.Conflict(new { ok = false, message, messageKey = GameLauncher.HostLockedMessageKey });
+                }
+
+                return Results.BadRequest(new { message, messageKey = "updateFailed" });
             }
 
             return Results.Ok(new { ok, message });
@@ -1500,9 +1876,21 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
+            if ((launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress)
+            {
+                return Results.Conflict(new { ok = false, messageKey = "restoreInProgress", message = "Cannot create a backup while a restore is in progress." });
+            }
+
+            if (!ControlOperations.TryBeginBackup(out var backupLease))
+            {
+                return Results.Conflict(new { ok = false, messageKey = ControlOperations.IsRestoreInProgress ? "restoreInProgress" : "backupInProgress", message = "Another backup or restore operation is already in progress." });
+            }
+
+            using var heldBackupLease = backupLease;
             var isManual = await ReadManualBackupFlagAsync(ctx).ConfigureAwait(false);
             Directory.CreateDirectory(saveDir);
-            var dumpPath = Path.Combine(saveDir, "backup-db.sql.tmp");
+            var dumpPath = Path.Combine(saveDir, $"backup-db-{Guid.NewGuid():N}.sql.tmp");
+            using var files = new HNMO.Web.BackupFilesCopy(saveDir, logger);
             try
             {
                 var dumped = false;
@@ -1511,7 +1899,7 @@ internal static class ControlEndpoints
                 {
                     dumped = await DumpDatabaseAsync(
                         dumpPath,
-                        async () => { coinsAgree = await RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted).ConfigureAwait(false); },
+                        async () => { coinsAgree = await RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted, stateFixed: files.Take).ConfigureAwait(false); },
                         logger).ConfigureAwait(false);
                 }
                 else
@@ -1521,7 +1909,7 @@ internal static class ControlEndpoints
 
                 var cfg = MaintenanceSettings.Load(saveDir);
                 var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
-                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual);
+                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual, filesDirectory: files.GetDirectory());
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
                 if (databaseDump)
                 {
@@ -1612,6 +2000,20 @@ internal static class ControlEndpoints
                     return Results.BadRequest(new { message = "installId must be takeBackup or keepThisFolder.", messageKey = "installIdChoiceInvalid" });
             }
 
+            if (!ControlOperations.TryBeginRestore(out var restoreLease))
+            {
+                var backupBusy = ControlOperations.IsBackupInProgress;
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = backupBusy ? "backupInProgress" : "restoreInProgress",
+                    message = backupBusy
+                        ? "Cannot restore a backup while a backup is in progress."
+                        : "Another backup restore is already in progress.",
+                });
+            }
+
+            using var heldRestoreLease = restoreLease;
             try
             {
                 // Asked before anything stops: a backup from another folder needs the host's choice of install id. Looked at
@@ -1657,50 +2059,7 @@ internal static class ControlEndpoints
                 }
 
                 logger.LogInformation("Restored {File} (install id choice: {Choice}, dbRestored: {DbRestored}).", req.FileName, choice, dbRestored);
-                SyncLiveOptionsFromSavedSettings(saveDir, options, portalOptions);
-
-                if (dbRestored)
-                {
-                    // An update waiting for its save game from before takes this one only if it is that save game (SF2); then
-                    // its game server may start (nit a: marked here, so no Start runs it on the newer database before).
-                    UpdateApplier.SaveRestored(Path.GetFullPath(Path.Combine(contentRoot, "..")), req.FileName, fromOtherFolder);
-                }
-
-                var restarted = false;
-                string message;
-                if (launcher is not null && launcher.HasServerBinary())
-                {
-                    var startOutcome = await launcher.StartGameCoreAsync(CancellationToken.None).ConfigureAwait(false);
-                    var stoppedRealms = startOutcome.Ok ? launcher.GetStoppedPermittedRealms() : [];
-                    restarted = startOutcome.Ok && stoppedRealms.Count == 0;
-                    if (restarted)
-                    {
-                        message = dbRestored
-                            ? "Backup and database restored. Realms restarted."
-                            : "Save files restored. Realms restarted.";
-                    }
-                    else if (startOutcome.Ok)
-                    {
-                        var missingNames = string.Join(", ", stoppedRealms);
-                        message = dbRestored
-                            ? $"Backup and database restored, but some realms did not stay up ({missingNames}). Check status and restart the stopped realm(s)."
-                            : $"Save files restored, but some realms did not stay up ({missingNames}). Check status and restart the stopped realm(s).";
-                    }
-                    else
-                    {
-                        var reason = string.IsNullOrWhiteSpace(startOutcome.MessageEn) ? startOutcome.Error : startOutcome.MessageEn;
-                        message = dbRestored
-                            ? $"Backup and database restored, but realms could not be restarted automatically ({reason}). Restart HNMO to play."
-                            : $"Save files restored, but realms could not be restarted automatically ({reason}). Restart HNMO to play.";
-                    }
-                }
-                else
-                {
-                    message = dbRestored
-                        ? "Backup and database restored. Restart HNMO to play."
-                        : "Save files restored. Restart HNMO to use the restored save.";
-                }
-
+                var (restarted, message, _) = await FinishRestoreAsync(launcher, options, portalOptions, saveDir, contentRoot, req.FileName, fromOtherFolder, dbRestored).ConfigureAwait(false);
                 HostRecentEvents.Record(dbRestored ? $"Restored backup and database from {req.FileName}." : $"Restored configuration files from {req.FileName}.", options.SettingsFilePath);
                 return Results.Ok(new { ok = true, dbRestored, restarted, message });
             }
@@ -1728,6 +2087,20 @@ internal static class ControlEndpoints
                 });
             }
 
+            if (!ControlOperations.TryBeginRestore(out var restoreLease))
+            {
+                var backupBusy = ControlOperations.IsBackupInProgress;
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = backupBusy ? "backupInProgress" : "restoreInProgress",
+                    message = backupBusy
+                        ? "Cannot roll back a restore snapshot while a backup is in progress. / Không thể hoàn tác bản chụp trong khi đang sao lưu."
+                        : "Another backup restore is already in progress. / Đang có một tiến trình khôi phục khác.",
+                });
+            }
+
+            using var heldRestoreLease = restoreLease;
             try
             {
                 if (launcher is not null)
@@ -2383,8 +2756,30 @@ internal static class ControlEndpoints
         return false;
     }
 
-    private static async Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)
+    internal static string ResolvePairingRedeemRateKey(HttpContext context)
     {
+        var remoteIp = context.Items.TryGetValue(ControlAccessPolicy.RawRemoteIpItemKey, out var rawObj) && rawObj is IPAddress rawIp
+            ? rawIp
+            : context.Connection.RemoteIpAddress;
+        if (remoteIp is null)
+        {
+            return "unknown";
+        }
+
+        var normalized = remoteIp.IsIPv4MappedToIPv6 ? remoteIp.MapToIPv4() : remoteIp;
+        return normalized.ToString();
+    }
+
+    internal static Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)
+        => ProbeTcpAsync(host, port, TimeSpan.FromMilliseconds(500), cancellationToken);
+
+    internal static async Task<bool> ProbeTcpAsync(string host, int port, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        if (port is < 1 or > 65535)
+        {
+            return false;
+        }
+
         var probeHost = host.Trim();
         if (probeHost.StartsWith('[') && probeHost.EndsWith(']') && probeHost.Length > 2)
         {
@@ -2398,12 +2793,67 @@ internal static class ControlEndpoints
 
         try
         {
-            return await LocalPortProbe.IsOpenAsync(probeHost, port, TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
+            return await LocalPortProbe.IsOpenAsync(probeHost, port, timeout, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// What follows a restore, for the admin panel and the remote manager alike: takes over the restored settings, tells a
+    /// waiting update that its save game is back, and starts the games again.
+    /// </summary>
+    internal static async Task<(bool Restarted, string Message, string MessageVi)> FinishRestoreAsync(
+        GameLauncher? launcher,
+        LauncherOptions options,
+        PortalOptions? portalOptions,
+        string saveDir,
+        string contentRoot,
+        string fileName,
+        bool fromOtherFolder,
+        bool dbRestored)
+    {
+        SyncLiveOptionsFromSavedSettings(saveDir, options, portalOptions);
+        if (dbRestored)
+        {
+            // An update waiting for its save game from before takes this one only if it is that save game (SF2); then
+            // its game server may start (nit a: marked here, so no Start runs it on the newer database before).
+            UpdateApplier.SaveRestored(Path.GetFullPath(Path.Combine(contentRoot, "..")), fileName, fromOtherFolder);
+        }
+
+        var what = dbRestored ? "Backup and database restored" : "Save files restored";
+        var whatVi = dbRestored ? "Đã khôi phục bản sao lưu và cơ sở dữ liệu" : "Đã khôi phục các tệp lưu";
+        if (launcher is null || !launcher.HasServerBinary())
+        {
+            return dbRestored
+                ? (false, $"{what}. Restart HNMO to play.", $"{whatVi}. Hãy khởi động lại HNMO để chơi.")
+                : (false, $"{what}. Restart HNMO to use the restored save.", $"{whatVi}. Hãy khởi động lại HNMO để dùng bản lưu này.");
+        }
+
+        var startOutcome = await launcher.StartGameCoreAsync(CancellationToken.None).ConfigureAwait(false);
+        if (!startOutcome.Ok)
+        {
+            var reason = string.IsNullOrWhiteSpace(startOutcome.MessageEn) ? startOutcome.Error : startOutcome.MessageEn;
+            var reasonVi = string.IsNullOrWhiteSpace(startOutcome.MessageVi) ? reason : startOutcome.MessageVi;
+            return (
+                false,
+                $"{what}, but realms could not be restarted automatically ({reason}). Restart HNMO to play.",
+                $"{whatVi}, nhưng không thể tự khởi động lại các máy chủ ({reasonVi}). Hãy khởi động lại HNMO để chơi.");
+        }
+
+        var stoppedRealms = launcher.GetStoppedPermittedRealms();
+        if (stoppedRealms.Count == 0)
+        {
+            return (true, $"{what}. Realms restarted.", $"{whatVi}. Các máy chủ đã chạy lại.");
+        }
+
+        var missingNames = string.Join(", ", stoppedRealms);
+        return (
+            false,
+            $"{what}, but some realms did not stay up ({missingNames}). Check status and restart the stopped realm(s).",
+            $"{whatVi}, nhưng một số máy chủ không chạy được ({missingNames}). Hãy xem trạng thái và khởi động lại các máy chủ đó.");
     }
 
     private static void SyncLiveOptionsFromSavedSettings(string saveDir, LauncherOptions options, PortalOptions? portalOptions)
@@ -2538,7 +2988,7 @@ internal static class ControlEndpoints
             ? live.AdminPort
             : (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
         var offset = HnmoSeasonInstance.AdminPortOffsetFor(season, live?.StandaloneSharedHostMode ?? options.StandaloneSharedHostMode);
-        return new UriBuilder(options.AdminUrl) { Port = basePort + offset }.Uri.ToString().TrimEnd('/');
+        return new UriBuilder(options.AdminUrl) { Port = Math.Min(basePort + offset, 65535) }.Uri.ToString().TrimEnd('/');
     }
 
     /// <summary>Asks every season at once for its host window snapshot, each only for a while, so one starting or stuck season can't hold the answer.</summary>
@@ -2604,7 +3054,7 @@ internal static class ControlEndpoints
         return (snapshots, online);
     }
 
-    private static (bool S6On, bool S9On, bool ArenaOn, bool ClassicOn, List<(string Season, string Url)> Targets) ResolveEnabledRealmTargets(
+    internal static (bool S6On, bool S9On, bool ArenaOn, bool ClassicOn, List<(string Season, string Url)> Targets) ResolveEnabledRealmTargets(
         GameLauncher? launcher,
         LauncherOptions options,
         string saveDir,
@@ -2705,19 +3155,22 @@ internal static class ControlEndpoints
     /// <param name="outFile">The file to write.</param>
     /// <param name="cancellationToken">Ends the dump.</param>
     /// <param name="limits">The time limits for holding the coins; <c>null</c> for the normal ones.</param>
+    /// <param name="stateFixed">Runs once, as soon as the moment of the databases is fixed and before they are written.</param>
     /// <returns><c>true</c> when coins and items agree in the dump; <c>false</c> when the coins couldn't be held, so a purchase made meanwhile may be in it by half.</returns>
-    internal static async Task<bool> RunPgDumpAsync(string pgDumpPath, int port, string password, string outFile, CancellationToken cancellationToken, HNMO.Web.BackupBarrierLimits? limits = null)
+    internal static async Task<bool> RunPgDumpAsync(string pgDumpPath, int port, string password, string outFile, CancellationToken cancellationToken, HNMO.Web.BackupBarrierLimits? limits = null, Action? stateFixed = null)
     {
         var psqlPath = Path.Combine(Path.GetDirectoryName(pgDumpPath) ?? string.Empty, Path.GetFileName(pgDumpPath).StartsWith("pg_dump", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows() ? "psql.exe" : "psql");
         var databases = await GameLauncher.DiscoverHnmoDatabasesAsync(psqlPath, port, password, cancellationToken).ConfigureAwait(false);
         if (databases.Count <= 1 && string.Equals(databases.FirstOrDefault() ?? "hnmo", "hnmo", StringComparison.Ordinal))
         {
             // One database: pg_dump alone reads it as of one moment.
+            stateFixed?.Invoke();
             await RunSinglePgDumpAsync(pgDumpPath, port, password, "hnmo", outFile, cancellationToken).ConfigureAwait(false);
             return true;
         }
 
         await using var snapshots = await HNMO.Web.BackupSnapshots.TakeAsync(port, password, databases, limits, cancellationToken).ConfigureAwait(false);
+        stateFixed?.Invoke();
         var coinsAgree = snapshots.CoinsAgree;
         var tempFiles = new List<string>(databases.Count);
         var tempOut = outFile + ".multi.tmp";
@@ -2790,11 +3243,45 @@ internal static class ControlEndpoints
         psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("pg_dump could not start.");
-        await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            TryKillProcessTree(proc);
+            try
+            {
+                using var graceCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await proc.WaitForExitAsync(graceCts.Token).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Best-effort wait so file handles are released before deleting the partial dump.
+            }
+
+            TryDeleteFile(outFile);
+            throw;
+        }
+
         if (proc.ExitCode != 0)
         {
             var err = await proc.StandardError.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
             throw new InvalidOperationException($"pg_dump failed ({database}): {err}");
+        }
+    }
+
+    private static void TryKillProcessTree(Process proc)
+    {
+        try
+        {
+            if (!proc.HasExited)
+            {
+                proc.Kill(entireProcessTree: true);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
+        {
         }
     }
 
@@ -3110,7 +3597,7 @@ internal static class ControlEndpoints
         }
     }
 
-    private static async Task<bool> ReadManualBackupFlagAsync(HttpContext ctx)
+    internal static async Task<bool> ReadManualBackupFlagAsync(HttpContext ctx)
     {
         if (bool.TryParse(ctx.Request.Query["manual"].FirstOrDefault(), out var queryManual))
         {
@@ -3133,6 +3620,37 @@ internal static class ControlEndpoints
         }
 
         return false;
+    }
+
+    internal static async Task<(bool TooLarge, byte[] Body)> ReadBoundedRequestBodyAsync(
+        HttpRequest request,
+        int maxBytes,
+        CancellationToken cancellationToken)
+    {
+        if (request.ContentLength is { } contentLength && contentLength > maxBytes)
+        {
+            return (true, []);
+        }
+
+        using var buffer = new MemoryStream();
+        var chunk = new byte[Math.Min(1024, maxBytes + 1)];
+        while (true)
+        {
+            var remaining = maxBytes - (int)buffer.Length + 1;
+            var toRead = Math.Min(chunk.Length, remaining);
+            var read = await request.Body.ReadAsync(chunk.AsMemory(0, toRead), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                return (false, buffer.ToArray());
+            }
+
+            if (buffer.Length + read > maxBytes)
+            {
+                return (true, []);
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
     }
 
     private static void RunSystemTool(string fileName, string arguments)

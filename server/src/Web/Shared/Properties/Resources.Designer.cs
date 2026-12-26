@@ -189,6 +189,12 @@ namespace HNMO.Web.Shared.Properties {
             }
         }
 
+        public static string AccountCreationParameters_Password_Invalid {
+            get {
+                return ResourceManager.GetString("AccountCreationParameters_Password_Invalid", resourceCulture);
+            }
+        }
+
         public static string CharacterNameDuplicate {
             get {
                 return ResourceManager.GetString("CharacterNameDuplicate", resourceCulture);

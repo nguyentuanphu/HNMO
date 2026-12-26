@@ -393,6 +393,8 @@
   <data name="NewerSkillsUpdatePlugIn097d_Description" xml:space="preserve"><value>新魔剑士不再获得 Mana Rays，角色也不再按等级自动学会 HNMO 自有技能：两者都晚于 Classic 版本。已学会的技能保留；主机可以重新开启这两个插件。</value></data>
   <data name="GoldenMonstersUpdatePlugIn097d_Name" xml:space="preserve"><value>Classic 的黄金怪物</value></data>
   <data name="GoldenMonstersUpdatePlugIn097d_Description" xml:space="preserve"><value>黄金哥布林、黄金巫师王、黄金美人鱼、黄金破坏骑士和黄金铁轮战士会在 Classic 的黄金入侵中出现。</value></data>
+  <data name="TrialQuestsUpdatePlugIn097d_Name" xml:space="preserve"><value>Classic 中没有后续版本的技能</value></data>
+  <data name="TrialQuestsUpdatePlugIn097d_Description" xml:space="preserve"><value>新角色不再获得 Crescent Moon Slash、Starfall 和 Spiral Slash，试炼任务不再传授 HNMO 自有技能：它们都比 Classic 更新。角色已学会的技能会保留。</value></data>
   <data name="RespawnUpdatePlugIn097d_Name" xml:space="preserve"><value>Classic 的怪物重生时间</value></data>
   <data name="RespawnUpdatePlugIn097d_Description" xml:space="preserve"><value>魔鬼戈登和天魔菲尼斯在150秒后重生。您修改过的时间会保留。</value></data>
   <data name="AddItemStatProfilesUpdatePlugIn_Name" xml:space="preserve">
@@ -479,8 +481,12 @@
   <data name="AddHitShockSettingsPlugIn_Description" xml:space="preserve"><value>添加全局受击硬直概率和伤害阈值设置，以及独角兽标记，使骑乘独角兽的玩家免受受击硬直效果。</value></data>
   <data name="FixKarutanTerrainUpdatePlugIn_Name" xml:space="preserve"><value>修正卡鲁坦 1 和 2 的地面</value></data>
   <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve"><value>将卡鲁坦 1 和卡鲁坦 2 的可行走地面移动一格，使其与游戏中显示的一致。已编辑过地面的地图保持不变。</value></data>
-  <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>第九季：血色城堡、赤色要塞、罗兰市集和乌鲁克山脉的地面</value></data>
-  <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>封闭这些第九季地图外围的地面，并修正罗兰市集的可行走格子，使其与游戏中显示的一致。已编辑过地面的地图保持不变。</value></data>
+  <data name="MapGroundsUpdatePlugIn_Name" xml:space="preserve"><value>修正地图的可行走地面</value></data>
+  <data name="MapGroundsUpdatePlugIn_Description" xml:space="preserve"><value>角色可以在游戏显示为空地的地方行走，服务器也会封闭游戏中的墙壁：Elvenland、Lorencia、Devias、Tarkan 和另外十张地图。已编辑过地面的地图保持不变。</value></data>
+  <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>第九季：地图的可行走地面</value></data>
+  <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>使地图的地面与第九季游戏中显示的一致，例如 Stadium、Noria、Lorencia、Devias 和 Dungeon。会落在墙里的传送门和怪物移到最近的空地。已编辑过地面的地图保持不变。</value></data>
+  <data name="SeasonNineKeptItemsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：蛋和奖励箱留在背包中</value></data>
+  <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>蛋、奖励罐和Evomon箱不能交易，因此也不能丢到地上。</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：尚无作用的物品</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>停用12件尚未完成的第九季物品：Bloody Dragon 套装和七件没有作用的物品，例如 Magic Backpack。怪物不再掉落。玩家已有的物品会保留。您可以在物品列表中重新启用其中任何一件。</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：没有功能的NPC</value></data>
@@ -571,6 +577,10 @@
   <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：罗兰市场商人（683–688）</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>在以第 9 赛季运行时为罗兰市场的六位商人（683–688）配置商店并放置在地图上。</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>将机器翻译的越南语技能名称替换为修正后的名称。主机修改过的名称保持不变。</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Name" xml:space="preserve"><value>Dark Side Mastery 射程（Season 6.3 / Arena）</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Description" xml:space="preserve"><value>在 Season 6.3 和 Arena 中将 Dark Side Mastery（563）射程从 5 更新为 6，同时保留自定义值并将 Season 9 保持为 5。</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Name" xml:space="preserve"><value>机器人可穿戴+15以内的装备</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Description" xml:space="preserve"><value>机器人可穿戴+15以内的装备，因此也会将装备从+10强化到+15。主机设置的其他等级保持不变。</value></data>
   <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>昆顿宝箱+3和+4的物品</value></data>
   <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>+3宝箱给出复活之杖而不是闪电杖，+4宝箱不再给出四件大天使神器。您修改过物品的宝箱保持不变。</value></data>
   <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>幸运币</value></data>
@@ -585,4 +595,6 @@
   <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>黄金士兵与黄金泰坦掉落相同的昆顿宝箱。主机设置的掉落保持不变。</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>樱花游戏箱的几率</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>樱花游戏箱有 10% 的几率给出物品，最常见的是黄色樱花树枝，否则给出 30,000 金币。主机修改过的箱子保持不变。</value></data>
+  <data name="SeasonNineRingsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：变身戒指与装饰戒指</value></data>
+  <data name="SeasonNineRingsUpdatePlugIn_Description" xml:space="preserve"><value>在现有第 9 赛季数据库中配置 Brown Panda Ring（13/77）、Robot Knight Ring（13/163）、Mini Robot Ring（13/164）、Great Heavenly Mage Ring（13/165）、Decoration Ring（13/169）和 Pet Panda（13/80），保持 Pink Panda Ring（13/78）停用。主机修改过的数值保持不变。</value></data>
 </root>

@@ -9,18 +9,29 @@ export interface AccountGiftBoxOptions {
   error?: () => void;
 }
 
-const CSS = `
-.hnmo-gb-wrap { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.4fr); gap: 12px; }
+const LAYOUT_CSS = `
+.hnmo-gb-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 12px; }
 @media (max-width: 720px) { .hnmo-gb-wrap { grid-template-columns: 1fr; } }
 .hnmo-gb-list { display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow-y: auto; }
-.hnmo-gb-row { text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, rgba(255,220,150,.22)); background: var(--panel, rgba(20,16,12,.72)); color: var(--text, #f3e2bd); cursor: pointer; }
+.hnmo-gb-row { text-align: left; cursor: pointer; }
+.hnmo-gb-time { flex-basis: 100%; }
+.hnmo-gb-badge { display: inline-block; margin-left: 6px; }
+.hnmo-gb-status { margin: 6px 0; }
+.hnmo-gb-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.hnmo-gb-btn { cursor: pointer; touch-action: manipulation; }
+.hnmo-gb-btn:disabled { cursor: default; }
+`;
+
+/** The website's look; in the game the box takes the look of the game's windows (gameArt.ts). */
+const WEBSITE_CSS = `
+.hnmo-gb-time { font-size: 12px; opacity: 0.8; }
+.hnmo-gb-row { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, rgba(255,220,150,.22)); background: var(--panel, rgba(20,16,12,.72)); color: var(--text, #f3e2bd); }
 .hnmo-gb-row.active { border-color: var(--gold, #ffd98a); background: var(--bg, rgba(90,68,26,.85)); }
 .hnmo-gb-detail { padding: 12px; border-radius: 8px; border: 1px solid var(--line, rgba(255,220,150,.22)); background: var(--panel, rgba(16,13,10,.8)); color: var(--text, #f3e2bd); }
-.hnmo-gb-badge { display: inline-block; font-size: 11px; padding: 2px 6px; border-radius: 999px; margin-left: 6px; border: 1px solid var(--line, rgba(255,255,255,.12)); background: transparent; color: var(--text, inherit); }
-.hnmo-gb-status { margin: 6px 0; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line, rgba(255,255,255,.14)); background: var(--bg, rgba(45,65,95,.55)); color: var(--text, #f4efe0); font-size: 13px; }
-.hnmo-gb-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
-.hnmo-gb-btn { padding: 7px 12px; border-radius: 6px; border: 1px solid var(--gold, rgba(255,220,150,.45)); background: var(--gold, rgba(110,80,30,.9)); color: var(--bg, #fff4d2); font-weight: 600; cursor: pointer; min-height: 38px; touch-action: manipulation; }
-.hnmo-gb-btn:disabled { opacity: 0.45; cursor: default; }
+.hnmo-gb-badge { font-size: 11px; padding: 2px 6px; border-radius: 999px; border: 1px solid var(--line, rgba(255,255,255,.12)); background: transparent; color: var(--text, inherit); }
+.hnmo-gb-status { padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line, rgba(255,255,255,.14)); background: var(--bg, rgba(45,65,95,.55)); color: var(--text, #f4efe0); font-size: 13px; }
+.hnmo-gb-btn { padding: 7px 12px; border-radius: 6px; border: 1px solid var(--gold, rgba(255,220,150,.45)); background: var(--gold, rgba(110,80,30,.9)); color: var(--bg, #fff4d2); font-weight: 600; min-height: 38px; }
+.hnmo-gb-btn:disabled { opacity: 0.45; }
 `;
 
 let stylesInjected = false;
@@ -53,7 +64,7 @@ export class AccountGiftBox {
     if (!stylesInjected && typeof document !== 'undefined') {
       stylesInjected = true;
       const style = document.createElement('style');
-      style.textContent = CSS;
+      style.textContent = options.inGame ? LAYOUT_CSS : LAYOUT_CSS + WEBSITE_CSS;
       document.head.append(style);
     }
 
@@ -64,13 +75,13 @@ export class AccountGiftBox {
     header.className = 'hnmo-gb-actions';
     this.heading.style.margin = '0';
     this.refreshBtn.type = 'button';
-    this.refreshBtn.className = 'hnmo-gb-btn';
+    this.refreshBtn.className = 'hnmo-gb-btn hnmo-btn';
     this.refreshBtn.addEventListener('click', () => { void this.loadState(this.offset, this.selectedLetterId); });
     header.append(this.heading, this.refreshBtn);
 
     this.note.style.margin = '6px 0';
     this.note.style.fontSize = '13px';
-    this.statusBar.className = 'hnmo-gb-status';
+    this.statusBar.className = 'hnmo-gb-status hnmo-muted';
     this.statusBar.hidden = true;
 
     const grid = document.createElement('div');
@@ -80,15 +91,15 @@ export class AccountGiftBox {
     this.listEl.className = 'hnmo-gb-list';
     this.pagerEl.className = 'hnmo-gb-actions';
     this.prevBtn.type = 'button';
-    this.prevBtn.className = 'hnmo-gb-btn';
+    this.prevBtn.className = 'hnmo-gb-btn hnmo-btn';
     this.nextBtn.type = 'button';
-    this.nextBtn.className = 'hnmo-gb-btn';
+    this.nextBtn.className = 'hnmo-gb-btn hnmo-btn';
     this.prevBtn.addEventListener('click', () => { void this.loadState(Math.max(0, this.offset - 20), this.selectedLetterId); });
     this.nextBtn.addEventListener('click', () => { void this.loadState(this.offset + 20, this.selectedLetterId); });
     this.pagerEl.append(this.prevBtn, this.nextBtn);
     leftCol.append(this.listEl, this.pagerEl);
 
-    this.detailEl.className = 'hnmo-gb-detail';
+    this.detailEl.className = 'hnmo-gb-detail hnmo-column';
     grid.append(leftCol, this.detailEl);
 
     this.root.append(header, this.note, this.statusBar, grid);
@@ -212,19 +223,18 @@ export class AccountGiftBox {
     for (const letter of state.letters) {
       const row = document.createElement('button');
       row.type = 'button';
-      row.className = `hnmo-gb-row${letter.id === state.detail?.id ? ' active' : ''}`;
+      row.className = `hnmo-gb-row hnmo-card${letter.id === state.detail?.id ? ' active' : ''}`;
       const titleSpan = document.createElement('strong');
       titleSpan.textContent = letter.title;
       const badge = document.createElement('span');
-      badge.className = 'hnmo-gb-badge';
+      badge.className = 'hnmo-gb-badge hnmo-badge';
       badge.textContent = letter.collected
         ? giftBoxText(lang, 'collected')
         : letter.expired
           ? giftBoxText(lang, 'expired')
           : giftBoxText(lang, 'ready');
       const meta = document.createElement('div');
-      meta.style.fontSize = '12px';
-      meta.style.opacity = '0.8';
+      meta.className = 'hnmo-gb-time hnmo-muted';
       meta.textContent = formatSydneyTime(letter.sentAtUtc, lang);
       row.append(titleSpan, badge, meta);
       row.addEventListener('click', () => { void this.loadState(this.offset, letter.id); });
@@ -281,7 +291,7 @@ export class AccountGiftBox {
 
     if (detail.collected) {
       const claimed = document.createElement('div');
-      claimed.className = 'hnmo-gb-badge';
+      claimed.className = 'hnmo-gb-badge hnmo-badge';
       claimed.textContent = detail.collectedBy
         ? `${giftBoxText(lang, 'claimedBy')}: ${detail.collectedBy}`
         : giftBoxText(lang, 'collected');
@@ -291,7 +301,7 @@ export class AccountGiftBox {
 
     if (detail.expired) {
       const exp = document.createElement('div');
-      exp.className = 'hnmo-gb-badge';
+      exp.className = 'hnmo-gb-badge hnmo-badge';
       exp.textContent = giftBoxText(lang, 'expired');
       this.detailEl.append(exp);
       return;
@@ -318,7 +328,7 @@ export class AccountGiftBox {
 
     const collectBtn = document.createElement('button');
     collectBtn.type = 'button';
-    collectBtn.className = 'hnmo-gb-btn';
+    collectBtn.className = 'hnmo-gb-btn hnmo-btn';
     collectBtn.textContent = this.busy ? giftBoxText(lang, 'collecting') : giftBoxText(lang, 'collect');
     collectBtn.disabled = this.busy || (!this.options.inGame && state.characters.length === 0);
     collectBtn.addEventListener('click', () => { void this.collect(detail.id); });

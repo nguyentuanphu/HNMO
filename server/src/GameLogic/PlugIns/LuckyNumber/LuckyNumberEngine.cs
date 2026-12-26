@@ -25,6 +25,9 @@ public enum LuckyNumberPickResult
 
     /// <summary>The account already picked that exact number for this round.</summary>
     DuplicateNumber,
+
+    /// <summary>The host drew today's number before its time; the next round opens at the time of the daily draw.</summary>
+    AlreadyDrawn,
 }
 
 /// <summary>
@@ -53,6 +56,12 @@ public sealed class LuckyNumberEngine
 
     /// <summary>Gets a value indicating whether the feature is active.</summary>
     public bool Enabled { get; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether prizes have coins. A season without a cash shop gives none, like its other
+    /// rewards: the winners of its draws get only the items, and the prizes are shown without coins.
+    /// </summary>
+    public bool GivesCoins { get; set; } = true;
 
     /// <summary>Resolves the configured wall-clock time zone (Sydney default).</summary>
     /// <param name="timeZoneId">The configured time zone identifier.</param>
@@ -155,7 +164,7 @@ public sealed class LuckyNumberEngine
 
             if (round.DrawnNumber.HasValue)
             {
-                return (false, LuckyNumberPickResult.DailyLimitReached);
+                return (false, LuckyNumberPickResult.AlreadyDrawn);
             }
 
             var myPicks = round.Picks.Where(p => string.Equals(p.LoginName, normalizedLogin, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -189,40 +198,47 @@ public sealed class LuckyNumberEngine
     public IReadOnlyList<LuckyNumberDrawOutcome> DrawDueRounds(DateTime utcNow, int? overrideWinningNumber = null) =>
         this.DrawDueRoundsInternal(utcNow, forceCurrentRound: false, overrideWinningNumber);
 
-    /// <summary>Draws the active round immediately (for admin test/trigger).</summary>
+    /// <summary>
+    /// Draws today's round now, and older ones which were missed. The round of tomorrow, for which players pick after the daily
+    /// draw, stays open.
+    /// </summary>
     /// <param name="utcNow">Current UTC time.</param>
     /// <param name="overrideWinningNumber">Optional fixed winning number.</param>
-    /// <returns>The draw outcome, if not already drawn.</returns>
-    public LuckyNumberDrawOutcome? DrawNow(DateTime utcNow, int? overrideWinningNumber = null) =>
-        this.DrawDueRoundsInternal(utcNow, forceCurrentRound: true, overrideWinningNumber).FirstOrDefault();
+    /// <returns>All rounds which were drawn, today's last; each has winners to pay. Empty when today's is already drawn.</returns>
+    public IReadOnlyList<LuckyNumberDrawOutcome> DrawNow(DateTime utcNow, int? overrideWinningNumber = null) =>
+        this.DrawDueRoundsInternal(utcNow, forceCurrentRound: true, overrideWinningNumber);
+
+    /// <summary>
+    /// Gets the winners of drawn rounds whose coins aren't marked as paid: the database was away at the draw, or the server
+    /// stopped before the payment or before its mark.
+    /// </summary>
+    /// <returns>The winners with the date key of their round, the oldest first.</returns>
+    public IReadOnlyList<(string DateKey, LuckyNumberWinnerEntry Winner)> GetUnpaidWinners()
+    {
+        return this.Store.Read(data => data.Rounds
+            .OrderBy(round => round.DateKey, StringComparer.Ordinal)
+            .SelectMany(round => round.Winners.Where(IsUnpaid).Select(winner => (round.DateKey, winner)))
+            .ToList());
+    }
+
+    /// <summary>Determines whether the winner still waits for coins.</summary>
+    /// <param name="winner">The winner.</param>
+    /// <returns><c>true</c>, if so.</returns>
+    public static bool IsUnpaid(LuckyNumberWinnerEntry winner) => winner is { Coins: > 0, CoinsGranted: false, AccountIsGone: false };
 
     /// <summary>Marks a winner's coin grant as paid once saved to the database.</summary>
     /// <param name="dateKey">The round date key.</param>
     /// <param name="loginName">The winner login name.</param>
     /// <param name="number">The picked number.</param>
     public void MarkCoinsGranted(string dateKey, string loginName, int number)
-    {
-        this.Store.Mutate(data =>
-        {
-            var round = data.Rounds.FirstOrDefault(r => r.DateKey == dateKey);
-            if (round is null)
-            {
-                return (false, false);
-            }
+        => this.MarkWinner(dateKey, loginName, number, winner => winner.CoinsGranted = true);
 
-            var updated = false;
-            foreach (var w in round.Winners.Where(w => string.Equals(w.LoginName, loginName, StringComparison.OrdinalIgnoreCase) && w.Number == number))
-            {
-                if (!w.CoinsGranted)
-                {
-                    w.CoinsGranted = true;
-                    updated = true;
-                }
-            }
-
-            return (updated, updated);
-        });
-    }
+    /// <summary>Marks that a winner's account doesn't exist anymore, so that its coins aren't tried again.</summary>
+    /// <param name="dateKey">The round date key.</param>
+    /// <param name="loginName">The winner login name.</param>
+    /// <param name="number">The picked number.</param>
+    public void MarkAccountGone(string dateKey, string loginName, int number)
+        => this.MarkWinner(dateKey, loginName, number, winner => winner.AccountIsGone = true);
 
     /// <summary>Gets and removes an account's owed jewel rewards after claiming (or peeks when inspecting).</summary>
     /// <param name="loginName">Account login name.</param>
@@ -254,6 +270,19 @@ public sealed class LuckyNumberEngine
             }
 
             return (removed, removed);
+        });
+    }
+
+    private void MarkWinner(string dateKey, string loginName, int number, Action<LuckyNumberWinnerEntry> mark)
+    {
+        this.Store.Mutate(data =>
+        {
+            var winners = data.Rounds.Where(round => round.DateKey == dateKey)
+                .SelectMany(round => round.Winners)
+                .Where(w => IsUnpaid(w) && w.Number == number && string.Equals(w.LoginName, loginName, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            winners.ForEach(mark);
+            return (winners.Count > 0, true);
         });
     }
 
@@ -301,8 +330,7 @@ public sealed class LuckyNumberEngine
                     continue;
                 }
 
-                var dueUtc = ToUtc(roundDate, drawWallTime, tz);
-                if (!forceCurrentRound && utcNow < dueUtc)
+                if (forceCurrentRound ? roundDate > localToday : utcNow < ToUtc(roundDate, drawWallTime, tz))
                 {
                     continue;
                 }
@@ -325,7 +353,7 @@ public sealed class LuckyNumberEngine
                     if (pick.Number == winning)
                     {
                         tier = "exact";
-                        coins = this.Configuration.ExactMatchCoins;
+                        coins = this.GivesCoins ? this.Configuration.ExactMatchCoins : 0;
                         coinType = this.Configuration.ExactMatchCoinType;
                         jewelGroup = this.Configuration.ExactMatchJewelGroup;
                         jewelNumber = this.Configuration.ExactMatchJewelNumber;
@@ -334,7 +362,7 @@ public sealed class LuckyNumberEngine
                     else if (this.Configuration.EnableLastDigitPrize && Math.Abs(pick.Number % 10) == Math.Abs(winning % 10))
                     {
                         tier = "lastDigit";
-                        coins = this.Configuration.LastDigitCoins;
+                        coins = this.GivesCoins ? this.Configuration.LastDigitCoins : 0;
                         coinType = this.Configuration.LastDigitCoinType;
                         jewelGroup = this.Configuration.LastDigitJewelGroup;
                         jewelNumber = this.Configuration.LastDigitJewelNumber;

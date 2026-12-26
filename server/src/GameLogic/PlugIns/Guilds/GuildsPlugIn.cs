@@ -455,6 +455,7 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
                 var item = player.PersistenceContext.CreateNew<Item>();
                 item.Definition = definition;
                 item.Level = Math.Min(entry.Level, definition.MaximumItemLevel);
+                item.OpenAllSockets();
                 item.Durability = item.GetMaximumDurabilityOfOnePiece();
                 if (!await inventory.AddItemAsync(item).ConfigureAwait(false))
                 {

@@ -126,7 +126,17 @@ public sealed class WebsiteTopUpMilestonesController(
         }
 
         var coinService = new CashShopCoinService(persistence, gameConfigurationSource, shared);
-        await coinService.GrantAsync(grant.LoginName, grant.CoinType, grant.Amount, grant.Reason, grant.Reference, TopUpMilestoneEngine.GrantedBy, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // Not cancelled with the request: the step counts as claimed already.
+            await coinService.GrantAsync(grant.LoginName, grant.CoinType, grant.Amount, grant.Reason, grant.Reference, TopUpMilestoneEngine.GrantedBy, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            MissionCoinGranter.Owe(grant, TopUpMilestoneEngine.GrantedBy);
+            return;
+        }
+
         foreach (var context in TopUpMilestonesPlugIn.KnownContexts())
         {
             var players = await context.GetPlayersAsync().ConfigureAwait(false);
