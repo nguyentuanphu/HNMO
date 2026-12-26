@@ -641,14 +641,7 @@ internal sealed class HostWindowForm : Form
         restartCard.AddRow(this.CardTitle("Restart all with warning", "Khởi động lại tất cả có báo trước"));
         restartCard.AddRow(this.Hint("Players see a countdown in the game before HNMO restarts.", "Người chơi thấy đếm ngược trong game trước khi HNMO khởi động lại."));
         var restartRow = NewFlow();
-        this._restartMinutesCombo = new ComboBox
-        {
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = BgCardInner,
-            ForeColor = TextLight,
-            Width = 130,
-            Margin = new Padding(0, 4, 8, 6),
-        };
+        this._restartMinutesCombo = this.CreateTouchComboBox(140, new Padding(0, 4, 8, 6));
         var scheduleBtn = this.ActionButton("schedule-restart", "◷ Schedule restart", "◷ Hẹn khởi động lại", ButtonKind.Primary);
         scheduleBtn.Click += async (_, _) => await this.ScheduleRestartAsync().ConfigureAwait(true);
         var cancelRestartBtn = this.ActionButton("cancel-restart", "Cancel scheduled restart", "Hủy lịch khởi động lại", ButtonKind.Normal);
@@ -3382,10 +3375,22 @@ internal sealed class HostWindowForm : Form
         using var dlg = CreateModalDialog(this.T("Server logs", "Nhật ký máy chủ"), 720, 500);
         var layout = DialogLayout(dlg);
         var tools = NewFlow();
-        var fileSelect = new ComboBox { Width = 200, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = BgCardInner, ForeColor = TextLight, Margin = new Padding(0, 4, 8, 4) };
+        var fileSelect = this.CreateTouchComboBox(200, new Padding(0, 4, 8, 4));
         fileSelect.Items.AddRange(["all", "launcher.log", "server.log", "database.log", "tray.log"]);
         fileSelect.SelectedIndex = 0;
-        var searchBox = new TextBox { Width = 200, BackColor = BgCardInner, ForeColor = TextLight, PlaceholderText = this.T("Filter lines…", "Lọc dòng nhật ký…"), Margin = new Padding(0, 4, 8, 4) };
+        var searchBox = new TextBox
+        {
+            Width = 200,
+            Multiline = true,
+            AcceptsReturn = false,
+            Height = this.TouchMinHeight(),
+            MinimumSize = new Size(200, this.TouchMinHeight()),
+            Font = UiFont(11f),
+            BackColor = BgCardInner,
+            ForeColor = TextLight,
+            PlaceholderText = this.T("Filter lines…", "Lọc dòng nhật ký…"),
+            Margin = new Padding(0, 4, 8, 4),
+        };
         var refreshBtn = CreateButton(this.T("Refresh", "Làm mới"), BgButton, TextLight, ButtonBorder);
         tools.Controls.AddRange([fileSelect, searchBox, refreshBtn]);
         AddRow(layout, tools);
@@ -3513,14 +3518,7 @@ internal sealed class HostWindowForm : Form
         using var dlg = CreateModalDialog(this.T("Schedule restart", "Hẹn khởi động lại"), 420, 175);
         var layout = DialogLayout(dlg);
         AddRow(layout, NewText(this.T("Choose how long players have to finish up before HNMO restarts:", "Chọn thời gian đếm ngược trước khi HNMO khởi động lại:"), 9.5f, TextLight));
-        var combo = new ComboBox
-        {
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = BgCardInner,
-            ForeColor = TextLight,
-            Width = 180,
-            Margin = new Padding(0, 4, 0, 8),
-        };
+        var combo = this.CreateTouchComboBox(180, new Padding(0, 4, 0, 8));
         combo.Items.AddRange([
             this.T("5 minutes", "5 phút"),
             this.T("10 minutes", "10 phút"),
@@ -3548,9 +3546,20 @@ internal sealed class HostWindowForm : Form
 
     private string? PromptText(string title)
     {
-        using var dlg = CreateModalDialog(title, 460, 170);
+        using var dlg = CreateModalDialog(title, 460, 210);
         var layout = DialogLayout(dlg);
-        var tb = new TextBox { Dock = DockStyle.Fill, BackColor = BgCardInner, ForeColor = TextLight, MaxLength = 160 };
+        var tb = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Multiline = true,
+            AcceptsReturn = false,
+            Height = this.TouchMinHeight(),
+            MinimumSize = new Size(0, this.TouchMinHeight()),
+            Font = UiFont(11f),
+            BackColor = BgCardInner,
+            ForeColor = TextLight,
+            MaxLength = 160,
+        };
         AddRow(layout, tb);
         var buttons = NewFlow();
         var ok = CreateButton(this.T("Send", "Gửi"), GreenAccent, PrimaryBtnFore, GreenAccent);
@@ -3912,6 +3921,42 @@ internal sealed class HostWindowForm : Form
 
     private int TouchMinHeight() =>
         this.IsHandleCreated ? (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F)) : 40;
+
+    private ComboBox CreateTouchComboBox(int width, Padding margin)
+    {
+        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var targetH = (int)Math.Round(40F * scale);
+        var combo = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            DrawMode = DrawMode.OwnerDrawFixed,
+            ItemHeight = Math.Max(34, targetH - 6),
+            BackColor = BgCardInner,
+            ForeColor = TextLight,
+            Width = width,
+            Margin = margin,
+        };
+        combo.DrawItem += (_, e) =>
+        {
+            if (e.Index < 0 || e.Index >= combo.Items.Count)
+            {
+                return;
+            }
+
+            var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            using var bg = new SolidBrush(selected ? BgChipSelected : BgCardInner);
+            e.Graphics.FillRectangle(bg, e.Bounds);
+            var text = combo.GetItemText(combo.Items[e.Index]);
+            TextRenderer.DrawText(
+                e.Graphics,
+                text,
+                e.Font ?? combo.Font,
+                e.Bounds,
+                selected ? Gold : TextLight,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        };
+        return combo;
+    }
 
     private Button CreateButton(string text, Color back, Color fore, Color border)
     {
