@@ -109,7 +109,9 @@ public class FolderLimitTests
     }
 
     /// <summary>Holds a file so that nobody else can open it; a reader of another thread may still have it for a moment.</summary>
-    private static FileStream HoldFile(string file)
+    /// <param name="file">The file.</param>
+    /// <returns>The held file.</returns>
+    internal static FileStream HoldFile(string file)
     {
         FileStream? held = null;
         Assert.That(

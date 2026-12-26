@@ -271,7 +271,7 @@ public partial class LicenceConcurrencyL6Tests
         Assert.That(LicensedPlayerLimit.ApplyLicence(licence), Is.EqualTo(50));
         if (!isDamaged)
         {
-            using var held = new FileStream(DeveloperHub.StateFile!, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            using var held = FolderLimitTests.HoldFile(DeveloperHub.StateFile!);
             Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(50));
             return;
         }
