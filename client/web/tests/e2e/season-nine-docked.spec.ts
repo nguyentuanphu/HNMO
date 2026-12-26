@@ -731,3 +731,51 @@ for (const season of ['s6', 'arena', 'classic']) {
     expect(res.rows).toBeGreaterThan(5);
   });
 }
+
+async function openConfirmDialog(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; textFaults: string[] }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ season, language, LAYOUT_CHECK_JS }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    (await load('dataRoot')).setSeason(season);
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const { showConfirm } = await load('ui/gameDialogs');
+    void showConfirm({ title: 'Notice', lines: ['Do you want to open a store?'], showCancel: true });
+    let panel: HTMLElement | null = null;
+    for (let i = 0; i < 30; i++) {
+      const host = document.querySelector('.rml-generic_confirm_dialog') as HTMLElement | null;
+      panel = host?.shadowRoot?.querySelector('#panel') as HTMLElement | null;
+      if (panel) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const r = panel!.getBoundingClientRect();
+    return {
+      isS9: panel!.classList.contains('s9-frame') && panel!.classList.contains('s9w-generic_confirm_dialog'),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel!) : [],
+    };
+  }, { season, language, LAYOUT_CHECK_JS });
+}
+
+for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+  for (const language of ['en', 'vi'] as const) {
+    test(`generic_confirm_dialog stands in Caution (${label}, ${language})`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      const res = await openConfirmDialog(page, 's9', language);
+      expect(res).toEqual({ isS9: true, outOfScreen: false, textFaults: [] });
+    });
+  }
+}
+
+for (const season of ['s6', 'arena', 'classic']) {
+  test(`another season keeps its own generic_confirm_dialog (${season})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const res = await openConfirmDialog(page, season, 'vi');
+    expect(res).toEqual({ isS9: false, outOfScreen: false, textFaults: [] });
+  });
+}
