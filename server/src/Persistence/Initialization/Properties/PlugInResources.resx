@@ -306,8 +306,8 @@
   <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>The ten golden monsters 493 to 502 come with the Golden Invasion, each on its own map, and drop a Box of Kundun. The Golden Soldier, Golden Vepar and Golden Wheel get the box of the other golden monster of their map. Drops and settings of the host are kept.</value></data>
   <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Name" xml:space="preserve"><value>Secret of the Dark Stone from level 72</value></data>
   <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Description" xml:space="preserve"><value>The Dark Stone of the Blade Knight's quest drops from monster level 72 on, as in new databases. A level which the host changed is kept.</value></data>
-  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Golden Soldier drops a box</value></data>
-  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>The Golden Soldier drops the same Box of Kundun as the Golden Titan. Drops which the host set up are kept.</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Three golden monsters drop a box</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>The Golden Soldier, the Golden Vepar and the Golden Wheel drop the same Box of Kundun as the other golden monster of their map. Drops which the host set up are kept.</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>Cherry Blossom Play-Box with chances</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>The Cherry Blossom Play-Box gives an item in 10 % of the cases, most often a Golden Cherry Blossom Branch, else 30,000 Zen. A box which the host changed is kept.</value></data>
   <data name="FixAttackSpeedCalculationUpdate_Name" xml:space="preserve"><value>Fix Attack Speed Calculation</value></data>

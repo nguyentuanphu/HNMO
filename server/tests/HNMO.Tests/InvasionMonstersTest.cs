@@ -33,7 +33,7 @@ public class InvasionMonstersTest
         [493] = 9, [494] = 10, [495] = 11, [496] = 12, [497] = 12, [498] = 12, [499] = 12, [500] = 12, [501] = 12, [502] = 9,
     };
 
-    /// <summary>All monsters of the Golden Invasion come, die and leave their boxes. In Classic 81 and 83 have none.</summary>
+    /// <summary>All monsters of the Golden Invasion come, die and leave their boxes.</summary>
     /// <param name="isClassic">If set to <c>true</c>, it runs with the data of Classic, else with those of Season 6.3.</param>
     /// <returns>The task.</returns>
     [TestCase(false)]
@@ -46,7 +46,7 @@ public class InvasionMonstersTest
 
         Assert.That(errors.Texts, Is.Empty);
         await AssertCompleteAsync(game, list).ConfigureAwait(false);
-        await KillOneOfEachAsync(game, list.Select(spawn => spawn.MonsterId).Distinct(), isClassic ? GoldenBoxes.Where(box => box.Key is not (81 or 83)).ToDictionary() : GoldenBoxes, errors).ConfigureAwait(false);
+        await KillOneOfEachAsync(game, list.Select(spawn => spawn.MonsterId).Distinct(), GoldenBoxes, errors).ConfigureAwait(false);
     }
 
     /// <summary>The invasions on one map: the monsters without a map of their own come to the map of the others.</summary>

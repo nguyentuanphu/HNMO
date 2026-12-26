@@ -404,8 +404,8 @@
   <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>Mười quái vàng 493 đến 502 đến cùng đợt Quái Vàng Xâm Lược, mỗi loại ở bản đồ riêng, và rơi Hộp Kundun. Người Lính Vàng, Vepar Vàng và Bánh xe vàng rơi hộp như quái vàng khác cùng bản đồ. Đồ rơi và cài đặt của chủ máy được giữ nguyên.</value></data>
   <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Name" xml:space="preserve"><value>Bí mật của Dark Stone từ cấp 72</value></data>
   <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Description" xml:space="preserve"><value>Dark Stone trong nhiệm vụ của Blade Knight rơi từ quái cấp 72 trở lên, như ở dữ liệu mới. Cấp do chủ máy đã chỉnh được giữ nguyên.</value></data>
-  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Người Lính Vàng rơi hộp</value></data>
-  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>Người Lính Vàng rơi cùng loại Hộp Kundun như Titan vàng. Đồ rơi do chủ máy đặt được giữ nguyên.</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Ba quái vàng rơi hộp</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>Người Lính Vàng, Vepar Vàng và Bánh xe vàng rơi cùng loại Hộp Kundun như quái vàng còn lại trên bản đồ của chúng. Đồ rơi do chủ máy đặt được giữ nguyên.</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>Hộp Hoa Anh Đào có tỉ lệ</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>Hộp Hoa Anh Đào cho vật phẩm trong 10 % số lần mở, thường nhất là Nhánh hoa anh đào vàng, còn lại là 30.000 Zen. Hộp đã được chủ máy chỉnh sẽ giữ nguyên.</value></data>
   <data name="FixAttackSpeedCalculationUpdate_Name" xml:space="preserve">

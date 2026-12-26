@@ -490,8 +490,8 @@
   <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>Die zehn goldenen Monster 493 bis 502 kommen mit der Goldenen Invasion, jedes auf seiner Karte, und lassen eine Box von Kundun fallen. Der goldene Soldat, der goldene Vepar und das goldene Rad erhalten die Box des anderen goldenen Monsters ihrer Karte. Beute und Einstellungen des Betreibers bleiben erhalten.</value></data>
   <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Name" xml:space="preserve"><value>Geheimnis des Dunklen Steins ab Level 72</value></data>
   <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Description" xml:space="preserve"><value>Der Dunkle Stein der Quest des Blade Knight fällt ab Monsterlevel 72, wie in neuen Datenbanken. Ein vom Betreiber geändertes Level bleibt erhalten.</value></data>
-  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Der goldene Soldat lässt eine Box fallen</value></data>
-  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>Der goldene Soldat lässt dieselbe Box von Kundun fallen wie der goldene Titan. Vom Betreiber eingestellte Beute bleibt erhalten.</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Drei goldene Monster lassen eine Box fallen</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>Der goldene Soldat, der goldene Vepar und das goldene Rad lassen dieselbe Box von Kundun fallen wie das andere goldene Monster ihrer Karte. Vom Betreiber eingestellte Beute bleibt erhalten.</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>Kirschblüten-Spielbox mit Chancen</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>Die Kirschblüten-Spielbox gibt in 10 % der Fälle einen Gegenstand, am häufigsten einen goldenen Kirschblütenzweig, sonst 30.000 Zen. Eine vom Betreiber geänderte Box bleibt erhalten.</value></data>
   <data name="FixItemRequirementsPlugIn_Name" xml:space="preserve">
