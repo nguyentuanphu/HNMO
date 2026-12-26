@@ -680,9 +680,9 @@ std::string CreateCharacter(const Request& request, std::unique_ptr<Act>& act)
     }
 
     const std::wstring wideName = Core::Text::FromUtf8(name);
-    if (wideName.size() < 4 || wideName.size() > 10)
+    if (wideName.size() < 3 || wideName.size() > 10) // as in the creation window and on the server
     {
-        return EncodeError(request.EncodedId(), ErrorCode::BadRequest, "`name` must be 4 to 10 characters");
+        return EncodeError(request.EncodedId(), ErrorCode::BadRequest, "`name` must be 3 to 10 characters");
     }
 
     if (Scenes::FindCharacterSlot(wideName.c_str()) >= 0)
