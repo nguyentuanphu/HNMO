@@ -2773,6 +2773,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       itemWindows.placeAll();
     },
   });
+  itemWindows.dockedRightWidth = () => characterWindow.dockedWidth; // the other docked windows are as wide as it is without a frame
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return;
     if (event.key.toLowerCase() === 'c' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void characterWindow.toggle(); }

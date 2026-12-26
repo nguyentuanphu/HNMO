@@ -213,6 +213,70 @@ for (const name of Object.keys(BESIDE) as (keyof typeof BESIDE)[]) {
   }
 }
 
+/** Opens the character window with the highest numbers and the bag beside it, and gives what is wrong with them. */
+const character = (page: Page, classIndex: number) => page.evaluate(async (classIndex) => {
+  const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+  const { __windows: windows, __inventory: inventory } = window as unknown as Shown, sent: number[] = [], pressed: string[] = [];
+  const stats = { level: 400, resets: 100, levelUpPoints: 12345, experience: 3822160000, nextExperience: 3892250000, strength: 32000, agility: 32000, vitality: 32000,
+    energy: 32000, leadership: 32000, life: 65535, maxLife: 65535, mana: 65535, maxMana: 65535, attackSpeed: 288, magicSpeed: 288, usedFruitPoints: 120,
+    maxFruitPoints: 127, usedNegativeFruitPoints: 10, maxNegativeFruitPoints: 127, onChange: () => () => undefined };
+  const connection = { send: (_: string, __: string, values: { StatType: number }) => { sent.push(values.StatType); } };
+  const shown = new (await load('ui/characterWindow')).CharacterWindow({ connection, stats, inventory, classIndex, classLevel: 3, name: 'WWWWWWWWWW', serverName: 'Server 1',
+    parent: document.body, onQuest: () => { pressed.push('quest'); }, onPet: () => { pressed.push('pet'); } });
+  await shown.open();
+  windows.dockedRight = 1;
+  windows.dockedRightWidth = () => shown.dockedWidth;
+  windows.placeAll();
+  shown.place();
+  await new Promise((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(resolve); }); });
+  const faults: string[] = [], panel = shown.panel as HTMLElement, frame = panel.getBoundingClientRect(), scale = frame.width / panel.offsetWidth;
+  if (Math.abs(frame.right - innerWidth) > 1 || frame.top < -0.5 || frame.bottom > innerHeight + 0.5) faults.push('not at the right edge, or larger than the screen');
+  if (windows.bag.panel.getBoundingClientRect().right > frame.left + 1) faults.push('the bag lies over it');
+  const inside = (element: Element, words = false) => {
+    if (!element.textContent?.trim() || !(element as HTMLElement).offsetParent) return;
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const text = range.getBoundingClientRect(), box = (words ? element : panel).getBoundingClientRect();
+    if (text.left < box.left - scale || text.right > box.right + scale || text.bottom > box.bottom + 3 * scale) faults.push(`outside its field: ${element.textContent.trim()}`);
+  };
+  if (shown.doc.seasonNine) for (const field of panel.querySelectorAll('[data-s9-fit], .attr-lines')) inside(field, true);
+  const buttons = ['btn_stat_str', 'btn_stat_agi', 'btn_stat_vit', 'btn_stat_ene', 'btn_quest', 'btn_pet'];
+  if (classIndex === 4) buttons.push('btn_stat_cmd');
+  for (const id of buttons) {
+    const button = panel.querySelector<HTMLElement>(`#${id}`)!, box = button.getBoundingClientRect();
+    if (!box.width || box.left < frame.left || box.right > frame.right || box.bottom > frame.bottom) faults.push(`${id} is outside`);
+    const top = shown.doc.root.getRootNode().elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) as Element | null;
+    if (!top || !button.contains(top)) faults.push(`${id} can't be reached`);
+    button.click();
+  }
+  const command = panel.querySelector<HTMLElement>('.attr-textbox-cmd')!;
+  if (shown.doc.seasonNine && (command.offsetParent !== null) !== (classIndex === 4)) faults.push('the command row shows for the wrong class');
+  const level = panel.querySelector<HTMLElement>('.level-value')?.textContent, seasonNine = Boolean(shown.doc.seasonNine);
+  if (seasonNine && level !== '400') faults.push(`the level is ${level}`);
+  shown.close();
+  windows.dockedRight = 0;
+  return { faults, seasonNine, sent, pressed };
+}, classIndex);
+
+for (const [width, height] of [[1366, 768], [1024, 600], [844, 390]] as const) {
+  for (const language of ['en', 'vi']) {
+    test(`the character window stands in its Season 9 frame (${width}, ${language})`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page, 's9', language);
+      for (const classIndex of [0, 1, 2, 3, 4, 5, 6]) {
+        await expect.poll(() => character(page, classIndex), `class ${classIndex}`)
+          .toEqual({ faults: [], seasonNine: true, sent: classIndex === 4 ? [0, 1, 2, 3, 4] : [0, 1, 2, 3], pressed: ['quest', 'pet'] });
+      }
+    });
+  }
+}
+for (const season of ['s6', 'classic']) {
+  test(`another season keeps its own character window (${season})`, async ({ page }) => {
+    await open(page, season);
+    expect(await character(page, 4)).toEqual({ faults: [], seasonNine: false, sent: [0, 1, 2, 3, 4], pressed: ['quest', 'pet'] });
+  });
+}
+
 test('a click on a button of a window never reaches the cells behind it', async ({ page }) => {
   await open(page, 's9');
   for (const name of Object.keys(BESIDE) as (keyof typeof BESIDE)[]) {
