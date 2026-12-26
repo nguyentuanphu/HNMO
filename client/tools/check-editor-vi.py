@@ -74,10 +74,14 @@ def check_dialog_rows(errors):
     row, text_rows, answer_rows = (
         int(re.search(rf'#define {name}\s+\(\s*(\d+)\)', source).group(1))
         for name in ['MAX_LENGTH_CMB', 'NUM_LINE_CMB', 'NUM_LINE_DA'])
-    for key, text in read(CATALOGS / 'Dialog.vi.resx').items():
-        answer = key.startswith('Answer_')
-        if rows(f'1) {text}' if answer else text, row - 1) > (answer_rows if answer else text_rows):
-            errors.append(f'Dialog: too long for the dialog window, its end would be cut: {key}')
+    for catalog in sorted(CATALOGS.glob('Dialog.*.resx')):
+        vietnamese = catalog.name == 'Dialog.vi.resx'
+        for key, text in read(catalog).items():
+            answer = key.startswith('Answer_')
+            if not answer and not vietnamese:
+                continue
+            if rows(f'1) {text}' if answer else text, row - 1) > (answer_rows if answer else text_rows):
+                errors.append(f'{catalog.name}: too long for the dialog window, its end would be cut: {key}')
 
 
 def check_game_texts(errors):

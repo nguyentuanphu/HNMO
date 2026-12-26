@@ -604,7 +604,7 @@ void CSQuest::ShowDialogText(int iDialogIndex)
     g_iNumLineMessageBoxCustom = SeparateTextIntoLines(
         text, g_lpszMessageBoxCustom[0], NUM_LINE_CMB, MAX_LENGTH_CMB);
 
-    wchar_t lpszAnswer[MAX_LENGTH_ANSWER + 8] {};
+    wchar_t lpszAnswer[NUM_LINE_DA * MAX_LENGTH_CMB + 8] {};
     g_iNumAnswer = 0;
     std::memset(g_lpszDialogAnswer, 0, sizeof g_lpszDialogAnswer);
 
@@ -615,11 +615,7 @@ void CSQuest::ShowDialogText(int iDialogIndex)
     {
         const wchar_t* answerText = GameLogic::Quests::Dialog::GetAnswerText(iDialogIndex, i);
         mu_swprintf_s(lpszAnswer, std::size(lpszAnswer), L"%d) %ls", i + 1, answerText);
-        int iNumLine = SeparateTextIntoLines(lpszAnswer, g_lpszDialogAnswer[i][0], NUM_LINE_DA, MAX_LENGTH_CMB);
-        if (iNumLine < NUM_LINE_DA - 1)
-        {
-            g_lpszDialogAnswer[i][iNumLine][0] = '\0';
-        }
+        SeparateTextIntoLines(lpszAnswer, g_lpszDialogAnswer[i][0], NUM_LINE_DA, MAX_LENGTH_CMB);
 
         g_iNumAnswer++;
         iTextSize = i;
@@ -628,7 +624,7 @@ void CSQuest::ShowDialogText(int iDialogIndex)
     if (0 == entry.numAnswer)
     {
         mu_swprintf_s(lpszAnswer, std::size(lpszAnswer), L"%d) %ls", iTextSize + 1, I18N::Game::ConversationIsOver);
-        wcscpy_s(g_lpszDialogAnswer[0][0], MAX_LENGTH_CMB, lpszAnswer);
+        SeparateTextIntoLines(lpszAnswer, g_lpszDialogAnswer[0][0], NUM_LINE_DA, MAX_LENGTH_CMB);
         g_iNumAnswer = 1;
     }
 }

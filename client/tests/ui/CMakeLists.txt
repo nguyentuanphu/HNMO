@@ -159,6 +159,9 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient
 )
+target_compile_definitions(quest_skill_reward_tests PRIVATE
+    MU_SERVER_ANSWERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/server-answers"
+)
 
 mu_add_test(
     NAME help_pages_tests
@@ -365,6 +368,17 @@ mu_add_test(
     LINK_LIBS MuClient mu_test_rml_layout_fixture
 )
 target_compile_definitions(rml_party_trade_layout_tests PRIVATE
+    MU_LOCALIZATION_DIR="${CMAKE_SOURCE_DIR}/src/Localization"
+)
+
+mu_add_test(
+    NAME rml_quest_dialog_layout_tests
+    SOURCES
+        test_rml_quest_dialog_layout.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS MuClient mu_test_rml_layout_fixture
+)
+target_compile_definitions(rml_quest_dialog_layout_tests PRIVATE
     MU_LOCALIZATION_DIR="${CMAKE_SOURCE_DIR}/src/Localization"
 )
 
