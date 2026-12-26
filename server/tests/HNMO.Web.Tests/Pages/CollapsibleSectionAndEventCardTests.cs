@@ -64,8 +64,8 @@ public sealed class CollapsibleSectionAndEventCardTests
             .Add(x => x.InitiallyExpanded, false)
             .AddChildContent("<div id=\"inner-fields\">Inner Settings</div>"));
 
-        Assert.That(cut.Find(".event-card__summary").TextContent, Does.Contain("Players get 100 Zen."));
-        Assert.That(cut.Find("#inner-fields").ParentElement?.GetAttribute("hidden"), Is.EqualTo("until-found"));
+        Assert.That(cut.Find("summary .event-card__summary").TextContent, Does.Contain("Players get 100 Zen."));
+        Assert.That(cut.Find(".card-body").GetAttribute("hidden"), Is.EqualTo("until-found"));
     }
 
     [Test]
@@ -144,6 +144,29 @@ public sealed class CollapsibleSectionAndEventCardTests
         btn.Click(); // reopen
         Assert.That(cut.Find("#typed-field").ParentElement?.HasAttribute("hidden"), Is.False);
         Assert.That(cut.Find("#typed-field").GetAttribute("value"), Is.EqualTo("12345"));
+
+        // Fold and trigger native toggle (e.g. browser Ctrl+F) -> chevron/aria-expanded syncs.
+        btn.Click();
+        cut.Find("details").TriggerEvent("ontoggle", EventArgs.Empty);
+        Assert.That(cut.Find(".collapsible-section__header").GetAttribute("aria-expanded"), Is.EqualTo("true"));
+        Assert.That(cut.Find(".card-body").HasAttribute("hidden"), Is.False);
+    }
+
+    [Test]
+    public void CollapsibleSection_NoDuplicateIds_And_AriaLabelledByTargetExists()
+    {
+        var cut = this._context.Render<CollapsibleSection>(p => p
+            .Add(x => x.Title, "Your server")
+            .Add(x => x.StorageKey, "brand-editor")
+            .Add(x => x.InitiallyExpanded, true)
+            .AddChildContent("<div id=\"inner-brand\">Body</div>"));
+
+        var ids = cut.FindAll("[id]")
+            .Select(e => e.GetAttribute("id"))
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .ToList();
+        Assert.That(ids.Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(ids.Count), "Duplicate element id found.");
+        Assert.That(cut.FindAll("#brand-editor-title"), Has.Count.EqualTo(1));
     }
 
     [Test]
