@@ -13,10 +13,12 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Arena;
+using HNMO.GameLogic.PlugIns.Marriage;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.S6Events;
 using HNMO.GameLogic.PlugIns.SeasonNineEvents;
+using HNMO.GameLogic.PlugIns.TopRaces;
 using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Persistence.InMemory;
@@ -234,6 +236,56 @@ public class PeriodicTasksOfSeveralServersTests
 
         await plugIn.ExecuteTaskAsync(second).ConfigureAwait(false);
         Assert.That(schedule.IsDue(second), Is.False);
+    }
+
+    /// <summary>
+    /// Moving a player from one game server to another between two runs of <see cref="TopRacesPlugIn"/> or
+    /// <see cref="MarriagePlugIn"/> doesn't pay a prize twice.
+    /// </summary>
+    [Test]
+    public async Task TopRacesAndMarriageAcrossServerMoveDoNotPayTwiceAsync()
+    {
+        var (first, log) = CreateServer(0);
+        var (second, _) = CreateServer(1);
+        first.Configuration.MaximumInventoryMoney = 1_000_000;
+        second.Configuration.MaximumInventoryMoney = 1_000_000;
+        var player = await PlayerTestHelper.CreatePlayerAsync(first).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await first.AddPlayerAsync(player).ConfigureAwait(false);
+        player.SelectedCharacter!.Id = Guid.NewGuid();
+        player.SelectedCharacter!.Name = "RaceTester";
+        player.Account = new BasicModel.Account { LoginName = "race-tester" };
+        var startMoney = player.Money;
+
+        var topRaces = new TopRacesPlugIn { Configuration = new TopRacesConfiguration { FileName = string.Empty } };
+        var engine = topRaces.GetEngine();
+        engine.AddOwed(player.SelectedCharacter.Id.ToString(), new TopRaceOwedReward
+        {
+            Reference = "race-1:1:goods",
+            RaceId = "race-1",
+            TitleEn = "Level Race",
+            TitleVi = "Đua cấp",
+            PeriodKey = "2026-12-27",
+            Rank = 1,
+            Reward = new MissionReward { Zen = 500 },
+        });
+
+        topRaces.ForceStart();
+        await topRaces.ExecuteTaskAsync(first).ConfigureAwait(false);
+        Assert.That(player.Money, Is.EqualTo(startMoney + 500));
+
+        await first.RemovePlayerAsync(player).ConfigureAwait(false);
+        await second.AddPlayerAsync(player).ConfigureAwait(false);
+        await topRaces.ExecuteTaskAsync(second).ConfigureAwait(false);
+        Assert.That(player.Money, Is.EqualTo(startMoney + 500));
+
+        var marriage = new MarriagePlugIn { Configuration = new MarriageConfiguration { FileName = string.Empty } };
+        var marriageSchedule = (PerServerSchedule)Field<MarriagePlugIn>("_schedule").GetValue(marriage)!;
+        await marriage.ExecuteTaskAsync(first).ConfigureAwait(false);
+        await marriage.ExecuteTaskAsync(second).ConfigureAwait(false);
+        Assert.That(marriageSchedule.IsDue(first), Is.False);
+        Assert.That(marriageSchedule.IsDue(second), Is.False);
+        Assert.That(player.Money, Is.EqualTo(startMoney + 500));
     }
 
     private static FieldInfo Field<T>(string name) => typeof(T).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
