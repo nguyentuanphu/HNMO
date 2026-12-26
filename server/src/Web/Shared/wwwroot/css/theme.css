@@ -520,6 +520,23 @@ label {
   border-color: var(--hn-brand);
 }
 
+/* Keep unchecked switch knobs and disabled switch labels legible in both light and dark modes. */
+:root .form-switch .form-check-input:not(:checked),
+[data-bs-theme=light] .form-switch .form-check-input:not(:checked) {
+  --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%235d6676'/%3e%3c/svg%3e");
+}
+
+[data-bs-theme=dark] .form-switch .form-check-input:not(:checked):not(:focus),
+[data-bs-theme=dark] .form-switch .form-check-input:not(:checked):focus {
+  --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%239aa3b5'/%3e%3c/svg%3e");
+}
+
+.form-check-input:disabled ~ .form-check-label:not(.badge),
+.form-check-input[disabled] ~ .form-check-label:not(.badge) {
+  color: var(--hn-text-muted);
+  opacity: 1;
+}
+
 .input-group-text {
   background-color: var(--hn-surface-2);
   border-color: var(--hn-control-border);

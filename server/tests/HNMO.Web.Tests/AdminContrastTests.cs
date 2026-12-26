@@ -32,6 +32,25 @@ public class AdminContrastTests
         Assert.That(Ratio(dark["--hn-text-faint"], dark["--hn-surface"]), Is.GreaterThanOrEqualTo(4.5));
         Assert.That(Ratio(dark["--hn-brand"], dark["--hn-surface"]), Is.GreaterThanOrEqualTo(4.5));
         Assert.That(Ratio(dark["--hn-control-border"], dark["--hn-surface"]), Is.GreaterThanOrEqualTo(3.0));
+        Assert.That(Ratio(light["--hn-danger"], light["--hn-surface"]), Is.GreaterThanOrEqualTo(4.5));
+        Assert.That(Ratio(dark["--hn-danger"], dark["--hn-surface"]), Is.GreaterThanOrEqualTo(4.5));
+        Assert.That(Ratio(light["--hn-success"], light["--hn-surface"]), Is.GreaterThanOrEqualTo(4.5));
+        Assert.That(Ratio(dark["--hn-success"], dark["--hn-surface"]), Is.GreaterThanOrEqualTo(4.5));
+
+        var lightSwitchKnob = Regex.Match(css, @"\[data-bs-theme=light\]\s*\.form-switch\s*\.form-check-input:not\(:checked\)\s*\{[^}]*fill='%23([0-9a-fA-F]{6})'").Groups[1].Value;
+        var darkSwitchKnob = Regex.Match(css, @"\[data-bs-theme=dark\]\s*\.form-switch\s*\.form-check-input:not\(:checked\):focus\s*\{[^}]*fill='%23([0-9a-fA-F]{6})'").Groups[1].Value;
+        Assert.That(lightSwitchKnob, Is.Not.Empty);
+        Assert.That(darkSwitchKnob, Is.Not.Empty);
+        Assert.That(Ratio("#" + lightSwitchKnob, light["--hn-surface"]), Is.GreaterThanOrEqualTo(3.0));
+        Assert.That(Ratio("#" + darkSwitchKnob, dark["--hn-surface"]), Is.GreaterThanOrEqualTo(3.0));
+        Assert.That(css, Does.Contain(".form-check-input:disabled ~ .form-check-label:not(.badge)"));
+
+        var tailscaleCss = File.ReadAllText(Path.Combine(serverRoot, "src", "Web", "AdminPanel", "Components", "TailscaleForPlayersCard.razor.css"));
+        var mobileBlock = Regex.Match(tailscaleCss, @"@media\s*\(max-width:\s*767\.98px\)\s*\{([\s\S]+)\}").Groups[1].Value;
+        Assert.That(mobileBlock, Does.Match(@"\.hn-tailscale-switch\s*\{[^}]*min-height:\s*44px;"));
+        Assert.That(mobileBlock, Does.Match(@"\.hn-tailscale-switch\s+\.form-check-label\s*\{[^}]*min-height:\s*44px;"));
+        Assert.That(mobileBlock, Does.Contain(".hn-tailscale-switch .form-check-input::after"));
+        Assert.That(css, Does.Not.Match(@"\.form-switch[^{]*\.form-check-input::after"));
     }
 
     [Test]
