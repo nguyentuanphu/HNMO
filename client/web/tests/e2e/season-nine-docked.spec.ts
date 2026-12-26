@@ -458,3 +458,52 @@ for (const docName of ['guild_info', 'guild_make'] as const) {
     });
   }
 }
+
+async function openFriendShell(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; canResize: boolean; rows: number }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ season, language }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    (await load('dataRoot')).setSeason(season);
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const connection = new Proxy({}, { get: () => () => undefined });
+    const { Messenger } = await load('game/messenger');
+    const messenger = new Messenger(connection, { message: () => undefined, sound: () => undefined });
+    messenger.friends = [{ name: 'AllyElf', server: 0 }, { name: 'WizardOld', server: 254 }];
+    const { FriendWindow } = await load('ui/friendWindows');
+    const win = new FriendWindow({ messenger, heroName: 'LeaderHN' });
+    await win.open();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const panel = (win as any).doc.$('#panel') as HTMLElement;
+    const r = panel.getBoundingClientRect();
+    const resize = panel.querySelector('#hnmo_shell_resize') ?? panel.querySelector('#resize');
+    return {
+      isS9: panel.classList.contains('s9-frame') && panel.classList.contains('s9w-friend_shell'),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      canResize: resize !== null && getComputedStyle(resize).display !== 'none',
+      rows: panel.querySelectorAll('.row').length,
+    };
+  }, { season, language });
+}
+
+for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+  for (const language of ['en', 'vi'] as const) {
+    test(`friend_shell stands in SnsWindow (${label}, ${language})`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      const res = await openFriendShell(page, 's9', language);
+      expect(res).toEqual({ isS9: true, outOfScreen: false, canResize: false, rows: 2 });
+    });
+  }
+}
+
+for (const season of ['s6', 'arena', 'classic']) {
+  test(`another season keeps its own friend_shell (${season})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const res = await openFriendShell(page, season, 'vi');
+    expect(res).toEqual({ isS9: false, outOfScreen: false, canResize: true, rows: 2 });
+  });
+}

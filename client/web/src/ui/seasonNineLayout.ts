@@ -6,7 +6,7 @@ import { anchorPath, type FrameArt, type FrameRect, type FrameText, type SeasonN
 import { seasonNineFrame, seasonNinePart } from './seasonNinePictures.js';
 
 /** The windows the web draws from their frames so far; any other keeps the look it has. */
-const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'character_info', 'party_info', 'guild_info', 'guild_make']);
+const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'character_info', 'party_info', 'guild_info', 'guild_make', 'friend_shell']);
 
 /** One unit of the frames' canvas (768 high) in reference pixels (480 high). */
 export const SEASON_NINE_UNIT = 480 / 768;
@@ -50,10 +50,11 @@ function textLine(field: FrameText, line: number, lines: number): FrameText {
   };
 }
 
-/** Which frame a document follows: theme.ini's "<Frame>:<root path> <element id>". */
-export function documentFrame(theme: ThemeSections, name: string): { frame: string; root: string; element: string } | null {
-  const match = /^([\w-]+):(\S+)\s+(\S+)/.exec(theme.get('S9Documents')?.get(`${name}.rml`) ?? '');
-  return match ? { frame: match[1]!, root: match[2]!, element: match[3]! } : null;
+/** Which frame a document follows: theme.ini's "<Frame>:<root path> <element id> [canvasdp]". */
+export function documentFrame(theme: ThemeSections, name: string): { frame: string; root: string; element: string; canvasdp: boolean } | null {
+  const raw = theme.get('S9Documents')?.get(`${name}.rml`) ?? '';
+  const match = /^([\w-]+):(\S+)\s+(\S+)(?:\s+(canvasdp))?/.exec(raw);
+  return match ? { frame: match[1]!, root: match[2]!, element: match[3]!, canvasdp: Boolean(match[4]) } : null;
 }
 
 /** Where the frame puts the document's elements, on the frame's canvas. */
@@ -84,9 +85,9 @@ export function documentPlaces(theme: ThemeSections, name: string, frame: Season
 const half = (value: number): number => Math.round(value * 2) / 2;
 const px = (value: number): string => `${Number(value.toFixed(3))}px`;
 
-function setBox(element: HTMLElement, rect: FrameRect, origin: FrameRect): void {
-  Object.assign(element.style, { position: 'absolute', left: px(half(rect.x - origin.x)), top: px(half(rect.y - origin.y)), right: 'auto', bottom: 'auto', margin: '0' });
-  if (rect.hasSize) Object.assign(element.style, { width: px(half(rect.width)), height: px(half(rect.height)) });
+function setBox(element: HTMLElement, rect: FrameRect, origin: FrameRect, scale = 1): void {
+  Object.assign(element.style, { position: 'absolute', left: px(half((rect.x - origin.x) * scale)), top: px(half((rect.y - origin.y) * scale)), right: 'auto', bottom: 'auto', margin: '0' });
+  if (rect.hasSize) Object.assign(element.style, { width: px(half(rect.width * scale)), height: px(half(rect.height * scale)) });
 }
 
 /** A class the element keeps when its class list is bound to the window's data. */
@@ -108,13 +109,13 @@ const sameRect = (a: FrameRect, b: FrameRect): boolean => Math.abs(a.x - b.x) < 
   && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5;
 
 /** The CSS that draws one bitmap over an element's box. Throws when its picture can't be read. */
-async function artCss(art: FrameArt): Promise<string> {
+async function artCss(art: FrameArt, scale = 1): Promise<string> {
   const part = await seasonNinePart(art);
   if (!art.insets) return `background: url("${part.url}") 0 0 / 100% 100% no-repeat; border-image: none;`;
   const { left, top, right, bottom } = art.insets;
   const slice = [top * part.scaleY, right * part.scaleX, bottom * part.scaleY, left * part.scaleX].map((v) => Number(v.toFixed(2))).join(' ');
   // The edges are drawn without a border of the element's own, which would move its words.
-  return `background: none; border: 0 solid transparent; border-image: url("${part.url}") ${slice} fill / ${px(top)} ${px(right)} ${px(bottom)} ${px(left)} stretch;`;
+  return `background: none; border: 0 solid transparent; border-image: url("${part.url}") ${slice} fill / ${px(top * scale)} ${px(right * scale)} ${px(bottom * scale)} ${px(left * scale)} stretch;`;
 }
 
 const ALIGN = ['left', 'right', 'center', 'justify'];
@@ -140,8 +141,8 @@ function setText(element: HTMLElement, rect: FrameRect, text: FrameText): void {
   }
 }
 
-/** A window's size, and how far below the screen's top the frame puts it, in canvas units. */
-export interface SeasonNineSize { width: number; height: number; top: number }
+/** A window's size, and how far below the screen's top the frame puts it, in canvas units (or dp when canvasDp is true). */
+export interface SeasonNineSize { width: number; height: number; top: number; canvasDp?: boolean }
 
 /** A button whose words the window's data leaves empty is not shown as an empty plate. */
 const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
@@ -185,7 +186,8 @@ const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
 .s9w-character_info.s9-short-readable :is(#name, #classname, #servername) { transform-origin: center top !important; }
 .s9w-character_info.s9-short-readable .s9-caption-words { display: inline-block; transform: scaleX(var(--s9-text-scale-x, 1)) !important; transform-origin: center center !important; }
 .s9w-character_info.s9-short-readable .attr-value { transform-origin: right top !important; }
-.s9w-character_info.s9-short-readable .attr-label { width: 100px !important; }`;
+.s9w-character_info.s9-short-readable .attr-label { width: 100px !important; }
+.s9w-friend_shell .actions .btn { font-size: 5.8px !important; }`;
 
 /**
  * Lays a parsed document out on its frame; returns the window's size in canvas units and the CSS of its bitmaps.
@@ -202,19 +204,20 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
 
   panel.classList.add('s9-frame', `s9w-${name}`);
   if (theme.get(`S9Static ${name}.rml`)?.has('*')) panel.classList.add('s9-canvas-text');
-  Object.assign(panel.style, { width: px(places.rect.width), height: px(places.rect.height) });
+  const dpScale = entry.canvasdp ? SEASON_NINE_UNIT : 1;
+  Object.assign(panel.style, { width: px(places.rect.width * dpScale), height: px(places.rect.height * dpScale) });
 
   const rules: Promise<string>[] = [];
   let count = 0;
   const draw = (art: FrameArt): string => {
     const id = `s9art-${count++}`;
-    rules.push(artCss(art).then((css) => `.s9-frame .${id} { ${css} }`));
+    rules.push(artCss(art, dpScale).then((css) => `.s9-frame .${id} { ${css} }`));
     return id;
   };
   const piece = (art: FrameArt, origin: FrameRect, classes: string): HTMLElement => {
     const element = xml.createElement('div');
     element.className = `s9-art ${classes} ${draw(art)}`;
-    setBox(element, art.rect, origin);
+    setBox(element, art.rect, origin, dpScale);
     return element;
   };
 
@@ -244,7 +247,7 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
       const above = targets.get(parent);
       if (above) { origin = above; break; }
     }
-    setBox(target, rect, origin);
+    setBox(target, rect, origin, dpScale);
     addClass(target, 's9-anchored');
   }
 
@@ -255,7 +258,7 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
       addClass(target, `s9btn-${index}`);
       const selector = `.s9-frame ${target.id ? `#${target.id}` : ''}.s9-button.s9btn-${index}`;
       for (const [state, when] of [['up', ''], ['over', ':hover'], ['down', ':active']] as const) {
-        rules.push(artCss(states.get(state)![0]!).then((css) => `${selector}${when} { ${css} }`));
+        rules.push(artCss(states.get(state)![0]!, dpScale).then((css) => `${selector}${when} { ${css} }`));
       }
       return;
     }
@@ -271,7 +274,7 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
     button.append(words);
   }
 
-  return { width: places.rect.width, height: places.rect.height, top: places.rect.y - frame.canvas.y, css: [WEB_RULES, ...await Promise.all(rules)].join('\n') };
+  return { width: places.rect.width * dpScale, height: places.rect.height * dpScale, top: (places.rect.y - frame.canvas.y) * dpScale, ...(entry.canvasdp ? { canvasDp: true } : {}), css: [WEB_RULES, ...await Promise.all(rules)].join('\n') };
 }
 
 /** Of the theme's sheets only the rules this document can use: they style every window, and each rule loads its pictures. */
