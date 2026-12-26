@@ -27,6 +27,7 @@ async function open(page: Page, season: string, language = 'vi', broken: () => s
     const item = { group: 14, number: 13, level: 0, durability: 1, luck: false, skill: false, guardian: false, optionLevel: 0, optionType: 0, excellent: 0,
       ancientSet: 0, ancientBonus: 0, harmony: 0, sockets: [], socketBonus: 0, length: 12, width: 1, height: 1 };
     for (const slot of [0, 8, 12, 75]) inventory.storage(0).set(slot, { ...item });
+    inventory.storage(0).set(74, { ...item, number: 6, durability: 240 });
     const w = window as unknown as Shown;
     w.__inventory = inventory;
     w.__windows = new (await load('ui/itemWindows')).ItemWindows({ inventory, parent: document.body });
@@ -66,6 +67,9 @@ const check = (page: Page) => page.evaluate(() => {
     const words = range.getBoundingClientRect(), box = field.getBoundingClientRect();
     if (words.left < box.left - scale || words.right > box.right + scale || words.bottom > box.bottom + 2 * scale) faults.push(`outside its field: ${field.textContent.trim()}`);
   }
+  const counts = [...bag.panel.querySelectorAll('.item-count-text') as NodeListOf<HTMLElement>].filter((count) => count.textContent?.trim());
+  if (!counts.some((count) => count.textContent!.trim() === '240')) faults.push('no number at the stack');
+  for (const count of counts) if (count.scrollWidth > count.clientWidth + 1) faults.push(`cut number: ${count.textContent}`);
   return faults;
 });
 

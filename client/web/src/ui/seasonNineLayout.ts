@@ -145,6 +145,8 @@ export interface SeasonNineSize { width: number; height: number; top: number }
 
 /** A button whose words the window's data leaves empty is not shown as an empty plate. */
 const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
+/* As wide in a frame's cell (26 of its units) as in the 20 of the other windows. */
+.s9-frame .item-count-text { width: calc(24px * var(--root-scale, 1)); }
 /* The vault's frame has four buttons in its row: without the last one the three stand in the middle, a little wider for their words. */
 .s9w-storage:has(#btn_expand.hidden) :is(#btn_insert, #btn_take, #btn_lock) { width: 80px !important; }
 .s9w-storage:has(#btn_expand.hidden) #btn_insert { left: 38.5px !important; }
