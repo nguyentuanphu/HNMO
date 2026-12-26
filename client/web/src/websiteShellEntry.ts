@@ -25,9 +25,8 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape') return;
-  const target = event.target instanceof Element ? event.target : document.activeElement;
-  const openDetails = target?.closest<HTMLDetailsElement>('details[open]') ?? document.querySelector<HTMLDetailsElement>('header details[open]');
+  if (event.defaultPrevented || event.key !== 'Escape') return;
+  const openDetails = document.querySelector<HTMLDetailsElement>('header details[open]');
   if (!openDetails) return;
   openDetails.open = false;
   openDetails.querySelector<HTMLElement>('summary')?.focus();

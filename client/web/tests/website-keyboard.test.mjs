@@ -13,10 +13,11 @@ test('website-shell.css defines a visible gold focus ring for links, buttons, in
   );
 });
 
-test('websiteShellEntry.ts closes open details menus on Escape and returns focus to summary', () => {
+test('websiteShellEntry.ts closes only header details menus on Escape, respects defaultPrevented, and returns focus to summary', () => {
   const src = fs.readFileSync(path.join(webRoot, 'src', 'websiteShellEntry.ts'), 'utf8');
-  assert.match(src, /event\.key\s*!==\s*'Escape'/);
-  assert.match(src, /details\[open\]/);
+  assert.match(src, /if\s*\(\s*event\.defaultPrevented\s*\|\|\s*event\.key\s*!==\s*'Escape'\s*\)\s*return;/);
+  assert.match(src, /document\.querySelector<HTMLDetailsElement>\('header details\[open\]'\)/);
+  assert.doesNotMatch(src, /closest<HTMLDetailsElement>\('details\[open\]'\)/);
   assert.match(src, /openDetails\.open\s*=\s*false/);
   assert.match(src, /querySelector<HTMLElement>\('summary'\)\?\.focus\(\)/);
 });
