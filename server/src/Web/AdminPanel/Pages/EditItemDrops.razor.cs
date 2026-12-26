@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Threading;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
@@ -544,8 +545,7 @@ public partial class EditItemDrops : ComponentBase, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "An unexpected error occurred on save: {Message}", ex.Message);
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "An unexpected error occurred on save."));
         }
     }
 

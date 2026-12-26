@@ -28,6 +28,9 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class DbLogRetention : ComponentBase
 {
+    [Inject]
+    private ILogger<DbLogRetention> Logger { get; set; } = null!;
+
     private MaintenanceSettings _settings = new();
     private IReadOnlyList<ArchiveFileSummary> _archives = [];
     private string? _lastMessage;
@@ -255,7 +258,7 @@ public partial class DbLogRetention : ComponentBase
         }
         catch (Exception ex)
         {
-            this.SetError(ex.Message, saveDir);
+            this.SetError(AdminHostError.ForHost(ex, this.Logger, "DbLogRetention.SaveSettingsAsync failed"), saveDir);
         }
         finally
         {

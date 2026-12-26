@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System;
+using HNMO.Web.AdminPanel.Services;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -625,8 +626,7 @@ public partial class EscrowContracts : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading Escrow Contracts admin page.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Escrow Contracts admin page."));
         }
         finally
         {
@@ -683,8 +683,7 @@ public partial class EscrowContracts : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving Escrow Contracts settings.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Escrow Contracts settings."));
         }
         finally
         {

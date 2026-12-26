@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.GameLogic.PlugIns.CustomRanks;
 using HNMO.Persistence;
@@ -180,8 +181,7 @@ public partial class CustomRanks : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading Custom Ranks configuration.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Custom Ranks configuration."));
         }
         finally
         {
@@ -225,8 +225,7 @@ public partial class CustomRanks : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving Custom Ranks settings.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Custom Ranks settings."));
         }
         finally
         {

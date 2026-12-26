@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -30,6 +32,9 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public partial class HostSettingsPage
 {
+    [Inject]
+    private ILogger<HostSettingsPage> Logger { get; set; } = null!;
+
     private HostSettings? _settings;
     private HostSettingsEdit _edit = null!;
     private List<string> _errors = [];
@@ -353,7 +358,7 @@ public partial class HostSettingsPage
         }
         catch (Exception ex)
         {
-            this._errors.Add(ex.Message);
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "HostSettingsPage.SaveAsync failed"));
         }
     }
 
@@ -435,7 +440,7 @@ public partial class HostSettingsPage
         }
         catch (Exception ex)
         {
-            this._errors.Add(ex.Message);
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "HostSettingsPage.ClearGoogleSecretAsync failed"));
         }
     }
 

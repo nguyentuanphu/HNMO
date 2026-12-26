@@ -4,7 +4,10 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System.ComponentModel.DataAnnotations;
+using HNMO.Web.AdminPanel.Services;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
@@ -21,6 +24,9 @@ using Microsoft.AspNetCore.Components;
 /// </summary>
 public partial class CreateGameServerConfig : ComponentBase, IAsyncDisposable
 {
+    [Inject]
+    private ILogger<CreateGameServerConfig> Logger { get; set; } = null!;
+
     private Task? _loadTask;
     private CancellationTokenSource? _disposeCts;
 
@@ -203,7 +209,7 @@ public partial class CreateGameServerConfig : ComponentBase, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "CreateGameServerConfig.OnSaveButtonClickAsync failed"));
         }
         finally
         {

@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.AntiCheat;
@@ -93,10 +94,10 @@ public partial class AntiCheat : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading AntiCheat configuration.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "Error loading AntiCheat configuration.");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {
@@ -135,10 +136,10 @@ public partial class AntiCheat : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving AntiCheat configuration.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "AntiCheat.SaveAsync failed");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {

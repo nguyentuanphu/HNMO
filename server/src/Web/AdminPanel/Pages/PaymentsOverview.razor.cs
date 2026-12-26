@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System.Globalization;
 using System.IO;
 using HNMO.GameLogic.PlugIns;
@@ -19,6 +21,9 @@ using Microsoft.AspNetCore.Components;
 /// </summary>
 public partial class PaymentsOverview
 {
+    [Inject]
+    private ILogger<PaymentsOverview> Logger { get; set; } = null!;
+
     /// <summary>The most top-ups in the "latest" table.</summary>
     internal const int LatestShown = 50;
 
@@ -65,7 +70,12 @@ public partial class PaymentsOverview
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            this._error = L("The list of top-ups could not be read: ", "Không đọc được danh sách nạp: ") + ex.Message;
+            this._error = AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                "Failed to read top-up list",
+                "The list of top-ups could not be read. Check the server logs and try again.",
+                "Không đọc được danh sách nạp. Vui lòng kiểm tra nhật ký server và thử lại.");
         }
     }
 

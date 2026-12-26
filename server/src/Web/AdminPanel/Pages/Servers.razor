@@ -1,4 +1,6 @@
-﻿@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
+﻿@inject ILogger<Servers> Logger
+@using Microsoft.Extensions.Logging
+@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @page "/servers"
 
 @using System.ComponentModel
@@ -314,8 +316,9 @@ else if (this._plainServers.Count > 0)
             }
 
             this._plainLoadError = true;
-            this._plainErrorMessage = ex.Message;
-            this._toastService?.ShowError(ex.Message);
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "Servers.LoadPlainServersAsync failed");
+            this._plainErrorMessage = errorMessage;
+            this._toastService?.ShowError(errorMessage);
         }
         finally
         {
@@ -341,7 +344,7 @@ else if (this._plainServers.Count > 0)
         }
         catch (Exception ex)
         {
-            this._toastService?.ShowError(ex.Message);
+            this._toastService?.ShowError(AdminHostError.ForHost(ex, this.Logger, "Servers.SavePlainAsync failed"));
         }
         finally
         {

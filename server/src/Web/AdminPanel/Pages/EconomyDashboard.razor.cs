@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.GameLogic.PlugIns.Economy;
 using HNMO.GameLogic.PlugIns.Escrow;
@@ -97,8 +98,7 @@ public partial class EconomyDashboard : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading Economy Dashboard.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Economy Dashboard."));
         }
         finally
         {
@@ -125,8 +125,7 @@ public partial class EconomyDashboard : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Failed to capture economy snapshot.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Failed to capture economy snapshot."));
         }
         finally
         {
@@ -155,8 +154,7 @@ public partial class EconomyDashboard : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving Economy Dashboard settings.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Economy Dashboard settings."));
         }
         finally
         {

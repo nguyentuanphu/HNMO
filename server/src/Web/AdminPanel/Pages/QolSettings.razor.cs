@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.Qol;
@@ -173,10 +174,10 @@ public partial class QolSettings : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading QolSettings configuration.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "Error loading QolSettings configuration.");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {
@@ -215,10 +216,10 @@ public partial class QolSettings : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving QolSettings configuration.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "QolSettings.SaveAsync failed");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {

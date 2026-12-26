@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.IO;
 
 using HNMO.Network.PlugIns;
@@ -161,8 +162,7 @@ public partial class Setup
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error during the update of the database schema.");
-            this._updateErrorMessage = string.Format(Resources.UnexpectedErrorCheckLogs, ex.Message);
+            this._updateErrorMessage = AdminHostError.ForHost(ex, this.Logger, "Error during the update of the database schema.");
             return;
         }
 

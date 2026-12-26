@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.News;
 using HNMO.Persistence;
@@ -95,8 +96,7 @@ public partial class NewsManager : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Failed to load news posts.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Failed to load news posts."));
         }
         finally
         {
@@ -158,8 +158,7 @@ public partial class NewsManager : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving news settings.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving news settings."));
         }
         finally
         {
@@ -219,9 +218,9 @@ public partial class NewsManager : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving news post.");
-            this._formError = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "Error saving news post.");
+            this._formError = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {
@@ -248,7 +247,7 @@ public partial class NewsManager : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "NewsManager.BroadcastAsync failed"));
         }
         finally
         {
@@ -272,7 +271,7 @@ public partial class NewsManager : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "NewsManager.DeleteAsync failed"));
         }
         finally
         {

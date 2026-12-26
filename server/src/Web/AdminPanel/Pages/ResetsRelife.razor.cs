@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Security.Cryptography;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
@@ -413,8 +414,7 @@ public partial class ResetsRelife : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading the reset options.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading the reset options."));
         }
         finally
         {
@@ -454,8 +454,7 @@ public partial class ResetsRelife : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving the reset options.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving the reset options."));
         }
         finally
         {
@@ -516,8 +515,7 @@ public partial class ResetsRelife : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error giving VIP.");
-            this._vipMessage = string.Format(Resources.UnexpectedErrorOccurred, ex.Message);
+            this._vipMessage = AdminHostError.ForHost(ex, this.Logger, "Error giving VIP.");
         }
         finally
         {

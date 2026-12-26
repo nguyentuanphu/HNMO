@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.Marriage;
@@ -115,8 +116,7 @@ public partial class Marriage
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading Marriage configuration.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Marriage configuration."));
         }
         finally
         {
@@ -142,8 +142,7 @@ public partial class Marriage
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving Marriage settings.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Marriage settings."));
         }
         finally
         {

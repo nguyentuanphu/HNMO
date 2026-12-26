@@ -20,6 +20,7 @@ using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.JSInterop;
 
 /// <summary>
@@ -27,6 +28,7 @@ using Microsoft.JSInterop;
 /// </summary>
 public abstract class EditBase : ComponentBase, IAsyncDisposable
 {
+
     private object? _model;
     private Type? _type;
     private bool _isOwningContext;
@@ -363,7 +365,7 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
         }
         catch (ValidationException ex)
         {
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger ?? NullLogger<EditBase>.Instance, $"Error during saving {this.Id}"));
         }
         catch (ObjectDisposedException)
         {
@@ -372,8 +374,7 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            this.Logger?.LogError(ex, $"Error during saving {this.Id}");
-            var text = string.Format(Resources.UnexpectedErrorOccurred, ex.Message);
+            var text = AdminHostError.ForHost(ex, this.Logger ?? NullLogger<EditBase>.Instance, "EditBase.SaveChangesAsync failed");
             this.ToastService.ShowError(text);
         }
     }

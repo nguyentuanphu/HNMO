@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.AccountSafety;
@@ -131,8 +132,7 @@ public partial class AccountSafety : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading the account safety options.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading the account safety options."));
         }
         finally
         {
@@ -163,8 +163,7 @@ public partial class AccountSafety : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving the account safety options.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving the account safety options."));
         }
         finally
         {
@@ -205,8 +204,7 @@ public partial class AccountSafety : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error reading the account {Login}.", login);
-            this._message = string.Format(Resources.UnexpectedErrorOccurred, ex.Message);
+            this._message = AdminHostError.ForHost(ex, this.Logger, $"Error reading the account {login}.");
         }
     }
 
@@ -239,8 +237,7 @@ public partial class AccountSafety : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error resetting the second password of {Login}.", login);
-            this._message = string.Format(Resources.UnexpectedErrorOccurred, ex.Message);
+            this._message = AdminHostError.ForHost(ex, this.Logger, $"Error resetting the second password of {login}.");
         }
         finally
         {
