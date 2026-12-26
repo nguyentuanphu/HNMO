@@ -515,7 +515,7 @@
   <data name="PackedJewelOfLife" xml:space="preserve"><value>Gói Ngọc Sinh Mệnh</value></data>
   <data name="PackedJewelOfCreation" xml:space="preserve"><value>Gói Ngọc Sáng Tạo</value></data>
   <data name="PackedJewelOfGuardian" xml:space="preserve"><value>Gói Ngọc Hộ Mệnh</value></data>
-  <data name="PackedGemstone" xml:space="preserve"><value>Gói Đá Quý</value></data>
+  <data name="PackedGemstone" xml:space="preserve"><value>Gói Đá Nguyên Thủy</value></data>
   <data name="PackedJewelOfHarmony" xml:space="preserve"><value>Gói Đá Tạo Hóa</value></data>
   <data name="PackedJewelOfChaos" xml:space="preserve"><value>Gói Ngọc Hỗn Nguyên</value></data>
   <data name="PackedLowerRefineStone" xml:space="preserve"><value>Gói Đá Tinh Luyện Cấp Thấp</value></data>
@@ -612,7 +612,7 @@
   <data name="SmallComplexPotion" xml:space="preserve"><value>Bình Hỗn Hợp Nhỏ</value></data>
   <data name="MediumComplexPotion" xml:space="preserve"><value>Bình Hỗn Hợp Vừa</value></data>
   <data name="LargeComplexPotion" xml:space="preserve"><value>Bình Hỗn Hợp Lớn</value></data>
-  <data name="Gemstone" xml:space="preserve"><value>Đá quý</value></data>
+  <data name="Gemstone" xml:space="preserve"><value>Đá Nguyên Thủy</value></data>
   <data name="JewelOfHarmony" xml:space="preserve"><value>Đá Tạo Hóa</value></data>
   <data name="LowerRefineStone" xml:space="preserve"><value>Đá Tinh Luyện Cấp Thấp</value></data>
   <data name="HigherRefineStone" xml:space="preserve"><value>Đá Tinh Luyện Cấp Cao</value></data>

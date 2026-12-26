@@ -148,7 +148,6 @@ const EXCEPTIONS = new Map([
   ["Gatekeeper", "Pre-existing phrasing outside batch 1; pending owner review."],
   ["Gateway Machine", "Pre-existing phrasing outside batch 1; pending owner review."],
   ["Gem of Secret", "Pre-existing phrasing outside batch 1; pending owner review."],
-  ["Gemstone", "Refinery texts keep Đá Nguyên Thủy while the item is Đá quý."],
   ["Goblin", "Pre-existing phrasing outside batch 1; pending owner review."],
   ["Gold Key", "Pre-existing phrasing outside batch 1; pending owner review."],
   ["Golden Archer", "Pre-existing phrasing outside batch 1; pending owner review."],
@@ -461,6 +460,8 @@ test('each game entity keeps one consistent Vietnamese name across game data and
     for (const c of canonList) {
       if (c.en.length >= fullEn.length) continue;
       if (EXCEPTIONS.has(c.en)) continue;
+      // In Game.vi.resx, "gemstone will give more power." is the second half of "of Jewel of Harmony, orignal" (which already contains "đá nguyên thủy").
+      if (c.en === 'Gemstone' && src === 'client/Game.vi.resx' && fullEn === 'gemstone will give more power.') continue;
       if (c.rx.test(fullEn) && !fullViLower.includes(c.viLower)) {
         unexpected.push(`[${c.kind}] '${c.en}' -> expected '${c.vi}' | ${src}: ${JSON.stringify(fullEn)} => ${JSON.stringify(fullVi)}`);
       }
@@ -483,6 +484,11 @@ test('approved one-name Vietnamese fixes stay consistent across resources and we
   assert.equal(viOv['Using Jewel of Harmony'], 'Sử dụng Đá Tạo Hóa');
   assert.equal(viJson['Ignore Defense Skill Effect'], 'Hiệu ứng kỹ năng Bỏ Qua Phòng Thủ');
   assert.equal(viJson['Socket package option: Ignore Defense Chance 1%'], 'Tùy chọn gói socket: Cơ hội bỏ qua phòng thủ 1%');
+  assert.equal(viJson['Gemstone'], 'Đá Nguyên Thủy');
+  assert.equal(viJson['Gemstone Refinery'], 'Nhà máy luyện Đá Nguyên Thủy');
+  assert.equal(viJson['Packed Gemstone'], 'Gói Đá Nguyên Thủy');
+  assert.equal(viJson['Refine Gemstone'], 'Tinh luyện Đá Nguyên Thủy');
+  assert.equal(viJson['Too many Gemstones'], 'Bạn đã bỏ vào nhiều Đá Nguyên Thủy quá');
   assert.equal(viJson['Wing of Ruin Attack PowUp'], 'Tăng công Cánh Tàn Phá');
   assert.equal(viJson['Wing of Ruin Defense PowUp'], 'Tăng thủ Cánh Tàn Phá');
 
