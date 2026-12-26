@@ -128,13 +128,13 @@
         <table class="table table-sm table-hover mb-0 align-middle">
             <thead>
                 <tr>
-                    <th>@L("ID", "Mã")</th>
-                    <th>@L("Name (EN / VI)", "Tên (EN / VI)")</th>
-                    <th>@L("Size", "Cỡ")</th>
-                    <th>@L("Lvl", "Cấp")</th>
+                    <th>@L("Picture", "Hình")</th>
+                    <th>@L("Name", "Tên")</th>
+                    <th>@L("Bag size", "Kích thước túi")</th>
+                    <th>@L("Drop level", "Cấp rơi")</th>
                     <th>@L("Requirements", "Yêu Cầu")</th>
-                    <th>@L("Glow", "Sáng")</th>
-                    <th>@L("Tooltip", "Tooltip")</th>
+                    <th>@L("Glow", "Phát sáng")</th>
+                    <th>@L("Tooltip", "Ghi chú")</th>
                     <th></th>
                 </tr>
             </thead>
@@ -155,15 +155,11 @@
                         var isCustom = this.HasOverride(item.Group, item.Number);
                         var isEditingRow = !this._isNewItem && this._editing is not null && this._editing.Group == item.Group && this._editing.Number == item.Number;
                         <tr class="@(isEditingRow ? "table-primary" : isCustom ? "table-info" : string.Empty)" style="cursor: pointer;" @onclick="() => { if (isEditingRow) { this.CancelEdit(); } else { this.StartEditItem(item); } }">
-                            <td><code>@item.Group:@item.Number</code></td>
+                            <td><GamePicture Kind="GamePictureKind.Item" Group="item.Group" Number="item.Number" Size="72" KeepSpace="true" /></td>
                             <td>
-                                <div><strong>@meta.NameEn</strong></div>
-                                @if (!string.IsNullOrWhiteSpace(meta.NameVi))
-                                {
-                                    <div class="small text-muted">@meta.NameVi</div>
-                                }
+                                <div><strong>@DisplayName(meta)</strong></div>
                             </td>
-                            <td>@(meta.Width)x@(meta.Height)</td>
+                            <td>@L($"{meta.Width} × {meta.Height} slots", $"{meta.Width} × {meta.Height} ô")</td>
                             <td>@meta.DropLevel</td>
                             <td class="small">@this.FormatRequirements(meta)</td>
                             <td>
@@ -172,7 +168,7 @@
                                     <span class="badge bg-dark">@meta.GlowColor</span>
                                 }
                             </td>
-                            <td class="small text-break" style="min-width: 180px;">@(string.IsNullOrWhiteSpace(meta.TooltipTextEn) ? meta.TooltipTextVi : meta.TooltipTextEn)</td>
+                            <td class="small text-break" style="min-width: 180px;">@DisplayTooltip(meta)</td>
                             <td class="text-end" @onclick:stopPropagation="true">
                                 @if (isEditingRow)
                                 {
