@@ -10,6 +10,7 @@ import { deviceId } from '../deviceId.js';
 import { giftCodeCoinsNote, giftCodeIdentityText } from '../giftCodeIdentity.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
+import { rewardItemName } from '../game/items.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { typographyScale } from './nativeText.js';
@@ -35,8 +36,6 @@ export interface GiftCodesWindowOptions {
   send: (name: string, fields: PacketValues) => void;
   /** A line in the chat (system). */
   message: (text: string) => void;
-  /** The name of an item. */
-  itemName: (group: number, number: number) => string;
 }
 
 interface GiftCodesModel extends RmlModel {
@@ -188,7 +187,7 @@ export class GiftCodesWindow {
     const parts: string[] = [];
     if (reward.coins && reward.coins > 0) parts.push(`${number(reward.coins)} ${coinName(reward.coinType ?? 'GoblinPoints')}`);
     if (reward.zen > 0) parts.push(tr('%s zen', number(reward.zen)));
-    for (const item of reward.items) parts.push(`${item.name ?? this.options.itemName(item.group, item.number)}${item.level > 0 ? ` +${item.level}` : ''} x${item.count}`);
+    for (const item of reward.items) parts.push(`${rewardItemName(item)}${item.level > 0 ? ` +${item.level}` : ''} x${item.count}`);
     return parts.join(' + ');
   }
 

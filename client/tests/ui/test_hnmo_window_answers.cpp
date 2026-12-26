@@ -13,6 +13,7 @@
 #include "UI/Hnmo/HnmoGroup4Windows.h"
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
+#include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 
 namespace
@@ -272,6 +273,24 @@ TEST_CASE("the guild level window shows level, rank, buff and ladder [ui][hnmo]"
     CHECK(model.ladder[0].line == "1. Alpha, level 3: 6,500");
     CHECK(model.ladder[0].mine);
     CHECK(model.rewardsText.find("Monday rewards for every member: #1 ") == 0);
+}
+
+TEST_CASE("a reward's item is named as in the bag, not by the server's English name [ui][hnmo]")
+{
+    Language english(L"en");
+    std::vector<ITEM_ATTRIBUTE> items(MAX_ITEM);
+    struct Restore
+    {
+        ITEM_ATTRIBUTE* before = ItemAttribute;
+        ~Restore() { ItemAttribute = before; }
+    } restore;
+    ItemAttribute = items.data();
+    wcscpy_s(items[14 * MAX_ITEM_INDEX + 13].Name, L"Ng\u1ECDc \u01AF\u1EDBc Nguy\u1EC7n");
+    const auto known = nlohmann::json::parse(R"({"group":14,"number":13,"level":0,"count":2,"name":"Jewel of Bless"})");
+    CHECK(mu::ui::hnmo::ItemLine(known) == "Ng\xE1\xBB\x8D" "c \xC6\xAF\xE1\xBB\x9B" "c Nguy\xE1\xBB\x87n x2");
+    // An item this client doesn't know keeps the server's name.
+    const auto unknown = nlohmann::json::parse(R"({"group":14,"number":500,"count":1,"name":"Host's Medal"})");
+    CHECK(mu::ui::hnmo::ItemLine(unknown) == "Host's Medal x1");
 }
 
 TEST_CASE("without a cash shop the windows promise no coins [ui][hnmo]")

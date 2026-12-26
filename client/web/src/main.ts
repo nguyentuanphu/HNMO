@@ -3461,7 +3461,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const giftCodes = new GiftCodesWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     message: (text) => chat.add(text, 'system'),
-    itemName: (group, number) => itemName(group, number),
   });
   state.giftCodes = giftCodes;
   connection.onPacket((bytes) => { giftCodes.handle(bytes); });
