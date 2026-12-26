@@ -41,11 +41,11 @@
         <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="this.ClearAsync" title="@Resources.ItemPickerClearSelection">@Resources.ItemPickerClearSelection</button>
     </div>
     <div class="picker-scroll" tabindex="0">
-        <Virtualize Items="this._matches" Context="entry" ItemSize="76" OverscanCount="4">
+        <Virtualize Items="this._matches" Context="entry" ItemSize="96" OverscanCount="4">
             <div class="picker-entry" @key="entry" data-item="@($"{entry.Group}:{entry.Number}")" draggable="@(this.ShopMode ? "true" : "false")" @ondragstart="() => this.ShopMode ? this.DragStarted.InvokeAsync(entry) : Task.CompletedTask" @ondragend="() => this.DragEnded.InvokeAsync()" title="@(this.ShopMode ? Resources.ItemPickerDrag : Resources.ItemPickerGiftChoose)">
                 <input class="form-check-input" type="checkbox" checked="@this._selected.Contains(entry)" @onchange="e => this.SelectAsync(entry, e.Value is true)" title="@string.Format(Resources.ItemPickerSelect, entry.Name.ValueInNeutralLanguage)" aria-label="@string.Format(Resources.ItemPickerSelect, entry.Name.ValueInNeutralLanguage)" />
                 <button type="button" class="picker-add" @onclick="() => this.Add.InvokeAsync(entry)" title="@string.Format(this.ShopMode ? Resources.ItemPickerAdd : Resources.ItemPickerGiftAdd, entry.Name.ValueInNeutralLanguage)">
-                    <img loading="lazy" src="@($"_content/HNMO.Web.ItemEditor/img/items/item_{entry.Group}_{entry.Number}_0.png")" alt="" />
+                    <GamePicture Kind="GamePictureKind.Item" Group="entry.Group" Number="entry.Number" Size="84" KeepSpace="true" />
                     <span><strong>@entry.Name.ValueInNeutralLanguage @if (this.DisambiguationHint(entry) is { Length: > 0 } hint) { <span class="text-muted fw-normal">(@hint)</span> }</strong>
                         @if (ItemCatalogueFilter.VietnameseName(entry) is { Length: > 0 } vi) { <small>@vi</small> }
                         <small title="@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" && ItemCatalogueFilter.VietnameseName(entry) is { Length: > 0 } viTip ? viTip : entry.Name.ValueInNeutralLanguage)">@Resources.ItemPickerLevel @ItemCatalogueFilter.RequiredLevel(entry) @if (!entry.IsActive) { <span class="text-warning">@Resources.ItemPickerInactive</span> }</small>
