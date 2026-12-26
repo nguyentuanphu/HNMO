@@ -342,3 +342,87 @@ test.describe('phone open-bag touch controls', () => {
   });
 });
 
+test('closeGroupA distinguishes player-opened bag from server-opened shop for entry windows', async ({ page }) => {
+  test.setTimeout(3 * 60_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await enterWorld(page, 'test5');
+  await dismissOnboarding(page);
+
+  await page.evaluate(() => {
+    const g = (window as unknown as {
+      __game: { connection: { send(group: string, name: string, fields: Record<string, unknown>): void } };
+    }).__game;
+    const w = window as unknown as { __closeNpcRequests: number };
+    w.__closeNpcRequests = 0;
+    const orig = g.connection.send.bind(g.connection);
+    g.connection.send = (group: string, name: string, fields: Record<string, unknown>) => {
+      if (group === 'ClientToServer' && name === 'CloseNpcRequest') w.__closeNpcRequests++;
+      return orig(group, name, fields);
+    };
+  });
+
+  const closeNpcCount = () => page.evaluate(() => (window as unknown as { __closeNpcRequests: number }).__closeNpcRequests);
+  const resetCount = () => page.evaluate(() => { (window as unknown as { __closeNpcRequests: number }).__closeNpcRequests = 0; });
+  const dispatch = (bytes: number[]) => page.evaluate((b) => {
+    const g = (window as unknown as { __game: { connection: { dispatch(bytes: Uint8Array): void } } }).__game;
+    g.connection.dispatch(new Uint8Array(b));
+  }, bytes);
+
+  // 1. Illusion Temple entry window (holds server NPC dialog open until closed):
+  // Opening bag (player-opened) sends exactly 1 CloseNpcRequest.
+  await resetCount();
+  await dispatch([0xc3, 6, 0x30, 0x14, 0, 0]);
+  await expect(page.locator('.rml-cursed_temple_enter #panel')).toBeVisible({ timeout: 20_000 });
+  expect(await closeNpcCount()).toBe(0);
+
+  await page.keyboard.press('i');
+  await expect(page.locator('.rml-my_inventory #panel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.rml-cursed_temple_enter')).toHaveCount(0);
+  expect(await closeNpcCount()).toBe(1);
+
+  await page.keyboard.press('i');
+  await expect(page.locator('.rml-my_inventory')).toHaveCount(0);
+
+  // Entry window followed by a server-opened shop sends 0 CloseNpcRequest.
+  await resetCount();
+  await dispatch([0xc3, 6, 0x30, 0x14, 0, 0]);
+  await expect(page.locator('.rml-cursed_temple_enter #panel')).toBeVisible({ timeout: 20_000 });
+  await dispatch([0xc3, 4, 0x30, 0x00]);
+  await expect(page.locator('.rml-npc_shop #panel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.rml-cursed_temple_enter')).toHaveCount(0);
+  expect(await closeNpcCount()).toBe(0);
+
+  // Close shop locally via Escape before testing Blood Castle.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.rml-npc_shop')).toHaveCount(0);
+
+  // 2. Blood Castle entry window: eventWindows.openEntry already sends 1 CloseNpcRequest on open,
+  // so opening bag after Blood Castle closes the window cleanly with exactly 1 CloseNpcRequest total (no duplicate).
+  await resetCount();
+  await dispatch([0xc3, 4, 0x30, 6]);
+  await expect(page.locator('.rml-blood_castle_enter #panel')).toBeVisible({ timeout: 20_000 });
+  expect(await closeNpcCount()).toBe(1);
+
+  await page.keyboard.press('i');
+  await expect(page.locator('.rml-my_inventory #panel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.rml-blood_castle_enter')).toHaveCount(0);
+  expect(await closeNpcCount()).toBe(1);
+
+  await page.keyboard.press('i');
+  await expect(page.locator('.rml-my_inventory')).toHaveCount(0);
+
+  // Blood Castle + server-opened shop sends 0 additional CloseNpcRequest after open.
+  await resetCount();
+  await dispatch([0xc3, 4, 0x30, 6]);
+  await expect(page.locator('.rml-blood_castle_enter #panel')).toBeVisible({ timeout: 20_000 });
+  expect(await closeNpcCount()).toBe(1);
+  await dispatch([0xc3, 4, 0x30, 0x00]);
+  await expect(page.locator('.rml-npc_shop #panel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.rml-blood_castle_enter')).toHaveCount(0);
+  expect(await closeNpcCount()).toBe(1);
+
+  await expectNoPageErrors(errors);
+});
+
+
