@@ -21,7 +21,7 @@ using HNMO.GameLogic.Attributes;
 /// Lines 17-101 and 218-455 are copied unchanged, except the class name in lines 30, 33 and 36, and the documentation of
 /// <c>GetPowerUps</c> (line 41), which took it from the interface the copy doesn't implement, so that a change of the live
 /// interface doesn't change the copy. The set power-ups (lines 103-216) are left out: the test doesn't compare them,
-/// and the item formulas aren't part of them.
+/// and the item formulas aren't part of them. The Ring of Warrior has no values since 1.0.9, as in the live code.
 /// The item checks, the drop level, the durability factor and <c>IsFixedOption</c> come from <see cref="LegacyItemExtensions"/>,
 /// which also names the live code the copies still call.
 /// </remarks>
@@ -64,7 +64,8 @@ internal class LegacyItemPowerUpFactory
             yield break;
         }
 
-        if (item.Durability <= 0)
+        // Changed on purpose in 1.0.9: the Ring of Warrior (the Wizard's Ring at level 1 and 2) has no values.
+        if (item.Durability <= 0 || (item.Level is 1 or 2 && item.Definition is { Group: 13, Number: 20 }))
         {
             yield break;
         }
