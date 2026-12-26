@@ -115,10 +115,12 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
             PosixSignalRegistration? sigTerm = null;
             PosixSignalRegistration? sigInt = null;
 
-            if (OperatingSystem.IsMacOS() && !string.IsNullOrEmpty(root))
+            if (!OperatingSystem.IsWindows() && !string.IsNullOrEmpty(root))
             {
-                trayIcon = this.SetupMacOsMenuAndTray(session, window);
+                trayIcon = this.SetupTray(session, window);
             }
+
+            window.SetTrayAvailable(trayIcon is not null);
 
             if (this.TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activatable)
             {
@@ -183,30 +185,116 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
         base.OnFrameworkInitializationCompleted();
     }
 
-    private TrayIcon? SetupMacOsMenuAndTray(HostSession session, HostWindow window)
+    /// <summary>Builds the seven tray menu entries matching the Windows tray menu.</summary>
+    /// <param name="window">The host window receiving the actions.</param>
+    /// <returns>The seven menu entries with separators encoded as null entries.</returns>
+    internal static IReadOnlyList<(string En, string Vi, Action Click)?> BuildTrayMenuEntries(HostWindow window) =>
+    [
+        (HostWindowMenuItem.En, HostWindowMenuItem.Vi, window.ShowAgain),
+        null,
+        ("Open the game", "Mở game", () => _ = window.OpenGameFromMenuAsync()),
+        ("Open the admin panel", "Mở trang quản trị", () => _ = window.OpenAdminPanelFromMenuAsync()),
+        ("Show the log", "Xem nhật ký", () => _ = window.OpenLogFromMenuAsync()),
+        null,
+        ("Restart HNMO", "Khởi động lại HNMO", () => _ = window.RestartFromMenuAsync()),
+        ("Stop HNMO", "Tắt HNMO", () => _ = window.StopFromMenuAsync()),
+        ("Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)", () => _ = window.QuitFromMenuAsync()),
+    ];
+
+    /// <summary>Parses a <c>org.freedesktop.DBus.NameHasOwner</c> reply from <c>dbus-send</c> or <c>gdbus</c>.</summary>
+    /// <param name="output">Standard output from the D-Bus query tool.</param>
+    /// <returns><c>true</c> when <c>org.kde.StatusNotifierWatcher</c> is owned; otherwise <c>false</c>.</returns>
+    internal static bool ParseStatusNotifierHasOwner(string? output) =>
+        !string.IsNullOrWhiteSpace(output)
+        && (output.Contains("boolean true", StringComparison.OrdinalIgnoreCase)
+            || output.Contains("(true,)", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Returns whether the current Unix desktop offers a tray icon area.</summary>
+    /// <returns><c>true</c> on macOS or on Linux when <c>org.kde.StatusNotifierWatcher</c> is active.</returns>
+    internal static bool DesktopOffersTray()
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            return true;
+        }
+
+        if (!OperatingSystem.IsLinux()
+            || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS")))
+        {
+            return false;
+        }
+
+        return TryProbeDbus(
+                   "dbus-send",
+                   "--session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.kde.StatusNotifierWatcher")
+               || TryProbeDbus(
+                   "gdbus",
+                   "call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner org.kde.StatusNotifierWatcher");
+    }
+
+    private static bool TryProbeDbus(string tool, string arguments)
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(tool, arguments)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+            if (process is null)
+            {
+                return false;
+            }
+
+            var output = process.StandardOutput.ReadToEnd();
+            if (!process.WaitForExit(1000))
+            {
+                try
+                {
+                    process.Kill();
+                }
+                catch (InvalidOperationException)
+                {
+                }
+
+                return false;
+            }
+
+            return process.ExitCode == 0 && ParseStatusNotifierHasOwner(output);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            return false;
+        }
+    }
+
+    private TrayIcon? SetupTray(HostSession session, HostWindow window)
+    {
+        if (!DesktopOffersTray())
+        {
+            return null;
+        }
+
         try
         {
             var menu = new NativeMenu();
             var localized = new List<(NativeMenuItem Item, string En, string Vi)>();
-            NativeMenuItem Add(string en, string vi, Action onClick)
+            foreach (var entry in BuildTrayMenuEntries(window))
             {
-                var item = new NativeMenuItem(TrayState.L(en, vi, session.Settings.Language));
-                item.Click += (_, _) => onClick();
+                if (entry is not { } itemData)
+                {
+                    menu.Items.Add(new NativeMenuItemSeparator());
+                    continue;
+                }
+
+                var item = new NativeMenuItem(TrayState.L(itemData.En, itemData.Vi, session.Settings.Language));
+                item.Click += (_, _) => itemData.Click();
                 menu.Items.Add(item);
-                localized.Add((item, en, vi));
-                return item;
+                localized.Add((item, itemData.En, itemData.Vi));
             }
 
-            Add(HostWindowMenuItem.En, HostWindowMenuItem.Vi, window.ShowAgain);
-            menu.Items.Add(new NativeMenuItemSeparator());
-            Add("Open the game", "Mở game", () => _ = window.OpenGameFromMenuAsync());
-            Add("Open the admin panel", "Mở trang quản trị", () => _ = window.OpenAdminPanelFromMenuAsync());
-            Add("Show the log", "Xem nhật ký", () => _ = window.OpenLogFromMenuAsync());
-            menu.Items.Add(new NativeMenuItemSeparator());
-            Add("Restart HNMO", "Khởi động lại HNMO", () => _ = window.RestartFromMenuAsync());
-            Add("Stop HNMO", "Tắt HNMO", () => _ = window.StopFromMenuAsync());
-            Add("Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)", () => _ = window.QuitFromMenuAsync());
             menu.Items.Add(new NativeMenuItemSeparator());
             var credit = new NativeMenuItem(TrayState.DeveloperCreditText(session.Settings.Language)) { IsEnabled = false };
             menu.Items.Add(credit);
@@ -237,7 +325,7 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or PlatformNotSupportedException)
         {
-            TrayLog.Write(root, "Could not create menu bar icon: " + ex.Message);
+            TrayLog.Write(root, "Could not create tray icon: " + ex.Message);
             return null;
         }
     }

@@ -88,6 +88,7 @@ internal sealed partial class HostWindow : Window
     private readonly Button _hubUnlink;
     private readonly Button _english = Ui.Button("English");
     private readonly Button _vietnamese = Ui.Button("Tiếng Việt");
+    private readonly TextBlock _keepRunningHint;
     private readonly List<TextBlock> _lockHints = [];
     private readonly List<Control> _lockedRows = [];
 
@@ -287,11 +288,19 @@ internal sealed partial class HostWindow : Window
         this.Register("settings-language", this._english);
         this.Register("settings-language", this._vietnamese);
         var language = Ui.CardOf(Ui.Card, this.Heading("Language", "Ngôn ngữ"), Ui.Flow(this._english, this._vietnamese));
+        this._keepRunningHint = this.Say(
+            "Open HNMO again to show this window again.",
+            "Mở lại HNMO để hiện lại cửa sổ này.",
+            11.5,
+            Ui.Muted);
+        this._keepRunningHint.Margin = new Thickness(26, 0, 0, 4);
+        this._keepRunningHint.IsVisible = !OperatingSystem.IsMacOS();
         var options = this.LockablePage(
             Ui.CardOf(
                 Ui.Card,
                 this.Heading("Window and alerts", "Cửa sổ và thông báo"),
                 this.Setting("Keep running when this window closes", "Tiếp tục chạy khi đóng cửa sổ này", settings.KeepRunningOnClose, v => settings.KeepRunningOnClose = v),
+                this._keepRunningHint,
                 this.Setting("Desktop alert: realm stopped or restarted", "Thông báo trên máy: realm dừng hoặc khởi động lại", settings.AlertRealmStoppedOrRestarted, v => settings.AlertRealmStoppedOrRestarted = v),
                 this.Setting("Desktop alert: backup failed", "Thông báo trên máy: sao lưu thất bại", settings.AlertBackupFailed, v => settings.AlertBackupFailed = v),
                 this.Setting("Desktop alert: disk low", "Thông báo trên máy: ổ đĩa sắp đầy", settings.AlertDiskLow, v => settings.AlertDiskLow = v),
@@ -382,6 +391,10 @@ internal sealed partial class HostWindow : Window
 
     /// <summary>Gets the names of the seasons which didn't start or have a closed port.</summary>
     internal IReadOnlyList<string> SeasonsNotOpen => this._data?.Realms.Where(r => r.NotOpen).Select(r => r.Name).ToList() ?? [];
+
+    internal TextBlock KeepRunningHintControl => this._keepRunningHint;
+
+    internal void SetTrayAvailable(bool available) => this._keepRunningHint.IsVisible = !available;
 
     private bool HnmoUp => !this._session.StoppedByHost && this._session.Status is not (TrayStatus.Stopping or TrayStatus.Stopped);
 
