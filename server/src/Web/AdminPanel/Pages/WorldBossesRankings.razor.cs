@@ -281,7 +281,6 @@ public partial class WorldBossesRankings : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading the world bosses configuration.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
@@ -387,7 +386,6 @@ public partial class WorldBossesRankings : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error spawning the world boss {Boss}.", boss.Id);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
     }
@@ -421,7 +419,6 @@ public partial class WorldBossesRankings : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving the world bosses configuration.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally

@@ -269,7 +269,6 @@ public partial class S6Events : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading S6Events configuration.");
             this._statusIsError = true;
             this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
@@ -312,7 +311,6 @@ public partial class S6Events : ComponentBase
         catch (Exception ex)
         {
             this._switches.TakeBack();
-            this.Logger.LogError(ex, "Error saving S6Events configuration.");
             this._statusIsError = true;
             this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));

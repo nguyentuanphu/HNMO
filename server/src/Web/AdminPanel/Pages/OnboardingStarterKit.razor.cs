@@ -338,7 +338,6 @@ public partial class OnboardingStarterKit : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading the onboarding configuration.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
@@ -699,7 +698,6 @@ public partial class OnboardingStarterKit : ComponentBase
         catch (Exception ex)
         {
             this._switches.TakeBack();
-            this.Logger.LogError(ex, "Error saving the onboarding configuration.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally

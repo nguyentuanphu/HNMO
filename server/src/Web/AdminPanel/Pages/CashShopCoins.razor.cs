@@ -101,7 +101,6 @@ public partial class CashShopCoins : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading the cash shop coins of account {LoginName}.", this.LoginName);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
@@ -200,7 +199,6 @@ public partial class CashShopCoins : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error granting cash shop coins to account {LoginName}.", this.LoginName);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally

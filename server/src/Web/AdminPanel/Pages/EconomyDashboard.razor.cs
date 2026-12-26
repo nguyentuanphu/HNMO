@@ -98,7 +98,6 @@ public partial class EconomyDashboard : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading Economy Dashboard.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
@@ -126,7 +125,6 @@ public partial class EconomyDashboard : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Failed to capture economy snapshot.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
@@ -156,7 +154,6 @@ public partial class EconomyDashboard : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving Economy Dashboard settings.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally

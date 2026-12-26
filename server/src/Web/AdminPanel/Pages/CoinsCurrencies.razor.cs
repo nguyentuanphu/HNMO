@@ -207,7 +207,6 @@ public partial class CoinsCurrencies : ComponentBase
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.Logger.LogError(ex, "Could not load the settings of {PlugIn}.", stored.PlugInType.Name);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
             stored.Settings = null;
         }
@@ -272,8 +271,12 @@ public partial class CoinsCurrencies : ComponentBase
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.Logger.LogError(ex, "Could not save the settings of {PlugIn}.", stored.PlugInType.Name);
-            return AdminHostError.ForHost(ex, this.Logger);
+            return AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                $"Could not save the settings of {stored.PlugInType.Name}.",
+                $"{title}: Could not save the settings. Check the server logs and try again.",
+                $"{title}: Không lưu được cài đặt. Vui lòng kiểm tra nhật ký server và thử lại.");
         }
     }
 

@@ -157,7 +157,6 @@ public partial class Timetable
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading the timetable.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
@@ -262,7 +261,6 @@ public partial class Timetable
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving the timetable.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally

@@ -96,7 +96,6 @@ public partial class NewsManager : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Failed to load news posts.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
@@ -159,7 +158,6 @@ public partial class NewsManager : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving news settings.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
@@ -220,7 +218,6 @@ public partial class NewsManager : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving news post.");
             this._formError = AdminHostError.ForHost(ex, this.Logger);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }

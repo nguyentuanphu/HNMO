@@ -162,7 +162,18 @@
         }
         catch (Exception ex) when (ex is AdminOperationException or System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
         {
-            this._error = (AdminHostError.ForHost(ex, this.Logger), AdminHostError.ForHost(ex, this.Logger));
+            if (ex is AdminOperationException)
+            {
+                var msg = AdminHostError.ForHost(ex, this.Logger, "Account login update failed");
+                this._error = (msg, msg);
+            }
+            else
+            {
+                this.Logger.LogError(ex, "Account login update failed");
+                this._error = (
+                    "That didn't work. Check the server logs and try again.",
+                    "Không thực hiện được. Vui lòng kiểm tra nhật ký server và thử lại.");
+            }
         }
         finally
         {

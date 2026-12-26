@@ -70,7 +70,12 @@ public partial class PaymentsOverview
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            this._error = L("The list of top-ups could not be read: ", "Không đọc được danh sách nạp: ") + AdminHostError.ForHost(ex, this.Logger);
+            this._error = AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                "Failed to read top-up list",
+                "The list of top-ups could not be read. Check the server logs and try again.",
+                "Không đọc được danh sách nạp. Vui lòng kiểm tra nhật ký server và thử lại.");
         }
     }
 

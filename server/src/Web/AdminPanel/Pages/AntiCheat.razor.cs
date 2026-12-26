@@ -94,7 +94,6 @@ public partial class AntiCheat : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading AntiCheat configuration.");
             this._statusIsError = true;
             this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
@@ -136,7 +135,6 @@ public partial class AntiCheat : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving AntiCheat configuration.");
             this._statusIsError = true;
             this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));

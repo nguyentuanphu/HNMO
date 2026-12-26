@@ -237,7 +237,6 @@ public partial class VaultChaosRewards : ComponentBase
             }
 
             this._loadError = true;
-            this.Logger.LogError(ex, "Error loading Chaos/Vault/Rewards page.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
@@ -386,7 +385,6 @@ public partial class VaultChaosRewards : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving event rewards.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
@@ -409,7 +407,6 @@ public partial class VaultChaosRewards : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Failed saving plugin configuration.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally

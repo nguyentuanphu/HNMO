@@ -97,7 +97,6 @@ public sealed partial class Install
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error during the installation of the database.");
             this.ErrorMessage = AdminHostError.ForHost(ex, this.Logger);
         }
         finally

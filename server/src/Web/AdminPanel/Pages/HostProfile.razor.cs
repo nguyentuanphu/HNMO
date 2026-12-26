@@ -213,7 +213,6 @@ public partial class HostProfile : ComponentBase, IDisposable
             this._loadError = L(
                 "Host profile settings could not be read. Check the file permissions and reload.",
                 "Không thể đọc tệp cài đặt hồ sơ máy chủ. Hãy kiểm tra quyền truy cập tệp rồi tải lại.");
-            this.Logger.LogError(ex, "The host profile could not be loaded.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally

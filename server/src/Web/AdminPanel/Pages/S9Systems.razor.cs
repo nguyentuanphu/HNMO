@@ -176,10 +176,14 @@ public partial class S9Systems : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading Season 9 systems settings.");
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this._statusMessage = AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                "Error loading Season 9 systems settings",
+                "The Season 9 tables couldn't be read. Check the server logs and try again.",
+                "Không đọc được bảng Season 9. Vui lòng kiểm tra nhật ký server và thử lại.");
+            this.ToastService.ShowError(this._statusMessage);
         }
         finally
         {
@@ -489,9 +493,12 @@ public partial class S9Systems : ComponentBase
         catch (Exception ex) when (ex is FormatException or OverflowException)
         {
             this._statusIsError = true;
-            this._statusMessage = this.T(
-                AdminHostError.ForHost(ex, this.Logger),
-                AdminHostError.ForHost(ex, this.Logger));
+            this._statusMessage = AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                "Invalid Season 9 systems numeric input",
+                "One of the numbers is invalid. Check your input and try again.",
+                "Một trong các giá trị số không hợp lệ. Vui lòng kiểm tra lại và thử lại.");
             this.ToastService.ShowError(this._statusMessage);
             this._isSaving = false;
             return false;
@@ -530,10 +537,9 @@ public partial class S9Systems : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving Season 9 systems settings.");
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger, "Error saving Season 9 systems settings.");
+            this.ToastService.ShowError(this._statusMessage);
         }
         finally
         {

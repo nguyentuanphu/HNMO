@@ -210,7 +210,6 @@ public partial class S9Events : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading Season 9 event settings.");
             this._statusIsError = true;
             this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
@@ -289,7 +288,6 @@ public partial class S9Events : ComponentBase
         catch (Exception ex)
         {
             this._switches.TakeBack();
-            this.Logger.LogError(ex, "Error saving Season 9 event settings.");
             this._statusIsError = true;
             this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));

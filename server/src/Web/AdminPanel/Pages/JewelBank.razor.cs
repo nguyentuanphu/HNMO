@@ -177,7 +177,6 @@ public partial class JewelBank : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading Jewel Bank settings.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
@@ -209,7 +208,6 @@ public partial class JewelBank : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading Jewel Bank balances of an account.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
     }
@@ -239,7 +237,6 @@ public partial class JewelBank : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error importing Jewel Bank JSON data.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
@@ -270,7 +267,6 @@ public partial class JewelBank : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving Jewel Bank settings.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally

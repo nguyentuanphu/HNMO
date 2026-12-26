@@ -116,7 +116,6 @@ public partial class Marriage
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading Marriage configuration.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
@@ -143,7 +142,6 @@ public partial class Marriage
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving Marriage settings.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally

@@ -529,7 +529,6 @@ public partial class EditItemDrops : ComponentBase, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "An unexpected error occurred on save: {Message}", ex.Message);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
     }

@@ -242,9 +242,15 @@ public partial class LoginLimits : ComponentBase
         catch (Exception ex) when (ex is AdminOperationException or InvalidOperationException or JsonException)
         {
             await this.LoadAntiCheatStatusAsync().ConfigureAwait(true);
+            var detail = AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                "Anti-Cheat enforcement update failed after saving login limits",
+                "Check the server logs and try again.",
+                "Vui lòng kiểm tra nhật ký server và thử lại.");
             this.ReportError(L(
-                AdminHostError.ForHost(ex, this.Logger),
-                AdminHostError.ForHost(ex, this.Logger)));
+                $"Settings were saved to login-limits.json only, but Anti-Cheat enforcement could not be enabled: {detail}",
+                $"Đã lưu cài đặt vào login-limits.json, nhưng không thể bật thực thi Anti-Cheat: {detail}"));
         }
         finally
         {

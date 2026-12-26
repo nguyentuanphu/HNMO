@@ -64,7 +64,12 @@
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                "Could not save new entry",
+                "Could not save the new entry. Check the server logs and try again.",
+                "Không lưu được mục mới. Vui lòng kiểm tra nhật ký server và thử lại."));
         }
     }
 

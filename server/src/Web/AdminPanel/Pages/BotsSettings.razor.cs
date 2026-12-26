@@ -108,7 +108,6 @@ public partial class BotsSettings : ComponentBase
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.Logger.LogError(ex, "Error loading Bots settings.");
             this._configuration = new BotConfiguration();
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
@@ -203,7 +202,6 @@ public partial class BotsSettings : ComponentBase
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.Logger.LogError(ex, "Error saving Bots settings.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally

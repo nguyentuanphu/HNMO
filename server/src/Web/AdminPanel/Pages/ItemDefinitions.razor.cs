@@ -103,9 +103,9 @@ public partial class ItemDefinitions : ComponentBase
 
     private string SafeErrorMessage(Exception ex)
     {
-        var scrubbed = FolderSeatStatus.ScrubPaths(AdminHostError.ForHost(ex, this.Logger), this._resolvedDataRoot, this.HostSettingsService.SettingsFilePath, ItemDefinitionStateStore.FilePath);
+        var scrubbed = FolderSeatStatus.ScrubPaths(ex.Message, this._resolvedDataRoot, this.HostSettingsService.SettingsFilePath, ItemDefinitionStateStore.FilePath);
         this._statusErrorDetail = this.IsHostComputer && !string.Equals(ex.Message, scrubbed, StringComparison.Ordinal)
-            ? AdminHostError.ForHost(ex, this.Logger)
+            ? ex.Message
             : null;
         return scrubbed;
     }

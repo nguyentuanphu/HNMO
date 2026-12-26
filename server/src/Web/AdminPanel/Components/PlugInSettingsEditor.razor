@@ -220,7 +220,6 @@
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.Logger.LogError(ex, "Could not load the settings of {PlugIn}.", this.PlugInType.Name);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
             this._configuration = null;
         }
@@ -271,7 +270,6 @@
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.Logger.LogError(ex, "Could not save the settings of {PlugIn}.", this.PlugInType.Name);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally

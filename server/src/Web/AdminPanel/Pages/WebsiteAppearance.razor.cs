@@ -78,7 +78,6 @@ public partial class WebsiteAppearance : ComponentBase
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.Text.Json.JsonException)
         {
-            this.Logger.LogError(ex, "The website appearance could not be loaded.");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally

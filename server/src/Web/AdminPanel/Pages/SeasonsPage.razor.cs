@@ -681,9 +681,12 @@ public partial class SeasonsPage : IDisposable
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             this._statusMessage = null;
-            this._errors.Add(isVi
-                ? AdminHostError.ForHost(ex, this.Logger)
-                : AdminHostError.ForHost(ex, this.Logger));
+            this._errors.Add(AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                $"Could not reach launcher to restart {displayName}",
+                $"Could not reach launcher to restart {displayName}.",
+                $"Không kết nối được trình khởi chạy để khởi động lại {displayName}."));
         }
     }
 
@@ -992,7 +995,12 @@ public partial class SeasonsPage : IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            this._errors.Add(L(AdminHostError.ForHost(ex, this.Logger), AdminHostError.ForHost(ex, this.Logger)));
+            this._errors.Add(AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                "Could not reach launcher",
+                "Could not reach the launcher.",
+                "Không kết nối được trình khởi chạy."));
         }
     }
 

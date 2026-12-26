@@ -89,7 +89,6 @@ public partial class RateTuning : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading RateTuning configuration.");
             this._statusIsError = true;
             this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
@@ -136,7 +135,6 @@ public partial class RateTuning : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving RateTuning configuration.");
             this._statusIsError = true;
             this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));

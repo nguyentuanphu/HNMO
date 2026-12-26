@@ -372,7 +372,6 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            this.Logger?.LogError(ex, $"Error during saving {this.Id}");
             var text = AdminHostError.ForHost(ex, this.Logger ?? NullLogger<EditBase>.Instance);
             this.ToastService.ShowError(text);
         }

@@ -66,7 +66,12 @@ public partial class ItemTrace : ComponentBase
         }
         catch (Exception ex)
         {
-            this._searchError = this.L("The trace could not be read: ", "Không đọc được dữ liệu truy vết: ") + AdminHostError.ForHost(ex, this.Logger);
+            this._searchError = AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                "Failed to read item trace",
+                "The trace could not be read. Check the server logs and try again.",
+                "Không đọc được dữ liệu truy vết. Vui lòng kiểm tra nhật ký server và thử lại.");
         }
         finally
         {

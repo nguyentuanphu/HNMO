@@ -43,5 +43,5 @@ public static class AdminHostError
             logger,
             actionContext,
             "That action could not be completed. Check the server logs and try again.",
-            "Không thể thực hiện thao tác này. Vui lòng kiểm tra nhật ký máy chủ và thử lại.");
+            "Không thể thực hiện thao tác này. Vui lòng kiểm tra nhật ký server và thử lại.");
 }

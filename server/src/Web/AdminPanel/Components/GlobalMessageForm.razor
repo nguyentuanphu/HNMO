@@ -125,7 +125,12 @@
             catch (Exception ex)
             {
                 // Per-server catch so one failing server does not abort the broadcast to the rest.
-                this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+                this.ToastService.ShowError(AdminHostError.ForHost(
+                    ex,
+                    this.Logger,
+                    $"Global message send failed for {server.Description}",
+                    $"Failed to send the message to {server.Description}. Check the server logs and try again.",
+                    $"Gửi thông báo đến {server.Description} thất bại. Vui lòng kiểm tra nhật ký server và thử lại."));
             }
         }
 

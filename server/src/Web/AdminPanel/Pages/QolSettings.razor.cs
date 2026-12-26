@@ -174,7 +174,6 @@ public partial class QolSettings : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading QolSettings configuration.");
             this._statusIsError = true;
             this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
@@ -216,7 +215,6 @@ public partial class QolSettings : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving QolSettings configuration.");
             this._statusIsError = true;
             this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));

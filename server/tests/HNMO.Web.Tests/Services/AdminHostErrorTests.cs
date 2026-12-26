@@ -79,7 +79,14 @@ public sealed class AdminHostErrorTests
                         continue;
                     }
 
-                    if (Regex.IsMatch(line, @"Log(Error|Warning|Information|Debug)|ScrubEditorError|IsHostComputer"))
+                    if (Regex.IsMatch(line, @"Log(Error|Warning|Information|Debug)|ScrubEditorError|ScrubErrorMessage|ScrubPaths|IsHostComputer"))
+                    {
+                        continue;
+                    }
+
+                    var hostCtxStart = Math.Max(0, i - 2);
+                    var hostCtx = string.Join('\n', lines[hostCtxStart..(i + 1)]);
+                    if (hostCtx.Contains("IsHostComputer", StringComparison.Ordinal))
                     {
                         continue;
                     }
@@ -100,6 +107,16 @@ public sealed class AdminHostErrorTests
                     if (Regex.IsMatch(lines[i], @"AdminHostError\.ForHost\([^)]*,\s*null\b"))
                     {
                         offenders.Add($"{Path.GetRelativePath(root, file)}:{i + 1}: null logger passed to AdminHostError.ForHost");
+                    }
+                }
+
+                var bytes = File.ReadAllBytes(file);
+                for (var b = 1; b <= bytes.Length - 3; b++)
+                {
+                    if (bytes[b] == 0xEF && bytes[b + 1] == 0xBB && bytes[b + 2] == 0xBF)
+                    {
+                        offenders.Add($"{Path.GetRelativePath(root, file)}: mid-file UTF-8 BOM at byte {b}");
+                        break;
                     }
                 }
             }

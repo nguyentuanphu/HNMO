@@ -308,7 +308,6 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error during saving");
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
     }
