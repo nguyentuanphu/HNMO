@@ -76,6 +76,7 @@ public sealed class HolidayGiftsTests
 
         using var ctx = new BunitContext();
         ctx.Services.AddSingleton<IDataSource<GameConfiguration>>(new FakeDataSource(config));
+        ctx.Services.AddSingleton<IPersistenceContextProvider>(provider);
         ctx.Services.AddSingleton<IEnumerable<IGameServer>>([]);
         ctx.Services.AddSingleton<ILoginServer>((ILoginServer)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(FakeLoginServer)));
         ctx.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<HolidayGifts>>(Microsoft.Extensions.Logging.Abstractions.NullLogger<HolidayGifts>.Instance);

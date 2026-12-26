@@ -20,6 +20,7 @@ using HNMO.GameLogic.PlugIns.HolidayGifts;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -35,6 +36,7 @@ public partial class HolidayGifts : ComponentBase
     private readonly List<MiniGameButton> _events = [];
     private GameConfiguration? _config;
     private PlugInConfiguration? _plugInConfig;
+    private PlugInSettingsEdit? _edit;
     private HolidayGiftsConfiguration _holidayConfig = new();
     private bool _loading = true;
     private bool _saving;
@@ -47,6 +49,9 @@ public partial class HolidayGifts : ComponentBase
 
     [Inject]
     private IDataSource<GameConfiguration> DataSource { get; set; } = null!;
+
+    [Inject]
+    private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
 
     [Inject]
     private PluginWriteOperations PluginOperations { get; set; } = null!;
@@ -81,18 +86,28 @@ public partial class HolidayGifts : ComponentBase
 
             var plugInId = typeof(HolidayGiftsPlugIn).GUID;
             this._plugInConfig = this._config.PlugInConfigurations.FirstOrDefault(p => p.TypeId == plugInId);
+            HolidayGiftsConfiguration? savedConfig = null;
+            var isOn = this._plugInConfig?.IsActive ?? true;
             if (this._plugInConfig is not null && !string.IsNullOrWhiteSpace(this._plugInConfig.CustomConfiguration))
             {
-                try
-                {
-                    this._holidayConfig = JsonSerializer.Deserialize<HolidayGiftsConfiguration>(this._plugInConfig.CustomConfiguration) ?? new();
-                }
-                catch (JsonException ex)
-                {
-                    this.Logger.LogWarning(ex, "HolidayGifts custom configuration was not JSON; using defaults.");
-                    this._holidayConfig = new();
-                }
+                savedConfig = PlugInSettings.Parse<HolidayGiftsConfiguration>(this._plugInConfig.CustomConfiguration);
             }
+
+            this._holidayConfig = savedConfig is not null
+                ? new HolidayGiftsConfiguration
+                {
+                    Rules = savedConfig.Rules.Select(r => new HolidayGiftDropRule
+                    {
+                        Key = r.Key,
+                        Enabled = r.Enabled,
+                        DropRatePercent = r.DropRatePercent,
+                        MapNumbers = [.. r.MapNumbers],
+                        FirstDay = r.FirstDay,
+                        LastDay = r.LastDay,
+                    }).ToList(),
+                }
+                : new HolidayGiftsConfiguration();
+            this._edit = PlugInSettingsEdit.Of(typeof(HolidayGiftsPlugIn), savedConfig, isOn, this._holidayConfig);
 
             var isClassic = HnmoSeasonInstance.IsClassic;
             this._rows.Clear();
@@ -307,14 +322,11 @@ public partial class HolidayGifts : ComponentBase
                 return;
             }
 
-            var updated = new HolidayGiftsConfiguration
+            this._holidayConfig.Rules = this._rows.Select(r => r.Rule).ToList();
+            if (this._edit is not null)
             {
-                Rules = this._rows.Select(r => r.Rule).ToList(),
-            };
-            var json = JsonSerializer.Serialize(updated);
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(this._plugInConfig.GetId(), updated, json, apply: false, confirmationToken: null, CancellationToken.None).ConfigureAwait(true);
-            var token = preview["confirmationToken"]?.GetValue<string>();
-            await this.PluginOperations.ReplaceFromPanelAsync(this._plugInConfig.GetId(), updated, json, apply: true, confirmationToken: token, CancellationToken.None).ConfigureAwait(true);
+                await this._edit.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, this._holidayConfig, isOn: true).ConfigureAwait(true);
+            }
             this._statusMessage = L("Holiday gift drop settings saved.", "Đã lưu cài đặt rớt quà lễ hội.");
         }
         catch (Exception ex)
