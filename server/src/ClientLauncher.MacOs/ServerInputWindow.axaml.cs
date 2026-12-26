@@ -31,7 +31,8 @@ public sealed partial class ServerInputWindow : Window
     /// Initializes a new instance of the <see cref="ServerInputWindow"/> class.
     /// </summary>
     /// <param name="language">Active launcher UI language.</param>
-    public ServerInputWindow(LauncherLanguage language)
+    /// <param name="palette">Optional active brand palette.</param>
+    public ServerInputWindow(LauncherLanguage language, LauncherBrandPalette? palette = null)
     {
         this.InitializeComponent();
         this._language = language;
@@ -60,6 +61,8 @@ public sealed partial class ServerInputWindow : Window
             confirm.Content = LauncherLocalization.Get("AddServerButton", language);
             confirm.Click += (_, _) => this.TryConfirm();
         }
+
+        LauncherThemeColors.ApplyWindowPalette(this, palette ?? LauncherBrandPalette.Default);
     }
 
     /// <summary>

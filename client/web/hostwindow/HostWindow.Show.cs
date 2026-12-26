@@ -47,7 +47,7 @@ internal sealed partial class HostWindow
             return;
         }
 
-        if (control is Border border && border.Background is ISolidColorBrush sb)
+        if (control is Border border && border.Tag is not ThemeRole && border.Background is ISolidColorBrush sb)
         {
             var cardColor = ((ISolidColorBrush)Ui.Card).Color;
             var innerColor = ((ISolidColorBrush)Ui.CardInner).Color;
@@ -145,9 +145,24 @@ internal sealed partial class HostWindow
             nextMuted);
         Ui.Style(this._english, this.Language == "vi" ? ButtonKind.Normal : ButtonKind.Primary, next);
         Ui.Style(this._vietnamese, this.Language == "vi" ? ButtonKind.Primary : ButtonKind.Normal, next);
+        this._startBar.Foreground = Ui.GreenFor(next);
+        this._startBar.Background = Ui.TrackFor(next);
+        this._statusLine.Foreground = Ui.AmberFor(next);
+        this._outsideResult.Foreground = Ui.AmberFor(next);
+        this._relayText.Foreground = Ui.NoticeForeFor(next);
+        this._countdownText.Foreground = Ui.NoticeForeFor(next);
+        this._errorText.Foreground = Ui.RedFor(next);
+        foreach (var hint in this._lockHints)
+        {
+            hint.Foreground = Ui.AmberFor(next);
+        }
+
+        this._footerBorder.Background = nextWindow;
+        this._footerBorder.BorderBrush = nextLine;
         this.StyleMenuButtons();
         this._footer.Foreground = nextMuted;
         this._footer.IsVisible = true;
+        this.ShowAll();
     }
 
     private void ApplyThemeToAvaloniaTree(
@@ -193,6 +208,23 @@ internal sealed partial class HostWindow
                     break;
                 case ThemeRole.Window:
                     border.Background = nextWindow;
+                    if (border.BorderThickness.Top > 0 || border.BorderThickness.Bottom > 0)
+                    {
+                        border.BorderBrush = nextLine;
+                    }
+
+                    break;
+                case ThemeRole.GreenCard:
+                    border.Background = Ui.GreenBackFor(next);
+                    border.BorderBrush = Ui.GreenBorderFor(next);
+                    break;
+                case ThemeRole.RedCard:
+                    border.Background = Ui.RedBackFor(next);
+                    border.BorderBrush = Ui.RedBorderFor(next);
+                    break;
+                case ThemeRole.NoticeCard:
+                    border.Background = Ui.NoticeBackFor(next);
+                    border.BorderBrush = Ui.NoticeBorderFor(next);
                     break;
             }
         }
@@ -353,11 +385,13 @@ internal sealed partial class HostWindow
         this.AddRecent(TrayState.StatusText(status, this.SeasonsNotOpen.Count, this.Language));
         if (status == TrayStatus.Stopping)
         {
-            this.ShowResult(TrayState.StoppingProgressText(0, this.Language), Ui.Amber);
+            this._showingStoppingResult = true;
+            this.ShowResult(TrayState.StoppingProgressText(0, this.Language), Ui.AmberFor(this._theme));
         }
-        else if (this._result.Foreground == Ui.Amber)
+        else if (this._showingStoppingResult)
         {
-            this.ShowResult(string.Empty, Ui.Muted);
+            this._showingStoppingResult = false;
+            this.ShowResult(string.Empty, Ui.MutedFor(this._theme));
         }
 
         this.ShowAll();
@@ -418,7 +452,7 @@ internal sealed partial class HostWindow
     private void ShowHeader()
     {
         var (badge, tone) = TrayState.ResolveHostBadge(this._session.Status, this._data?.DesktopReady, this._data?.WebGameReady == true, this._data?.Maintenance == true, this.Language);
-        var (back, fore) = Ui.Tone(tone);
+        var (back, fore) = Ui.Tone(tone, this._theme);
         this._badge.Set("●  " + badge, back, fore);
         if (this._data is null)
         {
@@ -454,7 +488,7 @@ internal sealed partial class HostWindow
         this._runningBelow.Text = realms.Count > 0 ? string.Join(" · ", realms.Select(r => r.Name)) : this.WaitingText();
         var last = this._data?.LastBackup;
         this._backup.Text = last is null ? "—" : TrayState.FormatBackupClockTime(last.Created);
-        this._backupBelow.Text = last is null ? this.T("Host local time", "Giờ trên máy host") : TrayState.FormatBackupDumpBadge(last.HasDump, this.Language);
+        this._backupBelow.Text = last is null ? this.T("Host local time", "Giờ trên máy chủ") : TrayState.FormatBackupDumpBadge(last.HasDump, this.Language);
         this.SetText("online-players", $"Online players ({this._data?.Online ?? 0})", $"Người chơi online ({this._data?.Online ?? 0})");
     }
 
@@ -467,7 +501,7 @@ internal sealed partial class HostWindow
     // Rows are only built anew when they differ, so that nothing flickers or loses the keyboard.
     private bool Changed(string list, string content)
     {
-        content = this.Language + "\n" + content;
+        content = $"{this.Language}|{Ui.IsLight(this._theme)}\n{content}";
         if (this._shown.TryGetValue(list, out var shown) && shown == content)
         {
             return false;
@@ -495,7 +529,7 @@ internal sealed partial class HostWindow
             {
                 if (rows.Children.Count == 0)
                 {
-                    rows.Children.Add(Ui.Text(this.WaitingText(), 12, this._summaryError is null ? Ui.Muted : Ui.Amber));
+                    rows.Children.Add(Ui.Text(this.WaitingText(), 12, this._summaryError is null ? Ui.MutedFor(this._theme) : Ui.AmberFor(this._theme)));
                 }
             }
         }
@@ -504,7 +538,7 @@ internal sealed partial class HostWindow
         {
             var realm = realms.FirstOrDefault(r => Same(r.Season, season));
             var state = this.HnmoUp ? realm?.State ?? "off" : "off";
-            var (back, fore) = Ui.RealmTone(state);
+            var (back, fore) = Ui.RealmTone(state, this._theme);
             pill.Set(TrayState.RealmStateLabel(state, realm?.Elapsed, this.Language), back, fore);
             below.Text = state == "ready"
                 ? this.T($"{realm?.Online ?? 0} players online", $"{realm?.Online ?? 0} người chơi online")
@@ -542,16 +576,16 @@ internal sealed partial class HostWindow
 
         if (realm?.ClosedPortsEn is { } closedPorts)
         {
-            rows.Add(Ui.Text(this.T(closedPorts, realm.ClosedPortsVi ?? closedPorts), 11.5, Ui.Amber));
+            rows.Add(Ui.Text(this.T(closedPorts, realm.ClosedPortsVi ?? closedPorts), 11.5, Ui.AmberFor(this._theme)));
         }
         else if (TrayState.DownReasonText(realm?.DownReason, this.Language) is { } reason)
         {
-            rows.Add(Ui.Text(reason, 11.5, Ui.Amber));
+            rows.Add(Ui.Text(reason, 11.5, Ui.AmberFor(this._theme)));
         }
 
         if (withSwitch && choice is { CanToggle: false } && choice.Reason(this.Language) is { Length: > 0 } why)
         {
-            rows.Add(Ui.Text((choice.Enabled ? this.T("Can't turn off: ", "Không tắt được: ") : this.T("Can't turn on: ", "Không bật được: ")) + why, 11.5, Ui.Amber));
+            rows.Add(Ui.Text((choice.Enabled ? this.T("Can't turn off: ", "Không tắt được: ") : this.T("Can't turn on: ", "Không bật được: ")) + why, 11.5, Ui.AmberFor(this._theme)));
         }
 
         return this.InnerCard([.. rows]);
@@ -605,7 +639,7 @@ internal sealed partial class HostWindow
 
         if (this._playerRows.Children.Count == 0)
         {
-            this._playerRows.Children.Add(Ui.Text(all.Count == 0 ? this.T("No players online.", "Không có người chơi trực tuyến.") : this.T("No player matches the search.", "Không có người chơi khớp tìm kiếm."), 12, Ui.Muted));
+            this._playerRows.Children.Add(Ui.Text(all.Count == 0 ? this.T("No players online.", "Không có người chơi trực tuyến.") : this.T("No player matches the search.", "Không có người chơi khớp tìm kiếm."), 12, Ui.MutedFor(this._theme)));
         }
 
         this.UpdateButtons();
@@ -631,7 +665,10 @@ internal sealed partial class HostWindow
     private Border BackupCard(BackupRow backup)
     {
         var pill = new Pill { Tag = ThemeRole.Fixed };
-        pill.Set("●  " + TrayState.FormatBackupDumpBadge(backup.HasDump, this.Language), backup.HasDump ? Ui.GreenBack : Ui.AmberBack, backup.HasDump ? Ui.Green : Ui.Amber);
+        pill.Set(
+            "●  " + TrayState.FormatBackupDumpBadge(backup.HasDump, this.Language),
+            backup.HasDump ? Ui.GreenBackFor(this._theme) : Ui.AmberBackFor(this._theme),
+            backup.HasDump ? Ui.GreenFor(this._theme) : Ui.AmberFor(this._theme));
         return this.InnerCard(
             this.DynamicText(backup.FileName, 12, bold: true),
             Ui.Flow(
@@ -650,7 +687,9 @@ internal sealed partial class HostWindow
         var lines = server.Count > 0 ? server : this._recent;
         this._recentText.Text = lines.Count == 0 ? "—" : string.Join('\n', lines.Take(4));
         var all = server.Concat(this._recent.Select(l => this.T("(this window) ", "(cửa sổ này) ") + l)).ToList();
-        this._eventsText.Text = all.Count == 0 ? "—" : string.Join('\n', all);
+        this._eventsText.Text = all.Count == 0
+            ? this.T("No events yet. Actions and server events appear here.", "Chưa có sự kiện nào. Các thao tác và sự kiện của máy chủ sẽ hiện ở đây.")
+            : string.Join('\n', all);
     }
 
     private void ShowConnection()
@@ -666,8 +705,14 @@ internal sealed partial class HostWindow
         this.ShowPhone(data?.Phone ?? PhoneAddresses.None);
         var desktop = data?.DesktopReady == true;
         var web = data?.WebGameReady == true;
-        this._webPill.Set(web ? this.T("Ready", "Sẵn sàng") : desktop ? this.T("Relay error", "Relay lỗi") : this.T("Not ready", "Chưa sẵn sàng"), web ? Ui.GreenBack : Ui.AmberBack, web ? Ui.Green : Ui.Amber);
-        this._desktopPill.Set(desktop ? this.T("Ready", "Sẵn sàng") : this.T("Not ready", "Chưa sẵn sàng"), desktop ? Ui.GreenBack : Ui.AmberBack, desktop ? Ui.Green : Ui.Amber);
+        this._webPill.Set(
+            web ? this.T("Ready", "Sẵn sàng") : desktop ? this.T("Relay error", "Kết nối game web lỗi") : this.T("Not ready", "Chưa sẵn sàng"),
+            web ? Ui.GreenBackFor(this._theme) : Ui.AmberBackFor(this._theme),
+            web ? Ui.GreenFor(this._theme) : Ui.AmberFor(this._theme));
+        this._desktopPill.Set(
+            desktop ? this.T("Ready", "Sẵn sàng") : this.T("Not ready", "Chưa sẵn sàng"),
+            desktop ? Ui.GreenBackFor(this._theme) : Ui.AmberBackFor(this._theme),
+            desktop ? Ui.GreenFor(this._theme) : Ui.AmberFor(this._theme));
         var disk = data?.FreeDiskGb is { } gb ? gb.ToString("F1", CultureInfo.InvariantCulture) + " GB" : "—";
         var ram = data?.RamUsedMb is { } mb ? mb.ToString("F0", CultureInfo.InvariantCulture) + " MB" : "—";
         this._healthText.Text =
@@ -681,7 +726,7 @@ internal sealed partial class HostWindow
     {
         this._homeCode.Set(this.T("Same Wi-Fi", "Cùng Wi-Fi"), phone.HomeUrl, phone.HomeQr, this.T("This computer is in no home network.", "Máy này không ở trong mạng gia đình nào."));
         this._tailscaleCode.Set("Tailscale", phone.TailscaleUrl, phone.TailscaleQr, this.T("Tailscale isn't running on this computer.", "Tailscale không chạy trên máy này."));
-        this.ShowSwitch("show-tailscale", this._showTailscalePill, phone.ShownToPlayers, Ui.GreenBack, Ui.Green);
+        this.ShowSwitch("show-tailscale", this._showTailscalePill, phone.ShownToPlayers, Ui.GreenBackFor(this._theme), Ui.GreenFor(this._theme));
         this._showTailscaleText.Text = phone switch
         {
             { ShownToPlayers: true } => this.T("The players' launcher shows the Tailscale code. It works for phones which joined your Tailscale network.", "Launcher của người chơi hiện mã Tailscale. Mã dùng được cho điện thoại đã vào mạng Tailscale của bạn."),
@@ -704,15 +749,15 @@ internal sealed partial class HostWindow
             false => this.T("Weekend boost is off.", "Không tăng EXP cuối tuần."),
             null => this.T("Weekend boost: status unavailable.", "Tăng EXP cuối tuần: chưa đọc được trạng thái."),
         };
-        this.ShowSwitch("maintenance", this._maintenancePill, this._data?.Maintenance, Ui.AmberBack, Ui.Amber);
-        this.ShowSwitch("weekend-boost", this._boostPill, this._data?.WeekendBoost, Ui.GreenBack, Ui.Green);
+        this.ShowSwitch("maintenance", this._maintenancePill, this._data?.Maintenance, Ui.AmberBackFor(this._theme), Ui.AmberFor(this._theme));
+        this.ShowSwitch("weekend-boost", this._boostPill, this._data?.WeekendBoost, Ui.GreenBackFor(this._theme), Ui.GreenFor(this._theme));
     }
 
     // What is on now stands in the pill, what a click does stands on the button: never both in one label.
     private void ShowSwitch(string key, Pill pill, bool? on, IBrush back, IBrush fore)
     {
         var text = on switch { true => this.T("On", "Đang bật"), false => this.T("Off", "Đang tắt"), null => this.T("Unknown", "Chưa rõ") };
-        pill.Set(text, on == true ? back : Ui.NeutralBack, on == true ? fore : Ui.Muted);
+        pill.Set(text, on == true ? back : Ui.NeutralBackFor(this._theme), on == true ? fore : Ui.MutedFor(this._theme));
         this.SetText(key, on == true ? "Turn off" : "Turn on", on == true ? "Tắt" : "Bật");
     }
 
@@ -732,7 +777,7 @@ internal sealed partial class HostWindow
 
         this._startBar.IsIndeterminate = !failed && (startup is null || startup.Percent <= 0);
         this._startBar.Value = Math.Clamp(startup?.Percent ?? 0, 0, 100);
-        this._startStep.Foreground = failed ? Ui.Red : Ui.Amber;
+        this._startStep.Foreground = failed ? Ui.RedFor(this._theme) : Ui.AmberFor(this._theme);
         this._startStep.Text = failed
             ? string.IsNullOrWhiteSpace(startup!.Error) ? this.T("Start failed. Check save/logs.", "Khởi động thất bại. Xem save/logs.") : startup.Error
             : startup is null
@@ -744,7 +789,7 @@ internal sealed partial class HostWindow
         var time = TrayState.FormatOrDash(this._data?.InterruptedRestoreTime);
         this._restoreText.Text = this.T($"The realms can't start now. Your data from before the restore ({time}) is safe.", $"Hiện chưa bật được cụm nào. Dữ liệu trước khi khôi phục ({time}) vẫn còn.");
         this._signUpCard.IsVisible = this.NoHostAccount;
-        this._relayText.Text = this.T("Web relay not ready. Desktop players can still connect.", "Web relay chưa sẵn sàng. Người chơi desktop vẫn có thể kết nối.");
+        this._relayText.Text = this.T("Web relay not ready. Desktop players can still connect.", "Kết nối game web chưa sẵn sàng. Người chơi desktop vẫn có thể kết nối.");
         this._relayBanner.IsVisible = this._data is { DesktopReady: true, WebGameReady: false } && this.HnmoUp;
         this._countdownBanner.IsVisible = this._data?.RestartAt is not null;
         this.ShowCountdown();

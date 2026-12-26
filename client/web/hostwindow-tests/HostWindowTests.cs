@@ -782,6 +782,76 @@ public sealed class HostWindowTests
         return Task.CompletedTask;
     });
 
+    [Test]
+    public Task LightTheme_AndViCopy_FixNoticeCardsScrollFooterDisabledButtonsAndQrFrame() => this.RunAsync("vi", async (hnmo, session, window) =>
+    {
+        // Before any status event arrives, the empty Events page shows a full sentence (not a bare dash).
+        var initialTexts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? string.Empty).ToList();
+        Assert.That(initialTexts.Any(t => t.Contains("Chưa có sự kiện nào. Các thao tác và sự kiện của máy chủ sẽ hiện ở đây.", StringComparison.Ordinal)), Is.True);
+
+        hnmo.Summary["hostAccountReady"] = false;
+        hnmo.Summary["desktopReady"] = true;
+        hnmo.Summary["webGame"] = false;
+        hnmo.Summary["maintenanceMode"] = null;
+        hnmo.Summary["weekendBoost"] = null;
+        hnmo.Summary["recentEvents"] = new JsonArray();
+        hnmo.Summary["backups"] = new JsonArray();
+        hnmo.Summary["lastBackup"] = null;
+        hnmo.Summary["accentColor"] = "#1E40AF";
+        hnmo.Summary["backgroundColor"] = "#F5F7FA";
+        hnmo.Summary["panelColor"] = "#FFFFFF";
+        hnmo.Summary["textColor"] = "#B0B7C3";
+        hnmo.Summary["showTailscaleToPlayers"] = false;
+        hnmo.Summary["phonePlay"] = JsonNode.Parse("""[{"kind":"home","url":"http://192.168.1.10:8080","qrPng":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}]""");
+        await session.PollAsync();
+
+        static double Lum(Avalonia.Media.Color c) => (0.299 * c.R) + (0.587 * c.G) + (0.114 * c.B);
+
+        // Notice cards switch to light backgrounds with dark readable text.
+        var signUpCard = window.GetVisualDescendants().OfType<Border>().Single(b => b.Tag is ThemeRole.GreenCard);
+        var signUpBg = ((Avalonia.Media.ISolidColorBrush)signUpCard.Background!).Color;
+        Assert.That(Lum(signUpBg), Is.GreaterThan(200));
+        var signUpTexts = signUpCard.GetVisualDescendants().OfType<TextBlock>().Where(t => !string.IsNullOrWhiteSpace(t.Text) && t.FindAncestorOfType<Button>() is null).ToList();
+        Assert.That(signUpTexts, Is.Not.Empty);
+        Assert.That(signUpTexts.All(t => Lum(((Avalonia.Media.ISolidColorBrush)t.Foreground!).Color) < 100), Is.True);
+
+        var noticeBanners = window.GetVisualDescendants().OfType<Border>().Where(b => b.Tag is ThemeRole.NoticeCard && b.IsVisible).ToList();
+        Assert.That(noticeBanners, Is.Not.Empty);
+        Assert.That(noticeBanners.All(b => Lum(((Avalonia.Media.ISolidColorBrush)b.Background!).Color) > 200), Is.True);
+
+        // Outer ScrollViewer holds notices and pages, and footer border stays opaque on top with z-index.
+        var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().First(v => v.IsEffectivelyVisible && v.Content is StackPanel);
+        Assert.That(scroll.ClipToBounds, Is.True);
+        var footerBorder = window.GetVisualDescendants().OfType<Border>().First(b => b.Tag is ThemeRole.Window && b.BorderThickness.Top > 0);
+        Assert.That(footerBorder.ZIndex, Is.GreaterThanOrEqualTo(10));
+        Assert.That(Lum(((Avalonia.Media.ISolidColorBrush)footerBorder.Background!).Color), Is.GreaterThan(200));
+
+        // Unknown maintenance/boost switches are disabled and dimmed.
+        Assert.That(window.Buttons["maintenance"][0].IsEnabled, Is.False);
+        Assert.That(window.Buttons["maintenance"][0].Opacity, Is.LessThan(0.9));
+        Assert.That(window.Buttons["weekend-boost"][0].IsEnabled, Is.False);
+        Assert.That(window.Buttons["weekend-boost"][0].Opacity, Is.LessThan(0.9));
+
+        // VI copy checks (no "tài khoản host", "Giờ trên máy host", "Relay lỗi", or bare "—").
+        var allTexts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? string.Empty).ToList();
+        Assert.That(allTexts.Any(t => t.Contains("Đăng ký tài khoản chủ server trước", StringComparison.Ordinal)), Is.True);
+        Assert.That(allTexts.Any(t => t.Contains("tài khoản host", StringComparison.Ordinal)), Is.False);
+        Assert.That(allTexts.Any(t => t.Contains("Giờ trên máy chủ", StringComparison.Ordinal)), Is.True);
+        Assert.That(allTexts.Any(t => t.Contains("Kết nối game web chưa sẵn sàng.", StringComparison.Ordinal)), Is.True);
+        Assert.That(allTexts.Any(t => t.Contains("Kết nối game web lỗi", StringComparison.Ordinal)), Is.True);
+
+        // QR code frame stays pure white even when switching back to dark theme.
+        var qrFrames = window.GetVisualDescendants().OfType<PhoneCode>().SelectMany(p => p.GetVisualDescendants().OfType<Border>()).Where(b => b.Tag is ThemeRole.Fixed).ToList();
+        Assert.That(qrFrames, Is.Not.Empty);
+        var darkSummary = JsonNode.Parse(hnmo.Summary.ToJsonString())!.AsObject();
+        darkSummary.Remove("accentColor");
+        darkSummary.Remove("backgroundColor");
+        darkSummary.Remove("panelColor");
+        darkSummary.Remove("textColor");
+        window.ApplySummary(System.Text.Json.JsonDocument.Parse(darkSummary.ToJsonString()).RootElement.Clone());
+        Assert.That(qrFrames.All(f => ((Avalonia.Media.ISolidColorBrush)f.Background!).Color == Avalonia.Media.Colors.White), Is.True);
+    });
+
     private Task RunAsync(string language, Func<FakeHnmo, HostSession, HostWindow, Task> test) => this._session.Dispatch(
         async () =>
         {

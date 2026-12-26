@@ -18,7 +18,8 @@ public sealed class PhoneWindow : Window
     /// <summary>Initializes a new instance of the <see cref="PhoneWindow"/> class.</summary>
     /// <param name="server">The server.</param>
     /// <param name="language">The language.</param>
-    public PhoneWindow(SavedServerEntry server, LauncherLanguage language)
+    /// <param name="palette">Optional active brand palette.</param>
+    public PhoneWindow(SavedServerEntry server, LauncherLanguage language, LauncherBrandPalette? palette = null)
     {
         ArgumentNullException.ThrowIfNull(server);
         this.Title = $"{server.Name} — {LauncherLocalization.Get("PhoneTitle", language)}";
@@ -49,16 +50,17 @@ public sealed class PhoneWindow : Window
             Spacing = 12,
             Children =
             {
-                new TextBlock { Text = LauncherLocalization.Get("PhoneHint", language), TextWrapping = TextWrapping.Wrap, MaxWidth = 256 * server.PhonePlay.Count },
+                new TextBlock { Text = LauncherLocalization.Get("PhoneHint", language), TextWrapping = TextWrapping.Wrap, MaxWidth = 268 * server.PhonePlay.Count },
                 cards,
                 close,
             },
         };
+        LauncherThemeColors.ApplyWindowPalette(this, palette ?? LauncherBrandPalette.Default);
     }
 
     private static Border CreateCard(PhonePlayAddress address, LauncherLanguage language)
     {
-        var rows = new StackPanel { Spacing = 8, Width = 220 };
+        var rows = new StackPanel { Spacing = 8, Width = 232 };
         rows.Children.Add(new TextBlock
         {
             Text = address.NeedsTailscale ? "Tailscale" : LauncherLocalization.Get("PhoneHome", language),
@@ -69,7 +71,15 @@ public sealed class PhoneWindow : Window
         {
             var image = new Image { Source = picture, Width = 220, Height = 220 };
             RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.None);
-            rows.Children.Add(image);
+            rows.Children.Add(new Border
+            {
+                Background = Brushes.White,
+                Padding = new Thickness(6),
+                CornerRadius = new CornerRadius(6),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Tag = "QrFrame",
+                Child = image,
+            });
         }
 
         rows.Children.Add(new TextBlock { Text = address.Url, TextWrapping = TextWrapping.Wrap });

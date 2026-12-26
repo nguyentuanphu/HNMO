@@ -15,7 +15,7 @@
     </StackPanel>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-      <StackPanel Spacing="12">
+      <StackPanel Spacing="12" Margin="0,0,14,0">
         <Border x:Name="ReadOnlyWarningBanner" IsVisible="False"
                 Background="#2A2018" BorderBrush="#D96B5E" BorderThickness="1" CornerRadius="8" Padding="10">
           <TextBlock x:Name="ReadOnlyWarningText" TextWrapping="Wrap" Foreground="#F6C8C1" FontSize="12" />

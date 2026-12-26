@@ -393,17 +393,17 @@ internal sealed class HostWindowForm : Form
         this._noAccountCard = new CardPanel(GreenBadgeBg, BgDark) { Margin = new Padding(0, 4, 0, 10), Padding = new Padding(20, 14, 20, 14), Visible = false };
         this._noAccountTitle = NewText(string.Empty, 15f, TextLight, bold: true);
         this._noAccountWhy = NewText(string.Empty, 10f, TextLight);
-        this.Loc(this._noAccountTitle, "Sign up as host first", "Đăng ký tài khoản host trước");
+        this.Loc(this._noAccountTitle, "Sign up as host first", "Đăng ký tài khoản chủ server trước");
         this.Loc(
             this._noAccountWhy,
             "Sign up with Google (recommended) or use the offline host link in the admin panel. The other sections open as soon as your host account is ready.",
-            "Đăng ký bằng Google (khuyên dùng) hoặc dùng liên kết tạo tài khoản host ngoại tuyến trong trang quản trị. Các mục khác sẽ mở ngay khi tài khoản host sẵn sàng.");
+            "Đăng ký bằng Google (khuyên dùng) hoặc dùng liên kết tạo tài khoản chủ server ngoại tuyến trong trang quản trị. Các mục khác sẽ mở ngay khi tài khoản chủ server sẵn sàng.");
         var createRow = NewFlow();
         var createBtn = this.ActionButton("create-account", "Sign up", "Đăng ký", ButtonKind.Primary);
         createBtn.Font = UiFont(11f, FontStyle.Bold);
         createBtn.EnabledChanged += (_, _) => createBtn.Font = UiFont(11f, FontStyle.Bold);
         createBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account", offline: false);
-        var offlineCreateBtn = this.ActionButton("create-account-offline", "Offline host sign-up", "Đăng ký tài khoản host ngoại tuyến", ButtonKind.Normal);
+        var offlineCreateBtn = this.ActionButton("create-account-offline", "Offline host sign-up", "Đăng ký tài khoản chủ server ngoại tuyến", ButtonKind.Normal);
         offlineCreateBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account-offline", offline: true);
         createRow.Controls.AddRange([createBtn, offlineCreateBtn]);
         this._noAccountCard.AddRow(this._noAccountTitle);
@@ -524,7 +524,7 @@ internal sealed class HostWindowForm : Form
         this._kpiTable = new EqualColumns { BackColor = BgDark };
         (var kpi1, this._kpiOnlineTitle, this._kpiOnline, this._kpiOnlineSub) = this.BuildKpiCard("Players online", "Người chơi online", "0", "Across running realms", "Tổng các realm đang chạy");
         (var kpi2, this._kpiRealmsTitle, this._kpiRealms, this._kpiRealmsSub) = this.BuildKpiCard("Realms running", "Realm đang chạy", "0/0", "Waiting for host status...", "Đang chờ trạng thái máy chủ...");
-        (var kpi3, this._kpiBackupTitle, this._kpiBackup, this._kpiBackupSub) = this.BuildKpiCard("Last backup", "Sao lưu gần nhất", "—", "Host local time", "Giờ trên máy host");
+        (var kpi3, this._kpiBackupTitle, this._kpiBackup, this._kpiBackupSub) = this.BuildKpiCard("Last backup", "Sao lưu gần nhất", "—", "Host local time", "Giờ trên máy chủ");
         this._kpiTable.Controls.AddRange([kpi1, kpi2, kpi3]);
         AddRow(overview, this._kpiTable, bottomGap: 12);
 
@@ -1300,7 +1300,7 @@ internal sealed class HostWindowForm : Form
         this._kpiBackup.Text = latestBackup is not null ? TrayState.FormatBackupClockTime(latestBackup.CreatedSydney) : "—";
         this._kpiBackupSub.Text = latestBackup is not null
             ? TrayState.FormatBackupDumpBadge(latestBackup.HasDatabaseDump, this.CurrentLanguage)
-            : this.T("Host local time", "Giờ trên máy host");
+            : this.T("Host local time", "Giờ trên máy chủ");
 
         // Recent events from HNMO
         this._serverEvents.Clear();
@@ -1421,7 +1421,7 @@ internal sealed class HostWindowForm : Form
             this._kpiRealmsSub.Text = this._summaryError is { } err
                 ? TrayState.SummaryErrorText(err, this.CurrentLanguage)
                 : this.T("Waiting for host status...", "Đang chờ trạng thái máy chủ...");
-            this._kpiBackupSub.Text = this.T("Host local time", "Giờ trên máy host");
+            this._kpiBackupSub.Text = this.T("Host local time", "Giờ trên máy chủ");
             this.ApplyStateTexts();
             this.RenderAllLists();
             this.UpdateStatusLine();
@@ -1489,7 +1489,7 @@ internal sealed class HostWindowForm : Form
     private static readonly int[] AccountLockedSections = [SectionPlayers, SectionConnection, SectionEvents, SectionSettings];
 
     private void OpenCreateHostAccount(string key, bool offline = false) =>
-        this.RunLocal(key, this.T("Opened the host sign-up page.", "Đã mở trang đăng ký tài khoản host."), () => this._tray.OpenCreateHostAccountPage(offline));
+        this.RunLocal(key, this.T("Opened the host sign-up page.", "Đã mở trang đăng ký tài khoản chủ server."), () => this._tray.OpenCreateHostAccountPage(offline));
 
     /// <summary>
     /// No host account yet (owner 21 Dec / i349): Admin panel becomes "Sign up" / "Đăng ký", and Players, Connection, Events and
@@ -1521,7 +1521,7 @@ internal sealed class HostWindowForm : Form
             {
                 var hint = NewText(string.Empty, 10.5f, AmberAccent, bold: true);
                 hint.Margin = new Padding(0, 0, 0, 10);
-                this.Loc(hint, "Create the host account first", "Tạo tài khoản host trước");
+                this.Loc(hint, "Create the host account first", "Tạo tài khoản chủ server trước");
                 stack.AddRow(hint);
                 stack.Controls.SetChildIndex(hint, 0);
                 this._lockHints.Add(hint);
@@ -1735,7 +1735,7 @@ internal sealed class HostWindowForm : Form
         }
         else if (desktopReady)
         {
-            SetPill(this._webConnBadge, this.T("Relay error", "Relay lỗi"), AmberBadgeBg, AmberAccent);
+            SetPill(this._webConnBadge, this.T("Relay error", "Kết nối game web lỗi"), AmberBadgeBg, AmberAccent);
         }
         else
         {
@@ -1757,7 +1757,7 @@ internal sealed class HostWindowForm : Form
         {
             this._relayBannerLabel.Text = this.T(
                 "Web relay not ready. Desktop players can still connect.",
-                "Web relay chưa sẵn sàng. Người chơi desktop vẫn có thể kết nối.");
+                "Kết nối game web chưa sẵn sàng. Người chơi desktop vẫn có thể kết nối.");
         }
 
         this._actionErrorBannerPanel.Visible = this._hasActionError;
@@ -1888,7 +1888,9 @@ internal sealed class HostWindowForm : Form
             all.Add(this.T("(this window) ", "(cửa sổ này) ") + local);
         }
 
-        this._eventsLabel.Text = all.Count == 0 ? "—" : string.Join(Environment.NewLine, all);
+        this._eventsLabel.Text = all.Count == 0
+            ? this.T("No events yet. Actions and server events appear here.", "Chưa có sự kiện nào. Các thao tác và sự kiện của máy chủ sẽ hiện ở đây.")
+            : string.Join(Environment.NewLine, all);
         this.RefitSections();
     }
 

@@ -329,10 +329,10 @@ public class HostWindowFormTests
             form.PerformLayout();
             Assert.That(form.NoHostAccount, Is.True);
             Assert.That(card.Visible, Is.True);
-            Assert.That(GetPrivateField<Label>(form, "_noAccountTitle").Text, Is.EqualTo(vi ? "Đăng ký tài khoản host trước" : "Sign up as host first"));
+            Assert.That(GetPrivateField<Label>(form, "_noAccountTitle").Text, Is.EqualTo(vi ? "Đăng ký tài khoản chủ server trước" : "Sign up as host first"));
             Assert.That(form.ActionButtons["create-account"].Single().Text, Is.EqualTo(vi ? "Đăng ký" : "Sign up"));
             Assert.That(form.ActionButtons["create-account"].Single().Enabled, Is.True);
-            Assert.That(form.ActionButtons["create-account-offline"].Single().Text, Is.EqualTo(vi ? "Đăng ký tài khoản host ngoại tuyến" : "Offline host sign-up"));
+            Assert.That(form.ActionButtons["create-account-offline"].Single().Text, Is.EqualTo(vi ? "Đăng ký tài khoản chủ server ngoại tuyến" : "Offline host sign-up"));
             Assert.That(form.ActionButtons["create-account-offline"].Single().Enabled, Is.True);
             Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Đăng ký" : "Sign up"));
             foreach (var key in new[] { "start-hnmo", "restart-hnmo", "stop-hnmo", "web-game" })
@@ -361,7 +361,7 @@ public class HostWindowFormTests
             Assert.That(GetPrivateField<Button>(form, "_hubLinkBtn").Enabled, Is.False, "Settings locked");
             Assert.That(GetPrivateField<TextBox>(form, "_playersSearchBox").Enabled, Is.False, "Players locked");
             Assert.That(form.LockHintTexts, Has.Count.EqualTo(4));
-            Assert.That(form.LockHintTexts, Is.All.EqualTo(vi ? "Tạo tài khoản host trước" : "Create the host account first"));
+            Assert.That(form.LockHintTexts, Is.All.EqualTo(vi ? "Tạo tài khoản chủ server trước" : "Create the host account first"));
 
             // Card text is not clipped at 100 % and 150 %.
             AssertNoClippedLabels(card, $"{language} 100%");
