@@ -151,16 +151,16 @@ function pickVersion(byteLen: number): QrVersionSpec {
     const totalBits = 4 + charCountBits + byteLen * 8;
     if (totalBits <= spec.dataCodewords * 8) return spec;
   }
-  return QR_VERSIONS[QR_VERSIONS.length - 1];
+  // A code with a part of the text would be read as something else.
+  throw new RangeError(`The text is too long for a QR code: ${byteLen} bytes.`);
 }
 
 function buildCodewords(bytes: Uint8Array, spec: QrVersionSpec): Uint8Array {
   const bits: number[] = [];
   const charCountBits = spec.version <= 9 ? 8 : 16;
   appendBits(bits, 0b0100, 4); // Byte mode
-  appendBits(bits, Math.min(bytes.length, spec.dataCodewords - 3), charCountBits);
-  const maxBytes = Math.min(bytes.length, spec.dataCodewords - 3);
-  for (let i = 0; i < maxBytes; i++) appendBits(bits, bytes[i], 8);
+  appendBits(bits, bytes.length, charCountBits);
+  for (const byte of bytes) appendBits(bits, byte, 8);
 
   const maxBits = spec.dataCodewords * 8;
   appendBits(bits, 0, Math.min(4, maxBits - bits.length));
@@ -242,20 +242,39 @@ function formatBits(mask: number): number {
   return ((data << 10) | rem) ^ 0x5412;
 }
 
+/** Writes both copies of the 15 format bits (ISO/IEC 18004, 7.9): the lowest bit is at the top and at the right. */
 function writeFormat(modules: number[][], mask: number): void {
   const size = modules.length;
   const bits = formatBits(mask);
   for (let i = 0; i < 15; i++) {
     const bit = (bits >>> i) & 1;
-    if (i < 6) modules[8][i] = bit;
-    else if (i < 8) modules[8][i + 1] = bit;
-    else modules[14 - i][8] = bit;
+    // Around the finder at the top left; row 6 and column 6 belong to the timing pattern.
+    if (i < 6) modules[i][8] = bit;
+    else if (i < 8) modules[i + 1][8] = bit;
+    else if (i === 8) modules[8][7] = bit;
+    else modules[8][14 - i] = bit;
 
-    if (i < 8) modules[size - 1 - i][8] = bit;
-    else if (i < 9) modules[8][size - 8] = bit;
-    else modules[8][size - 15 + i] = bit;
+    // Beside the finder at the top right, then beside the one at the bottom left.
+    if (i < 8) modules[8][size - 1 - i] = bit;
+    else modules[size - 15 + i][8] = bit;
   }
   modules[size - 8][8] = 1;
+}
+
+/** Writes both copies of the 18 version bits, which codes from version 7 on have (ISO/IEC 18004, 7.10). */
+function writeVersion(modules: number[][], version: number): void {
+  if (version < 7) return;
+  let rem = version;
+  for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+  const bits = (version << 12) | rem;
+  const size = modules.length;
+  for (let i = 0; i < 18; i++) {
+    const bit = (bits >>> i) & 1;
+    const far = size - 11 + (i % 3);
+    const near = Math.floor(i / 3);
+    modules[near][far] = bit;
+    modules[far][near] = bit;
+  }
 }
 
 function maskBit(mask: number, r: number, c: number): boolean {
@@ -350,6 +369,8 @@ export function encodeQrMatrix(text: string): number[][] {
     }
   }
 
+  writeVersion(base, spec.version);
+
   // Place data bits in zig-zag columns.
   let bitIndex = 0;
   const totalBits = codewords.length * 8;
@@ -390,7 +411,7 @@ export function encodeQrMatrix(text: string): number[][] {
 export function renderVietQrSvgDataUrl(payload: string): string {
   const grid = encodeQrMatrix(payload);
   const n = grid.length;
-  const quiet = 3;
+  const quiet = 4; // the empty border which the standard asks for
   const total = n + quiet * 2;
   let path = '';
   for (let r = 0; r < n; r++) {
