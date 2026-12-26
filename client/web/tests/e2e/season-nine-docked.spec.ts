@@ -779,3 +779,69 @@ for (const season of ['s6', 'arena', 'classic']) {
     expect(res).toEqual({ isS9: false, outOfScreen: false, textFaults: [] });
   });
 }
+
+async function openQuestDoc(
+  page: Page,
+  docName: 'my_quest_info' | 'npc_dialogue' | 'quest_progress',
+  season: string,
+  language: string,
+): Promise<{ isS9: boolean; outOfScreen: boolean; textFaults: string[] }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ docName, season, language, LAYOUT_CHECK_JS }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    (await load('dataRoot')).setSeason(season);
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const { QuestWindows } = await load('ui/questWindows');
+    const conn = { onPacket: () => {}, send: () => {} };
+    const hero = { name: 'Hero', level: 400, classNumber: 0, gens: 0, gensRank: 0, contribution: 100, money: 1000000, bloodCastleTicket: 0, illusionTempleTicket: 0 };
+    const qw = new QuestWindows({ connection: conn, hero, message: () => {} });
+    for (let i = 0; i < 40 && !qw.log; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    if (docName === 'my_quest_info') {
+      qw.toggleMyQuest();
+    } else if (docName === 'npc_dialogue') {
+      qw.log.npcIndex = 257;
+      qw.openDialogue(100);
+    } else {
+      qw.log.npcIndex = 257;
+      await qw.showProgress(0x00010001, false);
+    }
+    let panel: HTMLElement | null = null;
+    for (let i = 0; i < 30; i++) {
+      const host = document.querySelector(`.rml-${docName}`) as HTMLElement | null;
+      panel = host?.shadowRoot?.querySelector('#panel') as HTMLElement | null;
+      if (panel) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const r = panel!.getBoundingClientRect();
+    return {
+      isS9: panel!.classList.contains('s9-frame') && panel!.classList.contains(`s9w-${docName}`),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      textFaults: season === 's9' ? eval(LAYOUT_CHECK_JS)(panel!) : [],
+    };
+  }, { docName, season, language, LAYOUT_CHECK_JS });
+}
+
+for (const [docName, frameName] of [['my_quest_info', 'MyQuestInfo'], ['npc_dialogue', 'NpcDialogue'], ['quest_progress', 'NpcQuestProgress']] as const) {
+  for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+    for (const language of ['en', 'vi'] as const) {
+      test(`${docName} stands in ${frameName} (${label}, ${language})`, async ({ page }) => {
+        await page.setViewportSize(vp);
+        const res = await openQuestDoc(page, docName, 's9', language);
+        expect(res).toEqual({ isS9: true, outOfScreen: false, textFaults: [] });
+      });
+    }
+  }
+  for (const season of ['s6', 'arena', 'classic']) {
+    test(`another season keeps its own ${docName} (${season})`, async ({ page }) => {
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const res = await openQuestDoc(page, docName, season, 'vi');
+      expect(res).toEqual({ isS9: false, outOfScreen: false, textFaults: [] });
+    });
+  }
+}
