@@ -18,8 +18,9 @@ using Npgsql;
 
 /// <summary>
 /// Safely backs up, verifies, and deletes old archived activity log records from <c>hnmo.archived_feature_state</c>
-/// in small batches with O(1) streaming memory, content-hash verification, disk flush, and a per-season advisory lock,
-/// while preserving open trade, coin, and escrow records.
+/// in small batches with O(1) streaming memory, session temp-table snapshotting, content-hash verification,
+/// full disk flush after closing the compressor, and a per-season advisory lock, while preserving open trade,
+/// coin, and escrow records.
 /// </summary>
 public static class ArchivedActivityCleanup
 {
@@ -82,9 +83,10 @@ public static class ArchivedActivityCleanup
     }
 
     /// <summary>
-    /// Acquires a per-season PostgreSQL advisory lock, streams eligible rows directly from the reader to a compressed
-    /// <c>.jsonl.gz</c> file in <paramref name="backupDirectory"/>, flushes to disk, verifies both row count and
-    /// row-by-row SHA-256 content hash by reading the file back, and only then deletes those rows in small batches.
+    /// Acquires a per-season PostgreSQL advisory lock, snapshots eligible rows once into a session temporary table,
+    /// streams those exact rows to a compressed <c>.jsonl.gz</c> file in <paramref name="backupDirectory"/>,
+    /// closes the writer and compressor, flushes the file to disk, verifies both row count and row-by-row SHA-256
+    /// content hash by reading the file back, and only then deletes those exact snapshotted rows in small batches.
     /// </summary>
     public static async Task<ArchivedActivityCleanupResult> CleanupAsync(
         string connectionString,
@@ -102,10 +104,10 @@ public static class ArchivedActivityCleanup
         ArgumentOutOfRangeException.ThrowIfLessThan(batchSize, 1);
 
         var lockKey = ComputeSeasonLockKey(seasonName);
-        await using var lockConn = new NpgsqlConnection(connectionString);
-        await lockConn.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var sessionConn = new NpgsqlConnection(connectionString);
+        await sessionConn.OpenAsync(cancellationToken).ConfigureAwait(false);
 
-        await using (var lockCmd = lockConn.CreateCommand())
+        await using (var lockCmd = sessionConn.CreateCommand())
         {
             lockCmd.CommandText = "SELECT pg_try_advisory_lock(@lockKey);";
             lockCmd.Parameters.AddWithValue("lockKey", lockKey);
@@ -119,57 +121,80 @@ public static class ArchivedActivityCleanup
         try
         {
             var cutoff = DateTime.UtcNow.AddDays(-olderThanDays);
+
+            // Snapshot the exact eligible rows once into a session temp table so nothing added or unlocked
+            // after backup starts can ever be deleted without being backed up.
+            await using (var tempCmd = sessionConn.CreateCommand())
+            {
+                tempCmd.CommandTimeout = CommandTimeoutSeconds;
+                tempCmd.CommandText = $"""
+                    CREATE TEMP TABLE _cleanup_targets (
+                        seq BIGINT NOT NULL,
+                        row_ctid TID NOT NULL,
+                        scope_id TEXT NOT NULL,
+                        archived_at_utc TIMESTAMPTZ NOT NULL
+                    );
+                    INSERT INTO _cleanup_targets (seq, row_ctid, scope_id, archived_at_utc)
+                    SELECT ROW_NUMBER() OVER (ORDER BY a.archived_at_utc ASC, a.scope_id ASC, a.ctid ASC),
+                           a.ctid,
+                           a.scope_id,
+                           a.archived_at_utc
+                    FROM hnmo.archived_feature_state a
+                    WHERE {EligibleWhereSql};
+                    CREATE INDEX idx_cleanup_targets_seq ON _cleanup_targets (seq);
+                    """;
+                tempCmd.Parameters.AddWithValue("feature", ActivityFeatureKey);
+                tempCmd.Parameters.AddWithValue("cutoff", cutoff);
+                await tempCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             Directory.CreateDirectory(backupDirectory);
             var slug = SanitizeSlug(seasonName);
             var uniqueSuffix = Guid.NewGuid().ToString("N")[..8];
             var fileName = $"activity-cleanup-{slug}-{DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture)}-{uniqueSuffix}.jsonl.gz";
             var backupPath = Path.Combine(backupDirectory, fileName);
 
-            var writtenCount = 0;
-            DateTime lastArchivedAtUtc = default;
-            var lastScopeId = string.Empty;
+            var writtenCount = 0L;
             string expectedHashHex;
 
-            await using (var conn = new NpgsqlConnection(connectionString))
+            await using (var selectCmd = sessionConn.CreateCommand())
             {
-                await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
-                await using var selectCmd = conn.CreateCommand();
                 selectCmd.CommandTimeout = CommandTimeoutSeconds;
-                selectCmd.CommandText = $"""
+                selectCmd.CommandText = """
                     SELECT a.scope_id, a.payload_json::text, a.updated_at_utc, a.archived_at_utc
-                    FROM hnmo.archived_feature_state a
-                    WHERE {EligibleWhereSql}
-                    ORDER BY a.archived_at_utc ASC, a.scope_id ASC;
+                    FROM _cleanup_targets c
+                    JOIN hnmo.archived_feature_state a
+                      ON a.ctid = c.row_ctid
+                     AND a.scope_id = c.scope_id
+                     AND a.archived_at_utc = c.archived_at_utc
+                    ORDER BY c.seq ASC;
                     """;
-                selectCmd.Parameters.AddWithValue("feature", ActivityFeatureKey);
-                selectCmd.Parameters.AddWithValue("cutoff", cutoff);
 
                 await using var reader = await selectCmd.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
                 await using var fs = new FileStream(backupPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 65536, useAsync: true);
-                await using var gzip = new GZipStream(fs, CompressionLevel.SmallestSize, leaveOpen: true);
-                await using var writer = new StreamWriter(gzip, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), bufferSize: 65536, leaveOpen: true);
                 using var writeHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
-                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                await using (var gzip = new GZipStream(fs, CompressionLevel.SmallestSize, leaveOpen: true))
+                await using (var writer = new StreamWriter(gzip, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), bufferSize: 65536, leaveOpen: true))
                 {
-                    var scopeId = reader.GetString(0);
-                    var payloadJson = reader.GetString(1);
-                    var updatedAtUtc = reader.GetDateTime(2);
-                    var archivedAtUtc = reader.GetDateTime(3);
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        var scopeId = reader.GetString(0);
+                        var payloadJson = reader.GetString(1);
+                        var updatedAtUtc = reader.GetDateTime(2);
+                        var archivedAtUtc = reader.GetDateTime(3);
 
-                    var line = FormatBackupLine(scopeId, payloadJson, updatedAtUtc, archivedAtUtc);
-                    var lineBytes = Encoding.UTF8.GetBytes(line);
-                    writeHash.AppendData(lineBytes);
-                    await writer.WriteAsync(line).ConfigureAwait(false);
-                    await writer.WriteAsync('\n').ConfigureAwait(false);
+                        var line = FormatBackupLine(scopeId, payloadJson, updatedAtUtc, archivedAtUtc);
+                        var lineBytes = Encoding.UTF8.GetBytes(line);
+                        writeHash.AppendData(lineBytes);
+                        await writer.WriteAsync(line).ConfigureAwait(false);
+                        await writer.WriteAsync('\n').ConfigureAwait(false);
 
-                    writtenCount++;
-                    lastArchivedAtUtc = archivedAtUtc;
-                    lastScopeId = scopeId;
+                        writtenCount++;
+                    }
                 }
 
-                await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
-                await gzip.FlushAsync(cancellationToken).ConfigureAwait(false);
+                // Writer and GZipStream are now closed so the final deflate block and gzip trailer are written before flushing to disk.
                 await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
                 await Task.Run(() => fs.Flush(flushToDisk: true), cancellationToken).ConfigureAwait(false);
 
@@ -184,7 +209,7 @@ public static class ArchivedActivityCleanup
 
             if (beforeBackupVerifyAsync is not null)
             {
-                await beforeBackupVerifyAsync(backupPath, writtenCount).ConfigureAwait(false);
+                await beforeBackupVerifyAsync(backupPath, checked((int)Math.Min(writtenCount, int.MaxValue))).ConfigureAwait(false);
             }
 
             var (verifiedCount, verifiedHashHex) = await VerifyBackupWithHashAsync(backupPath, cancellationToken).ConfigureAwait(false);
@@ -199,53 +224,39 @@ public static class ArchivedActivityCleanup
             }
 
             var totalDeleted = 0;
-            await using (var deleteConn = new NpgsqlConnection(connectionString))
+            for (long afterSeq = 0; afterSeq < writtenCount; afterSeq += batchSize)
             {
-                await deleteConn.OpenAsync(cancellationToken).ConfigureAwait(false);
-                while (true)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
+                cancellationToken.ThrowIfCancellationRequested();
+                var upToSeq = afterSeq + batchSize;
 
-                    await using var tx = await deleteConn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-                    await using var deleteCmd = deleteConn.CreateCommand();
-                    deleteCmd.Transaction = tx;
-                    deleteCmd.CommandTimeout = CommandTimeoutSeconds;
-                    deleteCmd.CommandText = $"""
-                        WITH batch AS (
-                            SELECT a.ctid
-                            FROM hnmo.archived_feature_state a
-                            WHERE {EligibleWhereSql}
-                              AND (
-                                  a.archived_at_utc < @lastArchivedAt
-                                  OR (a.archived_at_utc = @lastArchivedAt AND a.scope_id <= @lastScopeId)
-                              )
-                            ORDER BY a.archived_at_utc ASC, a.scope_id ASC
-                            LIMIT @batchSize
-                        )
+                await using var tx = await sessionConn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                await using var deleteCmd = sessionConn.CreateCommand();
+                deleteCmd.Transaction = tx;
+                deleteCmd.CommandTimeout = CommandTimeoutSeconds;
+                deleteCmd.CommandText = """
+                    WITH deleted_rows AS (
                         DELETE FROM hnmo.archived_feature_state t
-                        USING batch
-                        WHERE t.ctid = batch.ctid;
-                        """;
-                    deleteCmd.Parameters.AddWithValue("feature", ActivityFeatureKey);
-                    deleteCmd.Parameters.AddWithValue("cutoff", cutoff);
-                    deleteCmd.Parameters.AddWithValue("lastArchivedAt", lastArchivedAtUtc);
-                    deleteCmd.Parameters.AddWithValue("lastScopeId", lastScopeId);
-                    deleteCmd.Parameters.AddWithValue("batchSize", batchSize);
+                        USING _cleanup_targets c
+                        WHERE c.seq > @afterSeq
+                          AND c.seq <= @upToSeq
+                          AND t.ctid = c.row_ctid
+                          AND t.scope_id = c.scope_id
+                          AND t.archived_at_utc = c.archived_at_utc
+                        RETURNING 1
+                    )
+                    SELECT COUNT(*)::int FROM deleted_rows;
+                    """;
+                deleteCmd.Parameters.AddWithValue("afterSeq", afterSeq);
+                deleteCmd.Parameters.AddWithValue("upToSeq", upToSeq);
 
-                    var deleted = await deleteCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-                    await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+                var deleted = Convert.ToInt32(await deleteCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
 
-                    if (deleted == 0)
-                    {
-                        break;
-                    }
+                totalDeleted += deleted;
 
-                    totalDeleted += deleted;
-
-                    if (onBatchDeletedAsync is not null)
-                    {
-                        await onBatchDeletedAsync(deleted).ConfigureAwait(false);
-                    }
+                if (deleted > 0 && onBatchDeletedAsync is not null)
+                {
+                    await onBatchDeletedAsync(deleted).ConfigureAwait(false);
                 }
             }
 
@@ -255,7 +266,18 @@ public static class ArchivedActivityCleanup
         {
             try
             {
-                await using var unlockCmd = lockConn.CreateCommand();
+                await using var dropCmd = sessionConn.CreateCommand();
+                dropCmd.CommandText = "DROP TABLE IF EXISTS _cleanup_targets;";
+                await dropCmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Session temp table is dropped on connection disposal.
+            }
+
+            try
+            {
+                await using var unlockCmd = sessionConn.CreateCommand();
                 unlockCmd.CommandText = "SELECT pg_advisory_unlock(@lockKey);";
                 unlockCmd.Parameters.AddWithValue("lockKey", lockKey);
                 await unlockCmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);

@@ -269,6 +269,129 @@ public sealed class ArchivedActivityCleanupPostgresTests
         }
     }
 
+    /// <summary>A contract that ends after backup and before delete is NOT deleted.</summary>
+    [Test]
+    public async Task CleanupAsync_WhenContractEndsAfterBackupBeforeDelete_ContractRowsAreNotDeleted()
+    {
+        var (dbName, connStr) = await this.CreateDisposableDbAsync("end").ConfigureAwait(false);
+        try
+        {
+            var oldDate = DateTime.UtcNow.AddDays(-120);
+            await InsertArchivedRowAsync(connStr, "settled-1", """{"status":"settled"}""", oldDate).ConfigureAwait(false);
+            await InsertArchivedRowAsync(connStr, "contract-row", """{"contractId":"c-200"}""", oldDate).ConfigureAwait(false);
+            await InsertActiveStateAsync(connStr, "escrow.contract", "c-200", """{"state":"open"}""").ConfigureAwait(false);
+
+            var result = await ArchivedActivityCleanup.CleanupAsync(
+                connStr,
+                "Season 6.3",
+                this._backupDir,
+                90,
+                beforeBackupVerifyAsync: async (_, _) =>
+                {
+                    await using var conn = new NpgsqlConnection(connStr);
+                    await conn.OpenAsync().ConfigureAwait(false);
+                    await using var cmd = conn.CreateCommand();
+                    cmd.CommandText = "DELETE FROM hnmo.player_feature_state WHERE feature = 'escrow.contract' AND scope_id = 'c-200';";
+                    await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+                }).ConfigureAwait(false);
+
+            Assert.That(result.DeletedRows, Is.EqualTo(1));
+            Assert.That(await CountArchivedRowsAsync(connStr).ConfigureAwait(false), Is.EqualTo(1));
+            var remainingIds = await GetArchivedScopeIdsAsync(connStr).ConfigureAwait(false);
+            Assert.That(remainingIds, Is.EqualTo(new[] { "contract-row" }));
+        }
+        finally
+        {
+            await this.DropDisposableDbAsync(dbName).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Two rows with the exact same scope_id and archived_at_utc are both saved and both deleted.</summary>
+    [Test]
+    public async Task CleanupAsync_WithDuplicateScopeIdAndTimestamp_SavesAndDeletesBoth()
+    {
+        var (dbName, connStr) = await this.CreateDisposableDbAsync("dup").ConfigureAwait(false);
+        try
+        {
+            var oldDate = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+            await InsertArchivedRowAsync(connStr, "dup-1", """{"status":"settled","seq":1}""", oldDate).ConfigureAwait(false);
+            await InsertArchivedRowAsync(connStr, "dup-1", """{"status":"settled","seq":2}""", oldDate).ConfigureAwait(false);
+
+            var result = await ArchivedActivityCleanup.CleanupAsync(connStr, "Season 6.3", this._backupDir, 90).ConfigureAwait(false);
+            Assert.That(result.DeletedRows, Is.EqualTo(2));
+            Assert.That(await CountArchivedRowsAsync(connStr).ConfigureAwait(false), Is.EqualTo(0));
+            Assert.That(await ArchivedActivityCleanup.VerifyBackupAsync(result.BackupPath, CancellationToken.None).ConfigureAwait(false), Is.EqualTo(2));
+        }
+        finally
+        {
+            await this.DropDisposableDbAsync(dbName).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The exact IDs in the backup file equal the exact IDs removed from the table.</summary>
+    [Test]
+    public async Task CleanupAsync_BackedUpIdsEqualDeletedIds()
+    {
+        var (dbName, connStr) = await this.CreateDisposableDbAsync("ids").ConfigureAwait(false);
+        try
+        {
+            var oldDate = DateTime.UtcNow.AddDays(-120);
+            await InsertArchivedRowAsync(connStr, "del-a", """{"status":"settled"}""", oldDate).ConfigureAwait(false);
+            await InsertArchivedRowAsync(connStr, "del-b", """{"status":"settled"}""", oldDate).ConfigureAwait(false);
+            await InsertArchivedRowAsync(connStr, "keep-open", """{"status":"open"}""", oldDate).ConfigureAwait(false);
+            await InsertArchivedRowAsync(connStr, "keep-recent", """{"status":"settled"}""", DateTime.UtcNow.AddDays(-5)).ConfigureAwait(false);
+
+            var result = await ArchivedActivityCleanup.CleanupAsync(connStr, "Season 6.3", this._backupDir, 90).ConfigureAwait(false);
+            var backedUpIds = await ReadBackupScopeIdsAsync(result.BackupPath).ConfigureAwait(false);
+            var remainingIds = await GetArchivedScopeIdsAsync(connStr).ConfigureAwait(false);
+
+            Assert.That(backedUpIds, Is.EquivalentTo(new[] { "del-a", "del-b" }));
+            Assert.That(remainingIds, Is.EquivalentTo(new[] { "keep-open", "keep-recent" }));
+            Assert.That(result.DeletedRows, Is.EqualTo(backedUpIds.Count));
+        }
+        finally
+        {
+            await this.DropDisposableDbAsync(dbName).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<List<string>> GetArchivedScopeIdsAsync(string connStr)
+    {
+        await using var conn = new NpgsqlConnection(connStr);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT scope_id FROM hnmo.archived_feature_state WHERE feature = @f ORDER BY scope_id;";
+        cmd.Parameters.AddWithValue("f", ArchivedActivityCleanup.ActivityFeatureKey);
+        var ids = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync().ConfigureAwait(false);
+        while (await reader.ReadAsync().ConfigureAwait(false))
+        {
+            ids.Add(reader.GetString(0));
+        }
+
+        return ids;
+    }
+
+    private static async Task<List<string>> ReadBackupScopeIdsAsync(string backupPath)
+    {
+        await using var fs = File.OpenRead(backupPath);
+        await using var gz = new System.IO.Compression.GZipStream(fs, System.IO.Compression.CompressionMode.Decompress);
+        using var reader = new StreamReader(gz);
+        var ids = new List<string>();
+        while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                continue;
+            }
+
+            using var doc = System.Text.Json.JsonDocument.Parse(line);
+            ids.Add(doc.RootElement.GetProperty("scopeId").GetString()!);
+        }
+
+        return ids;
+    }
+
     private async Task<(string DbName, string ConnStr)> CreateDisposableDbAsync(string tag)
     {
         var dbName = $"hnmo_cln_{tag}_{Guid.NewGuid():N}"[..28];
