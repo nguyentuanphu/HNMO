@@ -974,6 +974,112 @@ public sealed class LauncherLayoutAndRefreshTests
         }
     }
 
+    [Test]
+    public void MainForm_KeyboardNavigation_TabOrderEnterEscAndLanguageSwitch()
+    {
+        var s1 = CreateSampleServer("srv-1", "Alpha Realm", "online", "1.0.9");
+        var s2 = CreateSampleServer("srv-2", "Beta Realm", "online", "1.0.9");
+        using var http = new HttpClient(new AsyncStubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))));
+        using var form = new MainForm(null, http)
+        {
+            ShowInTaskbar = false,
+            StartPosition = FormStartPosition.Manual,
+            Location = new Point(-32000, -32000),
+            SuppressMessageBoxesForTests = true,
+            SkipCatalogSaveForTests = true,
+        };
+        form.SetTestServers(new[] { s1, s2 });
+        form.SetLanguage("en");
+        form.Show();
+        try
+        {
+            form.ConfigureTabOrder();
+            Application.DoEvents();
+
+            var settingsBtn = GetPrivateField<Button>(form, "_settingsButton");
+            var supportBtn = GetPrivateField<Button>(form, "_supportButton");
+            var langBtn = GetPrivateField<Button>(form, "_langToggleButton");
+            var viewNewsBtn = GetPrivateField<Button>(form, "_viewServerNewsButton");
+            var viewAllBtn = GetPrivateField<Button>(form, "_viewAllNewsButton");
+            var menuBtn = GetPrivateField<Button>(form, "_serverMenuButton");
+            var cardsPanel = GetPrivateField<FlowLayoutPanel>(form, "_serverCardsPanel");
+            var chipsPanel = GetPrivateField<FlowLayoutPanel>(form, "_realmChipsPanel");
+            var playBtn = GetPrivateField<Button>(form, "_playButton");
+            var signInBtn = GetPrivateField<Button>(form, "_signInWebsiteButton");
+            var playWebBtn = GetPrivateField<Button>(form, "_playInBrowserButton");
+            var usePwdBtn = GetPrivateField<Button>(form, "_usePasswordButton");
+            var userBox = GetPrivateField<TextBox>(form, "_usernameTextBox");
+            var passBox = GetPrivateField<TextBox>(form, "_passwordTextBox");
+
+            Assert.That(form.AcceptButton, Is.SameAs(playBtn), "Enter must trigger Play button.");
+
+            static List<Control> WalkTabOrder(Form f)
+            {
+                var visited = new List<Control>();
+                Control? cur = null;
+                for (var i = 0; i < 500; i++)
+                {
+                    cur = f.GetNextControl(cur, forward: true);
+                    if (cur is null || (visited.Count > 0 && ReferenceEquals(cur, visited[0])))
+                    {
+                        break;
+                    }
+
+                    if (cur.TabStop && cur.Visible && cur.Enabled)
+                    {
+                        visited.Add(cur);
+                    }
+                }
+
+                return visited;
+            }
+
+            var tabOrder = WalkTabOrder(form);
+            var expectedOrder = new List<Control> { settingsBtn, supportBtn, langBtn, viewNewsBtn };
+            var resumeBtn = GetPrivateField<Button>(form, "_resumeButton");
+            if (resumeBtn.Visible && resumeBtn.Enabled)
+            {
+                expectedOrder.Add(resumeBtn);
+            }
+
+            expectedOrder.Add(viewAllBtn);
+            expectedOrder.Add(menuBtn);
+            expectedOrder.AddRange(cardsPanel.Controls.Cast<Control>().Where(c => c.TabStop && c.Visible && c.Enabled));
+            expectedOrder.AddRange(chipsPanel.Controls.Cast<Control>().Where(c => c.TabStop && c.Visible && c.Enabled));
+            foreach (var c in new Control[] { playBtn, signInBtn, playWebBtn, usePwdBtn })
+            {
+                if (c.TabStop && c.Visible && c.Enabled)
+                {
+                    expectedOrder.Add(c);
+                }
+            }
+
+            Assert.That(
+                tabOrder,
+                Is.EqualTo(expectedOrder),
+                $"Tab order mismatch. Actual: [{string.Join(" | ", tabOrder.Select(c => c.Text))}]");
+
+            using var addDlg = form.CreateAddServerDialog(out _);
+            Assert.That(addDlg.CancelButton, Is.Not.Null, "Add server dialog must have CancelButton for Esc.");
+
+            // Verify nothing is lost after switching language
+            s1.SelectedSeason = "s9";
+            userBox.Text = "host_user";
+            passBox.Text = "secret123";
+            form.SetLanguage("vi");
+            Application.DoEvents();
+
+            Assert.That(s1.SelectedSeason, Is.EqualTo("s9"));
+            Assert.That(userBox.Text, Is.EqualTo("host_user"));
+            Assert.That(passBox.Text, Is.EqualTo("secret123"));
+            Assert.That(WalkTabOrder(form).Count, Is.EqualTo(expectedOrder.Count), "Tab-reachable controls preserved after language switch.");
+        }
+        finally
+        {
+            form.Close();
+        }
+    }
+
     private static Rectangle ToAncestorClientRect(Control control, Control ancestor)
     {
         var topLeftScreen = control.Parent!.PointToScreen(control.Location);
