@@ -185,6 +185,7 @@ internal sealed class Portal(
         app.MapPost("/portal/setup", (Func<HttpContext, Task<IResult>>)portal.SetupAsync);
         app.MapMethods("/website/settings", new[] { "GET", "HEAD" }, (Func<HttpContext, Task<IResult>>)portal.WebsiteSettingsAsync);
         app.MapGet("/api/website/launcher-info", (Func<HttpContext, Task<IResult>>)portal.LauncherInfoAsync);
+        app.MapGet("/api/website/guide-features", (Func<HttpContext, Task<IResult>>)portal.GuideFeaturesAsync);
         app.MapPost("/portal/login-ticket", (Func<HttpContext, Task<IResult>>)portal.LoginTicketAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/desktop-ticket", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/desktop-ticket/redeem", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketRedeemAsync).RequireRateLimiting("per-visitor");
@@ -1811,6 +1812,29 @@ internal sealed class Portal(
             return Results.Json(new { error = "server" }, statusCode: 502);
         }
         catch (HttpRequestException)
+        {
+            return Results.Json(new { error = "server" }, statusCode: 502);
+        }
+    }
+
+    private async Task<IResult> GuideFeaturesAsync(HttpContext context)
+    {
+        var targetBase = this.ResolveSeasonApiBase(context, out var seasonError);
+        if (seasonError is not null)
+        {
+            return seasonError;
+        }
+
+        try
+        {
+            var url = $"{targetBase.TrimEnd('/')}/api/website/guide-features";
+            using var response = await http.GetAsync(url, context.RequestAborted).ConfigureAwait(false);
+            var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            return response.IsSuccessStatusCode
+                ? Results.Content(text, "application/json")
+                : Results.StatusCode((int)response.StatusCode);
+        }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
         {
             return Results.Json(new { error = "server" }, statusCode: 502);
         }

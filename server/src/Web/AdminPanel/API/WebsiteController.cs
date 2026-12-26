@@ -7,9 +7,25 @@ namespace HNMO.Web.AdminPanel.API;
 using System.IO;
 using System.Threading;
 using HNMO.GameLogic;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.BufferNpc;
+using HNMO.GameLogic.PlugIns.Community;
+using HNMO.GameLogic.PlugIns.CustomRanks;
+using HNMO.GameLogic.PlugIns.EventAlerts;
+using HNMO.GameLogic.PlugIns.GiftCodes;
+using HNMO.GameLogic.PlugIns.Guilds;
+using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.News;
+using HNMO.GameLogic.PlugIns.OfflineTrade;
+using HNMO.GameLogic.PlugIns.Onboarding;
+using HNMO.GameLogic.PlugIns.PlayerRanking;
+using HNMO.GameLogic.PlugIns.ResetOptions;
+using HNMO.GameLogic.PlugIns.TeleportNpc;
+using HNMO.GameLogic.PlugIns.TopRaces;
+using HNMO.GameLogic.PlugIns.TopUpMilestones;
 using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -352,6 +368,73 @@ public sealed class WebsiteController(
             seasons,
             webPlayUrl = "/account.html#play",
         });
+    }
+
+    /// <summary>Publishes only yes/no availability for host-toggleable guide features on this realm.</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Feature availability booleans, or 503 when persistence is unavailable.</returns>
+    [HttpGet("guide-features")]
+    public async ValueTask<IActionResult> GetGuideFeaturesAsync(CancellationToken cancellationToken)
+    {
+        if (this.HttpContext is not null)
+        {
+            this.Response.Headers.CacheControl = "no-store";
+        }
+
+        if (persistence is null)
+        {
+            return this.StatusCode(Microsoft.AspNetCore.Http.StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var gate = featureGate ?? HubFeatureGate.Default;
+        var cashShop = CashShopFeaturePlugIn.GivesNewCoins
+            && await ReadGuidePlugInAsync<CashShopSettings>(persistence, typeof(CashShopFeaturePlugIn), () => new CashShopSettings(), gate, cancellationToken).ConfigureAwait(false) is not null;
+        var missionsConfig = await ReadGuidePlugInAsync<MissionsConfiguration>(persistence, typeof(MissionsPlugIn), () => new MissionsConfiguration(), gate, cancellationToken).ConfigureAwait(false);
+        var eventAlerts = await ReadGuidePlugInAsync<EventAlertsConfiguration>(persistence, typeof(EventAlertsPlugIn), () => new EventAlertsConfiguration(), gate, cancellationToken).ConfigureAwait(false);
+        var teleportNpc = await ReadGuidePlugInAsync<TeleportNpcConfiguration>(persistence, typeof(TeleportNpcPlugIn), () => new TeleportNpcConfiguration(), gate, cancellationToken).ConfigureAwait(false);
+
+        var features = new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["cashShop"] = cashShop,
+            ["freeCoins"] = cashShop && missionsConfig is not null,
+            ["topUpMilestones"] = await ReadGuidePlugInAsync<TopUpMilestonesConfiguration>(persistence, typeof(TopUpMilestonesPlugIn), () => new TopUpMilestonesConfiguration(), gate, cancellationToken).ConfigureAwait(false) is not null,
+            ["resetAndRelife"] = await ReadGuidePlugInAsync<ResetOptionsConfiguration>(persistence, typeof(ResetOptionsPlugIn), () => new ResetOptionsConfiguration(), gate, cancellationToken).ConfigureAwait(false) is not null,
+            ["missions"] = missionsConfig is not null,
+            ["guildLevels"] = await ReadGuidePlugInAsync<GuildsConfiguration>(persistence, typeof(GuildsPlugIn), () => new GuildsConfiguration(), gate, cancellationToken).ConfigureAwait(false) is not null,
+            ["races"] = await ReadGuidePlugInAsync<TopRacesConfiguration>(persistence, typeof(TopRacesPlugIn), () => new TopRacesConfiguration(), gate, cancellationToken).ConfigureAwait(false) is not null,
+            ["rankings"] = await ReadGuidePlugInAsync<PlayerRankingConfiguration>(persistence, typeof(PlayerRankingPlugIn), () => new PlayerRankingConfiguration(), gate, cancellationToken).ConfigureAwait(false) is not null,
+            ["community"] = await ReadGuidePlugInAsync<CommunityConfiguration>(persistence, typeof(CommunityPlugIn), () => new CommunityConfiguration(), gate, cancellationToken).ConfigureAwait(false) is not null,
+            ["notifications"] = eventAlerts?.Enabled == true,
+            ["worldBosses"] = await ReadGuidePlugInAsync<WorldBossesConfiguration>(persistence, typeof(WorldBossesPlugIn), () => new WorldBossesConfiguration(), gate, cancellationToken).ConfigureAwait(false) is not null,
+            ["starterKit"] = await ReadGuidePlugInAsync<OnboardingConfiguration>(persistence, typeof(OnboardingPlugIn), () => new OnboardingConfiguration(), gate, cancellationToken).ConfigureAwait(false) is not null,
+            ["giftCodes"] = await ReadGuidePlugInAsync<GiftCodesConfiguration>(persistence, typeof(GiftCodesPlugIn), () => new GiftCodesConfiguration(), gate, cancellationToken).ConfigureAwait(false) is not null,
+            ["offlineTrade"] = await ReadGuidePlugInAsync<OfflineTradeConfiguration>(persistence, typeof(OfflineTradePlugIn), () => new OfflineTradeConfiguration(), gate, cancellationToken).ConfigureAwait(false) is not null,
+            ["customTitles"] = await ReadGuidePlugInAsync<CustomRankConfiguration>(persistence, typeof(CustomRanksPlugIn), () => new CustomRankConfiguration(), gate, cancellationToken).ConfigureAwait(false) is not null,
+            ["helperNpc"] = await ReadGuidePlugInAsync<BufferNpcConfiguration>(persistence, typeof(BufferNpcPlugIn), () => new BufferNpcConfiguration(), gate, cancellationToken).ConfigureAwait(false) is not null,
+            ["teleportNpc"] = teleportNpc?.Enabled == true,
+        };
+
+        return this.Ok(new { features });
+    }
+
+    private static async Task<T?> ReadGuidePlugInAsync<T>(
+        IPersistenceContextProvider persistence,
+        Type plugInType,
+        Func<T> defaults,
+        IHubFeatureGate gate,
+        CancellationToken cancellationToken)
+        where T : class
+    {
+        if (typeof(IDisabledByDefault).IsAssignableFrom(plugInType))
+        {
+            var (exists, _, _) = await PlugInSettings.ReadStoredAsync<T>(persistence, plugInType, cancellationToken).ConfigureAwait(false);
+            if (!exists)
+            {
+                return null;
+            }
+        }
+
+        return await PlugInSettings.ReadActiveAsync(persistence, plugInType, defaults, gate, null, cancellationToken).ConfigureAwait(false);
     }
 
     private HostSettings? TryLoadHostSettings()
