@@ -19,10 +19,15 @@ internal sealed class AdminGateway(
     Func<string?>? classicUrl = null,
     Func<string>? mainUrl = null,
     Func<string?>? seasonSixUrl = null,
-    Func<WorldDataMoveView?>? worldDataMove = null)
+    Func<WorldDataMoveView?>? worldDataMove = null,
+    Func<bool>? isAllowedFromOutside = null)
 {
     public const string PrefixHeader = "X-HNMO-Website-Prefix";
     private const string DefaultPath = "/adminpanel";
+
+    internal const string NeedsGoogleText =
+        "To open the admin panel from another computer, sign in with Google on the host computer first (Host profile page).\n"
+        + "Muốn mở trang quản trị từ máy khác, hãy đăng nhập Google trên máy chủ trước (trang Hồ sơ máy chủ).";
 
     private readonly HttpMessageInvoker _invoker = new(new SocketsHttpHandler
     {
@@ -53,6 +58,16 @@ internal sealed class AdminGateway(
             if (path.Length == 0 || !context.Request.Path.StartsWithSegments(path, StringComparison.OrdinalIgnoreCase, out var rest))
             {
                 await next(context).ConfigureAwait(false);
+                return;
+            }
+
+            // The host at this computer always gets in; from another one it needs a linked Google account.
+            if (!HostOnly.IsHostRequest(context) && !gateway.IsAllowedFromOutside)
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                context.Response.Headers.CacheControl = "no-store";
+                context.Response.ContentType = "text/plain; charset=utf-8";
+                await context.Response.WriteAsync(NeedsGoogleText, context.RequestAborted).ConfigureAwait(false);
                 return;
             }
 
@@ -141,6 +156,8 @@ internal sealed class AdminGateway(
 
     // Primary panel (pinned Shared Host in standalone mode, otherwise Season 6.3 / Season 9 / Classic).
     private string MainUrl => mainUrl?.Invoke() ?? options.EffectiveApiBaseUrl;
+
+    private bool IsAllowedFromOutside => isAllowedFromOutside?.Invoke() ?? true;
 
     // Standalone split Season 6.3's panel, when configured.
     private string? SeasonSixUrl => seasonSixUrl?.Invoke();
@@ -252,20 +269,52 @@ internal sealed class AdminGateway(
     }
 
     // Keeps the visitor's host name, so that the admin panel's redirects and links point back to the website.
+    private static readonly string[] StrippedForwardingHeaders =
+    [
+        "X-Forwarded-For",
+        "X-Forwarded-Host",
+        "X-Forwarded-Proto",
+        "Forwarded",
+        "X-Real-IP",
+        "CF-Connecting-IP",
+        "True-Client-IP",
+        "Via",
+    ];
+
+    internal static void ApplyForwardingHeaders(HttpContext httpContext, HttpRequestMessage proxyRequest)
+    {
+        proxyRequest.Headers.Host = httpContext.Request.Host.Value;
+        foreach (var header in StrippedForwardingHeaders)
+        {
+            proxyRequest.Headers.Remove(header);
+        }
+
+        // Strip X-Original-* (including X-Original-For, X-Original-Host, X-Original-Proto) set by clients or UseForwardedHeaders.
+        var originalHeaders = proxyRequest.Headers
+            .Where(h => h.Key.StartsWith("X-Original-", StringComparison.OrdinalIgnoreCase))
+            .Select(h => h.Key)
+            .ToList();
+        foreach (var header in originalHeaders)
+        {
+            proxyRequest.Headers.Remove(header);
+        }
+
+        if (httpContext.Connection.RemoteIpAddress?.ToString() is { Length: > 0 } ip)
+        {
+            proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-For", ip);
+        }
+
+        // Preserve HTTPS strictly when established by UseForwardedHeaders from a trusted private proxy.
+        var effectiveScheme = httpContext.Request.IsHttps ? Uri.UriSchemeHttps : httpContext.Request.Scheme;
+        proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-Proto", effectiveScheme);
+    }
+
     private sealed class HostKeepingTransformer : HttpTransformer
     {
         public override async ValueTask TransformRequestAsync(HttpContext httpContext, HttpRequestMessage proxyRequest, string destinationPrefix, CancellationToken cancellationToken)
         {
             await base.TransformRequestAsync(httpContext, proxyRequest, destinationPrefix, cancellationToken).ConfigureAwait(false);
-            proxyRequest.Headers.Host = httpContext.Request.Host.Value;
-            proxyRequest.Headers.Remove("X-Forwarded-For");
-            proxyRequest.Headers.Remove("X-Forwarded-Proto");
-            if (httpContext.Connection.RemoteIpAddress?.ToString() is { Length: > 0 } ip)
-            {
-                proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-For", ip);
-            }
-
-            proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-Proto", httpContext.Request.Scheme);
+            ApplyForwardingHeaders(httpContext, proxyRequest);
         }
     }
 }

@@ -34,7 +34,7 @@ using Microsoft.Extensions.Logging;
 /// Cherry Blossom Spirit exchange (<c>/blossom</c>), and Delgado Lucky Coin registration (<c>/luckycoin</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "Season 6 Events & Exchanges", Description = "Last Man Standing arena event (/lms), Cherry Blossom Spirit (/blossom), and Lucky Coin (/luckycoin) exchanges.")]
+[Display(Name = nameof(PlugInResources.S6EventsPlugIn_Name), Description = nameof(PlugInResources.S6EventsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8D5A31E9-72C4-4A18-9F6B-3E2D4C5A6B71")]
 public sealed class S6EventsPlugIn :
     IPeriodicTaskPlugIn,
@@ -91,6 +91,9 @@ public sealed class S6EventsPlugIn :
 
     /// <summary>Gets or sets the clock of the Christmas event; the tests set it.</summary>
     internal Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
+    /// <summary>Gets or sets the Season 9 realm check (tests); defaults to <see cref="HnmoSeasonInstance.IsSeasonNine"/>.</summary>
+    internal Func<bool> IsSeasonNineRealm { get; set; } = static () => HnmoSeasonInstance.IsSeasonNine;
 
     /// <summary>Gets a value indicating whether an LMS registration or combat round is live.</summary>
     public bool IsLmsActive => this._lmsPhase != LmsPhase.Idle;
@@ -280,7 +283,7 @@ public sealed class S6EventsPlugIn :
     }
 
     /// <inheritdoc />
-    /// <remarks>A Lucky Coin of a golden monster, else a MuRummy card piece, with the chances of the settings.</remarks>
+    /// <remarks>A Lucky Coin of a golden monster, else a MuRummy card piece (Season 9 only), with the chances of the settings.</remarks>
     public Item? RollExtraDrop(IGameContext gameContext, MonsterDefinition monster, IRandomizer randomizer)
         => this.RollLuckyCoin(gameContext, monster, randomizer) ?? this.RollCardPiece(gameContext, randomizer);
 
@@ -295,7 +298,8 @@ public sealed class S6EventsPlugIn :
             : null;
 
     private TemporaryItem? RollCardPiece(IGameContext gameContext, IRandomizer randomizer)
-        => this.Configuration is { Enabled: true, MuRummyEnabled: true, MuRummyCardPieceDropRatePer10k: > 0 } cfg
+        => this.IsSeasonNineRealm()
+           && this.Configuration is { Enabled: true, MuRummyEnabled: true, MuRummyCardPieceDropRatePer10k: > 0 } cfg
            && randomizer.NextInt(0, 10_000) < cfg.MuRummyCardPieceDropRatePer10k
            && gameContext.Configuration.Items.FirstOrDefault(i => i.Group == 14 && i.Number == 215) is { } cardPieceDef
             ? new TemporaryItem { Definition = cardPieceDef, Durability = 1 }
@@ -581,7 +585,7 @@ public sealed class S6EventsPlugIn :
             invalidJson = true;
         }
 
-        if (this.Configuration is not { Enabled: true, MuRummyEnabled: true } cfg)
+        if (!this.IsSeasonNineRealm() || this.Configuration is not { Enabled: true, MuRummyEnabled: true } cfg)
         {
             var disabledMsg = IsVietnamese(player) ? "Sự kiện Mu Rummy đang tắt." : "Mu Rummy is disabled on this server.";
             await SendMuRummyStatePacketAsync(player, action, ok: false, enabled: false, error: "disabled", disabledMsg, cfg: null, game: null, reward: null).ConfigureAwait(false);
@@ -610,7 +614,7 @@ public sealed class S6EventsPlugIn :
     /// <returns>True when command mutated game/inventory state.</returns>
     public async ValueTask<bool> HandleRummyCommandAsync(Player player, string command)
     {
-        if (this.Configuration is not { Enabled: true, MuRummyEnabled: true } cfg)
+        if (!this.IsSeasonNineRealm() || this.Configuration is not { Enabled: true, MuRummyEnabled: true } cfg)
         {
             await this.SendLocalizedBlueAsync(player, "Mu Rummy is disabled on this server.", "Sự kiện Mu Rummy đang tắt.").ConfigureAwait(false);
             return false;
@@ -1713,7 +1717,11 @@ public sealed class S6EventsPlugIn :
         }
     }
 
-    private async ValueTask SpawnLorenWaveAsync(IGameContext gameContext, S6EventsConfiguration cfg, int wave)
+    /// <summary>Lets the monsters of a wave appear. One with wrong data doesn't keep the others away.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="cfg">The settings.</param>
+    /// <param name="wave">The wave, from 1 to 3.</param>
+    internal async ValueTask SpawnLorenWaveAsync(IGameContext gameContext, S6EventsConfiguration cfg, int wave)
     {
         var map = await gameContext.GetMapAsync((ushort)cfg.LorenDeepMapNumber).ConfigureAwait(false);
         if (map is null)
@@ -1729,40 +1737,47 @@ public sealed class S6EventsPlugIn :
                 continue;
             }
 
-            for (var i = 0; i < entry.Count; i++)
+            try
             {
-                var x = (byte)Rand.NextInt(LorenDeepEngine.SpawnMinX, LorenDeepEngine.SpawnMaxX + 1);
-                var y = (byte)Rand.NextInt(LorenDeepEngine.SpawnMinY, LorenDeepEngine.SpawnMaxY + 1);
-                var pt = map.Terrain.AIgrid[x, y] == 1 ? new Point(x, y) : map.Terrain.RandomWalkableCoordinate;
-                if (pt is null)
+                for (var i = 0; i < entry.Count; i++)
                 {
-                    continue;
+                    var x = (byte)Rand.NextInt(LorenDeepEngine.SpawnMinX, LorenDeepEngine.SpawnMaxX + 1);
+                    var y = (byte)Rand.NextInt(LorenDeepEngine.SpawnMinY, LorenDeepEngine.SpawnMaxY + 1);
+                    var pt = map.Terrain.AIgrid[x, y] == 1 ? new Point(x, y) : map.Terrain.RandomWalkableCoordinate;
+                    if (pt is null)
+                    {
+                        continue;
+                    }
+
+                    var area = new MonsterSpawnArea
+                    {
+                        GameMap = map.Definition,
+                        MonsterDefinition = def,
+                        SpawnTrigger = SpawnTrigger.OnceAtEventStart,
+                        Quantity = 1,
+                        X1 = pt.Value.X,
+                        X2 = pt.Value.X,
+                        Y1 = pt.Value.Y,
+                        Y2 = pt.Value.Y,
+                    };
+
+                    var monster = new Monster(
+                        area,
+                        def,
+                        map,
+                        gameContext.DropGenerator,
+                        new BasicMonsterIntelligence(),
+                        gameContext.PlugInManager,
+                        gameContext.PathFinderPool);
+                    monster.Initialize();
+                    await map.AddAsync(monster).ConfigureAwait(false);
+                    monster.OnSpawn();
+                    this._lorenMobs.TryAdd(monster, 0);
                 }
-
-                var area = new MonsterSpawnArea
-                {
-                    GameMap = map.Definition,
-                    MonsterDefinition = def,
-                    SpawnTrigger = SpawnTrigger.OnceAtEventStart,
-                    Quantity = 1,
-                    X1 = pt.Value.X,
-                    X2 = pt.Value.X,
-                    Y1 = pt.Value.Y,
-                    Y2 = pt.Value.Y,
-                };
-
-                var monster = new Monster(
-                    area,
-                    def,
-                    map,
-                    gameContext.DropGenerator,
-                    new BasicMonsterIntelligence(),
-                    gameContext.PlugInManager,
-                    gameContext.PathFinderPool);
-                monster.Initialize();
-                await map.AddAsync(monster).ConfigureAwait(false);
-                monster.OnSpawn();
-                this._lorenMobs.TryAdd(monster, 0);
+            }
+            catch (Exception ex)
+            {
+                gameContext.LoggerFactory.CreateLogger<S6EventsPlugIn>().LogError(ex, "Monster {MonsterNumber} ({Monster}) of Loren Deep can't be created. The others come without it.", def.Number, def.Designation);
             }
         }
     }

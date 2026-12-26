@@ -351,7 +351,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         {
             var cut = context.Render<FinishSetup>();
 
-            Assert.That(cut.Find("#wizard-seasons-limit-warning").TextContent, Does.Contain("Link your free Hub account").And.Not.Contain("paid"), "a new host has no plan yet, so the limit is explained without one");
+            Assert.That(cut.Find("#wizard-seasons-limit-warning").TextContent, Does.Contain("Sign in with Google above (free)").And.Not.Contain("paid"), "a new host has no plan yet, so the limit is explained without one");
             Assert.That(cut.Find("#wizard-seasons-count").TextContent, Does.Contain("1 / 1"));
 
             cut.Find("#wizard-season-classic").Change(true);
@@ -1704,8 +1704,8 @@ public sealed class FinishSetupWizardTests : IDisposable
 
         public LicenseStatusInfo ApplyLicense(string? path) => this.GetLicenseStatus(path);
 
-        public Task<string> SaveLicenseFileAsync(string? configuredPath, byte[] content, CancellationToken cancellationToken = default)
-            => Task.FromResult(configuredPath ?? "server-plan.dat");
+        public Task SaveLicenseAsync(byte[] content, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
 
     private sealed class FakeConfirmationMail : IWebsiteConfirmationMail

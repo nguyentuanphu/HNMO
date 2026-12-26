@@ -709,8 +709,8 @@ public class FeatureGatePolicyCoreTests
             "directory",
         }));
         Assert.That(FeaturePolicyMap.SubFeaturesByGroup.Keys, Is.EquivalentTo(FeaturePolicyMap.AllGroupIds));
-        Assert.That(FeaturePolicyMap.AllSubFeatureIds.Count, Is.EqualTo(47));
-        Assert.That(FeaturePolicyMap.AllCanonicalFeatureIds.Count, Is.EqualTo(54));
+        Assert.That(FeaturePolicyMap.AllSubFeatureIds.Count, Is.EqualTo(48));
+        Assert.That(FeaturePolicyMap.AllCanonicalFeatureIds.Count, Is.EqualTo(55));
 
         foreach (var (groupId, subFeatures) in FeaturePolicyMap.SubFeaturesByGroup)
         {

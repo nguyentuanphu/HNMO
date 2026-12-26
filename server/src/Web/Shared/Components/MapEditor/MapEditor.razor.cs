@@ -136,7 +136,9 @@ public partial class MapEditor : IAsyncDisposable
         set
         {
             this._selectedMap = value;
-            this._terrainImageDataUrl = new GameMapTerrain(this.SelectedMap).ToPngDataUrl();
+            this._terrainImageDataUrl = GamePictures.GamePictureSheets.MapFileNumber(this.SelectedMap.Number) is { } file
+                ? FormattableString.Invariant($"_content/HNMO.Web.Shared/img/game/map_{file}.webp")
+                : new GameMapTerrain(this.SelectedMap).ToPngDataUrl();
         }
     }
 

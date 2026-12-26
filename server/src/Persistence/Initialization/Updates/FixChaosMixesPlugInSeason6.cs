@@ -11,8 +11,10 @@ using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions.Craftings;
+using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Persistence.Initialization.Items;
+using HNMO.Persistence.Initialization.Properties;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -43,6 +45,31 @@ public class FixChaosMixesPlugInSeason6 : FixChaosMixesPlugInBase
     public override string DataInitializationKey => VersionSeasonSix.DataInitialization.Id;
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Version 2 removes the second wings crafting handler from the fruit crafting, and moves the fruit levels
+    /// from the code of the crafting handler into a level table of the crafting.
+    /// </remarks>
+    public override int Version => 2;
+
+    /// <inheritdoc />
+    public override DateTime UpdatedAt => new(2026, 12, 16, 0, 0, 0, DateTimeKind.Utc);
+
+    /// <inheritdoc />
+    protected override async ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration, int? installedVersion)
+    {
+        if (installedVersion is null)
+        {
+            await this.ApplyAsync(context, gameConfiguration).ConfigureAwait(false);
+            return;
+        }
+
+        if (installedVersion < this.Version)
+        {
+            ApplyFruitCraftingUpdate(context, gameConfiguration);
+        }
+    }
+
+    /// <inheritdoc />
     protected override async ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration)
     {
         // Dark horse spirit and raven spirit drop item groups id fix (do this first because it persists changes to DB)
@@ -55,8 +82,8 @@ public class FixChaosMixesPlugInSeason6 : FixChaosMixesPlugInBase
             {
                 await DeleteDropItemGroupAsync(oldHorseGroup).ConfigureAwait(false);
                 await DeleteDropItemGroupAsync(oldRavenGroup).ConfigureAwait(false);
-                CreateDropItemGroup(0, "Dark Horse Spirit", 102);
-                CreateDropItemGroup(1, "Dark Raven Spirit", 96);
+                CreateDropItemGroup(0, LocalizedString.FromResource(() => DropGroupDescriptions.DarkHorseSpirit), 102);
+                CreateDropItemGroup(1, LocalizedString.FromResource(() => DropGroupDescriptions.DarkRavenSpirit), 96);
             }
 
             async ValueTask DeleteDropItemGroupAsync(DropItemGroup group)
@@ -74,7 +101,7 @@ public class FixChaosMixesPlugInSeason6 : FixChaosMixesPlugInBase
                 await context.DeleteAsync(group).ConfigureAwait(false);
             }
 
-            void CreateDropItemGroup(int itemLevel, string description, short minimumMonsterLevel)
+            void CreateDropItemGroup(int itemLevel, LocalizedString description, short minimumMonsterLevel)
             {
                 var group = context.CreateNew<DropItemGroup>();
                 group.SetGuid(NumberConversionExtensions.MakeWord(13, 31).ToSigned(), (short)itemLevel, 1);
@@ -327,20 +354,12 @@ public class FixChaosMixesPlugInSeason6 : FixChaosMixesPlugInBase
         }
 
         // Fruit crafting
-        if (goblinCraftings.Single(c => c.Number == 6) is { } fruitCrafting)
+        if (goblinCraftings.Single(c => c.Number == 6).SimpleCraftingSettings is { } fruitSettings)
         {
-            fruitCrafting.ItemCraftingHandlerClassName = typeof(SecondWingsCrafting).FullName!;
-
-            if (fruitCrafting.SimpleCraftingSettings is { } settings)
-            {
-                settings.MoneyPerFinalSuccessPercentage = 0;
-
-                foreach (var resultItem in settings.ResultItems)
-                {
-                    resultItem.RandomMaximumLevel = 0;
-                }
-            }
+            fruitSettings.MoneyPerFinalSuccessPercentage = 0;
         }
+
+        ApplyFruitCraftingUpdate(context, gameConfiguration);
 
         // Small, Medium, and Large Shield Potion craftings
         for (int i = 30; i <= 32; i++)
@@ -415,6 +434,59 @@ public class FixChaosMixesPlugInSeason6 : FixChaosMixesPlugInBase
                     darkRavenResult.RandomMaximumLevel = 1;
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Lets the fruit crafting create its fruits with the simple crafting handler, with the levels of the fruit level table.
+    /// </summary>
+    /// <remarks>
+    /// The handler of the second wings has nothing to do with fruits. Before the level table, the crafting handler selected
+    /// the fruit level from 0 to 4 by fixed weights and ignored the level range of the result item; the table keeps these
+    /// weights. A crafting which already has a level table keeps it, and so do other results than fruits their levels.
+    /// A server may have several chaos machines, or none.
+    /// </remarks>
+    /// <param name="context">The context.</param>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    internal static void ApplyFruitCraftingUpdate(IContext context, GameConfiguration gameConfiguration)
+    {
+        var fruitCraftings = gameConfiguration.Monsters
+            .Where(m => m.NpcWindow == NpcWindow.ChaosMachine)
+            .SelectMany(m => m.ItemCraftings)
+            .Where(c => c.Number == 6)
+            .Distinct()
+            .ToList();
+        foreach (var fruitCrafting in fruitCraftings)
+        {
+            ApplyFruitCraftingUpdate(context, gameConfiguration, fruitCrafting);
+        }
+    }
+
+    private static void ApplyFruitCraftingUpdate(IContext context, GameConfiguration gameConfiguration, ItemCrafting fruitCrafting)
+    {
+        if (fruitCrafting.ItemCraftingHandlerClassName == typeof(SecondWingsCrafting).FullName)
+        {
+            fruitCrafting.ItemCraftingHandlerClassName = string.Empty;
+        }
+
+        if (fruitCrafting.SimpleCraftingSettings is not { ResultItemLevelTable: null } settings)
+        {
+            return;
+        }
+
+        var fruits = settings.ResultItems
+            .Where(r => r.ItemDefinition is { } item && item.Group == GameLogic.ItemConstants.Fruits.Group && item.Number == GameLogic.ItemConstants.Fruits.Number)
+            .ToList();
+        if (fruits.Count == 0)
+        {
+            return;
+        }
+
+        settings.ResultItemLevelTable = VersionSeasonSix.ChaosMixes.GetOrCreateFruitLevelTable(context, gameConfiguration);
+        foreach (var resultItem in fruits)
+        {
+            resultItem.RandomMinimumLevel = 0;
+            resultItem.RandomMaximumLevel = VersionSeasonSix.ChaosMixes.FruitMaximumLevel;
         }
     }
 }

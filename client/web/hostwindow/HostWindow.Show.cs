@@ -23,7 +23,273 @@ internal sealed partial class HostWindow
         this._data = HostData.Read(summary, this._data);
         this._summaryError = null;
         this._title.Text = this.Title = this._data.GameName;
+        this.ApplyBrand(this._data);
         this.ShowAll();
+    }
+
+    internal void ApplyBrand(HostData data)
+    {
+        var key = $"{data.AccentColor}|{data.BackgroundColor}|{data.PanelColor}|{data.TextColor}";
+        if (!string.Equals(this._themeKey, key, StringComparison.Ordinal))
+        {
+            this._themeKey = key;
+            this.ApplyTheme(HostWindowTheme.Resolve(data.AccentColor, data.BackgroundColor, data.PanelColor, data.TextColor));
+        }
+
+        this.ApplyLogo(data.LogoUrl);
+    }
+
+    private void CaptureInitialThemeRoles(Control? control)
+    {
+        if (control is null)
+        {
+            return;
+        }
+
+        if (control is Border border && border.Background is ISolidColorBrush sb)
+        {
+            var cardColor = ((ISolidColorBrush)Ui.Card).Color;
+            var innerColor = ((ISolidColorBrush)Ui.CardInner).Color;
+            var darkColor = ((ISolidColorBrush)Ui.Dark).Color;
+            this._themeRoles[border] = sb.Color == cardColor
+                ? ThemeRole.Card
+                : sb.Color == innerColor
+                    ? ThemeRole.Inner
+                    : sb.Color == darkColor
+                        ? ThemeRole.Window
+                        : ThemeRole.Fixed;
+        }
+        else if (control is Button button && button.Tag is ButtonKind kind)
+        {
+            this._themeRoles[button] = kind switch
+            {
+                ButtonKind.Primary => ThemeRole.ButtonPrimary,
+                ButtonKind.Danger => ThemeRole.ButtonDanger,
+                _ => ThemeRole.ButtonNormal,
+            };
+        }
+        else if (control is TextBlock tb && tb.Foreground is ISolidColorBrush fg)
+        {
+            var c = fg.Color;
+            var isFixed = c == ((ISolidColorBrush)Ui.Amber).Color
+                || c == ((ISolidColorBrush)Ui.Red).Color
+                || c == ((ISolidColorBrush)Ui.Green).Color
+                || c == ((ISolidColorBrush)Ui.NoticeLight).Color;
+            if (isFixed)
+            {
+                this._themeRoles[tb] = ThemeRole.Fixed;
+            }
+            else if (c == ((ISolidColorBrush)Ui.Muted).Color)
+            {
+                this._themeRoles[tb] = ThemeRole.TextMuted;
+            }
+            else if (c == ((ISolidColorBrush)Ui.Light).Color)
+            {
+                this._themeRoles[tb] = ThemeRole.TextPrimary;
+            }
+        }
+
+        if (control is Panel panel)
+        {
+            if (panel.Background is ISolidColorBrush pb && pb.Color == ((ISolidColorBrush)Ui.Dark).Color)
+            {
+                this._themeRoles[panel] = ThemeRole.Window;
+            }
+
+            foreach (var child in panel.Children)
+            {
+                this.CaptureInitialThemeRoles(child);
+            }
+        }
+        else if (control is Decorator dec)
+        {
+            this.CaptureInitialThemeRoles(dec.Child);
+        }
+        else if (control is ContentControl cc && cc.Content is Control contentCtrl)
+        {
+            this.CaptureInitialThemeRoles(contentCtrl);
+        }
+    }
+
+    private void ApplyTheme(HostWindowTheme next)
+    {
+        this._theme = next;
+        var nextWindow = Ui.ToBrush(next.BgWindow);
+        var nextCard = Ui.ToBrush(next.BgCard);
+        var nextInner = Ui.ToBrush(next.BgInner);
+        var nextLine = Ui.ToBrush(next.BorderLine);
+        var nextLight = Ui.ToBrush(next.TextPrimary);
+        var nextOnWindow = Ui.ToBrush(next.TextOnWindow);
+        var nextMuted = Ui.ToBrush(next.TextMuted);
+
+        this.Background = nextWindow;
+        this.Foreground = nextOnWindow;
+        this.ApplyThemeToAvaloniaTree(
+            this.Content as Control,
+            next,
+            nextWindow,
+            nextCard,
+            nextInner,
+            nextLine,
+            nextLight,
+            nextOnWindow,
+            nextMuted);
+        this._footer.Foreground = nextMuted;
+        this._footer.IsVisible = true;
+    }
+
+    private void ApplyThemeToAvaloniaTree(
+        Control? control,
+        HostWindowTheme next,
+        IBrush nextWindow,
+        IBrush nextCard,
+        IBrush nextInner,
+        IBrush nextLine,
+        IBrush nextLight,
+        IBrush nextOnWindow,
+        IBrush nextMuted)
+    {
+        if (control is null)
+        {
+            return;
+        }
+
+        this._themeRoles.TryGetValue(control, out var role);
+        if (control is Border border)
+        {
+            switch (role)
+            {
+                case ThemeRole.Card:
+                    border.Background = nextCard;
+                    border.BorderBrush = nextLine;
+                    break;
+                case ThemeRole.Inner:
+                    border.Background = nextInner;
+                    border.BorderBrush = nextLine;
+                    break;
+                case ThemeRole.Window:
+                    border.Background = nextWindow;
+                    break;
+            }
+        }
+        else if (control is Button button && button.Tag is ButtonKind kind)
+        {
+            Ui.Style(button, kind, next);
+        }
+        else if (control is TextBlock tb)
+        {
+            switch (role)
+            {
+                case ThemeRole.TextMuted:
+                    tb.Foreground = nextMuted;
+                    break;
+                case ThemeRole.TextPrimary:
+                    tb.Foreground = nextLight;
+                    break;
+                case ThemeRole.TextOnWindow:
+                    tb.Foreground = nextOnWindow;
+                    break;
+            }
+        }
+
+        if (control is Panel panel)
+        {
+            if (role == ThemeRole.Window)
+            {
+                panel.Background = nextWindow;
+            }
+
+            foreach (var child in panel.Children)
+            {
+                this.ApplyThemeToAvaloniaTree(child, next, nextWindow, nextCard, nextInner, nextLine, nextLight, nextOnWindow, nextMuted);
+            }
+        }
+        else if (control is Decorator dec)
+        {
+            this.ApplyThemeToAvaloniaTree(dec.Child, next, nextWindow, nextCard, nextInner, nextLine, nextLight, nextOnWindow, nextMuted);
+        }
+        else if (control is ContentControl cc && cc.Content is Control contentCtrl)
+        {
+            this.ApplyThemeToAvaloniaTree(contentCtrl, next, nextWindow, nextCard, nextInner, nextLine, nextLight, nextOnWindow, nextMuted);
+        }
+    }
+
+    private void ApplyLogo(string? rawLogoUrl)
+    {
+        var webPort = TrayState.ReadPorts(this._session.Root).WebPort;
+        var resolved = HostBrandLogoCache.ResolveLogoUrl(rawLogoUrl, webPort) ?? string.Empty;
+        if (string.Equals(this._logoUrl, resolved, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        this._logoUrl = resolved;
+        if (string.IsNullOrEmpty(resolved))
+        {
+            this._customLogoBytes = null;
+            this.SetLogoBitmap(null);
+            return;
+        }
+
+        var cached = HostBrandLogoCache.TryGetCachedBytes(this._session.Root, resolved, webPort);
+        if (cached is not null && this.TrySetLogoBytes(cached))
+        {
+            this._customLogoBytes = cached;
+        }
+        else
+        {
+            this._customLogoBytes = null;
+            this.SetLogoBitmap(null);
+        }
+
+        _ = Task.Run(async () =>
+        {
+            var downloaded = await HostBrandLogoCache.FetchAndCacheAsync(this._session.Root, resolved, webPort: webPort).ConfigureAwait(false);
+            if (downloaded is null)
+            {
+                return;
+            }
+
+            if (this._customLogoBytes is not null && downloaded.AsSpan().SequenceEqual(this._customLogoBytes))
+            {
+                return;
+            }
+
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (string.Equals(this._logoUrl, resolved, StringComparison.Ordinal))
+                {
+                    if (this.TrySetLogoBytes(downloaded))
+                    {
+                        this._customLogoBytes = downloaded;
+                    }
+                }
+            });
+        });
+    }
+
+    private bool TrySetLogoBytes(byte[] bytes)
+    {
+        try
+        {
+            using var ms = new MemoryStream(bytes);
+            var bmp = new Avalonia.Media.Imaging.Bitmap(ms);
+            this.SetLogoBitmap(bmp);
+            return true;
+        }
+        catch (Exception)
+        {
+            this.SetLogoBitmap(null);
+            return false;
+        }
+    }
+
+    private void SetLogoBitmap(Avalonia.Media.Imaging.Bitmap? custom)
+    {
+        var old = this._customLogo;
+        this._customLogo = custom;
+        this._logoImage.Source = custom ?? this._defaultLogo;
+        old?.Dispose();
     }
 
     internal void ApplySummaryError(string reason)
@@ -165,7 +431,7 @@ internal sealed partial class HostWindow
     {
         var realms = this._data?.Realms ?? [];
         var switches = this._data?.Switches ?? [];
-        if (this.Changed("realms", string.Join('\n', realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}").Concat(switches.Select(s => s.ToString()))) + (realms.Count == 0 ? this.WaitingText() : string.Empty)))
+        if (this.Changed("realms", $"{this.Language}|{string.Join('\n', realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}").Concat(switches.Select(s => s.ToString()))) + (realms.Count == 0 ? this.WaitingText() : string.Empty)}"))
         {
             this.Forget("realm-");
             this._realmStates.Clear();
@@ -255,7 +521,7 @@ internal sealed partial class HostWindow
         var all = this._data?.Players ?? [];
         var filter = this._playerSearch.Text?.Trim() ?? string.Empty;
         this._playersCount.Text = this.T($"{all.Count} online now", $"{all.Count} người đang online");
-        if (!this.Changed("players", $"{filter}\n{string.Join('\n', all)}"))
+        if (!this.Changed("players", $"{this.Language}|{filter}\n{string.Join('\n', all)}"))
         {
             return;
         }
@@ -264,10 +530,25 @@ internal sealed partial class HostWindow
         this._playerRows.Children.Clear();
         foreach (var p in all.Where(p => p.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
         {
-            this._playerRows.Children.Add(Ui.CardOf(Ui.CardInner, Ui.Flow(
-                Ui.Inline($"{p.Name}  ·  {p.Season.ToUpperInvariant()}  ·  {p.Map}"),
-                this.Action($"player-message:{p.Season}:{p.Name}", "Message", "Nhắn", () => this.MessagePlayerAsync(p.Season, p.Name), fixedText: true),
-                this.Action($"player-kick:{p.Season}:{p.Name}", "✕ Kick", "✕ Đá khỏi game", () => this.KickPlayerAsync(p.Season, p.Name), ButtonKind.Danger, fixedText: true))));
+            var row = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("*,Auto"), ColumnSpacing = 12 };
+            var info = Ui.Text($"{p.Name}  ·  {p.Season.ToUpperInvariant()}  ·  {p.Map}", 12.5, Ui.Light);
+            info.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+            info.Margin = default;
+            var msgBtn = this.Action($"player-message:{p.Season}:{p.Name}", "Message", "Nhắn", () => this.MessagePlayerAsync(p.Season, p.Name), fixedText: true);
+            msgBtn.Margin = default;
+            var kickBtn = this.Action($"player-kick:{p.Season}:{p.Name}", "✕ Kick", "✕ Đá khỏi game", () => this.KickPlayerAsync(p.Season, p.Name), ButtonKind.Danger, fixedText: true);
+            kickBtn.Margin = default;
+            var btns = new StackPanel
+            {
+                Orientation = Avalonia.Layout.Orientation.Horizontal,
+                Spacing = 6,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            };
+            btns.Children.AddRange([msgBtn, kickBtn]);
+            Grid.SetColumn(info, 0);
+            Grid.SetColumn(btns, 1);
+            row.Children.AddRange([info, btns]);
+            this._playerRows.Children.Add(Ui.CardOf(Ui.CardInner, row));
         }
 
         if (this._playerRows.Children.Count == 0)
@@ -281,7 +562,7 @@ internal sealed partial class HostWindow
     private void ShowBackups()
     {
         var backups = this._data?.Backups ?? [];
-        if (!this.Changed("backups", string.Join('\n', backups)))
+        if (!this.Changed("backups", $"{this.Language}\n{string.Join('\n', backups)}"))
         {
             return;
         }
@@ -387,7 +668,7 @@ internal sealed partial class HostWindow
             ? string.IsNullOrWhiteSpace(startup!.Error) ? this.T("Start failed. Check save/logs.", "Khởi động thất bại. Xem save/logs.") : startup.Error
             : startup is null
                 ? this.T("Preparing HNMO...", "Đang chuẩn bị HNMO...")
-                : $"{Math.Clamp(startup.Percent, 0, 99)}%  ·  {TrayState.StartupPhaseText(startup.Phase, startup.Text, this.Language)} ({TrayState.FormatDuration(startup.Elapsed)})";
+                : TrayState.StartupStepLabel(startup.Percent, startup.Phase, startup.Text, startup.Elapsed, this.Language);
         this._firstRun.IsVisible = startup?.FirstRun == true || this._data?.HostAccountReady != true;
 
         this._restoreCard.IsVisible = this.HasInterruptedRestore;

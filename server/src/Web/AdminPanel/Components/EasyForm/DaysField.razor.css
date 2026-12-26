@@ -4,3 +4,7 @@
 .days-field__list--month .days-field__day { padding: 0; }
 .days-field__day:hover, .days-field__day:focus-visible { border-color: var(--omu-link, #3b6fd4); }
 .days-field__day--on { color: var(--hn-brand-contrast); background: var(--hn-brand); border-color: var(--hn-brand); font-weight: 600; }
+@media (max-width: 767.98px) {
+    .days-field__list--month { grid-template-columns: repeat(auto-fill, 2.5rem); }
+    .days-field__day { min-width: 40px; min-height: 40px; }
+}

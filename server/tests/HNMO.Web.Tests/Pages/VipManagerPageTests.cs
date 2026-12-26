@@ -83,6 +83,7 @@ public class VipManagerPageTests
         var operations = new VipAdminOperations(provider, source.Object, login.Object, executor, confirmations, settings, NullLogger<VipAdminOperations>.Instance, TimeProvider.System, VipStateStore.CreateInMemory(), entry => this._activities.Add(entry));
         this._context = new();
         this._context.Services.AddLogging();
+        this._context.Services.AddSingleton<IPersistenceContextProvider>(provider);
         this._context.Services.AddSingleton(plugins);
         this._context.Services.AddSingleton(operations);
         this._context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();

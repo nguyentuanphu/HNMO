@@ -13,6 +13,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.AntiCheat;
 using HNMO.GameLogic.Views;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using Moq;
 
@@ -43,6 +44,7 @@ public sealed class AntiCheatStrikeLimitTests
     [TearDown]
     public void TearDown()
     {
+        HostFeatureSource.Use(null);
         ActivityLogStore.ResetForTests();
         foreach (var file in new[] { this._auditFile, this._activityFile })
         {
@@ -58,10 +60,13 @@ public sealed class AntiCheatStrikeLimitTests
     /// rejected; the strikes at and over the limit are logged as such, and the crossing is told once to the Activity Log
     /// and to the GMs online.
     /// </summary>
+    /// <param name="hasAlerts">Whether the host has the alerts; without them the attacks are still dropped and written down.</param>
     /// <returns>A task.</returns>
-    [Test]
-    public async Task ReachingTheStrikeLimitOnlyLogsAsync()
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ReachingTheStrikeLimitOnlyLogsAsync(bool hasAlerts)
     {
+        HostFeatureSource.Use(now => new HostFeatureRules(hasAlerts, null, now));
         var context = GameContextTestHelper.CreateGameContext();
         ((GameContext)context).StopPeriodicTasks();
         ActivityLogPlugIn.Get(context)!.Configuration = new() { FileName = this._activityFile };
@@ -116,8 +121,8 @@ public sealed class AntiCheatStrikeLimitTests
         Assert.That(audit.Count(e => e.ActionTaken == AntiCheatEngine.OverThresholdAction), Is.EqualTo(3), "strikes 3, 4 and 5 are over the limit");
         Assert.That(audit.Count(e => e.ActionTaken == AntiCheatEngine.LoggedOnlyAction), Is.EqualTo(Limit - 1));
 
-        Assert.That(gmMessages.Count(m => m.Contains("FastHands", StringComparison.Ordinal)), Is.EqualTo(1), "the GMs are told once per crossing");
-        Assert.That(gmMessages.Single(m => m.Contains("FastHands", StringComparison.Ordinal)), Does.Contain("not disconnected"));
+        Assert.That(gmMessages.Count(m => m.Contains("FastHands", StringComparison.Ordinal)), Is.EqualTo(hasAlerts ? 1 : 0), "the GMs are told once per crossing");
+        Assert.That(gmMessages.Where(m => m.Contains("FastHands", StringComparison.Ordinal)), Is.All.Contains("not disconnected"));
 
         Assert.That(ActivityLogStore.Open(this._activityFile).FlushPending(), Is.EqualTo(1), "one Activity Log entry");
         ActivityLogStore.ResetForTests();

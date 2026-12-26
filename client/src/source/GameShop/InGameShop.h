@@ -94,6 +94,8 @@ public:
     void OnPointInfoReceived();
     // The player picked the price of the package to give.
     void EndGiftMode();
+    // The server told new prices: the windows which show an old one close.
+    void OnPricesChanged();
 
 private:
     void Init();

@@ -82,9 +82,12 @@ public class EscrowBoundCompletionTests
 
     /// <summary>A host VND payment for a contract with a bound item is recorded as owed back and releases nothing.</summary>
     /// <param name="bound">Whether the item is bound after the contract was made.</param>
-    [TestCase(true)]
-    [TestCase(false)]
-    public void HostVndPaymentReleasesNothingForABoundItem(bool bound)
+    /// <param name="held">Whether the payment arrives while an admin holds the contract, and the hold ends afterwards.</param>
+    [TestCase(true, false)]
+    [TestCase(false, false)]
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    public void HostVndPaymentReleasesNothingForABoundItem(bool bound, bool held)
     {
         var cfg = new EscrowConfiguration
         {
@@ -111,10 +114,20 @@ public class EscrowBoundCompletionTests
             GiftItemRegistry.Register(new GiftItemTag(serial, IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "test", DateTimeOffset.UtcNow));
         }
 
+        var core = new EscrowEngine(cfg, store);
+        if (held)
+        {
+            core.SetFrozen(created.ContractId, freeze: true, "check", now.AddMinutes(1));
+        }
+
         var confirmed = host.ConfirmHostPaymentReceived(payRef, 600_000, "sepay:1", now.AddMinutes(5));
+        if (held)
+        {
+            core.SetFrozen(created.ContractId, freeze: false, "ok", now.AddMinutes(10));
+        }
 
         var after = store.Read(d => d.Contracts.Single(x => x.ContractId == created.ContractId));
-        Assert.That(confirmed.Error, Is.EqualTo(bound ? "ItemBound" : "Ok"));
+        Assert.That(confirmed.Error, Is.EqualTo(held ? "PaymentOnHold" : bound ? "ItemBound" : "Ok"));
         Assert.That(after.Status, bound ? Is.Not.EqualTo(EscrowContractStatus.Completed) : Is.EqualTo(EscrowContractStatus.Completed));
         Assert.That(after.HostVnd!.PayoutStatus, Is.EqualTo(bound ? "RefundOwed" : "Queued"));
         Assert.That(after.FrozenByAdmin, Is.EqualTo(bound));

@@ -106,6 +106,7 @@ const TEXTS = {
     statusInventoryFull: 'Inventory bag does not have enough free space. Clear room and try again — nothing was lost.',
     statusBalanceFull: 'Character Zen or account coin limit reached.',
     statusExpired: 'This gift letter has expired.',
+    statusCoinsNotAvailable: 'Coins aren\'t available right now. This letter waits with everything in it and doesn\'t expire meanwhile.',
     statusPending: 'Delivery is confirming in background recovery. Refresh in a moment before retrying.',
     statusFailed: 'Collection could not be completed right now.',
   },
@@ -140,6 +141,7 @@ const TEXTS = {
     statusInventoryFull: 'Hành trang không đủ ô trống. Hãy dọn chỗ trống và thử lại — phần quà vẫn còn nguyên.',
     statusBalanceFull: 'Số Zen hoặc Xu đã chạm mức tối đa.',
     statusExpired: 'Thư quà này đã hết hạn nhận.',
+    statusCoinsNotAvailable: 'Hiện chưa thể phát coin. Thư này được giữ nguyên cùng mọi phần quà và không hết hạn trong lúc chờ.',
     statusPending: 'Giao dịch đang chờ xác nhận phục hồi. Vui lòng làm mới sau ít giây.',
     statusFailed: 'Không thể nhận quà lúc này.',
   },
@@ -170,6 +172,8 @@ export function statusMessage(language: 'en' | 'vi', status: string | null | und
       return giftBoxText(language, 'statusBalanceFull');
     case 'Expired':
       return giftBoxText(language, 'statusExpired');
+    case 'CoinsNotAvailable':
+      return giftBoxText(language, 'statusCoinsNotAvailable');
     case 'Pending':
       return giftBoxText(language, 'statusPending');
     default:

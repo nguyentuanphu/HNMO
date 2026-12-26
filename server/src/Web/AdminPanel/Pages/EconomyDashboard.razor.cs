@@ -25,9 +25,10 @@ public partial class EconomyDashboard : ComponentBase
     private EconomyConfiguration? _configuration;
     private IReadOnlyList<EconomyDailySnapshot> _snapshots = [];
     private IReadOnlyList<EscrowFeeLedgerEntry> _escrowFeeLedger = [];
-    private IReadOnlyList<(string Currency, long TotalFee, int Count)> _escrowFeeTotals = [];
+    private IReadOnlyList<(string Currency, long TotalFee)> _escrowFeeTotals = [];
     private bool _isLoading = true;
     private bool _isSaving;
+    private PlugInSettingsEdit? _edit;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -73,6 +74,7 @@ public partial class EconomyDashboard : ComponentBase
                 typeof(EconomyDashboardPlugIn),
                 default).ConfigureAwait(true);
 
+            this._edit = PlugInSettingsEdit.Of(typeof(EconomyDashboardPlugIn), saved, true);
             var cfg = saved ?? new EconomyConfiguration();
             this._configuration = JsonSerializer.Deserialize<EconomyConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new EconomyConfiguration();
@@ -84,10 +86,12 @@ public partial class EconomyDashboard : ComponentBase
                 typeof(EscrowContractsPlugIn),
                 default).ConfigureAwait(true);
             var escrowFile = escrowCfgSaved?.FileName ?? new EscrowConfiguration().FileName;
-            this._escrowFeeLedger = EscrowStore.Open(escrowFile).Read(d => d.FeeLedger.Take(20).ToList());
-            this._escrowFeeTotals = this._escrowFeeLedger
-                .GroupBy(e => e.Currency, StringComparer.OrdinalIgnoreCase)
-                .Select(g => (Currency: g.Key, TotalFee: g.Sum(x => x.FeeAmount), Count: g.Count()))
+            var escrow = new EscrowEngine(escrowCfgSaved ?? new EscrowConfiguration(), EscrowStore.Open(escrowFile));
+            this._escrowFeeLedger = escrow.Store.Read(d => d.FeeLedger.Take(10).ToList());
+
+            // The fee list only holds the newest entries; the sums are kept on their own.
+            this._escrowFeeTotals = escrow.GetCumulativeFeeTotals()
+                .Select(total => (Currency: total.Key, TotalFee: total.Value))
                 .OrderByDescending(x => x.TotalFee)
                 .ToList();
         }
@@ -140,18 +144,14 @@ public partial class EconomyDashboard : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(EconomyDashboardPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, true).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved economy dashboard settings.", "Đã lưu cài đặt bảng kinh tế."));
             await this.LoadAsync().ConfigureAwait(true);
+        }
+        catch (AdminOperationException ex)
+        {
+            this.ToastService.ShowError(ex.Message);
         }
         catch (Exception ex)
         {

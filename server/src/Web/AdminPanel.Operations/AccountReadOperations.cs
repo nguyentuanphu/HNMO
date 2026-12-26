@@ -38,6 +38,69 @@ public sealed class AccountReadOperations(
         return AdminReadResult.Page(accounts.Select(a => new { id = a.GetId(), a.LoginName, a.EMail, state = a.State.ToString(), a.RegistrationDate }), total, offset, limit);
     }
 
+    /// <summary>
+    /// Performs an exact (case-insensitive) e-mail lookup across all paginated substring matches,
+    /// returning account eligibility flags for Google sign-in.
+    /// </summary>
+    /// <param name="email">Trimmed e-mail address.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Exact non-template matches (stopped early after 2 matches).</returns>
+    [AdminOperation(AdminRole.Viewer)]
+    [NotExposedToAgents("Exact-email lookup used internally by website Google sign-in; not an agent MCP tool.")]
+    public async ValueTask<IReadOnlyList<AccountEmailLookupMatch>> FindByExactEmailAsync(string email, CancellationToken cancellationToken)
+    {
+        const int PageSize = 100;
+        const int MaxPages = 100;
+        var trimmed = email?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0)
+        {
+            return [];
+        }
+
+        using var context = this.SharedPersistence.CreateNewPlayerContext(await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false));
+        var exact = new List<AccountEmailLookupMatch>(2);
+        var offset = 0;
+        for (var pageIndex = 0; pageIndex < MaxPages; pageIndex++)
+        {
+            var (accounts, total) = await context.SearchAccountPageAsync(trimmed, null, offset, PageSize, cancellationToken).ConfigureAwait(false);
+            if (accounts.Count == 0)
+            {
+                break;
+            }
+
+            foreach (var account in accounts)
+            {
+                if (account.IsTemplate)
+                {
+                    continue;
+                }
+
+                if (string.Equals(account.EMail?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    exact.Add(new AccountEmailLookupMatch(account.LoginName, account.State, account.IsBot));
+                    if (exact.Count > 1)
+                    {
+                        return exact;
+                    }
+                }
+            }
+
+            offset += accounts.Count;
+            if (offset >= total)
+            {
+                break;
+            }
+        }
+
+        return exact;
+    }
+
+    /// <summary>Projected account match from <see cref="FindByExactEmailAsync"/>.</summary>
+    /// <param name="LoginName">Account login name.</param>
+    /// <param name="State">Account state.</param>
+    /// <param name="IsBot">Whether the account is a bot.</param>
+    public sealed record AccountEmailLookupMatch(string LoginName, AccountState State, bool IsBot);
+
     /// <summary>Reads one account and its character summaries.</summary>
     /// <param name="loginName">The exact login name.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

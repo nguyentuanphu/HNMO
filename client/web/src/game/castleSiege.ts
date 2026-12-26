@@ -79,8 +79,10 @@ export const NpcUpgrade = { DEFENSE: 1, RECOVER: 2, HP: 3 } as const;
 /** CSenatusInfo: the senior's numbers. */
 export const senatus = {
   repairCost(npc: DefenseNpc): number {
+    // A destroyed one is bought again at the server's fixed price (GateBuyPrice, StatueBuyPrice).
+    if (!npc.live) return npc.number === GATE_NPC ? 9_500_000 : npc.number === STATUE_NPC ? 4_500_000 : -1;
     if (npc.number === GATE_NPC) return (npc.maxHp - npc.hp) * 5 + npc.defenseLevel * 1_000_000;
-    if (npc.number === STATUE_NPC) return (npc.maxHp - npc.hp) * 3 + npc.defenseLevel * 1_000_000;
+    if (npc.number === STATUE_NPC) return (npc.maxHp - npc.hp) * 3 + (npc.defenseLevel + npc.recoverLevel) * 1_000_000;
     return -1;
   },
   hp(type: number, level: number): number { const table = type === GATE_NPC ? GATE_HP : STATUE_HP; return table[Math.min(level, 3)]; },

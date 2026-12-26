@@ -130,6 +130,18 @@ if (ReadIntDirective("start-delay-ms", 0) is > 0 and var startDelayMs)
     await Task.Delay(startDelayMs).ConfigureAwait(false);
 }
 
+if (HasDirective("fail-early-exit-once"))
+{
+    var oncePath = Path.Combine(stateDir, $"{season}.fail-early-exit-once");
+    if (File.Exists(oncePath))
+    {
+        File.Delete(oncePath);
+    }
+
+    File.AppendAllLines(Path.Combine(stateDir, $"{season}.events.log"), [$"EARLY_EXIT:{Environment.ProcessId}"]);
+    return ReadIntDirective("early-exit-code", 17);
+}
+
 if (HasDirective("fail-early-exit"))
 {
     File.AppendAllLines(Path.Combine(stateDir, $"{season}.events.log"), [$"EARLY_EXIT:{Environment.ProcessId}"]);

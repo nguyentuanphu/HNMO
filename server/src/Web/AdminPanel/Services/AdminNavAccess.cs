@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Services;
 using System.Reflection;
 using System.Security.Claims;
 using HNMO.GameLogic;
+using HNMO.Integrity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 
@@ -118,6 +119,10 @@ public static class AdminNavAccess
         return null;
     }
 
+    private static bool HasRight(string? route, IReadOnlySet<string> allowedPolicies)
+        => IsTestToolRouteAvailable(route)
+           && (PolicyFor(route) is not { } policy || allowedPolicies.Contains(policy));
+
     /// <summary>
     /// Whether a route is available in the current test-tool environment (non-test-tool routes are always available;
     /// test-tool routes require <see cref="AdminPanelEnvironment.AreTestToolsAvailable"/>).
@@ -194,9 +199,22 @@ public static class AdminNavAccess
     /// <param name="featureGate">Optional Hub runtime feature gate override.</param>
     /// <returns><c>true</c> when the page can be opened.</returns>
     public static bool CanOpen(string? route, IReadOnlySet<string> allowedPolicies, IHubFeatureGate? featureGate)
-        => IsTestToolRouteAvailable(route)
-           && (PolicyFor(route) is not { } policy || allowedPolicies.Contains(policy))
+        => HasRight(route, allowedPolicies)
            && (featureGate ?? HubFeatureGate.Default).IsRouteAllowed(route);
+
+    /// <summary>
+    /// Whether a page is closed only because this server has no Google account. The menu still shows it, with a lock:
+    /// the host sees what there is, and the page says how to open it. The test bots of the developer aren't named to anybody.
+    /// </summary>
+    /// <param name="route">The page route.</param>
+    /// <param name="featureGate">Optional runtime feature gate override.</param>
+    /// <returns><c>true</c> when signing in with Google opens it.</returns>
+    public static bool NeedsGoogleAccount(string? route, IHubFeatureGate? featureGate)
+        => (featureGate ?? HubFeatureGate.Default) is var gate
+           && !gate.IsRouteAllowed(route)
+           && gate.ResolveRouteFeatureId(route) is { } feature
+           && feature.StartsWith(HostFeatureSource.IdPrefix, StringComparison.Ordinal)
+           && feature != HostFeatureSource.IdPrefix + HostFeatureKeys.TestBots;
 
     /// <summary>
     /// Whether a menu page is shown to a person: they may open it (<see cref="CanOpen"/>), it exists in this deployment
@@ -224,7 +242,8 @@ public static class AdminNavAccess
     public static bool IsVisible(AdminNavEntry entry, IReadOnlySet<string> allowedPolicies, bool networkAnalyzerAvailable, string season, IHubFeatureGate? featureGate)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        return CanOpen(entry.Route, allowedPolicies, featureGate)
+        return HasRight(entry.Route, allowedPolicies)
+            && ((featureGate ?? HubFeatureGate.Default).IsRouteAllowed(entry.Route) || NeedsGoogleAccount(entry.Route, featureGate))
             && ExistsHere(entry.Route, networkAnalyzerAvailable)
             && entry.IsShownIn(season)
             && (!HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled() || WorksOnSharedHost(entry));

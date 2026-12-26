@@ -23,6 +23,7 @@ public partial class CustomRanks : ComponentBase
 {
     private CustomRankConfiguration? _configuration;
     private bool _isActive;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
     private IReadOnlyList<CustomRankCharacterRecord> _holders = [];
@@ -172,6 +173,7 @@ public partial class CustomRanks : ComponentBase
 
             // The settings have a switch of their own, which isn't on the page: it can come in with copied settings.
             this._isActive = isActive && cfg.Enabled;
+            this._edit = PlugInSettingsEdit.Of(typeof(CustomRanksPlugIn), saved, this._isActive);
             this._configuration = JsonSerializer.Deserialize<CustomRankConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new CustomRankConfiguration();
             this.RefreshHolders();
@@ -212,29 +214,7 @@ public partial class CustomRanks : ComponentBase
                 t.RequiredAchievementKey = (t.RequiredAchievementKey ?? string.Empty).Trim();
             }
 
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(CustomRanksPlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<CustomRankConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(CustomRanksPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(this.L("Custom rank settings saved.", "Đã lưu cài đặt danh hiệu tùy chỉnh."));
             await this.LoadAsync().ConfigureAwait(true);

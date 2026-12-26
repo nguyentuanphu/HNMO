@@ -43,10 +43,10 @@
 
 .wizard-step-btn.is-active .wizard-step-num {
     background: var(--bs-primary);
-    color: #fff;
+    color: var(--hn-brand-contrast, #fff);
 }
 
 .wizard-step-btn.is-done:not(.is-active) .wizard-step-num {
     background: var(--bs-success);
-    color: #fff;
+    color: var(--hn-brand-contrast, #fff);
 }

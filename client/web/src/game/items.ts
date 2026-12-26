@@ -120,6 +120,8 @@ export interface ItemDefinition {
   options?: string[];
   tags?: string[];
   buyPrice?: number;
+  /** The price a host gave one piece at +0 without options; the price of other levels and stacks grows with it. */
+  ownPrice?: number | null;
   tooltip?: LocalizedText;
   /** The many other fields of the format (docs/item-data.md). */
   [field: string]: unknown;
@@ -147,6 +149,8 @@ export interface WebsiteItemOverride {
   skill?: number;
   options?: string[];
   buyPrice?: number;
+  /** The price a host gave one piece at +0 without options; the price of other levels and stacks grows with it. */
+  ownPrice?: number | null;
   tradable?: boolean;
   sellable?: boolean;
   storable?: boolean;
@@ -327,6 +331,7 @@ export function applyItemOverrides(targetCatalog: ItemCatalog, overrides: Websit
       skill: entry.skill ?? existing?.skill,
       options: entry.options ?? existing?.options,
       buyPrice: entry.buyPrice ?? existing?.buyPrice,
+      ownPrice: entry.ownPrice === undefined ? existing?.ownPrice : entry.ownPrice,
       tradable: entry.tradable ?? existing?.tradable,
       sellable: entry.sellable ?? existing?.sellable,
       storable: entry.storable ?? existing?.storable,
@@ -386,6 +391,12 @@ export function itemName(group: number, number: number): string {
   const localized = localizedItemName(definition);
   if (localized) return localized;
   return catalog?.names.get(`${group}:${number}`) ?? `Item ${group},${number}`;
+}
+
+/** An item of a server's answer, named as in the bag; the server's own (English) name only for an item this client doesn't know. */
+export function rewardItemName(item: { group: number; number: number; name?: string | null }): string {
+  const key = `${item.group}:${item.number}`;
+  return localizedItemName(catalog?.definitions.get(key)) || catalog?.names.get(key) || item.name || `Item ${key}`;
 }
 
 // The items of a group that have both a name and a model, for pickers.

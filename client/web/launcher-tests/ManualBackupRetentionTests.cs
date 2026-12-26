@@ -53,7 +53,7 @@ public class ManualBackupRetentionTests
         Directory.CreateDirectory(Path.Combine(save, "backups"));
         File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{\"v\":1}");
 
-        var earlierToday = DateTimeOffset.UtcNow.AddMinutes(-10);
+        var earlierToday = DateTimeOffset.UtcNow.AddSeconds(-3);
         var earlierManual = ControlOperations.CreateBackupZip(save, utcNow: earlierToday, isManual: true);
         var earlierPath = Path.Combine(save, "backups", earlierManual.FileName);
         File.SetLastWriteTimeUtc(earlierPath, earlierToday.UtcDateTime);
@@ -162,12 +162,12 @@ public class ManualBackupRetentionTests
         File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{\"v\":1}");
 
         var now = DateTimeOffset.UtcNow;
-        var earlierManualTime = now.AddMinutes(-20);
+        var earlierManualTime = now.AddSeconds(-6); // Seconds: minutes would be another day just after midnight in Sydney.
         var earlierManual = ControlOperations.CreateBackupZip(save, utcNow: earlierManualTime, isManual: true);
         var earlierManualPath = Path.Combine(save, "backups", earlierManual.FileName);
         File.SetLastWriteTimeUtc(earlierManualPath, earlierManualTime.UtcDateTime);
 
-        var earlierNonManualTime = now.AddMinutes(-10);
+        var earlierNonManualTime = now.AddSeconds(-3);
         var earlierNonManual = ControlOperations.CreateBackupZip(save, utcNow: earlierNonManualTime, isManual: false);
         var earlierNonManualPath = Path.Combine(save, "backups", earlierNonManual.FileName);
         File.SetLastWriteTimeUtc(earlierNonManualPath, earlierNonManualTime.UtcDateTime);

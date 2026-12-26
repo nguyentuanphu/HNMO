@@ -15,6 +15,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Discord;
 using HNMO.GameLogic.ItemFormulas;
+using HNMO.GameLogic.PlugIns.LiveView;
 using HNMO.GameLogic.PlugIns.Moderation;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
@@ -312,6 +313,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         // disconnect loop below on the same player instances (save vs. dispose), which surfaces as
         // Npgsql "Can't close, connection is in state Connecting" or ObjectDisposedException errors.
         this._gameContext.StopPeriodicTasks();
+        await Task.Run(() => LiveViewPlugIn.Get(this._gameContext)?.SaveHistoryNow(this._gameContext)).ConfigureAwait(false);
 
         this._logger.LogInformation("Saving all open sessions...");
 
@@ -421,7 +423,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     {
         var trimmedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         var reasonEn = trimmedReason is null ? "You were disconnected by the host." : $"You were disconnected by the host: {trimmedReason}";
-        var reasonVi = trimmedReason is null ? "Bạn đã bị chủ máy chủ ngắt kết nối." : $"Bạn đã bị chủ máy chủ ngắt kết nối: {trimmedReason}";
+        var reasonVi = trimmedReason is null ? "Bạn đã bị chủ server ngắt kết nối." : $"Bạn đã bị chủ server ngắt kết nối: {trimmedReason}";
 
         static async ValueTask TryBestEffortNotifyAsync(ValueTask notifyTask)
         {

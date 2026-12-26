@@ -252,6 +252,25 @@ public partial class CharacterTools
     private bool HasStat(AttributeDefinition stat) =>
         this._classes.FirstOrDefault(c => c.GetId().ToString() == this._selectedClassIdText)?.StatAttributes.Any(a => a.Attribute?.Id == stat.Id) is true;
 
+    private bool WillRemoveMasterProgress()
+    {
+        if (this._snapshot is not { } s)
+        {
+            return false;
+        }
+
+        if (!Guid.TryParse(this._selectedClassIdText, out var selectedId) || selectedId == Guid.Empty || selectedId == s.CharacterClassId)
+        {
+            return false;
+        }
+
+        var currentClass = this._classes.FirstOrDefault(c => c.GetId() == s.CharacterClassId);
+        var targetClass = this._classes.FirstOrDefault(c => c.GetId() == selectedId);
+        return currentClass?.IsMasterClass is true
+            && targetClass is { IsMasterClass: false }
+            && (s.MasterLevel > 0 || s.MasterSkillCount > 0);
+    }
+
     private CharacterEditRequest CreateRequest() => new()
     {
         Level = this._edit.Level,

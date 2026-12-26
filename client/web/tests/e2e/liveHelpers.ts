@@ -915,6 +915,29 @@ export async function confirmPrimaryDialog(page: Page, timeoutMs = 30_000): Prom
   await okBtn.click({ force: true });
 }
 
+/**
+ * Presses the own OK of the open trade as soon as it may be pressed. Every change of an offer makes the OK of BOTH
+ * traders wait (TRADE_WAIT_MS), each from the moment their own page got the news: a click before that does nothing,
+ * so each page waits for its own button, and the click counts only when the page shows it (or the trade is done).
+ */
+export async function pressTradeOk(page: Page): Promise<void> {
+  const state = () => page.evaluate(() => {
+    const trade = (window as unknown as LiveGameWindow).__game.trade;
+    return { open: trade?.isOpen ?? false, confirmed: trade?.view.myConfirmed ?? false, waits: performance.now() < (trade?.view.waitUntil ?? Infinity) };
+  });
+  const button = page.locator('.rml-trade #my_confirm');
+  await expect(button).toBeVisible({ timeout: 90_000 });
+  await expect(async () => {
+    const before = await state();
+    expect(before.open, 'the trade is still open').toBe(true);
+    if (before.confirmed) return;
+    expect(before.waits, 'the OK button still waits after a change of the offer').toBe(false);
+    await button.click({ timeout: 10_000 });
+    const after = await state();
+    expect(after.confirmed || !after.open, 'the click on OK counted').toBe(true);
+  }).toPass({ timeout: 60_000 });
+}
+
 /** Ensures inventory window is open (pressing 'i' only if closed). */
 export async function ensureInventoryOpen(page: Page): Promise<void> {
   if (await page.locator('.rml-my_inventory #panel').isVisible().catch(() => false)) return;

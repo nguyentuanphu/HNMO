@@ -7,9 +7,10 @@
 // answers that one in the chat itself), waiting rewards given. The buttons send HnmoGiftCodesAction (F5 1C).
 
 import { deviceId } from '../deviceId.js';
-import { giftCodeIdentityText } from '../giftCodeIdentity.js';
+import { giftCodeCoinsNote, giftCodeIdentityText } from '../giftCodeIdentity.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
+import { rewardItemName } from '../game/items.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { typographyScale } from './nativeText.js';
@@ -27,7 +28,7 @@ export interface GiftCodesState {
   v: number; on: boolean; website: boolean;
   owed: { code: string; zen: number; items: RewardItem[] }[];
   recent: { code: string; at: number; character: string; source: string }[];
-  event?: { type: 'redeem' | 'command' | 'goods' | 'claim'; result?: string; code?: string; reward?: Reward; waiting?: boolean; triesLeft?: number; retryAt?: number; details?: Rules };
+  event?: { type: 'redeem' | 'command' | 'goods' | 'claim'; result?: string; code?: string; reward?: Reward; coinsLeftOut?: boolean; waiting?: boolean; triesLeft?: number; retryAt?: number; details?: Rules };
 }
 
 export interface GiftCodesWindowOptions {
@@ -35,8 +36,6 @@ export interface GiftCodesWindowOptions {
   send: (name: string, fields: PacketValues) => void;
   /** A line in the chat (system). */
   message: (text: string) => void;
-  /** The name of an item. */
-  itemName: (group: number, number: number) => string;
 }
 
 interface GiftCodesModel extends RmlModel {
@@ -188,7 +187,7 @@ export class GiftCodesWindow {
     const parts: string[] = [];
     if (reward.coins && reward.coins > 0) parts.push(`${number(reward.coins)} ${coinName(reward.coinType ?? 'GoblinPoints')}`);
     if (reward.zen > 0) parts.push(tr('%s zen', number(reward.zen)));
-    for (const item of reward.items) parts.push(`${item.name ?? this.options.itemName(item.group, item.number)}${item.level > 0 ? ` +${item.level}` : ''} x${item.count}`);
+    for (const item of reward.items) parts.push(`${rewardItemName(item)}${item.level > 0 ? ` +${item.level}` : ''} x${item.count}`);
     return parts.join(' + ');
   }
 
@@ -199,7 +198,7 @@ export class GiftCodesWindow {
     const d = event.details;
     switch (event.result as GiftCodeResult | undefined) {
       case 'Ok': {
-        const text = tr('Gift code %s accepted: %s.', event.code ?? '', event.reward ? this.reward(event.reward) : '');
+        const text = tr('Gift code %s accepted: %s.', event.code ?? '', event.reward ? this.reward(event.reward) : '') + giftCodeCoinsNote(event.coinsLeftOut, currentLanguage());
         return event.waiting ? `${text} ${tr('Your bag is full: the items wait. Make room, then take them here.')}` : text;
       }
       case 'Invalid': return tr('That gift code doesn\'t exist (%d tries left).', event.triesLeft ?? 0);

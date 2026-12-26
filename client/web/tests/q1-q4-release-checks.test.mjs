@@ -42,8 +42,8 @@ test('Q1 negative controls fail closed on missing hero, wrong season, immortal m
 });
 
 test('Q4 negative controls fail closed on missing doc, open exception, zero-size, off-screen, overlap, clipped label, unresolved binding, wrong locale/theme, and incomplete matrix', () => {
-  assert.equal(Q4_V7_DOCS.length, 27);
-  assert.equal(Q4_EXPECTED_COMBINATIONS, 108);
+  assert.equal(Q4_V7_DOCS.length, 29);
+  assert.equal(Q4_EXPECTED_COMBINATIONS, 116);
 
   const okDoc = {
     ok: true,
@@ -64,9 +64,9 @@ test('Q4 negative controls fail closed on missing doc, open exception, zero-size
   assert.throws(() => validateQ4DocumentResult({ ...okDoc, clipped: ['btn_ok'] }, 'clipped'), /clipped labels/);
   assert.throws(() => validateQ4DocumentResult({ ...okDoc, overlaps: ['tab_0<->tab_1'] }, 'overlap'), /overlapping controls/);
 
-  assert.doesNotThrow(() => validateQ4Matrix(108));
-  assert.throws(() => validateQ4Matrix(0), /Expected 108/);
-  assert.throws(() => validateQ4Matrix(104), /Expected 108/);
+  assert.doesNotThrow(() => validateQ4Matrix(116));
+  assert.throws(() => validateQ4Matrix(0), /Expected 116/);
+  assert.throws(() => validateQ4Matrix(104), /Expected 116/);
 });
 
 test('Q4 doc list covers every V7 window in RmlLayoutFixture test inventory', () => {

@@ -22,6 +22,7 @@ using System.Threading;
 /// <param name="DeliveredOperationId">An earlier operation whose pending delivery this one takes from, or <c>null</c>.</param>
 /// <param name="DeliveredCount">How many of that delivery this one takes; refused if fewer are pending.</param>
 /// <param name="FeatureState">Optional per-feature row state upserted in the same database transaction, or <c>null</c>.</param>
+/// <param name="TransactionalAction">Optional action executed inside the same database transaction (receives the active connection and transaction, or <c>null</c> in memory).</param>
 public sealed record AssetOperationRequest(
     Guid OperationId,
     Guid AccountId,
@@ -34,7 +35,8 @@ public sealed record AssetOperationRequest(
     int PendingCount = 0,
     Guid? DeliveredOperationId = null,
     int DeliveredCount = 0,
-    FeatureStateWrite? FeatureState = null);
+    FeatureStateWrite? FeatureState = null,
+    Func<System.Data.Common.DbConnection?, System.Data.Common.DbTransaction?, CancellationToken, ValueTask<bool>>? TransactionalAction = null);
 
 /// <summary>
 /// A feature state row write committed atomically alongside an <see cref="AssetOperationRequest"/>.

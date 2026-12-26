@@ -92,6 +92,63 @@ public class BasicModelConverterTests
         Assert.That(converted.Boost.ConstantValue.AggregateType, Is.EqualTo(AggregateType.Multiplicate));
     }
 
+    /// <summary>
+    /// Tests that every simple value of every type is converted, so that a new property isn't missing in the backups
+    /// because the converter wasn't generated again. An item without its expiry, for example, would never expire.
+    /// </summary>
+    [Test]
+    public void AllSimpleValuesAreConverted()
+    {
+        var basicTypes = typeof(BasicModel.Item).Assembly.GetTypes()
+            .Where(type => type.Namespace == typeof(BasicModel.Item).Namespace && !type.IsNested && !type.IsGenericType)
+            .ToDictionary(type => type.Name);
+        var missing = new List<string>();
+        var checkedTypes = 0;
+        foreach (var type in typeof(Item).Assembly.GetTypes().Where(type => type.Namespace == typeof(Item).Namespace && !type.IsAbstract && !type.IsNested && !type.IsGenericType))
+        {
+            if (!basicTypes.TryGetValue(type.Name, out var basicType) || type.GetConstructor(Type.EmptyTypes) is null)
+            {
+                continue;
+            }
+
+            var source = Activator.CreateInstance(type)!;
+            var values = new Dictionary<string, object>();
+            foreach (var property in type.GetProperties().Where(p => p.GetIndexParameters().Length == 0 && p.SetMethod is { IsPublic: true }))
+            {
+                if (basicType.GetProperty(property.Name) is { SetMethod.IsPublic: true } && CreateSample(property.PropertyType) is { } sample)
+                {
+                    property.SetValue(source, sample);
+                    values.Add(property.Name, sample);
+                }
+            }
+
+            var converted = typeof(BasicModelConverter).GetMethod(nameof(BasicModelConverter.Convert))!
+                .MakeGenericMethod(basicType)
+                .Invoke(null, [source])!;
+            missing.AddRange(values.Where(v => !v.Value.Equals(basicType.GetProperty(v.Key)!.GetValue(converted))).Select(v => $"{type.Name}.{v.Key}"));
+            checkedTypes++;
+        }
+
+        Assert.That(checkedTypes, Is.GreaterThan(50));
+        Assert.That(missing, Is.Empty);
+    }
+
+    private static object? CreateSample(Type type)
+    {
+        var valueType = Nullable.GetUnderlyingType(type) ?? type;
+        return valueType switch
+        {
+            _ when valueType == typeof(string) => "sample",
+            _ when valueType == typeof(bool) => true,
+            _ when valueType == typeof(DateTime) => new DateTime(2026, 12, 23, 0, 0, 0, DateTimeKind.Utc),
+            _ when valueType == typeof(TimeSpan) => TimeSpan.FromMinutes(7),
+            _ when valueType == typeof(Guid) => new Guid("6A0B4A46-1C0D-4E0A-8D51-0B6E8C1B7F11"),
+            { IsEnum: true } => Enum.ToObject(valueType, 1),
+            { IsPrimitive: true } => System.Convert.ChangeType(7, valueType, System.Globalization.CultureInfo.InvariantCulture),
+            _ => null,
+        };
+    }
+
     private static T Convert<T>(object source)
         where T : class
     {

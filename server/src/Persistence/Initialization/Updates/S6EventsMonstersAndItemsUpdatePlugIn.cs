@@ -274,8 +274,9 @@ public class S6EventsMonstersAndItemsUpdatePlugIn : UpdatePlugInBase
         Skill? attackSkill,
         (AttributeDefinition Stat, float Value)[] stats)
     {
-        if (gameConfiguration.Monsters.Any(m => m.Number == number))
+        if (gameConfiguration.Monsters.FirstOrDefault(m => m.Number == number) is { } existing)
         {
+            NameEmptyValues(existing, gameConfiguration, stats);
             return null;
         }
 
@@ -295,7 +296,7 @@ public class S6EventsMonstersAndItemsUpdatePlugIn : UpdatePlugInBase
         foreach (var (stat, value) in stats)
         {
             var attr = context.CreateNew<MonsterAttribute>();
-            attr.AttributeDefinition = stat;
+            attr.AttributeDefinition = stat.GetPersistent(gameConfiguration);
             attr.Value = value;
             monster.Attributes.Add(attr);
         }
@@ -303,5 +304,34 @@ public class S6EventsMonstersAndItemsUpdatePlugIn : UpdatePlugInBase
         monster.SetGuid(number);
         gameConfiguration.Monsters.Add(monster);
         return monster;
+    }
+
+    /// <summary>
+    /// Values of a monster which were saved without saying what they are (health, damage, ...) get their meaning back.
+    /// A monster whose values are all named stays as it is. When only one value is left which doesn't equal a default, it can
+    /// only be the one which is missing, so a number of the host is kept. Of several such values nobody can tell which is
+    /// which: they get the defaults, so the monster isn't left without health or damage.
+    /// </summary>
+    private static void NameEmptyValues(MonsterDefinition monster, GameConfiguration gameConfiguration, (AttributeDefinition Stat, float Value)[] stats)
+    {
+        var nameless = monster.Attributes.Where(a => a.AttributeDefinition is null).ToList();
+        var missing = stats.Where(s => monster.Attributes.All(a => a.AttributeDefinition != s.Stat)).ToList();
+        foreach (var attribute in nameless.ToList())
+        {
+            var index = missing.FindIndex(s => s.Value.Equals(attribute.Value));
+            if (index >= 0)
+            {
+                attribute.AttributeDefinition = missing[index].Stat.GetPersistent(gameConfiguration);
+                missing.RemoveAt(index);
+                nameless.Remove(attribute);
+            }
+        }
+
+        var isCertain = nameless.Count == 1 && missing.Count == 1;
+        foreach (var (attribute, (stat, value)) in nameless.Zip(missing))
+        {
+            attribute.AttributeDefinition = stat.GetPersistent(gameConfiguration);
+            attribute.Value = isCertain ? attribute.Value : value;
+        }
     }
 }

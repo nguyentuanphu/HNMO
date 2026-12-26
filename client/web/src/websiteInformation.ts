@@ -49,7 +49,7 @@ function render(): void {
   status.textContent = unavailable
     ? (vi ? 'Chưa thể tải nội dung. Hãy thử lại sau.' : 'Content is temporarily unavailable. Please try again later.')
     : content
-      ? (vi ? 'Chủ máy chủ chưa công bố nội dung bằng ngôn ngữ này.' : 'The host has not published content in this language.')
+      ? (vi ? 'Chủ server chưa công bố nội dung bằng ngôn ngữ này.' : 'The host has not published content in this language.')
       : (vi ? 'Đang tải nội dung…' : 'Loading content…');
 }
 
@@ -61,4 +61,10 @@ if (root) {
     if (!response.ok) throw new Error('Content request failed');
     content = await response.json() as Content;
   }).catch(() => { unavailable = true; }).finally(render);
+  // A server which may not sell coins names the function which is locked; then the link to that page goes.
+  void fetch(appendRequestedSeason('/topup/info'), { cache: 'no-cache' }).then(async response => {
+    const info = await response.json() as { enabled?: boolean; feature?: string };
+    const link = root.querySelector<HTMLElement>('[data-information-label="topup"]');
+    if (link && info.enabled === false && typeof info.feature === 'string') link.remove();
+  }).catch(() => {});
 }

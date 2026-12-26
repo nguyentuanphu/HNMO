@@ -245,6 +245,139 @@ public sealed class CharacterToolsOperationsTests
         }
     }
 
+    /// <summary>Verifies downgrading from a master class clears master level, experience, skills, points, and records old values in activity history.</summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task EditOfflineCharacterAsync_DowngradingMasterClass_ClearsMasterProgressAndKeepsHistoryAsync()
+    {
+        var (provider, config, smClass, lorencia, dkClass, _) = await SeedWorldAsync().ConfigureAwait(false);
+        CharacterClass masterClass;
+        Skill normalSkill;
+        Skill masterSkill1;
+        Skill masterSkill2;
+        using (var setupCtx = provider.CreateNewContext())
+        {
+            var cfg = await setupCtx.GetByIdAsync<GameConfiguration>(config.GetId()).ConfigureAwait(false) ?? config;
+            var map = cfg.Maps.First();
+            masterClass = setupCtx.CreateNew<CharacterClass>();
+            masterClass.Number = 18;
+            masterClass.Name = "Blade Master";
+            masterClass.IsMasterClass = true;
+            masterClass.HomeMap = map;
+            foreach (var stat in new[] { Stats.Level, Stats.MasterLevel, Stats.Resets, Stats.BaseStrength, Stats.BaseAgility, Stats.BaseVitality, Stats.BaseEnergy, Stats.BaseLeadership })
+            {
+                masterClass.StatAttributes.Add(setupCtx.CreateNew<StatAttributeDefinition>(stat, 0f, false));
+            }
+
+            cfg.CharacterClasses.Add(masterClass);
+
+            normalSkill = setupCtx.CreateNew<Skill>();
+            normalSkill.Number = 41;
+            normalSkill.Name = "Twisting Slash";
+            cfg.Skills.Add(normalSkill);
+
+            masterSkill1 = setupCtx.CreateNew<Skill>();
+            masterSkill1.Number = 300;
+            masterSkill1.Name = "Master Skill 1";
+            masterSkill1.MasterDefinition = setupCtx.CreateNew<MasterSkillDefinition>();
+            cfg.Skills.Add(masterSkill1);
+
+            masterSkill2 = setupCtx.CreateNew<Skill>();
+            masterSkill2.Number = 301;
+            masterSkill2.Name = "Master Skill 2";
+            masterSkill2.MasterDefinition = setupCtx.CreateNew<MasterSkillDefinition>();
+            cfg.Skills.Add(masterSkill2);
+
+            await setupCtx.SaveChangesAsync().ConfigureAwait(false);
+            config = cfg;
+        }
+
+        using (var pctx = provider.CreateNewPlayerContext(config))
+        {
+            var acc = pctx.CreateNew<Account>();
+            acc.LoginName = "masteracc";
+            var ch = pctx.CreateNew<Character>();
+            ch.Name = "MasterHero";
+            ch.CharacterClass = masterClass;
+            ch.CurrentMap = lorencia;
+            ch.Inventory = pctx.CreateNew<ItemStorage>();
+            ch.Attributes.Add(pctx.CreateNew<StatAttribute>(Stats.Level, 400f));
+            ch.Attributes.Add(pctx.CreateNew<StatAttribute>(Stats.MasterLevel, 120f));
+            ch.Attributes.Add(pctx.CreateNew<StatAttribute>(Stats.Resets, 0f));
+            ch.Attributes.Add(pctx.CreateNew<StatAttribute>(Stats.BaseStrength, 20f));
+            ch.Attributes.Add(pctx.CreateNew<StatAttribute>(Stats.BaseAgility, 20f));
+            ch.Attributes.Add(pctx.CreateNew<StatAttribute>(Stats.BaseVitality, 20f));
+            ch.Attributes.Add(pctx.CreateNew<StatAttribute>(Stats.BaseEnergy, 20f));
+            ch.MasterExperience = 50000;
+            ch.MasterLevelUpPoints = 25;
+
+            var eNormal = pctx.CreateNew<SkillEntry>();
+            eNormal.Skill = normalSkill;
+            ch.LearnedSkills.Add(eNormal);
+            var eMaster1 = pctx.CreateNew<SkillEntry>();
+            eMaster1.Skill = masterSkill1;
+            ch.LearnedSkills.Add(eMaster1);
+            var eMaster2 = pctx.CreateNew<SkillEntry>();
+            eMaster2.Skill = masterSkill2;
+            ch.LearnedSkills.Add(eMaster2);
+
+            acc.Characters.Add(ch);
+            await pctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+        var login = new Mock<ILoginServer>();
+        login.Setup(s => s.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        login.Setup(s => s.TryReserveAccountAsync("masteracc", It.IsAny<int>())).ReturnsAsync(true);
+        login.Setup(s => s.ReleaseAccountReservationAsync("masteracc", It.IsAny<int>())).Returns(ValueTask.CompletedTask);
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.SetupGet(s => s.Servers).Returns(new List<IManageableServer>());
+
+        var ops = new CharacterToolsOperations(provider, configSource.Object, login.Object, serverProvider.Object, AdminOperationTestServices.CreateExecutor(), new AdminWriteSettings { ReadOnly = false })
+        {
+            ActivityLogFileName = this._activityFile,
+        };
+
+        // Saving without changing class leaves master progress untouched.
+        await ops.EditOfflineCharacterAsync(
+            "MasterHero",
+            new CharacterEditRequest { CharacterClassId = masterClass.GetId(), Reason = "No class change" },
+            CancellationToken.None).ConfigureAwait(false);
+
+        using (var check1 = provider.CreateNewPlayerContext(config))
+        {
+            var acc1 = await check1.GetAccountByCharacterNameAsync("MasterHero").ConfigureAwait(false);
+            var ch1 = acc1!.Characters.Single();
+            Assert.That(ch1.MasterExperience, Is.EqualTo(50000));
+            Assert.That(ch1.MasterLevelUpPoints, Is.EqualTo(25));
+            Assert.That(ch1.LearnedSkills.Count(s => s.Skill?.MasterDefinition is not null), Is.EqualTo(2));
+        }
+
+        // Changing back to a non-master class clears master level, experience, points, and master skills.
+        await ops.EditOfflineCharacterAsync(
+            "MasterHero",
+            new CharacterEditRequest { CharacterClassId = dkClass.GetId(), Reason = "Downgrade to DK" },
+            CancellationToken.None).ConfigureAwait(false);
+
+        using (var check2 = provider.CreateNewPlayerContext(config))
+        {
+            var acc2 = await check2.GetAccountByCharacterNameAsync("MasterHero").ConfigureAwait(false);
+            var ch2 = acc2!.Characters.Single();
+            Assert.That(ch2.CharacterClass?.GetId(), Is.EqualTo(dkClass.GetId()));
+            Assert.That(ch2.Attributes.Single(a => a.Definition?.Id == Stats.MasterLevel.Id).Value, Is.EqualTo(0f));
+            Assert.That(ch2.MasterExperience, Is.EqualTo(0));
+            Assert.That(ch2.MasterLevelUpPoints, Is.EqualTo(0));
+            Assert.That(ch2.LearnedSkills.Count, Is.EqualTo(1));
+            Assert.That(ch2.LearnedSkills.Single().Skill?.GetId(), Is.EqualTo(normalSkill.GetId()));
+        }
+
+        var activity = ActivityLogStore.Open(this._activityFile).Query(new ActivityLogQuery { Kind = ActivityKind.Administration, MaxResults = 10 });
+        Assert.That(activity.Any(e => e.Details.Contains("M:120->0", StringComparison.Ordinal)
+            && e.Details.Contains("MasterSkills:2->0", StringComparison.Ordinal)
+            && e.Details.Contains("MasterPoints:25->0", StringComparison.Ordinal)), Is.True);
+    }
+
     private static async ValueTask<(InMemoryPersistenceContextProvider Provider, GameConfiguration Config, CharacterClass SmClass, GameMapDefinition Lorencia, CharacterClass DkClass, MagicEffectDefinition BuffDef)> SeedWorldAsync()
     {
         var provider = new InMemoryPersistenceContextProvider();

@@ -563,7 +563,6 @@ void CMixInventory::SyncMixContentModel()
     case SEASON3A::MIXTYPE_GOBLIN_NORMAL:
     case SEASON3A::MIXTYPE_GOBLIN_CHAOSITEM:
     case SEASON3A::MIXTYPE_GOBLIN_ADD380:
-    case SEASON3A::MIXTYPE_TRAINER:
         showTax = true;
         mu_swprintf(szText, I18N::Game::TaxRateDChangedInRealTime, g_nChaosTaxRate);
         break;
@@ -674,7 +673,7 @@ void CMixInventory::SyncMixContentModel()
         wchar_t szGoldText[32];
         wchar_t szGoldText2[32];
         ConvertGold(g_MixRecipeMgr.GetReqiredZen(), szGoldText);
-        ConvertChaosTaxGold(g_MixRecipeMgr.GetReqiredZen(), szGoldText2);
+        ConvertGold(MixRequiredZenWithTax(), szGoldText2);
         if (g_MixRecipeMgr.IsReadyToMix() && g_MixRecipeMgr.GetCurRecipe()->m_bRequiredZenType == 'C')
             mu_swprintf(szText, I18N::Game::RequiredZenForPotionSS, szGoldText2, szGoldText);
         else
@@ -835,10 +834,13 @@ void CMixInventory::SyncMixContentModel()
         syncWide(&MixInventoryRmlModel::socketPromptText, "socket_prompt_text", socketPromptText);
 }
 
-int CMixInventory::Rtn_MixRequireZen(int _nMixZen, int _nTax)
+DWORD CMixInventory::MixRequiredZenWithTax()
 {
-    if (_nTax)		_nMixZen += ((LONGLONG)_nMixZen * g_nChaosTaxRate) / 100;
-    return _nMixZen;
+    const int mixType = g_MixRecipeMgr.GetMixInventoryType();
+    const bool atChaosGoblin = mixType == SEASON3A::MIXTYPE_GOBLIN_NORMAL
+        || mixType == SEASON3A::MIXTYPE_GOBLIN_CHAOSITEM
+        || mixType == SEASON3A::MIXTYPE_GOBLIN_ADD380;
+    return GameLogic::Items::MixPriceWithTax(g_MixRecipeMgr.GetReqiredZen(), g_nChaosTaxRate, atChaosGoblin);
 }
 
 bool CMixInventory::PrepareSocketMix()
@@ -920,12 +922,7 @@ bool CMixInventory::Mix()
 
     PlayBuffer(SOUND_CLICK01);
 
-    DWORD dwGold = CharacterMachine->Gold;
-    int	  nMixZen = g_MixRecipeMgr.GetReqiredZen();
-
-    nMixZen = Rtn_MixRequireZen(nMixZen, g_nChaosTaxRate);
-
-    if (nMixZen > (int)dwGold)
+    if (MixRequiredZenWithTax() > CharacterMachine->Gold)
     {
         g_pSystemLogBox->AddText(I18N::Game::NotEnoughZenToCombineItems, mu::ui::window::TYPE_ERROR_MESSAGE);
         return false;

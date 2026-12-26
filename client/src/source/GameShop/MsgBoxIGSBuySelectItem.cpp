@@ -82,7 +82,7 @@ void CMsgBoxIGSBuySelectItem::Initialize(CShopPackage* pPackage, bool giftOnly)
     pPackage->SetPriceSeqFirst();
     while (pPackage->GetPriceSeqNext(iPriceSeq))
     {
-        AddData(pPackage->PackageProductSeq, pPackage->ProductDisplaySeq, iPriceSeq, iProductSeq, pPackage->PricUnitName, pPackage->CashType);
+        AddData(*pPackage, iPriceSeq, iProductSeq);
     }
 }
 
@@ -266,26 +266,25 @@ CALLBACK_RESULT CMsgBoxIGSBuySelectItem::CancelBtnDown(class CMessageBoxBase* pO
     return CALLBACK_BREAK;
 }
 
-void CMsgBoxIGSBuySelectItem::AddData(int iPackageSeq, int iDisplaySeq, int iPriceSeq, int iProductSeq, wchar_t* pszPriceUnit, int iCashType)
+void CMsgBoxIGSBuySelectItem::AddData(const CShopPackage& package, int iPriceSeq, int iProductSeq)
 {
     int iValue;
     wchar_t szText[MAX_TEXT_LENGTH] = { '\0', };
 
     GameShop::BuyOption Item;
     Item = GameShop::BuyOption{};
-    Item.m_iPackageSeq = iPackageSeq;
-    Item.m_iDisplaySeq = iDisplaySeq;
+    Item.m_iPackageSeq = package.PackageProductSeq;
+    Item.m_iDisplaySeq = package.ProductDisplaySeq;
     Item.m_iPriceSeq = iPriceSeq;
-    Item.m_iCashType = iCashType;
+    const CInGameShopSystem::ShownPrice price = g_InGameShopSystem->GetShownPrice(package, iPriceSeq);
+    Item.m_iCashType = price.cashType;
+    wcsncpy_s(Item.m_szItemPrice, price.text.c_str(), _TRUNCATE);
 
     g_InGameShopSystem->GetProductInfoFromPriceSeq(iProductSeq, iPriceSeq, CInGameShopSystem::IGS_PRODUCT_ATT_TYPE_ITEMCODE, iValue, szText);
     Item.m_wItemCode = iValue;
 
     g_InGameShopSystem->GetProductInfoFromPriceSeq(iProductSeq, iPriceSeq, CInGameShopSystem::IGS_PRODUCT_ATT_TYPE_ITEMNAME, iValue, szText);
     wcscpy(Item.m_szItemName, szText);
-
-    g_InGameShopSystem->GetProductInfoFromPriceSeq(iProductSeq, iPriceSeq, CInGameShopSystem::IGS_PRODUCT_ATT_TYPE_PRICE, iValue, szText);
-    mu_swprintf(Item.m_szItemPrice, L"%ls %ls", szText, CInGameShopSystem::ScriptText(pszPriceUnit).c_str());
 
     g_InGameShopSystem->GetProductInfoFromPriceSeq(iProductSeq, iPriceSeq, CInGameShopSystem::IGS_PRODUCT_ATT_TYPE_USE_LIMIT_PERIOD, iValue, szText);
     Item.m_iPeriod = iValue;

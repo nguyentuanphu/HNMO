@@ -72,7 +72,7 @@ public static class GameMasterItemFactory
         item.Definition = itemDefinition;
         item.HasSkill = item.Definition.Skill != null && arguments.Skill;
         item.Level = arguments.Level;
-        item.SocketCount = item.Definition.MaximumSockets;
+        item.OpenAllSockets();
 
         AddOption(item, arguments);
         AddLuckOption(item, arguments);
@@ -206,8 +206,9 @@ public static class GameMasterItemFactory
                 appliedOptions++;
             }
 
-            // every excellent item has skill (if is in item definition)
-            item.HasSkill = appliedOptions > 0 && item.Definition.Skill != null;
+            // Every excellent item has its skill, if the definition has one. A skill which was asked for stays,
+            // also when the item has none of the asked excellent options.
+            item.HasSkill |= appliedOptions > 0 && item.Definition.Skill != null;
         }
     }
 

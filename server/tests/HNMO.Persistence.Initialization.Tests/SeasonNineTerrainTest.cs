@@ -24,6 +24,10 @@ internal class SeasonNineTerrainTest
 
     private static readonly short[] UrukMountains = [100, 101];
 
+    // The other maps which both seasons have; MapGroundsTest checks their gates and spawns.
+    private static readonly short[] SharedMaps =
+        [0, 1, 2, 3, 4, 6, 7, 8, 24, 25, 26, 27, 28, 29, 31, 33, 36, 37, 38, 40, 41, 42, 51, 56, 57, 58, 63];
+
     private static readonly short[] CorrectedMaps = [.. BloodCastles, .. ChaosCastles, 79, .. UrukMountains];
 
     /// <summary>
@@ -175,7 +179,7 @@ internal class SeasonNineTerrainTest
         foreach (var map in gameConfiguration.Maps)
         {
             Assert.That(map.TerrainData, Is.EqualTo(afterFirst[map]), $"second run, map {map.Number}");
-            var isCorrected = map.Discriminator == 0 && CorrectedMaps.Contains(map.Number) && !editedMaps.Contains(map.Number);
+            var isCorrected = map.Discriminator == 0 && (CorrectedMaps.Contains(map.Number) || SharedMaps.Contains(map.Number)) && !editedMaps.Contains(map.Number);
             Assert.That(map.TerrainData, isCorrected ? Is.Not.EqualTo(before[map]) : Is.EqualTo(before[map]), $"map {map.Number}");
         }
 

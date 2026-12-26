@@ -58,7 +58,7 @@ export class AccountVip {
   }
 
   private button(label: VipTextKey, hint: VipTextKey, action: () => void): HTMLButtonElement {
-    const button = this.node('button', this.t(label)); button.type = 'button';
+    const button = this.node('button', this.t(label)); button.type = 'button'; button.className = 'hnmo-btn';
     button.title = this.t(hint); button.disabled = this.busy;
     button.addEventListener('click', () => { if (!button.disabled && (!this.busy || label === 'help')) action(); }); return button;
   }

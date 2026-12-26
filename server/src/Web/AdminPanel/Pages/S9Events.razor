@@ -58,7 +58,7 @@ else
             </ChildContent>
         </EventCard>
 
-        <EventCard Id="s9-arca" Title="@L("Arca Battle", "Chiến Trường Arca")" About="@L("Guilds fight for the obelisks. They join with /arcabattle.", "Các bang hội tranh tháp. Tham gia bằng /arcabattle.")" @bind-IsOn="this._arca.IsOn" OnStart='() => this.TriggerEventNowAsync("arca")' StartHint="@L("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.")" Summary="@this.ArcaSummary">
+        <EventCard Id="s9-arca" InitiallyExpanded="false" Title="@L("Arca Battle", "Chiến Trường Arca")" About="@L("Guilds fight for the obelisks. They join with /arcabattle.", "Các bang hội tranh tháp. Tham gia bằng /arcabattle.")" @bind-IsOn="this._arca.IsOn" OnStart='() => this.TriggerEventNowAsync("arca")' StartHint="@L("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.")" Summary="@this.ArcaSummary">
             <Picture><GamePicture Kind="GamePictureKind.Map" Number="92" Size="56" /></Picture>
             <ChildContent>
                 <div class="event-fields">
@@ -72,7 +72,7 @@ else
             </ChildContent>
         </EventCard>
 
-        <EventCard Id="s9-ccs" Title="@L("Chaos Castle Survival", "Hỗn Nguyên Lâu Sinh Tồn")" About="@L("The last survivor wins; a tournament runs through the month. Players join with /ccs.", "Người sống sót cuối cùng thắng; giải đấu diễn ra trong tháng. Tham gia bằng /ccs.")" @bind-IsOn="this._ccs.IsOn" OnStart='() => this.TriggerEventNowAsync("ccs")' StartHint="@L("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.")" Summary="@this.CcsSummary">
+        <EventCard Id="s9-ccs" InitiallyExpanded="false" Title="@L("Chaos Castle Survival", "Hỗn Nguyên Lâu Sinh Tồn")" About="@L("The last survivor wins; a tournament runs through the month. Players join with /ccs.", "Người sống sót cuối cùng thắng; giải đấu diễn ra trong tháng. Tham gia bằng /ccs.")" @bind-IsOn="this._ccs.IsOn" OnStart='() => this.TriggerEventNowAsync("ccs")' StartHint="@L("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.")" Summary="@this.CcsSummary">
             <Picture><GamePicture Kind="GamePictureKind.Item" Group="this._configuration.ChaosCastleSurvivalFinalAwardItemGroup" Number="this._configuration.ChaosCastleSurvivalFinalAwardItemNumber" Size="56" /></Picture>
             <ChildContent>
                 <div class="event-fields">
@@ -88,7 +88,7 @@ else
             </ChildContent>
         </EventCard>
 
-        <EventCard Id="s9-tsquare" Title="@L("Tormented Square", "Quảng Trường Đau Khổ")" About="@L("Players fight waves of monsters; the best score wins. They join with /tsquare.", "Người chơi đấu các đợt quái; điểm cao nhất thắng. Tham gia bằng /tsquare.")" @bind-IsOn="this._square.IsOn" OnStart='() => this.TriggerEventNowAsync("tsquare")' StartHint="@L("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.")" Summary="@this.SquareSummary">
+        <EventCard Id="s9-tsquare" InitiallyExpanded="false" Title="@L("Tormented Square", "Quảng Trường Đau Khổ")" About="@L("Players fight waves of monsters; the best score wins. They join with /tsquare.", "Người chơi đấu các đợt quái; điểm cao nhất thắng. Tham gia bằng /tsquare.")" @bind-IsOn="this._square.IsOn" OnStart='() => this.TriggerEventNowAsync("tsquare")' StartHint="@L("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.")" Summary="@this.SquareSummary">
             <Picture><GamePicture Kind="GamePictureKind.Map" Number="9" Size="56" /></Picture>
             <ChildContent>
                 <div class="event-fields">
@@ -104,7 +104,7 @@ else
             </ChildContent>
         </EventCard>
 
-        <EventCard Id="s9-uruk" Title="@L("Uruk Mountain: Lord Silvester", "Núi Uruk: Chúa Tể Silvester")" About="@L("The lord of the mountain calls elemental guards when he is attacked.", "Chúa tể ngọn núi gọi hộ vệ nguyên tố khi bị tấn công.")" @bind-IsOn="this._uruk.IsOn" OnStart='() => this.TriggerEventNowAsync("uruk")' StartHint="@L("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.")" Summary="@this.UrukSummary">
+        <EventCard Id="s9-uruk" InitiallyExpanded="false" Title="@L("Uruk Mountain: Lord Silvester", "Núi Uruk: Chúa Tể Silvester")" About="@L("The lord of the mountain calls elemental guards when he is attacked.", "Chúa tể ngọn núi gọi hộ vệ nguyên tố khi bị tấn công.")" @bind-IsOn="this._uruk.IsOn" OnStart='() => this.TriggerEventNowAsync("uruk")' StartHint="@L("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.")" Summary="@this.UrukSummary">
             <Picture><GamePicture Kind="GamePictureKind.Monster" Number="673" Size="56" /></Picture>
             <ChildContent>
                 <div class="event-fields">
@@ -119,7 +119,7 @@ else
         @foreach (var row in this._invasions)
         {
             var entry = row.Entry;
-            <EventCard @key="entry" Id="@("s9-invasion-" + entry.Id)" Title="@L(entry.NameEn, string.IsNullOrWhiteSpace(entry.NameVi) ? entry.NameEn : entry.NameVi)" About="@L("Monsters appear on several maps at the same time.", "Quái xuất hiện cùng lúc trên nhiều bản đồ.")" @bind-IsOn="row.Switch.IsOn"
+            <EventCard @key="entry" Id="@("s9-invasion-" + entry.Id)" InitiallyExpanded="false" Title="@L(entry.NameEn, string.IsNullOrWhiteSpace(entry.NameVi) ? entry.NameEn : entry.NameVi)" About="@L("Monsters appear on several maps at the same time.", "Quái xuất hiện cùng lúc trên nhiều bản đồ.")" @bind-IsOn="row.Switch.IsOn"
                        OnStart='() => this.TriggerEventNowAsync($"invasion:{entry.Id}")' StartHint="@L("Start this invasion now, without waiting for its time.", "Bắt đầu cuộc xâm lăng này ngay, không chờ đến giờ.")" Summary="@this.InvasionSummary(entry)">
                 <Picture><GamePicture Kind="GamePictureKind.Monster" Number="entry.MonsterNumber" Size="56" /></Picture>
                 <ChildContent>

@@ -7,6 +7,7 @@ namespace HNMO.Web.Shared.Components.Form;
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Reflection;
 using HNMO.DataModel.Composition;
 using HNMO.Web.Shared.ComponentBuilders;
@@ -25,6 +26,19 @@ public class AutoFields : ComponentBase, IDisposable
 {
     private static readonly IList<IComponentBuilder> Builders = new List<IComponentBuilder>();
     private static readonly ConcurrentDictionary<Type, IReadOnlyList<PropertyMetadata>> CachedProperties = new();
+
+    private static readonly HashSet<string> TechnicalAccountPropertyNames = new(StringComparer.Ordinal)
+    {
+        nameof(HNMO.DataModel.Entities.Account.PasswordHash),
+        nameof(HNMO.DataModel.Entities.Account.SecurityCode),
+        nameof(HNMO.DataModel.Entities.Account.LanguageIsoCode),
+        nameof(HNMO.DataModel.Entities.Account.TimeZone),
+        nameof(HNMO.DataModel.Entities.Account.IsTemplate),
+        nameof(HNMO.DataModel.Entities.Account.IsBot),
+        nameof(HNMO.DataModel.Entities.Account.IsNetworkObservationActive),
+        nameof(HNMO.DataModel.Entities.Account.AttributeGrants),
+        nameof(HNMO.DataModel.Entities.Account.Attributes),
+    };
 
     private EditContext? _observedContext;
 
@@ -185,6 +199,39 @@ public class AutoFields : ComponentBase, IDisposable
     {
         int i = 0;
         var properties = this.Properties.ToList();
+        if (this.Context?.Model is HNMO.DataModel.Entities.Account)
+        {
+            var primary = properties.Where(p => !TechnicalAccountPropertyNames.Contains(p.Name)).ToList();
+            var technical = properties.Where(p => TechnicalAccountPropertyNames.Contains(p.Name)).ToList();
+            i = this.RenderPropertyList(primary, builder, i);
+            if (technical.Count > 0)
+            {
+                var summaryText = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                    ? "Chi tiết kỹ thuật"
+                    : "Technical details";
+                builder.OpenElement(i++, "details");
+                builder.AddAttribute(i++, "class", "mb-3 account-technical-details");
+                if (!string.IsNullOrWhiteSpace(this.SearchTerm))
+                {
+                    builder.AddAttribute(i++, "open", true);
+                }
+
+                builder.OpenElement(i++, "summary");
+                builder.AddAttribute(i++, "class", "fw-semibold mb-2");
+                builder.AddContent(i++, summaryText);
+                builder.CloseElement();
+                i = this.RenderPropertyList(technical, builder, i);
+                builder.CloseElement();
+            }
+
+            return;
+        }
+
+        this.RenderPropertyList(properties, builder, i);
+    }
+
+    private int RenderPropertyList(IReadOnlyList<PropertyInfo> properties, RenderTreeBuilder builder, int i)
+    {
         var shownPlaces = new HashSet<string>(StringComparer.Ordinal);
         foreach (var propertyInfo in properties)
         {
@@ -215,6 +262,8 @@ public class AutoFields : ComponentBase, IDisposable
                 this.Logger.LogError(ex, $"Error building component for property {this.Context.Model.GetType().Name}.{propertyInfo.Name} with component builder {componentBuilder}: {ex.Message}{Environment.NewLine}{ex.StackTrace}");
             }
         }
+
+        return i;
     }
 
     private static IReadOnlyList<PropertyMetadata> CreatePropertyMetadata(Type type)

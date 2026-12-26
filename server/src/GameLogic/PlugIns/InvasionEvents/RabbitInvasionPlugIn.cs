@@ -11,7 +11,7 @@ using HNMO.PlugIns;
 /// Enables the Lunar Rabbit Invasion feature (OFF by default).
 /// </summary>
 [PlugIn]
-[Display(Name = "Lunar Rabbit Invasion", Description = "Spawns Strange Rabbits and Hideous Rabbits on a schedule (OFF by default).")]
+[Display(Name = nameof(PlugInResources.RabbitInvasionPlugIn_Name), Description = nameof(PlugInResources.RabbitInvasionPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("87D2F4C1-3A65-4E8B-9C14-2B7E50A9D3F1")]
 public sealed class RabbitInvasionPlugIn : SimpleInvasionPlugIn, IDisabledByDefault
 {

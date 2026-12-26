@@ -96,9 +96,11 @@ public static class MarketStateWriter
         string? messageVi)
     {
         var cfg = engine.Configuration;
+        var isClosing = MarketPlugIn.IsClosing;
         var data = engine.Store.Read(d => new
         {
             listings = d.Listings
+                .Where(l => !isClosing || (!string.IsNullOrWhiteSpace(loginName) && string.Equals(l.SellerLogin, loginName, StringComparison.OrdinalIgnoreCase)))
                 .OrderByDescending(l => l.ListedAtUtc)
                 .Take(120)
                 .Select(l => new

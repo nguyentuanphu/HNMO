@@ -115,7 +115,7 @@ public class ReferenceCraftingAndSetRulesTest
     /// <param name="maximum">The biggest number of 20000 wings with an option.</param>
     /// <returns>The task.</returns>
     [TestCase(null, 1750, 2250)]
-    [TestCase(0, 950, 1450)]
+    [TestCase(0, 850, 1150)]
     [TestCase(100, 20000, 20000)]
     public async Task ThirdWingsExcellentOptionChanceAsync(int? chance, int minimum, int maximum)
     {

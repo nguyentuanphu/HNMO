@@ -5,7 +5,7 @@
 namespace HNMO.Persistence.Initialization.Updates;
 
 using System.Runtime.InteropServices;
-using System.Text.Json.Serialization;
+using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.PlugIns;
@@ -55,10 +55,17 @@ public class ClassicMissionsDailyEventUpdatePlugIn : UpdatePlugInBase
             return ValueTask.CompletedTask;
         }
 
-        var readHandler = plugInConfiguration.CustomConfiguration?.Contains("\"$values\"", StringComparison.Ordinal) == true
-            ? ReferenceHandler.Preserve
-            : null;
-        var missionsConfig = plugInConfiguration.GetConfiguration<MissionsConfiguration>(readHandler);
+        MissionsConfiguration? missionsConfig;
+        try
+        {
+            missionsConfig = SavedPlugInSettings.Read<MissionsConfiguration>(plugInConfiguration);
+        }
+        catch (JsonException)
+        {
+            // Settings this update can't read stay as they are; the title can be changed on the admin panel.
+            return ValueTask.CompletedTask;
+        }
+
         if (missionsConfig is null)
         {
             return ValueTask.CompletedTask;

@@ -59,6 +59,32 @@ internal partial class DropItemGroup : HNMO.DataModel.Configuration.DropItemGrou
         }
     }
 
+    /// <summary>
+    /// Gets or sets the identifier of <see cref="SocketCountTable"/>.
+    /// </summary>
+    public Guid? SocketCountTableId { get; set; }
+
+    /// <summary>
+    /// Gets the raw object of <see cref="SocketCountTable" />.
+    /// </summary>
+    [ForeignKey(nameof(SocketCountTableId))]
+    public WeightedValueTable RawSocketCountTable
+    {
+        get => base.SocketCountTable as WeightedValueTable;
+        set => base.SocketCountTable = value;
+    }
+
+    /// <inheritdoc/>
+    [NotMapped]
+    public override HNMO.DataModel.Configuration.WeightedValueTable SocketCountTable
+    {
+        get => base.SocketCountTable;set
+        {
+            base.SocketCountTable = value;
+            this.SocketCountTableId = this.RawSocketCountTable?.Id;
+        }
+    }
+
     /// <inheritdoc />
     public override HNMO.DataModel.Configuration.DropItemGroup Clone(HNMO.DataModel.Configuration.GameConfiguration gameConfiguration)
     {

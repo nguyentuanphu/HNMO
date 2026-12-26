@@ -158,6 +158,19 @@ public static class DatabaseConnectionLimits
     public static int? DetectedServerConnections { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the PostgreSQL of this program can't prepare transactions
+    /// (<c>max_prepared_transactions = 0</c>). HNMO's own PostgreSQL always can; a host's own one may not.
+    /// </summary>
+    public static bool PreparedTransactionsAreOff { get; set; }
+
+    /// <summary>
+    /// Gets what the host reads when <see cref="PreparedTransactionsAreOff"/>, in English and Vietnamese.
+    /// </summary>
+    public static (string En, string Vi) PreparedTransactionsAreOffNotice => (
+        $"Your PostgreSQL has the setting max_prepared_transactions = 0. Coins can't be changed in the seasons with their own database (for example a purchase in the cash shop), and Season 6.3 can't get its own database at the first start of 1.0.9. Set max_prepared_transactions = {ServerMaxPreparedTransactions} in postgresql.conf and restart PostgreSQL.",
+        $"PostgreSQL của anh/chị đang để max_prepared_transactions = 0. Những mùa có cơ sở dữ liệu riêng không đổi được coin (ví dụ mua ở cửa hàng coin), và Season 6.3 không tách được sang cơ sở dữ liệu riêng ở lần chạy đầu của bản 1.0.9. Hãy đặt max_prepared_transactions = {ServerMaxPreparedTransactions} trong postgresql.conf rồi khởi động lại PostgreSQL.");
+
+    /// <summary>
     /// Gets whether the launcher passed the <c>max_connections</c> (<see cref="MaxConnectionsVariableName"/>).
     /// </summary>
     public static bool LauncherPassedServerConnections => TryParseServerConnections(Environment.GetEnvironmentVariable(MaxConnectionsVariableName), out _);

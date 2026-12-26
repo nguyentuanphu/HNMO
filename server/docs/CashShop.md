@@ -39,8 +39,9 @@ doesn't work. The client ships with the script `512.2012.084` and the banner
 
 * The shop stays **locked** until the client receives the script version
   (`D2 0C`).
-* Names, prices, periods and descriptions shown to the player come from the
-  script. The server can't display anything that isn't in it.
+* Names, periods and descriptions shown to the player come from the script. The
+  server can't display anything that isn't in it. The prices and their coins come
+  from the server (`D2 16`); the script's are only shown until it sent them.
 * Requests refer to packages and products by the script's **sequence numbers**,
   so the server catalog must use the same numbers.
 
@@ -92,6 +93,7 @@ unaligned offsets.
 | 11/12 | — | period item count / expire time | not implemented |
 | 13/14 | `CashShopEventItemListRequest` | event item count / list | not implemented |
 | 15 | — | `CashShopBannerVersion` | done |
+| 16 | `CashShopPricesShownExtended` | `CashShopPricesExtended` | done, only for our own clients (106.3) |
 
 Client behaviour the server depends on:
 
@@ -231,8 +233,19 @@ Summoner card only makes sense when that plugin is deactivated.
   then is refused before coins are taken, until the player opens the shop again.
   It's also refused if the item code which the client sends isn't the item of the
   chosen option, because then the script of the client shows something else.
-  Prices aren't sent by the client, so a price which differs from the script
-  can't be detected.
+* **The prices of the server** (`CashShopPriceState`): opening the shop sends all
+  prices and coins with `D2 16`, before the answer that the shop is open, and
+  again only after a change. Each message holds at most 200 prices and the number
+  of all; the client shows a list only when it's complete. It closes the windows
+  which still show an old price and then confirms the list by its number. From
+  then on, purchases are compared with the confirmed list. After a refused
+  purchase of a changed package the new prices are sent at once, so the next try
+  works without opening the shop again.
+* **A client which doesn't show the server's prices** (an older one, or one which
+  didn't confirm them) shows the ones of its script. A purchase is refused with a
+  notice, if the host's price is higher than the script's (`CashShopScriptPrices`);
+  a lower price is simply charged. The prices of a host's own script version
+  aren't known, so they aren't compared.
 * **Buy and gift:** share `PurchaseAsync`, which runs under the player's
   persistence lock: find the package, check the coin type, resolve the products
   (bundle, chosen option, or the single option for price sequence 0), check that

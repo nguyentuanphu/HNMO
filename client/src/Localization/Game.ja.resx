@@ -1606,8 +1606,8 @@
   <data name="Defense success rate +10%%" xml:space="preserve">
     <value>防御成功率 +10%%</value>
   </data>
-  <data name="Increases acquisition rate of Zen after hunting monsters +30%%" xml:space="preserve">
-    <value>獲得ゼンの増加 +30%%</value>
+  <data name="Increases acquisition rate of Zen after hunting monsters +40%%" xml:space="preserve">
+    <value>獲得ゼンの増加 +40%%</value>
   </data>
   <data name="Excellent Damage rate +10%%" xml:space="preserve">
     <value>エクセレントダメージ確率 +10%%</value>
@@ -5170,8 +5170,8 @@
   <data name="Disqualified for the contract requirement." xml:space="preserve">
     <value>契約資格を満たしていません。</value>
   </data>
-  <data name="Only level above 350 is allowed to make a contract." xml:space="preserve">
-    <value>レベル260以上の方が、契約できます。</value>
+  <data name="Your level is too low to make a contract." xml:space="preserve">
+    <value>レベルが足りないため、契約できません。</value>
   </data>
   <data name="Contract can be made for %d times." xml:space="preserve">
     <value>契約可能な回数は%d回です。</value>

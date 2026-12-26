@@ -54,6 +54,26 @@ public class SkillDelayTest
     }
 
     /// <summary>
+    /// The server checks the times of HNMO's own skills which the clients show.
+    /// </summary>
+    [Test]
+    public void HnmoSkillsHaveTheDelaysOfTheClients()
+    {
+        var folder = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !System.IO.Directory.Exists(System.IO.Path.Combine(folder.FullName, "client", "web", "public")))
+        {
+            folder = folder.Parent;
+        }
+
+        Assert.That(folder, Is.Not.Null);
+        using var list = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(folder!.FullName, "client", "web", "public", "data", "new-skills.json")));
+        var skills = (list.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array ? list.RootElement : list.RootElement.GetProperty("skills")).EnumerateArray()
+            .ToDictionary(skill => skill.GetProperty("number").GetInt16(), skill => skill.GetProperty("cooldownMs").GetInt32());
+        Assert.That(skills, Has.Count.EqualTo(28));
+        Assert.That(skills.Keys.ToDictionary(number => number, number => (int)SkillDelays.GetDelay(number).TotalMilliseconds), Is.EqualTo(skills));
+    }
+
+    /// <summary>
     /// A skill without delay (Energy Ball) can be used again at once.
     /// </summary>
     [Test]

@@ -12,7 +12,7 @@ const VIEWPORTS = [
   { name: '1920x1080', width: 1920, height: 1080 },
 ] as const;
 
-test('Q4: fail-closed V7 HNMO window layout, geometry, locale, bindings, and theme across all 108 combinations', async ({ page }) => {
+test('Q4: fail-closed V7 HNMO window layout, geometry, locale, bindings, and theme across all 116 combinations', async ({ page }) => {
   test.setTimeout(10 * 60_000);
   await page.goto('/index.html');
 

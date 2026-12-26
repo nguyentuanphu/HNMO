@@ -417,6 +417,11 @@ public static class FeaturePolicyVerifier
             developerMachine = developerMachineEl.GetBoolean();
         }
 
+        if (!TryParseHostRules(root, out var hostRules))
+        {
+            return false;
+        }
+
         claims = new FeaturePolicyClaims(
             version,
             trimmedMachine,
@@ -429,7 +434,84 @@ public static class FeaturePolicyVerifier
             expiresAt,
             folderLimitEnforced,
             seasonSwitches,
-            developerMachine);
+            developerMachine,
+            hostRules);
+        return true;
+    }
+
+    private static bool TryParseHostRules(JsonElement root, out HostRuleClaims? rules)
+    {
+        rules = null;
+        if (!root.TryGetProperty("hostRules", out var element) || element.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        if (element.ValueKind != JsonValueKind.Object
+            || !TryParseHostSwitches(element, "offline", out var offline)
+            || !TryParseHostSwitches(element, "linked", out var linked)
+            || !TryParseHostSwitches(element, "host", out var host))
+        {
+            return false;
+        }
+
+        rules = new HostRuleClaims(offline, linked, host);
+        return true;
+    }
+
+    private static bool TryParseHostSwitches(JsonElement parent, string name, out HostSwitchClaims? switches)
+    {
+        switches = null;
+        if (!parent.TryGetProperty(name, out var element) || element.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        if (element.ValueKind != JsonValueKind.Object
+            || !TryParseLimit(element, "players", out var players)
+            || !TryParseLimit(element, "bots", out var bots))
+        {
+            return false;
+        }
+
+        // A key which this version doesn't know stays in the list: a newer Hub may switch more than an older server has.
+        var features = new Dictionary<string, bool>(StringComparer.Ordinal);
+        if (element.TryGetProperty("features", out var list) && list.ValueKind != JsonValueKind.Null)
+        {
+            if (list.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            foreach (var feature in list.EnumerateObject())
+            {
+                if (feature.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    return false;
+                }
+
+                features[feature.Name] = feature.Value.GetBoolean();
+            }
+        }
+
+        switches = new HostSwitchClaims(features, players, bots);
+        return true;
+    }
+
+    private static bool TryParseLimit(JsonElement parent, string name, out int? limit)
+    {
+        limit = null;
+        if (!parent.TryGetProperty(name, out var element) || element.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt32(out var value) || value < 0)
+        {
+            return false;
+        }
+
+        limit = value;
         return true;
     }
 

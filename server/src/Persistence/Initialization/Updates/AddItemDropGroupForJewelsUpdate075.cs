@@ -8,6 +8,8 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
+using HNMO.Persistence.Initialization.Properties;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -46,7 +48,7 @@ public class AddItemDropGroupForJewelsUpdate075 : UpdatePlugInBase
     /// <inheritdoc />
     protected override async ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration)
     {
-        this.CreateDropItemGroupForJewels(context, gameConfiguration, 4, null, "The jewels drop item group (0.1 % drop chance)");
+        this.CreateDropItemGroupForJewels(context, gameConfiguration, 4, null, LocalizedString.FromResource(() => DropGroupDescriptions.TheJewelsDropItemGroup01PercentDropChance));
 
         this.AddJewelToItemDrop(gameConfiguration, 4, null, "Jewel of Bless");
         this.AddJewelToItemDrop(gameConfiguration, 4, null, "Jewel of Soul");
@@ -98,7 +100,7 @@ public class AddItemDropGroupForJewelsUpdate075 : UpdatePlugInBase
     /// <param name="mapNumber">Optionally the map number to associate drop group item.</param>
     /// <param name="name">Description of drop.</param>
     /// <returns>Returns new drop item group.</returns>
-    protected DropItemGroup CreateDropItemGroupForJewels(IContext context, GameConfiguration gameConfiguration, short dropId, short? mapNumber, string name)
+    protected DropItemGroup CreateDropItemGroupForJewels(IContext context, GameConfiguration gameConfiguration, short dropId, short? mapNumber, LocalizedString name)
     {
         var jewelsItemDrop = GetJewelsDropItemGroup(gameConfiguration, dropId, mapNumber);
 

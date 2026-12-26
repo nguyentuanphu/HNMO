@@ -14,7 +14,10 @@
         @if (this._needsHostAccount)
         {
             var isVi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
-            <h2 class="h5 card-title mb-2">@(isVi ? "Hãy tạo tài khoản chủ máy trước" : "Create the host account first")</h2>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <h2 class="h5 card-title mb-0">@(isVi ? "Hãy tạo tài khoản chủ máy trước" : "Create the host account first")</h2>
+                <HNMO.Web.AdminPanel.Components.Layout.LanguageSwitch />
+            </div>
             <p class="text-secondary small mb-3">
                 @(isVi
                     ? "Bảng quản trị sẽ khóa cho đến khi bạn tạo tài khoản chủ máy đầu tiên."
@@ -38,7 +41,10 @@
         else if (this._step == LoginStep.Password)
         {
             var isVi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
-            <h2 class="h5 card-title mb-3">@Resources.Login</h2>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <h2 class="h5 card-title mb-0">@Resources.Login</h2>
+                <HNMO.Web.AdminPanel.Components.Layout.LanguageSwitch />
+            </div>
             @if (this._sharedHostLoginNote is { } sharedHostNote)
             {
                 <div class="alert alert-info py-2 small" id="shared-host-login-note">@sharedHostNote</div>
@@ -118,10 +124,12 @@
                 }
                 <button title="@HelpResources.PageHelpHintVerify" type="submit" class="btn btn-primary w-100 mb-2" disabled="@this._isBusy">@Resources.Verify</button>
             </EditForm>
-            <button title="@HelpResources.PageHelpHintExpand" type="button" class="btn btn-link btn-sm p-0" @onclick="@this.ToggleRecoveryCode">
-                @(this._twoFactorInput.UseRecoveryCode ? Resources.UseAuthenticatorCode : Resources.UseRecoveryCode)
-            </button>
-            <button title="@HelpResources.PageHelpHintPrevious" type="button" class="btn btn-link btn-sm p-0 float-end" @onclick="@this.BackToPasswordStep">@Resources.Back</button>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <button title="@HelpResources.PageHelpHintExpand" type="button" class="btn btn-link btn-sm" @onclick="@this.ToggleRecoveryCode">
+                    @(this._twoFactorInput.UseRecoveryCode ? Resources.UseAuthenticatorCode : Resources.UseRecoveryCode)
+                </button>
+                <button title="@HelpResources.PageHelpHintPrevious" type="button" class="btn btn-link btn-sm" @onclick="@this.BackToPasswordStep">@Resources.Back</button>
+            </div>
         }
     </div>
 </div>

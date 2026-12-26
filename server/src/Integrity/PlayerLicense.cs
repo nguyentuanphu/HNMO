@@ -31,7 +31,7 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
     public const int DefaultMaximumPlayers = SecurityLicenseParser.DefaultMaximumPlayers;
 
     /// <summary>The license file's name, next to the start files of the folder (or in the server folder).</summary>
-    public const string FileName = "license.hnmo";
+    public const string FileName = HNMO.Interfaces.FolderLicenceFiles.OldFileName;
 
     /// <summary>Gets the id of this computer for a license bound to it (owner's choice, 2026-11-21): the first 16 hex digits of the
     /// SHA-256 of the system's own id (Windows MachineGuid, Linux /etc/machine-id, macOS IOPlatformUUID), which renaming

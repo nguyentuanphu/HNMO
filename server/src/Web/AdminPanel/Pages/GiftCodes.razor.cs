@@ -164,8 +164,9 @@ public partial class GiftCodes : ComponentBase
             {
                 errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.GiftCodesErrorItem, item.Group, item.Number));
             }
-            else if (gameConfiguration is not null
-                && gameConfiguration.Items.FirstOrDefault(d => d.Group == item.Group && d.Number == item.Number) is { IsActive: false })
+            else if ((!HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine && item.Group == 14 && item.Number is 215 or 216)
+                || (gameConfiguration is not null
+                    && gameConfiguration.Items.FirstOrDefault(d => d.Group == item.Group && d.Number == item.Number) is { IsActive: false }))
             {
                 errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.GiftCodesErrorInactiveItem, item.Group, item.Number));
             }

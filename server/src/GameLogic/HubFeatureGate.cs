@@ -58,6 +58,15 @@ public interface IHubFeatureGate
     bool IsRealmAllowed(string? realm, DateTime? nowUtc = null);
 
     /// <summary>
+    /// Determines whether a feature is being closed: the rules for this host hold it back (<see cref="HostFeatureRules"/>), and
+    /// goods or coins of players may still be in it. Nothing new begins then, but what a player has in it can be ended,
+    /// taken back or used up. A switch of the signed policy or a pause by the host still turns the feature off completely.
+    /// </summary>
+    /// <param name="featureId">Feature or sub-feature identifier (aliases supported).</param>
+    /// <returns><see langword="true"/>, when only the ending of what is there is allowed.</returns>
+    bool IsFeatureClosing(string? featureId) => false;
+
+    /// <summary>
     /// Determines whether a top-level Hub feature group has been explicitly disabled by Hub kill-switch,
     /// host override, or host-side local pause (as opposed to individual sub-features simply being unentitled).
     /// </summary>
@@ -290,6 +299,17 @@ public sealed class HubFeatureGate : IHubFeatureGate
         => this.IsFeatureAllowedForRealm(featureId, realm: null, nowUtc);
 
     /// <inheritdoc />
+    public bool IsFeatureClosing(string? featureId)
+    {
+        var canonical = FeatureGateCatalog.NormalizeFeatureId(featureId);
+        return canonical is not null
+            && HostFeatureMap.ClosingFeatures.Contains(canonical)
+            && HostFeatureSource.Current()?.IsAllowed(HostFeatureMap.Features[canonical]) == false
+            && this._policyEvaluator(null).IsFeatureAllowed(canonical)
+            && !this.IsPausedLocally(canonical, realm: null);
+    }
+
+    /// <inheritdoc />
     public bool IsFeatureAllowedForRealm(string? featureId, string? realm, DateTime? nowUtc = null)
     {
         var canonical = FeatureGateCatalog.NormalizeFeatureId(featureId);
@@ -299,6 +319,12 @@ public sealed class HubFeatureGate : IHubFeatureGate
         }
 
         if (!this._policyEvaluator(nowUtc).IsFeatureAllowed(canonical))
+        {
+            return false;
+        }
+
+        if (HostFeatureMap.Features.TryGetValue(canonical, out var hostKey)
+            && HostFeatureSource.Current(nowUtc)?.IsAllowed(hostKey) == false)
         {
             return false;
         }
@@ -340,7 +366,8 @@ public sealed class HubFeatureGate : IHubFeatureGate
             return true;
         }
 
-        return this.IsFeatureAllowed(featureId);
+        return this.IsFeatureAllowed(featureId)
+            || (FeaturePolicyMap.StaysWhileClosing(plugInId) && this.IsFeatureClosing(featureId));
     }
 
     /// <inheritdoc />
@@ -358,6 +385,13 @@ public sealed class HubFeatureGate : IHubFeatureGate
     /// <inheritdoc />
     public bool IsOperationAllowed(string? operation)
     {
+        if (operation is not null
+            && HostFeatureMap.Operations.TryGetValue(operation.Trim(), out var hostKey)
+            && !HostFeatureSource.IsAllowed(hostKey))
+        {
+            return false;
+        }
+
         if (!FeatureGateCatalog.TryGetFeatureIdForOperation(operation, out var featureId))
         {
             return true;
@@ -445,6 +479,12 @@ public sealed class HubFeatureGate : IHubFeatureGate
 
     private string? ResolveRouteFeatureId(string? routeOrUrl, DateTime? nowUtc)
     {
+        if (HostFeatureMap.KeyOfRoute(FeatureGateCatalog.NormalizeRoute(routeOrUrl)) is { } routeKey
+            && HostFeatureSource.Current(nowUtc)?.IsAllowed(routeKey) == false)
+        {
+            return HostFeatureSource.IdPrefix + routeKey;
+        }
+
         if (!FeatureGateCatalog.TryGetFeatureIdForRoute(routeOrUrl, out var featureId, out var requiresExplicitGroupDisable))
         {
             return null;
@@ -455,7 +495,16 @@ public sealed class HubFeatureGate : IHubFeatureGate
             return this.IsGroupExplicitlyDisabled(featureId, realm: null, nowUtc) ? featureId : null;
         }
 
-        return this.IsFeatureAllowed(featureId, nowUtc) ? null : featureId;
+        if (this.IsFeatureAllowed(featureId, nowUtc))
+        {
+            return null;
+        }
+
+        // Closed for this host only: the page says what to do about it instead of "turned off by HNMO".
+        return HostFeatureMap.Features.TryGetValue(featureId, out var hostKey)
+            && HostFeatureSource.Current(nowUtc)?.IsAllowed(hostKey) == false
+                ? HostFeatureSource.IdPrefix + hostKey
+                : featureId;
     }
 
     private bool IsGroupExplicitlyDisabled(string? groupId, string? realm, DateTime? nowUtc)

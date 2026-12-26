@@ -121,6 +121,7 @@ private:
         Rml::String rememberMeLabel;
         Rml::String savePasswordLabel;
         Rml::String trustWarning;
+        Rml::String credentialWarning;
         Rml::String okLabel;
         Rml::String cancelLabel;
         Rml::String developerCredit;
@@ -147,6 +148,7 @@ private:
 
     const wchar_t* m_cachedDeveloperCreditPtr = nullptr;
     std::string m_cachedDeveloperCreditUtf8;
+    bool m_showCredentialWarning = false;
 };
 
 extern CLoginWin g_LoginWin;

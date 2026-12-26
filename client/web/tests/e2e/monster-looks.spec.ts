@@ -17,8 +17,6 @@ interface AuditRow {
 const SHOTS_DIR = process.env.SHOTS_DIR ?? 'test-results/monster-looks';
 /** The entries the data gives no model (docs/monster-data.md, Unknown monsters) and Molt, whose file is missing. */
 const UNKNOWN_LOOKS: Record<number, string> = { 76: 'noModel', 252: 'noModel', 296: 'noModel', 585: 'noModel', 68: 'missingFile' };
-/** Models whose data names textures their folders lack (the same files on the desktop): Life Stone, Selupan, Jeweler Raul. */
-const KNOWN_UNTEXTURED = [278, 459, 546];
 /** Player-shaped transformation looks: their skin is drawn for a (transformed) player only, so as monsters they show no body. */
 const PLAYER_ONLY_LOOKS = [372, 373, 374, 378, 404, 405, 503, 548, 616, 617, 625, 626, 642, 646, 706];
 /**
@@ -102,8 +100,8 @@ test.describe('monster looks', () => {
     expect(errors).toEqual([]);
     const unknown = Object.fromEntries(rows.filter((row) => row.unknown).map((row) => [row.number, row.unknown]));
     expect(unknown).toEqual(UNKNOWN_LOOKS);
-    const untextured = rows.filter((row) => row.untextured > 0).map((row) => row.number);
-    expect(untextured.sort((a, b) => a - b)).toEqual(KNOWN_UNTEXTURED);
+    const untextured = rows.filter((row) => row.untextured > 0).map((row) => `${row.number} ${row.name}`);
+    expect(untextured).toEqual([]);
     const noBody = rows.filter((row) => row.visibleMeshes === 0 && !row.unknown).map((row) => row.number);
     expect(noBody.sort((a, b) => a - b)).toEqual([...NO_BODY, ...PLAYER_ONLY_LOOKS].sort((a, b) => a - b));
     // What the web leaves out, for the report (test output).

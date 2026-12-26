@@ -5,7 +5,7 @@
         @if (!Zones.Contains(this.Value)) { <option value="@this.Value">@(string.IsNullOrWhiteSpace(this.Value) ? "UTC" : this.Value)</option> }
         @foreach (var zone in Zones)
         {
-            <option value="@zone">@zone.Replace('_', ' ')</option>
+            <option value="@zone">@HNMO.Interfaces.HnmoTime.FormatDisplayLabel(zone)</option>
         }
     </select>
 </div>

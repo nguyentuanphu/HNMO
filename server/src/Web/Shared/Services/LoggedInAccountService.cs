@@ -108,7 +108,7 @@ public class LoggedInAccountService : IDataService<LoggedInAccount>, ISupportDat
                 {
                     var trimmed = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
                     var reasonEn = trimmed is null ? "You were disconnected by the host." : $"You were disconnected by the host: {trimmed}";
-                    var reasonVi = trimmed is null ? "Bạn đã bị chủ máy chủ ngắt kết nối." : $"Bạn đã bị chủ máy chủ ngắt kết nối: {trimmed}";
+                    var reasonVi = trimmed is null ? "Bạn đã bị chủ server ngắt kết nối." : $"Bạn đã bị chủ server ngắt kết nối: {trimmed}";
                     try
                     {
                         if (issueBlock is not null)

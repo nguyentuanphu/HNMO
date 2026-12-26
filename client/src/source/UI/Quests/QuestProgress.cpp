@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "UI/Quests/QuestProgress.h"
+#include "GameLogic/Quests/QuestWordsTranslation.h"
 #include "I18N/All.h"
 
 #include "Audio/DSPlaySound.h"
@@ -396,7 +397,8 @@ void CQuestProgress::SyncRmlModel()
 
     if (m_eLowerView == PLAYER_WORDS_MODE)
     {
-        model.playerWordsText = StringUtils::WideToNarrow(g_QuestMng.GetPlayerWords(m_dwCurQuestIndex));
+        model.playerWordsText = StringUtils::WideToNarrow(
+            GameLogic::Quests::WithoutLineMarks(g_QuestMng.GetPlayerWords(m_dwCurQuestIndex)).c_str());
 
         model.answers.clear();
         for (int i = 0; i < QM_MAX_ANSWER; ++i)
@@ -405,7 +407,7 @@ void CQuestProgress::SyncRmlModel()
             if (NULL == pszAnswer)
                 break;
             wchar_t szAnswer[2 * QP_WORDS_ROW_MAX];
-            mu_swprintf(szAnswer, L"%d.%ls", i + 1, pszAnswer);
+            mu_swprintf(szAnswer, L"%d.%ls", i + 1, GameLogic::Quests::WithoutLineMarks(pszAnswer).c_str());
             model.answers.push_back({ StringUtils::WideToNarrow(szAnswer), i });
         }
     }

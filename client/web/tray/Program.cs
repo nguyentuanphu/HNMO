@@ -328,7 +328,7 @@ internal sealed class TrayAppContext : ApplicationContext
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
-            var errMsg = TrayState.DescribeRequestFailure(0, ex, (int)limit.TotalSeconds, this.Settings.Language);
+            var errMsg = TrayState.DescribeRequestFailure(0, ex, (int)limit.TotalSeconds, this.Settings.Language, this._rootDir);
             this.LastActionError = errMsg;
             return new TrayPostResult(false, 0, null, errMsg);
         }
@@ -947,7 +947,7 @@ internal sealed class TrayAppContext : ApplicationContext
             using var res = await this._http.SendAsync(req, cts.Token).ConfigureAwait(true);
             if (!res.IsSuccessStatusCode)
             {
-                this.ReportSummaryError(TrayState.DescribeRequestFailure((int)res.StatusCode, null, (int)limit.TotalSeconds, this.Settings.Language));
+                this.ReportSummaryError(TrayState.DescribeRequestFailure((int)res.StatusCode, null, (int)limit.TotalSeconds, this.Settings.Language, this._rootDir));
                 return;
             }
 
@@ -956,7 +956,7 @@ internal sealed class TrayAppContext : ApplicationContext
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException)
         {
-            this.ReportSummaryError(TrayState.DescribeRequestFailure(0, ex, (int)limit.TotalSeconds, this.Settings.Language));
+            this.ReportSummaryError(TrayState.DescribeRequestFailure(0, ex, (int)limit.TotalSeconds, this.Settings.Language, this._rootDir));
             return;
         }
 

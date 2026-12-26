@@ -75,6 +75,11 @@ public static class BridgeRuntimeFeaturePolicy
             return false;
         }
 
+        if (HostFeatureIds.Keys.TryGetValue(canonical, out var hostFunction) && !SavedHostRules.IsAllowed(hostFunction, dir, nowUtc))
+        {
+            return false;
+        }
+
         return !IsPausedInStateFiles(dir, canonical, realm);
     }
 

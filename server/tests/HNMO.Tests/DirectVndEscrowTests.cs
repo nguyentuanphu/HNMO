@@ -308,6 +308,110 @@ public class DirectVndEscrowTests
         Assert.That(core.GetCumulativeFeeTotals()["WCoinC"], Is.EqualTo(20));
     }
 
+    /// <summary>
+    /// A buyer whose reservation ran out opens a dispute within a day: it runs with the old transfer text, and the admin can
+    /// give the goods to this buyer.
+    /// </summary>
+    [Test]
+    public void BuyerCanDisputeAfterTheReservationEnded()
+    {
+        var (engine, contract, reference, now) = this.CreateLapsedReservation();
+        Assert.That(contract.DirectVnd!.PaymentReference, Is.Not.EqualTo(reference));
+
+        Assert.That(engine.OpenDispute("someone", contract.ContractId, "x", now.AddHours(1)).Error, Is.EqualTo("NotParticipant"));
+        var (error, disputed) = engine.OpenDispute("BUYER1", contract.ContractId, "money sent", now.AddHours(23));
+
+        Assert.That(error, Is.EqualTo("Ok"));
+        Assert.That((disputed!.Status, disputed.AcceptedByLogin, disputed.AcceptedByCharacter), Is.EqualTo((EscrowContractStatus.Disputed, "buyer1", "CharB")));
+        Assert.That((disputed.DirectVnd!.PaymentReference, disputed.DirectVnd.DisputeReason), Is.EqualTo((reference, "money sent")));
+        Assert.That(disputed.DirectVnd.LapsedReservations, Is.Empty);
+        Assert.That(engine.ProcessTimeouts(now.AddHours(48)), Is.Zero, "the dispute waits for the admin");
+        Assert.That(engine.ResolveDispute(contract.ContractId, awardToBuyer: true, "seen on the statement", now.AddHours(49)).Error, Is.EqualTo("Ok"));
+        Assert.That(new EscrowEngine(new EscrowConfiguration(), EscrowStore.Open(this._tempFile)).PeekOwedDeliveries("buyer1").Any(o => o.Items.Count == 1), Is.True);
+    }
+
+    /// <summary>After a day the former buyer can't dispute any more, and the entry is gone.</summary>
+    [Test]
+    public void DisputeOfAFormerBuyerEndsAfterADay()
+    {
+        var (engine, contract, _, now) = this.CreateLapsedReservation();
+
+        Assert.That(engine.OpenDispute("buyer1", contract.ContractId, "late", now.AddHours(24)).Error, Is.EqualTo("NotParticipant"));
+        engine.ProcessTimeouts(now.AddHours(24));
+        Assert.That(EscrowStore.Open(this._tempFile).Read(d => d.Contracts.Single().DirectVnd!.LapsedReservations), Is.Empty);
+        Assert.That(EscrowStore.Open(this._tempFile).Read(d => d.Contracts.Single().Status), Is.EqualTo(EscrowContractStatus.Open));
+    }
+
+    /// <summary>
+    /// Somebody else reserved it meanwhile: the dispute is noted once, doesn't disturb that buyer, and starts when the contract
+    /// is free again.
+    /// </summary>
+    [Test]
+    public void DisputeOfAFormerBuyerWaitsForTheNextOne()
+    {
+        var (engine, contract, reference, now) = this.CreateLapsedReservation();
+        Assert.That(engine.ReserveForPayment("buyer2", "CharC", contract.ContractId, now.AddMinutes(1), _ => true).Error, Is.EqualTo("Ok"));
+
+        Assert.That(engine.OpenDispute("buyer1", contract.ContractId, "money sent", now.AddMinutes(2)).Error, Is.EqualTo("ClaimNoted"));
+        Assert.That(engine.OpenDispute("buyer1", contract.ContractId, "again", now.AddMinutes(3)).Error, Is.EqualTo("ClaimNoted"));
+        var store = EscrowStore.Open(this._tempFile);
+        Assert.That(store.Read(d => (d.Contracts.Single().Status, d.Contracts.Single().AcceptedByLogin)), Is.EqualTo((EscrowContractStatus.ReservedForPayment, "buyer2")));
+
+        engine.ProcessTimeouts(now.AddHours(30));
+        var disputed = store.Read(d => d.Contracts.Single());
+        Assert.That((disputed.Status, disputed.AcceptedByLogin, disputed.DirectVnd!.PaymentReference), Is.EqualTo((EscrowContractStatus.Disputed, "buyer1", reference)));
+        Assert.That(disputed.DirectVnd.DisputeReason, Is.EqualTo("money sent"));
+        Assert.That(disputed.DirectVnd.LapsedReservations.Single().BuyerLogin, Is.EqualTo("buyer2"), "the second buyer has the same day");
+    }
+
+    /// <summary>
+    /// The contract ended together with the reservation: the former buyer's dispute is noted for the admin, who settles it only
+    /// with a reason.
+    /// </summary>
+    [Test]
+    public void DisputeAboutAnEndedContractIsNotedForTheAdmin()
+    {
+        var (engine, contract, _, now) = this.CreateLapsedReservation(lapseAfter: TimeSpan.FromHours(25));
+        Assert.That(contract.Status, Is.EqualTo(EscrowContractStatus.Expired));
+
+        Assert.That(engine.OpenDispute("buyer1", contract.ContractId, "money sent", now.AddHours(1)).Error, Is.EqualTo("ClaimNoted"));
+        engine.ProcessTimeouts(now.AddHours(48));
+        var store = EscrowStore.Open(this._tempFile);
+        var id = store.Read(d => d.Contracts.Single().DirectVnd!.LapsedReservations.Single().Id);
+        Assert.That(engine.SettleLapsedReservation(contract.ContractId, id, " "), Is.EqualTo("ReasonRequired"));
+        Assert.That(engine.SettleLapsedReservation(contract.ContractId, id, "paid back by the seller"), Is.EqualTo("Ok"));
+        Assert.That(store.Read(d => d.Contracts.Single().DirectVnd!.LapsedReservations), Is.Empty);
+        Assert.That(store.Read(d => d.OwedDeliveries.Count(o => o.RecipientLogin == "seller1")), Is.EqualTo(1), "the goods went back once");
+    }
+
+    /// <summary>Neither the seller nor another player gets the former buyers with the contract.</summary>
+    [Test]
+    public void FormerBuyersAreNotShownToPlayers()
+    {
+        var (_, contract, reference, _) = this.CreateLapsedReservation();
+
+        foreach (var viewer in new[] { "seller1", "someone", "buyer1", string.Empty })
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(EscrowDirectVndEngine.ProjectForViewer(contract, viewer).WithoutOtherLogins(viewer));
+            Assert.That(json, Does.Not.Contain(reference).And.Not.Contain("CharB"), viewer);
+        }
+    }
+
+    /// <summary>Reserves a contract for buyer1 and lets the time run out.</summary>
+    private (EscrowDirectVndEngine Engine, EscrowContract Contract, string Reference, DateTime LapsedAt) CreateLapsedReservation(TimeSpan? lapseAfter = null)
+    {
+        var configuration = new EscrowConfiguration { Enabled = true, DirectVndEnabled = true, DirectVndComplianceAcknowledged = true, DirectVndPaymentWindowMinutes = 10 };
+        var engine = new EscrowDirectVndEngine(configuration, EscrowStore.Open(this._tempFile));
+        var now = new DateTime(2026, 11, 18, 12, 0, 0, DateTimeKind.Utc);
+        var contract = engine.CreateDirectVndContract("seller1", "CharS", string.Empty, [new EscrowItemSnapshot { Group = 8, Number = 1, Level = 13, NameEn = "Dragon Armor" }], 0, null, 500_000, "970436", "Vietcombank", "0111222333", "PHAM D", 0, null, 24, confirmHighValue: true, now).Contract!;
+        Assert.That(engine.ReserveForPayment("buyer1", "CharB", contract.ContractId, now, _ => true).Error, Is.EqualTo("Ok"));
+        var store = EscrowStore.Open(this._tempFile);
+        var reference = store.Read(d => d.Contracts.Single().DirectVnd!.PaymentReference);
+        var lapsedAt = now + (lapseAfter ?? TimeSpan.FromMinutes(15));
+        Assert.That(engine.ProcessTimeouts(lapsedAt), Is.EqualTo(1));
+        return (engine, store.Read(d => d.Contracts.Single()), reference, lapsedAt);
+    }
+
     private sealed class TestSecretProtector : HNMO.Interfaces.IWebhookSecretProtector
     {
         public bool IsProtected(string? storedValue) => HNMO.Interfaces.WebhookSecretProtection.IsProtected(storedValue);

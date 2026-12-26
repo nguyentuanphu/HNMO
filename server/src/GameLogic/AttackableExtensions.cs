@@ -13,6 +13,7 @@ using HNMO.GameLogic.CastleSiege.NPC;
 using HNMO.GameLogic.GuildWar;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Pet;
+using HNMO.GameLogic.PlayerActions.Skills;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
 
@@ -661,6 +662,11 @@ public static class AttackableExtensions
         else if (skill.TargetRestriction == SkillTargetRestriction.Player && target is not Player && target is Monster { SummonedBy: null })
         {
             player.Logger.LogWarning($"Player '{player.Name}' tried to perform Skill '{skill.Name}' on target '{target}', but the skill is restricted to players.");
+            result = false;
+        }
+        else if (AttackActionValidator.IsRefusedByPvpSwitch(player, target, skill))
+        {
+            // PvP is turned off on this server. That isn't worth a warning, because area skills touch other players at any time.
             result = false;
         }
         else

@@ -727,6 +727,12 @@ notice() { printf '=============================================================
   cat "$WEB/node_modules/three/LICENSE"; printf '\n\n'
   notice 'DejaVu fonts (Bitstream Vera / DejaVu licence), the text of the web game'
   cat "$WEB/public/fonts/DejaVuSans-LICENSE"; printf '\n\n'
+  notice 'Liberation fonts (SIL Open Font License), the text of the Season 9 windows'
+  cat "$WEB/public/fonts/LiberationSans-LICENSE"; printf '\n\n'
+  notice 'Noto Serif (SIL Open Font License 1.1), the headings of the website'
+  cat "$WEB/public/fonts/NotoSerif-LICENSE"; printf '\n\n'
+  notice 'Be Vietnam Pro (SIL Open Font License 1.1), the text of the website'
+  cat "$WEB/public/fonts/BeVietnamPro-LICENSE"; printf '\n\n'
   notice 'LibJpeg.NET (BSD licence), reads and writes the JPG pictures of the cash shop banner'
   cat "$SERVER_SOURCE/licenses/LibJpeg.NET-LICENSE.txt"; printf '\n\n'
   if [ -n "${POSTGRES_DIR:-}${POSTGRES_UNIX_DIR:-}" ]; then

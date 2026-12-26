@@ -65,6 +65,11 @@ public static class TimedEffectPersistence
             {
                 row.Value = effect.Value;
             }
+
+            if (row.IsPurchased != effect.IsPurchased)
+            {
+                row.IsPurchased = effect.IsPurchased;
+            }
         }
 
         foreach (var effect in active.Values)
@@ -73,6 +78,7 @@ public static class TimedEffectPersistence
             row.EffectNumber = effect.Id;
             row.ExpiresAtUtc = utcNow + effect.TimeLeft;
             row.Value = effect.Value;
+            row.IsPurchased = effect.IsPurchased;
             character.TimedEffects.Add(row);
         }
     }
@@ -94,7 +100,7 @@ public static class TimedEffectPersistence
         }
 
         var configuration = player.GameContext.Configuration;
-        foreach (var row in character.TimedEffects.OrderBy(r => r.ExpiresAtUtc).ToList())
+        foreach (var row in character.TimedEffects.OrderByDescending(r => r.IsPurchased).ThenBy(r => r.ExpiresAtUtc).ToList())
         {
             var remaining = AsUtc(row.ExpiresAtUtc) - utcNow;
             var definition = configuration.Items
@@ -127,7 +133,7 @@ public static class TimedEffectPersistence
 
             // The whole rest of the time, also beyond the 24.8 days of one timer period: the effect re-arms its timer,
             // so the saved end isn't shortened by the next save.
-            var effect = new MagicEffect(remaining, definition, boosts) { KeepsAcrossLogout = true };
+            var effect = new MagicEffect(remaining, definition, boosts) { KeepsAcrossLogout = true, IsPurchased = row.IsPurchased };
             await player.MagicEffectList.AddEffectAsync(effect).ConfigureAwait(false);
         }
     }

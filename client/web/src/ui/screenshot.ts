@@ -6,6 +6,7 @@
 // Web Share API, mostly on phones) or Download when the browser can't share files. The picture is the 3D view: the
 // interface is HTML over it and isn't part of the canvas.
 
+import { ensureGameArt } from './gameArt.js';
 import { gameName } from '../gameName.js';
 import { tr } from './missionsWindow.js';
 
@@ -22,17 +23,10 @@ const COUNTER_KEY = 'hnmo.screenshot.counter';
 const CAPTION_KEY = 'hnmo.screenshot.caption';
 
 const CSS = `
-#hnmoShare { position: fixed; inset: 0; z-index: 120; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); }
+#hnmoShare { position: fixed; inset: 0; z-index: 120; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
 #hnmoShare.open { display: flex; }
-#hnmoShare .box { max-width: min(92vw, 720px); max-height: 92vh; display: flex; flex-direction: column; gap: 10px; padding: 14px;
-  background: rgba(20,16,10,.96); border: 1px solid rgba(255,220,150,.45); border-radius: 10px; color: #f3e2bd; font: 14px system-ui, sans-serif; }
-#hnmoShare h2 { margin: 0; font-size: 16px; color: #ffd98a; }
-#hnmoShare img { max-width: 100%; max-height: 60vh; object-fit: contain; border: 1px solid rgba(255,220,150,.25); }
-#hnmoShare .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-#hnmoShare button { min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid rgba(255,220,150,.45); background: rgba(60,45,25,.9);
-  color: #f3e2bd; font: 600 14px system-ui, sans-serif; cursor: pointer; }
-#hnmoShare button.main { background: rgba(140,100,40,.95); }
-#hnmoShare label { display: flex; gap: 6px; align-items: center; }
+#hnmoShare img { max-width: 100%; max-height: calc(60vh / var(--hnmo-window-scale, 1)); object-fit: contain; }
+#hnmoShare label { display: flex; align-items: center; }
 `;
 
 function two(n: number): string { return String(n).padStart(2, '0'); }
@@ -67,12 +61,19 @@ export class Screenshots {
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.append(style);
+    ensureGameArt();
     this.panel = document.createElement('div');
     this.panel.id = 'hnmoShare';
     this.panel.setAttribute('role', 'dialog');
     const box = document.createElement('div');
-    box.className = 'box';
+    box.className = 'box hnmo-panel';
+    const head = document.createElement('div');
+    head.className = 'hnmo-panel-head';
     const title = document.createElement('h2');
+    title.className = 'hnmo-panel-title';
+    head.append(title);
+    const body = document.createElement('div');
+    body.className = 'hnmo-panel-body';
     this.image = document.createElement('img');
     this.image.alt = '';
     const captionLabel = document.createElement('label');
@@ -83,12 +84,13 @@ export class Screenshots {
     const captionText = document.createElement('span');
     captionLabel.append(this.captionBox, captionText);
     const row = document.createElement('div');
-    row.className = 'row';
-    this.shareButton = this.button('share main', () => { void this.share(); });
-    const download = this.button('download', () => { void this.download(); });
-    const close = this.button('close', () => this.close());
+    row.className = 'hnmo-row';
+    this.shareButton = this.button('share hnmo-btn hnmo-btn-primary', () => { void this.share(); });
+    const download = this.button('download hnmo-btn', () => { void this.download(); });
+    const close = this.button('close hnmo-btn', () => this.close());
     row.append(this.shareButton, download, close);
-    box.append(title, this.image, captionLabel, row);
+    body.append(this.image, captionLabel, row);
+    box.append(head, body);
     this.panel.append(box);
     this.panel.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.panel.addEventListener('keydown', (event) => { if (event.key !== 'Escape') event.stopPropagation(); });

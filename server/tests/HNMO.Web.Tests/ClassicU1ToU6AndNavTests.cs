@@ -309,7 +309,7 @@ public sealed class ClassicU1ToU6AndNavTests
     /// <param name="cultureName">Language under test.</param>
     /// <param name="expectedDisclaimer">Expected localized developer disclaimer.</param>
     [TestCase("en", "HNMO Developments only develops the software; this server is run by its host.")]
-    [TestCase("vi", "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.")]
+    [TestCase("vi", "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.")]
     public void U4_MainLayoutShowsHostBrandClassicRealmAndDeveloperCredit(string cultureName, string expectedDisclaimer)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);

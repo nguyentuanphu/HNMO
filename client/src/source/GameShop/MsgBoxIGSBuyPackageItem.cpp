@@ -53,17 +53,15 @@ bool CMsgBoxIGSBuyPackageItem::Create(float fPriority)
 
 void CMsgBoxIGSBuyPackageItem::Initialize(CShopPackage* pPackage)
 {
-    wchar_t szText[MAX_TEXT_LENGTH] = { '\0', };
-
     m_iPackageSeq = pPackage->PackageProductSeq;
     m_iDisplaySeq = pPackage->ProductDisplaySeq;
-    m_iCashType = pPackage->CashType;
+    const CInGameShopSystem::ShownPrice price = g_InGameShopSystem->GetShownPrice(*pPackage);
+    m_iCashType = price.cashType;
 
     m_bGiftEnabled = pPackage->IsGiftable();
 
     wcsncpy_s(m_szPackageName, CInGameShopSystem::ScriptText(pPackage->PackageProductName).c_str(), _TRUNCATE);
-    ConvertGold(pPackage->Price, szText);
-    mu_swprintf(m_szPrice, L"%ls %ls", szText, CInGameShopSystem::ScriptText(pPackage->PricUnitName).c_str());
+    wcsncpy_s(m_szPrice, price.text.c_str(), _TRUNCATE);
 
     // Period
     wcsncpy_s(m_szPeriod, g_InGameShopSystem->GetPackagePeriodText(*pPackage).c_str(), _TRUNCATE);

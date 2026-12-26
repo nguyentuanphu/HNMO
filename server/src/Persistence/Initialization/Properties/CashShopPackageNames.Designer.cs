@@ -1876,6 +1876,15 @@ namespace HNMO.Persistence.Initialization.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Gladiator&apos;s Honor.
+        /// </summary>
+        public static string GladiatorsHonor {
+            get {
+                return ResourceManager.GetString("GladiatorsHonor", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Worn Horseshoe.
         /// </summary>
         public static string WornHorseshoe {

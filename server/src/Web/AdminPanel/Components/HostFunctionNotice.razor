@@ -1,0 +1,22 @@
+@using HNMO.GameLogic
+@using static HNMO.Web.AdminPanel.Components.EasyForm.EventText
+
+@* The part of an open page which this host doesn't have without a Google account. The settings stay as they are. *@
+@if (!HostFeatureSource.IsAllowed(this.Function))
+{
+    <div class="alert alert-info" role="status" id="@($"host-function-{this.Function}")">
+        @this.ChildContent
+        <a class="btn btn-sm btn-primary ms-2" href="host-profile">@L("Host profile", "Hồ sơ máy chủ")</a>
+    </div>
+}
+
+@code {
+    /// <summary>Gets or sets the function, one of <see cref="HNMO.Integrity.HostFeatureKeys"/>.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Function { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets what is held back.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

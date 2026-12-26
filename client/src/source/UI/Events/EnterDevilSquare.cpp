@@ -6,6 +6,8 @@
 #include "UI/Core/WindowSystem.h"
 #include "UI/Core/WindowGeometry.h"
 #include "Engine/Object/ZzzCharacter.h"
+#include "GameLogic/Events/EventLevelBands.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "Character/CharacterManager.h"
 #include "Audio/DSPlaySound.h"
 #include "UI/RmlBridge/RmlTheme.h"
@@ -22,21 +24,6 @@ CEnterDevilSquare::CEnterDevilSquare() : m_View("devil_square_enter", "Data/Inte
 
     m_iNumActiveBtn = 1;
 
-    m_iDevilSquareLimitLevel[0][0] = 15; m_iDevilSquareLimitLevel[0][1] = 130;
-    m_iDevilSquareLimitLevel[1][0] = 131; m_iDevilSquareLimitLevel[1][1] = 180;
-    m_iDevilSquareLimitLevel[2][0] = 181; m_iDevilSquareLimitLevel[2][1] = 230;
-    m_iDevilSquareLimitLevel[3][0] = 231; m_iDevilSquareLimitLevel[3][1] = 280;
-    m_iDevilSquareLimitLevel[4][0] = 281; m_iDevilSquareLimitLevel[4][1] = 330;
-    m_iDevilSquareLimitLevel[5][0] = 331; m_iDevilSquareLimitLevel[5][1] = 400;
-    m_iDevilSquareLimitLevel[6][0] = 0; m_iDevilSquareLimitLevel[6][1] = 0;
-
-    m_iDevilSquareLimitLevel[7][0] = 15; m_iDevilSquareLimitLevel[7][1] = 110;
-    m_iDevilSquareLimitLevel[8][0] = 111; m_iDevilSquareLimitLevel[8][1] = 160;
-    m_iDevilSquareLimitLevel[9][0] = 161; m_iDevilSquareLimitLevel[9][1] = 210;
-    m_iDevilSquareLimitLevel[10][0] = 211; m_iDevilSquareLimitLevel[10][1] = 260;
-    m_iDevilSquareLimitLevel[11][0] = 261; m_iDevilSquareLimitLevel[11][1] = 310;
-    m_iDevilSquareLimitLevel[12][0] = 311; m_iDevilSquareLimitLevel[12][1] = 400;
-    m_iDevilSquareLimitLevel[13][0] = 0; m_iDevilSquareLimitLevel[13][1] = 0;
 }
 
 CEnterDevilSquare::~CEnterDevilSquare()
@@ -126,66 +113,34 @@ float CEnterDevilSquare::GetLayerDepth()
     return 4.0f;
 }
 
-int CEnterDevilSquare::CheckLimitLV(int iIndex)
-{
-    int	iVal = 0;
-    int iRet = 0;
-
-    if (iIndex == 1)
-    {
-        iVal = 7;
-    }
-
-    int iLevel;
-    if (gCharacterManager.IsMasterLevel(CharacterAttribute->Class) == true)
-        iLevel = Master_Level_Data.nMLevel;
-    else
-        iLevel = CharacterAttribute->Level;
-    //Master_Level_Data.nMLevel
-
-    if (gCharacterManager.IsMasterLevel(CharacterAttribute->Class) == false)
-    {
-        for (int iCastleLV = 0; iCastleLV < MAX_ENTER_GRADE - 1; ++iCastleLV)
-        {
-            if (iLevel >= m_iDevilSquareLimitLevel[iVal + iCastleLV][0]
-                && iLevel <= m_iDevilSquareLimitLevel[iVal + iCastleLV][1])
-            {
-                iRet = iCastleLV;
-                break;
-            }
-        }
-    }
-    else
-        iRet = MAX_ENTER_GRADE - 1;
-
-    return iRet;
-}
-
 void CEnterDevilSquare::OpenningProcess()
 {
     SocketClient->ToGameServer()->SendCloseNpcRequest();
 
-    int iLimitLVIndex = 0;
-    if (gCharacterManager.GetBaseClass(Hero->Class) == CLASS_DARK || gCharacterManager.GetBaseClass(Hero->Class) == CLASS_DARK_LORD
-        || gCharacterManager.GetBaseClass(Hero->Class) == CLASS_RAGEFIGHTER)
-    {
-        iLimitLVIndex = 1;
-    }
-
-    m_iNumActiveBtn = CheckLimitLV(iLimitLVIndex);
+    const int baseClass = gCharacterManager.GetBaseClass(Hero->Class);
+    const bool startsHigher = baseClass == CLASS_DARK || baseClass == CLASS_DARK_LORD || baseClass == CLASS_RAGEFIGHTER;
+    const bool classic = GameLogic::SeasonNine::ClientState().IsClassicRealm();
+    const auto bands = GameLogic::Events::LevelBands(GameLogic::Events::BandedEvent::DevilSquare, startsHigher, classic);
 
     // Every button locked (grey, never hovered) but the hero's band.
-    std::vector<EventEntryView::Button> buttons(MAX_ENTER_GRADE);
+    std::vector<EventEntryView::Button> buttons;
     wchar_t sztext[255] = { 0, };
-    for (int i = 0; i < MAX_ENTER_GRADE - 1; i++)
+    for (std::size_t i = 0; i < bands.size(); i++)
     {
-        mu_swprintf(sztext, I18N::Game::TheDSquareDDLevel, i + 1,
-                    m_iDevilSquareLimitLevel[(iLimitLVIndex * MAX_ENTER_GRADE) + i][0],
-                    m_iDevilSquareLimitLevel[(iLimitLVIndex * MAX_ENTER_GRADE) + i][1]);
-        buttons[i].label = sztext;
+        mu_swprintf(sztext, I18N::Game::TheDSquareDDLevel, static_cast<int>(i) + 1, bands[i].lowest, bands[i].highest);
+        buttons.push_back({sztext, false});
     }
-    mu_swprintf(sztext, I18N::Game::SquareNoDMasterLevel, 7);
-    buttons[MAX_ENTER_GRADE - 1].label = sztext;
+
+    // Classic has no master levels.
+    if (!classic)
+    {
+        mu_swprintf(sztext, I18N::Game::SquareNoDMasterLevel, 7);
+        buttons.push_back({sztext, false});
+    }
+
+    m_iNumActiveBtn = !classic && gCharacterManager.IsMasterLevel(CharacterAttribute->Class)
+        ? static_cast<int>(bands.size())
+        : GameLogic::Events::BandOfLevel(bands, CharacterAttribute->Level);
     buttons[m_iNumActiveBtn].enabled = true;
 
     SetViewContent(buttons);

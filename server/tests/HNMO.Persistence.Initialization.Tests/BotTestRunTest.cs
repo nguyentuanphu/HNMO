@@ -58,7 +58,12 @@ public class BotTestRunTest
             await Task.Delay(500).ConfigureAwait(false);
         }
 
+        var bot = run.Bots[0].Bot;
         await run.StopAsync().ConfigureAwait(false);
+
+        // What a bot begins while it leaves can't work any more; that isn't a fault.
+        BotTestWorld.Failed(bot!, BotTestParts.Shop, "Only because the run is over");
+        Assert.That(run.Problems.Select(problem => problem.Text), Has.None.Contains("Only because the run is over"));
         TestContext.Out.WriteLine($"{watch.Elapsed.TotalSeconds:0} s: {run.Latest}");
         foreach (var problem in run.Problems)
         {
@@ -179,6 +184,61 @@ public class BotTestRunTest
             Assert.That(run.Problems.Where(problem => problem.IsError).Select(problem => problem.Text), Is.Empty);
             Assert.That(original.Maps.Sum(map => map.MonsterSpawns.Count), Is.EqualTo(monsters), "the server keeps its monsters");
         });
+    }
+
+    /// <summary>
+    /// Every class levels up to a goal. HNMO_LEVEL_GOAL, HNMO_LEVEL_MINUTES and HNMO_LEVEL_SPEED set it higher for a look by hand.
+    /// </summary>
+    /// <param name="season">The season.</param>
+    [TestCase("s6")]
+    [TestCase("classic")]
+    public async Task EveryClassLevelsUpAsync(string season)
+    {
+        var goal = int.TryParse(Environment.GetEnvironmentVariable("HNMO_LEVEL_GOAL"), out var level) ? level : 5;
+        var minutes = int.TryParse(Environment.GetEnvironmentVariable("HNMO_LEVEL_MINUTES"), out var time) ? time : 8;
+        var speed = int.TryParse(Environment.GetEnvironmentVariable("HNMO_LEVEL_SPEED"), out var factor) ? factor : BotTestSettings.MaximumLevelSpeed;
+        var (_, original) = await CreateAsync(season).ConfigureAwait(false);
+        var copy = await GameConfigurationCopy.CreateAsync(original).ConfigureAwait(false);
+        var classes = BotTestSettings.GetClasses(copy).Select(c => (c.Number, Name: c.Name.ToString())).ToList();
+        var world = BotTestWorld.Create(copy, new InMemoryPersistenceContextProvider(), speed);
+        await using var run = await BotTestRun.StartAsync(world, new BotTestSettings([.. classes.Select(c => c.Number)], 1, 1, null, TimeSpan.FromMinutes(minutes), BotTestParts.LevelRun) { TargetLevel = goal }).ConfigureAwait(false);
+        while (run.IsRunning)
+        {
+            await Task.Delay(500).ConfigureAwait(false);
+        }
+
+        TestContext.Out.WriteLine($"end: {run.End} after {run.Elapsed}, share {run.HighestShare:P0}, delay {run.LongestDelay.TotalMilliseconds:0} ms");
+        foreach (var line in run.Levels)
+        {
+            TestContext.Out.WriteLine($"{line.ClassName}: level {line.HighestLevel}, {line.Kills} monsters, {line.Deaths} deaths; {string.Join(", ", line.Steps.Select(step => step.Reached == 0 ? $"{step.Level}: -" : $"{step.Level}: {step.Time:h\\:mm\\:ss}"))}");
+        }
+
+        foreach (var problem in run.Problems)
+        {
+            TestContext.Out.WriteLine($"{(problem.IsError ? "ERROR" : "warning")} x{problem.Count} {problem.FirstAfter:mm\\:ss} {problem.Bot} {problem.Map} {problem.Source}: {problem.Text}");
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.Levels.Select(line => line.ClassName), Is.EqualTo(classes.Select(c => c.Name)));
+            Assert.That(run.Levels.Select(line => line.Kills), Is.All.GreaterThan(0));
+            Assert.That(run.Problems.Where(problem => problem.IsError).Select(problem => problem.Text), Is.Empty);
+            if (goal == 5)
+            {
+                Assert.That(run.End, Is.EqualTo(BotTestEnd.Done));
+                Assert.That(run.Levels.Select(line => line.Steps[0]).Select(step => (step.Level, step.Reached)), Is.All.EqualTo((5, 1)));
+                Assert.That(run.Levels.Select(line => line.Steps[0].Time), Is.All.GreaterThan(TimeSpan.Zero));
+            }
+        });
+    }
+
+    /// <summary>The levels of the report lead to the goal, whatever it is.</summary>
+    [Test]
+    public void TheStepsLeadToTheGoal()
+    {
+        Assert.That(BotTestLevels.GetSteps(1, 220), Is.EqualTo(new[] { 10, 20, 50, 100, 150, 200, 220 }));
+        Assert.That(BotTestLevels.GetSteps(100, 150), Is.EqualTo(new[] { 150 }));
+        Assert.That(BotTestLevels.GetSteps(1, 5), Is.EqualTo(new[] { 5 }));
     }
 
     /// <summary>

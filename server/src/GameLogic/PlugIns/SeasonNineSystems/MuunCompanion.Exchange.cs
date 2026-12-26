@@ -247,7 +247,7 @@ public sealed partial class MuunCompanion
         if (muun is not null)
         {
             var existing = inventory.Items
-                .Where(i => IsBagSlot(i.ItemSlot) && i.Definition == reward && i.Level == 0 && i.Durability + rewardCount <= MaxStack(reward)
+                .Where(i => IsBagSlot(i.ItemSlot) && i.Definition == reward && i.Level == 0 && !i.IsTimeLimited() && i.Durability + rewardCount <= MaxStack(reward)
                             && (boundSource is null || HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial)))
                 .OrderBy(i => i.ItemSlot)
                 .FirstOrDefault();

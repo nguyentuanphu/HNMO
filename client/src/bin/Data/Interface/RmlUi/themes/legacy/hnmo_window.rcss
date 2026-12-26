@@ -314,6 +314,10 @@ div { display: block; }
 .hnmo-tab:hover { color: token(text-primary); }
 .hnmo-tab.selected { color: token(accent-gold); decorator: image(hnmo-tab-on); }
 
+/* The stat points: a row's field and its three buttons. */
+.hnmo-stat-field { flex: 0 0 auto; width: 62dp; }
+.hnmo-stat-steps .hnmo-btn { min-width: 44dp; }
+
 /* The rankings: a table of up to six columns, the name as wide as the rest allows. */
 .hnmo-rank-row { display: flex; padding: 2dp 0; }
 .hnmo-rank-row span { display: block; box-sizing: border-box; padding-right: 4dp; white-space: nowrap; overflow: hidden; }

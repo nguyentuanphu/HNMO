@@ -92,6 +92,7 @@ public sealed class WebsiteLuckyNumberController(
             LuckyNumberPickResult.OutOfRange => ($"Number must be between {engine.Configuration.MinNumber} and {engine.Configuration.MaxNumber}.", $"Số phải từ {engine.Configuration.MinNumber} đến {engine.Configuration.MaxNumber}."),
             LuckyNumberPickResult.DailyLimitReached => ("You already reached today's pick limit.", "Bạn đã đạt giới hạn chọn số hôm nay."),
             LuckyNumberPickResult.DuplicateNumber => ("You already picked that number for this draw.", "Bạn đã chọn số này cho kỳ quay hôm nay."),
+            LuckyNumberPickResult.AlreadyDrawn => ($"Today's number is already drawn. You can pick for tomorrow from {LuckyNumberEngine.ParseDrawTime(engine.Configuration.DrawTime):HH:mm}.", $"Hôm nay đã quay số rồi. Bạn chọn số cho ngày mai được từ {LuckyNumberEngine.ParseDrawTime(engine.Configuration.DrawTime):HH:mm}."),
             _ => ("Daily lucky number is currently turned off.", "Tính năng Con số may mắn hiện đang tắt."),
         };
 
@@ -110,7 +111,10 @@ public sealed class WebsiteLuckyNumberController(
     {
         var (_, isActive, saved) = await PlugInSettings.ReadStoredAsync<LuckyNumberConfiguration>(persistence, typeof(LuckyNumberPlugIn), cancellationToken).ConfigureAwait(false);
         var cfg = saved ?? new LuckyNumberConfiguration();
-        return new LuckyNumberEngine(cfg, LuckyNumberStore.Open(cfg.FileName), isActive);
+        return new LuckyNumberEngine(cfg, LuckyNumberStore.Open(cfg.FileName), isActive)
+        {
+            GivesCoins = await CoinRewardSettings.AreCoinsGivenAsync(persistence, cancellationToken).ConfigureAwait(false),
+        };
     }
 
     private async Task<Func<short, short, string?>> ItemNamesAsync(CancellationToken cancellationToken)

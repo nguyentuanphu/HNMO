@@ -334,9 +334,13 @@ public static class ItemClientDataSync
         entry["level"] = meta.DropLevel;
         entry["maximumItemLevel"] = meta.MaximumItemLevel;
         entry["durability"] = meta.Durability;
-        if (meta.BuyPrice > 0)
+        if (meta.HasOwnPrice)
         {
-            entry["buyPrice"] = meta.BuyPrice;
+            entry["ownPrice"] = meta.BuyPrice;
+        }
+        else
+        {
+            entry.Remove("ownPrice");
         }
 
         var reqObj = entry["requirements"]?.AsObject() ?? new JsonObject();

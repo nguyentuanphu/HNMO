@@ -854,6 +854,17 @@ void PacketFunctions_ClientToServer::SendCashShopEventItemListRequest(uint32_t c
     dotnet_SendCashShopEventItemListRequest(this->GetHandle(), categoryIndex);
 }
 
+void PacketFunctions_ClientToServer::SendCashShopPricesShownExtended(uint32_t listNumber)
+{
+    static const auto dotnet_SendCashShopPricesShownExtended = LoadManagedSymbol<::SendCashShopPricesShownExtended>("SendCashShopPricesShownExtended");
+    if (!dotnet_SendCashShopPricesShownExtended)
+    {
+        return;
+    }
+
+    dotnet_SendCashShopPricesShownExtended(this->GetHandle(), listNumber);
+}
+
 void PacketFunctions_ClientToServer::SendUnlockVault(uint16_t pin, const char16_t* password)
 {
     static const auto dotnet_SendUnlockVault = LoadManagedSymbol<::SendUnlockVault>("SendUnlockVault");

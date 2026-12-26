@@ -462,6 +462,7 @@ export class AccountTransactionHistory {
       const map: Readonly<Record<string, readonly [string, string]>> = {
         MarketPurchase: ['Market purchase', 'Mua từ Chợ'],
         MarketSale: ['Market sale', 'Bán trên Chợ'],
+        PackageBonus: ['Bonus of a cash shop package', 'Điểm tặng kèm gói Cash Shop'],
         MarketAccess: ['Market access fee', 'Phí mở quyền Chợ'],
         ClearMaster: ['Clear master skill points', 'Tẩy điểm Master'],
         Trade: ['Player Coin trade', 'Giao dịch Coin người chơi'],

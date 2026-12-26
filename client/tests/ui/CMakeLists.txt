@@ -108,6 +108,16 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/GameShop/HostWebsite.cpp
 )
 
+mu_add_test(
+    NAME server_shop_prices_tests
+    SOURCES
+        test_server_shop_prices.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/ServerShopPrices.cpp
+)
+target_compile_definitions(server_shop_prices_tests PRIVATE
+    MU_SERVER_ANSWERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/server-answers"
+)
+
 # The host's banner: what its website answers, the request in the background, and the picture in a document.
 mu_add_test(
     NAME host_banner_tests
@@ -159,10 +169,15 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient
 )
+target_compile_definitions(quest_skill_reward_tests PRIVATE
+    MU_SERVER_ANSWERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/server-answers"
+)
 
 mu_add_test(
     NAME help_pages_tests
-    SOURCES test_help_pages.cpp
+    SOURCES
+        test_help_pages.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient
 )
 
@@ -367,6 +382,17 @@ target_compile_definitions(rml_party_trade_layout_tests PRIVATE
 )
 
 mu_add_test(
+    NAME rml_quest_dialog_layout_tests
+    SOURCES
+        test_rml_quest_dialog_layout.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS MuClient mu_test_rml_layout_fixture
+)
+target_compile_definitions(rml_quest_dialog_layout_tests PRIVATE
+    MU_LOCALIZATION_DIR="${CMAKE_SOURCE_DIR}/src/Localization"
+)
+
+mu_add_test(
     NAME item_grid_px_tests
     SOURCES
         test_item_grid_px.cpp
@@ -458,6 +484,7 @@ mu_add_test(
     LINK_LIBS MuClient mu_test_rml_layout_fixture
 )
 target_compile_definitions(rml_styling_regression_tests PRIVATE
+    MU_TEST_S9_PLACES="${CMAKE_SOURCE_DIR}/tests/data/s9_window_places.tsv"
     MU_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
     MU_FONT_DIR="${CMAKE_SOURCE_DIR}/src/bin/fonts"
 )
@@ -476,6 +503,7 @@ mu_add_test(
         test_hnmo_gift_box.cpp
         test_hnmo_money_windows.cpp
         test_hnmo_ranking_window.cpp
+        test_hnmo_stat_windows.cpp
         test_hnmo_window_answers.cpp
         test_hnmo_window_list.cpp
         test_pentagram_texts.cpp

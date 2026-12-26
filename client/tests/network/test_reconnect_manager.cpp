@@ -65,6 +65,8 @@ constexpr double LoginTimeoutMs = 10000.0; // ReconnectManager.cpp
 constexpr double RetryIntervalMs = 5000.0; // ReconnectManager.cpp
 constexpr double FrameMs = 16.0;
 constexpr double SettledMs = 30000.0; // ReconnectManager.cpp
+constexpr auto NetworkLimit = std::chrono::seconds(20); // for what must come, also on a busy computer
+constexpr auto QuietTime = std::chrono::seconds(3);     // for what must not come
 constexpr BYTE AlreadyConnected = 0x03;
 constexpr BYTE ServerFull = 0x04;
 constexpr BYTE ServerBusy = 0x07;
@@ -347,9 +349,9 @@ public:
     }
 
     // Frames in which no game time passes, until the network has done its part.
-    bool Settles(const std::function<bool()>& isDone)
+    bool Settles(const std::function<bool()>& isDone, std::chrono::seconds limit = NetworkLimit)
     {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        const auto deadline = std::chrono::steady_clock::now() + limit;
         while (std::chrono::steady_clock::now() < deadline)
         {
             Frame(0.0);
@@ -360,6 +362,11 @@ public:
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         return false;
+    }
+
+    bool DialsAgain()
+    {
+        return Settles([this] { return server.TakesClient(); }, QuietTime);
     }
 
     void StartReconnect()
@@ -389,6 +396,20 @@ public:
         server.CloseClient();
         REQUIRE(Settles(
             [] { return SocketClient == nullptr || SocketClient->State() == Network::ConnectionState::Closed; }));
+    }
+
+    // The server drops the client between two frames: the next frame already finds the connection closed.
+    void ServerDropsBetweenFrames()
+    {
+        const auto& packets = Network::IncomingPacketQueue::Instance();
+        REQUIRE(packets.GetStats().depth == 0);
+        server.CloseClient();
+        const auto deadline = std::chrono::steady_clock::now() + NetworkLimit;
+        while (packets.GetStats().depth == 0 && std::chrono::steady_clock::now() < deadline)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        REQUIRE(packets.GetStats().depth == 1);
     }
 
     void ReachesCharacterScene()
@@ -498,7 +519,7 @@ TEST_SUITE("Reconnect manager [reconnect]")
             REQUIRE(client.SendsLogin());
 
             client.server.AnswerLogin(refusal);
-            client.Settles([] { return false; });
+            client.Settles([] { return false; }, QuietTime);
             client.Frame(LoginTimeoutMs + 1.0);
             CHECK(client.manager.GetPhase() == Phase::Retrying);
             client.Frame(RetryIntervalMs + 1.0);
@@ -524,17 +545,22 @@ TEST_SUITE("Reconnect manager [reconnect]")
         REQUIRE(client.SendsLogin());
         client.ReachesCharacterScene();
 
-        SUBCASE("before the list arrived") {}
+        SUBCASE("before the list arrived")
+        {
+            client.server.CloseClient();
+        }
         SUBCASE("with the list there")
         {
+            // A frame before the loss would look for the character in the list, which is empty here, and end the reconnect.
+            client.ServerDropsBetweenFrames();
             CurrentProtocolState = RECEIVE_CHARACTERS_LIST;
         }
         SUBCASE("which never arrives")
         {
             client.Frame(LoginTimeoutMs + 1.0);
+            client.server.CloseClient();
         }
 
-        client.server.CloseClient();
         CHECK(client.Settles([] { return SceneFlag == LOG_IN_SCENE && LogIn == 0; }));
         client.Frame(RetryIntervalMs + 1.0);
         CHECK(client.SendsLogin());
@@ -560,13 +586,14 @@ TEST_SUITE("Reconnect manager [reconnect]")
     {
         LostClient client;
         client.StartReconnect();
-        while (client.logins <= MaxReconnectLogins && client.SendsLogin())
+        while (client.logins <= MaxReconnectLogins && client.manager.IsActive() && client.SendsLogin())
         {
             client.Frame(LoginTimeoutMs + 1.0);
             client.Frame(RetryIntervalMs + 1.0);
         }
         CHECK(client.logins == MaxReconnectLogins);
         CHECK_FALSE(client.manager.IsActive());
+        CHECK_FALSE(client.DialsAgain());
         CHECK(LostClient::ShowsNotice());
     }
 
@@ -679,7 +706,7 @@ TEST_SUITE("Reconnect manager [reconnect]")
 
         client.StartReconnect();
         constexpr int MoreThanAllowed = MaxReconnectLogins + 3;
-        while (client.logins < MoreThanAllowed && client.SendsLogin())
+        while (client.logins < MoreThanAllowed && client.manager.IsActive() && client.SendsLogin())
         {
             client.ReachesCharacterScene();
             client.ReachesWorld();
@@ -699,6 +726,7 @@ TEST_SUITE("Reconnect manager [reconnect]")
         }
         CHECK(client.logins == MaxReconnectLogins);
         CHECK_FALSE(client.manager.IsActive());
+        CHECK_FALSE(client.DialsAgain());
         CHECK(SceneFlag == LOG_IN_SCENE);
         CHECK(LostClient::ShowsNotice(I18N::Game::YouAreDisconnectedFromTheServer));
     }

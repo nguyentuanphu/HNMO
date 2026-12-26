@@ -220,6 +220,7 @@ public sealed class SharedAccountAuthorityPostgresTests
         ItemTraceRegistry.ResetForTests();
         ItemTraceRegistry.OnWriteProblem = null;
         GiftItemRegistry.ResetForTests();
+        HNMO.Interfaces.AuctionStoreRegistry.ResetForTests();
         GmCommandLogRegistry.ResetForTests();
         DbLogRetentionRegistry.Current = null;
         ItemTraceScan.Configure(null);

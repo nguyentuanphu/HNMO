@@ -86,6 +86,7 @@ internal sealed class EasyPageHarness<TPoint, TPlugIn, TConfiguration> : IDispos
         this.Context.Services.AddSingleton<IList<IManageableServer>>(new List<IManageableServer>());
         this.Context.Services.AddLogging();
         this.Context.Services.AddSingleton(Mock.Of<IServerProvider>());
+        this.Context.Services.AddSingleton(Mock.Of<ILoginServer>());
         this.Context.AddAdministratorAuthorization();
         this.Context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
     }
@@ -95,6 +96,9 @@ internal sealed class EasyPageHarness<TPoint, TPlugIn, TConfiguration> : IDispos
 
     /// <summary>Gets the database.</summary>
     public InMemoryPersistenceContextProvider Persistence { get; } = new();
+
+    /// <summary>Gets the source of the game configuration.</summary>
+    public IDataSource<GameConfiguration> Source => this._source;
 
     /// <summary>Gets the last saves of the pages.</summary>
     public PanelSaveHistory History { get; } = new();

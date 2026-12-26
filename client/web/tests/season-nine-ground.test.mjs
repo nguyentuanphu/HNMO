@@ -1,5 +1,5 @@
-// The Season 9 server's ground of Blood Castle, Chaos Castle, Loren Market and Uruk Mountain is the ground of the
-// Season 9 client, cell by cell, read with the client's own reader.
+// The server's ground of the maps is the ground of the client of its season, cell by cell, read with the client's own
+// reader.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -23,16 +23,16 @@ function readServer(fileName) {
   return bytes.subarray(SERVER_HEADER_BYTES);
 }
 
-function readClient(folder) {
-  return parseTerrainAttributes(readFileSync(path.join(root, `client/src/bin/Data_S9/World${folder}/EncTerrain${folder}.att`)));
+function readClient(folder, data) {
+  return parseTerrainAttributes(readFileSync(path.join(root, `client/src/bin/${data}/World${folder}/EncTerrain${folder}.att`)));
 }
 
 // The client's low byte is the ground (the high byte marks areas).
 const groundOf = (flags) => flags & 0xff & ~CLIENT_ONLY_MARKS;
 
-function compare(fileName, folder, isException = () => false) {
+function compare(fileName, folder, isException = () => false, data = 'Data_S9') {
   const server = readServer(fileName);
-  const client = readClient(folder);
+  const client = readClient(folder, data);
   const wrong = [];
   let exceptions = 0;
   for (let y = 0; y < TERRAIN_SIZE; y++) {
@@ -65,3 +65,21 @@ test('Loren Market has the ground of the Season 9 client; the cells of the two b
 test('Uruk Mountain has the ground of the Season 9 client, also in its last two rows', () => {
   assert.equal(compare('Terrain101.att', 101), 0);
 });
+
+// The maps which both seasons have: file names with the number of the client's folder. Valley of Loren (30), Crywolf (34)
+// and the Kanturu event (39) open and close by files of their own. Icarus (10) has the same ground in both.
+const SEASON_NINE_FILES = [1, 2, 3, 4, 5, 7, 8, 9, 25, 32, 34, 38, 39, 41, 42, 43, 52, 57, 58, 59, 64];
+const SHARED_FILES = [11, 92, 96, 99, 103];
+const SEASON_SIX_FILES = [1, 3, 5, 8, 9, 11, 25, 32, 39, 41, 42, 43, 52, 59];
+
+for (const folder of SEASON_NINE_FILES) {
+  test(`Map ${folder - 1} has the ground of the Season 9 client`, () => assert.equal(compare(`S9_Terrain${folder}.att`, folder), 0));
+}
+
+for (const folder of SHARED_FILES) {
+  test(`Map ${folder - 1}, with one file for the seasons which have it, has the ground of the Season 9 client`, () => assert.equal(compare(`Terrain${folder}.att`, folder), 0));
+}
+
+for (const folder of SEASON_SIX_FILES) {
+  test(`Map ${folder - 1} has the ground of the Season 6.3 client`, () => assert.equal(compare(`Terrain${folder}.att`, folder, undefined, 'Data'), 0));
+}

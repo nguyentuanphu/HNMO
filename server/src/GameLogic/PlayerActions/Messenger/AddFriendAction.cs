@@ -21,9 +21,10 @@ public class AddFriendAction
         var friendServer = (player.GameContext as IGameServerContext)?.FriendServer;
         if (friendServer != null && player.SelectedCharacter is { } character)
         {
-            // Bots never interact with the friend list; return silently like an ignored/declined request without hitting IFriendServer.
+            // Bots never interact with the friend list: like a declined request, without hitting IFriendServer. A bot which is online says so.
             if (await IsBotCharacterAsync(player, friendName).ConfigureAwait(false))
             {
+                _ = Bots.BotReplies.DeclineAsync(player, player.GameContext.GetPlayerByCharacterName(friendName) ?? PlugIns.Chat.OnlineCharacters.Get(friendName), Bots.BotReplies.Topic.Friend);
                 return;
             }
 

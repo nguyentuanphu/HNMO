@@ -80,6 +80,51 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
+    public async ValueTask<bool> TryCountLordsMixAsync(Guid siegeDataId, int limit, bool isLimitPerDay, DateTime day, CancellationToken cancellationToken = default)
+    {
+        if (limit <= 0)
+        {
+            return false;
+        }
+
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+
+        // One conditional statement: the database checks the limit again after waiting for a concurrent update.
+        var counted = await this.Context.Set<CastleSiegeData>()
+            .Where(data => data.Id == siegeDataId
+                           && (data.LordsMixCount < limit || (isLimitPerDay && (data.LordsMixCountDate == null || data.LordsMixCountDate != day))))
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(data => data.LordsMixCount, data => isLimitPerDay && (data.LordsMixCountDate == null || data.LordsMixCountDate != day) ? 1 : data.LordsMixCount + 1)
+                    .SetProperty(data => data.LordsMixCountDate, day),
+                cancellationToken)
+            .ConfigureAwait(false);
+        return counted == 1;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ReleaseLordsMixAsync(Guid siegeDataId, DateTime day, CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        await this.Context.Set<CastleSiegeData>()
+            .Where(data => data.Id == siegeDataId && data.LordsMixCount > 0 && data.LordsMixCountDate == day)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(data => data.LordsMixCount, data => data.LordsMixCount - 1), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ResetLordsMixAsync(Guid siegeDataId, DateTime siegeEndUtc, CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        await this.Context.Set<CastleSiegeData>()
+            .Where(data => data.Id == siegeDataId
+                           && data.LordsMixCount > 0
+                           && (data.LordsMixCountDate == null || data.LordsMixCountDate < siegeEndUtc))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(data => data.LordsMixCount, 0), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async ValueTask<(Guid AccountId, string? CharacterName, string? PreviousUserId)?> TryLinkAccountAsync(
         string provider,
         string codeHash,
@@ -305,7 +350,7 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
-    public async ValueTask<IReadOnlyList<(string Character, string Account, DataModel.Entities.AccountState State)>> ReadRankingOwnersAsync(
+    public async ValueTask<IReadOnlyList<(Guid CharacterId, string Character, string Account, DataModel.Entities.AccountState State)>> ReadRankingOwnersAsync(
         IEnumerable<string> characterNames, CancellationToken cancellationToken = default)
     {
         var names = characterNames.Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToArray();
@@ -313,9 +358,28 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
         var owners = await this.Context.Set<Account>().AsNoTracking()
             .Where(account => !account.IsBot && !account.IsTemplate)
             .SelectMany(account => account.RawCharacters.Where(character => names.Contains(character.Name)),
-                (account, character) => new { character.Name, account.LoginName, account.State })
+                (account, character) => new { character.Id, character.Name, account.LoginName, account.State })
             .Take(100).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return owners.Select(owner => (owner.Name, owner.LoginName, owner.State)).ToArray();
+        return owners.Select(owner => (owner.Id, owner.Name, owner.LoginName, owner.State)).ToArray();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<(Guid CharacterId, string Character, string Account, DataModel.Entities.AccountState State)>> ReadCharactersByIdsAsync(
+        IEnumerable<Guid> characterIds, CancellationToken cancellationToken = default)
+    {
+        var ids = characterIds.Where(id => id != Guid.Empty).Distinct().Take(100).ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        var owners = await this.Context.Set<Account>().AsNoTracking()
+            .Where(account => !account.IsBot && !account.IsTemplate)
+            .SelectMany(account => account.RawCharacters.Where(character => ids.Contains(character.Id)),
+                (account, character) => new { character.Id, character.Name, account.LoginName, account.State })
+            .Take(100).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return owners.Select(owner => (owner.Id, owner.Name, owner.LoginName, owner.State)).ToArray();
     }
 
     /// <inheritdoc />
@@ -596,6 +660,17 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
             if (request.FeatureState is { } featureState)
             {
                 await UpsertFeatureStateInTransactionAsync(context, featureState, token).ConfigureAwait(false);
+            }
+
+            if (request.TransactionalAction is { } transactionalAction)
+            {
+                var dbConnection = context.Database.GetDbConnection();
+                var dbTransaction = context.Database.CurrentTransaction?.GetDbTransaction();
+                if (!await transactionalAction(dbConnection, dbTransaction, token).ConfigureAwait(false))
+                {
+                    status = AssetCommitStatus.Refused;
+                    return false;
+                }
             }
 
             status = AssetCommitStatus.Committed;

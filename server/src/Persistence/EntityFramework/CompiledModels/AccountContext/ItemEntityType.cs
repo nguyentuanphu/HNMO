@@ -23,7 +23,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForAccountContext
                 "HNMO.Persistence.EntityFramework.Model.Item",
                 typeof(HNMO.Persistence.EntityFramework.Model.Item),
                 baseEntityType,
-                propertyCount: 15,
+                propertyCount: 16,
                 navigationCount: 2,
                 foreignKeyCount: 1,
                 unnamedIndexCount: 2,
@@ -55,6 +55,14 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForAccountContext
                 fieldInfo: typeof(HNMO.DataModel.Entities.Item).GetField("<Durability>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 sentinel: 0.0);
             durability.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var expiresAtUtc = runtimeEntityType.AddProperty(
+                "ExpiresAtUtc",
+                typeof(DateTime?),
+                propertyInfo: typeof(HNMO.DataModel.Entities.Item).GetProperty("ExpiresAtUtc", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Entities.Item).GetField("<ExpiresAtUtc>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                nullable: true);
+            expiresAtUtc.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var hasSkill = runtimeEntityType.AddProperty(
                 "HasSkill",

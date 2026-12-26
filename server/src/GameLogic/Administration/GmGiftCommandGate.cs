@@ -105,6 +105,51 @@ public static class GmGiftCommandGate
         return true;
     }
 
+    /// <summary>Records whether an authorized GM command actually succeeded.</summary>
+    /// <param name="gameMaster">The GM.</param>
+    /// <param name="command">The command.</param>
+    /// <param name="target">The character it changed.</param>
+    /// <param name="values">What it asked for.</param>
+    /// <param name="reason">The reason given, if any.</param>
+    /// <param name="itemCount">Item pieces created.</param>
+    /// <param name="coinCount">Coins given.</param>
+    /// <param name="succeeded">Whether the command succeeded.</param>
+    /// <param name="failureReason">Optional failure message.</param>
+    /// <returns>A task representing the asynchronous write.</returns>
+    public static ValueTask RecordOutcomeAsync(
+        Player gameMaster,
+        string command,
+        string target,
+        string values,
+        string? reason,
+        long itemCount,
+        long coinCount,
+        bool succeeded,
+        string? failureReason = null)
+    {
+        if (Authority is not { } authority)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        var login = gameMaster.Account?.LoginName ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(login))
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        return authority.RecordOutcomeAsync(
+            login,
+            command,
+            target,
+            values,
+            reason?.Trim() ?? string.Empty,
+            itemCount,
+            coinCount,
+            succeeded,
+            failureReason);
+    }
+
     private static string? CheckHostOnly(string login)
     {
         var settings = HostSettingsStore.TryLoad(HostSettingsPathOverride ?? HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? new HostSettings();

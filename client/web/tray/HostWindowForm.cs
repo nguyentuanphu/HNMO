@@ -38,7 +38,7 @@ internal sealed class HostWindowForm : Form
     private static readonly Color BgCard = Color.FromArgb(25, 31, 27);         // #191f1b
     private static readonly Color BgCardInner = Color.FromArgb(29, 37, 31);    // #1d251f
     private static readonly Color BgButton = Color.FromArgb(55, 72, 60);       // #37483c
-    private static readonly Color ButtonBorder = Color.FromArgb(111, 138, 119); // #6f8a77, at least 3:1 on every background
+    private static readonly Color ButtonBorder = Color.FromArgb(133, 163, 141); // #85a38d, at least 3:1 on every background
     private static readonly Color DangerBorder = Color.FromArgb(181, 112, 92);  // #b5705c, at least 3:1 on every background
     private static readonly Color DisabledBorder = Color.FromArgb(70, 89, 75);  // #46594b
     private static readonly Color BorderLine = Color.FromArgb(48, 59, 50);     // #303b32
@@ -60,7 +60,7 @@ internal sealed class HostWindowForm : Form
     private readonly TrayAppContext _tray;
     private readonly System.Windows.Forms.Timer _clockTimer;
     private readonly List<string> _recentLog = [];
-    private readonly List<string> _serverEvents = [];
+    private readonly List<(string? Time, string RawMessage)> _serverEvents = [];
     private readonly List<HostBackupEntry> _backups = [];
     private readonly List<HostRealmRow> _realms = [];
     private readonly List<HostRealmSwitchRow> _switches = [];
@@ -93,6 +93,7 @@ internal sealed class HostWindowForm : Form
     private readonly Button _dismissActionErrorBtn;
 
     // Navigation + sections
+    private readonly ColumnStyle _navColumnStyle;
     private readonly FlowLayoutPanel _navPanel;
     private readonly Button[] _navButtons = new Button[6];
     private readonly Panel[] _sections = new Panel[6];
@@ -115,6 +116,7 @@ internal sealed class HostWindowForm : Form
 
     // Players
     private readonly TextBox _playersSearchBox;
+    private readonly Label _playersSearchPlaceholder;
     private readonly VStack _playersRowsPanel;
     private readonly Label _playersCountLabel;
 
@@ -165,6 +167,13 @@ internal sealed class HostWindowForm : Form
     private JsonElement? _lastSummary;
     private string? _summaryError;
     private string _gameName = "HenryN Mu Online";
+    private PictureBox? _logoBox;
+    private string _logoUrl = string.Empty;
+    private Image? _customLogoImage;
+    private HostWindowTheme _theme = HostWindowTheme.Default;
+    private string _themeKey = string.Empty;
+    private byte[]? _customLogoBytes;
+    private readonly Dictionary<Control, ThemeRole> _themeRoles = [];
     private string _lastVersion = "—";
     private int? _lastUptime;
     private string? _lastServerTime;
@@ -279,6 +288,7 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(0, 0, 10, 0),
             AccessibleName = "HNMO",
         };
+        this._logoBox = logo;
         titleRow.Controls.AddRange([logo, this._statusBadgeLabel, this._serverTitleLabel]);
         AddRow(this._headerPanel, titleRow);
 
@@ -429,7 +439,8 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(0),
             Padding = new Padding(0),
         };
-        body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160f));
+        this._navColumnStyle = new ColumnStyle(SizeType.AutoSize);
+        body.ColumnStyles.Add(this._navColumnStyle);
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
@@ -457,7 +468,7 @@ internal sealed class HostWindowForm : Form
             var index = i;
             var nav = CreateButton(string.Empty, BgDark, TextMuted, BgDark);
             nav.AutoSize = false;
-            nav.Size = new Size(142, 32);
+            nav.Size = new Size(142, 40);
             nav.TextAlign = ContentAlignment.MiddleLeft;
             nav.Margin = new Padding(0, 0, 0, 2);
             nav.FlatAppearance.BorderSize = 0;
@@ -467,6 +478,7 @@ internal sealed class HostWindowForm : Form
             this._navPanel.Controls.Add(nav);
         }
 
+        this.SizeNavButtons();
         this._bodyScrollPanel = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0), BackColor = BgDark };
         for (var i = 0; i < this._sections.Length; i++)
         {
@@ -478,6 +490,25 @@ internal sealed class HostWindowForm : Form
                 Visible = i == 0,
             };
             this._bodyScrollPanel.Controls.Add(this._sections[i]);
+        }
+
+        this._headerPanel.TabIndex = 0;
+        for (var i = 0; i < this._headerActionsPanel.Controls.Count; i++)
+        {
+            this._headerActionsPanel.Controls[i].TabIndex = i;
+        }
+
+        body.TabIndex = 1;
+        this._navPanel.TabIndex = 0;
+        for (var i = 0; i < this._navButtons.Length; i++)
+        {
+            this._navButtons[i].TabIndex = i;
+        }
+
+        this._bodyScrollPanel.TabIndex = 1;
+        for (var i = 0; i < this._sections.Length; i++)
+        {
+            this._sections[i].TabIndex = i;
         }
 
         body.Controls.Add(this._navPanel, 0, 0);
@@ -547,16 +578,75 @@ internal sealed class HostWindowForm : Form
         var playersTools = NewFlow();
         this._playersSearchBox = new TextBox
         {
-            Width = 260,
+            Dock = DockStyle.Fill,
             BackColor = BgCardInner,
             ForeColor = TextLight,
-            BorderStyle = BorderStyle.FixedSingle,
+            BorderStyle = BorderStyle.None,
+            PlaceholderText = this.T("Search player…", "Tìm người chơi…"),
+        };
+        this._playersSearchPlaceholder = new Label
+        {
+            Dock = DockStyle.Fill,
+            BackColor = BgCardInner,
+            ForeColor = TextMuted,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Text = this.T("Search player…", "Tìm người chơi…"),
+            Cursor = Cursors.IBeam,
+            UseMnemonic = false,
+        };
+        var cueHost = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = BgCardInner,
+            TabStop = false,
+            Cursor = Cursors.IBeam,
+        };
+        cueHost.Controls.Add(this._playersSearchPlaceholder);
+        void syncSearchPlaceholder()
+        {
+            var showCue = string.IsNullOrEmpty(this._playersSearchBox.Text) && !this._playersSearchBox.Focused;
+            cueHost.Visible = showCue;
+            if (showCue)
+            {
+                this._playersSearchBox.Dock = DockStyle.None;
+                this._playersSearchBox.Size = Size.Empty;
+            }
+            else
+            {
+                this._playersSearchBox.Dock = DockStyle.Fill;
+            }
+        }
+        void focusSearch()
+        {
+            cueHost.Visible = false;
+            this._playersSearchBox.Dock = DockStyle.Fill;
+            this._playersSearchBox.Focus();
+        }
+        cueHost.Click += (_, _) => focusSearch();
+        this._playersSearchPlaceholder.Click += (_, _) => focusSearch();
+        this._playersSearchBox.TextChanged += (_, _) => { syncSearchPlaceholder(); this.RenderPlayers(); };
+        this._playersSearchBox.GotFocus += (_, _) => syncSearchPlaceholder();
+        this._playersSearchBox.LostFocus += (_, _) => syncSearchPlaceholder();
+        syncSearchPlaceholder();
+        var searchWrap = new Panel
+        {
+            Width = 260,
+            Height = 30,
+            BackColor = BgCardInner,
+            Padding = new Padding(8, 5, 8, 5),
             Margin = new Padding(0, 4, 8, 6),
         };
-        this._playersSearchBox.TextChanged += (_, _) => this.RenderPlayers();
+        searchWrap.Paint += (_, e) =>
+        {
+            using var pen = new Pen(BorderLine, 1f);
+            e.Graphics.DrawRectangle(pen, 0, 0, searchWrap.Width - 1, searchWrap.Height - 1);
+        };
+        searchWrap.Controls.Add(this._playersSearchBox);
+        searchWrap.Controls.Add(cueHost);
+        cueHost.BringToFront();
         var msgAllBtn = this.ActionButton("message-all", "Message all", "Nhắn tất cả", ButtonKind.Primary);
         msgAllBtn.Click += async (_, _) => await this.MessageAllAsync().ConfigureAwait(true);
-        playersTools.Controls.AddRange([this._playersSearchBox, msgAllBtn]);
+        playersTools.Controls.AddRange([searchWrap, msgAllBtn]);
         playersCard.AddRow(playersTools);
         this._playersRowsPanel = new VStack();
         playersCard.AddRow(this._playersRowsPanel);
@@ -578,19 +668,12 @@ internal sealed class HostWindowForm : Form
         restartCard.AddRow(this.CardTitle("Restart all with warning", "Khởi động lại tất cả có báo trước"));
         restartCard.AddRow(this.Hint("Players see a countdown in the game before HNMO restarts.", "Người chơi thấy đếm ngược trong game trước khi HNMO khởi động lại."));
         var restartRow = NewFlow();
-        this._restartMinutesCombo = new ComboBox
-        {
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = BgCardInner,
-            ForeColor = TextLight,
-            Width = 130,
-            Margin = new Padding(0, 4, 8, 6),
-        };
+        (var restartComboHost, this._restartMinutesCombo) = this.CreateTouchComboBox(140, new Padding(0, 4, 8, 6));
         var scheduleBtn = this.ActionButton("schedule-restart", "◷ Schedule restart", "◷ Hẹn khởi động lại", ButtonKind.Primary);
         scheduleBtn.Click += async (_, _) => await this.ScheduleRestartAsync().ConfigureAwait(true);
         var cancelRestartBtn = this.ActionButton("cancel-restart", "Cancel scheduled restart", "Hủy lịch khởi động lại", ButtonKind.Normal);
         cancelRestartBtn.Click += async (_, _) => await this.CancelScheduledRestartAsync().ConfigureAwait(true);
-        restartRow.Controls.AddRange([this._restartMinutesCombo, scheduleBtn, cancelRestartBtn]);
+        restartRow.Controls.AddRange([restartComboHost, scheduleBtn, cancelRestartBtn]);
         restartCard.AddRow(restartRow);
         AddRow(seasons, restartCard);
 
@@ -753,6 +836,7 @@ internal sealed class HostWindowForm : Form
         this.RenderAllLists();
         this.ApplyLanguageButtons();
         this.UpdateHeaderBadgeAndBanners();
+        this.CaptureInitialThemeRoles(this);
         this.ResumeLayout(true);
     }
 
@@ -834,13 +918,38 @@ internal sealed class HostWindowForm : Form
         {
             var selected = i == index;
             this._sections[i].Visible = selected;
-            this._navButtons[i].BackColor = selected ? GreenBadgeBg : BgDark;
-            this._navButtons[i].ForeColor = selected ? GreenAccent : TextMuted;
+            this._navButtons[i].BackColor = selected ? (this._theme.IsBranded ? ToColor(this._theme.BgInner) : GreenBadgeBg) : ToColor(this._theme.BgWindow);
+            this._navButtons[i].ForeColor = selected ? ToColor(this._theme.AccentOnPanel) : ToColor(this._theme.TextMuted);
             this._navButtons[i].Font = UiFont(10f, selected ? FontStyle.Bold : FontStyle.Regular);
             this._navButtons[i].AccessibleDescription = selected ? "selected" : null;
         }
 
         this.RefitSections();
+    }
+
+    private void SizeNavButtons()
+    {
+        var scale = Math.Max(1f, this.DeviceDpi / 96f);
+        var minW = (int)Math.Round(142f * scale);
+        var minH = (int)Math.Round(32f * scale);
+        var maxTextW = 0;
+        var maxTextH = 0;
+        using var boldFont = new Font(this.Font.FontFamily, this.Font.Size * (10f / 9.5f), FontStyle.Bold, this.Font.Unit);
+        foreach (var btn in this._navButtons)
+        {
+            var measured = TextRenderer.MeasureText(btn.Text, boldFont);
+            maxTextW = Math.Max(maxTextW, measured.Width);
+            maxTextH = Math.Max(maxTextH, measured.Height);
+        }
+
+        var navW = Math.Max(minW, maxTextW + (int)Math.Round(28f * scale));
+        var navH = Math.Max(minH, maxTextH + (int)Math.Round(14f * scale));
+        foreach (var btn in this._navButtons)
+        {
+            btn.Size = new Size(navW, navH);
+        }
+
+        this._navPanel.MinimumSize = new Size(navW + this._navPanel.Padding.Horizontal, 0);
     }
 
     /// <summary>Clamps MinimumSize and Size so the host window stays cleanly within the screen working area.</summary>
@@ -878,6 +987,7 @@ internal sealed class HostWindowForm : Form
     {
         base.OnLoad(e);
         this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: this.StartPosition != FormStartPosition.Manual);
+        this.SizeNavButtons();
         this.RefitSections();
     }
 
@@ -885,6 +995,8 @@ internal sealed class HostWindowForm : Form
     {
         base.OnDpiChangedAfterParent(e);
         this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: false);
+        this.SizeNavButtons();
+        this.RefitSections();
     }
 
     public void ApplyHubLinkStatus(bool isLinked, string? maskedEmail)
@@ -983,6 +1095,12 @@ internal sealed class HostWindowForm : Form
         this._lastVersion = summary.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "—" : "—";
         this._serverTitleLabel.Text = this._gameName;
         this.Text = this._gameName;
+        this.ApplyBrand(
+            summary.TryGetProperty("logoUrl", out var lu) && lu.ValueKind == JsonValueKind.String ? lu.GetString() : null,
+            summary.TryGetProperty("accentColor", out var ac) && ac.ValueKind == JsonValueKind.String ? ac.GetString() : null,
+            summary.TryGetProperty("backgroundColor", out var bc) && bc.ValueKind == JsonValueKind.String ? bc.GetString() : null,
+            summary.TryGetProperty("panelColor", out var pc) && pc.ValueKind == JsonValueKind.String ? pc.GetString() : null,
+            summary.TryGetProperty("textColor", out var tc) && tc.ValueKind == JsonValueKind.String ? tc.GetString() : null);
 
         var totalOnline = 0;
         int? uptime = null;
@@ -1169,9 +1287,9 @@ internal sealed class HostWindowForm : Form
             {
                 var ts = ev.TryGetProperty("time", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString() : null;
                 var msg = ev.TryGetProperty("message", out var mEl) && mEl.ValueKind == JsonValueKind.String ? mEl.GetString() : null;
-                if (!string.IsNullOrWhiteSpace(msg))
+                if (!string.IsNullOrWhiteSpace(msg) && TrayState.FormatRecentActivityLine(msg, this.CurrentLanguage) is not null)
                 {
-                    this._serverEvents.Add(string.IsNullOrWhiteSpace(ts) ? msg! : $"{ts}   {msg}");
+                    this._serverEvents.Add((ts, msg!));
                 }
             }
         }
@@ -1206,7 +1324,8 @@ internal sealed class HostWindowForm : Form
 
     public void PushRecent(string message)
     {
-        this._recentLog.Insert(0, $"{DateTime.Now:HH:mm}   {TrayState.TruncateNotice(message, 120)}");
+        var formatted = TrayState.FormatRecentActivityLine(message, this.CurrentLanguage) ?? message;
+        this._recentLog.Insert(0, $"{DateTime.Now:HH:mm}   {TrayState.TruncateNotice(formatted, 120)}");
         if (this._recentLog.Count > 8)
         {
             this._recentLog.RemoveRange(8, this._recentLog.Count - 8);
@@ -1249,7 +1368,7 @@ internal sealed class HostWindowForm : Form
 
     private string DisclaimerText() => TrayState.L(
         " · HNMO Developments only develops the software; this server is run by its host.",
-        " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.",
+        " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.",
         this._tray.Settings.Language);
 
     private bool HnmoUp => !this._tray.IsStoppedByHost && this._currentStatus is not (TrayStatus.Stopping or TrayStatus.Stopped);
@@ -1263,6 +1382,9 @@ internal sealed class HostWindowForm : Form
 
         this._serverTitleLabel.Text = this._lastSummary is not null ? this._gameName : this.T("Server Operations", "Điều hành máy chủ");
         this._creditFooterLabel.Text = this.FooterText();
+        this._playersSearchBox.PlaceholderText = this.T("Search player…", "Tìm người chơi…");
+        this._playersSearchPlaceholder.Text = this.T("Search player…", "Tìm người chơi…");
+        this.SizeNavButtons();
         this.ApplyHubLinkStatus(this._hubLinked, this._hubMaskedEmail);
         this.FillRestartMinutes();
         this.ApplyLanguageButtons();
@@ -1288,8 +1410,8 @@ internal sealed class HostWindowForm : Form
     private void ApplyLanguageButtons()
     {
         var vi = this.CurrentLanguage == "vi";
-        StyleButton(this._langEnBtn, vi ? ButtonKind.Normal : ButtonKind.Primary);
-        StyleButton(this._langViBtn, vi ? ButtonKind.Primary : ButtonKind.Normal);
+        StyleButton(this._langEnBtn, vi ? ButtonKind.Normal : ButtonKind.Primary, this._theme);
+        StyleButton(this._langViBtn, vi ? ButtonKind.Primary : ButtonKind.Normal, this._theme);
     }
 
     private void FillRestartMinutes()
@@ -1454,13 +1576,24 @@ internal sealed class HostWindowForm : Form
         };
         SetPill(pill, text, isOn is true ? onBack : NeutralBadgeBg, isOn is true ? onFore : TextMuted);
         this.SetActionText(key, isOn is true ? "Turn off" : "Turn on", isOn is true ? "Tắt" : "Bật");
+        if (this._actionButtons.TryGetValue(key, out var switchBtns))
+        {
+            foreach (var b in switchBtns)
+            {
+                if (!b.IsDisposed)
+                {
+                    b.AccessibleDescription = text;
+                }
+            }
+        }
     }
 
     private CardPanel SwitchRow(string en, string vi, Label pill, Button button, Label explanation)
     {
-        var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(12, 6, 12, 6) };
+        var row = new CardPanel(ToColor(this._theme.BgInner), ToColor(this._theme.BgCard), ToColor(this._theme.BorderLine)) { Padding = new Padding(12, 6, 12, 6) };
         var title = NewText(this.T(en, vi), 10f, TextLight, bold: true);
         this._localized[title] = (en, vi);
+        title.Padding = new Padding(0, 0, 10, 0);
         title.Margin = new Padding(0, 7, 10, 3);
         pill.Margin = new Padding(0, 6, 10, 2);
         explanation.Margin = new Padding(6, 9, 0, 3);
@@ -1581,12 +1714,23 @@ internal sealed class HostWindowForm : Form
             }
             else if (this._startupStage == "starting")
             {
-                this._startupProgressBar.Style = ProgressBarStyle.Continuous;
-                this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                if (this._startupPercent > 0)
+                {
+                    this._startupProgressBar.Style = ProgressBarStyle.Continuous;
+                    this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                }
+                else
+                {
+                    this._startupProgressBar.Style = ProgressBarStyle.Marquee;
+                }
+
                 this._startupProgressStepLabel.ForeColor = AmberAccent;
-                var phaseLabel = TrayState.StartupPhaseText(this._startupPhase, this._startupText, this.CurrentLanguage);
-                var elapsed = TrayState.FormatDuration(this._startupElapsedSeconds);
-                this._startupProgressStepLabel.Text = $"{Math.Clamp(this._startupPercent, 0, 99)}%  ·  {phaseLabel} ({elapsed})";
+                this._startupProgressStepLabel.Text = TrayState.StartupStepLabel(
+                    this._startupPercent,
+                    this._startupPhase,
+                    this._startupText,
+                    this._startupElapsedSeconds,
+                    this.CurrentLanguage);
             }
             else
             {
@@ -1649,10 +1793,19 @@ internal sealed class HostWindowForm : Form
 
     private void RenderRecent()
     {
-        var lines = this._serverEvents.Count > 0 ? this._serverEvents : this._recentLog;
+        var formattedServer = new List<string>();
+        foreach (var (ts, raw) in this._serverEvents)
+        {
+            if (TrayState.FormatRecentActivityLine(raw, this.CurrentLanguage) is { } localized)
+            {
+                formattedServer.Add(string.IsNullOrWhiteSpace(ts) ? localized : $"{ts}   {localized}");
+            }
+        }
+
+        var lines = formattedServer.Count > 0 ? formattedServer : this._recentLog;
         this._overviewEventsLabel.Text = lines.Count == 0 ? "—" : string.Join(Environment.NewLine, lines.Take(4));
         var all = new List<string>();
-        all.AddRange(this._serverEvents);
+        all.AddRange(formattedServer);
         foreach (var local in this._recentLog)
         {
             all.Add(this.T("(this window) ", "(cửa sổ này) ") + local);
@@ -1766,29 +1919,32 @@ internal sealed class HostWindowForm : Form
 
     private Control BuildRealmRow(string season, string name, HostRealmRow? realm, bool includeSwitch)
     {
-        var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(12, 8, 12, 8) };
+        var row = new CardPanel(ToColor(this._theme.BgInner), ToColor(this._theme.BgCard), ToColor(this._theme.BorderLine)) { Padding = new Padding(12, 8, 12, 8) };
+        this._themeRoles[row] = ThemeRole.Inner;
         var head = NewFlow();
         var title = new Label
         {
             AutoSize = true,
             Font = UiFont(10f, FontStyle.Bold),
-            ForeColor = TextLight,
+            ForeColor = ToColor(this._theme.TextPrimary),
             BackColor = Color.Transparent,
             Text = name,
             UseMnemonic = false,
             Margin = new Padding(0, 3, 10, 3),
         };
+        this._themeRoles[title] = ThemeRole.TextPrimary;
         var statePill = CreatePillLabel(NeutralBadgeBg, TextMuted);
         statePill.Margin = new Padding(0, 2, 10, 2);
         var sub = new Label
         {
             AutoSize = true,
             Font = UiFont(9f),
-            ForeColor = TextMuted,
+            ForeColor = ToColor(this._theme.TextMuted),
             BackColor = Color.Transparent,
             UseMnemonic = false,
             Margin = new Padding(0, 5, 0, 3),
         };
+        this._themeRoles[sub] = ThemeRole.TextMuted;
         this.ShowRealmState(realm, statePill, sub);
         this._realmStateLabels.Add((season, statePill, sub));
         head.Controls.AddRange([title, statePill, sub]);
@@ -1810,6 +1966,7 @@ internal sealed class HostWindowForm : Form
             var box = new CheckBox
             {
                 AutoSize = true,
+                MinimumSize = new Size(0, this.TouchMinHeight()),
                 ForeColor = TextLight,
                 BackColor = Color.Transparent,
                 Checked = sw.Enabled,
@@ -1818,6 +1975,7 @@ internal sealed class HostWindowForm : Form
                 UseMnemonic = false,
             };
             box.Paint += PaintDisabledCheckText;
+            AttachDarkFocusRing(box);
             box.Click += async (_, _) => await this.ToggleRealmEnabledAsync(sw, box).ConfigureAwait(true);
             this._realmSwitchBoxes[season] = box;
             buttons.Controls.Add(box);
@@ -1872,25 +2030,54 @@ internal sealed class HostWindowForm : Form
             }
 
             shown++;
-            var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(10, 6, 10, 6) };
-            var flow = NewFlow();
+            var row = new CardPanel(ToColor(this._theme.BgInner), ToColor(this._theme.BgCard), ToColor(this._theme.BorderLine)) { Padding = new Padding(10, 6, 10, 6) };
+            var grid = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0),
+                Padding = new Padding(0),
+            };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var info = new Label
             {
                 AutoSize = true,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
                 ForeColor = TextLight,
                 BackColor = Color.Transparent,
                 Text = $"{name}  ·  {season.ToUpperInvariant()}  ·  {map}",
                 UseMnemonic = false,
-                Margin = new Padding(0, 7, 14, 0),
+                Margin = new Padding(0, 4, 12, 4),
             };
             var playerName = name;
             var playerSeason = season;
+            var btnFlow = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                BackColor = Color.Transparent,
+                Anchor = AnchorStyles.Right,
+                Margin = new Padding(0),
+                Padding = new Padding(0),
+            };
             var msgBtn = this.ActionButton($"player-message:{season}:{name}", "Message", "Nhắn", ButtonKind.Normal, localize: false);
+            msgBtn.Margin = new Padding(0, 0, 6, 0);
             msgBtn.Click += async (_, _) => await this.MessagePlayerAsync(playerSeason, playerName).ConfigureAwait(true);
             var kickBtn = this.ActionButton($"player-kick:{season}:{name}", "✕ Kick", "✕ Đá khỏi game", ButtonKind.Danger, localize: false);
+            kickBtn.Margin = new Padding(0);
             kickBtn.Click += async (_, _) => await this.KickPlayerAsync(playerSeason, playerName).ConfigureAwait(true);
-            flow.Controls.AddRange([info, msgBtn, kickBtn]);
-            row.AddRow(flow);
+            btnFlow.Controls.AddRange([msgBtn, kickBtn]);
+            grid.Controls.Add(info, 0, 0);
+            grid.Controls.Add(btnFlow, 1, 0);
+            row.AddRow(grid);
             AddRow(panel, row, bottomGap: 6);
         }
 
@@ -1904,6 +2091,7 @@ internal sealed class HostWindowForm : Form
 
         this._playersCountLabel.Text = this.T($"{this._players.Count} online now", $"{this._players.Count} người đang online");
         this._playersSearchBox.PlaceholderText = this.T("Search player…", "Tìm người chơi…");
+        this._playersSearchPlaceholder.Text = this.T("Search player…", "Tìm người chơi…");
         panel.ResumeLayout(true);
         this.RefitSections();
         this.UpdateButtonStates();
@@ -1940,7 +2128,7 @@ internal sealed class HostWindowForm : Form
 
     private Control BuildBackupRowControl(HostBackupEntry backup)
     {
-        var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(10, 6, 10, 6) };
+        var row = new CardPanel(ToColor(this._theme.BgInner), ToColor(this._theme.BgCard), ToColor(this._theme.BorderLine)) { Padding = new Padding(10, 6, 10, 6) };
         row.AddRow(new Label
         {
             AutoSize = true,
@@ -2272,7 +2460,8 @@ internal sealed class HostWindowForm : Form
         var kind = status.Available || status.IsRunning ? ButtonKind.Primary : ButtonKind.Normal;
         foreach (var button in buttons)
         {
-            StyleButton(button, kind);
+            button.Tag = kind;
+            StyleButton(button, kind, this._theme);
         }
     }
 
@@ -2320,7 +2509,7 @@ internal sealed class HostWindowForm : Form
             {
                 return status.State == "done"
                     ? (true, this.T($"HNMO {status.Current} is installed.", $"Đã cài HNMO {status.Current}."))
-                    : (false, this.T("The update did not finish; HNMO stays on this version. ", "Cập nhật chưa xong, HNMO giữ phiên bản hiện tại. ") + status.Message);
+                    : (false, this.T("The update did not finish; HNMO stays on this version. ", "Cập nhật chưa xong, HNMO giữ phiên bản hiện tại. ") + TrayState.UpdateStatusMessage(status, this._tray.Settings.Language));
             }
 
             installing = status.State == "installing";
@@ -2823,7 +3012,6 @@ internal sealed class HostWindowForm : Form
 
         list.RemoveAll(b => b.IsDisposed);
         list.Add(button);
-        button.AccessibleName ??= key;
     }
 
     private void ClearDynamicActions(string prefix)
@@ -3169,8 +3357,8 @@ internal sealed class HostWindowForm : Form
         if (fromOtherFolder)
         {
             AddRow(layout, NewText(this.T("This backup comes from another HNMO folder:", "Bản sao lưu này đến từ một thư mục HNMO khác:"), 9f, AmberAccent, bold: true));
-            var keepRadio = new RadioButton { AutoSize = true, ForeColor = TextLight, Checked = true, Text = this.T("Keep this folder's server identity (data only)", "Giữ danh tính máy chủ hiện tại (chỉ chép dữ liệu)") };
-            takeRadio = new RadioButton { AutoSize = true, ForeColor = TextLight, Text = this.T("Take the backup's server identity (server moved here)", "Lấy danh tính từ bản sao lưu (chuyển máy chủ sang đây)") };
+            var keepRadio = new RadioButton { AutoSize = true, MinimumSize = new Size(0, this.TouchMinHeight()), ForeColor = TextLight, Checked = true, Text = this.T("Keep this folder's server identity (data only)", "Giữ danh tính máy chủ hiện tại (chỉ chép dữ liệu)") };
+            takeRadio = new RadioButton { AutoSize = true, MinimumSize = new Size(0, this.TouchMinHeight()), ForeColor = TextLight, Text = this.T("Take the backup's server identity (server moved here)", "Lấy danh tính từ bản sao lưu (chuyển máy chủ sang đây)") };
             AddRow(layout, keepRadio);
             AddRow(layout, takeRadio);
         }
@@ -3257,12 +3445,24 @@ internal sealed class HostWindowForm : Form
         using var dlg = CreateModalDialog(this.T("Server logs", "Nhật ký máy chủ"), 720, 500);
         var layout = DialogLayout(dlg);
         var tools = NewFlow();
-        var fileSelect = new ComboBox { Width = 200, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = BgCardInner, ForeColor = TextLight, Margin = new Padding(0, 4, 8, 4) };
+        (var fileSelectHost, var fileSelect) = this.CreateTouchComboBox(200, new Padding(0, 4, 8, 4));
         fileSelect.Items.AddRange(["all", "launcher.log", "server.log", "database.log", "tray.log"]);
         fileSelect.SelectedIndex = 0;
-        var searchBox = new TextBox { Width = 200, BackColor = BgCardInner, ForeColor = TextLight, PlaceholderText = this.T("Filter lines…", "Lọc dòng nhật ký…"), Margin = new Padding(0, 4, 8, 4) };
+        var searchBox = new TextBox
+        {
+            Width = 200,
+            Multiline = true,
+            AcceptsReturn = false,
+            Height = this.TouchMinHeight(),
+            MinimumSize = new Size(200, this.TouchMinHeight()),
+            Font = UiFont(11f),
+            BackColor = BgCardInner,
+            ForeColor = TextLight,
+            PlaceholderText = this.T("Filter lines…", "Lọc dòng nhật ký…"),
+            Margin = new Padding(0, 4, 8, 4),
+        };
         var refreshBtn = CreateButton(this.T("Refresh", "Làm mới"), BgButton, TextLight, ButtonBorder);
-        tools.Controls.AddRange([fileSelect, searchBox, refreshBtn]);
+        tools.Controls.AddRange([fileSelectHost, searchBox, refreshBtn]);
         AddRow(layout, tools);
 
         var logBox = new TextBox
@@ -3388,21 +3588,14 @@ internal sealed class HostWindowForm : Form
         using var dlg = CreateModalDialog(this.T("Schedule restart", "Hẹn khởi động lại"), 420, 175);
         var layout = DialogLayout(dlg);
         AddRow(layout, NewText(this.T("Choose how long players have to finish up before HNMO restarts:", "Chọn thời gian đếm ngược trước khi HNMO khởi động lại:"), 9.5f, TextLight));
-        var combo = new ComboBox
-        {
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = BgCardInner,
-            ForeColor = TextLight,
-            Width = 180,
-            Margin = new Padding(0, 4, 0, 8),
-        };
+        (var comboHost, var combo) = this.CreateTouchComboBox(180, new Padding(0, 4, 0, 8));
         combo.Items.AddRange([
             this.T("5 minutes", "5 phút"),
             this.T("10 minutes", "10 phút"),
             this.T("30 minutes", "30 phút"),
         ]);
         combo.SelectedIndex = this._restartMinutesCombo.SelectedIndex is >= 0 and <= 2 ? this._restartMinutesCombo.SelectedIndex : 0;
-        AddRow(layout, combo);
+        AddRow(layout, comboHost);
         var buttons = NewFlow();
         var ok = CreateButton(this.T("Continue", "Tiếp tục"), GreenAccent, PrimaryBtnFore, GreenAccent);
         ok.DialogResult = DialogResult.OK;
@@ -3423,9 +3616,20 @@ internal sealed class HostWindowForm : Form
 
     private string? PromptText(string title)
     {
-        using var dlg = CreateModalDialog(title, 460, 170);
+        using var dlg = CreateModalDialog(title, 460, 210);
         var layout = DialogLayout(dlg);
-        var tb = new TextBox { Dock = DockStyle.Fill, BackColor = BgCardInner, ForeColor = TextLight, MaxLength = 160 };
+        var tb = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Multiline = true,
+            AcceptsReturn = false,
+            Height = this.TouchMinHeight(),
+            MinimumSize = new Size(0, this.TouchMinHeight()),
+            Font = UiFont(11f),
+            BackColor = BgCardInner,
+            ForeColor = TextLight,
+            MaxLength = 160,
+        };
         AddRow(layout, tb);
         var buttons = NewFlow();
         var ok = CreateButton(this.T("Send", "Gửi"), GreenAccent, PrimaryBtnFore, GreenAccent);
@@ -3444,13 +3648,13 @@ internal sealed class HostWindowForm : Form
     private Button ActionButton(string key, string en, string vi, ButtonKind kind, bool localize = true)
     {
         var btn = CreateButton(this.T(en, vi), BgButton, TextLight, ButtonBorder);
-        StyleButton(btn, kind);
+        btn.Tag = kind;
+        StyleButton(btn, kind, this._theme);
         if (localize)
         {
             this._localized[btn] = (en, vi);
         }
 
-        btn.AccessibleName = key;
         this.RegisterAction(key, btn);
         return btn;
     }
@@ -3501,6 +3705,7 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(0, 7, 10, 0),
         };
         var copy = this.ActionButton(key, "Copy", "Sao chép", ButtonKind.Normal);
+        flow.SizeChanged += (_, _) => lbl.MaximumSize = new Size(Math.Max(160, flow.ClientSize.Width - copy.Width - 28), 0);
         flow.Controls.AddRange([lbl, copy]);
         card.AddRow(flow);
         return (lbl, copy);
@@ -3511,6 +3716,7 @@ internal sealed class HostWindowForm : Form
         var box = new CheckBox
         {
             AutoSize = true,
+            MinimumSize = new Size(0, this.TouchMinHeight()),
             ForeColor = TextLight,
             BackColor = Color.Transparent,
             Checked = value,
@@ -3519,6 +3725,7 @@ internal sealed class HostWindowForm : Form
         };
         this.Loc(box, en, vi);
         box.Paint += PaintDisabledCheckText;
+        AttachDarkFocusRing(box);
         box.CheckedChanged += (_, _) =>
         {
             apply(box.Checked);
@@ -3568,6 +3775,7 @@ internal sealed class HostWindowForm : Form
         this._localized[titleLbl] = (titleEn, titleVi);
         var valLbl = NewText(value, 20f, TextLight, bold: true);
         var subLbl = NewText(this.T(subEn, subVi), 8.5f, TextMuted);
+        this._localized[subLbl] = (subEn, subVi);
         card.AddRow(titleLbl);
         card.AddRow(valLbl);
         card.AddRow(subLbl);
@@ -3686,6 +3894,7 @@ internal sealed class HostWindowForm : Form
         ForeColor = color,
         BackColor = Color.Transparent,
         UseMnemonic = false,
+        UseCompatibleTextRendering = true,
         Margin = new Padding(0, 2, 0, 4),
     };
 
@@ -3781,13 +3990,74 @@ internal sealed class HostWindowForm : Form
             height);
     }
 
-    private static Button CreateButton(string text, Color back, Color fore, Color border)
+    private int TouchMinHeight() =>
+        this.IsHandleCreated ? (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F)) : 40;
+
+    internal void SelectSectionForTests(int index) => this.SelectSection(index);
+
+    private (Panel Host, ComboBox Combo) CreateTouchComboBox(int width, Padding margin)
+    {
+        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var targetH = (int)Math.Round(40F * scale);
+        var combo = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            DrawMode = DrawMode.OwnerDrawFixed,
+            ItemHeight = Math.Max(34, targetH - 6),
+            BackColor = BgCardInner,
+            ForeColor = TextLight,
+            Width = width,
+            Margin = Padding.Empty,
+        };
+        var host = new Panel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(3),
+            Margin = margin,
+            BackColor = BgCardInner,
+        };
+        host.Controls.Add(combo);
+        combo.GotFocus += (_, _) => host.Invalidate();
+        combo.LostFocus += (_, _) => host.Invalidate();
+        host.Paint += (_, e) =>
+        {
+            if (combo.Focused)
+            {
+                using var pen = new Pen(GreenAccent, 2F);
+                e.Graphics.DrawRectangle(pen, Rectangle.Inflate(host.ClientRectangle, -1, -1));
+            }
+        };
+        combo.DrawItem += (_, e) =>
+        {
+            if (e.Index < 0 || e.Index >= combo.Items.Count)
+            {
+                return;
+            }
+
+            var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            using var bg = new SolidBrush(selected ? BgButton : BgCardInner);
+            e.Graphics.FillRectangle(bg, e.Bounds);
+            var text = combo.GetItemText(combo.Items[e.Index]);
+            TextRenderer.DrawText(
+                e.Graphics,
+                text,
+                e.Font ?? combo.Font,
+                e.Bounds,
+                selected ? GreenAccent : TextLight,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        };
+        return (host, combo);
+    }
+
+    private Button CreateButton(string text, Color back, Color fore, Color border)
     {
         var btn = new Button
         {
             Text = text,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, this.TouchMinHeight()),
             BackColor = back,
             ForeColor = fore,
             FlatStyle = FlatStyle.Flat,
@@ -3799,7 +4069,39 @@ internal sealed class HostWindowForm : Form
         btn.FlatAppearance.BorderColor = border;
         btn.FlatAppearance.BorderSize = 1;
         btn.Paint += PaintDisabledButton;
+        AttachDarkFocusRing(btn);
         return btn;
+    }
+
+    private static Color ResolveOpaqueBackColor(Control control)
+    {
+        for (Control? current = control; current is not null; current = current.Parent)
+        {
+            var bg = current.BackColor;
+            if (bg != Color.Transparent && bg.A == 255)
+            {
+                return bg;
+            }
+        }
+
+        return BgDark;
+    }
+
+    private static void AttachDarkFocusRing(Control control)
+    {
+        control.GotFocus += (_, _) => control.Invalidate();
+        control.LostFocus += (_, _) => control.Invalidate();
+        control.Paint += (_, e) =>
+        {
+            if (control.Focused)
+            {
+                var bg = ResolveOpaqueBackColor(control);
+                var luma = ((0.2126 * bg.R) + (0.7152 * bg.G) + (0.0722 * bg.B)) / 255.0;
+                var ringColor = luma > 0.35 ? PrimaryBtnFore : GreenAccent;
+                using var pen = new Pen(ringColor, 2F);
+                e.Graphics.DrawRectangle(pen, Rectangle.Inflate(control.ClientRectangle, -2, -2));
+            }
+        };
     }
 
     /// <summary>
@@ -3813,12 +4115,13 @@ internal sealed class HostWindowForm : Form
             return;
         }
 
+        var t = (btn.FindForm() as HostWindowForm)?._theme ?? HostWindowTheme.Default;
         var inside = Rectangle.Inflate(btn.ClientRectangle, -1, -1);
-        using var back = new SolidBrush(BgCardInner);
+        using var back = new SolidBrush(ToColor(t.BgInner));
         e.Graphics.FillRectangle(back, btn.ClientRectangle);
         if (btn.FlatAppearance.BorderSize > 0)
         {
-            using var border = new Pen(DisabledBorder);
+            using var border = new Pen(ToColor(t.DisabledBorder));
             e.Graphics.DrawRectangle(border, 0, 0, btn.Width - 1, btn.Height - 1);
         }
 
@@ -3827,7 +4130,7 @@ internal sealed class HostWindowForm : Form
             btn.Text,
             btn.Font,
             inside,
-            TextMuted,
+            ToColor(t.TextMuted),
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
     }
 
@@ -3858,17 +4161,334 @@ internal sealed class HostWindowForm : Form
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
     }
 
-    private static void StyleButton(Button btn, ButtonKind kind)
+    private static Color ToColor(HNMO.ClientLauncher.Core.BrandRgb rgb) =>
+        Color.FromArgb(rgb.R, rgb.G, rgb.B);
+
+    internal void ApplyBrand(
+        string? logoUrl,
+        string? accentColor,
+        string? backgroundColor,
+        string? panelColor,
+        string? textColor)
     {
+        var key = $"{accentColor}|{backgroundColor}|{panelColor}|{textColor}";
+        if (!string.Equals(this._themeKey, key, StringComparison.Ordinal))
+        {
+            this._themeKey = key;
+            var resolved = HostWindowTheme.Resolve(accentColor, backgroundColor, panelColor, textColor);
+            this.ApplyTheme(resolved);
+        }
+
+        this.ApplyLogo(logoUrl);
+    }
+
+    private void CaptureInitialThemeRoles(Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (child is CardPanel card)
+            {
+                this._themeRoles[card] = card.FillColor == BgCard
+                    ? ThemeRole.Card
+                    : card.FillColor == BgCardInner
+                        ? ThemeRole.Inner
+                        : ThemeRole.Fixed;
+            }
+            else if (child is Button btn && btn.Tag is ButtonKind kind)
+            {
+                this._themeRoles[btn] = kind switch
+                {
+                    ButtonKind.Primary => ThemeRole.ButtonPrimary,
+                    ButtonKind.Danger => ThemeRole.ButtonDanger,
+                    _ => ThemeRole.ButtonNormal,
+                };
+            }
+            else if (child is Label lbl)
+            {
+                var fg = lbl.ForeColor;
+                var bg = lbl.BackColor;
+                var isFixedStatusColor = fg == AmberAccent || fg == RedAccent || fg == NoticeText || fg == GreenAccent
+                    || bg == AmberBadgeBg || bg == RedBadgeBg || bg == GreenBadgeBg || bg == NoticeBg;
+                if (isFixedStatusColor)
+                {
+                    this._themeRoles[lbl] = ThemeRole.Fixed;
+                }
+                else if (fg == TextMuted)
+                {
+                    this._themeRoles[lbl] = ThemeRole.TextMuted;
+                }
+                else if (fg == TextLight)
+                {
+                    var onWindow = lbl.Parent is not null && this._themeRoles.TryGetValue(lbl.Parent, out var pr) && pr == ThemeRole.Window;
+                    this._themeRoles[lbl] = onWindow ? ThemeRole.TextOnWindow : ThemeRole.TextPrimary;
+                }
+            }
+            else if (child is not ProgressBar && child is not PictureBox)
+            {
+                if (child.BackColor == BgDark)
+                {
+                    this._themeRoles[child] = ThemeRole.Window;
+                }
+                else if (child.BackColor == BgCard)
+                {
+                    this._themeRoles[child] = ThemeRole.Card;
+                }
+                else if (child.BackColor == BgCardInner)
+                {
+                    this._themeRoles[child] = ThemeRole.Inner;
+                }
+            }
+
+            if (child.HasChildren)
+            {
+                this.CaptureInitialThemeRoles(child);
+            }
+        }
+    }
+
+    private void ApplyTheme(HostWindowTheme next)
+    {
+        this._theme = next;
+        var nextBgWindow = ToColor(next.BgWindow);
+        var nextBgCard = ToColor(next.BgCard);
+        var nextBgInner = ToColor(next.BgInner);
+        var nextBorder = ToColor(next.BorderLine);
+        var nextTextOnWindow = ToColor(next.TextOnWindow);
+        var nextTextPrimary = ToColor(next.TextPrimary);
+        var nextTextMuted = ToColor(next.TextMuted);
+
+        this.SuspendLayout();
+        try
+        {
+            this.BackColor = nextBgWindow;
+            this.ForeColor = nextTextOnWindow;
+            this.ApplyThemeToChildren(
+                this,
+                next,
+                nextBgWindow,
+                nextBgCard,
+                nextBgInner,
+                nextBorder,
+                nextTextOnWindow,
+                nextTextPrimary,
+                nextTextMuted);
+            this.ApplyLanguageButtons();
+            this._creditFooterLabel.ForeColor = nextTextMuted;
+            this._creditFooterLabel.Visible = true;
+            this._creditFooterPanel.Visible = true;
+            for (var i = 0; i < this._navButtons.Length; i++)
+            {
+                var selected = this._navButtons[i].AccessibleDescription == "selected";
+                this._navButtons[i].BackColor = selected ? (next.IsBranded ? nextBgInner : GreenBadgeBg) : nextBgWindow;
+                this._navButtons[i].ForeColor = selected ? ToColor(next.AccentOnPanel) : nextTextMuted;
+            }
+
+            this.Invalidate(true);
+        }
+        finally
+        {
+            this.ResumeLayout(performLayout: true);
+        }
+    }
+
+    private void ApplyThemeToChildren(
+        Control parent,
+        HostWindowTheme next,
+        Color nextBgWindow,
+        Color nextBgCard,
+        Color nextBgInner,
+        Color nextBorder,
+        Color nextTextOnWindow,
+        Color nextTextPrimary,
+        Color nextTextMuted)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            // A control without a role keeps its colours; without this check it would get the first role, the window's background.
+            var hasRole = this._themeRoles.TryGetValue(child, out var role);
+            if (child is CardPanel card)
+            {
+                if (role == ThemeRole.Card)
+                {
+                    card.SetTheme(nextBgCard, nextBgWindow, nextBorder);
+                }
+                else if (role == ThemeRole.Inner)
+                {
+                    card.SetTheme(nextBgInner, nextBgCard, nextBorder);
+                }
+                else
+                {
+                    card.SetOutside(nextBgWindow);
+                }
+            }
+            else if (child is Button btn && btn.Tag is ButtonKind kind)
+            {
+                StyleButton(btn, kind, next);
+            }
+            else if (hasRole && child is Label lbl)
+            {
+                switch (role)
+                {
+                    case ThemeRole.TextMuted:
+                        lbl.ForeColor = nextTextMuted;
+                        break;
+                    case ThemeRole.TextPrimary:
+                        lbl.ForeColor = nextTextPrimary;
+                        break;
+                    case ThemeRole.TextOnWindow:
+                        lbl.ForeColor = nextTextOnWindow;
+                        break;
+                }
+            }
+            else if (hasRole && child is not ProgressBar && child is not PictureBox)
+            {
+                switch (role)
+                {
+                    case ThemeRole.Window:
+                        child.BackColor = nextBgWindow;
+                        break;
+                    case ThemeRole.Card:
+                        child.BackColor = nextBgCard;
+                        break;
+                    case ThemeRole.Inner:
+                        child.BackColor = nextBgInner;
+                        break;
+                }
+            }
+
+            if (child.HasChildren)
+            {
+                this.ApplyThemeToChildren(
+                    child,
+                    next,
+                    nextBgWindow,
+                    nextBgCard,
+                    nextBgInner,
+                    nextBorder,
+                    nextTextOnWindow,
+                    nextTextPrimary,
+                    nextTextMuted);
+            }
+        }
+    }
+
+    private void ApplyLogo(string? rawLogoUrl)
+    {
+        if (this._logoBox is null)
+        {
+            return;
+        }
+
+        var webPort = TrayState.ReadPorts(this._tray.RootDir).WebPort;
+        var resolved = HostBrandLogoCache.ResolveLogoUrl(rawLogoUrl, webPort) ?? string.Empty;
+        if (string.Equals(this._logoUrl, resolved, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        this._logoUrl = resolved;
+        if (string.IsNullOrEmpty(resolved))
+        {
+            this._customLogoBytes = null;
+            this.SetLogoImage(null);
+            return;
+        }
+
+        var cached = HostBrandLogoCache.TryGetCachedBytes(this._tray.RootDir, resolved, webPort);
+        if (cached is not null && this.TrySetLogoBytes(cached))
+        {
+            this._customLogoBytes = cached;
+        }
+        else
+        {
+            // Never wait for the network: show HNMO's logo immediately and swap when ready.
+            this._customLogoBytes = null;
+            this.SetLogoImage(null);
+        }
+
+        _ = Task.Run(async () =>
+        {
+            var downloaded = await HostBrandLogoCache.FetchAndCacheAsync(this._tray.RootDir, resolved, webPort: webPort).ConfigureAwait(false);
+            if (downloaded is null || this.IsDisposed)
+            {
+                return;
+            }
+
+            if (this._customLogoBytes is not null && downloaded.AsSpan().SequenceEqual(this._customLogoBytes))
+            {
+                return;
+            }
+
+            try
+            {
+                this.BeginInvoke(() =>
+                {
+                    if (!this.IsDisposed && string.Equals(this._logoUrl, resolved, StringComparison.Ordinal))
+                    {
+                        if (this.TrySetLogoBytes(downloaded))
+                        {
+                            this._customLogoBytes = downloaded;
+                        }
+                    }
+                });
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        });
+    }
+
+    private bool TrySetLogoBytes(byte[] bytes)
+    {
+        try
+        {
+            using var ms = new MemoryStream(bytes);
+            using var loaded = Image.FromStream(ms);
+            var copy = new Bitmap(loaded);
+            this.SetLogoImage(copy);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            this.SetLogoImage(null);
+            return false;
+        }
+    }
+
+    private void SetLogoImage(Image? custom)
+    {
+        if (this._logoBox is null)
+        {
+            custom?.Dispose();
+            return;
+        }
+
+        var old = this._customLogoImage;
+        this._customLogoImage = custom;
+        this._logoBox.Image = custom ?? HnmoLogo.Picture;
+        old?.Dispose();
+    }
+
+    private static void StyleButton(Button btn, ButtonKind kind, HostWindowTheme? theme = null)
+    {
+        var t = theme ?? HostWindowTheme.Default;
         var (back, fore, border, bold) = kind switch
         {
-            ButtonKind.Primary => (GreenAccent, PrimaryBtnFore, GreenAccent, true),
+            ButtonKind.Primary => (ToColor(t.Accent), ToColor(t.AccentInk), ToColor(t.Accent), true),
             ButtonKind.Danger => (RedBadgeBg, RedAccent, DangerBorder, false),
-            _ => (BgButton, TextLight, ButtonBorder, false),
+            _ => (ToColor(t.ButtonBack), ToColor(t.ButtonFore), ToColor(t.ButtonBorder), false),
         };
         btn.BackColor = back;
         btn.ForeColor = fore;
         btn.FlatAppearance.BorderColor = border;
+        if (kind == ButtonKind.Primary)
+        {
+            btn.FlatAppearance.MouseOverBackColor = ToColor(t.AccentHover);
+        }
+
         btn.Font = UiFont(9.25f, bold ? FontStyle.Bold : FontStyle.Regular);
     }
 
@@ -4202,8 +4822,9 @@ internal sealed class HostWindowForm : Form
     /// <summary>A rounded card: a <see cref="VStack"/> painted with the card fill and border.</summary>
     private sealed class CardPanel : VStack
     {
-        private readonly Color _fill;
-        private readonly Color _outside;
+        private Color _fill;
+        private Color _outside;
+        private Color _border = BorderLine;
 
         public CardPanel()
             : this(BgCard, BgDark)
@@ -4211,12 +4832,35 @@ internal sealed class HostWindowForm : Form
         }
 
         public CardPanel(Color fill, Color outside)
+            : this(fill, outside, BorderLine)
+        {
+        }
+
+        public CardPanel(Color fill, Color outside, Color border)
         {
             this._fill = fill;
             this._outside = outside;
+            this._border = border;
             this.ResizeRedraw = true;
             this.BackColor = fill;
             this.Padding = new Padding(16, 12, 16, 12);
+        }
+
+        public Color FillColor => this._fill;
+
+        public void SetTheme(Color fill, Color outside, Color border)
+        {
+            this._fill = fill;
+            this._outside = outside;
+            this._border = border;
+            this.BackColor = fill;
+            this.Invalidate();
+        }
+
+        public void SetOutside(Color outside)
+        {
+            this._outside = outside;
+            this.Invalidate();
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
@@ -4227,7 +4871,7 @@ internal sealed class HostWindowForm : Form
             using var path = CreateRoundedRectPath(rect, 10);
             using var fillBrush = new SolidBrush(this._fill);
             e.Graphics.FillPath(fillBrush, path);
-            using var pen = new Pen(BorderLine, 1f);
+            using var pen = new Pen(this._border, 1f);
             e.Graphics.DrawPath(pen, path);
         }
     }

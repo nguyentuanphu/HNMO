@@ -97,6 +97,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     private CancellationTokenSource? _exitCts;
     private WebApplication? _startingAdminHost;
     private ChatLogBatchSink? _chatLogBatchSink;
+    private bool _testAccountsAreNew;
     private SharedCoinUpkeep? _sharedCoinUpkeep;
 
     /// <summary>
@@ -643,38 +644,19 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>
-    /// Sets the players allowed at once from the folder's license (license.hnmo, signed with the owner's key):
+    /// Sets the players allowed at once from the folder's license (signed with the owner's key, FolderLicence):
     /// 10 without one. The license may name an expiry date and a computer (its id is logged here).
     /// </summary>
     /// <param name="isDemo">When <see langword="true"/>, keeps licence checks in memory without writing seat or hub state files.</param>
     internal void ApplyPlayerLicense(bool isDemo = false)
     {
         var serverDir = AppContext.BaseDirectory;
-        var folder = Path.GetFullPath(Path.Combine(serverDir, ".."));
         var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(serverDir), skipGrandfatherCheck: isDemo);
-        var configured = hostSettings?.LicenseFilePath;
-        var candidates = new List<string>();
-        if (!string.IsNullOrWhiteSpace(configured))
-        {
-            if (Path.IsPathRooted(configured))
-            {
-                candidates.Add(Path.GetFullPath(configured));
-            }
-            else
-            {
-                candidates.Add(Path.GetFullPath(Path.Combine(folder, configured)));
-                candidates.Add(Path.GetFullPath(Path.Combine(serverDir, configured)));
-            }
-        }
-
-        candidates.Add(Path.GetFullPath(Path.Combine(folder, PlayerLicense.FileName)));
-        candidates.Add(Path.GetFullPath(Path.Combine(serverDir, PlayerLicense.FileName)));
-        var file = candidates.FirstOrDefault(File.Exists);
-        var isUnreadable = false;
-        var fileBytes = file is null ? null : LicenceFileReader.Read(file, out isUnreadable);
         DeveloperHub.StateFile = isDemo
             ? null
             : Path.Combine(Path.GetDirectoryName(HostSettingsStore.ResolveDefaultPath(serverDir)) ?? serverDir, "developer-hub.json");
+        var oldFiles = FolderLicence.OldFiles(serverDir, hostSettings?.LicenseFilePath);
+        var fileBytes = FolderLicence.Read(oldFiles, out var isUnreadable);
         var held = isUnreadable ? DeveloperHub.HeldLicence(DateTime.UtcNow) : null;
         if (isUnreadable)
         {
@@ -701,7 +683,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
         }
 
-        LicensedPlayerLimit.ConfigureLicenceReader(() => candidates.FirstOrDefault(File.Exists) is { } path ? File.ReadAllBytes(path) : null, isUnreadable);
+        LicensedPlayerLimit.ConfigureLicenceReader(
+            () => FolderLicence.Read(oldFiles, out var isHeld, TimeSpan.Zero) ?? (isHeld ? throw new IOException("Another program holds the plan's file.") : null),
+            isUnreadable);
         if (!isDemo)
         {
             DeveloperHub.BeginHubContact(DateTime.UtcNow);
@@ -717,6 +701,10 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (!isDemo)
         {
             this.StartFolderSeat();
+            if (Path.GetDirectoryName(DeveloperHub.StateFile) is { Length: > 0 } saveDir)
+            {
+                HostRulesStart.Apply(saveDir, DateTimeOffset.UtcNow);
+            }
         }
     }
 
@@ -1154,6 +1142,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             using var detectionLoggerFactory = new Serilog.Extensions.Logging.SerilogLoggerFactory(this._logger);
             var poolLogger = detectionLoggerFactory.CreateLogger(typeof(ConnectionConfigurator).FullName!);
             await ConnectionConfigurator.DetectServerConnectionsAsync(poolLogger).ConfigureAwait(false);
+            await ConnectionConfigurator.WarnWithoutPreparedTransactionsAsync(poolLogger).ConfigureAwait(false);
             ConnectionConfigurator.LogPoolConfiguration(poolLogger);
         }
 
@@ -1276,6 +1265,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddHostedService<AdvertisedAddressRefreshService>()
             .AddHostedService<ItemTraceScanService>()
             .AddHostedService<ActivityLogRetentionService>()
+            .AddHostedService<SharedSettingsFollower>()
+            .AddHostedService(provider => new HNMO.Web.AdminPanel.API.WebsiteHallOfFameService(
+                provider.GetRequiredService<IDictionary<int, IGameServer>>(),
+                provider.GetRequiredService<IPersistenceContextProvider>(),
+                () => ServerTimeZone,
+                provider.GetRequiredService<ILogger<HNMO.Web.AdminPanel.API.WebsiteHallOfFameService>>()))
             .AddSingleton<IDatabasePasswordUpdater, PostgresPasswordUpdater>()
             .AddSingleton<IPacketCaptureService>(CreatePacketCaptureService)
             .AddSingleton<ICollection<PlugInConfiguration>>(this.PlugInConfigurationsFactory)
@@ -1410,6 +1405,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (!devPresetEnabled && !isDemo)
         {
             services.AddHostedService<DeveloperHubWeeklyService>();
+            services.AddHostedService<HubStatisticsService>();
             services.AddHostedService<PublicServerListService>();
         }
     }
@@ -1437,18 +1433,16 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         public LicenseStatusInfo GetStatus(string? configuredPath)
         {
-            var resolved = ResolvePath(configuredPath);
-            var exists = File.Exists(resolved);
-            return this.Describe(exists ? ReadOrInUse(resolved, out _) : null, resolved, exists);
+            var content = ReadOrInUse(configuredPath, out var isUnreadable);
+            return this.Describe(content, content is not null || isUnreadable);
         }
 
-        public LicenseStatusInfo Check(byte[] content) => this.Describe(content, string.Empty, true);
+        public LicenseStatusInfo Check(byte[] content) => this.Describe(content, true);
 
         public LicenseStatusInfo Apply(string? configuredPath)
         {
             var status = this.GetStatus(configuredPath);
-            var isUnreadable = false;
-            var bytes = status.Exists ? ReadOrInUse(status.ResolvedPath, out isUnreadable) : null;
+            var bytes = ReadOrInUse(configuredPath, out var isUnreadable);
             if (isUnreadable)
             {
                 // Held by another program: what is in use stays, and the file is read once it can be.
@@ -1475,37 +1469,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             return status;
         }
 
-        /// <summary>Reads the licence file; while another program holds it, the licence in use stands for it.</summary>
-        private static byte[]? ReadOrInUse(string path, out bool isUnreadable)
-            => LicenceFileReader.Read(path, out isUnreadable, TimeSpan.FromMilliseconds(20))
+        /// <summary>Reads this folder's licence; while another program holds the file, the licence in use stands for it.</summary>
+        private static byte[]? ReadOrInUse(string? configuredPath, out bool isUnreadable)
+            => FolderLicence.Read(FolderLicence.OldFiles(AppContext.BaseDirectory, configuredPath), out isUnreadable, TimeSpan.FromMilliseconds(20))
                 ?? (isUnreadable && LicensedPlayerLimit.HasVerifiedEntitlement && DeveloperHub.LicenceFile is { Length: > 0 } inUse
                     ? System.Text.Encoding.UTF8.GetBytes(inUse)
                     : null);
 
-        private static string ResolvePath(string? configuredPath)
-        {
-            var serverDir = AppContext.BaseDirectory;
-            var folder = Path.GetFullPath(Path.Combine(serverDir, ".."));
-            var candidates = new List<string>();
-            if (!string.IsNullOrWhiteSpace(configuredPath))
-            {
-                if (Path.IsPathRooted(configuredPath))
-                {
-                    candidates.Add(Path.GetFullPath(configuredPath));
-                }
-                else
-                {
-                    candidates.Add(Path.GetFullPath(Path.Combine(folder, configuredPath)));
-                    candidates.Add(Path.GetFullPath(Path.Combine(serverDir, configuredPath)));
-                }
-            }
-
-            candidates.Add(Path.GetFullPath(Path.Combine(folder, PlayerLicense.FileName)));
-            candidates.Add(Path.GetFullPath(Path.Combine(serverDir, PlayerLicense.FileName)));
-            return candidates.FirstOrDefault(File.Exists) ?? candidates[0];
-        }
-
-        private LicenseStatusInfo Describe(byte[]? content, string resolved, bool exists)
+        private LicenseStatusInfo Describe(byte[]? content, bool exists)
         {
             var contentText = content is null ? null : System.Text.Encoding.UTF8.GetString(content);
             var today = DeveloperHub.LicenceDay(contentText, DateTime.UtcNow);
@@ -1537,7 +1508,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 license.MaximumPlayers,
                 license.Message,
                 PlayerLicense.MachineId,
-                resolved,
+                string.Empty,
                 exists,
                 hasEntitlement,
                 hasEntitlement ? license.Licensee : null,
@@ -1880,6 +1851,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             contextProvider = await this.PrepareRepositoryProviderAsync(reinit, initWorld, version, loggerFactory, changeListener).ConfigureAwait(false);
             await this.MoveSeasonNinePortsAsync().ConfigureAwait(false);
             await this.UseSharedAccountsAsync(loggerFactory, cancellationToken: CancellationToken.None).ConfigureAwait(false);
+            await this.ShareNewTestAccountsAsync().ConfigureAwait(false);
             await this.RecoverSharedCoinsAsync(contextProvider).ConfigureAwait(false);
             await this.GiveMissedWelcomeCoinsAsync().ConfigureAwait(false);
         }
@@ -1917,6 +1889,23 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     private static string SeasonLabel => HostMode == HnmoHostMode.Shared
         ? "Shared Host"
         : HnmoSeasonInstance.Describe(HnmoSeasonInstance.Current).DisplayName;
+
+    /// <summary>
+    /// A login is checked in the shared database, so the test accounts which this start made in the season's own
+    /// database have to be there as well. Only after this program made them, never for an existing database.
+    /// </summary>
+    private async Task ShareNewTestAccountsAsync()
+    {
+        if (!this._testAccountsAreNew
+            || SharedAccountStore.Current is not PostgresSharedAccountStore { IsSeparateDatabase: true } sharedStore
+            || PersistenceContextProvider.ResolveConnectionString() is not { Length: > 0 } connectionString)
+        {
+            return;
+        }
+
+        var added = await sharedStore.AddMissingAccountsAsync(connectionString, HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.SeededLoginNames).ConfigureAwait(false);
+        this._logger.Information("{Season}: {Count} test account(s) added to the shared accounts.", SeasonLabel, added);
+    }
 
     /// <summary>
     /// A Season 9 or Arena program takes logins and coins from the shared (Season 6.3) database (owner's decisions,
@@ -1987,6 +1976,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     {
         if (PersistenceContextProvider.ResolveConnectionString() is not { Length: > 0 } connectionString)
         {
+            return;
+        }
+
+        if (!HNMO.GameLogic.CashShop.CashShopFeaturePlugIn.GivesNewCoins)
+        {
+            // They are given once: a start without coins mustn't use that up.
+            this._logger.Information("New coins aren't given now, so missed welcome coins wait for a later start.");
             return;
         }
 
@@ -2584,6 +2580,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             }
 
             await this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts).ConfigureAwait(false);
+            this._testAccountsAreNew = createTestAccounts;
             if (PersistenceContextProvider.ResolveConnectionString() is { } initConnString)
             {
                 await PostgresBootstrap.EnsureSharedSchemaAsync(initConnString, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);

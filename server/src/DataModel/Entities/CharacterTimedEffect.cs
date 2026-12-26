@@ -30,6 +30,12 @@ public class CharacterTimedEffect
     /// </summary>
     public float Value { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the effect was bought for a time in the cash shop. Such an effect stays
+    /// after a death, and a consumed item doesn't replace it.
+    /// </summary>
+    public bool IsPurchased { get; set; }
+
     /// <inheritdoc />
     public override string ToString()
     {

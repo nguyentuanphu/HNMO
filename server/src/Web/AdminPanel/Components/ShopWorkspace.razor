@@ -37,6 +37,10 @@
                     @if (this._selected is { } item)
                     {
                         <p class="shop-price" title="@Resources.ShopEditorPriceHint">@this.PriceText(item)</p>
+                        @if (this.PriceWarningText(item) is { } priceWarning)
+                        {
+                            <div role="alert" class="alert alert-warning py-2 shop-price-warning">@priceWarning</div>
+                        }
                         <CascadingValue TValue="HNMO.Persistence.IContext" Value="this._draftContext">
                             <HNMO.Web.Shared.Components.ItemEdit.ItemEdit @key="item" Item="item" ItemChanged="this.EditedAsync" />
                         </CascadingValue>

@@ -10,7 +10,7 @@
         <input type="search"
                id="admin-global-search-input"
                class="form-control configuration-search__input"
-               placeholder="@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Tìm trang, cài đặt, người chơi, vật phẩm, hướng dẫn (Ctrl+K)..." : "Search pages, settings, players, items, guide (Ctrl+K)...")"
+               placeholder="@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Tìm trang, cài đặt..." : "Search pages, settings...")"
                @bind-value="this._searchText"
                @bind-value:event="oninput"
                @bind-value:after="this.OnSearchInputAsync"

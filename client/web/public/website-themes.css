@@ -1,15 +1,16 @@
-:root[data-website-theme="classic"] {--bg:#10120f;--panel:#191c17;--gold:#d9b773;--text:#ece9dd;--muted:#9b9f92;--line:#35392d;--theme-radius:4px;--theme-art:url('/images/portal-themes/ember.webp')}
+@import url("/website-fonts.css");
+:root[data-website-theme="classic"] {--bg:#10120f;--panel:#191c17;--gold:#d9b773;--text:#ece9dd;--muted:#9b9f92;--line:#35392d;--control-line:#666e59;--theme-radius:4px;--theme-art:url('/images/portal-themes/ember.webp')}
 /* One host-selected skin. All existing sections, controls, forms and feature modules stay intact. */
-:root[data-website-theme="azure"] { --bg:#091626;--panel:#10253b;--gold:#7bd8fa;--text:#edf6ff;--muted:#afc5db;--line:#345570;--theme-radius:18px 4px;--theme-art:url('/images/portal-themes/azure.webp'); }
-:root[data-website-theme="ember"] { --bg:#21100d;--panel:#321b16;--gold:#ffb17a;--text:#fff0e6;--muted:#d4b0a2;--line:#754439;--theme-radius:3px;--theme-art:url('/images/portal-themes/ember.webp'); }
-:root[data-website-theme="jade"] { --bg:#081d18;--panel:#103329;--gold:#d6c48b;--text:#e9fff2;--muted:#a9ccbb;--line:#356650;--theme-radius:30px 4px;--theme-art:url('/images/portal-themes/jade.webp'); }
-:root[data-website-theme="violet"] { --bg:#170f27;--panel:#291c40;--gold:#d8b0ff;--text:#f7efff;--muted:#c8b5de;--line:#644880;--theme-radius:3px 22px;--theme-art:url('/images/portal-themes/violet.webp'); }
-:root[data-website-theme="parchment"] { color-scheme:light;--bg:#f3ebd8;--panel:#fff8e9;--gold:#795015;--text:#302819;--muted:#655844;--line:#b8a782;--theme-radius:2px;--theme-art:url('/images/portal-themes/parchment.webp'); }
+:root[data-website-theme="azure"] { --bg:#091626;--panel:#10253b;--gold:#7bd8fa;--text:#edf6ff;--muted:#afc5db;--line:#345570;--control-line:#4f7da1;--theme-radius:18px 4px;--theme-art:url('/images/portal-themes/azure.webp'); }
+:root[data-website-theme="ember"] { --bg:#21100d;--panel:#321b16;--gold:#ffb17a;--text:#fff0e6;--muted:#d4b0a2;--line:#754439;--control-line:#9c5f51;--theme-radius:3px;--theme-art:url('/images/portal-themes/ember.webp'); }
+:root[data-website-theme="jade"] { --bg:#081d18;--panel:#103329;--gold:#d6c48b;--text:#e9fff2;--muted:#a9ccbb;--line:#356650;--control-line:#4e8a6f;--theme-radius:30px 4px;--theme-art:url('/images/portal-themes/jade.webp'); }
+:root[data-website-theme="violet"] { --bg:#170f27;--panel:#291c40;--gold:#d8b0ff;--text:#f7efff;--muted:#c8b5de;--line:#644880;--control-line:#8463a6;--theme-radius:3px 22px;--theme-art:url('/images/portal-themes/violet.webp'); }
+:root[data-website-theme="parchment"] { color-scheme:light;--bg:#f3ebd8;--panel:#fff8e9;--gold:#795015;--text:#302819;--muted:#655844;--line:#b8a782;--control-line:#8c7b56;--theme-radius:2px;--theme-art:url('/images/portal-themes/parchment.webp'); }
 :root[data-website-theme] body:not([data-website-page="game"]) { background:var(--bg);color:var(--text);font-size:1rem; }
-:root[data-website-theme] body:not([data-website-page="game"]) :is(h1,h2,h3) { font-family:'Noto Serif',Georgia,serif; }
+:root[data-website-theme] body:not([data-website-page="game"]) :is(h1,h2,h3) { font-family:'Noto Serif','Palatino Linotype','Times New Roman',serif; }
 :root[data-website-theme] body:not([data-website-page="game"]) :is(.panel,.event,.mission,.boss,.slot,.stats,.grid>article,.world-card,.coin,.reset-card,.safety-box,.help-box) { background:var(--panel);border-color:var(--line);border-radius:var(--theme-radius); }
-:root[data-website-theme] body:not([data-website-page="game"]) :is(button,input,select,.primary,.secondary,.small-button) { border-radius:var(--theme-radius); }
-:root[data-website-theme] body:not([data-website-page="game"]) :is(input,select) { background:var(--bg);color:var(--text);border-color:var(--line); }
+:root[data-website-theme] body:not([data-website-page="game"]) :is(button,input,select,.primary,.secondary,.small-button) { border-radius:var(--theme-radius); border-color:var(--control-line,var(--line)); }
+:root[data-website-theme] body:not([data-website-page="game"]) :is(input,select,textarea) { background:var(--bg);color:var(--text);border-color:var(--control-line,var(--line)); }
 :root[data-website-theme] body:not([data-website-page="game"]) :is(header,.secondary) { background:var(--panel); }
 :root[data-website-theme] body[data-website-page="home"] .intro {color:var(--text)}
 :root[data-website-theme] body[data-website-page="home"] .hero-art { opacity:1;background:linear-gradient(90deg,var(--bg),transparent 90%),linear-gradient(0deg,var(--bg),transparent 80%),var(--theme-art) center/cover; }
@@ -101,10 +102,10 @@ body[data-website-page="game"]>footer {position:fixed;bottom:0;left:0;right:0;po
 body[data-website-page="game"] .website-powered-by {margin:4px auto}
 #login {--gold:var(--website-theme-accent,#c9a24a)}
 
-:root[data-website-theme] body[data-website-page="account"] button:not(:where(.secondary,.small-button,.play-realm-card,#accountVipRealms button,#accountHistoryTabs button,#accountRealmSwitcher button,.langs button,[data-account-language],[aria-pressed="false"],[aria-selected="false"],[aria-current="false"])) {background:var(--gold);color:var(--bg);border-color:var(--line)}
-:root[data-website-theme] body[data-website-page="account"] :is(.secondary,.small-button,.play-realm-card,button[aria-pressed="false"]) {background:var(--panel);color:var(--gold);border-color:var(--line)}
-:root[data-website-theme] body[data-website-page="account"] :is(#accountVipRealms button:not([aria-pressed="true"]),#accountHistoryTabs button:not([aria-pressed="true"]),#accountRealmSwitcher button:not([aria-pressed="true"]):not([aria-current="true"])) {background:var(--panel);color:var(--gold);border-color:var(--line)}
-:root[data-website-theme] body[data-website-page="account"] :is(#accountVipRealms button[aria-pressed="true"],#accountHistoryTabs button[aria-pressed="true"],#accountRealmSwitcher button[aria-pressed="true"],#accountRealmSwitcher button[aria-current="true"]) {background:var(--gold);color:var(--bg);border-color:var(--gold)}
+:root[data-website-theme] body[data-website-page="account"] button:not(:where(.secondary,.small-button,.play-realm-card,#accountVipRealms button,#accountHistoryTabs button,#accountRealmSwitcher button,.langs button,[data-account-language],[aria-pressed="false"],[aria-selected="false"],[aria-current="false"])) {background:var(--gold);color:var(--gold-ink,var(--bg));border-color:var(--control-line,var(--line))}
+:root[data-website-theme] body[data-website-page="account"] :is(.secondary,.small-button,.play-realm-card,button[aria-pressed="false"]) {background:var(--panel);color:var(--gold);border-color:var(--control-line,var(--line))}
+:root[data-website-theme] body[data-website-page="account"] :is(#accountVipRealms button:not([aria-pressed="true"]),#accountHistoryTabs button:not([aria-pressed="true"]),#accountRealmSwitcher button:not([aria-pressed="true"]):not([aria-current="true"])) {background:var(--panel);color:var(--gold);border-color:var(--control-line,var(--line))}
+:root[data-website-theme] body[data-website-page="account"] :is(#accountVipRealms button[aria-pressed="true"],#accountHistoryTabs button[aria-pressed="true"],#accountRealmSwitcher button[aria-pressed="true"],#accountRealmSwitcher button[aria-current="true"]) {background:var(--gold);color:var(--gold-ink,var(--bg));border-color:var(--gold)}
 :root[data-website-theme] body[data-website-page="account"] #accountNav button:not([aria-current="true"]) {background:transparent;color:var(--gold)}
 /* Classic keeps the original dark/gold palette as the additional classic-fantasy direction. */
 :root[data-website-theme="classic"] body[data-website-page="home"] .hero-art {opacity:.5}
@@ -114,7 +115,7 @@ body[data-website-page="game"] .website-powered-by {margin:4px auto}
 #login {--panel:var(--website-public-panel,rgba(10,12,20,.86));--text:var(--website-public-ink,#e6e8ef);--line:var(--website-public-line,rgba(255,255,255,.14));--muted:var(--website-public-muted,#9aa0b2)}
 :root[data-website-theme] #login .panel {background:var(--panel);color:var(--text);border-color:var(--gold)}
 :root[data-website-theme] #login :is(input,select) {background:var(--bg);color:var(--text);border-color:var(--line)}
-:root[data-website-theme] #login button[type="submit"] {background:var(--gold);color:var(--bg)}
+:root[data-website-theme] #login button[type="submit"] {background:var(--gold);color:var(--gold-ink,var(--bg))}
 .website-table-scroll {min-width:0;max-width:100%;overflow-x:auto}
 body:is([data-website-page="guide"],[data-website-page="calculator"]) {font-size:1rem}
 body:is([data-website-page="guide"],[data-website-page="calculator"]) :is(main,.panel,.row,.grid) {min-width:0;max-width:100%;box-sizing:border-box}

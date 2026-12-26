@@ -515,7 +515,7 @@
   <data name="PackedJewelOfLife" xml:space="preserve"><value>Gói Ngọc Sinh Mệnh</value></data>
   <data name="PackedJewelOfCreation" xml:space="preserve"><value>Gói Ngọc Sáng Tạo</value></data>
   <data name="PackedJewelOfGuardian" xml:space="preserve"><value>Gói Ngọc Hộ Mệnh</value></data>
-  <data name="PackedGemstone" xml:space="preserve"><value>Gói Đá Quý</value></data>
+  <data name="PackedGemstone" xml:space="preserve"><value>Gói Đá Nguyên Thủy</value></data>
   <data name="PackedJewelOfHarmony" xml:space="preserve"><value>Gói Đá Tạo Hóa</value></data>
   <data name="PackedJewelOfChaos" xml:space="preserve"><value>Gói Ngọc Hỗn Nguyên</value></data>
   <data name="PackedLowerRefineStone" xml:space="preserve"><value>Gói Đá Tinh Luyện Cấp Thấp</value></data>
@@ -596,14 +596,14 @@
   <data name="Rena" xml:space="preserve"><value>Rena</value></data>
   <data name="Stardust" xml:space="preserve"><value>Bụi sao</value></data>
   <data name="JewelOfCreation" xml:space="preserve"><value>Ngọc Sáng Tạo</value></data>
-  <data name="ScrollOfEmperorRingOfHonor" xml:space="preserve"><value>Cuộn giấy của Hoàng đế;Nhẫn danh dự</value></data>
-  <data name="BrokenSwordDarkStone" xml:space="preserve"><value>Kiếm gãy;Đá đen</value></data>
+  <data name="ScrollOfEmperorRingOfHonor" xml:space="preserve"><value>Cuộn giấy của Hoàng đế;Nhẫn Danh Dự</value></data>
+  <data name="BrokenSwordDarkStone" xml:space="preserve"><value>Kiếm gãy;Viên Ngọc Cổ</value></data>
   <data name="TearOfElf" xml:space="preserve"><value>Nước Mắt Tiên Nữ</value></data>
   <data name="SoulShardOfWizard" xml:space="preserve"><value>Mảnh Hồn Phù Thủy</value></data>
   <data name="LostMap" xml:space="preserve"><value>Bản Đồ Thất Lạc</value></data>
   <data name="SymbolOfKundun" xml:space="preserve"><value>Biểu tượng của Kundun</value></data>
   <data name="JewelOfGuardian" xml:space="preserve"><value>Ngọc Hộ Mệnh</value></data>
-  <data name="PinkChocolateBox" xml:space="preserve"><value>Hộp sô cô la hồng</value></data>
+  <data name="PinkChocolateBox" xml:space="preserve"><value>Hộp Sô Cô La Hồng</value></data>
   <data name="RedChocolateBox" xml:space="preserve"><value>Hộp Sô Cô La Đỏ</value></data>
   <data name="BlueChocolateBox" xml:space="preserve"><value>Hộp Sô Cô La Xanh Dương</value></data>
   <data name="SmallShieldPotion" xml:space="preserve"><value>Bình SD Nhỏ</value></data>
@@ -612,7 +612,7 @@
   <data name="SmallComplexPotion" xml:space="preserve"><value>Bình Hỗn Hợp Nhỏ</value></data>
   <data name="MediumComplexPotion" xml:space="preserve"><value>Bình Hỗn Hợp Vừa</value></data>
   <data name="LargeComplexPotion" xml:space="preserve"><value>Bình Hỗn Hợp Lớn</value></data>
-  <data name="Gemstone" xml:space="preserve"><value>Đá quý</value></data>
+  <data name="Gemstone" xml:space="preserve"><value>Đá Nguyên Thủy</value></data>
   <data name="JewelOfHarmony" xml:space="preserve"><value>Đá Tạo Hóa</value></data>
   <data name="LowerRefineStone" xml:space="preserve"><value>Đá Tinh Luyện Cấp Thấp</value></data>
   <data name="HigherRefineStone" xml:space="preserve"><value>Đá Tinh Luyện Cấp Cao</value></data>
@@ -634,7 +634,7 @@
   <data name="CherryBlossomRiceCake" xml:space="preserve"><value>Bánh gạo hoa anh đào</value></data>
   <data name="CherryBlossomFlowerPetal" xml:space="preserve"><value>Cánh hoa anh đào</value></data>
   <data name="GoldenCherryBlossomBranch" xml:space="preserve"><value>Nhánh hoa anh đào vàng</value></data>
-  <data name="LuckyCoin" xml:space="preserve"><value>Lucky Coin</value></data>
+  <data name="LuckyCoin" xml:space="preserve"><value>Đồng Xu May Mắn</value></data>
   <data name="ChristmasFirecracker" xml:space="preserve"><value>Pháo giáng sinh</value></data>
   <data name="SuspiciousScrapOfPaper" xml:space="preserve"><value>Mảnh Giấy Đáng Ngờ</value></data>
   <data name="GaionSOrder" xml:space="preserve"><value>Mệnh lệnh của Gaion</value></data>
@@ -674,7 +674,7 @@
   <data name="InnovationParchment" xml:space="preserve"><value>Giấy Da Giảm Phòng Thủ</value></data>
   <data name="ScrollOfWizardryEnhance" xml:space="preserve"><value>Cuộn Tăng Phép Thuật</value></data>
   <data name="ScrollOfGiganticStorm" xml:space="preserve"><value>Cuộn Bão Khổng Lồ</value></data>
-  <data name="ChainDriveParchment" xml:space="preserve"><value>Giấy Da Chuỗi Đòn</value></data>
+  <data name="ChainDriveParchment" xml:space="preserve"><value>Giấy Da Liên Hoàn Cước</value></data>
   <data name="DarkSideParchment" xml:space="preserve"><value>Giấy Da Mặt Tối</value></data>
   <data name="DragonRoarParchment" xml:space="preserve"><value>Giấy Da Rồng Gầm</value></data>
   <data name="DragonSlasherParchment" xml:space="preserve"><value>Giấy Da Trảm Long</value></data>
@@ -692,7 +692,7 @@
   <data name="SummonerCharacterCard" xml:space="preserve"><value>Thẻ nhân vật Thuật sư</value></data>
   <data name="RageFighterCharacterCard" xml:space="preserve"><value>Thẻ nhân vật Thiết binh</value></data>
   <data name="SignOfDimensions" xml:space="preserve"><value>Dấu Hiệu Không Gian</value></data>
-  <data name="DoppelgangerFreeTicket" xml:space="preserve"><value>Vé Song Trùng Miễn Phí</value></data>
+  <data name="DoppelgangerFreeTicket" xml:space="preserve"><value>Vé Doppelganger Miễn Phí</value></data>
   <data name="ResetFruitStrength" xml:space="preserve"><value>Trái Tẩy Điểm (Sức Mạnh)</value></data>
   <data name="ResetFruitAgility" xml:space="preserve"><value>Trái Tẩy Điểm (Nhanh Nhẹn)</value></data>
   <data name="ResetFruitVitality" xml:space="preserve"><value>Trái Tẩy Điểm (Thể Lực)</value></data>
@@ -793,4 +793,16 @@
   <data name="ChaosCardGold" xml:space="preserve"><value>Thẻ Hỗn Nguyên Vàng</value></data>
   <data name="ChaosCardRare" xml:space="preserve"><value>Thẻ Hỗn Nguyên Hiếm</value></data>
   <data name="ChaosCardMini" xml:space="preserve"><value>Thẻ Hỗn Nguyên Nhỏ</value></data>
+  <data name="HawkFigurine" xml:space="preserve"><value>Tượng Chim Ưng</value></data>
+  <data name="GoatFigurine" xml:space="preserve"><value>Tượng Dê</value></data>
+  <data name="OakCharm" xml:space="preserve"><value>Bùa Sồi</value></data>
+  <data name="GoldenOakCharm" xml:space="preserve"><value>Bùa Sồi Vàng</value></data>
+  <data name="WornHorseshoe" xml:space="preserve"><value>Móng Ngựa Mòn</value></data>
+  <data name="GladiatorsHonor" xml:space="preserve">
+    <value>Vinh Quang Đấu Sĩ</value>
+  </data>
+  <data name="TalismanOfResurrection" xml:space="preserve"><value>Bùa Hồi Sinh</value></data>
+  <data name="TalismanOfMobility" xml:space="preserve"><value>Bùa Dịch Chuyển</value></data>
+  <data name="OpenAccessTicketToVarka7" xml:space="preserve"><value>Vé Tự Do Varka Tầng 7</value></data>
+  <data name="GoblinGoldCoin" xml:space="preserve"><value>Đồng Vàng Goblin</value></data>
 </root>

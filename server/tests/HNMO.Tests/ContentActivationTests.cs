@@ -331,6 +331,35 @@ public class ContentActivationTests
     }
 
     /// <summary>
+    /// The members of the party near the player enter the quest map with them. A member on another map stays there,
+    /// although the coordinates are near.
+    /// </summary>
+    /// <param name="isOnSameMap">Whether the member is on the map of the player.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async ValueTask OnlyThePartyAroundThePlayerEntersTheQuestMapAsync(bool isOnSameMap)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync(GameContextTestHelper.CreateGameContext()).ConfigureAwait(false);
+        var member = await PlayerTestHelper.CreatePlayerAsync(player.GameContext).ConfigureAwait(false);
+        member.Position = player.Position;
+        member.SetCurrentMapSilently(isOnSameMap ? player.CurrentMap! : new GameMap(player.CurrentMap!.Definition, TimeSpan.FromMinutes(1), 8));
+        var party = player.GameContext.PartyManager.CreateParty();
+        Assert.That(await party.AddAsync(player).ConfigureAwait(false) && await party.AddAsync(member).ConfigureAwait(false), Is.True);
+        var questMap = AddMap(player.GameContext.Configuration, 1, isActive: true);
+        player.OpenedNpc = new NonPlayerCharacter(null!, new MonsterDefinition { Number = TestEnterQuestMapAction.NpcNumber }, null!);
+        Mock.Get(player.SelectedCharacter!).Setup(c => c.QuestStates).Returns(new List<DataModel.Entities.CharacterQuestState>
+        {
+            new Persistence.BasicModel.CharacterQuestState { Group = TestEnterQuestMapAction.QuestGroup, ActiveQuest = new QuestDefinition { Number = TestEnterQuestMapAction.QuestNumber } },
+        });
+        player.Money = 1000;
+
+        await new TestEnterQuestMapAction(questMap.Number).TryEnterQuestMapAsync(player).ConfigureAwait(false);
+
+        Assert.That(player.SelectedCharacter!.CurrentMap, Is.SameAs(questMap));
+        Assert.That(member.SelectedCharacter!.CurrentMap, isOnSameMap ? Is.SameAs(questMap) : Is.Not.SameAs(questMap));
+    }
+
+    /// <summary>
     /// Tests that a warp to an inactive map is refused, even though an instance of the map still exists.
     /// </summary>
     [Test]

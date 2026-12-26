@@ -34,7 +34,7 @@
 		     height replace a hardcoded m_Pos+235/32px-step, so the still-native quest-item icon
 		     preview stays aligned with these RmlUi-rendered rows across a theme change. -->
 		<div id="conditions_anchor" class="sharp-text nq-conditions" data-class-hidden="!show_conditions" data-style-font-size="text_px + 'px'">
-			<div class="nq-condition-row" data-for="c : conditions" data-style-color="c.color">{{c.text}}</div>
+			<div class="nq-condition-row" data-for="c : conditions" data-style-color="c.color"><div class="nq-condition-text">{{c.text}}</div></div>
 		</div>
 		<div id="btn_complete" class="sharp-text nq-btn-complete" data-class-hidden="!show_conditions" data-style-font-size="text_px + 'px'"
 		     data-class-disabled="!complete_enabled" data-event-click="npcquest_complete">{{complete_label}}</div>
@@ -49,10 +49,9 @@
 		</div>
 
 		<!-- The messages and the answers, centred together on the dialogue band. With no quest in
-		     progress the answers drop to their anchor under the cost banner, and the messages keep the
-		     room the answers would have taken (--answer-lines). -->
+		     progress the answers drop to their anchor under the cost banner. -->
 		<div id="nq_dialogue" class="sharp-text sharp-flow centred" data-style-font-size="text_px + 'px'"
-		     data-class-answers-anchored="!show_conditions" data-style---answer-lines="answers.size">
+		     data-class-answers-anchored="!show_conditions">
 			<span class="nq-message-line" data-for="m : message_lines">{{m.text}}</span>
 			<div class="nq-answers">
 				<div class="nq-answer-row" data-for="a : answers"

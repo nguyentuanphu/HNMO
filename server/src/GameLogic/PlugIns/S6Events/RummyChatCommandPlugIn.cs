@@ -15,7 +15,7 @@ using HNMO.PlugIns;
 /// <summary>Chat command <c>/rummy</c> to combine Card Pieces and play Mu Rummy.</summary>
 [Guid("7A1D9F44-3C52-4F81-8E62-9A3B4C5D6E33")]
 [PlugIn]
-[Display(Name = "Mu Rummy Chat Command (/rummy)", Description = "Plays Mu Rummy mini-game (/rummy combine|start|status|match i j k|finish).")]
+[Display(Name = nameof(PlugInResources.RummyChatCommandPlugIn_Name), Description = nameof(PlugInResources.RummyChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class RummyChatCommandPlugIn : IChatCommandPlugIn
 {
@@ -30,6 +30,11 @@ public sealed class RummyChatCommandPlugIn : IChatCommandPlugIn
     /// <inheritdoc />
     public async ValueTask HandleCommandAsync(Player player, string command)
     {
+        if (!HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine)
+        {
+            return;
+        }
+
         if (S6EventsPlugIn.Get(player.GameContext) is not { } plugin)
         {
             var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);

@@ -22,6 +22,8 @@ public class CloneableGenerator : IIncrementalGenerator
 
     private const string CloneableAttributeName = "CloneableAttribute";
 
+    private const string MemberOfAggregateAttributeName = "MemberOfAggregateAttribute";
+
     private const string IgnoreWhenCloningAttributeName = "IgnoreWhenCloningAttribute";
 
     /// <inheritdoc />
@@ -174,7 +176,8 @@ public class CloneableGenerator : IIncrementalGenerator
             }
             else if (property.IsVirtual && !property.Type.IsValueType)
             {
-                sb.AppendLine($"        this.{property.Name} = gameConfiguration.GetObjectOfConfig(other.{property.Name});");
+                var isPart = property.GetAttributes().Any(a => a.AttributeClass?.Name == MemberOfAggregateAttributeName);
+                sb.AppendLine($"        this.{property.Name} = gameConfiguration.ResolveReference(this.{property.Name}, other.{property.Name}, {(isPart ? "true" : "false")});");
             }
             else
             {

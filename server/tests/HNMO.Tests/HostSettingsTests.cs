@@ -511,4 +511,71 @@ public class HostSettingsTests
         var tooLong = new HostSettings { UpnpLeaseDurationSeconds = 86401 };
         Assert.That(HostSettingsValidator.Validate(tooLong), Has.Some.Contains("UpnpLeaseDurationSeconds"));
     }
+
+    /// <summary>
+    /// Verifies that <see cref="HostSettingsValidator"/> validates <c>ManagementAllowedPeers</c> and
+    /// <c>TrustedControlProxies</c> using private CIDR/IP rules and provides Vietnamese labels including <c>ManagementControlPort</c>.
+    /// </summary>
+    [Test]
+    public void ValidatorValidatesManagementPeersAndProxiesWithVietnameseLabels()
+    {
+        var prevCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            var valid = new HostSettings
+            {
+                ManagementControlPort = 9090,
+                ManagementAllowedPeers = ["100.64.0.10/32", "192.168.10.0/24", "fd00::1"],
+                TrustedControlProxies = ["100.64.0.55/32", "10.0.0.1"],
+            };
+            Assert.That(HostSettingsValidator.Validate(valid), Is.Empty);
+
+            var invalid = new HostSettings
+            {
+                ManagementControlPort = 70000,
+                ManagementAllowedPeers = ["0.0.0.0/0"],
+                TrustedControlProxies = ["203.0.113.0/24"],
+            };
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en");
+            var enErrors = HostSettingsValidator.Validate(invalid);
+            Assert.That(enErrors, Has.Some.Contains(nameof(HostSettings.ManagementControlPort)));
+            Assert.That(enErrors, Has.Some.Contains(nameof(HostSettings.ManagementAllowedPeers)));
+            Assert.That(enErrors, Has.Some.Contains(nameof(HostSettings.TrustedControlProxies)));
+
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("vi");
+            var viErrors = HostSettingsValidator.Validate(invalid);
+            Assert.That(viErrors, Has.Some.Contains("Cổng điều khiển quản lý (ManagementControlPort)"));
+            Assert.That(viErrors, Has.Some.Contains("Thiết bị quản lý được phép (ManagementAllowedPeers)"));
+            Assert.That(viErrors, Has.Some.Contains("Proxy riêng đáng tin cậy (TrustedControlProxies)"));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = prevCulture;
+        }
+    }
+
+    /// <summary>The management port can't be one that a season uses, on or off, separate or with the Shared Host.</summary>
+    /// <param name="port">A port of a season with the default base ports.</param>
+    [TestCase(44405)]
+    [TestCase(8096)]
+    [TestCase(8099)]
+    [TestCase(44506)]
+    [TestCase(44706)]
+    [TestCase(45901)]
+    [TestCase(46106)]
+    [TestCase(46280)]
+    public void ValidatorRefusesAManagementPortOfASeason(int port)
+    {
+        Assert.That(HostSettingsValidator.Validate(new HostSettings { ManagementControlPort = port }), Has.Some.Contains(nameof(HostSettings.ManagementControlPort)));
+    }
+
+    /// <summary>A settings file that can't be read is left as it is instead of being replaced by the defaults.</summary>
+    [Test]
+    public void LoadOrMigrateKeepsAnUnreadableFile()
+    {
+        var path = Path.Combine(this._tempDir, "unreadable.json");
+        File.WriteAllText(path, "{ broken");
+        Assert.That(() => HostSettingsStore.LoadOrMigrate(path, null, null), Throws.TypeOf<HostSettingsUnreadableException>());
+        Assert.That(File.ReadAllText(path), Is.EqualTo("{ broken"));
+    }
 }

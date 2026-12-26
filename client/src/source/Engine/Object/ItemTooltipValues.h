@@ -98,6 +98,9 @@ struct ItemTooltipValues
     // When a timed item that isn't expired ends, in local time ("2026-11-30  18:00"); empty for another item, and with
     // the Basics values.
     std::array<wchar_t, ItemExpireDateLength> expireDate{};
+    // The minutes until then, which {timeLeft} writes as the tooltip writes a duration ("6 Day 23 Hour 5 Minute") only
+    // for a line showing it; 0 for another item.
+    DWORD minutesLeft = 0;
     // The hero's level.
     int heroLevel = 0;
     // The item's name as its data has it, which {name} writes only for a line showing it, its level + 1, and its
@@ -139,9 +142,9 @@ bool NeedsAllTooltipValues(Data::Items::TooltipState state);
 bool NeedsAllTooltipValues(std::span<const Data::Items::TooltipCondition> conditions);
 
 // The value of a built-in value that is a number, or nothing for {level} (the item's level, which the caller has) and
-// the texts ({name}, {addOptionDuration}, {className}, {expireDate}).
+// the texts ({name}, {addOptionDuration}, {className}, {expireDate}, {timeLeft}).
 std::optional<int> GetItemTooltipValue(const ItemTooltipValues& values, Data::Items::TooltipValue value);
-// The text of a built-in value that is a text ({name}, {addOptionDuration}, {className}, {expireDate}), or nullptr for
+// The text of a built-in value that is a text ({name}, {addOptionDuration}, {className}, {expireDate}, {timeLeft}), or nullptr for
 // another. The duration is
 // written here, for a line showing it, and kept until another time or another UI language is asked for; empty without
 // the buff system.

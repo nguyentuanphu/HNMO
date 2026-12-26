@@ -276,17 +276,81 @@ public sealed class LicenceShopTest
             hub.Given = null;
             Assert.That((await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false)).Outcome, Is.EqualTo(GivenLicenceOutcome.SignInEnded));
             Assert.That(DeveloperHub.IsAccountSignInNeeded(DeveloperHub.ReadState()), Is.True);
-            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(5), isLinked: true), Is.False, "refused: every 6 hours");
-            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(6), isLinked: true), Is.True);
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(23), isLinked: true), Is.False, "refused: once a day");
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(24), isLinked: true), Is.True);
 
             DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase());
-            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(7), isLinked: true), Is.False, "the purchase brings its own licence");
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(25), isLinked: true), Is.False, "the purchase brings its own licence");
         }
         finally
         {
             DeveloperHub.FolderCode = oldFolder;
             DeveloperHub.LicenceFile = null;
         }
+    }
+
+    /// <summary>
+    /// Each question runs a function of the hub, so a server that nothing changes for asks once a day. It looks at the hub's
+    /// mark every half hour (no function runs), and when somebody opens the admin panel; only a moved mark makes it ask.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OnlyAChangeOnTheHubMakesAServerAskAsync()
+    {
+        using var hub = new StubHub { Given = LicenceFileOf("L-host", 1), Mark = """{"all":5,"machines":{}}""" };
+        using var client = new HttpClient(hub);
+        var now = new DateTime(2026, 12, 26, 1, 0, 0, DateTimeKind.Utc);
+        DeveloperHub.ResetGivenLicenceSoon();
+        DeveloperHub.ChangeState(s => s.HostAccountToken = "account-token");
+
+        async Task RoundsAsync(DateTime from, DateTime to)
+        {
+            for (var at = from; at < to; at = at.AddSeconds(20))
+            {
+                if (DeveloperHub.IsHostMarkCheckDue(at))
+                {
+                    await DeveloperHub.CheckHostMarkAsync(at, client).ConfigureAwait(false);
+                }
+
+                if (DeveloperHub.IsGivenLicenceCheckDue(at, isLinked: true))
+                {
+                    await DeveloperHub.FetchGivenLicenceAsync(at, client).ConfigureAwait(false);
+                }
+            }
+        }
+
+        await RoundsAsync(now, now.AddDays(1)).ConfigureAwait(false);
+        Assert.That((hub.Count("/api/account/host-licence"), hub.Count("/api/host-mark")), Is.EqualTo((1, 48)), "one question a day");
+
+        // A change for another computer: nothing. One for this computer or for all: one question each.
+        now = now.AddDays(1).AddMinutes(-1);
+        DeveloperHub.ChangeState(s => s.GivenLicenceNextUtc = now.AddDays(1));
+        hub.Mark = """{"all":5,"machines":{"0011223344556677":9}}""";
+        await RoundsAsync(now, now.AddHours(1)).ConfigureAwait(false);
+        Assert.That(hub.Count("/api/account/host-licence"), Is.EqualTo(1));
+        hub.Mark = $$$"""{"all":5,"machines":{"{{{DeveloperHub.MachineMark("1234567890abcdef")}}}":10}}""";
+        await RoundsAsync(now.AddHours(1), now.AddHours(2)).ConfigureAwait(false);
+        Assert.That(hub.Count("/api/account/host-licence"), Is.EqualTo(2));
+        hub.Mark = """{"all":11,"machines":{}}""";
+        await RoundsAsync(now.AddHours(2), now.AddHours(3)).ConfigureAwait(false);
+        Assert.That(hub.Count("/api/account/host-licence"), Is.EqualTo(3));
+
+        // Opening the admin panel lets it look at once, at most once a minute.
+        var opened = now.AddHours(3);
+        DeveloperHub.ChangeState(s => s.HostMarkNextUtc = opened.AddMinutes(20));
+        Assert.That(DeveloperHub.AskForGivenLicenceSoon(opened), Is.True);
+        Assert.That(DeveloperHub.IsHostMarkCheckDue(opened), Is.True);
+        Assert.That(await DeveloperHub.CheckHostMarkAsync(opened, client).ConfigureAwait(false), Is.False);
+        Assert.That(DeveloperHub.AskForGivenLicenceSoon(opened.AddSeconds(30)), Is.False, "once a minute");
+        Assert.That(DeveloperHub.AskForGivenLicenceSoon(opened.AddSeconds(61)), Is.True);
+
+        // An older hub without the mark is looked at once a day, one that doesn't answer once an hour.
+        hub.Mark = null;
+        await DeveloperHub.CheckHostMarkAsync(opened, client).ConfigureAwait(false);
+        Assert.That(DeveloperHub.IsHostMarkCheckDue(opened.AddHours(23)), Is.False);
+        hub.ThrowNetworkError = true;
+        Assert.That(await DeveloperHub.CheckHostMarkAsync(opened, client).ConfigureAwait(false), Is.False);
+        Assert.That((DeveloperHub.IsHostMarkCheckDue(opened.AddMinutes(59)), DeveloperHub.IsHostMarkCheckDue(opened.AddHours(1))), Is.EqualTo((false, true)));
     }
 
     /// <summary>
@@ -347,8 +411,8 @@ public sealed class LicenceShopTest
         Assert.That(await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false), Is.EqualTo(new GivenLicenceAnswer(GivenLicenceOutcome.NothingNew)));
         Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.EqualTo("second-token"));
         Assert.That(DeveloperHub.ReadState().Purchase, Is.Not.Null);
-        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddMinutes(54), isLinked: true), Is.False);
-        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddMinutes(55), isLinked: true), Is.True);
+        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddHours(23), isLinked: true), Is.False);
+        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddHours(24), isLinked: true), Is.True);
 
         DeveloperHub.ChangeState(s => s.Purchase = null);
         hub.OnGiven = () => DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase());
@@ -569,6 +633,9 @@ public sealed class LicenceShopTest
 
         public bool ThrowNetworkError { get; set; }
 
+        /// <summary>The hub's mark of the last change; null is an older hub without it.</summary>
+        public string? Mark { get; set; }
+
         public int? RetryAfter { get; set; }
 
         public string? Licence { get; set; }
@@ -617,6 +684,13 @@ public sealed class LicenceShopTest
             if (this.ThrowNetworkError)
             {
                 throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing.");
+            }
+
+            if (path == "/api/host-mark")
+            {
+                return this.Mark is { } mark
+                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(mark) }
+                    : new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{}") };
             }
 
             if (this.Fail)

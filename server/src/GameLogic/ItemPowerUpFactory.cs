@@ -52,12 +52,13 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
             yield break;
         }
 
-        if (item.Durability <= 0)
+        if (item.Durability <= 0 || IsRingOfWarrior(item))
         {
             yield break;
         }
 
-        if (item.ItemSlot < InventoryConstants.FirstEquippableItemSlotIndex || item.ItemSlot > InventoryConstants.LastEquippableItemSlotIndex)
+        if ((item.ItemSlot < InventoryConstants.FirstEquippableItemSlotIndex || item.ItemSlot > InventoryConstants.LastEquippableItemSlotIndex)
+            && !(item.IsBagCharm() && item.ItemSlot < InventoryConstants.FirstStoreItemSlotIndex))
         {
             yield break;
         }
@@ -284,6 +285,16 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
         allMatches.ForEach(o => itemOptions.Remove(o));
         return true;
     }
+
+    /// <summary>
+    /// Determines whether the item is a Ring of Warrior: the Wizard's Ring at level 1 or 2. It can be worn, but unlike
+    /// the Wizard's Ring it has no values, which is also what the game clients show.
+    /// </summary>
+    private static bool IsRingOfWarrior(Item item)
+        => item.Level is 1 or 2
+           && item.Definition is { } definition
+           && definition.Group == ItemConstants.WizardsRing.Group
+           && definition.Number == ItemConstants.WizardsRing.Number;
 
     private IEnumerable<PowerUpWrapper> GetBasePowerUpWrappers(Item item, AttributeSystem attributeHolder, ItemBasePowerUpDefinition attribute, AttributeDefinition? targetAttribute = null)
     {

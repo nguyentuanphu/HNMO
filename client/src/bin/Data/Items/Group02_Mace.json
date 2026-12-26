@@ -662,7 +662,6 @@
       "damageMax": 154,
       "attackSpeed": 40,
       "magicPower": 76,
-      "droppable": false,
       "requirements": {
         "level": 400,
         "strength": 111,
@@ -693,7 +692,6 @@
       "damageMin": 177,
       "damageMax": 206,
       "attackSpeed": 25,
-      "droppable": false,
       "requirements": {
         "level": 400,
         "strength": 182,

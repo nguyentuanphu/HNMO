@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <script src="/page-transition.js"></script>
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#11110e" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -16,6 +17,7 @@
     <link rel="stylesheet" href="/website-themes.css" />
     <script type="module" src="/js/websiteThemeEntry.js"></script>
   <link rel="stylesheet" href="/website-shell.css">
+  <script src="/website-shell.js" defer></script>
 <script type="module" src="/js/websiteShellEntry.js"></script>
 </head>
   <body data-website-page="home">
@@ -41,7 +43,7 @@
             <a href="#races" data-t="racesNav"></a>
             <a href="#gifts" data-t="giftNav"></a>
             <a href="#resets" data-t="resetsNav"></a>
-            <a href="#market" data-t="marketNav"></a>
+            <a href="#market" data-t="marketNav" id="market-nav"></a>
             <a href="#arena" data-t="arenaNav" id="arena-nav" hidden></a>
             <a href="#jewel-bank" data-t="jbNav"></a>
             <a href="#catchup" data-t="cuNav"></a>
@@ -469,10 +471,13 @@
             </div>
             <div class="table-wrap"><table id="event-table" class="table"></table></div>
           </article>
+          <article class="panel" id="hall-of-fame">
+            <h3 data-t="hallOfFame"></h3>
+            <div class="table-wrap"><table id="hall-of-fame-table" class="table"></table></div>
+          </article>
           <article class="panel" id="banned-characters" hidden>
             <h3 id="banned-characters-title"></h3>
-            <ul id="banned-characters-list"></ul>
-            <p id="banned-characters-empty"></p>
+            <div class="table-wrap"><table id="banned-characters-table" class="table"></table></div>
           </article>
         </div>
       </section>

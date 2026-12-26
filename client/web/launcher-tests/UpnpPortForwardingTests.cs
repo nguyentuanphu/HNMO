@@ -57,6 +57,39 @@ public sealed class UpnpPortForwardingTests
         Assert.That(transport.DeleteCalls, Is.Empty);
     }
 
+    /// <summary>
+    /// A host without a Google account can't open ports. Ports which are open when the account goes are closed; the saved switch
+    /// stays, so that they open again after the next sign-in.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PortsNeedTheLinkedAccountAndTheSwitchStaysSavedAsync()
+    {
+        var settings = new HostSettings();
+        var isLinked = false;
+        var transport = new FakeGatewayTransport(UpnpProtocolKind.UpnpIgdV2, GatewayIp, PublicWanIp, LocalLanIp);
+        using var engine = new UpnpPortForwardingEngine(() => settings, _ => { }, () => 8080, () => BuildAllRealmSnapshots(), transport, NullLogger.Instance, actorPortProvider: () => 19999, isAllowed: () => isLinked);
+        var wish = new UpnpApplyOptions(Enabled: true, AcknowledgeIpExposure: true);
+
+        var refused = await engine.ApplyAsync(wish);
+        Assert.That(refused.ErrorCode, Is.EqualTo(UpnpErrorCodes.NeedsGoogleAccount));
+        Assert.That(settings.UpnpEnabled, Is.False);
+        Assert.That(transport.AddCalls, Is.Empty);
+
+        isLinked = true;
+        var opened = await engine.ApplyAsync(wish);
+        Assert.That(opened.State, Is.EqualTo(UpnpServiceState.Active));
+
+        isLinked = false;
+        var closed = await engine.RefreshAsync();
+        Assert.That(closed.Enabled, Is.False);
+        Assert.That(transport.DeleteCalls, Is.Not.Empty);
+        Assert.That(settings.UpnpEnabled, Is.True);
+
+        isLinked = true;
+        Assert.That((await engine.RefreshAsync()).State, Is.EqualTo(UpnpServiceState.Active));
+    }
+
     /// <summary>Enabling without AcknowledgeIpExposure returns upnpIpWarningRequired and does not persist or open ports.</summary>
     [Test]
     public async Task ApplyWithoutIpAcknowledgementRefusesAndLeavesSettingsUntouchedAsync()

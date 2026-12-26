@@ -35,7 +35,8 @@ public static class CombiningLeftoversStateWriter
         return inventory.Items
             .Where(item => item.Definition is not null
                 && item.ItemSlot >= InventoryConstants.EquippableSlotsCount
-                && item.ItemSlot < InventoryConstants.FirstStoreItemSlotIndex)
+                && item.ItemSlot < InventoryConstants.FirstStoreItemSlotIndex
+                && !item.IsTimeLimited()) // it would turn into something without an end
             .Select(item => new BagItemDescriptor(
                 item.ItemSlot,
                 item.Definition!.Group,

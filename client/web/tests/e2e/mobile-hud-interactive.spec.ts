@@ -217,7 +217,7 @@ async function runMobileLandscapeControlSweep(
     label: 'Command Window',
   });
 
-  // 7. AutoPlay / MU Helper Settings, CashShop vs Classic disabled, VIP (Alt+U), Escrow (Shift+F6).
+  // 7. AutoPlay / MU Helper Settings, CashShop vs Classic disabled, VIP (Alt+U), Escrow (Shift+C).
   const vipSettingsUrl = compat.seasonColumn === 's6'
     ? '/website/settings'
     : `/website/settings?season=${encodeURIComponent(compat.seasonColumn)}`;
@@ -305,9 +305,9 @@ async function runMobileLandscapeControlSweep(
       closeSelectors: [{ selector: '#hnmo-escrow-panel .hnmo-panel-close' }],
       label: 'Escrow Panel',
     });
-    await page.keyboard.press('Shift+F6');
+    await page.keyboard.press('Shift+C');
     await expect(page.locator('#hnmo-escrow-panel .hnmo-panel')).toBeVisible({ timeout: 20_000 });
-    await page.keyboard.press('Shift+F6');
+    await page.keyboard.press('Shift+C');
     await expect(page.locator('#hnmo-escrow-panel')).toBeHidden({ timeout: 20_000 });
   }
 
@@ -334,18 +334,20 @@ async function runMobileLandscapeControlSweep(
   await assertTargetUnoccludedAndTap(page, { selector: '#mobileSkillPage', label: 'Restore skill page to 1/2' });
   await expect(page.locator('#mobileSkillPage')).toHaveText('1/2');
 
-  for (let slot = 0; slot < 5; slot++) {
-    const skillProbe = await probeControlHitTest(page, { selector: '#touchFight button:not(.potion):not(.fight)', index: slot });
-    expect(skillProbe.ok, `Skill slot ${slot + 1} touch hit-test: ${skillProbe.reason ?? 'unknown'}`).toBe(true);
+  // Only filled places show; with no skill (or potion) set at all, one "+" which opens the choice.
+  for (const [kind, places] of [['Skill', '#touchFight button:not(.potion):not(.fight)'], ['Potion', '#touchFight button.potion']]) {
+    const filled = `${places}:not(.mh-empty)`;
+    const count = await page.locator(`${filled}:visible`).count();
+    if (count === 0) {
+      await expect(page.locator(`${places}.mh-first`)).toBeVisible();
+      continue;
+    }
+    for (let at = 0; at < count; at++) {
+      const probe = await probeControlHitTest(page, { selector: filled, index: at });
+      expect(probe.ok, `${kind} place ${at + 1} touch hit-test: ${probe.reason ?? 'unknown'}`).toBe(true);
+    }
+    await assertTargetUnoccludedAndTap(page, { selector: filled, index: 0, label: `First ${kind}` });
   }
-  await assertTargetUnoccludedAndTap(page, { selector: '#touchFight button:not(.potion):not(.fight)', index: 0, label: 'Skill hotbar slot 1' });
-
-  const visiblePotionCount = await page.locator('#touchFight button.potion:visible').count();
-  expect(visiblePotionCount, 'At least Q & W potion slots must be visible on touch HUD').toBeGreaterThanOrEqual(2);
-  for (let pIdx = 0; pIdx < visiblePotionCount; pIdx++) {
-    await expect(page.locator('#touchFight button.potion:visible').nth(pIdx)).toHaveAttribute('data-count', /.+/);
-  }
-  await assertTargetUnoccludedAndTap(page, { selector: '#touchFight button.potion', index: 0, label: 'Potion slot Q' });
 
   await assertTargetUnoccludedAndTap(page, { selector: '#mobileTargetLock', label: 'Cycle target lock' });
   await assertTargetUnoccludedAndTap(page, { selector: '#mobilePickBtn', label: 'Pick nearest item' });

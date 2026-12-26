@@ -19,10 +19,13 @@ public sealed class BulletinBoardTalkPlugIn : IPlayerTalkToNpcPlugIn
 {
     private const short BulletinBoardNumber = 651;
 
+    /// <summary>Gets or sets the Season 9 check (overridable in tests).</summary>
+    internal static Func<bool> IsSeasonNineRealm { get; set; } = static () => HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine;
+
     /// <inheritdoc />
     public async ValueTask PlayerTalksToNpcAsync(Player player, NonPlayerCharacter npc, NpcTalkEventArgs eventArgs)
     {
-        if (eventArgs.HasBeenHandled || npc.Definition.Number != BulletinBoardNumber)
+        if (!IsSeasonNineRealm() || eventArgs.HasBeenHandled || npc.Definition.Number != BulletinBoardNumber)
         {
             return;
         }

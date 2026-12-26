@@ -32,6 +32,7 @@
         <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 mb-3" id="acc-bulk-bar">
             <strong>@this._selectedLogins.Count @L("selected", "đã chọn")</strong>
             <input class="form-control form-control-sm" style="max-width: 24rem;" id="acc-delete-reason"
+                   aria-label="@L("Reason for deletion", "Lý do xóa")"
                    placeholder="@L("Required reason for deletion...", "Lý do xóa (bắt buộc)...")"
                    @bind="this._deleteReason" />
             @if (!this._confirmSoftDelete)
@@ -57,18 +58,18 @@
     <DataTable TItem=@Account>
         <TableHeader>
             <AuthorizeView Policy="@AdminPolicies.Administrator">
-                <th style="width: 2rem;"></th>
+                <th style="width: 2.25rem; min-width: 2.25rem;"></th>
             </AuthorizeView>
-            <th class="col-1">@typeof(Account).GetPropertyCaption(nameof(Account.LoginName))</th>
-            <th class="col-1">@typeof(Account).GetPropertyCaption(nameof(Account.State))</th>
-            <th class="col-2">@typeof(Account).GetPropertyCaption(nameof(Account.EMail))</th>
-            <th class="col-2">@Resources.Action</th>
+            <th>@typeof(Account).GetPropertyCaption(nameof(Account.LoginName))</th>
+            <th>@typeof(Account).GetPropertyCaption(nameof(Account.State))</th>
+            <th>@typeof(Account).GetPropertyCaption(nameof(Account.EMail))</th>
+            <th>@Resources.Action</th>
         </TableHeader>
         <FilterHeader>
             <th colspan="5">
                 <div class="input-group">
                     <span class="input-group-text"><span class="oi oi-magnifying-glass" aria-hidden="true"></span></span>
-                    <input class="form-control small" type="search" autofocus @bind="@this._accountService.SearchFilter" @bind:event="oninput" placeholder="@Resources.Search ..."/>
+                    <input class="form-control small" type="search" autofocus aria-label="@Resources.Search" @bind="@this._accountService.SearchFilter" @bind:event="oninput" placeholder="@Resources.Search ..."/>
                 </div>
             </th>
         </FilterHeader>
@@ -76,6 +77,7 @@
             <AuthorizeView Policy="@AdminPolicies.Administrator">
                 <td>
                     <input type="checkbox" class="form-check-input acc-select-cb" data-login="@item.LoginName"
+                           aria-label="@item.LoginName"
                            checked="@this._selectedLogins.Contains(item.LoginName)"
                            @onchange="e => this.ToggleSelected(item.LoginName, e.Value is true)" />
                 </td>
@@ -84,16 +86,21 @@
             <td>@item.State.GetEnumCaption()</td>
             <td>@item.EMail</td>
             <td>
-                <AuthorizeView Policy="@AdminPolicies.Operator">
-                    <NavLink title="@HelpResources.PageHelpHintNavigate" href="@this._accountService.GetEditRoute(item)" class="btn btn-primary"><span class="oi oi-pencil" aria-hidden="true"></span> @Resources.Edit</NavLink>
-                    <NavLink title="@HelpResources.PageHelpHintNavigate" href="@($"accounts/{Uri.EscapeDataString(item.LoginName)}/links")" class="btn btn-secondary ms-1"><span class="oi oi-link-intact" aria-hidden="true"></span> @Resources.ExternalLinks</NavLink>
-                    <NavLink title="@HelpResources.PageHelpHintNavigate" href="@($"accounts/{Uri.EscapeDataString(item.LoginName)}/hnmo-skills")" class="btn btn-secondary ms-1"><span class="oi oi-star" aria-hidden="true"></span> @Resources.HnmoSkills</NavLink>
-                </AuthorizeView>
-                <AuthorizeView Policy="@AdminPolicies.CashShop">
-                    <NavLink title="@HelpResources.PageHelpHintNavigate" href="@($"accounts/{Uri.EscapeDataString(item.LoginName)}/cash-shop")" class="btn btn-secondary ms-1"><span class="oi oi-dollar" aria-hidden="true"></span> @Resources.CashShopCoins</NavLink>
-                </AuthorizeView>
+                <div class="d-flex flex-wrap gap-1 align-items-center">
+                    <AuthorizeView Policy="@AdminPolicies.Operator">
+                        <NavLink title="@HelpResources.PageHelpHintNavigate" href="@this._accountService.GetEditRoute(item)" class="btn btn-sm btn-primary"><span class="oi oi-pencil" aria-hidden="true"></span> @Resources.Edit</NavLink>
+                        <NavLink title="@HelpResources.PageHelpHintNavigate" href="@($"accounts/{Uri.EscapeDataString(item.LoginName)}/links")" class="btn btn-sm btn-secondary"><span class="oi oi-link-intact" aria-hidden="true"></span> @Resources.ExternalLinks</NavLink>
+                        <NavLink title="@HelpResources.PageHelpHintNavigate" href="@($"accounts/{Uri.EscapeDataString(item.LoginName)}/hnmo-skills")" class="btn btn-sm btn-secondary"><span class="oi oi-star" aria-hidden="true"></span> @Resources.HnmoSkills</NavLink>
+                    </AuthorizeView>
+                    <AuthorizeView Policy="@AdminPolicies.CashShop">
+                        <NavLink title="@HelpResources.PageHelpHintNavigate" href="@($"accounts/{Uri.EscapeDataString(item.LoginName)}/cash-shop")" class="btn btn-sm btn-secondary"><span class="oi oi-dollar" aria-hidden="true"></span> @Resources.CashShopCoins</NavLink>
+                    </AuthorizeView>
+                </div>
             </td>
         </ItemTemplate>
+        <EmptyTemplate>
+            <td colspan="5" class="text-center text-muted py-3">@(!string.IsNullOrWhiteSpace(this._accountService.SearchFilter) ? (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Không có tài khoản người chơi nào khớp với từ khóa tìm kiếm." : "No player accounts match your search.") : (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Tài khoản người chơi sẽ hiện ở đây sau khi được tạo hoặc đăng ký trên trang web." : "Player accounts appear here once created or registered on the website."))</td>
+        </EmptyTemplate>
         <TableFooter>
             <AuthorizeView Policy="@AdminPolicies.Administrator"><td></td></AuthorizeView>
             <td><button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-primary" @onclick="@this._accountService.CreateNewInModalDialogAsync">@Resources.Create</button></td>
@@ -109,7 +116,7 @@
         <div class="card-body">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                 <h2 class="h5 mb-0">@L("Deleted accounts (restorable)", "Tài khoản đã xóa (có thể khôi phục)") (@this._deleted.Count)</h2>
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
                     <label class="form-label mb-0 small" for="acc-retention-days">@L("Keep before permanent delete (days):", "Giữ trước khi xóa vĩnh viễn (ngày):")</label>
                     <input id="acc-retention-days" type="number" min="1" max="3650" class="form-control form-control-sm" style="width: 5.5rem;" @bind="this._retentionDays" />
                     <button type="button" class="btn btn-sm btn-outline-primary" id="acc-retention-save" title="@HelpResources.PageHelpHintSave" disabled="@this._busy" @onclick="this.SaveRetentionAsync">@Resources.Save</button>

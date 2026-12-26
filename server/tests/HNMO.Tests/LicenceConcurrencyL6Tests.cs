@@ -704,8 +704,8 @@ public partial class LicenceConcurrencyL6Tests
             Assert.That(res.Verified, Is.True);
             Assert.That(res.LegacyMoved, Is.True);
             Assert.That(res.LegacyRetired, Is.True);
-            Assert.That(File.Exists(installedPath), Is.True);
-            Assert.That(File.ReadAllText(installedPath), Is.EqualTo(migrated));
+            Assert.That(File.Exists(installedPath), Is.False);
+            Assert.That(FolderLicenceFiles.ReadStored(DeveloperHub.StateFile!), Is.EqualTo(migrated));
             Assert.That(DeveloperHub.ReadState().RetiredLegacyLicenceIds, Does.Contain("lic-l4"));
 
             // It moved to this very computer: a restored licence file from before the move still is this computer's own.

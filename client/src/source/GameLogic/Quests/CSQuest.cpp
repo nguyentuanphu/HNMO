@@ -5,6 +5,8 @@
 #include "Core/Platform/PathResolve.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "Data/Translation/ItemTextExpansion.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/Quests/QuestWordsTranslation.h"
 
 #include <algorithm>
 #include <array>
@@ -15,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <string_view>
 #include <vector>
 
 #include "UI/Core/UIManager.h"
@@ -204,19 +207,25 @@ const wchar_t* CSQuest::GetNPCName(BYTE byQuestIndex)
     return getMonsterName(int(m_Quest[byQuestIndex].wNpcType));
 }
 
-wchar_t* CSQuest::getQuestTitle()
+const wchar_t* CSQuest::getQuestTitle()
 {
-    return m_Quest[m_byCurrQuestIndex].strQuestName;
+    return getQuestTitle(m_byCurrQuestIndex);
 }
 
-wchar_t* CSQuest::getQuestTitle(BYTE byQuestIndex)
+const wchar_t* CSQuest::getQuestTitle(BYTE byQuestIndex)
 {
+    if (GameConfig::GetInstance().IsVietnamese())
+    {
+        const auto name = m_mapVietnameseNames.find(byQuestIndex);
+        if (name != m_mapVietnameseNames.end())
+            return name->second.c_str();
+    }
     return m_Quest[byQuestIndex].strQuestName;
 }
 
-wchar_t* CSQuest::getQuestTitleWindow()
+const wchar_t* CSQuest::getQuestTitleWindow()
 {
-    return m_Quest[m_byCurrQuestIndexWnd].strQuestName;
+    return getQuestTitle(m_byCurrQuestIndexWnd);
 }
 
 void CSQuest::SetEventCount(std::uint8_t type, std::uint8_t count)
@@ -287,6 +296,18 @@ bool CSQuest::OpenQuestScript(const wchar_t* filename)
         std::memcpy(quest.QuestAct, current->QuestAct, sizeof quest.QuestAct);
         std::memcpy(quest.QuestRequest, current->QuestRequest, sizeof quest.QuestRequest);
     }
+
+    std::map<int, std::wstring> names;
+    for (std::size_t index = 0; index < m_Quest.size(); ++index)
+    {
+        if (m_Quest[index].strQuestName[0] != L'\0')
+            names.emplace(static_cast<int>(index), m_Quest[index].strQuestName);
+    }
+    std::vector<std::uint8_t> translation;
+    m_mapVietnameseNames.clear();
+    if (Data::SeasonData::ReadPakOrDiskBytes(GameLogic::Quests::VietnameseWordsFile, translation))
+        m_mapVietnameseNames = GameLogic::Quests::TranslateWords(
+            names, std::string_view(reinterpret_cast<const char*>(translation.data()), translation.size()));
 
     return true;
 }
@@ -583,7 +604,7 @@ void CSQuest::ShowDialogText(int iDialogIndex)
     g_iNumLineMessageBoxCustom = SeparateTextIntoLines(
         text, g_lpszMessageBoxCustom[0], NUM_LINE_CMB, MAX_LENGTH_CMB);
 
-    wchar_t lpszAnswer[MAX_LENGTH_ANSWER + 8] {};
+    wchar_t lpszAnswer[NUM_LINE_DA * MAX_LENGTH_CMB + 8] {};
     g_iNumAnswer = 0;
     std::memset(g_lpszDialogAnswer, 0, sizeof g_lpszDialogAnswer);
 
@@ -594,11 +615,7 @@ void CSQuest::ShowDialogText(int iDialogIndex)
     {
         const wchar_t* answerText = GameLogic::Quests::Dialog::GetAnswerText(iDialogIndex, i);
         mu_swprintf_s(lpszAnswer, std::size(lpszAnswer), L"%d) %ls", i + 1, answerText);
-        int iNumLine = SeparateTextIntoLines(lpszAnswer, g_lpszDialogAnswer[i][0], NUM_LINE_DA, MAX_LENGTH_CMB);
-        if (iNumLine < NUM_LINE_DA - 1)
-        {
-            g_lpszDialogAnswer[i][iNumLine][0] = '\0';
-        }
+        SeparateTextIntoLines(lpszAnswer, g_lpszDialogAnswer[i][0], NUM_LINE_DA, MAX_LENGTH_CMB);
 
         g_iNumAnswer++;
         iTextSize = i;
@@ -607,7 +624,7 @@ void CSQuest::ShowDialogText(int iDialogIndex)
     if (0 == entry.numAnswer)
     {
         mu_swprintf_s(lpszAnswer, std::size(lpszAnswer), L"%d) %ls", iTextSize + 1, I18N::Game::ConversationIsOver);
-        wcscpy_s(g_lpszDialogAnswer[0][0], MAX_LENGTH_CMB, lpszAnswer);
+        SeparateTextIntoLines(lpszAnswer, g_lpszDialogAnswer[0][0], NUM_LINE_DA, MAX_LENGTH_CMB);
         g_iNumAnswer = 1;
     }
 }

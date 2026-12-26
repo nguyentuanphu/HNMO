@@ -278,6 +278,19 @@ public static class CommandExtensions
         return false;
     }
 
+    private static async ValueTask ShowOutOfRangeAsync(ChatCommandArgumentProperty property, Player? player)
+    {
+        var (minimum, maximum) = GetRange(property);
+        if (player is not null)
+        {
+            await player.ShowLocalizedBlueMessageAsync(
+                nameof(PlayerMessage.CommandExtensionsArgumentOutOfRange),
+                property.Name,
+                minimum?.ToString(CultureInfo.InvariantCulture),
+                maximum?.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+        }
+    }
+
     private static async ValueTask<bool> TrySetPropertyValueAsync(object instance, ChatCommandArgumentProperty propertyInfo, string stringValue, Player? player)
     {
         try
@@ -295,21 +308,19 @@ public static class CommandExtensions
                 var numericValue = Convert.ToDecimal(convertedValue, CultureInfo.InvariantCulture);
                 if (numericValue < minimum.Value || numericValue > maximum.Value)
                 {
-                    if (player is not null)
-                    {
-                        await player.ShowLocalizedBlueMessageAsync(
-                            nameof(PlayerMessage.CommandExtensionsArgumentOutOfRange),
-                            propertyInfo.Name,
-                            minimum.Value.ToString(CultureInfo.InvariantCulture),
-                            maximum.Value.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
-                    }
-
+                    await ShowOutOfRangeAsync(propertyInfo, player).ConfigureAwait(false);
                     return false;
                 }
             }
 
             propertyInfo.SetValue(instance, convertedValue);
             return true;
+        }
+        catch (OverflowException)
+        {
+            // A number, but larger or smaller than the type of the argument.
+            await ShowOutOfRangeAsync(propertyInfo, player).ConfigureAwait(false);
+            return false;
         }
         catch
         {

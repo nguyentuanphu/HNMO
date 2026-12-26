@@ -92,6 +92,7 @@ TEST_CASE("Control protocol serves the documented command vocabulary [network][c
         "wait-for",
         "screenshot",
         "login",
+        "create-char",
         "select-char",
         "logout",
         "quit",

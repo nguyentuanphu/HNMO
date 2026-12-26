@@ -242,7 +242,8 @@
         "de": "Berdysch",
         "es": "Berdiche",
         "pl": "Berdysz",
-        "pt": "Berdysh"
+        "pt": "Berdysh",
+        "vi": "Berdysh"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -422,7 +423,6 @@
       "damageMin": 135,
       "damageMax": 236,
       "attackSpeed": 35,
-      "droppable": false,
       "requirements": {
         "level": 400,
         "strength": 49,

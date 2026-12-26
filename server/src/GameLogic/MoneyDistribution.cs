@@ -133,7 +133,13 @@ internal static class MoneyDistribution
     public static bool TryPay(Player player, uint amount)
     {
         var amountToAdd = GetAmountToAdd(player, amount);
-        return amountToAdd > 0 && player.TryAddMoney(amountToAdd);
+        if (amountToAdd <= 0 || !player.TryAddMoney(amountToAdd))
+        {
+            return false;
+        }
+
+        player.LiveSessionTracker.RecordZenGained(amountToAdd);
+        return true;
     }
 
     /// <summary>

@@ -26,18 +26,9 @@ public class CloseNpcDialogAction
             player.Logger.LogDebug($"Player {player.SelectedCharacter?.Name} closes NPC {player.OpenedNpc}");
             player.OpenedNpc = null;
             player.Vault = null;
-            if (npc.Definition.ItemCraftings.Any())
-            {
-                // The backup which was taken when the crafting dialog opened only guards a disconnect while
-                // it's open. Kept beyond, a disconnect would roll the inventory back to that moment, losing or
-                // duplicating everything since. Items left in the machine are returned through the temporary
-                // storage instead.
-                player.BackupInventory = null;
 
-                // They would stay hidden in the temporary storage until the next login, and they have no storage on
-                // the database until then.
-                await TemporaryStorageReturner.ReturnAfterDialogAsync(player).ConfigureAwait(false);
-            }
+            // Not only for an NPC which has craftings now: the host may have removed them while the dialog was open.
+            await TemporaryStorageReturner.EndDialogAsync(player).ConfigureAwait(false);
 
             await player.InvokeViewPlugInAsync<INpcDialogClosedPlugIn>(p => p.DialogClosedAsync(npc.Definition)).ConfigureAwait(false);
             if (npc.Definition.Number == ChaosGoblinNumber)

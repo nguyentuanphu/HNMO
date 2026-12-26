@@ -106,7 +106,9 @@ public class ReferenceValuesUpdatePlugIn : UpdatePlugInBase
         }
     }
 
-    private static void ApplySecretOfTheDarkStone(GameConfiguration gameConfiguration)
+    /// <summary>Lowers the level from which monsters drop the Dark Stone, unless the host changed it.</summary>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    internal static void ApplySecretOfTheDarkStone(GameConfiguration gameConfiguration)
     {
         var quest = gameConfiguration.Monsters
             .SelectMany(m => m.Quests)

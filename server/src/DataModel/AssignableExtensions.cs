@@ -12,6 +12,33 @@ using HNMO.DataModel.Configuration;
 public static class AssignableExtensions
 {
     /// <summary>
+    /// Gets the object which a reference points to after the values of another object were assigned.
+    /// </summary>
+    /// <typeparam name="T">The type of the referenced object.</typeparam>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <param name="current">The object which is referenced now.</param>
+    /// <param name="other">The object which the other one references. It may belong to another instance of the configuration.</param>
+    /// <param name="isPart">If set to <c>true</c>, the referenced object is a part of the one which references it, so a new one is copied.</param>
+    /// <returns>The object of the given configuration.</returns>
+    public static T? ResolveReference<T>(this GameConfiguration gameConfiguration, T? current, T? other, bool isPart)
+        where T : class
+    {
+        if (other is null)
+        {
+            return null;
+        }
+
+        if (object.Equals(current, other))
+        {
+            // Still the same object: changes of its own values are assigned to it separately.
+            return current;
+        }
+
+        return gameConfiguration.GetObjectOfConfig(other)
+               ?? (isPart ? (other as ICloneable<T>)?.Clone(gameConfiguration) : null);
+    }
+
+    /// <summary>
     /// Assigns a collection to another one, resolving the objects to the ones
     /// which are contained in the given <see cref="GameConfiguration"/>.
     /// </summary>

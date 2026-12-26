@@ -39,7 +39,7 @@
         </FilterHeader>
         <ItemTemplate Context="item">
             <td class="text-nowrap"><code>@item.Info.Command</code></td>
-            <td title="@item.PlugIn.TypeName">
+            <td>
                 <strong>@item.Info.Name</strong><br/>
                 @item.Info.Description
             </td>
@@ -55,17 +55,27 @@
                                 var validValues = string.Join(" | ", parameter.ValidValues);
                                 <div class="border rounded p-2 small">
                                     <div class="d-flex flex-wrap align-items-baseline gap-2">
-                                        <strong>@parameter.Name</strong>
+                                        <strong>@LocalizeParameterName(parameter.Name)</strong>
                                         @if (!string.IsNullOrWhiteSpace(parameter.ShortName))
                                         {
                                             <code class="text-muted">@parameter.ShortName</code>
                                         }
-                                        <span class="text-muted">@parameter.TypeName</span>
                                         @{
                                             var isVi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
                                             var reqLabel = parameter.IsRequired
                                                 ? (isVi ? "Bắt buộc" : "Required")
                                                 : (isVi ? "Không bắt buộc" : "Optional");
+                                            var kindLabel = parameter.TypeName switch
+                                            {
+                                                "System.String" or "String" => isVi ? "Chữ" : "Text",
+                                                "System.Boolean" or "Boolean" => isVi ? "Bật/Tắt" : "On/Off",
+                                                "System.Int32" or "Int32" or "System.Int16" or "Int16" or "System.Byte" or "Byte" or "System.UInt32" or "UInt32" => isVi ? "Số" : "Number",
+                                                _ => null,
+                                            };
+                                        }
+                                        @if (kindLabel is not null)
+                                        {
+                                            <span class="text-muted">@kindLabel</span>
                                         }
                                         <span class="badge @(parameter.IsRequired ? "bg-primary" : "bg-secondary")">
                                             @reqLabel
@@ -97,6 +107,9 @@
                 }
             </td>
         </ItemTemplate>
+        <EmptyTemplate>
+            <td colspan="5" class="text-center text-muted py-3">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Không có lệnh chat nào khớp với từ khóa tìm kiếm hoặc bộ lọc trạng thái hiện tại." : "No chat commands match your search or status filter.")</td>
+        </EmptyTemplate>
         <TableFooter>
             <td></td>
             <td></td>
@@ -106,3 +119,52 @@
         </TableFooter>
     </DataTable>
 </div>
+
+@code {
+    internal static readonly IReadOnlyDictionary<string, string> VietnameseParameterNames = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["AccountName"] = "Tên tài khoản",
+        ["Action"] = "Hành động",
+        ["Amount"] = "Số lượng",
+        ["Ancient"] = "Đồ thần",
+        ["AncientBonusLevel"] = "Cấp thưởng đồ thần",
+        ["Arg1"] = "Tham số 1",
+        ["Arg2"] = "Tham số 2",
+        ["Arg3"] = "Tham số 3",
+        ["Arg4"] = "Tham số 4",
+        ["CharacterName"] = "Tên nhân vật",
+        ["Code"] = "Mã",
+        ["CommandName"] = "Tên lệnh",
+        ["Count"] = "Số lượng",
+        ["Currency"] = "Loại tiền",
+        ["DurationMinutes"] = "Thời lượng (phút)",
+        ["ExcellentNumber"] = "Số dòng hoàn hảo",
+        ["Group"] = "Nhóm",
+        ["GuildName"] = "Tên bang hội",
+        ["Id"] = "Mã ID",
+        ["IsIntelligent"] = "Thông minh",
+        ["IsoLanguageCode"] = "Mã ngôn ngữ (ISO)",
+        ["Level"] = "Cấp độ",
+        ["Luck"] = "May mắn",
+        ["MapIdOrName"] = "Mã hoặc tên bản đồ",
+        ["MonsterNumber"] = "Mã quái vật",
+        ["Number"] = "Số thứ tự",
+        ["Opt"] = "Tùy chọn",
+        ["Pin"] = "Mã PIN",
+        ["Reason"] = "Lý do",
+        ["Skill"] = "Kỹ năng",
+        ["SkinNumber"] = "Mã ngoại hình",
+        ["Slot"] = "Ô",
+        ["StatType"] = "Loại chỉ số",
+        ["Target"] = "Mục tiêu",
+        ["Type"] = "Loại",
+        ["Value"] = "Giá trị",
+        ["X"] = "Tọa độ X",
+        ["Y"] = "Tọa độ Y",
+    };
+
+    private static bool IsVi => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private static string LocalizeParameterName(string name) =>
+        IsVi && VietnameseParameterNames.TryGetValue(name, out var vi) ? vi : name;
+}

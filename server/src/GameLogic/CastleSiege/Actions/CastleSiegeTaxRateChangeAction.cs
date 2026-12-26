@@ -27,7 +27,8 @@ public sealed class CastleSiegeTaxRateChangeAction
     {
         var result = CastleSiegeRequestResult.Failed;
         byte? broadcastTaxRate = null;
-        if (context is { Configuration.Enabled: true })
+        using var operation = await CastleSeniorOperation.TryBeginAsync(player).ConfigureAwait(false);
+        if (operation is not null && context is { Configuration.Enabled: true })
         {
             var ownerGuildId = await CastleSiegeTaxProvider.GetPersistentGuildMasterIdAsync(player).ConfigureAwait(false);
             await context.ExecutionLock.WaitAsync().ConfigureAwait(false);

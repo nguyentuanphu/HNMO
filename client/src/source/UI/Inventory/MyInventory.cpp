@@ -1,5 +1,6 @@
 
 #include "stdafx.h"
+#include "UI/Hnmo/HnmoShortcutWindows.h"
 #include "UI/Inventory/MyInventory.h"
 #include "UI/Core/WindowSystem.h"
 #include "I18N/All.h"
@@ -476,13 +477,8 @@ bool CMyInventory::IsEquipable(int iIndex, ITEM* pItem) const
     if (pItem->Type == ITEM_DARK_RAVEN_ITEM)
     {
         const auto pPetInfo = GetPetInfo(pItem);
+        // The server asks for no leadership here, so neither does the client.
         if (pPetInfo->m_dwPetType == PET_TYPE_NONE)
-        {
-            return false;
-        }
-
-        const auto requiredCharisma = (185 + (pPetInfo->m_wLevel * 15));
-        if (requiredCharisma > wCharisma)
         {
             return false;
         }
@@ -751,7 +747,7 @@ bool CMyInventory::UpdateKeyEvent()
         return false;
     }
 
-    if (IsPress('L') == true)
+    if (mu::ui::hnmo::PlainLetterPressed('L'))
     {
         if (m_bRepairEnableLevel == true && g_pNewUISystem->IsVisible(INTERFACE_NPCSHOP) == false
             && g_pNewUISystem->IsVisible(INTERFACE_MIXINVENTORY) == false
@@ -764,7 +760,7 @@ bool CMyInventory::UpdateKeyEvent()
         }
     }
 
-    if (CanOpenMyShopInterface() == true && IsPress('S'))
+    if (CanOpenMyShopInterface() == true && mu::ui::hnmo::PlainLetterPressed('S'))
     {
         if (m_bMyShopOpen)
         {
@@ -782,7 +778,7 @@ bool CMyInventory::UpdateKeyEvent()
         return false;
     }
 
-    if (IsPress('K'))
+    if (mu::ui::hnmo::PlainLetterPressed('K'))
     {
         g_pNewUISystem->Toggle(INTERFACE_INVENTORY_EXT);
         PlayBuffer(SOUND_CLICK01);

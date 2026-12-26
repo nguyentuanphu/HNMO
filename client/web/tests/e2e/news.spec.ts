@@ -59,6 +59,53 @@ test('website #news section displays bilingual pinned posts and Sydney times', a
   await expect(section).toContainText('[Ghim]');
 });
 
+test('the news window shows the feed of the season, else the post of the notice, in EN and VI', async ({ page }) => {
+  await routeWebsiteBasics(page);
+  await page.goto('/index.html');
+  const steps = await page.evaluate(async (feed) => {
+    const load = <T>(path: string): Promise<T> => import(path) as Promise<T>;
+    const { write } = await load<{ write(group: string, name: string, values: Record<string, unknown>): Uint8Array }>('/js/net/packets.js');
+    const { setLanguage } = await load<{ setLanguage(lang: 'en' | 'vi'): Promise<void> }>('/js/i18n.js');
+    const { NewsWindow } = await load<{ NewsWindow: new () => { toggle(): void; handle(bytes: Uint8Array): boolean; isOpen: boolean } }>('/js/ui/newsWindow.js');
+    const answers: unknown[] = [{ v: 1, enabled: false, posts: [] }, { v: 1, enabled: false, posts: [] }, feed];
+    const usual = window.fetch.bind(window);
+    window.fetch = async (input, init) => (String(input).startsWith('/website/news') ? new Response(JSON.stringify(answers.shift())) : usual(input, init));
+    await setLanguage('en');
+    const news = new NewsWindow();
+    const text = async (): Promise<string> => { await new Promise((done) => setTimeout(done, 50)); return document.querySelector('#hnmo-news-panel')!.textContent!; };
+    news.toggle();
+    const empty = await text();
+    news.toggle();
+    const closed = !news.isOpen;
+    news.handle(write('ServerToClient', 'HnmoNewsNotice', { Json: JSON.stringify({ v: 1, latest: { id: 'only', titleEn: '<b>Boss</b>', titleVi: 'Săn boss', bodyEn: 'Tonight', bodyVi: 'Tối nay' } }) }));
+    news.toggle();
+    const notice = await text();
+    news.toggle();
+    news.toggle();
+    const all = await text();
+    await setLanguage('vi');
+    const vi = await text();
+    // Another window in the same place: only the newest one stays.
+    const { HnmoModalPanel } = await load<{ HnmoModalPanel: new (id: string) => { open(): void; isOpen: boolean } }>('/js/ui/hnmoPanel.js');
+    const other = new HnmoModalPanel('another-window');
+    other.open();
+    const afterOther = [news.isOpen, other.isOpen];
+    news.toggle();
+    const afterNews = [news.isOpen, other.isOpen];
+    return { empty, closed, notice, all, vi, afterOther, afterNews, tags: document.querySelectorAll('#hnmo-news-panel b').length };
+  }, NEWS_FEED);
+  expect(steps.empty).toContain('No announcements.');
+  expect(steps.closed).toBe(true);
+  expect(steps.notice).toContain('<b>Boss</b>Tonight');
+  expect(steps.all).toContain('Weekend 2x EXP');
+  expect(steps.all).toContain('Boss');
+  expect(steps.vi).toContain('Sự kiện x2 EXP cuối tuần');
+  expect(steps.vi).toContain('Tin tức & Thông báo (Shift+N)');
+  expect(steps.tags).toBe(0);
+  expect(steps.afterOther).toEqual([false, true]);
+  expect(steps.afterNews).toEqual([true, false]);
+});
+
 test('login screen news panel and C2 F5 2A HnmoNewsNotice chat handler work in EN and VI', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

@@ -10,15 +10,16 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions.Character;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
-/// In-game Player Ranking panel (<c>Shift+R</c> / <c>/rank</c>) and bulk Add Stats window (<c>Shift+A</c>) plug-in.
+/// In-game Player Ranking panel (<c>Shift+H</c> / <c>/rank</c>) and bulk Add Stats window (<c>Shift+A</c>) plug-in.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Player Ranking & Add Stats", Description = "Provides the in-game Player Ranking panel (Top Characters, Online, Guilds, Events) and bulk Add Stats distribution window.")]
+[Display(Name = nameof(PlugInResources.PlayerRankingPlugIn_Name), Description = nameof(PlugInResources.PlayerRankingPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8B5C1F42-9E04-4A7D-B621-3C8F9D0E2A45")]
 public sealed class PlayerRankingPlugIn :
     IFeaturePlugIn,
@@ -174,10 +175,10 @@ public sealed class PlayerRankingPlugIn :
 
         var allocations = new (AttributeDefinition Attr, int Amount, string LabelEn, string LabelVi)[]
         {
-            (Stats.BaseStrength, plan.Strength, "STR", "Sức Mạnh"),
-            (Stats.BaseAgility, plan.Agility, "AGI", "Nhanh Nhẹn"),
-            (Stats.BaseVitality, plan.Vitality, "VIT", "Thể Lực"),
-            (Stats.BaseEnergy, plan.Energy, "ENE", "Năng Lượng"),
+            (Stats.BaseStrength, plan.Strength, "STR", "Sức mạnh"),
+            (Stats.BaseAgility, plan.Agility, "AGI", "Nhanh nhẹn"),
+            (Stats.BaseVitality, plan.Vitality, "VIT", "Thể lực"),
+            (Stats.BaseEnergy, plan.Energy, "ENE", "Năng lượng"),
             (Stats.BaseLeadership, plan.Command, "CMD", "Mệnh Lệnh"),
         };
 
@@ -222,14 +223,18 @@ public sealed class PlayerRankingPlugIn :
         await this.SendStateAsync(player, requested: true).ConfigureAwait(false);
     }
 
-    private static async ValueTask<IReadOnlyList<GuildEntry>> LoadGuildRankingsAsync(IGameContext gameContext, int topCount)
+    private static async ValueTask<IReadOnlyList<GuildEntry>> LoadGuildRankingsAsync(IGameContext gameContext, IPlayerContext context, int topCount)
     {
         try
         {
             using var guildCtx = gameContext.PersistenceContextProvider.CreateNewGuildContext();
             var all = await guildCtx.GetAsync<Guild>().ConfigureAwait(false);
+
+            // The guilds which bots founded are no rivals of the players.
+            var masters = await guildCtx.GetGuildMasterNamesAsync().ConfigureAwait(false);
+            var bots = await context.ReadBotAccountKeysAsync().ConfigureAwait(false);
             return all
-                .Where(g => !string.IsNullOrWhiteSpace(g.Name))
+                .Where(g => !string.IsNullOrWhiteSpace(g.Name) && !(masters.TryGetValue(g.Id, out var master) && bots.Contains(master)))
                 .OrderByDescending(g => g.Score)
                 .ThenByDescending(g => g.Members?.Count ?? 0)
                 .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
@@ -308,7 +313,7 @@ public sealed class PlayerRankingPlugIn :
                 .ToList();
 
             var guilds = cfg.ShowGuildRankings
-                ? await LoadGuildRankingsAsync(gameContext, topCount).ConfigureAwait(false)
+                ? await LoadGuildRankingsAsync(gameContext, context, topCount).ConfigureAwait(false)
                 : [];
 
             var events = cfg.ShowEventRankings

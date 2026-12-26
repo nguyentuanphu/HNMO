@@ -395,12 +395,24 @@ public sealed class HostLinkVerifierAndStateTests
         Assert.That(state.HostAccountToken, Is.EqualTo("secret-account-token-never-shown"));
 
         // A refusal is about the sign-in kept before: it stays while only the link is renewed, and goes with a new one or the link.
-        void Refuse() => DeveloperHub.ChangeState(s => s.HostAccountRefusedUtc = now.UtcDateTime);
+        // The licence, which waits a day after a refusal, is asked for at once after a new sign-in, but not after every renewal.
+        var nextDay = now.UtcDateTime.AddDays(1);
+        void Refuse() => DeveloperHub.ChangeState(s => (s.HostAccountRefusedUtc, s.GivenLicenceNextUtc) = (now.UtcDateTime, nextDay));
         bool Save(string? token) => HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
             DeveloperHub.StateFile!, payload, sig, "kid-1", token, "0123456789abcdef", null, "folder0011223344", now, this._publicKeyPem, out _);
         Refuse();
         Assert.That(Save(null), Is.True);
         Assert.That((DeveloperHub.ReadState().HostAccountToken, DeveloperHub.ReadState().HostAccountRefusedUtc), Is.EqualTo(("secret-account-token-never-shown", (DateTime?)now.UtcDateTime)));
+        Assert.That(DeveloperHub.ReadState().GivenLicenceNextUtc, Is.EqualTo(nextDay));
+        Assert.That(Save("new-token"), Is.True);
+        Assert.That(DeveloperHub.ReadState().GivenLicenceNextUtc, Is.Null);
+        DeveloperHub.ChangeState(s => s.GivenLicenceNextUtc = nextDay);
+        Assert.That(Save("new-token"), Is.True);
+        Assert.That(DeveloperHub.ReadState().GivenLicenceNextUtc, Is.EqualTo(nextDay), "only renewed");
+        Refuse();
+        DeveloperHub.ChangeState(s => DeveloperHub.TakeSignIn(s, "new-token"));
+        Assert.That((DeveloperHub.ReadState().GivenLicenceNextUtc, DeveloperHub.ReadState().HostAccountRefusedUtc), Is.EqualTo(((DateTime?)null, (DateTime?)null)), "signed in through the admin panel");
+        DeveloperHub.ChangeState(s => s.GivenLicenceNextUtc = nextDay);
         Assert.That(Save("new-token"), Is.True);
         Assert.That((DeveloperHub.ReadState().HostAccountToken, DeveloperHub.ReadState().HostAccountRefusedUtc), Is.EqualTo(("new-token", (DateTime?)null)));
         Refuse();
@@ -716,6 +728,45 @@ public sealed class HostLinkVerifierAndStateTests
         using var writer = new StringWriter();
         new PemWriter(writer).WriteObject(publicKey);
         return Encoding.UTF8.GetBytes(writer.ToString());
+    }
+
+    /// <summary>
+    /// A linked server without internet for months can't renew its receipt. It stays linked and is told that the renewal is
+    /// overdue; a receipt of another computer, or one the hub withdrew, doesn't count because of that.
+    /// </summary>
+    [Test]
+    public void AReceiptWhichCouldNotBeRenewedKeepsTheServerLinked()
+    {
+        var issued = DateTimeOffset.UtcNow.AddDays(-200);
+        var (payload, signature) = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["accountId"] = "acc_t",
+            ["machine"] = "m1",
+            ["rev"] = 4,
+            ["issuedAtUtc"] = issued.ToString("O"),
+            ["expiresAtUtc"] = issued.AddDays(30).ToString("O"),
+            ["unlimitedSeasons"] = true,
+        });
+        HostHubLinkStatus Status(string machine, long minRevision, double days) => HostAccountLinkStore.EvaluateOfflineStatusWithTestKey(
+            new HostAccountLinkState { Payload = payload, Signature = signature },
+            minRevision,
+            null,
+            machine,
+            null,
+            null,
+            issued.AddDays(days),
+            this._publicKeyPem);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Status("m1", 0, 29), Has.Property(nameof(HostHubLinkStatus.IsLinked)).True.And.Property(nameof(HostHubLinkStatus.IsRenewalOverdue)).False);
+            Assert.That(Status("m1", 0, 200), Has.Property(nameof(HostHubLinkStatus.IsLinked)).True.And.Property(nameof(HostHubLinkStatus.IsRenewalOverdue)).True);
+            Assert.That(Status("m1", 0, 200).AccountId, Is.EqualTo("acc_t"));
+            Assert.That(Status("m2", 0, 200).IsLinked, Is.False, "another computer");
+            Assert.That(Status("m1", 5, 200).IsLinked, Is.False, "withdrawn by the hub");
+        });
     }
 
     private (string Payload, string Signature) SignReceipt(JsonObject claims, string domainPrefix = "HNMO-HOST-LINK-V1\n")

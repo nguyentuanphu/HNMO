@@ -67,12 +67,13 @@ public static class AuthEndpoints
                     }
 
                     var pathBase = AdminRequestOrigin.EffectivePathBase(httpContext);
+                    var trustedProxies = Services.AdminPanelEdgeProtection.ResolveTrustedControlProxies(httpContext.RequestServices);
                     httpContext.Response.Cookies.Delete(
                         AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName,
                         new CookieOptions
                         {
                             HttpOnly = true,
-                            Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext),
+                            Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext, trustedProxies),
                             SameSite = SameSiteMode.Lax,
                             IsEssential = true,
                             Path = string.IsNullOrEmpty(pathBase) ? "/" : pathBase,

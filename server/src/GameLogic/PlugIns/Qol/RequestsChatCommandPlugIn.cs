@@ -15,7 +15,7 @@ using HNMO.PlugIns;
 /// <summary>Chat command <c>/requests [on|off]</c> toggling automatic refusal of trade, party, and duel invites.</summary>
 [Guid("7D1A2B3C-4E5F-4A6B-8C7D-9E0F1A2B3C4D")]
 [PlugIn]
-[Display(Name = "Requests Toggle Command (/requests)", Description = "Toggles auto-refusal for incoming trade, party, and duel invites.")]
+[Display(Name = nameof(PlugInResources.RequestsChatCommandPlugIn_Name), Description = nameof(PlugInResources.RequestsChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class RequestsChatCommandPlugIn : IChatCommandPlugIn
 {

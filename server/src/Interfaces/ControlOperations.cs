@@ -15,6 +15,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 /// <summary>
@@ -29,6 +30,14 @@ public static class ControlOperations
     /// commands, which read this file, were refused (HTTP 403) until the next start.
     /// </summary>
     public const string HostSetupTokenFileName = "host-setup.token";
+
+    /// <summary>
+    /// Paired management device credentials (<c>save/paired-devices.json</c>). Never included in backups or restores.
+    /// </summary>
+    public const string PairedDevicesFileName = "paired-devices.json";
+
+    /// <summary>The emergency lock of the launcher in the save folder; there while HNMO is locked. Never in a backup.</summary>
+    public const string HostLockFileName = "host-lock.json";
 
     /// <summary>
     /// The files of the save folder that make up the server's identity: the install id (the folder code for the hub and the
@@ -53,6 +62,60 @@ public static class ControlOperations
 
     /// <summary>The restore log in the save folder (<c>save/logs/restore.log</c>): one line per restore.</summary>
     public const string RestoreLogRelativePath = "logs/restore.log";
+
+    private static readonly object BackupRestoreGate = new();
+    private static readonly AsyncLocal<bool> CurrentFlowHoldsRestoreLease = new();
+    private static int _activeBackupCount;
+    private static int _activeRestoreCount;
+
+    /// <summary>Gets a value indicating whether a coordinated backup operation is currently active.</summary>
+    public static bool IsBackupInProgress => Volatile.Read(ref _activeBackupCount) > 0;
+
+    /// <summary>Gets a value indicating whether a coordinated restore operation is currently active.</summary>
+    public static bool IsRestoreInProgress => Volatile.Read(ref _activeRestoreCount) > 0;
+
+    /// <summary>
+    /// Atomically acquires the shared backup lease when no backup or restore is currently in progress.
+    /// </summary>
+    /// <param name="lease">The lease to dispose when the backup completes.</param>
+    /// <returns><see langword="true"/> if acquired; otherwise <see langword="false"/>.</returns>
+    public static bool TryBeginBackup(out IDisposable lease)
+    {
+        lock (BackupRestoreGate)
+        {
+            if (_activeBackupCount > 0 || _activeRestoreCount > 0)
+            {
+                lease = NoOpLease.Instance;
+                return false;
+            }
+
+            _activeBackupCount++;
+            lease = new CoordinationLease(isBackup: true);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Atomically acquires the shared restore lease when no backup or restore is currently in progress.
+    /// </summary>
+    /// <param name="lease">The lease to dispose when the restore completes.</param>
+    /// <returns><see langword="true"/> if acquired; otherwise <see langword="false"/>.</returns>
+    public static bool TryBeginRestore(out IDisposable lease)
+    {
+        lock (BackupRestoreGate)
+        {
+            if (_activeBackupCount > 0 || _activeRestoreCount > 0)
+            {
+                lease = NoOpLease.Instance;
+                return false;
+            }
+
+            _activeRestoreCount++;
+            CurrentFlowHoldsRestoreLease.Value = true;
+            lease = new CoordinationLease(isBackup: false);
+            return true;
+        }
+    }
 
     /// <summary>
     /// Formats a UTC timestamp in Sydney local time (<c>yyyy-MM-dd HH:mm:ss</c>).
@@ -93,6 +156,9 @@ public static class ControlOperations
         "PostgresDsn",
     };
 
+    /// <summary>The start of the name of the folder in <c>save/</c> which holds the copied files of a running backup.</summary>
+    public const string BackupFilesCopyPrefix = "backup-files-";
+
     private static readonly Regex PostgresUriPasswordRegex = new(
         @"(?i)(postgres(?:ql)?://[^/\s:@]+):([^@\s/]+)@",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -120,9 +186,29 @@ public static class ControlOperations
     /// <param name="databaseDumpSqlPath">Optional path to a <c>pg_dump</c> SQL file.</param>
     /// <param name="utcNow">Optional UTC timestamp override for tests.</param>
     /// <param name="isManual">True for a manual backup so automatic retention never prunes it.</param>
+    /// <param name="filesDirectory">The copy of <see cref="CopyBackupFiles"/> to take the files from; <c>null</c> for the files of now.</param>
     /// <returns>The created backup info.</returns>
-    public static BackupInfo CreateBackupZip(string saveDirectory, string? databaseDumpSqlPath = null, DateTimeOffset? utcNow = null, bool isManual = false) =>
-        CreateBackupZip(saveDirectory, databaseDumpSqlPath, utcNow, encrypt: true, encryptionKey: null, isManual: isManual);
+    public static BackupInfo CreateBackupZip(string saveDirectory, string? databaseDumpSqlPath = null, DateTimeOffset? utcNow = null, bool isManual = false, string? filesDirectory = null) =>
+        CreateBackupZip(saveDirectory, databaseDumpSqlPath, utcNow, encrypt: true, encryptionKey: null, isManual: isManual, filesDirectory: filesDirectory);
+
+    /// <summary>
+    /// Copies the files which belong into a backup, so that they are as old as the databases in it, however long the
+    /// dumps take. A file which can't be read ends it with the same error as the backup itself.
+    /// </summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <param name="targetDirectory">The folder for the copies.</param>
+    public static void CopyBackupFiles(string saveDirectory, string targetDirectory)
+    {
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        foreach (var (file, rel) in BackupFilesOf(fullSaveDir, fullSaveDir))
+        {
+            var target = Path.Combine(targetDirectory, rel.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            using var source = File.OpenRead(file);
+            using var copy = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            source.CopyTo(copy);
+        }
+    }
 
     /// <summary>
     /// Creates a backup <c>.zip</c> in <c>save/backups</c> with format 2 SHA-256 checksums, redacted database
@@ -139,6 +225,7 @@ public static class ControlOperations
     /// <param name="encrypt">When <see langword="true"/>, resolves or creates the external key via <see cref="BackupCrypto.ResolveOrCreateKey"/>. When <see langword="false"/> and <paramref name="encryptionKey"/> is <see langword="null"/>, explicitly writes an unencrypted archive.</param>
     /// <param name="encryptionKey">Optional explicit 32-byte AES-256 key (never written inside the archive).</param>
     /// <param name="isManual">True for a manual backup so automatic retention never prunes it.</param>
+    /// <param name="filesDirectory">The copy of <see cref="CopyBackupFiles"/> to take the files from; <c>null</c> for the files of now.</param>
     /// <returns>The created backup info.</returns>
     public static BackupInfo CreateBackupZip(
         string saveDirectory,
@@ -146,13 +233,15 @@ public static class ControlOperations
         DateTimeOffset? utcNow,
         bool encrypt,
         byte[]? encryptionKey = null,
-        bool isManual = false)
+        bool isManual = false,
+        string? filesDirectory = null)
     {
         var effectiveKey = encryptionKey is not null
             ? (byte[])encryptionKey.Clone()
             : (encrypt ? BackupCrypto.ResolveOrCreateKey() : null);
 
         var fullSaveDir = Path.GetFullPath(saveDirectory);
+        var filesRoot = filesDirectory is null ? fullSaveDir : Path.GetFullPath(filesDirectory);
         var backupsDir = Path.Combine(fullSaveDir, "backups");
         Directory.CreateDirectory(backupsDir);
         var fileName = CreateBackupFileName(utcNow);
@@ -180,7 +269,7 @@ public static class ControlOperations
                 using var memory = new MemoryStream();
                 try
                 {
-                    WriteBackupArchive(memory, fullSaveDir, databaseDumpSqlPath, hasDatabaseDump, isManual, separateSeasonSix, out databases, checksums);
+                    WriteBackupArchive(memory, fullSaveDir, filesRoot, databaseDumpSqlPath, hasDatabaseDump, isManual, separateSeasonSix, out databases, checksums);
                     plaintext = memory.ToArray();
                     encrypted = BackupCrypto.Encrypt(plaintext, effectiveKey, BackupCrypto.BackupZipContext);
                     using var fs = new FileStream(tempZip, FileMode.Create, FileAccess.Write, FileShare.None);
@@ -201,7 +290,7 @@ public static class ControlOperations
             {
                 using (var fs = new FileStream(tempZip, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
-                    WriteBackupArchive(fs, fullSaveDir, databaseDumpSqlPath, hasDatabaseDump, isManual, separateSeasonSix, out databases, checksums);
+                    WriteBackupArchive(fs, fullSaveDir, filesRoot, databaseDumpSqlPath, hasDatabaseDump, isManual, separateSeasonSix, out databases, checksums);
                     fs.Flush(flushToDisk: true);
                 }
             }
@@ -297,14 +386,18 @@ public static class ControlOperations
             || rel.StartsWith("updates/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("client-update/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("restore-snapshots/", StringComparison.OrdinalIgnoreCase)
+            || rel.StartsWith(BackupFilesCopyPrefix, StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("bundle-extract/", StringComparison.OrdinalIgnoreCase)
             || rel.Equals("bundle-extract", StringComparison.OrdinalIgnoreCase)
             || rel.Equals(HostSetupTokenFileName, StringComparison.OrdinalIgnoreCase)
+            || rel.Equals(PairedDevicesFileName, StringComparison.OrdinalIgnoreCase)
+            || rel.Equals(HostLockFileName, StringComparison.OrdinalIgnoreCase)
             || rel.Equals(LoginRenameRequests.FileName, StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
-            || rel.EndsWith(SharedStateFile.DamagedCopyExtension, StringComparison.OrdinalIgnoreCase))
+            || rel.EndsWith(SharedStateFile.DamagedCopyExtension, StringComparison.OrdinalIgnoreCase)
+            || rel.EndsWith(FolderLicenceFiles.CopyExtension, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
@@ -622,6 +715,7 @@ public static class ControlOperations
     {
         var fullSaveDir = Path.GetFullPath(saveDirectory);
         var zipPath = BackupPath(fullSaveDir, backupFileName);
+        using var restoreLease = EnterRestore();
         using var zip = OpenBackupArchive(zipPath, out _, encryptionKey);
         VerifyBackupChecksums(zip, allowLegacyUnverified);
         var origin = OriginOf(fullSaveDir, zip);
@@ -1192,7 +1286,7 @@ public static class ControlOperations
                 var hubBytes = ReadAll(hubState);
                 try
                 {
-                    WriteWhole(hubDest, hubBytes);
+                    WriteWhole(hubDest, FolderLicenceFiles.KeepLicenceOf(hubDest, hubBytes));
                 }
                 finally
                 {
@@ -1627,9 +1721,90 @@ public static class ControlOperations
         }
     }
 
+    /// <summary>Gets the files which belong into a backup, with their paths inside <c>save/</c>.</summary>
+    /// <param name="fullSaveDir">The <c>save/</c> directory.</param>
+    /// <param name="filesRoot">The folder to read: <paramref name="fullSaveDir"/>, or a copy of its files.</param>
+    private static IEnumerable<(string File, string RelativePath)> BackupFilesOf(string fullSaveDir, string filesRoot)
+    {
+        if (!Directory.Exists(filesRoot))
+        {
+            yield break;
+        }
+
+        RejectLeafReparsePoint(filesRoot, "save directory");
+        foreach (var file in Directory.EnumerateFiles(filesRoot, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(filesRoot, file).Replace('\\', '/');
+            if (IsLeftOutOfBackup(rel, fullSaveDir))
+            {
+                continue;
+            }
+
+            if (rel.Contains(':'))
+            {
+                throw new InvalidDataException($"Refusing to archive file with disallowed ':' in path '{rel}'.");
+            }
+
+            EnsureNoReparsePointAlongPath(filesRoot, file);
+            yield return (file, rel);
+        }
+    }
+
+    /// <summary>
+    /// Takes the restore lease unless the caller holds it already.
+    /// </summary>
+    /// <returns>The lease to dispose when the restore ends.</returns>
+    private static IDisposable EnterRestore()
+    {
+        if (CurrentFlowHoldsRestoreLease.Value)
+        {
+            return NoOpLease.Instance;
+        }
+
+        return TryBeginRestore(out var lease)
+            ? lease
+            : throw new InvalidOperationException("Cannot restore while another backup or restore operation is in progress.");
+    }
+
+    private sealed class NoOpLease : IDisposable
+    {
+        public static readonly NoOpLease Instance = new();
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class CoordinationLease(bool isBackup) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref this._disposed, 1) != 0)
+            {
+                return;
+            }
+
+            lock (BackupRestoreGate)
+            {
+                if (isBackup)
+                {
+                    _activeBackupCount = Math.Max(0, _activeBackupCount - 1);
+                }
+                else
+                {
+                    _activeRestoreCount = Math.Max(0, _activeRestoreCount - 1);
+                    CurrentFlowHoldsRestoreLease.Value = false;
+                }
+            }
+        }
+    }
+
     private static void WriteBackupArchive(
         Stream outputStream,
         string fullSaveDir,
+        string filesRoot,
         string? databaseDumpSqlPath,
         bool hasDatabaseDump,
         bool isManual,
@@ -1639,55 +1814,39 @@ public static class ControlOperations
     {
         databases = [];
         using var zip = new ZipArchive(outputStream, ZipArchiveMode.Create, leaveOpen: true);
-        if (Directory.Exists(fullSaveDir))
+        foreach (var (file, rel) in BackupFilesOf(fullSaveDir, filesRoot))
         {
-            RejectLeafReparsePoint(fullSaveDir, "save directory");
-            foreach (var file in Directory.EnumerateFiles(fullSaveDir, "*", SearchOption.AllDirectories))
+            var entryName = $"save/{rel}";
+            if (IsRedactedInBackup(rel))
             {
-                var rel = Path.GetRelativePath(fullSaveDir, file).Replace('\\', '/');
-                if (IsLeftOutOfBackup(rel, fullSaveDir))
+                var rawBytes = File.ReadAllBytes(file);
+                byte[]? redacted = null;
+                try
                 {
-                    continue;
-                }
-
-                if (rel.Contains(':'))
-                {
-                    throw new InvalidDataException($"Refusing to archive file with disallowed ':' in path '{rel}'.");
-                }
-
-                EnsureNoReparsePointAlongPath(fullSaveDir, file);
-                var entryName = $"save/{rel}";
-                if (IsRedactedInBackup(rel))
-                {
-                    var rawBytes = File.ReadAllBytes(file);
-                    byte[]? redacted = null;
-                    try
-                    {
-                        redacted = RedactSettingsCredentials(rawBytes);
-                        var entry = zip.CreateEntry(entryName, CompressionLevel.Optimal);
-                        using (var entryStream = entry.Open())
-                        {
-                            entryStream.Write(redacted);
-                        }
-
-                        checksums[entryName] = Convert.ToHexStringLower(SHA256.HashData(redacted));
-                    }
-                    finally
-                    {
-                        CryptographicOperations.ZeroMemory(rawBytes);
-                        if (redacted is not null)
-                        {
-                            CryptographicOperations.ZeroMemory(redacted);
-                        }
-                    }
-                }
-                else
-                {
+                    redacted = RedactSettingsCredentials(rawBytes);
                     var entry = zip.CreateEntry(entryName, CompressionLevel.Optimal);
-                    using var entryStream = entry.Open();
-                    using var sourceStream = File.OpenRead(file);
-                    checksums[entryName] = CopyAndHashSha256(sourceStream, entryStream);
+                    using (var entryStream = entry.Open())
+                    {
+                        entryStream.Write(redacted);
+                    }
+
+                    checksums[entryName] = Convert.ToHexStringLower(SHA256.HashData(redacted));
                 }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(rawBytes);
+                    if (redacted is not null)
+                    {
+                        CryptographicOperations.ZeroMemory(redacted);
+                    }
+                }
+            }
+            else
+            {
+                var entry = zip.CreateEntry(entryName, CompressionLevel.Optimal);
+                using var entryStream = entry.Open();
+                using var sourceStream = File.OpenRead(file);
+                checksums[entryName] = CopyAndHashSha256(sourceStream, entryStream);
             }
         }
 

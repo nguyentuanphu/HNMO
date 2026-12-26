@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using System.Globalization;
 using System.IO;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -263,6 +264,37 @@ public sealed class GmCommandPermissionTests
     public void CommandNeedsThePermissionOfItsGroup(string command, GmPermission permission)
     {
         Assert.That(GmCommandPermissionCatalog.Resolve(command), Is.EqualTo(permission));
+    }
+
+    /// <summary>
+    /// Verifies <c>/startevent</c> usage text is localized for English and Vietnamese.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task StartEventCommandLocalizesUsageAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        context.PlugInManager.RegisterPlugInAtPlugInPoint<IChatCommandPlugIn>(new StartEventChatCommandPlugIn());
+        var character = PlayerTestHelper.CreateCharacter(context);
+        character.Name = "EventGM";
+        character.CharacterStatus = CharacterStatus.GameMaster;
+        var player = new GmTestPlayer(context);
+        await PlayerTestHelper.EnterWorldAsync(player, character).ConfigureAwait(false);
+        var messages = new List<string>();
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Setup(v => v.ShowMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>()))
+            .Callback<string, MessageType>((msg, _) => messages.Add(msg))
+            .Returns(ValueTask.CompletedTask);
+
+        var processor = new ChatMessageCommandProcessor();
+        player.Culture = CultureInfo.GetCultureInfo("vi");
+        await processor.ProcessMessageAsync(player, ("/startevent", character.Name)).ConfigureAwait(false);
+
+        player.Culture = CultureInfo.GetCultureInfo("en");
+        await processor.ProcessMessageAsync(player, ("/startevent", character.Name)).ConfigureAwait(false);
+
+        Assert.That(messages[0], Does.Contain("Cách dùng: /startevent"));
+        Assert.That(messages[1], Does.Contain("Usage: /startevent"));
     }
 
     private sealed class GmTestPlayer(IGameContext gameContext) : Player(gameContext)

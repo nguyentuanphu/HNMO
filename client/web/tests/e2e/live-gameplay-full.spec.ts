@@ -1,6 +1,6 @@
 // Real-server E2E gameplay suite covering live progression, combat visuals, drops, NPC shop,
 // 2-player trade, normal/whisper/global(/post)/party/guild chat, Chaos Machine, CashShop (+ Classic disabled),
-// Escrow (Shift+F6 / /contract) + Website Account/TradeHistory, VIP (Alt+U), and Group 40 Skill Trial Quest.
+// Escrow (Shift+C / /contract) + Website Account/TradeHistory, VIP (Alt+U), and Group 40 Skill Trial Quest.
 import { expect, test as base, type Page } from '@playwright/test';
 import {
   BAG,
@@ -25,6 +25,7 @@ import {
   hasAuthenticatedHostAdmin,
   installCombatObserver,
   moveAndSettle,
+  pressTradeOk,
   readCombatMetrics,
   restoreBagExtras,
   sayLine,
@@ -369,14 +370,8 @@ test('2-player live trade transfers both item and Zen cleanly across browsers', 
     await expect.poll(() => pageB.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.view.partnerGold ?? 0), { timeout: 30_000 }).toBe(2_000);
     await expect.poll(() => pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.view.partnerGold ?? 0), { timeout: 30_000 }).toBe(500);
 
-    // Wait past TRADE_WAIT_MS safety timer after gold/item changes before confirming both sides.
-    await expect.poll(() => pageA.evaluate(() => performance.now() > ((window as unknown as LiveGameWindow).__game.trade?.view.waitUntil ?? Infinity) + 200), { timeout: 20_000 }).toBe(true);
-    await expect.poll(() => pageB.evaluate(() => performance.now() > ((window as unknown as LiveGameWindow).__game.trade?.view.waitUntil ?? Infinity) + 200), { timeout: 20_000 }).toBe(true);
-
-    await expect(pageA.locator('.rml-trade #my_confirm')).toBeVisible({ timeout: 20_000 });
-    await pageA.locator('.rml-trade #my_confirm').click();
-    await expect(pageB.locator('.rml-trade #my_confirm')).toBeVisible({ timeout: 20_000 });
-    await pageB.locator('.rml-trade #my_confirm').click();
+    await pressTradeOk(pageA);
+    await pressTradeOk(pageB);
 
     await expect.poll(() => pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.isOpen ?? false), { timeout: 30_000 }).toBe(false);
     await expect.poll(() => pageB.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.isOpen ?? false), { timeout: 30_000 }).toBe(false);
@@ -807,7 +802,7 @@ test('CashShop buys & consumes on S6/S9, and verifies Classic disables CashShop 
 });
 
 // Skipped as fixme until #714 merges (#506 Main 7881513266).
-test.fixme('Escrow contracts (Shift+F6 / /contract) & Trade History settle atomically and appear in /portal/escrow/account & /portal/account-safety/account', async ({ browser, serverConfig }) => {
+test.fixme('Escrow contracts (Shift+C / /contract) & Trade History settle atomically and appear in /portal/escrow/account & /portal/account-safety/account', async ({ browser, serverConfig }) => {
   test.setTimeout(10 * 60_000);
   const errors: string[] = [];
   const ctxA = await browser.newContext();
@@ -840,12 +835,12 @@ test.fixme('Escrow contracts (Shift+F6 / /contract) & Trade History settle atomi
     const nameB = await pageB.evaluate(() => (window as unknown as LiveGameWindow).__game.online.hero.name);
     const zenB0 = await moneyOf(pageB);
 
-    // 1. Open Escrow with Shift+F6 and close cleanly via Escape (the /contract chat command bug is tracked in the separate fixme below).
-    await pageA.keyboard.press('Shift+F6');
+    // 1. Open Escrow with Shift+C and close cleanly via Escape (the /contract chat command bug is tracked in the separate fixme below).
+    await pageA.keyboard.press('Shift+C');
     await expect(pageA.locator('#hnmo-escrow-panel')).toBeVisible({ timeout: 30_000 });
     await pageA.keyboard.press('Escape');
     await expect(pageA.locator('#hnmo-escrow-panel')).toBeHidden({ timeout: 20_000 });
-    await pageA.keyboard.press('Shift+F6');
+    await pageA.keyboard.press('Shift+C');
     await expect(pageA.locator('#hnmo-escrow-panel')).toBeVisible({ timeout: 30_000 });
 
     // 2. Create a targeted Zen escrow contract for one potion from test2 -> test3.
@@ -866,8 +861,8 @@ test.fixme('Escrow contracts (Shift+F6 / /contract) & Trade History settle atomi
     await pageA.locator('#hnmo-escrow-panel button', { hasText: /Lock Goods & Create Contract|Khóa đồ & Tạo hợp đồng/i }).click();
     await expect.poll(() => bagCount(pageA), { timeout: 30_000 }).toBe(bagA0.length - 1);
 
-    // 3. Player B opens Escrow via Shift+F6, refreshes, and accepts contract atomically.
-    await pageB.keyboard.press('Shift+F6');
+    // 3. Player B opens Escrow via Shift+C, refreshes, and accepts contract atomically.
+    await pageB.keyboard.press('Shift+C');
     await expect(pageB.locator('#hnmo-escrow-panel')).toBeVisible({ timeout: 30_000 });
     const acceptBtn = pageB.locator('#hnmo-escrow-panel button', { hasText: /Accept & Pay|Chấp nhận & Trả/i }).first();
     await expect(async () => {
@@ -1027,9 +1022,11 @@ test('Group 40 Trial quest (QuestRewardType.Skill) rewards real skill on S6/S9',
         await expect.poll(() => gmPage.evaluate(() => (window as unknown as LiveGameWindow).__game.inventory.trade.size), { timeout: 20_000 })
           .toBe(idx + 1);
       }
-      await expect.poll(() => gmPage.evaluate(() => performance.now() > ((window as unknown as LiveGameWindow).__game.trade?.view.waitUntil ?? Infinity) + 200), { timeout: 20_000 }).toBe(true);
-      await gmPage.locator('.rml-trade #my_confirm').click();
-      await page.locator('.rml-trade #my_confirm').click();
+      // The player sees all jewels before either side confirms.
+      await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.view.partner.size ?? 0), { timeout: 30_000 }).toBe(needed);
+      await pressTradeOk(gmPage);
+      await pressTradeOk(page);
+      await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.isOpen ?? false), { timeout: 30_000 }).toBe(false);
       await expect.poll(() => page.evaluate(() => [...(window as unknown as LiveGameWindow).__game.inventory.items.entries()].filter(([s, it]) => s >= 12 && it.group === 12 && it.number === 15).length), { timeout: 30_000 })
         .toBeGreaterThanOrEqual(5);
     }

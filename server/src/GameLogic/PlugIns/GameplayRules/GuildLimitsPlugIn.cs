@@ -16,7 +16,7 @@ using HNMO.PlugIns;
 /// guild can have. HNMO had neither.
 /// </summary>
 [PlugIn]
-[Display(Name = "Guild limits", Description = "The level needed to create a guild and the most members of a guild.")]
+[Display(Name = nameof(PlugInResources.GuildLimitsPlugIn_Name), Description = nameof(PlugInResources.GuildLimitsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5B8E2C41-9D37-4F6A-A2E8-61C4D07B93F5")]
 public sealed class GuildLimitsPlugIn :
     IGuildCreatingPlugIn,

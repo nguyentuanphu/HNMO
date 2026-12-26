@@ -11,7 +11,7 @@ using HNMO.PlugIns;
 /// <summary>GM command alias (<c>/summon &lt;character&gt;</c>).</summary>
 [Guid("D7194055-BF57-4EC2-B2CE-7B014862D504")]
 [PlugIn]
-[Display(Name = "Summon Player Command", Description = "Brings a target player to the Game Master's coordinates.")]
+[Display(Name = nameof(PlugInResources.SummonPlayerChatCommandPlugIn_Name), Description = nameof(PlugInResources.SummonPlayerChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(TraceChatCommandArgs), CharacterStatus.GameMaster)]
 public sealed class SummonPlayerChatCommandPlugIn : TrackChatCommandPlugIn
 {

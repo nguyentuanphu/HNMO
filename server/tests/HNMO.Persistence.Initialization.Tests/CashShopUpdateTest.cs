@@ -5,7 +5,11 @@
 namespace HNMO.Persistence.Initialization.Tests;
 
 using System.Globalization;
+using System.IO;
 using Microsoft.Extensions.Logging.Abstractions;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.CashShop;
 using HNMO.Interfaces;
 using HNMO.Persistence.Initialization.Captions;
 using HNMO.DataModel.Configuration;
@@ -18,6 +22,13 @@ using HNMO.Persistence.InMemory;
 [TestFixture]
 internal class CashShopUpdateTest
 {
+    /// <summary>
+    /// The packages which a new server sells: 72 permanent ones and the time-limited ones whose items exist.
+    /// </summary>
+    private const int PackagesForSale = 197;
+
+    private const int PermanentPackagesForSale = 72;
+
     /// <summary>
     /// The packages of the items which delivery plugins apply: the Summoner and Rage Fighter
     /// Character Cards, the Magic Backpack and the Vault Expansion Certificate, for WCoin (C) and (P).
@@ -50,7 +61,7 @@ internal class CashShopUpdateTest
         var customTranslation = packages.Single(p => p.PackageSequence == 4);
         customTranslation.Name = customTranslation.Name.WithTranslation(chinese, "自定义药水");
         var result = ConfigurationCaptions.LinkSourceKeys(gameConfiguration, reference);
-        Assert.That(result.Linked, Is.EqualTo(204));
+        Assert.That(result.Linked, Is.EqualTo(packages.Count - 1));
         Assert.That(result.SkippedBecauseOfCustomizedNeutralText, Is.EqualTo(1));
         Assert.That(customized.Name.SourceKey, Is.Null);
         Assert.That(customTranslation.Name.GetOwnTranslation(chinese), Is.EqualTo("自定义药水"));
@@ -118,13 +129,14 @@ internal class CashShopUpdateTest
         Assert.That(configuration!.ScriptSaleZone, Is.EqualTo(512));
         Assert.That(configuration.ScriptYear, Is.EqualTo(2012));
         Assert.That(configuration.ScriptYearId, Is.EqualTo(84));
-        Assert.That(configuration.Packages, Has.Count.EqualTo(205));
+        Assert.That(configuration.Packages, Has.Count.EqualTo(PackagesForSale));
         Assert.That(configuration.Packages.Select(p => p.PackageSequence), Is.Unique);
         Assert.That(configuration.Packages, Has.All.Matches<CashShopPackage>(p => p.Products.Select(product => product.PriceSequence).Distinct().Count() == p.Products.Count));
         Assert.That(
             configuration.Packages.Where(p => p.IsForSale).SelectMany(p => p.Products),
-            Has.All.Matches<CashShopProduct>(product => product.ItemDefinition is not null && product.Duration == TimeSpan.Zero));
-        Assert.That(configuration.Packages.Count(p => p.IsForSale), Is.EqualTo(66));
+            Has.All.Matches<CashShopProduct>(product => product.ItemDefinition is not null && product.CanBeDelivered()));
+        Assert.That(configuration.Packages.Count(p => p.IsForSale && p.Products.All(product => product.Duration == TimeSpan.Zero)), Is.EqualTo(PermanentPackagesForSale));
+        Assert.That(configuration.Packages.Count(p => p.IsForSale), Is.EqualTo(PackagesForSale));
         Assert.That(configuration.Packages.Where(p => DeliveryPackages.Contains(p.PackageSequence)), Has.All.Matches<CashShopPackage>(p => p.IsForSale));
 
         var seal = configuration.Packages.Single(p => p.PackageSequence == 122);
@@ -152,7 +164,7 @@ internal class CashShopUpdateTest
 
         Assert.That(configuration, Is.Not.Null);
         Assert.That(gameConfiguration.CashShopConfiguration, Is.SameAs(configuration));
-        Assert.That(configuration!.Packages, Has.Count.EqualTo(205));
+        Assert.That(configuration!.Packages, Has.Count.EqualTo(PackagesForSale));
     }
 
     /// <summary>
@@ -180,10 +192,214 @@ internal class CashShopUpdateTest
         await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
 
         Assert.That(gameConfiguration.Items.Count(IsDeliveryItem), Is.EqualTo(4));
-        Assert.That(configuration.Packages.Count(p => p.IsForSale), Is.EqualTo(66));
+        Assert.That(configuration.Packages.Count(p => p.IsForSale), Is.EqualTo(PackagesForSale));
         Assert.That(
             configuration.Packages.Where(p => DeliveryPackages.Contains(p.PackageSequence)).SelectMany(p => p.Products),
             Has.All.Matches<CashShopProduct>(product => product.ItemDefinition is { } item && IsDeliveryItem(item)));
+    }
+
+    /// <summary>
+    /// An existing server keeps selling exactly what it sold: everything time-limited goes off, applying it twice
+    /// changes nothing.
+    /// </summary>
+    [Test]
+    public async Task ExistingServerKeepsTimeLimitedPackagesOffAsync()
+    {
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var configuration = gameConfiguration.CashShopConfiguration!;
+        var sold = configuration.Packages.Where(p => p.IsForSale && p.Products.All(product => product.CanBeDeliveredPermanently())).Select(p => p.PackageSequence).ToList();
+
+        var update = new KeepTimeLimitedPackagesOffUpdatePlugIn();
+        await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        Assert.That(sold, Has.Count.EqualTo(PermanentPackagesForSale));
+        Assert.That(configuration.Packages.Where(p => p.IsForSale).Select(p => p.PackageSequence), Is.EquivalentTo(sold));
+        Assert.That(configuration.Packages, Has.Count.EqualTo(PackagesForSale));
+    }
+
+    /// <summary>
+    /// A package which a host edited to have permanent and time-limited options keeps selling the permanent ones; the
+    /// time-limited ones move into an own package which is off, so a bought one is still found by its price option.
+    /// </summary>
+    [Test]
+    public async Task MixedPackageOfAHostIsSplitAsync()
+    {
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var configuration = gameConfiguration.CashShopConfiguration!;
+        var package = configuration.Packages.Single(p => p.PackageSequence == 122);
+        package.IsForSale = true;
+        var permanent = package.Products.First();
+        permanent.Duration = TimeSpan.Zero;
+        var timed = package.Products.Where(p => p != permanent).ToList();
+
+        await new KeepTimeLimitedPackagesOffUpdatePlugIn().ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        Assert.That(package.IsForSale, Is.True);
+        Assert.That(package.Products, Is.EqualTo(new[] { permanent }));
+        var added = configuration.Packages.Single(p => p.Products.Contains(timed[0]));
+        Assert.That(added.IsForSale, Is.False);
+        Assert.That(added.Products, Is.EquivalentTo(timed));
+        Assert.That(configuration.Packages.Select(p => p.PackageSequence), Is.Unique);
+    }
+
+    /// <summary>
+    /// An existing server gets the charms, talismans, the Varka ticket and the Goblin Points with the same data as a new
+    /// one; only packages without a time limit go on sale, and applying the update twice changes nothing.
+    /// </summary>
+    [Test]
+    public async Task ExistingServerGetsTheCharmsAsync()
+    {
+        static bool IsNew(ItemDefinition item) => item.Group == 13 && item.Number is 69 or 70 or 127 or 128 or 129 or 130 or 132 or 134 || item is { Group: 14, Number: 120 };
+        static string Describe(ItemDefinition item) => $"{item.Group}:{item.Number} {item.Name.ValueInNeutralLanguage} {item.Width}x{item.Height} {item.Durability} "
+            + $"{item.IsTradable}{item.IsDroppable}{item.IsSellableToNpc}{item.IsPersonalStoreSellable}{item.IsRepairable} "
+            + string.Join(',', item.BasePowerUpAttributes.Select(p => $"{p.TargetAttribute!.Id}={p.BaseValue}{p.AggregateType}"));
+
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var configuration = gameConfiguration.CashShopConfiguration!;
+        await new KeepTimeLimitedPackagesOffUpdatePlugIn().ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        var expectedItems = gameConfiguration.Items.Where(IsNew).Select(Describe).Order().ToList();
+        var expectedSale = configuration.Packages.Where(p => p.IsForSale).Select(p => p.PackageSequence).ToList();
+        var expectedPoints = configuration.Packages.SelectMany(p => p.Products).Where(p => p.ItemDefinition is { Group: 14, Number: 120 }).Select(p => (p.PriceSequence, p.Quantity)).ToList();
+        Assert.That(expectedItems, Has.Count.EqualTo(9));
+        Assert.That(expectedPoints, Has.Count.EqualTo(8));
+
+        // The state of a server from before the items existed.
+        foreach (var package in configuration.Packages)
+        {
+            foreach (var product in package.Products.Where(p => p.ItemDefinition is { } item && IsNew(item)).ToList())
+            {
+                product.Quantity = 1;
+                product.ItemDefinition = null;
+                package.IsForSale = false;
+            }
+        }
+
+        gameConfiguration.Items.Where(IsNew).ToList().ForEach(item => gameConfiguration.Items.Remove(item));
+        gameConfiguration.Attributes.Remove(gameConfiguration.Attributes.Single(a => a.Id == Stats.BonusItemDropRate.Id));
+
+        var update = new AddCashShopCharmsUpdatePlugIn();
+        await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        Assert.That(gameConfiguration.Items.Where(IsNew).Select(Describe).Order(), Is.EqualTo(expectedItems));
+        Assert.That(configuration.Packages.Where(p => p.IsForSale).Select(p => p.PackageSequence), Is.EquivalentTo(expectedSale));
+        Assert.That(configuration.Packages.SelectMany(p => p.Products).Where(p => p.ItemDefinition is { Group: 14, Number: 120 }).Select(p => (p.PriceSequence, p.Quantity)), Is.EquivalentTo(expectedPoints));
+        Assert.That(gameConfiguration.Attributes.Count(a => a.Id == Stats.BonusItemDropRate.Id), Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// An existing server loses the packages which only consist of missing items, and the six bundles lose their ticket
+    /// and its price. A package which the host changed stays as it is; applying the update twice changes nothing.
+    /// </summary>
+    [Test]
+    public async Task ExistingServerLosesTheGoldChannelPackagesAsync()
+    {
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var configuration = gameConfiguration.CashShopConfiguration!;
+        var expected = configuration.Packages.Select(Describe).ToList();
+
+        // The state of a server from before: the ticket is a product without an item, and nothing time-limited is on sale.
+        foreach (var (sequence, productSequence, priceSequence, price, days) in new[] { (146, 98, 156, 600, 7), (144, 98, 156, 600, 7), (2224, 1352, 1556, 1125, 30), (2223, 1352, 1556, 1125, 30), (2222, 1352, 1556, 1125, 30), (2221, 1352, 1556, 1125, 30) })
+        {
+            var bundle = configuration.Packages.Single(p => p.PackageSequence == sequence);
+            bundle.IsForSale = false;
+            bundle.Price += price;
+            AddProduct(bundle, productSequence, priceSequence, price, 1, TimeSpan.FromDays(days));
+        }
+
+        AddPackage(391, "Rare Item Ticket 8", 100000, 506, 585);
+        var changed = AddPackage(390, "Rare Item Ticket 11", 5, 505, 584);
+        AddPackage(187, "Premium Service", 0, 149, 209).CoinType = CashShopCoinType.WCoinC;
+        configuration.Packages.Single(p => p.PackageSequence == 187).IsGiftable = false;
+
+        var update = new RemoveGoldChannelPackagesUpdatePlugIn();
+        await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        Assert.That(configuration.Packages, Does.Contain(changed), "The host changed its price.");
+        Assert.That(configuration.Packages.Where(p => p != changed).Select(Describe), Is.EquivalentTo(expected));
+        Assert.That(configuration.Packages.Single(p => p.PackageSequence == 146).IsForSale, Is.False, "It's time-limited, so the host decides.");
+
+        static string Describe(CashShopPackage package) => $"{package.PackageSequence} {package.Price} {string.Join(',', package.Products.Select(p => p.PriceSequence).Order())}";
+
+        CashShopPackage AddPackage(int sequence, string name, int price, int productSequence, int priceSequence)
+        {
+            var package = context.CreateNew<CashShopPackage>();
+            package.PackageSequence = sequence;
+            package.Name = name;
+            package.Price = price;
+            package.CoinType = CashShopCoinType.GoblinPoints;
+            package.IsGiftable = true;
+            configuration.Packages.Add(package);
+            AddProduct(package, productSequence, priceSequence, price, 1, TimeSpan.Zero);
+            return package;
+        }
+
+        void AddProduct(CashShopPackage package, int productSequence, int priceSequence, int price, int quantity, TimeSpan duration)
+        {
+            var product = context.CreateNew<CashShopProduct>();
+            product.ProductSequence = productSequence;
+            product.PriceSequence = priceSequence;
+            product.Price = price;
+            product.Quantity = quantity;
+            product.Duration = duration;
+            package.Products.Add(product);
+        }
+    }
+
+    /// <summary>
+    /// The game clients show the packages, contents and prices of their script, so it has to match what the server sells.
+    /// </summary>
+    [Test]
+    public async Task ClientScriptMatchesTheCatalogAsync()
+    {
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        var relativePath = Path.Combine("client", "src", "bin", "Data", "InGameShopScript", "512.2012.084", "IBSPackage.txt");
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, relativePath)))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.That(directory, Is.Not.Null, relativePath);
+        var script = File.ReadAllLines(Path.Combine(directory!.FullName, relativePath), System.Text.Encoding.Latin1)
+            .Select(line => line.Split('@'))
+            .Where(fields => fields.Length > 23)
+            .Select(fields => $"{fields[2]} {fields[5]} {string.Join(',', fields[19].Split('|', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).Order())}")
+            .Distinct();
+        var catalog = gameConfiguration.CashShopConfiguration!.Packages
+            .Select(package => $"{package.PackageSequence} {package.Price} {string.Join(',', package.Products.Select(p => p.ProductSequence).Distinct().Order())}");
+
+        Assert.That(script, Is.EquivalentTo(catalog));
+    }
+
+    /// <summary>
+    /// Only the charms of the cash shop give their power-ups in the bag: no other item of a version may have power-ups
+    /// without a slot to wear it. Version 0.97d has the items of Season 6, but the charms are not active there.
+    /// </summary>
+    /// <param name="initialization">The data initialization of the version.</param>
+    /// <param name="charms">The number of its active charms.</param>
+    [TestCase(typeof(Version075.DataInitialization), 0)]
+    [TestCase(typeof(Version095d.DataInitialization), 0)]
+    [TestCase(typeof(Version097d.DataInitialization), 0)]
+    [TestCase(typeof(VersionSeasonSix.DataInitialization), 5)]
+    public async Task OnlyCharmsWorkInTheBagAsync(Type initialization, int charms)
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        var data = (IDataInitializationPlugIn)Activator.CreateInstance(initialization, contextProvider, new NullLoggerFactory())!;
+        await data.CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var context = contextProvider.CreateNewContext();
+        var gameConfiguration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+
+        var items = gameConfiguration.Items.Where(item => item.ItemSlot is null && item.BasePowerUpAttributes.Count > 0).ToList();
+        Assert.That(items.Count(item => item.IsActive), Is.EqualTo(charms));
+        Assert.That(items, Has.All.Matches<ItemDefinition>(item => item.Group == 13 && item.Number is >= 128 and <= 134));
     }
 
     private static bool IsDeliveryItem(DataModel.Configuration.Items.ItemDefinition item)

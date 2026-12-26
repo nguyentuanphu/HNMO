@@ -90,7 +90,7 @@
 	top: 0;
 	width: calc(172px * var(--root-scale));
 	height: calc(100px * var(--root-scale));
-	overflow: auto hidden;
+	overflow: hidden auto; /* x, y */
 }
 /* Inside the .quest-list text layer: lengths are physical (end of file). */
 .quest-row {
@@ -122,7 +122,7 @@
 	top: 121px;
 	width: calc(172px * var(--root-scale));
 	height: calc(199px * var(--root-scale));
-	overflow: auto hidden;
+	overflow: hidden auto; /* x, y */
 }
 
 /* #reward_popup_anchor (my_quest_info.rml) marks where MyQuestInfoWindow.cpp's still-native

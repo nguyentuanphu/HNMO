@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.GiftBox;
 
 using System.IO;
 using System.Text.Json;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
@@ -57,12 +58,15 @@ public sealed class GiftBoxGameActions(
             var config = player.GameContext.Configuration;
             var dispatch = new GiftBoxDispatch(this.Rows);
             var now = this._clock.GetUtcNow().UtcDateTime;
+            var givesCoins = Missions.MissionCoinGranter.CoinRewardsAllowed(player.GameContext);
+            var coinsWait = !CashShopFeaturePlugIn.GivesNewCoins;
+            dispatch.NoteCoins(!coinsWait, now);
 
             string? status = null;
             GiftBoxReceipt? confirmedReceipt = null;
             if (request.Action == "collect")
             {
-                var collection = new GiftBoxCollection(dispatch, config, player.Logger, HNMO.GameLogic.PlugIns.Missions.MissionCoinGranter.CoinRewardsAllowed(player.GameContext));
+                var collection = new GiftBoxCollection(dispatch, config, player.Logger, givesCoins, coinsWait);
                 var result = await collection.CollectAsync(
                     context,
                     account,
@@ -116,6 +120,17 @@ public sealed class GiftBoxGameActions(
                 }
 
                 this.RecordCollectActivity(account.LoginName, character.Name, confirmedReceipt, now);
+                HNMO.Interfaces.GiftBoxCollectAudit.Record(new HNMO.Interfaces.GiftBoxCollect(
+                    confirmedReceipt.LetterId,
+                    account.LoginName,
+                    character.Name,
+                    null,
+                    confirmedReceipt.ItemIds.Count,
+                    confirmedReceipt.Coins,
+                    confirmedReceipt.Coins > 0 ? confirmedReceipt.CoinType.ToString() : null,
+                    confirmedReceipt.Zen,
+                    confirmedReceipt.TitleEn,
+                    now));
             }
 
             return await GiftBoxStateWriter.WriteAsync(dispatch, config, context, account, request, now, status).ConfigureAwait(false);

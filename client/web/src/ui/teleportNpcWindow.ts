@@ -138,13 +138,7 @@ export class TeleportNpcWindow {
 
     for (const dest of s.destinations) {
       const row = document.createElement('div');
-      row.style.display = 'flex';
-      row.style.justifyContent = 'space-between';
-      row.style.alignItems = 'center';
-      row.style.gap = '10px';
-      row.style.padding = '6px 8px';
-      row.style.border = '1px solid rgba(255,255,255,0.12)';
-      row.style.borderRadius = '6px';
+      row.className = 'hnmo-card';
 
       const info = document.createElement('div');
       const title = document.createElement('strong');
@@ -160,15 +154,13 @@ export class TeleportNpcWindow {
       reqs.push(dest.zenCost > 0 ? `${dest.zenCost.toLocaleString()} Zen` : tx('Free', 'Miễn phí'));
 
       const meta = document.createElement('div');
-      meta.style.fontSize = '12px';
-      meta.style.opacity = '0.82';
+      meta.className = 'hnmo-muted';
       meta.textContent = reqs.join(' · ');
       info.append(title, meta);
 
       if (!dest.eligible && (dest.reasonEn || dest.reasonVi)) {
         const reason = document.createElement('div');
-        reason.style.fontSize = '11px';
-        reason.style.color = '#fca5a5';
+        reason.className = 'hnmo-err';
         reason.textContent = currentLanguage() === 'vi' ? dest.reasonVi : dest.reasonEn;
         info.append(reason);
       }

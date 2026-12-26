@@ -21,6 +21,15 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the earliest next time a linked server asks the hub for its own licence (UTC).</summary>
     public DateTime? GivenLicenceNextUtc { get; set; }
 
+    /// <summary>Gets or sets when this server asks the hub for its switches next.</summary>
+    public DateTime? HostPolicyNextUtc { get; set; }
+
+    /// <summary>Gets or sets the hub's mark of the last change this server fetched.</summary>
+    public string? HostMark { get; set; }
+
+    /// <summary>Gets or sets when this server looks at the hub's mark next.</summary>
+    public DateTime? HostMarkNextUtc { get; set; }
+
     /// <summary>
     /// Gets or sets the acceptances of the host agreement the hub stored (account, computer and id of the acceptance), and
     /// when they were sent (UTC).
@@ -42,6 +51,12 @@ public sealed class DeveloperHubState
     /// </summary>
     public DateTime? GraceStartedUtc { get; set; }
 
+    /// <summary>
+    /// Gets or sets when the notice time of a host without a linked account began (UTC), see
+    /// <see cref="DeveloperHub.NoteHostRulesStart"/>. For a new server it lies so far back that the time is over.
+    /// </summary>
+    public DateTime? HostRulesNoticeStartedUtc { get; set; }
+
     /// <summary>Gets or sets when the first-setup report was taken by the hub (UTC); none: not yet.</summary>
     public DateTime? SetupReportedUtc { get; set; }
 
@@ -59,6 +74,12 @@ public sealed class DeveloperHubState
 
     /// <summary>Gets or sets the ids of licences the developer withdrew.</summary>
     public List<string> WithdrawnLicences { get; set; } = [];
+
+    /// <summary>Gets or sets the licence of this folder, as it was signed (<see cref="FolderLicence"/>).</summary>
+    public string? Licence { get; set; }
+
+    /// <summary>Gets or sets the mark of the licence file of an earlier version which was taken over last (SHA-256).</summary>
+    public string? TakenLicenceFile { get; set; }
 
     /// <summary>Gets or sets the last genuine licence file this folder used; it counts while the file itself can't be read.</summary>
     public string? LastLicenceFile { get; set; }
@@ -194,6 +215,12 @@ public sealed class DeveloperHubState
 
     /// <summary>Gets or sets the earliest time (UTC) the hub asked us to retry <c>/api/weekly</c> after a 429.</summary>
     public DateTime? WeeklyNextUtc { get; set; }
+
+    /// <summary>Gets or sets when the hub took the last statistics report (UTC).</summary>
+    public DateTime? LastStatisticsUtc { get; set; }
+
+    /// <summary>Gets or sets the earliest time (UTC) of the next statistics report.</summary>
+    public DateTime? StatisticsNextUtc { get; set; }
 
     /// <summary>Gets or sets the signed HNMO Hub host-account link receipt persisted for offline verification.</summary>
     public HostAccountLinkState? HostAccountLink { get; set; }

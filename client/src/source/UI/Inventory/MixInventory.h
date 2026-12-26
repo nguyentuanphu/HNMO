@@ -185,6 +185,6 @@ namespace mu::ui::window
         bool Mix();
         void RenderMixEffect();
 
-        int Rtn_MixRequireZen(int _nMixZen, int _nTax);
+        static DWORD MixRequiredZenWithTax();
     };
 }

@@ -58,6 +58,7 @@ internal sealed class ZenConsumptionHandler
         if (amount > 0 && this._player.TryRemoveMoney(amount))
         {
             this._lastPayTimestamp = DateTime.UtcNow;
+            this._player.LiveSessionTracker.RecordZenSpent(amount, this._lastPayTimestamp);
             await this._player
                 .InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.ConsumeMoneyAsync((uint)amount))
                 .ConfigureAwait(false);

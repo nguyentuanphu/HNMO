@@ -65,6 +65,9 @@ public static class UpnpErrorCodes
     /// <summary>Enabling UPnP requires explicit acknowledgement of public IP exposure.</summary>
     public const string IpWarningRequired = "upnpIpWarningRequired";
 
+    /// <summary>Opening ports in the router needs a linked Google account.</summary>
+    public const string NeedsGoogleAccount = "upnpNeedsGoogleAccount";
+
     /// <summary>UPnP configuration changes are only allowed from the host computer.</summary>
     public const string HostOnly = "upnpHostOnly";
 

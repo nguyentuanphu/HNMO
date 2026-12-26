@@ -35,6 +35,7 @@ public partial class ArenaSettings : ComponentBase
     private ArenaConfiguration? _configuration;
     private IReadOnlyList<ItemDefinition> _itemDefinitions = [];
     private bool _isActive = true;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
     private List<string> _royaleTimes = [];
@@ -215,6 +216,7 @@ public partial class ArenaSettings : ComponentBase
             }
 
             this._configuration = configuration;
+            this._edit = PlugInSettingsEdit.Of(typeof(ArenaPlugIn), saved, isActive, configuration);
             this._words = new GameWords(gameConfig);
             this._royaleTimes = SplitTimes(configuration.RoyaleTimes);
             this._warTimes = SplitTimes(configuration.GuildWarTimes);
@@ -391,25 +393,7 @@ public partial class ArenaSettings : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(ArenaPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<ArenaConfiguration>(this.PersistenceContextProvider, typeof(ArenaPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
 
             var unknownItems = this._itemDefinitions.Count == 0
                 ? 0

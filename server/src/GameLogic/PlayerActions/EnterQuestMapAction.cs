@@ -90,7 +90,7 @@ public abstract class EnterQuestMapAction
             return;
         }
 
-        var partyPlayers = player.Party?.PartyList.Where(p => p.IsInRange(player.Position, 10)).OfType<Player>().ToList();
+        var partyPlayers = player.Party?.PartyList.OfType<Player>().Where(p => p.CurrentMap == player.CurrentMap && p.IsInRange(player.Position, 10)).ToList();
         if (partyPlayers is null)
         {
             await player.WarpToAsync(targetGate).ConfigureAwait(false);

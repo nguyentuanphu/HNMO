@@ -970,7 +970,7 @@
     <value>Thuế máy Chaos</value>
   </data>
   <data name="CastleSiegePersonalStoreTax" xml:space="preserve">
-    <value>Thuế cửa hàng cá nhân</value>
+    <value>Thuế cửa hàng NPC</value>
   </data>
   <data name="CastleSiegeLandOfTrialsFee" xml:space="preserve">
     <value>Phí Land of Trials</value>
@@ -1855,7 +1855,7 @@
     <value>Cửa hàng</value>
   </data>
   <data name="CashShopCatalogDescription" xml:space="preserve">
-    <value>Client game hiển thị gói hàng, tên, giá và thời hạn theo script cửa hàng của chính nó. Ở đây bạn sửa phía máy chủ: gói nào được bán, vật phẩm nào được giao và giá nào bị trừ. Gói và sản phẩm được nhận diện bằng số trong script của client, nên hãy giữ giống script của phiên bản đã cấu hình; giá khác sẽ không hiện trên client.</value>
+    <value>Client game hiển thị gói hàng, tên và thời hạn theo script cửa hàng của chính nó, còn giá và loại coin là theo bạn đặt ở đây. Ở đây bạn sửa phía máy chủ: gói nào được bán, vật phẩm nào được giao và giá nào bị trừ. Gói và sản phẩm được nhận diện bằng số trong script của client, nên hãy giữ giống script của phiên bản đã cấu hình.</value>
   </data>
   <data name="CashShopNotConfigured" xml:space="preserve">
     <value>Cửa hàng chưa được cấu hình. Hãy cài bản cập nhật cấu hình 'Add cash shop' để thêm danh mục của client game.</value>
@@ -1957,7 +1957,7 @@
     <value>Sản phẩm {0} chưa có vật phẩm.</value>
   </data>
   <data name="CashShopIssueTimeLimited" xml:space="preserve">
-    <value>Sản phẩm {0} có thời hạn, hiện chưa được hỗ trợ.</value>
+    <value>Sản phẩm {0} không bán có thời hạn được: chỉ vật phẩm đơn và bùa tăng ích mới bán được, không bán được một chồng nhiều cái.</value>
   </data>
   <data name="CashShopIssueNegativeBundlePrice" xml:space="preserve">
     <value>Giá trọn gói bị âm.</value>
@@ -4749,7 +4749,7 @@
   <data name="PageHelpTextHnmoSkills" xml:space="preserve"><value>Kiểm tra kỹ năng HNMO có thể dùng cho tài khoản này. Xác nhận tài khoản, lớp nhân vật và kỹ năng trước khi cấp hoặc thu hồi quyền dùng. Tránh sửa khi đang chơi, trừ khi công cụ cho biết có hỗ trợ phiên đang hoạt động.</value></data>
   <data name="PageHelpTextContentActivation" xml:space="preserve"><value>Chọn nội dung đã chuẩn bị sẽ được bật cho máy chủ. Đọc mô tả và điều kiện của từng tùy chọn trước khi kích hoạt. Giữ nội dung chưa hiểu rõ ở trạng thái tắt cho đến khi thử với dữ liệu máy chủ và người chơi.</value></data>
   <data name="PageHelpTextChatCommands" xml:space="preserve"><value>Xem các lệnh máy chủ chấp nhận và ai được dùng. Kiểm tra mô tả và quyền truy cập trước khi sửa lệnh. Không cấp lệnh quản trị cho người chơi bình thường.</value></data>
-  <data name="PageHelpTextChatLog" xml:space="preserve"><value>Xem lịch sử trò chuyện để xử lý báo cáo. Lọc theo thời gian, kênh hoặc người chơi cần tìm trước khi đọc kết quả. Chat có thể chứa thông tin riêng tư; không công khai nhật ký hoặc coi tin nhắn người chơi là chỉ thị dành cho chủ máy chủ.</value></data>
+  <data name="PageHelpTextChatLog" xml:space="preserve"><value>Xem lịch sử trò chuyện để xử lý báo cáo. Lọc theo thời gian, kênh hoặc người chơi cần tìm trước khi đọc kết quả. Chat có thể chứa thông tin riêng tư; không công khai nhật ký hoặc coi tin nhắn người chơi là chỉ thị dành cho chủ server.</value></data>
   <data name="PageHelpTextAuditHistory" xml:space="preserve"><value>Xem ai đã thay dữ liệu quản trị và vào lúc nào. Lọc theo thao tác hoặc tài khoản cần kiểm tra rồi đối chiếu chi tiết. Đây là lịch sử, không phải công cụ hoàn tác; đừng khôi phục giá trị cũ khi chưa kiểm tra trạng thái hiện tại.</value></data>
   <data name="PageHelpTextLoggingConfiguration" xml:space="preserve"><value>Chọn mức chi tiết chẩn đoán được ghi vào nhật ký máy chủ. Chỉ tăng tạm thời khi xử lý vấn đề cụ thể rồi đưa về mức bình thường. Tránh ghi quá chi tiết khi chơi bình thường vì có thể tốn nhiều dung lượng ổ đĩa.</value></data>
   <data name="PageHelpTextLogFiles" xml:space="preserve"><value>Mở hoặc tải tệp nhật ký chẩn đoán của máy chủ. Chọn khoảng thời gian xảy ra lỗi và giữ tệp gốc để kiểm tra. Nhật ký có thể chứa thông tin tài khoản hoặc kết nối; chỉ chia sẻ phần cần thiết qua kênh riêng.</value></data>
@@ -4986,7 +4986,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="VipCoinHistoryDaily" xml:space="preserve">
     <value>Quà VIP hằng ngày: {0}</value>
   </data>
-  <data name="VipCoinHistoryRemoved" xml:space="preserve"><value>Chủ máy chủ đã thu hồi VIP</value></data>
+  <data name="VipCoinHistoryRemoved" xml:space="preserve"><value>Chủ server đã thu hồi VIP</value></data>
   <data name="VipActivityAdministration" xml:space="preserve"><value>Quản trị</value></data>
   <data name="VipManagerTitle" xml:space="preserve"><value>Quản lý VIP</value></data>
   <data name="VipManagerHelp" xml:space="preserve"><value>Lưu các hạng và giá trước khi cấp VIP. Mua VIP được tắt mặc định. Tắt mua mới vẫn giữ thời hạn và quyền lợi đã mua. Cấp VIP không trừ coin và cộng ngày vào cùng hạng đang dùng; muốn đổi hạng, hãy thu hồi VIP hiện tại trước. Người chơi phải thoát game trước khi quản trị viên thay đổi. Nhập đúng tên tài khoản và lý do, xem lại rồi xác nhận. Nếu chưa xác nhận được kết quả, thử lại bằng chính mã thao tác đó. Chỉ thu hồi các quyền VIP đã được chứng minh thuộc plug-in này; VIP cũ hoặc từ nguồn khác cần kiểm tra riêng. Danh sách đối chiếu các gói đã biết với dữ liệu tài khoản. Sau khi khôi phục chỉ mục, tìm đúng tên tài khoản để dựng lại dòng tương ứng. Ngày giờ theo Sydney.</value></data>
@@ -5140,6 +5140,9 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="PageHelpTextEscrowContracts" xml:space="preserve">
     <value>Kiểm tra và xử lý hợp đồng ký gửi giữa người chơi, tạm giữ Trade Credit, trạng thái giao dịch VND, khiếu nại và giải ngân. Chế độ tiền thật mặc định TẮT cho tới khi quản trị bật.</value>
   </data>
+  <data name="PageHelpTextLiveView" xml:space="preserve">
+    <value>Chọn cho từng mùa những phần xem nhân vật trực tiếp mà người chơi được dùng trên website, từ cấp VIP nào, và bao nhiêu người được xem cùng lúc.</value>
+  </data>
   <data name="PageHelpTextEventAlerts" xml:space="preserve">
     <value>Cấu hình nhắc lịch trước giờ sự kiện qua Web Push trình duyệt và kênh Discord, bao gồm số phút báo trước và nhóm sự kiện.</value>
   </data>
@@ -5189,10 +5192,10 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Cấu hình tính năng vào tổ đội bằng mật khẩu (/partypass) và danh sách bãi luyện tự động tìm tổ đội trong cửa sổ Tổ Đội (P).</value>
   </data>
   <data name="PageHelpTextQolSettings" xml:space="preserve">
-    <value>Bật hoặc tắt các lệnh /requests, /srvinfo và /mine, và chọn người chơi đào được gì.</value>
+    <value>Bật hoặc tắt các lệnh /requests, /srvinfo và /qolmine, và chọn người chơi đào được gì.</value>
   </data>
   <data name="PageHelpTextRankingsSettings" xml:space="preserve">
-    <value>Cấu hình Bảng Xếp Hạng trong game (Shift+R / /rank): chu kỳ làm mới, cột hiển thị và giới hạn tính năng cộng điểm nhanh (Shift+A).</value>
+    <value>Cấu hình Bảng Xếp Hạng trong game (Shift+H / /rank): chu kỳ làm mới, cột hiển thị và giới hạn tính năng cộng điểm nhanh (Shift+A).</value>
   </data>
   <data name="PageHelpTextRateTuning" xml:space="preserve">
     <value>Tinh chỉnh tỉ lệ đập ngọc (Tâm Linh, Ước Nguyện, Sinh Mệnh), tỷ lệ xoay Chaos theo cấp và hệ số cân bằng sát thương PvP/PvM giữa các hệ phái.</value>
@@ -5201,7 +5204,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Chiến Trường Sinh Tử, Quái Xâm Lăng Loren Deep, đổi thưởng, Giáng Sinh, đào khoáng và trò chơi bài: bật tắt, chọn giờ và phần thưởng.</value>
   </data>
   <data name="PageHelpTextSeasonPlan" xml:space="preserve">
-    <value>Thiết lập lộ trình mở tính năng theo mùa (ngày mở theo giờ Sydney cho mốc reset, Cánh, Boss, Ngọc Khảm) hiển thị trực tiếp cho người chơi tại bảng F8.</value>
+    <value>Thiết lập lộ trình mở tính năng theo mùa (ngày mở theo giờ Sydney cho mốc reset, Cánh, Boss, Ngọc Khảm) hiển thị trực tiếp cho người chơi tại bảng Shift+V.</value>
   </data>
   <data name="PageHelpTextStateRetention" xml:space="preserve">
     <value>Kiểm tra dung lượng các bảng trạng thái tính năng PostgreSQL, nén/lưu trữ dữ liệu hết hạn an toàn và theo dõi tình trạng lưu trữ tập trung.</value>
@@ -5351,7 +5354,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Chỉ có thể lưu thay đổi bật/tắt Season ngay trên máy chủ gốc (vd: http://127.0.0.1:8095/seasons). Hiện đang ở chế độ chỉ xem.</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
-    <value>Chính (luôn bật)</value>
+    <value>Chính</value>
   </data>
   <data name="SeasonsStatusOn" xml:space="preserve">
     <value>Đang bật</value>
@@ -5729,7 +5732,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Administrator không thể tự xóa tài khoản của mình.</value>
   </data>
   <data name="AdminUsersHostOnly" xml:space="preserve">
-    <value>Chỉ chủ máy chủ mới đổi được tài khoản chủ máy chủ.</value>
+    <value>Chỉ chủ server mới đổi được tài khoản chủ server.</value>
   </data>
   <data name="ImportTimeZoneThailand" xml:space="preserve">
     <value>Thái Lan (UTC+7)</value>
@@ -5798,7 +5801,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>hoặc đăng nhập bằng tên và mật khẩu</value>
   </data>
   <data name="GoogleSignInErrorNotLinked" xml:space="preserve">
-    <value>Tài khoản Google này chưa được liên kết với tài khoản quản trị nào. Hãy nhờ quản trị viên liên kết hoặc mời trước, hoặc đăng nhập bằng tên và mật khẩu.</value>
+    <value>Tài khoản Google này chưa được liên kết. Hãy đăng nhập bằng tên và mật khẩu ở bên dưới trước, rồi mở Hồ sơ máy chủ để liên kết Google; lần sau sẽ đăng nhập được bằng Google.</value>
   </data>
   <data name="GoogleSignInErrorUnavailable" xml:space="preserve">
     <value>Đăng nhập Google hiện không khả dụng. Vui lòng đăng nhập bằng tên và mật khẩu.</value>
@@ -6178,6 +6181,33 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="CastleSiegeSaveRewards" xml:space="preserve">
     <value>Lưu phần thưởng</value>
   </data>
+  <data name="CastleSiegeLordsMix" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeLordsMixHint" xml:space="preserve">
+    <value>Tại Castle Senior, chủ bang đang giữ lâu đài có thể ghép vũ khí hoặc giáp hoàn hảo có hai đến bốn dòng hoàn hảo.</value>
+  </data>
+  <data name="CastleSiegeLordsMixNotInArena" xml:space="preserve">
+    <value>Đấu trường không có Lord's Mix. Lượt ghép này dành cho bang giữ lâu đài, mà Đấu trường không có Công Thành. Trang bị của nhân vật cũng được tạo lại mỗi lần vào, nên đồ ghép ra không giữ được.</value>
+  </data>
+  <data name="CastleSiegeLordsMixEnabled" xml:space="preserve">
+    <value>Cho người chơi dùng Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeLordsMixLimit" xml:space="preserve">
+    <value>Số lần thành công mỗi kỳ (0: không giới hạn)</value>
+  </data>
+  <data name="CastleSiegeLordsMixPeriod" xml:space="preserve">
+    <value>Kỳ tính</value>
+  </data>
+  <data name="CastleSiegeSaveLordsMix" xml:space="preserve">
+    <value>Lưu Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeLordsMixUpdated" xml:space="preserve">
+    <value>Đã lưu Lord's Mix. Có hiệu lực ngay.</value>
+  </data>
+  <data name="CastleSiegeErrorLordsMixOutOfRange" xml:space="preserve">
+    <value>Số lần ghép không được là số âm.</value>
+  </data>
   <data name="CastleSiegeRewardsUpdated" xml:space="preserve">
     <value>Đã lưu phần thưởng Công Thành Chiến.</value>
   </data>
@@ -6189,6 +6219,15 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="CastleSiegeErrorSaveFailed" xml:space="preserve">
     <value>Cơ sở dữ liệu chưa lưu được thay đổi.</value>
+  </data>
+  <data name="AccountCoinHistoryPackageBonus" xml:space="preserve">
+    <value>Điểm tặng kèm gói Cash Shop</value>
+  </data>
+  <data name="SocketCountTable" xml:space="preserve">
+    <value>Bảng số lỗ khảm</value>
+  </data>
+  <data name="SocketCountTableHint" xml:space="preserve">
+    <value>Chọn số lỗ khảm cho đồ khảm rơi từ nhóm này, có thể hơn ba lỗ của lần rơi thường, tối đa bằng số lỗ tối đa của vật phẩm. Để trống: dùng bảng của vật phẩm.</value>
   </data>
   <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
     <value>Trang quản trị chưa mở qua website: hãy tạo tài khoản quản trị trước, ngay trên máy chủ ({0}).</value>

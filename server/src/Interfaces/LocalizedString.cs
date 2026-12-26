@@ -19,6 +19,7 @@ using System.Text;
 /// Entries starting with "@" are metadata and never a translation, e.g. "Lorencia||zh-CN=勇者大陆||@src=MapNames/Lorencia||@stamp=1a2b3c4d".
 /// They identify the source of the texts (<see cref="SourceKey"/>) and allow to detect later changes (<see cref="SourceStamp"/>).
 /// </summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(LocalizedStringJsonConverter))]
 public readonly struct LocalizedString : IEquatable<LocalizedString>
 {
     /// <summary>

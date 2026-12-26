@@ -88,7 +88,7 @@ public static class LauncherLocalization
             ["UpdateModalTitle"] = ("Client Update Ready", "Có bản cập nhật mới"),
             ["UpdateModalMessage"] = ("Version {0} is available ({1}). Install now before joining the realm?", "Phiên bản {0} đã sẵn sàng ({1}). Cập nhật ngay trước khi vào game?"),
             ["UpdateModalProceed"] = ("Update now", "Cập nhật ngay"),
-            ["ErrorGameMissing"] = ("Game binary (HNMO-game.app / Main) was not found in the client folder.", "Không tìm thấy tệp chạy game (HNMO-game.app / Main) trong thư mục client."),
+            ["ErrorGameMissing"] = ("Game binary (HNMO-game.app / Main) was not found in the client folder. Run Verify & repair game files or reinstall the client.", "Không tìm thấy tệp chạy game (HNMO-game.app / Main) trong thư mục client. Hãy chạy Kiểm tra & sửa tệp game hoặc cài lại client."),
             ["ErrorLaunchFailed"] = ("Unable to start the game client: {0}", "Không thể khởi chạy game: {0}"),
             ["ProgressVerifying"] = ("Verifying game files ({0}%)…", "Đang kiểm tra tệp game ({0}%)…"),
             ["ProgressDownloading"] = ("Downloading update ({0}%)…", "Đang tải bản cập nhật ({0}%)…"),

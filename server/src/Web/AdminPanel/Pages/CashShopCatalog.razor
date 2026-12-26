@@ -153,6 +153,52 @@
                     @L("The order comes from the shop files of the game client, which finds a package by its number (#). So a saved number stays the same.", "Thứ tự lấy từ tệp cửa hàng của client, và client tìm gói theo số (#). Vì vậy số đã lưu được giữ nguyên.")
                 </p>
 
+                <div class="cashshop-sale-all mb-3" id="cashshop-sale-all">
+                    @if (this._saleQuestion is { } putOnSale)
+                    {
+                        <div class="cashshop-confirm-bar" id="cashshop-sale-question" role="alert">
+                            <span class="small fw-semibold">@this.SaleQuestion(putOnSale)</span>
+                            <button type="button"
+                                    title="@L("Change these packages and save", "Đổi các gói này và lưu")"
+                                    class="btn btn-sm btn-primary"
+                                    id="cashshop-sale-confirm"
+                                    disabled="@this._isSavingSale"
+                                    @onclick="this.ConfirmSaleForFilteredAsync">
+                                @(putOnSale ? L("Yes, put on sale", "Đồng ý, mở bán") : L("Yes, take off sale", "Đồng ý, ngừng bán"))
+                            </button>
+                            <button type="button"
+                                    title="@L("Change nothing", "Không đổi gì")"
+                                    class="btn btn-sm btn-outline-secondary"
+                                    id="cashshop-sale-cancel"
+                                    disabled="@this._isSavingSale"
+                                    @onclick="() => this._saleQuestion = null">
+                                @L("Cancel", "Hủy")
+                            </button>
+                        </div>
+                    }
+                    else
+                    {
+                        var notOnSale = this.PackagesToPutOnSale.Count;
+                        var onSale = this.PackagesToTakeOffSale.Count;
+                        <button type="button"
+                                title="@L("Players can then buy every package which the search and filters find", "Người chơi sẽ mua được mọi gói mà ô tìm kiếm và bộ lọc tìm thấy")"
+                                class="btn btn-sm btn-outline-secondary"
+                                id="cashshop-put-on-sale"
+                                disabled="@(notOnSale == 0)"
+                                @onclick="() => this._saleQuestion = true">
+                            @L($"Put all filtered packages on sale ({notOnSale})", $"Mở bán mọi gói đang lọc ({notOnSale})")
+                        </button>
+                        <button type="button"
+                                title="@L("Players can then no longer buy the packages which the search and filters find", "Người chơi sẽ không mua được các gói mà ô tìm kiếm và bộ lọc tìm thấy nữa")"
+                                class="btn btn-sm btn-outline-secondary"
+                                id="cashshop-take-off-sale"
+                                disabled="@(onSale == 0)"
+                                @onclick="() => this._saleQuestion = false">
+                            @L($"Take all filtered packages off sale ({onSale})", $"Ngừng bán mọi gói đang lọc ({onSale})")
+                        </button>
+                    }
+                </div>
+
                 @{
                     var allFiltered = this.FilteredPackages;
                     var visiblePackages = this.PagedPackages;

@@ -41,6 +41,22 @@ public sealed class SavedServerEntry
     [JsonPropertyName("logoHash")]
     public string? LogoHash { get; set; }
 
+    /// <summary>Gets or sets the optional brand accent hex color (<c>#RRGGBB</c>).</summary>
+    [JsonPropertyName("accentColor")]
+    public string? AccentColor { get; set; }
+
+    /// <summary>Gets or sets the optional brand background hex color (<c>#RRGGBB</c>).</summary>
+    [JsonPropertyName("backgroundColor")]
+    public string? BackgroundColor { get; set; }
+
+    /// <summary>Gets or sets the optional brand panel hex color (<c>#RRGGBB</c>).</summary>
+    [JsonPropertyName("panelColor")]
+    public string? PanelColor { get; set; }
+
+    /// <summary>Gets or sets the optional brand text hex color (<c>#RRGGBB</c>).</summary>
+    [JsonPropertyName("textColor")]
+    public string? TextColor { get; set; }
+
     /// <summary>Gets or sets the optional tagline/slogan displayed under the selected server.</summary>
     [JsonPropertyName("tagline")]
     public string? Tagline { get; set; }

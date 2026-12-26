@@ -144,7 +144,7 @@ internal class RankSixToNineClassNodesTest
         Assert.That(gameConfiguration.Skills.First(s => s.Number == (short)SkillNumber.MeteorStrengthener).MasterDefinition!.TargetAttribute, Is.Null);
         Assert.That(gameConfiguration.Skills.First(s => s.Number == (short)SkillNumber.DarkSideMastery).MasterDefinition!.MinimumLevel, Is.EqualTo(10));
         var darkSide = gameConfiguration.Skills.First(s => s.Number == (short)SkillNumber.DarkSideStrengthener);
-        Assert.That(gameConfiguration.Skills.First(s => s.Number == (short)SkillNumber.DarkSideMastery).Range, Is.EqualTo(darkSide.Range + 1));
+        Assert.That(gameConfiguration.Skills.First(s => s.Number == (short)SkillNumber.DarkSideMastery).Range, Is.EqualTo(darkSide.Range + 2));
     }
 
     private static float DisplayAt(Skill skill, int level) => new SkillEntry { Skill = skill, Level = level }.CalculateDisplayValue();

@@ -16,6 +16,7 @@ using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Services;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Creates accounts and changes offline accounts without exposing credentials.</summary>
 /// <param name="persistence">The persistence provider.</param>
@@ -24,13 +25,15 @@ using HNMO.Web.AdminPanel.Services;
 /// <param name="executor">The authorization and audit service.</param>
 /// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
 /// <param name="finalDeletion">Optional final deletion over the databases of all seasons.</param>
+/// <param name="logger">Optional logger.</param>
 public sealed class AccountWriteOperations(
     IPersistenceContextProvider? persistence,
     IDataSource<GameConfiguration>? configurations,
     ILoginServer login,
     AdminOperationExecutor executor,
     ISharedPersistenceContextProvider? sharedPersistence = null,
-    IFinalAccountDeletion? finalDeletion = null)
+    IFinalAccountDeletion? finalDeletion = null,
+    ILogger<AccountWriteOperations>? logger = null)
 {
     private static readonly SemaphoreSlim[] RegistrationLocks = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
@@ -383,6 +386,15 @@ public sealed class AccountWriteOperations(
                 foreach (var name in loginNames.Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     await this.RequireOfflineAsync(name).ConfigureAwait(false);
+                    if (await HNMO.Interfaces.AuctionAccountGuardRegistry.HasOpenExposureAsync(name, cancellationToken).ConfigureAwait(false))
+                    {
+                        throw new AdminOperationException(
+                            CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                                ? $"Tài khoản '{name}' đang có đấu giá hoặc vật phẩm/tiền chờ nhận nên chưa thể xóa."
+                                : $"Account '{name}' has active item auctions or unclaimed auction items/payouts and cannot be deleted yet.",
+                            AdminOperationErrorKind.InvalidInput);
+                    }
+
                     var account = await context.GetAccountByLoginNameAsync(name, cancellationToken).ConfigureAwait(false);
                     if (account is null)
                     {
@@ -506,7 +518,8 @@ public sealed class AccountWriteOperations(
                 var (_, _, context) = await this.OpenSharedContextAsync(cancellationToken).ConfigureAwait(false);
                 using var contextScope = context;
                 var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
-                if (account is not null)
+                var leftoversDeleted = true;
+                if (account is not null && (record.DeletedAccountId is null || account.GetId() == record.DeletedAccountId.Value))
                 {
                     if (IsOldNoteOfTheCleanUp(record))
                     {
@@ -519,17 +532,53 @@ public sealed class AccountWriteOperations(
                     }
 
                     await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
+                    if (await HNMO.Interfaces.AuctionAccountGuardRegistry.HasOpenExposureAsync(account.LoginName, cancellationToken).ConfigureAwait(false))
+                    {
+                        throw new AdminOperationException(
+                            CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                                ? $"Tài khoản '{record.LoginName}' đang có đấu giá hoặc vật phẩm/tiền chờ nhận nên chưa thể xóa vĩnh viễn."
+                                : $"Account '{record.LoginName}' has active item auctions or unclaimed auction items/payouts and cannot be permanently deleted yet.",
+                            AdminOperationErrorKind.InvalidInput);
+                    }
+
                     if (AccountOpenBusiness.Find(record.LoginName, now) is { } open)
                     {
                         throw new AdminOperationException(TextOf(open, record.LoginName), AdminOperationErrorKind.InvalidInput);
                     }
 
+                    var accountId = account.GetId();
+                    var charIds = account.Characters.Select(c => c.GetId()).ToList();
+                    var charNames = account.Characters.Select(c => c.Name).Where(n => !string.IsNullOrEmpty(n)).ToList();
+                    record.DeletedAccountId = accountId;
+                    record.DeletedCharacterIds = charIds;
+                    record.DeletedCharacterNames = charNames;
+                    AccountDeletionStore.Upsert(record);
+
                     await context.DeleteAsync(account).ConfigureAwait(false);
                     await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                    if (HNMO.Interfaces.AuctionStoreRegistry.Current is { } auctionStore)
+                    {
+                        await auctionStore.DeleteAccountRowsAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    leftoversDeleted = await this.TryDeleteLeftoversAsync(record.LoginName, accountId, charIds, charNames, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    leftoversDeleted = await this.TryDeleteLeftoversAsync(
+                        record.LoginName,
+                        record.DeletedAccountId ?? Guid.Empty,
+                        record.DeletedCharacterIds ?? [],
+                        record.DeletedCharacterNames ?? [],
+                        cancellationToken).ConfigureAwait(false);
                 }
 
                 AccountDeletionStore.RecordPurgedTombstone(record.LoginName, now);
-                AccountDeletionStore.Remove(record.LoginName);
+                if (leftoversDeleted)
+                {
+                    AccountDeletionStore.Remove(record.LoginName);
+                }
+
                 return AdminReadResult.From(new { loginName = record.LoginName, status = "permanently_deleted" });
             },
             cancellationToken);
@@ -566,7 +615,7 @@ public sealed class AccountWriteOperations(
                 foreach (var record in expired)
                 {
                     var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
-                    if (account is not null)
+                    if (account is not null && (record.DeletedAccountId is null || account.GetId() == record.DeletedAccountId.Value))
                     {
                         if (IsOldNoteOfTheCleanUp(record))
                         {
@@ -579,6 +628,12 @@ public sealed class AccountWriteOperations(
                             continue;
                         }
 
+                        if (await HNMO.Interfaces.AuctionAccountGuardRegistry.HasOpenExposureAsync(account.LoginName, cancellationToken).ConfigureAwait(false))
+                        {
+                            kept.Add(record.LoginName);
+                            continue;
+                        }
+
                         await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
                         if (AccountOpenBusiness.Find(record.LoginName, now) is { } open)
                         {
@@ -586,7 +641,38 @@ public sealed class AccountWriteOperations(
                             continue;
                         }
 
+                        var accountId = account.GetId();
+                        var charIds = account.Characters.Select(c => c.GetId()).ToList();
+                        var charNames = account.Characters.Select(c => c.Name).Where(n => !string.IsNullOrEmpty(n)).ToList();
+                        record.DeletedAccountId = accountId;
+                        record.DeletedCharacterIds = charIds;
+                        record.DeletedCharacterNames = charNames;
+                        AccountDeletionStore.Upsert(record);
+
                         await context.DeleteAsync(account).ConfigureAwait(false);
+                        await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                        var leftoversDeleted = await this.TryDeleteLeftoversAsync(record.LoginName, accountId, charIds, charNames, cancellationToken).ConfigureAwait(false);
+
+                        AccountDeletionStore.RecordPurgedTombstone(record.LoginName, now);
+                        if (leftoversDeleted)
+                        {
+                            AccountDeletionStore.Remove(record.LoginName);
+                        }
+
+                        purged.Add(record.LoginName);
+                        continue;
+                    }
+
+                    var retryOk = await this.TryDeleteLeftoversAsync(
+                        record.LoginName,
+                        record.DeletedAccountId ?? Guid.Empty,
+                        record.DeletedCharacterIds ?? [],
+                        record.DeletedCharacterNames ?? [],
+                        cancellationToken).ConfigureAwait(false);
+                    AccountDeletionStore.RecordPurgedTombstone(record.LoginName, now);
+                    if (retryOk)
+                    {
+                        AccountDeletionStore.Remove(record.LoginName);
                     }
 
                     purged.Add(record.LoginName);
@@ -595,11 +681,6 @@ public sealed class AccountWriteOperations(
                 if (purged.Count > 0)
                 {
                     await SaveAsync(context, cancellationToken).ConfigureAwait(false);
-                    foreach (var name in purged)
-                    {
-                        AccountDeletionStore.RecordPurgedTombstone(name, now);
-                        AccountDeletionStore.Remove(name);
-                    }
                 }
 
                 return AdminReadResult.From(new { purged, kept, postponed });
@@ -739,6 +820,13 @@ public sealed class AccountWriteOperations(
             return TextOf(open, record.LoginName);
         }
 
+        if (await HNMO.Interfaces.AuctionAccountGuardRegistry.HasOpenExposureAsync(record.LoginName, cancellationToken).ConfigureAwait(false))
+        {
+            return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                ? $"Tài khoản '{record.LoginName}' đang có đấu giá hoặc vật phẩm/tiền chờ nhận nên chưa thể xóa vĩnh viễn."
+                : $"Account '{record.LoginName}' has active item auctions or unclaimed auction items/payouts and cannot be permanently deleted yet.";
+        }
+
         // Written before the first season, so that nobody restores half an account after an interruption.
         var isFirstTry = record.FinalDeletionStartedAtUtc is null;
         record.FinalDeletionStartedAtUtc ??= now;
@@ -758,6 +846,31 @@ public sealed class AccountWriteOperations(
         AccountDeletionStore.RecordPurgedTombstone(record.LoginName, now);
         AccountDeletionStore.Remove(record.LoginName);
         return null;
+    }
+
+    private async ValueTask<bool> TryDeleteLeftoversAsync(
+        string loginName,
+        Guid accountId,
+        IReadOnlyList<Guid> characterIds,
+        IReadOnlyList<string> characterNames,
+        CancellationToken cancellationToken)
+    {
+        if (finalDeletion is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            await finalDeletion.DeleteLeftoversAsync(loginName, accountId, characterIds, characterNames, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogWarning(ex, "Final account leftover cleanup failed for {LoginName}; tombstone recorded and cleanup remains retryable.", loginName);
+            System.Diagnostics.Trace.TraceWarning($"Final account leftover cleanup failed for '{loginName}': {ex.Message}");
+            return false;
+        }
     }
 
     /// <summary>Validates that permanent account purge is allowed in the current hosting topology.</summary>

@@ -48,6 +48,9 @@ public:
     void SetPriceSeqFirst();              // ��Ű�� ������ ù��° ���� ��ȣ�� ��ġ
     bool GetPriceSeqFirst(int& PriceSeq); // ��Ű�� ������ ù��° ���� ��ȣ�� �������� ���� ���� ��ȣ�� �̵�
     bool IsGiftable() const { return GiftFlag == 184; }
+    // The option whose price the shop's list shows; 0 for a package with one price.
+    const std::vector<int>& ProductSeqs() const { return ProductSeqList; }
+    int GetFirstPriceSeq() const { return PriceCount > 1 && !PriceSeqList.empty() ? PriceSeqList.front() : 0; }
     bool GetPriceSeqNext(int& PriceSeq);  // ���� ��ȣ �������� ���� ��ġ�� �̵�
 
 public:

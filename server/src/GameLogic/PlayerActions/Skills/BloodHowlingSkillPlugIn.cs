@@ -13,7 +13,7 @@ using HNMO.PlugIns;
 /// 120000).
 /// </summary>
 [PlugIn]
-[Display(Name = "Blood Howling skill", Description = "Blood Howling (master skill of the Fist Master): for 60 seconds, attack skills can make the target bleed; cool time 2 minutes.")]
+[Display(Name = nameof(PlugInResources.BloodHowlingSkillPlugIn_Name), Description = nameof(PlugInResources.BloodHowlingSkillPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("232169E8-62F3-45CA-A908-FE4FFE69A76F")]
 public class BloodHowlingSkillPlugIn : CooldownSkillPlugInBase
 {

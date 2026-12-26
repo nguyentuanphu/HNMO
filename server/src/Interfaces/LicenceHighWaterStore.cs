@@ -15,7 +15,7 @@ using System.Threading;
 /// <summary>
 /// Persists monotonic Hub-verified time (<c>lastHubUtc</c>) and durable withdrawal/legacy-retirement flags
 /// strictly for <b>paid licences</b> outside <c>save/developer-hub.json</c> (1.0.9 Task L3).
-/// Free hosts (no licence) never read or write this store.
+/// A free host has one record here, without a licence: when the notice time of the functions for linked hosts began.
 /// <list type="bullet">
 ///   <item><description>Windows: DPAPI (<c>DataProtectionScope.LocalMachine</c>) under <c>%ProgramData%\HNMO\licence-hw</c>.</description></item>
 ///   <item><description>Linux/macOS: mode-<c>0600</c> HMAC-SHA256 tied to OS machine id + non-machine-derivable secret (<c>HNMO_LICENCE_HW_SECRET</c>, <c>$CREDENTIALS_DIRECTORY/hnmo-hw-secret</c>, or <c>.hw.key</c> in the state directory, never <c>/tmp</c> or <c>/var/tmp</c>).</description></item>

@@ -12,6 +12,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CastleSiege.NPC;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Pathfinding;
 using HNMO.PlugIns;
@@ -277,6 +278,12 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
         var configuration = gameContext.Configuration.CastleSiegeConfiguration;
         if (configuration is not { Enabled: true })
         {
+            return;
+        }
+
+        if (!HostFeatureSource.IsAllowed(HostFeatureKeys.CastleSiege) && (this._siege is not { } running || !IsBattlePhase(running)))
+        {
+            // This host doesn't have the siege. A battle which runs already is played to its end.
             return;
         }
 
@@ -709,6 +716,12 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
                 context.NextMiniMapUpdateUtc = utcNow + MiniMapUpdateInterval;
                 break;
             case CastleSiegeState.End:
+                if (!isStartup)
+                {
+                    // The owner of the new cycle may use the Lord's Mix again. At a startup, the context already did it.
+                    await context.ResetLordsMixCountAsync(context.StateStartTimeUtc).ConfigureAwait(false);
+                }
+
                 await CastleSiegeCrownMechanics.CheckResultAsync(context).ConfigureAwait(false);
                 if (!isStartup)
                 {

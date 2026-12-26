@@ -90,6 +90,11 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     public bool IsAvailableToPick => this._availableToPick;
 
     /// <summary>
+    /// Gets a value indicating whether a monster dropped the item when it died.
+    /// </summary>
+    public bool IsMonsterDrop { get; init; }
+
+    /// <summary>
     /// Gets the item.
     /// </summary>
     public Item Item { get; }
@@ -137,7 +142,7 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     /// <param name="wasItemPersisted">If set to <c>true</c>, the item exists on the database (see <see cref="PlayerItemExtensions.ReleaseItemForDrop"/>).</param>
     /// <returns>The dropped item.</returns>
     public static DroppedItem LostBy(Item item, Point position, GameMap map, Player dropper, IEnumerable<Player>? participants = null, bool wasItemPersisted = false)
-        => HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial)
+        => item.IsBoundToOwner()
             ? new(item, position, map, dropper, dropper.GetAsEnumerable(), wasItemPersisted)
             : new(item, position, map, dropper, participants, wasItemPersisted) { OwnersOnly = participants is not null };
 
@@ -177,7 +182,7 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
 
         // K3: a bound item on the ground (a quest or registration reward that didn't fit the bag) is never free for
         // anyone after the owner time: only a named owner may pick it up.
-        if (this._namedOwners is not null && !this._namedOwners.Contains(player) && HNMO.Interfaces.GiftItemRegistry.IsBound(this.Item.Serial))
+        if (this._namedOwners is not null && !this._namedOwners.Contains(player) && this.Item.IsBoundToOwner())
         {
             return (false, stackTarget);
         }

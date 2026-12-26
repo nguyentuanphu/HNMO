@@ -11,6 +11,8 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Bunit;
 using Microsoft.AspNetCore.Hosting;
+using HNMO.GameLogic;
+using HNMO.Integrity;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence;
@@ -97,6 +99,23 @@ public sealed class WebsiteAppearancePageTests
         this._context.Dispose();
         CultureInfo.CurrentUICulture = this._oldCulture;
         Directory.Delete(this._pictureFolder, true);
+    }
+
+    /// <summary>A host without the community pages reads that the website doesn't show them; the settings stay open.</summary>
+    [Test]
+    public void SaysWhenTheWebsiteDoesNotShowThem()
+    {
+        HostFeatureSource.Use(now => new HostFeatureRules(false, null, now));
+        try
+        {
+            var cut = this._context.Render<WebsiteAppearance>();
+            cut.WaitForAssertion(() => Assert.That(cut.Find("#host-function-community-pages a").GetAttribute("href"), Is.EqualTo("host-profile")), Timeout);
+            Assert.That(cut.FindAll("#wa-save"), Is.Not.Empty);
+        }
+        finally
+        {
+            HostFeatureSource.Use(null);
+        }
     }
 
     /// <summary>All six themes are shown with a preview and their names; the saved one is chosen and marked.</summary>

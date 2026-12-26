@@ -12,7 +12,7 @@ using HNMO.PlugIns;
 /// 1 minute (the suites' <c>Delay</c> 60000).
 /// </summary>
 [PlugIn]
-[Display(Name = "Iron Defense skill", Description = "Iron Defense (master skill of the Lord Emperor): more defense and health for 10 seconds, cool time 1 minute.")]
+[Display(Name = nameof(PlugInResources.IronDefenseSkillPlugIn_Name), Description = nameof(PlugInResources.IronDefenseSkillPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8EA1DF50-9331-4F0B-A946-F03BC575070C")]
 public class IronDefenseSkillPlugIn : CooldownSkillPlugInBase
 {

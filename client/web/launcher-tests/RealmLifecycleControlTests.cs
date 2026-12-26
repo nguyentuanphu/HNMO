@@ -651,11 +651,11 @@ public sealed class RealmLifecycleControlTests
         // Step 1: update-notice (save-players) request times out.
         {
             var logger = new CapturingLogger<GameLauncher>();
-            GameLauncher.GracefulSaveTimeout = TimeSpan.FromMilliseconds(350);
+            GameLauncher.GracefulSaveTimeout = TimeSpan.FromMilliseconds(900);
             GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(5);
             await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
             Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
-            env.SetDirective("s6", "update-notice-delay-ms", "2000");
+            env.SetDirective("s6", "update-notice-delay-ms", "5000");
 
             var outcome = await env.Launcher.StopRealmOutcomeAsync("s6").ConfigureAwait(false);
             Assert.That(outcome.State, Is.EqualTo(RealmOperationState.Failed));
@@ -666,11 +666,11 @@ public sealed class RealmLifecycleControlTests
         // Step 2: /api/internal/shutdown (shutdown-and-save) request times out.
         {
             var logger = new CapturingLogger<GameLauncher>();
-            GameLauncher.GracefulSaveTimeout = TimeSpan.FromMilliseconds(350);
+            GameLauncher.GracefulSaveTimeout = TimeSpan.FromMilliseconds(900);
             GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(5);
             await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
             Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
-            env.SetDirective("s6", "save-delay-ms", "2000");
+            env.SetDirective("s6", "save-delay-ms", "5000");
 
             var outcome = await env.Launcher.StopRealmOutcomeAsync("s6").ConfigureAwait(false);
             Assert.That(outcome.State, Is.EqualTo(RealmOperationState.Failed));
@@ -682,7 +682,7 @@ public sealed class RealmLifecycleControlTests
         {
             var logger = new CapturingLogger<GameLauncher>();
             GameLauncher.GracefulSaveTimeout = TimeSpan.FromSeconds(5);
-            GameLauncher.GracefulStopTimeout = TimeSpan.FromMilliseconds(350);
+            GameLauncher.GracefulStopTimeout = TimeSpan.FromMilliseconds(900);
             await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
             Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
             env.SetDirective("s6", "hang-on-shutdown", string.Empty);

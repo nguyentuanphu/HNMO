@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.GiftBox;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Properties;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -87,6 +88,7 @@ public sealed class GiftBoxNoticePlugIn : IPlayerStateChangedPlugIn, IPeriodicTa
 
         state.NextCheckUtc = now + CheckInterval;
         var dispatch = new GiftBoxDispatch(this.Rows);
+        dispatch.NoteCoins(CashShopFeaturePlugIn.GivesNewCoins, now);
         var sends = dispatch.ReadLatestSendIds(CheckedLetters);
         if (state.KnownSends is not { } known)
         {

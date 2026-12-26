@@ -14,6 +14,8 @@
 #include "UI/Hnmo/HnmoGiftBoxWindow.h"
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
+#include "UI/Hnmo/HnmoStatWindows.h"
+#include "UI/Hnmo/HnmoWindowList.h"
 
 // Defined in Winmain.cpp; only ever declared at file scope (see MainScene.cpp).
 extern int LoadingWorld;
@@ -1904,9 +1906,11 @@ bool CSystem::Update()
     // Before any window syncs its document: see ResumeMainSceneDocuments().
     UI::RmlBridge::ResumeMainSceneDocuments();
     UI::Placement::Update();
+    mu::ui::hnmo::KeepOneHnmoWindow();
     mu::ui::hnmo::CHnmoVipWindow::Instance().Tick();
     mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().Tick();
     mu::ui::hnmo::CHnmoArenaWindow::Instance().Tick();
+    mu::ui::hnmo::CHnmoAddStatsWindow::Instance().Tick();
 
     if (m_pNewItemMng)
     {

@@ -5,6 +5,7 @@
 
 import { canvasContext2d, failureWaits, loadImage, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { nativeLineHeightPx, nativeTextPx, nativeTextPxInBox, uiScale, dockTop } from './nativeText.js';
+import { placeSeasonNineDocked } from './seasonNineLayout.js';
 
 export const PANEL_WIDTH = 190;   // the docked windows' width
 const REFRESH_MS = 200;
@@ -96,6 +97,13 @@ export function syncImages(doc: RmlDocument): void {
 /** Docks a document's #panel at the right edge, scaled like the other right-docked windows. */
 export function dockRight(doc: RmlDocument): number {
   const panel = doc.$('#panel');
+  if (panel) {
+    const s9Scale = placeSeasonNineDocked(doc, panel);
+    if (s9Scale !== null) {
+      panel.style.pointerEvents = 'auto';
+      return s9Scale;
+    }
+  }
   const scale = screenScale();
   doc.setScale(scale);
   if (panel) {

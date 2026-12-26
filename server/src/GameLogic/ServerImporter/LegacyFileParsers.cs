@@ -663,6 +663,9 @@ public static class LegacyFileParsers
                 OptionLevel = option,
                 ExcellentFlags = (byte)(exc & 0x3F),
                 AncientFlags = ancient,
+                HasGuardianOption = (catByte & 0x08) != 0,
+                HarmonyByte = blob[offset + 10],
+                SocketBytes = blob[(offset + 11)..(offset + 16)],
             });
         }
 

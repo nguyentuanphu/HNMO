@@ -27,6 +27,7 @@ public partial class Leftovers : ComponentBase
     private CombiningLeftoversConfiguration? _configuration;
     private IReadOnlyList<LeftoversLogEntry> _logs = [];
     private bool _isActive;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
     private int _seasonCap;
@@ -110,8 +111,8 @@ public partial class Leftovers : ComponentBase
     {
         var admin = Math.Max(1, c.MaxBoxLevel);
         var opens = c.ExchangeNpcNumber > 0
-            ? string.Format(L("Players press F10 or click {0}.", "Người chơi bấm F10 hoặc bấm vào {0}."), this._words.Name(GamePictureKind.Npc, 0, c.ExchangeNpcNumber))
-            : L("Players press F10.", "Người chơi bấm F10.");
+            ? string.Format(L("Players press Shift+O or click {0}.", "Người chơi bấm Shift+O hoặc bấm vào {0}."), this._words.Name(GamePictureKind.Npc, 0, c.ExchangeNpcNumber))
+            : L("Players press Shift+O.", "Người chơi bấm Shift+O.");
         var boxes = this._seasonCap > 0 && this._seasonCap < admin
             ? string.Format(L("They can make boxes up to +{0} now, because the Season Plan allows no more; your own limit is +{1}.", "Hiện ghép được hộp tới +{0} vì Lộ trình mùa giải chưa cho cao hơn; giới hạn của bạn là +{1}."), this._seasonCap, admin)
             : string.Format(L("They can make boxes up to +{0}.", "Có thể ghép hộp tới +{0}."), admin);
@@ -193,6 +194,7 @@ public partial class Leftovers : ComponentBase
                 default).ConfigureAwait(true);
 
             this._isActive = isActive;
+            this._edit = PlugInSettingsEdit.Of(typeof(CombiningLeftoversPlugIn), saved, this._isActive);
             this._words = new GameWords(await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true));
             var cfg = saved ?? new CombiningLeftoversConfiguration();
             cfg = JsonSerializer.Deserialize<CombiningLeftoversConfiguration>(JsonSerializer.Serialize(cfg)) ?? new CombiningLeftoversConfiguration();
@@ -231,25 +233,7 @@ public partial class Leftovers : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(CombiningLeftoversPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<CombiningLeftoversConfiguration>(this.PersistenceContextProvider, typeof(CombiningLeftoversPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved Combining Leftovers.", "Đã lưu Đổi đồ dư."));
             await this.LoadAsync().ConfigureAwait(true);

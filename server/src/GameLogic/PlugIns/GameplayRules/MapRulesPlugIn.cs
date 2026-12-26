@@ -15,7 +15,7 @@ using HNMO.PlugIns;
 /// Enforces per-map PvP on/off, PK penalty exemption, EXP bonus %, item drop %, and zen drop % (ROADMAP 14.1).
 /// </summary>
 [PlugIn]
-[Display(Name = "Per-map gameplay rules", Description = "Overrides PvP, PK penalty, EXP, item drop, and zen drop percentages per map.")]
+[Display(Name = nameof(PlugInResources.MapRulesPlugIn_Name), Description = nameof(PlugInResources.MapRulesPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("2E6F3A91-8D4B-4C7E-9A15-6B8D0E4C1F32")]
 public sealed class MapRulesPlugIn :
     IFeaturePlugIn,

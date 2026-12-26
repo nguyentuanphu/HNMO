@@ -353,6 +353,7 @@ public class S6EventsTests
         var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
         player.SelectedCharacter!.Name = "Rummy";
         var active = Activate(gameContext, this.CreateConfiguration());
+        active.IsSeasonNineRealm = () => true;
         S6EventsStore.Open(this._statePath).SaveMuRummyGame("Rummy", MuRummyEngine.CreateNewGame(max => max - 1));
 
         Assert.That(await active.HandleRummyPacketAsync(player, "{\"action\":\"throw\",\"slots\":[2],\"rev\":9}").ConfigureAwait(false), Is.False);

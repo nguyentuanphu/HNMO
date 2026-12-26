@@ -22,7 +22,14 @@ public sealed record SharedPlugInSettingRecord(
     Guid TypeId,
     bool IsActive,
     string? CustomConfiguration,
-    DateTime UpdatedUtc);
+    DateTime UpdatedUtc)
+{
+    /// <summary>
+    /// Gets a value indicating whether the host saved it on the Shared Host. Else it was only taken over from the season
+    /// which was the main one before (without a real time), and each season uses its own until the host saves it there.
+    /// </summary>
+    public bool IsSavedByHost => this.UpdatedUtc > DateTime.UnixEpoch;
+}
 
 /// <summary>
 /// Reads and writes host- and website-wide plug-in settings shared across standalone host and realm processes.
@@ -59,6 +66,12 @@ public interface ISharedPlugInSettingsStore
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><see langword="true"/> if a row was deleted; otherwise <see langword="false"/>.</returns>
     Task<bool> DeleteAsync(Guid typeId, CancellationToken cancellationToken = default);
+
+    /// <summary>Gets the time of the newest change, so that a program which follows the settings reads them only after one.</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The time; <see langword="null"/>, when there are no settings.</returns>
+    async Task<DateTime?> GetLastChangeAsync(CancellationToken cancellationToken = default)
+        => (await this.GetAllAsync(cancellationToken).ConfigureAwait(false)).Max(row => (DateTime?)row.UpdatedUtc);
 }
 
 /// <summary>

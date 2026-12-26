@@ -379,6 +379,8 @@ const K5_NON_SHIPPED_EXACT = new Set([
 ]);
 const K5_NARROW_ALLOWLIST = [
   { relPath: "client/web/public/fonts/DejaVuSans-LICENSE", url: `https://dejavu-fonts.${GH_IO}/` },
+  { relPath: "client/web/public/fonts/NotoSerif-LICENSE", url: `https://${GH_COM}/notofonts/latin-greek-cyrillic` },
+  { relPath: "client/web/public/fonts/BeVietnamPro-LICENSE", url: `https://${GH_COM}/bettergui/BeVietnamPro` },
   { relPath: "client/web/public/vendor/three/examples/jsm/loaders/KTX2Loader.js", url: `https://${GH_COM}/mrdoob/three.js/pull/22928` },
   { relPath: "client/web/public/vendor/three/examples/jsm/utils/WorkerPool.js", url: `https://${GH_COM}/deepkolos` },
   { relPath: "client/src/bin/fonts/DejaVuSans-LICENSE", url: `https://dejavu-fonts.${GH_IO}/` },

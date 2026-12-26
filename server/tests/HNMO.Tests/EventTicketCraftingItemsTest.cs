@@ -74,6 +74,43 @@ public class EventTicketCraftingItemsTest
         Assert.That(new DevilSquareTicketCrafting().TryGetRequiredItems(player, out _, out _), Is.EqualTo(CraftingResult.IncorrectMixItems));
     }
 
+    /// <summary>Talismans of Luck add one percent for each piece, at most ten, and only what the mix can use is taken.</summary>
+    /// <param name="pieces">The pieces in the machine.</param>
+    /// <param name="isIllusionTemple">Whether it's the ticket whose chance is limited to 80 %.</param>
+    /// <param name="taken">The pieces which are taken.</param>
+    /// <returns>The task.</returns>
+    [TestCase(4, false, 4)]
+    [TestCase(25, false, 10)]
+    [TestCase(10, true, 10)]
+    public async Task TalismansOfLuckRaiseTheChanceAsync(int pieces, bool isIllusionTemple, int taken)
+    {
+        var player = isIllusionTemple
+            ? await CreatePlayerWithIllusionTempleItemsAsync().ConfigureAwait(false)
+            : await CreatePlayerWithMixItemsAsync(1, 1, 1).ConfigureAwait(false);
+        BaseEventTicketCrafting crafting = isIllusionTemple ? new IllusionTempleTicketCrafting() : new DevilSquareTicketCrafting();
+        Assert.That(crafting.TryGetRequiredItems(player, out _, out var rateWithout), Is.Null);
+        var talisman = CreateDefinition(14, 53, "Talisman of Luck");
+        talisman.Durability = 50;
+        await AddAsync(player, 3, talisman, pieces).ConfigureAwait(false);
+
+        Assert.That(crafting.TryGetRequiredItems(player, out var links, out var rate), Is.Null);
+
+        Assert.That(rate - rateWithout, Is.EqualTo(taken));
+        Assert.That(links.Last().GetTakenPieces().Single().Pieces, Is.EqualTo(taken));
+    }
+
+    private static async ValueTask<Player> CreatePlayerWithIllusionTempleItemsAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.GameContext.Configuration.Items.Add(CreateDefinition(13, 51, "Scroll of Blood"));
+        await AddAsync(player, 0, CreateDefinition(13, 49, "Old Scroll"), 1).ConfigureAwait(false);
+        var covenant = CreateDefinition(13, 50, "Illusion Sorcerer Covenant");
+        player.GameContext.Configuration.Items.Add(covenant);
+        await AddAsync(player, 1, covenant, 1).ConfigureAwait(false);
+        await AddAsync(player, 2, CreateDefinition(12, 15, "Jewel of Chaos"), 1).ConfigureAwait(false);
+        return player;
+    }
+
     private static async ValueTask<Player> CreatePlayerWithMixItemsAsync(int eyes, int keys, int jewels)
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);

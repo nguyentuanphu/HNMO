@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
+  </resheader>
+  <data name="LordsMixExcellentOptionCount" xml:space="preserve">
+    <value>Số dòng hoàn hảo (Lord's Mix)</value>
+  </data>
+  <data name="LordsMixExcellentOptionCountDescription" xml:space="preserve">
+    <value>Số dòng hoàn hảo của vật phẩm hoàn hảo nhận từ Lord's Mix: hai, ba hoặc bốn, tỷ lệ bằng nhau.</value>
+  </data>
+  <data name="FruitLevel" xml:space="preserve">
+    <value>Cấp trái cây</value>
+  </data>
+  <data name="FruitLevelDescription" xml:space="preserve">
+    <value>Cấp của trái cây khi ghép trái cây, từ 0 đến 4: cấp càng cao càng hiếm.</value>
+  </data>
+</root>

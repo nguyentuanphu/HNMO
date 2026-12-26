@@ -386,7 +386,7 @@ public class LoginAction
         {
             kind = "folderSeat",
             messageEn = "This server can't take players yet: another game server on the same computer is still running or has just stopped. Please try again in about two minutes. If you still see this message then, tell the host.",
-            messageVi = "Máy chủ này chưa nhận người chơi được: một máy chủ game khác trên cùng máy tính vẫn đang chạy hoặc vừa mới tắt. Hãy thử lại sau khoảng hai phút. Nếu lúc đó vẫn thấy thông báo này, hãy báo cho chủ máy chủ.",
+            messageVi = "Máy chủ này chưa nhận người chơi được: một máy chủ game khác trên cùng máy tính vẫn đang chạy hoặc vừa mới tắt. Hãy thử lại sau khoảng hai phút. Nếu lúc đó vẫn thấy thông báo này, hãy báo cho chủ server.",
         });
         await player.InvokeViewPlugInAsync<IHnmoBanNoticeViewPlugIn>(v => v.SendBanNoticeAsync(payload)).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
@@ -481,7 +481,7 @@ public class LoginAction
     /// <returns><c>true</c>, when the player holds the registration of the account now.</returns>
     private async ValueTask<bool> StopOfflineSessionAndReserveAsync(Player player, IGameServerContext gameServerContext, string username)
     {
-        if (!await this.WaitForOfflineSessionStopAsync(player, username, () => gameServerContext.OfflinePlayerManager.StopAsync(username).AsTask()).ConfigureAwait(false))
+        if (!await this.WaitForOfflineSessionStopAsync(player, username, () => gameServerContext.OfflinePlayerManager.StopForOwnerAsync(username).AsTask()).ConfigureAwait(false))
         {
             return false;
         }
@@ -943,7 +943,7 @@ public class LoginAction
 
         try
         {
-            await player.GameContext.OfflinePlayerManager.StopAsync(username).ConfigureAwait(false);
+            await player.GameContext.OfflinePlayerManager.StopForOwnerAsync(username).ConfigureAwait(false);
             var account = await player.PersistenceContext.GetAccountByLoginNameAsync(username).ConfigureAwait(false);
             if (account is null)
             {
@@ -994,6 +994,10 @@ public class LoginAction
     {
         await player.SetAccountAsync(account).ConfigureAwait(false);
         player.Logger.LogDebug("Login successful, username: [{Username}].", username);
+        if (!account.IsBot && !account.IsTemplate && !player.IsTemplatePlayer)
+        {
+            HubStatistics.NoteLogin();
+        }
 
         if (player.IsTemplatePlayer)
         {

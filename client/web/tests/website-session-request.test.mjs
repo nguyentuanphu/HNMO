@@ -75,3 +75,25 @@ test('installSessionTransport preserves activePortalSeason query pinning for all
     globalThis.BroadcastChannel = originalGlobals.BroadcastChannel;
   }
 });
+
+test('a session without a password (Google sign-in) leads to the sign-in form, not into an error', async () => {
+  const names = ['window', 'location', 'sessionStorage', 'localStorage', 'BroadcastChannel', 'fetch'];
+  const originals = Object.fromEntries(names.map(name => [name, globalThis[name]]));
+  let session = { authenticated: true, authMethod: 'google' };
+  const answer = async input => (String(input).endsWith('/portal/session')
+    ? new Response(JSON.stringify(session), { status: 200 })
+    : new Response('{"error":"password_required"}', { status: 403 }));
+  const storage = { getItem: () => null, setItem() {}, removeItem() {} };
+  Object.assign(globalThis, { BroadcastChannel: undefined, sessionStorage: storage, localStorage: storage, fetch: answer });
+  globalThis.window = { fetch: answer, dispatchEvent() {}, addEventListener() {}, removeEventListener() {} };
+  globalThis.location = new URL('https://host.test/account.html');
+  try {
+    const mod = await import(`../public/js/websiteSession.js?google=${Date.now()}`);
+    assert.equal(await mod.hasWebsiteSession(), false);
+    assert.equal(await mod.requestLoginTicket(), 'signed-out');
+    session = { authenticated: true, authMethod: 'password' };
+    assert.equal(await mod.hasWebsiteSession(), true);
+  } finally {
+    Object.assign(globalThis, originals);
+  }
+});

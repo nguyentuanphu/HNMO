@@ -283,7 +283,7 @@ public class MagicEffectsList : AsyncDisposable
     /// </summary>
     public async ValueTask ClearEffectsAfterDeathAsync()
     {
-        var effectsToRemove = this.GetActiveEffectsSnapshot().Where(effect => effect.Definition.StopByDeath).ToList();
+        var effectsToRemove = this.GetActiveEffectsSnapshot().Where(effect => effect.Definition.StopByDeath && !effect.IsPurchased).ToList();
         foreach (var effect in effectsToRemove)
         {
             await effect.DisposeAsync().ConfigureAwait(false);
@@ -434,6 +434,12 @@ public class MagicEffectsList : AsyncDisposable
         if (magicEffect.Value > effect.Value)
         {
             // no de-buffing allowed
+            return false;
+        }
+
+        if (magicEffect.IsPurchased && !effect.IsPurchased)
+        {
+            // The time which was bought must not become shorter.
             return false;
         }
 

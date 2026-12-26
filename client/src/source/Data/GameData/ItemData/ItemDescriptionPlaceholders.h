@@ -72,6 +72,7 @@ enum class TooltipValue : unsigned char
     BundleCount,
     ClassName,  // a text
     ExpireDate, // a text
+    TimeLeft,   // a text
     Count,
 };
 // The built-in value of that name, or nothing for another name.

@@ -23,6 +23,7 @@ using HNMO.GameLogic.PlugIns.Economy;
 using HNMO.GameLogic.PlugIns.EventAlerts;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.PlugIns.GiftCodes;
+using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.PlugIns.PlayerRanking;
 using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
@@ -338,6 +339,39 @@ public sealed class PageUndoTests
         var cut = page.Render<BankTopUps>("#bank-rate");
         cut.Find("#bank-rate").Change("200");
         SaveAndUndo(page, cut, "#bank-save");
+    }
+
+    /// <summary>The bank page says which coins the season still owes, and nothing when there are none.</summary>
+    [Test]
+    public void BankTopUpsShowsOwedCoins()
+    {
+        var now = new DateTime(2026, 12, 25, 6, 0, 0, DateTimeKind.Utc);
+        var owed = new UnpaidCoinGrantStore(null);
+        UnpaidCoinGrantStore.CurrentForTests = owed;
+        try
+        {
+            using var page = new EasyPageHarness<IFeaturePlugIn, BankTopUpPlugIn, BankTopUpConfiguration>(_ => new());
+            page.Context.Services.AddSingleton(services => new BankTopUpService(
+                new CashShopCoinService(services.GetRequiredService<IPersistenceContextProvider>(), services.GetRequiredService<IDataSource<GameConfiguration>>()),
+                NullLogger<BankTopUpService>.Instance,
+                BankTopUpPendingStore.Open(page.File)));
+            Assert.That(page.Render<BankTopUps>("#bank-rate").FindAll("#owed-coins"), Is.Empty);
+
+            owed.Add(new CoinGrant("player1", CashShopCoinType.WCoinC, 50, "reward", "r1"), "test", now);
+            owed.Add(new CoinGrant("player2", CashShopCoinType.WCoinP, 70, "reward", "r2"), "test", now);
+            owed.KeepWithoutAccount("r2", now);
+            var text = page.Render<BankTopUps>("#owed-coins").Find("#owed-coins").TextContent;
+            Assert.Multiple(() =>
+            {
+                Assert.That(text, Does.Contain(": 2."));
+                Assert.That(text, Does.Contain("player1: 50 WCoinC (it couldn't be saved)").Or.Contain("player1: 50 WCoinC (không lưu được)"));
+                Assert.That(text, Does.Contain("player2: 70 WCoinP (there is no account with this name)").Or.Contain("player2: 70 WCoinP (không có tài khoản tên này)"));
+            });
+        }
+        finally
+        {
+            UnpaidCoinGrantStore.CurrentForTests = null;
+        }
     }
 
     /// <summary>A feature which is off by its own hidden setting, for example after copying from another season, is shown as off.</summary>

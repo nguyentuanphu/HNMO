@@ -472,14 +472,14 @@ public sealed class C5LoginLimitsAndTestToolsTests
                 "Test accounts must be hidden from rankings");
 
             // 50 bots running 10 simulated minutes (600 ticks @ 1/s) with 0 errors
-            HNMO.GameLogic.Bots.BotLimit.LinkCheck = () => false;
+            HNMO.GameLogic.Bots.BotLimit.MaximumForTests = () => 10;
             try
             {
                 Assert.Throws<InvalidOperationException>(() => service.StartBots(1, [0], TestBotBehaviour.Wander, startBackgroundTimer: false), "no linked account");
             }
             finally
             {
-                HNMO.GameLogic.Bots.BotLimit.LinkCheck = () => true;
+                HNMO.GameLogic.Bots.BotLimit.MaximumForTests = () => null;
             }
 
             var started = service.StartBots(50, [0, 3], TestBotBehaviour.Wander, startBackgroundTimer: false);

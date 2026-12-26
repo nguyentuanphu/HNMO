@@ -647,9 +647,9 @@ void CHnmoGuideWindow::SyncContent()
     std::vector<GuideSectionItem> sections{
         {Tx("Controls", "Điều khiển"),
          Tx("M: Warp | I/V: Inventory | C: Character | Z: Auto play | F1: Help. "
-            "U opens the window menu, with all HNMO windows; Alt+G opens the mailbox with your gifts.",
+            "U opens the window menu, with all HNMO windows. Press F1 twice for the key of each window.",
             "M: Dịch chuyển | I/V: Túi đồ | C: Nhân vật | Z: Treo máy | F1: Trợ giúp. "
-            "Phím U mở menu cửa sổ, có đủ các cửa sổ HNMO; Alt+G mở hộp thư nhận quà.")},
+            "Phím U mở menu cửa sổ, có đủ các cửa sổ HNMO. Bấm F1 hai lần để xem phím của từng cửa sổ.")},
         {Tx("Getting Started", "Bắt đầu chơi"),
          Tx("Equip your starter weapon, talk to Elf Soldier for quests, and follow the New-player guide.",
             "Trang bị vũ khí khởi đầu, nói chuyện với Elf Soldier để nhận nhiệm vụ và theo hướng dẫn tân thủ.")},

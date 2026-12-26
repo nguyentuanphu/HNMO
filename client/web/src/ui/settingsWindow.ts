@@ -12,10 +12,12 @@
 // kept in the browser (localStorage 'hnmo.settings'; the volumes in the audio system's own key)
 // and applied when the page loads.
 
+import { ensureGameArt, gameArtStyle, gameButtonLook } from './gameArt.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { currentSeason } from '../dataRoot.js';
 import { audioSystem, MAX_VOLUME_LEVEL } from '../audio/audioSystem.js';
 import { fittedPanelScale, setUiScalePercent, typographyScale } from './nativeText.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { setWordFilter, wordFilterOn } from '../game/chatExtras.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import {
@@ -28,6 +30,7 @@ import {
   canPromptInstall, iosInstallInstructions, isIosSafari, isServiceWorkerSupported,
   isStandalonePwa, onInstallPromptChange, triggerInstallPrompt,
 } from './pwaInstall.js';
+import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 const STORAGE_KEY = 'hnmo.settings';
 export const TEXT_SCALES = [0.85, 1, 1.2];
@@ -156,9 +159,6 @@ const EXTRA_CSS = `
 .option-row, .option-tab-btn, .option-close-btn, .option-dropdown-option, .option-dropdown-value, .level-gauge-hit { pointer-events: auto; }
 .level-gauge-hit { touch-action: none; }
 .hnmo-left-out { display: none !important; }
-/* The performance report's button: the window's own dropdown box look. */
-.hnmo-perf-button { pointer-events: auto; cursor: pointer; padding: 0.15rem 0.8rem; border: 1px solid #8a6a30; background: rgba(0, 0, 0, 0.45); color: #ffe9a8; }
-.hnmo-perf-button:hover { background: rgba(80, 60, 20, 0.6); }
 /* The UI size list (8 sizes) opens upward: it stays below the tabs and scrolls. */
 .option-opens-up .option-dropdown-list { max-height: 7.5em; overflow-y: auto; pointer-events: auto; }
 `;
@@ -268,9 +268,9 @@ export class SettingsWindow {
     document.getElementById('settingsButton')?.addEventListener('click', () => { void this.toggle(); });
     window.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && this.doc) { this.close(); return; }
-      if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+      if (isTyping(event)) return;
       const key = event.key.toLowerCase();
-      if (key === 'o' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void this.toggle(); return; }
+      if (isPlainKey(event, 'O')) { event.preventDefault(); void this.toggle(); return; }
       if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (key === 'p') {
         event.preventDefault();
@@ -290,7 +290,7 @@ export class SettingsWindow {
         this.setQuality({ hideWingsPets: enable });
         this.update();
         this.showPerfToast('Hide wings & pets', 'Ẩn cánh và thú cưng', enable);
-      } else if (key === 'e') {
+      } else if (key === 'r') {
         event.preventDefault();
         const enable = !this.settings.quality.reducedEffects;
         this.setQuality({ reducedEffects: enable });
@@ -332,7 +332,9 @@ export class SettingsWindow {
     Object.assign(doc.host.style, { position: 'fixed', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '60' });
     const style = document.createElement('style');
     style.textContent = EXTRA_CSS;
-    doc.host.shadowRoot?.append(style);
+    doc.host.shadowRoot?.append(style, gameArtStyle(`${gameButtonLook('.hnmo-perf-button')}
+.hnmo-perf-button { border-width: 0 10px; }
+.hnmo-community-row a { color: token(accent-gold); }`));
     this.doc = doc;
     this.leaveOut(doc);
     this.addExtras(doc);
@@ -364,6 +366,30 @@ export class SettingsWindow {
   private place(): void {
     const panel = this.doc?.root;
     if (!panel) return;
+    const frame = this.doc?.seasonNine;
+    if (frame) {
+      const shell = this.doc?.$('#opt_shell') ?? panel;
+      const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
+      const width = frame.width * unit;
+      const height = frame.height * unit;
+      const scroll = isShortLandscape();
+      const scale = scroll ? (frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit) : fittedPanelScale(width, height, typographyScale());
+      const effective = scale * unit;
+      this.doc?.setScale(effective);
+      Object.assign(shell.style, {
+        position: 'absolute',
+        left: '50%',
+        top: '50%',
+        right: 'auto',
+        bottom: 'auto',
+        maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+        overflowY: scroll ? 'auto' : '',
+        overflowX: scroll ? 'hidden' : '',
+        transform: `translate(-50%, -50%) scale(${effective.toFixed(3)})`,
+        transformOrigin: 'center center',
+      });
+      return;
+    }
     const scale = fittedPanelScale(440, 310, typographyScale());
     this.doc?.setScale(scale);
     panel.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
@@ -464,10 +490,11 @@ export class SettingsWindow {
     if (!this.toastEl) {
       this.toastEl = document.createElement('div');
       this.toastEl.id = 'hnmo-perf-toast';
+      this.toastEl.className = 'hnmo-scoreboard';
+      ensureGameArt();
       Object.assign(this.toastEl.style, {
         position: 'fixed', top: '48px', left: '50%', transform: 'translateX(-50%)', zIndex: '95',
-        padding: '6px 14px', borderRadius: '6px', background: 'rgba(12, 18, 28, 0.88)', border: '1px solid #8a6a30',
-        color: '#ffe9a8', fontSize: '13px', pointerEvents: 'none', transition: 'opacity 0.2s',
+        pointerEvents: 'none', transition: 'opacity 0.2s',
       });
       document.body.append(this.toastEl);
     }
@@ -555,7 +582,7 @@ export class SettingsWindow {
         this.update();
       });
       hideWingsPets.row.id = 'hnmo_hide_wings_pets';
-      const reducedEffects = checkboxRow('Fewer skill and item effects (Alt+E)', () => {
+      const reducedEffects = checkboxRow('Fewer skill and item effects (Alt+R)', () => {
         this.setQuality({ reducedEffects: !this.settings.quality.reducedEffects });
         this.update();
       });
@@ -725,7 +752,7 @@ export class SettingsWindow {
       site.textContent = vi ? 'Trang web HNMO' : 'HNMO website';
       site.title = site.textContent;
       site.setAttribute('aria-label', site.textContent);
-      site.style.cssText = 'color:#d4af37;text-decoration:none;';
+      site.style.cssText = 'text-decoration:none;';
       const dot = document.createElement('span');
       dot.textContent = '·';
       dot.setAttribute('aria-hidden', 'true');
@@ -736,7 +763,7 @@ export class SettingsWindow {
       fb.textContent = 'Facebook';
       fb.title = vi ? 'HNMO trên Facebook' : 'HNMO on Facebook';
       fb.setAttribute('aria-label', fb.title);
-      fb.style.cssText = 'color:#d4af37;text-decoration:none;';
+      fb.style.cssText = 'text-decoration:none;';
       linksRow.append(site, dot, fb);
       if (currentSeason() === 's9') {
         const s9Open = (eventName: string) => () => { this.close(); window.dispatchEvent(new CustomEvent(eventName)); };

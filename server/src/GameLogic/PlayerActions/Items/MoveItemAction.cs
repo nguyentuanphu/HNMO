@@ -41,6 +41,11 @@ public class MoveItemAction
     /// <param name="toStorage">To storage.</param>
     public async ValueTask MoveItemAsync(Player player, byte fromSlot, Storages fromStorage, byte toSlot, Storages toStorage)
     {
+        // No item gets into the mix box of the castle senior while one of its other operations runs.
+        using var seniorBoxLock = toStorage == Storages.ChaosMachine && player.OpenedNpc?.Definition.NpcWindow == NpcWindow.CastleSeniorNPC
+            ? await player.CastleSeniorBoxLock.LockAsync().ConfigureAwait(false)
+            : null;
+
         if (!this.IsMoveAllowed(player, fromStorage, toStorage))
         {
             await player.InvokeViewPlugInAsync<IItemMoveFailedPlugIn>(p => p.ItemMoveFailedAsync(null)).ConfigureAwait(false);
@@ -168,6 +173,18 @@ public class MoveItemAction
         }
     }
 
+    private static bool HasOtherTransformationRingEquipped(IStorage storage, byte targetSlot, Item movingItem)
+    {
+        return (targetSlot != InventoryConstants.Ring1Slot
+                && storage.GetItem(InventoryConstants.Ring1Slot) is { } ring1
+                && !ReferenceEquals(ring1, movingItem)
+                && ring1.IsTransformationRing())
+            || (targetSlot != InventoryConstants.Ring2Slot
+                && storage.GetItem(InventoryConstants.Ring2Slot) is { } ring2
+                && !ReferenceEquals(ring2, movingItem)
+                && ring2.IsTransformationRing());
+    }
+
     /// <summary>
     /// Gets the message to show when the item rules of the item definition don't allow
     /// moving it into the target storage, or <c>null</c> when they do.
@@ -180,11 +197,17 @@ public class MoveItemAction
             return null;
         }
 
+        if (toStorage != Storages.Inventory && item.IsTimeLimited())
+        {
+            // Also not into the vault or a combination: it stays with the character until it ends.
+            return nameof(PlayerMessage.TimeLimitedItemStaysInBag);
+        }
+
         return toStorage switch
         {
-            Storages.Trade when !definition.IsTradable || HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial) => nameof(PlayerMessage.ItemCannotBeTraded),
+            Storages.Trade when !definition.IsTradable || item.IsBoundToOwner() => nameof(PlayerMessage.ItemCannotBeTraded),
             Storages.Vault when !definition.IsStorable => nameof(PlayerMessage.ItemCannotBeStored),
-            Storages.PersonalStore when !definition.IsPersonalStoreSellable || HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial) => nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore),
+            Storages.PersonalStore when !definition.IsPersonalStoreSellable || item.IsBoundToOwner() => nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore),
             _ => null,
         };
     }
@@ -390,7 +413,11 @@ public class MoveItemAction
                     return Movement.None;
                 }
 
-                return Movement.Normal;
+                if (!itemDefinition.IsForbiddenSecondWeapon(storage, toSlot, player.SelectedCharacter?.CharacterClass)
+                    && !(item.IsTransformationRing() && HasOtherTransformationRingEquipped(storage, toSlot, item)))
+                {
+                    return Movement.Normal;
+                }
             }
 
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.YouCantWearThisItem)).ConfigureAwait(false);
@@ -513,6 +540,16 @@ public class MoveItemAction
             return false;
         }
 
+        // The castle senior only has a mix box when it has craftings. Taking an item out is always possible, because the
+        // host may have removed the craftings while the dialog was open.
+        if (toStorage == Storages.ChaosMachine
+            && fromStorage != Storages.ChaosMachine
+            && player.OpenedNpc?.Definition is { NpcWindow: NpcWindow.CastleSeniorNPC } senior
+            && !senior.ItemCraftings.Any())
+        {
+            return false;
+        }
+
         return this.IsStorageContextAllowed(player, fromStorage)
                && this.IsStorageContextAllowed(player, toStorage);
     }
@@ -530,7 +567,7 @@ public class MoveItemAction
             Storages.PersonalStore => state == PlayerState.EnteredWorld && !(player.ShopStorage?.StoreOpen ?? true),
             Storages.Vault => state == PlayerState.NpcDialogOpened && openedWindow == NpcWindow.VaultStorage,
             Storages.Trade => state == PlayerState.TradeOpened,
-            Storages.ChaosMachine => state == PlayerState.NpcDialogOpened && openedWindow == NpcWindow.ChaosMachine,
+            Storages.ChaosMachine => state == PlayerState.NpcDialogOpened && openedWindow is NpcWindow.ChaosMachine or NpcWindow.CastleSeniorNPC,
             Storages.PetTrainer => state == PlayerState.NpcDialogOpened && openedWindow == NpcWindow.PetTrainer,
             Storages.Refinery => state == PlayerState.NpcDialogOpened && openedWindow == NpcWindow.ElphisRefinery,
             Storages.Smelting => state == PlayerState.NpcDialogOpened && openedWindow == NpcWindow.RefineStoneMaking,

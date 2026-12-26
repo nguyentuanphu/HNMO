@@ -137,6 +137,38 @@ internal class PersonalStorePostgreSqlTests
     }
 
     /// <summary>
+    /// Two players buy the same item of a bot at the same moment: one gets it and pays, the other one keeps the Zen.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ABotSellsAnItemOnlyOnceAsync()
+    {
+        var plugIn = new PlugInConfiguration { TypeId = typeof(GameLogic.Bots.BotFeaturePlugIn).GUID, IsActive = true, CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new GameLogic.Bots.BotConfiguration { PersonalStores = true }) };
+        var (seller, first, item) = await this.PrepareAsync("test1", "test2", buyerMoneyInDatabase: 200_000, plugIn, isSimpleGear: true).ConfigureAwait(false);
+        var second = await this.LoadAsync("test3").ConfigureAwait(false);
+        second.Money = 200_000;
+        Assert.That(await second.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        await second.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await seller.AddObserverAsync(second).ConfigureAwait(false);
+        seller.Account!.IsBot = true;
+        var action = new BuyRequestAction();
+
+        await Task.WhenAll(
+            Task.Run(() => action.BuyItemAsync(first, seller, StoreSlot).AsTask()),
+            Task.Run(() => action.BuyItemAsync(second, seller, StoreSlot).AsTask())).ConfigureAwait(false);
+
+        var (buyer, other) = first.Inventory!.Items.Contains(item) ? (first, second) : (second, first);
+        Assert.That(buyer.Inventory!.Items, Does.Contain(item));
+        Assert.That(other.Inventory!.Items, Does.Not.Contain(item));
+        Assert.That(buyer.Money, Is.EqualTo(200_000 - Price));
+        Assert.That(other.Money, Is.EqualTo(200_000));
+        Assert.That(await this.OwnerOfAsync(item.GetId()).ConfigureAwait(false), Is.EqualTo(buyer.Account!.LoginName));
+        Assert.That(await this.MoneyAsync("test2").ConfigureAwait(false) + await this.MoneyAsync("test3").ConfigureAwait(false), Is.EqualTo(400_000 - Price));
+        Assert.That(await this.MoneyAsync("test1").ConfigureAwait(false), Is.EqualTo(Price));
+        Assert.That(await this.ReceiptsAsync("test2").ConfigureAwait(false) + await this.ReceiptsAsync("test3").ConfigureAwait(false), Is.EqualTo(1));
+    }
+
+    /// <summary>
     /// The database refuses the sale (the buyer's Zen there doesn't cover the price): nothing of it is written, and the
     /// item goes back into its store slot with its price, and the Zen back to the buyer.
     /// </summary>
@@ -270,7 +302,7 @@ internal class PersonalStorePostgreSqlTests
 
     private async Task<string?> OwnerOfAsync(Guid itemId)
     {
-        foreach (var login in new[] { "test6", "test7", "test8", "test9" })
+        foreach (var login in new[] { "test1", "test2", "test3", "test6", "test7", "test8", "test9" })
         {
             using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
             var character = (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.Characters.First();
@@ -291,14 +323,14 @@ internal class PersonalStorePostgreSqlTests
     }
 
     // The seller (no Zen) has an open store with a Jewel of Bless for the price; the buyer sees the store.
-    private async Task<(Player Seller, Player Buyer, Item Item)> PrepareAsync(string sellerLogin, string buyerLogin, int buyerMoneyInDatabase)
+    private async Task<(Player Seller, Player Buyer, Item Item)> PrepareAsync(string sellerLogin, string buyerLogin, int buyerMoneyInDatabase, PlugInConfiguration? plugIn = null, bool isSimpleGear = false)
     {
-        var seller = await this.LoadAsync(sellerLogin).ConfigureAwait(false);
+        var seller = await this.LoadAsync(sellerLogin, plugIn).ConfigureAwait(false);
         var buyer = await this.LoadAsync(buyerLogin).ConfigureAwait(false);
         seller.Money = 0;
         buyer.Money = buyerMoneyInDatabase;
 
-        var definition = this._configuration.Items.First(d => d.Group == JewelGroup && d.Number == JewelOfBless);
+        var definition = this._configuration.Items.First(d => isSimpleGear ? d.Group == 0 && d.Number == 1 : d.Group == JewelGroup && d.Number == JewelOfBless);
         Assume.That(definition.IsPersonalStoreSellable && definition.IsTradable, "the test item may be sold in a personal store");
         var item = seller.PersistenceContext.CreateNew<Item>();
         item.Definition = definition;
@@ -315,10 +347,10 @@ internal class PersonalStorePostgreSqlTests
     }
 
     // A fresh game context and player context, with the character selected.
-    private async Task<Player> LoadAsync(string login)
+    private async Task<Player> LoadAsync(string login, PlugInConfiguration? plugIn = null)
     {
         var mapInitializer = new MapInitializer(this._configuration, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
-        var plugInManager = new PlugInManager([], new NullLoggerFactory(), null, null);
+        var plugInManager = new PlugInManager(plugIn is null ? [] : [plugIn], new NullLoggerFactory(), null, null);
         var gameContext = new GameContext(this._configuration, this._contextProvider, mapInitializer, new NullLoggerFactory(), plugInManager, NullDropGenerator.Instance, new ConfigurationChangeMediator());
         mapInitializer.PlugInManager = gameContext.PlugInManager;
         mapInitializer.PathFinderPool = gameContext.PathFinderPool;

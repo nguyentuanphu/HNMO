@@ -14,7 +14,7 @@ when you learn something new about how they work (see the `hnmo` skill).
   Never hard-code a name in visible text: use `gameName()` / `data-game-name`. Code, commits and
   docs still say HNMO.
 - **Time:** read and report all times in Sydney time (Australia/Sydney).
-- **Desktop client paused (owner, 2026-11-28):** do not work on the C++ client and do not mention it in reports. Anything it needs goes into `docs/desktop-client-backlog.md`; the owner will say when to do them all in one pass.
+- **Desktop client (owner, 2026-12-02):** the pause of 2026-11-28 is over; the C++ client is worked on again like the web game.
 - **Same as the desktop:** the web game must do everything the desktop client does, the same
   way. Check each feature against the desktop client's code and data before calling it done.
 - **Art & UI (owner, 2026-12-01):** every button, icon and scrollbar uses the game's own art from the client data. If the client has none, the new art must match its style, and there are no emoji.

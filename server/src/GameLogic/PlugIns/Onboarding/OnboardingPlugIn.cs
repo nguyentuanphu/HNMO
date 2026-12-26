@@ -515,6 +515,12 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
 
         if (player.MagicEffectList.TryGetActiveEffectOfSubType(effectDefinition.SubType) is { } existing)
         {
+            if (existing.IsPurchased)
+            {
+                // The time which the player bought in the cash shop is worth more than the free one.
+                return;
+            }
+
             await existing.DisposeAsync().ConfigureAwait(false);
         }
 

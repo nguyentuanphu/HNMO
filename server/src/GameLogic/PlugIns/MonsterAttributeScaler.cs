@@ -122,11 +122,11 @@ public class MonsterAttributeScaler : IFeaturePlugIn, IObjectAddedToMapPlugIn, I
                 return;
             }
 
-            this._damage.Value = Factor(configuration.DamagePercentage);
-            this._attackRate.Value = Factor(configuration.AttackRatePercentage);
-            this._defenseRate.Value = Factor(configuration.DefenseRatePercentage);
-            this._defense.Value = Factor(configuration.DefensePercentage);
-            this._health.Value = Factor(configuration.HealthPercentage);
+            this._damage.Value = Factor(configuration.Effective(configuration.DamagePercentage));
+            this._attackRate.Value = Factor(configuration.Effective(configuration.AttackRatePercentage));
+            this._defenseRate.Value = Factor(configuration.Effective(configuration.DefenseRatePercentage));
+            this._defense.Value = Factor(configuration.Effective(configuration.DefensePercentage));
+            this._health.Value = Factor(configuration.Effective(configuration.HealthPercentage));
         }
 
         public float Of(AttributeDefinition stat)

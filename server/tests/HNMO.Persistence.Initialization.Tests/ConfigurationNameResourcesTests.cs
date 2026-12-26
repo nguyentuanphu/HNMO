@@ -19,6 +19,23 @@ using Microsoft.Extensions.Logging.Abstractions;
 [NonParallelizable]
 internal class ConfigurationNameResourcesTests
 {
+    /// <summary>
+    /// The keys which only existing databases use: a host may have changed one of the removed Gold Channel packages, so it
+    /// stays in the shop there, and its name has to stay translated.
+    /// </summary>
+    private static readonly string[] KeysOfFormerData =
+    [
+        "CashShopPackageNames/BlueGoldChannelPackage",
+        "CashShopPackageNames/BonusGPGoldChannelTicket30Day",
+        "CashShopPackageNames/BonusGPGoldChannelTicket7Day",
+        "CashShopPackageNames/BracketedGoldChannelTicket",
+        "CashShopPackageNames/GoldChannelTicket",
+        "CashShopPackageNames/PlatinumGoldChannelPackage",
+        "CashShopPackageNames/PremiumService",
+        "CashShopPackageNames/RareItemTicket11",
+        "CashShopPackageNames/RareItemTicket8",
+    ];
+
     private static readonly (string Name, ResourceManager ResourceManager)[] Sources =
     [
         (nameof(CharacterClassNames), CharacterClassNames.ResourceManager),
@@ -48,6 +65,7 @@ internal class ConfigurationNameResourcesTests
         (nameof(QuestNames), QuestNames.ResourceManager),
         (nameof(SkillComboNames), SkillComboNames.ResourceManager),
         (nameof(WarpNames), WarpNames.ResourceManager),
+        (nameof(WeightedValueTableNames), WeightedValueTableNames.ResourceManager),
     ];
 
     /// <summary>The resources are registered as sources, so source keys can be resolved without running an initialization.</summary>
@@ -133,7 +151,121 @@ internal class ConfigurationNameResourcesTests
 
         var allSourceKeys = Sources.SelectMany(source => GetKeys(source.ResourceManager, CultureInfo.InvariantCulture)
             .Select(key => LocalizedStringResources.CreateSourceKey(source.Name, key)));
-        Assert.That(usedSourceKeys, Is.EquivalentTo(allSourceKeys));
+        Assert.That(usedSourceKeys, Is.EquivalentTo(allSourceKeys.Except(KeysOfFormerData)));
+    }
+
+    /// <summary>Every drop item group shown on the item drop page has a Vietnamese description.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EveryDropItemGroupHasVietnameseDescriptionAsync()
+    {
+        ConfigurationNameSources.Register();
+        var vi = CultureInfo.GetCultureInfo("vi");
+        var missing = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var version in new[] { "075", "095d", "097d", "Season6", "Season9" })
+        {
+            var provider = new InMemoryPersistenceContextProvider();
+            DataInitializationBase initializer = version switch
+            {
+                "075" => new Version075.DataInitialization(provider, NullLoggerFactory.Instance),
+                "095d" => new Version095d.DataInitialization(provider, NullLoggerFactory.Instance),
+                "097d" => new Version097d.DataInitialization(provider, NullLoggerFactory.Instance),
+                _ => new VersionSeasonSix.DataInitialization(provider, NullLoggerFactory.Instance),
+            };
+            await initializer.CreateInitialDataAsync(1, false).ConfigureAwait(false);
+            using var context = provider.CreateNewContext();
+            var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            if (version == "Season9")
+            {
+                await new Updates.SeasonNine.SeasonNineMasterTreeUpdatePlugIn(() => true).ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+                await new Updates.SeasonNine.SeasonNineAncientSetsUpdatePlugIn(() => true).ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+                await new Updates.SeasonNine.SeasonNineMonstersUpdatePlugIn(() => true).ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+            }
+
+            if (version is "Season6" or "Season9")
+            {
+                await new Updates.AddCrestOfMonarchDropGroupUpdateSeason6().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+                await new Updates.AddItemDropGroupForJewelsUpdateSeason6().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+                await new Updates.AddKalimaPlugIn().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+                await new Updates.AddRenaItemUpdatePlugIn().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+                await new Updates.AddWhiteWizardInvasionMobsUpdatePlugIn().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+                await new Updates.BossDropsUpdatePlugIn(() => version == "Season9").ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+                await new Updates.CherryBlossomPlayBoxUpdatePlugIn().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+                await new Updates.FixChaosMixesPlugInSeason6().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+            }
+            else if (version == "075")
+            {
+                await new Updates.AddItemDropGroupForJewelsUpdate075().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+            }
+
+            var groups = configuration.DropItemGroups
+                .Concat(configuration.Maps.SelectMany(m => m.DropItemGroups))
+                .Concat(configuration.Monsters.SelectMany(m => m.DropItemGroups))
+                .Concat(configuration.Items.SelectMany(i => i.DropItems));
+            foreach (var group in groups)
+            {
+                var en = group.Description.ValueInNeutralLanguage;
+                if (string.IsNullOrWhiteSpace(en))
+                {
+                    continue;
+                }
+
+                var translated = group.Description.GetTranslation(vi);
+                if (string.IsNullOrWhiteSpace(translated) || string.Equals(translated, en, StringComparison.Ordinal))
+                {
+                    missing.Add($"{version}: {en} (SourceKey={group.Description.SourceKey ?? "none"})");
+                }
+            }
+        }
+
+        Assert.That(missing, Is.Empty, "Drop item groups missing Vietnamese description:\n" + string.Join("\n", missing.OrderBy(x => x, StringComparer.Ordinal)));
+    }
+
+    /// <summary>
+    /// Existing databases get untouched English drop group descriptions replaced with resource texts;
+    /// host-changed texts stay, and a second run changes nothing.
+    /// </summary>
+    /// <param name="season">The season key.</param>
+    /// <returns>The task.</returns>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async Task DropGroupDescriptionsUpdateReplacesUntouchedEnglishAndKeepsOwnTextAsync(string season)
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        DataInitializationBase initializer = season == "classic"
+            ? new Version097d.DataInitialization(provider, NullLoggerFactory.Instance)
+            : new VersionSeasonSix.DataInitialization(provider, NullLoggerFactory.Instance);
+        await initializer.CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+
+        var oldGroup = configuration.DropItemGroups.First();
+        oldGroup.Description = "Crest of Monarch";
+        var customGroup = configuration.DropItemGroups.Skip(1).First();
+        customGroup.Description = "My custom drop group";
+
+        Updates.DropGroupDescriptionsUpdatePlugInBase update = season == "classic"
+            ? new Updates.DropGroupDescriptionsUpdatePlugIn097d()
+            : new Updates.DropGroupDescriptionsUpdatePlugInSeason6();
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+
+        var vi = CultureInfo.GetCultureInfo("vi");
+        Assert.Multiple(() =>
+        {
+            Assert.That(oldGroup.Description.GetTranslation(vi), Is.EqualTo("Huy hiệu của vua"));
+            Assert.That(oldGroup.Description.SourceKey, Is.Not.Null);
+            Assert.That(customGroup.Description.Value, Is.EqualTo("My custom drop group"));
+        });
+
+        var snapshot = oldGroup.Description.Value;
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(oldGroup.Description.Value, Is.EqualTo(snapshot));
+            Assert.That(customGroup.Description.Value, Is.EqualTo("My custom drop group"));
+        });
     }
 
     private static IReadOnlyList<string> GetKeys(ResourceManager resourceManager, CultureInfo culture)

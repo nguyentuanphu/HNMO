@@ -456,6 +456,9 @@
   <data name="MiniGamePlayerKillersCantEnter" xml:space="preserve">
     <value>Sát thủ không được vào!</value>
   </data>
+  <data name="GuildWarIsOff" xml:space="preserve">
+    <value>Guild war đang tắt trên máy chủ này.</value>
+  </data>
   <data name="MiniGameNotDuringGuildWar" xml:space="preserve">
     <value>Không thể vào sự kiện này khi đang chiến tranh guild.</value>
   </data>
@@ -1012,6 +1015,12 @@ Mở rộng hành trang: {18}</value>
   <data name="ShopCurrencyGoblinPoints" xml:space="preserve">
     <value>Goblin Point</value>
   </data>
+  <data name="PlayerShopHarmonyItem" xml:space="preserve">
+    <value>{0} có thuộc tính Đá Tạo Hóa nên không bán được ở cửa hàng cá nhân. Hãy lấy món này ra rồi mở lại.</value>
+  </data>
+  <data name="PlayerShopItemWithoutPrice" xml:space="preserve">
+    <value>Hãy đặt giá cho mọi món đồ trước khi mở cửa hàng.</value>
+  </data>
   <data name="PlayerShopCurrencyNotAllowed" xml:space="preserve">
     <value>Cửa hàng cá nhân không cho phép giá bằng {0}.</value>
   </data>
@@ -1100,7 +1109,7 @@ Mở rộng hành trang: {18}</value>
     <value>Đây là nơi ghép Errtel. Cửa sổ Ngũ Hành cũng mở bằng Ctrl+P.</value>
   </data>
   <data name="MossGambleDisabled" xml:space="preserve">
-    <value>Thương nhân Moss hiện đang đóng cửa.</value>
+    <value>Thương Gia Moss hiện đang đóng cửa.</value>
   </data>
   <data name="MossGambleWon" xml:space="preserve">
     <value>Moss đã trao cho bạn: {0}.</value>
@@ -1198,5 +1207,59 @@ Mở rộng hành trang: {18}</value>
   </data>
   <data name="AccountCharacterSlotsFull" xml:space="preserve">
     <value>Tài khoản đã đạt số lượng nhân vật tối đa.</value>
+  </data>
+  <data name="TimeLimitedItemEnded" xml:space="preserve">
+    <value>{0} của bạn đã hết hạn.</value>
+  </data>
+  <data name="TimeLimitedItemStaysInBag" xml:space="preserve">
+    <value>Vật phẩm này có thời hạn và phải ở lại với nhân vật của bạn cho đến khi hết hạn.</value>
+  </data>
+  <data name="PurchasedBoostIsActive" xml:space="preserve">
+    <value>Bùa mua trong Cash Shop vẫn đang có hiệu lực nên không thể thay thế.</value>
+  </data>
+  <data name="TimedBoostStarted" xml:space="preserve">
+    <value>{0} của bạn đã có hiệu lực cho đến khi hết hạn, kể cả khi bạn offline.</value>
+  </data>
+  <data name="TalismanPlaceSaved" xml:space="preserve">
+    <value>Đã lưu vị trí. Dùng bùa lần nữa để quay lại đây.</value>
+  </data>
+  <data name="TalismanNoPlaceOfDeath" xml:space="preserve">
+    <value>Chưa có vị trí tử vong nào để quay lại.</value>
+  </data>
+  <data name="TalismanNotUsableHere" xml:space="preserve">
+    <value>Không thể dùng bùa ở đây.</value>
+  </data>
+  <data name="CashShopPricesUpdated" xml:space="preserve">
+    <value>Chủ server vừa đổi cửa hàng nên bạn chưa mua gì. Giá mới đã hiện: hãy xem lại rồi mua.</value>
+  </data>
+  <data name="CashShopOpenAgain" xml:space="preserve">
+    <value>Chủ server vừa đổi cửa hàng nên bạn chưa mua gì. Hãy đóng cửa hàng, mở lại và xem giá.</value>
+  </data>
+  <data name="CashShopHigherPriceThanShown" xml:space="preserve">
+    <value>Món này trên máy chủ giá {0} {1}, cao hơn giá game của bạn đang hiện, nên bạn chưa mua gì. Hãy cập nhật game.</value>
+  </data>
+  <data name="CashShopGoblinPointsReceived" xml:space="preserve">
+    <value>Bạn nhận được {0} Goblin Points.</value>
+  </data>
+  <data name="TalismanAlreadyInUse" xml:space="preserve">
+    <value>Một Bùa hộ mệnh của sự cơ động khác đang được sử dụng.</value>
+  </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>Hôm nay người bán này không bán thêm cho bạn nữa (tối đa {0} món mỗi ngày).</value>
+  </data>
+  <data name="ItemCantBeUsedOnThisMap" xml:space="preserve">
+    <value>Không thể dùng vật phẩm này ở bản đồ này.</value>
+  </data>
+  <data name="LordsMixOnlyForCastleOwner" xml:space="preserve">
+    <value>Chỉ chủ bang đang giữ lâu đài mới dùng được Lord's Mix.</value>
+  </data>
+  <data name="LordsMixLimitReached" xml:space="preserve">
+    <value>Đã hết lượt Lord's Mix; bạn có thể dùng lại ở kỳ sau.</value>
+  </data>
+  <data name="LordsMixSwitchedOff" xml:space="preserve">
+    <value>Máy chủ này đã tắt Lord's Mix.</value>
+  </data>
+  <data name="CastleSeniorMixBoxNotEmpty" xml:space="preserve">
+    <value>Hãy lấy hết vật phẩm ra khỏi ô ghép của Castle Senior trước.</value>
   </data>
 </root>

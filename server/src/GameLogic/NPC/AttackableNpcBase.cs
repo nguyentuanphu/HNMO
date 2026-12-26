@@ -127,6 +127,11 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
             skill = new SkillEntry { Skill = ice };
         }
 
+        if (this is Monster monster && attacker is Player { Party: not null } partyMember)
+        {
+            partyMember.RememberAttackedMonster(monster);
+        }
+
         var hitInfo = await attacker.CalculateDamageAsync(this, skill, isCombo, damageFactor).ConfigureAwait(false);
 
         if (skill?.Skill is not { } attackSkill || attackSkill.DamageType != DamageType.Fenrir)
@@ -583,7 +588,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
                 this.Definition.Designation.ValueInNeutralLanguage ?? string.Empty,
                 this.CurrentMap.Definition?.Name.ValueInNeutralLanguage);
 
-            var droppedItem = new DroppedItem(item, dropCoordinates, this.CurrentMap, null, owners);
+            var droppedItem = new DroppedItem(item, dropCoordinates, this.CurrentMap, null, owners) { IsMonsterDrop = true };
             await this.CurrentMap.AddAsync(droppedItem).ConfigureAwait(false);
             activity?.RecordLoot(killer, item, $"Monster={this.Definition.Designation.ValueInNeutralLanguage}");
             await killer.GameContext.PlugInManager.NotifyPlugInsAsync<IMonsterItemDroppedPlugIn>(

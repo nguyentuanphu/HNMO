@@ -180,9 +180,9 @@ public sealed class HubProtocolCompatibilityTests
             Assert.That(simulator.RefreshCalls, Is.EqualTo(2));
         });
 
-        // 7. Expiry boundary check (30 days past latest refresh -> Expired fail closed)
+        // 7. 30 days past the latest refresh: a linked server stays linked while its receipt can't be renewed
         clock.Advance(TimeSpan.FromDays(30));
-        Assert.That(svc.GetStatus().IsLinked, Is.False);
+        Assert.That(svc.GetStatus().IsLinked, Is.True);
 
         // 8. Unlink clears locally first and sends x-hnmo-account: 1 + Bearer token
         var unlink = await svc.UnlinkAsync(CancellationToken.None);

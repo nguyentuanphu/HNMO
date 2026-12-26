@@ -5,6 +5,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HNMO.Interfaces;
+using HNMO.Web;
 
 /// <summary>
 /// Source-generated System.Text.Json metadata for all HNMO.Web bridge endpoint request and response types.
@@ -94,6 +95,31 @@ using HNMO.Interfaces;
 [JsonSerializable(typeof(UpnpPortMappingRequest))]
 [JsonSerializable(typeof(IReadOnlyList<UpnpPortMappingRequest>))]
 [JsonSerializable(typeof(UpnpApplyOptions))]
+[JsonSerializable(typeof(ControlV2ErrorResponse))]
+[JsonSerializable(typeof(ControlV2OperationResponse))]
+[JsonSerializable(typeof(ControlV2RealmStatus))]
+[JsonSerializable(typeof(IReadOnlyList<ControlV2RealmStatus>))]
+[JsonSerializable(typeof(ControlV2CrashWatchSummary))]
+[JsonSerializable(typeof(ControlV2DiskSummary))]
+[JsonSerializable(typeof(ControlV2ScheduledRestartStatus))]
+[JsonSerializable(typeof(ControlV2HostWindowSummary))]
+[JsonSerializable(typeof(ControlV2SharedHostStatus))]
+[JsonSerializable(typeof(ControlV2StatusResponse))]
+[JsonSerializable(typeof(ControlV2PlayerEntry))]
+[JsonSerializable(typeof(ControlV2PlayersResponse))]
+[JsonSerializable(typeof(ControlV2LogsResponse))]
+[JsonSerializable(typeof(ControlV2BackupEntry))]
+[JsonSerializable(typeof(ControlV2BackupsResponse))]
+[JsonSerializable(typeof(ControlV2EmergencyLockRequest))]
+[JsonSerializable(typeof(ControlV2UpdateRequest))]
+[JsonSerializable(typeof(ControlV2RestartRequest))]
+[JsonSerializable(typeof(ControlV2RestoreRequest))]
+[JsonSerializable(typeof(PairedDeviceView))]
+[JsonSerializable(typeof(IReadOnlyList<PairedDeviceView>))]
+[JsonSerializable(typeof(List<PairedDeviceRecord>))]
+[JsonSerializable(typeof(LogFileEntry))]
+[JsonSerializable(typeof(IReadOnlyList<LogFileEntry>))]
+[JsonSerializable(typeof(IReadOnlyDictionary<string, object?>))]
 [JsonSerializable(typeof(Dictionary<string, JsonElement>))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(Dictionary<string, string?>))]

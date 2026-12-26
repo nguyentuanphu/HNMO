@@ -130,6 +130,7 @@ public class GameConfigurationInitializer : GameConfigurationInitializerBase
         EventTicketItems.AssignFreeTicketItems(this.GameConfiguration);
         new CashShopItems(this.Context, this.GameConfiguration).Initialize();
         new BuffItems(this.Context, this.GameConfiguration).Initialize();
+        new CashShopCharmItems(this.Context, this.GameConfiguration).Initialize();
 
         // After all items exist.
         new ItemRules(this.Context, this.GameConfiguration).Initialize();

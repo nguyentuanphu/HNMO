@@ -217,6 +217,27 @@ public class WebsiteVipControllerTests
         Assert.That(this._account.WCoinC, Is.EqualTo(900));
     }
 
+    /// <summary>While the shop only closes, the website gives no daily coins either; bought VIP and coins stay.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task NoDailyCoinsWhileTheCashShopClosesAsync()
+    {
+        await this._controller.PurchaseAsync(await this.PurchaseRequestAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        HNMO.GameLogic.HostFeatureSource.Use(now => new HNMO.Integrity.HostFeatureRules(false, null, now));
+        try
+        {
+            var daily = Content(await this._controller.DailyAsync(new("ann", "secret")).ConfigureAwait(false));
+            Assert.That(daily.GetProperty("status").GetString(), Is.Not.EqualTo("DailyApplied"));
+        }
+        finally
+        {
+            HNMO.GameLogic.HostFeatureSource.Use(null);
+        }
+
+        Assert.That(this._account.GoblinPoints, Is.Zero);
+        Assert.That(this._account.WCoinC, Is.EqualTo(900));
+    }
+
     /// <summary>A stored but deactivated feature cannot start purchases.</summary>
     /// <returns>The test task.</returns>
     [Test]

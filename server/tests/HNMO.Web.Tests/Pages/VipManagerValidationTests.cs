@@ -91,6 +91,7 @@ public class VipManagerValidationTests
             _ => { });
         this._context = new();
         this._context.Services.AddLogging();
+        this._context.Services.AddSingleton<HNMO.Persistence.IPersistenceContextProvider>(provider);
         this._context.Services.AddSingleton(plugins);
         this._context.Services.AddSingleton(operations);
         this._context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();

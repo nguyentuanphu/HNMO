@@ -166,6 +166,8 @@ public partial class GameConfiguration
     /// Gets or sets the maximum length of the password.
     /// </summary>
     /// <remarks>Default value is 20.</remarks>
+    // Nothing reads it (the account pages have their own limits), so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public int MaximumPasswordLength { get; set; }
 
     /// <summary>
@@ -264,6 +266,12 @@ public partial class GameConfiguration
     /// </summary>
     [MemberOfAggregate]
     public virtual ICollection<ItemLevelBonusTable> ItemLevelBonusTables { get; protected set; } = null!;
+
+    /// <summary>
+    /// Gets or sets the weighted value tables, e.g. for the number of sockets of dropped items.
+    /// </summary>
+    [MemberOfAggregate]
+    public virtual ICollection<WeightedValueTable> WeightedValueTables { get; protected set; } = null!;
 
     /// <summary>
     /// Gets or sets the item stat profiles: the item formulas which the <see cref="Items"/> refer to.

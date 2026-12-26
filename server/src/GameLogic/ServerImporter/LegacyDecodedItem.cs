@@ -39,4 +39,13 @@ public sealed class LegacyDecodedItem
 
     /// <summary>Gets or sets ancient flag byte.</summary>
     public byte AncientFlags { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the level 380 option is attached.</summary>
+    public bool HasGuardianOption { get; set; }
+
+    /// <summary>Gets or sets the Jewel of Harmony byte (option number and level), or the socket bonus of a socket item.</summary>
+    public byte HarmonyByte { get; set; }
+
+    /// <summary>Gets or sets the five socket bytes.</summary>
+    public byte[] SocketBytes { get; set; } = [];
 }

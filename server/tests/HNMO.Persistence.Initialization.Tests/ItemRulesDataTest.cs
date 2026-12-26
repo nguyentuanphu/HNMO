@@ -4,10 +4,14 @@
 
 namespace HNMO.Persistence.Initialization.Tests;
 
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.Persistence.Initialization.Updates;
+using HNMO.Persistence.Initialization.Updates.SeasonNine;
 using HNMO.Persistence.Initialization.VersionSeasonSix.Items;
 using HNMO.Persistence.InMemory;
 
@@ -104,6 +108,83 @@ internal class ItemRulesDataTest
             var expectedItem = GetItem(expected, item.Group, item.Number);
             Assert.That(Flags(item), Is.EqualTo(Flags(expectedItem)), $"Item ({item.Group},{item.Number})");
         }
+    }
+
+    /// <summary>
+    /// The clients ask the server to put an item on the ground only when their item file allows it. It says the same as the
+    /// server of every season.
+    /// </summary>
+    /// <param name="isClassic">If set, the data of Classic, else of Season 6.3 and Season 9.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ClientItemFileAllowsTheSameDropsAsync(bool isClassic)
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        IDataInitializationPlugIn initialization = isClassic
+            ? new Version097d.DataInitialization(contextProvider, new NullLoggerFactory())
+            : new VersionSeasonSix.DataInitialization(contextProvider, new NullLoggerFactory());
+        await initialization.CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var context = contextProvider.CreateNewContext();
+        var gameConfiguration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        if (!isClassic)
+        {
+            // All items of Season 6.3 are in Season 9, too.
+            await new SeasonNineOnlyItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        }
+
+        var client = ReadClientDropRules();
+        var different = gameConfiguration.Items
+            .Where(item => client.TryGetValue((item.Group, item.Number), out var isDroppable) && isDroppable != item.IsDroppable)
+            .Select(item => (item.Group, item.Number))
+            .OrderBy(item => item)
+            .ToList();
+        Assert.That(different, Is.Empty);
+    }
+
+    /// <summary>
+    /// An existing Season 9 database gets the same rule for the eggs and reward boxes, an item which a host made tradable is
+    /// left alone, and the other seasons change nothing.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ExistingSeasonNineKeepsEggsAndRewardBoxesInTheBagAsync()
+    {
+        var (context, gameConfiguration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        await new SeasonNineOnlyItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        var kept = SeasonNineKeptItemsUpdatePlugIn.KeptItems.Select(k => gameConfiguration.Items.Single(i => i.Group == k.Group && i.Number == k.Number)).ToList();
+        Assert.That(kept.Any(i => i.IsDroppable || i.IsTradable), Is.False, "a new database");
+
+        kept.ForEach(i => i.IsDroppable = true);
+        kept[0].IsTradable = true;
+        var others = gameConfiguration.Items.Except(kept).Select(i => i.IsDroppable).ToList();
+        await new SeasonNineKeptItemsUpdatePlugIn(() => false).ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        Assert.That(kept.All(i => i.IsDroppable), Is.True, "another season");
+
+        await new SeasonNineKeptItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(kept[0].IsDroppable, Is.True, "made tradable by the host");
+            Assert.That(kept.Skip(1).Any(i => i.IsDroppable), Is.False);
+            Assert.That(gameConfiguration.Items.Except(kept).Select(i => i.IsDroppable), Is.EqualTo(others));
+        });
+    }
+
+    private static Dictionary<(byte Group, short Number), bool> ReadClientDropRules([CallerFilePath] string path = "")
+    {
+        var folder = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, "..", "..", "..", "client", "src", "bin", "Data", "Items"));
+        var rules = new Dictionary<(byte, short), bool>();
+        foreach (var file in Directory.EnumerateFiles(folder, "Group*.json"))
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(file));
+            var group = document.RootElement.GetProperty("group").GetByte();
+            foreach (var item in document.RootElement.GetProperty("items").EnumerateArray())
+            {
+                rules.Add((group, item.GetProperty("number").GetInt16()), !item.TryGetProperty("droppable", out var value) || value.GetBoolean());
+            }
+        }
+
+        return rules;
     }
 
     private static (bool, bool, bool, bool, bool, bool) Flags(ItemDefinition item)

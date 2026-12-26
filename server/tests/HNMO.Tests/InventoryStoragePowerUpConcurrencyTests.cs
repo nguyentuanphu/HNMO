@@ -89,6 +89,43 @@ public class InventoryStoragePowerUpConcurrencyTests
         Assert.That(player.Attributes![Stats.HorseLevel], Is.EqualTo(200));
     }
 
+    /// <summary>A charm in the bag keeps one power-up while other items move and the equipment wears out.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ACharmInTheBagKeepsOnePowerUpDuringOtherUpdatesAsync()
+    {
+        const int charmCount = 20;
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var storage = player.Inventory!.AsInventoryStorage!;
+        var attributes = player.Attributes!;
+        var initialValue = attributes[Stats.AttackDamageIncrease];
+        var ring = CreateItem(player, 10);
+        Assert.That(await player.Inventory.AddItemAsync(Ring1Slot, ring).ConfigureAwait(false), Is.True);
+        var charms = Enumerable.Range(0, charmCount).Select(_ => CreateItem(player, 1, isCharm: true)).ToArray();
+        foreach (var charm in charms)
+        {
+            Assert.That(await player.Inventory.AddItemAsync(charm).ConfigureAwait(false), Is.True);
+        }
+
+        // An item which isn't in the storage: its removal only updates the charms.
+        var other = CreateItem(player, 0);
+        other.ItemSlot = (byte)(FirstExtensionItemSlotIndex - 1);
+        await RunAtTheSameTimeAsync((thread, i) =>
+        {
+            if (thread % 2 == 0)
+            {
+                return storage.RaiseEquippedItemsChangedAsync(ring, true, true);
+            }
+
+            // Each thread has its own charm, which breaks and is repaired.
+            charms[thread].Durability = i % 2;
+            return storage.RemoveItemAsync(other);
+        }).ConfigureAwait(false);
+
+        AssertOnePowerUpPerItem(attributes, [ring, .. charms]);
+        Assert.That(attributes[Stats.AttackDamageIncrease], Is.EqualTo(initialValue + 10 + charmCount).Within(0.001f), "the value of each item, once");
+    }
+
     private static void AssertOnePowerUpPerItem(ItemAwareAttributeSystem attributes, params Item[] items)
     {
         Assert.That(attributes.ItemPowerUps.Keys, Is.EquivalentTo(items));
@@ -123,9 +160,15 @@ public class InventoryStoragePowerUpConcurrencyTests
         await Task.WhenAll(threads).ConfigureAwait(false);
     }
 
-    private static Item CreateItem(Player player, float value)
+    private static Item CreateItem(Player player, float value, bool isCharm = false)
     {
-        var definition = new HNMO.Persistence.BasicModel.ItemDefinition { Width = 1, Height = 1 };
+        var definition = new HNMO.Persistence.BasicModel.ItemDefinition
+        {
+            Id = Guid.NewGuid(),
+            Width = 1,
+            Height = 1,
+            ItemSlot = isCharm ? null : new HNMO.Persistence.BasicModel.ItemSlotType(),
+        };
         definition.BasePowerUpAttributes.Add(new HNMO.Persistence.BasicModel.ItemBasePowerUpDefinition
         {
             TargetAttribute = Stats.AttackDamageIncrease,

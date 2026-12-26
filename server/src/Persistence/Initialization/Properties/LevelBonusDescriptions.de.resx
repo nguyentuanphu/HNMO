@@ -75,6 +75,7 @@
   <data name="WingDamageAbsorb" xml:space="preserve">
     <value>Die Schadensabsorption von Flügeln pro Gegenstandslevel, 2 % weniger Schaden pro Level.</value>
   </data>
+  <data name="CapeOfLordDamageAbsorb" xml:space="preserve"><value>Die Schadensabsorption des Umhangs des Lords pro Gegenstandslevel, 1 % weniger Schaden pro Level.</value></data>
   <data name="AmmunitionDamageIncrease" xml:space="preserve">
     <value>Die prozentuale Schadenserhöhung durch das Gegenstandslevel der Munition.</value>
   </data>

@@ -305,6 +305,8 @@ public partial class MonsterDefinition
     /// Maybe the maximum numbers of concurrent additional attributes / magic effects?
     /// TODO.
     /// </summary>
+    // Nothing reads it, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public byte Attribute { get; set; }
 
     /// <summary>

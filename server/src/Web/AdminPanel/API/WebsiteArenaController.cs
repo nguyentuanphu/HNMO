@@ -25,6 +25,11 @@ public sealed class WebsiteArenaController(IPersistenceContextProvider contextPr
     public async Task<IActionResult> GetAsync()
     {
         this.Response.Headers.CacheControl = "no-store";
+        if (!CommunityPages.AreShown)
+        {
+            return this.Content(CommunityPages.NotShownJson, "application/json");
+        }
+
         if (!HnmoSeasonInstance.IsArena)
         {
             return this.Content("{\"enabled\":false}", "application/json");

@@ -14,6 +14,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.ItemFormulas;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -140,7 +141,8 @@ public static class ItemDefinitionStateStore
             DropLevel = existing is not null ? existing.DropLevel : definition.DropLevel,
             MaximumItemLevel = existing is not null ? existing.MaximumItemLevel : definition.MaximumItemLevel,
             Durability = existing is not null ? existing.Durability : definition.Durability,
-            BuyPrice = existing is not null ? existing.BuyPrice : definition.Value,
+            BuyPrice = ItemOwnPrice.Get(definition),
+            HasOwnPrice = ItemOwnPrice.HasOwnPrice(definition),
             DropsFromMonsters = existing is not null ? existing.DropsFromMonsters : definition.DropsFromMonsters,
             GlowColor = existing?.GlowColor ?? string.Empty,
             TooltipTextEn = existing?.TooltipTextEn ?? string.Empty,
@@ -148,6 +150,7 @@ public static class ItemDefinitionStateStore
             ModelSourceGroup = existing?.ModelSourceGroup,
             ModelSourceNumber = existing?.ModelSourceNumber,
             UpdatedAtUtc = existing?.UpdatedAtUtc ?? DateTime.UtcNow,
+            Original = existing?.Original,
         };
 
         foreach (var (primary, valueStat, _, setter) in RequirementBindings)
@@ -213,6 +216,7 @@ public static class ItemDefinitionStateStore
         ArgumentNullException.ThrowIfNull(gameConfiguration);
         ArgumentNullException.ThrowIfNull(context);
 
+        var formerPrice = ItemOwnPrice.Get(definition);
         definition.Group = metadata.Group;
         definition.Number = metadata.Number;
         definition.Width = Math.Clamp(metadata.Width, (byte)1, (byte)8);
@@ -220,7 +224,6 @@ public static class ItemDefinitionStateStore
         definition.DropLevel = metadata.DropLevel;
         definition.MaximumItemLevel = Math.Clamp(metadata.MaximumItemLevel, (byte)0, (byte)15);
         definition.Durability = metadata.Durability;
-        definition.Value = Math.Max(0, metadata.BuyPrice);
         definition.DropsFromMonsters = metadata.DropsFromMonsters;
 
         var enCulture = CultureInfo.GetCultureInfo("en");
@@ -252,6 +255,59 @@ public static class ItemDefinitionStateStore
 
             existing.MinimumValue = desired;
         }
+
+        // An unchanged price isn't written, so it still follows the drop level.
+        if (metadata.BuyPrice > 0 && metadata.BuyPrice != formerPrice)
+        {
+            ItemOwnPrice.Set(definition, metadata.BuyPrice, gameConfiguration, context);
+        }
+
+        metadata.BuyPrice = ItemOwnPrice.Get(definition);
+        metadata.HasOwnPrice = ItemOwnPrice.HasOwnPrice(definition);
+    }
+
+    /// <summary>
+    /// Gets what a character really needs to wear the item at +0: the stat requirements grow with the drop level.
+    /// </summary>
+    /// <param name="definition">The item definition as it is saved.</param>
+    /// <param name="stat">The stat, e.g. <see cref="Stats.TotalStrength"/>.</param>
+    /// <param name="value">The typed value.</param>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <returns>The needed points of the stat.</returns>
+    public static int GetNeededPoints(ItemDefinition definition, AttributeDefinition stat, int value, GameConfiguration gameConfiguration)
+    {
+        if (!ResolvedItemStatProfile.HasDefaultProfile(gameConfiguration))
+        {
+            // The updates of the server are still pending: the formulas are missing.
+            return value;
+        }
+
+        var valueStat = RequirementBindings.First(binding => binding.Primary == stat).ValueStat ?? stat;
+        var requirement = new AttributeRequirement { Attribute = valueStat, MinimumValue = value };
+        return new TemporaryItem { Definition = definition, Durability = 1 }.GetRequirement(requirement, gameConfiguration).Value;
+    }
+
+    /// <summary>
+    /// Gives an item the values back which it had before its first change on the page.
+    /// </summary>
+    /// <param name="definition">The item definition.</param>
+    /// <param name="original">The former values, see <see cref="ItemClientMetadata.Original"/>.</param>
+    /// <param name="gameConfiguration">The owning game configuration.</param>
+    /// <param name="context">The persistence context used to allocate new requirements when needed.</param>
+    public static void RestoreDefinition(ItemDefinition definition, ItemClientMetadata original, GameConfiguration gameConfiguration, IContext context)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+
+        // The price comes last: with the former drop level, the automatic price is right again by itself.
+        var price = original.BuyPrice;
+        original.BuyPrice = 0;
+        ApplyToDefinition(definition, original, gameConfiguration, context);
+        if (price > 0 && ItemOwnPrice.Get(definition) != price)
+        {
+            ItemOwnPrice.Set(definition, price, gameConfiguration, context);
+        }
+
+        original.BuyPrice = price;
     }
 
     private static HnmoStateStore OpenStore()

@@ -41,6 +41,7 @@ public sealed class ResetsRelifePageTests
     private BunitContext _context = null!;
     private CultureInfo _previousUiCulture = null!;
     private PlugInConfiguration _plugin = null!;
+    private GameConfiguration _game = null!;
     private string _file = null!;
     private ResetStore _store = null!;
 
@@ -57,7 +58,7 @@ public sealed class ResetsRelifePageTests
         this._store = ResetStore.Open(this._file);
         var provider = new InMemoryPersistenceContextProvider();
         using var setup = provider.CreateNewContext();
-        var config = setup.CreateNew<GameConfiguration>();
+        var config = this._game = setup.CreateNew<GameConfiguration>();
         this._plugin = setup.CreateNew<PlugInConfiguration>();
         this._plugin.TypeId = typeof(ResetOptionsPlugIn).GUID;
         this._plugin.IsActive = true;
@@ -182,6 +183,31 @@ public sealed class ResetsRelifePageTests
         cut.Find("#resets-save").Click();
         Assert.That(cut.Find("#resets-errors").TextContent, Does.Contain("Tiers 1 and 2 overlap"));
         Assert.That(JsonSerializer.Deserialize<ResetOptionsConfiguration>(this._plugin.CustomConfiguration!)!.Tiers[1].FromResets, Is.EqualTo(50));
+    }
+
+    /// <summary>The sentence says the level which counts in the game: nobody gets above the highest level of the season.</summary>
+    [Test]
+    public void TheSentenceSaysTheLevelWhichCounts()
+    {
+        this._game.MaximumLevel = 350;
+        var cut = this._context.Render<ResetsRelife>();
+        cut.WaitForState(() => cut.FindAll("#resets-save").Count == 1, LoadTimeout);
+        Assert.That(cut.Find(".resets-tier").TextContent, Does.Contain("At level 350,"));
+    }
+
+    /// <summary>A season whose characters get further than level 2,000 can ask for such a level; it isn't cut without a word.</summary>
+    [Test]
+    public void AHighLevelIsSavedAsTyped()
+    {
+        this._game.MaximumLevel = 3000;
+        var cut = this._context.Render<ResetsRelife>();
+        cut.WaitForState(() => cut.FindAll("#resets-save").Count == 1, LoadTimeout);
+        OpenAll(cut);
+        cut.Find(".resets-tier .tier-level input").Change("2500");
+        cut.Find("#resets-relife-level").Change("2900");
+        cut.Find("#resets-save").Click();
+        cut.WaitForState(() => this.Saved()?.Relife.RequiredLevel == 2900, LoadTimeout);
+        Assert.That(this.Saved()!.Tiers[0].RequiredLevel, Is.EqualTo(2500));
     }
 
     /// <summary>

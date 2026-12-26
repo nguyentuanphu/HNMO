@@ -17,6 +17,20 @@ public interface IFinalAccountDeletion
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>What was done; nothing is deleted for good in a season unless the result says so.</returns>
     ValueTask<FinalAccountDeletionResult> DeleteAsync(string loginName, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes non-proof personal leftovers (chat log, whispers, online/licence rows, and player function states) in the single-database topology.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="accountId">The deleted account id.</param>
+    /// <param name="characterIds">The deleted character ids.</param>
+    /// <param name="characterNames">The deleted character names.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task.</returns>
+    ValueTask DeleteLeftoversAsync(
+        string loginName,
+        Guid accountId,
+        IReadOnlyList<Guid> characterIds,
+        IReadOnlyList<string> characterNames,
+        CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 }
 
 /// <summary>The result of <see cref="IFinalAccountDeletion"/>.</summary>

@@ -86,6 +86,23 @@ public class MonsterAttributeReloadTests
         Assert.That(monster2.Attributes[Stats.MaximumHealth], Is.EqualTo(2000));
     }
 
+    /// <summary>
+    /// A boss is changed while none of it is on a map, so no instance is told about it: the next one has the new values.
+    /// </summary>
+    [Test]
+    public async ValueTask NextInstanceHasValuesWhichWereChangedMeanwhileAsync()
+    {
+        var monsterDefinition = CreateMonsterDefinition();
+        var first = await this.CreateMonsterAsync(monsterDefinition).ConfigureAwait(false);
+        Assert.That(first.Attributes[Stats.MaximumHealth], Is.EqualTo(1000));
+        await first.DisposeAsync().ConfigureAwait(false);
+
+        monsterDefinition.Attributes.First(a => a.AttributeDefinition == Stats.MaximumHealth).Value = 2000;
+        var next = await this.CreateMonsterAsync(monsterDefinition).ConfigureAwait(false);
+        Assert.That(next.Attributes[Stats.MaximumHealth], Is.EqualTo(2000));
+        Assert.That(next.Health, Is.EqualTo(2000));
+    }
+
     private static MonsterDefinition CreateMonsterDefinition()
     {
         var monsterDefinition = new MonsterDefinition

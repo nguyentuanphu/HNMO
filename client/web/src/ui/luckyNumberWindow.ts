@@ -191,7 +191,7 @@ export class LuckyNumberWindow {
       input.min = String(s.minNumber);
       input.max = String(s.maxNumber);
       input.placeholder = `${s.minNumber}-${s.maxNumber}`;
-      input.style.cssText = 'width:110px;padding:4px 8px;border-radius:5px;border:1px solid #8a6a30;background:#111520;color:#fff;';
+      input.style.cssText = 'width:110px;';
       const submitBtn = el('button', s.entryCostZen > 0 ? L(`Pick (${s.entryCostZen.toLocaleString()} Zen)`, `Chọn (${s.entryCostZen.toLocaleString()} Zen)`) : L('Pick number', 'Chọn số'), 'hnmo-btn hnmo-btn-primary');
       submitBtn.type = 'submit';
       form.addEventListener('submit', (e) => {

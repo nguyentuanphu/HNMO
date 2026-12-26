@@ -27,12 +27,15 @@ public class PentagramMaterialsTests
     private const int Money = 10_000_000;
 
     private Func<int, int> _random = null!;
+    private Func<bool> _isSeasonNine = null!;
 
     /// <summary>Keeps the random source and forgets the bound items of other tests.</summary>
     [SetUp]
     public void SetUp()
     {
         this._random = PentagramActions.NextRandom;
+        this._isSeasonNine = ElementMasterTalkPlugIn.IsSeasonNineRealm;
+        ElementMasterTalkPlugIn.IsSeasonNineRealm = () => true;
         GiftItemRegistry.ResetForTests();
     }
 
@@ -41,6 +44,7 @@ public class PentagramMaterialsTests
     public void TearDown()
     {
         PentagramActions.NextRandom = this._random;
+        ElementMasterTalkPlugIn.IsSeasonNineRealm = this._isSeasonNine;
         GiftItemRegistry.ResetForTests();
     }
 

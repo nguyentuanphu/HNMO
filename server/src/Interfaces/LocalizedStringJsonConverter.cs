@@ -10,6 +10,10 @@ using System.Text.Json.Serialization;
 /// <summary>
 /// A JSON converter for the <see cref="LocalizedString"/> type which serializes it as a simple JSON string.
 /// </summary>
+/// <remarks>
+/// It also reads the object form, <c>{"Value": "...", "ValueInNeutralLanguage": "..."}</c>. That is what a serializer without
+/// this converter wrote. One such text made the settings of its whole plug-in unreadable, and the defaults were used instead.
+/// </remarks>
 public class LocalizedStringJsonConverter : JsonConverter<LocalizedString>
 {
     /// <inheritdoc />
@@ -25,12 +29,38 @@ public class LocalizedStringJsonConverter : JsonConverter<LocalizedString>
             return new LocalizedString(reader.GetString());
         }
 
-        throw new Exception($"Unexpected token parsing binary. Expected String, got {reader.TokenType}.");
+        if (reader.TokenType == JsonTokenType.StartObject)
+        {
+            return ReadObject(ref reader);
+        }
+
+        throw new JsonException($"A text was expected, but the token is {reader.TokenType}.");
     }
 
     /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, LocalizedString value, JsonSerializerOptions options)
     {
         writer.WriteStringValue(value.Value);
+    }
+
+    private static LocalizedString ReadObject(ref Utf8JsonReader reader)
+    {
+        string? value = null;
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+        {
+            var isValue = reader.ValueTextEquals("Value") || reader.ValueTextEquals("value");
+            reader.Read();
+            if (isValue && reader.TokenType == JsonTokenType.String)
+            {
+                value = reader.GetString();
+            }
+            else
+            {
+                reader.Skip();
+            }
+        }
+
+        // An object without a text gives an empty one. Refusing it would cost the host all other settings of the plug-in.
+        return new LocalizedString(value);
     }
 }

@@ -13,7 +13,7 @@ using HNMO.PlugIns;
 /// </summary>
 [Guid("2D71F48B-E3A9-4920-B4E1-6A9C38F0D1B4")]
 [PlugIn]
-[Display(Name = "Offline Trade Command (/offtrade)", Description = "Disconnects the client while keeping the character and open personal store alive in town.")]
+[Display(Name = nameof(PlugInResources.OfflineTradeChatCommandPlugIn_Name), Description = nameof(PlugInResources.OfflineTradeChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class OfflineTradeChatCommandPlugIn : IChatCommandPlugIn
 {

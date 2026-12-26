@@ -35,7 +35,8 @@ public static class MountChainStateWriter
         return inv.Items
             .Where(i => i.Definition is not null
                 && i.ItemSlot >= InventoryConstants.EquippableSlotsCount
-                && i.ItemSlot < InventoryConstants.FirstStoreItemSlotIndex)
+                && i.ItemSlot < InventoryConstants.FirstStoreItemSlotIndex
+                && !i.IsTimeLimited()) // it would turn into something without an end
             .Select(i => new MountBagItem(i.ItemSlot, i.Definition!.Group, i.Definition.Number, i.Level, isLocked is not null && isLocked(i)))
             .ToList();
     }

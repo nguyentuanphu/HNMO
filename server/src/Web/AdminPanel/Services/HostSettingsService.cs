@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Services;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.GameLogic;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 
@@ -72,13 +73,12 @@ public interface IHostSettingsService
     LicenseStatusInfo ApplyLicense(string? configuredPath) => this.GetLicenseStatus(configuredPath);
 
     /// <summary>
-    /// Saves an uploaded license file to disk.
+    /// Stores a license as the one of this folder.
     /// </summary>
-    /// <param name="configuredPath">The configured license file path.</param>
     /// <param name="content">The raw license file bytes.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The resolved path where the license was written.</returns>
-    Task<string> SaveLicenseFileAsync(string? configuredPath, byte[] content, CancellationToken cancellationToken = default);
+    /// <returns>The task.</returns>
+    Task SaveLicenseAsync(byte[] content, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -231,9 +231,8 @@ public sealed class HostSettingsService : IHostSettingsService
             return this._licenseProvider.GetStatus(configuredPath);
         }
 
-        var resolved = this.ResolveLicensePath(configuredPath);
-        var exists = File.Exists(resolved);
-        return new LicenseStatusInfo(10, exists ? "License file found (restart to apply)." : "Default limit (up to 10 players).", Environment.MachineName, resolved, exists);
+        var exists = FolderLicence.Read(FolderLicence.OldFiles(this._baseDirectory, configuredPath), out _) is not null;
+        return new LicenseStatusInfo(10, exists ? "License file found (restart to apply)." : "Default limit (up to 10 players).", Environment.MachineName, string.Empty, exists);
     }
 
     /// <inheritdoc />
@@ -245,50 +244,10 @@ public sealed class HostSettingsService : IHostSettingsService
         this._licenseProvider?.Apply(configuredPath) ?? this.GetLicenseStatus(configuredPath);
 
     /// <inheritdoc />
-    public async Task<string> SaveLicenseFileAsync(string? configuredPath, byte[] content, CancellationToken cancellationToken = default)
+    public Task SaveLicenseAsync(byte[] content, CancellationToken cancellationToken = default)
     {
-        // Writing a file is only allowed inside the HNMO folder (the panel can be reached from the website).
-        var folder = Path.GetFullPath(Path.Combine(this._baseDirectory, ".."));
-        var resolved = Path.GetFullPath(this.ResolveLicensePath(configuredPath));
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if ((!string.IsNullOrWhiteSpace(configuredPath) && !HostSettingsValidator.IsInsideInstallFolder(configuredPath))
-            || !resolved.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison))
-        {
-            throw new InvalidOperationException("The plan file must be saved inside the HNMO folder.");
-        }
-
-        var dir = Path.GetDirectoryName(resolved);
-        if (!string.IsNullOrEmpty(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
-
-        var tempPath = resolved + ".tmp";
-        await File.WriteAllBytesAsync(tempPath, content, cancellationToken).ConfigureAwait(false);
-        File.Move(tempPath, resolved, overwrite: true);
-        return resolved;
-    }
-
-    private string ResolveLicensePath(string? configuredPath)
-    {
-        var folder = Path.GetFullPath(Path.Combine(this._baseDirectory, ".."));
-        if (!string.IsNullOrWhiteSpace(configuredPath))
-        {
-            if (Path.IsPathRooted(configuredPath))
-            {
-                return Path.GetFullPath(configuredPath);
-            }
-
-            var inFolder = Path.GetFullPath(Path.Combine(folder, configuredPath));
-            if (File.Exists(inFolder))
-            {
-                return inFolder;
-            }
-
-            return Path.GetFullPath(Path.Combine(this._baseDirectory, configuredPath));
-        }
-
-        var defaultInFolder = Path.GetFullPath(Path.Combine(folder, "license.hnmo"));
-        return File.Exists(defaultInFolder) ? defaultInFolder : Path.GetFullPath(Path.Combine(this._baseDirectory, "license.hnmo"));
+        cancellationToken.ThrowIfCancellationRequested();
+        FolderLicence.Store(System.Text.Encoding.UTF8.GetString(content));
+        return Task.CompletedTask;
     }
 }

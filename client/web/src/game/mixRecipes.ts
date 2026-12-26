@@ -81,6 +81,13 @@ const RECIPE_TEXTS: Record<number, string> = {
 /** GetMixRecipeText: the text of a number in a recipe, empty for one mix.bmd doesn't use. */
 export const recipeText = (id: number): string => RECIPE_TEXTS[id] ?? '';
 
+/** The request of a mix. Numbers above 255 only fit into the extended packet; all others keep the original one. */
+export function mixRequest(id: number, socket = 0): { name: string; fields: Record<string, number> } {
+  return id > 0xff
+    ? { name: 'ChaosMachineMixRequestExtended', fields: { MixNumber: id, SocketSlot: socket, RunCount: 1 } }
+    : { name: 'ChaosMachineMixRequest', fields: { MixType: id, SocketSlot: socket } };
+}
+
 /** The recipe's name as one line (m_iMixName: one to three texts). */
 export function recipeName(recipe: Recipe): string {
   const [a, b, c] = recipe.names;
@@ -246,14 +253,14 @@ const hasTag = (type: number, tag: string): boolean =>
 
 // A source of the 380 refining stone (IsSourceOfRefiningStone): not the low items below +4.
 const LOW_ITEMS = new Set<number>([
-  1, 2, 3, 5, // kris, short sword, rapier, sword of assassin
+  0, 1, 2, 4, // kris, short sword, rapier, sword of assassin
   MAX_ITEM_INDEX * 1 + 0, MAX_ITEM_INDEX * 1 + 1, MAX_ITEM_INDEX * 1 + 2, // small, hand, double axe
   MAX_ITEM_INDEX * 2 + 0, MAX_ITEM_INDEX * 2 + 1, MAX_ITEM_INDEX * 2 + 2, // mace, morning star, flail
-  MAX_ITEM_INDEX * 3 + 1, MAX_ITEM_INDEX * 3 + 2, MAX_ITEM_INDEX * 3 + 3, MAX_ITEM_INDEX * 3 + 5, MAX_ITEM_INDEX * 3 + 6,
+  MAX_ITEM_INDEX * 3 + 1, MAX_ITEM_INDEX * 3 + 2, MAX_ITEM_INDEX * 3 + 3, MAX_ITEM_INDEX * 3 + 5,
   MAX_ITEM_INDEX * 4 + 0, MAX_ITEM_INDEX * 4 + 1, MAX_ITEM_INDEX * 4 + 2, MAX_ITEM_INDEX * 4 + 3,
   MAX_ITEM_INDEX * 4 + 8, MAX_ITEM_INDEX * 4 + 9, MAX_ITEM_INDEX * 4 + 10, MAX_ITEM_INDEX * 4 + 11,
   STAFF + 0, STAFF + 1, STAFF + 2,
-  SHIELD + 0, SHIELD + 1, SHIELD + 2, SHIELD + 3, SHIELD + 4, SHIELD + 6, SHIELD + 7, SHIELD + 8, SHIELD + 9,
+  SHIELD + 0, SHIELD + 1, SHIELD + 2, SHIELD + 3, SHIELD + 4, SHIELD + 6, SHIELD + 7, SHIELD + 9, SHIELD + 10,
 ]);
 // The armour sets of IsSourceOfRefiningStone: bronze, pad, bone, leather, scale, sphinx, brass, vine, silk, wind.
 const LOW_ARMOUR_SETS = [0, 2, 4, 5, 6, 7, 8, 10, 11, 12];

@@ -17,7 +17,7 @@ using HNMO.PlugIns;
 /// Admin-defined Talismans/Figurines (passive bag bonuses &amp; buffs) and capped Stat-Point Consumables (OFF by default).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Talismans & Stat Consumables", Description = "Grants passive bonuses or buffs while carrying talismans/figurines in the bag, and supports stat-point consumables up to a configured cap (OFF by default).")]
+[Display(Name = nameof(PlugInResources.TalismanPlugIn_Name), Description = nameof(PlugInResources.TalismanPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("D62E4F18-3A9C-4E75-B842-9A1D7E3F5C02")]
 public sealed class TalismanPlugIn :
     IPlayerStateChangedPlugIn,
@@ -310,10 +310,10 @@ public sealed class TalismanPlugIn :
         var label = isVi ? decision.DisplayNameVi : decision.DisplayNameEn;
         var bucketLabel = decision.TargetBucket switch
         {
-            "str" => isVi ? "Sức Mạnh" : "Strength",
-            "agi" => isVi ? "Nhanh Nhẹn" : "Agility",
-            "vit" => isVi ? "Thể Lực" : "Vitality",
-            "ene" => isVi ? "Năng Lượng" : "Energy",
+            "str" => isVi ? "Sức mạnh" : "Strength",
+            "agi" => isVi ? "Nhanh nhẹn" : "Agility",
+            "vit" => isVi ? "Thể lực" : "Vitality",
+            "ene" => isVi ? "Năng lượng" : "Energy",
             "cmd" => isVi ? "Mệnh Lệnh" : "Command",
             _ => isVi ? "điểm tiềm năng" : "Level-Up Points",
         };

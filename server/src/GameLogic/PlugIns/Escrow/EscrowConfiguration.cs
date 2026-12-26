@@ -18,6 +18,8 @@ public sealed class EscrowConfiguration
     public string FileName { get; set; } = "save/hnmo-escrow.json";
 
     /// <summary>Gets or sets Jewel Bank state file path for escrow jewel transfers.</summary>
+    // Nothing reads it yet, so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public string JewelBankFileName { get; set; } = "save/hnmo-state.json";
 
     /// <summary>Gets or sets Activity Log state file path for origin lookups.</summary>

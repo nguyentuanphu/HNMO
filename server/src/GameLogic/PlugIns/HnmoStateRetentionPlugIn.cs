@@ -20,7 +20,7 @@ using Microsoft.Extensions.Logging;
 /// into <c>hnmo.archived_feature_state</c>.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Player State Archival", Description = "Archives finished seasons/races and expired gift-code claims after N days.")]
+[Display(Name = nameof(PlugInResources.HnmoStateRetentionPlugIn_Name), Description = nameof(PlugInResources.HnmoStateRetentionPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("C4A7E219-8B35-4F1D-9E60-2A8D4C7F109B")]
 public sealed class HnmoStateRetentionPlugIn :
     IPeriodicTaskPlugIn,

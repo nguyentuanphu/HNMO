@@ -6,6 +6,8 @@
 #include "UI/Core/WindowSystem.h"
 #include "UI/Core/WindowGeometry.h"
 
+#include "GameLogic/Events/EventLevelBands.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "Character/CharacterManager.h"
 #include "Audio/DSPlaySound.h"
 #include "UI/RmlBridge/RmlTheme.h"
@@ -22,23 +24,6 @@ CEnterBloodCastle::CEnterBloodCastle() : m_View("blood_castle_enter", "Data/Inte
 
     m_iNumActiveBtn = 1;
 
-    m_iBloodCastleLimitLevel[0][0] = 15;  m_iBloodCastleLimitLevel[0][1] = 80;
-    m_iBloodCastleLimitLevel[1][0] = 81;  m_iBloodCastleLimitLevel[1][1] = 130;
-    m_iBloodCastleLimitLevel[2][0] = 131; m_iBloodCastleLimitLevel[2][1] = 180;
-    m_iBloodCastleLimitLevel[3][0] = 181; m_iBloodCastleLimitLevel[3][1] = 230;
-    m_iBloodCastleLimitLevel[4][0] = 231; m_iBloodCastleLimitLevel[4][1] = 280;
-    m_iBloodCastleLimitLevel[5][0] = 281; m_iBloodCastleLimitLevel[5][1] = 330;
-    m_iBloodCastleLimitLevel[6][0] = 331; m_iBloodCastleLimitLevel[6][1] = 400;
-    m_iBloodCastleLimitLevel[7][0] = 0;   m_iBloodCastleLimitLevel[7][1] = 0;
-
-    m_iBloodCastleLimitLevel[8][0] = 10;  m_iBloodCastleLimitLevel[8][1] = 60;
-    m_iBloodCastleLimitLevel[9][0] = 61;  m_iBloodCastleLimitLevel[9][1] = 110;
-    m_iBloodCastleLimitLevel[10][0] = 111; m_iBloodCastleLimitLevel[10][1] = 160;
-    m_iBloodCastleLimitLevel[11][0] = 161; m_iBloodCastleLimitLevel[11][1] = 210;
-    m_iBloodCastleLimitLevel[12][0] = 211; m_iBloodCastleLimitLevel[12][1] = 260;
-    m_iBloodCastleLimitLevel[13][0] = 261; m_iBloodCastleLimitLevel[13][1] = 310;
-    m_iBloodCastleLimitLevel[14][0] = 311; m_iBloodCastleLimitLevel[14][1] = 400;
-    m_iBloodCastleLimitLevel[15][0] = 0;   m_iBloodCastleLimitLevel[15][1] = 0;
 }
 
 CEnterBloodCastle::~CEnterBloodCastle()
@@ -102,36 +87,6 @@ bool CEnterBloodCastle::UpdateKeyEvent()
     return true;
 }
 
-int CEnterBloodCastle::CheckLimitLV(int iIndex)
-{
-    int	iVal = 0;
-    int iRet = 0;
-
-    if (iIndex == 1)
-    {
-        iVal = 8;
-    }
-
-    int iLevel = CharacterAttribute->Level;
-
-    if (gCharacterManager.IsMasterLevel(CharacterAttribute->Class) == false)
-    {
-        for (int iCastleLV = 0; iCastleLV < MAX_ENTER_GRADE - 1; ++iCastleLV)
-        {
-            if (iLevel >= m_iBloodCastleLimitLevel[iVal + iCastleLV][0]
-                && iLevel <= m_iBloodCastleLimitLevel[iVal + iCastleLV][1])
-            {
-                iRet = iCastleLV;
-                break;
-            }
-        }
-    }
-    else
-        iRet = MAX_ENTER_GRADE - 1;
-
-    return iRet;
-}
-
 bool CEnterBloodCastle::Update()
 {
     m_View.Sync(IsVisible());
@@ -172,27 +127,30 @@ void CEnterBloodCastle::OpenningProcess()
 {
     SocketClient->ToGameServer()->SendCloseNpcRequest();
 
-    int iLimitLVIndex = 0;
-    if (gCharacterManager.GetBaseClass(Hero->Class) == CLASS_DARK || gCharacterManager.GetBaseClass(Hero->Class) == CLASS_DARK_LORD
-        || gCharacterManager.GetBaseClass(Hero->Class) == CLASS_RAGEFIGHTER)
-    {
-        iLimitLVIndex = 1;
-    }
-
-    m_iNumActiveBtn = CheckLimitLV(iLimitLVIndex);
+    const int baseClass = gCharacterManager.GetBaseClass(Hero->Class);
+    const bool startsHigher = baseClass == CLASS_DARK || baseClass == CLASS_DARK_LORD || baseClass == CLASS_RAGEFIGHTER;
+    const bool classic = GameLogic::SeasonNine::ClientState().IsClassicRealm();
+    const auto bands = GameLogic::Events::LevelBands(GameLogic::Events::BandedEvent::BloodCastle, startsHigher, classic);
 
     // Every button locked (grey, never hovered) but the hero's band.
-    std::vector<EventEntryView::Button> buttons(MAX_ENTER_GRADE);
+    std::vector<EventEntryView::Button> buttons;
     wchar_t sztext[255] = { 0, };
-    for (int i = 0; i < MAX_ENTER_GRADE - 1; i++)
+    for (std::size_t i = 0; i < bands.size(); i++)
     {
-        mu_swprintf(sztext, I18N::Game::CastleDLevelDD, i + 1
-            , m_iBloodCastleLimitLevel[(iLimitLVIndex * MAX_ENTER_GRADE) + i][0]
-            , m_iBloodCastleLimitLevel[(iLimitLVIndex * MAX_ENTER_GRADE) + i][1]);
-        buttons[i].label = sztext;
+        mu_swprintf(sztext, I18N::Game::CastleDLevelDD, static_cast<int>(i) + 1, bands[i].lowest, bands[i].highest);
+        buttons.push_back({sztext, false});
     }
-    mu_swprintf(sztext, I18N::Game::CastleNoDMasterLevel, 8);
-    buttons[MAX_ENTER_GRADE - 1].label = sztext;
+
+    // Classic has no master levels.
+    if (!classic)
+    {
+        mu_swprintf(sztext, I18N::Game::CastleNoDMasterLevel, 8);
+        buttons.push_back({sztext, false});
+    }
+
+    m_iNumActiveBtn = !classic && gCharacterManager.IsMasterLevel(CharacterAttribute->Class)
+        ? static_cast<int>(bands.size())
+        : GameLogic::Events::BandOfLevel(bands, CharacterAttribute->Level);
     buttons[m_iNumActiveBtn].enabled = true;
 
     SetViewContent(buttons);

@@ -9,6 +9,12 @@
 
 namespace GameLogic::Items
 {
+// The zen a mix costs with the castle's tax. The server takes the tax only at the Chaos Goblin.
+constexpr std::uint32_t MixPriceWithTax(std::uint32_t price, int taxRate, bool atChaosGoblin)
+{
+    return atChaosGoblin ? static_cast<std::uint32_t>(price + static_cast<std::uint64_t>(price) * taxRate / 100) : price;
+}
+
 // The server's answer to the items in the mix window (ItemCraftingPreviewExtended): the success rate with
 // every bonus and the price without the tax. It counts only for the items it was sent for.
 class MixServerPreview

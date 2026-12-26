@@ -22,6 +22,7 @@ public partial class RankingsSettings : ComponentBase
 {
     private PlayerRankingConfiguration? _configuration;
     private bool _isActive = true;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
 
@@ -55,6 +56,7 @@ public partial class RankingsSettings : ComponentBase
                 typeof(PlayerRankingPlugIn),
                 default).ConfigureAwait(true);
             this._isActive = isActive;
+            this._edit = PlugInSettingsEdit.Of(typeof(PlayerRankingPlugIn), saved, isActive);
             var cfg = saved ?? new PlayerRankingConfiguration();
             this._configuration = JsonSerializer.Deserialize<PlayerRankingConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new PlayerRankingConfiguration();
@@ -83,29 +85,7 @@ public partial class RankingsSettings : ComponentBase
             cfg.TopCount = Math.Clamp(cfg.TopCount, 5, 100);
             cfg.CacheSeconds = Math.Clamp(cfg.CacheSeconds, 0, 300);
 
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(PlayerRankingPlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<PlayerRankingConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(PlayerRankingPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(this.L("Saved Player Rankings & Add Stats settings.", "Đã lưu cài đặt Bảng xếp hạng & Cộng điểm."));
             await this.LoadAsync().ConfigureAwait(true);

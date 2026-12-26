@@ -33,6 +33,7 @@
 
 		<div class="btn btn-ok" data-event-click="login_ok_click"><span class="btn-text native-text">{{ok_label}}</span></div>
 		<div class="btn btn-cancel" data-event-click="login_cancel_click"><span class="btn-text native-text">{{cancel_label}}</span></div>
+		<span class="credential-warning native-text">{{credential_warning}}</span>
 		<span id="developer_credit" class="developer-credit native-text">{{developer_credit}}</span>
 	</div>
 </body>

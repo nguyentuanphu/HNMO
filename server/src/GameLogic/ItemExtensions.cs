@@ -83,6 +83,14 @@ public static class ItemExtensions
     }
 
     /// <summary>
+    /// Determines whether the item gives its power-ups while it's in the bag, like the figurines and charms of the
+    /// cash shop: it can't be worn, but has power-ups.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <returns><c>true</c>, if the item gives its power-ups in the bag; otherwise, <c>false</c>.</returns>
+    public static bool IsBagCharm(this Item item) => item.Definition is { ItemSlot: null } definition && definition.BasePowerUpAttributes?.Count > 0;
+
+    /// <summary>
     /// Gives a newly created item its full durability. Call it last, after the level and all options are set, because
     /// they raise the durability. An item which can't be worn keeps its number of pieces, but has at least one.
     /// </summary>
@@ -170,6 +178,44 @@ public static class ItemExtensions
     public static bool IsShield(this Item item)
     {
         return item.Definition?.Group == ShieldItemGroup;
+    }
+
+    /// <summary>
+    /// Opens all sockets the item can have. An item which is made without its sockets could never get a seed sphere.
+    /// </summary>
+    /// <param name="item">The item; its definition must be set.</param>
+    public static void OpenAllSockets(this Item item)
+    {
+        item.SocketCount = item.Definition?.MaximumSockets ?? 0;
+    }
+
+    /// <summary>
+    /// Determines whether equipping an item of this definition into the given hand slot would give a weapon for each hand
+    /// to a class which can't fight with two weapons. The classes are the ones of the clients: Dark Knight, Magic Gladiator
+    /// and Rage Fighter. The book of a Summoner belongs into the right hand and is no second weapon, neither is ammunition.
+    /// </summary>
+    /// <param name="itemDefinition">The definition of the item which would be equipped.</param>
+    /// <param name="inventory">The inventory to check the other hand in.</param>
+    /// <param name="toSlot">The hand slot the item would be equipped into.</param>
+    /// <param name="characterClass">The class of the character.</param>
+    /// <returns><c>true</c> if the class can't hold both weapons; otherwise, <c>false</c>.</returns>
+    public static bool IsForbiddenSecondWeapon(this ItemDefinition itemDefinition, IStorage inventory, byte toSlot, CharacterClass? characterClass)
+    {
+        if ((toSlot != InventoryConstants.LeftHandSlot && toSlot != InventoryConstants.RightHandSlot)
+            || (characterClass?.Number / 4) is 1 or 3 or 6)
+        {
+            return false;
+        }
+
+        static bool IsWeapon(ItemDefinition definition) =>
+            definition.Group < ShieldItemGroup
+            && !definition.IsAmmunition
+            && !(definition.Group == StaffItemGroup && definition.ItemSlot?.ItemSlots.Contains(InventoryConstants.LeftHandSlot) is false);
+
+        var otherSlot = toSlot == InventoryConstants.LeftHandSlot ? InventoryConstants.RightHandSlot : InventoryConstants.LeftHandSlot;
+        return IsWeapon(itemDefinition)
+            && inventory.GetItem(otherSlot)?.Definition is { } otherDefinition
+            && IsWeapon(otherDefinition);
     }
 
     /// <summary>

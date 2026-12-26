@@ -522,8 +522,10 @@ public sealed class EscrowEngine
             contract.Status = EscrowContractStatus.Cancelled;
             contract.FrozenByAdmin = false;
             contract.StatusBeforeFreeze = null;
+            contract.FrozenAtUtc = null;
             contract.AdminReason = reason;
             contract.ClosedAtUtc = utcNow;
+            EscrowHostVndEngine.OwePaymentOnHoldBackLocked(contract);
 
             var bondRefund = contract.DirectVnd is { SellerBondCoins: > 0, BondReleased: false, BondForfeited: false } dv ? dv.SellerBondCoins : 0;
             if (bondRefund > 0 && contract.DirectVnd is not null)
@@ -576,13 +578,32 @@ public sealed class EscrowEngine
         });
     }
 
-    /// <summary>Freezes or unfreezes a contract by admin action.</summary>
+    /// <summary>
+    /// Whether the hold of a contract can be ended with "unfreeze". One whose money has to go back to the buyer
+    /// (<see cref="EscrowHostVndEngine.IsClosedByPayment"/>) would be for sale again; it ends with a cancel.
+    /// </summary>
+    /// <param name="contract">The contract.</param>
+    /// <returns><c>true</c>, if it's held and may go on.</returns>
+    public static bool CanUnfreeze(EscrowContract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return (contract.Status == EscrowContractStatus.Frozen || contract.FrozenByAdmin)
+            && !(StatusAfterHold(contract) is EscrowContractStatus.Open or EscrowContractStatus.ReservedForPayment
+                && EscrowHostVndEngine.IsClosedByPayment(contract));
+    }
+
+    /// <summary>
+    /// Freezes or unfreezes a contract by admin action. The time of a frozen contract stands still: when it's unfrozen,
+    /// its deadlines move by the length of the hold. Some can't be unfrozen, see <see cref="CanUnfreeze"/>.
+    /// </summary>
     /// <param name="contractId">Contract identifier.</param>
     /// <param name="freeze">True to freeze, false to unfreeze.</param>
     /// <param name="reason">Admin reason note.</param>
+    /// <param name="utcNow">The time; the current one when it's not given.</param>
     /// <returns><see langword="true"/> when updated.</returns>
-    public bool SetFrozen(string contractId, bool freeze, string reason)
+    public bool SetFrozen(string contractId, bool freeze, string reason, DateTime? utcNow = null)
     {
+        var now = utcNow ?? DateTime.UtcNow;
         return this._store.Mutate(data =>
         {
             var contract = data.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, contractId, StringComparison.OrdinalIgnoreCase));
@@ -596,6 +617,7 @@ public sealed class EscrowEngine
                 if (contract.Status != EscrowContractStatus.Frozen)
                 {
                     contract.StatusBeforeFreeze = contract.Status;
+                    contract.FrozenAtUtc = now;
                 }
 
                 contract.FrozenByAdmin = true;
@@ -603,12 +625,29 @@ public sealed class EscrowEngine
             }
             else
             {
+                if (!CanUnfreeze(contract))
+                {
+                    // Not frozen (any more): a second click mustn't put a reserved contract back on sale.
+                    return (false, false);
+                }
+
+                if (contract.Status == EscrowContractStatus.Frozen)
+                {
+                    contract.Status = StatusAfterHold(contract);
+                }
+
                 contract.FrozenByAdmin = false;
-                contract.Status = contract.StatusBeforeFreeze ?? EscrowContractStatus.Open;
                 contract.StatusBeforeFreeze = null;
+                MoveDeadlinesByHoldLocked(contract, now);
             }
 
             contract.AdminReason = reason;
+            if (!freeze && contract.HostVnd is { PayoutStatus: EscrowHostVndEngine.PaidOnHoldStatus })
+            {
+                // The buyer paid the host during the hold: the contract goes on as paid.
+                EscrowHostVndEngine.CompletePaidLocked(this._cfg, data, contract, now);
+            }
+
             return (true, true);
         });
     }
@@ -710,6 +749,7 @@ public sealed class EscrowEngine
         {
             contract.StatusBeforeFreeze ??= contract.Status;
             contract.Status = EscrowContractStatus.Frozen;
+            contract.FrozenAtUtc = utcNow;
         }
 
         contract.BoundAlertCode = "CompletionRefused";
@@ -1206,6 +1246,40 @@ public sealed class EscrowEngine
             CreatedAtUtc = utcNow,
             ItemTradeCooldownUntilUtc = cooldownUntil,
         });
+    }
+
+    private static EscrowContractStatus StatusAfterHold(EscrowContract contract)
+        => contract.Status == EscrowContractStatus.Frozen ? contract.StatusBeforeFreeze ?? EscrowContractStatus.Open : contract.Status;
+
+    /// <summary>Moves the deadlines of a contract by the length of its hold, so nobody loses time by it.</summary>
+    private static void MoveDeadlinesByHoldLocked(EscrowContract contract, DateTime utcNow)
+    {
+        var frozenAt = contract.FrozenAtUtc;
+        contract.FrozenAtUtc = null;
+        if (frozenAt is not { } since || utcNow <= since)
+        {
+            return;
+        }
+
+        var length = utcNow - since;
+        contract.ExpiresAtUtc += length;
+        contract.ExpiresAtSydney = ToSydneyText(contract.ExpiresAtUtc);
+        if (contract.DirectVnd is { } direct)
+        {
+            // The dispute for a late answer of the seller counts from the time the buyer paid.
+            direct.BuyerMarkedPaidAtUtc += length;
+            if (direct.PaymentDeadlineUtc is { } deadline)
+            {
+                direct.PaymentDeadlineUtc = deadline + length;
+                direct.PaymentDeadlineSydney = ToSydneyText(deadline + length);
+            }
+        }
+
+        if (contract.HostVnd is { PaymentDeadlineUtc: { } hostDeadline } host)
+        {
+            host.PaymentDeadlineUtc = hostDeadline + length;
+            host.PaymentDeadlineSydney = ToSydneyText(hostDeadline + length);
+        }
     }
 
     private static void ExpireSingleLocked(EscrowStoreData data, EscrowContract contract, DateTime utcNow)

@@ -14,6 +14,8 @@ using HNMO.GameLogic.PlugIns.AntiCheat;
 /// </summary>
 internal static class AttackActionValidator
 {
+    private const short SummonerWeaknessEffectNumber = -4;
+
     /// <summary>
     /// Determines whether the player is currently unable to act due to a status effect.
     /// </summary>
@@ -48,6 +50,26 @@ internal static class AttackActionValidator
     /// <returns><c>true</c> if the skill attacks a target; otherwise, <c>false</c>.</returns>
     internal static bool IsAttackSkill(Skill skill) =>
         skill.SkillType is not (SkillType.Buff or SkillType.Regeneration or SkillType.SummonMonster);
+
+    /// <summary>
+    /// Determines whether the skill harms its target. Next to the attacks, these are the skills which are defined as a
+    /// buff, but weaken the target or put it to sleep.
+    /// </summary>
+    /// <param name="skill">The skill.</param>
+    /// <returns><c>true</c> if the skill harms its target; otherwise, <c>false</c>.</returns>
+    internal static bool IsHarmfulSkill(Skill skill) =>
+        IsAttackSkill(skill)
+        || (skill.MagicEffectDef is { } effect && (effect.Number == SummonerWeaknessEffectNumber || CureSkillPlugIn.Debuffs.Contains(effect.Number)));
+
+    /// <summary>
+    /// Determines whether the skill would harm another player although PvP is turned off on this server.
+    /// </summary>
+    /// <param name="player">The player who uses the skill.</param>
+    /// <param name="target">The target.</param>
+    /// <param name="skill">The skill.</param>
+    /// <returns><c>true</c> if the target must be left out; otherwise, <c>false</c>.</returns>
+    internal static bool IsRefusedByPvpSwitch(Player player, IAttackable target, Skill skill) =>
+        target is Player other && IsHarmfulSkill(skill) && !other.MayBeFoughtBy(player);
 
     /// <summary>
     /// Determines whether the player may attack with the specified skill.

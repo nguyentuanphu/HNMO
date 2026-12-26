@@ -10,6 +10,7 @@
   <data name="MiniGameEnterFailed" xml:space="preserve"><value>无法进入此活动。</value></data>
   <data name="MiniGameEntranceFeeRequiredFormat" xml:space="preserve"><value>参加此活动需要支付 {0} 金币。</value></data>
   <data name="MiniGameNotConfigured" xml:space="preserve"><value>此服务器尚未配置该活动，无法开启。</value></data>
+  <data name="GuildWarIsOff" xml:space="preserve"><value>本服务器已关闭战盟战争。</value></data>
   <data name="MiniGameNotDuringGuildWar" xml:space="preserve"><value>战盟战争期间无法参加此活动。</value></data>
   <data name="MiniGameNotOpenFormat" xml:space="preserve"><value>{0} 当前尚未开放。</value></data>
   <data name="MiniGamePlayerKillersCantEnter" xml:space="preserve"><value>红名玩家无法进入！</value></data>
@@ -41,5 +42,59 @@
   </data>
   <data name="AccountCharacterSlotsFull" xml:space="preserve">
     <value>您的账号已达到最大角色数量。</value>
+  </data>
+  <data name="TimeLimitedItemEnded" xml:space="preserve">
+    <value>你的{0}已过期。</value>
+  </data>
+  <data name="TimeLimitedItemStaysInBag" xml:space="preserve">
+    <value>此物品有时间限制，到期前只能留在你的角色身上。</value>
+  </data>
+  <data name="PurchasedBoostIsActive" xml:space="preserve">
+    <value>商城购买的增益仍在生效，无法替换。</value>
+  </data>
+  <data name="TimedBoostStarted" xml:space="preserve">
+    <value>你的{0}已生效，直到时间结束，离线时也会计时。</value>
+  </data>
+  <data name="TalismanPlaceSaved" xml:space="preserve">
+    <value>位置已保存。再次使用护身符即可返回。</value>
+  </data>
+  <data name="TalismanNoPlaceOfDeath" xml:space="preserve">
+    <value>目前没有可返回的死亡地点。</value>
+  </data>
+  <data name="TalismanNotUsableHere" xml:space="preserve">
+    <value>无法在此处使用护身符。</value>
+  </data>
+  <data name="CashShopPricesUpdated" xml:space="preserve">
+    <value>服务器主人更改了商城，因此没有购买任何物品。新价格已显示，请确认后再购买。</value>
+  </data>
+  <data name="CashShopOpenAgain" xml:space="preserve">
+    <value>服务器主人更改了商城，因此没有购买任何物品。请关闭商城后重新打开并确认价格。</value>
+  </data>
+  <data name="CashShopHigherPriceThanShown" xml:space="preserve">
+    <value>此物品在本服务器的价格为 {0} {1}，高于您的游戏所显示的价格，因此没有购买。请更新游戏。</value>
+  </data>
+  <data name="CashShopGoblinPointsReceived" xml:space="preserve">
+    <value>您获得了 {0} 点哥布林点数。</value>
+  </data>
+  <data name="TalismanAlreadyInUse" xml:space="preserve">
+    <value>另一个移动护身符正在使用中。</value>
+  </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>该卖家今天不再卖给你了（每天最多 {0} 件）。</value>
+  </data>
+  <data name="ItemCantBeUsedOnThisMap" xml:space="preserve">
+    <value>此物品无法在此地图使用。</value>
+  </data>
+  <data name="LordsMixOnlyForCastleOwner" xml:space="preserve">
+    <value>只有拥有城堡的战盟的盟主才能使用领主合成。</value>
+  </data>
+  <data name="LordsMixLimitReached" xml:space="preserve">
+    <value>领主合成的次数已达上限，下一个周期可再次使用。</value>
+  </data>
+  <data name="LordsMixSwitchedOff" xml:space="preserve">
+    <value>本服务器已关闭领主合成。</value>
+  </data>
+  <data name="CastleSeniorMixBoxNotEmpty" xml:space="preserve">
+    <value>请先取出城堡长老合成框中的所有物品。</value>
   </data>
 </root>

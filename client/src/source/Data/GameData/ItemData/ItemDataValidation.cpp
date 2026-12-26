@@ -629,16 +629,20 @@ std::string ListTables(const std::set<std::string>& tables)
 }
 
 // A wing's lines as the wing check compares them: each line's shared text ("@name") or English text (its tables
-// included), and the values its "values" names.
+// included), and the values its "values" names. A cape's values aren't compared: each cape is of one class and the
+// server gives it values of its own (Cape of Emperor absorbs 24 %, Cape of Overrule 39 %).
 std::vector<std::string> WingLines(const ItemDefinition& wing)
 {
     std::vector<std::string> lines;
     for (const ItemDescriptionLine& line : wing.description)
     {
         std::string text = line.textName.empty() ? line.text.GetNeutral() : "@" + line.textName;
-        for (const auto& [placeholder, value] : line.values)
+        if (!wing.tags.Has(ItemTag::Cape))
         {
-            text += " " + placeholder + "=" + value;
+            for (const auto& [placeholder, value] : line.values)
+            {
+                text += " " + placeholder + "=" + value;
+            }
         }
         lines.push_back(std::move(text));
     }
@@ -691,10 +695,11 @@ const ItemDefinition* FindMostLines(const WingsByLines& sorted)
     return withLines[0].front();
 }
 
-using WingKey = std::tuple<WingTier, bool, int>;
+using WingKey = std::tuple<WingTier, bool, int, std::string>;
 
 // The wings of a tier show the same lines: the tooltip code chose them by the tier (and the cape tag) before they were
-// data. The wings are compared within their tier, cape tag and group; a wing alone there is compared with the wings of
+// data. The wings are compared within their tier, cape tag, group and stat profile (the Season 9 wings of the third
+// tier have the values of the second); a wing alone there is compared with the wings of
 // its tier and cape tag in the other groups that have more than one, so Cape of Fighter (12) and Cape of Lord (13),
 // which the code wrote apart, are not compared with each other.
 void ValidateWingLines(const std::map<WingKey, std::vector<const ItemDefinition*>>& wings,
@@ -704,7 +709,7 @@ void ValidateWingLines(const std::map<WingKey, std::vector<const ItemDefinition*
     { issues.push_back({ItemDataIssueSeverity::Warning, "", wing.group, wing.number, "description", message}); };
     for (const auto& [key, kindWings] : wings)
     {
-        const auto& [tier, cape, group] = key;
+        const auto& [tier, cape, group, statProfile] = key;
         if (kindWings.size() == 1)
         {
             std::vector<const ItemDefinition*> others;
@@ -774,7 +779,8 @@ void ValidateTableUses(std::span<const ItemDefinition> items, const ItemStatProf
         named.insert(tables.begin(), tables.end());
         if (definition.wingTier != WingTier::None)
         {
-            wings[{definition.wingTier, definition.tags.Has(ItemTag::Cape), definition.group}].push_back(&definition);
+            wings[{definition.wingTier, definition.tags.Has(ItemTag::Cape), definition.group, definition.statProfile}]
+                .push_back(&definition);
         }
     }
     for (const std::string& table : profiles.GetTableNames())

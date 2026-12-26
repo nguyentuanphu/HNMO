@@ -38,6 +38,13 @@ else
 
     <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
+    <HostFunctionNotice Function="@HNMO.Integrity.HostFeatureKeys.CoinQuests">
+        @L("Coins for quests, online time, levels and invites need a Google account. Quests which give zen or items go on. Your settings are kept.", "Coin từ nhiệm vụ, thời gian chơi, cấp độ và mời bạn cần tài khoản Google. Nhiệm vụ thưởng Zen hoặc vật phẩm vẫn chạy. Cài đặt của bạn được giữ nguyên.")
+    </HostFunctionNotice>
+    <HostFunctionNotice Function="@HNMO.Integrity.HostFeatureKeys.DailyCheckIn">
+        @L("The login calendar needs a Google account. Your settings are kept.", "Lịch điểm danh cần tài khoản Google. Cài đặt của bạn được giữ nguyên.")
+    </HostFunctionNotice>
+
     <EventCard Id="missions" Title="@L("Missions and earned coins", "Nhiệm vụ và coin kiếm được")" About="@L("The main switch for everything on this page.", "Công tắc chính cho mọi thứ trên trang này.")" @bind-IsOn="this._isActive" Summary="@this.Summary">
         <ChildContent>
             <div class="event-fields">

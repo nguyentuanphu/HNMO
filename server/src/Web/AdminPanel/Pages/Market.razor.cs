@@ -328,7 +328,7 @@ public partial class Market : ComponentBase
 
         if (executed && ok)
         {
-            this.ToastService.ShowSuccess(L($"Returned to {login}: it can claim the item in the Market (F6).", $"Đã trả về {login}: tài khoản này nhận vật phẩm ở Chợ (F6)."));
+            this.ToastService.ShowSuccess(L($"Returned to {login}: it can claim the item in the Market (Shift+T).", $"Đã trả về {login}: tài khoản này nhận vật phẩm ở Chợ (Shift+T)."));
             await this.LoadAsync().ConfigureAwait(true);
         }
     }
@@ -397,7 +397,7 @@ public partial class Market : ComponentBase
             return;
         }
 
-        this.ToastService.ShowSuccess(L($"Returned to {login}: it can claim the item in the Market (F6).", $"Đã trả về {login}: tài khoản này nhận vật phẩm ở Chợ (F6)."));
+        this.ToastService.ShowSuccess(L($"Returned to {login}: it can claim the item in the Market (Shift+T).", $"Đã trả về {login}: tài khoản này nhận vật phẩm ở Chợ (Shift+T)."));
         await this.LoadAsync().ConfigureAwait(true);
     }
 

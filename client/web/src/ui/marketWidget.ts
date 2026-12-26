@@ -65,8 +65,8 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
     if (data.state.deliveries.length > 0 || data.state.pendingZen > 0) {
       const escrow = document.createElement('p');
       escrow.textContent = tx(
-        `Pending in-game claim (F6): ${data.state.deliveries.length} item(s), ${data.state.pendingZen.toLocaleString()} Zen.`,
-        `Đồ chờ nhận trong game (F6): ${data.state.deliveries.length} vật phẩm, ${data.state.pendingZen.toLocaleString()} Zen.`,
+        `Pending in-game claim (Shift+T): ${data.state.deliveries.length} item(s), ${data.state.pendingZen.toLocaleString()} Zen.`,
+        `Đồ chờ nhận trong game (Shift+T): ${data.state.deliveries.length} vật phẩm, ${data.state.pendingZen.toLocaleString()} Zen.`,
       );
       container.append(escrow);
     }
@@ -89,24 +89,24 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
         btn.textContent = tx('Cancel', 'Hủy');
         btn.addEventListener('click', async () => {
           const next = await post('/portal/market/cancel', l.id);
-          if ('state' in next) render(next, tx('Canceled. Claim item in-game (F6).', 'Đã hủy. Vào game bấm F6 để nhận lại đồ.'));
+          if ('state' in next) render(next, tx('Canceled. Claim item in-game (Shift+T).', 'Đã hủy. Vào game bấm Shift+T để nhận lại đồ.'));
         });
       } else {
         btn.textContent = tx('Buy', 'Mua');
         btn.disabled = l.currency === 'Zen';
-        btn.title = l.currency === 'Zen' ? tx('Buy Zen listings in-game (F6).', 'Vật phẩm Zen mua trong game (F6).') : '';
+        btn.title = l.currency === 'Zen' ? tx('Buy Zen listings in-game (Shift+T).', 'Vật phẩm Zen mua trong game (Shift+T).') : '';
         btn.addEventListener('click', async () => {
           const next = await post('/portal/market/buy', l.id);
           if ('state' in next) {
             const msg = next.state ? `${next.result ?? 'OK'}` : '';
             render(next, msg);
           } else if (next.error === 'access') {
-            render(data, tx('Unlock buying in the game first (F6): a one-off fee for your account on this season\'s market.', 'Hãy mở quyền mua trong game trước (F6): phí một lần cho tài khoản ở chợ season này.'));
+            render(data, tx('Unlock buying in the game first (Shift+T): a one-off fee for your account on this season\'s market.', 'Hãy mở quyền mua trong game trước (Shift+T): phí một lần cho tài khoản ở chợ season này.'));
           } else if (next.error === 'test_speed') {
             render(data, tx('A test account can\'t buy after the speed-up was used on this server.', 'Tài khoản thử không thể mua sau khi máy chủ này đã dùng tăng tốc.'));
           } else if (next.error === 'online') {
-            // The account is playing: the purchase waits for the game, where it's made with F6.
-            render(data, tx('You are in the game: buy there (F6), or log out first.', 'Bạn đang trong game: hãy mua trong game (F6), hoặc thoát game trước.'));
+            // The account is playing: the purchase waits for the game, where it's made with Shift+T.
+            render(data, tx('You are in the game: buy there (Shift+T), or log out first.', 'Bạn đang trong game: hãy mua trong game (Shift+T), hoặc thoát game trước.'));
           }
         });
       }

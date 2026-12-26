@@ -20,11 +20,11 @@ public class ResetTier
     public int ToResets { get; set; } = -1;
 
     /// <summary>Gets or sets the level needed.</summary>
-    [Range(1, 2000)]
+    [Range(1, short.MaxValue)]
     public int RequiredLevel { get; set; } = 400;
 
     /// <summary>Gets or sets the level after the reset.</summary>
-    [Range(1, 2000)]
+    [Range(1, short.MaxValue)]
     public int LevelAfterReset { get; set; } = 1;
 
     /// <summary>Gets or sets the zen it costs.</summary>

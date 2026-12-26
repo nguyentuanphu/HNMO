@@ -150,18 +150,14 @@ else
     </EventCard>
 
     var kit = c.StarterKit;
-    <section class="card event-card mt-3 mb-3">
-        <div class="card-header d-flex align-items-center gap-3">
-            <div class="flex-grow-1">
-                <h2 class="h6 mb-0">@Resources.OnboardingKit</h2>
-                <small class="text-muted">@Resources.OnboardingKitHint</small>
-            </div>
+    <CollapsibleSection Title="@Resources.OnboardingKit" Description="@Resources.OnboardingKitHint" StorageKey="onboarding-starter-kit" InitiallyExpanded="true">
+        <div class="d-flex justify-content-end mb-2">
             <div class="form-check form-switch mb-0">
                 <input class="form-check-input" type="checkbox" role="switch" id="kit-enabled" @bind="this._kit.IsOn" />
                 <label class="form-check-label fw-semibold" for="kit-enabled">@(this._kit.IsOn ? L("On", "Đang bật") : L("Off", "Đang tắt"))</label>
             </div>
         </div>
-        <div class="card-body">
+        <div>
             <div class="kit-who mb-3">
                 <label class="form-label" for="kit-who">@L("Who gets it", "Ai được nhận")</label>
                 <select id="kit-who" class="form-select form-select-sm" value="@(kit.PerAccount ? "account" : kit.MoneyPerAccount ? "money" : "every")" @onchange="args => ChooseReceiver(kit, args)">
@@ -349,7 +345,7 @@ else
                 </EventCard>
             </div>
         </div>
-    </section>
+    </CollapsibleSection>
 
     <NewcomerPreview Configuration="this.ConfigurationForPreview(c)" GameConfiguration="this._gameConfiguration" ClassNumber="this._previewClassNumber" />
 

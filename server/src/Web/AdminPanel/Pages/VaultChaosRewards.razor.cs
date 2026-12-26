@@ -27,10 +27,11 @@ public partial class VaultChaosRewards : ComponentBase
 {
     private ChaosRatesConfiguration _chaosConfig = new();
     private MultiVaultConfiguration _vaultConfig = new();
-    private IReadOnlyList<(byte Number, string Name)> _recipes = [];
+    private IReadOnlyList<(short Number, string Name)> _recipes = [];
     private IReadOnlyList<(Guid Id, MiniGameType Type, byte Level, string Name)> _definitions = [];
     private List<MiniGameRewardEntryDto> _allRewards = [];
     private readonly Dictionary<Guid, List<MiniGameRewardEntryDto>> _rewardsByLevel = [];
+    private readonly Dictionary<Guid, HashSet<Guid>> _knownRewardIdsByLevel = [];
     private List<MiniGameRewardEntryDto> _editableRewards = [];
     private IReadOnlyList<(Guid Id, string Label)> _dropGroups = [];
     private Guid _selectedDefinitionId;
@@ -115,19 +116,19 @@ public partial class VaultChaosRewards : ComponentBase
         _ => flag.ToString(),
     };
 
-    private string LookupRecipeName(byte num)
+    private string LookupRecipeName(short num)
     {
         var name = this._game?.Monsters.SelectMany(m => m.ItemCraftings).FirstOrDefault(c => c.Number == num)?.Name.GetTranslation(CultureInfo.CurrentUICulture);
         return !string.IsNullOrWhiteSpace(name) ? name
             : this._recipes.FirstOrDefault(r => r.Number == num).Name ?? string.Format(L("Combination {0} (unknown in this season)", "Công thức {0} (không có trong mùa này)"), num);
     }
 
-    private ItemDefinition? ItemOf(byte recipe) =>
+    private ItemDefinition? ItemOf(short recipe) =>
         this._game?.Monsters.SelectMany(m => m.ItemCraftings).FirstOrDefault(c => c.Number == recipe)?.SimpleCraftingSettings?.ResultItems.FirstOrDefault()?.ItemDefinition;
 
     private void ChooseRecipe(ChaosRecipeOverride recipe, ChangeEventArgs args)
     {
-        if (byte.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+        if (short.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
         {
             recipe.RecipeNumber = number;
             recipe.RecipeName = this._recipes.FirstOrDefault(r => r.Number == number).Name ?? recipe.RecipeName;
@@ -318,6 +319,7 @@ public partial class VaultChaosRewards : ComponentBase
         {
             rewards = this._allRewards.Where(r => r.MiniGameDefinitionId == this._selectedDefinitionId).ToList();
             this._rewardsByLevel.Add(this._selectedDefinitionId, rewards);
+            this._knownRewardIdsByLevel[this._selectedDefinitionId] = rewards.Select(r => r.RewardId).Where(id => id != Guid.Empty).ToHashSet();
         }
 
         this._editableRewards = rewards;
@@ -328,7 +330,7 @@ public partial class VaultChaosRewards : ComponentBase
         var first = this._recipes.FirstOrDefault();
         var recipe = new ChaosRecipeOverride
         {
-            RecipeNumber = first.Name is null ? (byte)1 : first.Number,
+            RecipeNumber = first.Name is null ? (short)1 : first.Number,
             RecipeName = first.Name ?? "Chaos Mix",
             RateMultiplier = 1.0,
         };
@@ -371,8 +373,13 @@ public partial class VaultChaosRewards : ComponentBase
         this._isSaving = true;
         try
         {
-            await this.RewardsOperations.SaveRewardsForDefinitionAsync(this._selectedDefinitionId, this._editableRewards, default).ConfigureAwait(true);
+            await this.RewardsOperations.SaveRewardsForDefinitionAsync(
+                this._selectedDefinitionId,
+                this._editableRewards,
+                default,
+                this._knownRewardIdsByLevel.GetValueOrDefault(this._selectedDefinitionId)).ConfigureAwait(true);
             this._rewardsByLevel.Remove(this._selectedDefinitionId);
+            this._knownRewardIdsByLevel.Remove(this._selectedDefinitionId);
             this.ToastService.ShowSuccess(L("Saved event level rewards.", "Đã lưu phần thưởng cấp sự kiện."));
             await this.LoadRewardsAsync().ConfigureAwait(true);
         }

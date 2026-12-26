@@ -306,6 +306,12 @@
   <data name="Delete" xml:space="preserve">
     <value>Löschen</value>
   </data>
+  <data name="SwitchOnQuestion" xml:space="preserve">
+    <value>„{0}“ einschalten?</value>
+  </data>
+  <data name="SwitchOffQuestion" xml:space="preserve">
+    <value>„{0}“ ausschalten?</value>
+  </data>
   <data name="Change" xml:space="preserve">
     <value>Ändern</value>
   </data>

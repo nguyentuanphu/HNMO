@@ -34,12 +34,6 @@ internal class GameServerDefinitionRepository : CachingGenericRepository<GameSer
         if (obj is GameServerDefinition definition)
         {
             var entityEntry = currentContext.Entry(obj);
-            foreach (var collection in entityEntry.Collections.Where(c => !c.IsLoaded && c.Metadata is INavigation))
-            {
-                await this.LoadCollectionAsync(entityEntry, (INavigation)collection.Metadata, currentContext, cancellationToken).ConfigureAwait(false);
-                collection.IsLoaded = true;
-            }
-
             if (definition.GameConfigurationId.HasValue)
             {
                 definition.RawGameConfiguration =
@@ -50,6 +44,13 @@ internal class GameServerDefinitionRepository : CachingGenericRepository<GameSer
                 {
                     context.CurrentGameConfiguration = definition.RawGameConfiguration;
                 }
+            }
+
+            // After the configuration: the attributes of the join requirements are found in it.
+            foreach (var collection in entityEntry.Collections.Where(c => !c.IsLoaded && c.Metadata is INavigation))
+            {
+                await this.LoadCollectionAsync(entityEntry, (INavigation)collection.Metadata, currentContext, cancellationToken).ConfigureAwait(false);
+                collection.IsLoaded = true;
             }
 
             if (definition.ServerConfigurationId.HasValue)

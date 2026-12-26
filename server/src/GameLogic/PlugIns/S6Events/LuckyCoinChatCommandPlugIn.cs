@@ -15,7 +15,7 @@ using HNMO.PlugIns;
 /// <summary>Chat command <c>/luckycoin [count]</c> exchanging stacked Lucky Coins for tiered weighted bags.</summary>
 [Guid("4F3D0B55-7C8E-4E34-923B-8D9F0A1C2345")]
 [PlugIn]
-[Display(Name = "Lucky Coin Command (/luckycoin)", Description = "Exchanges stacked Lucky Coins for weighted rewards.")]
+[Display(Name = nameof(PlugInResources.LuckyCoinChatCommandPlugIn_Name), Description = nameof(PlugInResources.LuckyCoinChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class LuckyCoinChatCommandPlugIn : IChatCommandPlugIn
 {
@@ -27,12 +27,22 @@ public sealed class LuckyCoinChatCommandPlugIn : IChatCommandPlugIn
     /// <inheritdoc />
     public CharacterStatus MinCharacterStatusRequirement => CharacterStatus.Normal;
 
+    /// <summary>Gets or sets the Classic realm check (overridable in tests).</summary>
+    internal static Func<bool> IsClassicRealm { get; set; } = static () => ClassicRules.Active;
+
     /// <inheritdoc />
     public async ValueTask HandleCommandAsync(Player player, string command)
     {
+        var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+        if (IsClassicRealm())
+        {
+            await player.ShowBlueMessageAsync(
+                isVi ? "Tính năng này không có ở Classic." : "This feature is not available in Classic.").ConfigureAwait(false);
+            return;
+        }
+
         if (S6EventsPlugIn.Get(player.GameContext) is not { } plugin)
         {
-            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
             await player.ShowBlueMessageAsync(isVi ? "Tính năng đổi Xu May Mắn chưa được bật." : "Lucky Coin exchange is disabled on this server.").ConfigureAwait(false);
             return;
         }

@@ -32,6 +32,8 @@ public partial class ItemDefinitions : ComponentBase
     private Dictionary<string, ItemClientMetadata> _overrides = new(StringComparer.Ordinal);
     private ItemClientMetadata? _editing;
     private bool _isNewItem;
+    private ItemSlotType? _newItemSlot;
+    private HashSet<CharacterClass> _newItemClasses = [];
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _onlyCustomized;
@@ -86,6 +88,10 @@ public partial class ItemDefinitions : ComponentBase
             return filtered.Skip(safePage * PageSize).Take(PageSize).ToList();
         }
     }
+
+    private ItemDefinition? SavedItem => this._isNewItem || this._editing is not { } model
+        ? null
+        : this._items.FirstOrDefault(i => i.Group == model.Group && i.Number == model.Number);
 
     private static bool IsVi =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
@@ -208,6 +214,8 @@ public partial class ItemDefinitions : ComponentBase
         }
 
         this._isNewItem = true;
+        this._newItemSlot = null;
+        this._newItemClasses = [];
         this._editing = new ItemClientMetadata
         {
             Group = defaultGroup,
@@ -266,10 +274,24 @@ public partial class ItemDefinitions : ComponentBase
             return;
         }
 
+        if (model.BuyPrice is < 0 or > 2_000_000_000)
+        {
+            this._statusIsError = true;
+            this._statusMessage = this.L("The price can't be negative or above 2 billion zen.", "Giá không được âm hoặc quá 2 tỷ zen.");
+            return;
+        }
+
         if (!string.IsNullOrWhiteSpace(model.GlowColor) && string.IsNullOrEmpty(ItemClientDataSync.NormalizeGlowColor(model.GlowColor)))
         {
             this._statusIsError = true;
             this._statusMessage = this.L("Glow color must match a preset name or #rrggbb hex code.", "Màu phát sáng phải là tên chuẩn hoặc mã hex #rrggbb.");
+            return;
+        }
+
+        if (this._isNewItem && this._newItemSlot is not null && this._newItemClasses.Count == 0)
+        {
+            this._statusIsError = true;
+            this._statusMessage = this.L("Tick at least one class which can wear the item.", "Hãy chọn ít nhất một class mặc được vật phẩm.");
             return;
         }
 
@@ -291,6 +313,12 @@ public partial class ItemDefinitions : ComponentBase
                 existing = this._persistenceContext.CreateNew<ItemDefinition>();
                 existing.Group = model.Group;
                 existing.Number = model.Number;
+                existing.ItemSlot = this._newItemSlot;
+                foreach (var characterClass in this._newItemClasses)
+                {
+                    existing.QualifiedCharacters.Add(characterClass);
+                }
+
                 this._gameConfiguration.Items.Add(existing);
             }
             else if (existing is null)
@@ -298,6 +326,11 @@ public partial class ItemDefinitions : ComponentBase
                 this._statusIsError = true;
                 this._statusMessage = this.L("Selected item no longer exists in configuration.", "Vật phẩm đã chọn không còn trong cấu hình.");
                 return;
+            }
+
+            if (!this._isNewItem && !this.HasOverride(model.Group, model.Number))
+            {
+                model.Original = ItemDefinitionStateStore.FromDefinition(existing);
             }
 
             ItemDefinitionStateStore.ApplyToDefinition(existing, model, this._gameConfiguration, this._persistenceContext);
@@ -345,22 +378,56 @@ public partial class ItemDefinitions : ComponentBase
         }
     }
 
-    private void ResetOverride()
+    private void ToggleClass(CharacterClass characterClass, bool isChosen)
     {
-        if (this._editing is not { } model)
+        if (isChosen)
+        {
+            this._newItemClasses.Add(characterClass);
+        }
+        else
+        {
+            this._newItemClasses.Remove(characterClass);
+        }
+    }
+
+    private async Task ResetOverrideAsync()
+    {
+        if (this._editing is not { } model || this._gameConfiguration is null || this._persistenceContext is null)
         {
             return;
         }
 
         this._isSaving = true;
+        this._statusErrorDetail = null;
         try
         {
+            var item = this._gameConfiguration.Items.FirstOrDefault(i => i.Group == model.Group && i.Number == model.Number);
+            var original = this._overrides.GetValueOrDefault(model.Key)?.Original;
+            if (item is not null && original is not null)
+            {
+                ItemDefinitionStateStore.RestoreDefinition(item, original, this._gameConfiguration, this._persistenceContext);
+                await this._persistenceContext.SaveChangesAsync().ConfigureAwait(true);
+                if (this._autoSyncDataOnSave && this._resolvedDataRoot is not null)
+                {
+                    ItemClientDataSync.ApplyOverridesToDataDirectory(this._resolvedDataRoot, [original]);
+                }
+            }
+
             ItemDefinitionStateStore.Remove(model.Group, model.Number);
-            this._overrides.Remove(ItemClientMetadata.FormatKey(model.Group, model.Number));
+            this._overrides.Remove(model.Key);
             this._editing = null;
             this._statusIsError = false;
-            this._statusErrorDetail = null;
-            this._statusMessage = this.L("Client override removed.", "Đã xóa tùy biến phía client.");
+            this._statusMessage = original is not null
+                ? this.L("The item has its former values again.", "Vật phẩm đã trở lại các giá trị ban đầu.")
+                : this.L(
+                    "The web game's own values are removed. The former server values weren't kept for this item, so the server still uses the changed ones.",
+                    "Đã xóa phần tùy biến của bản web. Giá trị gốc trên server của vật phẩm này không được lưu lại, nên server vẫn dùng các giá trị đã sửa.");
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Error resetting item definition {Group}:{Number}.", model.Group, model.Number);
+            this._statusIsError = true;
+            this._statusMessage = this.SafeErrorMessage(ex);
         }
         finally
         {

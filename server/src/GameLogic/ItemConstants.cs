@@ -265,6 +265,26 @@ public class ItemConstants
     public static ItemIdentifier MoonstonePendant => new(38, 13);
 
     /// <summary>
+    /// Gets the identifier for the Talisman of Resurrection.
+    /// </summary>
+    public static ItemIdentifier TalismanOfResurrection => new(69, 13);
+
+    /// <summary>
+    /// Gets the identifier for the Talisman of Mobility.
+    /// </summary>
+    public static ItemIdentifier TalismanOfMobility => new(70, 13);
+
+    /// <summary>
+    /// Gets the item identifier for the Talisman of Luck, which raises the success rate of a mix.
+    /// </summary>
+    public static ItemIdentifier TalismanOfLuck => new(53, 14);
+
+    /// <summary>
+    /// Gets the identifier for the Goblin Gold Coin, which stands for the Goblin Points of a cash shop package.
+    /// </summary>
+    public static ItemIdentifier GoblinGoldCoin => new(120, 14);
+
+    /// <summary>
     /// Gets all scrolls.
     /// </summary>
     public static ItemIdentifier AllScrolls => new(null, 15);

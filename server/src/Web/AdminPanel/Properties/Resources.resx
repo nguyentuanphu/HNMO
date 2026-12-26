@@ -1066,7 +1066,7 @@
     <value>Chaos Machine tax</value>
   </data>
   <data name="CastleSiegePersonalStoreTax" xml:space="preserve">
-    <value>Personal store tax</value>
+    <value>NPC shop tax</value>
   </data>
   <data name="CastleSiegeLandOfTrialsFee" xml:space="preserve">
     <value>Land of Trials fee</value>
@@ -1943,7 +1943,7 @@
     <value>Cash shop</value>
   </data>
   <data name="CashShopCatalogDescription" xml:space="preserve">
-    <value>The game client shows the packages, names, prices and periods of its own cash shop script. Here you edit the server side of it: which packages are for sale, which items are delivered and which prices are charged. Packages and products are identified by the numbers of the client script, so keep them the same as in the script of the configured version; a different price isn't shown by the client.</value>
+    <value>The game client shows the packages, names and periods of its own cash shop script, with the prices and coins which you set here. Here you edit the server side of it: which packages are for sale, which items are delivered and which prices are charged. Packages and products are identified by the numbers of the client script, so keep them the same as in the script of the configured version.</value>
   </data>
   <data name="CashShopNotConfigured" xml:space="preserve">
     <value>The cash shop isn't configured. Install the configuration update 'Add cash shop' to add the catalog of the game client.</value>
@@ -2045,7 +2045,7 @@
     <value>Product {0} has no item.</value>
   </data>
   <data name="CashShopIssueTimeLimited" xml:space="preserve">
-    <value>Product {0} is time-limited, which isn't supported yet.</value>
+    <value>Product {0} can't be sold for a time: only single items and boosts can, not a stack of pieces.</value>
   </data>
   <data name="CashShopIssueNegativeBundlePrice" xml:space="preserve">
     <value>The bundle price is negative.</value>
@@ -5100,6 +5100,9 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="PageHelpTextEscrowContracts" xml:space="preserve">
     <value>Inspect and manage escrow player-to-player contracts, Trade Credit holds, Direct/Host VND contract flags, disputes, and settlement payouts. Real-money modes remain OFF unless explicitly enabled and reviewed.</value>
   </data>
+  <data name="PageHelpTextLiveView" xml:space="preserve">
+    <value>Choose per season which parts of the live character view the players can use on the website, from which VIP level, and how many people may watch at the same time.</value>
+  </data>
   <data name="PageHelpTextEventAlerts" xml:space="preserve">
     <value>Configure pre-event reminder notifications delivered via browser Web Push and Discord channels, including lead-time minutes and active event categories.</value>
   </data>
@@ -5149,10 +5152,10 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Configure password-protected party join (/partypass) and Auto-Party hunting spot listings inside the in-game Party window (P).</value>
   </data>
   <data name="PageHelpTextQolSettings" xml:space="preserve">
-    <value>Switch the commands /requests, /srvinfo and /mine on or off and decide what players find when they dig.</value>
+    <value>Switch the commands /requests, /srvinfo and /qolmine on or off and decide what players find when they dig.</value>
   </data>
   <data name="PageHelpTextRankingsSettings" xml:space="preserve">
-    <value>Configure the live in-game Player Rankings panel (Shift+R / /rank) cache refresh interval, visible columns, and bulk /add stat helper limits (Shift+A).</value>
+    <value>Configure the live in-game Player Rankings panel (Shift+H / /rank) cache refresh interval, visible columns, and bulk /add stat helper limits (Shift+A).</value>
   </data>
   <data name="PageHelpTextRateTuning" xml:space="preserve">
     <value>Fine-tune Jewel upgrade rates (Soul, Bless, Life), Chaos Mix tiers, and class-vs-class PvP/PvM damage balance multipliers cleanly.</value>
@@ -5161,7 +5164,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Last Man Standing, Loren Deep, the exchanges, Christmas, mining and the card game: turn them on or off, choose times and rewards.</value>
   </data>
   <data name="PageHelpTextSeasonPlan" xml:space="preserve">
-    <value>Define progressive Season Plan milestones (Sydney unlock dates for resets, Wing tiers, Bosses, and Socket/Harmony content) visible to players in the F8 timeline.</value>
+    <value>Define progressive Season Plan milestones (Sydney unlock dates for resets, Wing tiers, Bosses, and Socket/Harmony content) visible to players in the Shift+V timeline.</value>
   </data>
   <data name="PageHelpTextStateRetention" xml:space="preserve">
     <value>Inspect PostgreSQL plug-in feature row storage sizes, run safe archival/compaction on expired logs/claims, and verify single-store persistence health.</value>
@@ -5311,7 +5314,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Season switches can only be saved from the host computer (e.g. http://127.0.0.1:8095/seasons). Currently shown read-only.</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
-    <value>Primary (always on)</value>
+    <value>Primary</value>
   </data>
   <data name="SeasonsStatusOn" xml:space="preserve">
     <value>Enabled</value>
@@ -5758,7 +5761,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>or sign in with username and password</value>
   </data>
   <data name="GoogleSignInErrorNotLinked" xml:space="preserve">
-    <value>This Google account is not linked to any admin account. Ask an administrator to link or invite it, or sign in with your username and password.</value>
+    <value>This Google account is not linked yet. Sign in with your username and password below first, then open Host profile to link Google; next time Google sign-in will work.</value>
   </data>
   <data name="GoogleSignInErrorUnavailable" xml:space="preserve">
     <value>Google Sign-In is currently unavailable. Sign in with your username and password.</value>
@@ -6138,6 +6141,33 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="CastleSiegeSaveRewards" xml:space="preserve">
     <value>Save Rewards</value>
   </data>
+  <data name="CastleSiegeLordsMix" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeLordsMixHint" xml:space="preserve">
+    <value>At the castle senior, the guild master of the guild which owns the castle can mix an excellent weapon or armor with two to four excellent options.</value>
+  </data>
+  <data name="CastleSiegeLordsMixNotInArena" xml:space="preserve">
+    <value>Not available in the Arena. The mix belongs to the guild which owns the castle, and the Arena has no Castle Siege. A character's gear is also made new on every entry, so a mixed item wouldn't stay.</value>
+  </data>
+  <data name="CastleSiegeLordsMixEnabled" xml:space="preserve">
+    <value>Players can use the Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeLordsMixLimit" xml:space="preserve">
+    <value>Successful mixes per period (0: no limit)</value>
+  </data>
+  <data name="CastleSiegeLordsMixPeriod" xml:space="preserve">
+    <value>Period</value>
+  </data>
+  <data name="CastleSiegeSaveLordsMix" xml:space="preserve">
+    <value>Save the Lord's Mix</value>
+  </data>
+  <data name="CastleSiegeLordsMixUpdated" xml:space="preserve">
+    <value>The Lord's Mix was saved. It applies at once.</value>
+  </data>
+  <data name="CastleSiegeErrorLordsMixOutOfRange" xml:space="preserve">
+    <value>The number of mixes can't be negative.</value>
+  </data>
   <data name="CastleSiegeRewardsUpdated" xml:space="preserve">
     <value>Castle Siege rewards saved.</value>
   </data>
@@ -6149,6 +6179,15 @@ On your account page, open Security and paste this code to confirm your new emai
   </data>
   <data name="CastleSiegeErrorSaveFailed" xml:space="preserve">
     <value>The database did not save the changes.</value>
+  </data>
+  <data name="AccountCoinHistoryPackageBonus" xml:space="preserve">
+    <value>Bonus of a cash shop package</value>
+  </data>
+  <data name="SocketCountTable" xml:space="preserve">
+    <value>Socket count table</value>
+  </data>
+  <data name="SocketCountTableHint" xml:space="preserve">
+    <value>Selects the number of sockets of the socket items this group drops, also above the three of a normal drop, up to the maximum sockets of the item. Empty means that the table of the item applies.</value>
   </data>
   <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
     <value>The admin panel isn't open through the website yet: create an admin user first, on the host computer ({0}).</value>

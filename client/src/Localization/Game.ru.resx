@@ -1687,8 +1687,8 @@
   <data name="Defense success rate +10%%" xml:space="preserve">
     <value>Вероятность успеха защиты +10%%</value>
   </data>
-  <data name="Increases acquisition rate of Zen after hunting monsters +30%%" xml:space="preserve">
-    <value>Увеличивает скорость получения Дзен после охоты на монстров +30%%</value>
+  <data name="Increases acquisition rate of Zen after hunting monsters +40%%" xml:space="preserve">
+    <value>Увеличивает скорость получения Дзен после охоты на монстров +40%%</value>
   </data>
   <data name="Excellent Damage rate +10%%" xml:space="preserve">
     <value>Отличный урон +10%%</value>
@@ -5269,8 +5269,8 @@
   <data name="Disqualified for the contract requirement." xml:space="preserve">
     <value>Дисквалифицирован из-за требований контракта.</value>
   </data>
-  <data name="Only level above 350 is allowed to make a contract." xml:space="preserve">
-    <value>Заключить контракт разрешено только уровню выше 350.</value>
+  <data name="Your level is too low to make a contract." xml:space="preserve">
+    <value>Ваш уровень слишком низок для заключения контракта.</value>
   </data>
   <data name="Contract can be made for %d times." xml:space="preserve">
     <value>Контракт может быть заключен на %d раз.</value>

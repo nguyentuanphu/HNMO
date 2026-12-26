@@ -104,8 +104,9 @@ internal static class ViolationPolicy
     /// <param name="warningsInWindow">The warnings in the history window, including the current one.</param>
     /// <param name="canPunish">Whether the player may be punished at all, e.g. not a game master or spectator.</param>
     /// <param name="hasAccount">Whether the player has an account which can be banned.</param>
+    /// <param name="mayBan">Whether this host has automatic bans; without them the player is disconnected instead.</param>
     /// <returns>The sanction to execute.</returns>
-    internal static Sanction DecideSanction(SpeedHackDetectConfiguration config, int warningsInWindow, bool canPunish, bool hasAccount)
+    internal static Sanction DecideSanction(SpeedHackDetectConfiguration config, int warningsInWindow, bool canPunish, bool hasAccount, bool mayBan = true)
     {
         if (!canPunish)
         {
@@ -117,8 +118,8 @@ internal static class ViolationPolicy
             return new Sanction(WarnPlayer: true, DisconnectPlayer: false, BanAccount: false);
         }
 
-        bool banAccount = config.AutoBan && hasAccount;
-        bool disconnectPlayer = config.DisconnectOnViolation;
+        bool banAccount = config.AutoBan && hasAccount && mayBan;
+        bool disconnectPlayer = config.DisconnectOnViolation || (config.AutoBan && hasAccount && !mayBan);
         return new Sanction(!banAccount && !disconnectPlayer, disconnectPlayer, banAccount);
     }
 

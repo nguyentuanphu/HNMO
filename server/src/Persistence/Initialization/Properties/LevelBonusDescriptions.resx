@@ -48,6 +48,7 @@
   <data name="WingDamageAbsorb" xml:space="preserve">
     <value>The damage absorb of wings per item level, 2 % less damage per level.</value>
   </data>
+  <data name="CapeOfLordDamageAbsorb" xml:space="preserve"><value>The damage absorb of the Cape of Lord per item level, 1 % less damage per level.</value></data>
   <data name="AmmunitionDamageIncrease" xml:space="preserve">
     <value>The damage increase % by ammunition item level.</value>
   </data>

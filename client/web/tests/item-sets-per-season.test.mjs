@@ -73,3 +73,11 @@ test('the two AG options of the wind sockets have the values of their season', a
   assert.deepEqual(texts(), [[50, 130], [5, 13]]);
   assert.match(socketOptionText(11, null), /30/, 'the other options are the same');
 });
+
+test('the shield protection of the water sockets is what the server gives at every sphere level', async () => {
+  const texts = () => [0, 1, 2, 3, 4].map((level) => Number(/(\d+)\D*$/.exec(socketOptionText(12 + level * 50, null))?.[1]));
+  await play('s6');
+  assert.deepEqual(texts(), [7, 10, 15, 20, 20]);
+  await play('s9');
+  assert.deepEqual(texts(), [7, 10, 15, 20, 30]);
+});

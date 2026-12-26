@@ -14,6 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\..\server\src\ClientLauncher.Core\LauncherBrandPalette.cs" Link="Shared\LauncherBrandPalette.cs" />
     <InternalsVisibleTo Include="HNMO.ClientLauncher.Tests" />
   </ItemGroup>
 

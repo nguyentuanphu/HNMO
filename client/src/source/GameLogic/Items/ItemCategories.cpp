@@ -287,6 +287,13 @@ namespace GameLogic::Items
         return HasTag(pItem, ItemTag::GemJewelry);
     }
 
+    bool IsJewelryWithOption(int itemType)
+    {
+        return itemType == ITEM_RING_OF_ICE || itemType == ITEM_RING_OF_POISON
+            || itemType == ITEM_PENDANT_OF_LIGHTING || itemType == ITEM_PENDANT_OF_FIRE
+            || (itemType >= ITEM_RING_OF_FIRE && itemType <= ITEM_PENDANT_OF_ABILITY);
+    }
+
     bool IsGambleItem(const ITEM* pItem)
     {
         return HasTag(pItem, ItemTag::GambleItem);

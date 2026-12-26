@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.GiftCodes;
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using HNMO.GameLogic.CashShop;
 
 /// <summary>
 /// Writes the gift codes as JSON: the state of a player for the game client (HnmoGiftCodesState), the answer of a
@@ -85,7 +86,8 @@ public static class GiftCodeStateWriter
                 type = eventType,
                 result = outcome is not null ? outcome.Result.ToString() : eventResult,
                 code = outcome?.Entry?.Code,
-                reward = outcome is { Result: GiftCodeResult.Ok, Code: { } code } ? Reward(code.Reward, itemName) : null,
+                reward = outcome is { Result: GiftCodeResult.Ok, Code: { } code } ? Reward(code.Reward, itemName, !outcome.CoinsLeftOut) : null,
+                coinsLeftOut = outcome is { CoinsLeftOut: true } ? true : (bool?)null,
                 waiting = outcome?.Owed is { } owed && engine.Owed(characterId).Any(o => o.Reference == owed.Reference),
                 triesLeft = outcome?.TriesLeft,
                 retryAt = outcome?.RetryAtUtc is { } retry ? ToMs(retry) : (long?)null,
@@ -111,7 +113,8 @@ public static class GiftCodeStateWriter
             result = outcome.Result.ToString(),
             code = outcome.Entry?.Code,
             character = characterName,
-            reward = outcome is { Result: GiftCodeResult.Ok, Code: { } code } ? Reward(code.Reward, itemName) : null,
+            reward = outcome is { Result: GiftCodeResult.Ok, Code: { } code } ? Reward(code.Reward, itemName, !outcome.CoinsLeftOut) : null,
+            coinsLeftOut = outcome.CoinsLeftOut ? true : (bool?)null,
             triesLeft = outcome.TriesLeft,
             retryAt = outcome.RetryAtUtc is { } retry ? ToMs(retry) : (long?)null,
             details = outcome.Code is { } c && outcome.Result != GiftCodeResult.Ok ? Rules(engine, c) : null,
@@ -128,7 +131,8 @@ public static class GiftCodeStateWriter
     /// <returns>The JSON.</returns>
     public static string WritePublic(GiftCodeEngine engine, DateTime nowUtc, Func<short, short, string?>? itemName = null)
     {
-        var codes = engine.Configuration.ShowPublicCodes ? engine.PublicCodes(nowUtc) : new List<GiftCodeDefinition>();
+        var givesCoins = CashShopFeaturePlugIn.GivesNewCoins;
+        var codes = engine.Configuration.ShowPublicCodes ? engine.PublicCodes(nowUtc).Where(c => givesCoins || c.Reward.HasGoods).ToList() : new List<GiftCodeDefinition>();
         var state = new
         {
             v = 1,
@@ -140,7 +144,7 @@ public static class GiftCodeStateWriter
             {
                 code = c.Code,
                 note = c.Note,
-                reward = Reward(c.Reward, itemName),
+                reward = Reward(c.Reward, itemName, givesCoins),
                 rules = Rules(engine, c),
                 usesLeft = c.MaxUses > 0 ? Math.Max(0, c.MaxUses - engine.UsesOf(c.Id)) : (int?)null,
             }),
@@ -148,9 +152,9 @@ public static class GiftCodeStateWriter
         return JsonSerializer.Serialize(state, Options);
     }
 
-    private static object Reward(GiftCodeReward reward, Func<short, short, string?>? itemName) => new
+    private static object Reward(GiftCodeReward reward, Func<short, short, string?>? itemName, bool withCoins) => new
     {
-        coins = Math.Max(0, reward.Coins),
+        coins = withCoins ? Math.Max(0, reward.Coins) : 0,
         coinType = reward.CoinType,
         zen = Math.Max(0, reward.Zen),
         items = reward.Items.Where(i => i.Count > 0).Select(i => Item(i, itemName)),

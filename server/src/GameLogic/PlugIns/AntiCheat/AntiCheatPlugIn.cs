@@ -14,6 +14,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.PlugIns;
 
@@ -22,7 +23,7 @@ using HNMO.PlugIns;
 /// Off until enabled in Admin Panel (<c>/anti-cheat</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "Anti-Cheat Authority & Audit", Description = "Per-IP connection cap, agility-aware attack rate authority, safe-zone audit, and violation log.")]
+[Display(Name = nameof(PlugInResources.AntiCheatPlugIn_Name), Description = nameof(PlugInResources.AntiCheatPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7A18C4E9-5D3B-4B8F-9C21-38D6B9E10F44")]
 public sealed class AntiCheatPlugIn :
     IFeaturePlugIn,
@@ -217,7 +218,7 @@ public sealed class AntiCheatPlugIn :
             eval = AntiCheatEngine.EvaluateAttack(cfg, elapsedMs, attackSpeed, agility, tracker.StrikesUtc, nowUtc);
             strikeCount = tracker.StrikesUtc.Count;
 
-            if (!eval.IsViolation)
+            if (!eval.IsViolation && HostFeatureSource.IsAllowed(HostFeatureKeys.AdvancedAntiCheat))
             {
                 botEval = AntiCheatEngine.EvaluateBotLikeCadence(cfg, tracker.RecentIntervalsMs);
                 if (botEval.IsFlagged
@@ -288,13 +289,18 @@ public sealed class AntiCheatPlugIn :
         }
     }
 
-    /// <summary>Tells the game masters who are online (each in their language).</summary>
+    /// <summary>Tells the game masters who are online (each in their language), when this host has the alerts.</summary>
     /// <param name="gameContext">The game context.</param>
     /// <param name="english">The English text.</param>
     /// <param name="vietnamese">The Vietnamese text.</param>
     /// <returns>A task.</returns>
     internal static async ValueTask NotifyGameMastersAsync(IGameContext gameContext, string english, string vietnamese)
     {
+        if (!HostFeatureSource.IsAllowed(HostFeatureKeys.AdvancedAntiCheat))
+        {
+            return;
+        }
+
         foreach (var gm in (await gameContext.GetPlayersAsync().ConfigureAwait(false)).Where(p => p.SelectedCharacter?.CharacterStatus == CharacterStatus.GameMaster))
         {
             var isVi = gm.Culture.TwoLetterISOLanguageName == "vi";

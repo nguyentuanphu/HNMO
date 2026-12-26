@@ -76,6 +76,21 @@ test('an answer after the trade ended puts nothing in', async () => {
 
 const partnerGold = (amount) => new Uint8Array([0xc1, 8, 0x3b, 0, amount & 0xff, (amount >> 8) & 0xff, (amount >> 16) & 0xff, (amount >>> 24) & 0xff]);
 
+test('OK does nothing while it waits after a change of the offer, and counts afterwards', async () => {
+  const { trade, feed, view, okSent } = setUp();
+  feed(accepted('Alice'));
+  await new Promise((r) => setTimeout(r, 0));
+  feed(new Uint8Array([0xc1, 4, 0x3c, 2])); // "red": the server says so to both traders after every change of an offer
+  assert.ok(view.waitUntil > performance.now(), 'the button waits');
+  await trade.pressOk();
+  assert.deepEqual(okSent(), [], 'a press during the wait was sent');
+  assert.equal(view.myConfirmed, false);
+  view.waitUntil = performance.now(); // the wait is over
+  await trade.pressOk();
+  assert.equal(okSent().length, 1);
+  assert.equal(view.myConfirmed, true);
+});
+
 test('OK on the item-change warning confirms the trade it was shown in', async () => {
   const box = deferred();
   const { trade, feed, okSent } = setUp({ confirm: () => box.promise });

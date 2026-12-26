@@ -246,7 +246,8 @@ public sealed class AdminNamesAndTablesPageTests
         var cut = ui.Render<Plugins>();
         var headers = cut.FindAll("thead tr:first-child th").Select(th => th.TextContent).ToList();
         Assert.That(headers.Count, Is.EqualTo(3));
-        Assert.That(cut.Markup, Does.Contain("CustomRanksPlugIn"));
+        Assert.That(cut.Markup, Does.Contain("HNMO Custom Ranks"));
+        Assert.That(cut.Markup, Does.Not.Contain("CustomRanksPlugIn"));
         Assert.That(cut.Markup, Does.Not.Contain($"title=\"{typeof(CustomRanksPlugIn).GUID}\""));
     }
 

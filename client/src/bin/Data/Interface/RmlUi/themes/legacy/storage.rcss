@@ -44,27 +44,6 @@
 	white-space: nowrap;
 	pointer-events: none;
 }
-#fee_label {
-	position: absolute;
-	left: 25px;
-	top: 371px;
-	color: rgb(240, 64, 64);
-	font-weight: bold;
-	font-size: 1em;
-	white-space: nowrap;
-	pointer-events: none;
-}
-#fee_value {
-	position: absolute;
-	right: 22px;
-	top: 371px;
-	color: rgb(255, 220, 150);
-	font-weight: bold;
-	font-size: 1em;
-	white-space: nowrap;
-	pointer-events: none;
-}
-
 /* Buttons: same 36x29 reference-pixel boxes, same 13/50/87/124 slots as my_inventory.rcss's
    action row. */
 @spritesheet stor-btn-insert-sheet    { src: "../../../newui_Bt_money01.tga";  stor-btn-insert:    0px 0px 36px 29px; }

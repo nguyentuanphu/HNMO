@@ -21,8 +21,9 @@ import {
 } from '../game/masterLevel.js';
 import type { Hud } from './hud.js';
 import type { CharacterWindow } from './characterWindow.js';
-import { nativeTextPx, uiScale } from './nativeText.js';
+import { fittedPanelScale, nativeTextPx, panelTextPx, uiScale } from './nativeText.js';
 import { textWidth } from '../game/questData.js';
+import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 // The desktop's texts (Localization/Game.en.resx).
 const T = {
@@ -124,7 +125,7 @@ export class MasterLevelWindow {
     options.master.onChange(() => this.refresh());
     window.addEventListener('resize', () => this.place());
     window.addEventListener('keydown', (event) => {
-      if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+      if (isTyping(event)) return;
       if (event.key === 'Escape' && this.isOpen) { this.close(); this.options.click?.(); }
     });
   }
@@ -182,7 +183,7 @@ export class MasterLevelWindow {
 
   // The 640 x 480 reference screen at the HUD's scale; the theme stands the tree on its bottom, centred.
   place(): void {
-    const scale = uiScale();
+    const scale = fittedPanelScale(640, 480, uiScale(), 0, 0);
     for (const doc of [this.doc, this.band]) {
       if (!doc) continue;
       doc.setScale(scale);
@@ -193,7 +194,7 @@ export class MasterLevelWindow {
       doc.root.style.setProperty('--hud-scale', '1');
       doc.root.style.setProperty('--board-scale', String(scale));
     }
-    this.model.text_px = nativeTextPx();
+    this.model.text_px = panelTextPx(scale, this.doc?.root);
     this.doc?.update();
   }
 
@@ -366,14 +367,14 @@ export function setupMasterLevel(setup: MasterLevelSetup): { master: MasterLevel
   });
   skills.onChange(() => { if (window.isOpen) window.refresh(); });
   inventory.onChange(() => { if (window.isOpen) window.refresh(); });
-  setup.characterWindow.setMasterLevel(() => !document.body.classList.contains('hnmo-no-master-level') && master.isMaster, () => { setup.characterWindow.close(); void window.toggle(); });
+  setup.characterWindow.setMasterLevel(() => !document.body.classList.contains('hnmo-no-master-level') && master.isMaster, () => { setup.characterWindow.close(); void window.toggle(); }, () => (master.isMaster ? master.level : 0));
   hud.setMasterExperience(() => (master.experienceActive(stats.level)
     ? { experience: master.experience, start: masterLevelStart(master.level), next: master.nextExperience } : null));
   master.onChange(() => hud.refresh());
   globalThis.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+    if (isTyping(event)) return;
     if (document.body.classList.contains('hnmo-no-master-level')) return;
-    if (event.key.toLowerCase() !== 'a' || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (!isPlainKey(event, 'A')) return;
     event.preventDefault();
     if (master.isMaster) void window.toggle();
     setup.click?.();

@@ -99,28 +99,44 @@ main {
 
     .header-content {
         flex-wrap: wrap;
-        gap: 0.5rem;
-        padding: 0.5rem 0;
+        gap: 0.35rem;
+        padding: 0.4rem 0;
     }
 
     .header-season {
         order: 1;
+        flex: 1 1 230px;
+        min-width: 230px;
     }
 
     .header-actions {
         order: 2;
+        flex: 0 0 auto;
+        gap: 0.25rem;
+        margin-left: 0;
+    }
+
+    .header-actions ::deep .btn {
+        white-space: normal;
+        line-height: 1.05;
+        font-size: 0.66rem;
+        padding: 0.15rem 0.3rem;
+        max-width: 5.5rem;
+        text-align: center;
     }
 
     .header-tools {
         order: 3;
-        flex-basis: 100%;
-        justify-content: space-between;
+        flex: 0 0 auto;
+        gap: 0.25rem;
+        justify-content: flex-start;
     }
 
     .header-search {
-        flex-basis: 100%;
-        max-width: none;
         order: 4;
+        flex: 1 1 160px;
+        min-width: 160px;
+        max-width: none;
     }
 
     /* The breadcrumb gets its own full row under the back/forward buttons and the scope badge. */
@@ -134,7 +150,11 @@ main {
         flex: 1 1 100%;
     }
 
-    .main-header > .container-fluid,
+    .main-header > .container-fluid {
+        padding-left: 0.5rem !important;
+        padding-right: 0.5rem !important;
+    }
+
     .breadcrumb-bar,
     .content {
         padding-left: 1rem !important;

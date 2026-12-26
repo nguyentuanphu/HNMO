@@ -15,6 +15,7 @@
         "ru": "Дополнительный урон",
         "tl": "Karagdagang pinsala",
         "uk": "Додаткова шкода",
+        "vi": "Sát thương cộng thêm",
         "zh-TW": "附加傷害"
       },
       "hnmo": {"id": "00000083-0003-0000-0000-000000000000", "name": "Physical Base Damage (min and max) Option"},
@@ -37,6 +38,7 @@
         "ru": "Дополнительный физический и магический урон",
         "tl": "Karagdagang pinsala at wizardry na pinsala",
         "uk": "Додаткова фізична і магічна шкода",
+        "vi": "Sát thương và phép thuật cộng thêm",
         "zh-TW": "附加傷害與魔法傷害"
       },
       "hnmo": {"id": "00000083-0007-0000-0000-000000000000", "name": "Base Damage Bonus (physical and wizardry, min and max) Option"},
@@ -59,6 +61,7 @@
         "ru": "Дополнительный магический урон",
         "tl": "Karagdagang wizardry na pinsala",
         "uk": "Додаткова магічна шкода",
+        "vi": "Phép thuật cộng thêm",
         "zh-TW": "附加魔法傷害"
       },
       "hnmo": {"id": "00000083-0004-0000-0000-000000000000", "name": "Wizardry Base Damage (min and max) Option"},
@@ -81,6 +84,7 @@
         "ru": "Дополнительный урон проклятием",
         "tl": "Karagdagang curse na pinsala",
         "uk": "Додаткова шкода прокляттям",
+        "vi": "Lời nguyền cộng thêm",
         "zh-TW": "附加詛咒傷害"
       },
       "hnmo": {"id": "00000083-0005-0000-0000-000000000000", "name": "Curse Base Damage (min and max) Option"},
@@ -103,6 +107,7 @@
         "ru": "Дополнительный коэффициент защиты",
         "tl": "Karagdagang antas ng depensa",
         "uk": "Додатковий рівень захисту",
+        "vi": "Tỉ lệ phòng thủ cộng thêm",
         "zh-TW": "附加防禦率"
       },
       "hnmo": {"id": "00000083-0006-0000-0000-000000000000", "name": "Defense Rate (PvM) Option"},
@@ -125,6 +130,7 @@
         "ru": "Дополнительная защита",
         "tl": "Karagdagang depensa",
         "uk": "Додатковий захист",
+        "vi": "Phòng thủ cộng thêm",
         "zh-TW": "附加防禦"
       },
       "hnmo": {"id": "00000083-0002-0000-0000-000000000000", "name": "Base Defense Option"},
@@ -147,6 +153,7 @@
         "ru": "Автоматическое восстановление HP",
         "tl": "Awtomatikong pagbawi ng HP",
         "uk": "Автоматичне відновлення HP",
+        "vi": "Tự động phục hồi HP",
         "zh-TW": "HP自動恢復"
       },
       "hnmo": {"id": "00000083-0010-7a13-0000-000000000000", "name": "Health recover for jewelery"},
@@ -169,6 +176,7 @@
         "ru": "Максимальная мана",
         "tl": "Pinakamataas na mana",
         "uk": "Максимальна мана",
+        "vi": "Mana tối đa",
         "zh-TW": "最大法力值"
       },
       "hnmo": {"name": "Jewelery option Maximum Mana"},
@@ -191,6 +199,7 @@
         "ru": "Максимальный AG",
         "tl": "Pinakamataas na AG",
         "uk": "Максимальний AG",
+        "vi": "AG tối đa",
         "zh-TW": "最大 AG"
       },
       "hnmo": {"name": "Jewelery option Maximum Ability"},

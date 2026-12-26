@@ -24,3 +24,20 @@ public enum CashShopCoinType
     /// </summary>
     GoblinPoints,
 }
+
+/// <summary>
+/// Shared display names for <see cref="CashShopCoinType"/>.
+/// </summary>
+public static class CashShopCoinTypeExtensions
+{
+    /// <summary>Returns the player-facing currency name for <paramref name="coin"/>.</summary>
+    /// <param name="coin">The coin type.</param>
+    /// <returns>The display name.</returns>
+    public static string ToDisplayName(this CashShopCoinType coin) => coin switch
+    {
+        CashShopCoinType.WCoinC => "W Coin (C)",
+        CashShopCoinType.WCoinP => "W Coin (P)",
+        CashShopCoinType.GoblinPoints => "Goblin Points",
+        _ => coin.ToString(),
+    };
+}

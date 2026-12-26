@@ -29,7 +29,7 @@
             <div class="pp-box" lang="@context.Culture.Name">
                 @foreach (var part in MessageDisplay.Split(text))
                 {
-                    <p class="sa-preview__part @ColorOf(shownAs)">@(shownAs == MessageType.GuildNotice ? PlayerTexts.GuildNoticeStart + part : part)</p>
+                    <p class="sa-preview__part @ColorOf(shownAs)">@(shownAs == MessageType.GuildNotice ? context.L(PlayerTexts.GuildNoticeStart, PlayerTexts.GuildNoticeStartVietnamese) + part : part)</p>
                 }
             </div>
             @if (Encoding.UTF8.GetByteCount(text) > MessageDisplay.MaximumBytes)

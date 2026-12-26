@@ -47,8 +47,8 @@ const strings = {
     stripe: 'Thẻ Stripe thử nghiệm',
     returned: 'Đã quay lại từ trang Stripe test. Cần xác nhận thanh toán có chữ ký trước khi cộng coin.',
     cancelled: 'Đã hủy thanh toán Stripe thử nghiệm.',
-    pending: 'Gửi mã thử cho chủ máy chủ để mô phỏng xác nhận.',
-    credited: 'Chủ máy chủ đã xác nhận coin thử.',
+    pending: 'Gửi mã thử cho chủ server để mô phỏng xác nhận.',
+    credited: 'Chủ server đã xác nhận coin thử.',
   },
 };
 
@@ -66,7 +66,9 @@ function render(): void {
   const text = strings[lang];
   panel.querySelector('h2')!.textContent = text.title;
   panel.querySelector('[data-hint]')!.textContent = text.hint;
-  panel.querySelector('[data-test-vip]')!.textContent = text.vip;
+  const vipLink = panel.querySelector('[data-test-vip]')!;
+  vipLink.textContent = text.vip;
+  vipLink.setAttribute('aria-label', text.vip);
   const format = new Intl.NumberFormat(lang === 'en' ? 'en-AU' : 'vi-VN');
   buttons.replaceChildren();
   for (const item of packages) {

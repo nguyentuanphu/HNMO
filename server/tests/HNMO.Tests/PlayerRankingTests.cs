@@ -164,6 +164,7 @@ public class PlayerRankingTests
     {
         var ctx = GameContextTestHelper.CreateGameContext();
         var plugIn = new PlayerRankingPlugIn { Configuration = new PlayerRankingConfiguration { TopCount = 10 } };
+        Guid botMasterId;
         using (var context = ctx.PersistenceContextProvider.CreateNewPlayerContext(ctx.Configuration))
         {
             var knight = context.CreateNew<CharacterClass>();
@@ -196,6 +197,14 @@ public class PlayerRankingTests
                 entry.Timestamp = DateTime.UtcNow;
             }
 
+            // A guild which a bot founded, with the best score: it must not be listed.
+            var botAccount = context.CreateNew<Account>();
+            botAccount.LoginName = "bot1";
+            botAccount.IsBot = true;
+            var botCharacter = context.CreateNew<Character>();
+            botCharacter.Name = "BotMaster";
+            botAccount.Characters.Add(botCharacter);
+            botMasterId = botCharacter.Id;
             await context.SaveChangesAsync().ConfigureAwait(false);
         }
 
@@ -208,6 +217,14 @@ public class PlayerRankingTests
             guild.Name = "Heroes";
             guild.Score = 1200;
             guild.Hostility = rival;
+            var botGuild = guilds.CreateNew<HNMO.DataModel.Entities.Guild>();
+            botGuild.Name = "BotGuild";
+            botGuild.Score = 9999;
+            var botMaster = guilds.CreateNew<HNMO.DataModel.Entities.GuildMember>();
+            botMaster.Id = botMasterId;
+            botMaster.GuildId = botGuild.Id;
+            botMaster.Status = HNMO.Interfaces.GuildPosition.GuildMaster;
+            botGuild.Members.Add(botMaster);
             await guilds.SaveChangesAsync().ConfigureAwait(false);
         }
 

@@ -22,11 +22,27 @@ using HNMO.PlugIns;
 public class MockViewPlugInContainer : ICustomPlugInContainer<IViewPlugIn>
 {
     private readonly ConcurrentDictionary<Type, IViewPlugIn> _mocks = new();
+    private readonly ConcurrentDictionary<Type, bool> _missing = new();
+
+    /// <summary>
+    /// The client of the player doesn't know this view, like an older one.
+    /// </summary>
+    /// <typeparam name="T">The type of the view plug-in.</typeparam>
+    public void Remove<T>()
+        where T : class, IViewPlugIn
+    {
+        this._missing[typeof(T)] = true;
+    }
 
     /// <inheritdoc />
     public T GetPlugIn<T>()
         where T : class, IViewPlugIn
     {
+        if (this._missing.ContainsKey(typeof(T)))
+        {
+            return null!;
+        }
+
         return (T)this._mocks.GetOrAdd(typeof(T), _ => new Mock<T>().Object);
     }
 }

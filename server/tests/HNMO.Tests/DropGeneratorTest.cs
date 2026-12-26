@@ -233,6 +233,35 @@ public class DropGeneratorTest
     }
 
     /// <summary>
+    /// Tests that a jewel group with a monster level range of its own uses it instead of the range of the item: the Jewel
+    /// of Life starts at level 72, but its groups are for the monsters of level 10 to 69.
+    /// </summary>
+    /// <param name="monsterLevel">The level of the monster.</param>
+    /// <param name="itemType">The item type of the group.</param>
+    /// <param name="drops">Whether the item drops.</param>
+    [TestCase(9, SpecialItemType.Jewel, false)]
+    [TestCase(10, SpecialItemType.Jewel, true)]
+    [TestCase(19, SpecialItemType.Jewel, true)]
+    [TestCase(20, SpecialItemType.Jewel, false)]
+    [TestCase(15, SpecialItemType.None, false)]
+    public async ValueTask JewelGroupUsesItsOwnLevelRangeAsync(byte monsterLevel, SpecialItemType itemType, bool drops)
+    {
+        var jewel = this.CreateItemDefinition(14, 16, 72);
+        var dropGroup = this.CreateDropItemGroup(jewel);
+        dropGroup.ItemType = itemType;
+        dropGroup.MinimumMonsterLevel = 10;
+        dropGroup.MaximumMonsterLevel = 19;
+
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.CurrentMap!.Definition.DropItemGroups.Add(dropGroup);
+
+        var generator = new DefaultDropGenerator(this.GetGameConfig(), this.GetRandomizer(0));
+        var (items, _) = await generator.GenerateItemDropsAsync(this.GetMonster(1, monsterLevel), 1, player).ConfigureAwait(false);
+
+        Assert.That(items.FirstOrDefault()?.Definition, Is.EqualTo(drops ? jewel : null));
+    }
+
+    /// <summary>
     /// Tests that an item which is configured in a drop group of the map drops from monsters
     /// which are much stronger than its drop level, e.g. Loch's Feather (drop level 78) in Icarus.
     /// </summary>

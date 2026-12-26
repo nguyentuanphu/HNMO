@@ -88,7 +88,7 @@
     <value>Tốc độ đánh</value>
   </data>
   <data name="Name_AttackSpeedAny" xml:space="preserve">
-    <value>Tốc độ đánh chung</value>
+    <value>Tốc độ đánh</value>
   </data>
   <data name="Description_AttackSpeedAny" xml:space="preserve">
     <value>Tốc độ đánh chung, góp vào cả tốc độ đánh và tốc độ phép.</value>
@@ -799,7 +799,7 @@
     <value>Tăng sát thương vật lý gốc</value>
   </data>
   <data name="Name_PhysicalBaseDamageminandmax" xml:space="preserve">
-    <value>Sát thương vật lý gốc (min và max)</value>
+    <value>Sát thương vật lý gốc (tối thiểu và tối đa)</value>
   </data>
   <data name="Name_PointsperLevelup" xml:space="preserve">
     <value>Điểm mỗi lần lên cấp</value>
@@ -1210,7 +1210,7 @@
     <value>Tăng sát thương phép gốc</value>
   </data>
   <data name="Name_WizardryBaseDamageminandmax" xml:space="preserve">
-    <value>Sát thương phép gốc (min và max)</value>
+    <value>Sát thương phép gốc (tối thiểu và tối đa)</value>
   </data>
   <data name="AggregateType_AddRaw" xml:space="preserve">
     <value>Cộng thô</value>
@@ -1379,5 +1379,17 @@
   </data>
   <data name="Name_DragonSlasherShieldDamageRateskillattribute" xml:space="preserve">
     <value>Hệ số sát thương SD Dragon Slasher (thuộc tính kỹ năng)</value>
+  </data>
+  <data name="Name_BonusItemDropRate" xml:space="preserve">
+    <value>Tăng tỷ lệ rơi vật phẩm</value>
+  </data>
+  <data name="Description_BonusItemDropRate" xml:space="preserve">
+    <value>Mức tăng tỷ lệ rơi vật phẩm từ quái mà người chơi hạ, ví dụ 0.5 là tăng 50 %, chẳng hạn nhờ Ấn Thịnh Vượng hoặc Móng Ngựa Mòn.</value>
+  </data>
+  <data name="Name_IsInVulcanus" xml:space="preserve">
+    <value>Dấu hiệu nhân vật đang ở Vulcanus</value>
+  </data>
+  <data name="Description_IsInVulcanus" xml:space="preserve">
+    <value>Các hiệu ứng như Vinh Quang Đấu Sĩ chỉ có tác dụng ở bản đồ này.</value>
   </data>
 </root>

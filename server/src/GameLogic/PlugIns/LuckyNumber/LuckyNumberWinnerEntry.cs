@@ -42,4 +42,7 @@ public sealed class LuckyNumberWinnerEntry
 
     /// <summary>Gets or sets a value indicating whether coins have been queued/granted.</summary>
     public bool CoinsGranted { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the account doesn't exist anymore, so that the coins can't be paid.</summary>
+    public bool AccountIsGone { get; set; }
 }

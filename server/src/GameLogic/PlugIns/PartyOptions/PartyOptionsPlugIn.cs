@@ -17,7 +17,7 @@ using HNMO.PlugIns;
 /// and Auto-Party hunting spot listings inside the existing <kbd>P</kbd> Party window (<c>F5 44</c>/<c>F5 45</c>).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Party Options", Description = "Adds /partypass password join and Auto-Party hunting spot finder to the P Party window (OFF by default).")]
+[Display(Name = nameof(PlugInResources.PartyOptionsPlugIn_Name), Description = nameof(PlugInResources.PartyOptionsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8F5A1C32-6D04-4B9E-8A11-9D2C4E7F108A")]
 public sealed class PartyOptionsPlugIn :
     IPlayerStateChangedPlugIn,

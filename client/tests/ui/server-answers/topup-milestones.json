@@ -1,0 +1,164 @@
+{
+  "v": 1,
+  "enabled": true,
+  "allowWebsite": true,
+  "totalVnd": 520000,
+  "nextThresholdVnd": 1000000,
+  "steps": [
+    {
+      "id": "step-100k",
+      "thresholdVnd": 100000,
+      "titleEn": "First Support (100k VND)",
+      "titleVi": "M\u1ED1c \u1EE7ng h\u1ED9 100k",
+      "coinType": "WCoinC",
+      "coins": 200,
+      "zen": 0,
+      "items": [
+        {
+          "group": 14,
+          "number": 13,
+          "level": 0,
+          "optionLevel": 0,
+          "withLuck": false,
+          "withSkill": false,
+          "quantity": 2,
+          "name": "Item 14:13"
+        }
+      ],
+      "reached": true,
+      "claimed": true,
+      "claimable": false
+    },
+    {
+      "id": "step-500k",
+      "thresholdVnd": 500000,
+      "titleEn": "Silver Patron (500k VND)",
+      "titleVi": "M\u1ED1c \u1EE7ng h\u1ED9 500k",
+      "coinType": "WCoinC",
+      "coins": 1200,
+      "zen": 0,
+      "items": [
+        {
+          "group": 14,
+          "number": 14,
+          "level": 0,
+          "optionLevel": 0,
+          "withLuck": false,
+          "withSkill": false,
+          "quantity": 5,
+          "name": "Item 14:14"
+        }
+      ],
+      "reached": true,
+      "claimed": false,
+      "claimable": true
+    },
+    {
+      "id": "step-1m",
+      "thresholdVnd": 1000000,
+      "titleEn": "Gold Patron (1M VND)",
+      "titleVi": "M\u1ED1c \u1EE7ng h\u1ED9 1 tri\u1EC7u",
+      "coinType": "WCoinC",
+      "coins": 3000,
+      "zen": 0,
+      "items": [
+        {
+          "group": 14,
+          "number": 16,
+          "level": 0,
+          "optionLevel": 0,
+          "withLuck": false,
+          "withSkill": false,
+          "quantity": 5,
+          "name": "Item 14:16"
+        }
+      ],
+      "reached": false,
+      "claimed": false,
+      "claimable": false
+    },
+    {
+      "id": "step-2m",
+      "thresholdVnd": 2000000,
+      "titleEn": "Platinum Patron (2M VND)",
+      "titleVi": "M\u1ED1c \u1EE7ng h\u1ED9 2 tri\u1EC7u",
+      "coinType": "WCoinC",
+      "coins": 7500,
+      "zen": 0,
+      "items": [
+        {
+          "group": 14,
+          "number": 22,
+          "level": 0,
+          "optionLevel": 0,
+          "withLuck": false,
+          "withSkill": false,
+          "quantity": 5,
+          "name": "Item 14:22"
+        }
+      ],
+      "reached": false,
+      "claimed": false,
+      "claimable": false
+    },
+    {
+      "id": "step-5m",
+      "thresholdVnd": 5000000,
+      "titleEn": "Legend Patron (5M VND)",
+      "titleVi": "M\u1ED1c \u1EE7ng h\u1ED9 5 tri\u1EC7u",
+      "coinType": "WCoinC",
+      "coins": 20000,
+      "zen": 0,
+      "items": [
+        {
+          "group": 14,
+          "number": 14,
+          "level": 0,
+          "optionLevel": 0,
+          "withLuck": false,
+          "withSkill": false,
+          "quantity": 15,
+          "name": "Item 14:14"
+        }
+      ],
+      "reached": false,
+      "claimed": false,
+      "claimable": false
+    }
+  ],
+  "owed": [
+    {
+      "reference": "topup-milestone:alice:step-100k",
+      "stepId": "step-100k",
+      "zen": 0,
+      "items": [
+        {
+          "group": 14,
+          "number": 13,
+          "level": 0,
+          "count": 2,
+          "name": "Item 14:13"
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "atUtc": "2026-11-16T10:00:00Z",
+      "atSydney": "2026-11-16 21:00",
+      "kind": "claim",
+      "amountVnd": 0,
+      "detail": "step-100k"
+    },
+    {
+      "atUtc": "2026-11-16T10:00:00Z",
+      "atSydney": "2026-11-16 21:00",
+      "kind": "topup",
+      "amountVnd": 520000,
+      "detail": "bank:TX1"
+    }
+  ],
+  "result": "Ok",
+  "messageEn": "Milestone claimed.",
+  "messageVi": "Da nhan thuong."
+}

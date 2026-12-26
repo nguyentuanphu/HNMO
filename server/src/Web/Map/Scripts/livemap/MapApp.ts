@@ -18,6 +18,7 @@ export class MapApp {
     private lastHighlightedId: number | null = null;
     private isDisposing: boolean = false;
     private isDisposed: boolean = false;
+    private needsRender: boolean = true;
     private animationFrameId: number | null = null;
     private resizeEventListener: () => void;
     private readonly onPickObjectHandler: (data: ObjectData) => void;
@@ -158,9 +159,17 @@ export class MapApp {
         // request the next frame to be rendered, with the timestamp of that frame
         this.animationFrameId = requestAnimationFrame((frameTime) => this.animate(frameTime));
         this.stats?.update(); // updates the stats (fps and frametimes)
-        TWEEN.update(time); // updates all existing Tweens
+        const hasActiveTweens = TWEEN.getAll().length > 0;
+        if (hasActiveTweens) {
+            TWEEN.update(time); // updates all existing Tweens
+        }
+
         this.world.update(); // update world and it's objects
-        this.renderer.render(this.scene, this.camera);
+        const worldChanged = this.world.consumeDirty();
+        if (this.needsRender || worldChanged || hasActiveTweens) {
+            this.needsRender = false;
+            this.renderer.render(this.scene, this.camera);
+        }
     }
 
     /**
@@ -191,6 +200,7 @@ export class MapApp {
         const newSize = Math.min(preferredWidth, preferredHeigth);
         this.renderer.setSize(newSize, newSize);
         this.world.onSizeChanged(newSize);
+        this.needsRender = true;
     }
 
     private onObjectPicked(data: ObjectData | null): void {

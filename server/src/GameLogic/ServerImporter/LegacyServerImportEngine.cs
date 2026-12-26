@@ -20,6 +20,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.GameLogic.PlugIns.GremoryCase;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.Timetable;
 using HNMO.Interfaces;
@@ -527,6 +528,7 @@ public static class LegacyServerImportEngine
                                 ExcellentBits = (byte)oldItem.ItemOptions
                                     .Where(o => o.ItemOption?.OptionType == ItemOptionTypes.Excellent && o.ItemOption.Number is >= 1 and <= 6)
                                     .Aggregate(0, (bits, o) => bits | (1 << (o.ItemOption!.Number - 1))),
+                                Item = GremoryCaseItem.From(oldItem),
                             });
                         }
                     }
@@ -867,7 +869,7 @@ public static class LegacyServerImportEngine
                     item.Level = entry.Level;
                     item.Durability = entry.Durability > 0 ? entry.Durability : def.Durability;
                     item.HasSkill = entry.Skill;
-                    AddLegacyOptions(persistenceContext, item, entry.Luck, entry.OptionLevel, entry.ExcellentBits);
+                    LegacyItemOptions.Add(persistenceContext, item, entry.Luck, entry.OptionLevel, entry.ExcellentBits);
                     npc.MerchantStore.Items.Add(item);
                 }
 
@@ -1474,13 +1476,19 @@ public static class LegacyServerImportEngine
                     continue;
                 }
 
-                var restored = persistenceContext.CreateNew<Item>();
+                var whole = prevItem.Item?.CreateItem(config, out _);
+                var restored = whole?.MakePersistent(persistenceContext) ?? persistenceContext.CreateNew<Item>();
                 restored.Definition = def;
                 restored.ItemSlot = prevItem.ItemSlot;
                 restored.Level = prevItem.Level;
                 restored.Durability = prevItem.Durability;
                 restored.HasSkill = prevItem.HasSkill;
-                AddLegacyOptions(persistenceContext, restored, prevItem.HasLuck, prevItem.OptionLevel, prevItem.ExcellentBits);
+                if (whole is null)
+                {
+                    // A backup from before the whole item was kept.
+                    LegacyItemOptions.Add(persistenceContext, restored, prevItem.HasLuck, prevItem.OptionLevel, prevItem.ExcellentBits);
+                }
+
                 npc.MerchantStore.Items.Add(restored);
             }
         }
@@ -1667,47 +1675,12 @@ public static class LegacyServerImportEngine
             item.Level = decoded.Level;
             item.Durability = decoded.Durability > 0 ? decoded.Durability : def.Durability;
             item.HasSkill = decoded.HasSkill;
-            AddLegacyOptions(context, item, decoded.HasLuck, decoded.OptionLevel, decoded.ExcellentFlags);
+            LegacyItemOptions.Add(context, item, decoded.HasLuck, decoded.OptionLevel, decoded.ExcellentFlags);
+            LegacyItemOptions.AddStored(context, item, decoded);
             storage.Items.Add(item);
             if (ItemTraceHelper.PrepareOrigin(item, ItemOriginKinds.Import, sourceName, ownerAccount, ownerCharacter) is { } origin)
             {
                 importOrigins.Add(origin); // queued after the save
-            }
-        }
-    }
-
-    /// <summary>
-    /// Gives an imported item its luck, its normal option (+4 .. +28) and its excellent options, as the server stored or
-    /// sold it; only the level, durability and skill were taken over. Options the item cannot have are left out.
-    /// </summary>
-    private static void AddLegacyOptions(IContext context, Item item, bool luck, byte optionLevel, byte excellentBits)
-    {
-        var possible = item.Definition!.PossibleItemOptions.SelectMany(o => o.PossibleOptions).ToList();
-        if (luck && possible.FirstOrDefault(o => o.OptionType == ItemOptionTypes.Luck) is { } luckOption)
-        {
-            var link = context.CreateNew<ItemOptionLink>();
-            link.ItemOption = luckOption;
-            item.ItemOptions.Add(link);
-        }
-
-        if (optionLevel > 0 && possible.FirstOrDefault(o => o.OptionType == ItemOptionTypes.Option) is { } normalOption)
-        {
-            var link = context.CreateNew<ItemOptionLink>();
-            link.ItemOption = normalOption;
-            link.Level = Math.Min(optionLevel, (byte)7);
-            item.ItemOptions.Add(link);
-        }
-
-        if (excellentBits != 0)
-        {
-            foreach (var excellent in possible.Where(o => o.OptionType == ItemOptionTypes.Excellent && o.Number is >= 1 and <= 6))
-            {
-                if ((excellentBits & (1 << (excellent.Number - 1))) != 0)
-                {
-                    var link = context.CreateNew<ItemOptionLink>();
-                    link.ItemOption = excellent;
-                    item.ItemOptions.Add(link);
-                }
             }
         }
     }

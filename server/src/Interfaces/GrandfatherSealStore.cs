@@ -273,6 +273,29 @@ public static class GrandfatherSealStore
         }
     }
 
+    /// <summary>
+    /// Returns whether this folder's record shows that the server ran before: it had characters before 1.0.8, or the record is
+    /// older than <paramref name="limitUtc"/>. A database on another computer leaves no other trace in the save folder.
+    /// </summary>
+    /// <param name="saveDirectory">Host <c>save</c> directory path.</param>
+    /// <param name="limitUtc">A record written before this time counts.</param>
+    /// <returns><see langword="true"/> when a verified record shows it.</returns>
+    public static bool RanBefore(string saveDirectory, DateTime limitUtc)
+    {
+        if (DisableForDemo || string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            return false;
+        }
+
+        var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        lock (Sync)
+        {
+            return TryReadExisting(normalizedSaveDir, ForceUnixFormatForTests || !OperatingSystem.IsWindows(), out var record, out _)
+                && record is not null
+                && (NormalizeSeasons(record.Seasons).Length > 0 || (record.Checked && record.CheckedUtc < limitUtc));
+        }
+    }
+
     /// <summary>Returns whether a permanent <c>checked = true</c> record exists for <paramref name="saveDirectory"/>.</summary>
     /// <param name="saveDirectory">Host <c>save</c> directory path.</param>
     /// <returns><see langword="true"/> when a verified record with <c>checked = true</c> exists.</returns>

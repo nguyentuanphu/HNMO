@@ -126,6 +126,21 @@ public sealed class OfflinePlayerManager
     }
 
     /// <summary>
+    /// Stops the offline session, because the owner of the account asked for it or plays again. Then nobody has to be
+    /// told that the character left the game.
+    /// </summary>
+    /// <param name="loginName">The login name of the account.</param>
+    public ValueTask StopForOwnerAsync(string loginName)
+    {
+        if (this._activePlayers.TryGetValue(loginName, out var offlinePlayer))
+        {
+            offlinePlayer.LiveSessionTracker.LeftOnPurpose = true;
+        }
+
+        return this.StopAsync(loginName);
+    }
+
+    /// <summary>
     /// Stops the offline session of the account, because the account logs in on another game server of this program.
     /// Only a session which holds the account at the login server is stopped; it saves the character and then logs
     /// the account off, and the returned task completes after that. Players which are really in the game aren't
@@ -143,7 +158,7 @@ public sealed class OfflinePlayerManager
         }
 
         offlinePlayer.Logger.LogInformation("Stopping the offline session of [{Username}], because the account logs in on another game server.", loginName);
-        await this.StopAsync(loginName).ConfigureAwait(false);
+        await this.StopForOwnerAsync(loginName).ConfigureAwait(false);
         return true;
     }
 

@@ -1,6 +1,7 @@
 // What an update leaves behind in save/updates (bridge/UpdateLeftovers.cs): the downloaded files and the installer go once
 // the update is confirmed, the version from before it a week later; nothing goes while an update may still go back or on.
 using System.Text.Json;
+using HNMO.Interfaces;
 using NUnit.Framework;
 
 namespace HNMO.Launcher.Tests;
@@ -25,6 +26,31 @@ public class UpdateLeftoversTests
 
     [TearDown]
     public void TearDown() => Directory.Delete(this._root, recursive: true);
+
+    [Test]
+    public void TheOldLicenceFileGoesOnlyWhenItWasTakenOverAndNoOldVersionNeedsIt()
+    {
+        Directory.CreateDirectory(Path.Combine(this._root, "server"));
+        var file = Path.Combine(this._root, FolderLicenceFiles.OldFileName);
+        var state = Path.Combine(this._root, "save", HubFolderLimits.StateFileName);
+        File.WriteAllText(file, "the licence");
+        Assert.That(UpdateLeftovers.RemoveOldLicenceFiles(this._root), Is.Zero, "nobody took it over");
+
+        File.WriteAllText(state, JsonSerializer.Serialize(new { Licence = "the licence", TakenLicenceFile = FolderLicenceFiles.HashOf(File.ReadAllBytes(file)) }));
+        this.MakeUpdate("1.0.9", Now.AddMinutes(-5));
+        Assert.That(UpdateLeftovers.RemoveOldLicenceFiles(this._root), Is.Zero, "1.0.8 is still there to go back to");
+
+        Directory.Delete(Path.Combine(this._updates, "1.0.9"), recursive: true);
+        Assert.That(UpdateLeftovers.RemoveOldLicenceFiles(this._root), Is.Zero, "the second copy isn't written yet");
+
+        FolderLicenceFiles.RenewCopy(state);
+        Assert.That(UpdateLeftovers.RemoveOldLicenceFiles(this._root), Is.EqualTo(1));
+        Assert.That(File.Exists(file), Is.False);
+
+        File.WriteAllText(file, "another licence put there by the host");
+        Assert.That(UpdateLeftovers.RemoveOldLicenceFiles(this._root), Is.Zero);
+        Assert.That(File.Exists(file), Is.True);
+    }
 
     [Test]
     public void AConfirmedUpdateLosesItsDownloadsAndItsInstallerAndKeepsTheOldVersionForAWeek()

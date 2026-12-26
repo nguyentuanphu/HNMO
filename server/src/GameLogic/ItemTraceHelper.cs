@@ -27,7 +27,7 @@ public static class ItemTraceHelper
 
     /// <summary>
     /// Returns whether <paramref name="item"/> qualifies as valuable (K4): excellent, ancient, socket, +9 and above,
-    /// jewels, wings, or an admin-made/gift item. Decided from the item itself and the in-memory admin-made flag;
+    /// jewels, wings, a time-limited item, or an admin-made/gift item. Decided from the item itself and the in-memory admin-made flag;
     /// no database read.
     /// </summary>
     /// <param name="item">The item.</param>
@@ -37,6 +37,12 @@ public static class ItemTraceHelper
         if (item?.Definition is null)
         {
             return false;
+        }
+
+        if (item.IsTimeLimited())
+        {
+            // Bought in the cash shop for a time: the trace shows when it was delivered and when it ended.
+            return true;
         }
 
         return ItemTraceRegistry.IsValuable(

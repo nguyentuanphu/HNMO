@@ -100,6 +100,13 @@ public partial class Item
     /// </summary>
     public string? PentagramErrtels { get; set; }
 
+    /// <summary>
+    /// Gets or sets the point in time (UTC) at which the item ends, e.g. a pet which was bought in the cash shop for
+    /// seven days. It's <c>null</c> for an item without an end. The time also runs while the character is offline, and
+    /// every copy of the item keeps the same end, so a restored item never gets more time.
+    /// </summary>
+    public DateTime? ExpiresAtUtc { get; set; }
+
     /// <summary>Assigns the origin serial if the item has none, while the caller owns the item.</summary>
     /// <returns>The serial retained across changes of ownership and persistence.</returns>
     public Guid EnsureSerial()
@@ -129,6 +136,7 @@ public partial class Item
         this.Serial = otherItem.Serial;
         this.PentagramElement = otherItem.PentagramElement;
         this.PentagramErrtels = otherItem.PentagramErrtels;
+        this.ExpiresAtUtc = otherItem.ExpiresAtUtc;
         if (otherItem.ItemOptions != null && otherItem.ItemOptions.Any())
         {
             this.ItemOptions.Clear();

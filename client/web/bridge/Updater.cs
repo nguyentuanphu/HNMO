@@ -80,11 +80,15 @@ internal sealed record UpdateStatus(
     bool OfferSigned = false,
     bool Planned = false,
     long DownloadedBytes = 0,
-    bool CheckFailed = false);
+    bool CheckFailed = false,
+    string? MessageKey = null);
 
 /// <summary>Checks for, downloads and starts the installation of HNMO updates (the launcher's side).</summary>
 internal sealed class HnmoUpdater
 {
+    /// <summary>What the host reads when a downloaded file isn't the one of the signed update.</summary>
+    private const string WrongFileMessage = "A downloaded file doesn't match its hash; nothing was changed. Try again later.";
+
     /// <summary>The name of the HTTP client for update downloads: it follows no redirect (a token never goes elsewhere).</summary>
     public const string DownloadClientName = "hnmo-updates";
 
@@ -140,6 +144,7 @@ internal sealed class HnmoUpdater
     private (DateTime WrittenUtc, long Length) _lastResultSeen;
     private int _percent;
     private string? _message;
+    private string? _messageKey;
     private long _downloadBytes;
     private int _changedFiles;
     private bool _planned;
@@ -344,9 +349,13 @@ internal sealed class HnmoUpdater
                 this.ReadLastResult();
             }
 
-            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused");
+            var messageKey = this._messageKey ?? (this.LastCheck.Kind == "refused" ? "hubRefused" : null);
+            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused", messageKey);
         }
     }
+
+    /// <summary>Gets or sets whether the emergency lock holds (set by the launcher).</summary>
+    internal Func<bool>? IsHostLocked { get; set; }
 
     /// <summary>Starts the update in the background (download, backup, then the copy installs it).</summary>
     /// <param name="stopHnmo">Stops HNMO (the game, the database, this program) once the copy waits for it.</param>
@@ -376,6 +385,17 @@ internal sealed class HnmoUpdater
                 return (false, HostSettingsUnreadableException.Both);
             }
 
+            if (ControlOperations.IsBackupInProgress)
+            {
+                return (false, "Cannot start an update while a backup is in progress. Try again once the backup completes. / Không thể cập nhật trong khi đang sao lưu.");
+            }
+
+            if (this.IsHostLocked?.Invoke() ?? false)
+            {
+                // The new version counts as good once its games run, which the lock prevents: it would only be taken back.
+                return (false, "HNMO is locked (emergency lock). Unlock it with Start, then update. / HNMO đang bị khóa khẩn cấp. Hãy mở khóa bằng nút Bật rồi cập nhật.");
+            }
+
             if (!IsNewer(this._latest, this.CurrentVersion)
                 || this._authorizedFiles is not { Count: > 0 }
                 || this._filesUrl is null
@@ -388,6 +408,7 @@ internal sealed class HnmoUpdater
             this._percent = 0;
             this.ResetDownloadProgress();
             this._message = null;
+            this._messageKey = null;
         }
 
         _ = Task.Run(() => this.RunAsync(stopHnmo));
@@ -430,6 +451,7 @@ internal sealed class HnmoUpdater
             {
                 this._state = "idle";
                 this._message = null;
+            this._messageKey = null;
             }
         }
     }
@@ -580,24 +602,14 @@ internal sealed class HnmoUpdater
         var serverDir = Path.Combine(this._root, "server");
         var settingsPath = HostSettingsStore.ResolveDefaultPath(Directory.Exists(serverDir) ? serverDir : this._root);
         var hostSettings = HostSettingsStore.TryLoad(settingsPath);
-        var configured = hostSettings?.LicenseFilePath;
-        var candidates = new List<string>();
-        if (!string.IsNullOrWhiteSpace(configured))
+        if (Path.GetDirectoryName(settingsPath) is { } saveDir
+            && FolderLicenceFiles.ReadStored(Path.Combine(saveDir, HubFolderLimits.StateFileName)) is { } stored)
         {
-            if (Path.IsPathRooted(configured))
-            {
-                candidates.Add(configured);
-            }
-            else
-            {
-                candidates.Add(Path.Combine(this._root, configured));
-                candidates.Add(Path.Combine(serverDir, configured));
-            }
+            return stored;
         }
 
-        candidates.Add(Path.Combine(this._root, "license.hnmo"));
-        candidates.Add(Path.Combine(serverDir, "license.hnmo"));
-        var found = candidates.FirstOrDefault(File.Exists);
+        // The server program hasn't taken the file of an earlier version over yet.
+        var found = FolderLicenceFiles.OldFiles(this._root, serverDir, hostSettings?.LicenseFilePath).FirstOrDefault(File.Exists);
         return found is null ? null : File.ReadAllText(found);
     }
 
@@ -1054,6 +1066,7 @@ internal sealed class HnmoUpdater
             this._percent = 0;
             this.ResetDownloadProgress();
             this._message = "Downloading the update (it installs at the host's quiet time)";
+            this._messageKey = "prefetching";
         }
 
         try
@@ -1066,20 +1079,24 @@ internal sealed class HnmoUpdater
                 this._state = "idle";
                 this._percent = 0;
                 this._message = "The update is downloaded; it installs at the host's quiet time.";
+                this._messageKey = "prefetched";
             }
 
             return (true, "downloaded");
         }
         catch (Exception ex)
         {
+            var safeDownloadFailure = ex is DownloadedFileException ? WrongFileMessage : "The update download failed; nothing was changed.";
+            var safeDownloadFailureKey = ex is DownloadedFileException ? "wrongFile" : "downloadFailed";
             this._logger.LogWarning(ex, "HNMO update download failed; nothing was changed.");
             lock (this._gate)
             {
                 this._state = "failed";
-                this._message = ex.Message;
+                this._message = safeDownloadFailure;
+                this._messageKey = safeDownloadFailureKey;
             }
 
-            return (false, ex.Message);
+            return (false, safeDownloadFailure);
         }
     }
 
@@ -1136,6 +1153,7 @@ internal sealed class HnmoUpdater
         lock (this._gate)
         {
             this._message = "Checking the installed files";
+            this._messageKey = "checkingFiles";
         }
 
         var (copies, removes) = Diff(installed, next);
@@ -1181,6 +1199,7 @@ internal sealed class HnmoUpdater
             this._downloadedBytes = 0;
             this._planned = true;
             this._message = null;
+            this._messageKey = null;
         }
 
         this._logger.LogInformation("HNMO update {From} → {To}: {Files} files to put in place ({Mb} MB), {Removed} to take away{Signed}.", installed.Version, next.Version, copies.Count, total / (1 << 20), removes.Count, signed is null ? " (unsigned offer)" : " (signed)");
@@ -1233,6 +1252,7 @@ internal sealed class HnmoUpdater
             lock (this._gate)
             {
                 this._message = "Backing up the save game";
+                this._messageKey = "backingUp";
             }
 
             backupZip = await this.BackupAsync(http).ConfigureAwait(false);
@@ -1291,12 +1311,12 @@ internal sealed class HnmoUpdater
             var runner = Path.Combine(this._saveDir, "updates", "runner");
             if (UpdateApplier.IsRunnerInUse(plan.Root))
             {
-                throw new InvalidOperationException("The installer of the last update is still finishing: try again in a minute.");
+                throw new UserFacingUpdateException("The installer of the last update is still finishing: try again in a minute.", "installerStillFinishing");
             }
 
             if (this.IsBackupRestoreActive())
             {
-                throw new InvalidOperationException("Cannot install an update while a backup restore is in progress. Nothing was changed. / Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu.");
+                throw new UserFacingUpdateException("Cannot install an update while a backup restore is in progress. Nothing was changed. / Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu.", "restoreInProgress");
             }
 
             HostSettingsStore.ThrowIfUnreadable(this.SettingsFile, HostSettingsStore.StartBusyWait);
@@ -1317,6 +1337,7 @@ internal sealed class HnmoUpdater
                     this._state = "installing";
                     this._percent = 95;
                     this._message = "Installing: HNMO restarts in a moment";
+                    this._messageKey = "installing";
                 }
 
                 if (StartInstallerForTests is { } startInstaller)
@@ -1335,10 +1356,21 @@ internal sealed class HnmoUpdater
         {
             this._logger.LogError(ex, "HNMO update failed before installing; nothing was changed.");
             UpdateApplier.AppendUpdateLog(this._saveDir, $"The update failed before installing; nothing was changed: {ex.Message}");
+            var safeMessage = ex is UserFacingUpdateException
+                ? ex.Message
+                : ex is DownloadedFileException
+                    ? WrongFileMessage
+                    : "The update failed before installing; nothing was changed. See save/logs/update.log for details.";
+            var safeKey = ex is UserFacingUpdateException ufe
+                ? ufe.MessageKey
+                : ex is DownloadedFileException
+                    ? "wrongFile"
+                    : "updateFailed";
             lock (this._gate)
             {
                 this._state = "failed";
-                this._message = ex.Message;
+                this._message = safeMessage;
+                this._messageKey = safeKey;
             }
         }
     }
@@ -1353,7 +1385,8 @@ internal sealed class HnmoUpdater
             var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                throw new InvalidOperationException($"The save game couldn't be backed up: {text}");
+                this._logger.LogWarning("Pre-update backup failed with HTTP {StatusCode}: {Body}", (int)response.StatusCode, text);
+                throw new UserFacingUpdateException("The save game couldn't be backed up. Nothing was changed. See save/logs/launcher.log, then try again.", "backupFailed");
             }
 
             // SF1: without a backup holding the database (pg_dump failed, or the database didn't answer) nothing is installed:
@@ -1362,24 +1395,33 @@ internal sealed class HnmoUpdater
             var name = document.RootElement.TryGetProperty("backup", out var backup) && backup.TryGetProperty("fileName", out var n) ? n.GetString() : null;
             if (string.IsNullOrEmpty(name))
             {
-                throw new InvalidOperationException("The update didn't start: the save game backup before it wasn't made (no backup file). Nothing was changed. See save/logs/launcher.log, then try again.");
+                throw new UserFacingUpdateException("The update didn't start: the save game backup before it wasn't made (no backup file). Nothing was changed. See save/logs/launcher.log, then try again.", "backupNotCreated");
             }
 
             if (!document.RootElement.TryGetProperty("databaseDump", out var dump) || dump.ValueKind != JsonValueKind.True)
             {
-                throw new InvalidOperationException($"The update didn't start: the backup before it ({name}) holds no copy of the database (the database didn't answer, or pg_dump failed). Nothing was changed. Start HNMO fully, then try again.");
+                throw new UserFacingUpdateException($"The update didn't start: the backup before it ({name}) holds no copy of the database (the database didn't answer, or pg_dump failed). Nothing was changed. Start HNMO fully, then try again.", "backupMissingDb");
             }
 
             return name;
         }
         catch (HttpRequestException ex)
         {
-            throw new InvalidOperationException($"The save game couldn't be backed up: {ex.Message}", ex);
+            this._logger.LogWarning(ex, "Pre-update backup HTTP request failed.");
+            throw new UserFacingUpdateException("The save game couldn't be backed up. Nothing was changed. See save/logs/launcher.log, then try again.", "backupFailed");
         }
     }
 
+    private sealed class UserFacingUpdateException(string message, string? messageKey = null) : InvalidOperationException(message)
+    {
+        public string? MessageKey { get; } = messageKey;
+    }
+
+    /// <summary>A downloaded file isn't the one of the signed update.</summary>
+    private sealed class DownloadedFileException(string message) : Exception(message);
+
     private bool IsBackupRestoreActive() =>
-        GameLauncher.IsAnyRestoreInProgress || (this._isRestoreBlocked?.Invoke() ?? false);
+        GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress || (this._isRestoreBlocked?.Invoke() ?? false);
 
     /// <summary>Whether a file exists with the size (when known) and SHA-256 of a manifest entry.</summary>
     /// <param name="path">The file.</param>
@@ -1454,7 +1496,7 @@ internal sealed class HnmoUpdater
 
                 if (!string.Equals(await HashAsync(part).ConfigureAwait(false), sha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new InvalidDataException($"A downloaded file doesn't match its hash ({sha256}).");
+                    throw new DownloadedFileException($"A downloaded file doesn't match its hash ({sha256}).");
                 }
 
                 File.Move(part, target, true);
@@ -1581,8 +1623,15 @@ internal sealed class HnmoUpdater
             var root = document.RootElement;
             var newState = root.TryGetProperty("state", out var state) ? state.GetString() ?? "idle" : "idle";
             var newMessage = root.TryGetProperty("message", out var message) ? message.GetString() : null;
+            var newMessageKey = root.TryGetProperty("messageKey", out var mk) ? mk.GetString() : null;
+            if (string.IsNullOrWhiteSpace(newMessageKey) && string.Equals(newState, "rolled-back", StringComparison.Ordinal))
+            {
+                newMessageKey = "rolledBack";
+            }
+
             this._state = newState;
             this._message = newMessage;
+            this._messageKey = newMessageKey;
             this._lastResultSeen = seen; // only once read whole: a half-written file is read again next time
         }
         catch (Exception ex) when (ex is IOException or JsonException)
@@ -4079,8 +4128,9 @@ internal static class UpdateApplier
                 return false;
             }
 
-            using var start = await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/start", null).ConfigureAwait(false);
-            return start.IsSuccessStatusCode;
+            using var start = await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/start?{ControlEndpoints.KeepLockQueryName}=1", null).ConfigureAwait(false);
+            return start.IsSuccessStatusCode
+                || (await start.Content.ReadAsStringAsync().ConfigureAwait(false)).Contains($"\"{GameLauncher.HostLockedMessageKey}\"", StringComparison.Ordinal);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -4119,14 +4169,15 @@ internal static class UpdateApplier
         }
     }
 
-    private static void WriteResult(string saveDir, string state, string message)
+    private static void WriteResult(string saveDir, string state, string message, string? messageKey = null)
     {
         var folder = Path.Combine(saveDir, "updates");
         Directory.CreateDirectory(folder);
         // Whole or not at all: the running HNMO may read it at any moment (ReadLastResult).
         var file = Path.Combine(folder, "last.json");
         var temporary = file + "." + Environment.ProcessId + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(new { state, message, at = DateTimeOffset.UtcNow }));
+        var effectiveKey = messageKey ?? (string.Equals(state, "rolled-back", StringComparison.Ordinal) ? "rolledBack" : null);
+        File.WriteAllText(temporary, JsonSerializer.Serialize(new { state, message, messageKey = effectiveKey, at = DateTimeOffset.UtcNow }));
         File.Move(temporary, file, overwrite: true);
     }
 }

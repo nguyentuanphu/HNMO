@@ -1,6 +1,8 @@
 name: Desktop Client (C++)
 
 on:
+  # By hand: all desktop tests on Windows, for the branch chosen there.
+  workflow_dispatch:
   pull_request:
     branches: [main]
     paths:
@@ -10,6 +12,8 @@ on:
       - 'client/CMakePresets.json'
       - 'client/cmake/**'
       - '.github/workflows/desktop-client.yml'
+      # A pull request which changes the version is a release: it runs all desktop tests, not only the marked ones.
+      - 'VERSION'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -22,11 +26,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          # The merge commit and its parents: the next step compares VERSION with main.
+          fetch-depth: 2
+      - name: Which tests run
+        id: tests
+        shell: bash
+        run: |
+          all=false
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            all=true
+          elif [ "$(git show HEAD^1:VERSION)" != "$(git show HEAD:VERSION)" ]; then
+            all=true
+          fi
+          echo "all=$all" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
       - name: Setup vcpkg
-        uses: lukka/run-vcpkg@v11
+        uses: lukka/run-vcpkg@c44e6faf1a63061f4191a7cca2814d3873963165 # v11.7
       - name: Configure and build
         shell: cmd
         run: |
@@ -34,11 +51,26 @@ jobs:
           cd client
           cmake --preset windows-x64 -DBUILD_TESTING=ON
           cmake --build --preset windows-x64-release
+      - name: Empty settings folder for the tests
+        # Some tests read the game settings of the signed-in user.
+        shell: pwsh
+        run: |
+          $empty = Join-Path $env:RUNNER_TEMP 'settings'
+          New-Item -ItemType Directory -Force $empty | Out-Null
+          "APPDATA=$empty" >> $env:GITHUB_ENV
+          "LOCALAPPDATA=$empty" >> $env:GITHUB_ENV
       - name: Run CTest ([data] and [i265])
+        if: steps.tests.outputs.all != 'true'
         working-directory: client/out/build/windows-x64
         run: ctest -C Release --output-on-failure -R "\[data\]|\[i265\]"
+      - name: Run all CTest tests
+        if: steps.tests.outputs.all == 'true'
+        timeout-minutes: 90
+        working-directory: client/out/build/windows-x64
+        run: ctest -C Release -j 4 --timeout 600 --output-on-failure
 
   macos:
+    if: github.event_name == 'pull_request'
     strategy:
       fail-fast: false
       matrix:

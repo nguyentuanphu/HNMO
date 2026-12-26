@@ -67,15 +67,17 @@ public class BaseTradeAction
             {
                 if (expectedSession is not null && ReferenceEquals(trader.TradeSession, expectedSession))
                 {
+                    var hadOffer = trader.BackupInventory is not null;
                     await ReturnOfferAsync(trader).ConfigureAwait(false);
-                    this.ResetTradeState(trader, expectedSession);
+                    this.ResetTradeState(trader, expectedSession, hadOffer);
                 }
 
                 return false;
             }
 
+            var wasOpened = trader.BackupInventory is not null;
             await ReturnOfferAsync(trader).ConfigureAwait(false);
-            this.ResetTradeState(trader, expectedSession);
+            this.ResetTradeState(trader, expectedSession, wasOpened);
             return true;
         }
     }
@@ -85,7 +87,8 @@ public class BaseTradeAction
     /// </summary>
     /// <param name="trader">The trader.</param>
     /// <param name="expectedSession">Optional trade session that <paramref name="trader"/> must still own.</param>
-    protected void ResetTradeState(ITrader trader, TradeSession? expectedSession = null)
+    /// <param name="clearItems">If set to <c>true</c>, the temporary storage contains the items of the trade and is cleared.</param>
+    protected void ResetTradeState(ITrader trader, TradeSession? expectedSession = null, bool clearItems = true)
     {
         if (expectedSession is not null && !ReferenceEquals(trader.TradeSession, expectedSession))
         {
@@ -96,7 +99,10 @@ public class BaseTradeAction
         trader.TradingPartner = null;
         trader.TradingMoney = 0;
         trader.BackupInventory = null;
-        trader.TemporaryStorage?.Clear();
+        if (clearItems)
+        {
+            trader.TemporaryStorage?.Clear();
+        }
     }
 
     /// <summary>
@@ -105,7 +111,10 @@ public class BaseTradeAction
     private static async ValueTask ReturnOfferAsync(ITrader trader)
     {
         ReturnOfferedMoney(trader);
-        if (trader.Inventory is { } inventory && trader.TemporaryStorage is { } offer)
+
+        // Without a backup, the trade never opened: then the temporary storage can only contain items which a crafting
+        // dialog could not return. They stay there, and must not get lost.
+        if (trader.BackupInventory is not null && trader.Inventory is { } inventory && trader.TemporaryStorage is { } offer)
         {
             await BackupItemStorage.ReturnOfferAsync(inventory, offer, trader.BackupInventory, trader.Logger, trader.Name).ConfigureAwait(false);
         }

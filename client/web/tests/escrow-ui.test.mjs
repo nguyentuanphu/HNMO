@@ -20,6 +20,7 @@ class FakeElement {
     this.textContent = '';
     this.id = '';
     this.className = '';
+    this.classList = { add: (...names) => { this.className = [this.className, ...names].join(' ').trim(); }, toggle() {} };
     this.type = '';
     this.title = '';
   }
@@ -281,6 +282,58 @@ test('A command which is too long is not sent, says so, and leaves the buttons u
     assert.match(messages.at(-1), /receipt picture/);
     pay();
     assert.deepEqual(JSON.parse(sent[0].fields.Payload), { contractId: 'ESC-1' });
+  } finally {
+    undoDom();
+  }
+});
+
+test('EscrowWindow lets a buyer dispute a reservation whose time ran out', () => {
+  const undoDom = installFakeDom();
+  try {
+    const sent = [];
+    const win = new EscrowWindow({
+      send: (name, fields) => sent.push({ name, action: fields.Action, payload: JSON.parse(fields.Payload) }),
+      message: () => {},
+    });
+    win.open('open');
+    const lapsed = { contractId: 'C-LAPSED', sellerCharacter: 'SellerDk', priceAmount: 500000, paymentReference: 'HNMO-OLD1', disputeUntilSydney: '2026-12-26 10:00', isNoted: false };
+    win.handlePacket(statePacket(baseState({ openContracts: [], lapsedReservations: [lapsed] })));
+    sent.length = 0;
+    const buttons = win.panel.body.findButtons('Dispute');
+    assert.equal(buttons.length, 1);
+    buttons[0].click();
+    assert.deepEqual(sent.map((s) => [s.action, s.payload.contractId]), [[10, 'C-LAPSED']]);
+
+    // The admin has it: nothing more to press.
+    win.handlePacket(statePacket(baseState({ openContracts: [], lapsedReservations: [{ ...lapsed, isNoted: true }] })));
+    assert.equal(win.panel.body.findButtons('Dispute').length, 0);
+  } finally {
+    undoDom();
+  }
+});
+
+test('EscrowWindow says that a transfer is only safe while the payment time runs', () => {
+  const undoDom = installFakeDom();
+  try {
+    const win = new EscrowWindow({ send: () => {}, message: () => {} });
+    win.open('open');
+    const contract = baseState().openContracts[0];
+    const direct = {
+      ...contract, contractId: 'C-DIRECT', mode: 'DirectVnd', status: 'ReservedForPayment',
+      directVnd: { bankBin: '', bankName: 'Bank', bankAccountNumber: '', bankAccountName: '', paymentReference: 'HNMO-A', sellerBondCoins: 0, serviceFeeCoins: 0, paymentDeadlineSydney: '2026-12-26 10:00' },
+    };
+    const host = {
+      ...contract, contractId: 'C-HOST', mode: 'HostVnd', status: 'ReservedForPayment',
+      hostVnd: { hostBankBin: '', hostBankName: 'Bank', hostBankAccountNumber: '', hostBankAccountName: '', paymentReference: 'HNMO-B', hostFeeVnd: 0, netSellerPayoutVnd: 0, paymentDeadlineSydney: '2026-12-26 10:00' },
+    };
+    const notes = (element) => [...(element.className === 'escrow-transfer-note' ? [element.textContent] : []), ...(element.children ?? []).flatMap(notes)];
+    win.handlePacket(statePacket(baseState({ openContracts: [direct, host] })));
+    assert.equal(notes(win.panel.body).length, 2);
+    assert.match(notes(win.panel.body)[0], /only safe while the payment time runs/);
+
+    // Paid: nothing more to send.
+    win.handlePacket(statePacket(baseState({ openContracts: [{ ...direct, status: 'BuyerMarkedPaid' }] })));
+    assert.equal(notes(win.panel.body).length, 0);
   } finally {
     undoDom();
   }

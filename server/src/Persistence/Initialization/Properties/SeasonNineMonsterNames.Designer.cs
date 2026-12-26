@@ -92,6 +92,13 @@ namespace HNMO.Persistence.Initialization.Properties {
             }
         }
 
+        /// <summary>Looks up a localized string similar to Death King.</summary>
+        public static string DeathKing {
+            get {
+                return ResourceManager.GetString("DeathKing", resourceCulture);
+            }
+        }
+
         /// <summary>Looks up a localized string similar to Devil Fairy.</summary>
         public static string DevilFairy {
             get {

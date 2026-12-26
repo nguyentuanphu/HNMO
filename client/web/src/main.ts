@@ -38,6 +38,7 @@ import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
 import { MovementRecorder } from './game/movementRecorder.js';
 import { PerfReportWindow } from './ui/perfReportWindow.js';
 import { applyPixelRatio, frameDue, isBatterySaver, performanceFlags, type HudMode } from './render/quality.js';
+import { Talismans } from './game/talismans.js';
 import { findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem } from './game/itemUse.js';
 import { loadSkillData, masterSkillToBaseSkill, parseServerCooldownsPacket, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
 import { skillTooltipLines } from './game/skillTooltip.js';
@@ -61,7 +62,7 @@ import { MarriageWindow } from './ui/marriageWindow.js';
 import { MarketWindow } from './ui/marketWindow.js';
 import { ArenaWindow, savedArenaHome, type ArenaHome, type ArenaRealm } from './ui/arenaWindow.js';
 import { setHomeOnlyWindows } from './ui/serverAnswer.js';
-import { BugReportWindow, installErrorLog, isBugReportShortcut } from './ui/bugReportWindow.js';
+import { BugReportWindow, installErrorLog } from './ui/bugReportWindow.js';
 import { autoErrorScope, installAutoErrorReports, reportAutoError, setAutoErrorSender, setPreAuthAutoErrorSender } from './autoErrors.js';
 import { createWebGLRenderer, handleWebGLContextLost, showWebGLUnavailable } from './webglGuard.js';
 import { EscrowWindow } from './ui/escrowWindow.js';
@@ -80,7 +81,7 @@ import { CommunityWindow } from './ui/communityWindow.js';
 import { TopRacesWindow } from './ui/topRacesWindow.js';
 import { GiftCodesWindow } from './ui/giftCodesWindow.js';
 import { CatchupBanner } from './ui/catchupBanner.js';
-import { handleSeasonNineClientState, onRealmFeaturesChange, realmFeatures, requestSeasonNineClientState, resetRealmFeatures } from './game/seasonNineClient.js';
+import { handleSeasonNineClientState, onRealmFeaturesChange, realmFeatures, realmHasWindow, requestSeasonNineClientState, resetRealmFeatures } from './game/seasonNineClient.js';
 import { SeasonPlanWindow } from './ui/seasonPlanWindow.js';
 import { LeftoversWindow } from './ui/leftoversWindow.js';
 import { MountChainWindow } from './ui/mountChainWindow.js';
@@ -88,11 +89,12 @@ import { RankingWindow } from './ui/rankingWindow.js';
 import { AddStatsWindow } from './ui/addStatsWindow.js';
 import { TeleportNpcWindow } from './ui/teleportNpcWindow.js';
 import { mountLoginNewsPanel, NewsChatHandler } from './ui/newsPanel.js';
+import { NewsWindow } from './ui/newsWindow.js';
 import { Resets } from './game/resets.js';
 import { AccountSafety, text as safetyText } from './game/accountSafety.js';
 import { Screenshots } from './ui/screenshot.js';
 import { OnboardingWindow } from './ui/onboardingWindow.js';
-import { BuffTracker, loadBuffData } from './game/buffs.js';
+import { buffName, buffStripOrder, BuffTracker, loadBuffData } from './game/buffs.js';
 import { BuffStrip } from './ui/buffStrip.js';
 import { MoveWindow } from './ui/moveWindow.js';
 import { loadWarps } from './game/warps.js';
@@ -109,7 +111,7 @@ import { hideLoadingScreen, loadingScreenProgress, showLoadingScreen } from './u
 import { setupSocial, decorateLabel, setCustomRankLookup, type Social } from './game/social.js';
 import { createCustomRanks, type CustomRanksManager } from './game/customRanks.js';
 import { levelAndClass } from './ui/characterLabel.js';
-import { confirmInGame } from './ui/confirmDialog.js';
+import { confirmInGame, messageInGame } from './ui/confirmDialog.js';
 import { installExtraNpcWindows, openClientNpcDialog } from './ui/npcWindows.js';
 import { QuestWindows } from './ui/questWindows.js';
 import { setUpEvents, type EventSystem } from './ui/eventWindows.js';
@@ -122,6 +124,7 @@ import { SysMenu, WindowMenu } from './ui/menuWindows.js';
 import { isNewSkill, playNewSkillEffect } from './game/newSkills.js';
 import { inChaosCastle, PlayerActions } from './game/combatLook.js';
 import { installTouchControls } from './ui/touchControls.js';
+import { installWindowFold } from './ui/windowFold.js';
 import { loadAutoLootFilter, MobileHud } from './ui/mobileHud.js';
 import { GateWatcher } from './game/gates.js';
 import { Trade } from './ui/tradeWindow.js';
@@ -168,6 +171,7 @@ import { devLoginOn } from './devLogin.js';
 import { TestModeSpeedController } from './game/testModeSpeed.js';
 import { requestLoginTicket, signInWebsite } from './websiteSession.js';
 import { HNMO_BUILD_STAMP, HNMO_PROJECT_ID } from './build.js';
+import { installWindowKeys, isPlainKey, isTyping } from './game/windowKeys.js';
 
 // Record the build stamp so it survives bundling/minification and can be read from a
 // suspect build (window.__hnmoBuild / the console line). See tools/hnmo/PROTECTION.md.
@@ -473,6 +477,7 @@ const notNearby = (name: string) => chat.add(`${name} is not nearby.`, 'system')
 const chat = new Chat({
   click: () => sounds.click(),
   owner: () => state.online?.hero.name ?? '',
+  realm: () => ({ season: playedServer?.column, account: playedAccount }),
   titlePrefix: (name) => state.customRanks?.chatPrefix(name) ?? null,
   nameActions: {
     party: (name) => { const p = playerNamed(name); if (p) state.party?.invite(p); else notNearby(name); },
@@ -930,7 +935,7 @@ let altPressedAlone = false;
 ui.canvas.addEventListener('pointermove', (event) => { labelPointer = event; }, { passive: true });
 ui.canvas.addEventListener('pointerleave', () => { labelPointer = null; });
 window.addEventListener('keydown', (event) => {
-  if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+  if (isTyping(event)) return;
   if (event.key === 'Alt' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
     altPressedAlone = true;
   } else if (event.key !== 'Alt') {
@@ -938,7 +943,7 @@ window.addEventListener('keydown', (event) => {
   }
 });
 window.addEventListener('keyup', (event) => {
-  if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+  if (isTyping(event)) return;
   if (event.key === 'Alt' && altPressedAlone) {
     altPressedAlone = false;
     alwaysShowNames = !alwaysShowNames;
@@ -1110,10 +1115,11 @@ function step(dt: number, rec: PerfRecorder | null, uiDt = dt): void {
       const inSafe = !!(world && ((world.flags[hero.cell.y * TERRAIN_SIZE + hero.cell.x] & TerrainFlag.SAFEZONE) !== 0));
       const nextExp = Math.max(1, s?.nextExperience ?? 1);
       const expRatio = s ? Math.max(0, Math.min(1, s.experience / nextExp)) : 0;
-      const activeBuffs = state.buffs?.of(pid).slice(0, 6).map((b) => ({
-        label: skillInfo(b)?.name.slice(0, 8) || `B${b}`,
+      const activeBuffs = buffStripOrder([...(state.buffs?.of(pid) ?? [])]).slice(0, 6).map((b) => ({
+        buff: b,
+        label: buffName(b, currentLanguage()) ?? `B${b}`,
         secondsLeft: state.buffs?.secondsLeft(b) ?? 0,
-      })) ?? [];
+      }));
       const partyDots = (state.party?.members ?? []).flatMap((member) => {
         const ch = [...(state.online?.characters.values() ?? [])].find((c) => c.kind === 'player' && c.name === member.name);
         return ch ? [{ name: member.name, cell: { ...ch.cell } }] : [];
@@ -1626,7 +1632,7 @@ let stageRefresh: (() => void) | null = null;
 // Enter on the character choice enters with the picked character (the desktop's CharacterScene).
 window.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' || !characterStage || ui.characters.hidden) return;
-  if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+  if (isTyping(event)) return;
   const slot = characterStage.selectedSlot;
   if (slot === null) return;
   event.preventDefault();
@@ -1832,6 +1838,8 @@ const destinationGone = (): string => (currentLanguage() === 'vi'
 
 /** The server being played (its start screen column and id): where "Leave the Arena" comes back to. */
 let playedServer: ArenaHome | null = null;
+/** The account which plays. */
+let playedAccount = '';
 
 /** The Arena as the Arena window sees it: the shared discovery of the web server's seasons.json (net/realmDiscovery.ts). */
 const arenaRealm: ArenaRealm = {
@@ -2158,6 +2166,7 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
 async function enterChosenServer(settings: LoginSettings, server: SeasonServer, ticket?: string): Promise<void> {
   const columnOf = (s: SeasonServer) => s.column ?? s.season;
   playedServer = { column: columnOf(server), serverId: server.id };
+  playedAccount = settings.username;
   setHomeOnlyWindows(columnOf(server) === 'arena', (text) => { chat.add(text, 'system'); });
   // The game data of the picked world's season, before anything of the world is loaded.
   setSeason(server.season);
@@ -2187,7 +2196,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       closedByServer = true; // HnmoKickNotice: never auto-reconnect after host kick
       clearResumePlan();
       const isVi = currentLanguage() === 'vi';
-      kickMessage = isVi ? 'Bạn đã bị chủ máy chủ ngắt kết nối.' : 'You were disconnected by the host.';
+      kickMessage = isVi ? 'Bạn đã bị chủ server ngắt kết nối.' : 'You were disconnected by the host.';
       try {
         const parsed = read<{ Json: string }>('ServerToClient', 'HnmoKickNotice', bytes);
         const data = JSON.parse(parsed.Json) as { reasonEn?: string; reasonVi?: string };
@@ -2523,6 +2532,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     },
     onKilled: (dead) => {
       deaths.died(dead, dead.kind === 'player' ? null : dead.monsterNumber);
+      if (dead === online.hero) talismans.heroDied();
       if (dead.kind === 'player' || dead === online.hero) sounds.playerHurt(dead === online.hero ? character.classIndex : dead.classIndex ?? 0, true);
       else {
         // SetPlayerDie: a skeleton (and the Death Cow) bursts into bones; another player-shaped one screams.
@@ -2625,11 +2635,18 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     const { x, y } = online.hero.cell;
     return state.world ? (state.world.flags[y * TERRAIN_SIZE + x] & TerrainFlag.SAFEZONE) !== 0 : false;
   };
+  const talismans = new Talismans(connection, {
+    place: () => ({ map: state.mapNumber ?? 0, x: online.hero.cell.x, y: online.hero.cell.y }),
+    confirm: (text) => confirmInGame(text),
+    message: (text) => { void messageInGame(text); },
+    use: (slot, item) => { if (!online.hero.dead && inventory.items.get(slot) === item) itemUser.use(slot); },
+  });
   const onBagRightClick = (slot: number, item: Parameters<typeof rightClickBagItem>[1]) => rightClickBagItem(slot, item, {
     inventory, user: itemUser, classIndex: character.classIndex, level: stats.level, strength: stats.strength, energy: stats.energy,
     safeZone: inSafeZone(), message: (text) => chat.add(text, 'system'),
     heroCell: () => (online.hero.dead ? null : { ...online.hero.cell }),
     sell: (slot, item) => itemWindows.sell(slot, item),
+    talisman: (slot, item) => !online.hero.dead && talismans.tryUse(slot, item),
   });
   itemWindows.bag.onRightClick = onBagRightClick;
   itemWindows.extension.onRightClick = onBagRightClick;
@@ -2691,9 +2708,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   online.onTalk = (npc) => { itemWindows.shop.repairShop = [243, 246, 251, 416, 578].includes(npc.monsterNumber ?? -1); };
   inventory.onChange((what) => { if (what === 'buyFailed') chat.add('You cannot buy this item.', 'system'); });
   window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+    if (isTyping(event)) return;
     const slot = HOTKEY_LETTERS.indexOf(event.key.toUpperCase() as typeof HOTKEY_LETTERS[number]);
-    if (slot < 0 || event.altKey || event.metaKey) return;
+    if (slot < 0 || event.altKey || event.metaKey) return; // with Shift too: players hold it to stand still
     event.preventDefault();
     if (event.ctrlKey) {
       // Ctrl + Q/W/E/R over a bag item binds the key to it (CMyInventory::UpdateKeyEvent).
@@ -2720,13 +2737,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       if (!characterWindow.isOpen) void characterWindow.open();
     },
   });
-  const dockedRightPx = () => {
-    const columns = itemWindows.dockedRight
-      + (itemWindows.bag.isOpen ? 1 : 0)
-      + (itemWindows.extension.isOpen ? 1 : 0)
-      + (itemWindows.vault.isOpen || itemWindows.shop.isOpen || itemWindows.trade.isOpen ? 1 : 0);
-    return columns * 190;
-  };
+  const dockedRightPx = () => itemWindows.columnsWidth;
   let buffStrip: BuffStrip | null = null;
   let partyList: PartyList | null = null;
   const syncHudDocking = () => {
@@ -2764,9 +2775,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       itemWindows.placeAll();
     },
   });
+  itemWindows.dockedRightWidth = () => characterWindow.dockedWidth; // the other docked windows are as wide as it is without a frame
   window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'c' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void characterWindow.toggle(); }
+    if (isTyping(event)) return;
+    if (isPlainKey(event, 'C')) { event.preventDefault(); void characterWindow.toggle(); }
   });
   const toggleFriends = () => {
     if (eventOfMap(state.mapNumber ?? null) === 'chaosCastle') return;
@@ -2908,8 +2920,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     warp: (warp) => connection.send('ClientToServer', 'WarpCommandRequest', { CommandKey: moveCommandKey, WarpInfoIndex: warp.index }),
   });
   window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'm' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void moveWindow.toggle(); }
+    if (isTyping(event)) return;
+    if (isPlainKey(event, 'M')) { event.preventDefault(); void moveWindow.toggle(); }
   });
   inventory.onChange(() => moveWindow.refresh());
   stats.onChange(() => moveWindow.refresh());
@@ -2932,7 +2944,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   state.miniMap = miniMap;
   window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+    if (isTyping(event)) return;
     if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void miniMap.toggle(); }
   });
   // Ready in the background, so M opens at once (compiling a window's stylesheets takes a while).
@@ -2996,7 +3008,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     huntingRange: () => autoPlayConfig.huntingRange,
     setOrigin: (cell) => autoPlay.setOrigin(cell),
     applyUltimateHooks: (hooks) => autoPlay.setUltimateHooks(hooks),
-  });
+  }, playedServer?.column);
   state.autoPlayExtras = autoPlayExtras;
   const onAutoPickSkills = () => {
     const learned = [...skills.skills.values()];
@@ -3057,10 +3069,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   state.missions = missions;
   connection.onPacket((bytes) => { missions.handle(bytes); });
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'j' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); missions.toggle(); }
-  });
   // HNMO's world bosses (N): the line on the screen while a boss is alive, the window, the announcements in the chat.
   const worldBosses = new WorldBossWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3080,34 +3088,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const seasonPlan = new SeasonPlanWindow((name, fields) => connection.send('ClientToServer', name, fields));
   state.seasonPlan = seasonPlan;
   connection.onPacket((bytes) => { seasonPlan.handle(bytes); });
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (realmFeatures().isClassic) return;
-    if (event.key === 'F8' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); seasonPlan.toggle(); }
-  });
   window.addEventListener('hnmo-season-plan-open', () => { if (!realmFeatures().isClassic) seasonPlan.open(); });
   const leftovers = new LeftoversWindow((name, fields) => connection.send('ClientToServer', name, fields));
   state.leftovers = leftovers;
   connection.onPacket((bytes) => { leftovers.handle(bytes); });
   window.addEventListener('hnmo-leftovers-open', () => { if (!realmFeatures().isClassic) leftovers.open(); });
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (realmFeatures().isClassic) return;
-    if (event.key === 'F10' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); leftovers.toggle(); }
-  });
   const mountChain = new MountChainWindow((name, fields) => connection.send('ClientToServer', name, fields));
   state.mountChain = mountChain;
   connection.onPacket((bytes) => { mountChain.handle(bytes); });
   window.addEventListener('hnmo-mount-chain-open', () => { if (!realmFeatures().isClassic) mountChain.open(); });
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (realmFeatures().isClassic) return;
-    if ((event.key === 'U' || event.key === 'u') && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); mountChain.toggle(); }
-  });
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'n' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); worldBosses.toggle(); }
-  });
   // HNMO's event & boss timetable (H): every event, invasion and world boss with Sydney/local times, maps and drops.
   const eventAlerts = new EventAlertsWindow();
   const timetable = new TimetableWindow({
@@ -3118,10 +3107,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.timetable = timetable;
   connection.onPacket((bytes) => { timetable.handle(bytes); });
   timetable.start();
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'h' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); timetable.toggle(); }
-  });
   window.addEventListener('hnmo-timetable-open', () => timetable.open());
   // HNMO's daily lucky number (L): pick a number, view draw odds/prizes and claim waiting jewels.
   const luckyNumber = new LuckyNumberWindow({
@@ -3131,10 +3116,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.luckyNumber = luckyNumber;
   connection.onPacket((bytes) => { luckyNumber.handle(bytes); });
   luckyNumber.start();
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'l' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); luckyNumber.toggle(); }
-  });
   // HNMO's marriage system (Shift+M, /marry): proposals, Devias Church ceremonies, couple title, hunting bonus.
   const marriage = new MarriageWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3143,25 +3124,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.marriage = marriage;
   connection.onPacket((bytes) => { marriage.handle(bytes); });
   marriage.start();
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (realmFeatures().isClassic) return;
-    if (event.key.toLowerCase() === 'm' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); marriage.toggle(); }
-  });
   window.addEventListener('hnmo-marriage-open', () => { if (!realmFeatures().isClassic) marriage.open(); });
-  // HNMO's item market (F6, or the NPC the host chose): escrow listings for Zen or CashShop coins.
+  // HNMO's item market (Shift+T, or the NPC the host chose): escrow listings for Zen or CashShop coins.
   const market = new MarketWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     message: (text) => chat.add(text, 'system'),
   });
   state.market = market;
   connection.onPacket((bytes) => { market.handle(bytes); });
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (realmFeatures().isClassic) return;
-    if (event.key === 'F6' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); market.toggle(); }
-  });
-  window.addEventListener('hnmo-market-open', () => { if (!realmFeatures().isClassic) market.open(); });
+  window.addEventListener('hnmo-market-open', () => { if (!realmFeatures().isClassic && realmHasWindow('market')) market.open(); });
   // HNMO's bigger stacks (F5 50 / 51): counts on every stack kind, Shift + click splits, unlocks from the vault.
   const itemStacks = new ItemStacks({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3193,7 +3164,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     prevVaultPlaced();
     vaultPages.place();
   };
-  // HNMO's Escrow Contracts (F9, /contract, CommandWindow Contract -> right-click player).
+  // HNMO's Escrow Contracts (Shift+C, /contract, CommandWindow Contract -> right-click player).
   const escrow = new EscrowWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     message: (text) => chat.add(text, 'system'),
@@ -3202,17 +3173,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { escrow.handlePacket(bytes); });
   for (const bytes of earlyPackets) escrow.handlePacket(bytes);
   let escrowEnabled = true;
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    // Shift+F6, next to the item market (F6): F9 is the top races window's (owner, 2026-11-16).
-    if (event.key === 'F6' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      if (!escrowEnabled || realmFeatures().isClassic) return;
-      event.preventDefault();
-      escrow.toggle();
-    }
-  });
   window.addEventListener('hnmo-escrow-open', () => {
-    if (!escrowEnabled || realmFeatures().isClassic) return;
+    if (!escrowEnabled || realmFeatures().isClassic || !realmHasWindow('escrow')) return;
     escrow.open();
   });
   // HNMO Arena (Alt+A, 🏟 in the phone menu): travel to the Arena and back with a one-time ticket (ui/arenaWindow.ts).
@@ -3231,10 +3193,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   state.arena = arena;
   connection.onPacket((bytes) => { arena.handle(bytes); });
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'a' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); arena.toggle(); }
-  });
   window.addEventListener('hnmo-arena-open', () => { arena.open(); });
   // Bug reports (Alt/Option+B, the 🐞 button under the top bar's ⚙ on PCs and Macs, 🐞 in the phone menu): to the server's owner, who may send them on to the HNMO developer.
   const bugReports = new BugReportWindow({
@@ -3244,10 +3202,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   state.bugReports = bugReports;
   connection.onPacket((bytes) => { bugReports.handle(bytes); });
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (isBugReportShortcut(event)) { event.preventDefault(); bugReports.toggle(); }
-  });
   window.addEventListener('hnmo-bug-report-open', () => { bugReports.open(); });
   // VIP shares the website's reviewed offers and stable retry identifier, using the authenticated game session.
   const vip = new VipWindow({ send: (name, fields) => connection.send('ClientToServer', name, fields), message: (text) => chat.add(text, 'system') });
@@ -3274,18 +3228,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     }
     if (d && typeof d.escrowEnabled === 'boolean') {
       escrowEnabled = d.escrowEnabled;
-      document.body.classList.toggle('hnmo-no-escrow', !escrowEnabled);
+      document.body.classList.toggle('hnmo-no-escrow', !escrowEnabled || !realmHasWindow('escrow'));
     }
     if (d && typeof d.hostTimeZoneId === 'string') setHostTimeZone(d.hostTimeZoneId);
   }).catch(() => {});
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'u' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-      if (!vipEnabled) return;
-      event.preventDefault();
-      vip.toggle();
-    }
-  });
   window.addEventListener('hnmo-vip-open', () => {
     if (!vipEnabled) return;
     vip.open();
@@ -3294,23 +3240,14 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const giftBox = new GiftBoxWindow({ send: (name, fields) => connection.send('ClientToServer', name, fields), message: (text) => chat.add(text, 'system') });
   state.giftBox = giftBox;
   connection.onPacket((bytes) => { giftBox.handle(bytes); });
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'g' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); giftBox.toggle(); }
-  });
   window.addEventListener('hnmo-giftbox-open', () => { giftBox.open(); });
-  // HNMO's Jewel Bank & master skill clear (F7).
+  // HNMO's Jewel Bank & master skill clear (Shift+B).
   const jewelBank = new JewelBankWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     message: (text) => chat.add(text, 'system'),
   });
   state.jewelBank = jewelBank;
   connection.onPacket((bytes) => { jewelBank.handle(bytes); });
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (realmFeatures().isClassic) return;
-    if (event.key === 'F7' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); jewelBank.toggle(); }
-  });
   window.addEventListener('hnmo-jewel-bank-open', () => { if (!realmFeatures().isClassic) jewelBank.open(); });
   // HNMO's Season 9 Muun companions (Alt+N): the active Muun, its bonus and its condition; the server decides.
   const muun = new MuunWindow({
@@ -3320,11 +3257,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   state.muun = muun;
   connection.onPacket((bytes) => { muun.handle(bytes); });
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'n' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); muun.toggle(); }
-  });
-  window.addEventListener('hnmo-muun-open', () => { muun.open(); });
+  window.addEventListener('hnmo-muun-open', () => { if (currentSeason() === 's9') muun.open(); });
   // Season 9 pentagram and errtels (Ctrl+P); the server sends their state only in a Season 9 realm.
   bindPentagramInventory(inventory.items);
   const pentagram = new PentagramWindow({
@@ -3334,11 +3267,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     inventory, itemWindows,
   });
   connection.onPacket((bytes) => { pentagram.handle(bytes); });
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if ((event.key === 'p' || event.key === 'P') && event.ctrlKey && !event.altKey && !event.metaKey && pentagramState()?.enabled) { event.preventDefault(); pentagram.toggle(); }
-  });
-  window.addEventListener('hnmo-pentagram-open', () => { pentagram.open(); });
+  window.addEventListener('hnmo-pentagram-open', () => { if (currentSeason() === 's9') pentagram.open(); });
   // Season 9 extra system windows (Gremory Case [K], Event Inventory/MU Rummy, Party/Guild Matching, Store Search).
   const gremoryCase = new GremoryCaseWindow({
     message: (text) => chat.add(text, 'system'),
@@ -3360,17 +3289,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     send: (name, fields) => connection.send('ClientToServer', name, fields),
   });
   connection.onPacket((bytes) => { rummyWindow.handle(bytes); matchingWindow.handle(bytes); storeSearch.handle(bytes); });
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'k' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && currentSeason() === 's9') {
-      event.preventDefault();
-      gremoryCase.toggle();
-    }
-  });
-  window.addEventListener('hnmo-gremory-open', () => { gremoryCase.open(); });
-  window.addEventListener('hnmo-rummy-open', () => { rummyWindow.open(); });
-  window.addEventListener('hnmo-matching-open', () => { matchingWindow.open(); });
-  window.addEventListener('hnmo-store-search-open', () => { storeSearch.open(); });
+  window.addEventListener('hnmo-gremory-open', () => { if (currentSeason() === 's9' || gremoryCase.hasItems()) gremoryCase.open(); });
+  window.addEventListener('hnmo-rummy-open', () => { if (currentSeason() === 's9') rummyWindow.open(); });
+  window.addEventListener('hnmo-matching-open', () => { if (currentSeason() === 's9') matchingWindow.open(); });
+  window.addEventListener('hnmo-store-search-open', () => { if (currentSeason() === 's9') storeSearch.open(); });
   // HNMO's guild levels: a panel next to the guild window (G) with the level, the experience, this week's ladder rank and
   // the buff (also on the buff strip); level-ups and ladder rewards are told in the chat.
   const guildLevels = new GuildLevelsWindow({
@@ -3420,11 +3342,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { community.handle(bytes); });
   for (const bytes of earlyPackets) community.handle(bytes);
   community.start();
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'k' && !event.ctrlKey && !event.altKey && !event.metaKey && !itemWindows.bag.isOpen) { event.preventDefault(); community.toggle(); }
-  });
-  // HNMO's top races (F9, a key the desktop doesn't use; also the touch "more" menu): the running races, the player's
+  // HNMO's top races (Shift+D; also the touch "more" menu): the running races, the player's
   // rank, the top 10, the prizes, the time left, the past winners; starts, ends and prizes are told in the chat.
   const topRaces = new TopRacesWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3435,10 +3353,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { topRaces.handle(bytes); });
   for (const bytes of earlyPackets) topRaces.handle(bytes);
   topRaces.start();
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key === 'F9' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); topRaces.toggle(); }
-  });
   window.addEventListener('hnmo-top-races-open', () => topRaces.toggle());
   // HNMO's gift codes: a window (the community window's button, the touch "more" menu, /code without a code) with a field
   // for a code, the result, the rewards waiting for room in the bag and the account's last codes. /code CODE goes to the
@@ -3446,7 +3360,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const giftCodes = new GiftCodesWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     message: (text) => chat.add(text, 'system'),
-    itemName: (group, number) => itemName(group, number),
   });
   state.giftCodes = giftCodes;
   connection.onPacket((bytes) => { giftCodes.handle(bytes); });
@@ -3462,13 +3375,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { topUpMilestones.handlePacket(bytes); });
   for (const bytes of earlyPackets) topUpMilestones.handlePacket(bytes);
   topUpMilestones.requestState();
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 't' && event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
-      event.preventDefault();
-      topUpMilestones.toggle();
-    }
-  });
   // HNMO's reset options (/reset, /reset info, /relife, /autoreset): the server answers in the chat; the reset state keeps the
   // character window's reset count right and adds a notice with today's count after a reset, a relife or delegated resets.
   const resets = new Resets({
@@ -3538,18 +3444,14 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // way when the hero talks to an NPC, as the desktop closes its side windows for an NPC's (Y opens it again).
   const talkBeforeGuide = online.onTalk;
   online.onTalk = (npc) => { talkBeforeGuide?.(npc); if (onboarding.isOpen) onboarding.close(); };
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'y' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); onboarding.toggle(); }
-  });
   window.addEventListener('hnmo-onboarding-open', () => onboarding.open());
   window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+    if (isTyping(event)) return;
     if (!realmFeatures().muHelper) return;
     if (event.key === 'Home') { event.preventDefault(); autoPlay.toggle(); }
     if (event.key.toLowerCase() === 'z' && event.altKey) { event.preventDefault(); void settingsWindow.toggleTab(4); }
     else if (event.key.toLowerCase() === 'z' && event.shiftKey) { event.preventDefault(); void settingsWindow.toggleTab(3); }
-    else if (event.key.toLowerCase() === 'z' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggle(); }
+    else if (isPlainKey(event, 'Z')) { event.preventDefault(); void settingsWindow.toggle(); }
   });
   hud.setSkills({
     list: skills,
@@ -3582,7 +3484,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // The number keys pick the current skill (CSkillList::UpdateKeyEvent); Ctrl + a number over a skill
   // of the popup puts it on that key.
   window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+    if (isTyping(event)) return;
     if (!/^Digit[0-9]$/.test(event.code) || event.altKey || event.metaKey) return;
     const hotkey = Number(event.code.slice(5));
     event.preventDefault();
@@ -3631,7 +3533,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.partyOptions = partyOptions;
   connection.onPacket((bytes) => { partyOptions.handle(bytes); });
   window.addEventListener('hnmo-party-options-open', () => { partyOptions.open(); });
-  // HNMO's bulk Add Stats window (Shift+A) & Player Rankings panel (Shift+R / /rank).
+  // HNMO's bulk Add Stats window (Shift+A) & Player Rankings panel (Shift+H / /rank).
   const addStats = new AddStatsWindow(
     stats,
     character.classIndex,
@@ -3647,20 +3549,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { ranking.handle(bytes); });
   for (const bytes of earlyPackets) ranking.handle(bytes);
   const newsChat = new NewsChatHandler((text) => chat.add(text, 'system'));
-  connection.onPacket((bytes) => { newsChat.handle(bytes); });
-  for (const bytes of earlyPackets) newsChat.handle(bytes);
+  const news = new NewsWindow();
+  connection.onPacket((bytes) => { newsChat.handle(bytes); news.handle(bytes); });
+  for (const bytes of earlyPackets) { newsChat.handle(bytes); news.handle(bytes); }
   window.addEventListener('hnmo-ranking-open', () => { ranking.open(); });
   window.addEventListener('hnmo-add-stats-open', () => { addStats.open(); });
-  window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'r' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      event.preventDefault();
-      ranking.toggle();
-    } else if (event.key.toLowerCase() === 'a' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      event.preventDefault();
-      addStats.toggle();
-    }
-  });
   // The party window (P): docked at the right; opening it closes the inventory and the character window.
   const partyWindow = new PartyWindow({
     connection, party, heroName: character.name, mapName,
@@ -3670,8 +3563,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   state.partyWindow = partyWindow;
   window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'p' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void partyWindow.toggle(); }
+    if (isTyping(event)) return;
+    if (isPlainKey(event, 'P')) { event.preventDefault(); void partyWindow.toggle(); }
   });
   // The command window (D): a button arms a command for the next right click on a player (ui/commandWindow.ts).
   const say = (text: string, kind: 'system' | 'error' = 'system') => chat.add(text, kind);
@@ -3728,11 +3621,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     onToggle: (open) => { itemWindows.dockedRight = open ? 1 : 0; itemWindows.placeAll(); },
   });
   window.addEventListener('keydown', (event) => {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'd' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat) { event.preventDefault(); void state.commandWindow?.toggle(); }
-    else if (event.key.toLowerCase() === 'j' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat) {
-      if (chatCommandWindow.commandCount > 0 || chatCommandWindow.isOpen) { event.preventDefault(); void chatCommandWindow.toggle(); }
-    }
+    if (isTyping(event)) return;
+    if (isPlainKey(event, 'D') && !event.repeat) { event.preventDefault(); void state.commandWindow?.toggle(); }
   });
   // NPC dialogues and quests (npc_dialogue, quest_progress, my_quest_info on T, npc_quest; ui/questWindows.ts).
   const quests = new QuestWindows({ connection, message: (text) => chat.add(text, 'system'), sound: (name) => sounds.audio.play(name),
@@ -3741,6 +3631,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.quests = quests;
   // The Character button blinks while a quest waits to be taken (legacy RenderCharInfoButton: the quest
   // manager's etc list), held off while the character or quest progress (etc) window is open.
+  // The Season 9 chat bar and the opened skill list stand at the same place: only one of them is open.
+  hud.onSkillListOpen = () => { if (chat.seasonNine) chat.close(); };
+  chat.onOpen = () => { if (chat.seasonNine) hud.closeSkillList(); };
   hud.questBlinkSuppressed = () => characterWindow.isOpen || quests.isProgressEtcOpen;
   quests.onQuestAlert = () => hud.setQuestAvailable(quests.questAvailable);
   earlyPackets.forEach((bytes) => quests.handle(bytes));
@@ -3857,6 +3750,54 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     onGens: () => { void state.duelAndGens?.gensWindow.toggle(); },
   });
   state.windowMenu = windowMenu;
+  // The keys of all HNMO and Season 9 windows, the same as on the desktop (game/windowKeys.ts).
+  installWindowKeys({
+    toggle: {
+      missions: () => missions.toggle(),
+      chatCommands: () => { if (chatCommandWindow.commandCount > 0 || chatCommandWindow.isOpen) void chatCommandWindow.toggle(); },
+      timetable: () => timetable.toggle(),
+      worldBosses: () => worldBosses.toggle(),
+      onboarding: () => onboarding.toggle(),
+      community: () => community.toggle(),
+      luckyNumber: () => luckyNumber.toggle(),
+      market: () => market.toggle(),
+      escrow: () => escrow.toggle(),
+      jewelBank: () => jewelBank.toggle(),
+      seasonPlan: () => seasonPlan.toggle(),
+      topRaces: () => topRaces.toggle(),
+      leftovers: () => leftovers.toggle(),
+      rankings: () => ranking.toggle(),
+      giftCodes: () => giftCodes.toggle(),
+      guildLevels: () => guildLevels.toggle(),
+      partyOptions: () => partyOptions.toggle(),
+      mountChain: () => mountChain.toggle(),
+      marriage: () => marriage.toggle(),
+      giftBox: () => giftBox.toggle(),
+      vip: () => vip.toggle(),
+      arena: () => arena.toggle(),
+      bugReport: () => bugReports.toggle(),
+      addStats: () => addStats.toggle(),
+      news: () => news.toggle(),
+      topUpMilestones: () => topUpMilestones.toggle(),
+      pentagram: () => pentagram.toggle(),
+      muun: () => muun.toggle(),
+      gremoryCase: () => gremoryCase.toggle(),
+      matching: () => matchingWindow.toggle(),
+      storeSearch: () => storeSearch.toggle(),
+      eventInventory: () => rummyWindow.toggle(),
+    },
+    offered: ({ name, classic, season9 }) => {
+      if (name === 'vip') return vipEnabled;
+      if (name === 'escrow' && !escrowEnabled) return false;
+      if ((name === 'market' || name === 'escrow') && !realmHasWindow(name)) return false;
+      if (name === 'pentagram' && !pentagramState()?.enabled) return false;
+      if (name === 'gremoryCase' && gremoryCase.hasItems()) return true;
+      return (classic || !realmFeatures().isClassic) && (!season9 || currentSeason() === 's9');
+    },
+    bagOpen: () => itemWindows.bag.isOpen,
+    message: (text) => chat.add(text, 'system'),
+    vietnamese: () => currentLanguage() === 'vi',
+  });
   const syncClassicRealmUi = () => {
     const f = realmFeatures();
     document.body.classList.toggle('hnmo-classic-realm', f.isClassic);
@@ -3866,6 +3807,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     document.body.classList.toggle('hnmo-no-master-level', !f.masterLevel);
     document.body.classList.toggle('hnmo-no-sd-shield', !f.sdShield);
     document.body.classList.toggle('hnmo-no-gens', !f.gens);
+    document.body.classList.toggle('hnmo-no-market', !realmHasWindow('market'));
+    document.body.classList.toggle('hnmo-no-escrow', !escrowEnabled || !realmHasWindow('escrow'));
     hud.setClassicGating({ sdShield: f.sdShield, cashShop: cashShopEnabled });
     autoPlayBar.setEnabled(f.muHelper);
     if (!f.muHelper) {
@@ -3924,11 +3867,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       void sysMenu.open();
       return;
     }
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+    if (isTyping(event)) return;
     if (event.key === 'F1' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       event.preventDefault();
       toggleGuide();
-    } else if (event.key.toLowerCase() === 'u' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat) {
+    } else if (isPlainKey(event, 'U') && !event.repeat) {
       event.preventDefault();
       void windowMenu.toggle();
     }
@@ -3937,6 +3880,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.fieldEvents = setUpFieldEvents({ connection, online, hero: () => ({ level: stats.level, classIndex: character.classIndex }), inventory, mapNumber: () => state.mapNumber, world: () => state.world, worldGroup: () => state.worldGroup ?? null, camera, canvas: ui.canvas, audio: sounds.audio, music: sounds.musicStates, message: (text) => chat.add(text, 'system'), safeZone: inSafeZone, closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, bag: itemWindows.bag, guild: () => state.social?.guild ?? null, openMix: (type) => { void state.chaosMachine?.open(type); } });
   chat.add(`Welcome to ${mapName(info.MapId)}. Try /move devias or /move noria.`, 'system');
   heroClassIndex = character.classIndex;
+  installWindowFold(() => document.body.classList.contains('hnmo-modern-hud'));
   state.mobileHud = new MobileHud({
     chat,
     stickMove: (nx, ny) => { stickVector = { nx, ny }; },
@@ -4110,39 +4054,25 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     document.getElementById('hnmoTouchAssign')?.remove();
     const box = document.createElement('div');
     box.id = 'hnmoTouchAssign';
-    Object.assign(box.style, {
-      position: 'fixed', right: '16px', bottom: '180px', zIndex: '60',
-      minWidth: '180px', maxWidth: '260px', maxHeight: '240px', overflowY: 'auto',
-      padding: '8px', borderRadius: '10px', border: '1px solid rgba(255,220,150,.55)',
-      background: 'rgba(12,16,26,.94)', color: '#f3e2bd', display: 'grid', gap: '4px',
-      font: '600 12px system-ui, sans-serif',
-    });
+    // Its look: the touch controls' style (mobileHud.ts, touchArt.ts).
     const header = document.createElement('div');
-    header.style.display = 'flex';
-    header.style.justifyContent = 'space-between';
-    header.style.alignItems = 'center';
+    header.className = 'head';
     header.textContent = title;
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
-    closeBtn.textContent = '×';
-    Object.assign(closeBtn.style, { all: 'unset', cursor: 'pointer', padding: '0 6px', fontSize: '16px' });
+    closeBtn.textContent = currentLanguage() === 'vi' ? 'Đóng' : 'Close';
     closeBtn.onclick = () => box.remove();
     header.append(closeBtn);
     box.append(header);
     if (choices.length === 0) {
       const empty = document.createElement('div');
-      empty.style.color = '#9aa0b2';
-      empty.textContent = 'None available';
+      empty.textContent = currentLanguage() === 'vi' ? 'Chưa có gì để chọn' : 'Nothing to choose yet';
       box.append(empty);
     }
     for (const c of choices) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = c.label;
-      Object.assign(btn.style, {
-        textAlign: 'left', padding: '6px 8px', borderRadius: '6px',
-        border: '1px solid rgba(255,220,150,.28)', background: 'rgba(30,36,52,.85)', color: '#f3e2bd',
-      });
       btn.onclick = () => { c.onPick(); box.remove(); };
       box.append(btn);
     }
@@ -4164,7 +4094,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       const name = skillInfo(skillNum)?.name || `Skill #${skillNum}`;
       choices.push({ label: name, onPick: () => { skills.setHotkey(hotkey, idx); } });
     }
-    openTouchAssignPicker(`Assign Skill (${detail.key})`, choices);
+    openTouchAssignPicker(currentLanguage() === 'vi' ? `Chọn kỹ năng cho ô ${detail.slot + 1}` : `Skill for place ${detail.slot + 1}`, choices);
   });
 
   window.addEventListener('hnmo-assign-potion', (event) => {
@@ -4186,7 +4116,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       seen.add(id);
       choices.push({ label, onPick: () => { hotkeys.bind(detail.slot, item); } });
     }
-    openTouchAssignPicker(`Assign Potion (${detail.key})`, choices);
+    openTouchAssignPicker(currentLanguage() === 'vi' ? `Chọn bình cho ô ${detail.slot + 1}` : `Potion for place ${detail.slot + 1}`, choices);
   });
   earlyPackets.forEach((bytes) => online.handle(bytes));
   cleanupStartupUi = () => {

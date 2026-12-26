@@ -58,6 +58,7 @@ public class SeasonPanelsSharedHostTests
     [TestCase("/event-alerts", true)]
     [TestCase("/bank-top-up", false)]
     [TestCase("/top-up-milestones", false)]
+    [TestCase("/live-view", false)]
     [TestCase("/market", false)]
     [TestCase("/jewel-bank", false)]
     [TestCase("/escrow", false)]

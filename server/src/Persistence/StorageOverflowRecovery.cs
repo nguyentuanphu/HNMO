@@ -81,6 +81,7 @@ public sealed record StorageOverflowSetGroupSnapshot(
 /// <param name="SourceStorage">Original storage kind.</param>
 /// <param name="OriginalSlot">Original item slot before overflow.</param>
 /// <param name="MovedAtUtc">UTC timestamp when moved to recovery.</param>
+/// <param name="ExpiresAtUtc">End of a time-limited item (UTC); <see langword="null"/>, if it has none.</param>
 public sealed record StorageOverflowItemSnapshot(
     Guid ItemId,
     byte Group,
@@ -101,7 +102,8 @@ public sealed record StorageOverflowItemSnapshot(
     IReadOnlyList<StorageOverflowSetGroupSnapshot> ItemSetGroups,
     string SourceStorage,
     byte OriginalSlot,
-    DateTime MovedAtUtc);
+    DateTime MovedAtUtc,
+    DateTime? ExpiresAtUtc = null);
 
 /// <summary>
 /// Tracks storage overflow notices so the Admin Panel Host Overview can alert administrators

@@ -149,7 +149,8 @@ public static class AdminPanelAuthExtensions
                 options.Events.OnSigningIn = context =>
                 {
                     ApplySessionLifetime(context.Principal, context.Properties, authOptions, DateTimeOffset.UtcNow);
-                    if (AdminRequestOrigin.IsEffectiveHttps(context.HttpContext))
+                    var trustedProxies = AdminPanelEdgeProtection.ResolveTrustedControlProxies(context.HttpContext.RequestServices);
+                    if (AdminRequestOrigin.IsEffectiveHttps(context.HttpContext, trustedProxies))
                     {
                         context.CookieOptions.Secure = true;
                     }

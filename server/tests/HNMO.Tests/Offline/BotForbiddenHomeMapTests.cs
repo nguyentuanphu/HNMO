@@ -131,7 +131,7 @@ public class BotForbiddenHomeMapTests
         });
     }
 
-    private static (IGameContext Context, GameMapDefinition HomeMap, GameMapDefinition AllowedMap) CreateTwoMapContext()
+    internal static (IGameContext Context, GameMapDefinition HomeMap, GameMapDefinition AllowedMap) CreateTwoMapContext()
     {
         var gameContext = GameContextTestHelper.CreateGameContext();
         var cfgCtx = gameContext.PersistenceContextProvider.CreateNewContext();
@@ -177,7 +177,7 @@ public class BotForbiddenHomeMapTests
         }
     }
 
-    private static async ValueTask<OfflinePlayer> CreateBotOnMapAsync(IGameContext gameContext, GameMapDefinition currentMapDef, GameMapDefinition homeMapDef)
+    internal static async ValueTask<OfflinePlayer> CreateBotOnMapAsync(IGameContext gameContext, GameMapDefinition currentMapDef, GameMapDefinition homeMapDef)
     {
         var bot = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
         await bot.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
@@ -195,7 +195,7 @@ public class BotForbiddenHomeMapTests
         return bot;
     }
 
-    private static void AddSafeMonsterSpawn(IGameContext gameContext, GameMapDefinition map, int level)
+    internal static void AddSafeMonsterSpawn(IGameContext gameContext, GameMapDefinition map, int level)
     {
         var cfgCtx = gameContext.PersistenceContextProvider.CreateNewContext();
         var monster = cfgCtx.CreateNew<MonsterDefinition>();
@@ -226,7 +226,7 @@ public class BotForbiddenHomeMapTests
         return data;
     }
 
-    private sealed class ManualTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    internal sealed class ManualTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
         private DateTimeOffset _utcNow = utcNow;
 

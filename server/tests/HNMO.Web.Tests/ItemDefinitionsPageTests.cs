@@ -92,6 +92,57 @@ public class ItemDefinitionsPageTests
         Assert.That(first.GetProperty("tooltip").GetProperty("en").GetString(), Is.EqualTo("Test note EN"));
     }
 
+    /// <summary>A new item for a slot needs classes, and gets both; undoing a change of another item restores the server's values.</summary>
+    [Test]
+    public void NewItemGetsSlotAndClassesAndUndoRestoresTheServer()
+    {
+        using var context = new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider().CreateNewContext();
+        var config = context.CreateNew<GameConfiguration>();
+        var slot = context.CreateNew<HNMO.DataModel.Configuration.Items.ItemSlotType>();
+        slot.Description = new LocalizedString("Helm");
+        config.ItemSlotTypes.Add(slot);
+        var knight = context.CreateNew<CharacterClass>();
+        knight.Number = 4;
+        knight.Name = new LocalizedString("Dark Knight");
+        config.CharacterClasses.Add(knight);
+        var sword = context.CreateNew<HNMO.DataModel.Configuration.Items.ItemDefinition>();
+        (sword.Group, sword.Number, sword.Width, sword.Height, sword.DropLevel, sword.Name) = (0, 1, 1, 2, 10, new LocalizedString("Sword"));
+        config.Items.Add(sword);
+
+        var dataSource = new Mock<IDataSource<GameConfiguration>>();
+        dataSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(context);
+        dataSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+        var hostSettings = new Mock<IHostSettingsService>();
+        hostSettings.Setup(s => s.Load()).Returns(new HostSettings());
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton(dataSource.Object);
+        ctx.Services.AddSingleton(hostSettings.Object);
+        ctx.Services.AddSingleton(Mock.Of<IToastService>());
+        ctx.Services.AddSingleton(Mock.Of<ILogger<ItemDefinitions>>());
+        ctx.Services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor());
+        var cut = ctx.Render<ItemDefinitions>();
+        void Click(string text) => cut.WaitForElements("button").First(b => b.TextContent.Trim() == text).Click();
+
+        Click("Edit");
+        cut.FindAll("input[type=number][max='255']")[0].Change("77");
+        Click("Save Item Definition");
+        cut.WaitForAssertion(() => Assert.That(sword.DropLevel, Is.EqualTo(77)));
+        cut.WaitForElement("#item-reset").Click();
+        cut.WaitForAssertion(() => Assert.That(sword.DropLevel, Is.EqualTo(10)));
+        Assert.That(ItemDefinitionStateStore.GetAll(), Is.Empty);
+
+        cut.WaitForElements("button").First(b => b.TextContent.Contains("New", StringComparison.Ordinal)).Click();
+        cut.WaitForElement("#item-slot").Change("0");
+        Click("Save Item Definition");
+        Assert.That(config.Items, Has.Count.EqualTo(1), "nobody could wear it");
+        cut.WaitForElement("#item-class-4").Change(true);
+        Click("Save Item Definition");
+        cut.WaitForAssertion(() => Assert.That(config.Items, Has.Count.EqualTo(2)));
+        var created = config.Items.Last();
+        Assert.That(created.ItemSlot, Is.SameAs(slot));
+        Assert.That(created.QualifiedCharacters, Is.EqualTo(new[] { knight }));
+    }
+
     /// <summary>i326: remote admins see only the loose Data folder name (and sync status/toast), while host sees full path only in <c>&lt;details&gt;</c>.</summary>
     [Test]
     public void DataRootPathIsHiddenFromRemoteAdminsAndBehindDetailsOnHost()

@@ -47,6 +47,7 @@ public class ChatMessageWhisperProcessor : BannableChatMessageBaseProcessor
             {
                 await whisperReceiver.InvokeViewPlugInAsync<IChatViewPlugIn>(p => p.ChatMessageAsync(content.Message, sender.SelectedCharacter!.Name, ChatMessageType.Whisper)).ConfigureAwait(false);
                 await sender.NotifyChatMessageSentAsync(content.Message, ChatMessageType.Whisper, whisperReceiver).ConfigureAwait(false);
+                _ = Bots.BotReplies.AnswerAsync(sender, whisperReceiver, content.Message);
             }
         }
     }

@@ -13,7 +13,7 @@ using HNMO.PlugIns;
 /// Enforces server-wide maximum damage cap per hit, PvP damage reduction %, and Castle Siege damage reduction % (ROADMAP 14.3).
 /// </summary>
 [PlugIn]
-[Display(Name = "Combat damage limits", Description = "Caps maximum hit damage and applies PvP and Castle Siege damage reductions.")]
+[Display(Name = nameof(PlugInResources.CombatLimitsPlugIn_Name), Description = nameof(PlugInResources.CombatLimitsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("4A8D5E12-6C7F-4D90-B123-8F5E0A2C9D41")]
 public sealed class CombatLimitsPlugIn :
     IFeaturePlugIn,

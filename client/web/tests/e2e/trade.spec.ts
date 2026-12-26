@@ -3,6 +3,7 @@
 // and the item arrives in B's inventory. Two browsers, two test accounts standing in Lorencia.
 import { test, expect, type Page } from '@playwright/test';
 import { chatText, enterWorld, expectNoPageErrors } from './helpers.js';
+import { pressTradeOk } from './liveHelpers.js';
 
 interface TradeItem { group: number; number: number; width: number; height: number }
 interface TradeGame {
@@ -34,15 +35,6 @@ async function gridPoint(page: Page, documentName: string, gridId: string, index
     const x = grid.offsetLeft + ((index % 8) + size.width / 2) * 20, y = grid.offsetTop + (Math.floor(index / 8) + size.height / 2) * 20;
     return { x: rect.left + x * scale, y: rect.top + y * scale };
   }, { documentName, gridId, index, size });
-}
-
-async function clickElement(page: Page, documentName: string, id: string): Promise<void> {
-  const box = await page.evaluate(({ documentName, id }) => {
-    const r = document.querySelector(`.rml-${documentName}`)!.shadowRoot!.querySelector<HTMLElement>(`#${id}`)!.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  }, { documentName, id });
-  await page.mouse.move(box.x, box.y, { steps: 4 });
-  await page.mouse.click(box.x, box.y);
 }
 
 test('two players trade an item', async ({ browser }) => {
@@ -105,10 +97,10 @@ test('two players trade an item', async ({ browser }) => {
 
   // Both press OK: B first, A sees B's mark; then A, and the trade completes.
   const before = (await bagItems(b)).filter((item) => item.group === offered.group && item.number === offered.number).length;
-  await clickElement(b, 'trade', 'my_confirm');
+  await pressTradeOk(b);
   await expect.poll(() => game(a, (g) => g.trade.view.partnerConfirmed), { timeout: 30_000 }).toBe(true);
   await a.screenshot({ path: 'test-results/trade-ok.png' });
-  await clickElement(a, 'trade', 'my_confirm');
+  await pressTradeOk(a);
 
   // The windows close and the item is in B's bag, not in A's any more.
   await expect.poll(() => tradeOpen(a), { timeout: 30_000 }).toBe(false);

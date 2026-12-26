@@ -52,5 +52,6 @@ public class ItemUpgradedPlugIn : IItemUpgradedPlugIn
         }
 
         await connection.SendAsync(Write).ConfigureAwait(false);
+        await connection.SendItemExpiryAsync(item).ConfigureAwait(false);
     }
 }

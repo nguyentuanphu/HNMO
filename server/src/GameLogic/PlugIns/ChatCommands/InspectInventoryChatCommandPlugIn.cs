@@ -11,7 +11,7 @@ using HNMO.PlugIns;
 /// <summary>GM command (<c>/inspectinv &lt;character&gt;</c>) inspecting a live player's Zen and items.</summary>
 [Guid("8B31D2D0-50E7-4A24-8F84-9F57B20D5E11")]
 [PlugIn]
-[Display(Name = "Inspect Inventory Command", Description = "Inspects a target player's Zen, equipped gear, and inventory items.")]
+[Display(Name = nameof(PlugInResources.InspectInventoryChatCommandPlugIn_Name), Description = nameof(PlugInResources.InspectInventoryChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(CharInfoChatCommandArgs), CharacterStatus.GameMaster)]
 public sealed class InspectInventoryChatCommandPlugIn : ChatCommandPlugInBase<CharInfoChatCommandArgs>
 {

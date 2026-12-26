@@ -48,12 +48,17 @@ public partial class Index : IDisposable
     private string _selectedTimeZoneId = string.Empty;
 
     private bool _timeZoneSaved;
+    private bool _timeZoneSaveFailed;
 
-    private string? TimeZoneNotice => this._timeZoneSaved
+    private string? TimeZoneNotice => this._timeZoneSaveFailed
         ? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
-            ? "Đã lưu múi giờ. Hãy khởi động lại các máy chủ game để áp dụng lịch mới."
-            : "Timezone saved. Restart the game servers for schedule changes to take effect."
-        : null;
+            ? "Không lưu được múi giờ. Hãy thử lại."
+            : "Couldn't save the timezone. Please try again."
+        : this._timeZoneSaved
+            ? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                ? "Đã lưu múi giờ. Hãy khởi động lại các máy chủ game để áp dụng lịch mới."
+                : "Timezone saved. Restart the game servers for schedule changes to take effect."
+            : null;
 
     private WeeklyAdminGiftReport? _weeklyAdminGifts;
     private string? _auditChainWarning;
@@ -575,6 +580,8 @@ public partial class Index : IDisposable
         }
 
         this._selectedTimeZoneId = value;
+        this._timeZoneSaved = false;
+        this._timeZoneSaveFailed = false;
         try
         {
             if (this.ServiceProvider.GetService(typeof(HNMO.Web.AdminPanel.Services.IHostSettingsService)) as HNMO.Web.AdminPanel.Services.IHostSettingsService is { } service)
@@ -595,6 +602,8 @@ public partial class Index : IDisposable
         }
         catch (Exception ex)
         {
+            this._timeZoneSaved = false;
+            this._timeZoneSaveFailed = true;
             this.Logger.LogWarning(ex, "Couldn't save the host timezone.");
         }
     }

@@ -23,7 +23,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForEntityDataContext
                 "HNMO.Persistence.EntityFramework.Model.CharacterTimedEffect",
                 typeof(HNMO.Persistence.EntityFramework.Model.CharacterTimedEffect),
                 baseEntityType,
-                propertyCount: 5,
+                propertyCount: 6,
                 foreignKeyCount: 1,
                 unnamedIndexCount: 1,
                 keyCount: 1);
@@ -60,6 +60,14 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForEntityDataContext
                 fieldInfo: typeof(HNMO.DataModel.Entities.CharacterTimedEffect).GetField("<ExpiresAtUtc>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
             expiresAtUtc.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var isPurchased = runtimeEntityType.AddProperty(
+                "IsPurchased",
+                typeof(bool),
+                propertyInfo: typeof(HNMO.DataModel.Entities.CharacterTimedEffect).GetProperty("IsPurchased", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Entities.CharacterTimedEffect).GetField("<IsPurchased>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                sentinel: false);
+            isPurchased.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var value = runtimeEntityType.AddProperty(
                 "Value",

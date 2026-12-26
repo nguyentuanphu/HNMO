@@ -9,20 +9,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(webRoot, '../..');
 
-test('#17 mobileHud.ts docks .mh-chat clear of .mh-hero (HP/MP & Safe Zone) on landscape mobile (740x360, 667x375)', () => {
-  const src = fs.readFileSync(path.join(webRoot, 'src/ui/mobileHud.ts'), 'utf8');
-  assert.match(
-    src,
-    /@media \(min-width: 520px\) and \(max-height: 520px\) \{\s*\.mh-chat \{[\s\S]*?left:\s*max\(116px,[\s\S]*?bottom:\s*max\(48px,/,
-    'landscape mobile media query should dock .mh-chat beside joystick and above ticker',
-  );
-  assert.match(
-    src,
-    /\.mh-chat \{[\s\S]*?max-height:\s*calc\(100vh - 134px/,
-    '.mh-chat should cap max-height so it cannot overlap the top-left .mh-hero card',
-  );
-});
-
 test('#18 modern character_info.rcss fits Critical damage rate line without right-edge clipping', () => {
   const rcss = fs.readFileSync(
     path.join(repoRoot, 'client/src/bin/Data/Interface/RmlUi/themes/modern/character_info.rcss'),

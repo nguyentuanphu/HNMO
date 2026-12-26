@@ -26,6 +26,7 @@ public partial class StateRetention : ComponentBase
     private int _activeRows;
     private int _archivedRows;
     private bool _isActive = true;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
 
@@ -65,6 +66,7 @@ public partial class StateRetention : ComponentBase
 
             this._isActive = !exists || isActive;
 
+            this._edit = PlugInSettingsEdit.Of(typeof(HnmoStateRetentionPlugIn), saved, isActive);
             var cfg = saved ?? new HnmoStateRetentionConfiguration();
             cfg = JsonSerializer.Deserialize<HnmoStateRetentionConfiguration>(JsonSerializer.Serialize(cfg)) ?? new HnmoStateRetentionConfiguration();
             this._configuration = cfg;
@@ -96,31 +98,14 @@ public partial class StateRetention : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(HnmoStateRetentionPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<HnmoStateRetentionConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(HnmoStateRetentionPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved retention settings.", "Đã lưu cài đặt lưu trữ."));
             await this.LoadAsync().ConfigureAwait(true);
+        }
+        catch (AdminOperationException ex)
+        {
+            this.ToastService.ShowError(ex.Message);
         }
         catch (Exception ex)
         {

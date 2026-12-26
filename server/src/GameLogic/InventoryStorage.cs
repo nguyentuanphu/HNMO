@@ -147,6 +147,7 @@ public class InventoryStorage : Storage, IInventoryStorage
                 await this.RaiseEquippedItemsChangedAsync(convertedItem ?? item, true).ConfigureAwait(false);
             }
 
+            this.UpdateBagCharmPowerUps();
             await TalismanPlugIn.RefreshAsync(this._player).ConfigureAwait(false);
         }
 
@@ -163,6 +164,7 @@ public class InventoryStorage : Storage, IInventoryStorage
             await this.RaiseEquippedItemsChangedAsync(item, false).ConfigureAwait(false);
         }
 
+        this.UpdateBagCharmPowerUps();
         await TalismanPlugIn.RefreshAsync(this._player).ConfigureAwait(false);
     }
 
@@ -187,6 +189,8 @@ public class InventoryStorage : Storage, IInventoryStorage
             await handler(eventArgs).ConfigureAwait(false);
         }
     }
+
+    private static bool IsStoreSlot(int slot) => slot >= FirstStoreItemSlotIndex && slot < FirstStoreItemSlotIndex + StoreSize;
 
     private bool IsWearingSlot(int slot)
     {
@@ -276,10 +280,46 @@ public class InventoryStorage : Storage, IInventoryStorage
             }
 
             this.UpdateSetPowerUps();
+            this.UpdateBagCharmPowerUps();
         }
         else
         {
             this._player.Logger.LogError("item power up factory not available during initialization of the inventory.");
+        }
+    }
+
+    /// <summary>
+    /// Updates the power-ups of the charms in the bag. Of several charms of a kind, only one counts, and the ones
+    /// which are offered in the personal store don't.
+    /// </summary>
+    private void UpdateBagCharmPowerUps()
+    {
+        lock (this._powerUpLock)
+        {
+            if (this._player.Attributes is not { } attributes || this._gameContext?.ItemPowerUpFactory is not { } factory)
+            {
+                return;
+            }
+
+            var charms = this.Items
+                .Where(item => item.IsBagCharm() && item.Durability > 0 && !this.IsWearingSlot(item.ItemSlot) && !IsStoreSlot(item.ItemSlot))
+                .GroupBy(item => item.Definition!)
+                .Select(group => group.FirstOrDefault(attributes.ItemPowerUps.ContainsKey) ?? group.First())
+                .ToHashSet();
+
+            foreach (var (item, powerUps) in attributes.ItemPowerUps.Where(entry => entry.Key.IsBagCharm() && !charms.Contains(entry.Key)).ToList())
+            {
+                attributes.ItemPowerUps.Remove(item);
+                foreach (var powerUp in powerUps)
+                {
+                    powerUp.Dispose();
+                }
+            }
+
+            foreach (var item in charms.Where(item => !attributes.ItemPowerUps.ContainsKey(item)))
+            {
+                attributes.ItemPowerUps.Add(item, factory.GetPowerUps(item, attributes).ToList());
+            }
         }
     }
 

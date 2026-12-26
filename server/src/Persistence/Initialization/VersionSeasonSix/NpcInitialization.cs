@@ -709,7 +709,30 @@ internal partial class NpcInitialization : Version095d.NpcInitialization
             var def = this.Context.CreateNew<MonsterDefinition>();
             def.Number = 476;
             def.Designation = LocalizedString.FromResource(() => MonsterNames.CursedSanta);
-            def.ObjectKind = NpcObjectKind.PassiveNpc;
+            def.ObjectKind = NpcObjectKind.Monster;
+            def.MoveRange = 4;
+            def.AttackRange = 2;
+            def.ViewRange = 6;
+            def.MoveDelay = TimeSpan.FromMilliseconds(400);
+            def.AttackDelay = TimeSpan.FromMilliseconds(2200);
+            def.RespawnDelay = TimeSpan.FromSeconds(10);
+            def.Attribute = 2;
+            def.NumberOfMaximumItemDrops = 2;
+            var attributes = new Dictionary<AttributeDefinition, float>
+            {
+                { Stats.Level, 149 },
+                { Stats.MaximumHealth, 26_000 },
+                { Stats.MinimumPhysBaseDmg, 370 },
+                { Stats.MaximumPhysBaseDmg, 410 },
+                { Stats.DefenseBase, 400 },
+                { Stats.AttackRatePvm, 550 },
+                { Stats.DefenseRatePvm, 200 },
+                { Stats.IceResistance, 15f / 255f },
+                { Stats.PoisonResistance, 15f / 255f },
+                { Stats.LightningResistance, 20f / 255f },
+                { Stats.FireResistance, 15f / 255f },
+            };
+            def.AddAttributes(attributes, this.Context, this.GameConfiguration);
             this.GameConfiguration.Monsters.Add(def);
             def.SetGuid(def.Number);
         }

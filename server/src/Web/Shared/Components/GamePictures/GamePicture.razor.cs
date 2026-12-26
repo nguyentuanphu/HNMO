@@ -40,8 +40,8 @@ public partial class GamePicture
 
     private string BoxStyle => FormattableString.Invariant($"width:{this.Size}px;height:{this.Size}px");
 
-    private string? MapUrl => this.Resolved is { Kind: GamePictureKind.Map } map && GamePictureSheets.Find(GamePictureKind.Map, map.Number) is not null
-        ? FormattableString.Invariant($"{Folder}map_{map.Number}.webp")
+    private string? MapUrl => this.Resolved is { Kind: GamePictureKind.Map } map && GamePictureSheets.MapFileNumber(map.Number) is { } fileNumber
+        ? FormattableString.Invariant($"{Folder}map_{fileNumber}.webp")
         : null;
 
     private string? ItemStyle

@@ -1598,6 +1598,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to This seller has nothing more for you today (at most {0} items a day)..
+        /// </summary>
+        public static string StoreSellsNoMoreToday {
+            get {
+                return ResourceManager.GetString("StoreSellsNoMoreToday", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to This item can't be sold in a personal store..
         /// </summary>
         public static string ItemCannotBeSoldInPersonalStore {
@@ -1873,6 +1882,24 @@ namespace HNMO.GameLogic.Properties {
         public static string PlayerShopCurrencyNotAllowed {
             get {
                 return ResourceManager.GetString("PlayerShopCurrencyNotAllowed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} has a Jewel of Harmony option and can't be sold in a personal store. Take it out to open the store..
+        /// </summary>
+        public static string PlayerShopHarmonyItem {
+            get {
+                return ResourceManager.GetString("PlayerShopHarmonyItem", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Set a price for every item before you open the store..
+        /// </summary>
+        public static string PlayerShopItemWithoutPrice {
+            get {
+                return ResourceManager.GetString("PlayerShopItemWithoutPrice", resourceCulture);
             }
         }
         
@@ -2287,6 +2314,15 @@ namespace HNMO.GameLogic.Properties {
         public static string GuildOwnsCastleCantDisband {
             get {
                 return ResourceManager.GetString("GuildOwnsCastleCantDisband", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Guild war is off on this server..
+        /// </summary>
+        public static string GuildWarIsOff {
+            get {
+                return ResourceManager.GetString("GuildWarIsOff", resourceCulture);
             }
         }
         
@@ -3597,6 +3633,159 @@ namespace HNMO.GameLogic.Properties {
         public static string AccountCharacterSlotsFull {
             get {
                 return ResourceManager.GetString("AccountCharacterSlotsFull", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Your {0} has expired..
+        /// </summary>
+        public static string TimeLimitedItemEnded {
+            get {
+                return ResourceManager.GetString("TimeLimitedItemEnded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This item is time-limited and stays with your character until it expires..
+        /// </summary>
+        public static string TimeLimitedItemStaysInBag {
+            get {
+                return ResourceManager.GetString("TimeLimitedItemStaysInBag", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A boost from the cash shop is still active; it can't be replaced..
+        /// </summary>
+        public static string PurchasedBoostIsActive {
+            get {
+                return ResourceManager.GetString("PurchasedBoostIsActive", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Your {0} is active until its time runs out, also while you are offline..
+        /// </summary>
+        public static string TimedBoostStarted {
+            get {
+                return ResourceManager.GetString("TimedBoostStarted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The place was saved. Use the talisman again to return to it..
+        /// </summary>
+        public static string TalismanPlaceSaved {
+            get {
+                return ResourceManager.GetString("TalismanPlaceSaved", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to There is no place of death to return to yet..
+        /// </summary>
+        public static string TalismanNoPlaceOfDeath {
+            get {
+                return ResourceManager.GetString("TalismanNoPlaceOfDeath", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to You can't use the talisman here..
+        /// </summary>
+        public static string TalismanNotUsableHere {
+            get {
+                return ResourceManager.GetString("TalismanNotUsableHere", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The server owner changed the shop, so nothing was bought. The new prices are shown now: please check them and buy again..
+        /// </summary>
+        public static string CashShopPricesUpdated {
+            get {
+                return ResourceManager.GetString("CashShopPricesUpdated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The server owner changed the shop, so nothing was bought. Please close the shop, open it again and check the price..
+        /// </summary>
+        public static string CashShopOpenAgain {
+            get {
+                return ResourceManager.GetString("CashShopOpenAgain", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This costs {0} {1} on this server, more than your game shows, so nothing was bought. Please update your game..
+        /// </summary>
+        public static string CashShopHigherPriceThanShown {
+            get {
+                return ResourceManager.GetString("CashShopHigherPriceThanShown", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to You received {0} Goblin Points..
+        /// </summary>
+        public static string CashShopGoblinPointsReceived {
+            get {
+                return ResourceManager.GetString("CashShopGoblinPointsReceived", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Another Talisman of Mobility is already in use..
+        /// </summary>
+        public static string TalismanAlreadyInUse {
+            get {
+                return ResourceManager.GetString("TalismanAlreadyInUse", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This item can't be used on this map..
+        /// </summary>
+        public static string ItemCantBeUsedOnThisMap {
+            get {
+                return ResourceManager.GetString("ItemCantBeUsedOnThisMap", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Only the guild master of the guild which owns the castle can use the Lord's Mix..
+        /// </summary>
+        public static string LordsMixOnlyForCastleOwner {
+            get {
+                return ResourceManager.GetString("LordsMixOnlyForCastleOwner", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The Lord's Mix is switched off on this server..
+        /// </summary>
+        public static string LordsMixSwitchedOff {
+            get {
+                return ResourceManager.GetString("LordsMixSwitchedOff", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The limit of the Lord's Mix is reached; it can be used again in the next period..
+        /// </summary>
+        public static string LordsMixLimitReached {
+            get {
+                return ResourceManager.GetString("LordsMixLimitReached", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Take all items out of the Castle Senior&apos;s mix box first..
+        /// </summary>
+        public static string CastleSeniorMixBoxNotEmpty {
+            get {
+                return ResourceManager.GetString("CastleSeniorMixBoxNotEmpty", resourceCulture);
             }
         }
     }

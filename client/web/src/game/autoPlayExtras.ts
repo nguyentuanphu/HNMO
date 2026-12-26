@@ -203,9 +203,24 @@ export const ULTIMATE_PRESETS: Record<Exclude<UltimatePreset, 'custom'>, Partial
 
 const STORAGE_KEY = 'hnmo.autoPlayExtras.';
 
-export function loadExtrasSettings(character: string): AutoPlayExtrasSettings {
+/**
+ * The key of a character's settings. Each season has its own characters, so two of them can have the same name. Season 6.3
+ * keeps the key without a season, which all seasons shared before.
+ */
+function storageKey(character: string, realm: string): string {
+  return realm === 's6' ? STORAGE_KEY + character : `${STORAGE_KEY}${realm}.${character}`;
+}
+
+export function loadExtrasSettings(character: string, realm = 's6'): AutoPlayExtrasSettings {
   try {
-    const text = localStorage.getItem(STORAGE_KEY + character);
+    const key = storageKey(character, realm);
+    let text = localStorage.getItem(key);
+    if (text === null) {
+      // The first time after the change: what was saved under the shared key becomes this season's own copy.
+      text = localStorage.getItem(STORAGE_KEY + character);
+      if (text !== null) localStorage.setItem(key, text);
+    }
+
     if (text) {
       const parsed = JSON.parse(text) as Partial<AutoPlayExtrasSettings>;
       return {
@@ -218,8 +233,8 @@ export function loadExtrasSettings(character: string): AutoPlayExtrasSettings {
   return defaultExtrasSettings();
 }
 
-export function saveExtrasSettings(character: string, settings: AutoPlayExtrasSettings): void {
-  try { localStorage.setItem(STORAGE_KEY + character, JSON.stringify(settings)); } catch { /* storage unavailable */ }
+export function saveExtrasSettings(character: string, settings: AutoPlayExtrasSettings, realm = 's6'): void {
+  try { localStorage.setItem(storageKey(character, realm), JSON.stringify(settings)); } catch { /* storage unavailable */ }
 }
 
 /** The potion seller the trip goes to: Potion Girl Amy in Lorencia. */
@@ -294,14 +309,14 @@ export class AutoPlayExtras {
   private lastMonsterSeenAt = 0;
   private patrolIndex = 0;
 
-  constructor(private readonly character: string, private readonly world: ExtrasWorld) {
-    this.settings = loadExtrasSettings(character);
+  constructor(private readonly character: string, private readonly world: ExtrasWorld, private readonly realm = 's6') {
+    this.settings = loadExtrasSettings(character, realm);
     this.syncUltimateHooks();
   }
 
   save(settings: AutoPlayExtrasSettings): void {
     this.settings = settings;
-    saveExtrasSettings(this.character, settings);
+    saveExtrasSettings(this.character, settings, this.realm);
     this.syncUltimateHooks();
   }
 

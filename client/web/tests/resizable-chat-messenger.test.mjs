@@ -79,3 +79,26 @@ test('messenger shell and drawer sizes persist independently per browser window 
   assert.deepEqual(extras.loadWindowSize('letter_write', letterBounds), { width: 510, height: 280 });
   assert.deepEqual(extras.loadWindowSize('mobile_chat', drawerBounds), { width: 320, height: 140 });
 });
+
+test('the chat history is kept per season; lines from before stay with the account which had them', () => {
+  store.clear();
+  const line = (text) => ({ id: '', text, kind: 'chat', time: 1, count: 1 });
+  const texts = (owner) => extras.loadHistory(owner).chat.map((l) => l.text);
+  const s6 = { name: 'Hero', season: 's6', account: 'One' };
+  const s9 = { name: 'Hero', season: 's9', account: 'Two' };
+
+  extras.saveHistory(s6, [line('in season 6')], []);
+  extras.saveHistory(s9, [line('in season 9')], []);
+  assert.deepEqual(texts(s6), ['in season 6']);
+  assert.deepEqual(texts(s9), ['in season 9']);
+  assert.deepEqual(texts({ ...s6, season: 'arena' }), []);
+
+  // Lines written before the seasons were kept apart.
+  store.clear();
+  store.set('hnmo.chat.history.hero', JSON.stringify({ chat: [line('old')], system: [line('old system')] }));
+  assert.deepEqual(texts(s6), ['old']);
+  assert.deepEqual(texts({ ...s6, account: 'ONE', season: 'classic' }), ['old']);
+  assert.deepEqual(texts(s9), [], 'another account does not get them');
+  assert.equal(extras.loadHistory(s6).system[0].text, 'old system');
+  assert.deepEqual(extras.loadHistory({ name: '' }), { chat: [], system: [] });
+});

@@ -24,6 +24,11 @@ public sealed class GiftBoxDispatch(IHnmoPlayerStateRowBackend backend)
     /// <summary>The player-state feature containing individual account-owned owed letters.</summary>
     public const string LetterFeature = "giftBox.letter";
 
+    /// <summary>The player-state feature containing the times in which no coins were given.</summary>
+    public const string CoinsHeldFeature = "giftBox.coinsHeld";
+
+    private const string CoinsHeldKey = "all";
+
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly ConditionalWeakTable<IHnmoPlayerStateRowBackend, object> Gates = new();
 
@@ -94,6 +99,28 @@ public sealed class GiftBoxDispatch(IHnmoPlayerStateRowBackend backend)
         }
     }
 
+    /// <summary>
+    /// Notes whether this host may give new coins now. A letter with coins waits as a whole while it may not, and that time isn't
+    /// counted for its deadline.
+    /// </summary>
+    /// <param name="given">Whether this host may give new coins; a season whose cash shop is only switched off counts as given.</param>
+    /// <param name="nowUtc">The authoritative UTC instant.</param>
+    public void NoteCoins(bool given, DateTime nowUtc)
+    {
+        lock (Gates.GetValue(backend, _ => new()))
+        {
+            var times = this.ReadCoinsHeld();
+            var isHeld = times is [.., { ToUtc: null }];
+            if (given != isHeld)
+            {
+                return;
+            }
+
+            HeldTime[] changed = given ? [.. times[..^1], times[^1] with { ToUtc = nowUtc }] : [.. times, new(nowUtc, null)];
+            backend.UpsertBatch([new(CoinsHeldFeature, CoinsHeldKey, JsonSerializer.Serialize(changed, JsonOptions), nowUtc)], []);
+        }
+    }
+
     /// <summary>Reads private host attribution for a gift box send without exposing it on the player letter.</summary>
     /// <param name="sendId">The send operation identifier.</param>
     /// <param name="actor">The admin login name.</param>
@@ -136,10 +163,10 @@ public sealed class GiftBoxDispatch(IHnmoPlayerStateRowBackend backend)
         lock (Gates.GetValue(backend, _ => new()))
         {
             var prefix = $"{accountId:N}:";
-            return backend.LoadAll(LetterFeature).Where(row => row.ScopeId.StartsWith(prefix, StringComparison.Ordinal))
+            return this.WithCurrentDeadlines(backend.LoadAll(LetterFeature).Where(row => row.ScopeId.StartsWith(prefix, StringComparison.Ordinal))
                 .Select(row => JsonSerializer.Deserialize<GiftBoxLetter>(row.PayloadJson, JsonOptions)
                     ?? throw new InvalidOperationException("A gift box letter is unreadable."))
-                .Where(letter => letter.AccountId == accountId).OrderByDescending(letter => letter.SentAtUtc).ThenBy(letter => letter.Id).ToArray();
+                .Where(letter => letter.AccountId == accountId).OrderByDescending(letter => letter.SentAtUtc).ThenBy(letter => letter.Id).ToArray());
         }
     }
 
@@ -227,7 +254,7 @@ public sealed class GiftBoxDispatch(IHnmoPlayerStateRowBackend backend)
                 throw new InvalidDataException("The gift box letter does not match its account scope.");
             }
 
-            return letter;
+            return this.WithCurrentDeadlines([letter])[0];
         }
     }
 
@@ -262,7 +289,7 @@ public sealed class GiftBoxDispatch(IHnmoPlayerStateRowBackend backend)
                 throw new InvalidDataException("The gift box backend returned another account's letter.");
             }
 
-            return letters;
+            return this.WithCurrentDeadlines(letters);
         }
     }
 
@@ -282,9 +309,56 @@ public sealed class GiftBoxDispatch(IHnmoPlayerStateRowBackend backend)
         }
     }
 
+    private static GiftBoxLetter WithCurrentDeadline(GiftBoxLetter letter, IReadOnlyList<HeldTime> times)
+    {
+        if (letter.ExpiresAtUtc is not { } deadline || letter.Reward.Coins == 0)
+        {
+            return letter;
+        }
+
+        foreach (var time in times)
+        {
+            if (time.FromUtc >= deadline)
+            {
+                break;
+            }
+
+            if (time.ToUtc is not { } end)
+            {
+                return letter with { ExpiresAtUtc = null };
+            }
+
+            var start = time.FromUtc > letter.SentAtUtc ? time.FromUtc : letter.SentAtUtc;
+            if (end > start)
+            {
+                deadline += end - start;
+            }
+        }
+
+        return letter with { ExpiresAtUtc = deadline };
+    }
+
+    private GiftBoxLetter[] WithCurrentDeadlines(GiftBoxLetter[] letters)
+    {
+        if (!letters.Any(letter => letter.ExpiresAtUtc is not null && letter.Reward.Coins > 0))
+        {
+            return letters;
+        }
+
+        var times = this.ReadCoinsHeld();
+        return times.Length == 0 ? letters : [.. letters.Select(letter => WithCurrentDeadline(letter, times))];
+    }
+
+    private HeldTime[] ReadCoinsHeld() => this.FindRow(CoinsHeldFeature, CoinsHeldKey) is { } row
+        ? JsonSerializer.Deserialize<HeldTime[]>(row.PayloadJson, JsonOptions) ?? []
+        : [];
+
     private HnmoFeatureRow? FindRow(string feature, string scopeId) => backend is IHnmoPlayerStateRowQueryBackend query
         ? query.FindRow(feature, scopeId)
         : backend.LoadAll(feature).SingleOrDefault(row => row.ScopeId == scopeId);
+
+    /// <summary>A time in which no coins were given; without an end it still goes on.</summary>
+    private sealed record HeldTime(DateTime FromUtc, DateTime? ToUtc);
 
     private sealed record SendRequest(string Actor, string Reason, Guid[] AccountIds, string TitleEn, string TitleVi, string MessageEn, string MessageVi, GiftCodeReward Reward, DateTime? ExpiresAtUtc);
 

@@ -410,7 +410,7 @@ public partial class LicenceConcurrencyL6Tests
         using var client = new HttpClient(new RecordingHandler(HttpStatusCode.OK, this.SignLeaseJson(
             "lic-restore", RealMachine, ContinuityBootId, DateTimeOffset.UtcNow, "active", false, 1, 1, false, true, true, string.Empty, string.Empty, 2, migratedLicence: moved)));
         await service.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
-        Assert.That(File.ReadAllText(path), Is.EqualTo(moved));
+        Assert.That(FolderLicenceFiles.ReadStored(DeveloperHub.StateFile!), Is.EqualTo(moved));
 
         this.UseLicence(old);
         Assert.That(LicensedPlayerLimit.Maximum, Is.EqualTo(50));
@@ -438,9 +438,10 @@ public partial class LicenceConcurrencyL6Tests
         DeveloperHub.ChangeState(s => s.LastLicenceFile = null); // the first start after the update: no copy yet
         this.UseEvaluator();
 
-        // A directory in its place can't be read, on every system and as every user.
-        var path = Directory.CreateDirectory(Path.Combine(this._tempDir.FullName, "held.hnmo")).FullName;
-        Assert.That(LicenceFileReader.Read(path, out var isUnreadable, TimeSpan.Zero), Is.Null);
+        var held = Path.Combine(this._tempDir.FullName, "held.hnmo");
+        File.WriteAllBytes(held, licence);
+        using var holder = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.That(FolderLicence.Read([held], out var isUnreadable, TimeSpan.Zero), Is.Null);
         Assert.That(isUnreadable, Is.True);
 
         var isReadable = false;
@@ -545,13 +546,15 @@ public partial class LicenceConcurrencyL6Tests
     public async Task LicenceFile_HeldForAMoment_IsReadAsync()
     {
         var path = Path.Combine(this._tempDir.FullName, "moment.hnmo");
+        File.WriteAllText(path, "content");
+        var holder = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
         var release = Task.Run(async () =>
         {
             await Task.Delay(150).ConfigureAwait(false);
-            File.WriteAllText(path, "content");
+            await holder.DisposeAsync().ConfigureAwait(false);
         });
 
-        Assert.That(LicenceFileReader.Read(path, out var isUnreadable, TimeSpan.FromMilliseconds(500)), Is.Not.Null);
+        Assert.That(FolderLicence.Read([path], out var isUnreadable, TimeSpan.FromMilliseconds(500)), Is.Not.Null);
         Assert.That(isUnreadable, Is.False);
         await release.ConfigureAwait(false);
     }

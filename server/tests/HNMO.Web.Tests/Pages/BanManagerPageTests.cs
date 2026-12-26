@@ -124,6 +124,18 @@ public class BanManagerPageTests
         Assert.That(this._activities, Has.Count.EqualTo(2));
     }
 
+    /// <summary>Ban reason fields note that the reason is shown on the website when the public ban list is on.</summary>
+    [Test]
+    public void BanReasonFieldNotesWebsitePublicBanList()
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        Resources.Culture = CultureInfo.CurrentUICulture;
+        var page = this._context.Render<BanManager>();
+        page.WaitForAssertion(() => Assert.That(page.Find("#ban-reason-vi"), Is.Not.Null));
+
+        Assert.That(page.Markup, Does.Contain("Shown on the website when the public ban list is turned on."));
+    }
+
     /// <summary>Route requires Operator policy.</summary>
     [Test]
     public void RequiresOperator()

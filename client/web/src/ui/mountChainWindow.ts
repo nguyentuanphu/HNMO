@@ -144,7 +144,7 @@ export class MountChainWindow {
     if (this.state.notice) {
       const note = document.createElement('div');
       note.className = 'hnmo-card';
-      note.style.borderColor = this.state.notice.status === 'ok' ? '#4d7c3f' : '#945238';
+      note.classList.add(this.state.notice.status === 'ok' ? 'hnmo-ok' : 'hnmo-err');
       note.textContent = isVi() ? this.state.notice.messageVi : this.state.notice.messageEn;
       body.appendChild(note);
     }
@@ -159,11 +159,10 @@ export class MountChainWindow {
       const card = document.createElement('div');
       card.className = 'hnmo-card';
       const isActive = t.id === this.state.activeTierId;
-      if (t.unlocked) card.style.borderColor = isActive ? '#e3b857' : '#4a6b3d';
 
       const left = document.createElement('div');
       const status = isActive ? tx('ACTIVE', 'ĐANG DÙNG') : t.unlocked ? tx('UNLOCKED', 'ĐÃ MỞ') : tx('LOCKED', 'CHƯA MỞ');
-      left.innerHTML = `<div><strong>${escapeHtml(isVi() ? t.nameVi : t.nameEn)}</strong> <span class="hnmo-badge">${status}</span></div>`
+      left.innerHTML = `<div><strong>${escapeHtml(isVi() ? t.nameVi : t.nameEn)}</strong> <span class="${isActive ? 'hnmo-badge' : t.unlocked ? 'hnmo-ok' : 'hnmo-muted'}">${status}</span></div>`
         + `<div class="hnmo-muted">${tx('Cost', 'Cần')}: ${t.shardsRequired} ${tx('shards', 'mảnh')}`
         + (t.previousTierId && t.previousMountsRequired > 0 ? ` + ${Number(t.previousMountsRequired)}x ${escapeHtml(mountTierName(this.state?.tiers ?? [], t.previousTierId, lang))}` : '')
         + ` · ${t.zenCost.toLocaleString()} Zen`
@@ -177,11 +176,8 @@ export class MountChainWindow {
       const mkBtn = (label: string, enabled: boolean, onClick: () => void) => {
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = 'hnmo-panel-close';
-        b.style.width = 'auto';
-        b.style.padding = '0 9px';
+        b.className = 'hnmo-btn';
         b.disabled = !enabled;
-        b.style.opacity = enabled ? '1' : '0.45';
         b.textContent = label;
         b.onclick = onClick;
         return b;

@@ -78,4 +78,24 @@ public enum CharacterTransformationSkin
     /// The skeleton skin.
     /// </summary>
     Skeleton = 548,
+
+    /// <summary>
+    /// The robot knight skin.
+    /// </summary>
+    RobotKnight = 625,
+
+    /// <summary>
+    /// The mini robot skin.
+    /// </summary>
+    MiniRobot = 626,
+
+    /// <summary>
+    /// The great heavenly mage skin.
+    /// </summary>
+    GreatHeavenlyMage = 642,
+
+    /// <summary>
+    /// The brown panda skin.
+    /// </summary>
+    BrownPanda = 646,
 }

@@ -2,12 +2,13 @@
 // Displays Dark Horse (slot 8, group 13 number 4) and Dark Raven / Dark Spirit (slot 1, group 13
 // number 5) level, life, EXP, calculated damage/speed, charisma requirement, and Dark Raven commands.
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { nativeTextPx, dockTop, uiScale } from './nativeText.js';
+import { fittedDockTop, fittedPanelScale, framedTop, nativeTextPx, panelTextPx } from './nativeText.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { Equipment, type Inventory, type Item } from '../game/inventory.js';
 import type { CharacterStats } from '../game/stats.js';
 import type { Connection } from '../net/connection.js';
 
-const PANEL_WIDTH = 190;
+const PANEL_WIDTH = 190, PANEL_HEIGHT = 429;
 const PET_TYPE_DARK_RAVEN = 0;
 const PET_TYPE_DARK_HORSE = 1;
 const STORAGE_INVENTORY = 0;
@@ -73,6 +74,9 @@ function expForNextLevel(level: number): number {
   return (10 + next) * next * next * next * 100;
 }
 
+/** The attack rate of the Dark Raven, as the server counts it: 1000 and 16/15 for each level. */
+export const ravenAttackRate = (level: number): number => 1000 + Math.floor((level * 16) / 15);
+
 /** CPetInfoWindow (`pet_info.rml`), docked left of CharacterWindow when CharacterWindow's Pet button is clicked. */
 export class PetInfoWindow {
   private doc: RmlDocument | null = null;
@@ -83,6 +87,7 @@ export class PetInfoWindow {
     [PET_TYPE_DARK_RAVEN]: { level: 1, experience: 0, health: 255 },
   };
   private readonly model: PetInfoModel;
+  private scale = 1;
   private readonly onResize = () => this.place();
   private readonly onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && this.isOpen) {
@@ -199,7 +204,7 @@ export class PetInfoWindow {
     this.options.onOpen?.();
     this.requestPetInfo();
     this.refresh();
-    const doc = await openDocument('pet_info', this.model, { parent: document.body, scale: uiScale() });
+    const doc = await openDocument('pet_info', this.model, { parent: document.body, scale: fittedPanelScale(PANEL_WIDTH * 2, PANEL_HEIGHT) });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
     const panel = doc.$('#panel');
@@ -225,7 +230,7 @@ export class PetInfoWindow {
     const { inventory, stats } = this.options;
     const items = inventory.items;
     const m = this.model;
-    m.text_px = nativeTextPx();
+    m.text_px = panelTextPx(this.scale, this.doc?.root);
     m.active_tab = this.activeTab;
 
     const horseItem = items.get(Equipment.PET);
@@ -252,7 +257,7 @@ export class PetInfoWindow {
       const dmgMin = 180 + st.level * 15 + Math.floor(stats.leadership / 8);
       const dmgMax = 200 + st.level * 15 + Math.floor(stats.leadership / 4);
       const speed = 20 + Math.floor((st.level * 4) / 5) + Math.floor(stats.leadership / 50);
-      const rate = 1000 + st.level + st.level * 15;
+      const rate = ravenAttackRate(st.level);
       const life = ravenItem?.durability ?? st.health;
       m.ds_level_text = `Level: ${st.level}`;
       m.ds_life_text = `Life: ${life} / 255`;
@@ -269,12 +274,33 @@ export class PetInfoWindow {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
-    const scale = uiScale();
+    const frame = this.doc.seasonNine;
+    if (frame) {
+      const unit = SEASON_NINE_UNIT;
+      const width = frame.width * unit;
+      const height = frame.height * unit;
+      const scroll = isShortLandscape();
+      const scale = scroll ? 1 / unit : fittedPanelScale(width * 2, height);
+      const effective = scale * unit;
+      this.doc.setScale(effective);
+      Object.assign(panel.style, {
+        left: `${Math.max(0, window.innerWidth - width * 2 * scale)}px`,
+        top: `${scroll ? 10 : framedTop(frame.top * unit, height, scale)}px`,
+        maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+        overflowY: scroll ? 'auto' : '',
+        overflowX: scroll ? 'hidden' : '',
+        transform: `scale(${effective})`,
+        transformOrigin: 'left top',
+      });
+      this.refresh();
+      return;
+    }
+    const scale = this.scale = fittedPanelScale(PANEL_WIDTH * 2, PANEL_HEIGHT);
     this.doc.setScale(scale);
     // Docks in slot 2 immediately left of CharacterWindow (slot 1 at right edge).
     Object.assign(panel.style, {
       left: `${window.innerWidth - PANEL_WIDTH * 2 * scale}px`,
-      top: `${dockTop()}px`,
+      top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`,
       transform: `scale(${scale})`,
       transformOrigin: 'left top',
     });

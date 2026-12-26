@@ -26,6 +26,7 @@ public partial class PartyOptions : ComponentBase
     private string? _newSpot;
     private IReadOnlyList<string> _maps = [];
     private bool _isActive;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
 
@@ -82,6 +83,7 @@ public partial class PartyOptions : ComponentBase
                 default).ConfigureAwait(true);
 
             this._isActive = isActive;
+            this._edit = PlugInSettingsEdit.Of(typeof(PartyOptionsPlugIn), saved, this._isActive);
             var cfg = saved ?? new PartyOptionsConfiguration();
             cfg = JsonSerializer.Deserialize<PartyOptionsConfiguration>(JsonSerializer.Serialize(cfg)) ?? new PartyOptionsConfiguration();
             this._configuration = cfg;
@@ -120,25 +122,7 @@ public partial class PartyOptions : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(PartyOptionsPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<PartyOptionsConfiguration>(this.PersistenceContextProvider, typeof(PartyOptionsPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved Party Options.", "Đã lưu cài đặt Tổ đội."));
             await this.LoadAsync().ConfigureAwait(true);

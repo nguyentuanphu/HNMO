@@ -182,6 +182,7 @@ public class GameContext : AsyncDisposable, IGameContext
             this._recoverTimer = new Timer(this.RecoverTimerElapsed, null, this.Configuration.RecoveryInterval, this.Configuration.RecoveryInterval);
             this._tasksTimer = new Timer(this.ExecutePeriodicTasks, null, 1000, 1000);
             this._configChangeHandlerRegistration = this.ConfigurationChangeMediator.RegisterObject(this.Configuration, this, this.OnGameConfigurationChangeAsync);
+            CreatedForTests?.Invoke(this);
         }
         catch (Exception ex)
         {
@@ -214,7 +215,7 @@ public class GameContext : AsyncDisposable, IGameContext
     public virtual float MasterExperienceRate => this.Configuration.MasterExperienceRate * PlugIns.HostWindowRuntimeState.GetExperienceMultiplier();
 
     /// <inheritdoc />
-    public virtual bool PvpEnabled { get; }
+    public virtual bool PvpEnabled { get; } = true;
 
     /// <inheritdoc/>
     public GameConfiguration Configuration { get; }
@@ -300,6 +301,11 @@ public class GameContext : AsyncDisposable, IGameContext
     /// no longer runs any periodic plug-ins.
     /// </summary>
     public bool ArePeriodicTasksStopped => Volatile.Read(ref this._periodicTasksStopped) != 0;
+
+    /// <summary>
+    /// Gets or sets what the tests do with each new context, so that they can close the ones a test leaves behind.
+    /// </summary>
+    internal static Action<GameContext>? CreatedForTests { get; set; }
 
     /// <summary>
     /// Gets the name of the meter of this class.
@@ -948,6 +954,15 @@ public class GameContext : AsyncDisposable, IGameContext
         if (!this.ShouldExecutePeriodicTasks)
         {
             return;
+        }
+
+        try
+        {
+            await ItemExpiration.RemoveExpiredItemsAsync(this, DateTime.UtcNow).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"Removing expired items failed: {ex}");
         }
 
         try

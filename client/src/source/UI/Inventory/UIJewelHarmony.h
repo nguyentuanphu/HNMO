@@ -2,6 +2,7 @@
 
 #define MAXHARMONYJEWELOPTIONTYPE 3
 #define MAXHARMONYJEWELOPTIONINDEX 10
+#define MAXHARMONYJEWELLEVEL 16 // 0 to 15; the file has the values up to level 13
 
 // #define IS_BUTTON_SORT
 
@@ -10,13 +11,13 @@ struct HarmonyJewelOption
     int OptionType;
     wchar_t Name[60];
     int Minlevel;
-    int HarmonyJewelLevel[14];
-    int Zen[14];
+    int HarmonyJewelLevel[MAXHARMONYJEWELLEVEL];
+    int Zen[MAXHARMONYJEWELLEVEL];
 
     HarmonyJewelOption() : OptionType(-1), Minlevel(-1)
     {
         memset(Name, 0, sizeof(Name));
-        for (int i = 0; i < 14; ++i)
+        for (int i = 0; i < MAXHARMONYJEWELLEVEL; ++i)
         {
             HarmonyJewelLevel[i] = -1;
             Zen[i] = -1;

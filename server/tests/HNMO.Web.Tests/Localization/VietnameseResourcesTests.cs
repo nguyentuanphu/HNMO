@@ -53,4 +53,36 @@ public sealed class VietnameseResourcesTests
 
         Assert.That(count, Is.Positive);
     }
+
+    /// <summary>Every enum value shown in AdminPanel selectors has a distinct Vietnamese label.</summary>
+    [Test]
+    public void AdminPanelEnumSelectorsHaveVietnameseLabels()
+    {
+        var en = CultureInfo.InvariantCulture;
+        var vi = CultureInfo.GetCultureInfo("vi");
+
+        Assert.Multiple(() =>
+        {
+            foreach (var state in Enum.GetValues<CastleSiegeState>())
+            {
+                var enText = HNMO.Web.AdminPanel.Pages.CastleSiegeManagement.FormatState(state, en);
+                var viText = HNMO.Web.AdminPanel.Pages.CastleSiegeManagement.FormatState(state, vi);
+                Assert.That(viText, Is.Not.Empty.And.Not.EqualTo(state.ToString()).And.Not.EqualTo(enText), $"CastleSiegeState.{state}");
+            }
+
+            foreach (var trigger in Enum.GetValues<SpawnTrigger>())
+            {
+                var enText = HNMO.Web.AdminPanel.Pages.WorldEditor.FormatSpawnTrigger(trigger, en);
+                var viText = HNMO.Web.AdminPanel.Pages.WorldEditor.FormatSpawnTrigger(trigger, vi);
+                Assert.That(viText, Is.Not.Empty.And.Not.EqualTo(trigger.ToString()).And.Not.EqualTo(enText), $"SpawnTrigger.{trigger}");
+            }
+
+            foreach (var dir in Enum.GetValues<Direction>())
+            {
+                var enText = HNMO.Web.AdminPanel.Pages.WorldEditor.FormatDirection(dir, en);
+                var viText = HNMO.Web.AdminPanel.Pages.WorldEditor.FormatDirection(dir, vi);
+                Assert.That(viText, Is.Not.Empty.And.Not.EqualTo(dir.ToString()).And.Not.EqualTo(enText), $"Direction.{dir}");
+            }
+        });
+    }
 }

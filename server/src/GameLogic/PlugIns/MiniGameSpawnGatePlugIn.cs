@@ -13,7 +13,7 @@ using HNMO.PlugIns;
 /// example his team's chamber in the illusion temple - instead of the safezone.
 /// </summary>
 [PlugIn]
-[Display(Name = nameof(MiniGameSpawnGatePlugIn), Description = "Spawns a player of a running mini game at the spot the game assigns to him.")]
+[Display(Description = nameof(PlugInResources.MiniGameSpawnGatePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A3F5C7D9-1B4E-4A28-9C6D-0E8B2F5A7C41")]
 public class MiniGameSpawnGatePlugIn : IPlayerSpawnGateSelectionPlugIn
 {

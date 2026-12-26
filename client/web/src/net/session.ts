@@ -279,13 +279,13 @@ export function classOfAppearance(appearance: ArrayLike<number> | undefined): nu
 /**
  * The classes the account may create, from the character list's UnlockFlags (CharacterCreationUnlockFlags: Summoner 1,
  * Dark Lord 2, Magic Gladiator 4, Rage Fighter 8), as the desktop's CharMakeWin reads its card bits: Dark Wizard,
- * Dark Knight, Fairy Elf and Rage Fighter always, Magic Gladiator, Dark Lord and Summoner only with their flag.
+ * Dark Knight and Fairy Elf always, the others only with their flag, as the server accepts them.
  */
 export function creatableClasses(unlockFlags: number, season?: string): boolean[] {
   if (season === 'classic') {
     return [true, true, true, (unlockFlags & 4) !== 0, false, false, false];
   }
-  return [true, true, true, (unlockFlags & 4) !== 0, (unlockFlags & 2) !== 0, (unlockFlags & 1) !== 0, true];
+  return [true, true, true, (unlockFlags & 4) !== 0, (unlockFlags & 2) !== 0, (unlockFlags & 1) !== 0, (unlockFlags & 8) !== 0];
 }
 
 /** The account's class unlock flags of the last character list (CharacterListExtended.UnlockFlags). */

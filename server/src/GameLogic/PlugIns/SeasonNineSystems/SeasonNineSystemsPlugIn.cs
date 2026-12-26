@@ -45,8 +45,11 @@ public sealed class SeasonNineSystemsPlugIn :
     /// <summary>Gets the Muun companions of this plug-in.</summary>
     public MuunCompanion Muuns => this._muuns ??= new MuunCompanion(this);
 
+    /// <summary>Gets or sets the default Season 9 check used by static command helpers (overridable in tests).</summary>
+    internal static Func<bool> IsSeasonNineRealmDefault { get; set; } = static () => HnmoSeasonInstance.IsSeasonNine;
+
     /// <summary>Gets or sets the season check (tests); the realm's <see cref="HnmoSeasonInstance.IsSeasonNine"/> by default.</summary>
-    internal Func<bool> IsSeasonNineRealm { get; set; } = static () => HnmoSeasonInstance.IsSeasonNine;
+    internal Func<bool> IsSeasonNineRealm { get; set; } = IsSeasonNineRealmDefault;
 
     /// <summary>Gets active <see cref="SeasonNineSystemsPlugIn"/> from <paramref name="gameContext"/>.</summary>
     /// <param name="gameContext">Game context.</param>
@@ -80,9 +83,12 @@ public sealed class SeasonNineSystemsPlugIn :
     /// Builds the live client realm feature flags (<c>F5 59</c>) for Classic, Season 6.3, or Season 9.
     /// </summary>
     /// <param name="gameContext">The game context.</param>
+    /// <param name="hidden">What this player doesn't see any more, see <see cref="ClosedForPlayer"/>.</param>
     /// <returns>Plain-ASCII JSON payload.</returns>
-    public static string BuildRealmClientStateJson(IGameContext gameContext)
+    public static string BuildRealmClientStateJson(IGameContext gameContext, IReadOnlySet<string>? hidden = null)
     {
+        var windowsOff = HnmoWindowSwitches.Off(gameContext).Union(hidden?.Where(name => name != ClosedForPlayer.CashShop) ?? []).ToList();
+        var cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null && hidden?.Contains(ClosedForPlayer.CashShop) != true;
         var payments = BankTopUpPlugIn.IsOffered(gameContext.FeaturePlugIns.GetPlugIn<BankTopUpPlugIn>()?.Configuration);
         if (Get(gameContext) is { } s9 && s9.IsActive() && s9.Configuration is { } cfg)
         {
@@ -92,19 +98,18 @@ public sealed class SeasonNineSystemsPlugIn :
                 season = HnmoSeasonInstance.SeasonNine,
                 isClassic = false,
                 minimap = cfg.SeasonNineMinimapEnabled,
-                cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null,
+                cashShop,
                 payments,
                 muHelper = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>()?.Configuration?.Enabled ?? true,
                 masterLevel = gameContext.Configuration.MaximumMasterLevel > 0,
                 sdShield = true,
                 gens = gameContext.FeaturePlugIns.GetPlugIn<Gens.GensFeaturePlugIn>() is not null,
                 sockets = true,
-                windowsOff = HnmoWindowSwitches.Off(gameContext),
+                windowsOff,
             });
         }
 
         var isClassic = ClassicRules.Active;
-        var cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null;
         var muHelperPlugin = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>();
         var muHelper = muHelperPlugin?.Configuration?.Enabled ?? !isClassic;
         var masterLevel = !isClassic && gameContext.Configuration.MaximumMasterLevel > 0;
@@ -122,7 +127,7 @@ public sealed class SeasonNineSystemsPlugIn :
             sdShield = !isClassic,
             gens,
             sockets = !isClassic,
-            windowsOff = HnmoWindowSwitches.Off(gameContext),
+            windowsOff,
         });
     }
 
@@ -196,6 +201,13 @@ public sealed class SeasonNineSystemsPlugIn :
     public static async ValueTask ExecuteStatusCommandAsync(Player player, string topic)
     {
         var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+        if (!IsSeasonNineRealmDefault())
+        {
+            await player.ShowBlueMessageAsync(
+                isVi ? "Tính năng này chỉ có ở Season 9." : "This feature is only available in Season 9.").ConfigureAwait(false);
+            return;
+        }
+
         if (Get(player.GameContext) is not { Configuration: { } cfg } plugIn || !plugIn.IsActive())
         {
             await player.ShowBlueMessageAsync(

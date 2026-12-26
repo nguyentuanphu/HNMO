@@ -7,6 +7,7 @@ namespace HNMO.Web.Tests;
 using Bunit;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.CombiningLeftovers;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.Tests.Pages;
 
@@ -46,6 +47,19 @@ public class LeftoversPageTests
         Assert.That((added.OutputGroup, added.OutputNumber, added.ZenCost, added.Enabled), Is.EqualTo(((byte)14, (short)14, 5000, true)));
         Assert.That(added.Inputs.Select(i => (i.Group, i.Number, i.Count, i.ExactLevel, i.NameEn)), Is.EqualTo(new[] { ((byte)14, (short)13, 3, -1, "Jewel of Bless") }));
         Assert.That(added.Id, Is.Not.EqualTo(page.Saved.Recipes[0].Id));
+    }
+
+    /// <summary>An offer keeps the amounts which were typed; it isn't cut to a smaller one without a word.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AnOfferKeepsLargeAmountsAsync()
+    {
+        using var page = CreatePage();
+        var cut = page.Render<Leftovers>(".lo-recipe");
+        var reward = cut.FindComponents<RewardFields>().Single().Instance;
+        await cut.InvokeAsync(() => reward.CoinsChanged.InvokeAsync(2_500_000)).ConfigureAwait(false);
+        await cut.InvokeAsync(() => reward.ZenChanged.InvokeAsync(1_900_000_000)).ConfigureAwait(false);
+        page.SaveAndCompare(cut, "#lo-save", c => (c.ExchangeOffers[0].RewardCoins, c.ExchangeOffers[0].RewardZen) = (2_500_000, 1_900_000_000));
     }
 
     /// <summary>A box of a certain level has the name which players know, also in what is saved.</summary>

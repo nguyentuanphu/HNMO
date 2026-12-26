@@ -20,6 +20,18 @@ internal sealed class LoginNameDatabase(NpgsqlConnection connection)
     /// <summary>The state which keeps the names of deleted accounts, so nobody gets what is left under them.</summary>
     internal const string TombstoneFeature = "accounts.purgedTombstones";
 
+    /// <summary>The columns of own tables which have the login name of an owner. The items in them say who holds them, too.</summary>
+    private static readonly (string Table, string Column)[] OwnerColumns =
+    [
+        ("hnmo.item_auctions", "seller_login"),
+        ("hnmo.item_auctions", "highest_bidder_login"),
+        ("hnmo.item_auction_bids", "bidder_login"),
+        ("hnmo.item_auction_deliveries", "recipient_login"),
+        ("hnmo.item_auction_payouts", "recipient_login"),
+    ];
+
+    private static readonly string[] TablesWithHeldItems = ["hnmo.item_auctions", "hnmo.item_auction_deliveries"];
+
     /// <summary>Gets the accounts with a name, whatever its large and small letters.</summary>
     /// <param name="loginName">The login name.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -138,6 +150,7 @@ internal sealed class LoginNameDatabase(NpgsqlConnection connection)
 
         await this.RenameReferencesAsync(change, references, cancellationToken).ConfigureAwait(false);
         await this.RenameWaitingRewardsAsync(change, cancellationToken).ConfigureAwait(false);
+        await this.RenameAuctionsAsync(change, cancellationToken).ConfigureAwait(false);
         if (await this.HasTableAsync("data.\"HnmoArenaAccount\"", cancellationToken).ConfigureAwait(false))
         {
             await this.RunAsync("UPDATE data.\"HnmoArenaAccount\" SET \"Login\" = lower(@b) WHERE lower(\"Login\") = lower(@a);", cancellationToken, change.OldName, change.NewName).ConfigureAwait(false);
@@ -281,6 +294,29 @@ internal sealed class LoginNameDatabase(NpgsqlConnection connection)
                 cancellationToken,
                 LoginProperty(change.OldName),
                 LoginProperty(change.NewName)).ConfigureAwait(false);
+        }
+    }
+
+    private async Task RenameAuctionsAsync(LoginNameChange change, CancellationToken cancellationToken)
+    {
+        foreach (var (table, column) in OwnerColumns)
+        {
+            if (await this.HasTableAsync(table, cancellationToken).ConfigureAwait(false))
+            {
+                await this.RunAsync($"UPDATE {table} SET {column} = @b WHERE lower({column}) = lower(@a);", cancellationToken, change.OldName, change.NewName).ConfigureAwait(false);
+            }
+        }
+
+        foreach (var table in TablesWithHeldItems)
+        {
+            if (await this.HasTableAsync(table, cancellationToken).ConfigureAwait(false))
+            {
+                await this.RunAsync(
+                    $"UPDATE {table} SET item_json = jsonb_set(item_json, '{{heldByLogin}}', to_jsonb(@b::text)) WHERE lower(item_json ->> 'heldByLogin') = lower(@a);",
+                    cancellationToken,
+                    change.OldName,
+                    change.NewName).ConfigureAwait(false);
+            }
         }
     }
 

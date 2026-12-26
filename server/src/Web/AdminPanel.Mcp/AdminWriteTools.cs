@@ -293,6 +293,29 @@ public sealed class AdminWriteTools
         [Description("Mandatory audit reason.")] string reason)
         => AdminToolExecution.ExecuteAsync(() => operations.SetRewardsAsync(serverId, rewardItemGroup, rewardItemNumber, guildScoreCastleSiege, guildScoreCastleSiegeMembers, participantRewardMinSeconds, reason, cancellationToken));
 
+    /// <summary>Switch the Lord's Mix of the castle senior on or off and set its limit.</summary>
+    /// <param name="operations">The shared admin operations.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="serverId">Game server identifier.</param>
+    /// <param name="enabled">Whether the mix can be used.</param>
+    /// <param name="limit">Successful mixes per period; 0 is no limit.</param>
+    /// <param name="perSiegeCycle">Whether the limit is per siege cycle instead of per day.</param>
+    /// <param name="reason">Mandatory audit reason.</param>
+    /// <returns>The safe operation result.</returns>
+    [McpServerTool(Name = "castle_siege_set_lords_mix", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Switch the Lord's Mix of the castle senior on or off and set its limit.")]
+    [Authorize(Roles = "Operator")]
+    [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.SetLordsMixAsync))]
+    public static ValueTask<JsonObject> CastleSiegeSetLordsMixAsync(
+        [FromServices] CastleSiegeOperations operations,
+        CancellationToken cancellationToken,
+        [Description("Game server identifier.")] int serverId,
+        [Description("Whether the mix can be used.")] bool enabled,
+        [Description("Successful mixes per period; 0 is no limit.")] int limit,
+        [Description("True: the limit is per siege cycle. False: per day.")] bool perSiegeCycle,
+        [Description("Mandatory audit reason.")] string reason)
+        => AdminToolExecution.ExecuteAsync(() => operations.SetLordsMixAsync(serverId, enabled, limit, perSiegeCycle, reason, cancellationToken));
+
     /// <summary>Clear accumulated Castle Siege tribute, subject to the existing battle-state checks.</summary>
     /// <param name="operations">The shared admin operations.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

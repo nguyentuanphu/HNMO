@@ -6,8 +6,10 @@ namespace HNMO.Persistence.Initialization.Tests;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Quests;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence.Initialization.PlugIns.CharacterCreated;
+using HNMO.Persistence.Initialization.Skills;
 using HNMO.Persistence.Initialization.Updates;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
@@ -166,6 +168,62 @@ public class ClassicMonsterAndNewCharacterDataTest
     }
 
     /// <summary>
+    /// No skill which is newer than Classic is given: not to new characters and not by the trial quests, in a new database and
+    /// in an existing one. The quests stay, and a skill the host put there is kept.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NewerSkillsAreNotGivenAsync()
+    {
+        Type[] gifts = [typeof(AddCrescentMoonSlashForDarkKnight), typeof(AddStarfallForFairyElf), typeof(AddSpiralSlashForMagicGladiator)];
+        var (provider, configuration) = await CreateAsync().ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        var quests = configuration.Monsters.SelectMany(m => m.Quests).Where(q => q.Group == HnmoTrialQuestsInitializer.TrialQuestGroup).ToList();
+        AssertNothingIsGiven();
+
+        var trials = HnmoTrialQuestsInitializer.Trials.Select(t => configuration.Skills.Single(s => s.Number == (short)t.Skill)).ToList();
+        foreach (var quest in quests)
+        {
+            quest.MinimumCharacterLevel = HnmoSkillsInitializer.LevelOfSkillD;
+            AddSkill(quest, trials[0]);
+        }
+
+        foreach (var gift in gifts)
+        {
+            PlugInOf(configuration, gift).IsActive = true;
+        }
+
+        var ofTheHost = quests[0];
+        ofTheHost.Rewards.Single().SkillReward = configuration.Skills.First(s => !trials.Contains(s));
+        for (var i = 0; i < 2; i++)
+        {
+            await new TrialQuestsUpdatePlugIn097d().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+        }
+
+        Assert.That(ofTheHost.Rewards, Has.Count.EqualTo(1));
+        Assert.That(ofTheHost.MinimumCharacterLevel, Is.EqualTo(HnmoSkillsInitializer.LevelOfSkillD));
+        quests.Remove(ofTheHost);
+        AssertNothingIsGiven();
+
+        void AssertNothingIsGiven()
+        {
+            Assert.That(gifts.Select(g => IsActive(configuration, g)), Is.All.False);
+            Assert.That(quests, Is.Not.Empty);
+            Assert.That(quests.SelectMany(q => q.Rewards), Is.Empty);
+            Assert.That(quests.Select(q => q.MinimumCharacterLevel), Is.All.GreaterThan(1000));
+        }
+
+        void AddSkill(QuestDefinition quest, Skill skill)
+        {
+            var reward = context.CreateNew<QuestReward>();
+            reward.RewardType = QuestRewardType.Skill;
+            reward.Value = 1;
+            reward.SkillReward = skill;
+            quest.Rewards.Add(reward);
+        }
+    }
+
+    /// <summary>
     /// The updates are for Classic only.
     /// </summary>
     [Test]
@@ -174,6 +232,7 @@ public class ClassicMonsterAndNewCharacterDataTest
         Assert.That(new LightningResistanceUpdatePlugIn097d().DataInitializationKey, Is.EqualTo(Version097d.DataInitialization.Id));
         Assert.That(new GoldenMonstersUpdatePlugIn097d().DataInitializationKey, Is.EqualTo(Version097d.DataInitialization.Id));
         Assert.That(new NewerSkillsUpdatePlugIn097d().DataInitializationKey, Is.EqualTo(Version097d.DataInitialization.Id));
+        Assert.That(new TrialQuestsUpdatePlugIn097d().DataInitializationKey, Is.EqualTo(Version097d.DataInitialization.Id));
     }
 
     private static MonsterDefinition Monster(GameConfiguration configuration, short number) => configuration.Monsters.Single(m => m.Number == number);

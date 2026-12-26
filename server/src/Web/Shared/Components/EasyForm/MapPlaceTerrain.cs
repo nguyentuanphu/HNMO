@@ -7,6 +7,7 @@ namespace HNMO.Web.Shared.Components.EasyForm;
 using System.Runtime.CompilerServices;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.Web.Shared.Components.GamePictures;
 
 /// <summary>
 /// The terrain of a map for choosing a place on it: the same picture as in the map editor, and the same walk rules as
@@ -27,6 +28,14 @@ public sealed class MapPlaceTerrain
 
     /// <summary>Gets the picture of the map as data url. X runs from the top to the bottom, Y from the left to the right.</summary>
     public string Picture => this._picture.Value;
+
+    /// <summary>Gets the game's top-down picture for <paramref name="mapNumber"/> when available, otherwise the generated terrain picture.</summary>
+    /// <param name="mapNumber">The map number.</param>
+    /// <returns>The image URL.</returns>
+    public string PictureFor(int mapNumber) =>
+        GamePictureSheets.MapFileNumber(mapNumber) is { } file
+            ? FormattableString.Invariant($"_content/HNMO.Web.Shared/img/game/map_{file}.webp")
+            : this.Picture;
 
     /// <summary>Gets the terrain of a map.</summary>
     /// <param name="map">The map.</param>

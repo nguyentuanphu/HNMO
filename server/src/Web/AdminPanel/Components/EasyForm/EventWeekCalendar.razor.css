@@ -25,5 +25,5 @@
 @media (max-width: 767.98px) {
     .week-calendar__days { display: flex; }
     .week-calendar__day { display: none; }
-    .week-chip { padding: .3rem .5rem .3rem .3rem; font-size: .95rem; }
+    .week-chip { min-height: 40px; min-width: 40px; padding: .3rem .5rem .3rem .3rem; font-size: .95rem; }
 }

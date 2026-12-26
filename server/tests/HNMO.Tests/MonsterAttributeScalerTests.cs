@@ -85,6 +85,35 @@ public class MonsterAttributeScalerTests
         Assert.That(scaler.MultiplierOf(3, Stats.DefenseBase), Is.EqualTo(1.0f));
     }
 
+    /// <summary>The single values are kept while "All stats at once" counts, also through a save, and count again after it.</summary>
+    [Test]
+    public void TheSingleValuesComeBackAfterScaleAll()
+    {
+        var configuration = JsonSerializer.Deserialize<MonsterAttributeScalerConfiguration>("""{"DamagePercentage":10,"HealthPercentage":60,"ScaleAllPercentage":40}""")!;
+        var scaler = new MonsterAttributeScaler { Configuration = configuration };
+        Assert.That(scaler.MultiplierOf(0, Stats.MaximumHealth), Is.EqualTo(1.4f).Within(0.0001f));
+
+        configuration = JsonSerializer.Deserialize<MonsterAttributeScalerConfiguration>(JsonSerializer.Serialize(configuration))!;
+        configuration.ScaleAllPercentage = 0;
+        scaler.Configuration = configuration;
+        Assert.That(scaler.MultiplierOf(0, Stats.MaximumHealth), Is.EqualTo(1.6f).Within(0.0001f));
+        Assert.That(scaler.MultiplierOf(0, Stats.MinimumPhysBaseDmg), Is.EqualTo(1.1f).Within(0.0001f));
+    }
+
+    /// <summary>The page refuses a percentage which would do nothing or has no sense.</summary>
+    /// <param name="percentage">The percentage.</param>
+    /// <param name="isValid">Whether it can be saved.</param>
+    [TestCase(-1, false)]
+    [TestCase(0, true)]
+    [TestCase(500, true)]
+    [TestCase(2_000_000, false)]
+    public void PercentagesHaveLimits(float percentage, bool isValid)
+    {
+        var configuration = new MonsterAttributeScalerConfiguration { HealthPercentage = percentage };
+        var results = new List<System.ComponentModel.DataAnnotations.ValidationResult>();
+        Assert.That(System.ComponentModel.DataAnnotations.Validator.TryValidateObject(configuration, new(configuration), results, true), Is.EqualTo(isValid));
+    }
+
     /// <summary>A monster on a map of the list gets the map's strength, and loses it again when it leaves the map.</summary>
     /// <returns>The task.</returns>
     [Test]

@@ -35,10 +35,12 @@ using HNMO.GameLogic.PlugIns.GameEvents;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.Guilds;
+using HNMO.GameLogic.PlugIns.ItemAuction;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.ItemRegistration;
 using HNMO.GameLogic.PlugIns.ItemStacks;
 using HNMO.GameLogic.PlugIns.JewelBank;
+using HNMO.GameLogic.PlugIns.LiveView;
 using HNMO.GameLogic.PlugIns.LuckyNumber;
 using HNMO.GameLogic.PlugIns.Marriage;
 using HNMO.GameLogic.PlugIns.Missions;
@@ -128,9 +130,11 @@ public static class PlugInPages
         [typeof(ItemStackPlugIn).GUID] = "item-definitions",
         [typeof(JewelBankPlugIn).GUID] = "jewel-bank",
         [typeof(KundunHealthRefillPlugIn).GUID] = "world-bosses-rankings",
+        [typeof(LiveViewPlugIn).GUID] = "live-view",
         [typeof(LuckyNumberPlugIn).GUID] = "lucky-number",
         [typeof(MapRulesPlugIn).GUID] = "gameplay-rules",
         [typeof(MarketPlugIn).GUID] = "market",
+        [typeof(ItemAuctionPlugIn).GUID] = "auction",
         [typeof(MarriagePlugIn).GUID] = "marriage",
         [typeof(MissionsPlugIn).GUID] = "missions-rewards",
         [typeof(MonsterAiPlugIn).GUID] = "gameplay-rules",

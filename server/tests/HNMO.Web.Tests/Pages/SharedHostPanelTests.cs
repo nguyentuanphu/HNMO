@@ -58,7 +58,7 @@ public sealed class SharedHostPanelTests
         "activity-log", "admin-guide", "api-keys", "audit", "bank-topups", "bans", "brand",
         "community", "config-updates", "crash-watch", "create-host-account", "db-log-retention", "discord",
         "email-settings", "error", "event-alerts", "finish-setup", "gift-codes", "hnmo-update", "host", "host-profile",
-        "host-settings", "licence", "logfiles", "logging-configuration", "login", "news", "not-found", "payments", "seasons",
+        "host-settings", "licence", "logfiles", "logging-configuration", "login", "management-devices", "news", "not-found", "payments", "seasons",
         "server-control", "server-log", "server-logs", "server-plan", "setup", "team",
         "topup-milestones", "updates", "users", "vip", "website-appearance",
     ];
@@ -119,6 +119,42 @@ public sealed class SharedHostPanelTests
             Assert.That(shown, Has.Count.GreaterThan(20));
             Assert.That(shown.Where(entry => AdminNavAccess.NeedsSeasonPanel(entry.Route)).Select(entry => entry.Route), Is.Empty);
         });
+    }
+
+    /// <summary>
+    /// A page with settings of the whole server says that each season still uses its own, until they are saved here. What
+    /// was only taken over from the former main season isn't saved.
+    /// </summary>
+    /// <param name="culture">The language.</param>
+    /// <param name="text">The sentence.</param>
+    /// <returns>The task.</returns>
+    [TestCase("en", "Each season still uses its own setting until you save here.")]
+    [TestCase("vi", "Mỗi mùa vẫn dùng cài đặt riêng cho đến khi bạn lưu ở đây.")]
+    public async Task PageOfSharedSettingsSaysWhenTheSeasonsUseTheirOwnAsync(string culture, string text)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        var store = new InMemorySharedPlugInSettingsStore();
+        using var registered = SharedPlugInSettingsRegistry.UseTemporarily(store);
+        await store.UpsertAsync(new SharedPlugInSettingRecord(typeof(VipPlugIn).GUID, true, "{}", DateTime.UnixEpoch)).ConfigureAwait(true);
+        using (var context = CreateLayoutContext(Settings()))
+        {
+            var layout = RenderLayout(context, "/vip");
+            layout.WaitForElement("#shared-settings-note");
+            Assert.That(layout.Find("#shared-settings-note").TextContent.Trim(), Is.EqualTo(text));
+            Assert.That(RenderLayout(context, "/accounts").FindAll("#shared-settings-note"), Is.Empty, "a page without such settings");
+        }
+
+        await store.UpsertAsync(new SharedPlugInSettingRecord(typeof(VipPlugIn).GUID, true, "{}", DateTime.UtcNow)).ConfigureAwait(true);
+        using (var context = CreateLayoutContext(Settings()))
+        {
+            Assert.That(RenderLayout(context, "/vip").FindAll("#shared-settings-note"), Is.Empty, "saved here");
+        }
+
+        SetSharedHost(false);
+        using (var context = CreateLayoutContext(Settings()))
+        {
+            Assert.That(RenderLayout(context, "/news").FindAll("#shared-settings-note"), Is.Empty, "the panel of a season");
+        }
     }
 
     /// <summary>A page of a season isn't created on the Shared Host; the seasons which are on are offered with the same address.</summary>

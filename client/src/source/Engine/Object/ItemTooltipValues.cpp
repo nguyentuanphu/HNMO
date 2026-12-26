@@ -25,6 +25,21 @@
 
 namespace
 {
+// The time a timed item has left, as the tooltip writes a duration, without seconds.
+std::wstring TimeLeftText(DWORD minutes)
+{
+    std::wstring text;
+    if (minutes == 0)
+    {
+        g_StringTime(0, text, true); // "Less than 1 minutes", which it writes only for a time in seconds
+    }
+    else
+    {
+        g_StringTime(minutes, text, false);
+    }
+    return text;
+}
+
 // The Jewel of Harmony's bonus of the item, of one kind (StrengthenCapability: 0 requirements, 1 attack, 2 defense).
 StrengthenCapability HarmonyBonus(const ITEM& item, int kind)
 {
@@ -200,6 +215,8 @@ ItemTooltipValues ComputeItemTooltipValues(const ITEM& item, TooltipValueScope s
     {
         _tzset();
         const time_t expireTime = item.lExpireTime;
+        const time_t now = time(nullptr);
+        values.minutesLeft = expireTime > now ? static_cast<DWORD>((expireTime - now) / 60) : 0;
         if (const tm* expire = localtime(&expireTime))
         {
             mu_swprintf_s(values.expireDate.data(), values.expireDate.size(), L"%d-%02d-%02d  %02d:%02d",
@@ -252,6 +269,7 @@ bool NeedsAllTooltipValues(Data::Items::TooltipValue value)
     case TooltipValue::AddOptionDuration:
     case TooltipValue::BundleCount:
     case TooltipValue::ExpireDate:
+    case TooltipValue::TimeLeft:
         return true;
     case TooltipValue::Level:
     case TooltipValue::MagicDefense:
@@ -401,6 +419,7 @@ std::optional<int> GetItemTooltipValue(const ItemTooltipValues& values, Data::It
     case TooltipValue::Name:
     case TooltipValue::ClassName:
     case TooltipValue::ExpireDate:
+    case TooltipValue::TimeLeft:
     case TooltipValue::Count:
         break;
     }
@@ -420,6 +439,25 @@ const wchar_t* GetItemTooltipText(const ItemTooltipValues& values, Data::Items::
     if (value == Data::Items::TooltipValue::ExpireDate)
     {
         return values.expireDate.data();
+    }
+    if (value == Data::Items::TooltipValue::TimeLeft)
+    {
+        // Written again only when the minute or the UI's language changes, like the add option's duration below.
+        if (!g_BuffSystem)
+        {
+            return L"";
+        }
+        static DWORD leftMinutes = 0;
+        static std::string leftLocale;
+        static std::wstring left;
+        const char* const locale = I18N::GetCurrentLocale();
+        if (left.empty() || values.minutesLeft != leftMinutes || leftLocale != locale)
+        {
+            left = TimeLeftText(values.minutesLeft);
+            leftMinutes = values.minutesLeft;
+            leftLocale = locale;
+        }
+        return left.c_str();
     }
     if (value == Data::Items::TooltipValue::AddOptionDuration)
     {
@@ -526,6 +564,10 @@ std::optional<std::string> GetItemTooltipText(const ItemTooltipValues& values, s
     if (name == "expireDate")
     {
         return Core::Text::ToUtf8(values.expireDate.data());
+    }
+    if (name == "timeLeft")
+    {
+        return g_BuffSystem ? Core::Text::ToUtf8(TimeLeftText(values.minutesLeft).c_str()) : std::string();
     }
     if (name == "addOptionDuration")
     {

@@ -37,7 +37,7 @@ using HNMO.PlugIns;
 /// from <see cref="ActivityLogPlugIn"/>, and reports fee income to <see cref="EconomyDashboardPlugIn"/>.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Escrow Contracts", Description = "Atomic escrow contracts for items, Zen, coins, and Jewel Bank jewels (OFF by default).")]
+[Display(Name = nameof(PlugInResources.EscrowContractsPlugIn_Name), Description = nameof(PlugInResources.EscrowContractsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5A9D3F10-6C4E-4B18-9A72-1E3D5F7A9B02")]
 public sealed class EscrowContractsPlugIn :
     IPeriodicTaskPlugIn,
@@ -56,11 +56,37 @@ public sealed class EscrowContractsPlugIn :
     /// <inheritdoc />
     public EscrowConfiguration? Configuration { get; set; }
 
+    /// <summary>
+    /// Gets a value indicating whether escrow takes no new contracts, but carries the running ones to their end. See
+    /// <see cref="IHubFeatureGate.IsFeatureClosing"/>.
+    /// </summary>
+    public static bool IsClosing => HubFeatureGate.Default.IsFeatureClosing("payments-vip:escrow");
+
     /// <summary>Gets the active <see cref="EscrowContractsPlugIn"/> for <paramref name="gameContext"/>, or <c>null</c>.</summary>
     /// <param name="gameContext">Game context.</param>
     /// <returns>Active plug-in instance or <c>null</c>.</returns>
     public static EscrowContractsPlugIn? Get(IGameContext? gameContext) =>
         gameContext?.PlugInManager.GetActivePlugInsOf<IPlayerStateChangedPlugIn>().OfType<EscrowContractsPlugIn>().FirstOrDefault();
+
+    /// <summary>
+    /// Whether an account still has something in escrow: a contract which isn't over, goods to collect, trade credit or a
+    /// payment for a sale which ran out.
+    /// </summary>
+    /// <param name="login">The login name.</param>
+    /// <returns><c>true</c>, if it has.</returns>
+    public bool HasSomethingFor(string login) => HasSomethingFor(this.GetEngine().Store, login, DateTime.UtcNow);
+
+    /// <summary>The same as <see cref="HasSomethingFor(string)"/>, for a store which is read without the plug-in.</summary>
+    /// <param name="store">The escrow store.</param>
+    /// <param name="login">The login name.</param>
+    /// <param name="utcNow">The time.</param>
+    /// <returns><c>true</c>, if it has.</returns>
+    public static bool HasSomethingFor(EscrowStore store, string login, DateTime utcNow) => store.Read(data =>
+        (data.TradeCreditAccounts.TryGetValue(login, out var credit) && (credit.SpendableUnits > 0 || credit.LockedCashOutUnits > 0))
+        || data.OwedDeliveries.Any(o => string.Equals(o.RecipientLogin, login, StringComparison.OrdinalIgnoreCase))
+        || data.Contracts.Any(c => EscrowDirectVndEngine.FindLapsedReservation(c, login, utcNow) is not null
+            || (c.Status is EscrowContractStatus.Open or EscrowContractStatus.Frozen or EscrowContractStatus.ReservedForPayment or EscrowContractStatus.BuyerMarkedPaid or EscrowContractStatus.Disputed
+                && (string.Equals(c.SellerLogin, login, StringComparison.OrdinalIgnoreCase) || string.Equals(c.AcceptedByLogin, login, StringComparison.OrdinalIgnoreCase)))));
 
     /// <summary>Checks whether <paramref name="item"/> is blocked from re-trading or re-escrowing due to post-escrow cooldown.</summary>
     /// <param name="player">Holding player.</param>
@@ -113,7 +139,7 @@ public sealed class EscrowContractsPlugIn :
         if (item is not null)
         {
             ItemTraceHelper.RecordMove(item, ItemMoveKinds.Escrow, actorAccount, actorCharacter, targetAccount, targetCharacter, details);
-            if (!ItemTraceHelper.IsValuable(item) && GiftItemRegistry.IsBound(item.Serial) && item.Serial is { } boundSerial && boundSerial != Guid.Empty)
+            if (!ItemTraceHelper.IsValuable(item) && item.IsBoundToOwner() && item.Serial is { } boundSerial && boundSerial != Guid.Empty)
             {
                 ItemTraceRegistry.RecordMove(
                     new ItemTraceEvent(Guid.NewGuid(), boundSerial, ItemMoveKinds.Escrow, actorAccount, actorCharacter, targetAccount, targetCharacter, details, DateTimeOffset.UtcNow),
@@ -438,6 +464,19 @@ public sealed class EscrowContractsPlugIn :
                 return;
             }
 
+            // 1 create, 2 accept, 5 and 6 direct payment, 11 and 12 payment to the host: these begin something new. Everything
+            // else ends, extends or pays out what is there.
+            if (action is 1 or 2 or 5 or 6 or 11 or 12 && IsClosing)
+            {
+                await this.SendStateAsync(
+                    player,
+                    requested: true,
+                    noticeEn: "Escrow is closed for new contracts. Contracts which are already running go on to their end.",
+                    noticeVi: "Ký gửi đã ngừng nhận hợp đồng mới. Các hợp đồng đang chạy vẫn tiếp tục tới khi xong.",
+                    isError: true).ConfigureAwait(false);
+                return;
+            }
+
             var root = doc?.RootElement;
             switch (action)
             {
@@ -555,6 +594,7 @@ public sealed class EscrowContractsPlugIn :
         var tcEnabled = EscrowTradeCreditEngine.IsCompliantAndEnabled(cfg);
         var tcAcct = this.GetTradeCreditEngine().GetAccount(login);
         var nowUtc = DateTime.UtcNow;
+        var isClosing = IsClosing;
 
         var snapshot = engine.Store.Read(data => new
         {
@@ -618,11 +658,24 @@ public sealed class EscrowContractsPlugIn :
                     || string.Equals(c.AcceptedByLogin, login, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(c.TargetBuyer, login, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(c.TargetBuyer, charName, StringComparison.OrdinalIgnoreCase))
-                .Where(c => c.Status is EscrowContractStatus.Open or EscrowContractStatus.Frozen
+                .Where(c => (!isClosing && c.Status is EscrowContractStatus.Open or EscrowContractStatus.Frozen)
                     || string.Equals(c.SellerLogin, login, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(c.AcceptedByLogin, login, StringComparison.OrdinalIgnoreCase))
                 .Take(100)
                 .Select(c => EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, login, redactForList: true), login).WithoutOtherLogins(login))
+                .ToList(),
+            lapsedReservations = data.Contracts
+                .Select(c => (Contract: c, Reservation: EscrowDirectVndEngine.FindLapsedReservation(c, login, nowUtc)))
+                .Where(x => x.Reservation is not null)
+                .Select(x => new
+                {
+                    contractId = x.Contract.ContractId,
+                    sellerCharacter = x.Contract.SellerCharacter,
+                    priceAmount = x.Contract.PriceAmount,
+                    paymentReference = x.Reservation!.PaymentReference,
+                    disputeUntilSydney = EscrowEngine.ToSydneyText(x.Reservation.LapsedAtUtc + EscrowLapsedReservation.DisputeTime),
+                    isNoted = x.Reservation.ClaimedAtUtc is not null,
+                })
                 .ToList(),
             historyContracts = data.Contracts
                 .Where(c => c.Status is not EscrowContractStatus.Open and not EscrowContractStatus.Frozen and not EscrowContractStatus.ReservedForPayment and not EscrowContractStatus.BuyerMarkedPaid and not EscrowContractStatus.Disputed)
@@ -1065,7 +1118,7 @@ public sealed class EscrowContractsPlugIn :
                 return;
             }
 
-            if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+            if (item.IsBoundToOwner())
             {
                 await this.SendStateAsync(player, true, "Bound gift items cannot be placed in escrow.", "Vật phẩm quà tặng đã khóa không thể ký gửi.", true).ConfigureAwait(false);
                 return;
@@ -1611,10 +1664,16 @@ public sealed class EscrowContractsPlugIn :
         var (err, disputed) = existing?.HostVnd is not null
             ? this.GetHostEngine().OpenHostDispute(login, cid, reason, now)
             : this.GetDirectEngine().OpenDispute(login, cid, reason, now);
-        if (err != "Ok" || disputed is null)
+        if (err is not ("Ok" or "ClaimNoted") || disputed is null)
         {
             var (en, vi) = TranslateError(err, this.GetEngine().Configuration);
             await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
+            return;
+        }
+
+        if (err == "ClaimNoted")
+        {
+            await this.SendStateAsync(player, true, $"Your dispute about {disputed.ContractId} is noted. Admin will review.", $"Đã ghi nhận tranh chấp của bạn về {disputed.ContractId}. QTV sẽ xem xét.").ConfigureAwait(false);
             return;
         }
 
@@ -2031,6 +2090,16 @@ public sealed class EscrowContractsPlugIn :
             return;
         }
 
+        // The contract is completed, so the seller's coins are owed from here on: written down before anything can stop.
+        var sellerPayout = completed.PriceCurrency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints
+                           && completed.NetSellerProceeds > 0
+            ? new CoinGrant(completed.SellerLogin, MapCoinType(completed.PriceCurrency), (int)Math.Min(int.MaxValue, completed.NetSellerProceeds), $"Escrow {completed.ContractId} payout", $"escrow:{completed.ContractId}")
+            : null;
+        if (sellerPayout is not null)
+        {
+            MissionCoinGranter.Owe(sellerPayout, GrantedBy, player.Logger);
+        }
+
         if (completed.PriceCurrency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints
             && completed.BuyerTotalDebit > 0)
         {
@@ -2045,14 +2114,9 @@ public sealed class EscrowContractsPlugIn :
         }
 
         // Payout seller coins immediately via MissionCoinGranter (works online/offline idempotently).
-        if (completed.PriceCurrency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints
-            && completed.NetSellerProceeds > 0)
+        if (sellerPayout is not null)
         {
-            var coinType = MapCoinType(completed.PriceCurrency);
-            await MissionCoinGranter.GrantAsync(
-                player.GameContext,
-                new CoinGrant(completed.SellerLogin, coinType, (int)Math.Min(int.MaxValue, completed.NetSellerProceeds), $"Escrow {completed.ContractId} payout", $"escrow:{completed.ContractId}"),
-                GrantedBy).ConfigureAwait(false);
+            await MissionCoinGranter.GrantAsync(player.GameContext, sellerPayout, GrantedBy).ConfigureAwait(false);
         }
 
         ActivityLogPlugIn.RecordExternal(new ActivityLogEntry

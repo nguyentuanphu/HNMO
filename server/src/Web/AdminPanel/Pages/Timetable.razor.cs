@@ -89,11 +89,38 @@ public partial class Timetable
 
     private static string L(string english, string vietnamese) => EventText.L(english, vietnamese);
 
+    private bool _loadStarted;
+
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
     {
         this._zone = this.ReadHostZone();
-        await this.LoadAsync().ConfigureAwait(true);
+        this._isLoading = true;
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !this._loadStarted)
+        {
+            this._loadStarted = true;
+            _ = this.LoadInBackgroundAsync();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadInBackgroundAsync()
+    {
+        try
+        {
+            await this.LoadAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+        }
     }
 
     private TimeZoneInfo ReadHostZone()

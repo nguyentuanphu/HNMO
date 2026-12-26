@@ -184,6 +184,63 @@ public sealed class LookupNumberFieldTests
         Assert.That(GamePictureSheets.Find(GamePictureKind.Monster, 99999), Is.Null);
     }
 
+    /// <summary>Every map of Classic 0.97d, Season 6.3, Arena, and Season 9 has a small map picture or is in the known exceptions.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EveryMapInAllFourSeasonsHasPictureOrKnownExceptionAsync()
+    {
+        var exceptions = new HashSet<int> { 5 }; // Exile: Data/World6 lacks .obj, height, light, and tile textures.
+
+        var classicProvider = new InMemoryPersistenceContextProvider();
+        await new HNMO.Persistence.Initialization.Version097d.DataInitialization(
+            classicProvider,
+            Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var classicCtx = classicProvider.CreateNewContext();
+        var classicConfig = (await classicCtx.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        var classicMaps = classicConfig.Maps.Where(m => m.IsActive).Select(m => (int)m.Number).Distinct().ToList();
+
+        var s6Provider = new InMemoryPersistenceContextProvider();
+        await new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(
+            s6Provider,
+            Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var s6Ctx = s6Provider.CreateNewContext();
+        var s6Config = (await s6Ctx.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        var s6AndArenaMaps = s6Config.Maps.Select(m => (int)m.Number).Distinct().ToList();
+        var s9Maps = s6AndArenaMaps.Concat([91, 92, 95, 96, 97, 98, 99, 100, 101, 102]).Distinct().ToList();
+
+        var imgDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(
+            NUnit.Framework.TestContext.CurrentContext.TestDirectory,
+            "..", "..", "..", "..", "src", "Web", "Shared", "wwwroot", "img", "game"));
+        Assert.That(System.IO.Directory.Exists(imgDir), Is.True, $"Expected image directory at {imgDir}");
+
+        foreach (var (season, maps) in new (string, List<int>)[]
+        {
+            ("Classic 0.97d", classicMaps),
+            ("Season 6.3", s6AndArenaMaps),
+            ("Arena", s6AndArenaMaps),
+            ("Season 9", s9Maps),
+        })
+        {
+            foreach (var mapNumber in maps)
+            {
+                if (exceptions.Contains(mapNumber))
+                {
+                    Assert.That(GamePictureSheets.MapFileNumber(mapNumber), Is.Null, $"{season} exception map {mapNumber} should not have a picture.");
+                    continue;
+                }
+
+                var fileNumber = GamePictureSheets.MapFileNumber(mapNumber);
+                Assert.That(fileNumber, Is.Not.Null, $"{season} map {mapNumber} is missing from maps.list.");
+                var filePath = System.IO.Path.Combine(imgDir, $"map_{fileNumber}.webp");
+                Assert.That(System.IO.File.Exists(filePath), Is.True, $"{season} map {mapNumber} points to missing file {filePath}.");
+                Assert.That(new System.IO.FileInfo(filePath).Length, Is.LessThan(120 * 1024), $"{filePath} exceeds 120 KB.");
+            }
+        }
+
+        Assert.That(GamePictureSheets.MapFileNumber(12), Is.EqualTo(11));
+        Assert.That(GamePictureSheets.MapFileNumber(92), Is.EqualTo(91));
+    }
+
     /// <summary>The existing lookups find Vietnamese names too.</summary>
     /// <returns>The task.</returns>
     [Test]

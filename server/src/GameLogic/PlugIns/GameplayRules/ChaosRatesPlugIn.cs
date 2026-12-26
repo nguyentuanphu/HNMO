@@ -14,7 +14,7 @@ using HNMO.PlugIns;
 /// so both actual rolls and player crafting previews reflect admin settings (ROADMAP 14.4).
 /// </summary>
 [PlugIn]
-[Display(Name = "Chaos machine rates", Description = "Per-recipe and global Chaos Machine success rate multiplier shown to players.")]
+[Display(Name = nameof(PlugInResources.ChaosRatesPlugIn_Name), Description = nameof(PlugInResources.ChaosRatesPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3C9E1B47-5D28-4A6F-8E91-2B4C6D8A0E17")]
 public sealed class ChaosRatesPlugIn :
     IFeaturePlugIn,
@@ -31,7 +31,7 @@ public sealed class ChaosRatesPlugIn :
     /// <param name="recipeNumber">Recipe number (<c>ItemCrafting.Number</c>).</param>
     /// <param name="baseSuccessRate">Base calculated rate after standard player bonus.</param>
     /// <returns>Adjusted rate (0..100).</returns>
-    public static byte AdjustSuccessRate(Player? player, byte? recipeNumber, byte baseSuccessRate)
+    public static byte AdjustSuccessRate(Player? player, short? recipeNumber, byte baseSuccessRate)
     {
         var cfg = player?.GameContext.FeaturePlugIns.GetPlugIn<ChaosRatesPlugIn>()?.Configuration;
         if (cfg is not { Enabled: true })

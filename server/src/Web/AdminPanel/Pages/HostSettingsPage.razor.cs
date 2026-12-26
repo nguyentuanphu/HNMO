@@ -31,6 +31,7 @@ using Microsoft.Extensions.DependencyInjection;
 public partial class HostSettingsPage
 {
     private HostSettings? _settings;
+    private HostSettingsEdit _edit = null!;
     private List<string> _errors = [];
     private string _relayAllowedHostsText = string.Empty;
     private string _newDatabasePassword = string.Empty;
@@ -85,6 +86,7 @@ public partial class HostSettingsPage
             ?? this.SettingsService.IsHubAccountLinked();
         this._timeZones = HnmoTime.GetSystemTimeZones();
         this._settings = this.SettingsService.Load();
+        this._edit = new HostSettingsEdit(this._settings);
         var rawGoogleMode = this._settings.AdminGoogleSignInMode?.Trim().ToLowerInvariant() ?? string.Empty;
         this._settings.AdminGoogleSignInMode = rawGoogleMode switch
         {
@@ -247,18 +249,6 @@ public partial class HostSettingsPage
         return errors;
     }
 
-    /// <summary>The welcome coins and the port forwarding have their own cards: what was set there while this page was open stays.</summary>
-    private void KeepWhatOtherCardsSaved()
-    {
-        var saved = this.SettingsService.Load();
-        this._settings!.WelcomeCoins = saved.WelcomeCoins;
-        this._settings.WelcomeCoinType = saved.WelcomeCoinType;
-        this._settings.UpnpEnabled = saved.UpnpEnabled;
-        this._settings.UpnpIncludeWebPort = saved.UpnpIncludeWebPort;
-        this._settings.UpnpIncludeGamePorts = saved.UpnpIncludeGamePorts;
-        this._settings.UpnpLeaseDurationSeconds = saved.UpnpLeaseDurationSeconds;
-    }
-
     private async Task SaveAsync()
     {
         if (!this.IsHostComputer || this._settings is null)
@@ -297,14 +287,16 @@ public partial class HostSettingsPage
             this._settings.AdminGoogleProtectedClientSecret = protector.Protect(this._newAdminGoogleClientSecret.Trim());
         }
 
-        var gameAddressErrors = ValidateGameAddress(this._settings);
+        // What was changed in other cards, on other pages or by somebody else while this page was open stays.
+        var toSave = this._edit.WriteInto(this._settings, this.SettingsService.Load());
+        var gameAddressErrors = ValidateGameAddress(toSave);
         if (gameAddressErrors.Count > 0)
         {
             this._errors.AddRange(gameAddressErrors);
             return;
         }
 
-        var validationErrors = this.SettingsService.Validate(this._settings, this._initialPorts);
+        var validationErrors = this.SettingsService.Validate(toSave, this._initialPorts);
         if (validationErrors.Count > 0)
         {
             this._errors.AddRange(validationErrors);
@@ -317,7 +309,7 @@ public partial class HostSettingsPage
                 linkStatusReader: () => this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus()
                     ?? new HostHubLinkStatus(this._isHubLinked, null, null, [], null, this._isHubLinked ? "ok" : "not_linked"));
         var currentSaved = this.SettingsService.Load();
-        var admission = admissionService.EvaluateSave(this._settings, currentSaved);
+        var admission = admissionService.EvaluateSave(toSave, currentSaved);
         if (!admission.Allowed)
         {
             var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
@@ -327,11 +319,13 @@ public partial class HostSettingsPage
 
         try
         {
-            var savedTimeZoneId = this._settings.TimeZoneId;
-            var savedGameAddress = this._settings.GameAddress;
-            var savedGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
-            this.KeepWhatOtherCardsSaved();
-            await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
+            var savedTimeZoneId = toSave.TimeZoneId;
+            var savedGameAddress = toSave.GameAddress;
+            var savedGameAddressRefreshSeconds = toSave.GameAddressRefreshSeconds;
+            await this.SettingsService.SaveAsync(toSave, this._newDatabasePassword).ConfigureAwait(true);
+            this._settings = toSave;
+            this._edit = new HostSettingsEdit(toSave);
+            this._relayAllowedHostsText = string.Join(", ", toSave.RelayAllowedHosts);
             AdminHostBranding.Invalidate();
             this._settings.ArenaAutoDisabledOnLoad = false;
             this._arenaAutoDisabledNotice = false;
@@ -402,21 +396,24 @@ public partial class HostSettingsPage
             return;
         }
 
-        if (string.IsNullOrEmpty(this._settings.AdminGoogleProtectedClientSecret))
+        var stored = this.SettingsService.Load();
+        if (string.IsNullOrEmpty(stored.AdminGoogleProtectedClientSecret))
         {
             this._clearSecretReauth = string.Empty;
             this._statusMessage = Resources.HostSettingsGoogleNoSecretStored;
             return;
         }
 
-        this._settings.AdminGoogleProtectedClientSecret = string.Empty;
+        stored.AdminGoogleProtectedClientSecret = string.Empty;
         this._newAdminGoogleClientSecret = string.Empty;
         this._clearSecretReauth = string.Empty;
 
         try
         {
-            this.KeepWhatOtherCardsSaved();
-            await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
+            // Only the secret: what is typed on the page is saved with the save button, which checks it first.
+            await this.SettingsService.SaveAsync(stored, null).ConfigureAwait(true);
+            this._settings.AdminGoogleProtectedClientSecret = string.Empty;
+            this._edit.Accept(nameof(HostSettings.AdminGoogleProtectedClientSecret), stored);
             if (this.ServiceProvider.GetService<IAdminAuditRepository>() is { } audit)
             {
                 var auditId = Guid.NewGuid();

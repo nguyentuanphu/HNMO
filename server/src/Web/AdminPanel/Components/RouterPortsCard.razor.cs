@@ -95,6 +95,7 @@ public partial class RouterPortsCard : ComponentBase
     private string? ProblemText(UpnpStatusSnapshot status) => status.ErrorCode switch
     {
         null or UpnpErrorCodes.Disabled or UpnpErrorCodes.IpWarningRequired => null,
+        UpnpErrorCodes.NeedsGoogleAccount => L("Opening ports in the router needs a Google account. Sign in with Google on the Host profile page.", "Cần đăng nhập Google để mở cổng trên router. Hãy đăng nhập ở trang Hồ sơ máy chủ."),
         UpnpErrorCodes.HostOnly => L("This can only be changed on the computer on which HNMO runs.", "Chỉ có thể thay đổi mục này trên máy đang chạy HNMO."),
         UpnpErrorCodes.LauncherUnavailable => L("HNMO's launcher does not answer. Start HNMO with its start file.", "Trình khởi chạy HNMO không trả lời. Hãy mở HNMO bằng tệp khởi động."),
         UpnpErrorCodes.NoGateway => L("No router was found which can open ports by itself. Switch on UPnP in the router, open the ports there by hand, or use a Cloudflare Tunnel for the web game.", "Không tìm thấy router có thể tự mở cổng. Hãy bật UPnP trên router, tự mở cổng trên đó, hoặc dùng Cloudflare Tunnel cho game web."),

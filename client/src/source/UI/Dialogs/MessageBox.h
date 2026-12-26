@@ -7,6 +7,7 @@
 #include "UI/Widgets/UIBaseDef.h"
 
 #pragma warning(disable : 4786)
+#include <functional>
 #include <string>
 #include <queue>
 
@@ -297,6 +298,8 @@ namespace mu::ui::window
         void DeleteMessageBox(const CMessageBoxBase* pObj);
         void PopMessageBox();
         void PopAllMessageBoxes();
+        // Closes the boxes `which` picks, with the events they still have waiting.
+        void CloseMessageBoxes(const std::function<bool(const CMessageBoxBase&)>& which);
 
         bool IsEmpty();
 

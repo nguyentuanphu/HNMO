@@ -43,6 +43,13 @@ public class StarterKitWeaponsDefaultsUpdatePlugIn : UpdatePlugInBase
     /// <inheritdoc />
     public override DateTime CreatedAt => new(2026, 12, 12, 0, 0, 0, DateTimeKind.Utc);
 
+    /// <inheritdoc />
+    /// <remarks>Version 2: the first one couldn't read the settings as the server saves them, and changed nothing.</remarks>
+    public override int Version => 2;
+
+    /// <inheritdoc />
+    public override DateTime UpdatedAt => new(2026, 12, 25, 0, 0, 0, DateTimeKind.Utc);
+
     /// <summary>
     /// Gets the default items of the kit before the owner's decision of 12 Dec 2026, as a saved configuration has them.
     /// </summary>
@@ -108,7 +115,7 @@ public class StarterKitWeaponsDefaultsUpdatePlugIn : UpdatePlugInBase
         OnboardingConfiguration? configuration;
         try
         {
-            configuration = plugInConfiguration.GetConfiguration<OnboardingConfiguration>(null);
+            configuration = SavedPlugInSettings.Read<OnboardingConfiguration>(plugInConfiguration);
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException)
         {

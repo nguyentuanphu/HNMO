@@ -21,6 +21,9 @@ using HNMO.Persistence.Initialization.Skills;
 /// </summary>
 internal partial class SkillsInitializer
 {
+    /// <summary>Gets or sets the season check (tests); <see cref="HnmoSeasonInstance.IsSeasonNine"/> by default.</summary>
+    internal static Func<bool> IsSeasonNineRealm { get; set; } = static () => HnmoSeasonInstance.IsSeasonNine;
+
     private static readonly string Formula181Percent = $"{Formula181} / 100";
 
     /// <summary>
@@ -111,7 +114,10 @@ internal partial class SkillsInitializer
             }
 
             var replaced = this.GameConfiguration.Skills.FirstOrDefault(s => s.Number == (short)node.Replaced);
-            var range = node.RangeBonus > 0 && replaced is not null ? (short)(replaced.Range + node.RangeBonus) : node.Range;
+            var rangeBonus = node.Number == SkillNumber.DarkSideMastery
+                ? (short)(IsSeasonNineRealm() ? 1 : 2)
+                : node.RangeBonus;
+            var range = rangeBonus > 0 && replaced is not null ? (short)(replaced.Range + rangeBonus) : node.Range;
             this.CreateSkill(
                 node.Number,
                 LocalizedString.FromResource(node.Name),

@@ -44,6 +44,12 @@ public static class CastleSiegeNpcBuyAction
             return CastleSiegeNpcOperationResult.Failed;
         }
 
+        using var operation = await CastleSeniorOperation.TryBeginAsync(player).ConfigureAwait(false);
+        if (operation is null)
+        {
+            return CastleSiegeNpcOperationResult.Failed;
+        }
+
         await context.ExecutionLock.WaitAsync().ConfigureAwait(false);
         try
         {

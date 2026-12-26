@@ -23,11 +23,15 @@ inline bool ShowsCoins()
 
 inline std::string ItemLine(const nlohmann::json& item)
 {
-    std::string name = JsonStr(item, "name");
-    const int group = JsonInt(item, "group");
-    const int number = JsonInt(item, "number");
-    if (name.empty() && ItemAttribute != nullptr)
+    // The name as in the bag, in the player's language; the server's own (English) one only for an item this client
+    // doesn't know.
+    const int group = JsonInt(item, "group", -1);
+    const int number = JsonInt(item, "number", -1);
+    std::string name;
+    if (group >= 0 && number >= 0 && number < MAX_ITEM_INDEX && ItemAttribute != nullptr)
         name = StringUtils::WideToNarrow(GetItemNameText(group * MAX_ITEM_INDEX + number, 0).c_str());
+    if (name.empty())
+        name = JsonStr(item, "name");
     if (name.empty())
         name = Tx("Item ", "Vật phẩm ") + std::to_string(group) + ":" + std::to_string(number);
     if (const int level = JsonInt(item, "level"); level > 0)

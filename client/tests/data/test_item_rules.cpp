@@ -194,8 +194,9 @@ TEST_CASE("Rented items have their own rules [data][items][rules]")
 
     CHECK(StoreBan(KrisType, {0, true}));
 
-    CHECK_FALSE(DropBan(ITEM_CHAOS_CARD));
-    CHECK(DropBan(ITEM_CHAOS_CARD, {0, true}));
+    CHECK_FALSE(DropBan(ITEM_DEMON));
+    CHECK(DropBan(ITEM_DEMON, {0, true}));
+    CHECK(DropBan(ITEM_CHAOS_CARD));
 
     CHECK_FALSE(PersonalShopBan(ITEM_DEMON));
     CHECK(PersonalShopBan(ITEM_DEMON, {0, true}));
@@ -512,4 +513,12 @@ TEST_CASE("In Icarus the last flight equipment cannot be taken off [data][items]
     CHECK(CanTakeOff(EQUIPMENT_WING, WD_39KANTURU_3RD, &none, &wings));
     CHECK(RequiresFlight(WD_10HEAVEN));
     CHECK_FALSE(RequiresFlight(WD_39KANTURU_3RD));
+}
+
+TEST_CASE("The rings and pendants which a Jewel of Life raises are the ones with an item option")
+{
+    for (const int number : {8, 9, 12, 13, 21, 22, 23, 24, 25, 26, 27, 28})
+        CHECK(IsJewelryWithOption(MakeItemType(13, number)));
+    for (const int number : {2, 10, 20, 29, 37})
+        CHECK_FALSE(IsJewelryWithOption(MakeItemType(13, number)));
 }

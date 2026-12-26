@@ -265,10 +265,11 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
 
             var dumpPath = Path.Combine(saveDir, "backup-db.sql.tmp");
             bool coinsAgree;
+            var dumpsWhenFixed = new System.Collections.Generic.List<int>();
             try
             {
                 await Task.Delay(300).ConfigureAwait(false);
-                coinsAgree = await ControlEndpoints.RunPgDumpAsync(PgDump(bin), port, TestPassword, dumpPath, CancellationToken.None).ConfigureAwait(false);
+                coinsAgree = await ControlEndpoints.RunPgDumpAsync(PgDump(bin), port, TestPassword, dumpPath, CancellationToken.None, stateFixed: () => dumpsWhenFixed.Add(Directory.GetFiles(saveDir, "backup-db.sql.tmp*").Length)).ConfigureAwait(false);
             }
             finally
             {
@@ -277,6 +278,7 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
             }
 
             Assert.That(coinsAgree, Is.True);
+            Assert.That(dumpsWhenFixed, Is.EqualTo(new[] { 0 }), "the files are copied once, before the first dump is written");
             Assert.That(longest, Is.LessThan(TimeSpan.FromSeconds(5)));
             var backup = ControlOperations.CreateBackupZip(saveDir, dumpPath, utcNow: new DateTimeOffset(2026, 12, 24, 3, 0, 0, TimeSpan.Zero));
             File.Delete(dumpPath);

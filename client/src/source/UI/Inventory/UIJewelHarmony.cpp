@@ -7,6 +7,7 @@
 #include "UIJewelHarmony.h"
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Core/Utilities/StringUtils.h"
+#include "UI/Inventory/HarmonyTopLevels.h"
 
 JewelHarmonyInfo* JewelHarmonyInfo::MakeInfo()
 {
@@ -83,6 +84,10 @@ const wchar_t* JewelHarmonyInfo::OpenJewelHarmonyInfoFile(const std::wstring& fi
             memcpy(m_OptionData[type][option].Zen,
                    entry + sizeof(int) + NAME_SIZE + sizeof(int) + LEVEL_COUNT * sizeof(int),
                    LEVEL_COUNT * sizeof(int));
+
+            // The first option of a kind is number 1.
+            m_OptionData[type][option].HarmonyJewelLevel[14] = kHarmonyTopLevels[type][option].Level14;
+            m_OptionData[type][option].HarmonyJewelLevel[15] = kHarmonyTopLevels[type][option].Level15;
         }
 
         return nullptr;

@@ -14,7 +14,7 @@ using HNMO.PlugIns;
 /// Configurable EN/VI banned and reserved words filter for chat messages and character/guild/account names (ON by default).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Banned Words Filter", Description = "Filters banned and reserved English and Vietnamese words in chat and character, guild, and account names (ON by default).")]
+[Display(Name = nameof(PlugInResources.BannedWordsPlugIn_Name), Description = nameof(PlugInResources.BannedWordsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7F4B2C91-5A18-4D62-B390-8E2C1D4F09A1")]
 public sealed class BannedWordsPlugIn :
     IFeaturePlugIn,
@@ -66,7 +66,7 @@ public sealed class BannedWordsPlugIn :
 
         try
         {
-            return JsonSerializer.Deserialize<BannedWordsConfiguration>(json) ?? new BannedWordsConfiguration();
+            return SavedPlugInSettings.Read<BannedWordsConfiguration>(json) ?? new BannedWordsConfiguration();
         }
         catch (JsonException)
         {
@@ -84,7 +84,17 @@ public sealed class BannedWordsPlugIn :
     public static bool ApplyOneTimeMigration(PlugInConfiguration row)
     {
         ArgumentNullException.ThrowIfNull(row);
-        var cfg = DeserializeConfiguration(row.CustomConfiguration);
+        BannedWordsConfiguration cfg;
+        try
+        {
+            cfg = SavedPlugInSettings.Read<BannedWordsConfiguration>(row.CustomConfiguration) ?? new BannedWordsConfiguration();
+        }
+        catch (JsonException)
+        {
+            // Settings which can't be read stay as they are: the defaults would replace the host's own words.
+            return false;
+        }
+
         if (cfg.Migrated)
         {
             return false;

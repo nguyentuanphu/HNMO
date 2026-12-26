@@ -26,6 +26,11 @@ else
     var c = this._configuration;
     <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
+    @if (!this._givesCoins)
+    {
+        <div class="alert alert-info" id="lucky-no-coins">@L("The cash shop of this season is off, so the winners get no coins, only the items. The amounts of coins stay saved.", "Cash shop của mùa này đang tắt nên người trúng không nhận coin, chỉ nhận vật phẩm. Số coin đã đặt vẫn được giữ.")</div>
+    }
+
     <EventCard Id="lucky" Title="@L("Daily Lucky Number", "Con số may mắn")" About="@L("Players pick a number with the L key; once a day the game draws one.", "Người chơi bấm phím L để chọn số; mỗi ngày trò chơi quay một lần.")" @bind-IsOn="this._isActive" Summary="@this.Summary">
         <ChildContent>
             <div class="event-fields">
@@ -46,14 +51,14 @@ else
     <div class="event-grid mt-3">
         <EventCard Id="lucky-exact" Title="@L("Main prize", "Giải đặc biệt")" About="@L("For the exact number.", "Khi trùng chính xác con số.")" HasSwitch="false" Summary="@this.PrizeSentence(this.ExactOddsPercent(), c.ExactMatchCoins, c.ExactMatchCoinType, c.ExactMatchJewelGroup, c.ExactMatchJewelNumber, c.ExactMatchJewelCount)">
             <ChildContent>
-                <RewardFields Label="@L("The winner gets", "Người thắng nhận")" MostItems="50" @bind-Coins="c.ExactMatchCoins" @bind-CoinType="c.ExactMatchCoinType"
+                <RewardFields Label="@L("The winner gets", "Người thắng nhận")" MostItems="50" GivesCoins="this._givesCoins" @bind-Coins="c.ExactMatchCoins" @bind-CoinType="c.ExactMatchCoinType"
                               ItemGroup="@(c.ExactMatchJewelCount > 0 ? c.ExactMatchJewelGroup : -1)" ItemGroupChanged="@(group => { if (group < 0) { c.ExactMatchJewelCount = 0; } else { c.ExactMatchJewelGroup = group; } })"
                               ItemNumber="(short)c.ExactMatchJewelNumber" ItemNumberChanged="number => c.ExactMatchJewelNumber = number" @bind-ItemCount="c.ExactMatchJewelCount" />
             </ChildContent>
         </EventCard>
         <EventCard Id="lucky-lastdigit" Title="@L("Small prize", "Giải khuyến khích")" About="@L("When only the last digit is right.", "Khi chỉ trùng chữ số cuối.")" @bind-IsOn="c.EnableLastDigitPrize" Summary="@this.PrizeSentence(this.LastDigitOddsPercent(), c.LastDigitCoins, c.LastDigitCoinType, c.LastDigitJewelGroup, c.LastDigitJewelNumber, c.LastDigitJewelCount)">
             <ChildContent>
-                <RewardFields Label="@L("The winner gets", "Người thắng nhận")" MostItems="50" @bind-Coins="c.LastDigitCoins" @bind-CoinType="c.LastDigitCoinType"
+                <RewardFields Label="@L("The winner gets", "Người thắng nhận")" MostItems="50" GivesCoins="this._givesCoins" @bind-Coins="c.LastDigitCoins" @bind-CoinType="c.LastDigitCoinType"
                               ItemGroup="@(c.LastDigitJewelCount > 0 ? c.LastDigitJewelGroup : -1)" ItemGroupChanged="@(group => { if (group < 0) { c.LastDigitJewelCount = 0; } else { c.LastDigitJewelGroup = group; } })"
                               ItemNumber="(short)c.LastDigitJewelNumber" ItemNumberChanged="number => c.LastDigitJewelNumber = number" @bind-ItemCount="c.LastDigitJewelCount" />
             </ChildContent>

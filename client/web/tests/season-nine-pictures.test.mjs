@@ -49,6 +49,26 @@ test('a picture whose sides are no multiple of four keeps its size', () => {
   assert.deepEqual(pixel(picture, 4), [0, 0, 255, 255]);
 });
 
+// A few thin lines of the interface are not packed: 32 bits for each pixel, where the masks say.
+function plain(width, height, pixels, masks = [0xff0000, 0xff00, 0xff, 0xff000000], bits = 32) {
+  const bytes = dds('\0\0\0\0', width, height, pixels);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(80, 0x41, true);
+  view.setUint32(88, bits, true);
+  masks.forEach((mask, i) => view.setUint32(92 + i * 4, mask, true));
+  return bytes;
+}
+
+test('a picture that is not packed is read by its masks', () => {
+  const picture = decodeDds(plain(2, 1, [1, 2, 3, 4, 50, 60, 70, 255]));
+  assert.deepEqual([pixel(picture, 0), pixel(picture, 1)], [[3, 2, 1, 4], [70, 60, 50, 255]]);
+  const swapped = decodeDds(plain(1, 1, [1, 2, 3, 4], [0xff, 0xff00, 0xff0000, 0xff000000]));
+  assert.deepEqual(pixel(swapped, 0), [1, 2, 3, 4]);
+  assert.equal(decodeDds(plain(2, 1, [1, 2, 3, 4])), null);
+  assert.equal(decodeDds(plain(1, 1, [1, 2, 3, 4], [0xf00, 0xf0, 0xf, 0xf000], 16)), null);
+  assert.equal(decodeDds(plain(1, 1, [1, 2, 3, 4], [0x3ff, 0xff00, 0xff0000, 0xff000000])), null);
+});
+
 test('anything else is no picture', () => {
   assert.equal(decodeDds(new Uint8Array(10)), null);
   assert.equal(decodeDds(dds('DX10', 4, 4, COLOURS)), null);

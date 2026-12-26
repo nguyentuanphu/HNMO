@@ -2,6 +2,7 @@
 // D1 00 state answer becomes the subject and state lines, the Enter button's lock and the equipment checks of
 // ValidateEquipmentForEntry; D1 01 is the answer to the entry. Pure logic; the window is ui/kanturuWindow.ts.
 
+import { localText } from '../i18n.js';
 import { format } from './events.js';
 import type { Item } from './inventory.js';
 
@@ -179,9 +180,9 @@ export function kanturuDialog(info: KanturuInfo): KanturuDialog {
   // RenderTexts: the subject (bold) in up to three lines of 52 columns, then each state text the same way, the
   // first green and the others yellow; a text's first line starts a group.
   const lines: KanturuLine[] = [];
-  separateTextIntoLines(subject, 3, 52).forEach((text, index) => lines.push({ text, kind: 'subject', groupStart: index === 0 }));
+  separateTextIntoLines(localText(subject), 3, 52).forEach((text, index) => lines.push({ text, kind: 'subject', groupStart: index === 0 }));
   for (let i = 0; i < count; i++) {
-    separateTextIntoLines(texts[i] ?? '', 3, 52).forEach((text, index) => lines.push({ text, kind: i === 0 ? 'state' : 'note', groupStart: index === 0 }));
+    separateTextIntoLines(localText(texts[i] ?? ''), 3, 52).forEach((text, index) => lines.push({ text, kind: i === 0 ? 'state' : 'note', groupStart: index === 0 }));
   }
   return { lines, enterLocked, state };
 }

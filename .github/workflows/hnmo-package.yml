@@ -482,7 +482,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Setup vcpkg
-        uses: lukka/run-vcpkg@v11
+        uses: lukka/run-vcpkg@c44e6faf1a63061f4191a7cca2814d3873963165 # v11.7
       - name: Build Main.exe (player build)
         shell: cmd
         run: |
