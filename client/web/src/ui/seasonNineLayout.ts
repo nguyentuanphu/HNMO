@@ -6,7 +6,7 @@ import { anchorPath, type FrameArt, type FrameRect, type FrameText, type SeasonN
 import { seasonNineFrame, seasonNinePart } from './seasonNinePictures.js';
 
 /** The windows the web draws from their frames so far; any other keeps the look it has. */
-const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'mix_inventory', 'my_shop', 'purchase_shop']);
+const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'mix_inventory', 'my_shop', 'purchase_shop', 'character_info']);
 
 /** One unit of the frames' canvas (768 high) in reference pixels (480 high). */
 export const SEASON_NINE_UNIT = 480 / 768;
@@ -152,7 +152,12 @@ const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
 .s9w-storage:has(#btn_expand.hidden) #btn_lock { left: 208.5px !important; }
 /* The frame's list has no text field to read a size from: the sockets' lines fill it. */
 .s9w-mix_inventory #socket_list { font-size: 11px !important; line-height: normal !important; padding: 0 !important; }
-.s9w-mix_inventory .socket-row { width: 100%; height: 15.8px; }`;
+.s9w-mix_inventory .socket-row { width: 100%; height: 15.8px; }
+/* The stats' Vietnamese names are longer than the fields before their numbers: they start further left. */
+.s9w-character_info .attr-label:lang(vi) { left: 24px !important; width: 56px !important; }
+.s9w-character_info .level-label:lang(vi) { left: 24px !important; width: 39px !important; }
+/* The frame has no Quest button, which the blinking character button leads to: it stands above the lines on a plate of the frame's. */
+.s9w-character_info #btn_quest { left: 236px; top: 229px; bottom: auto; width: 70px; height: 30px; line-height: 30px; text-align: center; font-size: 12px; color: #d8c8a8; }`;
 
 /**
  * Lays a parsed document out on its frame; returns the window's size in canvas units and the CSS of its bitmaps.
@@ -168,7 +173,11 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
   if (places.missing.length) throw new Error(`${name}: no place for ${places.missing.join(', ')}`);
 
   panel.classList.add('s9-frame', `s9w-${name}`);
-  if (theme.get(`S9Static ${name}.rml`)?.has('*')) panel.classList.add('s9-canvas-text');
+  // Bindings the Season 9 look drops: "<element>=<attributes>"; "*" is every element, for texts on the frame's scale.
+  for (const [key, attributes] of theme.get(`S9Static ${name}.rml`) ?? []) {
+    if (key === '*') { panel.classList.add('s9-canvas-text'); continue; }
+    for (const attribute of attributes.split(/\s+/)) findTarget(xml, panel, key)?.removeAttribute(attribute);
+  }
   Object.assign(panel.style, { width: px(places.rect.width), height: px(places.rect.height) });
 
   const rules: Promise<string>[] = [];
@@ -201,6 +210,15 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
     const over = states.get('over') ?? up;
     buttons.push({ target, rect, states: new Map([['up', up], ['over', over], ['down', states.get('down') ?? over]]) });
     hidden.add(leaf); // the button draws itself
+  }
+
+  // Parts of the frame drawn inside an anchored element, which show and hide with it: "<element>=<path>[+<path>...]".
+  for (const [key, spec] of theme.get(`S9Art ${name}.rml`) ?? []) {
+    const target = findTarget(xml, panel, key), rect = target && targets.get(target);
+    if (!target || !rect) throw new Error(`${name}: no place for the art of ${key}`);
+    const paths = spec.split('+');
+    target.append(...paths.flatMap((path) => frame.art(anchorPath(entry.root, path), hidden)).map((art) => piece(art, rect, '')));
+    for (const path of paths) hidden.add(path);
   }
 
   panel.prepend(...frame.art(entry.root, hidden).map((art) => piece(art, places.rect, '')));

@@ -15,9 +15,12 @@ import { itemCombatValues, loadTooltipData, type TooltipLine } from '../game/ite
 import { loadSkillData, skillInfo } from '../game/skills.js';
 import { BaseClass, characterSheet, type CharacterSheet, type HeroStats, type LineSource, type WornItem } from '../game/characterCalc.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
-import { nativeTextPx, uiScale, dockTop, fittedPanelScale, fittedDockTop } from './nativeText.js';
+import { nativeTextPx, uiScale, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
+import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { translate } from '../i18n.js';
 
 const PANEL_WIDTH = 190; // CHAINFO_WINDOW_WIDTH
+const PANEL_HEIGHT = 429;
 const PVP_NEUTRAL = 3;   // CHARACTER::PK of a player who killed no one
 const REFRESH_MS = 100;  // the desktop syncs every frame; the class/server crossfade needs a steady tick
 
@@ -65,6 +68,12 @@ type StatLines = StatLine[] & { size: number };
 const lines = (list: StatLine[]): StatLines => Object.assign(list, { size: list.length });
 const statLine = (text: string, source: LineSource = 'base', hint = NO_HINT): StatLine => ({ text, source, hint });
 
+/** "Level: 400" as its label and its value (SplitLabelAndValue, GameLogic/SeasonNine/S9FrameLayout.cpp). */
+function labelAndValue(text: string): [string, string] {
+  const colon = text.indexOf(':');
+  return colon < 0 ? [text.trim(), ''] : [text.slice(0, colon).trim(), text.slice(colon + 1).trim()];
+}
+
 /** character_info.rml's data model (CharacterInfoRmlModel). */
 export interface CharacterInfoModel extends RmlModel {
   text_px: number;
@@ -78,6 +87,9 @@ export interface CharacterInfoModel extends RmlModel {
   servername_opacity: number;
   level_text: string;
   levelup_point_text: string;
+  // The same in parts, for the Season 9 frame's fields.
+  level_label: string; level_value: string; resets_text: string;
+  levelup_point_label: string; levelup_point_value: string;
   exp_text: string;
   point_probability_text: string;
   point_text: string;
@@ -157,7 +169,7 @@ export class CharacterWindow {
       text_px: 12, can_level_up: false, show_charisma: options.classIndex === BaseClass.DARK_LORD,
       name_text: options.name, pk_level: PVP_NEUTRAL, classname_text: '', servername_text: options.serverName ?? '',
       classname_opacity: 1, servername_opacity: 0,
-      level_text: '', levelup_point_text: '', exp_text: '', point_probability_text: '', point_text: '',
+      level_text: '', level_label: '', level_value: '', resets_text: '', levelup_point_label: '', levelup_point_value: '', levelup_point_text: '', exp_text: '', point_probability_text: '', point_text: '',
       str_label: T.STR, agi_label: T.AGI, vit_label: T.STA, ene_label: T.ENG, cmd_label: T.Command,
       str_value_text: '', str_value_source: 'base', agi_value_text: '', agi_value_source: 'base',
       vit_value_text: '', vit_value_source: 'base', ene_value_text: '', ene_value_source: 'base',
@@ -215,6 +227,11 @@ export class CharacterWindow {
     doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');
     this.panel = panel;
+    const quest = doc.seasonNine && doc.$('#btn_quest');
+    if (quest) {
+      quest.classList.add('s9-like-btn_pet');
+      quest.append(T.Quest);
+    }
     if (panel) {
       // The theme leaves pointer events to the game (the desktop does its hit tests in C++).
       panel.style.pointerEvents = 'auto';
@@ -251,16 +268,24 @@ export class CharacterWindow {
     this.options.onToggle?.(false);
   }
 
+  /** How wide the window is at the screen's right edge, in reference px: a Season 9 frame is wider than the page's own panel. */
+  get dockedWidth(): number {
+    return this.doc?.seasonNine ? this.doc.seasonNine.width * SEASON_NINE_UNIT : PANEL_WIDTH;
+  }
+
   /** Docks the window at the right edge (the workspace's dock-right column, where it is the first window). */
   place(): void {
     if (!this.doc || !this.panel) return;
     const right = this.options.dockRight?.() ?? 0;
-    const scale = fittedPanelScale(right + PANEL_WIDTH, 429);
+    const frame = this.doc.seasonNine, unit = frame ? SEASON_NINE_UNIT : 1;
+    const width = this.dockedWidth, height = frame ? frame.height * unit : PANEL_HEIGHT;
+    const scale = fittedPanelScale(right + width, height);
     Object.assign(this.panel.style, {
-      left: `${window.innerWidth - (right + PANEL_WIDTH) * scale}px`, top: `${fittedDockTop(429, scale)}px`, transform: `scale(${scale})`,
-      transformOrigin: 'left top',
+      left: `${window.innerWidth - (right + width) * scale}px`,
+      top: `${frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(height, scale)}px`,
+      transform: `scale(${scale * unit})`, transformOrigin: 'left top',
     });
-    this.doc.setScale(scale);
+    this.doc.setScale(scale * unit);
     this.model.text_px = nativeTextPx();
     this.doc.update();
   }
@@ -324,6 +349,11 @@ export class CharacterWindow {
     // BuildTableTexts.
     model.level_text = format(T.LevelUResetsU, stats.level, stats.resets);
     model.levelup_point_text = stats.levelUpPoints > 0 ? format(T.PointD, stats.levelUpPoints) : '';
+    // The Season 9 frame has a field for each part; a part alone has no translation, so the whole line is translated first.
+    const [levelPart = '', resets = ''] = (translate(model.level_text) ?? model.level_text).split('|');
+    [model.level_label, model.level_value] = labelAndValue(levelPart);
+    model.resets_text = resets.trim();
+    [model.levelup_point_label, model.levelup_point_value] = labelAndValue(translate(model.levelup_point_text) ?? model.levelup_point_text);
     model.exp_text = format(T.EXPI64dI64d, stats.experience, stats.nextExperience);
     const hasFruitActivity = stats.usedFruitPoints > 0 || stats.usedNegativeFruitPoints > 0;
     if (hasFruitActivity) {

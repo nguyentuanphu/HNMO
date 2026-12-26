@@ -1221,6 +1221,8 @@ export class ItemWindows {
 
   /** Panels docked at the right edge before these windows (the character window): the bag moves left of them. */
   dockedRight = 0;
+  /** How wide one of them is, in reference pixels: a Season 9 frame is wider than the page's own panels. */
+  dockedRightWidth: () => number = () => PANEL.width;
 
   /** The windows that stand left of the bag, one at a time. */
   private get secondary(): ItemWindow<ItemWindowModel>[] {
@@ -1230,11 +1232,11 @@ export class ItemWindows {
   /** How much of the right edge the open windows take, in reference pixels. */
   get columnsWidth(): number {
     const widths = [this.vault, this.shop, this.trade].map((window) => (window.isOpen ? window.dockedWidth : 0));
-    return this.dockedRight * PANEL.width + (this.bag.isOpen ? this.bag.dockedWidth : 0) + (this.extension.isOpen ? this.extension.dockedWidth : 0) + Math.max(...widths);
+    return this.dockedRight * this.dockedRightWidth() + (this.bag.isOpen ? this.bag.dockedWidth : 0) + (this.extension.isOpen ? this.extension.dockedWidth : 0) + Math.max(...widths);
   }
 
   placeAll(): void {
-    const right = this.dockedRight * PANEL.width;
+    const right = this.dockedRight * this.dockedRightWidth();
     // Each window has its own width: a Season 9 frame is wider than the page's own panels.
     const bagWidth = this.bag.dockedWidth;
     const extWidth = this.extension.isOpen ? this.extension.dockedWidth : 0;
