@@ -267,6 +267,12 @@ public sealed class HostSettings
     public bool ClassicEnabled { get; set; }
 
     /// <summary>
+    /// Gets or sets canonical season keys (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>) hidden from player-facing
+    /// listings (<c>/api/website/launcher-info</c>) and marked <c>visible: false</c> in HVR status without locking host controls.
+    /// </summary>
+    public string[] HiddenSeasons { get; set; } = [];
+
+    /// <summary>
     /// Gets or sets a value indicating whether this install already configured multiple concurrent seasons before 1.0.8
     /// and is grandfathered to continue running and re-saving without requiring an HNMO Hub link (requires valid HMAC signature).
     /// </summary>
@@ -568,6 +574,65 @@ public sealed class HostSettings
         ["Etc/UTC"] = "UTC",
         ["UTC"] = "UTC",
     };
+
+    /// <summary>Gets whether the given season is visible to players and shown in HVR (all four default to <see langword="true"/>).</summary>
+    /// <param name="season">Raw or canonical season key.</param>
+    /// <returns><see langword="false"/> only when explicitly hidden.</returns>
+    public bool IsSeasonVisible(string? season)
+    {
+        if (!HnmoSeasonInstance.TryParse(season, out var key) || this.HiddenSeasons is not { Length: > 0 } hidden)
+        {
+            return true;
+        }
+
+        foreach (var entry in hidden)
+        {
+            if (HnmoSeasonInstance.TryParse(entry, out var hiddenKey)
+                && string.Equals(hiddenKey, key, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Updates whether the given season is shown or hidden in <see cref="HiddenSeasons"/>.</summary>
+    /// <param name="season">Raw or canonical season key.</param>
+    /// <param name="visible"><see langword="true"/> to show; <see langword="false"/> to hide.</param>
+    public void SetSeasonVisible(string? season, bool visible)
+    {
+        if (!HnmoSeasonInstance.TryParse(season, out var key))
+        {
+            return;
+        }
+
+        var next = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (this.HiddenSeasons is { Length: > 0 } current)
+        {
+            foreach (var entry in current)
+            {
+                if (HnmoSeasonInstance.TryParse(entry, out var normalized))
+                {
+                    next.Add(normalized);
+                }
+            }
+        }
+
+        if (visible)
+        {
+            next.Remove(key);
+        }
+        else
+        {
+            next.Add(key);
+        }
+
+        this.HiddenSeasons = HnmoSeasonInstance.AllSeasons
+            .Select(s => s.Key)
+            .Where(next.Contains)
+            .ToArray();
+    }
 
     /// <summary>Creates a season-admission snapshot copying enabled flags and verified grandfather metadata.</summary>
     /// <returns>The copied <see cref="HostSettings"/> instance.</returns>

@@ -39,6 +39,10 @@ internal sealed class HostData
 
     public string? LogoUrl { get; private init; }
 
+    public string WindowTheme { get; private init; } = "green";
+
+    public bool HasCustomBrand { get; private init; }
+
     public string? AccentColor { get; private init; }
 
     public string? BackgroundColor { get; private init; }
@@ -121,6 +125,8 @@ internal sealed class HostData
         {
             GameName = Text(root, "gameName") is { } name && !string.IsNullOrWhiteSpace(name) ? name.Trim() : "HenryN Mu Online",
             LogoUrl = Text(root, "logoUrl"),
+            WindowTheme = HNMO.Tray.HostWindowTheme.NormalizePresetKey(Text(root, "windowTheme")),
+            HasCustomBrand = Flag(root, "hasCustomBrand") == true,
             AccentColor = Text(root, "accentColor"),
             BackgroundColor = Text(root, "backgroundColor"),
             PanelColor = Text(root, "panelColor"),

@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -11,6 +11,8 @@ internal sealed record HostWindowMessageDto(string? Season, string? PlayerName, 
 internal sealed record HostWindowKickDto(string? Season, string PlayerName);
 
 internal sealed record HostWindowToggleDto(bool Enabled);
+
+internal sealed record HostWindowThemeDto(string? Theme);
 
 internal sealed record HostWindowCountdownDto(int Minutes);
 
@@ -853,6 +855,8 @@ internal static class ControlEndpoints
                 interruptedRestoreTime = interruptedRestore?.CreatedSydney,
                 gameName,
                 logoUrl = hostBrand.EffectiveWebsiteLogoUrl,
+                windowTheme = HostWindowColours.ThemeOf(hostSettings),
+                hasCustomBrand = HostWindowColours.BrandOf(hostSettings, saveDir) is not null,
                 accentColor = windowColours.Accent ?? string.Empty,
                 backgroundColor = windowColours.Background ?? string.Empty,
                 panelColor = windowColours.Surface ?? string.Empty,
@@ -1089,6 +1093,55 @@ internal static class ControlEndpoints
 
             HostRecentEvents.Record(body.Enabled ? "Players see the Tailscale address." : "Players no longer see the Tailscale address.", options.SettingsFilePath);
             return Results.Ok(new { ok = true, enabled = body.Enabled });
+        });
+
+        app.MapPost("/api/control/host-window/theme", (HttpContext ctx, HostWindowThemeDto body) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var theme = body.Theme?.Trim().ToLowerInvariant() ?? string.Empty;
+            if (!HostWindowColours.IsTheme(theme))
+            {
+                const string invalidEn = "There is no such colour theme.";
+                const string invalidVi = "Không có bộ màu này.";
+                return Results.Json(new { ok = false, error = "invalid_theme", message = $"{invalidEn} / {invalidVi}", messageEn = invalidEn, messageVi = invalidVi }, statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : Path.Combine(saveDir, "hnmo-settings.json");
+            HostSettings savedSettings;
+            try
+            {
+                var settings = HostSettingsStore.LoadToSave(settingsPath);
+                settings.WindowTheme = theme;
+                HostSettingsStore.Save(settingsPath, settings);
+                savedSettings = settings;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HostSettingsUnreadableException)
+            {
+                logger.LogError(ex, "Could not save the theme of the server launcher.");
+                const string messageEn = "This wasn't saved: the settings file can't be written now. Try again.";
+                const string messageVi = "Chưa lưu được: tệp cài đặt đang không ghi được. Hãy thử lại.";
+                return Results.Json(new { ok = false, error = "settings_not_saved", message = $"{messageEn} / {messageVi}", messageEn, messageVi }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            var windowColours = HostWindowColours.Of(savedSettings, saveDir);
+            var hasCustomBrand = HostWindowColours.BrandOf(savedSettings, saveDir) is not null;
+            HostRecentEvents.Record($"Changed launcher theme to {theme}.", options.SettingsFilePath);
+            return Results.Ok(new
+            {
+                ok = true,
+                theme,
+                hasCustomBrand,
+                accentColor = windowColours.Accent ?? string.Empty,
+                backgroundColor = windowColours.Background ?? string.Empty,
+                panelColor = windowColours.Surface ?? string.Empty,
+                textColor = windowColours.Text ?? string.Empty,
+            });
         });
 
         app.MapPost("/api/control/host-window/weekend-boost", async (HttpContext ctx, HostWindowToggleDto body) =>

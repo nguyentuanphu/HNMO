@@ -30,11 +30,18 @@ internal sealed partial class HostWindow
 
     internal void ApplyBrand(HostData data)
     {
+        this._windowTheme = HostWindowTheme.NormalizePresetKey(data.WindowTheme);
+        this._hasCustomBrand = data.HasCustomBrand;
+        this._themeHint.IsVisible = data.HasCustomBrand;
         var key = $"{data.AccentColor}|{data.BackgroundColor}|{data.PanelColor}|{data.TextColor}";
         if (!string.Equals(this._themeKey, key, StringComparison.Ordinal))
         {
             this._themeKey = key;
             this.ApplyTheme(HostWindowTheme.Resolve(data.AccentColor, data.BackgroundColor, data.PanelColor, data.TextColor));
+        }
+        else
+        {
+            this.ApplyThemeButtons();
         }
 
         this.ApplyLogo(data.LogoUrl);
@@ -145,6 +152,7 @@ internal sealed partial class HostWindow
             nextMuted);
         Ui.Style(this._english, this.Language == "vi" ? ButtonKind.Normal : ButtonKind.Primary, next);
         Ui.Style(this._vietnamese, this.Language == "vi" ? ButtonKind.Primary : ButtonKind.Normal, next);
+        this.ApplyThemeButtons(next);
         this._startBar.Foreground = Ui.GreenFor(next);
         this._startBar.Background = Ui.TrackFor(next);
         this._statusLine.Foreground = Ui.AmberFor(next);
@@ -163,6 +171,15 @@ internal sealed partial class HostWindow
         this._footer.Foreground = nextMuted;
         this._footer.IsVisible = true;
         this.ShowAll();
+    }
+
+    private void ApplyThemeButtons(HostWindowTheme? next = null)
+    {
+        var theme = next ?? this._theme;
+        foreach (var (key, button) in this._themeButtons)
+        {
+            Ui.Style(button, string.Equals(key, this._windowTheme, StringComparison.OrdinalIgnoreCase) ? ButtonKind.Primary : ButtonKind.Normal, theme);
+        }
     }
 
     private void ApplyThemeToAvaloniaTree(

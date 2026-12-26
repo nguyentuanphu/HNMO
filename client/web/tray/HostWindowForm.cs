@@ -176,6 +176,10 @@ internal sealed class HostWindowForm : Form
     private Image? _customLogoImage;
     private HostWindowTheme _theme = HostWindowTheme.Default;
     private string _themeKey = string.Empty;
+    private string _windowTheme = "green";
+    private bool _hasCustomBrand;
+    private readonly Dictionary<string, Button> _themeButtons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Label _themeHintLabel;
     private byte[]? _customLogoBytes;
     private readonly Dictionary<Control, ThemeRole> _themeRoles = [];
     private string _lastVersion = "—";
@@ -781,6 +785,28 @@ internal sealed class HostWindowForm : Form
         langCard.AddRow(langRow);
         AddRow(settings, langCard);
 
+        var themeCard = new CardPanel();
+        themeCard.AddRow(this.CardTitle("Window colour", "Màu cửa sổ"));
+        this._themeHintLabel = this.Hint(
+            "Custom brand colours are currently active and take priority over the preset.",
+            "Màu thương hiệu riêng đang được bật và ưu tiên hơn bộ màu sẵn.");
+        this._themeHintLabel.Visible = false;
+        themeCard.AddRow(this._themeHintLabel);
+        var themeRow = NewFlow();
+        foreach (var preset in HostWindowTheme.Presets)
+        {
+            var p = preset;
+            var btn = this.CreateButton(this.T(p.EnglishName, p.VietnameseName), BgButton, TextLight, ButtonBorder);
+            this.Loc(btn, p.EnglishName, p.VietnameseName);
+            btn.Click += async (_, _) => await this.SetWindowThemeAsync(p.Key).ConfigureAwait(true);
+            this.RegisterAction("settings-theme", btn);
+            this._themeButtons[p.Key] = btn;
+            themeRow.Controls.Add(btn);
+        }
+
+        themeCard.AddRow(themeRow);
+        AddRow(settings, themeCard);
+
         var backupCard = new CardPanel();
         backupCard.AddRow(this.CardTitle("Backups and files", "Sao lưu và tệp"));
         this._backupTotalLabel = NewText(this.T("No backups yet.", "Chưa có bản sao lưu."), 9f, TextMuted);
@@ -856,6 +882,7 @@ internal sealed class HostWindowForm : Form
         this.SelectSection(SectionOverview);
         this.RenderAllLists();
         this.ApplyLanguageButtons();
+        this.ApplyThemeButtons();
         this.UpdateHeaderBadgeAndBanners();
         this.CaptureInitialThemeRoles(this);
         this.ResumeLayout(true);
@@ -1116,6 +1143,11 @@ internal sealed class HostWindowForm : Form
         this._lastVersion = summary.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "—" : "—";
         this._serverTitleLabel.Text = this._gameName;
         this.Text = this._gameName;
+        this._windowTheme = summary.TryGetProperty("windowTheme", out var wt) && wt.ValueKind == JsonValueKind.String
+            ? HostWindowTheme.NormalizePresetKey(wt.GetString())
+            : "green";
+        this._hasCustomBrand = summary.TryGetProperty("hasCustomBrand", out var hcb) && hcb.ValueKind == JsonValueKind.True;
+        this._themeHintLabel.Visible = this._hasCustomBrand;
         this.ApplyBrand(
             summary.TryGetProperty("logoUrl", out var lu) && lu.ValueKind == JsonValueKind.String ? lu.GetString() : null,
             summary.TryGetProperty("accentColor", out var ac) && ac.ValueKind == JsonValueKind.String ? ac.GetString() : null,
@@ -1411,6 +1443,7 @@ internal sealed class HostWindowForm : Form
         this.ApplyHubLinkStatus(this._hubLinked, this._hubMaskedEmail);
         this.FillRestartMinutes();
         this.ApplyLanguageButtons();
+        this.ApplyThemeButtons();
 
         if (this._lastSummary is { } summary)
         {
@@ -1435,6 +1468,14 @@ internal sealed class HostWindowForm : Form
         var vi = this.CurrentLanguage == "vi";
         StyleButton(this._langEnBtn, vi ? ButtonKind.Normal : ButtonKind.Primary, this._theme);
         StyleButton(this._langViBtn, vi ? ButtonKind.Primary : ButtonKind.Normal, this._theme);
+    }
+
+    private void ApplyThemeButtons()
+    {
+        foreach (var (key, btn) in this._themeButtons)
+        {
+            StyleButton(btn, string.Equals(key, this._windowTheme, StringComparison.OrdinalIgnoreCase) ? ButtonKind.Primary : ButtonKind.Normal, this._theme);
+        }
     }
 
     private void FillRestartMinutes()
@@ -2957,6 +2998,37 @@ internal sealed class HostWindowForm : Form
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
 
+    internal async Task SetWindowThemeAsync(string theme)
+    {
+        var key = HostWindowTheme.NormalizePresetKey(theme);
+        var preset = HostWindowTheme.Presets.First(p => string.Equals(p.Key, key, StringComparison.Ordinal));
+        var label = this.T(preset.EnglishName, preset.VietnameseName);
+        await this.RunActionAsync(
+            "settings-theme",
+            this.T($"Applying {label}…", $"Đang đổi sang {label}…"),
+            async () =>
+            {
+                var res = await this.PostAsync("/api/control/host-window/theme", new { theme = key }).ConfigureAwait(true);
+                if (res.Ok)
+                {
+                    this._windowTheme = key;
+                    if (!this._hasCustomBrand)
+                    {
+                        this._themeKey = $"{preset.AccentHex}|{preset.BackgroundHex}|{preset.PanelHex}|{preset.TextHex}";
+                        this.ApplyTheme(HostWindowTheme.ForPreset(key));
+                    }
+                    else
+                    {
+                        this.ApplyThemeButtons();
+                    }
+                }
+
+                return res;
+            },
+            this.T($"Window colour: {label}.", $"Màu cửa sổ: {label}.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
     private async Task MessageAllAsync()
     {
         var text = this.PromptText(this.T("Message all online players", "Nhắn cho tất cả người chơi"));
@@ -4330,6 +4402,10 @@ internal sealed class HostWindowForm : Form
             var resolved = HostWindowTheme.Resolve(accentColor, backgroundColor, panelColor, textColor);
             this.ApplyTheme(resolved);
         }
+        else
+        {
+            this.ApplyThemeButtons();
+        }
 
         this.ApplyLogo(logoUrl);
     }
@@ -4425,6 +4501,7 @@ internal sealed class HostWindowForm : Form
                 nextTextPrimary,
                 nextTextMuted);
             this.ApplyLanguageButtons();
+            this.ApplyThemeButtons();
             this._creditFooterLabel.ForeColor = nextTextMuted;
             this._creditFooterLabel.Visible = true;
             this._creditFooterPanel.Visible = true;

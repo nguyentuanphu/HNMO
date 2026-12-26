@@ -899,6 +899,48 @@ public sealed class HostWindowTests
         return Task.CompletedTask;
     });
 
+    [Test]
+    public Task ThemeChooser_SwitchesAllFivePresetsAndHonoursCustomBrandAsync() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        await session.PollAsync();
+        Assert.That(window.Buttons.ContainsKey("settings-theme"), Is.True);
+        var themeButtons = window.Buttons["settings-theme"];
+        Assert.That(themeButtons.Select(b => b.Content?.ToString()), Is.EqualTo(new[] { "Green", "Blue", "Gold", "Red", "Violet" }));
+
+        window.SetLanguage("vi");
+        Assert.That(themeButtons.Select(b => b.Content?.ToString()), Is.EqualTo(new[] { "Xanh lá", "Xanh dương", "Vàng", "Đỏ", "Tím" }));
+        window.SetLanguage("en");
+
+        var initialBg = ((Avalonia.Media.ISolidColorBrush)window.Background!).Color;
+        var expectedVioletBg = Ui.ToBrush(HostWindowTheme.ForPreset("violet").BgWindow).Color;
+        Click(themeButtons[4]); // Violet
+        await UntilAsync(() =>
+            hnmo.Posts.Any(p => p.Path == "/api/control/host-window/theme" && p.Body.Contains("\"violet\"", StringComparison.Ordinal))
+            && ((Avalonia.Media.ISolidColorBrush)window.Background!).Color == expectedVioletBg,
+            "violet theme saved and applied");
+        var violetBg = ((Avalonia.Media.ISolidColorBrush)window.Background!).Color;
+        Assert.That(violetBg, Is.Not.EqualTo(initialBg));
+        Assert.That(violetBg, Is.EqualTo(expectedVioletBg));
+        await UntilAsync(() => themeButtons.All(b => b.IsEnabled), "theme action finished");
+
+        // Brand priority: custom brand colours override preset visuals even when windowTheme is a preset.
+        hnmo.Summary["windowTheme"] = "blue";
+        hnmo.Summary["hasCustomBrand"] = true;
+        hnmo.Summary["accentColor"] = "#1E40AF";
+        hnmo.Summary["backgroundColor"] = "#F5F7FA";
+        hnmo.Summary["panelColor"] = "#FFFFFF";
+        hnmo.Summary["textColor"] = "#B0B7C3";
+        var expectedBrandBg = Ui.ToBrush(HostWindowTheme.Resolve("#1E40AF", "#F5F7FA", "#FFFFFF", "#B0B7C3").BgWindow).Color;
+        for (var attempt = 0; attempt < 40 && ((Avalonia.Media.ISolidColorBrush)window.Background!).Color != expectedBrandBg; attempt++)
+        {
+            await Task.Delay(25);
+            await session.PollAsync();
+        }
+
+        var lightBrandBg = ((Avalonia.Media.ISolidColorBrush)window.Background!).Color;
+        Assert.That(lightBrandBg, Is.EqualTo(expectedBrandBg));
+    });
+
     private Task RunAsync(string language, Func<FakeHnmo, HostSession, HostWindow, Task> test) => this._session.Dispatch(
         async () =>
         {

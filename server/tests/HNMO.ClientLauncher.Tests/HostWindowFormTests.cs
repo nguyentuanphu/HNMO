@@ -2107,4 +2107,41 @@ public class HostWindowFormTests
             TryDeleteDir(tempDir);
         }
     }
+
+    [Test]
+    public void HostWindow_ThemeButtons_LocalizeAndHighlightActivePreset()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            Assert.That(form.ActionButtons.ContainsKey("settings-theme"), Is.True);
+            var buttons = form.ActionButtons["settings-theme"];
+            Assert.That(buttons.Select(b => b.Text), Is.EqualTo(new[] { "Green", "Blue", "Gold", "Red", "Violet" }));
+
+            form.SetLanguage("vi");
+            Assert.That(buttons.Select(b => b.Text), Is.EqualTo(new[] { "Xanh lá", "Xanh dương", "Vàng", "Đỏ", "Tím" }));
+
+            var initialBg = form.BackColor;
+            using var doc = System.Text.Json.JsonDocument.Parse("""
+                {
+                  "gameName": "HNMO",
+                  "version": "1.0.9",
+                  "windowTheme": "violet",
+                  "hasCustomBrand": false,
+                  "accentColor": "#c4b5fd",
+                  "backgroundColor": "#121018",
+                  "panelColor": "#1a1724",
+                  "textColor": "#f0edf7"
+                }
+                """);
+            form.ApplySummary(doc.RootElement);
+            Assert.That(form.BackColor, Is.Not.EqualTo(initialBg));
+            Assert.That(buttons[4].Font.Bold, Is.True, "violet preset button is highlighted as active");
+            Assert.That(buttons[0].Font.Bold, Is.False);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
 }

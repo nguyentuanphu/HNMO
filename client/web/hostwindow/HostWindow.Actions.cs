@@ -765,4 +765,30 @@ internal sealed partial class HostWindow
             return result;
         },
         this.T("HNMO Hub unlinked.", "Đã hủy liên kết HNMO Hub."));
+
+    private async Task SetWindowThemeAsync(string theme)
+    {
+        var key = HostWindowTheme.NormalizePresetKey(theme);
+        var preset = HostWindowTheme.Presets.First(p => string.Equals(p.Key, key, StringComparison.Ordinal));
+        var label = this.T(preset.EnglishName, preset.VietnameseName);
+        if (await this.RunAsync(
+            "settings-theme",
+            this.T($"Applying {label}…", $"Đang đổi sang {label}…"),
+            () => this.PostAsync("/api/control/host-window/theme", new { theme = key }),
+            this.T($"Window colour: {label}.", $"Màu cửa sổ: {label}.")).ConfigureAwait(true))
+        {
+            this._windowTheme = key;
+            if (!this._hasCustomBrand)
+            {
+                this._themeKey = $"{preset.AccentHex}|{preset.BackgroundHex}|{preset.PanelHex}|{preset.TextHex}";
+                this.ApplyTheme(HostWindowTheme.ForPreset(key));
+            }
+            else
+            {
+                this.ApplyThemeButtons();
+            }
+
+            await this._session.RefreshAsync().ConfigureAwait(true);
+        }
+    }
 }

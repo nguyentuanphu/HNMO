@@ -52,7 +52,27 @@ internal sealed record ControlV2RealmStatus(
     int ConnectServerPort,
     int AdminPort,
     long? UptimeSeconds = null,
-    int CrashRestarts24h = 0);
+    int CrashRestarts24h = 0,
+    bool Visible = true);
+
+/// <summary>Structured crash status exposed inside <c>GET /api/control/v2/status</c>.</summary>
+internal sealed record ControlV2CrashState(
+    bool Crashed,
+    string? ReasonCode = null,
+    string? MessageEn = null,
+    string? MessageVi = null,
+    DateTimeOffset? StoppedAtUtc = null);
+
+/// <summary>Structured host/realm fault diagnostic inside <c>GET /api/control/v2/status</c>.</summary>
+internal sealed record ControlV2FaultEntry(
+    string Code,
+    string? ReasonCode,
+    string Severity,
+    string? Target,
+    string MessageEn,
+    string MessageVi,
+    string? FixEn = null,
+    string? FixVi = null);
 
 /// <summary>
 /// The program with the admin panel and the server list of all seasons, inside <c>GET /api/control/v2/status</c>. Only a host
@@ -112,7 +132,9 @@ internal sealed record ControlV2StatusResponse(
     bool Locked = false,
     bool? AutostartEnabled = null,
     ControlV2Brand? Brand = null,
-    string? Theme = null);
+    string? Theme = null,
+    ControlV2CrashState? CrashState = null,
+    IReadOnlyList<ControlV2FaultEntry>? Faults = null);
 
 /// <summary>The colours which the host chose for this server, inside <c>GET /api/control/v2/status</c>; <see langword="null"/> stands for HNMO's own.</summary>
 internal sealed record ControlV2Brand(string? Accent, string? Background, string? Surface, string? Text);
@@ -613,8 +635,290 @@ internal static class ControlV2Endpoints
         bool locked = false,
         bool? autostartEnabled = null,
         ControlV2Brand? brand = null,
-        string? theme = null)
-        => new(ApiVersion, version, adminUrl, NormalizeWebsiteAdminPath(websiteAdminPath), healthy, uptimeSeconds, disk, lastBackupUtc, crashWatch, updateAvailable, hostWindow, sharedHost is null ? "perSeason" : "shared", sharedHost, realms, locked, autostartEnabled, brand, theme);
+        string? theme = null,
+        ControlV2CrashState? crashState = null,
+        IReadOnlyList<ControlV2FaultEntry>? faults = null)
+        => new(
+            ApiVersion,
+            version,
+            adminUrl,
+            NormalizeWebsiteAdminPath(websiteAdminPath),
+            healthy,
+            uptimeSeconds,
+            disk,
+            lastBackupUtc,
+            crashWatch,
+            updateAvailable,
+            hostWindow,
+            sharedHost is null ? "perSeason" : "shared",
+            sharedHost,
+            realms,
+            locked,
+            autostartEnabled,
+            brand,
+            theme,
+            crashState ?? new ControlV2CrashState(false),
+            faults ?? []);
+
+    internal static string ScrubDiskPaths(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        var scrubbed = System.Text.RegularExpressions.Regex.Replace(
+            text.Trim(),
+            @"(?:[A-Za-z]:[\\/]|\\\\)[^\r\n""'`<>|*?]+",
+            "[path]");
+        scrubbed = System.Text.RegularExpressions.Regex.Replace(
+            scrubbed,
+            @"(?<![:/])/(?:home|Users|var|etc|opt|tmp|mnt|srv|root|Applications|Library)(?:/[^\s""'`,;:)]+)+",
+            "[path]");
+        return scrubbed;
+    }
+
+    internal static (ControlV2CrashState CrashState, List<ControlV2FaultEntry> Faults) BuildCrashStateAndFaults(
+        bool healthy,
+        LauncherOptions options,
+        HostSettings? hostSettings,
+        GameLauncher? launcher,
+        string saveDir,
+        ControlV2DiskSummary disk,
+        IReadOnlyList<ControlV2RealmStatus> realms,
+        ControlV2SharedHostStatus? sharedHost,
+        IReadOnlyList<CrashIncident> incidents,
+        bool probePortOwners = true)
+    {
+        var faults = new List<ControlV2FaultEntry>();
+        var snap = launcher?.GetStartupSnapshot();
+        var lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir);
+        var failedRealms = realms
+            .Where(r => r.Enabled && string.Equals(r.State, "failed", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var interruptedRestore = launcher is { IsRestoreInProgress: false }
+            ? launcher.PruneAndListPendingSnapshots().FirstOrDefault(static s => s.CanRollback)
+            : null;
+        var backupFailure = BackupAlarm.Read(saveDir);
+        var missingS9 = (hostSettings?.SeasonNineEnabled ?? options.SeasonNineEnabled) && !options.SeasonNineDataAvailable;
+
+        if (disk.LowDiskWarning)
+        {
+            var freeGb = Math.Round(disk.FreeBytes / (1024.0 * 1024.0 * 1024.0), 1);
+            faults.Add(new ControlV2FaultEntry(
+                "LOW_DISK_SPACE",
+                "LOW_DISK_SPACE",
+                "warn",
+                "disk",
+                $"Free disk space is low ({freeGb:0.0} GB remaining).",
+                $"Dung lượng trống trên ổ đĩa sắp hết (còn {freeGb:0.0} GB).",
+                "Free up disk space or clear old backups.",
+                "Giải phóng dung lượng ổ đĩa hoặc dọn bớt bản sao lưu cũ."));
+        }
+
+        if (backupFailure is not null)
+        {
+            faults.Add(new ControlV2FaultEntry(
+                "BACKUP_FAILED",
+                "BACKUP_FAILED",
+                "warn",
+                "backup",
+                "The last backup failed.",
+                "Lần sao lưu gần nhất đã thất bại.",
+                "Check disk space and run a manual backup.",
+                "Kiểm tra dung lượng ổ đĩa và chạy sao lưu thủ công."));
+        }
+
+        if (interruptedRestore is not null)
+        {
+            faults.Add(new ControlV2FaultEntry(
+                "INTERRUPTED_RESTORE",
+                "INTERRUPTED_RESTORE",
+                "error",
+                "restore",
+                "A previous backup restore was interrupted.",
+                "Lần khôi phục bản sao lưu trước đã bị gián đoạn.",
+                "Undo or discard the pending restore before starting.",
+                "Hãy hoàn tác hoặc bỏ qua bản khôi phục đang dở trước khi bật."));
+        }
+
+        if (missingS9)
+        {
+            faults.Add(new ControlV2FaultEntry(
+                "MISSING_DATA_S9",
+                "MISSING_DATA_S9",
+                "error",
+                "s9",
+                "Season 9 is enabled, but its data pack is missing.",
+                "Season 9 đang bật nhưng thiếu gói dữ liệu.",
+                "Install the Season 9 data pack or turn Season 9 off.",
+                "Cài gói dữ liệu Season 9 hoặc tắt Season 9."));
+        }
+
+        if (sharedHost is { Running: false, State: "failed" })
+        {
+            faults.Add(new ControlV2FaultEntry(
+                "SHARED_HOST_FAILED",
+                "SHARED_HOST_FAILED",
+                "error",
+                "shared",
+                "The shared host program stopped unexpectedly or failed to start.",
+                "Chương trình máy chủ dùng chung đã dừng đột ngột hoặc không khởi động được.",
+                "Check the logs and restart HNMO.",
+                "Hãy xem nhật ký và khởi động lại HNMO."));
+        }
+
+        foreach (var realm in failedRealms)
+        {
+            faults.Add(new ControlV2FaultEntry(
+                "REALM_FAILED",
+                "REALM_FAILED",
+                "error",
+                realm.Realm,
+                $"{realm.DisplayName} stopped unexpectedly or failed to start.",
+                $"{realm.DisplayName} đã dừng đột ngột hoặc không khởi động được.",
+                $"Check the {realm.DisplayName} logs and restart the realm.",
+                $"Hãy xem nhật ký của {realm.DisplayName} và khởi động lại."));
+        }
+
+        var errorText = ScrubDiskPaths(snap?.Error ?? launcher?.LastError ?? lastShutdown?.Error);
+        var mentionsDb = (lastShutdown is { Ok: false } && (!string.IsNullOrWhiteSpace(lastShutdown.Error) && (lastShutdown.Error.Contains("postgres", StringComparison.OrdinalIgnoreCase) || lastShutdown.Error.Contains("pg_ctl", StringComparison.OrdinalIgnoreCase) || lastShutdown.Error.Contains("database", StringComparison.OrdinalIgnoreCase))))
+            || (snap is { Stage: StartupStage.Failed } && (errorText.Contains("postgres", StringComparison.OrdinalIgnoreCase) || errorText.Contains("pg_ctl", StringComparison.OrdinalIgnoreCase) || errorText.Contains("database", StringComparison.OrdinalIgnoreCase)));
+        if (mentionsDb)
+        {
+            faults.Add(new ControlV2FaultEntry(
+                "DB_START_FAILED",
+                "DB_START_FAILED",
+                "error",
+                "database",
+                errorText.Length > 0 ? errorText : "The PostgreSQL database failed to start or stop cleanly.",
+                "Cơ sở dữ liệu PostgreSQL không khởi động hoặc dừng được an toàn.",
+                "Check PostgreSQL logs and verify database port availability.",
+                "Kiểm tra nhật ký PostgreSQL và cổng cơ sở dữ liệu."));
+        }
+
+        var reportedBlockedPorts = new HashSet<string>(StringComparer.Ordinal);
+        var combinedDiagText = $"{snap?.Error}\n{launcher?.LastError}\n{lastShutdown?.Error}";
+        if (combinedDiagText.Contains("another program uses port", StringComparison.OrdinalIgnoreCase)
+            || combinedDiagText.Contains("portInUse", StringComparison.OrdinalIgnoreCase)
+            || combinedDiagText.Contains("already in use", StringComparison.OrdinalIgnoreCase))
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(combinedDiagText, @"\b(?:port|cổng)\s+(\d{1,5})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var targetPort = match.Success ? match.Groups[1].Value : null;
+            reportedBlockedPorts.Add(targetPort ?? string.Empty);
+            faults.Add(new ControlV2FaultEntry(
+                "PORT_BLOCKED",
+                "PORT_BLOCKED",
+                "error",
+                targetPort,
+                targetPort is not null
+                    ? $"Port {targetPort} is already in use by another program."
+                    : "A required HNMO port is already in use by another program.",
+                targetPort is not null
+                    ? $"Cổng {targetPort} đang bị một chương trình khác chiếm dụng."
+                    : "Một cổng cần thiết của HNMO đang bị chương trình khác chiếm dụng.",
+                "Close the conflicting program and restart HNMO.",
+                "Đóng chương trình đang chiếm cổng rồi khởi động lại HNMO."));
+        }
+        else if (probePortOwners && (!healthy || failedRealms.Count > 0 || snap is { Stage: StartupStage.Failed }))
+        {
+            foreach (var realm in realms.Where(r => r.Enabled && !r.Running))
+            {
+                var target = realm.ConnectServerPort.ToString(CultureInfo.InvariantCulture);
+                if (reportedBlockedPorts.Contains(target))
+                {
+                    continue;
+                }
+
+                if (PortOwner.Describe(realm.ConnectServerPort) is { Length: > 0 } owner)
+                {
+                    reportedBlockedPorts.Add(target);
+                    faults.Add(new ControlV2FaultEntry(
+                        "PORT_BLOCKED",
+                        "PORT_BLOCKED",
+                        "error",
+                        target,
+                        $"Port {realm.ConnectServerPort} for {realm.DisplayName} is used by {ScrubDiskPaths(owner)}.",
+                        $"Cổng {realm.ConnectServerPort} của {realm.DisplayName} đang bị chiếm bởi {ScrubDiskPaths(owner)}.",
+                        "Close the conflicting program and restart HNMO.",
+                        "Đóng chương trình đang chiếm cổng rồi khởi động lại HNMO."));
+                }
+            }
+        }
+
+        // Crash state: reflects active failure or unacknowledged crash while unhealthy/stopped.
+        var latestCrash = incidents
+            .Where(i => !i.Acknowledged)
+            .OrderByDescending(i => i.OccurredAtUtc)
+            .FirstOrDefault();
+
+        ControlV2CrashState crashState;
+        if (mentionsDb)
+        {
+            crashState = new ControlV2CrashState(
+                true,
+                "DB_START_FAILED",
+                errorText.Length > 0 ? errorText : "The PostgreSQL database failed.",
+                !string.IsNullOrWhiteSpace(lastShutdown?.SummaryVi) ? ScrubDiskPaths(lastShutdown.SummaryVi) : "Cơ sở dữ liệu PostgreSQL gặp sự cố.",
+                lastShutdown?.CompletedUtc);
+        }
+        else if (sharedHost is { Running: false, State: "failed" })
+        {
+            crashState = new ControlV2CrashState(
+                true,
+                "SHARED_HOST_FAILED",
+                "The shared host program stopped unexpectedly or failed to start.",
+                "Chương trình máy chủ dùng chung đã dừng đột ngột hoặc không khởi động được.",
+                lastShutdown?.CompletedUtc);
+        }
+        else if (failedRealms.Count > 0)
+        {
+            var first = failedRealms[0];
+            crashState = new ControlV2CrashState(
+                true,
+                "REALM_FAILED",
+                $"{first.DisplayName} stopped unexpectedly or failed to start.",
+                $"{first.DisplayName} đã dừng đột ngột hoặc không khởi động được.",
+                latestCrash?.OccurredAtUtc ?? lastShutdown?.CompletedUtc);
+        }
+        else if (lastShutdown is { Ok: false })
+        {
+            var en = ScrubDiskPaths(!string.IsNullOrWhiteSpace(lastShutdown.SummaryEn) ? lastShutdown.SummaryEn : lastShutdown.Error);
+            var vi = ScrubDiskPaths(!string.IsNullOrWhiteSpace(lastShutdown.SummaryVi) ? lastShutdown.SummaryVi : en);
+            crashState = new ControlV2CrashState(
+                true,
+                reportedBlockedPorts.Count > 0 ? "PORT_BLOCKED" : "SHUTDOWN_FAILED",
+                en.Length > 0 ? en : "HNMO did not stop cleanly.",
+                vi.Length > 0 ? vi : "HNMO chưa dừng được an toàn.",
+                lastShutdown.CompletedUtc);
+        }
+        else if (snap is { Stage: StartupStage.Failed } && !realms.Any(r => r.Enabled && r.Running))
+        {
+            var en = errorText.Length > 0 ? errorText : "HNMO failed during startup.";
+            crashState = new ControlV2CrashState(
+                true,
+                reportedBlockedPorts.Count > 0 ? "PORT_BLOCKED" : "STARTUP_FAILED",
+                en,
+                "HNMO gặp lỗi trong lúc khởi động.");
+        }
+        else if (latestCrash is not null && (!healthy || realms.Any(r => r.Enabled && !r.Running)))
+        {
+            var en = ScrubDiskPaths(latestCrash.SummaryEn);
+            var vi = ScrubDiskPaths(latestCrash.SummaryVi);
+            crashState = new ControlV2CrashState(
+                true,
+                latestCrash.ExitCode != 0 ? $"EXIT_{latestCrash.ExitCode}" : "EXIT",
+                en.Length > 0 ? en : "A game server process exited unexpectedly.",
+                vi.Length > 0 ? vi : "Một tiến trình máy chủ game đã thoát đột ngột.",
+                latestCrash.OccurredAtUtc);
+        }
+        else
+        {
+            crashState = new ControlV2CrashState(false);
+        }
+
+        return (crashState, faults);
+    }
 
     public static ControlV2PlayersResponse BuildPlayersResponse(
         IReadOnlyList<string> realms,
@@ -815,13 +1119,24 @@ internal static class ControlV2Endpoints
             var healthy = !realmRows.Any(r => r.Enabled)
                 || (realmRows.Any(r => r.Enabled && r.Running) && sharedHost is null or { Running: true });
 
+            var diskSummary = new ControlV2DiskSummary(disk.FreeDriveBytes, disk.TotalDriveBytes, disk.SaveBytes, disk.IsLowDisk);
+            var (crashState, faults) = BuildCrashStateAndFaults(
+                healthy,
+                options,
+                hostSettings,
+                launcher,
+                saveDir,
+                diskSummary,
+                realmRows,
+                sharedHost,
+                incidents);
             var payload = BuildStatusResponse(
                 version: updateStatus.Current,
                 adminUrl: adminUrl,
                 websiteAdminPath: websiteAdminPath,
                 healthy: healthy,
                 uptimeSeconds: uptime,
-                disk: new ControlV2DiskSummary(disk.FreeDriveBytes, disk.TotalDriveBytes, disk.SaveBytes, disk.IsLowDisk),
+                disk: diskSummary,
                 lastBackupUtc: backups.Backups.Count > 0 ? backups.Backups[0].CreatedUtc : null,
                 crashWatch: new ControlV2CrashWatchSummary(
                     maint.AutoRestartOnCrash,
@@ -834,7 +1149,9 @@ internal static class ControlV2Endpoints
                 locked: launcher?.IsHostLocked ?? false,
                 autostartEnabled: ControlEndpoints.IsAutoStartEnabled(),
                 brand: HostWindowColours.BrandOf(hostSettings, saveDir),
-                theme: HostWindowColours.ThemeOf(hostSettings));
+                theme: HostWindowColours.ThemeOf(hostSettings),
+                crashState: crashState,
+                faults: faults);
 
             return Results.Ok(payload);
         });
@@ -1019,6 +1336,67 @@ internal static class ControlV2Endpoints
             }
 
             return ToOperationV2Result(op);
+        });
+
+        app.MapPost("/api/control/v2/realms/{realm}/visibility", async (HttpContext ctx, string realm) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
+            {
+                return denied;
+            }
+
+            if (!HnmoSeasonInstance.TryParse(realm, out var normalized))
+            {
+                return InvalidRealmResult();
+            }
+
+            var (doc, readError) = await TryReadJsonObjectAsync(ctx, allowEmpty: false).ConfigureAwait(false);
+            if (readError is not null || doc is null)
+            {
+                return readError ?? InvalidJsonResult();
+            }
+
+            bool visible;
+            using (doc)
+            {
+                if (!doc.RootElement.TryGetProperty("visible", out var visEl)
+                    || visEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    return BuildErrorResult(
+                        StatusCodes.Status400BadRequest,
+                        "invalid_visibility",
+                        "Set visible to true or false.",
+                        "Hãy đặt visible là true hoặc false.");
+                }
+
+                visible = visEl.GetBoolean();
+            }
+
+            var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : Path.Combine(saveDir, HostSettingsStore.FileName);
+            try
+            {
+                var settings = HostSettingsStore.LoadToSave(settingsPath);
+                settings.SetSeasonVisible(normalized, visible);
+                HostSettingsStore.Save(settingsPath, settings);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HostSettingsUnreadableException)
+            {
+                logger.LogError(ex, "Could not save visibility for realm {Realm}.", normalized);
+                return BuildErrorResult(
+                    StatusCodes.Status503ServiceUnavailable,
+                    "settings_not_saved",
+                    "This wasn't saved: the settings file can't be written now. Try again.",
+                    "Chưa lưu được: tệp cài đặt đang không ghi được. Hãy thử lại.");
+            }
+
+            HostRecentEvents.Record(
+                visible
+                    ? $"Made {normalized.ToUpperInvariant()} visible to players via v2 API."
+                    : $"Hid {normalized.ToUpperInvariant()} from players via v2 API.",
+                options.SettingsFilePath);
+            return Results.Ok(new { apiVersion = ApiVersion, ok = true, realm = normalized, visible });
         });
 
         app.MapPost("/api/control/v2/restart", async (HttpContext ctx) =>
@@ -2351,7 +2729,8 @@ internal static class ControlV2Endpoints
                 Math.Clamp(baseConnectPort + descriptor.ConnectPortOffset, 1, 65535),
                 Math.Clamp(baseAdminPort + HnmoSeasonInstance.AdminPortOffsetFor(descriptor.Key, standalone), 1, 65535),
                 uptime,
-                CountCrashRestarts(incidents, descriptor.Key == HnmoSeasonInstance.SeasonSix && !standalone ? null : descriptor.Name)));
+                CountCrashRestarts(incidents, descriptor.Key == HnmoSeasonInstance.SeasonSix && !standalone ? null : descriptor.Name),
+                hostSettings?.IsSeasonVisible(descriptor.Key) ?? true));
         }
 
         return rows;
