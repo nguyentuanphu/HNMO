@@ -48,3 +48,10 @@ mark, .mark {
     animation: hn-reduced-pulse 2.5s ease-in-out infinite !important;
   }
 }
+
+/* Keep Bootstrap .row negative gutters from overflowing .card containers on narrow or zero-padded cards. */
+.card > .row,
+.card > .card-body.row,
+.card-body.p-0 > .row {
+  margin-inline: 0;
+}
