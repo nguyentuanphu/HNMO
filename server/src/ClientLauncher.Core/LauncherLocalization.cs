@@ -101,7 +101,7 @@ public static class LauncherLocalization
             ["ErrorGameMissing"] = ("Game binary (HNMO-game.app / Main) was not found in the client folder. Run Verify & repair game files or reinstall the client.", "Không tìm thấy tệp chạy game (HNMO-game.app / Main) trong thư mục client. Hãy chạy Kiểm tra & sửa tệp game hoặc cài lại client."),
             ["ErrorSaveFailed"] = (
                 "Your servers or settings could not be saved. The file may be read-only or open in another program.",
-                "Không thể lưu danh sách máy chủ hoặc cài đặt. Tệp có thể ở chế độ chỉ đọc hoặc đang được chương trình khác mở."),
+                "Không thể lưu danh sách server hoặc cài đặt. Tệp có thể ở chế độ chỉ đọc hoặc đang được chương trình khác mở."),
             ["ErrorLaunchFailed"] = ("Unable to start the game client: {0}", "Không thể khởi chạy game: {0}"),
             ["ProgressVerifying"] = ("Verifying game files ({0}%)…", "Đang kiểm tra tệp game ({0}%)…"),
             ["ProgressDownloading"] = ("Downloading update ({0}%)…", "Đang tải bản cập nhật ({0}%)…"),

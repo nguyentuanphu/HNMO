@@ -1,10 +1,12 @@
-﻿// <copyright file="Launcher.cs" company="HNMO">
+// <copyright file="Launcher.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
 namespace HNMO.ClientLauncher;
 
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -83,6 +85,12 @@ public class Launcher : ILauncher
     /// which only older clients read, is a best effort: the launcher runs without elevation (asInvoker).
     /// </summary>
     public bool IsRegistryOptional { get; set; }
+
+    /// <summary>Gets or sets the process starter delegate used to start the game process (test seam).</summary>
+    internal Func<ProcessStartInfo, Process?> ProcessStarter { get; set; } = Process.Start;
+
+    /// <summary>Gets or sets an optional error display delegate (test seam replacing <see cref="MessageBox.Show(string, string, MessageBoxButtons, MessageBoxIcon)"/>).</summary>
+    internal Action<string, string>? ErrorPresenter { get; set; }
 
     /// <summary>
     /// Builds the command line arguments for main.exe, one entry each: <c>connect /u&lt;host&gt; /p&lt;port&gt;</c>.
@@ -263,7 +271,7 @@ public class Launcher : ILauncher
 
         try
         {
-            Process.Start(CreateStartInfo(
+            var process = this.ProcessStarter(CreateStartInfo(
                 this.MainExePath!,
                 clientHost,
                 this.HostPort,
@@ -271,6 +279,14 @@ public class Launcher : ILauncher
                 this.LoginTicket,
                 this.HostName,
                 this.Realm));
+            if (process is null)
+            {
+                this.ShowError("LaunchFailedNull");
+            }
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            this.ShowErrorMessage(FormatLaunchFailureMessage(ex, this.Language));
         }
         finally
         {
@@ -281,12 +297,52 @@ public class Launcher : ILauncher
         }
     }
 
+    /// <summary>Formats a localized user-facing error message when starting the game fails directly.</summary>
+    /// <param name="exception">The exception thrown when starting the process.</param>
+    /// <param name="language">Target UI language (<c>en</c> or <c>vi</c>).</param>
+    /// <returns>Clear localized error message.</returns>
+    internal static string FormatLaunchFailureMessage(Exception exception, string language)
+    {
+        if (exception is FileNotFoundException or DirectoryNotFoundException
+            || exception is Win32Exception { NativeErrorCode: 2 or 3 })
+        {
+            return LauncherLocalization.Get("LaunchNoGame", language);
+        }
+
+        if (exception is Win32Exception { NativeErrorCode: 740 })
+        {
+            return LauncherLocalization.Get("LaunchElevationRequired", language);
+        }
+
+        if (exception is UnauthorizedAccessException
+            || exception is Win32Exception { NativeErrorCode: 5 or 225 or 226 or 1260 or 4551 })
+        {
+            return string.Format(
+                CultureInfo.CurrentCulture,
+                LauncherLocalization.Get("LaunchBlockedOrDenied", language),
+                exception.Message);
+        }
+
+        return string.Format(
+            CultureInfo.CurrentCulture,
+            LauncherLocalization.Get("LaunchFailed", language),
+            exception.Message);
+    }
+
     private void ShowError(string key, params object[] arguments) =>
-        MessageBox.Show(
-            string.Format(System.Globalization.CultureInfo.CurrentCulture, LauncherLocalization.Get(key, this.Language), arguments),
-            LauncherLocalization.Get("LaunchErrorTitle", this.Language),
-            MessageBoxButtons.OK,
-            MessageBoxIcon.Error);
+        this.ShowErrorMessage(string.Format(CultureInfo.CurrentCulture, LauncherLocalization.Get(key, this.Language), arguments));
+
+    private void ShowErrorMessage(string message)
+    {
+        var title = LauncherLocalization.Get("LaunchErrorTitle", this.Language);
+        if (this.ErrorPresenter is not null)
+        {
+            this.ErrorPresenter(title, message);
+            return;
+        }
+
+        MessageBox.Show(message, title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+    }
 
     private static bool IsBidiFormatCodePoint(int codePoint) =>
         codePoint == 0x061C

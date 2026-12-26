@@ -150,4 +150,90 @@ internal class LaunchArgumentsTest
             Directory.Delete(launcherDirectory, recursive: true);
         }
     }
+
+    /// <summary>
+    /// Starting an unstartable game file shows a clear error message instead of failing silently or throwing, and clears sensitive handoff fields.
+    /// </summary>
+    [Test]
+    public void LaunchClient_UnstartableFile_ShowsClearErrorAndClearsSecrets()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-unstartable-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var brokenExe = Path.Combine(tempDir, "Main.exe");
+            File.WriteAllText(brokenExe, "not a valid windows executable");
+
+            string? capturedTitle = null;
+            string? capturedMessage = null;
+            var launcher = new Launcher
+            {
+                HostAddress = "127.0.0.1",
+                HostPort = 44406,
+                MainExePath = brokenExe,
+                IsRegistryOptional = true,
+                LoginUsername = "player1",
+                LoginTicket = "secret-ticket",
+                HostName = "Test Server",
+                Realm = "s6",
+                Language = "en",
+                ErrorPresenter = (title, message) =>
+                {
+                    capturedTitle = title;
+                    capturedMessage = message;
+                },
+            };
+
+            Assert.DoesNotThrow(() => launcher.LaunchClient());
+            Assert.That(capturedTitle, Is.EqualTo(LauncherLocalization.Get("LaunchErrorTitle", "en")));
+            Assert.That(capturedMessage, Is.Not.Null.And.Not.Empty);
+            Assert.That(launcher.LoginUsername, Is.Null);
+            Assert.That(launcher.LoginTicket, Is.Null);
+            Assert.That(launcher.HostName, Is.Null);
+            Assert.That(launcher.Realm, Is.Null);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Direct start failure messages clearly explain files marked as downloaded or requiring administrator rights in EN and VI.
+    /// </summary>
+    [Test]
+    public void LaunchClient_BlockedDownloadedAndElevationErrors_ShowClearMessagesInEnAndVi()
+    {
+        var blockedEn = Launcher.FormatLaunchFailureMessage(new System.ComponentModel.Win32Exception(5, "Access is denied"), "en");
+        var blockedVi = Launcher.FormatLaunchFailureMessage(new System.ComponentModel.Win32Exception(225, "Blocked"), "vi");
+        var elevatedEn = Launcher.FormatLaunchFailureMessage(new System.ComponentModel.Win32Exception(740, "Requires elevation"), "en");
+        var elevatedVi = Launcher.FormatLaunchFailureMessage(new System.ComponentModel.Win32Exception(740, "Requires elevation"), "vi");
+
+        Assert.That(blockedEn, Does.Contain("downloaded").And.Contain("Unblock"));
+        Assert.That(blockedVi, Does.Contain("Windows").And.Contain("Unblock"));
+        Assert.That(elevatedEn, Does.Contain("administrator rights"));
+        Assert.That(elevatedVi, Does.Contain("quyền quản trị"));
+
+        string? nullTitle = null;
+        string? nullMsg = null;
+        var launcher = new Launcher
+        {
+            HostAddress = "127.0.0.1",
+            HostPort = 44406,
+            MainExePath = Path.Combine(Path.GetTempPath(), "Main.exe"),
+            IsRegistryOptional = true,
+            Realm = "s6",
+            Language = "vi",
+            ProcessStarter = _ => null,
+            ErrorPresenter = (t, m) =>
+            {
+                nullTitle = t;
+                nullMsg = m;
+            },
+        };
+
+        launcher.LaunchClient();
+        Assert.That(nullTitle, Is.EqualTo(LauncherLocalization.Get("LaunchErrorTitle", "vi")));
+        Assert.That(nullMsg, Is.EqualTo(LauncherLocalization.Get("LaunchFailedNull", "vi")));
+    }
 }

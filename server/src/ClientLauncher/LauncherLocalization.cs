@@ -101,7 +101,7 @@ public static class LauncherLocalization
         ["ClientSupportTitle"] = ("Client support", "Hỗ trợ client"),
         ["RepairFilesDetail"] = ("Verify local installation and data files", "Kiểm tra dữ liệu cài đặt trên máy"),
         ["ReportProblemDetail"] = ("Create a local diagnostic zip package", "Tạo gói chẩn đoán lỗi trên máy"),
-        ["ServerListActionsTitle"] = ("Server list", "Danh sách máy chủ"),
+        ["ServerListActionsTitle"] = ("Server list", "Danh sách server"),
         ["AddServerShort"] = ("Add server", "Thêm máy chủ"),
         ["AddServerDetail"] = ("Save a server web address", "Lưu địa chỉ máy chủ của bạn bè"),
         ["EditServerShort"] = ("Edit server", "Sửa máy chủ"),
@@ -111,7 +111,7 @@ public static class LauncherLocalization
         ["ServerNameLabel"] = ("Server name:", "Tên máy chủ:"),
         ["ServerUrlLabel"] = ("Server website URL:", "URL trang web máy chủ:"),
         ["InvalidServerUrlError"] = ("Please enter a valid http:// or https:// server URL.", "Vui lòng nhập URL máy chủ http:// hoặc https:// hợp lệ."),
-        ["RemoveServerConfirm"] = ("Remove \"{0}\" from saved servers?", "Xóa \"{0}\" khỏi danh sách máy chủ đã lưu?"),
+        ["RemoveServerConfirm"] = ("Remove \"{0}\" from saved servers?", "Xóa \"{0}\" khỏi danh sách server đã lưu?"),
         ["ScanLan"] = ("Scan LAN", "Dò mạng LAN"),
         ["RescanLan"] = ("Scan LAN again", "Dò lại mạng LAN"),
         ["ScanLanDetail"] = ("Find servers on your local network", "Tìm máy chủ cùng mạng nội bộ"),
@@ -133,13 +133,25 @@ public static class LauncherLocalization
         ["UpdateNoSource"] = ("No signed update server or hub URL is available for this server.", "Chưa có nguồn cập nhật có chữ ký hợp lệ cho máy chủ này."),
         ["SettingsSaveWarningTitle"] = ("Settings warning", "Cảnh báo cài đặt"),
         ["SettingsSaveWarningBody"] = ("Your game settings could not be saved. Please try again.\n{0}", "Không thể lưu cài đặt trò chơi. Vui lòng thử lại.\n{0}"),
-        ["ServersSaveFailed"] = ("The server list could not be saved: {0}", "Không thể lưu danh sách máy chủ: {0}"),
+        ["ServersSaveFailed"] = ("The server list could not be saved: {0}", "Không thể lưu danh sách server: {0}"),
         ["LoginSaveFailed"] = ("Your login could not be saved. You can still play.\n{0}", "Không thể lưu thông tin đăng nhập. Bạn vẫn có thể vào game.\n{0}"),
         ["LaunchErrorTitle"] = ("Can't start the game", "Không thể mở game"),
-        ["LaunchNoHost"] = ("The server has no address.", "Máy chủ chưa có địa chỉ."),
+        ["LaunchNoHost"] = ("The server has no address.", "Server chưa có địa chỉ."),
         ["LaunchNoGame"] = ("The game file was not found. Run Repair files from Support.", "Không tìm thấy tệp game. Hãy chạy Sửa lỗi tệp game trong mục Hỗ trợ."),
         ["LaunchBadHost"] = ("The game can't use the address \"{0}\".", "Game không thể dùng địa chỉ \"{0}\"."),
         ["LaunchUnknownHost"] = ("The address \"{0}\" was not found. Check the address and your connection.", "Không tìm thấy địa chỉ \"{0}\". Hãy kiểm tra địa chỉ và kết nối mạng."),
+        ["LaunchElevationRequired"] = (
+            "The game file requires administrator rights, so HNMO could not start it directly. Open the game file's Properties → Compatibility and turn off \"Run this program as an administrator\", or start HNMO as administrator.",
+            "Tệp game đang yêu cầu quyền quản trị (administrator) nên HNMO không thể mở trực tiếp. Hãy mở Thuộc tính (Properties) → Tương thích (Compatibility) của tệp game và tắt \"Chạy với quyền quản trị\", hoặc mở HNMO với quyền quản trị."),
+        ["LaunchBlockedOrDenied"] = (
+            "Windows or your antivirus blocked starting the game file ({0}). If Windows marked the file as downloaded from the internet, right-click the game file → Properties and tick Unblock if shown, check Windows Security, or run Repair files from Support.",
+            "Windows hoặc phần mềm diệt virus đã chặn mở tệp game ({0}). Nếu Windows đánh dấu tệp tải từ internet, hãy chuột phải vào tệp game → Thuộc tính (Properties) và tích Bỏ chặn (Unblock) nếu có, kiểm tra Bảo mật Windows, hoặc chạy Sửa lỗi tệp game trong mục Hỗ trợ."),
+        ["LaunchFailed"] = (
+            "The game could not be started: {0}",
+            "Không thể mở game: {0}"),
+        ["LaunchFailedNull"] = (
+            "The game did not start. Check the game file or run Repair files from Support.",
+            "Game không khởi chạy được. Hãy kiểm tra tệp game hoặc chạy Sửa lỗi tệp game trong mục Hỗ trợ."),
     };
 
     /// <summary>Gets a localized string for <paramref name="key"/> in <paramref name="language"/> (<c>en</c> or <c>vi</c>).</summary>
