@@ -285,6 +285,9 @@ body { --item-cell: 26px; }
 /* The character's level line: its label, its number (in the S9 level box) and the resets part apart. */
 .s9w-character_info .level-text { display: none; }
 .s9-frame .level-label, .s9-frame .level-value { color: #e8b850; font-weight: bold; }
+/* The Vietnamese names of the attributes are longer than the fields before their numbers: they start
+   further left, up to the frame's edge. The fields' own places are set inline, so the box grows by its least width. */
+.s9-frame.lang-vi .attr-label { min-width: 56px; transform: translateX(-19px); }
 .s9-frame .resets-text { color: #c8c0b0; }
 
 /* The gens info (gens_ranking.rml, themes/s9/gens_ranking.rml): its lines on the S9 fields at their font size,
