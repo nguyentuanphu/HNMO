@@ -18,6 +18,8 @@
 
 import { openDocument, type RmlDocument, type RmlModel } from '../ui/rml.js';
 import { hudScale, nativeTextPx } from '../ui/nativeText.js';
+import { SEASON_NINE_CANVAS_HEIGHT, SEASON_NINE_UNIT } from '../ui/seasonNineLayout.js';
+import { currentLanguage, localText, onLanguageChange } from '../i18n.js';
 import { blockedNames, CHAT_LINES_BOUNDS, CHAT_WIDTH_BOUNDS, type ChatWindowSize, filterWords, type HistoryOwner, isBlocked, loadChatSize, loadHistory, saveChatSize, saveHistory, setBlocked } from './chatExtras.js';
 
 /** How a message shows: said (in public, to the party, guild, alliance or Gens), whispered, from the game, or from a game master. */
@@ -50,6 +52,10 @@ const HINTS = [
   'Regular chat', 'Party chat', 'Guild chat', 'Gens chat on/off', 'Whisper block on/off', 'System message pop-up',
   'Chat display on/off (F2)', 'Chat window background on/off (F5)', 'Size adjustment (F4)', 'Transparency adjustment',
 ];
+
+/** The words on the Season 9 bar's first seven buttons (label_0 ...), as the desktop client's; its own short Vietnamese ones where the usual word is too long. */
+const LABELS: [english: string, vietnamese?: string][] = [['Normal', 'Thường'], ['Party'], ['Guild'], ['Gens'], ['Whisper'], ['System'], ['Chat', 'Chat']];
+const buttonLabel = ([english, vietnamese]: (typeof LABELS)[number]): string => (vietnamese && currentLanguage() === 'vi' ? vietnamese : localText(english));
 
 interface InputModel extends RmlModel {
   chat_text: string; whisper_id: string; input_msg_type: number;
@@ -124,6 +130,7 @@ export class Chat {
       chat_text: '', whisper_id: '', input_msg_type: 0,
       block_whisper: false, show_system: true, show_chat_log: true, show_frame: false, whisper_send: true,
       ...Object.fromEntries(HINTS.map((hint, index) => [`hint_${index}`, hint])),
+      ...Object.fromEntries(LABELS.map((label, index) => [`label_${index}`, buttonLabel(label)])),
       chat_set_type: (type: number) => { this.inputModel.input_msg_type = type; click(); },
       chat_toggle_whisper_block: () => { this.inputModel.block_whisper = !this.inputModel.block_whisper; click(); },
       chat_toggle_system: () => { this.inputModel.show_system = !this.inputModel.show_system; this.sync(); click(); },
@@ -136,6 +143,7 @@ export class Chat {
     this.systemModel = { lines: [], back_alpha: 0.6, text_px: 11 };
     window.addEventListener('keydown', (event) => this.onKey(event), true);
     window.addEventListener('resize', () => this.place());
+    onLanguageChange(() => this.syncLabels());
     // The pointed line (only a line with a name) and a right click on it (UpdatePointedLine).
     window.addEventListener('pointermove', (event) => this.point(event.clientX, event.clientY), { passive: true });
     window.addEventListener('mousedown', (event) => {
@@ -312,8 +320,15 @@ export class Chat {
     const field = this.input.$<HTMLInputElement>('#chat_field');
     if (field) field.value = '';
     this.sync();
+    this.onOpen();
     field?.focus(); // at once, so a phone's keyboard opens from the tap
   }
+
+  /** The input box opened; the Season 9 bar then closes the skill list, which stands at the same place. */
+  onOpen: () => void = () => undefined;
+
+  /** Whether the chat has the Season 9 bar. */
+  get seasonNine(): boolean { return Boolean(this.input?.seasonNine); }
 
   /** Closes the input box (ClosingProcess: the frame goes too). */
   close(): void {
@@ -370,6 +385,7 @@ export class Chat {
       const hint = button.getAttribute('data-hint');
       if (hint) button.title = hint;
     }
+    this.syncLabels();
     // The fields are the game's flat boxes, not the browser's (no padding, frame or focus ring).
     const fieldStyle = document.createElement('style');
     fieldStyle.textContent = 'input.text-field { padding: 0 2px; margin: 0; border: 0; outline: none; box-sizing: border-box; font: inherit; } input.text-field:disabled { opacity: .45; }';
@@ -393,9 +409,31 @@ export class Chat {
     this.sync(true);
   }
 
+  // The Season 9 bar's buttons carry their words: already in the player's language, so not translated once more.
+  private syncLabels(): void {
+    if (!this.input || !this.seasonNine) return;
+    LABELS.forEach((_, index) => {
+      this.inputModel[`label_${index}`] = '';
+      const button = this.input!.root.querySelectorAll<HTMLElement>('.cib-btn')[index];
+      button?.setAttribute('data-no-i18n', '');
+      if (button) button.title = localText(HINTS[index]);
+    });
+    this.input.update();
+    LABELS.forEach((label, index) => { this.inputModel[`label_${index}`] = buttonLabel(label); });
+    this.input.update();
+  }
+
   // The roots stand for the 640 x 480 screen, scaled to the window, like the HUD under them.
   private place(): void {
     const base = hudScale();
+    // The Season 9 bar is laid out in its frame's units, at its own height above the canvas's lower edge; the log ends above it.
+    const frame = this.input?.seasonNine, bar = this.input?.$('#panel');
+    if (frame && bar) {
+      const bottom = (SEASON_NINE_CANVAS_HEIGHT - frame.top - frame.height) * SEASON_NINE_UNIT;
+      Object.assign(bar.style, { left: '0', top: 'auto', bottom: `${bottom}px`, transform: `scale(${SEASON_NINE_UNIT})`, transformOrigin: '0 100%' });
+      const log = this.log?.$('#panel');
+      if (log) log.style.bottom = `${bottom + frame.height * SEASON_NINE_UNIT + 2}px`;
+    }
     // Touch screens: the chat bar and the log larger (a finger and the phone's keyboard), as wide as fits.
     const touch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
     const large = touch ? Math.min(base * 1.6, window.innerWidth / 290) : base;
@@ -410,7 +448,11 @@ export class Chat {
       // The lines are the native text size (NativeTextPx: 11 to 16 screen pixels, growing slower than the
       // windows), not the window's scale: the document is scaled, so the size is given over the scale.
       const textPx = Math.round(nativeTextPx() / scale * 100) / 100;
-      if (doc === this.log) this.logModel.text_px = textPx;
+      if (doc === this.log) {
+        this.logModel.text_px = textPx;
+        doc.root.classList.toggle('s9-chat', this.seasonNine);
+        doc.root.style.setProperty('--chat-text', `${textPx}px`);
+      }
       if (doc === this.systemLog) this.systemModel.text_px = textPx;
       // A chat line is the text's height, the next one a row (15) below (SyncNativeLineGeometry); the system
       // log's row is the text's height and a fifth (CSystemLogWindow::SyncNativeGeometry).
@@ -421,6 +463,7 @@ export class Chat {
     if (this.measure) this.measure.style.fontSize = `calc(${this.logModel.text_px}px * var(--hnmo-text-scale, 1))`;
     this.log?.update();
     this.systemLog?.update();
+    this.placeTabs();
   }
 
   private shown(): Message[] {
@@ -486,6 +529,8 @@ export class Chat {
       #hnmo_tabs button { all: unset; cursor: pointer; padding: 1px 6px; background: rgba(0,0,0,.6); color: #c8c8c8; border: 1px solid rgba(160,130,70,.6); border-bottom: 0; border-radius: 3px 3px 0 0; }
       #hnmo_tabs button.on { color: #ffd986; background: rgba(40,28,10,.85); }
       #hnmo_tabs button .count { color: #ff8060; margin-left: 3px; }
+      .s9-chat #hnmo_tabs { font: inherit; font-size: calc(var(--chat-text) * var(--hnmo-text-scale, 1)); }
+      .s9-chat #hnmo_tabs button { white-space: nowrap; line-height: 1.25; }
       #hnmo_chat_corner { position: absolute; right: 0; top: 0; width: 12px; height: 12px; cursor: nesw-resize; pointer-events: auto; z-index: 5; background: linear-gradient(225deg, rgba(255,217,134,.75) 0 4px, transparent 4px); }
       #hnmo_chat_corner[hidden] { display: none; }
     `;
@@ -506,7 +551,7 @@ export class Chat {
   private syncTabs(): void {
     const bar = this.tabBar;
     if (!bar) return;
-    bar.hidden = !(this.open || this.logModel.show_frame || this.tab !== 0);
+    bar.hidden = !(this.open || this.logModel.show_frame || (this.tab !== 0 && !this.seasonNine));
     bar.replaceChildren(...TABS.map((tab, index) => {
       const button = document.createElement('button');
       button.type = 'button';
@@ -521,6 +566,16 @@ export class Chat {
       button.addEventListener('click', () => { this.setTab(index); this.options.click?.(); });
       return button;
     }));
+    this.placeTabs();
+  }
+
+  // Season 9: the tabs stand right over the first line shown, however few there are.
+  private placeTabs(): void {
+    const bar = this.tabBar, panel = this.log?.$('#panel'), first = this.log?.$('.chat-line');
+    if (!this.seasonNine || !bar || bar.hidden || !panel) return;
+    const box = panel.getBoundingClientRect(), scale = box.height / (panel.offsetHeight || 1);
+    const top = first && !this.logModel.show_frame ? Math.max(box.top, first.getBoundingClientRect().top) : box.top;
+    bar.style.bottom = scale > 0 ? `${(box.bottom - top) / scale}px` : '100%';
   }
 
   private openMenu(name: string, x: number, y: number): void {
