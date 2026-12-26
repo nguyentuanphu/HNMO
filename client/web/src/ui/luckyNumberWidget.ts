@@ -38,9 +38,11 @@ export function mountLuckyNumberWidget(
       return;
     }
 
+    const locale = vi ? 'vi-VN' : 'en-US';
     const cost = Math.max(0, Number(data.entryCostZen ?? 0));
+    const formattedCost = cost.toLocaleString(locale);
     const feeText = cost > 0
-      ? (vi ? `Phí: ${cost.toLocaleString()} Zen` : `Fee: ${cost.toLocaleString()} Zen`)
+      ? (vi ? `Phí: ${formattedCost} Zen` : `Fee: ${formattedCost} Zen`)
       : (vi ? 'Miễn phí' : 'Free');
 
     const heading = document.createElement('h3');
@@ -58,34 +60,40 @@ export function mountLuckyNumberWidget(
     }
 
     if (data.myPicks.length < data.maxPicksPerDay) {
-      const form = document.createElement('form');
-      const input = document.createElement('input');
-      input.type = 'number';
-      input.min = String(data.minNumber);
-      input.max = String(data.maxNumber);
-      const btn = document.createElement('button');
-      btn.type = 'submit';
-      btn.textContent = cost > 0
-        ? (vi ? `Chọn (${cost.toLocaleString()} Zen)` : `Pick (${cost.toLocaleString()} Zen)`)
-        : (vi ? 'Chọn số' : 'Pick number');
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const num = Number.parseInt(input.value, 10);
-        if (Number.isNaN(num)) return;
-        btn.disabled = true;
-        try {
-          await fetch('/portal/lucky-number/pick', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ loginName: creds.loginName, password: creds.password, number: num }),
-          });
-          await refresh();
-        } finally {
-          btn.disabled = false;
-        }
-      });
-      form.append(input, btn);
-      container.append(form);
+      if (cost > 0) {
+        const gameOnly = document.createElement('p');
+        gameOnly.textContent = vi
+          ? `Mỗi lượt chọn tốn ${formattedCost} Zen, hãy chọn trong game`
+          : `A pick costs ${formattedCost} Zen, please pick in the game`;
+        container.append(gameOnly);
+      } else {
+        const form = document.createElement('form');
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.min = String(data.minNumber);
+        input.max = String(data.maxNumber);
+        const btn = document.createElement('button');
+        btn.type = 'submit';
+        btn.textContent = vi ? 'Chọn số' : 'Pick number';
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const num = Number.parseInt(input.value, 10);
+          if (Number.isNaN(num)) return;
+          btn.disabled = true;
+          try {
+            await fetch('/portal/lucky-number/pick', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ loginName: creds.loginName, password: creds.password, number: num }),
+            });
+            await refresh();
+          } finally {
+            btn.disabled = false;
+          }
+        });
+        form.append(input, btn);
+        container.append(form);
+      }
     }
   };
 

@@ -80,33 +80,40 @@ test('luckyNumberWidget displays the Zen fee before submitting in EN and VI (and
     const refresh = mountLuckyNumberWidget(dom.container, () => ({ loginName: 'p1', password: 'pw', language: 'en' }));
     await new Promise((r) => setImmediate(r));
     let tree = dom.container.textTree();
-    assert.match(tree, /50[,.]000\s*Zen/);
-    assert.match(tree, /Pick \(50[,.]000 Zen\)/);
+    assert.match(tree, /Fee:\s*50,000\s*Zen/);
+    assert.match(tree, /A pick costs 50,000 Zen, please pick in the game/);
+    assert.equal(dom.container.findAll((n) => n.tagName === 'BUTTON' || n.tagName === 'FORM').length, 0, 'no pick button when price > 0');
     assert.equal(posted.filter((u) => u.endsWith('/pick')).length, 0, 'fee must show before picking');
 
     // Switch to Vietnamese
     const refreshVi = mountLuckyNumberWidget(dom.container, () => ({ loginName: 'p1', password: 'pw', language: 'vi' }));
     await new Promise((r) => setImmediate(r));
     tree = dom.container.textTree();
-    assert.match(tree, /Phí:\s*50[,.]000\s*Zen/);
-    assert.match(tree, /Chọn \(50[,.]000 Zen\)/);
+    assert.match(tree, /Phí:\s*50\.000\s*Zen/);
+    assert.match(tree, /Mỗi lượt chọn tốn 50\.000 Zen, hãy chọn trong game/);
+    assert.equal(dom.container.findAll((n) => n.tagName === 'BUTTON' || n.tagName === 'FORM').length, 0, 'no pick button in VI when price > 0');
 
-    // Zero entry cost shows Free / Miễn phí
+    // Zero entry cost shows Free / Miễn phí and keeps the pick form
     payload = makePayload(0);
     await refresh();
     assert.match(dom.container.textTree(), /Free/);
+    assert.equal(dom.container.findAll((n) => n.tagName === 'BUTTON').length, 1);
     await refreshVi();
     assert.match(dom.container.textTree(), /Miễn phí/);
+    assert.equal(dom.container.findAll((n) => n.tagName === 'BUTTON').length, 1);
   } finally {
     globalThis.fetch = prevFetch;
     dom.restore();
   }
 });
 
-test('website.ts declares entryCostZen on PublicLuckyNumber and renders EN/VI fee text in #lucky-summary', () => {
+test('website.ts and luckyNumberWidget.ts format entryCostZen with vi-VN / en-US locale', () => {
   const src = readFileSync(new URL('../src/website.ts', import.meta.url), 'utf8');
   assert.match(src, /interface PublicLuckyNumber[\s\S]*entryCostZen\?:\s*number/);
   assert.match(src, /luckyFee:/);
   assert.match(src, /luckyFree:/);
-  assert.match(src, /luckyData\.entryCostZen/);
+  assert.match(src, /entryCostZen\.toLocaleString\(/);
+  assert.match(src, /'vi-VN'\s*:\s*'en-US'|"vi-VN"\s*:\s*"en-US"/);
+  const widgetSrc = readFileSync(new URL('../src/ui/luckyNumberWidget.ts', import.meta.url), 'utf8');
+  assert.match(widgetSrc, /vi\s*\?\s*'vi-VN'\s*:\s*'en-US'/);
 });

@@ -2681,8 +2681,9 @@ function renderLuckyNumber(): void {
   // A season without a cash shop gives no coins: its prize is only the item.
   const { coins, coinType, jewelCount, jewelName } = luckyData.prizes.exact;
   const exactPrize = [coins > 0 && `${coins} ${coinName(coinType)}`, jewelCount > 0 && `${jewelCount}x ${jewelName}`].filter(Boolean).join(" + ");
+  const locale = language === "vi" ? "vi-VN" : "en-US";
   const feeText = typeof luckyData.entryCostZen === "number"
-    ? (luckyData.entryCostZen > 0 ? `${t("luckyFee")}: ${luckyData.entryCostZen.toLocaleString()} Zen` : t("luckyFree"))
+    ? (luckyData.entryCostZen > 0 ? `${t("luckyFee")}: ${luckyData.entryCostZen.toLocaleString(locale)} Zen` : t("luckyFree"))
     : "";
   drawTime.textContent = `${luckyData.roundKey} · Sydney ${new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-AU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: luckyData.timeZone || getHostTimeZone() }).format(luckyData.nextDrawAt)}`;
   summary.textContent = [

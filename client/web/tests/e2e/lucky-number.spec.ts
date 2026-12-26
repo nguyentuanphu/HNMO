@@ -117,10 +117,10 @@ test('on the website home page: #lucky-number renders from /website/lucky-number
   });
 
   await page.goto('/home.html');
-  await expect(page.locator('#lucky-summary')).toContainText(/Fee:\s*50[,.]000\s*Zen/);
+  await expect(page.locator('#lucky-summary')).toContainText('Fee: 50,000 Zen');
   await expect(page.locator('#lucky-draws')).toContainText('#77');
   await expect(page.locator('#lucky-draws')).toContainText('LuckyHero');
 
   await page.click('#vi');
-  await expect(page.locator('#lucky-summary')).toContainText(/Phí:\s*50[,.]000\s*Zen/);
+  await expect(page.locator('#lucky-summary')).toContainText('Phí: 50.000 Zen');
 });
