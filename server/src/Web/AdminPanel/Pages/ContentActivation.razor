@@ -82,17 +82,30 @@ else if (this._entries is null)
         </tr>
         </thead>
         <tbody>
-        @foreach (var entry in this.ShownEntries)
+        @if (!this.ShownEntries.Any())
         {
-            <tr @key="entry.Id">
-                <td>
-                    <input type="checkbox" class="form-check-input" aria-label="@Resources.Active"
-                           @bind:get="this.IsActive(entry)" @bind:set="value => this.SetActive(entry, value)" />
+            <tr>
+                <td colspan="4" class="text-muted text-center py-3">
+                    @(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+                        ? "Không có mục nào phù hợp bộ lọc hiện tại."
+                        : "No entries match the current filter.")
                 </td>
-                <td>@entry.Key</td>
-                <td><MarkedText Marked="@this._filter" Text="@entry.Name" /></td>
-                <td>@GetCaption(entry.IntroducedIn)</td>
             </tr>
+        }
+        else
+        {
+            @foreach (var entry in this.ShownEntries)
+            {
+                <tr @key="entry.Id">
+                    <td>
+                        <input type="checkbox" class="form-check-input" aria-label="@Resources.Active"
+                               @bind:get="this.IsActive(entry)" @bind:set="value => this.SetActive(entry, value)" />
+                    </td>
+                    <td>@entry.Key</td>
+                    <td><MarkedText Marked="@this._filter" Text="@entry.Name" /></td>
+                    <td>@GetCaption(entry.IntroducedIn)</td>
+                </tr>
+            }
         }
         </tbody>
     </table>
