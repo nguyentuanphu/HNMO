@@ -1528,7 +1528,7 @@ public class SignedUpdateTests
     [TestCase("./x")]
     [TestCase("manifest.json")]
     [TestCase("manifest.json.sig")]
-    [TestCase("web/a\u0001b")]
+    [TestCase("web/a\u0001b", TestName = "UnsafePathsAreRefused(\"web/a_u0001_b\")")]
     public void UnsafePathsAreRefused(string path)
     {
         Assert.That(UpdatePaths.Problem(path), Is.Not.Null);
