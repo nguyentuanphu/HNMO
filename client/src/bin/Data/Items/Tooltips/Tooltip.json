@@ -614,6 +614,25 @@
       "vi": "Tăng kinh nghiệm nhận được và tỉ lệ rơi đồ.",
       "zh-TW": "增加獲得的經驗值和物品掉落率。"
     },
+    "noMasterExperience": {
+      "en": "Doesn't increase the master experience.",
+      "de": "Erhöht die Master-Erfahrung nicht.",
+      "vi": "Không tăng kinh nghiệm Master."
+    },
+    "onlyInVulcanus": {
+      "en": "Only in Vulcanus.",
+      "de": "Nur in Vulkanus.",
+      "es": "Solo en Vulcanus.",
+      "id": "Hanya di Vulcanus.",
+      "ja": "ヴォルカノス限定。",
+      "pl": "Tylko w Vulcanus.",
+      "pt": "Somente em Vulcanus.",
+      "ru": "Только в Вулкане.",
+      "tl": "Sa Vulcanus lamang.",
+      "uk": "Лише у Вулкані.",
+      "vi": "Chỉ có tác dụng ở Vulcanus.",
+      "zh-TW": "僅限武爾坎努斯。"
+    },
     "thirdWingIngredient": {
       "en": "Ingredients for the 3rd wing assembly.",
       "de": "Zutaten für die Herstellung der Flügel der 3. Stufe.",
@@ -1403,6 +1422,10 @@
       "uk": "День придатності",
       "vi": "Ngày hết hạn",
       "zh-TW": "到期日"
+    },
+    "expirationRunsOffline": {
+      "en": "The time also runs while you are offline",
+      "vi": "Thời gian vẫn tính khi bạn thoát game"
     }
   },
   "layouts": [
@@ -1460,7 +1483,9 @@
         {"section": "afterOptions"},
         {"text": "@expiredItem", "when": ["timed", "expired"], "color": "red"},
         {"text": "@expirationDay", "when": ["timed", "!expired"], "color": "orange"},
-        {"text": "{expireDate}", "when": ["timed", "!expired"], "color": "blue"}
+        {"text": "{expireDate}", "when": ["timed", "!expired"], "color": "blue"},
+        {"text": "{timeLeft}", "when": ["timed", "!expired"], "color": "blue"},
+        {"text": "@expirationRunsOffline", "when": ["timed", "!expired"], "color": "gray"}
       ]
     },
     {

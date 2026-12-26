@@ -182,10 +182,10 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                     throw new AdminOperationException("The requested item level exceeds its definition's maximum.", AdminOperationErrorKind.InvalidInput);
                 }
 
-                storage = vault ? account.Vault : character.Inventory;
+                storage = vault ? (account.Vault ??= edit.CreateNew<ItemStorage>()) : character.Inventory;
                 if (storage is null)
                 {
-                    throw new AdminOperationException("The character has no inventory or the account has no vault. Open it in game first.");
+                    throw new AdminOperationException("The character has no inventory. Open it in game first.");
                 }
 
                 // Use detached storage/items for placement checks: Storage repairs malformed layouts in its constructor.
@@ -289,6 +289,7 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                         var item = edit.CreateNew<Item>();
                         item.Definition = definition;
                         item.Level = level;
+                        item.OpenAllSockets();
                         item.Durability = definition.Durability;
                         item.SetFullDurability();
                         item.ItemSlot = freeSlot;

@@ -55,19 +55,13 @@ export class PartyOptionsWindow {
     this.dockBtn = document.createElement('button');
     this.dockBtn.type = 'button';
     this.dockBtn.id = 'hnmo-party-options-dock-btn';
+    this.dockBtn.className = 'hnmo-btn hnmo-dock';
     this.dockBtn.textContent = tx('Auto-Party & Password', 'Tìm nhóm & Mật khẩu');
     Object.assign(this.dockBtn.style, {
       position: 'fixed',
       right: '200px',
       top: '76px',
       zIndex: '62',
-      padding: '6px 10px',
-      background: '#2c2214',
-      border: '1px solid #9b7a3c',
-      color: '#f2cf78',
-      borderRadius: '4px',
-      cursor: 'pointer',
-      fontSize: '12px',
       display: 'none',
       pointerEvents: 'auto',
     });
@@ -175,7 +169,7 @@ export class PartyOptionsWindow {
     if (this.state.notice) {
       const note = document.createElement('div');
       note.className = 'hnmo-card';
-      note.style.borderColor = this.state.notice.status === 'ok' ? '#4d7c3f' : '#945238';
+      note.classList.add(this.state.notice.status === 'ok' ? 'hnmo-ok' : 'hnmo-err');
       note.textContent = isVi() ? this.state.notice.messageVi : this.state.notice.messageEn;
       body.appendChild(note);
     }
@@ -186,12 +180,10 @@ export class PartyOptionsWindow {
       joinBox.className = 'hnmo-card';
       const inp = document.createElement('input');
       inp.placeholder = tx('Enter party password (/partypass)', 'Nhập mật khẩu nhóm (/partypass)');
-      Object.assign(inp.style, { flex: '1', background: '#14110c', color: '#efe6d2', border: '1px solid #5e4b28', padding: '5px 8px', borderRadius: '4px' });
+      inp.style.flex = '1 1 140px';
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'hnmo-panel-close';
-      btn.style.width = 'auto';
-      btn.style.padding = '0 12px';
+      btn.className = 'hnmo-btn';
       btn.textContent = tx('Join by password', 'Vào bằng mật khẩu');
       btn.onclick = () => this.send('HnmoPartyOptionsCommand', { Action: 2, Payload: JSON.stringify({ password: inp.value }) });
       joinBox.append(inp, btn);
@@ -201,9 +193,7 @@ export class PartyOptionsWindow {
     // Advertise spot / set password form (leader or solo)
     if (this.state.isLeader) {
       const adv = document.createElement('div');
-      adv.className = 'hnmo-card';
-      adv.style.flexDirection = 'column';
-      adv.style.alignItems = 'stretch';
+      adv.className = 'hnmo-box hnmo-column';
 
       const row = document.createElement('div');
       row.style.display = 'flex';
@@ -213,17 +203,15 @@ export class PartyOptionsWindow {
       const spotInp = document.createElement('input');
       spotInp.placeholder = tx('Hunting spot (e.g. LostTower 7)', 'Bãi săn (vd LostTower 7)');
       spotInp.value = this.state.ownAd?.spotName ?? (this.state.huntingSpots[0] ?? 'Lorencia');
-      Object.assign(spotInp.style, { flex: '1', background: '#14110c', color: '#efe6d2', border: '1px solid #5e4b28', padding: '5px 8px', borderRadius: '4px' });
+      spotInp.style.flex = '1 1 140px';
 
       const passInp = document.createElement('input');
       passInp.placeholder = tx('Optional password', 'Mật khẩu (bỏ trống = tự vào)');
-      Object.assign(passInp.style, { width: '160px', background: '#14110c', color: '#efe6d2', border: '1px solid #5e4b28', padding: '5px 8px', borderRadius: '4px' });
+      passInp.style.flex = '1 1 120px';
 
       const advBtn = document.createElement('button');
       advBtn.type = 'button';
-      advBtn.className = 'hnmo-panel-close';
-      advBtn.style.width = 'auto';
-      advBtn.style.padding = '0 10px';
+      advBtn.className = 'hnmo-btn';
       advBtn.textContent = tx('Advertise spot', 'Đăng tìm nhóm');
       advBtn.onclick = () => this.send('HnmoPartyOptionsCommand', {
         Action: 1,
@@ -234,9 +222,7 @@ export class PartyOptionsWindow {
       if (this.state.ownAd) {
         const stopBtn = document.createElement('button');
         stopBtn.type = 'button';
-        stopBtn.className = 'hnmo-panel-close';
-        stopBtn.style.width = 'auto';
-        stopBtn.style.padding = '0 10px';
+        stopBtn.className = 'hnmo-btn';
         stopBtn.textContent = tx('Stop', 'Tắt tin');
         stopBtn.onclick = () => this.send('HnmoPartyOptionsCommand', { Action: 4, Payload: '{}' });
         row.append(stopBtn);
@@ -270,11 +256,8 @@ export class PartyOptionsWindow {
 
       const joinBtn = document.createElement('button');
       joinBtn.type = 'button';
-      joinBtn.className = 'hnmo-panel-close';
-      joinBtn.style.width = 'auto';
-      joinBtn.style.padding = '0 12px';
+      joinBtn.className = 'hnmo-btn';
       joinBtn.disabled = !ad.canJoin;
-      joinBtn.style.opacity = ad.canJoin ? '1' : '0.45';
       joinBtn.textContent = tx('Join', 'Vào nhóm');
       joinBtn.onclick = () => this.send('HnmoPartyOptionsCommand', { Action: 3, Payload: JSON.stringify({ leader: ad.leaderName }) });
 

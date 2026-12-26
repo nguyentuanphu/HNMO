@@ -718,6 +718,45 @@ public sealed class HostLinkVerifierAndStateTests
         return Encoding.UTF8.GetBytes(writer.ToString());
     }
 
+    /// <summary>
+    /// A linked server without internet for months can't renew its receipt. It stays linked and is told that the renewal is
+    /// overdue; a receipt of another computer, or one the hub withdrew, doesn't count because of that.
+    /// </summary>
+    [Test]
+    public void AReceiptWhichCouldNotBeRenewedKeepsTheServerLinked()
+    {
+        var issued = DateTimeOffset.UtcNow.AddDays(-200);
+        var (payload, signature) = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["accountId"] = "acc_t",
+            ["machine"] = "m1",
+            ["rev"] = 4,
+            ["issuedAtUtc"] = issued.ToString("O"),
+            ["expiresAtUtc"] = issued.AddDays(30).ToString("O"),
+            ["unlimitedSeasons"] = true,
+        });
+        HostHubLinkStatus Status(string machine, long minRevision, double days) => HostAccountLinkStore.EvaluateOfflineStatusWithTestKey(
+            new HostAccountLinkState { Payload = payload, Signature = signature },
+            minRevision,
+            null,
+            machine,
+            null,
+            null,
+            issued.AddDays(days),
+            this._publicKeyPem);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Status("m1", 0, 29), Has.Property(nameof(HostHubLinkStatus.IsLinked)).True.And.Property(nameof(HostHubLinkStatus.IsRenewalOverdue)).False);
+            Assert.That(Status("m1", 0, 200), Has.Property(nameof(HostHubLinkStatus.IsLinked)).True.And.Property(nameof(HostHubLinkStatus.IsRenewalOverdue)).True);
+            Assert.That(Status("m1", 0, 200).AccountId, Is.EqualTo("acc_t"));
+            Assert.That(Status("m2", 0, 200).IsLinked, Is.False, "another computer");
+            Assert.That(Status("m1", 5, 200).IsLinked, Is.False, "withdrawn by the hub");
+        });
+    }
+
     private (string Payload, string Signature) SignReceipt(JsonObject claims, string domainPrefix = "HNMO-HOST-LINK-V1\n")
     {
         var payloadBytes = Encoding.UTF8.GetBytes(claims.ToJsonString());

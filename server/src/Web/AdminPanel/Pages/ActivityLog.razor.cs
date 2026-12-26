@@ -32,6 +32,7 @@ public partial class ActivityLog : ComponentBase
     private string _toSydneyText = string.Empty;
     private bool _isLoading = true;
     private bool _isSaving;
+    private PlugInSettingsEdit? _edit;
 
     /// <summary>Gets or sets optional account query parameter from URL (e.g., linked from Economy Dashboard).</summary>
     [SupplyParameterFromQuery(Name = "account")]
@@ -180,6 +181,7 @@ public partial class ActivityLog : ComponentBase
                 typeof(ActivityLogPlugIn),
                 default).ConfigureAwait(true);
 
+            this._edit = PlugInSettingsEdit.Of(typeof(ActivityLogPlugIn), saved, true);
             var cfg = saved ?? new ActivityLogConfiguration();
             this._configuration = JsonSerializer.Deserialize<ActivityLogConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new ActivityLogConfiguration();
@@ -238,18 +240,14 @@ public partial class ActivityLog : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(ActivityLogPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, true).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved activity log settings.", "Đã lưu cài đặt nhật ký."));
             await this.LoadAsync().ConfigureAwait(true);
+        }
+        catch (AdminOperationException ex)
+        {
+            this.ToastService.ShowError(ex.Message);
         }
         catch (Exception ex)
         {

@@ -5,12 +5,17 @@
 namespace HNMO.ClientLauncher.MacOs;
 
 using Avalonia.Media;
+using HNMO.ClientLauncher.Core;
 
 /// <summary>
 /// Canonical Mockup V2 dark olive + gold color palette for the macOS desktop launcher.
 /// </summary>
 public static class LauncherThemeColors
 {
+    /// <summary>Converts a <see cref="BrandRgb"/> to an Avalonia <see cref="Color"/>.</summary>
+    /// <param name="rgb">The RGB color.</param>
+    /// <returns>The Avalonia color.</returns>
+    public static Color ToColor(BrandRgb rgb) => Color.FromRgb(rgb.R, rgb.G, rgb.B);
     /// <summary>Primary window background hex (<c>#111613</c>).</summary>
     public const string BgWindowHex = "#111613";
 

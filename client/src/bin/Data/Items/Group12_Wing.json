@@ -4057,7 +4057,6 @@
       "height": 1,
       "level": 1,
       "durability": 1,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -4080,7 +4079,6 @@
       "height": 1,
       "level": 1,
       "buyPrice": 1500000,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -4126,7 +4124,6 @@
       "height": 1,
       "level": 1,
       "buyPrice": 1500000,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -4150,7 +4147,6 @@
       "height": 1,
       "level": 1,
       "buyPrice": 3000000,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -4173,7 +4169,6 @@
       "height": 2,
       "level": 1,
       "buyPrice": 9000000,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -4760,7 +4755,6 @@
       "level": 150,
       "durability": 210,
       "defense": 27,
-      "droppable": false,
       "requirements": {
         "level": 290
       },
@@ -4800,7 +4794,6 @@
       "level": 150,
       "durability": 210,
       "defense": 46,
-      "droppable": false,
       "requirements": {
         "level": 290
       },
@@ -4840,7 +4833,6 @@
       "level": 150,
       "durability": 210,
       "defense": 37,
-      "droppable": false,
       "requirements": {
         "level": 290
       },
@@ -4881,7 +4873,6 @@
       "level": 150,
       "durability": 210,
       "defense": 37,
-      "droppable": false,
       "requirements": {
         "level": 290
       },
@@ -4921,7 +4912,6 @@
       "durability": 220,
       "defense": 200,
       "tradable": false,
-      "droppable": false,
       "storable": false,
       "requirements": {
         "level": 280
@@ -4968,7 +4958,6 @@
       "durability": 220,
       "defense": 100,
       "tradable": false,
-      "droppable": false,
       "requirements": {
         "level": 350
       },
@@ -5013,7 +5002,6 @@
       "level": 150,
       "durability": 220,
       "defense": 60,
-      "droppable": false,
       "requirements": {
         "level": 400
       },

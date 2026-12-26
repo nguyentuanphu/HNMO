@@ -238,6 +238,10 @@ public static class SplitSeasonSixMigrator
         "item_origin",
         "item_trace_event",
         "item_trace_meta",
+        "item_auctions",
+        "item_auction_bids",
+        "item_auction_deliveries",
+        "item_auction_payouts",
     };
 
     private static readonly HashSet<string> RealmSchemas = new(StringComparer.Ordinal)

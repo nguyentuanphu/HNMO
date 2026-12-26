@@ -1,7 +1,9 @@
 import { loadWebsiteSettings } from './websiteTheme.js';
 import { signInWebsite } from './websiteSession.js';
+import { CREDENTIAL_ASCII_MESSAGE, guardCredentialInput } from './credentialInput.js';
 
 const copy = {
+  credentialRule: [CREDENTIAL_ASCII_MESSAGE.en, CREDENTIAL_ASCII_MESSAGE.vi],
   registerHint: ['Choose a new account name and password.', 'Chọn tên tài khoản và mật khẩu mới.'], backHint: ['Return to the account sign-in screen.', 'Về màn hình đăng nhập tài khoản.'], passwordHint: ['Set the game password for your verified Google account.', 'Đặt mật khẩu game cho tài khoản Google đã xác minh.'],
   register: ['Create an account', 'Tạo tài khoản'], backSignIn: ['Back to sign in', 'Về đăng nhập'], newHere: ['No account yet?', 'Bạn chưa có tài khoản?'],
   emailLater: ['Add a verified email in your profile after registration.', 'Thêm email đã xác minh trong hồ sơ sau khi đăng ký.'],
@@ -47,6 +49,8 @@ el('accountCreateButton').dataset.authTitle = 'registerHint'; el('accountReturnS
 translate(); new MutationObserver(translate).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
 el('accountCreateButton').onclick = () => { googleCredential = ''; view(true); };
 el('accountReturnSignIn').onclick = () => view(false);
+guardCredentialInput(el<HTMLInputElement>('loginName'), 'account', () => say('registerMessage', 'credentialRule'));
+guardCredentialInput(el<HTMLInputElement>('password'), 'password', () => say('registerMessage', 'credentialRule'));
 
 async function post(path: string, body: unknown): Promise<Record<string, unknown>> {
   const response = await fetch(path, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -104,6 +108,7 @@ const reset = document.createElement('form'); reset.id = 'google-linked'; reset.
 const label = document.createElement('label'); const text = document.createElement('span'); text.dataset.authText = 'newPassword';
 const password = document.createElement('input'); password.type = 'password'; password.minLength = 3; password.maxLength = 20; password.required = true; password.autocomplete = 'new-password';
 const save = document.createElement('button'); save.type = 'submit'; save.dataset.authText = 'setPassword'; save.dataset.authTitle = 'passwordHint'; password.dataset.authTitle = 'passwordHint'; label.append(text, password); reset.append(label, save); el('accountGoogle').append(reset); translate();
+guardCredentialInput(password, 'password', () => say('google-message', 'credentialRule'));
 reset.onsubmit = event => { event.preventDefault(); save.disabled = true; const next = password.value; void post('/portal/google', { credential: googleCredential, newPassword: next }).then(answer => {
   if (typeof answer.loginName !== 'string') throw new RegistrationError('error'); return finish(answer.loginName, next);
 }).catch(() => { say('google-message', 'error'); }).finally(() => { password.value = ''; save.disabled = false; }); };

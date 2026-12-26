@@ -253,8 +253,9 @@ async function restoreTempleState(page: Page, bagBefore: string[]): Promise<void
       expect(remaining, 'droppable extra items removed from game master bag').toEqual([]);
     }).toPass({ timeout: 60_000 });
   }
-  // Never retry dropToGround for Blocked.Drop items (13:61): fail cleanly instead of spamming server warnings.
-  expect(await bagKeys(page), 'the game master bag is as before').toEqual(bagBefore);
+  // The ticket can't be dropped (13:61), and the server gives it back when the event doesn't start. It may stay.
+  const bagNow = (await bagKeys(page)).filter((key) => bagBefore.includes(key) || !key.endsWith(':13:61'));
+  expect(bagNow, 'the game master bag is as before').toEqual(bagBefore);
 }
 
 // What the real-entry test changed, for its afterEach (set once the test has looked at the world).
@@ -278,6 +279,7 @@ test('a real Illusion Temple entry request (game master)', async ({ page }) => {
   const say = (text: string) => page.evaluate((t) => (window as unknown as Win).__game.online.say(t), text);
   await moveAndLand(page, 'devias');
   const bagCountBefore = touched.bagBefore.length;
+  const ticketsBefore = touched.bagBefore.filter((key) => key.endsWith(':13:61')).length;
   await say('/item 13 61');
   await expect.poll(async () => {
     const bagNow = await bagKeys(page);
@@ -307,6 +309,8 @@ test('a real Illusion Temple entry request (game master)', async ({ page }) => {
     const g = (window as unknown as Win & { __game: { online: { changingMap: boolean } } }).__game;
     return g.mapNumber !== null && (g.mapNumber < 45 || g.mapNumber > 50) && !g.online.changingMap;
   }), OPEN).toBe(true);
+  // One player is too few for the event, so it doesn't start and the ticket comes back.
+  await expect.poll(async () => (await bagKeys(page)).filter((key) => key.endsWith(':13:61')).length, OPEN).toBe(ticketsBefore + 1);
   await moveAndLand(page, 'lorencia');
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.mapNumber), OPEN).toBe(0);
   await expectNoPageErrors(errors);

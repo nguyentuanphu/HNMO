@@ -42,6 +42,12 @@ internal class Vulcanus : BaseMapInitializer
     protected override LocalizedString MapName => Name;
 
     /// <inheritdoc/>
+    protected override void CreateMapAttributeRequirements()
+    {
+        this.AddCharacterPowerUp(Stats.IsInVulcanus, 1);
+    }
+
+    /// <inheritdoc/>
     protected override IEnumerable<MonsterSpawnArea> CreateNpcSpawns()
     {
         yield return this.CreateMonsterSpawn(1, this.NpcDictionary[479], 122, 135, Direction.SouthWest); // Gatekeeper Titus

@@ -77,7 +77,7 @@ internal sealed partial class GameConfigurationLoader
         "select \"Id\", \"AddPercentage\", \"FailResult\", \"MaximumAmount\", \"MaximumItemLevel\", \"MinimumAmount\", \"MinimumItemLevel\", \"NpcPriceDivisor\", \"Reference\", \"SimpleCraftingSettingsId\", \"SuccessResult\" from config.\"ItemCraftingRequiredItem\"",
         "select \"Id\", \"AddLevel\", \"Durability\", \"ItemDefinitionId\", \"RandomMaximumLevel\", \"RandomMinimumLevel\", \"Reference\", \"SimpleCraftingSettingsId\" from config.\"ItemCraftingResultItem\"",
         "select \"Id\", \"Money\" from data.\"ItemStorage\" where (\"Id\" in (select \"MerchantStoreId\" from config.\"MonsterDefinition\"))",
-        "select \"Id\", \"DefinitionId\", \"Durability\", \"HasSkill\", \"ItemSlot\", \"ItemStorageId\", \"Level\", \"PentagramElement\", \"PentagramErrtels\", \"PetExperience\", \"Serial\", \"SocketCount\", \"StorePrice\", \"StorePriceCoinType\", \"StorePriceItemDefinitionId\" from data.\"Item\" where (\"ItemStorageId\" in (select \"Id\" from (select * from data.\"ItemStorage\" where (\"Id\" in (select \"MerchantStoreId\" from config.\"MonsterDefinition\"))) \"ItemStorage\") or \"Id\" in (select \"ItemRewardId\" from config.\"QuestReward\"))",
+        "select \"Id\", \"DefinitionId\", \"Durability\", \"ExpiresAtUtc\", \"HasSkill\", \"ItemSlot\", \"ItemStorageId\", \"Level\", \"PentagramElement\", \"PentagramErrtels\", \"PetExperience\", \"Serial\", \"SocketCount\", \"StorePrice\", \"StorePriceCoinType\", \"StorePriceItemDefinitionId\" from data.\"Item\" where (\"ItemStorageId\" in (select \"Id\" from (select * from data.\"ItemStorage\" where (\"Id\" in (select \"MerchantStoreId\" from config.\"MonsterDefinition\"))) \"ItemStorage\") or \"Id\" in (select \"ItemRewardId\" from config.\"QuestReward\"))",
         "select \"Id\", \"Index\", \"ItemId\", \"ItemOptionId\", \"Level\" from data.\"ItemOptionLink\" where (\"ItemId\" in (select \"Id\" from (select * from data.\"Item\" where (\"ItemStorageId\" in (select \"Id\" from (select * from data.\"ItemStorage\" where (\"Id\" in (select \"MerchantStoreId\" from config.\"MonsterDefinition\"))) \"ItemStorage\") or \"Id\" in (select \"ItemRewardId\" from config.\"QuestReward\"))) \"Item\"))",
         "select \"Id\", \"Group\", \"MaximumCharacterLevel\", \"MinimumCharacterLevel\", \"MonsterDefinitionId\", \"Name\", \"Number\", \"QualifiedCharacterId\", \"QuestGiverId\", \"RefuseNumber\", \"Repeatable\", \"RequiredStartMoney\", \"RequiresClientAction\", \"StartingNumber\" from config.\"QuestDefinition\"",
         "select \"Id\", \"DropItemGroupId\", \"ItemId\", \"MinimumNumber\", \"QuestDefinitionId\" from config.\"QuestItemRequirement\"",
@@ -1522,20 +1522,21 @@ internal sealed partial class GameConfigurationLoader
             entity.Id = reader.GetGuid(0);
             if (!reader.IsDBNull(1)) { entity.DefinitionId = reader.GetGuid(1); }
             entity.Durability = reader.GetDouble(2);
-            entity.HasSkill = reader.GetBoolean(3);
-            entity.ItemSlot = (global::System.Byte)reader.GetInt16(4);
-            if (!reader.IsDBNull(5)) { entity.ItemStorageId = reader.GetGuid(5); }
-            entity.Level = (global::System.Byte)reader.GetInt16(6);
-            entity.PentagramElement = (global::System.Byte)reader.GetInt16(7);
-            if (!reader.IsDBNull(8)) { entity.PentagramErrtels = reader.GetString(8); }
-            entity.PetExperience = reader.GetInt32(9);
-            if (!reader.IsDBNull(10)) { entity.Serial = reader.GetGuid(10); }
-            entity.SocketCount = reader.GetInt32(11);
-            if (!reader.IsDBNull(12)) { entity.StorePrice = reader.GetInt32(12); }
-            if (!reader.IsDBNull(13)) { entity.StorePriceCoinType = (global::HNMO.DataModel.Configuration.CashShopCoinType)reader.GetInt32(13); }
-            if (!reader.IsDBNull(14)) { entity.StorePriceItemDefinitionId = reader.GetGuid(14); }
+            if (!reader.IsDBNull(3)) { entity.ExpiresAtUtc = reader.GetDateTime(3); }
+            entity.HasSkill = reader.GetBoolean(4);
+            entity.ItemSlot = (global::System.Byte)reader.GetInt16(5);
+            if (!reader.IsDBNull(6)) { entity.ItemStorageId = reader.GetGuid(6); }
+            entity.Level = (global::System.Byte)reader.GetInt16(7);
+            entity.PentagramElement = (global::System.Byte)reader.GetInt16(8);
+            if (!reader.IsDBNull(9)) { entity.PentagramErrtels = reader.GetString(9); }
+            entity.PetExperience = reader.GetInt32(10);
+            if (!reader.IsDBNull(11)) { entity.Serial = reader.GetGuid(11); }
+            entity.SocketCount = reader.GetInt32(12);
+            if (!reader.IsDBNull(13)) { entity.StorePrice = reader.GetInt32(13); }
+            if (!reader.IsDBNull(14)) { entity.StorePriceCoinType = (global::HNMO.DataModel.Configuration.CashShopCoinType)reader.GetInt32(14); }
+            if (!reader.IsDBNull(15)) { entity.StorePriceItemDefinitionId = reader.GetGuid(15); }
             this._Item[entity.Id] = entity;
-            this._ItemRows.Add((entity, reader.IsDBNull(1) ? null : reader.GetGuid(1), reader.IsDBNull(5) ? null : reader.GetGuid(5), reader.IsDBNull(14) ? null : reader.GetGuid(14)));
+            this._ItemRows.Add((entity, reader.IsDBNull(1) ? null : reader.GetGuid(1), reader.IsDBNull(6) ? null : reader.GetGuid(6), reader.IsDBNull(15) ? null : reader.GetGuid(15)));
         }
     }
 

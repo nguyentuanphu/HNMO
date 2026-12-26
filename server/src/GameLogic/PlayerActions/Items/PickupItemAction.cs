@@ -51,6 +51,13 @@ public class PickupItemAction
         }
 
         var droppedLocateable = player.CurrentMap?.GetDrop(dropId);
+        if (droppedLocateable is DroppedItem { IsFromTestSpeedUp: true } or DroppedMoney { IsFromTestSpeedUp: true }
+            && !TestModeGameSpeed.MayTake(player))
+        {
+            await TestModeGameSpeed.ShowExchangeRefusedAsync(player).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IItemPickUpFailedPlugIn>(p => p.ItemPickUpFailedAsync(ItemPickFailReason.General)).ConfigureAwait(false);
+            return;
+        }
 
         switch (droppedLocateable)
         {
@@ -91,6 +98,7 @@ public class PickupItemAction
                             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(droppedItem.Item)).ConfigureAwait(false);
                         }
 
+                        PlugIns.LiveView.LiveViewPlugIn.Get(player.GameContext)?.ItemPickedUp(player, droppedItem.Item);
                         PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordPickup(player, droppedItem.Item, player.CurrentMap?.Definition?.Name.ValueInNeutralLanguage ?? string.Empty, stackTarget);
                         ItemTraceHelper.OnPickedUp(stackTarget is null ? droppedItem.Item : stackTarget, player, player.CurrentMap?.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
                     }

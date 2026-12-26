@@ -33,6 +33,7 @@
         <button type="button" class="btn btn-primary btn-sm" title="@L("Create a new admin member", "Tạo thành viên quản trị mới")" @onclick="this.CreateUserAsync">@L("Add member", "Thêm thành viên")</button>
         <input type="password" class="form-control form-control-sm w-auto" placeholder="@HelpResources.GoogleActorsReauthPlaceholder" @bind="this._reauthSecret" />
     </div>
+    <div class="table-responsive">
     <table class="table table-sm table-striped align-middle">
         <thead>
             <tr>
@@ -110,6 +111,7 @@
             }
         </tbody>
     </table>
+    </div>
 
     <section class="card mt-4" id="team-gift-authority">
         <div class="card-header py-2"><strong>@L("Gift Authority, Bound Items & Limits", "Quyền tặng quà, khóa vật phẩm & giới hạn")</strong></div>
@@ -185,7 +187,8 @@
 
                 @if (this._delegates.Count > 0)
                 {
-                    <table class="table table-sm align-middle mb-3" id="k3-delegates-table">
+                    <div class="table-responsive mb-3">
+                    <table class="table table-sm align-middle mb-0" id="k3-delegates-table">
                         <thead>
                             <tr>
                                 <th>@L("Login", "Tài khoản")</th>
@@ -212,6 +215,7 @@
                             }
                         </tbody>
                     </table>
+                    </div>
                 }
 
                 <h3 class="h6 mt-2">@L("Unbind a Bound Gift Item", "Mở khóa vật phẩm quà tặng")</h3>
@@ -253,7 +257,8 @@ else if (this._tab == "roles")
                         <span class="badge bg-secondary">@summary.MemberCount @L("members", "thành viên")</span>
                     </div>
                     <div class="card-body p-2">
-                        <table class="table table-sm mb-2">
+                        <div class="table-responsive mb-2">
+                        <table class="table table-sm mb-0">
                             <thead>
                                 <tr>
                                     <th>@L("Category", "Danh mục")</th>
@@ -282,6 +287,7 @@ else if (this._tab == "roles")
                                 }
                             </tbody>
                         </table>
+                        </div>
                         @if (!summary.Role.IsBuiltIn)
                         {
                             <button type="button" class="btn btn-sm btn-outline-danger" title="@L("Delete this custom role", "Xóa vai trò tùy chỉnh này")" @onclick="() => this.DeleteRoleAsync(summary.Role.Id)">@L("Delete role", "Xóa vai trò")</button>
@@ -304,6 +310,7 @@ else
             <code>@this._newSecretKey</code>
         </div>
     }
+    <div class="table-responsive">
     <table class="table table-sm table-striped align-middle">
         <thead>
             <tr>
@@ -322,7 +329,7 @@ else
                     <td><code>@key.KeyPrefix</code></td>
                     <td>@key.Roles</td>
                     <td><code>@(string.IsNullOrWhiteSpace(key.AllowedToolGroups) ? "(legacy: all)" : key.AllowedToolGroups)</code></td>
-                    <td class="d-flex gap-1">
+                    <td class="d-flex flex-wrap gap-1">
                         <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Edit MCP tool allowlist", "Sửa danh sách công cụ MCP")" @onclick="() => this.EditKeyToolsAsync(key)">@L("Edit tools", "Sửa công cụ")</button>
                         <button type="button" class="btn btn-sm btn-outline-info" title="@L("Rotate API key secret", "Xoay vòng khóa API")" @onclick="() => this.RotateKeyAsync(key)">@L("Rotate", "Xoay vòng")</button>
                         <button type="button" class="btn btn-sm btn-outline-danger" title="@L("Revoke this API key", "Thu hồi khóa API này")" @onclick="() => this.RevokeKeyAsync(key)">@L("Revoke", "Thu hồi")</button>
@@ -331,4 +338,5 @@ else
             }
         </tbody>
     </table>
+    </div>
 }

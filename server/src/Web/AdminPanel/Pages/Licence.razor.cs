@@ -387,7 +387,7 @@ public partial class Licence : ComponentBase, IDisposable
             return false;
         }
 
-        await this.SettingsService.SaveLicenseFileAsync(this._settings?.LicenseFilePath, content).ConfigureAwait(true);
+        await this.SettingsService.SaveLicenseAsync(content).ConfigureAwait(true);
         this._status = this.SettingsService.ApplyLicense(this._settings?.LicenseFilePath);
         (this._payUrl, this._bank, this._bankQrSvg) = (null, null, null);
         this.ToastService.ShowSuccess(L($"The plan is in use: up to {this._status.MaximumPlayers} players at once.", $"Gói đang được dùng: tối đa {this._status.MaximumPlayers} người chơi cùng lúc."));
@@ -455,8 +455,8 @@ public partial class Licence : ComponentBase, IDisposable
 
         try
         {
-            await this.SettingsService.SaveLicenseFileAsync(this._settings!.LicenseFilePath, content).ConfigureAwait(true);
-            this._status = this.SettingsService.ApplyLicense(this._settings.LicenseFilePath);
+            await this.SettingsService.SaveLicenseAsync(content).ConfigureAwait(true);
+            this._status = this.SettingsService.ApplyLicense(this._settings?.LicenseFilePath);
             this.Say(L($"Plan saved and in use: up to {this._status.MaximumPlayers} players at once.", $"Đã lưu và đang dùng gói: tối đa {this._status.MaximumPlayers} người chơi cùng lúc."), error: false);
         }
         catch (Exception ex)

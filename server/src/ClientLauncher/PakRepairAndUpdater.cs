@@ -14,8 +14,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
-using System.Threading;
 using System.Threading.Tasks;
+using HNMO.ClientLauncher.Core;
 
 /// <summary>
 /// Result of verifying local client files and <c>Data\hnmo.pak</c>.
@@ -653,9 +653,10 @@ public static class PakRepairAndUpdater
         {
             return new ClientUpdateExecutionResult(ClientUpdateOutcome.Failed, null, 0, LauncherLocalization.Get("UpdateCancelled", language));
         }
-        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or JsonException or TaskCanceledException or TimeoutException)
+        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or UnauthorizedAccessException or CryptographicException or JsonException or TaskCanceledException or TimeoutException)
         {
-            return new ClientUpdateExecutionResult(ClientUpdateOutcome.Failed, null, 0, ex.Message);
+            var lang = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? LauncherLanguage.Vietnamese : LauncherLanguage.English;
+            return new ClientUpdateExecutionResult(ClientUpdateOutcome.Failed, null, 0, LauncherFailureMessages.FormatException(ex, lang));
         }
     }
 
@@ -837,9 +838,10 @@ public static class PakRepairAndUpdater
         {
             return new PakRepairExecutionResult(false, false, 0, LauncherLocalization.Get("UpdateCancelled", language), initial);
         }
-        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or JsonException or TaskCanceledException or TimeoutException)
+        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or UnauthorizedAccessException or CryptographicException or JsonException or TaskCanceledException or TimeoutException)
         {
-            return new PakRepairExecutionResult(false, false, 0, $"{initial.Message}{Environment.NewLine}{ex.Message}", initial);
+            var lang = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? LauncherLanguage.Vietnamese : LauncherLanguage.English;
+            return new PakRepairExecutionResult(false, false, 0, $"{initial.Message}{Environment.NewLine}{LauncherFailureMessages.FormatException(ex, lang)}", initial);
         }
     }
 

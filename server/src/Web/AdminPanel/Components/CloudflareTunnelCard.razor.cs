@@ -326,6 +326,7 @@ public partial class CloudflareTunnelCard : ComponentBase, IDisposable
         "timeout" => L("The launcher request timed out. Check the launcher status and try again.", "Yêu cầu tới trình khởi chạy đã quá thời gian chờ. Hãy kiểm tra trạng thái trình khởi chạy và thử lại."),
         "launcherDisabled" => L("Launcher control is disabled on this server.", "Trình điều khiển khởi chạy đang bị tắt trên máy chủ này."),
         "autoTunnelDisabled" => L("Auto-tunnel is paused on this server. You can turn it back on under Paused features in Host settings.", "Auto-tunnel đang tạm ngưng trên máy chủ này. Bạn có thể bật lại ở mục Tính năng tạm ngưng trong Cài đặt máy chủ."),
+        "tunnelNeedsGoogleAccount" => L("A public web address needs a Google account. Sign in with Google on the Host profile page.", "Cần đăng nhập Google để có địa chỉ web công khai. Hãy đăng nhập ở trang Hồ sơ máy chủ."),
         "cloudflaredNotInstalled" => L("cloudflared is not installed on the host computer. Install Cloudflare Tunnel (cloudflared) or place it next to HNMO, then try again.", "cloudflared chưa được cài đặt trên máy chủ. Hãy cài Cloudflare Tunnel (cloudflared) hoặc đặt nó cạnh HNMO, rồi thử lại."),
         "invalidRequest" => L("Invalid tunnel request.", "Yêu cầu tunnel không hợp lệ."),
         "tunnelStartFailed" => L("Could not start the tunnel. Check the launcher status and try again.", "Không thể bật tunnel. Hãy kiểm tra trạng thái trình khởi chạy và thử lại."),

@@ -10,6 +10,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Threading;
@@ -813,6 +814,95 @@ public sealed class LauncherLayoutAndRefreshTests
                 },
             ],
         };
+
+    [TestCase(96, "en")]
+    [TestCase(120, "en")]
+    [TestCase(144, "en")]
+    [TestCase(96, "vi")]
+    [TestCase(120, "vi")]
+    [TestCase(144, "vi")]
+    public void MainForm_WmDpiChanged_FitsWithoutClippingAt100_125_150(int targetDpi, string language)
+    {
+        var server = CreateSampleServer("srv-wm-dpi", "HenryN Mu Online", "offline", "1.0.8");
+        using var http = new HttpClient(new AsyncStubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))));
+        using var form = new MainForm(null, http)
+        {
+            ShowInTaskbar = false,
+            StartPosition = FormStartPosition.Manual,
+            Location = new Point(-32000, -32000),
+            SuppressMessageBoxesForTests = true,
+            SkipCatalogSaveForTests = true,
+        };
+        form.SetTestServers(new[] { server });
+        form.SetLanguage(language);
+        form.Show();
+        try
+        {
+            var scale = targetDpi / 96.0;
+            var suggested = new NativeRect
+            {
+                Left = -32000,
+                Top = -32000,
+                Right = -32000 + (int)Math.Round(980 * scale),
+                Bottom = -32000 + (int)Math.Round(712 * scale),
+            };
+            var rectPtr = Marshal.AllocHGlobal(Marshal.SizeOf<NativeRect>());
+            try
+            {
+                Marshal.StructureToPtr(suggested, rectPtr, false);
+                var wParam = new IntPtr((targetDpi << 16) | (targetDpi & 0xFFFF));
+                SendMessage(form.Handle, 0x02E0, wParam, rectPtr);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(rectPtr);
+            }
+
+            form.PerformLayout();
+            Application.DoEvents();
+
+            var bodyHost = GetPrivateField<Panel>(form, "_bodyScrollHost");
+            var playCard = GetPrivateField<Panel>(form, "_playBoxCard");
+            var menuBtn = GetPrivateField<Button>(form, "_serverMenuButton");
+            var cardsPanel = GetPrivateField<FlowLayoutPanel>(form, "_serverCardsPanel");
+            var playBtn = GetPrivateField<Button>(form, "_playButton");
+            var secTable = GetPrivateField<TableLayoutPanel>(form, "_secondaryWebTable");
+            var newsCard = GetPrivateField<Panel>(form, "_newsPreviewCard");
+
+            var cardInForm = ToAncestorClientRect(playCard, form);
+            var menuInForm = ToAncestorClientRect(menuBtn, form);
+            var playInForm = ToAncestorClientRect(playBtn, form);
+            var secInForm = ToAncestorClientRect(secTable, form);
+            var newsInForm = ToAncestorClientRect(newsCard, form);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(bodyHost.HorizontalScroll.Visible, Is.False, $"Horizontal scrollbar appeared at {targetDpi} DPI ({language})");
+                Assert.That(cardsPanel.HorizontalScroll.Visible, Is.False, $"Server cards horizontal scrollbar appeared at {targetDpi} DPI ({language})");
+                Assert.That(cardInForm.Right, Is.LessThanOrEqualTo(form.ClientSize.Width), $"_playBoxCard clipped at {targetDpi} DPI ({language})");
+                Assert.That(menuInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), $"_serverMenuButton clipped at {targetDpi} DPI ({language})");
+                Assert.That(playInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), $"_playButton clipped at {targetDpi} DPI ({language})");
+                Assert.That(secInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), $"_secondaryWebTable clipped at {targetDpi} DPI ({language})");
+                Assert.That(newsInForm.Right, Is.LessThanOrEqualTo(cardInForm.Left), $"_newsPreviewCard overlaps right column at {targetDpi} DPI ({language})");
+            });
+        }
+        finally
+        {
+            form.Close();
+        }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
 
     private static Rectangle ToAncestorClientRect(Control control, Control ancestor)
     {

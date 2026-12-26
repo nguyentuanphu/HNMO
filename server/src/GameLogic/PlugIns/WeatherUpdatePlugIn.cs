@@ -64,7 +64,7 @@ public class WeatherUpdatePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn
     /// <inheritdoc />
     public void ForceStart()
     {
-        this._nextRunUtc = DateTime.UtcNow;
+        this._nextRunUtc = DateTime.MinValue;
     }
 
     /// <inheritdoc />

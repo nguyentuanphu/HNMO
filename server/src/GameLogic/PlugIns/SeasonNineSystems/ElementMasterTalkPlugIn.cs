@@ -27,9 +27,17 @@ public sealed class ElementMasterTalkPlugIn : IPlayerTalkToNpcPlugIn
 
     private const short TrophyOfBattleNumber = 147;
 
+    /// <summary>Gets or sets the Season 9 check (overridable in tests).</summary>
+    internal static Func<bool> IsSeasonNineRealm { get; set; } = static () => HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine;
+
     /// <inheritdoc />
     public async ValueTask PlayerTalksToNpcAsync(Player player, NonPlayerCharacter npc, NpcTalkEventArgs eventArgs)
     {
+        if (!IsSeasonNineRealm())
+        {
+            return;
+        }
+
         var number = npc.Definition.Number;
         var configuration = PentagramActions.Configuration(player);
         var isMixNpc = configuration is { PentagramMixNpcNumber: > 0 } && number == configuration.PentagramMixNpcNumber;
