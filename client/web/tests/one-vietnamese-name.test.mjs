@@ -172,7 +172,6 @@ const EXCEPTIONS = new Map([
   ["Horn of Fenrir", "Pre-existing phrasing outside batch 1; pending owner review."],
   ["Horn of Uniria", "Pre-existing phrasing outside batch 1; pending owner review."],
   ["Ice Arrow", "Pre-existing phrasing outside batch 1; pending owner review."],
-  ["Ignore Defense", "Owner asked to inspect the 6 occurrences first; phòng thủ alone is normal text."],
   ["Illusion Item Storage", "Pre-existing phrasing outside batch 1; pending owner review."],
   ["Illusion Temple Ticket", "Pre-existing phrasing outside batch 1; pending owner review."],
   ["Impale", "Pre-existing phrasing outside batch 1; pending owner review."],
@@ -482,6 +481,8 @@ test('approved one-name Vietnamese fixes stay consistent across resources and we
 
   assert.equal(viJson['Using Jewel of Harmony'], 'Sử dụng Đá Tạo Hóa');
   assert.equal(viOv['Using Jewel of Harmony'], 'Sử dụng Đá Tạo Hóa');
+  assert.equal(viJson['Ignore Defense Skill Effect'], 'Hiệu ứng kỹ năng Bỏ Qua Phòng Thủ');
+  assert.equal(viJson['Socket package option: Ignore Defense Chance 1%'], 'Tùy chọn gói socket: Cơ hội bỏ qua phòng thủ 1%');
   assert.equal(viJson['Wing of Ruin Attack PowUp'], 'Tăng công Cánh Tàn Phá');
   assert.equal(viJson['Wing of Ruin Defense PowUp'], 'Tăng thủ Cánh Tàn Phá');
 

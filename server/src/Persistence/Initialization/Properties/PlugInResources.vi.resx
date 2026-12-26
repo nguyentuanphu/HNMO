@@ -216,7 +216,7 @@
     <value>Thêm một số kỹ năng</value>
   </data>
   <data name="WizEnhanceAndRagefighterSkillsUpdatePlugIn_Description" xml:space="preserve">
-    <value>Bản cập nhật này thêm các kỹ năng: Wizardry Enhance, Increase Health, Increase Block, Ignore Defense.</value>
+    <value>Bản cập nhật này thêm các kỹ năng: Wizardry Enhance, Increase Health, Increase Block, Bỏ Qua Phòng Thủ.</value>
   </data>
   <data name="FixJeweleryPetsDamageCalcsPlugInBase_Name" xml:space="preserve">
     <value>Sửa tính kháng của trang sức</value>
@@ -565,10 +565,10 @@
     <value>Bản cập nhật này hoàn thiện cây Master của Rage Fighter và sửa một số giá trị kỹ năng.</value>
   </data>
   <data name="FixIgnoreDefenseSkillUpdatePlugIn_Name" xml:space="preserve">
-    <value>Sửa kỹ năng Ignore Defense</value>
+    <value>Sửa kỹ năng Bỏ Qua Phòng Thủ</value>
   </data>
   <data name="FixIgnoreDefenseSkillUpdatePlugIn_Description" xml:space="preserve">
-    <value>Bản cập nhật này thêm định nghĩa hiệu ứng phép cho kỹ năng Ignore Defense.</value>
+    <value>Bản cập nhật này thêm định nghĩa hiệu ứng phép cho kỹ năng Bỏ Qua Phòng Thủ.</value>
   </data>
   <data name="FixMaxManaAndAbilityJewelryOptionsUpdateSeason6_Name" xml:space="preserve">
     <value>Sửa dòng trang sức tăng % mana/AG tối đa</value>
