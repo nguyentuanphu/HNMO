@@ -260,4 +260,76 @@ public class S6EventsExtendedTests
         Assert.That(rolled, Is.Not.Null);
         Assert.That(rolled!.ItemOptions.Count, Is.GreaterThanOrEqualTo(2));
     }
+
+    /// <summary>Verifies <see cref="S6EventsConfiguration.MiningRepairMaxDurability"/> defaults to 255 and repairs Pandora Pick up to 255.</summary>
+    [Test]
+    public async ValueTask MiningRepairDefaultsTo255AndRepairsPickUpTo255Async()
+    {
+        var defaultConfig = new S6EventsConfiguration();
+        Assert.That(defaultConfig.MiningRepairMaxDurability, Is.EqualTo(255));
+
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Account!.LoginName = "miner255";
+        var ctx = player.PersistenceContext;
+        var cfg = player.GameContext.Configuration;
+        var pickDef = new ItemDefinition { Group = 0, Number = 41, Width = 2, Height = 2, Durability = 255, Name = "Pandora Pick" };
+        var blessDef = new ItemDefinition { Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1, Name = "Jewel of Bless" };
+        var bundleDef = new ItemDefinition { Group = 12, Number = 30, Width = 1, Height = 1, Durability = 1, MaximumItemLevel = 2, Name = "Packed Bless" };
+        cfg.Items.Add(pickDef);
+        cfg.Items.Add(blessDef);
+        cfg.Items.Add(bundleDef);
+
+        var pick = ctx.CreateNew<Item>();
+        pick.Definition = pickDef;
+        pick.Durability = 200;
+        await player.Inventory!.AddItemAsync(12, pick).ConfigureAwait(false);
+
+        var singleBless = ctx.CreateNew<Item>();
+        singleBless.Definition = blessDef;
+        singleBless.Durability = 1;
+        await player.Inventory.AddItemAsync(14, singleBless).ConfigureAwait(false);
+
+        player.GameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
+        player.GameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+        var plugIn = S6EventsPlugIn.Get(player.GameContext)!;
+        plugIn.Configuration = new S6EventsConfiguration
+        {
+            Enabled = true,
+            MiningEnabled = true,
+            FileName = this._statePath,
+        };
+
+        var repairedSingle = await plugIn.HandleMineCommandAsync(player, "/mine repair").ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(repairedSingle, Is.True);
+            Assert.That(pick.Durability, Is.EqualTo(204));
+        });
+
+        var packedBless30 = ctx.CreateNew<Item>();
+        packedBless30.Definition = bundleDef;
+        packedBless30.Level = 2;
+        packedBless30.Durability = 1;
+        await player.Inventory.AddItemAsync(15, packedBless30).ConfigureAwait(false);
+
+        var repairedToCap = await plugIn.HandleMineCommandAsync(player, "/mine repair").ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(repairedToCap, Is.True);
+            Assert.That(pick.Durability, Is.EqualTo(255));
+        });
+
+        var extraBless = ctx.CreateNew<Item>();
+        extraBless.Definition = blessDef;
+        extraBless.Durability = 1;
+        await player.Inventory.AddItemAsync(16, extraBless).ConfigureAwait(false);
+
+        var repairedAtCap = await plugIn.HandleMineCommandAsync(player, "/mine repair").ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(repairedAtCap, Is.False);
+            Assert.That(pick.Durability, Is.EqualTo(255));
+            Assert.That(player.Inventory.Items.Any(i => i.Definition == blessDef), Is.True);
+        });
+    }
 }

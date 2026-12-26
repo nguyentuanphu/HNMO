@@ -52,6 +52,7 @@ internal class UpdateFromReleasedVersionTest
         [typeof(DuelSpectatorsUpdatePlugInSeason6)] = typeof(DuelSpectatorsUpdatePlugIn097d),
         [typeof(DropGroupDescriptionsUpdatePlugInSeason6)] = typeof(DropGroupDescriptionsUpdatePlugIn097d),
         [typeof(AppleHealingUpdatePlugInSeason6)] = typeof(AppleHealingUpdatePlugIn097d),
+        [typeof(PandoraPickRepairMaxDurabilityUpdatePlugInSeason6)] = typeof(PandoraPickRepairMaxDurabilityUpdatePlugIn097d),
         [typeof(BotGearLevelUpdatePlugIn)] = typeof(BotGearLevelUpdatePlugInClassic),
         [typeof(BoxOfKundunItemsUpdatePlugInSeason6)] = typeof(BoxOfKundunItemsUpdatePlugIn097d),
         [typeof(ClientItemPricesUpdatePlugIn)] = typeof(ClientItemPricesUpdatePlugIn097d),
