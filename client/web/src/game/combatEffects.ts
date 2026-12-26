@@ -636,7 +636,7 @@ export class DeathEffects {
     }
     const monster = data.monsters.get(monsterNumber);
     const slot = monster?.model ?? data.unknownModel;
-    const playerModel = slot === 'player' || character.kind === 'player';
+    const playerModel = slot === 'player' || (character.kind === 'player' && !character.transformed);
     const model = playerModel ? undefined : data.models.get(slot);
     return {
       slot: playerModel ? null : slot,

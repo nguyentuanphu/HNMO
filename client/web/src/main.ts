@@ -20,7 +20,7 @@ import { findPath } from './game/pathfinding.js';
 import { loadMonsterCatalog } from './game/monsterData.js';
 import { playSpawnEffects } from './game/spawnEffects.js';
 import { prewarmMapMonsters, warmObject, type Warmer } from './game/prewarm.js';
-import { itemDefinition, itemName, loadItemCatalog } from './game/items.js';
+import { EQUIPMENT_OF_SLOT, itemDefinition, itemName, loadItemCatalog } from './game/items.js';
 import { OnlineWorld } from './game/online.js';
 import { Chat } from './game/chat.js';
 import { eventOfMap } from './game/events.js';
@@ -144,6 +144,7 @@ import { DarkSideGhosts } from './game/darkSideGhosts.js';
 import { EffectSystem, WeaponTrails, ownerFromCharacter as effectOwnerOf, playSkillEffect, playSkillHit, playBuffEffect, playChainLightning, playMasterActiveEffect, debuffTint, Buff } from './render/effects/index.js';
 import { DarkRaven, helperVariant, setCompanionEffects, setZenCollector } from './game/pets.js';
 import { Combat } from './game/combat.js';
+import { mayAttack, pickOrder } from './game/attackRules.js';
 import { CombatOverlay } from './ui/combatOverlay.js';
 import { GroundItems } from './game/groundItems.js';
 import { ARROW_RELEASE_DELAY_SECONDS, DeathEffects, ProjectileLayer, arrowKindsForMonster, arrowKindsForWeapons, loadCombatEffectsData } from './game/combatEffects.js';
@@ -157,7 +158,7 @@ import { type ServerListEntry, LoginRefusedError, fetchServerList, fetchGameServ
 import type { WorldData } from './world.js';
 import type { TerrainMesh } from './terrain.js';
 import type { Character } from './game/characters.js';
-import type { EquipmentAppearance, EquipmentSlotName } from './game/items.js';
+import type { EquipmentAppearance } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
 import { Connection, ConnectionError } from './net/connection.js';
 import { effectiveSeasonSixConnect, hasOpenRealm, homeReturnRealm, movingDataText, realmDiscovery, refreshInitialDiscovery, routeOf, travelFallbackRealm, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
@@ -694,7 +695,6 @@ function warmCharacterModels(): void {
 
 // The hero wears what the inventory's equipment slots hold (the desktop client draws its own
 // character from CharacterMachine->Equipment): put on again when that changes.
-const EQUIPMENT_OF_SLOT: EquipmentSlotName[] = ['rightHand', 'leftHand', 'helm', 'armor', 'pants', 'gloves', 'boots', 'wings', 'pet'];
 let wornSignature: string | null = null;
 let wornEquipment: EquipmentAppearance = {};
 /** Keeps the +15 weapons' sparkles ticking (set once the effect system exists). */
@@ -797,6 +797,42 @@ function pickCharacter(event: MouseEvent, kinds: string[]): Character | null {
   return best?.character ?? null;
 }
 
+// Ctrl attacks any player, Alt nobody on the Gens battle field (CheckAttack); a fight at a player stops when the key is up.
+const attackKeys = { ctrl: false, alt: false };
+const readAttackKeys = (event: MouseEvent | KeyboardEvent): void => { attackKeys.ctrl = event.ctrlKey; attackKeys.alt = event.altKey; };
+window.addEventListener('keydown', readAttackKeys);
+window.addEventListener('keyup', readAttackKeys);
+window.addEventListener('blur', () => { attackKeys.ctrl = attackKeys.alt = false; });
+const inHerosParty = (name: string): boolean => state.party?.members.some((m) => m.name === name) ?? false;
+function mayAttackNow(target: Character): boolean {
+  const heroId = state.online?.hero.id;
+  if (heroId === undefined) return false;
+  const guild = state.social?.guild, gens = state.duelAndGens?.gens;
+  return mayAttack({
+    heroId, map: state.mapNumber ?? null, ...attackKeys, buffs: state.buffs ?? null,
+    heroState: (id) => state.online?.heroStates.get(id) ?? 0,
+    gens: (id) => (id === null ? gens?.influence : gens?.members.get(id)?.gens) ?? 0,
+    guild: (id) => { const player = guild?.players.get(id); return { guildId: player?.guildId ?? null, relationship: player?.relationship ?? 0 }; },
+    heroGuildId: guild?.guildId ?? null,
+    inParty: inHerosParty,
+    guildWar: guild?.war ? { isEnemy: (id) => guild.isWarEnemy(id), soccer: guild.war.type !== 0 } : null,
+    duel: state.duelAndGens?.duel ?? null,
+    siegeStarted: state.fieldEvents?.siege.battleStarted ?? false,
+  }, target);
+}
+
+/** The character a cast means: a monster, a player who may be attacked, or anybody for a skill cast at a friend. */
+function pickCastTarget(event: MouseEvent): Character | null {
+  const skill = state.combat?.skills?.current() ?? null;
+  const order = pickOrder(state.hero?.classIndex ?? 0, skill);
+  const friendly = order[0] === 'player';
+  for (const kind of order) {
+    const found = pickCharacter(event, [kind]);
+    if (found && (kind === 'monster' || friendly || mayAttackNow(found))) return found;
+  }
+  return null;
+}
+
 // The monster under the mouse shows its name and health bar at the top (CNameWindow); otherwise the target's.
 ui.canvas.addEventListener('pointermove', (event) => {
   if (!state.overlay) return;
@@ -810,7 +846,9 @@ ui.canvas.addEventListener('pointerdown', (event) => {
   if (!hero) return;
   if (event.pointerType === 'touch' && !event.isPrimary) return; // a second finger pinches or turns
   if (event.button === 2) { view.dragging = true; view.lastX = event.clientX; view.rightDownX = event.clientX; view.rightDownY = event.clientY; return; }
-  const monster = pickCharacter(event, ['monster']);
+  readAttackKeys(event);
+  const enemy = pickCharacter(event, ['monster']) ?? pickCharacter(event, ['player']);
+  const monster = enemy && (enemy.kind === 'monster' || mayAttackNow(enemy)) ? enemy : null;
   const npc = monster && state.combat ? null : pickCharacter(event, ['npc']);
   const picked = monster && state.combat ? monster : npc ?? monster;
   if (state.debug) state.debug.lastPick = { seq: (state.debug.lastPick?.seq ?? 0) + 1, x: event.clientX, y: event.clientY, id: picked?.id ?? null, kind: picked?.kind ?? null, monsterNumber: picked?.monsterNumber ?? null };
@@ -837,11 +875,11 @@ window.addEventListener('pointerup', (event) => {
     && Math.hypot(event.clientX - view.rightDownX, event.clientY - view.rightDownY) < 6) {
     // A command armed in the command window takes the right click (RunCommand).
     if (state.commandWindow?.rightClick(event)) { view.dragging = false; return; }
-    const monster = pickCharacter(event, ['monster']);
-    const cell = monster ? { ...monster.cell } : pickCell(event);
-    state.combat.cast(monster, cell);
+    readAttackKeys(event);
+    const target = pickCastTarget(event);
+    state.combat.cast(target, target ? { ...target.cell } : pickCell(event));
     // A right click on a player puts the name in the chat's whisper box (UpdateWhisperTargetFromRightClick; not in Chaos Castle).
-    const player = monster ? null : pickCharacter(event, ['player']);
+    const player = target?.kind === 'monster' ? null : pickCharacter(event, ['player']);
     if (player && eventOfMap(state.mapNumber ?? null) !== 'chaosCastle') chat.setWhisperTarget(player.name);
   }
   view.dragging = false;
@@ -910,8 +948,8 @@ function stepThumbstickWalk(): void {
   cast: (x, y) => {
     if (!state.combat || !state.online) return;
     const at = new MouseEvent('pointermove', { clientX: x, clientY: y });
-    const monster = pickCharacter(at, ['monster']);
-    state.combat.cast(monster, monster ? { ...monster.cell } : pickCell(at));
+    const target = pickCastTarget(at);
+    state.combat.cast(target, target ? { ...target.cell } : pickCell(at));
   },
   // The locked target or nearest live monster within 8 cells: the current skill at it, else a plain attack.
   fight: () => {
@@ -2531,7 +2569,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       setTimeout(() => { for (const kind of kinds) void projectiles.shoot(actor, target, kind, { fenrir: look?.mount === 'fenrir' }); }, ARROW_RELEASE_DELAY_SECONDS * 1000);
     },
     onKilled: (dead) => {
-      deaths.died(dead, dead.kind === 'player' ? null : dead.monsterNumber);
+      deaths.died(dead, dead.kind === 'player' && !dead.transformed ? null : dead.monsterNumber);
       if (dead === online.hero) talismans.heroDied();
       if (dead.kind === 'player' || dead === online.hero) sounds.playerHurt(dead === online.hero ? character.classIndex : dead.classIndex ?? 0, true);
       else {
@@ -3469,6 +3507,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   stats.onChange(() => hud.refreshSkills());
   // Casting: the right mouse button uses the current skill (its number from the skill list).
+  state.combat.mayAttack = mayAttackNow;
+  state.combat.inParty = (target) => inHerosParty(target.name);
   if (state.combat) state.combat.skills = {
     current: () => { const skill = skills.skillAt(skills.current); return skill > 0 ? skill : null; },
     mana: () => stats.mana, ability: () => stats.ability,
