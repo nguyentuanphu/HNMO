@@ -85,7 +85,7 @@ internal sealed partial class GameLauncher
 
         if (options.MovesWorldData && WorldDataMoveState.Read(this.SaveFullPath) is { State: WorldDataMoveState.Failed } failed)
         {
-            var (en, vi) = WorldDataMoveTexts.Notice(failed);
+            var (en, vi) = WorldDataMoveTexts.Notice(failed, seasonSixIsDown: this._downReason == "failed");
             return new WorldDataMoveView("failed", 0, AllGamesClosed: false, failed.GaveUp, en, vi);
         }
 
