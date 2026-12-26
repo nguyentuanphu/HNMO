@@ -239,3 +239,11 @@ mu_add_test(
         mu_test_season_data
         mu_test_path_resolve
 )
+
+mu_add_test(
+    NAME test_event_level_bands
+    SOURCES
+        test_event_level_bands.cpp
+    LINK_LIBS
+        MuClient
+)
