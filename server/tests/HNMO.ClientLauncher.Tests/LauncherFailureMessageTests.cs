@@ -92,7 +92,7 @@ public sealed class LauncherFailureMessageTests
         var vi = LauncherFailureMessages.ServerOffline(LauncherLanguage.Vietnamese);
 
         Assert.That(en, Does.Contain("Check connection again"));
-        Assert.That(vi, Does.Contain("Kiểm tra kết nối lại"));
+        Assert.That(vi, Does.Contain("Kiểm tra lại kết nối"));
     }
 
     /// <summary>Mac/Core missing game file message tells the player to repair or reinstall.</summary>
