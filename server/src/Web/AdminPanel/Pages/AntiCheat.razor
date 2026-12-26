@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 @using Microsoft.AspNetCore.Authorization
+@using HNMO.GameLogic.Attributes
 @using HNMO.GameLogic.PlugIns.AntiCheat
 @using HNMO.Web.AdminPanel.Auth
 
@@ -108,7 +109,7 @@ else
                 </div>
                 <div class="col-md-4">
                     <label class="form-label" for="acMaxAgi" title="@L("Maximum Agility allowed before flagging hit-hack.", "Trần Nhanh Nhẹn tối đa.")">@L("Max Agility Cap", "Trần Nhanh Nhẹn")</label>
-                    <input id="acMaxAgi" type="number" class="form-control form-control-sm" min="1000" max="65535" @bind="this._configuration.HitHackMaxAgility" />
+                    <input id="acMaxAgi" type="number" class="form-control form-control-sm" min="1000" max="@StatLimits.MaximumBaseStat" @bind="this._configuration.HitHackMaxAgility" />
                 </div>
             </div>
 

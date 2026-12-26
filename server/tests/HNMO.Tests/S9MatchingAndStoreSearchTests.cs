@@ -447,6 +447,67 @@ public sealed class S9MatchingAndStoreSearchTests
     }
 
     /// <summary>
+    /// Store search uses the server's WarpList rule: Lorencia is found while Land of Trials, Kalima 1,
+    /// Kalima 7, and event maps are excluded.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task StoreSearchExcludesNonWarpableMapsLikeLandOfTrialsAndKalimaAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var bless = new BasicModel.ItemDefinition { Name = "Jewel of Bless", Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1 };
+        context.Configuration.Items.Add(bless);
+
+        var lorenciaDef = context.Configuration.Maps.First(m => m.Number == 0);
+        var lorenciaGate = new BasicModel.ExitGate { Map = lorenciaDef, X1 = 120, X2 = 120, Y1 = 130, Y2 = 130 };
+        context.Configuration.WarpList.Add(new BasicModel.WarpInfo { Index = 1, Name = "Lorencia", Gate = lorenciaGate });
+
+        var landOfTrialsDef = new BasicModel.GameMapDefinition { Number = 31, Name = "Land of Trials", TerrainData = new byte[ushort.MaxValue + 3] };
+        var kalima1Def = new BasicModel.GameMapDefinition { Number = 24, Name = "Kalima 1", TerrainData = new byte[ushort.MaxValue + 3] };
+        var kalima7Def = new BasicModel.GameMapDefinition { Number = 36, Name = "Kalima 7", TerrainData = new byte[ushort.MaxValue + 3] };
+        var eventMapDef = new BasicModel.GameMapDefinition { Number = 11, Name = "Blood Castle 1", TerrainData = new byte[ushort.MaxValue + 3] };
+        context.Configuration.Maps.Add(landOfTrialsDef);
+        context.Configuration.Maps.Add(kalima1Def);
+        context.Configuration.Maps.Add(kalima7Def);
+        context.Configuration.Maps.Add(eventMapDef);
+        context.Configuration.MiniGameDefinitions.Add(new BasicModel.MiniGameDefinition
+        {
+            Type = HNMO.DataModel.Configuration.MiniGameType.BloodCastle,
+            Entrance = new BasicModel.ExitGate { Map = eventMapDef },
+        });
+
+        var buyer = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var lorenciaSeller = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var trialsSeller = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var kalima1Seller = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var kalima7Seller = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var eventSeller = await PlayerAsync(context, 100).ConfigureAwait(false);
+
+        await lorenciaSeller.WarpToAsync(lorenciaGate).ConfigureAwait(false);
+        await lorenciaSeller.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        await trialsSeller.WarpToAsync(new BasicModel.ExitGate { Map = landOfTrialsDef, X1 = 10, X2 = 10, Y1 = 10, Y2 = 10 }).ConfigureAwait(false);
+        await trialsSeller.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        await kalima1Seller.WarpToAsync(new BasicModel.ExitGate { Map = kalima1Def, X1 = 10, X2 = 10, Y1 = 10, Y2 = 10 }).ConfigureAwait(false);
+        await kalima1Seller.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        await kalima7Seller.WarpToAsync(new BasicModel.ExitGate { Map = kalima7Def, X1 = 10, X2 = 10, Y1 = 10, Y2 = 10 }).ConfigureAwait(false);
+        await kalima7Seller.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        await eventSeller.WarpToAsync(new BasicModel.ExitGate { Map = eventMapDef, X1 = 10, X2 = 10, Y1 = 10, Y2 = 10 }).ConfigureAwait(false);
+        await eventSeller.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+
+        foreach (var seller in new[] { lorenciaSeller, trialsSeller, kalima1Seller, kalima7Seller, eventSeller })
+        {
+            await AddForSaleAsync(seller, bless, InventoryConstants.FirstStoreItemSlotIndex, 500).ConfigureAwait(false);
+            seller.ShopStorage!.StoreOpen = true;
+        }
+
+        var (hits, total) = await S9StoreSearchService.SearchAsync(buyer, "bless").ConfigureAwait(false);
+        Assert.That(total, Is.EqualTo(1));
+        Assert.That(hits, Has.Count.EqualTo(1));
+        Assert.That(hits[0].Seller, Is.EqualTo(lorenciaSeller.Name));
+        Assert.That(hits[0].Map, Is.EqualTo(0));
+    }
+
+    /// <summary>
     /// Two buyers racing for the same personal store item: serialized by StoreLock so exactly one succeeds and pays (T3).
     /// </summary>
     /// <returns>The task.</returns>

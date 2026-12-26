@@ -16,7 +16,7 @@ const PARAMETER_HEIGHT = 35;
 const VISIBLE_ROWS = 20;
 const OWN_VALUE_WIDTH = 50;
 const NUMBER_VALUE_WIDTH = 36;
-const LARGEST_SHOWN_RANGE = 65535;
+const LARGEST_SHOWN_RANGE = 16777216; // the largest stat of /set
 const FAVOURITES_KEY = 'hnmo.chatCommandFavourites';
 const TEMPLATES_KEY = 'hnmo.chatCommandTemplates';
 

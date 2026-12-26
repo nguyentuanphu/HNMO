@@ -103,4 +103,18 @@ public class BuildCalculatorTests
         Assert.That(result.ClassName, Is.EqualTo("Dark Wizard"));
         Assert.That(result.ClassNameVi, Is.EqualTo("Phù Thủy"));
     }
+
+    /// <summary>A stat above 100,000 is calculated as entered, up to the last value which counts every point.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task LargeStatsAreNotCutAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var config = player.GameContext.Configuration;
+        config.CharacterClasses.Add(player.SelectedCharacter!.CharacterClass!);
+        var number = player.SelectedCharacter.CharacterClass!.Number;
+
+        Assert.That(BuildCalculatorService.Compute(config, new BuildCalculatorInput { ClassNumber = number, Level = 400, Strength = 300_000 })?.TotalStrength, Is.EqualTo(300_000));
+        Assert.That(BuildCalculatorService.Compute(config, new BuildCalculatorInput { ClassNumber = number, Level = 400, Strength = 20_000_000 })?.TotalStrength, Is.EqualTo(StatLimits.MaximumBaseStat));
+    }
 }

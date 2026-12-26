@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.Map.Map;
 
+using System.Text.Json.Serialization;
 using HNMO.DataModel.Configuration;
 
 /// <summary>
@@ -44,15 +45,18 @@ public class MapObject
     /// <summary>
     /// Gets or sets the NPC object kind (only set for NonPlayerCharacter instances).
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public NpcObjectKind? NpcObjectKind { get; set; }
 
     /// <summary>
     /// Gets or sets the character level (only set for player instances).
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Level { get; set; }
 
     /// <summary>
     /// Gets or sets the master level (only set for player instances).
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int MasterLevel { get; set; }
 }

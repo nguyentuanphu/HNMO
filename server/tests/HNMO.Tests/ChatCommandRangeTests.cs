@@ -60,4 +60,44 @@ public sealed class ChatCommandRangeTests
             v => v.ShowMessageAsync(It.Is<string>(m => m.Contains("từ 1 đến", StringComparison.Ordinal)), HNMO.Interfaces.MessageType.BlueNormal),
             Times.AtLeastOnce);
     }
+
+    /// <summary>
+    /// A game master can set a stat above 65,535, up to the last value which counts every point. A larger number is refused with
+    /// the range, not with "wrong type"; so are points above 65,535 for one /add.
+    /// </summary>
+    /// <param name="culture">The language of the player.</param>
+    /// <param name="setRange">The end of the text about /set.</param>
+    /// <param name="addRange">The end of the text about /add.</param>
+    /// <returns>A task.</returns>
+    [TestCase("en", "between 0 and 16777216.", "between 0 and 65535.")]
+    [TestCase("vi", "từ 0 đến 16777216.", "từ 0 đến 65535.")]
+    [TestCase("de", "zwischen 0 und 16777216 liegen.", "zwischen 0 und 65535 liegen.")]
+    public async Task NumbersAboveTheRangeAreRefusedWithTheRangeAsync(string culture, string setRange, string addRange)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Culture = CultureInfo.GetCultureInfo(culture);
+        var texts = new List<string>();
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Setup(view => view.ShowMessageAsync(It.IsAny<string>(), It.IsAny<HNMO.Interfaces.MessageType>()))
+            .Callback<string, HNMO.Interfaces.MessageType>((text, _) => texts.Add(text));
+
+        foreach (var amount in new[] { 65536, 300000, 16777216 })
+        {
+            var arguments = await $"/set str {amount}".TryParseArgumentsAsync<SetStatChatCommandPlugIn.Arguments>(player).ConfigureAwait(false);
+            Assert.That(arguments?.Amount, Is.EqualTo(amount));
+        }
+
+        Assert.That(texts, Is.Empty);
+        foreach (var amount in new[] { "16777217", "99999999999" })
+        {
+            Assert.That(await $"/set str {amount}".TryParseArgumentsAsync<SetStatChatCommandPlugIn.Arguments>(player).ConfigureAwait(false), Is.Null);
+        }
+
+        Assert.That(await "/add str 65536".TryParseArgumentsAsync<AddStatChatCommandPlugIn.Arguments>(player).ConfigureAwait(false), Is.Null);
+        Assert.That(texts, Has.Count.EqualTo(3));
+        Assert.That(texts[0], Does.EndWith(setRange));
+        Assert.That(texts[1], Does.EndWith(setRange));
+        Assert.That(texts[2], Does.EndWith(addRange));
+        Assert.That((await "/add str 65535".TryParseArgumentsAsync<AddStatChatCommandPlugIn.Arguments>(player).ConfigureAwait(false))?.Amount, Is.EqualTo(65535));
+    }
 }

@@ -306,6 +306,31 @@ public class PowerUpFactoryTest
         Assert.That(bonusOptions.Count(), Is.EqualTo(5));
     }
 
+    /// <summary>
+    /// Tests that the Ring of Warrior (the Wizard's Ring at level 1 and 2) has no values when it's worn, while the
+    /// Wizard's Ring itself and other rings of these levels keep theirs.
+    /// </summary>
+    /// <param name="number">The number of the item in group 13.</param>
+    /// <param name="itemLevel">The item level.</param>
+    /// <param name="hasValues">Whether the worn item has values.</param>
+    [TestCase(20, 0, true)]
+    [TestCase(20, 1, false)]
+    [TestCase(20, 2, false)]
+    [TestCase(8, 1, true)]
+    [TestCase(8, 2, true)]
+    public void RingOfWarriorHasNoValues(short number, byte itemLevel, bool hasValues)
+    {
+        var item = this.GetItemWithBasePowerUp();
+        item.Definition!.Group = 13;
+        item.Definition.Number = number;
+        item.ItemSlot = HNMO.DataModel.InventoryConstants.Ring1Slot;
+        item.Level = itemLevel;
+
+        var result = this.GetPowerUpFactory().GetPowerUps(item, this.GetAttributeSystem()).ToList();
+
+        Assert.That(result.Any(), Is.EqualTo(hasValues));
+    }
+
     private IItemPowerUpFactory GetPowerUpFactory()
     {
         return new ItemPowerUpFactory(new NullLogger<ItemPowerUpFactory>(), TestItemStatProfiles.Configuration);
