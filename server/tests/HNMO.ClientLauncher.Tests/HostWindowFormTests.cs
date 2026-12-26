@@ -948,14 +948,14 @@ public class HostWindowFormTests
         try
         {
             var tray = GetPrivateField<TrayAppContext>(form, "_tray");
-            var items = new[] { ("Host window", "Cửa sổ chủ máy"), ("Restart HNMO", "Khởi động lại HNMO"), ("Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)") }
+            var items = new[] { ("Host window", "Cửa sổ server"), ("Restart HNMO", "Khởi động lại HNMO"), ("Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)") }
                 .Select(t => (new ToolStripMenuItem(t.Item1), t.Item1, t.Item2)).ToList();
             SetTrayField(tray, "<LocalizedMenuItems>k__BackingField", items);
             using var credit = new ToolStripMenuItem("credit");
             SetTrayField(tray, "_creditMenuItem", credit);
 
             form.SetLanguage("vi");
-            Assert.That(items.Select(i => i.Item1.Text), Is.EqualTo(new[] { "Cửa sổ chủ máy", "Khởi động lại HNMO", "Thoát (tắt HNMO và đóng)" }));
+            Assert.That(items.Select(i => i.Item1.Text), Is.EqualTo(new[] { "Cửa sổ server", "Khởi động lại HNMO", "Thoát (tắt HNMO và đóng)" }));
             Assert.That(credit.Text, Is.EqualTo(TrayState.DeveloperCreditText("vi")));
             form.SetLanguage("en");
             Assert.That(items.Select(i => i.Item1.Text), Is.EqualTo(new[] { "Host window", "Restart HNMO", "Quit (stop HNMO and close)" }));

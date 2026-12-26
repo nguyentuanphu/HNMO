@@ -694,6 +694,56 @@ public sealed class HostWindowTests
     }
 
     [Test]
+    public void HostWindowMenuUsesCuaSoServer()
+    {
+        Assert.That(HostWindowApp.HostWindowMenuItem, Is.EqualTo(("Host window", "Cửa sổ server")));
+    }
+
+    [Test]
+    public void RunToolCapture_TimesOutAndKillsHangingCommand()
+    {
+        var pidFile = Path.Combine(Path.GetTempPath(), $"hnmo-timeout-test-{Guid.NewGuid():N}.pid");
+        try
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var output = HostSystem.RunToolCapture("/bin/sh", ["-c", $"echo $$ > '{pidFile}'; exec /bin/sleep 30"], TimeSpan.FromMilliseconds(600));
+            watch.Stop();
+
+            Assert.That(output, Is.Null);
+            Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(2.5)));
+            Assert.That(File.Exists(pidFile), Is.True);
+            var pid = int.Parse(File.ReadAllText(pidFile).Trim(), System.Globalization.CultureInfo.InvariantCulture);
+            var stopped = false;
+            for (var i = 0; i < 20 && !stopped; i++)
+            {
+                try
+                {
+                    using var proc = System.Diagnostics.Process.GetProcessById(pid);
+                    stopped = proc.HasExited;
+                }
+                catch (ArgumentException)
+                {
+                    stopped = true;
+                }
+
+                if (!stopped)
+                {
+                    Thread.Sleep(25);
+                }
+            }
+
+            Assert.That(stopped, Is.True, $"pid {pid} should have been killed on timeout");
+        }
+        finally
+        {
+            if (File.Exists(pidFile))
+            {
+                File.Delete(pidFile);
+            }
+        }
+    }
+
+    [Test]
     public Task VietnameseFooterUsesChuServerAndOnlineButtonHasNoSmileyGlyph() => this.RunAsync("vi", async (hnmo, session, window) =>
     {
         await session.PollAsync();
