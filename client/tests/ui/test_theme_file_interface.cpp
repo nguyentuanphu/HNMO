@@ -273,7 +273,7 @@ TEST_CASE("options keep displayed theme identities and refresh only on open or s
 {
     Fixture fixture;
     fixture.Write(fixture.Theme("legacy") / "base.rcss", "body { color: white; }");
-    fixture.Write(fixture.Theme("modern") / "base.rcss", "body { color: white; }");
+    fixture.Write(fixture.Theme("other") / "base.rcss", "body { color: white; }");
     fixture.Write(fixture.root / "Data/Interface/RmlUi/option_window.rml",
         "<rml><head></head><body data-model='option_window'>"
         "<div id='panel' class='fullscreen'><span id='selected'>{{ theme_value_label }}</span>"
@@ -298,11 +298,11 @@ TEST_CASE("options keep displayed theme identities and refresh only on open or s
     for (int frame = 0; frame < 5; ++frame)
         update();
     CHECK(document()->GetElementById("choices")->GetInnerRML() == originalChoices);
-    // Index 1 belongs to Modern in the displayed list, even though discovery now includes aaa.
+    // Index 1 belongs to Other in the displayed list, even though discovery now includes aaa.
     document()->GetElementById("choose")->DispatchEvent(Rml::EventId::Click, {});
     update();
-    CHECK(UI::RmlBridge::GetActiveThemeName() == "modern");
-    CHECK(document()->GetElementById("selected")->GetInnerRML() == "Modern");
+    CHECK(UI::RmlBridge::GetActiveThemeName() == "other");
+    CHECK(document()->GetElementById("selected")->GetInnerRML() == "Other");
     CHECK(document()->GetElementById("index")->GetInnerRML() == "2");
     fixture.Write(fixture.Theme("aaa") / "theme.ini", "[Meta]\nDisplayName=Added theme\n");
     options.OpenningProcess();
@@ -314,7 +314,7 @@ TEST_CASE("options keep displayed theme identities and refresh only on open or s
     document()->GetElementById("choose")->DispatchEvent(Rml::EventId::Click, {});
     std::filesystem::remove(fixture.Theme("legacy") / "base.rcss");
     update();
-    CHECK(UI::RmlBridge::GetActiveThemeName() == "modern");
+    CHECK(UI::RmlBridge::GetActiveThemeName() == "other");
     CHECK(document()->GetElementById("index")->GetInnerRML() == "1");
 }
 
