@@ -18,7 +18,7 @@
 
 import { openDocument, type RmlDocument, type RmlModel } from '../ui/rml.js';
 import { hudScale, nativeTextPx } from '../ui/nativeText.js';
-import { blockedNames, CHAT_LINES_BOUNDS, CHAT_WIDTH_BOUNDS, type ChatWindowSize, filterWords, isBlocked, loadChatSize, loadHistory, saveChatSize, saveHistory, setBlocked } from './chatExtras.js';
+import { blockedNames, CHAT_LINES_BOUNDS, CHAT_WIDTH_BOUNDS, type ChatWindowSize, filterWords, type HistoryOwner, isBlocked, loadChatSize, loadHistory, saveChatSize, saveHistory, setBlocked } from './chatExtras.js';
 
 /** How a message shows: said (in public, to the party, guild, alliance or Gens), whispered, from the game, or from a game master. */
 export type ChatKind = 'chat' | 'whisper' | 'system' | 'error' | 'party' | 'guild' | 'union' | 'gens' | 'gm';
@@ -71,6 +71,8 @@ export interface ChatOptions {
   canOpen?: () => boolean;
   /** The hero's name: whose history is kept, and whose lines aren't filtered. */
   owner?: () => string;
+  /** The character's season (the start screen's column) and account: the history is kept apart by them. */
+  realm?: () => { season?: string; account?: string };
   /** What the name menu does with a player's name. */
   nameActions?: { party?: (name: string) => void; trade?: (name: string) => void; addFriend?: (name: string) => void };
   /** Optional custom title prefix inserted before the speaker name in the chat log. */
@@ -159,7 +161,7 @@ export class Chat {
     this.send = send;
     this.enabled = true;
     // The character's lines from before (a reload, the last login), marked as old so they don't fade in.
-    const history = loadHistory(this.options.owner?.() ?? '');
+    const history = loadHistory(this.historyOwner());
     const old = (line: { id: string; text: string; kind: string; count: number }): Message => ({ id: line.id, text: line.text, kind: line.kind as ChatKind, time: 0, count: line.count || 1 });
     this.all = [...history.chat.map(old), ...this.all];
     this.whispers = this.all.filter((m) => m.kind === 'whisper');
@@ -444,12 +446,16 @@ export class Chat {
     return true;
   }
 
+  private historyOwner(): HistoryOwner {
+    return { name: this.options.owner?.() ?? '', ...this.options.realm?.() };
+  }
+
   private scheduleSave(): void {
     if (this.saveTimer) return;
     this.saveTimer = window.setTimeout(() => {
       this.saveTimer = 0;
       const plain = (m: Message) => ({ id: m.id, text: m.text, kind: m.kind, time: m.time, count: m.count });
-      saveHistory(this.options.owner?.() ?? '', this.all.map(plain), this.systemHistory.map(plain));
+      saveHistory(this.historyOwner(), this.all.map(plain), this.systemHistory.map(plain));
     }, 2000);
   }
 

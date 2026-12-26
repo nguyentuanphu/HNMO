@@ -22,6 +22,9 @@ using HNMO.PlugIns;
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 internal sealed class HnmoMatchingCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    /// <summary>Gets or sets the Season 9 check (overridable in tests).</summary>
+    internal static Func<bool> IsSeasonNineRealm { get; set; } = static () => HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine;
+
     /// <inheritdoc />
     public bool IsEncryptionExpected => false;
 
@@ -31,7 +34,7 @@ internal sealed class HnmoMatchingCommandHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (player.SelectedCharacter is null || packet.Length < 5)
+        if (!IsSeasonNineRealm() || player.SelectedCharacter is null || packet.Length < 5)
         {
             return;
         }
@@ -58,7 +61,7 @@ internal sealed class HnmoStoreSearchRequestHandlerPlugIn : ISubPacketHandlerPlu
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (player.SelectedCharacter is null || packet.Length < 5)
+        if (!HnmoMatchingCommandHandlerPlugIn.IsSeasonNineRealm() || player.SelectedCharacter is null || packet.Length < 5)
         {
             return;
         }

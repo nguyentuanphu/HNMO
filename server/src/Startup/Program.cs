@@ -643,38 +643,19 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>
-    /// Sets the players allowed at once from the folder's license (license.hnmo, signed with the owner's key):
+    /// Sets the players allowed at once from the folder's license (signed with the owner's key, FolderLicence):
     /// 10 without one. The license may name an expiry date and a computer (its id is logged here).
     /// </summary>
     /// <param name="isDemo">When <see langword="true"/>, keeps licence checks in memory without writing seat or hub state files.</param>
     internal void ApplyPlayerLicense(bool isDemo = false)
     {
         var serverDir = AppContext.BaseDirectory;
-        var folder = Path.GetFullPath(Path.Combine(serverDir, ".."));
         var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(serverDir), skipGrandfatherCheck: isDemo);
-        var configured = hostSettings?.LicenseFilePath;
-        var candidates = new List<string>();
-        if (!string.IsNullOrWhiteSpace(configured))
-        {
-            if (Path.IsPathRooted(configured))
-            {
-                candidates.Add(Path.GetFullPath(configured));
-            }
-            else
-            {
-                candidates.Add(Path.GetFullPath(Path.Combine(folder, configured)));
-                candidates.Add(Path.GetFullPath(Path.Combine(serverDir, configured)));
-            }
-        }
-
-        candidates.Add(Path.GetFullPath(Path.Combine(folder, PlayerLicense.FileName)));
-        candidates.Add(Path.GetFullPath(Path.Combine(serverDir, PlayerLicense.FileName)));
-        var file = candidates.FirstOrDefault(File.Exists);
-        var isUnreadable = false;
-        var fileBytes = file is null ? null : LicenceFileReader.Read(file, out isUnreadable);
         DeveloperHub.StateFile = isDemo
             ? null
             : Path.Combine(Path.GetDirectoryName(HostSettingsStore.ResolveDefaultPath(serverDir)) ?? serverDir, "developer-hub.json");
+        var oldFiles = FolderLicence.OldFiles(serverDir, hostSettings?.LicenseFilePath);
+        var fileBytes = FolderLicence.Read(oldFiles, out var isUnreadable);
         var held = isUnreadable ? DeveloperHub.HeldLicence(DateTime.UtcNow) : null;
         if (isUnreadable)
         {
@@ -701,7 +682,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
         }
 
-        LicensedPlayerLimit.ConfigureLicenceReader(() => candidates.FirstOrDefault(File.Exists) is { } path ? File.ReadAllBytes(path) : null, isUnreadable);
+        LicensedPlayerLimit.ConfigureLicenceReader(
+            () => FolderLicence.Read(oldFiles, out var isHeld, TimeSpan.Zero) ?? (isHeld ? throw new IOException("Another program holds the plan's file.") : null),
+            isUnreadable);
         if (!isDemo)
         {
             DeveloperHub.BeginHubContact(DateTime.UtcNow);
@@ -717,6 +700,10 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (!isDemo)
         {
             this.StartFolderSeat();
+            if (Path.GetDirectoryName(DeveloperHub.StateFile) is { Length: > 0 } saveDir)
+            {
+                HostRulesStart.Apply(saveDir, DateTimeOffset.UtcNow);
+            }
         }
     }
 
@@ -1181,7 +1168,28 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 builder.Services.AddSingleton<IDatabaseSnapshotService, DatabaseSnapshotService>();
             }
 
-            builder.Services.AddSingleton(new HNMO.Web.AdminPanel.Operations.AdminAuditSettings { IsDemo = args.Contains("-demo") });
+            builder.Services.AddSingleton(new HNMO.Web.AdminPanel.Operations.AdminAuditSettings { IsDemo = isDemo });
+            TestModeSpeedController.Default.ConfigureTestMode(isDemo);
+            TestModeSpeedController.Default.AuditSink = entry =>
+            {
+                if (entry.Accepted)
+                {
+                    this._logger.Information("Test-mode speed audit ({Actor}): {Details}", entry.Actor, entry.Details);
+                }
+                else
+                {
+                    this._logger.Warning("Test-mode speed blocked ({Actor}): {Details}", entry.Actor, entry.Details);
+                }
+
+                HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.RecordExternal(new HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogEntry
+                {
+                    Id = $"test-speed-{Guid.NewGuid():N}",
+                    TimestampUtc = entry.TimestampUtc,
+                    Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
+                    Account = entry.Actor,
+                    Details = $"{entry.Details} / {entry.DetailsVi}",
+                });
+            };
             builder.AddAdminPanel(includeMapApp: true);
             builder.Services.AddAdminMcp(builder.Configuration);
             builder.Services.AddSingleton<HNMO.Web.AdminPanel.Operations.AdminWriteSettings>(sp =>
@@ -1255,6 +1263,11 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddHostedService<AdvertisedAddressRefreshService>()
             .AddHostedService<ItemTraceScanService>()
             .AddHostedService<ActivityLogRetentionService>()
+            .AddHostedService(provider => new HNMO.Web.AdminPanel.API.WebsiteHallOfFameService(
+                provider.GetRequiredService<IDictionary<int, IGameServer>>(),
+                provider.GetRequiredService<IPersistenceContextProvider>(),
+                () => ServerTimeZone,
+                provider.GetRequiredService<ILogger<HNMO.Web.AdminPanel.API.WebsiteHallOfFameService>>()))
             .AddSingleton<IDatabasePasswordUpdater, PostgresPasswordUpdater>()
             .AddSingleton<IPacketCaptureService>(CreatePacketCaptureService)
             .AddSingleton<ICollection<PlugInConfiguration>>(this.PlugInConfigurationsFactory)
@@ -1416,18 +1429,16 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         public LicenseStatusInfo GetStatus(string? configuredPath)
         {
-            var resolved = ResolvePath(configuredPath);
-            var exists = File.Exists(resolved);
-            return this.Describe(exists ? ReadOrInUse(resolved, out _) : null, resolved, exists);
+            var content = ReadOrInUse(configuredPath, out var isUnreadable);
+            return this.Describe(content, content is not null || isUnreadable);
         }
 
-        public LicenseStatusInfo Check(byte[] content) => this.Describe(content, string.Empty, true);
+        public LicenseStatusInfo Check(byte[] content) => this.Describe(content, true);
 
         public LicenseStatusInfo Apply(string? configuredPath)
         {
             var status = this.GetStatus(configuredPath);
-            var isUnreadable = false;
-            var bytes = status.Exists ? ReadOrInUse(status.ResolvedPath, out isUnreadable) : null;
+            var bytes = ReadOrInUse(configuredPath, out var isUnreadable);
             if (isUnreadable)
             {
                 // Held by another program: what is in use stays, and the file is read once it can be.
@@ -1454,37 +1465,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             return status;
         }
 
-        /// <summary>Reads the licence file; while another program holds it, the licence in use stands for it.</summary>
-        private static byte[]? ReadOrInUse(string path, out bool isUnreadable)
-            => LicenceFileReader.Read(path, out isUnreadable, TimeSpan.FromMilliseconds(20))
+        /// <summary>Reads this folder's licence; while another program holds the file, the licence in use stands for it.</summary>
+        private static byte[]? ReadOrInUse(string? configuredPath, out bool isUnreadable)
+            => FolderLicence.Read(FolderLicence.OldFiles(AppContext.BaseDirectory, configuredPath), out isUnreadable, TimeSpan.FromMilliseconds(20))
                 ?? (isUnreadable && LicensedPlayerLimit.HasVerifiedEntitlement && DeveloperHub.LicenceFile is { Length: > 0 } inUse
                     ? System.Text.Encoding.UTF8.GetBytes(inUse)
                     : null);
 
-        private static string ResolvePath(string? configuredPath)
-        {
-            var serverDir = AppContext.BaseDirectory;
-            var folder = Path.GetFullPath(Path.Combine(serverDir, ".."));
-            var candidates = new List<string>();
-            if (!string.IsNullOrWhiteSpace(configuredPath))
-            {
-                if (Path.IsPathRooted(configuredPath))
-                {
-                    candidates.Add(Path.GetFullPath(configuredPath));
-                }
-                else
-                {
-                    candidates.Add(Path.GetFullPath(Path.Combine(folder, configuredPath)));
-                    candidates.Add(Path.GetFullPath(Path.Combine(serverDir, configuredPath)));
-                }
-            }
-
-            candidates.Add(Path.GetFullPath(Path.Combine(folder, PlayerLicense.FileName)));
-            candidates.Add(Path.GetFullPath(Path.Combine(serverDir, PlayerLicense.FileName)));
-            return candidates.FirstOrDefault(File.Exists) ?? candidates[0];
-        }
-
-        private LicenseStatusInfo Describe(byte[]? content, string resolved, bool exists)
+        private LicenseStatusInfo Describe(byte[]? content, bool exists)
         {
             var contentText = content is null ? null : System.Text.Encoding.UTF8.GetString(content);
             var today = DeveloperHub.LicenceDay(contentText, DateTime.UtcNow);
@@ -1516,7 +1504,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 license.MaximumPlayers,
                 license.Message,
                 PlayerLicense.MachineId,
-                resolved,
+                string.Empty,
                 exists,
                 hasEntitlement,
                 hasEntitlement ? license.Licensee : null,

@@ -9,9 +9,12 @@ using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Threading;
+using HNMO.GameLogic;
+using HNMO.Integrity;
 using HNMO.Persistence.AdminAuth;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.Shared.Components.Form.Modal;
 using HNMO.Web.Shared.Components.Modal;
@@ -222,6 +225,13 @@ public class AdminUserManagementService
     /// </remarks>
     public async Task<bool> CreateNewInModalDialogAsync()
     {
+        if (!HostFeatureSource.IsAllowed(HostFeatureKeys.AdminTeam) && !await this._setupMode.IsActiveAsync().ConfigureAwait(false))
+        {
+            // The first admin can always be made, and the ones who are there can always be changed and removed.
+            this._toastService.ShowError(EventText.L("More admins are switched off for this server.", "Thêm admin đang tắt cho máy chủ này."));
+            return false;
+        }
+
         var input = new UserCreationParameters();
         var parameters = new ModalParameters();
         parameters.Add(nameof(ModalCreateNew<UserCreationParameters>.Item), input);

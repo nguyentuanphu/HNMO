@@ -12,6 +12,7 @@ using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.PlugIns;
+using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>
 /// Daily lucky number plug-in (OFF by default): players pick a number in game (<kbd>L</kbd>) or on the website,
@@ -74,15 +75,16 @@ public sealed class LuckyNumberPlugIn :
 
         this._lastDrawCheckUtc = utcNow;
         var engine = this.GetEngine();
+        engine.GivesCoins = MissionCoinGranter.CoinRewardsAllowed(gameContext);
         var outcomes = engine.DrawDueRounds(utcNow);
-        if (outcomes.Count == 0)
-        {
-            return;
-        }
-
         foreach (var outcome in outcomes)
         {
             await PayAndAnnounceOutcomeAsync(gameContext, engine, outcome, this).ConfigureAwait(false);
+        }
+
+        if (outcomes.Count == 0)
+        {
+            await PayWinnersAsync(gameContext.PersistenceContextProvider, gameContext.Configuration, gameContext.LoggerFactory.CreateLogger<LuckyNumberPlugIn>(), engine, engine.GetUnpaidWinners()).ConfigureAwait(false);
         }
     }
 
@@ -99,19 +101,8 @@ public sealed class LuckyNumberPlugIn :
         LuckyNumberEngine engine,
         LuckyNumberDrawOutcome outcome)
     {
-        foreach (var winner in outcome.Winners.Where(w => w.Coins > 0 && !w.CoinsGranted))
-        {
-            var reference = $"lucky:{outcome.DateKey}:{winner.Number}:{winner.LoginName}";
-            var granted = await MissionCoinGranter.GrantRewardAsync(
-                persistence,
-                configuration,
-                new CoinGrant(winner.LoginName, winner.CoinType, winner.Coins, $"Daily lucky number {outcome.DateKey} ({winner.Tier})", reference),
-                "HNMO Lucky Number").ConfigureAwait(false);
-            if (granted)
-            {
-                engine.MarkCoinsGranted(outcome.DateKey, winner.LoginName, winner.Number);
-            }
-        }
+        var logger = gameContexts.FirstOrDefault()?.LoggerFactory.CreateLogger<LuckyNumberPlugIn>() ?? (ILogger)NullLogger.Instance;
+        await PayWinnersAsync(persistence, configuration, logger, engine, outcome.Winners.Where(LuckyNumberEngine.IsUnpaid).Select(winner => (outcome.DateKey, winner))).ConfigureAwait(false);
 
         foreach (var ctx in gameContexts)
         {
@@ -127,6 +118,69 @@ public sealed class LuckyNumberPlugIn :
                     await plugin.SendStateAsync(player, requested: false).ConfigureAwait(false);
                 }
             }).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Gets the reference of a winner's coins. All seasons save the coins in the same database, but each has its own draw: the
+    /// same account may win with the same number in two of them on one day.
+    /// </summary>
+    /// <param name="season">The season of the draw.</param>
+    /// <param name="dateKey">The date key of the round.</param>
+    /// <param name="winner">The winner.</param>
+    /// <returns>The reference; the one of Season 6.3 has no season in it, as before.</returns>
+    internal static string GetReference(string season, string dateKey, LuckyNumberWinnerEntry winner)
+        => $"lucky:{(season == HnmoSeasonInstance.SeasonSix ? string.Empty : season + ":")}{dateKey}:{winner.Number}:{winner.LoginName}";
+
+    /// <summary>
+    /// Pays the coins of winners. The reference of the grant is unique in the database, so a payment whose mark is missing
+    /// isn't made again. What can't be saved now stays unpaid, and the next check tries it again.
+    /// </summary>
+    private static async ValueTask PayWinnersAsync(
+        HNMO.Persistence.IPersistenceContextProvider persistence,
+        GameConfiguration configuration,
+        ILogger logger,
+        LuckyNumberEngine engine,
+        IEnumerable<(string DateKey, LuckyNumberWinnerEntry Winner)> winners)
+    {
+        if (!engine.GivesCoins)
+        {
+            // Who won while the cash shop was on is paid when it's on again.
+            return;
+        }
+
+        foreach (var (dateKey, winner) in winners)
+        {
+            var reference = GetReference(HnmoSeasonInstance.Current, dateKey, winner);
+            CoinGrantResult result;
+            try
+            {
+                result = await MissionCoinGranter.GrantOnceAsync(
+                    persistence,
+                    configuration,
+                    logger,
+                    new CoinGrant(winner.LoginName, winner.CoinType, winner.Coins, $"Daily lucky number {dateKey} ({winner.Tier})", reference),
+                    "HNMO Lucky Number").ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "The coins {Reference} aren't paid yet, the database didn't answer.", reference);
+                return;
+            }
+
+            switch (result)
+            {
+                case CoinGrantResult.Granted or CoinGrantResult.AlreadyGranted:
+                    engine.MarkCoinsGranted(dateKey, winner.LoginName, winner.Number);
+                    break;
+                case CoinGrantResult.NoAccount:
+                    logger.LogInformation("The coins {Reference} can't be paid, the account doesn't exist anymore.", reference);
+                    engine.MarkAccountGone(dateKey, winner.LoginName, winner.Number);
+                    break;
+                default:
+                    // Not saved: the next check tries it again.
+                    break;
+            }
         }
     }
 
@@ -166,8 +220,10 @@ public sealed class LuckyNumberPlugIn :
             return;
         }
 
+        var engine = this.GetEngine();
+        engine.GivesCoins = MissionCoinGranter.CoinRewardsAllowed(player.GameContext);
         var json = LuckyNumberStateWriter.WriteAccountState(
-            this.GetEngine(),
+            engine,
             login,
             DateTime.UtcNow,
             ItemNames(player.GameContext.Configuration),
@@ -213,6 +269,7 @@ public sealed class LuckyNumberPlugIn :
             LuckyNumberPickResult.OutOfRange => ($"Number must be between {engine.Configuration.MinNumber} and {engine.Configuration.MaxNumber}.", $"Số phải từ {engine.Configuration.MinNumber} đến {engine.Configuration.MaxNumber}."),
             LuckyNumberPickResult.DailyLimitReached => ("You already reached today's pick limit.", "Bạn đã đạt giới hạn chọn số hôm nay."),
             LuckyNumberPickResult.DuplicateNumber => ("You already picked that number for this draw.", "Bạn đã chọn số này cho kỳ quay hôm nay."),
+            LuckyNumberPickResult.AlreadyDrawn => ($"Today's number is already drawn. You can pick for tomorrow from {LuckyNumberEngine.ParseDrawTime(engine.Configuration.DrawTime):HH:mm}.", $"Hôm nay đã quay số rồi. Bạn chọn số cho ngày mai được từ {LuckyNumberEngine.ParseDrawTime(engine.Configuration.DrawTime):HH:mm}."),
             _ => ("Daily lucky number is currently turned off.", "Tính năng Con số may mắn hiện đang tắt."),
         };
 

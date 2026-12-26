@@ -95,7 +95,7 @@ public class AddKalimaTicketUpdatePlugIn : UpdatePlugInBase
                 assigned = true;
             }
 
-            if (assigned && package.Products.All(product => product.CanBeDelivered()))
+            if (assigned && package.Products.All(product => product.CanBeDeliveredPermanently()))
             {
                 package.IsForSale = true;
             }

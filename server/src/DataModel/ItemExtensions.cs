@@ -120,7 +120,7 @@ public static class ItemExtensions
     /// <returns>
     ///   <c>true</c> if the specified item is stackable; otherwise, <c>false</c>.
     /// </returns>
-    public static bool IsStackable(this Item item) => !item.IsWearable() && item.MaximumStackSize() > 1;
+    public static bool IsStackable(this Item item) => !item.IsWearable() && item.ExpiresAtUtc is null && item.MaximumStackSize() > 1;
 
     /// <summary>
     /// Gets or sets HNMO's stack rules: the most pieces one slot may hold of an item, or <c>null</c> to keep the item
@@ -136,6 +136,12 @@ public static class ItemExtensions
     {
         if (item.Definition is not { } definition)
         {
+            return 1;
+        }
+
+        if (definition is { Group: 13, Number: 70 })
+        {
+            // The Talisman of Mobility: its durability is the step (save the place, return), not a number of pieces.
             return 1;
         }
 
@@ -204,14 +210,15 @@ public static class ItemExtensions
 
     /// <summary>
     /// Determines whether this item is of the same type as the specified other item.
-    /// <see cref="Item.Definition"/> and <see cref="Item.Level"/> need to be equal to get considered as the same item.
+    /// <see cref="Item.Definition"/> and <see cref="Item.Level"/> need to be equal to get considered as the same item,
+    /// and <see cref="Item.ExpiresAtUtc"/> too: pieces without an end would vanish together with a time-limited item.
     /// </summary>
     /// <param name="item">The item.</param>
     /// <param name="otherItem">The other item.</param>
     /// <returns>
     ///   <c>true</c> if this item is of the same type as the specified other item; otherwise, <c>false</c>.
     /// </returns>
-    public static bool IsSameItemAs(this Item item, Item otherItem) => item.Definition == otherItem.Definition && item.Level == otherItem.Level;
+    public static bool IsSameItemAs(this Item item, Item otherItem) => item.Definition == otherItem.Definition && item.Level == otherItem.Level && item.ExpiresAtUtc == otherItem.ExpiresAtUtc;
 
     /// <summary>
     /// Determines whether the item level can be upgraded by using jewels of bless or soul.

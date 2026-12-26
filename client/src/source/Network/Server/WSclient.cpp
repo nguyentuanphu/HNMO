@@ -13391,7 +13391,10 @@ bool ReceivePeriodItemList(const BYTE* pReceiveBuffer)
 
     if (Data->wItemSlotIndex < MAX_EQUIPMENT_INDEX)
     {
-        CharacterMachine->Equipment[Data->wItemSlotIndex].lExpireTime = (long)Data->lExpireDate;
+        ITEM& item = CharacterMachine->Equipment[Data->wItemSlotIndex];
+        item.bPeriodItem = true;
+        item.bExpiredPeriod = false; // the server removes an item when it ends
+        item.lExpireTime = (long)Data->lExpireDate;
     }
     else
     {
@@ -13400,6 +13403,8 @@ bool ReceivePeriodItemList(const BYTE* pReceiveBuffer)
         if (pItem == nullptr)
             return false;
 
+        pItem->bPeriodItem = true;
+        pItem->bExpiredPeriod = false; // the server removes an item when it ends
         pItem->lExpireTime = (long)Data->lExpireDate;
     }
 

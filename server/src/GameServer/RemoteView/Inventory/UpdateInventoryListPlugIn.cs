@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView.Inventory;
 
 using System.Runtime.InteropServices;
+using HNMO.GameLogic;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Network;
@@ -87,5 +88,9 @@ public class UpdateInventoryListPlugIn : IUpdateInventoryListPlugIn
         }
 
         await connection.SendAsync(Write).ConfigureAwait(false);
+        foreach (var item in items.Where(item => item.IsTimeLimited()))
+        {
+            await connection.SendItemExpiryAsync(item).ConfigureAwait(false);
+        }
     }
 }

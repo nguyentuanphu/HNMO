@@ -384,7 +384,7 @@ public sealed class Monster : AttackableNpcBase, IAttackable, IAttacker, ISuppor
         var delayMilliseconds = this.Definition.MoveDelay.TotalMilliseconds * Math.Max(1.0, tileDistance);
         delayMilliseconds /= this.GetMovementSpeedFactor();
 
-        return TimeSpan.FromMilliseconds(delayMilliseconds);
+        return TestModeGameSpeed.Scale(this.CurrentMap, TimeSpan.FromMilliseconds(delayMilliseconds), TestModeGameSpeed.MinimumStepDelay);
     }
 
     private double GetMovementSpeedFactor()

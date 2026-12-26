@@ -8,7 +8,7 @@
 
 <span class="hn-host-clock" id="host-clock" title="@this.Title">
     <span class="oi oi-clock" aria-hidden="true"></span>
-    <time datetime="@this._now.ToString("yyyy-MM-ddTHH:mmzzz", CultureInfo.InvariantCulture)">@Format(this._now, CultureInfo.CurrentUICulture)</time>
+    <time datetime="@this._now.ToString("yyyy-MM-ddTHH:mmzzz", CultureInfo.InvariantCulture)"><span class="d-none d-md-inline">@FormatDate(this._now, CultureInfo.CurrentUICulture) </span>@this._now.ToString("HH:mm", CultureInfo.InvariantCulture)</time>
     <span class="hn-host-clock__zone">@OffsetLabel(this._now.Offset)</span>
 </span>
 
@@ -29,6 +29,9 @@
     /// <returns>The text.</returns>
     internal static string Format(DateTimeOffset time, CultureInfo culture) =>
         time.ToString(culture.TwoLetterISOLanguageName == "vi" ? "ddd, d/M HH:mm" : "ddd d MMM HH:mm", culture);
+
+    internal static string FormatDate(DateTimeOffset time, CultureInfo culture) =>
+        time.ToString(culture.TwoLetterISOLanguageName == "vi" ? "ddd, d/M" : "ddd d MMM", culture);
 
     /// <summary>Formats a UTC offset, e.g. "UTC+7", "UTC+5:30" or "UTC".</summary>
     /// <param name="offset">The offset.</param>

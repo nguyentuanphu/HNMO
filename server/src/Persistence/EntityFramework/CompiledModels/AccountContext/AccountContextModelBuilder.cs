@@ -12,7 +12,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForAccountContext
     public partial class AccountContextModel
     {
         private AccountContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("78485d1d-1179-4cd5-b2ae-0aa53329dc5f"), entityTypeCount: 52)
+            : base(skipDetectChanges: false, modelId: new Guid("b82700b4-fe95-4e59-8845-bae944a0e1b2"), entityTypeCount: 52)
         {
         }
 
@@ -160,7 +160,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForAccountContext
             StatAttributeEntityType.CreateAnnotations(statAttribute);
 
             AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
-            AddAnnotation("ProductVersion", "10.0.2");
+            AddAnnotation("ProductVersion", "10.0.16");
             AddAnnotation("Relational:MaxIdentifierLength", 63);
         }
     }

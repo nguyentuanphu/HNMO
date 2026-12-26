@@ -1,0 +1,35 @@
+@* One line about the coins which this season still owes to players (a grant which couldn't be saved, or whose account isn't
+   there). The server tries them again by itself; nothing is shown when there are none. *@
+@using System.Globalization
+@using HNMO.GameLogic.PlugIns.Missions
+@using HNMO.Web.AdminPanel.Components.EasyForm
+
+@if (this._owed.Count > 0)
+{
+    <div class="alert alert-warning" role="status" id="owed-coins">
+        <strong>@string.Format(CultureInfo.CurrentCulture, L("Coins not added yet: {0}.", "Coin chưa cộng được: {0}.", "Noch nicht gutgeschriebene Münzen: {0}.", "尚未发放的点数：{0}。"), this._owed.Count)</strong>
+        @string.Join("; ", this._owed.Take(MaximumShown).Select(Describe))@(this._owed.Count > MaximumShown ? "; …" : ".")
+        @L("The server tries again by itself; each is added once.", "Máy chủ tự thử lại; mỗi khoản chỉ cộng một lần.", "Der Server versucht es selbst erneut; jede Gutschrift zählt einmal.", "服务器会自动重试，每笔只发放一次。")
+    </div>
+}
+
+@code {
+    private const int MaximumShown = 10;
+    private IReadOnlyList<UnpaidCoinGrant> _owed = [];
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => this._owed = UnpaidCoinGrantStore.Current.All();
+
+    private static string Describe(UnpaidCoinGrant grant) =>
+        $"{grant.LoginName}: {grant.Amount.ToString("N0", CultureInfo.CurrentCulture)} {EventText.CoinName(grant.CoinType)} ({(grant.IsWithoutAccount
+            ? L("there is no account with this name", "không có tài khoản tên này", "kein Konto mit diesem Namen", "没有此名称的账号")
+            : L("it couldn't be saved", "không lưu được", "konnte nicht gespeichert werden", "无法保存"))})";
+
+    private static string L(string en, string vi, string de, string zh) => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
+    {
+        "vi" => vi,
+        "de" => de,
+        "zh" => zh,
+        _ => en,
+    };
+}

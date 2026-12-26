@@ -2,13 +2,13 @@
 // Displays Dark Horse (slot 8, group 13 number 4) and Dark Raven / Dark Spirit (slot 1, group 13
 // number 5) level, life, EXP, calculated damage/speed, charisma requirement, and Dark Raven commands.
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { nativeTextPx, dockTop, uiScale, fittedPanelScale, framedTop } from './nativeText.js';
+import { fittedDockTop, fittedPanelScale, framedTop, nativeTextPx, panelTextPx } from './nativeText.js';
 import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { Equipment, type Inventory, type Item } from '../game/inventory.js';
 import type { CharacterStats } from '../game/stats.js';
 import type { Connection } from '../net/connection.js';
 
-const PANEL_WIDTH = 190;
+const PANEL_WIDTH = 190, PANEL_HEIGHT = 429;
 const PET_TYPE_DARK_RAVEN = 0;
 const PET_TYPE_DARK_HORSE = 1;
 const STORAGE_INVENTORY = 0;
@@ -84,6 +84,7 @@ export class PetInfoWindow {
     [PET_TYPE_DARK_RAVEN]: { level: 1, experience: 0, health: 255 },
   };
   private readonly model: PetInfoModel;
+  private scale = 1;
   private readonly onResize = () => this.place();
   private readonly onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && this.isOpen) {
@@ -200,7 +201,7 @@ export class PetInfoWindow {
     this.options.onOpen?.();
     this.requestPetInfo();
     this.refresh();
-    const doc = await openDocument('pet_info', this.model, { parent: document.body, scale: uiScale() });
+    const doc = await openDocument('pet_info', this.model, { parent: document.body, scale: fittedPanelScale(PANEL_WIDTH * 2, PANEL_HEIGHT) });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
     const panel = doc.$('#panel');
@@ -226,7 +227,7 @@ export class PetInfoWindow {
     const { inventory, stats } = this.options;
     const items = inventory.items;
     const m = this.model;
-    m.text_px = nativeTextPx();
+    m.text_px = panelTextPx(this.scale, this.doc?.root);
     m.active_tab = this.activeTab;
 
     const horseItem = items.get(Equipment.PET);
@@ -291,12 +292,12 @@ export class PetInfoWindow {
       this.refresh();
       return;
     }
-    const scale = uiScale();
+    const scale = this.scale = fittedPanelScale(PANEL_WIDTH * 2, PANEL_HEIGHT);
     this.doc.setScale(scale);
     // Docks in slot 2 immediately left of CharacterWindow (slot 1 at right edge).
     Object.assign(panel.style, {
       left: `${window.innerWidth - PANEL_WIDTH * 2 * scale}px`,
-      top: `${dockTop()}px`,
+      top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`,
       transform: `scale(${scale})`,
       transformOrigin: 'left top',
     });

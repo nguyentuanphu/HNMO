@@ -13,7 +13,7 @@
         <button type="button" @ref="this._button" class="map-place__value" title="@(this.Hint ?? this.DialogTitle)" aria-haspopup="dialog" aria-labelledby="@(this._id)-label @(this._id)-name" @onclick="this.OpenAsync">
             @if (this._terrain is { } part && !this.IsEmpty)
             {
-                <span class="map-place__part" aria-hidden="true"><img src="@part.Picture" alt="" style="@this.PartStyle" /><span class="@(this.IsArea ? "map-place__area" : "map-place__here")" style="@(this.IsArea ? AreaStyle(this.Stored) : "top:50%;left:50%")"></span></span>
+                <span class="map-place__part" aria-hidden="true"><img src="@part.PictureFor(this.MapNumber)" alt="" style="@this.PartStyle" /><span class="@(this.IsArea ? "map-place__area" : "map-place__here")" style="@(this.IsArea ? AreaStyle(this.Stored) : "top:50%;left:50%")"></span></span>
             }
             <span class="map-place__name" id="@(this._id)-name">@this.ValueText</span>
             <span class="map-place__change">@L("Choose on the map", "Chọn trên bản đồ")</span>
@@ -38,7 +38,7 @@
             {
                 <div class="map-place__scroll">
                     <div class="map-place__map" @ref="this._mapElement" style="width:@(this._zoom * 100)%" tabindex="0" role="application" aria-label="@this.MapHelp" aria-describedby="@(this._id)-status" @onclick="this.MapClickedAsync" @onkeydown="this.MapKeyDownAsync">
-                        <img src="@terrain.Picture" alt="" draggable="false" />
+                        <img src="@terrain.PictureFor(this.MapNumber)" alt="" draggable="false" />
                         @foreach (var mark in this._marks)
                         {
                             <span class="map-place__mark @(IsPoint(mark.Place) ? "map-place__mark--point" : null) @mark.CssClass" style="@MarkStyle(mark.Place)" title="@mark.Name">

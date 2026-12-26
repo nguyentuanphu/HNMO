@@ -23,6 +23,8 @@ public static class GamePictureSheets
 
     private static readonly Lazy<FrozenDictionary<int, int>> Maps = new(() => Read("maps"));
 
+    private static readonly Lazy<FrozenDictionary<int, int>> MapFiles = new(ReadMapFiles);
+
     /// <summary>Gets the position of a picture in its sheet.</summary>
     /// <param name="kind">The kind; items and maps have a file of their own for each picture.</param>
     /// <param name="number">The number.</param>
@@ -39,6 +41,11 @@ public static class GamePictureSheets
         return sheet is not null && sheet.TryGetValue(number, out var index) ? (index % Columns, index / Columns) : null;
     }
 
+    /// <summary>Gets the file number of a map's picture, or <see langword="null"/> when the map has no picture.</summary>
+    /// <param name="number">The map number.</param>
+    /// <returns>The canonical file number for <c>map_&lt;number&gt;.webp</c>, or <see langword="null"/>.</returns>
+    public static int? MapFileNumber(int number) => MapFiles.Value.TryGetValue(number, out var file) ? file : null;
+
     private static readonly Lazy<FrozenDictionary<(int Group, int Number), ItemPictureCut>> Items = new(ReadItems);
 
     /// <summary>Finds where the drawing stands inside the picture of an item.</summary>
@@ -52,8 +59,14 @@ public static class GamePictureSheets
         .ToFrozenDictionary(part => (part[0], part[1]), part => new ItemPictureCut(part[2], part[3], part[4], part[5], part[6], part[7]));
 
     private static FrozenDictionary<int, int> Read(string name) => ReadLines(name)
-        .Select((line, index) => (Number: int.Parse(line, CultureInfo.InvariantCulture), Index: index))
+        .Select((line, index) => (Number: int.Parse(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0], CultureInfo.InvariantCulture), Index: index))
         .ToFrozenDictionary(entry => entry.Number, entry => entry.Index);
+
+    private static FrozenDictionary<int, int> ReadMapFiles() => ReadLines("maps")
+        .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        .ToFrozenDictionary(
+            parts => int.Parse(parts[0], CultureInfo.InvariantCulture),
+            parts => int.Parse(parts.Length > 1 ? parts[1] : parts[0], CultureInfo.InvariantCulture));
 
     private static string[] ReadLines(string name)
     {

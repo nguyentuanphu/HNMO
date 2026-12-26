@@ -68,6 +68,7 @@ public class ItemTraceK4FloorDropTests
             var plugIn = new S6EventsPlugIn
             {
                 Configuration = new S6EventsConfiguration { Enabled = true, MuRummyEnabled = true, MuRummyCardPieceDropRatePer10k = 10_000, FileName = state },
+                IsSeasonNineRealm = () => true,
             };
             var monster = CreateMonster(gameContext, player.CurrentMap!, 3, "Spider", player.Position.X, player.Position.Y);
 

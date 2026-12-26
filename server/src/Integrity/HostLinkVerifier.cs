@@ -193,7 +193,7 @@ public static class HostLinkVerifier
 
         if (effectiveNow >= claims.ExpiresAtUtc)
         {
-            return new HostLinkValidationResult(HostLinkValidationStatus.Expired, "Host link receipt has expired.");
+            return new HostLinkValidationResult(HostLinkValidationStatus.Expired, "Host link receipt has expired.", claims, FolderMismatchWarning: !folderMatches);
         }
 
         if (expectedNonce is not null)

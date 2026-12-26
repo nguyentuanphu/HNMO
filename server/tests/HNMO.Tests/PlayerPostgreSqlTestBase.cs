@@ -43,8 +43,8 @@ internal abstract class PlayerPostgreSqlTestBase
     /// <summary>Gets the provider of the persistence contexts.</summary>
     protected PersistenceContextProvider ContextProvider { get; private set; } = null!;
 
-    /// <summary>Gets the game configuration.</summary>
-    protected GameConfiguration Configuration { get; private set; } = null!;
+    /// <summary>Gets or sets the game configuration.</summary>
+    protected GameConfiguration Configuration { get; set; } = null!;
 
     /// <summary>Creates the database with all migrations and the data of version 0.75 with its test accounts.</summary>
     /// <returns>A task.</returns>

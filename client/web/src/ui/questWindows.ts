@@ -15,6 +15,7 @@
 
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { confirmInGame } from './confirmDialog.js';
+import { localText } from '../i18n.js';
 import { formatGold, goldTier } from './itemWindows.js';
 import type { Connection } from '../net/connection.js';
 import type { Item } from '../game/inventory.js';
@@ -23,10 +24,10 @@ import { loadTooltipData } from '../game/itemTooltip.js';
 import { divideStringByPixel, loadQuestScripts, reduceStringByPixel, setMeasureFont } from '../game/questData.js';
 import { LEGACY_DIALOGS, type LegacyDialog } from '../game/legacyQuestDialog.generated.js';
 import { QuestLog, formatText, monsterName, type QuestEvents, type QuestHero, type RewardRow } from '../game/quests.js';
-import { nativeTextPx, uiScale, dockTop, fittedPanelScale, framedTop } from './nativeText.js';
+import { fitElementLine, fittedDockTop, fittedPanelScale, framedTop, panelTextPx } from './nativeText.js';
 import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
-const PANEL_WIDTH = 190;
+const PANEL_WIDTH = 190, PANEL_HEIGHT = 429;
 
 // The desktop's texts (Localization/Game.en.resx).
 const T = {
@@ -55,7 +56,7 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
   async open(): Promise<void> {
     if (this.doc) { this.update(); return; }
     this.opening ??= (async () => {
-      const doc = await openDocument(this.name, this.model, { parent: this.parent, scale: uiScale() });
+      const doc = await openDocument(this.name, this.model, { parent: this.parent, scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) });
       if (this.doc) { doc.close(); return; }
       this.doc = doc;
       doc.host.style.zIndex = '30';
@@ -77,7 +78,11 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
     this.doc = null;
   }
 
-  update(): void { this.doc?.update(); }
+  update(): void {
+    this.doc?.update();
+    // A tab's whole name, smaller where it needs to be.
+    for (const tab of this.doc?.root.querySelectorAll<HTMLElement>('.tab-btn') ?? []) fitElementLine(tab, tab.clientWidth, 5);
+  }
 
   place(): void {
     if (!this.doc) return;
@@ -101,17 +106,17 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
         transform: `scale(${effective})`,
         transformOrigin: 'left top',
       });
-      this.model.text_px = nativeTextPx();
+      this.model.text_px = panelTextPx(scale, this.doc.root);
       this.doc.update();
       return;
     }
-    const scale = uiScale();
+    const scale = fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT);
     this.doc.setScale(scale);
     Object.assign(root.style, {
-      left: `${window.innerWidth - (this.column + 1) * PANEL_WIDTH * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
+      left: `${window.innerWidth - (this.column + 1) * PANEL_WIDTH * scale}px`, top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
     });
-    this.model.text_px = nativeTextPx();
-    this.doc.update();
+    this.model.text_px = panelTextPx(scale, this.doc.root);
+    this.update();
   }
 
   /** The screen box of an element of the document (for item tooltips). */
@@ -230,7 +235,7 @@ class NpcDialogueWindow {
     for (; i < ND_MAX_ANSWERS; i++) {
       const answer = this.log.npcDialogueAnswer(this.dialogueState, i);
       if (answer === undefined) break;
-      const lines = divideStringByPixel(`${i + 1}. ${answer}`, ND_WRAP, 2, false);
+      const lines = divideStringByPixel(`${i + 1}. ${localText(answer)}`, ND_WRAP, 2, false);
       this.selTexts.push(lines);
       lineSum += lines.length;
       if (lineSum >= ND_SEL_LINE_MAX) { i++; break; }
@@ -246,7 +251,7 @@ class NpcDialogueWindow {
     const count = this.questIndices.length + 1;
     let rows = 0;
     for (let i = 0; i < count; i++) {
-      const text = i === count - 1 ? `${i + 1}. ${this.log.words(1007) ?? ''}` : `${i + 1}. [Q]${this.log.subject(this.questIndices[i]) ?? ''}`;
+      const text = i === count - 1 ? `${i + 1}. ${localText(this.log.words(1007) ?? '')}` : `${i + 1}. [Q]${localText(this.log.subject(this.questIndices[i]) ?? '')}`;
       const lines = divideStringByPixel(text, ND_WRAP, 2, false);
       this.selTexts.push(lines);
       rows += lines.length;
@@ -597,7 +602,7 @@ class MyQuestWindow {
     const list = this.log.current;
     m.quest_list_empty = list.length === 0;
     m.empty_quest_lines = list.length === 0 ? [{ text: T.NoActiveQuests }] : [];
-    m.quests = list.map((index, i) => ({ text: reduceStringByPixel(`${i + 1}.${this.log.subject(index) ?? ''}`, 150), index, selected: index === this.selected }));
+    m.quests = list.map((index, i) => ({ text: reduceStringByPixel(`${i + 1}.${localText(this.log.subject(index) ?? '')}`, 150), index, selected: index === this.selected }));
     m.contents = this.contentRows.map((row, index) => ({ text: row.text, style: row.style, index, clickable: row.item !== null }));
     m.jobchange_lines = divideStringByPixel(this.log.dialogText(), 140, 15, false).map((text) => ({ text }));
     if (!m.jobchange_title) m.jobchange_title = this.log.windowQuestTitle();

@@ -10,14 +10,14 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 namespace HNMO.Persistence.EntityFramework.Migrations
 {
-    [DbContext(typeof(HNMO.Persistence.EntityFramework.EntityDataContext))]
+    [DbContext(typeof(EntityDataContext))]
     partial class EntityDataContextModelSnapshot : ModelSnapshot
     {
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.2")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1323,6 +1323,9 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Property<DateTime>("ExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("IsPurchased")
+                        .HasColumnType("boolean");
+
                     b.Property<float>("Value")
                         .HasColumnType("real");
 
@@ -2358,6 +2361,9 @@ namespace HNMO.Persistence.EntityFramework.Migrations
 
                     b.Property<double>("Durability")
                         .HasColumnType("double precision");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("HasSkill")
                         .HasColumnType("boolean");

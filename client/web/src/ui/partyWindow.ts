@@ -3,10 +3,10 @@
 // the leader's flag, the map, the position, the life bar and "life / max"; the X for the leader (on
 // everyone) or the hero (on itself) leaves or removes. Without a party, how to make one.
 
-import { isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { addWebStyle, isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import type { Party } from '../game/party.js';
 import type { Connection } from '../net/connection.js';
-import { nativeTextPx, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
+import { panelTextPx, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
 import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 interface MemberRow {
@@ -24,6 +24,9 @@ interface PartyInfoModel extends RmlModel {
   party_kick_member: (index: number) => void;
   window_close: () => void;
 }
+
+/** One line each, made smaller when it is too long (fitOverflowingLines), instead of a second line on the text below. */
+const WEB_CSS = '.party-name, .party-map, .party-coord, .party-hp-text { white-space: nowrap; }';
 
 const PANEL_WIDTH = 190; // the docked windows' width (PARTY_INFO_WINDOW_WIDTH)
 
@@ -89,6 +92,7 @@ export class PartyWindow {
     const doc = await openDocument('party_info', this.model, { parent: this.options.parent ?? document.body, scale: fittedPanelScale(PANEL_WIDTH, 429) });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
+    addWebStyle(doc, WEB_CSS);
     const panel = doc.$('#panel');
     if (panel) {
       panel.style.pointerEvents = 'auto';
@@ -154,7 +158,7 @@ export class PartyWindow {
       transform: `scale(${effective})`,
       transformOrigin: 'left top',
     });
-    this.model.text_px = nativeTextPx();
+    this.model.text_px = panelTextPx(scale, this.doc.root);
     this.doc.update();
   }
 }

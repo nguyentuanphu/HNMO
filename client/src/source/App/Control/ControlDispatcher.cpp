@@ -58,6 +58,7 @@ const std::vector<CommandEntry>& CommandTable()
         {"item-name-snapshot", SceneRequirement::World, &Commands::ItemNameSnapshot},
         {"repair-tooltip", SceneRequirement::World, &Commands::RepairTooltip},
         {"login", SceneRequirement::PreGame, &Commands::Login},
+        {"create-char", SceneRequirement::PreGame, &Commands::CreateCharacter},
         {"select-char", SceneRequirement::PreGame, &Commands::SelectCharacter},
         {"logout", SceneRequirement::World, &Commands::Logout},
         {"quit", SceneRequirement::Any, &Commands::Quit},

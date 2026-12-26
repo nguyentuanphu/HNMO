@@ -128,13 +128,13 @@ public class ClearInventoryChatCommandPlugIn : ChatCommandPlugInBase<ClearInvent
     }
 
     /// <summary>
-    /// Determines whether an item stays in the inventory, because its owner is protected from losing it: locked and bound items,
+    /// Determines whether an item stays in the inventory, because its owner is protected from losing it: locked, bound and time-limited items,
     /// and valuable ones as long as the player didn't enter the second password which protects them.
     /// </summary>
     private static bool IsKept(Player owner, Item item, bool isGameMaster)
     {
         if (ItemCosts.IsLocked(owner, item)
-            || GiftItemRegistry.IsBound(item.Serial)
+            || item.IsBoundToOwner()
             || item.Definition?.IsBoundToCharacter is true)
         {
             return true;

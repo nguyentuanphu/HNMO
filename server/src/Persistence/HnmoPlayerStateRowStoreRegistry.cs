@@ -7,6 +7,7 @@ namespace HNMO.Persistence;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Threading;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Global registry linking per-state-file stores to PostgreSQL when available, or isolated in-memory backends in tests.
@@ -17,7 +18,7 @@ public static class HnmoPlayerStateRowStoreRegistry
     private static Func<string, IHnmoPlayerStateRowBackend>? _postgresFactory;
 
     /// <summary>Gets a value indicating whether a PostgreSQL row backend factory is configured.</summary>
-    public static bool HasPostgresFactory => Volatile.Read(ref _postgresFactory) is not null;
+    public static bool HasPostgresFactory => TestWorldScope.Current is null && Volatile.Read(ref _postgresFactory) is not null;
 
     /// <summary>Configures the PostgreSQL backend factory for non-empty file keys.</summary>
     /// <param name="factory">Factory returning a PostgreSQL backend.</param>
@@ -44,6 +45,11 @@ public static class HnmoPlayerStateRowStoreRegistry
         }
 
         var normalized = stateKey.Trim();
+        if (TestWorldScope.Current is { } testWorld)
+        {
+            return (IHnmoPlayerStateRowBackend)testWorld.Stores.GetOrAdd(normalized, static _ => new InMemoryHnmoPlayerStateRowBackend());
+        }
+
         return Backends.GetOrAdd(normalized, k =>
         {
             var backend = _postgresFactory is not null ? _postgresFactory(k) : new InMemoryHnmoPlayerStateRowBackend();

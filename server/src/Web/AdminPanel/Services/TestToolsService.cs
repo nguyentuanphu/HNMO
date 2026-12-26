@@ -342,13 +342,19 @@ public sealed class TestToolsService : IDisposable
             return;
         }
 
+        var effectiveTicks = ticks;
+        if (effectiveTicks == 1 && TestModeSpeedController.Default.GetSnapshot() is { IsTestModeEnabled: true, SpeedMultiplier: >= TestModeSpeedController.MinMultiplier and var mult })
+        {
+            effectiveTicks = Math.Clamp(mult, 1, TestModeSpeedController.MaxMultiplier);
+        }
+
         try
         {
             lock (this._botGate)
             {
                 foreach (var bot in this._bots)
                 {
-                    for (var t = 0; t < ticks; t++)
+                    for (var t = 0; t < effectiveTicks; t++)
                     {
                         if (bot.Behaviour != TestBotBehaviour.Idle)
                         {
@@ -416,7 +422,9 @@ public sealed class TestToolsService : IDisposable
             }
         }
 
+        TestModeSpeedController.Default.KeepUsed(testLogins);
         TestAccountRegistry.Clear(this._registryPath);
+        TestModeSpeedController.Default.Reset(isHostCaller: true, actor: "host", out _);
         RecordAudit($"Deleted all test data ({deleted} test/GM account(s) removed; real accounts untouched).");
         return deleted;
     }
@@ -473,12 +481,60 @@ public sealed class TestToolsService : IDisposable
         await shared.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private void EnsureTestToolsAllowed()
+    /// <summary>Gets the current test-mode speed and fast click-to-move snapshot.</summary>
+    /// <returns>Current snapshot (always <c>1x</c> / off when Test mode is disabled).</returns>
+    public TestModeSpeedSnapshot GetTestSpeedSnapshot() => TestModeSpeedController.Default.GetSnapshot();
+
+    /// <summary>Gets recent audit entries for test-mode speed changes and blocked attempts.</summary>
+    /// <returns>Newest-first audit entries.</returns>
+    public IReadOnlyList<TestModeSpeedAuditEntry> GetTestSpeedAudit() => TestModeSpeedController.Default.GetAuditEntries();
+
+    /// <summary>
+    /// Updates test-mode game speed (<c>1</c> = off or <c>2..100</c>) and fast click-to-move on the host computer.
+    /// </summary>
+    /// <param name="speedMultiplier">Requested speed multiplier (<c>1</c> or <c>2..100</c>).</param>
+    /// <param name="fastClickToMove">Whether fast click-to-move is enabled.</param>
+    /// <param name="isHostCaller">Whether the caller sits directly on the host computer.</param>
+    /// <param name="actor">Actor name for audit logging.</param>
+    /// <returns>Updated snapshot.</returns>
+    public TestModeSpeedSnapshot SetTestSpeed(int speedMultiplier, bool fastClickToMove, bool isHostCaller, string? actor = null)
+    {
+        EnsureTestModeEnabled();
+        if (!TestModeSpeedController.Default.TryUpdate(speedMultiplier, fastClickToMove, isHostCaller, actor ?? "host", out var error))
+        {
+            throw new InvalidOperationException(error ?? "Unable to update test-mode speed.");
+        }
+
+        return TestModeSpeedController.Default.GetSnapshot();
+    }
+
+    /// <summary>Resets test-mode game speed to <c>1x</c> and disables fast click-to-move.</summary>
+    /// <param name="isHostCaller">Whether the caller sits directly on the host computer.</param>
+    /// <param name="actor">Actor name for audit logging.</param>
+    /// <returns>Reset snapshot.</returns>
+    public TestModeSpeedSnapshot ResetTestSpeed(bool isHostCaller, string? actor = null)
+    {
+        EnsureTestModeEnabled();
+        if (!TestModeSpeedController.Default.Reset(isHostCaller, actor ?? "host", out var error))
+        {
+            throw new InvalidOperationException(error ?? "Unable to reset test-mode speed.");
+        }
+
+        return TestModeSpeedController.Default.GetSnapshot();
+    }
+
+    /// <summary>The speed needs Test mode only: whatever else is switched off, the host can always turn it off.</summary>
+    private static void EnsureTestModeEnabled()
     {
         if (!AdminPanelEnvironment.AreTestToolsAvailable)
         {
             throw new InvalidOperationException("Test tools are only available when Test mode is enabled.");
         }
+    }
+
+    private void EnsureTestToolsAllowed()
+    {
+        EnsureTestModeEnabled();
 
         if (!this._featureGate.IsFeatureAllowed("scale-bots:test-bots"))
         {

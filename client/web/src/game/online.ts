@@ -488,6 +488,20 @@ export class OnlineWorld {
     return this.walkNextPart();
   }
 
+  /** Test-mode host-only fast click-to-move: moves directly to a walkable cell via InstantMoveRequest. */
+  fastWalkTo(cell: Cell): boolean {
+    if (this.changingMap || !isWalkableCell(this.world.flags, cell.x, cell.y)) return false;
+    this.talkTarget = null;
+    this.followId = null;
+    this.goal = null;
+    this.connection.send('ClientToServer', 'InstantMoveRequest', {
+      TargetX: cell.x & 0xff,
+      TargetY: cell.y & 0xff,
+    });
+    this.hero.placeAt(cell.x, cell.y);
+    return true;
+  }
+
   walkNextPart(): boolean {
     const cell = this.goal;
     if (!cell || (cell.x === this.hero.cell.x && cell.y === this.hero.cell.y)) { this.goal = null; return false; }

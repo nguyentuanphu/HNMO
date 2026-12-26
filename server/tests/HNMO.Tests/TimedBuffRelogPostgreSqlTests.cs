@@ -395,6 +395,74 @@ internal class TimedBuffRelogPostgreSqlTests
     }
 
     /// <summary>
+    /// The end of a time-limited item is saved with the item. It runs while the character is offline: after a restart,
+    /// the item which ended meanwhile is gone, also from the database, and the other one keeps its exact end.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ATimeLimitedItemEndsWhileOfflineAsync()
+    {
+        const string login = "test13";
+        await this.EnsureAccountAsync(login).ConfigureAwait(false);
+        var player = await EnterAsync(this.CreateGameContext(this._contextProvider), login).ConfigureAwait(false);
+        var short1 = await AddTimedPetAsync(player, 0, DateTime.UtcNow.AddDays(1)).ConfigureAwait(false);
+        var longEnd = DateTime.UtcNow.AddDays(7);
+        await AddTimedPetAsync(player, 1, longEnd).ConfigureAwait(false);
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+
+        // Two days later.
+        await using (var connection = new NpgsqlConnection(this.DatabaseConnectionString))
+        {
+            await connection.OpenAsync().ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE data.\"Item\" SET \"ExpiresAtUtc\" = \"ExpiresAtUtc\" - interval '2 days' WHERE \"ExpiresAtUtc\" IS NOT NULL";
+            Assert.That(await command.ExecuteNonQueryAsync().ConfigureAwait(false), Is.EqualTo(2));
+        }
+
+        for (var round = 0; round < 2; round++)
+        {
+            var again = await EnterAsync(this.CreateGameContext(new PersistenceContextProvider(new NullLoggerFactory(), null)), login).ConfigureAwait(false);
+            var timed = again.Inventory!.Items.Where(i => i.IsTimeLimited()).ToList();
+            Assert.That(timed.Select(i => i.Definition!.Number), Is.EqualTo(new short[] { 1 }), "the item which ended is gone");
+            Assert.That(timed[0].GetExpiryUtc(), Is.EqualTo(longEnd.AddDays(-2)).Within(TimeSpan.FromSeconds(1)), "no more and no less time");
+            await again.RemoveFromGameAsync().ConfigureAwait(false);
+        }
+
+        await using (var connection = new NpgsqlConnection(this.DatabaseConnectionString))
+        {
+            await connection.OpenAsync().ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT count(*) FROM data.\"Item\" WHERE \"Id\" = @id";
+            command.Parameters.AddWithValue("id", short1);
+            Assert.That(await command.ExecuteScalarAsync().ConfigureAwait(false), Is.EqualTo(0L), "and its row is deleted");
+        }
+    }
+
+    /// <summary>A boost bought in the cash shop is still a bought one after a restart, with its end.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ABoughtBoostStaysABoughtOneAsync()
+    {
+        const string login = "test14";
+        await this.EnsureAccountAsync(login).ConfigureAwait(false);
+        var player = await EnterAsync(this.CreateGameContext(this._contextProvider), login).ConfigureAwait(false);
+        var product = new Persistence.BasicModel.CashShopProduct
+        {
+            ItemDefinition = player.GameContext.Configuration.Items.Single(i => i.Group == 13 && i.Number == 43),
+            Duration = TimeSpan.FromDays(30),
+            Quantity = 1,
+        };
+        Assert.That(await new HNMO.GameLogic.CashShop.TimedEffectProductDelivery().DeliverAsync(player, product).ConfigureAwait(false), Is.EqualTo(HNMO.GameLogic.Views.CashShop.CashShopUseResult.Success));
+        var end = DateTime.UtcNow.AddDays(30);
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+
+        var again = await EnterAsync(this.CreateGameContext(new PersistenceContextProvider(new NullLoggerFactory(), null)), login).ConfigureAwait(false);
+        Assert.That(again.MagicEffectList.TryGetEffect((short)MagicEffectNumber.SealAscension, out var effect), Is.True);
+        Assert.That(effect!.IsPurchased, Is.True);
+        Assert.That(DateTime.UtcNow + effect.TimeLeft, Is.EqualTo(end).Within(TimeSpan.FromSeconds(5)));
+    }
+
+    /// <summary>
     /// A crash/failed save after consuming a replacement seal leaves PostgreSQL with the pre-consume item and
     /// pre-consume buff state (no item lost without buff, no free buff).
     /// </summary>
@@ -549,6 +617,17 @@ internal class TimedBuffRelogPostgreSqlTests
 
         account.Characters.Add(character);
         await context.SaveChangesAsync().ConfigureAwait(false);
+    }
+
+    private static async Task<Guid> AddTimedPetAsync(Player player, short number, DateTime end)
+    {
+        var pet = player.PersistenceContext.CreateNew<Item>();
+        pet.Definition = player.GameContext.Configuration.Items.Single(i => i.Group == 13 && i.Number == number);
+        pet.Durability = 1;
+        pet.ExpiresAtUtc = end;
+        var slot = player.Inventory!.CheckInvSpace(pet) ?? throw new InvalidOperationException("no free slot");
+        await player.Inventory.AddItemAsync(slot, pet).ConfigureAwait(false);
+        return pet.GetId();
     }
 
     private static async Task<Player> EnterAsync(IGameContext gameContext, string login)

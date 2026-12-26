@@ -132,8 +132,8 @@ public sealed class WebsiteItemGuideCatalogue
             {
                 map = Name(source.Map.Name), monster = Name(source.Monster.Designation), source.Level,
                 monsterPool = source.Monster.DropItemGroups.Any(group => IsItemInPool(group, item)),
-                mapPool = source.Monster.ObjectKind != NpcObjectKind.Destructible && source.Level is { } level && DefaultDropGenerator.CanDropAtMonsterLevel(item, level)
-                    && source.Map.DropItemGroups.Any(group => IsItemInPool(group, item) && DefaultDropGenerator.IsGroupRelevant(source.Monster, group)),
+                mapPool = source.Monster.ObjectKind != NpcObjectKind.Destructible && source.Level is { } level
+                    && source.Map.DropItemGroups.Any(group => IsItemInPool(group, item) && DefaultDropGenerator.IsGroupRelevant(source.Monster, group) && DefaultDropGenerator.CanDropFromGroup(group, item, level)),
             }).Where(source => source.monsterPool || source.mapPool).Take(MaximumSources + 1).ToArray();
         var worldPools = this._configuration.DropItemGroups.Where(group => IsItemInPool(group, item)).Take(MaximumDetails)
             .Select(group => new { name = Name(group.Description), group.MinimumMonsterLevel, group.MaximumMonsterLevel }).ToArray();

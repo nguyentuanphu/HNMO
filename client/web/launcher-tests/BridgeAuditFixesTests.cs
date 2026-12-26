@@ -2124,6 +2124,7 @@ public sealed class BridgeAuditFixesTests
             }
             """);
 
+        var (connectPort, adminPort, _, webPort) = TestPorts.FindForAllSeasonsAndWeb();
         var options = new LauncherOptions
         {
             Enabled = true,
@@ -2131,9 +2132,9 @@ public sealed class BridgeAuditFixesTests
             SavePath = save,
             DatabasePort = dbPort,
             DatabasePassword = "test",
-            WebPort = FreePort(),
-            AdminUrl = $"http://127.0.0.1:{FreePort()}",
-            ConnectServerPort = FreePort(),
+            WebPort = webPort,
+            AdminUrl = $"http://127.0.0.1:{adminPort}",
+            ConnectServerPort = connectPort,
         };
         var launcher = new GameLauncher(options, web, new NoopLifetime(), NullLogger<GameLauncher>.Instance);
         await Task.CompletedTask;

@@ -4,8 +4,12 @@
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { realmFeatures } from '../game/seasonNineClient.js';
 import { BATTLE_ZONE_WARP_INDEX, canWarp, loadWarps, offeredWarps, warpCost, warpLevel, type Warp, type WarpCheck } from '../game/warps.js';
+<<<<<<< HEAD
 import { fittedPanelScale, nativeTextPx, uiScale } from './nativeText.js';
 import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
+=======
+import { fittedPanelScale, panelTextPx, uiScale } from './nativeText.js';
+>>>>>>> origin/main
 
 interface Row { index: number; strife_text: string; map_name: string; req_level: string; req_zen: string; can_move: boolean; level_unmet: boolean; zen_unmet: boolean }
 interface MoveModel extends RmlModel {
@@ -14,9 +18,18 @@ interface MoveModel extends RmlModel {
 }
 
 const MOVE_FIX_CSS = `
+<<<<<<< HEAD
 #panel:not(.s9-frame) #list_box { overflow: hidden !important; bottom: 32px !important; }
 #panel:not(.s9-frame) #close_bar { height: 24px !important; bottom: 4px !important; display: flex !important; align-items: center !important; justify-content: center !important; }
 #panel:not(.s9-frame) #close_label { position: static !important; left: auto !important; top: auto !important; transform: none !important; }
+=======
+#list_box { overflow: hidden !important; bottom: 32px !important; }
+#close_bar { height: 24px !important; bottom: 4px !important; display: flex !important; align-items: center !important; justify-content: center !important; }
+/* In the middle of its bar: the theme's label is 2000px wide with a margin to match, which here pushed it out of the window. */
+#close_label { position: static !important; width: auto !important; margin: 0 !important; transform-origin: center !important; transform: scale(calc(1 / var(--root-scale, 1))) !important; }
+/* The first heading ends before the second one at each size of the window. */
+#head .col-strife { --fit-w: 38px; }
+>>>>>>> origin/main
 @media (pointer: coarse) {
   #panel:not(.s9-frame) .mc-row { min-height: calc(32px * var(--root-scale, 1)) !important; display: flex !important; align-items: center !important; }
   #panel:not(.s9-frame) .mc-row .col { top: auto !important; }
@@ -74,7 +87,7 @@ export class MoveWindow {
     const baseH = (frame ? frame.height : (panel?.offsetHeight || 431)) * unit;
     const scale = fittedPanelScale(baseW, baseH, uiScale());
     this.doc.setScale(scale * unit);
-    this.model.text_px = nativeTextPx();
+    this.model.text_px = panelTextPx(scale, this.doc.root);
     if (panel) {
       const width = baseW * scale;
       const height = baseH * scale;

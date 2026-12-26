@@ -63,6 +63,7 @@ public class LetterSendAction
                 if (receiverAccount?.IsBot == true)
                 {
                     await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(p => p.LetterSendResultAsync(LetterSendSuccess.MailboxFull, letterId)).ConfigureAwait(false);
+                    _ = Bots.BotReplies.DeclineAsync(player, player.GameContext.GetPlayerByCharacterName(receiver) ?? PlugIns.Chat.OnlineCharacters.Get(receiver), Bots.BotReplies.Topic.Letter);
                     return;
                 }
 

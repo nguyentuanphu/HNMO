@@ -20,7 +20,7 @@ using HNMO.Interfaces;
 internal sealed class PortReservation : IDisposable
 {
     /// <summary>The fixed connect port of the classic Season 6.3 client; the other seasons add their offset.</summary>
-    internal const int ClassicClientPort = 44405;
+    internal const int ClassicClientPort = HostSettingsValidator.OldClientServerListPort;
 
     private const string RangeFile = "/proc/sys/net/ipv4/ip_local_port_range";
 

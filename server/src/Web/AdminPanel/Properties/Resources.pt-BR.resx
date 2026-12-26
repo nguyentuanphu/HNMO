@@ -1075,7 +1075,7 @@
     <value>Imposto sobre máquinas do caos</value>
   </data>
   <data name="CastleSiegePersonalStoreTax" xml:space="preserve">
-    <value>Imposto sobre loja pessoal</value>
+    <value>Imposto sobre lojas de NPC</value>
   </data>
   <data name="CastleSiegeLandOfTrialsFee" xml:space="preserve">
     <value>Taxa da Terra das Provações</value>
@@ -2048,7 +2048,7 @@
     <value>O produto {0} não possui nenhum item.</value>
   </data>
   <data name="CashShopIssueTimeLimited" xml:space="preserve">
-    <value>O produto {0} é limitado no tempo e ainda não é compatível.</value>
+    <value>O produto {0} não pode ser vendido por tempo limitado: só itens únicos e bônus podem, não uma pilha de peças.</value>
   </data>
   <data name="CashShopIssueNegativeBundlePrice" xml:space="preserve">
     <value>O preço do pacote é negativo.</value>

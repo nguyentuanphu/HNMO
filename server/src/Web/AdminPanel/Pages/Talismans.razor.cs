@@ -25,6 +25,7 @@ public partial class Talismans : ComponentBase
 {
     private TalismanConfiguration? _configuration;
     private bool _isActive;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
     private object? _new;
@@ -167,6 +168,7 @@ public partial class Talismans : ComponentBase
                 typeof(TalismanPlugIn),
                 default).ConfigureAwait(true);
             this._isActive = isActive;
+            this._edit = PlugInSettingsEdit.Of(typeof(TalismanPlugIn), saved, this._isActive);
             var game = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
             this._words = new GameWords(game);
             this._effects = EffectField.EffectsOf(game);
@@ -214,29 +216,7 @@ public partial class Talismans : ComponentBase
                 c.TargetBucket = TalismanEngine.NormalizeBucket(c.TargetBucket);
             }
 
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(TalismanPlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<TalismanConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(TalismanPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved Talismans & Stat Consumables settings.", "Đã lưu cài đặt Bùa Hộ Thân & Vật Phẩm Cộng Điểm."));
             await this.LoadAsync().ConfigureAwait(true);

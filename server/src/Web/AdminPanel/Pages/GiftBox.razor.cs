@@ -94,7 +94,11 @@ public partial class GiftBox : IDisposable
         try
         {
             var cfg = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(false);
-            this._itemDefinitions = cfg.Items.Where(i => i.IsActive).OrderBy(i => i.Group).ThenBy(i => i.Number).ToList();
+            this._itemDefinitions = cfg.Items
+                .Where(i => i.IsActive && (HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine || !(i.Group == 14 && i.Number is 215 or 216)))
+                .OrderBy(i => i.Group)
+                .ThenBy(i => i.Number)
+                .ToList();
         }
         catch (Exception ex)
         {
