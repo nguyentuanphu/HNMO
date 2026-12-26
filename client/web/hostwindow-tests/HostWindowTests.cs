@@ -787,7 +787,7 @@ public sealed class HostWindowTests
     {
         // Before any status event arrives, the empty Events page shows a full sentence (not a bare dash).
         var initialTexts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? string.Empty).ToList();
-        Assert.That(initialTexts.Any(t => t.Contains("Chưa có sự kiện nào. Các thao tác và sự kiện của máy chủ sẽ hiện ở đây.", StringComparison.Ordinal)), Is.True);
+        Assert.That(initialTexts.Any(t => t.Contains("Chưa có sự kiện nào. Các thao tác và sự kiện của server sẽ hiện ở đây.", StringComparison.Ordinal)), Is.True);
 
         hnmo.Summary["hostAccountReady"] = false;
         hnmo.Summary["desktopReady"] = true;
@@ -836,7 +836,7 @@ public sealed class HostWindowTests
         var allTexts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? string.Empty).ToList();
         Assert.That(allTexts.Any(t => t.Contains("Đăng ký tài khoản chủ server trước", StringComparison.Ordinal)), Is.True);
         Assert.That(allTexts.Any(t => t.Contains("tài khoản host", StringComparison.Ordinal)), Is.False);
-        Assert.That(allTexts.Any(t => t.Contains("Giờ trên máy chủ", StringComparison.Ordinal)), Is.True);
+        Assert.That(allTexts.Any(t => t.Contains("Giờ trên server", StringComparison.Ordinal)), Is.True);
         Assert.That(allTexts.Any(t => t.Contains("Kết nối game web chưa sẵn sàng.", StringComparison.Ordinal)), Is.True);
         Assert.That(allTexts.Any(t => t.Contains("Kết nối game web lỗi", StringComparison.Ordinal)), Is.True);
 

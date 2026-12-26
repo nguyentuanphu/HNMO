@@ -703,7 +703,7 @@ public class HostUpdateI301Al2Tests
             Assert.Multiple(() =>
             {
                 Assert.That(TrayState.SharedHostStatusText(TrayStatus.Ready, 0, en), Does.Contain("0 playable realms"));
-                Assert.That(TrayState.SharedHostStatusText(TrayStatus.Ready, 0, vi), Does.Contain("0 cụm máy chủ"));
+                Assert.That(TrayState.SharedHostStatusText(TrayStatus.Ready, 0, vi), Does.Contain("0 cụm server"));
                 Assert.That(TrayState.SharedHostStatusText(TrayStatus.Starting, 0, en), Does.Contain("Shared Host"));
                 Assert.That(TrayState.SharedHostStatusText(TrayStatus.Starting, 0, vi), Does.Contain("Shared Host"));
                 Assert.That(TrayState.SharedHostStatusBadgeText(TrayStatus.Ready, 0, "en"), Is.EqualTo("Ready (0 seasons)"));

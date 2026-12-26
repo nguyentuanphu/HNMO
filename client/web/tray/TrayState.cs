@@ -167,7 +167,7 @@ public static class TrayState
         "hub-link-required" => L("Only 1 season can run without an HNMO Hub account link. Link your free HNMO Hub account to unlock all 4 seasons.", "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season.", language),
         "port-in-use" => L("Another program uses a port of this season. Close it, then start the season again.", "Một chương trình khác đang dùng cổng của season này. Hãy tắt chương trình đó rồi bật lại season.", language),
         "missing-data" => L("The game files of this season are missing in the Data folder.", "Thiếu tệp game của season này trong thư mục Data.", language),
-        "missing-binary" => L("The game server program is missing. Install HNMO again; your save folder stays.", "Thiếu chương trình máy chủ game. Hãy cài lại HNMO; thư mục save vẫn được giữ.", language),
+        "missing-binary" => L("The game server program is missing. Install HNMO again; your save folder stays.", "Thiếu chương trình server game. Hãy cài lại HNMO; thư mục save vẫn được giữ.", language),
         "arena-requires-running-realms" => L("Arena runs only while one other season runs: Season 6.3, Season 9 or Classic.", "Đấu trường (Arena) chỉ chạy khi có thêm một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.", language),
         "seasonswitchedoffbyhub" => L("HNMO turned this season off for now. The admin panel says why.", "HNMO đã tắt season này trong lúc này. Xem lý do trong trang quản trị.", language),
         "arenadependencyturnedoff" => L("Arena can't run because HNMO turned off the seasons that Arena needs.", "Đấu trường (Arena) không chạy được vì HNMO đã tắt các season mà Arena cần.", language),
@@ -465,7 +465,7 @@ public static class TrayState
         "preparing" => L("Preparing HNMO...", "Đang chuẩn bị HNMO...", language),
         "creatingDatabase" => L("Creating the save game database...", "Đang tạo cơ sở dữ liệu game...", language),
         "startingDatabase" => L("Starting the save game database...", "Đang khởi động cơ sở dữ liệu game...", language),
-        "startingServer" => L("Starting the game server...", "Đang khởi động máy chủ game...", language),
+        "startingServer" => L("Starting the game server...", "Đang khởi động server game...", language),
         "movingData" => L("Moving the Season 6.3 data into its own database. The games open when it's done...", "Đang chuyển dữ liệu Season 6.3 sang cơ sở dữ liệu riêng. Xong thì các game sẽ mở...", language),
         "waitingPorts" => L("Checking that the web game can connect...", "Đang kiểm tra kết nối game web...", language),
         "ready" => L("HNMO is ready", "HNMO đã sẵn sàng", language),
@@ -604,7 +604,7 @@ public static class TrayState
 
             var text = phase is "refused" or "failed"
                 ? L($"HNMO {latest} is available, but it can't be installed here by itself. See the admin panel.", $"Đã có HNMO {latest}, nhưng không thể tự cài trên máy này. Xem trang quản trị.", culture)
-                : L($"HNMO {latest} is available. It installs by itself at the host's quiet time; the admin panel says when.", $"Đã có HNMO {latest}. Bản mới tự cài vào giờ yên tĩnh của máy chủ; trang quản trị cho biết giờ cài.", culture);
+                : L($"HNMO {latest} is available. It installs by itself at the host's quiet time; the admin panel says when.", $"Đã có HNMO {latest}. Bản mới tự cài vào giờ yên tĩnh của server; trang quản trị cho biết giờ cài.", culture);
             return (latest, text);
         }
         catch (JsonException)
@@ -689,8 +689,8 @@ public static class TrayState
         {
             return status switch
             {
-                TrayStatus.Starting => L("Shared Host is starting (0 playable realms)...", "Shared Host đang khởi động (0 cụm máy chủ khả dụng)...", language),
-                TrayStatus.Ready => L("Shared Host is ready (0 playable realms — enable seasons in Admin Panel)", "Shared Host đã sẵn sàng (0 cụm máy chủ — hãy bật season trong Admin Panel)", language),
+                TrayStatus.Starting => L("Shared Host is starting (0 playable realms)...", "Shared Host đang khởi động (0 cụm server khả dụng)...", language),
+                TrayStatus.Ready => L("Shared Host is ready (0 playable realms — enable seasons in Admin Panel)", "Shared Host đã sẵn sàng (0 cụm server — hãy bật season trong Admin Panel)", language),
                 TrayStatus.Stopping => L("Shared Host is stopping...", "Shared Host đang tắt...", language),
                 TrayStatus.Stopped => L("Shared Host is stopped", "Shared Host đã dừng", language),
                 TrayStatus.Error => L("Shared Host stopped unexpectedly", "Shared Host dừng bất thường", language),
@@ -700,9 +700,9 @@ public static class TrayState
 
         return status switch
         {
-            TrayStatus.Starting => L($"Shared Host is starting ({enabledRealmCount} realm(s))...", $"Shared Host đang khởi động ({enabledRealmCount} cụm máy chủ)...", language),
-            TrayStatus.Ready => L($"Shared Host is ready ({enabledRealmCount} realm(s))", $"Shared Host đã sẵn sàng ({enabledRealmCount} cụm máy chủ)", language),
-            TrayStatus.Stopping => L("Shared Host and realms are stopping...", "Shared Host và các cụm máy chủ đang tắt...", language),
+            TrayStatus.Starting => L($"Shared Host is starting ({enabledRealmCount} realm(s))...", $"Shared Host đang khởi động ({enabledRealmCount} cụm server)...", language),
+            TrayStatus.Ready => L($"Shared Host is ready ({enabledRealmCount} realm(s))", $"Shared Host đã sẵn sàng ({enabledRealmCount} cụm server)", language),
+            TrayStatus.Stopping => L("Shared Host and realms are stopping...", "Shared Host và các cụm server đang tắt...", language),
             TrayStatus.Stopped => L("Shared Host is stopped", "Shared Host đã dừng", language),
             TrayStatus.Error => L("Shared Host stopped unexpectedly", "Shared Host dừng bất thường", language),
             _ => "HNMO Shared Host",
@@ -882,15 +882,15 @@ public static class TrayState
             {
                 401 or 403 => L(
                     $"the host key was refused (HTTP {statusCode}) — close this window and open HNMO again",
-                    $"khóa máy chủ bị từ chối (HTTP {statusCode}) — đóng cửa sổ này và mở lại HNMO",
+                    $"khóa server bị từ chối (HTTP {statusCode}) — đóng cửa sổ này và mở lại HNMO",
                     language),
                 404 => L(
                     "this HNMO version has no host window status (HTTP 404) — update HNMO",
-                    "phiên bản HNMO này chưa có trạng thái cửa sổ máy chủ (HTTP 404) — hãy cập nhật HNMO",
+                    "phiên bản HNMO này chưa có trạng thái cửa sổ server (HTTP 404) — hãy cập nhật HNMO",
                     language),
                 >= 500 => L(
                     $"HNMO hit a server error (HTTP {statusCode}) — check save/logs/tray.log and try again",
-                    $"HNMO gặp lỗi máy chủ (HTTP {statusCode}) — kiểm tra save/logs/tray.log rồi thử lại",
+                    $"HNMO gặp lỗi server (HTTP {statusCode}) — kiểm tra save/logs/tray.log rồi thử lại",
                     language),
                 _ => L(
                     $"request failed (HTTP {statusCode}) — check HNMO and try again",
@@ -1167,7 +1167,7 @@ public static class TrayState
             language),
         "hubRefused" => L(
             "The update server refused this check. HNMO stays on the installed version.",
-            "Máy chủ cập nhật đã từ chối yêu cầu kiểm tra này. HNMO giữ nguyên phiên bản đã cài.",
+            "Server cập nhật đã từ chối yêu cầu kiểm tra này. HNMO giữ nguyên phiên bản đã cài.",
             language),
         _ => fallback,
     };
@@ -1464,7 +1464,7 @@ public static class TrayState
 
         return statusCode > 0
             ? L($"Action failed (HTTP {statusCode}).", $"Thao tác thất bại (HTTP {statusCode}).", language)
-            : L("Could not reach the HNMO server.", "Không thể kết nối tới máy chủ HNMO.", language);
+            : L("Could not reach the HNMO server.", "Không thể kết nối tới server HNMO.", language);
     }
 
     private static bool TryReadString(System.Text.Json.JsonElement root, string propName, out string value)
@@ -1712,7 +1712,7 @@ public static class TrayState
     {
         var headline = L(
             $"'{fileName}' lacks a realm database that this server has. The realms it lacks keep today's data.\n\nRestore it anyway?",
-            $"'{fileName}' thiếu một cơ sở dữ liệu cụm mà máy chủ này đang có. Các cụm thiếu sẽ giữ dữ liệu hiện tại.\n\nVẫn khôi phục?",
+            $"'{fileName}' thiếu một cơ sở dữ liệu cụm mà server này đang có. Các cụm thiếu sẽ giữ dữ liệu hiện tại.\n\nVẫn khôi phục?",
             language);
         return string.IsNullOrWhiteSpace(serverMessage) ? headline : $"{headline}\n\n{serverMessage.Trim()}";
     }
@@ -1833,7 +1833,7 @@ public static class TrayState
         if (trimmed.Contains("ConnectServer port ", StringComparison.OrdinalIgnoreCase)
             || trimmed.Contains("Web readiness", StringComparison.OrdinalIgnoreCase))
         {
-            return L("Game server connection is not ready yet.", "Kết nối máy chủ game chưa sẵn sàng.", language);
+            return L("Game server connection is not ready yet.", "Kết nối server game chưa sẵn sàng.", language);
         }
 
         if (trimmed.StartsWith("Starting ", StringComparison.OrdinalIgnoreCase) && trimmed.EndsWith(" realm.", StringComparison.OrdinalIgnoreCase))
