@@ -1,3 +1,4 @@
+@import url("/website-fonts.css");
 :root[data-website-theme="classic"] {--bg:#10120f;--panel:#191c17;--gold:#d9b773;--text:#ece9dd;--muted:#9b9f92;--line:#35392d;--theme-radius:4px;--theme-art:url('/images/portal-themes/ember.webp')}
 /* One host-selected skin. All existing sections, controls, forms and feature modules stay intact. */
 :root[data-website-theme="azure"] { --bg:#091626;--panel:#10253b;--gold:#7bd8fa;--text:#edf6ff;--muted:#afc5db;--line:#345570;--theme-radius:18px 4px;--theme-art:url('/images/portal-themes/azure.webp'); }

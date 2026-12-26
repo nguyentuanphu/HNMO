@@ -256,6 +256,13 @@
     body.in-world #hnmoCommunityCorner, body.stage-dialog #hnmoCommunityCorner, body:has(#hud:not([hidden])) #hnmoCommunityCorner { display: none !important; }
     #hnmoCommunityCorner { position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); z-index: 35; display: inline-flex; align-items: center; gap: 6px; pointer-events: auto; }
     #hnmoCommunityCorner a { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(16, 20, 30, 0.55); border: 1px solid rgba(212, 175, 55, 0.25); color: rgba(230, 232, 239, 0.65); text-decoration: none; transition: color 0.15s, border-color 0.15s, background 0.15s; }
+    /* A finger needs 40 pixels. */
+    @media (pointer: coarse) {
+      #hnmoCommunityCorner a { width: 40px; height: 40px; }
+      #loginLanguage button { height: 40px; min-width: 44px; }
+      #loginGuide { display: inline-flex; align-items: center; min-height: 40px; }
+      body[data-website-page="game"] .website-back-home { min-height: 40px; }
+    }
     #hnmoCommunityCorner a:hover, #hnmoCommunityCorner a:focus-visible { color: var(--gold); border-color: var(--gold); background: rgba(27, 20, 8, 0.85); outline: 2px solid var(--gold); outline-offset: 1px; }
     .map-picker { position: fixed; right: 12px; top: 12px; display: flex; gap: 8px; align-items: center; }
     .map-picker label { color: var(--muted); font-size: 12px; }
