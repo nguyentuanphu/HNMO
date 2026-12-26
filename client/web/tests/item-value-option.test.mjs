@@ -117,9 +117,7 @@ for (const [what, file] of [['an item with an option and a stack', 'server_item_
   assert.ok(lines.length > 1000, `only ${lines.length} prices in the table`);
   // The clients have no item 0/38, 12/73 and 12/74 yet; the Pandora Pick has another durability; the
   // Devil's Invitation begins at +1.
-  // The rented jewelry (13/109 to 13/115) has no durability in the clients.
-  const NOT_COMPARED = new Set(['0/38', '0/41', '12/73', '12/74', '14/19',
-    ...file === 'server_item_worn_prices.csv' ? [109, 110, 111, 112, 113, 114, 115].map((number) => `13/${number}`) : []]);
+  const NOT_COMPARED = new Set(['0/38', '0/41', '12/73', '12/74', '14/19']);
   const wrong = [];
   for (const line of lines) {
     const [group, number, level, durability, skill, luck, excellent, guardian, buying, selling] = line.split(',').map(Number);
