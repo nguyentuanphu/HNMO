@@ -1295,6 +1295,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized AppleHealingUpdatePlugIn_Description text.</summary>
         public static string AppleHealingUpdatePlugIn_Description => ResourceManager.GetString("AppleHealingUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized CapeOfLordAbsorptionUpdatePlugIn_Name text.</summary>
+        public static string CapeOfLordAbsorptionUpdatePlugIn_Name => ResourceManager.GetString("CapeOfLordAbsorptionUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized CapeOfLordAbsorptionUpdatePlugIn_Description text.</summary>
+        public static string CapeOfLordAbsorptionUpdatePlugIn_Description => ResourceManager.GetString("CapeOfLordAbsorptionUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized FenrirSecondClassUpdatePlugIn_Name text.</summary>
         public static string FenrirSecondClassUpdatePlugIn_Name => ResourceManager.GetString("FenrirSecondClassUpdatePlugIn_Name", resourceCulture)!;
 

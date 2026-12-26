@@ -1048,6 +1048,8 @@
   <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>Zeigt den Prozentwert in den Tooltips der Meisterschaften für Streitkolben, Speer, Feuer-, Wind- und Blitzbuch und der Verstärkung beschworener Monster. Sie zeigten 0,09 statt 9. Die Wirkung der Fertigkeiten ändert sich nicht.</value></data>
   <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>Äpfel heilen auf jeder Stufe</value></data>
   <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>Äpfel heilen 10 % der maximalen Gesundheit, wie im Originalspiel. Ab Stufe 50 heilten sie nichts. Von dir geänderte Einstellungen bleiben erhalten.</value></data>
+  <data name="CapeOfLordAbsorptionUpdatePlugIn_Name" xml:space="preserve"><value>Umhang des Lords: 1 % Schadensabsorption pro Level</value></data>
+  <data name="CapeOfLordAbsorptionUpdatePlugIn_Description" xml:space="preserve"><value>Der Umhang des Lords absorbiert 10 % des Schadens und 1 % mehr pro Gegenstandslevel (vorher 2 % pro Level), wie in den Referenzdaten. Flügel und andere Umhänge bleiben, wie sie sind. Von dir geänderte Werte bleiben erhalten.</value></data>
   <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>Monster von zehn Quests</value></data>
   <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>Zehn Quests des Elfensoldaten verlangen die richtigen Monster und Anzahlen (Summoner 15 bis 25; Stufen 80 bis 100, 141 bis 160 und 206 bis 209). Vom Betreiber geänderte Quests bleiben erhalten.</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>Item-Sets, Quest-Belohnungen und Kombinationen der Referenzdaten</value></data>
