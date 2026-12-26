@@ -43885,6 +43885,185 @@ public readonly struct CashShopBannerVersion
 
 
 /// <summary>
+/// Is sent by the server when: The player opened the cash shop, and again when a purchase was refused because the host changed the package since then. A long list is sent in several messages.
+/// Causes reaction on client side: When all prices of the list arrived, the client shows them instead of the ones of its script and answers with CashShopPricesShownExtended. Until then, it shows the prices of its script.
+/// </summary>
+public readonly struct CashShopPricesExtended
+{
+    private readonly Memory<byte> _data;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="CashShopPricesExtended"/> struct.
+    /// </summary>
+    /// <param name="data">The underlying data.</param>
+    public CashShopPricesExtended(Memory<byte> data)
+        : this(data, true)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="CashShopPricesExtended"/> struct.
+    /// </summary>
+    /// <param name="data">The underlying data.</param>
+    /// <param name="initialize">If set to <c>true</c>, the header data is automatically initialized and written to the underlying span.</param>
+    private CashShopPricesExtended(Memory<byte> data, bool initialize)
+    {
+        this._data = data;
+        if (initialize)
+        {
+            var header = this.Header;
+            header.Type = HeaderType;
+            header.Code = Code;
+            header.Length = (ushort)data.Length;
+            header.SubCode = SubCode;
+        }
+    }
+
+    /// <summary>
+    /// Gets the header type of this data packet.
+    /// </summary>
+    public static byte HeaderType => 0xC2;
+
+    /// <summary>
+    /// Gets the operation code of this data packet.
+    /// </summary>
+    public static byte Code => 0xD2;
+
+    /// <summary>
+    /// Gets the operation sub-code of this data packet.
+    /// The <see cref="Code" /> is used as a grouping key.
+    /// </summary>
+    public static byte SubCode => 0x16;
+
+    /// <summary>
+    /// Gets the header of this packet.
+    /// </summary>
+    public C2HeaderWithSubCode Header => new (this._data);
+
+    /// <summary>
+    /// Gets or sets the number of the list. All messages of a list have the same number; a message with another number begins a new list.
+    /// </summary>
+    public uint ListNumber
+    {
+        get => ReadUInt32LittleEndian(this._data.Span[5..]);
+        set => WriteUInt32LittleEndian(this._data.Span[5..], value);
+    }
+
+    /// <summary>
+    /// Gets or sets the number of prices of the whole list.
+    /// </summary>
+    public ushort TotalCount
+    {
+        get => ReadUInt16LittleEndian(this._data.Span[9..]);
+        set => WriteUInt16LittleEndian(this._data.Span[9..], value);
+    }
+
+    /// <summary>
+    /// Gets or sets the index of the first price of this message in the whole list.
+    /// </summary>
+    public ushort FirstIndex
+    {
+        get => ReadUInt16LittleEndian(this._data.Span[11..]);
+        set => WriteUInt16LittleEndian(this._data.Span[11..], value);
+    }
+
+    /// <summary>
+    /// Gets or sets the number of prices in this message.
+    /// </summary>
+    public ushort Count
+    {
+        get => ReadUInt16LittleEndian(this._data.Span[13..]);
+        set => WriteUInt16LittleEndian(this._data.Span[13..], value);
+    }
+
+    /// <summary>
+    /// Gets the <see cref="CashShopPrice"/> of the specified index.
+    /// </summary>
+        public CashShopPrice this[int index] => new (this._data.Slice(15 + index * CashShopPrice.Length));
+
+    /// <summary>
+    /// Performs an implicit conversion from a Memory of bytes to a <see cref="CashShopPricesExtended"/>.
+    /// </summary>
+    /// <param name="packet">The packet as span.</param>
+    /// <returns>The packet as struct.</returns>
+    public static implicit operator CashShopPricesExtended(Memory<byte> packet) => new (packet, false);
+
+    /// <summary>
+    /// Performs an implicit conversion from <see cref="CashShopPricesExtended"/> to a Memory of bytes.
+    /// </summary>
+    /// <param name="packet">The packet as struct.</param>
+    /// <returns>The packet as byte span.</returns>
+    public static implicit operator Memory<byte>(CashShopPricesExtended packet) => packet._data; 
+
+    /// <summary>
+    /// Calculates the size of the packet for the specified count of <see cref="CashShopPrice"/>.
+    /// </summary>
+    /// <param name="pricesCount">The count of <see cref="CashShopPrice"/> from which the size will be calculated.</param>
+        
+    public static int GetRequiredSize(int pricesCount) => pricesCount * CashShopPrice.Length + 15;
+
+
+/// <summary>
+/// The price of a package, or of one of its price options..
+/// </summary>
+public readonly struct CashShopPrice
+{
+    private readonly Memory<byte> _data;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="CashShopPrice"/> struct.
+    /// </summary>
+    /// <param name="data">The underlying data.</param>
+    public CashShopPrice(Memory<byte> data)
+    {
+        this._data = data;
+    }
+
+    /// <summary>
+    /// Gets the initial length of this data packet. When the size is dynamic, this value may be bigger than actually needed.
+    /// </summary>
+    public static int Length => 16;
+
+    /// <summary>
+    /// Gets or sets the package sequence number of the script.
+    /// </summary>
+    public uint PackageSequence
+    {
+        get => ReadUInt32LittleEndian(this._data.Span);
+        set => WriteUInt32LittleEndian(this._data.Span, value);
+    }
+
+    /// <summary>
+    /// Gets or sets the price sequence number of the price option; 0, if it is the price of the whole package.
+    /// </summary>
+    public uint PriceSequence
+    {
+        get => ReadUInt32LittleEndian(this._data.Span[4..]);
+        set => WriteUInt32LittleEndian(this._data.Span[4..], value);
+    }
+
+    /// <summary>
+    /// Gets or sets the price.
+    /// </summary>
+    public uint Price
+    {
+        get => ReadUInt32LittleEndian(this._data.Span[8..]);
+        set => WriteUInt32LittleEndian(this._data.Span[8..], value);
+    }
+
+    /// <summary>
+    /// Gets or sets the cash type of the coin, as in the script: 508 = WCoin (C), 509 = WCoin (P), 0 = Goblin Points.
+    /// </summary>
+    public uint CoinIndex
+    {
+        get => ReadUInt32LittleEndian(this._data.Span[12..]);
+        set => WriteUInt32LittleEndian(this._data.Span[12..], value);
+    }
+}
+}
+
+
+/// <summary>
 /// Is sent by the server when: The server requests a checksum of the client executable.
 /// Causes reaction on client side: The client calculates the checksum for the given key and answers with a ChecksumResponse (C3 03).
 /// </summary>

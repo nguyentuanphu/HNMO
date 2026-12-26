@@ -1264,6 +1264,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddHostedService<AdvertisedAddressRefreshService>()
             .AddHostedService<ItemTraceScanService>()
             .AddHostedService<ActivityLogRetentionService>()
+            .AddHostedService<SharedSettingsFollower>()
             .AddHostedService(provider => new HNMO.Web.AdminPanel.API.WebsiteHallOfFameService(
                 provider.GetRequiredService<IDictionary<int, IGameServer>>(),
                 provider.GetRequiredService<IPersistenceContextProvider>(),

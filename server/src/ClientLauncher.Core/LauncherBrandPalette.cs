@@ -289,9 +289,9 @@ public sealed class LauncherBrandPalette
         return (0.2126 * Linearize(color.R)) + (0.7152 * Linearize(color.G)) + (0.0722 * Linearize(color.B));
     }
 
-    private static BrandRgb EnsureContrast(BrandRgb candidate, BrandRgb background)
+    private static BrandRgb EnsureContrast(BrandRgb candidate, BrandRgb background, double minimum = MinimumTextContrast)
     {
-        if (ContrastRatio(candidate, background) >= MinimumTextContrast)
+        if (ContrastRatio(candidate, background) >= minimum)
         {
             return candidate;
         }
@@ -299,7 +299,7 @@ public sealed class LauncherBrandPalette
         var darkContrast = ContrastRatio(SafeDarkText, background);
         var lightContrast = ContrastRatio(SafeLightText, background);
         var bestSafe = darkContrast >= lightContrast ? SafeDarkText : SafeLightText;
-        if (Math.Max(darkContrast, lightContrast) >= MinimumTextContrast)
+        if (Math.Max(darkContrast, lightContrast) >= minimum)
         {
             return bestSafe;
         }

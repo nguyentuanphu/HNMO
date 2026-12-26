@@ -5,18 +5,12 @@ import path from 'node:path';
 
 const webRoot = path.resolve(import.meta.dirname, '..');
 
-test('brand home links on information, jewel-history, pvp-history, and tracker have an English and Vietnamese accessible name', () => {
-  const viJson = JSON.parse(fs.readFileSync(path.join(webRoot, 'public', 'data', 'lang', 'vi.json'), 'utf8'));
-  assert.equal(typeof viJson.texts?.Home, 'string');
-  assert.ok(viJson.texts.Home.length > 0);
-
+test('brand home links are named by the server name which they show', () => {
   for (const page of ['information.html', 'jewel-history.html', 'pvp-history.html', 'tracker.html']) {
     const html = fs.readFileSync(path.join(webRoot, 'public', page), 'utf8');
-    assert.match(
-      html,
-      /<a\b[^>]*href="\/home\.html"[^>]*aria-label="Home"[^>]*>/,
-      `${page} brand link must have aria-label="Home"`,
-    );
+    const link = html.match(/<a\b[^>]*href="\/home\.html"[^>]*>(?:(?!<\/a>)[\s\S])*data-game-name[\s\S]*?<\/a>/)?.[0];
+    assert.ok(link, `${page} has a brand link with the server's name`);
+    assert.doesNotMatch(link, /aria-label/, `${page}: another name would hide the server's name from screen readers`);
   }
 });
 

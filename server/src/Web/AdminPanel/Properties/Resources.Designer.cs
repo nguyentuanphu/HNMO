@@ -1255,7 +1255,7 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The game client shows the packages, names, prices and periods of its own cash shop script. Here you edit the server side of it: which packages are for sale, which items are delivered and which prices are charged. Packages and products are identified by the numbers of the client script, so keep them the same as in the script of the configured version; a different price isn&apos;t shown by the client..
+        ///   Looks up a localized string similar to The game client shows the packages, names and periods of its own cash shop script, with the prices and coins which you set here. Here you edit the server side of it: which packages are for sale, which items are delivered and which prices are charged. Packages and products are identified by the numbers of the client script, so keep them the same as in the script of the configured version..
         /// </summary>
         public static string CashShopCatalogDescription {
             get {

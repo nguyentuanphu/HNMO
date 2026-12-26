@@ -13,7 +13,8 @@ import { askInGame, noticeInGame, promptInGame } from './socialDialogs.js';
 import { keepTypingInside } from './guildWindows.js';
 import { loadWindowSize, saveWindowSize, type BoxWindowBounds } from '../game/chatExtras.js';
 import { LAST_ONLINE_SERVER, LETTER_COST, UNAVAILABLE_SERVER, type Letter, type LetterBody, type Messenger } from '../game/messenger.js';
-import { nativeTextPx, typographyScale } from './nativeText.js';
+import { fittedPanelScale, nativeTextPx, typographyScale } from './nativeText.js';
+import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 /** The bottom of the area windows may use (above the HUD's main frame, 10.625% of the height). */
 const workspaceBottom = () => window.innerHeight * (1 - 0.10625);
@@ -89,15 +90,35 @@ abstract class ShellWindow<M extends ShellModel> {
     style.textContent = SHELL_CSS;
     doc.host.shadowRoot?.append(style);
     const panel = doc.$('#panel');
+    let placedW = 300;
+    let placedH = 220;
     if (panel) {
-      const scale = shellScale();
-      panel.style.transform = `scale(${scale.toFixed(3)})`;
-      panel.style.setProperty('--rml-rem', `${(nativeTextPx() / scale).toFixed(3)}px`);
-      const bounds = SHELL_SIZE_BOUNDS[this.documentName];
-      const saved = bounds ? loadWindowSize(this.documentName, bounds) : null;
-      if (saved) {
-        panel.style.width = `${saved.width}px`;
-        panel.style.height = `${saved.height}px`;
+      const frame = doc.seasonNine;
+      const unit = frame && !frame.canvasDp ? SEASON_NINE_UNIT : 1;
+      const scroll = Boolean(frame && isShortLandscape());
+      const scale = frame ? (scroll ? (frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit) : fittedPanelScale(frame.width * unit, frame.height * unit, shellScale())) : shellScale();
+      const effectiveScale = scale * unit;
+      panel.style.transform = `scale(${effectiveScale.toFixed(3)})`;
+      panel.style.setProperty('--rml-rem', `${(nativeTextPx() / effectiveScale).toFixed(3)}px`);
+      if (scroll) {
+        panel.style.maxHeight = `${Math.max(200, (window.innerHeight - 20) / effectiveScale)}px`;
+        panel.style.overflowY = 'auto';
+        panel.style.overflowX = 'hidden';
+      }
+      doc.setScale(effectiveScale);
+      if (frame) {
+        placedW = frame.width * effectiveScale;
+        placedH = scroll ? Math.min(frame.height * effectiveScale, window.innerHeight - 20) : frame.height * effectiveScale;
+      } else {
+        const bounds = SHELL_SIZE_BOUNDS[this.documentName];
+        const saved = bounds ? loadWindowSize(this.documentName, bounds) : null;
+        if (saved) {
+          panel.style.width = `${saved.width}px`;
+          panel.style.height = `${saved.height}px`;
+        }
+        const rect = panel.getBoundingClientRect();
+        if (rect.width > 0) placedW = rect.width;
+        if (rect.height > 0) placedH = rect.height;
       }
       panel.style.pointerEvents = 'auto';
       panel.addEventListener('pointerdown', (event) => { event.stopPropagation(); this.toFront(); });
@@ -105,23 +126,29 @@ abstract class ShellWindow<M extends ShellModel> {
       panel.addEventListener('wheel', (event) => event.stopPropagation());
       const grip = doc.$('#drag_strip') ?? doc.$('#window_shell_header');
       if (grip) this.makeDraggable(grip);
-      let resizeGrip = doc.$('#resize');
-      if (!resizeGrip) {
-        resizeGrip = document.createElement('div');
-        resizeGrip.id = 'hnmo_shell_resize';
-        resizeGrip.className = 'hnmo-shell-resize';
-        resizeGrip.title = 'Drag to resize window';
-        panel.append(resizeGrip);
+      if (!frame) {
+        let resizeGrip = doc.$('#resize');
+        if (!resizeGrip) {
+          resizeGrip = document.createElement('div');
+          resizeGrip.id = 'hnmo_shell_resize';
+          resizeGrip.className = 'hnmo-shell-resize';
+          resizeGrip.title = 'Drag to resize window';
+          panel.append(resizeGrip);
+        }
+        this.makeResizable(resizeGrip, panel);
       }
-      this.makeResizable(resizeGrip, panel);
     }
     keepTypingInside(doc.host);
     this.model.positioned = true;
     this.refresh();
     const rect = panel?.getBoundingClientRect();
-    const at = this.initialPlace(rect?.width ?? 300, rect?.height ?? 220);
-    this.model.root_x = Math.max(0, at.x);
-    this.model.root_y = Math.max(0, at.y);
+    const actualW = Math.max(placedW, rect?.width ?? 0);
+    const actualH = Math.max(placedH, rect?.height ?? 0);
+    const at = this.initialPlace(actualW, actualH);
+    const maxX = Math.max(0, window.innerWidth - actualW);
+    const maxY = Math.max(0, window.innerHeight - actualH);
+    this.model.root_x = Math.max(0, Math.min(maxX, at.x));
+    this.model.root_y = Math.max(0, Math.min(maxY, at.y));
     this.refresh();
     this.onVisibilityChanged(true);
   }

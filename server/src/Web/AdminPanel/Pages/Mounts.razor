@@ -96,10 +96,7 @@ else
 
     <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.MountChain.MountChainPlugIn)]" Id="mc-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-    <section class="card" id="mounts-summary">
-        <div class="card-body">
-            <h2 class="h5">@L("The players' collection", "Bộ sưu tập của người chơi")</h2>
+    <CollapsibleSection Title="@L("The players' collection", "Bộ sưu tập của người chơi")" Badge="@this._collectorsCount.ToString()" StorageKey="mounts-summary" InitiallyExpanded="false">
             <p class="mb-0">@L($"Accounts with at least one mount: {this._collectorsCount}", $"Số tài khoản có ít nhất một thú cưỡi: {this._collectorsCount}")</p>
-        </div>
-    </section>
+    </CollapsibleSection>
 }

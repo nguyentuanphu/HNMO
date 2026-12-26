@@ -1864,7 +1864,7 @@
     <value>Cash-Shop</value>
   </data>
   <data name="CashShopCatalogDescription" xml:space="preserve">
-    <value>Der Spielclient zeigt die Pakete, Namen, Preise und Laufzeiten aus seinem eigenen Cash-Shop-Skript an. Hier bearbeiten Sie die Serverseite davon: welche Pakete zum Verkauf stehen, welche Gegenstände geliefert und welche Preise berechnet werden. Pakete und Produkte werden über die Nummern des Client-Skripts identifiziert, halten Sie sie daher identisch mit dem Skript der konfigurierten Version; ein abweichender Preis wird vom Client nicht angezeigt.</value>
+    <value>Der Spielclient zeigt die Pakete, Namen und Laufzeiten aus seinem eigenen Cash-Shop-Skript an, mit den Preisen und Coins, die Sie hier festlegen. Hier bearbeiten Sie die Serverseite davon: welche Pakete zum Verkauf stehen, welche Gegenstände geliefert und welche Preise berechnet werden. Pakete und Produkte werden über die Nummern des Client-Skripts identifiziert, halten Sie sie daher identisch mit dem Skript der konfigurierten Version.</value>
   </data>
   <data name="CashShopNotConfigured" xml:space="preserve">
     <value>Der Cash-Shop ist nicht konfiguriert. Installieren Sie das Konfigurationsupdate 'Cash-Shop hinzufügen', um den Katalog des Spielclients hinzuzufügen.</value>

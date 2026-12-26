@@ -117,9 +117,7 @@
                 </div>
             </div>
 
-            <div class="card mb-3">
-                <div class="card-header py-2"><strong>@L("Rewards & Review", "Phần thưởng & Xác nhận gửi")</strong></div>
-                <div class="card-body">
+            <CollapsibleSection Title="@L("Rewards & Review", "Phần thưởng & Xác nhận gửi")" StorageKey="gift-box-rewards" InitiallyExpanded="true">
                     <div class="row g-2 mb-3">
                         <div class="col-md-4">
                             <AmountField TValue="int" Id="gb-coins" Label="@L("Coins", "Số xu")" Hint="@L("Cash shop coins added to the account", "Số xu tặng vào tài khoản")" Min="0" Max="1_000_000" Disabled="@(this._review is not null)" @bind-Value="this._coins" />
@@ -227,8 +225,7 @@
                             </div>
                         </div>
                     }
-                </div>
-            </div>
+            </CollapsibleSection>
         </div>
 
         <div class="col-lg-5">

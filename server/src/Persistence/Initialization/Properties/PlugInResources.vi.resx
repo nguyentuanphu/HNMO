@@ -990,6 +990,8 @@
   <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>Hiển thị đúng phần trăm trong mô tả của các kỹ năng tinh thông Chùy, Thương, Sách Lửa, Sách Gió, Sách Sét và Cường Hóa Quái Triệu Hồi. Trước đây hiện 0,09 thay vì 9. Hiệu quả của kỹ năng không đổi.</value></data>
   <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>Táo hồi máu ở mọi cấp độ</value></data>
   <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>Táo hồi 10 % máu tối đa như trong game gốc. Trước đây từ cấp 50 trở lên táo không hồi máu. Các thiết lập bạn đã chỉnh được giữ nguyên.</value></data>
+  <data name="SeasonNineWingValuesUpdatePlugIn_Name" xml:space="preserve"><value>Cánh Season 9: tăng và hấp thụ sát thương theo dữ liệu tham chiếu</value></data>
+  <data name="SeasonNineWingValuesUpdatePlugIn_Description" xml:space="preserve"><value>Áo Choàng Tử Thần, Cánh Hỗn Nguyên, Cánh Phép Thuật và Cánh Sự Sống có mức tăng và hấp thụ sát thương riêng, đúng như dữ liệu tham chiếu. Trước đây cả bốn dùng số của cánh cấp 2. Giá trị bạn đã sửa được giữ lại.</value></data>
   <data name="CapeOfLordAbsorptionUpdatePlugIn_Name" xml:space="preserve"><value>Áo choàng Chúa Tể: hấp thụ thêm 1 % sát thương mỗi cấp</value></data>
   <data name="CapeOfLordAbsorptionUpdatePlugIn_Description" xml:space="preserve"><value>Áo choàng Chúa Tể hấp thụ 10 % sát thương và thêm 1 % mỗi cấp vật phẩm (trước đây 2 % mỗi cấp), đúng như dữ liệu tham chiếu. Các cánh và áo choàng khác giữ nguyên. Giá trị bạn đã sửa được giữ lại.</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Cố định dòng trang bị: giữ nguyên các dòng hoàn hảo</value></data>
