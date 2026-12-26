@@ -3944,7 +3944,7 @@ internal sealed class HostWindowForm : Form
             }
 
             var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-            using var bg = new SolidBrush(selected ? BgChipSelected : BgCardInner);
+            using var bg = new SolidBrush(selected ? BgButton : BgCardInner);
             e.Graphics.FillRectangle(bg, e.Bounds);
             var text = combo.GetItemText(combo.Items[e.Index]);
             TextRenderer.DrawText(
@@ -3952,7 +3952,7 @@ internal sealed class HostWindowForm : Form
                 text,
                 e.Font ?? combo.Font,
                 e.Bounds,
-                selected ? Gold : TextLight,
+                selected ? GreenAccent : TextLight,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         };
         return combo;
