@@ -478,6 +478,7 @@ mu_add_test(
         test_hnmo_gift_box.cpp
         test_hnmo_money_windows.cpp
         test_hnmo_ranking_window.cpp
+        test_hnmo_stat_windows.cpp
         test_hnmo_window_answers.cpp
         test_hnmo_window_list.cpp
         test_pentagram_texts.cpp

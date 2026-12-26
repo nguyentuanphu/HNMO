@@ -129,6 +129,18 @@ public class TopUpMilestoneEngineTest
         Assert.That(engine.SnapshotFor("carl").Owed, Has.Count.EqualTo(1));
     }
 
+    /// <summary>The desktop game reads the milestones from this answer.</summary>
+    [Test]
+    public void TheDesktopReadsTheMilestones()
+    {
+        var engine = new TopUpMilestoneEngine(new TopUpMilestonesConfiguration(), new TopUpMilestoneStore(), enabled: true);
+        var now = new DateTime(2026, 11, 16, 10, 0, 0, DateTimeKind.Utc);
+        engine.RecordTopUp("alice", 520_000, "bank:TX1", null, now);
+        engine.Claim("alice", "step-100k", now);
+        var state = TopUpMilestoneStateWriter.WriteAccountState(engine, "alice", (group, number) => $"Item {group}:{number}", "Ok", "Milestone claimed.", "Da nhan thuong.");
+        DesktopAnswerFiles.Check("topup-milestones", state);
+    }
+
     /// <summary>
     /// Verifies <see cref="TopUpMilestonesPlugIn"/> sends state and claims for an online player.
     /// </summary>

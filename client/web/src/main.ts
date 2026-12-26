@@ -89,6 +89,7 @@ import { RankingWindow } from './ui/rankingWindow.js';
 import { AddStatsWindow } from './ui/addStatsWindow.js';
 import { TeleportNpcWindow } from './ui/teleportNpcWindow.js';
 import { mountLoginNewsPanel, NewsChatHandler } from './ui/newsPanel.js';
+import { NewsWindow } from './ui/newsWindow.js';
 import { Resets } from './game/resets.js';
 import { AccountSafety, text as safetyText } from './game/accountSafety.js';
 import { Screenshots } from './ui/screenshot.js';
@@ -3554,8 +3555,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { ranking.handle(bytes); });
   for (const bytes of earlyPackets) ranking.handle(bytes);
   const newsChat = new NewsChatHandler((text) => chat.add(text, 'system'));
-  connection.onPacket((bytes) => { newsChat.handle(bytes); });
-  for (const bytes of earlyPackets) newsChat.handle(bytes);
+  const news = new NewsWindow();
+  connection.onPacket((bytes) => { newsChat.handle(bytes); news.handle(bytes); });
+  for (const bytes of earlyPackets) { newsChat.handle(bytes); news.handle(bytes); }
   window.addEventListener('hnmo-ranking-open', () => { ranking.open(); });
   window.addEventListener('hnmo-add-stats-open', () => { addStats.open(); });
   // The party window (P): docked at the right; opening it closes the inventory and the character window.
@@ -3778,6 +3780,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       arena: () => arena.toggle(),
       bugReport: () => bugReports.toggle(),
       addStats: () => addStats.toggle(),
+      news: () => news.toggle(),
       topUpMilestones: () => topUpMilestones.toggle(),
       pentagram: () => pentagram.toggle(),
       muun: () => muun.toggle(),

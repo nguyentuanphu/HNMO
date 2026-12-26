@@ -1,6 +1,6 @@
 {
   "windows": {
-    "addStatsWindow.ts": { "kind": "helper", "note": "Character window inline stat-allocation helper" },
+    "addStatsWindow.ts": { "kind": "desktop", "desktopRml": "add_stats_window.rml" },
     "arenaWindow.ts": { "kind": "planned", "group": 5, "targetRml": "arena_window.rml" },
     "autoPlayBar.ts": { "kind": "desktop", "desktopRml": "mu_helper_bar.rml" },
     "autoPlayExtrasPanel.ts": { "kind": "planned", "group": 1, "targetRml": "mu_helper_detail.rml" },
@@ -68,6 +68,7 @@
     "muunWindow.ts": { "kind": "desktop", "desktopRml": "muun_window.rml" },
     "nativeText.ts": { "kind": "helper", "note": "BMD/native text lookup helper" },
     "newsPanel.ts": { "kind": "planned", "group": 7, "targetRml": "news_window.rml" },
+    "newsWindow.ts": { "kind": "desktop", "desktopRml": "news_window.rml" },
     "npcWindows.ts": { "kind": "desktop", "desktopRml": "npc_dialogue.rml" },
     "onboardingWindow.ts": { "kind": "planned", "group": 2, "targetRml": "onboarding_window.rml" },
     "partyList.ts": { "kind": "desktop", "desktopRml": "party_list.rml" },
@@ -100,7 +101,7 @@
     "timetableWindow.ts": { "kind": "planned", "group": 3, "targetRml": "timetable_window.rml" },
     "topRacesWindow.ts": { "kind": "planned", "group": 3, "targetRml": "top_races_window.rml" },
     "topUpMilestonesWidget.ts": { "kind": "planned", "group": 6, "targetRml": "topup_milestones_window.rml" },
-    "topUpMilestonesWindow.ts": { "kind": "planned", "group": 6, "targetRml": "topup_milestones_window.rml" },
+    "topUpMilestonesWindow.ts": { "kind": "desktop", "desktopRml": "topup_milestones_window.rml" },
     "touchControls.ts": { "kind": "web-only", "reason": "Browser touch/mobile controls; desktop uses keyboard & mouse" },
     "tradeWindow.ts": { "kind": "desktop", "desktopRml": "generic_confirm_dialog.rml" },
     "ultimateAutoPlayWindow.ts": { "kind": "planned", "group": 1, "targetRml": "ultimate_autoplay_window.rml" },

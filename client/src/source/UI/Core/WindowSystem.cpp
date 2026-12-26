@@ -14,6 +14,7 @@
 #include "UI/Hnmo/HnmoGiftBoxWindow.h"
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
+#include "UI/Hnmo/HnmoStatWindows.h"
 
 // Defined in Winmain.cpp; only ever declared at file scope (see MainScene.cpp).
 extern int LoadingWorld;
@@ -1907,6 +1908,7 @@ bool CSystem::Update()
     mu::ui::hnmo::CHnmoVipWindow::Instance().Tick();
     mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().Tick();
     mu::ui::hnmo::CHnmoArenaWindow::Instance().Tick();
+    mu::ui::hnmo::CHnmoAddStatsWindow::Instance().Tick();
 
     if (m_pNewItemMng)
     {
