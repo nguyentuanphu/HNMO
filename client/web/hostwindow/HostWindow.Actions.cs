@@ -96,6 +96,9 @@ internal sealed partial class HostWindow
                 return this.HnmoUp && this._data?.Maintenance is not null;
             case "weekend-boost":
                 return this.HnmoUp && this._data?.WeekendBoost is not null;
+            case "show-tailscale":
+                // Without Tailscale there is nothing to show; what is on can always be turned off.
+                return this.HnmoUp && this._data?.Phone is { ShownToPlayers: { } shown } phone && (shown || phone.TailscaleUrl is not null);
         }
 
         var colon = key.IndexOf(':', StringComparison.Ordinal);
@@ -632,6 +635,26 @@ internal sealed partial class HostWindow
             now ? this.T("Weekend boost is off.", "Đã tắt tăng EXP cuối tuần.") : this.T("Weekend boost is on (double EXP).", "Đã bật tăng EXP cuối tuần (x2).")).ConfigureAwait(true) && this._data is { } data)
         {
             data.WeekendBoost = !now;
+            this.ShowAll();
+        }
+
+        await this._session.RefreshAsync().ConfigureAwait(true);
+    }
+
+    private async Task ToggleShowTailscaleAsync()
+    {
+        if (this._data?.Phone.ShownToPlayers is not { } now)
+        {
+            return;
+        }
+
+        if (await this.RunAsync(
+            "show-tailscale",
+            this.T("Saving…", "Đang lưu…"),
+            () => this.PostAsync("/api/control/host-window/show-tailscale", new { enabled = !now }),
+            now ? this.T("Players no longer see the Tailscale address.", "Người chơi không còn thấy địa chỉ Tailscale.") : this.T("Players now see the Tailscale address.", "Người chơi nay thấy địa chỉ Tailscale.")).ConfigureAwait(true) && this._data is { } data)
+        {
+            data.Phone = data.Phone with { ShownToPlayers = !now };
             this.ShowAll();
         }
 

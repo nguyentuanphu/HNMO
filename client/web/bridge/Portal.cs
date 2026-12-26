@@ -1889,7 +1889,7 @@ internal sealed class Portal(
                 {
                     context.Response.Headers.CacheControl = "no-store";
                     var merged = this.MergeLauncherInfoJson(body, requestReadiness);
-                    return Results.Content(merged ?? body, "application/json", statusCode: 200);
+                    return Results.Content(this.WithPhonePlay(merged ?? body, context), "application/json", statusCode: 200);
                 }
             }
             catch (HttpRequestException)
@@ -1903,10 +1903,32 @@ internal sealed class Portal(
         if (this.TryBuildFallbackLauncherInfoJson(requestReadiness) is { } fallbackJson)
         {
             context.Response.Headers.CacheControl = "no-store";
-            return Results.Content(fallbackJson, "application/json", statusCode: 200);
+            return Results.Content(this.WithPhonePlay(fallbackJson, context), "application/json", statusCode: 200);
         }
 
         return this.FallbackLauncherInfo(context);
+    }
+
+    /// <summary>Adds the addresses for phones which this player may see; the information for launchers is public.</summary>
+    private string WithPhonePlay(string json, HttpContext context)
+    {
+        var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+            ? options.SettingsFilePath
+            : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        try
+        {
+            if (JsonNode.Parse(json) is JsonObject info)
+            {
+                PhonePlay.AddTo(info, context, context.Connection.LocalPort, settingsPath);
+                return info.ToJsonString();
+            }
+        }
+        catch (JsonException)
+        {
+            // Not our own answer; it is passed on as it is.
+        }
+
+        return json;
     }
 
     private IResult FallbackLauncherInfo(HttpContext context)
@@ -1971,7 +1993,7 @@ internal sealed class Portal(
         }
 
         context.Response.Headers.CacheControl = "no-store";
-        return Results.Json(new
+        var info = JsonSerializer.SerializeToNode(new
         {
             serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(brand.EffectiveName))).ToLowerInvariant()[..16],
             name = brand.EffectiveName,
@@ -1989,7 +2011,9 @@ internal sealed class Portal(
             connectPort,
             seasons,
             webPlayUrl = "/account.html#play",
-        });
+        })!.AsObject();
+        PhonePlay.AddTo(info, context, context.Connection.LocalPort, settingsPath);
+        return Results.Content(info.ToJsonString(), "application/json", statusCode: 200);
     }
 
     private string? TryBuildFallbackLauncherInfoJson(RealmReadiness? requestReadiness = null)

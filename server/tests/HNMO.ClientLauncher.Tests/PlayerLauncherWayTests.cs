@@ -54,6 +54,53 @@ public sealed class PlayerLauncherWayTests
         }
     }
 
+    /// <summary>The button for phones appears only while the server told an address; the addresses aren't saved.</summary>
+    [Test]
+    public void ThePhoneButtonAppearsOnlyWithAnAddress()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-way-phone-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            using var http = new HttpClient();
+            using var form = new MainForm(null, http, dir);
+            var entry = new SavedServerEntry { Name = "Test Server", Host = "play.example", WebsiteUrl = "http://play.example:8080", Status = "online" };
+            form.BindServerForTests(entry);
+            Assert.That(form.IsPhoneButtonShown, Is.False);
+
+            using var info = System.Text.Json.JsonDocument.Parse("""
+                { "phonePlay": [
+                  { "kind": "home", "url": "http://10.0.0.5:8080/", "qrPng": "AQID" },
+                  { "kind": "tailscale", "url": "http://100.64.0.9:8080/", "qrPng": "AQID" },
+                  { "kind": "home", "url": "http://10.0.0.6:8080/", "qrPng": "AQID" },
+                  { "kind": "other", "url": "http://10.0.0.5:8080/", "qrPng": "AQID" },
+                  { "kind": "home", "url": "ftp://play.example/", "qrPng": "AQID" },
+                  { "kind": "home", "url": "http://localhost:8080/", "qrPng": "AQID" },
+                  { "kind": "home", "url": "http://10.0.0.5:8080/", "qrPng": "?" },
+                  7 ] }
+                """);
+            var addresses = HNMO.ClientLauncher.Core.PhonePlayAddress.Read(info.RootElement);
+            Assert.That(addresses.ConvertAll(a => (a.Kind, a.Url)), Is.EqualTo(new[] { ("home", "http://10.0.0.5:8080/"), ("tailscale", "http://100.64.0.9:8080/") }));
+
+            ServerCatalog.ApplyLauncherInfo(entry, new SavedServerEntry { Name = "Test Server", Status = "online", PhonePlay = addresses });
+            form.BindServerForTests(entry);
+            Assert.That(form.IsPhoneButtonShown, Is.True);
+            Assert.That(System.Text.Json.JsonSerializer.Serialize(entry), Does.Not.Contain("100.64.0.9"));
+            using (var dialog = form.CreatePhoneDialog(entry))
+            {
+                Assert.That(dialog.Controls.Count, Is.EqualTo(1), "a picture which can't be read doesn't stop the window");
+            }
+
+            entry.Status = "offline";
+            form.BindServerForTests(entry);
+            Assert.That(form.IsPhoneButtonShown, Is.False);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Test]
     public void NoServerChosen_ShowsNeutralFirstStartState()
     {

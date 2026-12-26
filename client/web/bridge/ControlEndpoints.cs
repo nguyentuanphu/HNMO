@@ -877,6 +877,8 @@ internal static class ControlEndpoints
                 backupTotalBytes = backups.Sum(b => b.SizeBytes),
                 recentEvents = HostRecentEvents.Snapshot(saveDir, 8),
                 addresses = new { lanUrl, internetUrl, tailscaleUrl, tailscaleQrSvg },
+                phonePlay = PhonePlay.ForHost(options.WebPort, saveDir).Select(address => new { kind = address.Kind, url = address.Url, qrPng = address.QrPng }).ToArray(),
+                showTailscaleToPlayers = hostSettings?.ShowTailscaleToPlayers is true,
                 scheduledRestart = HostRestartCountdown.Status(),
                 lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir),
                 realmSwitches,
@@ -1057,6 +1059,34 @@ internal static class ControlEndpoints
             }
 
             HostRecentEvents.Record(body.Enabled ? "Maintenance mode enabled." : "Maintenance mode disabled.", options.SettingsFilePath);
+            return Results.Ok(new { ok = true, enabled = body.Enabled });
+        });
+
+        app.MapPost("/api/control/host-window/show-tailscale", (HttpContext ctx, HostWindowToggleDto body) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : Path.Combine(saveDir, "hnmo-settings.json");
+            try
+            {
+                var settings = HostSettingsStore.LoadToSave(settingsPath);
+                settings.ShowTailscaleToPlayers = body.Enabled;
+                HostSettingsStore.Save(settingsPath, settings);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HostSettingsUnreadableException)
+            {
+                logger.LogError(ex, "Could not save whether players see the Tailscale address.");
+                const string messageEn = "This wasn't saved: the settings file can't be written now. Try again.";
+                const string messageVi = "Chưa lưu được: tệp cài đặt đang không ghi được. Hãy thử lại.";
+                return Results.Json(new { ok = false, message = $"{messageEn} / {messageVi}", messageEn, messageVi }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            HostRecentEvents.Record(body.Enabled ? "Players see the Tailscale address." : "Players no longer see the Tailscale address.", options.SettingsFilePath);
             return Results.Ok(new { ok = true, enabled = body.Enabled });
         });
 

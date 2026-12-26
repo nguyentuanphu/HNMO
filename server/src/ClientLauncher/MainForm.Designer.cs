@@ -60,6 +60,7 @@ partial class MainForm
     private TableLayoutPanel _secondaryWebTable = null!;
     private Button _signInWebsiteButton = null!;
     private Button _playInBrowserButton = null!;
+    private Button _playOnPhoneButton = null!;
     private Button _usePasswordButton = null!;
 
     // Inline collapsible password fallback & hidden support diagnostics triggers.
@@ -754,13 +755,14 @@ partial class MainForm
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 2,
-            RowCount = 1,
+            RowCount = 2,
             Margin = new Padding(0, 8, 0, 0),
             Padding = Padding.Empty,
             BackColor = cardBg,
         };
         this._secondaryWebTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
         this._secondaryWebTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        this._secondaryWebTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         this._secondaryWebTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         this._signInWebsiteButton = new Button
@@ -803,6 +805,28 @@ partial class MainForm
 
         this._secondaryWebTable.Controls.Add(this._signInWebsiteButton, 0, 0);
         this._secondaryWebTable.Controls.Add(this._playInBrowserButton, 1, 0);
+
+        this._playOnPhoneButton = new Button
+        {
+            Dock = DockStyle.Fill,
+            Size = new Size(174, 40),
+            MinimumSize = new Size(140, 40),
+            Margin = new Padding(0, 6, 0, 0),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = btnBg,
+            ForeColor = textLight,
+            Font = new Font("Segoe UI", 9F, FontStyle.Regular),
+            Text = LauncherLocalization.Get("PlayOnPhone", "en"),
+            UseMnemonic = false,
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+            Visible = false,
+        };
+        this._playOnPhoneButton.FlatAppearance.BorderColor = borderMuted;
+        this._playOnPhoneButton.FlatAppearance.BorderSize = 1;
+        this._playOnPhoneButton.Click += this.PlayOnPhoneButtonClick;
+        this._secondaryWebTable.Controls.Add(this._playOnPhoneButton, 0, 1);
+        this._secondaryWebTable.SetColumnSpan(this._playOnPhoneButton, 2);
 
         this._usePasswordButton = new Button
         {

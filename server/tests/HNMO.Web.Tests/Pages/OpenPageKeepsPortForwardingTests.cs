@@ -83,7 +83,7 @@ public class OpenPageKeepsPortForwardingTests
         where TPage : IComponent
     {
         var page = this._context.Render<TPage>();
-        this._file = new HostSettings { UpnpEnabled = true, UpnpIncludeWebPort = true, UpnpIncludeGamePorts = false, UpnpLeaseDurationSeconds = 7200, WelcomeCoins = 25 };
+        this._file = new HostSettings { UpnpEnabled = true, UpnpIncludeWebPort = true, UpnpIncludeGamePorts = false, UpnpLeaseDurationSeconds = 7200, WelcomeCoins = 25, ShowTailscaleToPlayers = true };
         this._file.HostGameAccounts = ["account"];
         this._file.GiftDelegates = [new GiftDelegateRule { LoginName = "delegate" }];
         (this._file.GiftBoundByDefault, this._file.GiftAutoUnbindDays, this._file.GmItemChatCommandEnabled) = (false, 9, true);
@@ -99,6 +99,7 @@ public class OpenPageKeepsPortForwardingTests
                 (this._saved!.UpnpEnabled, this._saved.UpnpIncludeWebPort, this._saved.UpnpIncludeGamePorts, this._saved.UpnpLeaseDurationSeconds),
                 Is.EqualTo((true, true, false, 7200)));
             Assert.That(this._saved.WelcomeCoins, Is.EqualTo(25));
+            Assert.That(this._saved.ShowTailscaleToPlayers, Is.True);
             Assert.That(this._saved.HostGameAccounts, Is.EqualTo(new[] { "account" }));
             Assert.That(this._saved.GiftDelegates.Select(rule => rule.LoginName), Is.EqualTo(new[] { "delegate" }));
             Assert.That((this._saved.GiftBoundByDefault, this._saved.GiftAutoUnbindDays, this._saved.GmItemChatCommandEnabled), Is.EqualTo((false, 9, true)));

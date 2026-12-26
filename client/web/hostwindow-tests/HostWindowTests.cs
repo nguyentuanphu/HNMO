@@ -25,7 +25,7 @@ public sealed class HostWindowTests
     [
         "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo", "update-hnmo", "restore-undo", "restore-discard", "create-account", "create-account-offline",
         "cancel-restart", "online-players", "message-all", "backup-now", "backup-history", "schedule-restart", "view-logs", "open-save-folder", "settings-language",
-        "maintenance", "weekend-boost", "copy-lan", "copy-internet", "copy-tailscale", "test-outside", "diagnose-ports", "event-timetable", "hub-link", "hub-unlink",
+        "maintenance", "weekend-boost", "copy-lan", "copy-internet", "copy-tailscale", "show-tailscale", "test-outside", "diagnose-ports", "event-timetable", "hub-link", "hub-unlink",
     ];
 
     private HeadlessUnitTestSession _session = null!;
@@ -84,6 +84,7 @@ public sealed class HostWindowTests
             ("player-message:s6:Hero", "/api/control/host-window/message", """{"season":"s6","playerName":"Hero","message":"Hello"}"""),
             ("maintenance", "/api/control/host-window/maintenance", """{"enabled":true}"""),
             ("weekend-boost", "/api/control/host-window/weekend-boost", """{"enabled":false}"""),
+            ("show-tailscale", "/api/control/host-window/show-tailscale", """{"enabled":true}"""),
             ("schedule-restart", "/api/control/host-window/restart-countdown", """{"minutes":5}"""),
             ("realm-start:classic", "/api/control/realms/classic/start", "{}"),
             ("realm-restart:s9", "/api/control/realms/s9/restart", "{}"),
@@ -97,6 +98,20 @@ public sealed class HostWindowTests
             await UntilAsync(() => hnmo.Posts.Count > 0 && window.Buttons[key][0].IsEnabled | window.IsAllowed(key) is false | key.Contains(':'), key);
             Assert.That(hnmo.Posts.First(), Is.EqualTo((path, body)), key);
         }
+    });
+
+    /// <summary>Without Tailscale the switch is grey; what is on can still be turned off.</summary>
+    [Test]
+    public Task TheTailscaleSwitchNeedsTailscale() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        await session.PollAsync();
+        Assert.That(window.Buttons["show-tailscale"][0].IsEnabled, Is.True);
+        hnmo.Summary["phonePlay"]!.AsArray().RemoveAt(1);
+        await session.PollAsync();
+        Assert.That(window.Buttons["show-tailscale"][0].IsEnabled, Is.False);
+        hnmo.Summary["showTailscaleToPlayers"] = true;
+        await session.PollAsync();
+        Assert.That(window.Buttons["show-tailscale"][0].IsEnabled, Is.True);
     });
 
     /// <summary>A backup without the players' data isn't told as a success.</summary>

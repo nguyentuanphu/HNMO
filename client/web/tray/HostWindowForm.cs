@@ -134,6 +134,10 @@ internal sealed class HostWindowForm : Form
     private readonly Label _lanAddressLabel;
     private readonly Label _internetAddressLabel;
     private readonly Label _tailscaleAddressLabel;
+    private readonly (Label Title, PictureBox Picture, Label Address) _homeCode;
+    private readonly (Label Title, PictureBox Picture, Label Address) _tailscaleCode;
+    private readonly Label _showTailscalePill;
+    private readonly Label _showTailscaleLabel;
     private readonly Label _testOutsideResultLabel;
     private readonly Label _webConnBadge;
     private readonly Label _desktopConnBadge;
@@ -190,6 +194,7 @@ internal sealed class HostWindowForm : Form
     private string _lanUrl = "—";
     private string? _internetUrl;
     private string? _tailscaleUrl;
+    private PhoneAddresses _phone = PhoneAddresses.None;
     private bool _countdownActive;
     private DateTimeOffset? _countdownTargetUtc;
     private DateTimeOffset? _stoppingSinceUtc;
@@ -695,6 +700,22 @@ internal sealed class HostWindowForm : Form
         this._testOutsideResultLabel = NewText(string.Empty, 9f, AmberAccent);
         addrCard.AddRow(this._testOutsideResultLabel);
         AddRow(connection, addrCard);
+
+        var phoneCard = new CardPanel();
+        phoneCard.AddRow(this.CardTitle("Play on a phone", "Chơi trên điện thoại"));
+        phoneCard.AddRow(this.Hint(
+            "Scan the code with the phone's camera. Your players find the same codes in their launcher.",
+            "Quét mã bằng camera của điện thoại. Người chơi cũng thấy các mã này trong launcher của họ."));
+        var codes = NewFlow();
+        this._homeCode = AddPhoneCode(codes);
+        this._tailscaleCode = AddPhoneCode(codes);
+        phoneCard.AddRow(codes);
+        this._showTailscalePill = CreatePillLabel(NeutralBadgeBg, TextMuted);
+        this._showTailscaleLabel = NewText(string.Empty, 9f, TextMuted);
+        var showTailscaleButton = this.ActionButton("show-tailscale", "Turn on", "Bật", ButtonKind.Normal);
+        showTailscaleButton.Click += async (_, _) => await this.ToggleShowTailscaleAsync().ConfigureAwait(true);
+        phoneCard.AddRow(this.SwitchRow("Show Tailscale to players", "Hiện Tailscale cho người chơi", this._showTailscalePill, showTailscaleButton, this._showTailscaleLabel));
+        AddRow(connection, phoneCard);
 
         var healthCard = new CardPanel();
         healthCard.AddRow(this.CardTitle("Health", "Tình trạng"));
@@ -1204,6 +1225,8 @@ internal sealed class HostWindowForm : Form
             this._internetUrl = addr.TryGetProperty("internetUrl", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString() : null;
         }
 
+        this._phone = PhoneAddresses.Read(summary);
+
         // Realms
         this._realms.Clear();
         if (summary.TryGetProperty("realmStatuses", out var realms) && realms.ValueKind == JsonValueKind.Array)
@@ -1556,6 +1579,7 @@ internal sealed class HostWindowForm : Form
         }
         this.SetActionEnabledRule("copy-internet", !string.IsNullOrWhiteSpace(this._internetUrl));
         this.SetActionEnabledRule("copy-tailscale", !string.IsNullOrWhiteSpace(this._tailscaleUrl));
+        this.ShowPhone();
 
         var desktopReady = this._desktopReady ?? false;
         this._healthDetailsLabel.Text =
@@ -1566,6 +1590,59 @@ internal sealed class HostWindowForm : Form
     }
 
     // What is on now stands in the pill, what a click does stands on the button: never both in one label.
+    private static (Label Title, PictureBox Picture, Label Address) AddPhoneCode(FlowLayoutPanel codes)
+    {
+        var cell = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoSize = true,
+            BackColor = Color.Transparent,
+            Margin = new Padding(0, 0, 18, 8),
+        };
+        var title = NewText(string.Empty, 10f, TextLight, bold: true);
+        var picture = new PictureBox { Size = new Size(168, 168), SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White, Margin = new Padding(0, 4, 0, 4) };
+        var address = NewText(string.Empty, 9f, TextMuted);
+        title.MaximumSize = address.MaximumSize = new Size(220, 0);
+        cell.Controls.AddRange([title, picture, address]);
+        codes.Controls.Add(cell);
+        return (title, picture, address);
+    }
+
+    private static void ShowPhoneCode((Label Title, PictureBox Picture, Label Address) code, string title, string? url, byte[]? png, string missing)
+    {
+        code.Title.Text = title;
+        code.Address.Text = url ?? missing;
+        code.Picture.Visible = png is not null;
+        if (png is null || (code.Picture.Tag is byte[] shown && shown.AsSpan().SequenceEqual(png)))
+        {
+            return;
+        }
+
+        using var stream = new MemoryStream(png);
+        using var loaded = Image.FromStream(stream);
+        var old = code.Picture.Image;
+        code.Picture.Image = new Bitmap(loaded);
+        code.Picture.Tag = png;
+        old?.Dispose();
+    }
+
+    private void ShowPhone()
+    {
+        ShowPhoneCode(this._homeCode, this.T("Same Wi-Fi", "Cùng Wi-Fi"), this._phone.HomeUrl, this._phone.HomeQr, this.T("This computer is in no home network.", "Máy này không ở trong mạng gia đình nào."));
+        ShowPhoneCode(this._tailscaleCode, "Tailscale", this._phone.TailscaleUrl, this._phone.TailscaleQr, this.T("Tailscale isn't running on this computer.", "Tailscale không chạy trên máy này."));
+        this.ShowSwitch("show-tailscale", this._showTailscalePill, this._phone.ShownToPlayers, GreenBadgeBg, GreenAccent);
+        this._showTailscaleLabel.Text = this._phone switch
+        {
+            { ShownToPlayers: true } => this.T("The players' launcher shows the Tailscale code. It works for phones which joined your Tailscale network.", "Launcher của người chơi hiện mã Tailscale. Mã dùng được cho điện thoại đã vào mạng Tailscale của bạn."),
+            { TailscaleUrl: null } => this.T("Start Tailscale on this computer first.", "Hãy mở Tailscale trên máy này trước."),
+            _ => this.T("Players don't get the Tailscale address.", "Người chơi không nhận được địa chỉ Tailscale."),
+        };
+
+        // Without Tailscale there is nothing to show; what is on can always be turned off.
+        this.SetActionEnabledRule("show-tailscale", this._phone is { ShownToPlayers: { } shownNow } && (shownNow || this._phone.TailscaleUrl is not null));
+    }
+
     private void ShowSwitch(string key, Label pill, bool? isOn, Color onBack, Color onFore)
     {
         var text = isOn switch
@@ -2780,6 +2857,10 @@ internal sealed class HostWindowForm : Form
         {
             this._weekendBoost = enabled;
         }
+        else if (string.Equals(key, "show-tailscale", StringComparison.Ordinal))
+        {
+            this._phone = this._phone with { ShownToPlayers = enabled };
+        }
 
         this.ApplyStateTexts();
         this.UpdateHeaderBadgeAndBanners();
@@ -2847,6 +2928,30 @@ internal sealed class HostWindowForm : Form
                 return res;
             },
             next ? this.T("Weekend boost is on (double EXP).", "Đã bật tăng EXP cuối tuần (x2).") : this.T("Weekend boost is off.", "Đã tắt tăng EXP cuối tuần.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    private async Task ToggleShowTailscaleAsync()
+    {
+        if (this._phone.ShownToPlayers is not { } now)
+        {
+            return;
+        }
+
+        await this.RunActionAsync(
+            "show-tailscale",
+            this.T("Saving…", "Đang lưu…"),
+            async () =>
+            {
+                var res = await this.PostAsync("/api/control/host-window/show-tailscale", new { enabled = !now }).ConfigureAwait(true);
+                if (res.Ok)
+                {
+                    this.ApplyToggleState("show-tailscale", !now);
+                }
+
+                return res;
+            },
+            now ? this.T("Players no longer see the Tailscale address.", "Người chơi không còn thấy địa chỉ Tailscale.") : this.T("Players now see the Tailscale address.", "Người chơi nay thấy địa chỉ Tailscale.")).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
 

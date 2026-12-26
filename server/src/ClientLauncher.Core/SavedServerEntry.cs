@@ -112,6 +112,10 @@ public sealed class SavedServerEntry
     [JsonPropertyName("notices")]
     public List<ServerNoticeItem> Notices { get; set; } = new();
 
+    /// <summary>Gets or sets the addresses for phones, as the server told them last. They aren't saved: they change with the network.</summary>
+    [JsonIgnore]
+    public List<PhonePlayAddress> PhonePlay { get; set; } = new();
+
     /// <summary>Gets or sets support and community links.</summary>
     [JsonPropertyName("supportLinks")]
     public ServerSupportLinks? SupportLinks { get; set; }

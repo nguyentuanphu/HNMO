@@ -1859,6 +1859,16 @@ public static class TrayState
             return L("Maintenance mode turned on.", "Đã bật chế độ bảo trì.", language);
         }
 
+        if (string.Equals(trimmed, "Players see the Tailscale address.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Players now see the Tailscale address.", "Người chơi nay thấy địa chỉ Tailscale.", language);
+        }
+
+        if (string.Equals(trimmed, "Players no longer see the Tailscale address.", StringComparison.OrdinalIgnoreCase))
+        {
+            return L("Players no longer see the Tailscale address.", "Người chơi không còn thấy địa chỉ Tailscale.", language);
+        }
+
         if (string.Equals(trimmed, "Maintenance mode disabled.", StringComparison.OrdinalIgnoreCase))
         {
             return L("Maintenance mode turned off.", "Đã tắt chế độ bảo trì.", language);

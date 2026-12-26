@@ -60,6 +60,10 @@ internal sealed partial class HostWindow : Window
     private readonly StackPanel _backupRows = new() { Spacing = 6 };
     private readonly Pill _maintenancePill = new();
     private readonly Pill _boostPill = new();
+    private readonly Pill _showTailscalePill = new();
+    private readonly TextBlock _showTailscaleText = Ui.Text(string.Empty, brush: Ui.Muted);
+    private readonly PhoneCode _homeCode = new();
+    private readonly PhoneCode _tailscaleCode = new();
     private readonly TextBlock _maintenanceText = Ui.Inline(string.Empty, 12, Ui.Muted);
     private readonly TextBlock _boostText = Ui.Inline(string.Empty, 12, Ui.Muted);
     private readonly TextBlock _recentText = Ui.Text("—", 12, Ui.Muted);
@@ -242,6 +246,12 @@ internal sealed partial class HostWindow : Window
                 this._tailscaleRow,
                 Ui.Flow(this.Action("test-outside", "Check connection", "Kiểm tra kết nối", this.TestFromOutsideAsync)),
                 this._outsideResult),
+            Ui.CardOf(
+                Ui.Card,
+                this.Heading("Play on a phone", "Chơi trên điện thoại"),
+                this.Hint("Scan the code with the phone's camera. Your players find the same codes in their launcher.", "Quét mã bằng camera của điện thoại. Người chơi cũng thấy các mã này trong launcher của họ."),
+                Ui.Flow(this._homeCode, this._tailscaleCode),
+                Ui.CardOf(Ui.CardInner, Ui.Flow(this.SayInline("Show Tailscale to players", "Hiện Tailscale cho người chơi"), this._showTailscalePill, this.Action("show-tailscale", "Turn on", "Bật", this.ToggleShowTailscaleAsync)), this._showTailscaleText)),
             Ui.CardOf(
                 Ui.Card,
                 this.Heading("Health", "Tình trạng"),

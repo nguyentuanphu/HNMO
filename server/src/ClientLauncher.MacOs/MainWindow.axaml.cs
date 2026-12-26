@@ -79,6 +79,7 @@ public sealed partial class MainWindow : Window
     private Button? _primaryCtaButton;
     private Button? _webSignInButton;
     private Button? _playOnWebButton;
+    private Button? _playOnPhoneButton;
     private MenuItem? _menuAddByUrl;
     private MenuItem? _menuAddManual;
     private MenuItem? _menuScanLan;
@@ -427,6 +428,7 @@ public sealed partial class MainWindow : Window
         this._primaryCtaButton = this.FindControl<Button>("PrimaryCtaButton");
         this._webSignInButton = this.FindControl<Button>("WebSignInButton");
         this._playOnWebButton = this.FindControl<Button>("PlayOnWebButton");
+        this._playOnPhoneButton = this.FindControl<Button>("PlayOnPhoneButton");
         this._menuAddByUrl = this.FindControl<MenuItem>("MenuAddByUrl");
         this._menuAddManual = this.FindControl<MenuItem>("MenuAddManual");
         this._topBarBrandBadge = this.FindControl<Border>("TopBarBrandBadge");
@@ -490,6 +492,11 @@ public sealed partial class MainWindow : Window
                     this.RenderPrimaryActions();
                 }
             };
+        }
+
+        if (this._playOnPhoneButton is not null)
+        {
+            this._playOnPhoneButton.Click += (_, _) => this.RunUiTask(this.OpenPhoneWindowAsync);
         }
 
         if (this._playOnWebButton is not null)
@@ -701,7 +708,7 @@ public sealed partial class MainWindow : Window
             this._langSwitchBorder.BorderBrush = borderBrush;
         }
 
-        foreach (var btn in new[] { this._optionsButton, this._supportButton, this._webSignInButton, this._playOnWebButton })
+        foreach (var btn in new[] { this._optionsButton, this._supportButton, this._webSignInButton, this._playOnWebButton, this._playOnPhoneButton })
         {
             if (btn is not null)
             {
@@ -1167,6 +1174,12 @@ public sealed partial class MainWindow : Window
             this._playOnWebButton.IsEnabled = !string.IsNullOrWhiteSpace(ServerCatalog.NormalizeWebsiteOrigin(this._selectedServer?.WebsiteUrl));
             this._playOnWebButton.Content = LauncherLocalization.Get("SecondaryPlayOnWeb", this._language);
         }
+
+        if (this._playOnPhoneButton is not null)
+        {
+            this._playOnPhoneButton.IsVisible = this._selectedServer is { PhonePlay.Count: > 0, Status: not "offline" };
+            this._playOnPhoneButton.Content = LauncherLocalization.Get("PlayOnPhone", this._language);
+        }
     }
 
     private void PersistCatalog()
@@ -1595,6 +1608,14 @@ public sealed partial class MainWindow : Window
 
         var modal = new NewsModalWindow(this._selectedServer, this._language);
         await modal.ShowDialog(this).ConfigureAwait(true);
+    }
+
+    private async Task OpenPhoneWindowAsync()
+    {
+        if (!this._isClosed && this._selectedServer is { PhonePlay.Count: > 0 } server)
+        {
+            await new PhoneWindow(server, this._language).ShowDialog(this).ConfigureAwait(true);
+        }
     }
 
     private async Task PromptAddServerAsync()

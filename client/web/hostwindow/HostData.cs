@@ -5,6 +5,7 @@
 namespace HNMO.HostWindow;
 
 using System.Text.Json;
+using HNMO.Tray;
 
 /// <summary>One season as HNMO reports it.</summary>
 internal sealed record RealmRow(string Season, string Name, string State, int Online, int? Elapsed, string? DownReason, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false, bool OnlineKnown = true)
@@ -86,6 +87,9 @@ internal sealed class HostData
 
     public string? TailscaleUrl { get; private init; }
 
+    /// <summary>Gets or sets the addresses for phones with their QR codes.</summary>
+    public PhoneAddresses Phone { get; set; } = PhoneAddresses.None;
+
     public int Online { get; private set; }
 
     public List<PlayerRow> Players { get; } = [];
@@ -134,6 +138,7 @@ internal sealed class HostData
             LowDisk = disk is { } low && Flag(low, "isLowDisk") == true,
             LanUrl = (addresses is { } a ? Text(a, "lanUrl") : null) ?? "—",
             TailscaleUrl = addresses is { } t ? Text(t, "tailscaleUrl") : null,
+            Phone = PhoneAddresses.Read(root),
             InternetUrl = addresses is { } i ? Text(i, "internetUrl") : null,
             Backups = backups,
             LastBackup = backups.FirstOrDefault() ?? (Part(root, "lastBackup") is { } last ? ReadBackup(last) : null),

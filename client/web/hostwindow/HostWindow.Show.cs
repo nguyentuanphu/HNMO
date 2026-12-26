@@ -663,6 +663,7 @@ internal sealed partial class HostWindow
         this._internetText.Text = string.IsNullOrWhiteSpace(internet) ? this.T("Internet: not set up", "Internet: chưa cài đặt") : $"Internet: {internet}";
         this._tailscaleText.Text = $"Tailscale: {tailscale}";
         this._tailscaleRow.IsVisible = !string.IsNullOrWhiteSpace(tailscale);
+        this.ShowPhone(data?.Phone ?? PhoneAddresses.None);
         var desktop = data?.DesktopReady == true;
         var web = data?.WebGameReady == true;
         this._webPill.Set(web ? this.T("Ready", "Sẵn sàng") : desktop ? this.T("Relay error", "Relay lỗi") : this.T("Not ready", "Chưa sẵn sàng"), web ? Ui.GreenBack : Ui.AmberBack, web ? Ui.Green : Ui.Amber);
@@ -674,6 +675,19 @@ internal sealed partial class HostWindow
             + $"{this.T("Free disk", "Ổ đĩa còn trống")}: {disk}  ·  RAM: {ram}"
             + (web || string.IsNullOrWhiteSpace(data?.WebGameReason) ? string.Empty : $"\n{this.T("Web game reason", "Lý do game web")}: {data.WebGameReason}")
             + (desktop || data is null ? string.Empty : $"\n{this.T("No realm accepts desktop players yet.", "Chưa có realm nhận người chơi desktop.")}");
+    }
+
+    private void ShowPhone(PhoneAddresses phone)
+    {
+        this._homeCode.Set(this.T("Same Wi-Fi", "Cùng Wi-Fi"), phone.HomeUrl, phone.HomeQr, this.T("This computer is in no home network.", "Máy này không ở trong mạng gia đình nào."));
+        this._tailscaleCode.Set("Tailscale", phone.TailscaleUrl, phone.TailscaleQr, this.T("Tailscale isn't running on this computer.", "Tailscale không chạy trên máy này."));
+        this.ShowSwitch("show-tailscale", this._showTailscalePill, phone.ShownToPlayers, Ui.GreenBack, Ui.Green);
+        this._showTailscaleText.Text = phone switch
+        {
+            { ShownToPlayers: true } => this.T("The players' launcher shows the Tailscale code. It works for phones which joined your Tailscale network.", "Launcher của người chơi hiện mã Tailscale. Mã dùng được cho điện thoại đã vào mạng Tailscale của bạn."),
+            { TailscaleUrl: null } => this.T("Start Tailscale on this computer first.", "Hãy mở Tailscale trên máy này trước."),
+            _ => this.T("Players don't get the Tailscale address.", "Người chơi không nhận được địa chỉ Tailscale."),
+        };
     }
 
     private void ShowSwitches()

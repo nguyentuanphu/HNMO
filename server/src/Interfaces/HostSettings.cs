@@ -63,6 +63,12 @@ public sealed class HostSettings
     public bool UpnpEnabled { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the launcher of the players shows the Tailscale address of this computer with its
+    /// QR code. Off, no player is told the address.
+    /// </summary>
+    public bool ShowTailscaleToPlayers { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the web game port is included in automatic router port forwarding.
     /// </summary>
     public bool UpnpIncludeWebPort { get; set; }
