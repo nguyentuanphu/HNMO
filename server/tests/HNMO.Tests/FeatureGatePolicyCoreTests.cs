@@ -764,7 +764,7 @@ public class FeatureGatePolicyCoreTests
 
         Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
         File.WriteAllText(DeveloperHub.StateFile!, "{}");
-        using (var coldLock = new FileStream(DeveloperHub.StateFile!, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        using (var coldLock = FolderLimitTests.HoldFile(DeveloperHub.StateFile!))
         {
             var coldLockedEval = DeveloperHub.EvaluateFeaturePolicy(now.AddSeconds(1).UtcDateTime);
             Assert.That(coldLockedEval.Status, Is.EqualTo(FeaturePolicyStatus.Missing));
@@ -786,7 +786,7 @@ public class FeatureGatePolicyCoreTests
             disabledFeatures: ["payments-vip:escrow"]);
         DeveloperHub.RememberFolderLimits(new JsonObject { ["featurePolicy"] = JsonNode.Parse(policyBytes) }, now.UtcDateTime, now);
 
-        using (var locked = new FileStream(DeveloperHub.StateFile!, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        using (var locked = FolderLimitTests.HoldFile(DeveloperHub.StateFile!))
         {
             var cachedDuringLock = DeveloperHub.EvaluateFeaturePolicy();
             Assert.That(cachedDuringLock.Status, Is.EqualTo(FeaturePolicyStatus.Valid));
