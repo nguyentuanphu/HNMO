@@ -741,6 +741,8 @@ test('buildLivePortalUrl, normalizeLivePortalState, and formatLiveErrorMessage a
   assert.match(view.formatLiveErrorMessage('google_auth_required', 'en'), /Google/);
   assert.match(view.formatLiveErrorMessage('vip_tier_required', 'vi', { requiredVipLevel: 2, currentVipLevel: 0 }), /VIP 2/);
   assert.match(view.formatLiveErrorMessage('rate_limited', 'en', { retryAfterSeconds: 5 }), /5s/);
+  assert.match(view.formatLiveErrorMessage('live_view_disabled', 'vi'), /chủ server/);
+  assert.match(view.formatLiveErrorMessage('switched_off', 'vi'), /Chủ server/);
   for (const code of ['google_auth_required', 'vip_tier_required', 'feature_not_licensed', 'live_view_disabled', 'not_offlevel', 'confirm_required', 'invalid_request',
     'character_not_found', 'rate_limited', 'invalid_push_endpoint', 'subscription_limit_reached', 'control_busy', 'character_dead', 'character_in_event',
     'duration_limit', 'session_expired', 'login', 'setup', 'temporary', 'server', 'forbidden']) {

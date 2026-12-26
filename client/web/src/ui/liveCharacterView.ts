@@ -518,7 +518,7 @@ export function formatLiveErrorMessage(
     case 'live_view_disabled':
       return tx(
         'Live Character View is currently turned off by the host.',
-        'Tính năng Xem trực tiếp hiện đang được chủ máy chủ tắt.',
+        'Tính năng Xem trực tiếp hiện đang được chủ server tắt.',
       );
     case 'not_offlevel':
       return tx(
@@ -590,7 +590,7 @@ export function formatLiveErrorMessage(
     case 'time_over':
       return tx('The time for one view is over. You can open it again.', 'Đã hết thời gian của một lượt xem. Bạn có thể mở lại.');
     case 'switched_off':
-      return tx('The host has switched off the live picture.', 'Chủ máy chủ đã tắt hình trực tiếp.');
+      return tx('The host has switched off the live picture.', 'Chủ server đã tắt hình trực tiếp.');
     case 'vip_ended':
       return tx('Your VIP has ended, and with it the live picture.', 'VIP của bạn đã hết hạn nên hình trực tiếp dừng lại.');
     case 'character_left':
