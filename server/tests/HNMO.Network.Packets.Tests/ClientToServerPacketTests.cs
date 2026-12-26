@@ -1613,6 +1613,24 @@ public class PacketStructureTests
     }
 
     /// <summary>
+    /// Tests the packet size calculation for CashShopPricesShownExtended.
+    /// </summary>
+    [Test]
+    public void CashShopPricesShownExtended_PacketSizeValidation()
+    {
+        // Fixed-length packet validation
+        const int expectedLength = 8;
+        var actualLength = CashShopPricesShownExtendedRef.Length;
+        
+        Assert.That(actualLength, Is.EqualTo(expectedLength), 
+            "Packet length mismatch: declared length does not match calculated size");
+        
+        // Validate field 'ListNumber' boundary
+        Assert.That(4 + 4, Is.LessThanOrEqualTo(expectedLength), 
+            "Field 'ListNumber' exceeds packet boundary");
+    }
+
+    /// <summary>
     /// Tests the packet size calculation for UnlockVault.
     /// </summary>
     [Test]
@@ -5019,8 +5037,8 @@ public class PacketStructureTests
         const string testString = "TestData";
         var calculatedSize = HnmoMuRummyCommandRef.GetRequiredSize(testString);
         var expectedMinSize = Encoding.UTF8.GetByteCount(testString) + 1 + 4;
-
-        Assert.That(calculatedSize, Is.GreaterThanOrEqualTo(expectedMinSize),
+        
+        Assert.That(calculatedSize, Is.GreaterThanOrEqualTo(expectedMinSize), 
             "GetRequiredSize calculation incorrect for string field");
     }
 }
