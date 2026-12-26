@@ -101,9 +101,18 @@ public static class CashShopCatalogCheck
     /// <param name="package">The package.</param>
     /// <param name="classicOnly">Whether Classic 0.97d catalog rules apply.</param>
     /// <returns><c>true</c>, if the package can be bought; otherwise, <c>false</c>.</returns>
-    public static bool IsSellable(CashShopPackage package, bool classicOnly)
+    public static bool IsSellable(CashShopPackage package, bool classicOnly) => package.IsForSale && CanBeSold(package, classicOnly);
+
+    /// <summary>
+    /// Determines whether a player could buy the package if it was for sale: its products can be
+    /// delivered — all of them for a bundle, at least one price option otherwise.
+    /// </summary>
+    /// <param name="package">The package.</param>
+    /// <param name="classicOnly">Whether Classic 0.97d catalog rules apply.</param>
+    /// <returns><c>true</c>, if the package could be bought; otherwise, <c>false</c>.</returns>
+    public static bool CanBeSold(CashShopPackage package, bool classicOnly)
     {
-        if (!package.IsForSale || package.Products.Count == 0)
+        if (package.Products.Count == 0)
         {
             return false;
         }
