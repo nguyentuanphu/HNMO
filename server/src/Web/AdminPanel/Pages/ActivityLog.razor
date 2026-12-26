@@ -201,6 +201,18 @@ else if (this._configuration is { } c)
                 </div>
             </div>
 
+            @if (this._isPreviewing || this._isCleaning)
+            {
+                <div class="alert alert-secondary mt-3 mb-2 d-flex align-items-center gap-2" id="al-cleanup-working" role="status">
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    <span>
+                        @(this._isPreviewing
+                            ? L("Counting archived rows and estimating space (large tables may take a moment)...", "Đang đếm số dòng lưu trữ và ước tính dung lượng (bảng lớn có thể mất chút thời gian)...")
+                            : L("Backing up, verifying, and deleting archived rows in small batches...", "Đang sao lưu, kiểm tra lại tệp và xoá từng lô nhỏ..."))
+                    </span>
+                </div>
+            }
+
             @if (this._cleanupPreview is { } preview)
             {
                 <div class="alert alert-info mt-3 mb-2" id="al-cleanup-summary" role="status">

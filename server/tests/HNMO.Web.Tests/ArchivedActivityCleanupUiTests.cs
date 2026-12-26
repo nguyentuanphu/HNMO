@@ -40,6 +40,7 @@ public sealed class ArchivedActivityCleanupUiTests
         Assert.That(razor, Does.Contain("id=\"al-cleanup-preview\""));
         Assert.That(razor, Does.Contain("id=\"al-cleanup-confirm\""));
         Assert.That(razor, Does.Contain("id=\"al-cleanup-run\""));
+        Assert.That(razor, Does.Contain("id=\"al-cleanup-working\""));
         Assert.That(razor, Does.Contain("CLEANUP"));
         Assert.That(razor, Does.Contain("DONDEP"));
         Assert.That(razor, Does.Contain("Dọn dẹp nhật ký lưu trữ cũ"));

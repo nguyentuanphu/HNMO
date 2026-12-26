@@ -73,6 +73,103 @@ public sealed class ArchivedActivityCleanupPostgresTests
         }
     }
 
+    /// <summary>When backup content is altered even with the same row count, hash verification fails and nothing is deleted.</summary>
+    [Test]
+    public async Task CleanupAsync_WhenContentModifiedWithSameRowCount_FailsHashAndDeletesNothing()
+    {
+        var (dbName, connStr) = await this.CreateDisposableDbAsync("hash").ConfigureAwait(false);
+        try
+        {
+            await InsertArchivedRowAsync(connStr, "old-1", """{"status":"settled"}""", DateTime.UtcNow.AddDays(-120)).ConfigureAwait(false);
+            await InsertArchivedRowAsync(connStr, "old-2", """{"status":"settled"}""", DateTime.UtcNow.AddDays(-120)).ConfigureAwait(false);
+
+            Assert.ThrowsAsync<InvalidDataException>(async () =>
+                await ArchivedActivityCleanup.CleanupAsync(
+                    connStr,
+                    "Season 6.3",
+                    this._backupDir,
+                    90,
+                    beforeBackupVerifyAsync: async (path, _) =>
+                    {
+                        await using var fs = File.Create(path);
+                        await using var gz = new System.IO.Compression.GZipStream(fs, System.IO.Compression.CompressionLevel.SmallestSize);
+                        await using var writer = new StreamWriter(gz);
+                        await writer.WriteLineAsync("""{"scopeId":"tampered-1"}""").ConfigureAwait(false);
+                        await writer.WriteLineAsync("""{"scopeId":"tampered-2"}""").ConfigureAwait(false);
+                    }).ConfigureAwait(false));
+
+            Assert.That(await CountArchivedRowsAsync(connStr).ConfigureAwait(false), Is.EqualTo(2));
+        }
+        finally
+        {
+            await this.DropDisposableDbAsync(dbName).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>A second concurrent cleanup on the same season is rejected by the per-season advisory lock.</summary>
+    [Test]
+    public async Task CleanupAsync_WhenSameSeasonRunsConcurrently_SecondRunIsBlocked()
+    {
+        var (dbName, connStr) = await this.CreateDisposableDbAsync("lock").ConfigureAwait(false);
+        try
+        {
+            await InsertArchivedRowAsync(connStr, "old-1", """{"status":"settled"}""", DateTime.UtcNow.AddDays(-120)).ConfigureAwait(false);
+
+            var result = await ArchivedActivityCleanup.CleanupAsync(
+                connStr,
+                "Season 6.3",
+                this._backupDir,
+                90,
+                beforeBackupVerifyAsync: async (_, _) =>
+                {
+                    Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                        await ArchivedActivityCleanup.CleanupAsync(connStr, "Season 6.3", this._backupDir, 90).ConfigureAwait(false));
+                    await Task.CompletedTask.ConfigureAwait(false);
+                }).ConfigureAwait(false);
+
+            Assert.That(result.DeletedRows, Is.EqualTo(1));
+        }
+        finally
+        {
+            await this.DropDisposableDbAsync(dbName).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>100,000 rows stream through backup and batch delete within a tight memory bound.</summary>
+    [Test]
+    public async Task CleanupAsync_With100ThousandRows_StaysWithinMemoryBound()
+    {
+        var (dbName, connStr) = await this.CreateDisposableDbAsync("100k").ConfigureAwait(false);
+        try
+        {
+            await using (var conn = new NpgsqlConnection(connStr))
+            {
+                await conn.OpenAsync().ConfigureAwait(false);
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandTimeout = 120;
+                cmd.CommandText = """
+                    INSERT INTO hnmo.archived_feature_state (feature, scope_id, payload_json, updated_at_utc, archived_at_utc)
+                    SELECT @f, 'row-' || g::text, '{"status":"settled"}'::jsonb, NOW() - INTERVAL '120 days', NOW() - INTERVAL '120 days'
+                    FROM generate_series(1, 100000) AS g;
+                    """;
+                cmd.Parameters.AddWithValue("f", ArchivedActivityCleanup.ActivityFeatureKey);
+                await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            var beforeBytes = GC.GetTotalMemory(forceFullCollection: true);
+            var result = await ArchivedActivityCleanup.CleanupAsync(connStr, "Season 6.3", this._backupDir, 90).ConfigureAwait(false);
+            var afterBytes = GC.GetTotalMemory(forceFullCollection: true);
+
+            Assert.That(result.DeletedRows, Is.EqualTo(100_000));
+            Assert.That(await CountArchivedRowsAsync(connStr).ConfigureAwait(false), Is.EqualTo(0));
+            Assert.That(afterBytes - beforeBytes, Is.LessThan(32L * 1024 * 1024));
+        }
+        finally
+        {
+            await this.DropDisposableDbAsync(dbName).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>When cancelled mid-delete, the backup file is complete and remaining rows stay.</summary>
     [Test]
     public async Task CleanupAsync_WhenStoppedInMiddle_BackupIsCompleteAndRemainingRowsStay()
