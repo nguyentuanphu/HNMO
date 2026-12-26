@@ -626,7 +626,7 @@ public partial class EscrowContracts : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Escrow Contracts admin page."));
         }
         finally
         {
@@ -683,7 +683,7 @@ public partial class EscrowContracts : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Escrow Contracts settings."));
         }
         finally
         {

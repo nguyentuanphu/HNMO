@@ -239,7 +239,7 @@ public partial class ActivityLog : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Activity Log settings."));
         }
         finally
         {
@@ -300,7 +300,7 @@ public partial class ActivityLog : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Activity Log settings."));
         }
         finally
         {
@@ -328,7 +328,7 @@ public partial class ActivityLog : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error previewing archived activity cleanup."));
         }
         finally
         {
@@ -370,7 +370,7 @@ public partial class ActivityLog : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error cleaning up archived activity rows."));
         }
         finally
         {

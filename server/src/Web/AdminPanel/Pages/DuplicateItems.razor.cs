@@ -82,7 +82,7 @@ public partial class DuplicateItems : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "The duplicate items couldn't be read."));
         }
         finally
         {
@@ -106,7 +106,7 @@ public partial class DuplicateItems : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "The duplicate scan failed."));
         }
         finally
         {
@@ -150,7 +150,7 @@ public partial class DuplicateItems : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Duplicate Items settings."));
         }
         finally
         {

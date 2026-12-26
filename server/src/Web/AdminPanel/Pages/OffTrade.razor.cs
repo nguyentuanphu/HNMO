@@ -84,7 +84,7 @@ public partial class OffTrade : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Off-Trade configuration."));
         }
         finally
         {
@@ -158,7 +158,7 @@ public partial class OffTrade : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Off-Trade settings."));
         }
         finally
         {

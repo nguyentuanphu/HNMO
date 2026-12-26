@@ -220,7 +220,7 @@ public partial class BannedWords : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Banned Words configuration."));
         }
         finally
         {
@@ -252,7 +252,7 @@ public partial class BannedWords : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Banned Words settings."));
         }
         finally
         {

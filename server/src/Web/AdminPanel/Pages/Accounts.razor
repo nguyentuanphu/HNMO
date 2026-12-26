@@ -257,7 +257,7 @@
         }
         catch (Exception ex)
         {
-            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Accounts.SoftDeleteSelectedAsync failed"));
         }
         finally
         {
@@ -276,7 +276,7 @@
         }
         catch (Exception ex)
         {
-            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Accounts.RestoreAsync failed"));
         }
         finally
         {
@@ -315,7 +315,7 @@
         }
         catch (Exception ex)
         {
-            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Accounts.PermanentDeleteAsync failed"));
         }
         finally
         {
@@ -334,7 +334,7 @@
         }
         catch (Exception ex)
         {
-            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Accounts.SaveRetentionAsync failed"));
         }
         finally
         {
@@ -378,7 +378,7 @@
         }
         catch (Exception ex)
         {
-            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Accounts.PurgeExpiredAsync failed"));
         }
         finally
         {

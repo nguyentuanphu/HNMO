@@ -363,7 +363,7 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
         }
         catch (ValidationException ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger ?? NullLogger<EditBase>.Instance));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger ?? NullLogger<EditBase>.Instance, $"Error during saving {this.Id}"));
         }
         catch (ObjectDisposedException)
         {
@@ -372,7 +372,7 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            var text = AdminHostError.ForHost(ex, this.Logger ?? NullLogger<EditBase>.Instance);
+            var text = AdminHostError.ForHost(ex, this.Logger ?? NullLogger<EditBase>.Instance, "EditBase.SaveChangesAsync failed");
             this.ToastService.ShowError(text);
         }
     }

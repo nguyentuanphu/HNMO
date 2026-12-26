@@ -211,8 +211,9 @@ public partial class S9Events : ComponentBase
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "Error loading Season 9 event settings.");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {
@@ -257,8 +258,9 @@ public partial class S9Events : ComponentBase
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "S9Events.TriggerEventNowAsync failed");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
     }
 
@@ -289,8 +291,9 @@ public partial class S9Events : ComponentBase
         {
             this._switches.TakeBack();
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "S9Events.SaveAsync failed");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {

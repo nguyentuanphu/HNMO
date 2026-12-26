@@ -111,7 +111,7 @@ public partial class TeamPermissions : ComponentBase
         {
             this._teamUnavailable = true;
             this._statusError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger, "TeamPermissions.LoadInitialAsync failed");
         }
         finally
         {

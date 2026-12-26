@@ -132,7 +132,7 @@ public partial class AccountSafety : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading the account safety options."));
         }
         finally
         {
@@ -163,7 +163,7 @@ public partial class AccountSafety : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving the account safety options."));
         }
         finally
         {
@@ -204,7 +204,7 @@ public partial class AccountSafety : ComponentBase
         }
         catch (Exception ex)
         {
-            this._message = AdminHostError.ForHost(ex, this.Logger);
+            this._message = AdminHostError.ForHost(ex, this.Logger, $"Error reading the account {login}.");
         }
     }
 
@@ -237,7 +237,7 @@ public partial class AccountSafety : ComponentBase
         }
         catch (Exception ex)
         {
-            this._message = AdminHostError.ForHost(ex, this.Logger);
+            this._message = AdminHostError.ForHost(ex, this.Logger, $"Error resetting the second password of {login}.");
         }
         finally
         {

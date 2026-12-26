@@ -64,7 +64,7 @@ public partial class RankingsSettings : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Player Ranking settings."));
         }
         finally
         {
@@ -96,7 +96,7 @@ public partial class RankingsSettings : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Player Rankings settings."));
         }
         finally
         {

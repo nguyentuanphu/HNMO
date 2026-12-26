@@ -162,7 +162,7 @@ public partial class Setup
         }
         catch (Exception ex)
         {
-            this._updateErrorMessage = AdminHostError.ForHost(ex, this.Logger);
+            this._updateErrorMessage = AdminHostError.ForHost(ex, this.Logger, "Error during the update of the database schema.");
             return;
         }
 

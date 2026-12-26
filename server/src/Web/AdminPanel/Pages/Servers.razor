@@ -316,8 +316,9 @@ else if (this._plainServers.Count > 0)
             }
 
             this._plainLoadError = true;
-            this._plainErrorMessage = AdminHostError.ForHost(ex, this.Logger);
-            this._toastService?.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "Servers.LoadPlainServersAsync failed");
+            this._plainErrorMessage = errorMessage;
+            this._toastService?.ShowError(errorMessage);
         }
         finally
         {
@@ -343,7 +344,7 @@ else if (this._plainServers.Count > 0)
         }
         catch (Exception ex)
         {
-            this._toastService?.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this._toastService?.ShowError(AdminHostError.ForHost(ex, this.Logger, "Servers.SavePlainAsync failed"));
         }
         finally
         {

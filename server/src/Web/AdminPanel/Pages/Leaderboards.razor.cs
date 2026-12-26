@@ -151,7 +151,7 @@ public sealed partial class Leaderboards : ComponentBase, IDisposable
         {
             if (generation == Volatile.Read(ref this._loadGeneration))
             {
-                this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+                this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, $"Error loading the leaderboard of {miniGameType}."));
             }
         }
         finally

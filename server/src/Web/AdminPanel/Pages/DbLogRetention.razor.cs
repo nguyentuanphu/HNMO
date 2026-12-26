@@ -258,7 +258,7 @@ public partial class DbLogRetention : ComponentBase
         }
         catch (Exception ex)
         {
-            this.SetError(AdminHostError.ForHost(ex, this.Logger), saveDir);
+            this.SetError(AdminHostError.ForHost(ex, this.Logger, "DbLogRetention.SaveSettingsAsync failed"), saveDir);
         }
         finally
         {

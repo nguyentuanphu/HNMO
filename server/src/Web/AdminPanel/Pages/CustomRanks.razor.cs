@@ -181,7 +181,7 @@ public partial class CustomRanks : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Custom Ranks configuration."));
         }
         finally
         {
@@ -225,7 +225,7 @@ public partial class CustomRanks : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Custom Ranks settings."));
         }
         finally
         {

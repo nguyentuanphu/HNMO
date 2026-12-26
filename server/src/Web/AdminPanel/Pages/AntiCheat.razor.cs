@@ -95,8 +95,9 @@ public partial class AntiCheat : ComponentBase
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "Error loading AntiCheat configuration.");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {
@@ -136,8 +137,9 @@ public partial class AntiCheat : ComponentBase
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "AntiCheat.SaveAsync failed");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {

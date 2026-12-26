@@ -441,7 +441,7 @@ public partial class SeasonsPage : IDisposable
         }
         catch (HostSettingsUnreadableException ex)
         {
-            this._errors.Add(AdminHostError.ForHost(ex, this.Logger));
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "SeasonsPage.SaveAsync failed"));
             return;
         }
 
@@ -482,7 +482,7 @@ public partial class SeasonsPage : IDisposable
         }
         catch (HostSettingsUnreadableException ex)
         {
-            this._errors.Add(AdminHostError.ForHost(ex, this.Logger));
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "SeasonsPage.SaveAsync failed"));
             return;
         }
 
@@ -580,7 +580,7 @@ public partial class SeasonsPage : IDisposable
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
             // The switches on the page keep showing what is in the file.
-            this._errors.Add(AdminHostError.ForHost(ex, this.Logger));
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "SeasonsPage.PutSwitchesBackAsync failed"));
             return;
         }
 

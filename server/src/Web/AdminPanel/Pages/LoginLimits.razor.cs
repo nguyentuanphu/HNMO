@@ -145,7 +145,7 @@ public partial class LoginLimits : ComponentBase
         catch (Exception ex) when (ex is InvalidOperationException or JsonException or NotSupportedException)
         {
             this._hasPersistenceStatus = false;
-            this._statusError = AdminHostError.ForHost(ex, this.Logger);
+            this._statusError = AdminHostError.ForHost(ex, this.Logger, "LoginLimits.LoadAntiCheatStatusAsync failed");
         }
     }
 

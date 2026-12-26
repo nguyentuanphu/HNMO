@@ -216,7 +216,7 @@ public partial class TeleportNpc : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Teleport NPC configuration."));
         }
         finally
         {
@@ -258,7 +258,7 @@ public partial class TeleportNpc : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Teleport NPC settings."));
         }
         finally
         {

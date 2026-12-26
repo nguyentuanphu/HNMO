@@ -83,7 +83,7 @@ public partial class GameplayRules : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading gameplay rules."));
         }
         finally
         {
@@ -195,7 +195,7 @@ public partial class GameplayRules : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Failed saving gameplay rules configuration."));
         }
         finally
         {

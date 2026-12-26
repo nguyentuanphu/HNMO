@@ -348,7 +348,7 @@ public partial class TopRaces : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading the top races configuration."));
         }
         finally
         {
@@ -413,7 +413,7 @@ public partial class TopRaces : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving the top races configuration."));
         }
         finally
         {

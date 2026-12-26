@@ -178,7 +178,7 @@ public partial class GmManager
             }
 
             this._loadError = true;
-            this._error = AdminHostError.ForHost(ex, this.Logger);
+            this._error = AdminHostError.ForHost(ex, this.Logger, "GmManager.ReloadAsync failed");
         }
         finally
         {
@@ -199,7 +199,7 @@ public partial class GmManager
         }
         catch (Exception ex)
         {
-            this._error = AdminHostError.ForHost(ex, this.Logger);
+            this._error = AdminHostError.ForHost(ex, this.Logger, "GmManager.SavePolicyAsync failed");
         }
         finally
         {
@@ -227,7 +227,7 @@ public partial class GmManager
         }
         catch (Exception ex)
         {
-            this._error = AdminHostError.ForHost(ex, this.Logger);
+            this._error = AdminHostError.ForHost(ex, this.Logger, "GmManager.SaveAssignmentAsync failed");
         }
         finally
         {
@@ -249,7 +249,7 @@ public partial class GmManager
         }
         catch (Exception ex)
         {
-            this._error = AdminHostError.ForHost(ex, this.Logger);
+            this._error = AdminHostError.ForHost(ex, this.Logger, "GmManager.RevokeAsync failed");
 
             // The permissions may be withdrawn already, although the status of the character couldn't be lowered.
             await this.ReloadAsync().ConfigureAwait(true);

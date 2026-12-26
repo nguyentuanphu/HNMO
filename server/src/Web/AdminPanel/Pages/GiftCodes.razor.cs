@@ -345,7 +345,7 @@ public partial class GiftCodes : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading the gift codes configuration."));
         }
         finally
         {
@@ -379,7 +379,7 @@ public partial class GiftCodes : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving the gift codes settings."));
         }
         finally
         {
@@ -569,7 +569,7 @@ public partial class GiftCodes : ComponentBase
         }
         catch (InvalidOperationException ex)
         {
-            this._errors.Add(AdminHostError.ForHost(ex, this.Logger));
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "GiftCodes.SaveCode failed"));
         }
     }
 

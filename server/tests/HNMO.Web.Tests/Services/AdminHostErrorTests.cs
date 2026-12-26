@@ -108,6 +108,33 @@ public sealed class AdminHostErrorTests
                     {
                         offenders.Add($"{Path.GetRelativePath(root, file)}:{i + 1}: null logger passed to AdminHostError.ForHost");
                     }
+
+                    if (Regex.Matches(lines[i], @"AdminHostError\.ForHost\(").Count > 1)
+                    {
+                        offenders.Add($"{Path.GetRelativePath(root, file)}:{i + 1}: multiple AdminHostError.ForHost calls on one line");
+                    }
+
+                    if (lines[i].Contains("AdminHostError.ForHost(", StringComparison.Ordinal))
+                    {
+                        for (var j = i + 1; j < Math.Min(lines.Length, i + 4); j++)
+                        {
+                            if (lines[j].Contains("catch", StringComparison.Ordinal))
+                            {
+                                break;
+                            }
+
+                            if (lines[j].Contains("AdminHostError.ForHost(", StringComparison.Ordinal))
+                            {
+                                offenders.Add($"{Path.GetRelativePath(root, file)}:{i + 1}..{j + 1}: two AdminHostError.ForHost calls within 3 lines");
+                                break;
+                            }
+                        }
+
+                        if (Regex.IsMatch(lines[i], @"AdminHostError\.ForHost\(\s*[^,()]+\s*,\s*[^,()]+\s*\)"))
+                        {
+                            offenders.Add($"{Path.GetRelativePath(root, file)}:{i + 1}: AdminHostError.ForHost missing actionContext");
+                        }
+                    }
                 }
 
                 var bytes = File.ReadAllBytes(file);

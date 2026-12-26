@@ -77,7 +77,7 @@ public partial class AccountLinks : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, $"Error loading the links of account {this.LoginName}."));
         }
         finally
         {
@@ -99,7 +99,7 @@ public partial class AccountLinks : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, $"Error removing the {provider} link of account {this.LoginName}."));
         }
         finally
         {

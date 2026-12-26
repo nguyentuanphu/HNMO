@@ -64,7 +64,7 @@ public partial class CatchupCap : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Catch-up Cap configuration."));
         }
         finally
         {
@@ -114,7 +114,7 @@ public partial class CatchupCap : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Catch-up Cap settings."));
         }
         finally
         {

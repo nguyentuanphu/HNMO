@@ -226,7 +226,7 @@ public partial class ArenaSettings : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading the Arena configuration."));
         }
         finally
         {
@@ -418,7 +418,7 @@ public partial class ArenaSettings : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving the Arena configuration."));
         }
         finally
         {

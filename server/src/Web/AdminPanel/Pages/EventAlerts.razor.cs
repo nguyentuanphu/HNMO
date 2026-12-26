@@ -238,7 +238,7 @@ public partial class EventAlerts : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Event Alerts configuration."));
         }
         finally
         {
@@ -292,7 +292,7 @@ public partial class EventAlerts : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Event Alerts settings."));
         }
         finally
         {

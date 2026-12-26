@@ -117,7 +117,7 @@ public partial class LuckyNumber
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Daily Lucky Number configuration."));
         }
         finally
         {
@@ -144,7 +144,7 @@ public partial class LuckyNumber
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Daily Lucky Number settings."));
         }
         finally
         {

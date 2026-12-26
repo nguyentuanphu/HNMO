@@ -103,7 +103,7 @@ public partial class BanManager
 
             this._loadError = true;
             this._statusError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger, "BanManager.LoadAsync failed");
         }
         finally
         {
@@ -149,7 +149,7 @@ public partial class BanManager
         catch (Exception ex)
         {
             this._statusError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger, "BanManager.IssueAsync failed");
         }
         finally
         {
@@ -178,7 +178,7 @@ public partial class BanManager
         catch (Exception ex)
         {
             this._statusError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger, "BanManager.LiftAsync failed");
         }
         finally
         {

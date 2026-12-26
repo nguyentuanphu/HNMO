@@ -96,7 +96,7 @@ public partial class NewsManager : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Failed to load news posts."));
         }
         finally
         {
@@ -158,7 +158,7 @@ public partial class NewsManager : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving news settings."));
         }
         finally
         {
@@ -218,8 +218,9 @@ public partial class NewsManager : ComponentBase
         }
         catch (Exception ex)
         {
-            this._formError = AdminHostError.ForHost(ex, this.Logger);
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "Error saving news post.");
+            this._formError = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {
@@ -246,7 +247,7 @@ public partial class NewsManager : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "NewsManager.BroadcastAsync failed"));
         }
         finally
         {
@@ -270,7 +271,7 @@ public partial class NewsManager : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "NewsManager.DeleteAsync failed"));
         }
         finally
         {

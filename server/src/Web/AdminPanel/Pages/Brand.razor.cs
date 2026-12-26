@@ -359,8 +359,9 @@ public partial class Brand : ComponentBase
         }
         catch (HostSettingsUnreadableException ex)
         {
-            this._errors.Add(AdminHostError.ForHost(ex, this.Logger));
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "Brand.SaveAsync failed");
+            this._errors.Add(errorMessage);
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {

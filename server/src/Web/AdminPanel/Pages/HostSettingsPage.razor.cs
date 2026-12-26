@@ -358,7 +358,7 @@ public partial class HostSettingsPage
         }
         catch (Exception ex)
         {
-            this._errors.Add(AdminHostError.ForHost(ex, this.Logger));
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "HostSettingsPage.SaveAsync failed"));
         }
     }
 
@@ -440,7 +440,7 @@ public partial class HostSettingsPage
         }
         catch (Exception ex)
         {
-            this._errors.Add(AdminHostError.ForHost(ex, this.Logger));
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "HostSettingsPage.ClearGoogleSecretAsync failed"));
         }
     }
 

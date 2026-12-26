@@ -207,7 +207,7 @@ public partial class CoinsCurrencies : ComponentBase
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, $"Could not load the settings of {stored.PlugInType.Name}."));
             stored.Settings = null;
         }
     }

@@ -385,7 +385,7 @@ public partial class ServerControl : ComponentBase, IDisposable
             if (this._status is null)
             {
                 this._launcherUnreachable = true;
-                this.LogLauncherUnreachable(AdminHostError.ForHost(ex, this.Logger));
+                this.LogLauncherUnreachable(AdminHostError.ForHost(ex, this.Logger, "ServerControl.RefreshAsync failed"));
             }
         }
     }

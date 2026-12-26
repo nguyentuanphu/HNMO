@@ -90,8 +90,9 @@ public partial class RateTuning : ComponentBase
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "Error loading RateTuning configuration.");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {
@@ -136,8 +137,9 @@ public partial class RateTuning : ComponentBase
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "RateTuning.SaveAsync failed");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {

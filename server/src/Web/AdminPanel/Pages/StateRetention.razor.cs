@@ -80,7 +80,7 @@ public partial class StateRetention : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading State Retention settings."));
         }
         finally
         {
@@ -109,7 +109,7 @@ public partial class StateRetention : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving State Retention settings."));
         }
         finally
         {

@@ -266,7 +266,7 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
                     this.Logger.LogError(
                         ex,
                         "Could not load game maps: {Message}{NewLine}{StackTrace}",
-                        AdminHostError.ForHost(ex, this.Logger),
+                        AdminHostError.ForHost(ex, this.Logger, "Error during saving"),
                         Environment.NewLine,
                         ex.StackTrace);
 
@@ -308,7 +308,7 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "MapEditorPageBase.SaveChangesAsync failed"));
         }
     }
 

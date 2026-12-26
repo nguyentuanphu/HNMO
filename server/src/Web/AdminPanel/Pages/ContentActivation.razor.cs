@@ -347,7 +347,7 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "An unexpected error occurred on save."));
         }
     }
 
@@ -418,8 +418,9 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
             }
 
             this._loadError = true;
-            this._errorMessage = AdminHostError.ForHost(ex, this.Logger);
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "Error loading the content activation data");
+            this._errorMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {

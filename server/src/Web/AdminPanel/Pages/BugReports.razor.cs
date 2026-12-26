@@ -161,7 +161,7 @@ public partial class BugReports : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "The bug reports couldn't be read."));
         }
         finally
         {
@@ -270,7 +270,7 @@ public partial class BugReports : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "The automatic error report settings couldn't be saved."));
         }
         finally
         {

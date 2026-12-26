@@ -132,7 +132,7 @@ public partial class Worlds
 
             this._loadError = true;
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger, "Worlds.LoadDataAsync failed");
         }
         finally
         {
@@ -192,7 +192,7 @@ public partial class Worlds
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger, "Worlds.SaveEditedWorldAsync failed");
         }
     }
 
@@ -210,7 +210,7 @@ public partial class Worlds
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger, "Worlds.ToggleWorldAsync failed");
         }
     }
     private async Task CreateWorldAsync()
@@ -241,7 +241,7 @@ public partial class Worlds
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger, "Worlds.CreateWorldAsync failed");
         }
     }
 }

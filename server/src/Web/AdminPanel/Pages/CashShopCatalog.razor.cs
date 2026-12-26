@@ -467,7 +467,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading the cash shop catalog."));
         }
         finally
         {
@@ -797,7 +797,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "An unexpected error occurred on saving the cash shop catalog."));
             return false;
         }
     }

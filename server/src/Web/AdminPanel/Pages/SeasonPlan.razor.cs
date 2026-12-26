@@ -179,7 +179,7 @@ public partial class SeasonPlan : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Season Plan."));
         }
         finally
         {
@@ -208,7 +208,7 @@ public partial class SeasonPlan : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error changing a stage of the Season Plan."));
         }
     }
 
@@ -240,7 +240,7 @@ public partial class SeasonPlan : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Season Plan."));
         }
         finally
         {

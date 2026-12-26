@@ -196,7 +196,7 @@ public partial class FixedOptions : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Fixed Item Options configuration."));
         }
         finally
         {
@@ -240,7 +240,7 @@ public partial class FixedOptions : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Fixed Item Options settings."));
         }
         finally
         {

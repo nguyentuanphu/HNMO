@@ -414,7 +414,7 @@ public partial class ResetsRelife : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading the reset options."));
         }
         finally
         {
@@ -454,7 +454,7 @@ public partial class ResetsRelife : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving the reset options."));
         }
         finally
         {
@@ -515,7 +515,7 @@ public partial class ResetsRelife : ComponentBase
         }
         catch (Exception ex)
         {
-            this._vipMessage = AdminHostError.ForHost(ex, this.Logger);
+            this._vipMessage = AdminHostError.ForHost(ex, this.Logger, "Error giving VIP.");
         }
         finally
         {

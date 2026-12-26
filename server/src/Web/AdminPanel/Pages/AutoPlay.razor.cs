@@ -221,7 +221,7 @@ public partial class AutoPlay : ComponentBase
         catch (Exception ex)
         {
             this._configuration = new UltimateAutoPlayConfiguration();
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Autoplay settings."));
         }
         finally
         {
@@ -251,7 +251,7 @@ public partial class AutoPlay : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Ultimate Autoplay settings."));
         }
         finally
         {
@@ -286,7 +286,7 @@ public partial class AutoPlay : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving /offlevel setting."));
         }
         finally
         {

@@ -268,7 +268,7 @@
         }
         catch (Exception ex)
         {
-            var hostMessage = AdminHostError.ForHost(ex, logger);
+            var hostMessage = AdminHostError.ForHost(ex, logger, "LogFiles.ReadLastLines failed");
             var scrubbed = FolderSeatStatus.ScrubPaths(hostMessage, path, Path.GetDirectoryName(path));
             if (!string.Equals(scrubbed, hostMessage, StringComparison.Ordinal))
             {

@@ -111,7 +111,7 @@ public partial class MaintenanceTools : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Maintenance operation failed."));
         }
         finally
         {

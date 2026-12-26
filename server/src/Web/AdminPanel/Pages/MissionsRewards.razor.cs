@@ -247,7 +247,7 @@ public partial class MissionsRewards : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading the missions configuration."));
         }
         finally
         {
@@ -297,7 +297,7 @@ public partial class MissionsRewards : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving the missions configuration."));
         }
         finally
         {

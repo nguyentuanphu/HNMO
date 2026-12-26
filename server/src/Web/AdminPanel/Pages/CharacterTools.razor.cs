@@ -112,7 +112,7 @@ public partial class CharacterTools
             }
 
             this._loadError = true;
-            this._error = AdminHostError.ForHost(ex, this.Logger);
+            this._error = AdminHostError.ForHost(ex, this.Logger, "CharacterTools.LoadCatalogDataAsync failed");
         }
         finally
         {
@@ -135,7 +135,7 @@ public partial class CharacterTools
         catch (Exception ex)
         {
             this._snapshot = null;
-            this._error = AdminHostError.ForHost(ex, this.Logger);
+            this._error = AdminHostError.ForHost(ex, this.Logger, "CharacterTools.LoadCharacterAsync failed");
         }
         finally
         {
@@ -167,7 +167,7 @@ public partial class CharacterTools
         }
         catch (Exception ex)
         {
-            this._error = AdminHostError.ForHost(ex, this.Logger);
+            this._error = AdminHostError.ForHost(ex, this.Logger, "CharacterTools.MoveToTownAsync failed");
         }
         finally
         {
@@ -194,7 +194,7 @@ public partial class CharacterTools
         }
         catch (Exception ex)
         {
-            this._error = AdminHostError.ForHost(ex, this.Logger);
+            this._error = AdminHostError.ForHost(ex, this.Logger, "CharacterTools.ApplyBuffAsync failed");
         }
         finally
         {
@@ -219,7 +219,7 @@ public partial class CharacterTools
         }
         catch (Exception ex)
         {
-            this._error = AdminHostError.ForHost(ex, this.Logger);
+            this._error = AdminHostError.ForHost(ex, this.Logger, "CharacterTools.ClearBuffsAsync failed");
         }
         finally
         {
@@ -246,7 +246,7 @@ public partial class CharacterTools
         }
         catch (Exception ex)
         {
-            this._error = AdminHostError.ForHost(ex, this.Logger);
+            this._error = AdminHostError.ForHost(ex, this.Logger, "CharacterTools.SaveOfflineEditsAsync failed");
         }
         finally
         {

@@ -142,7 +142,7 @@ public partial class BufferNpc : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Buffer NPC configuration."));
         }
         finally
         {
@@ -181,7 +181,7 @@ public partial class BufferNpc : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Buffer NPC settings."));
         }
         finally
         {
