@@ -74,7 +74,7 @@ public sealed class LicenceShopTest
         var standard = first.Packages[1];
         Assert.That(standard.NameVi, Is.EqualTo("Tiêu chuẩn"));
         Assert.That(standard.Prices["vnd"], Is.EqualTo(4_990_000));
-        Assert.That(standard.Seasons, Is.EqualTo(new[] { "s6", "s9" }));
+        Assert.That(standard.Seasons, Is.EqualTo(new[] { "s6", "s9", "classic" }));
         Assert.That(first.Packages[2].Addon, Is.EqualTo("players"));
 
         await DeveloperHub.GetPackagesAsync(nowUtc: now.AddHours(5), client: client).ConfigureAwait(false);
@@ -816,7 +816,7 @@ public sealed class LicenceShopTest
                       {"id":"folders-2","kind":"addon","addon":"folders","name":{"en":"+2 folders","vi":"+2 folder"},"description":{"en":"More folders"},"addFolders":2,"billing":"once","prices":{"vnd":200000},"order":31},
                       {"id":"folders-bad","kind":"addon","addon":"folders","name":{"en":"x"},"description":{"en":"x"},"addFolders":-3,"billing":"once","prices":{"vnd":1},"order":32},
                       {"id":"players-100","kind":"addon","addon":"players","name":{"en":"+100 players","vi":"+100 người"},"description":{"en":"More players"},"addPlayers":100,"billing":"once","prices":{"vnd":990000},"order":30},
-                      {"id":"standard-year","kind":"plan","name":{"en":"Standard","vi":"Tiêu chuẩn"},"description":{"en":"200 players"},"maxPlayers":200,"seasons":["s6","s9","bogus"],"billing":"year","durationDays":365,"prices":{"vnd":4990000,"aud":29900,"eur":1},"highlight":true,"order":20},
+                      {"id":"standard-year","kind":"plan","name":{"en":"Standard","vi":"Tiêu chuẩn"},"description":{"en":"200 players"},"maxPlayers":200,"seasons":["s6","s9","classic","bogus"],"billing":"year","durationDays":365,"prices":{"vnd":4990000,"aud":29900,"eur":1},"highlight":true,"order":20},
                       {"id":"trial-14","kind":"trial","name":{"en":"Trial"},"description":{"en":"14 days"},"maxPlayers":100,"seasons":["s6","s9","arena"],"billing":"once","durationDays":14,"prices":{},"order":10},
                       {"id":"","kind":"plan"},{"id":"x","kind":"other"}
                     ],"providers":{"stripe":true,"payos":false,"bank":true}}

@@ -1033,7 +1033,7 @@ public static partial class DeveloperHub
             }
         }
 
-        var seasons = (p["seasons"] as JsonArray ?? []).Select(Text).Where(s => s is "s6" or "s9" or "arena").Distinct().ToList();
+        var seasons = (p["seasons"] as JsonArray ?? []).Select(Text).Where(s => s is "s6" or "s9" or "arena" or "classic").Distinct().ToList();
         var durationDays = p["durationDays"] is JsonValue d && d.TryGetValue<int>(out var days) && days > 0 ? days : (int?)null;
         var addon = Text(p["addon"]);
         var features = ReadPackageFeatures(p, addon);

@@ -284,7 +284,7 @@ else
                 <div class="col">
                     <div class="card h-100 licence-package @(p.Highlight ? "border-primary" : string.Empty)" data-package="@p.Id">
                         <div class="card-body d-flex flex-column">
-                            <h3 class="h5">@Localized(p.NameEn, p.NameVi) @if (p.Highlight) { <span class="badge bg-primary">@L("Suggested", "Nên chọn")</span> }</h3>
+                            <h3 class="h5">@Localized(p.NameEn, p.NameVi) @if (p.Highlight) { <span class="badge bg-primary ms-1">@L("Suggested", "Nên chọn")</span> }</h3>
                             <p class="display-6 mb-1 licence-price">@PriceText(this._currency, p.Prices[this._currency])</p>
                             <p class="small text-muted">@BillingText(p)</p>
                             <ul class="small">
