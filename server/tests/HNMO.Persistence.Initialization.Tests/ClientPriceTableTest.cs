@@ -10,6 +10,7 @@ using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.ItemStacks;
 using HNMO.Persistence.InMemory;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -34,8 +35,22 @@ internal class ClientPriceTableTest
         using var context = contextProvider.CreateNewContext();
         var gameConfiguration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
 
-        var table = string.Join('\n', CreateLines(gameConfiguration)) + "\n";
-        var path = FindTable();
+        await CompareAsync("server_item_prices.csv", CreateLines(gameConfiguration)).ConfigureAwait(false);
+        ItemStackRules.Configure(new ItemStackConfiguration());
+        try
+        {
+            await CompareAsync("server_item_option_prices.csv", CreateOptionLines(gameConfiguration)).ConfigureAwait(false);
+        }
+        finally
+        {
+            ItemStackRules.Configure(null);
+        }
+    }
+
+    private static async Task CompareAsync(string fileName, IEnumerable<string> lines)
+    {
+        var table = string.Join('\n', lines) + "\n";
+        var path = Path.Combine(FindFolder(), fileName);
         if (Environment.GetEnvironmentVariable(UpdateVariable) == "1")
         {
             await File.WriteAllTextAsync(path, table).ConfigureAwait(false);
@@ -75,14 +90,77 @@ internal class ClientPriceTableTest
         }
     }
 
-    private static string FindTable()
+    /// <summary>
+    /// Creates a line for each option which changes a price, alone on the item at +0 and +9 (the skill, the luck, each excellent option
+    /// or option of the wings by its bit, the option of the Jewel of Guardian), and for stacks of items which are one piece by their definition.
+    /// </summary>
+    private static IEnumerable<string> CreateOptionLines(GameConfiguration gameConfiguration)
+    {
+        yield return "group,number,level,durability,skill,luck,bits,guardian,buying,selling";
+        var items = gameConfiguration.Items
+            .Where(item => !item.IsTrainablePet() && item.IsSellableToNpc)
+            .OrderBy(item => item.Group)
+            .ThenBy(item => item.Number);
+        foreach (var definition in items)
+        {
+            if (definition.ItemSlot is null)
+            {
+                if (definition.Durability <= 1 && ItemStackRules.KindOf(definition.Group, definition.Number) is not null)
+                {
+                    foreach (var pieces in new byte[] { 2, 10, 255 })
+                    {
+                        yield return CreateLine(new BasicModel.Item { Definition = definition, Durability = pieces }, 0);
+                    }
+                }
+
+                continue;
+            }
+
+            foreach (var level in new byte[] { 0, 9 }.Where(level => level <= definition.MaximumItemLevel))
+            {
+                if (definition.Skill is not null)
+                {
+                    yield return CreateLine(new BasicModel.Item { Definition = definition, Level = level, HasSkill = true }, 0);
+                }
+
+                foreach (var option in definition.PossibleItemOptions.SelectMany(o => o.PossibleOptions).Where(o => o.OptionType is not null).OrderBy(o => o.OptionType!.GetId()).ThenBy(o => o.Number))
+                {
+                    var isBit = option.OptionType == ItemOptionTypes.Excellent || option.OptionType == ItemOptionTypes.Wing;
+                    if (!isBit && option.OptionType != ItemOptionTypes.Luck && option.OptionType != ItemOptionTypes.GuardianOption)
+                    {
+                        continue;
+                    }
+
+                    var item = new BasicModel.Item { Definition = definition, Level = level };
+                    item.ItemOptions.Add(new BasicModel.ItemOptionLink { ItemOption = option, Level = 1 });
+                    yield return CreateLine(item, isBit ? 1 << (option.Number - 1) : 0);
+                }
+            }
+        }
+    }
+
+    private static string CreateLine(BasicModel.Item item, int bits)
+    {
+        var calculator = new ItemPriceCalculator();
+        if (item.Durability == 0)
+        {
+            item.Durability = item.GetMaximumDurabilityOfOnePiece();
+        }
+
+        bool Has(ItemOptionType type) => item.ItemOptions.Any(o => o.ItemOption?.OptionType == type);
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{item.Definition!.Group},{item.Definition.Number},{item.Level},{item.Durability},{(item.HasSkill ? 1 : 0)},{(Has(ItemOptionTypes.Luck) ? 1 : 0)},{bits},{(Has(ItemOptionTypes.GuardianOption) ? 1 : 0)},{calculator.CalculateFinalBuyingPrice(item)},{calculator.CalculateSellingPrice(item, (byte)item.Durability)}");
+    }
+
+    private static string FindFolder()
     {
         for (var directory = new DirectoryInfo(TestContext.CurrentContext.TestDirectory); directory is not null; directory = directory.Parent)
         {
             var folder = Path.Combine(directory.FullName, "client", "tests", "data");
             if (Directory.Exists(folder))
             {
-                return Path.Combine(folder, "server_item_prices.csv");
+                return folder;
             }
         }
 

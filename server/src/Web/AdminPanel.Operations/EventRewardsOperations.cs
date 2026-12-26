@@ -29,7 +29,7 @@ public sealed class EventRewardsOperations(
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Recipe number/name pairs sorted by number.</returns>
     [NotExposedToAgents("Admin panel Chaos Machine rate picker only.")]
-    public async ValueTask<IReadOnlyList<(byte Number, string Name)>> LoadChaosRecipesAsync(CancellationToken cancellationToken)
+    public async ValueTask<IReadOnlyList<(short Number, string Name)>> LoadChaosRecipesAsync(CancellationToken cancellationToken)
     {
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         var owner = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -66,7 +66,9 @@ public sealed class EventRewardsOperations(
         {
             var defId = (def as PersistenceIdentifiable)?.Id ?? Guid.Empty;
             var defName = def.Name.ValueInNeutralLanguage ?? $"{def.Type} #{def.GameLevel}";
-            foreach (var r in def.Rewards)
+
+            // The database gives them in any order; a row must stay in its place after it was saved.
+            foreach (var r in def.Rewards.OrderBy(r => r.Rank).ThenBy(r => r.RewardType).ThenBy(r => r.GetId()))
             {
                 rows.Add(new MiniGameRewardEntryDto
                 {

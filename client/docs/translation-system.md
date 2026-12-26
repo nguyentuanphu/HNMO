@@ -534,7 +534,7 @@ names are preserved; untranslated connection and subscription errors use English
 
 Character-selection captions, creation headings and class descriptions follow
 the selected language. Class descriptions also refresh while the window is open.
-Character names require at least four characters. Fruit names, attribute names
+Character names require at least three characters. Fruit names, attribute names
 and descriptions are translated; enable **Translate item names** to display the
 translated item names.
 

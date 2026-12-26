@@ -100,7 +100,7 @@ export function formatMyRankSummaryHtml(
   return `<strong>${escapeHtml(my.name)}</strong> · <span class="hnmo-badge">${escapeHtml(rankBadge)}</span> · RS ${my.resets} · Lv ${my.level}${masterSuffix}`;
 }
 
-/** In-game Player Rankings panel (Shift+R or /rank). */
+/** In-game Player Rankings panel (Shift+H or /rank). */
 export class RankingWindow {
   private readonly panel: HnmoPanel;
   private state: RankingStatePayload | null = null;
@@ -119,9 +119,9 @@ export class RankingWindow {
     private readonly send: (name: string, fields: PacketValues) => void,
     private readonly openAddStats?: () => void,
   ) {
-    this.panel = createHnmoPanel('hnmo-ranking-panel', tx('Player Rankings (Shift+R)', 'Bảng Xếp Hạng (Shift+R)'));
+    this.panel = createHnmoPanel('hnmo-ranking-panel', tx('Player Rankings (Shift+H)', 'Bảng Xếp Hạng (Shift+H)'));
     onLanguageChange(() => {
-      this.panel.setTitle(tx('Player Rankings (Shift+R)', 'Bảng Xếp Hạng (Shift+R)'));
+      this.panel.setTitle(tx('Player Rankings (Shift+H)', 'Bảng Xếp Hạng (Shift+H)'));
       if (this.panel.isOpen()) this.render();
     });
   }

@@ -471,11 +471,11 @@ std::vector<OldWingLine> OldWingAndPetLines(int group, int number, int level)
     {
         return {increase(32 + level), absorb(25 + level * 2), speed};
     }
-    if (group == 12 && in({36, 37, 38, 39, 43}))
+    if (group == 12 && in({36, 37, 38, 39, 43, 50}))
     {
         return {increase(39 + level * 2), absorb(39 + level * 2), speed};
     }
-    if (group == 12 && in({40, 50}))
+    if (group == 12 && number == 40)
     {
         return {increase(39 + level * 2), absorb(24 + level * 2), speed};
     }

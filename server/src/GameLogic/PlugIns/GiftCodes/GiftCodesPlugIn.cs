@@ -74,8 +74,13 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
         switch (outcome.Result)
         {
             case GiftCodeResult.Ok:
-                var reward = RewardText(code?.Reward ?? new GiftCodeReward(), vietnamese, itemName);
+                var reward = RewardText(code?.Reward ?? new GiftCodeReward(), vietnamese, itemName, withCoins: !outcome.CoinsLeftOut);
                 var text = vietnamese ? $"Đã nhận gift code {outcome.Entry?.Code}: {reward}." : $"Gift code {outcome.Entry?.Code} accepted: {reward}.";
+                if (outcome.CoinsLeftOut)
+                {
+                    text += vietnamese ? " Hiện chưa thể phát coin nên phần coin của mã không được trao." : " Coins aren't available right now, so the code's coins weren't given.";
+                }
+
                 return waiting
                     ? text + (vietnamese ? " Túi đồ đã đầy: vật phẩm đang chờ, hãy dọn chỗ trống rồi nhận trong cửa sổ Gift code." : " Your bag is full: the items wait. Make room, then take them in the gift code window.")
                     : text;
@@ -93,6 +98,8 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
                 return vietnamese ? "Gift code này đã hết hạn." : "This gift code has expired.";
             case GiftCodeResult.UsedUp:
                 return vietnamese ? "Gift code này đã hết lượt dùng." : "This gift code has been used up.";
+            case GiftCodeResult.CoinsNotAvailable:
+                return vietnamese ? "Gift code này chỉ tặng coin, mà hiện chưa thể phát coin. Mã chưa bị tính là đã dùng." : "This gift code gives only coins, and coins aren't available right now. The code wasn't used.";
             case GiftCodeResult.AlreadyUsedNetwork:
                 return vietnamese ? "Gift code này đã được dùng từ mạng này." : "This code was already used from this network.";
             case GiftCodeResult.AlreadyUsedDevice:
@@ -124,11 +131,12 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
     /// <param name="reward">The reward.</param>
     /// <param name="vietnamese">Whether in Vietnamese.</param>
     /// <param name="itemName">Gives the name of an item.</param>
+    /// <param name="withCoins">Whether the coins are given too.</param>
     /// <returns>The text.</returns>
-    public static string RewardText(GiftCodeReward reward, bool vietnamese, Func<short, short, string?>? itemName)
+    public static string RewardText(GiftCodeReward reward, bool vietnamese, Func<short, short, string?>? itemName, bool withCoins = true)
     {
         var parts = new List<string>();
-        if (reward.Coins > 0)
+        if (reward.Coins > 0 && withCoins)
         {
             var coin = reward.CoinType switch
             {
@@ -388,7 +396,7 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
     /// Gives the waiting zen and items of a player when they fit, keeping <c>Owed</c> until the database
     /// commit with its <see cref="HNMO.DataModel.Entities.AssetOperation"/> delivery proof succeeds.
     /// </summary>
-    private ValueTask<(int Given, int Left)> DeliverAsync(Player player)
+    internal ValueTask<(int Given, int Left)> DeliverAsync(Player player)
     {
         if (RedeemerOf(player) is not { } who)
         {

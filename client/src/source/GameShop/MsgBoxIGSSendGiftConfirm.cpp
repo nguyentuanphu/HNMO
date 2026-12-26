@@ -4,6 +4,7 @@
 #ifdef KJH_ADD_INGAMESHOP_UI_SYSTEM
 #include "MsgBoxIGSSendGiftConfirm.h"
 
+#include "GameShop/InGameShopSystem.h"
 #include "Network/Server/WSclient.h" // SocketClient
 #include "UI/Dialogs/GenericConfirmDialog.h"
 
@@ -37,6 +38,9 @@ void ShowIGSSendGiftConfirmDialog(int iPackageSeq, int iDisplaySeq, int iPriceSe
             iPackageSeq, iDisplaySeq, iPriceSeq, wItemCode, iCashType, 0,
             MU_C16(id.c_str()), MU_C16(message.c_str()));
     };
+    // A price which the server changed meanwhile isn't confirmed.
+    cfg.isValid = [revision = g_InGameShopSystem->GetPriceListRevision()]
+    { return revision == g_InGameShopSystem->GetPriceListRevision(); };
     g_pGenericConfirmDialog->Show(std::move(cfg));
 }
 

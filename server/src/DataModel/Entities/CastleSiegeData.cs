@@ -52,6 +52,24 @@ public class CastleSiegeData
     public long TributeMoney { get; set; }
 
     /// <summary>
+    /// Gets or sets the number of successful Lord's Mixes of the current period.
+    /// </summary>
+    /// <remarks>
+    /// It's limited by <see cref="Configuration.CastleSiegeConfiguration.LordsMixLimit"/>. Per siege cycle, it's reset
+    /// once after each siege, if the last mix was before its end; per day, a count of an earlier <see cref="LordsMixCountDate"/> doesn't count.
+    /// </remarks>
+    public int LordsMixCount { get; set; }
+
+    /// <summary>
+    /// Gets or sets the date of the last counted Lord's Mix.
+    /// </summary>
+    /// <remarks>
+    /// For a limit per day, it's a calendar date in the server's time zone, not a point in time: midnight with
+    /// <see cref="DateTimeKind.Utc"/>, as the database requires. For a limit per siege cycle, it's the UTC time of the mix.
+    /// </remarks>
+    public DateTime? LordsMixCountDate { get; set; }
+
+    /// <summary>
     /// Gets or sets the persisted states of all castle NPCs.
     /// </summary>
     [MemberOfAggregate]

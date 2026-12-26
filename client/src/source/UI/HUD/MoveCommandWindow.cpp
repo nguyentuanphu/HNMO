@@ -288,7 +288,7 @@ void mu::ui::window::CMoveCommandWindow::SettingCanMoveMap()
             || gCharacterManager.GetBaseClass(CharacterAttribute->Class) == CLASS_RAGEFIGHTER)
             && (iReqLevel != 400))
         {
-            iReqLevel = int(float(iReqLevel) * 2.f / 3.f);
+            iReqLevel = GameLogic::Commands::EffectiveMoveLevel(iReqLevel, true);
         }
 
         if (iLevel >= iReqLevel && (int)iZen >= iReqZen && (int)Hero->PK < PVP_MURDERER1)
@@ -525,7 +525,7 @@ void mu::ui::window::CMoveCommandWindow::RebuildRowModel()
     int index = 0;
     for (const auto* moveInfo : m_listMoveInfoData)
     {
-        // The three-quarter requirement for the Dark classes, exactly as Render() computed it --
+        // The lower requirement for the Dark classes, exactly as Render() computed it --
         // the displayed number is the adjusted one, not _ReqInfo.iReqLevel.
         int iReqLevel = moveInfo->_ReqInfo.iReqLevel;
         if ((gCharacterManager.GetBaseClass(CharacterAttribute->Class) == CLASS_DARK
@@ -533,7 +533,7 @@ void mu::ui::window::CMoveCommandWindow::RebuildRowModel()
              || gCharacterManager.GetBaseClass(CharacterAttribute->Class) == CLASS_RAGEFIGHTER)
             && (iReqLevel != 400))
         {
-            iReqLevel = int(float(iReqLevel) * 2.f / 3.f);
+            iReqLevel = GameLogic::Commands::EffectiveMoveLevel(iReqLevel, true);
         }
 
         MoveCommandRowEntry entry;

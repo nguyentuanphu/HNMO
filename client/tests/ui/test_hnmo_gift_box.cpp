@@ -5,6 +5,8 @@
 
 #include <doctest.h>
 
+#include <set>
+
 #include "Data/GameConfig/GameConfig.h"
 #include "ServerAnswer.h"
 #include "UI/Hnmo/HnmoGiftBoxWindow.h"
@@ -70,22 +72,43 @@ struct Box
 };
 } // namespace
 
-TEST_CASE("Alt+G is the gift box and Alt+U the VIP window and the plain keys and Alt+M are neither [ui][hnmo]")
+TEST_CASE("each key opens one window, and a letter with Alt or Shift is no plain letter [ui][hnmo]")
 {
-    using mu::ui::hnmo::HnmoShortcut;
-    using mu::ui::hnmo::HnmoShortcutOf;
-    static_assert(HnmoShortcutOf('G', true, false) == HnmoShortcut::GiftBox);
-    static_assert(HnmoShortcutOf('U', true, false) == HnmoShortcut::Vip);
-    for (const char key : {'G', 'U', 'M'})
+    using mu::ui::hnmo::KeyOfWindow;
+    using mu::ui::hnmo::kWindowShortcuts;
+    using mu::ui::hnmo::ShortcutOf;
+    std::set<std::string> keys;
+    std::set<std::string> names;
+    for (const auto& shortcut : kWindowShortcuts)
     {
-        CHECK(HnmoShortcutOf(key, false, false) == HnmoShortcut::None);
-        CHECK(HnmoShortcutOf(key, true, true) == HnmoShortcut::None); // AltGr
+        CAPTURE(shortcut.name);
+        const std::string key = shortcut.key;
+        CHECK(keys.insert(key).second);
+        CHECK(names.insert(shortcut.name).second);
+        const bool alt = key.starts_with("Alt+");
+        const bool shift = key.starts_with("Shift+");
+        const bool ctrl = key.starts_with("Ctrl+");
+        CHECK(ShortcutOf(key.back(), alt, shift, ctrl) == &shortcut);
     }
+    CHECK(KeyOfWindow("giftBox") == "Alt+G");
+    CHECK(KeyOfWindow("vip") == "Alt+U");
+    CHECK(KeyOfWindow("guide").empty());
+    for (const char letter : {'G', 'U', 'T', 'P', 'M'})
+        CHECK(ShortcutOf(letter, false, false, false) == nullptr); // the game's own windows
+    CHECK(ShortcutOf('G', true, false, true) == nullptr);          // AltGr
+    CHECK(ShortcutOf('M', true, false, false) == nullptr);
     static_assert(mu::ui::hnmo::IsPlainLetter(false, false));
     static_assert(!mu::ui::hnmo::IsPlainLetter(true, false));
     static_assert(!mu::ui::hnmo::IsPlainLetter(false, true));
-    CHECK(HnmoShortcutOf('M', true, false) == HnmoShortcut::None);
-    CHECK_FALSE(mu::ui::hnmo::CanOpenGiftBox(true));
+}
+
+TEST_CASE("no window takes the potion keys Q, W, E and R, with or without Shift [ui][hnmo]")
+{
+    for (const char letter : {'Q', 'W', 'E', 'R'})
+    {
+        CHECK(mu::ui::hnmo::ShortcutOf(letter, false, false, false) == nullptr);
+        CHECK(mu::ui::hnmo::ShortcutOf(letter, false, true, false) == nullptr);
+    }
 }
 
 TEST_CASE("the gift box shows the server's letters, the chosen one and its gifts [ui][hnmo]")
@@ -146,6 +169,13 @@ TEST_CASE("the gift box collects once, for the letter on the screen, and says wh
     CHECK(box.Model().statusText.find("bag is too full") != std::string::npos);
     CHECK(box.Model().canClaim); // still owed
 
+    auto waiting = nlohmann::json::parse(Answer("gift-box-full"));
+    waiting["status"] = "CoinsNotAvailable";
+    box.window.Claim();
+    REQUIRE(box.Reply(waiting.dump()));
+    CHECK(box.Model().statusText.find("Coins aren't available right now") == 0);
+    CHECK(box.Model().canClaim); // the letter waits
+
     auto collected = nlohmann::json::parse(Answer("gift-box-letter"));
     REQUIRE(collected["detail"].contains("collected"));
     REQUIRE(collected["detail"].contains("collectedBy"));
@@ -157,7 +187,7 @@ TEST_CASE("the gift box collects once, for the letter on the screen, and says wh
     CHECK_FALSE(box.Model().canClaim);
     CHECK(box.Model().detailTimes.find("AnnHero") != std::string::npos);
     box.window.Claim();
-    CHECK(box.sent.size() == 3);
+    CHECK(box.sent.size() == 4);
 }
 
 TEST_CASE("the gift box leaves alone what isn't its answer, and a silent server ends the wait [ui][hnmo]")

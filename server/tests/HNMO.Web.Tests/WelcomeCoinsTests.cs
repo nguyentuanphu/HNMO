@@ -119,6 +119,26 @@ public class WelcomeCoinsTests
         Assert.That(await this.GrantsAsync(this._shared, "newbie").ConfigureAwait(false), Is.Empty);
     }
 
+    /// <summary>While the shop only closes, neither the new account nor the second try gives coins, and that isn't a failure.</summary>
+    [Test]
+    public async Task NoNewCoinsWhileTheShopClosesAsync()
+    {
+        HNMO.GameLogic.HostFeatureSource.Use(now => new HNMO.Integrity.HostFeatureRules(false, null, now));
+        try
+        {
+            var answer = await this.RegisterAsync("newbie").ConfigureAwait(false);
+            Assert.That((answer.Status, answer.Coins, answer.CoinsFailed), Is.EqualTo((StatusCodes.Status201Created, string.Empty, false)));
+            var again = await this.AskAgainAsync("newbie", "secret1").ConfigureAwait(false);
+            Assert.That((again.Coins, again.CoinsFailed), Is.EqualTo((string.Empty, false)));
+        }
+        finally
+        {
+            HNMO.GameLogic.HostFeatureSource.Use(null);
+        }
+
+        Assert.That(await this.GrantsAsync(this._shared, "newbie").ConfigureAwait(false), Is.Empty);
+    }
+
     /// <summary>When the settings can't be read the account is still made, the answer says so, and a second try gives the coins once.</summary>
     [Test]
     public async Task SecondTryGivesMissedCoinsOnceAsync()

@@ -321,10 +321,10 @@ internal class BossDropsDataTest
         Assert.That(Monster(configuration, 81).DropItemGroups.Single().ItemLevel, Is.EqualTo(11));
     }
 
-    /// <summary>Classic's Golden Soldier drops the box of the Golden Titan, too. A drop of the host stays.</summary>
+    /// <summary>Classic's Golden Soldier, Vepar and Wheel drop the box of the other golden monster of their map. A drop of the host stays.</summary>
     /// <returns>A task.</returns>
     [Test]
-    public async Task GoldenSoldierOfClassicDropsABoxAsync()
+    public async Task GoldenMonstersOfClassicDropABoxAsync()
     {
         var provider = new InMemoryPersistenceContextProvider();
         await new Version097d.DataInitialization(provider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
@@ -333,11 +333,16 @@ internal class BossDropsDataTest
         var soldier = Monster(configuration, 54);
         Assert.That(soldier.DropItemGroups.Single().ItemLevel, Is.EqualTo(9).And.EqualTo(Monster(configuration, 53).DropItemGroups.Single().ItemLevel));
 
+        Assert.That(Monster(configuration, 81).DropItemGroups.Single().ItemLevel, Is.EqualTo(11).And.EqualTo(Monster(configuration, 80).DropItemGroups.Single().ItemLevel));
+        Assert.That(Monster(configuration, 83).DropItemGroups.Single().ItemLevel, Is.EqualTo(12).And.EqualTo(Monster(configuration, 82).DropItemGroups.Single().ItemLevel));
+
         var update = new GoldenSoldierBoxUpdatePlugInClassic();
+        Monster(configuration, 81).DropItemGroups.Clear();
+        Monster(configuration, 83).DropItemGroups.Clear();
         soldier.DropItemGroups.Clear();
         await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
         await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
-        Assert.That(soldier.DropItemGroups.Single().ItemLevel, Is.EqualTo(9));
+        Assert.That(new[] { 54, 81, 83 }.Select(number => Monster(configuration, number).DropItemGroups.Single().ItemLevel), Is.EqualTo(new[] { 9, 11, 12 }));
 
         var own = context.CreateNew<DropItemGroup>();
         soldier.DropItemGroups.Clear();

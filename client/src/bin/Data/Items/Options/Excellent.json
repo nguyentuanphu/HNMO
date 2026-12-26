@@ -15,12 +15,13 @@
         "ru": "Превосходная защита",
         "tl": "Napakahusay na depensa",
         "uk": "Чудовий захист",
+        "vi": "Phòng thủ hoàn hảo",
         "zh-TW": "卓越防禦"
       },
       "hnmo": {"id": "00000083-0012-0000-0000-000000000000", "name": "Excellent Defense Options"},
       "server": {"addsRandomly": true, "addChance": 0.001, "maximumOptionsPerItem": 2},
       "options": [
-        {"number": 1, "attribute": "moneyAmountRate", "percent": {"values": 30}, "text": "zenAfterKill"},
+        {"number": 1, "attribute": "moneyAmountRate", "percent": {"values": 40}, "text": "zenAfterKill"},
         {"number": 2, "attribute": "defenseRatePvm", "percent": {"values": 10}, "text": "defenseSuccessRate"},
         {"number": 3, "attribute": "damageReflection", "percent": {"values": 5}, "text": "reflectDamage"},
         {"number": 4, "attribute": "armorDamageDecrease", "percent": {"values": 4}, "text": "damageDecrease"},
@@ -42,6 +43,7 @@
         "ru": "Превосходная физическая атака",
         "tl": "Napakahusay na pisikal na atake",
         "uk": "Чудова фізична атака",
+        "vi": "Tấn công vật lý hoàn hảo",
         "zh-TW": "卓越物理攻擊"
       },
       "hnmo": {"id": "00000083-0013-0000-0000-000000000000", "name": "Excellent Physical Attack Options"},
@@ -69,6 +71,7 @@
         "ru": "Превосходная магическая атака",
         "tl": "Napakahusay na wizardry na atake",
         "uk": "Чудова магічна атака",
+        "vi": "Tấn công phép thuật hoàn hảo",
         "zh-TW": "卓越魔法攻擊"
       },
       "hnmo": {"id": "00000083-0014-0000-0000-000000000000", "name": "Excellent Wizardry Attack Options"},

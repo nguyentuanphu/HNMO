@@ -87,8 +87,9 @@ test('buildClientDownloadHref and applyDesktopDownloadLinks rewrite download lin
 test('account.html renders desktop season selector and delegates desktop launch to accountPlay.js and desktopLaunch.js', () => {
   const html = fs.readFileSync(path.join(webDir, 'public', 'account.html'), 'utf8');
   const accountPlay = fs.readFileSync(path.join(webDir, 'public', 'js', 'accountPlay.js'), 'utf8');
+  const accountPage = fs.readFileSync(path.join(webDir, 'src', 'accountPage.ts'), 'utf8');
   assert.match(html, /id="desktopSeasonSelect"/);
-  assert.match(html, /<script type="module" src="\/js\/accountPlay\.js"><\/script>/);
+  assert.match(accountPage, /import\(['"]\.\/accountPlay\.js['"]\)/);
   assert.match(html, /<a id="downloadDesktopLink" href="\/download\/client"/);
   assert.doesNotMatch(html, /hnmo\.au\/downloads\/#players/);
   assert.match(accountPlay, /import\s*\{\s*resolveDesktopLaunchTarget\s*\}\s*from\s*'\.\/desktopLaunch\.js'/);

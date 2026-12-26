@@ -4,7 +4,10 @@
 
 namespace HNMO.GameLogic;
 
+using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
 using HNMO.Integrity;
 using HNMO.Interfaces;
@@ -15,9 +18,40 @@ using HNMO.Interfaces;
 /// </summary>
 public static partial class DeveloperHub
 {
-    private static readonly TimeSpan GivenLicenceInterval = TimeSpan.FromMinutes(55);
+    // Each question runs a function of the hub, so a server asks once a day at most by itself; a change on the hub reaches it
+    // by the mark, a small answer which the hub's CDN gives without running anything (owner, 2026-12-26).
+    private static readonly TimeSpan GivenLicenceInterval = TimeSpan.FromDays(1);
 
-    private static readonly TimeSpan GivenLicenceRefusedInterval = TimeSpan.FromHours(6);
+    private static readonly TimeSpan HubNotAnsweredInterval = TimeSpan.FromHours(1);
+
+    private static readonly TimeSpan HostMarkInterval = TimeSpan.FromMinutes(30);
+
+    private static readonly TimeSpan GivenLicenceSoonPause = TimeSpan.FromMinutes(1);
+
+    private static DateTime _givenLicenceSoonUtc;
+
+    /// <summary>
+    /// The next round looks whether something changed on the hub for this server instead of waiting for its time: somebody
+    /// opened the admin panel, perhaps right after a plan was given. At most once a minute; the look runs no function there.
+    /// </summary>
+    /// <param name="nowUtc">The time now.</param>
+    /// <returns>Whether the next round asks because of this call.</returns>
+    public static bool AskForGivenLicenceSoon(DateTime nowUtc)
+    {
+        if (ReadState().HostMarkNextUtc is not { } next
+            || next <= nowUtc
+            || (nowUtc >= _givenLicenceSoonUtc && nowUtc - _givenLicenceSoonUtc < GivenLicenceSoonPause))
+        {
+            return false;
+        }
+
+        _givenLicenceSoonUtc = nowUtc;
+        ChangeState(s => s.HostMarkNextUtc = nowUtc);
+        return true;
+    }
+
+    /// <summary>For tests: forgets when the admin panel asked last.</summary>
+    internal static void ResetGivenLicenceSoon() => _givenLicenceSoonUtc = default;
 
     /// <summary>Whether this server should ask for its licence now.</summary>
     /// <param name="nowUtc">The time now.</param>
@@ -55,10 +89,9 @@ public static partial class DeveloperHub
             ["haveRevision"] = LicenceRevisionOf(LicenceFile) ?? 0,
         };
         AddFolder(ask);
-        var (ok, status, answer, _, _, _) = await PostWithStatusAndDateAsync("api/account/host-licence", ask, client, accountToken: token).ConfigureAwait(false);
+        var (ok, status, answer, _, _, serverDateUtc) = await PostWithStatusAndDateAsync("api/account/host-licence", ask, client, accountToken: token).ConfigureAwait(false);
 
-        // Not signed in, not linked or an older hub: asking every hour wouldn't change it.
-        var wait = ok || status == 0 || status >= 500 ? GivenLicenceInterval : GivenLicenceRefusedInterval;
+        var wait = WaitAfter(status);
         if (answer?["retryAfterSeconds"] is JsonValue retry && retry.TryGetValue<int>(out var seconds) && seconds is > 0 and <= 86_400)
         {
             wait = TimeSpan.FromSeconds(seconds);
@@ -74,6 +107,12 @@ public static partial class DeveloperHub
                 // Otherwise the host signed in again or unlinked the server meanwhile, and this answer is about the old sign-in.
                 s.HostAccountToken = renewed ?? token;
                 NoteAccountAnswer(s, ok, status, nowUtc);
+            }
+
+            if (ok && answer?["featurePolicy"] is JsonObject)
+            {
+                ApplyFeaturePolicy(s, answer, nowUtc, serverDateUtc);
+                s.HostPolicyNextUtc = nowUtc + GivenLicenceInterval + GivenLicenceSoonPause;
             }
         });
         if (!ok)
@@ -92,6 +131,110 @@ public static partial class DeveloperHub
         // Also when the purchase was started while the hub answered.
         return ReadState().Purchase is null ? new(GivenLicenceOutcome.Given, licence) : new(GivenLicenceOutcome.NothingNew);
     }
+
+    /// <summary>
+    /// Whether to ask for the hub's switches for this server (folder limit, functions, seasons). They come with the given
+    /// licence too; a server without an account, or whose sign-in ended, asks for them alone.
+    /// </summary>
+    /// <param name="nowUtc">The time now.</param>
+    /// <returns>Whether to ask.</returns>
+    public static bool IsHostPolicyCheckDue(DateTime nowUtc)
+        => ReadState().HostPolicyNextUtc is not { } next || nowUtc >= next || next - nowUtc > TimeSpan.FromDays(2);
+
+    /// <summary>Asks the hub for its switches for this server.</summary>
+    /// <param name="nowUtc">The time now.</param>
+    /// <param name="client">The HTTP client (tests).</param>
+    /// <returns>Whether the hub answered with them.</returns>
+    public static async Task<bool> FetchHostPolicyAsync(DateTime nowUtc, HttpClient? client = null)
+    {
+        var (ok, status, answer, _, _, serverDateUtc) = await PostWithStatusAndDateAsync("api/host-policy", new JsonObject(), client).ConfigureAwait(false);
+        var isPolicy = ok && answer?["featurePolicy"] is JsonObject;
+
+        // An older hub doesn't know the question: the switches come with the weekly report then.
+        var wait = WaitAfter(status);
+        if (answer?["retryAfterSeconds"] is JsonValue retry && retry.TryGetValue<int>(out var seconds) && seconds is > 0 and <= 86_400)
+        {
+            wait = TimeSpan.FromSeconds(seconds);
+        }
+
+        ChangeState(s =>
+        {
+            s.HostPolicyNextUtc = nowUtc + wait;
+            if (isPolicy)
+            {
+                ApplyFeaturePolicy(s, answer, nowUtc, serverDateUtc);
+            }
+        });
+        return isPolicy;
+    }
+
+    /// <summary>Whether to look if something changed on the hub for this server.</summary>
+    /// <param name="nowUtc">The time now.</param>
+    /// <returns>Whether to look.</returns>
+    public static bool IsHostMarkCheckDue(DateTime nowUtc)
+        => ReadState().HostMarkNextUtc is not { } next || nowUtc >= next || next - nowUtc > TimeSpan.FromDays(2);
+
+    /// <summary>
+    /// Looks whether the developer changed something for this server. The answer lies on the hub's CDN and is the same for all
+    /// servers, so this costs the hub no function; only a moved mark makes the server ask for its licence and switches.
+    /// </summary>
+    /// <param name="nowUtc">The time now.</param>
+    /// <param name="client">The HTTP client (tests).</param>
+    /// <returns>Whether something changed.</returns>
+    public static async Task<bool> CheckHostMarkAsync(DateTime nowUtc, HttpClient? client = null)
+    {
+        string? mark = null;
+        var status = 0;
+        try
+        {
+            using var response = await (client ?? DefaultClient).GetAsync($"{Url}/api/host-mark").ConfigureAwait(false);
+            status = (int)response.StatusCode;
+            if (response.StatusCode == HttpStatusCode.OK)
+            {
+                mark = HostMarkOf(TryParse(await response.Content.ReadAsStringAsync().ConfigureAwait(false)));
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            // Not reachable: tried again in an hour.
+        }
+
+        var isChanged = mark is not null && mark != ReadState().HostMark;
+        ChangeState(s =>
+        {
+            s.HostMarkNextUtc = nowUtc + (mark is null ? WaitAfter(status) : HostMarkInterval);
+            if (isChanged)
+            {
+                s.HostMark = mark;
+                s.HostPolicyNextUtc = nowUtc;
+                if (s.HostAccountRefusedUtc is null)
+                {
+                    s.GivenLicenceNextUtc = nowUtc;
+                }
+            }
+        });
+        return isChanged;
+    }
+
+    /// <summary>How the hub writes a computer in its public mark: a short hash, never the machine code.</summary>
+    /// <param name="machineId">The machine code.</param>
+    /// <returns>The hash.</returns>
+    internal static string MachineMark(string machineId)
+        => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("host-mark:" + machineId.ToLowerInvariant())))[..16];
+
+    private static string? HostMarkOf(JsonNode? answer)
+    {
+        if (answer is not JsonObject || answer["all"] is not JsonValue all)
+        {
+            return null;
+        }
+
+        var machines = answer["machines"] as JsonObject;
+        return string.Join('.', all.ToJsonString(), machines?[MachineMark(MachineId)]?.ToJsonString(), LegacyMachineId.Length > 0 ? machines?[MachineMark(LegacyMachineId)]?.ToJsonString() : null);
+    }
+
+    // No answer: again in an hour. Not signed in, not linked or an older hub: asking more often than daily wouldn't change it.
+    private static TimeSpan WaitAfter(int status) => status is 0 or 429 or >= 500 ? HubNotAnsweredInterval : GivenLicenceInterval;
 
     /// <summary>Whether the host has to sign in with the hub account once more before the hub gives or takes anything for this server.</summary>
     /// <param name="state">The state.</param>

@@ -1,6 +1,6 @@
-// A Season 9 realm's client settings (F5 58 / F5 59): the web game asks once it is in the world of a Season 9
-// realm, and the server answers with what its admin panel set (today: whether the Season 9 minimap markers are shown).
-// Outside an active Season 9 realm the server doesn't answer and the defaults stay.
+// A realm's client settings (F5 58 / F5 59): the web game asks once it is in the world, in every season, and the
+// server answers with what the host set (the Season 9 minimap markers, the realm's features) and which windows this
+// player doesn't have. Without an answer the defaults stay.
 
 import { currentSeason } from '../dataRoot.js';
 import { read, type PacketValues } from '../net/packets.js';
@@ -24,6 +24,8 @@ export interface RealmFeatureFlags {
   sdShield: boolean;
   gens: boolean;
   sockets: boolean;
+  /** The windows this player doesn't have here: switched off, or closed and with nothing of the player's left in them. */
+  windowsOff: readonly string[];
 }
 
 const listeners = new Set<() => void>();
@@ -40,6 +42,7 @@ function defaultRealmFeatures(season = currentSeason()): RealmFeatureFlags {
     sdShield: !isClassic,
     gens: !isClassic,
     sockets: !isClassic,
+    windowsOff: [],
   };
 }
 
@@ -91,6 +94,7 @@ export function parseRealmFeatureState(bytes: Uint8Array): RealmFeatureFlags | n
       sdShield: typeof value.sdShield === 'boolean' ? value.sdShield : !isClassic,
       gens: typeof value.gens === 'boolean' ? value.gens : !isClassic,
       sockets: typeof value.sockets === 'boolean' ? value.sockets : !isClassic,
+      windowsOff: Array.isArray(value.windowsOff) ? value.windowsOff.filter((name) => typeof name === 'string') : [],
     };
   } catch {
     return null;
@@ -110,8 +114,12 @@ export function handleSeasonNineClientState(bytes: Uint8Array): boolean {
   return true;
 }
 
-/** Asks the server for its realm/season client settings (S9 & Classic 0.97d). */
+/** Whether this player has a window here (see {@link RealmFeatureFlags.windowsOff}). */
+export function realmHasWindow(name: string): boolean {
+  return !activeRealmFeatures.windowsOff.includes(name);
+}
+
+/** Asks the server for its realm's client settings, in every season. */
 export function requestSeasonNineClientState(send: (name: string, fields: PacketValues) => void): void {
-  const season = currentSeason();
-  if (season === 's9' || season === 'classic') send('HnmoSeasonNineClientRequest', {});
+  send('HnmoSeasonNineClientRequest', {});
 }

@@ -1,4 +1,12 @@
 mu_add_test(
+    NAME test_quest_words_translation
+    SOURCES
+        test_quest_words_translation.cpp
+    LINK_LIBS
+        MuClient
+)
+
+mu_add_test(
     NAME test_boid_steering
     SOURCES
         test_boid_steering.cpp
@@ -214,6 +222,14 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME test_item_stack_limits
+    SOURCES
+        test_item_stack_limits.cpp
+    LINK_LIBS
+        MuClient
+)
+
+mu_add_test(
     NAME test_hnmo_skills
     SOURCES
         test_hnmo_skills.cpp
@@ -238,4 +254,28 @@ mu_add_test(
     LINK_LIBS
         mu_test_season_data
         mu_test_path_resolve
+)
+
+mu_add_test(
+    NAME test_event_level_bands
+    SOURCES
+        test_event_level_bands.cpp
+    LINK_LIBS
+        MuClient
+)
+
+mu_add_test(
+    NAME test_trial_quest_texts
+    SOURCES
+        test_trial_quest_texts.cpp
+    LINK_LIBS
+        MuClient
+)
+
+mu_add_test(
+    NAME test_server_numbers
+    SOURCES
+        test_server_numbers.cpp
+    LINK_LIBS
+        MuClient
 )

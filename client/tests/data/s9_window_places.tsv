@@ -115,8 +115,6 @@ storage	StorageInven	g_mcStorageInven	item_grid_counts	mcStorageInven/isSlot0+mc
 storage	StorageInven	g_mcStorageInven	item_view	mcStorageInven	55	32	327	639	-	-
 storage	StorageInven	g_mcStorageInven	money_bg	mcStorageInven/mcCharge/tfKeepZen	136	548	75	18.02	12.01	0
 storage	StorageInven	g_mcStorageInven	zen_text	mcStorageInven/mcCharge/tfKeepZenValue	213	548	91	18	12	0
-storage	StorageInven	g_mcStorageInven	fee_label	mcStorageInven/mcCharge/tfCharge	136	573	75	18.01	12.01	0
-storage	StorageInven	g_mcStorageInven	fee_value	mcStorageInven/mcCharge/tfChargeValue	213	573	91	18	12	0
 storage	StorageInven	g_mcStorageInven	btn_insert	mcStorageInven/mcCharge/btnDeposit	78	615.3	70	29.98	11.99	2
 storage	StorageInven	g_mcStorageInven	btn_take	mcStorageInven/mcCharge/btnWithDraw	147	615.3	69.99	29.89	11.96	2
 storage	StorageInven	g_mcStorageInven	btn_lock	mcStorageInven/mcCharge/btnLift	216	615.3	69.99	29.89	11.96	2

@@ -56,6 +56,32 @@ public class HostSettingsPageTests
         Assert.That(fakeRestart.Requested, Is.True);
     }
 
+    /// <summary>The host is told when an own PostgreSQL can't prepare transactions, and only then.</summary>
+    /// <param name="isOff">Whether it can't.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void PreparedTransactionsNoticeIsShown(bool isOff)
+    {
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService());
+        ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+        DatabaseConnectionLimits.PreparedTransactionsAreOff = isOff;
+        try
+        {
+            var notices = ctx.Render<HostSettingsPage>().FindAll("#db-prepared-transactions-off");
+            Assert.That(notices, Has.Count.EqualTo(isOff ? 1 : 0));
+            if (isOff)
+            {
+                Assert.That(notices[0].TextContent, Does.Contain("max_prepared_transactions = 64"));
+            }
+        }
+        finally
+        {
+            DatabaseConnectionLimits.PreparedTransactionsAreOff = false;
+        }
+    }
+
     /// <summary>
     /// i393: the welcome coins have their own card. This page was open while the host changed them there: saving another
     /// setting here must not put the old amount back.
@@ -233,8 +259,8 @@ public class HostSettingsPageTests
             Assert.That(Label("db-password-new"), Is.EqualTo(vi ? "Mật khẩu cơ sở dữ liệu mới" : "New database password"));
             Assert.That(cut.Find("#season-nine-enabled").ParentElement!.QuerySelector("label")!.GetAttribute("title"), Does.Contain(vi ? "Trình khởi chạy cũng bật" : "The launcher also starts"));
 
-            // A technical setting name stays, its hint is translated.
-            var savePath = cut.FindAll("label").Single(l => l.TextContent.Trim() == "SavePath");
+            // The save folder label and its hint are localized.
+            var savePath = cut.FindAll("label").Single(l => l.TextContent.Trim() == (vi ? "Thư mục lưu dữ liệu" : "Save folder"));
             Assert.That(savePath.GetAttribute("title"), Is.EqualTo(vi ? "Thư mục save chứa hnmo-settings.json và cơ sở dữ liệu" : "Save directory containing hnmo-settings.json and database"));
 
             // No English label is left in Vietnamese.

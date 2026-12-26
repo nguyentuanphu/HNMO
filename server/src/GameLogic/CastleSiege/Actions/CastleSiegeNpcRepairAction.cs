@@ -57,6 +57,12 @@ public static class CastleSiegeNpcRepairAction
             return (CastleSiegeNpcOperationResult.Failed, 0, 0);
         }
 
+        using var operation = await CastleSeniorOperation.TryBeginAsync(player).ConfigureAwait(false);
+        if (operation is null)
+        {
+            return (CastleSiegeNpcOperationResult.Failed, 0, 0);
+        }
+
         await context.ExecutionLock.WaitAsync().ConfigureAwait(false);
         try
         {

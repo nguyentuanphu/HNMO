@@ -489,6 +489,8 @@
   <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>蛋、奖励罐和Evomon箱不能交易，因此也不能丢到地上。</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：尚无作用的物品</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>停用12件尚未完成的第九季物品：Bloody Dragon 套装和七件没有作用的物品，例如 Magic Backpack。怪物不再掉落。玩家已有的物品会保留。您可以在物品列表中重新启用其中任何一件。</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Name" xml:space="preserve"><value>第九季完整套装</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Description" xml:space="preserve"><value>第九季：仅第九季拥有的九套防具获得完整套装加成（防御率，以及10级起的防御力）。</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：没有功能的NPC</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>将德鲁维什（阿卡伦）和艾琳（罗兰市集）从地图上移除，因为目前与他们交谈没有任何功能。您移动或修改过的NPC会保留。</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>修正坎特鲁废墟 3 的传送落点区域</value></data>
@@ -517,6 +519,8 @@
   </data>
   <data name="SkillEnergyRequirementsUpdatePlugIn_Name" xml:space="preserve"><value>修复 Recovery 与 Power Slash 的智力要求</value></data>
   <data name="SkillEnergyRequirementsUpdatePlugIn_Description" xml:space="preserve"><value>将 Recovery 的智力要求设为 168（与 Season 6 / Season 9 服务端套件及 Crystal of Recovery 一致），并将 Power Slash 的智力要求设为 100。</value></data>
+  <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Name" xml:space="preserve"><value>八个技能的智力要求与再生护盾选项</value></data>
+  <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Description" xml:space="preserve"><value>八个技能的智力要求与客户端显示一致，降低护盾比例的再生选项按百分比计算。主机修改过的数值保持不变。</value></data>
   <data name="FenrirSecondClassUpdatePlugIn_Name" xml:space="preserve"><value>炎狼兽之角：二转及以上职业可用</value></data>
   <data name="FenrirSecondClassUpdatePlugIn_Description" xml:space="preserve"><value>将炎狼兽之角 (13, 37) 限制为二转及以上职业使用（当四个一转职业仍全部在列时予以移除），与 Season 6 及 Season 9 服务端套件一致。</value></data>
   <data name="SwellLifeDurationUpdatePlugIn_Name" xml:space="preserve"><value>按 Season 6 套件调整生命之光持续时间</value></data>
@@ -567,6 +571,10 @@
   <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>在锤、矛、火之书、风之书、雷之书精通以及召唤兽强化的提示中显示百分比。此前显示 0.09 而不是 9。技能效果不变。</value></data>
   <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>苹果在任何等级都能恢复生命</value></data>
   <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>苹果恢复最大生命值的 10%，与原版游戏一致。此前从 50 级起不再恢复生命。您自行修改过的设置会保留。</value></data>
+  <data name="SeasonNineWingValuesUpdatePlugIn_Name" xml:space="preserve"><value>第九季翅膀：采用参考数据的伤害与吸收</value></data>
+  <data name="SeasonNineWingValuesUpdatePlugIn_Description" xml:space="preserve"><value>死亡披风、混沌之翼、魔法之翼和生命之翼各自采用参考数据的伤害提升与伤害吸收。此前四者都使用二代翅膀的数值。您修改过的数值会保留。</value></data>
+  <data name="CapeOfLordAbsorptionUpdatePlugIn_Name" xml:space="preserve"><value>王者披风：每级吸收 1% 伤害</value></data>
+  <data name="CapeOfLordAbsorptionUpdatePlugIn_Description" xml:space="preserve"><value>王者披风吸收 10% 的伤害，每个强化等级再增加 1%（此前为每级 2%），与参考数据一致。翅膀和其他披风保持不变。您修改过的数值会保留。</value></data>
   <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>十个任务的怪物</value></data>
   <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>精灵士兵的十个任务现在要求正确的怪物和数量（召唤师 15 至 25 级；80 至 100 级、141 至 160 级和 206 至 209 级）。主机修改过的任务保持不变。</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>套装、任务奖励与合成的参考数据</value></data>
@@ -591,10 +599,33 @@
   <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>击杀昆顿有 60% 的几率额外掉落一件远古物品。主机设置的掉落保持不变。</value></data>
   <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>黄金怪物493至502出现</value></data>
   <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>十种黄金怪物493至502随黄金入侵出现，各自位于自己的地图，并掉落昆顿宝箱。黄金士兵、黄金美人鱼和黄金铁轮战士获得同地图另一黄金怪物的宝箱。主机设置的掉落和设置保持不变。</value></data>
-  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>黄金士兵掉落宝箱</value></data>
-  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>黄金士兵与黄金泰坦掉落相同的昆顿宝箱。主机设置的掉落保持不变。</value></data>
+  <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Name" xml:space="preserve"><value>暗黑之石的秘密：从72级起</value></data>
+  <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Description" xml:space="preserve"><value>剑士任务的暗黑之石从72级怪物开始掉落，与新数据库一致。主机修改过的等级保持不变。</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>三种黄金怪物掉落宝箱</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>黄金士兵、黄金维帕和黄金车轮掉落与其地图上另一只黄金怪物相同的昆顿宝箱。主机设置的掉落保持不变。</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>樱花游戏箱的几率</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>樱花游戏箱有 10% 的几率给出物品，最常见的是黄色樱花树枝，否则给出 30,000 金币。主机修改过的箱子保持不变。</value></data>
+  <data name="SeasonNineDeathKingUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：死亡之王</value></data>
+  <data name="SeasonNineDeathKingUpdatePlugIn_Description" xml:space="preserve"><value>添加死亡之王（88 级），使骷髅王入侵拥有其怪物。</value></data>
   <data name="SeasonNineRingsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：变身戒指与装饰戒指</value></data>
   <data name="SeasonNineRingsUpdatePlugIn_Description" xml:space="preserve"><value>在现有第 9 赛季数据库中配置 Brown Panda Ring（13/77）、Robot Knight Ring（13/163）、Mini Robot Ring（13/164）、Great Heavenly Mage Ring（13/165）、Decoration Ring（13/169）和 Pet Panda（13/80），保持 Pink Panda Ring（13/78）停用。主机修改过的数值保持不变。</value></data>
+  <data name="DuelSpectatorsUpdatePlugIn_Name" xml:space="preserve"><value>决斗观众</value></data>
+  <data name="DuelSpectatorsUpdatePlugIn_Description" xml:space="preserve"><value>最多 10 名玩家可以观看决斗；此前每个决斗频道都显示已满。</value></data>
+  <data name="EventMonsterValuesUpdatePlugIn_Name" xml:space="preserve"><value>五种活动怪物的数值</value></data>
+  <data name="EventMonsterValuesUpdatePlugIn_Description" xml:space="preserve"><value>被诅咒的哥布林和罗兰深渊的四种怪物恢复了生命、攻击和防御。</value></data>
+  <data name="AddLordsMixUpdatePlugIn_Name" xml:space="preserve">
+    <value>领主合成</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_MissingItems" xml:space="preserve">
+    <value>领主合成需要的物品不在物品列表中：{0}。请以相同的组和编号重新添加它们，然后再次安装此更新。</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Description" xml:space="preserve">
+    <value>为城堡的长老添加领主合成：每天一次，占领城堡的战盟的盟主可将30个守护宝石、一个祝福宝石组合和一个灵魂宝石组合（各30个宝石）以及1,000,000,000金币合成为一件带有两到四个卓越属性的卓越武器或防具，或一件普通物品。如果还没有限制，则设置每天一次的限制。</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Name" xml:space="preserve">
+    <value>Classic 0.97d：果实等级表</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
+    <value>将果实合成的果实等级（0 到 4）概率从代码移到可在管理面板中修改的表格中。概率保持不变。</value>
+  </data>
 </root>

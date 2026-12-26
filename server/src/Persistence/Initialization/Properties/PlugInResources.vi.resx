@@ -402,8 +402,10 @@
   <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>Kundun rơi một vật phẩm cổ xưa trong 60 % số lần bị hạ, ngoài các đồ rơi khác. Đồ rơi do chủ máy đặt được giữ nguyên.</value></data>
   <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>Quái vàng 493 đến 502 xuất hiện</value></data>
   <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>Mười quái vàng 493 đến 502 đến cùng đợt Quái Vàng Xâm Lược, mỗi loại ở bản đồ riêng, và rơi Hộp Kundun. Người Lính Vàng, Vepar Vàng và Bánh xe vàng rơi hộp như quái vàng khác cùng bản đồ. Đồ rơi và cài đặt của chủ máy được giữ nguyên.</value></data>
-  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Người Lính Vàng rơi hộp</value></data>
-  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>Người Lính Vàng rơi cùng loại Hộp Kundun như Titan vàng. Đồ rơi do chủ máy đặt được giữ nguyên.</value></data>
+  <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Name" xml:space="preserve"><value>Bí mật của Dark Stone từ cấp 72</value></data>
+  <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Description" xml:space="preserve"><value>Dark Stone trong nhiệm vụ của Blade Knight rơi từ quái cấp 72 trở lên, như ở dữ liệu mới. Cấp do chủ máy đã chỉnh được giữ nguyên.</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Ba quái vàng rơi hộp</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>Người Lính Vàng, Vepar Vàng và Bánh xe vàng rơi cùng loại Hộp Kundun như quái vàng còn lại trên bản đồ của chúng. Đồ rơi do chủ máy đặt được giữ nguyên.</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>Hộp Hoa Anh Đào có tỉ lệ</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>Hộp Hoa Anh Đào cho vật phẩm trong 10 % số lần mở, thường nhất là Nhánh hoa anh đào vàng, còn lại là 30.000 Zen. Hộp đã được chủ máy chỉnh sẽ giữ nguyên.</value></data>
   <data name="FixAttackSpeedCalculationUpdate_Name" xml:space="preserve">
@@ -878,6 +880,8 @@
   <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>Trứng, Reward Jar và hộp Evomon không giao dịch được, nên cũng không vứt xuống đất được.</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: vật phẩm chưa có tác dụng</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Tắt 12 vật phẩm Season 9 chưa làm xong: bộ Bloody Dragon và bảy món chưa có tác dụng, ví dụ Magic Backpack. Quái không còn rơi ra nữa. Món người chơi đang giữ vẫn còn. Bạn có thể bật lại từng món trong danh sách vật phẩm.</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Name" xml:space="preserve"><value>Trọn bộ giáp Season 9</value></data>
+  <data name="SeasonNineCompleteSetsUpdatePlugIn_Description" xml:space="preserve"><value>Season 9: chín bộ giáp chỉ có ở Season 9 được thưởng trọn bộ (tỷ lệ phòng thủ, và phòng thủ từ cấp 10).</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPC chưa có chức năng</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Bỏ Deruvish (Acheron) và Ellin (Chợ Loren) khỏi bản đồ vì hiện chưa có gì để làm với họ. NPC bạn đã dời chỗ hoặc đã đổi thì giữ nguyên.</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve">
@@ -928,6 +932,8 @@
   <data name="RenumberArenaHeraldUpdatePlugIn_Description" xml:space="preserve"><value>Chuyển Sứ giả Đấu trường của bản lưu cũ từ NPC 595 sang 900 để web game hiện lại.</value></data>
   <data name="SkillEnergyRequirementsUpdatePlugIn_Name" xml:space="preserve"><value>Sửa yêu cầu năng lượng của Recovery và Power Slash</value></data>
   <data name="SkillEnergyRequirementsUpdatePlugIn_Description" xml:space="preserve"><value>Đặt yêu cầu năng lượng của Recovery thành 168 (khớp bộ máy chủ Season 6/9 và Crystal of Recovery) và của Power Slash thành 100.</value></data>
+  <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Name" xml:space="preserve"><value>Năng lượng của tám kỹ năng và option Harmony giảm SD</value></data>
+  <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Description" xml:space="preserve"><value>Tám kỹ năng đòi đúng mức năng lượng mà game hiển thị, và option Harmony giảm SD được tính theo phần trăm. Số do host tự đổi được giữ nguyên.</value></data>
   <data name="FenrirSecondClassUpdatePlugIn_Name" xml:space="preserve"><value>Sừng Sói Tinh: từ lớp nhân vật cấp 2 trở lên</value></data>
   <data name="FenrirSecondClassUpdatePlugIn_Description" xml:space="preserve"><value>Giới hạn Sừng Sói Tinh (13, 37) cho nhân vật từ cấp 2 trở lên (gỡ Dark Wizard, Dark Knight, Fairy Elf và Summoner nếu cả bốn còn được gán), khớp bộ máy chủ Season 6 và Season 9.</value></data>
   <data name="SwellLifeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Chỉnh thời gian Swell Life theo bộ máy chủ Season 6</value></data>
@@ -984,6 +990,10 @@
   <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>Hiển thị đúng phần trăm trong mô tả của các kỹ năng tinh thông Chùy, Thương, Sách Lửa, Sách Gió, Sách Sét và Cường Hóa Quái Triệu Hồi. Trước đây hiện 0,09 thay vì 9. Hiệu quả của kỹ năng không đổi.</value></data>
   <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>Táo hồi máu ở mọi cấp độ</value></data>
   <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>Táo hồi 10 % máu tối đa như trong game gốc. Trước đây từ cấp 50 trở lên táo không hồi máu. Các thiết lập bạn đã chỉnh được giữ nguyên.</value></data>
+  <data name="SeasonNineWingValuesUpdatePlugIn_Name" xml:space="preserve"><value>Cánh Season 9: tăng và hấp thụ sát thương theo dữ liệu tham chiếu</value></data>
+  <data name="SeasonNineWingValuesUpdatePlugIn_Description" xml:space="preserve"><value>Áo Choàng Tử Thần, Cánh Hỗn Nguyên, Cánh Phép Thuật và Cánh Sự Sống có mức tăng và hấp thụ sát thương riêng, đúng như dữ liệu tham chiếu. Trước đây cả bốn dùng số của cánh cấp 2. Giá trị bạn đã sửa được giữ lại.</value></data>
+  <data name="CapeOfLordAbsorptionUpdatePlugIn_Name" xml:space="preserve"><value>Áo choàng Chúa Tể: hấp thụ thêm 1 % sát thương mỗi cấp</value></data>
+  <data name="CapeOfLordAbsorptionUpdatePlugIn_Description" xml:space="preserve"><value>Áo choàng Chúa Tể hấp thụ 10 % sát thương và thêm 1 % mỗi cấp vật phẩm (trước đây 2 % mỗi cấp), đúng như dữ liệu tham chiếu. Các cánh và áo choàng khác giữ nguyên. Giá trị bạn đã sửa được giữ lại.</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Cố định dòng trang bị: giữ nguyên các dòng hoàn hảo</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Chuyển đổi một lần các dòng hoàn hảo đã chọn trong quy tắc đã lưu, vì chọn dòng nào giờ ra đúng dòng đó. Vật phẩm mới vẫn có các dòng như trước.</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Name" xml:space="preserve"><value>Sửa tên tiếng Việt</value></data>
@@ -1000,6 +1010,27 @@
   <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Trang bị cửa hàng Season 9 và đặt sáu thương nhân (683–688) trên bản đồ Chợ Loren khi chạy Season 9.</value></data>
   <data name="DarkSideMasteryRangeUpdatePlugIn_Name" xml:space="preserve"><value>Tầm đánh Dark Side Mastery (Season 6.3 / Arena)</value></data>
   <data name="DarkSideMasteryRangeUpdatePlugIn_Description" xml:space="preserve"><value>Cập nhật tầm đánh Dark Side Mastery (563) từ 5 lên 6 ở Season 6.3 và Arena, giữ nguyên giá trị đã tùy chỉnh và giữ Season 9 ở mức 5.</value></data>
+  <data name="SeasonNineDeathKingUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Vua Tử Thần</value></data>
+  <data name="SeasonNineDeathKingUpdatePlugIn_Description" xml:space="preserve"><value>Thêm quái Vua Tử Thần (cấp 88) để đợt Vua Xương Xâm Lăng có quái.</value></data>
   <data name="SeasonNineRingsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: nhẫn biến hình và nhẫn trang trí</value></data>
   <data name="SeasonNineRingsUpdatePlugIn_Description" xml:space="preserve"><value>Cấu hình Brown Panda Ring (13/77), Robot Knight Ring (13/163), Mini Robot Ring (13/164), Great Heavenly Mage Ring (13/165), Decoration Ring (13/169) và Pet Panda (13/80) trên cơ sở dữ liệu Season 9 hiện có, giữ Pink Panda Ring (13/78) tắt. Giá trị chủ máy đã đổi được giữ nguyên.</value></data>
+  <data name="DuelSpectatorsUpdatePlugIn_Name" xml:space="preserve"><value>Người xem trận đấu tay đôi</value></data>
+  <data name="DuelSpectatorsUpdatePlugIn_Description" xml:space="preserve"><value>Tối đa 10 người chơi xem được một trận đấu tay đôi; trước đây kênh nào cũng báo đầy.</value></data>
+  <data name="EventMonsterValuesUpdatePlugIn_Name" xml:space="preserve"><value>Chỉ số của năm quái sự kiện</value></data>
+  <data name="EventMonsterValuesUpdatePlugIn_Description" xml:space="preserve"><value>Yêu tinh Bị nguyền và bốn quái của Loren Deep có lại máu, sát thương và phòng thủ.</value></data>
+  <data name="AddLordsMixUpdatePlugIn_Name" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_MissingItems" xml:space="preserve">
+    <value>Lord's Mix cần những vật phẩm không còn trong danh sách vật phẩm: {0}. Hãy thêm lại chúng với đúng nhóm và số, rồi cài lại bản cập nhật này.</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Description" xml:space="preserve">
+    <value>Thêm Lord's Mix cho Castle Senior: mỗi ngày một lần, chủ bang đang giữ lâu đài ghép 30 Ngọc Bảo Vệ (Jewel of Guardian), một gói Ngọc Ước Nguyện và một gói Ngọc Tâm Linh (mỗi gói 30 viên) cùng 1 tỷ zen thành vũ khí hoặc giáp hoàn hảo có hai đến bốn dòng hoàn hảo, hoặc đồ thường. Đặt giới hạn một lần mỗi ngày nếu chưa có giới hạn.</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Name" xml:space="preserve">
+    <value>Classic 0.97d: bảng cấp trái cây</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
+    <value>Chuyển tỉ lệ các cấp trái cây (0 đến 4) khi ghép trái cây từ mã nguồn vào một bảng chỉnh được trong trang quản trị. Tỉ lệ giữ nguyên.</value>
+  </data>
 </root>

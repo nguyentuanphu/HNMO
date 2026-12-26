@@ -59,6 +59,8 @@
 	color: token(text-primary);
 	pointer-events: none;
 }
+/* A long name with its keys (HNMO's windows) gets smaller letters instead of running over the frame. */
+.menu-fit { display: block; margin: 0 calc(4px * var(--root-scale)); white-space: nowrap; }
 .menu-row:hover .menu-label { color: token(accent-gold-hover); }
 
 /* The frame tiles and the row separators, in the places the original drew them. The containers

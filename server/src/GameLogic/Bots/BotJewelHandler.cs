@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Bots;
 
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 using HNMO.GameLogic.PlayerActions.Items;
@@ -390,6 +391,7 @@ internal static class BotJewelHandler
         var consumed = inventory.GetItem(jewelSlot) != jewel;
         if (consumed)
         {
+            BotTestWorld.Worked(player, BotTestParts.Gear);
             player.Logger.LogDebug(
                 "Bot '{Name}' used '{Jewel}' on '{Item}': level {Before} -> {After}.",
                 player.Name,

@@ -1,6 +1,7 @@
 #include "App/stdafx.h"
 
 #include <doctest.h>
+#include "json.hpp"
 
 #include <array>
 #include <clocale>
@@ -18,6 +19,8 @@
 #include "GameLogic/Skills/HnmoSkills.h"
 #include "I18N/All.h"
 #include "Network/Server/WSclient.h"
+#include "ServerAnswer.h"
+#include "UI/Inventory/ItemMng.h"
 
 extern SKILL_ATTRIBUTE* SkillAttribute;
 extern CHARACTER* Hero;
@@ -124,4 +127,22 @@ TEST_CASE("Group 40 skill-only quest shows the skill name instead of None in EN 
 
     I18N::SetLocale(previousLocale.c_str());
     std::setlocale(LC_ALL, previousProcessLocale.c_str());
+}
+
+// The quest windows showed "Item:  x 0": the reward's item was read in the layout of the old item packet.
+TEST_CASE("The item of a quest reward is read in the layout which the server sends [ui][quest]")
+{
+    // The server's own test writes these bytes, so neither side can change the layout alone.
+    const auto sent = nlohmann::json::parse(UI::Tests::Answer("quest-item-reward"))["bytes"].get<std::vector<BYTE>>();
+    REQUIRE(sent.size() == sizeof(NPC_QUESTEXP_REWARD_INFO));
+    NPC_QUESTEXP_REWARD_INFO reward{};
+    std::memcpy(&reward, sent.data(), sent.size());
+
+    CHECK(reward.m_dwType == QUEST_REWARD_ITEM);
+    CHECK(reward.m_dwValue == 20);
+    const ItemCreationParams item = ParseItemData(reward.m_byItemInfo);
+    CHECK(item.Group == 14);
+    CHECK(item.Number == 37);
+    CHECK(item.Level == 3);
+    CHECK(item.Durability == 20);
 }

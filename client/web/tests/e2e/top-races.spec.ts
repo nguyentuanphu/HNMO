@@ -1,4 +1,4 @@
-// HNMO's top races in the web game and on the website. The top races window (F9, and the touch "more" menu) shows the
+// HNMO's top races in the web game and on the website. The top races window (Shift+D, and the touch "more" menu) shows the
 // state the server sends (HnmoTopRacesState, C2 F5 18): the running races with what they count, who takes part, the
 // time left, the player's rank and value, the top 10 of the player's table and the prizes; the races to come, the past
 // winners and the waiting prizes with Take (HnmoTopRacesAction). Starts, ends and prizes are told in the chat. The
@@ -107,7 +107,7 @@ function gameServerUp(): Promise<boolean> {
   });
 }
 
-test('in the game: the top races window with F9, the chat notices and Take', async ({ page }) => {
+test('in the game: the top races window with Shift+D, the chat notices and Take', async ({ page }) => {
   test.skip(!(await gameServerUp()), 'No game server runs on 44406.');
   test.setTimeout(6 * 60_000);
   const errors: string[] = [];
@@ -140,9 +140,9 @@ test('in the game: the top races window with F9, the chat notices and Take', asy
   await feed(page, STATE({ type: 'start', raceId: 'weekly-resets', textEn: 'The top race "Weekly reset race" has started!', textVi: 'Đua top "Đua top reset tuần" đã bắt đầu!', inGame: false }));
   await expect.poll(() => chat(page)).toContain('[Top race] The top race "Weekly reset race" has started!');
 
-  // F9 opens the window.
+  // Shift+D opens the window.
   await page.mouse.move(640, 300);
-  await page.keyboard.press('F9');
+  await page.keyboard.press('Shift+D');
   const panel = page.locator('.rml-hnmo_top_races');
   await expect(panel).toHaveCount(1, { timeout: 90_000 });
   const resets = panel.locator('.tr-row[data-race="weekly-resets"]');
@@ -170,7 +170,7 @@ test('in the game: the top races window with F9, the chat notices and Take', asy
   await feed(page, STATE({ type: 'prize', result: 'Ok', raceId: 'weekly-resets', textEn: 'Weekly reset race', textVi: 'Đua top reset tuần', rank: 1, coins: 300 }, true));
   await expect.poll(() => chat(page)).toContain('Top race "Weekly reset race": you are rank 1 and got 300 coins.');
   await feed(page, STATE({ type: 'goods', result: 'BagFull' }, true));
-  await expect.poll(() => chat(page)).toContain('Your bag is full: the top race prizes wait. Make room, then take them in the top races window (F9).');
+  await expect.poll(() => chat(page)).toContain('Your bag is full: the top race prizes wait. Make room, then take them in the top races window (Shift+D).');
   await expect(panel.locator('.tr-owed')).toContainText('Weekly reset race · Rank 1 · Reward: 50,000 zen');
   await panel.locator('.tr-claim').click();
   await expect.poll(() => sent(page).then((list) => list.find((s) => s.name === 'HnmoTopRacesAction')?.fields)).toEqual({ Action: 1, Argument: '' });
@@ -184,9 +184,9 @@ test('in the game: the top races window with F9, the chat notices and Take', asy
   await page.locator('.language-picker button[data-lang="en"]:visible').first().click();
   await expect(resets.locator('.tr-name')).toHaveText('Weekly reset race');
 
-  // F9 closes it; the touch "more" menu's event opens it again.
+  // Shift+D closes it; the touch "more" menu's event opens it again.
   await page.mouse.move(640, 300);
-  await page.keyboard.press('F9');
+  await page.keyboard.press('Shift+D');
   await expect(panel).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event('hnmo-top-races-open')));
   await expect(panel).toHaveCount(1, { timeout: 90_000 });

@@ -235,13 +235,19 @@ public static class QuestStructExtensions
 
     /// <summary>
     /// Gets the count of the reward which is shown in the quest window of the client.
-    /// An item reward gives one item when the quest is completed, its <see cref="QuestReward.Value"/> isn't used.
+    /// An item reward gives one item when the quest is completed, its <see cref="QuestReward.Value"/> isn't used;
+    /// a stack (e.g. 20 potions) counts with its pieces.
     /// </summary>
     /// <param name="questReward">The quest reward.</param>
     /// <returns>The count of the reward.</returns>
     internal static uint GetRewardCount(this QuestReward questReward)
     {
-        return questReward.RewardType == QuestRewardType.Item ? 1u : (uint)questReward.Value;
+        if (questReward.RewardType != QuestRewardType.Item)
+        {
+            return (uint)questReward.Value;
+        }
+
+        return questReward.ItemReward is { } item ? (uint)ItemCosts.PiecesOf(item) : 1u;
     }
 
     private static IEnumerable<(QuestReward Reward, RewardType WireType)> GetWireRewards(QuestDefinition activeQuest, int maxEntries = 5)
@@ -297,7 +303,7 @@ public static class QuestStructExtensions
         rewardStruct.RewardId = rewardId;
     }
 
-    private static void AssignTo(this QuestReward questReward, Network.Packets.ServerToClient.QuestRewardExtendedRef rewardStruct, RewardType wireType, IItemSerializer itemSerializer)
+    internal static void AssignTo(this QuestReward questReward, Network.Packets.ServerToClient.QuestRewardExtendedRef rewardStruct, RewardType wireType, IItemSerializer itemSerializer)
     {
         PrepareRewardData(questReward, wireType, rewardStruct.RewardedItemData, itemSerializer, out var rewardType, out var rewardCount, out var rewardId);
         rewardStruct.Type = rewardType;

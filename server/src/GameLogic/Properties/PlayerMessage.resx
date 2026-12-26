@@ -1126,6 +1126,12 @@ Inventory Extensions: {18}</value>
   <data name="ShopCurrencyGoblinPoints" xml:space="preserve">
     <value>Goblin Points</value>
   </data>
+  <data name="PlayerShopHarmonyItem" xml:space="preserve">
+    <value>{0} has a Jewel of Harmony option and can't be sold in a personal store. Take it out to open the store.</value>
+  </data>
+  <data name="PlayerShopItemWithoutPrice" xml:space="preserve">
+    <value>Set a price for every item before you open the store.</value>
+  </data>
   <data name="PlayerShopCurrencyNotAllowed" xml:space="preserve">
     <value>Prices in {0} are not allowed in personal stores.</value>
   </data>
@@ -1332,6 +1338,15 @@ Inventory Extensions: {18}</value>
   <data name="TalismanNotUsableHere" xml:space="preserve">
     <value>You can't use the talisman here.</value>
   </data>
+  <data name="CashShopPricesUpdated" xml:space="preserve">
+    <value>The server owner changed the shop, so nothing was bought. The new prices are shown now: please check them and buy again.</value>
+  </data>
+  <data name="CashShopOpenAgain" xml:space="preserve">
+    <value>The server owner changed the shop, so nothing was bought. Please close the shop, open it again and check the price.</value>
+  </data>
+  <data name="CashShopHigherPriceThanShown" xml:space="preserve">
+    <value>This costs {0} {1} on this server, more than your game shows, so nothing was bought. Please update your game.</value>
+  </data>
   <data name="CashShopGoblinPointsReceived" xml:space="preserve">
     <value>You received {0} Goblin Points.</value>
   </data>
@@ -1340,5 +1355,20 @@ Inventory Extensions: {18}</value>
   </data>
   <data name="StoreSellsNoMoreToday" xml:space="preserve">
     <value>This seller has nothing more for you today (at most {0} items a day).</value>
+  </data>
+  <data name="ItemCantBeUsedOnThisMap" xml:space="preserve">
+    <value>This item can't be used on this map.</value>
+  </data>
+  <data name="LordsMixOnlyForCastleOwner" xml:space="preserve">
+    <value>Only the guild master of the guild which owns the castle can use the Lord's Mix.</value>
+  </data>
+  <data name="LordsMixLimitReached" xml:space="preserve">
+    <value>The limit of the Lord's Mix is reached; it can be used again in the next period.</value>
+  </data>
+  <data name="LordsMixSwitchedOff" xml:space="preserve">
+    <value>The Lord's Mix is switched off on this server.</value>
+  </data>
+  <data name="CastleSeniorMixBoxNotEmpty" xml:space="preserve">
+    <value>Take all items out of the Castle Senior's mix box first.</value>
   </data>
 </root>

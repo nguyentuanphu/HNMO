@@ -15,6 +15,7 @@ using HNMO.GameLogic.PlugIns.GiftBox;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
@@ -35,6 +36,7 @@ public class GiftBoxPageTests
     private InMemoryHnmoPlayerStateRowBackend _rows = null!;
     private InMemoryAdminAuditRepository _audit = null!;
     private Account _account = null!;
+    private InMemoryPersistenceContextProvider _provider = null!;
     private readonly List<ActivityLogEntry> _activities = [];
 
     /// <summary>Sets up the isolated persistence, configuration, item catalog, and GiftBoxAdminOperations.</summary>
@@ -78,6 +80,8 @@ public class GiftBoxPageTests
         this._context.JSInterop.Mode = JSRuntimeMode.Loose;
         this._context.Services.AddLogging();
         this._context.Services.AddSingleton(source.Object);
+        this._context.Services.AddSingleton<IPersistenceContextProvider>(provider);
+        this._provider = provider;
         this._context.Services.AddSingleton(ops);
         this._context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
     }
@@ -150,6 +154,50 @@ public class GiftBoxPageTests
         page.Find("#gb-msg-vi").Input("Lời nhắn");
         Assert.That(page.FindAll("#gift-box-preview-hidden"), Is.Empty);
         Assert.That(new GiftBoxDispatch(this._rows).Read(this._account.GetId()), Is.Empty);
+    }
+
+    /// <summary>For a shop the host switched off the page says that the coins of a letter are left out, and leads to the switch; while coins are locked, that such a letter waits.</summary>
+    /// <param name="season">The season of the panel.</param>
+    /// <param name="language">The admin UI language.</param>
+    /// <param name="switchPage">The start of the address of the page with the switch.</param>
+    /// <returns>The test task.</returns>
+    [TestCase("s6", "en", "cash-shop-catalog")]
+    [TestCase("s9", "vi", "cash-shop-catalog")]
+    [TestCase("classic", "vi", "cash-shop-catalog")]
+    [TestCase("arena", "en", "plugins?id=")]
+    public async Task TellsWhereCoinsWaitAsync(string season, string language, string switchPage)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        this._context.Services.AddSingleton(new HNMO.Web.AdminPanel.Services.AdminPanelSeason(season));
+        var page = this._context.Render<GiftBox>();
+        page.WaitForElement(".picker-add");
+        Assert.That(page.FindAll("#gift-box-no-coins"), Is.Empty, "without a saved setting the shop is on, as in the game");
+
+        using (var setup = this._provider.CreateNewContext())
+        {
+            var shop = setup.CreateNew<PlugInConfiguration>();
+            shop.TypeId = typeof(HNMO.GameLogic.CashShop.CashShopFeaturePlugIn).GUID;
+            shop.IsActive = false;
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var described = HnmoSeasonInstance.Describe(season);
+        var name = language == "vi" ? described.DisplayNameVi : described.DisplayName;
+        var off = this._context.Render<GiftBox>().WaitForElement("#gift-box-no-coins");
+        Assert.That(off.TextContent, Does.Contain(name).And.Contain(language == "vi" ? "không có coin" : "but not its coins"));
+        Assert.That(off.QuerySelector("#gift-box-shop-switch")!.GetAttribute("href"), Does.StartWith(switchPage));
+
+        HNMO.GameLogic.HostFeatureSource.Use(now => new HNMO.Integrity.HostFeatureRules(false, null, now));
+        try
+        {
+            var locked = this._context.Render<GiftBox>().WaitForElement("#gift-box-no-coins");
+            Assert.That(locked.TextContent, Does.Contain(name).And.Contain(language == "vi" ? "hạn nhận tạm dừng" : "deadline stands still"));
+            Assert.That(locked.QuerySelector("a"), Is.Null, "the switch doesn't open what is locked");
+        }
+        finally
+        {
+            HNMO.GameLogic.HostFeatureSource.Use(null);
+        }
     }
 
     /// <summary>The route requires administrator access.</summary>

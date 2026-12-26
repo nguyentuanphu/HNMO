@@ -134,6 +134,9 @@
 	pointer-events: none;
 }
 .attr-label { left: 12px; width: 74px; color: rgb(230, 230, 0); }
+/* A counter-scaled box is measured in screen pixels: it needs the plate's width times the panel's scale, about the
+   plate's middle, or a long name ("Nhanh nhẹn") breaks into two lines. */
+.attr-label.counter-scaled { width: calc(74px * var(--root-scale)); margin-left: calc(37px - 37px * var(--root-scale)); white-space: nowrap; }
 .attr-value { left: 86px; right: 18px; color: rgb(230, 230, 0); }
 .attr-label-str, .attr-value-str { top: calc(126px + var(--points-room)); }
 .attr-label-agi, .attr-value-agi { top: calc(194px + var(--points-room)); }
