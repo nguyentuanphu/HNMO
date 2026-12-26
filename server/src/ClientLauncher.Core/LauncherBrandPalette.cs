@@ -22,7 +22,7 @@ public sealed class LauncherBrandPalette
     private static readonly BrandRgb DefaultBgInner = new(0x1D, 0x25, 0x1F);
     private static readonly BrandRgb DefaultBgButton = new(0x23, 0x2C, 0x25);
     private static readonly BrandRgb DefaultBgChipSelected = new(0x28, 0x30, 0x29);
-    private static readonly BrandRgb DefaultBorderMuted = new(0x30, 0x3B, 0x32);
+    private static readonly BrandRgb DefaultBorderMuted = new(0x63, 0x76, 0x67);
     private static readonly BrandRgb DefaultAccent = new(0xF1, 0xC6, 0x7E);
     private static readonly BrandRgb DefaultAccentHover = new(0xF7, 0xD4, 0x96);
     private static readonly BrandRgb DefaultDarkInk = new(0x1B, 0x17, 0x10);

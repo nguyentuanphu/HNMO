@@ -24,7 +24,7 @@ internal static class Ui
     public static readonly IBrush Dark = Brush.Parse("#111613");
     public static readonly IBrush Card = Brush.Parse("#191f1b");
     public static readonly IBrush CardInner = Brush.Parse("#1d251f");
-    public static readonly IBrush Line = Brush.Parse("#303b32");
+    public static readonly IBrush Line = Brush.Parse("#5d6f61");
     public static readonly IBrush Light = Brush.Parse("#edf1e9");
     public static readonly IBrush Muted = Brush.Parse("#a3b1a6");
     public static readonly IBrush Green = Brush.Parse("#9ed6ae");
@@ -37,7 +37,7 @@ internal static class Ui
     public static readonly IBrush NoticeBack = Brush.Parse("#29251e");
     public static readonly IBrush NoticeLight = Brush.Parse("#f3d9a9");
     private static readonly IBrush ButtonBack = Brush.Parse("#37483c");
-    private static readonly IBrush ButtonBorder = Brush.Parse("#6f8a77");
+    private static readonly IBrush ButtonBorder = Brush.Parse("#85a38d");
     private static readonly IBrush DangerBorder = Brush.Parse("#b5705c");
     private static readonly IBrush PrimaryText = Brush.Parse("#182019");
 

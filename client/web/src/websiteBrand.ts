@@ -50,6 +50,31 @@ export function readWebsiteBrand(value: unknown): WebsiteBrand {
   return brand;
 }
 
+function relativeLuminance(hex: string): number {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const channels = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return (0.2126 * channels[0]) + (0.7152 * channels[1]) + (0.0722 * channels[2]);
+}
+
+function contrastRatio(a: string, b: string): number {
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  const [hi, lo] = la >= lb ? [la, lb] : [lb, la];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Returns the text color if readable (>= 4.5:1) against the background; otherwise chooses black or white. */
+export function readableBrandText(textHex: string, backgroundHex: string): string {
+  if (/^#[0-9a-f]{6}$/i.test(textHex) && /^#[0-9a-f]{6}$/i.test(backgroundHex) && contrastRatio(textHex, backgroundHex) >= 4.5) {
+    return textHex;
+  }
+  if (!/^#[0-9a-f]{6}$/i.test(backgroundHex)) return textHex;
+  return contrastRatio('#000000', backgroundHex) >= contrastRatio('#ffffff', backgroundHex) ? '#000000' : '#ffffff';
+}
+
 /** Adds appearance only; never rebuilds a feature panel or changes a gameplay value. */
 export function applyWebsiteBrand(value: unknown): void {
   const brand = readWebsiteBrand(value);
@@ -57,6 +82,17 @@ export function applyWebsiteBrand(value: unknown): void {
   for (const [key, property] of [['accentColor', '--gold'], ['backgroundColor', '--bg'], ['panelColor', '--panel'], ['textColor', '--text']] as const) {
     const color = brand[key];
     if (color) root.style.setProperty(property, color); else root.style.removeProperty(property);
+  }
+  const surface = brand.panelColor ?? brand.backgroundColor;
+  if (surface) {
+    const text = brand.textColor ?? '';
+    const resolved = readableBrandText(text, surface);
+    if (brand.textColor || resolved !== text) {
+      const checked = brand.backgroundColor && contrastRatio(resolved, brand.backgroundColor) < 4.5
+        ? readableBrandText(resolved, brand.backgroundColor)
+        : resolved;
+      root.style.setProperty('--text', checked);
+    }
   }
   for (const element of document.querySelectorAll<HTMLElement>('[data-brand-description]')) {
     element.textContent = brand.shortDescription ?? '';

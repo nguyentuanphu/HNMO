@@ -1,10 +1,10 @@
-:root[data-website-theme="classic"] {--bg:#10120f;--panel:#191c17;--gold:#d9b773;--text:#ece9dd;--muted:#9b9f92;--line:#35392d;--theme-radius:4px;--theme-art:url('/images/portal-themes/ember.webp')}
+:root[data-website-theme="classic"] {--bg:#10120f;--panel:#191c17;--gold:#d9b773;--text:#ece9dd;--muted:#9b9f92;--line:#666e59;--theme-radius:4px;--theme-art:url('/images/portal-themes/ember.webp')}
 /* One host-selected skin. All existing sections, controls, forms and feature modules stay intact. */
-:root[data-website-theme="azure"] { --bg:#091626;--panel:#10253b;--gold:#7bd8fa;--text:#edf6ff;--muted:#afc5db;--line:#345570;--theme-radius:18px 4px;--theme-art:url('/images/portal-themes/azure.webp'); }
-:root[data-website-theme="ember"] { --bg:#21100d;--panel:#321b16;--gold:#ffb17a;--text:#fff0e6;--muted:#d4b0a2;--line:#754439;--theme-radius:3px;--theme-art:url('/images/portal-themes/ember.webp'); }
-:root[data-website-theme="jade"] { --bg:#081d18;--panel:#103329;--gold:#d6c48b;--text:#e9fff2;--muted:#a9ccbb;--line:#356650;--theme-radius:30px 4px;--theme-art:url('/images/portal-themes/jade.webp'); }
-:root[data-website-theme="violet"] { --bg:#170f27;--panel:#291c40;--gold:#d8b0ff;--text:#f7efff;--muted:#c8b5de;--line:#644880;--theme-radius:3px 22px;--theme-art:url('/images/portal-themes/violet.webp'); }
-:root[data-website-theme="parchment"] { color-scheme:light;--bg:#f3ebd8;--panel:#fff8e9;--gold:#795015;--text:#302819;--muted:#655844;--line:#b8a782;--theme-radius:2px;--theme-art:url('/images/portal-themes/parchment.webp'); }
+:root[data-website-theme="azure"] { --bg:#091626;--panel:#10253b;--gold:#7bd8fa;--text:#edf6ff;--muted:#afc5db;--line:#4f7da1;--theme-radius:18px 4px;--theme-art:url('/images/portal-themes/azure.webp'); }
+:root[data-website-theme="ember"] { --bg:#21100d;--panel:#321b16;--gold:#ffb17a;--text:#fff0e6;--muted:#d4b0a2;--line:#9c5f51;--theme-radius:3px;--theme-art:url('/images/portal-themes/ember.webp'); }
+:root[data-website-theme="jade"] { --bg:#081d18;--panel:#103329;--gold:#d6c48b;--text:#e9fff2;--muted:#a9ccbb;--line:#4e8a6f;--theme-radius:30px 4px;--theme-art:url('/images/portal-themes/jade.webp'); }
+:root[data-website-theme="violet"] { --bg:#170f27;--panel:#291c40;--gold:#d8b0ff;--text:#f7efff;--muted:#c8b5de;--line:#8463a6;--theme-radius:3px 22px;--theme-art:url('/images/portal-themes/violet.webp'); }
+:root[data-website-theme="parchment"] { color-scheme:light;--bg:#f3ebd8;--panel:#fff8e9;--gold:#795015;--text:#302819;--muted:#655844;--line:#8c7b56;--theme-radius:2px;--theme-art:url('/images/portal-themes/parchment.webp'); }
 :root[data-website-theme] body:not([data-website-page="game"]) { background:var(--bg);color:var(--text);font-size:1rem; }
 :root[data-website-theme] body:not([data-website-page="game"]) :is(h1,h2,h3) { font-family:'Noto Serif',Georgia,serif; }
 :root[data-website-theme] body:not([data-website-page="game"]) :is(.panel,.event,.mission,.boss,.slot,.stats,.grid>article,.world-card,.coin,.reset-card,.safety-box,.help-box) { background:var(--panel);border-color:var(--line);border-radius:var(--theme-radius); }
