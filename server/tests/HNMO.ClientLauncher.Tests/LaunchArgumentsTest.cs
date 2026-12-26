@@ -236,4 +236,97 @@ internal class LaunchArgumentsTest
         Assert.That(nullTitle, Is.EqualTo(LauncherLocalization.Get("LaunchErrorTitle", "vi")));
         Assert.That(nullMsg, Is.EqualTo(LauncherLocalization.Get("LaunchFailedNull", "vi")));
     }
+
+    /// <summary>
+    /// Error 740 (elevation required) without a login ticket retries once via the Windows shell so the player can confirm UAC.
+    /// </summary>
+    [Test]
+    public void LaunchClient_ElevationRequiredWithoutTicket_RetriesOnceThroughShell()
+    {
+        var starts = new List<System.Diagnostics.ProcessStartInfo>();
+        string? shownTitle = null;
+        string? shownMessage = null;
+        var launcher = new Launcher
+        {
+            HostAddress = "127.0.0.1",
+            HostPort = 44406,
+            MainExePath = Path.Combine(Path.GetTempPath(), "HNMO-game.exe"),
+            IsRegistryOptional = true,
+            Realm = "s9",
+            HostName = "My Server",
+            Language = "en",
+            ProcessStarter = psi =>
+            {
+                starts.Add(psi);
+                if (starts.Count == 1)
+                {
+                    throw new System.ComponentModel.Win32Exception(740, "The requested operation requires elevation.");
+                }
+
+                return null;
+            },
+            ErrorPresenter = (t, m) =>
+            {
+                shownTitle = t;
+                shownMessage = m;
+            },
+        };
+
+        launcher.LaunchClient();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(starts, Has.Count.EqualTo(2));
+            Assert.That(starts[0].UseShellExecute, Is.False);
+            Assert.That(starts[0].Environment["HNMO_REALM"], Is.EqualTo("s9"));
+            Assert.That(starts[1].UseShellExecute, Is.True);
+            Assert.That(starts[1].Verb, Is.EqualTo("open"));
+            // Retry succeeded up to returning null Process in the fake starter (not an elevation error).
+            Assert.That(shownTitle, Is.EqualTo(LauncherLocalization.Get("LaunchErrorTitle", "en")));
+            Assert.That(shownMessage, Is.EqualTo(LauncherLocalization.Get("LaunchFailedNull", "en")));
+        });
+    }
+
+    /// <summary>
+    /// Error 740 (elevation required) with a login ticket keeps the elevation error and does not drop the ticket via shell execution.
+    /// </summary>
+    [Test]
+    public void LaunchClient_ElevationRequiredWithTicket_ShowsMessageWithoutShellRetry()
+    {
+        var starts = new List<System.Diagnostics.ProcessStartInfo>();
+        string? shownTitle = null;
+        string? shownMessage = null;
+        var launcher = new Launcher
+        {
+            HostAddress = "127.0.0.1",
+            HostPort = 44406,
+            MainExePath = Path.Combine(Path.GetTempPath(), "HNMO-game.exe"),
+            IsRegistryOptional = true,
+            LoginUsername = "player1",
+            LoginTicket = "secret-ticket",
+            Realm = "s6",
+            Language = "vi",
+            ProcessStarter = psi =>
+            {
+                starts.Add(psi);
+                throw new System.ComponentModel.Win32Exception(740, "The requested operation requires elevation.");
+            },
+            ErrorPresenter = (t, m) =>
+            {
+                shownTitle = t;
+                shownMessage = m;
+            },
+        };
+
+        launcher.LaunchClient();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(starts, Has.Count.EqualTo(1));
+            Assert.That(starts[0].UseShellExecute, Is.False);
+            Assert.That(shownTitle, Is.EqualTo(LauncherLocalization.Get("LaunchErrorTitle", "vi")));
+            Assert.That(shownMessage, Is.EqualTo(LauncherLocalization.Get("LaunchElevationRequired", "vi")));
+            Assert.That(launcher.LoginTicket, Is.Null);
+        });
+    }
 }

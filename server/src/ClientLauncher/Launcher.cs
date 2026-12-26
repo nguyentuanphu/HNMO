@@ -145,6 +145,7 @@ public class Launcher : ILauncher
     /// <param name="loginTicket">Optional one-time website login ticket.</param>
     /// <param name="hostName">Optional configured host display name passed via environment.</param>
     /// <param name="realm">Optional realm/season key passed via <c>HNMO_REALM</c>.</param>
+    /// <param name="forceShellExecute">When <see langword="true"/> and no login ticket is present, forces Windows shell launch (<see cref="ProcessStartInfo.UseShellExecute"/>) without environment overrides so elevation manifests can prompt.</param>
     /// <returns>The start info.</returns>
     public static ProcessStartInfo CreateStartInfo(
         string mainExePath,
@@ -153,7 +154,8 @@ public class Launcher : ILauncher
         string? loginUsername = null,
         string? loginTicket = null,
         string? hostName = null,
-        string? realm = null)
+        string? realm = null,
+        bool forceShellExecute = false)
     {
         // A full path has only backslashes, so the client's search for "/u" and "/p" can't hit the exe path.
         var fullPath = Path.GetFullPath(mainExePath);
@@ -167,8 +169,11 @@ public class Launcher : ILauncher
         var normalizedRealm = GameLauncher.NormalizeRealm(realm);
 
         // Values which the launcher itself inherited must not reach the game: a changed environment needs a direct start.
-        var needsEnvironment = hasTicket || hasHostName || normalizedRealm is not null
-            || OwnVariables.Any(name => Environment.GetEnvironmentVariable(name) is not null);
+        // If error 740 occurs without a login ticket (e.g. Run as administrator compatibility flag), a single retry
+        // with forceShellExecute drops environment overrides (only the realm hint is lost) so UAC can elevate.
+        var needsEnvironment = hasTicket || !string.IsNullOrWhiteSpace(loginTicket)
+            || (!forceShellExecute && (hasHostName || normalizedRealm is not null
+                || OwnVariables.Any(name => Environment.GetEnvironmentVariable(name) is not null)));
         var startInfo = new ProcessStartInfo(fullPath)
         {
             WorkingDirectory = workingDir,
@@ -193,12 +198,12 @@ public class Launcher : ILauncher
             startInfo.Environment["HNMO_LOGIN_TICKET"] = loginTicket!.Trim();
         }
 
-        if (hasHostName)
+        if (needsEnvironment && hasHostName)
         {
             startInfo.Environment["HNMO_HOST_NAME"] = sanitizedHostName!;
         }
 
-        if (normalizedRealm is not null)
+        if (needsEnvironment && normalizedRealm is not null)
         {
             startInfo.Environment[GameLauncher.RealmVariable] = normalizedRealm;
         }
@@ -271,14 +276,31 @@ public class Launcher : ILauncher
 
         try
         {
-            var process = this.ProcessStarter(CreateStartInfo(
-                this.MainExePath!,
-                clientHost,
-                this.HostPort,
-                this.LoginUsername,
-                this.LoginTicket,
-                this.HostName,
-                this.Realm));
+            Process? process;
+            try
+            {
+                process = this.ProcessStarter(CreateStartInfo(
+                    this.MainExePath!,
+                    clientHost,
+                    this.HostPort,
+                    this.LoginUsername,
+                    this.LoginTicket,
+                    this.HostName,
+                    this.Realm));
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 740 && string.IsNullOrWhiteSpace(this.LoginTicket))
+            {
+                process = this.ProcessStarter(CreateStartInfo(
+                    this.MainExePath!,
+                    clientHost,
+                    this.HostPort,
+                    loginUsername: null,
+                    loginTicket: null,
+                    this.HostName,
+                    this.Realm,
+                    forceShellExecute: true));
+            }
+
             if (process is null)
             {
                 this.ShowError("LaunchFailedNull");
