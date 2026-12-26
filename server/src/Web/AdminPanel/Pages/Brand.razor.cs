@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -29,6 +31,9 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public partial class Brand : ComponentBase
 {
+    [Inject]
+    private ILogger<Brand> Logger { get; set; } = null!;
+
     private readonly List<string> _errors = [];
     private HostBrandSettings _brand = new();
     private string _existingAdminLogoUrl = string.Empty;
@@ -354,8 +359,8 @@ public partial class Brand : ComponentBase
         }
         catch (HostSettingsUnreadableException ex)
         {
-            this._errors.Add(AdminHostError.ForHost(ex, null));
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, null));
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

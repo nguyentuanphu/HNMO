@@ -1,3 +1,5 @@
+@inject ILogger<AccountLoginName> Logger
+@using Microsoft.Extensions.Logging
 @* The login name of an account on its page (i404). It is in the data of all seasons, so it's no field of the form: the
    host asks for another one here, and the next start of HNMO changes it everywhere, after a backup. *@
 @using System.Globalization
@@ -160,7 +162,7 @@
         }
         catch (Exception ex) when (ex is AdminOperationException or System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
         {
-            this._error = (AdminHostError.ForHost(ex, null), AdminHostError.ForHost(ex, null));
+            this._error = (AdminHostError.ForHost(ex, this.Logger), AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

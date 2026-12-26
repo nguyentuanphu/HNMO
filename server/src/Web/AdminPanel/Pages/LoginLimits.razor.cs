@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System.Globalization;
 using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
@@ -23,6 +25,9 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public partial class LoginLimits : ComponentBase
 {
+    [Inject]
+    private ILogger<LoginLimits> Logger { get; set; } = null!;
+
     private LoginLimitsSettings _settings = new();
     private string _newExceptionIp = string.Empty;
     private int _newExceptionLimit = 8;
@@ -140,7 +145,7 @@ public partial class LoginLimits : ComponentBase
         catch (Exception ex) when (ex is InvalidOperationException or JsonException or NotSupportedException)
         {
             this._hasPersistenceStatus = false;
-            this._statusError = AdminHostError.ForHost(ex, null);
+            this._statusError = AdminHostError.ForHost(ex, this.Logger);
         }
     }
 
@@ -238,8 +243,8 @@ public partial class LoginLimits : ComponentBase
         {
             await this.LoadAntiCheatStatusAsync().ConfigureAwait(true);
             this.ReportError(L(
-                AdminHostError.ForHost(ex, null),
-                AdminHostError.ForHost(ex, null)));
+                AdminHostError.ForHost(ex, this.Logger),
+                AdminHostError.ForHost(ex, this.Logger)));
         }
         finally
         {

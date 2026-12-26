@@ -1,3 +1,5 @@
+@inject ILogger<Servers> Logger
+@using Microsoft.Extensions.Logging
 ﻿@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @page "/servers"
 
@@ -314,8 +316,8 @@ else if (this._plainServers.Count > 0)
             }
 
             this._plainLoadError = true;
-            this._plainErrorMessage = AdminHostError.ForHost(ex, null);
-            this._toastService?.ShowError(AdminHostError.ForHost(ex, null));
+            this._plainErrorMessage = AdminHostError.ForHost(ex, this.Logger);
+            this._toastService?.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -341,7 +343,7 @@ else if (this._plainServers.Count > 0)
         }
         catch (Exception ex)
         {
-            this._toastService?.ShowError(AdminHostError.ForHost(ex, null));
+            this._toastService?.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

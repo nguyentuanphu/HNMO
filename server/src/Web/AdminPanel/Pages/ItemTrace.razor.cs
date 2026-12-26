@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System.Globalization;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Interfaces;
@@ -15,6 +17,9 @@ using Microsoft.AspNetCore.Components;
 /// </summary>
 public partial class ItemTrace : ComponentBase
 {
+    [Inject]
+    private ILogger<ItemTrace> Logger { get; set; } = null!;
+
     private string _query = string.Empty;
     private string? _searchError;
     private List<TraceResult> _results = [];
@@ -61,7 +66,7 @@ public partial class ItemTrace : ComponentBase
         }
         catch (Exception ex)
         {
-            this._searchError = this.L("The trace could not be read: ", "Không đọc được dữ liệu truy vết: ") + AdminHostError.ForHost(ex, null);
+            this._searchError = this.L("The trace could not be read: ", "Không đọc được dữ liệu truy vết: ") + AdminHostError.ForHost(ex, this.Logger);
         }
         finally
         {

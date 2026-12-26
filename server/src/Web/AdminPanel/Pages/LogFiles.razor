@@ -238,7 +238,7 @@
         };
     }
 
-    private static List<string> ReadLastLines(string path, int maxLines, out string? rawErrorDetail)
+    private static List<string> ReadLastLines(string path, int maxLines, ILogger logger, out string? rawErrorDetail)
     {
         rawErrorDetail = null;
         var lines = new List<string>();
@@ -268,7 +268,7 @@
         }
         catch (Exception ex)
         {
-            var hostMessage = AdminHostError.ForHost(ex);
+            var hostMessage = AdminHostError.ForHost(ex, logger);
             var scrubbed = FolderSeatStatus.ScrubPaths(hostMessage, path, Path.GetDirectoryName(path));
             if (!string.Equals(scrubbed, hostMessage, StringComparison.Ordinal))
             {
@@ -409,7 +409,7 @@
         this._selectedFile = fileInfo;
         this._lastFileLength = fileInfo.Length;
         this._lastFileWriteTime = fileInfo.LastWriteTimeUtc;
-        this._logLines = ReadLastLines(fileInfo.FullName, MaxLogLinesToRead, out var rawErrorDetail);
+        this._logLines = ReadLastLines(fileInfo.FullName, MaxLogLinesToRead, this.Logger, out var rawErrorDetail);
         this._readErrorDetail = this.IsHostComputer ? rawErrorDetail : null;
         this.UpdateFilteredLines();
     }

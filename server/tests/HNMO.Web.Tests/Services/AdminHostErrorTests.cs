@@ -94,6 +94,14 @@ public sealed class AdminHostErrorTests
 
                     offenders.Add($"{Path.GetRelativePath(root, file)}:{i + 1}: {line.Trim()}");
                 }
+
+                for (var i = 0; i < lines.Length; i++)
+                {
+                    if (Regex.IsMatch(lines[i], @"AdminHostError\.ForHost\([^)]*,\s*null\b"))
+                    {
+                        offenders.Add($"{Path.GetRelativePath(root, file)}:{i + 1}: null logger passed to AdminHostError.ForHost");
+                    }
+                }
             }
         }
 

@@ -22,22 +22,22 @@ public static class AdminHostError
     /// Logs <paramref name="ex"/> and returns a plain EN/VI message for the host, or the server's
     /// intentional <see cref="AdminOperationException.Message"/> when applicable.
     /// </summary>
-    public static string ForHost(Exception ex, ILogger? logger, string actionContext, string fallbackEn, string fallbackVi)
+    public static string ForHost(Exception ex, ILogger logger, string actionContext, string fallbackEn, string fallbackVi)
     {
         if (ex is AdminOperationException)
         {
-            logger?.LogWarning(ex, "{Action}: {Reason}", actionContext, ex.Message);
+            logger.LogWarning(ex, "{Action}: {Reason}", actionContext, ex.Message);
             return ex.Message;
         }
 
-        logger?.LogError(ex, "{Action}", actionContext);
+        logger.LogError(ex, "{Action}", actionContext);
         return IsVi ? fallbackVi : fallbackEn;
     }
 
     /// <summary>
     /// Logs <paramref name="ex"/> and returns a default plain EN/VI action-failed message for the host.
     /// </summary>
-    public static string ForHost(Exception ex, ILogger? logger = null, string actionContext = "Admin panel action failed") =>
+    public static string ForHost(Exception ex, ILogger logger, string actionContext = "Admin panel action failed") =>
         ForHost(
             ex,
             logger,

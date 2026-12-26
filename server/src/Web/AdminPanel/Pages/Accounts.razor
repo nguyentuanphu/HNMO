@@ -1,3 +1,5 @@
+@inject ILogger<Accounts> Logger
+@using Microsoft.Extensions.Logging
 ﻿@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @page "/accounts"
 @using HNMO.Web.AdminPanel.Services
@@ -255,7 +257,7 @@
         }
         catch (Exception ex)
         {
-            this._toastService.ShowError(AdminHostError.ForHost(ex, null));
+            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -274,7 +276,7 @@
         }
         catch (Exception ex)
         {
-            this._toastService.ShowError(AdminHostError.ForHost(ex, null));
+            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -313,7 +315,7 @@
         }
         catch (Exception ex)
         {
-            this._toastService.ShowError(AdminHostError.ForHost(ex, null));
+            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -332,7 +334,7 @@
         }
         catch (Exception ex)
         {
-            this._toastService.ShowError(AdminHostError.ForHost(ex, null));
+            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -376,7 +378,7 @@
         }
         catch (Exception ex)
         {
-            this._toastService.ShowError(AdminHostError.ForHost(ex, null));
+            this._toastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

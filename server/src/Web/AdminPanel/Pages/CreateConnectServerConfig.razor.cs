@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System.ComponentModel.DataAnnotations;
 using HNMO.Web.AdminPanel.Services;
 using System.Threading;
@@ -21,6 +23,9 @@ using Microsoft.AspNetCore.Components;
 /// </summary>
 public partial class CreateConnectServerConfig : ComponentBase, IAsyncDisposable
 {
+    [Inject]
+    private ILogger<CreateConnectServerConfig> Logger { get; set; } = null!;
+
     private Task? _loadTask;
     private CancellationTokenSource? _disposeCts;
 
@@ -188,7 +193,7 @@ public partial class CreateConnectServerConfig : ComponentBase, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, null));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

@@ -1,3 +1,5 @@
+@inject ILogger<SharedAccountCard> Logger
+@using Microsoft.Extensions.Logging
 @* The values of an account which belong to all seasons, in the account editor of the Season 9, Arena and Classic panels.
    They are shown from the shared account and changed only there, by the audited account operations: each sign-in copies
    them over the season's own ones, so a change of the season's copy would be lost. *@
@@ -198,7 +200,7 @@
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, null));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

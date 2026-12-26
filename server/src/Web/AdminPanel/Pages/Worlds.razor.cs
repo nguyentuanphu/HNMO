@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System.Globalization;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Persistence.Worlds;
@@ -15,6 +17,9 @@ using Microsoft.AspNetCore.Components;
 /// </summary>
 public partial class Worlds
 {
+    [Inject]
+    private ILogger<Worlds> Logger { get; set; } = null!;
+
     private static readonly TimeZoneInfo SydneyZone = ResolveSydneyZone();
 
     private WorldTemplateCreateRequest _newWorld = new();
@@ -127,7 +132,7 @@ public partial class Worlds
 
             this._loadError = true;
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, null);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
         }
         finally
         {
@@ -187,7 +192,7 @@ public partial class Worlds
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, null);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
         }
     }
 
@@ -205,7 +210,7 @@ public partial class Worlds
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, null);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
         }
     }
     private async Task CreateWorldAsync()
@@ -236,7 +241,7 @@ public partial class Worlds
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, null);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
         }
     }
 }

@@ -1,3 +1,5 @@
+@inject ILogger<GlobalMessageForm> Logger
+@using Microsoft.Extensions.Logging
 @using HNMO.Web.AdminPanel.Services
 @using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @using HNMO.Web.AdminPanel.Operations
@@ -123,7 +125,7 @@
             catch (Exception ex)
             {
                 // Per-server catch so one failing server does not abort the broadcast to the rest.
-                this.ToastService.ShowError(AdminHostError.ForHost(ex, null));
+                this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
             }
         }
 

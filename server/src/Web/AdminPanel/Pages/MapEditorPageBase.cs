@@ -32,6 +32,7 @@ using Microsoft.JSInterop;
 public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
     where TEditor : IComponent
 {
+
     private List<GameMapDefinition>? _maps;
     private CancellationTokenSource? _disposeCts;
     private IContext? _context;
@@ -265,7 +266,7 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
                     this.Logger.LogError(
                         ex,
                         "Could not load game maps: {Message}{NewLine}{StackTrace}",
-                        AdminHostError.ForHost(ex, null),
+                        AdminHostError.ForHost(ex, this.Logger),
                         Environment.NewLine,
                         ex.StackTrace);
 
@@ -308,7 +309,7 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error during saving");
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, null));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
     }
 

@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System.Globalization;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.GameLogic.PlugIns.Moderation;
@@ -13,6 +15,9 @@ using Microsoft.AspNetCore.Components;
 /// <summary>Admin Panel page for managing timed/permanent bans, chat mutes, and salted network/device bans (ROADMAP 14.16).</summary>
 public partial class BanManager
 {
+    [Inject]
+    private ILogger<BanManager> Logger { get; set; } = null!;
+
     private readonly Dictionary<string, string> _unbanReasons = new(StringComparer.Ordinal);
     private IReadOnlyList<BanRecord> _records = Array.Empty<BanRecord>();
     private int _total;
@@ -98,7 +103,7 @@ public partial class BanManager
 
             this._loadError = true;
             this._statusError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, null);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
         }
         finally
         {
@@ -144,7 +149,7 @@ public partial class BanManager
         catch (Exception ex)
         {
             this._statusError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, null);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
         }
         finally
         {
@@ -173,7 +178,7 @@ public partial class BanManager
         catch (Exception ex)
         {
             this._statusError = true;
-            this._statusMessage = AdminHostError.ForHost(ex, null);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
         }
         finally
         {
