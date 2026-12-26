@@ -361,7 +361,7 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
         }
         catch (ValidationException ex)
         {
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, null));
         }
         catch (ObjectDisposedException)
         {
@@ -371,7 +371,7 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
         catch (Exception ex)
         {
             this.Logger?.LogError(ex, $"Error during saving {this.Id}");
-            var text = string.Format(Resources.UnexpectedErrorOccurred, ex.Message);
+            var text = AdminHostError.ForHost(ex, null);
             this.ToastService.ShowError(text);
         }
     }

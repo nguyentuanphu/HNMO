@@ -268,10 +268,11 @@
         }
         catch (Exception ex)
         {
-            var scrubbed = FolderSeatStatus.ScrubPaths(ex.Message, path, Path.GetDirectoryName(path));
-            if (!string.Equals(scrubbed, ex.Message, StringComparison.Ordinal))
+            var hostMessage = AdminHostError.ForHost(ex);
+            var scrubbed = FolderSeatStatus.ScrubPaths(hostMessage, path, Path.GetDirectoryName(path));
+            if (!string.Equals(scrubbed, hostMessage, StringComparison.Ordinal))
             {
-                rawErrorDetail = ex.Message;
+                rawErrorDetail = hostMessage;
             }
 
             lines.Add(string.Format(Resources.LogReadError, scrubbed));

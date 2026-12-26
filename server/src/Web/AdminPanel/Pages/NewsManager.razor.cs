@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.News;
 using HNMO.Persistence;
@@ -96,7 +97,7 @@ public partial class NewsManager : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Failed to load news posts.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -159,7 +160,7 @@ public partial class NewsManager : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error saving news settings.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -220,8 +221,8 @@ public partial class NewsManager : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error saving news post.");
-            this._formError = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this._formError = AdminHostError.ForHost(ex, this.Logger);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -248,7 +249,7 @@ public partial class NewsManager : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -272,7 +273,7 @@ public partial class NewsManager : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

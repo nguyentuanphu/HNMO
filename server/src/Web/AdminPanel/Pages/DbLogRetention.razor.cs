@@ -255,7 +255,7 @@ public partial class DbLogRetention : ComponentBase
         }
         catch (Exception ex)
         {
-            this.SetError(ex.Message, saveDir);
+            this.SetError(AdminHostError.ForHost(ex, null), saveDir);
         }
         finally
         {

@@ -354,8 +354,8 @@ public partial class Brand : ComponentBase
         }
         catch (HostSettingsUnreadableException ex)
         {
-            this._errors.Add(ex.Message);
-            this.ToastService.ShowError(ex.Message);
+            this._errors.Add(AdminHostError.ForHost(ex, null));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, null));
         }
         finally
         {

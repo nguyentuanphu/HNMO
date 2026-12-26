@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.Persistence;
@@ -177,7 +178,7 @@ public partial class JewelBank : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error loading Jewel Bank settings.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -209,7 +210,7 @@ public partial class JewelBank : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error loading Jewel Bank balances of an account.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
     }
 
@@ -239,7 +240,7 @@ public partial class JewelBank : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error importing Jewel Bank JSON data.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -270,7 +271,7 @@ public partial class JewelBank : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error saving Jewel Bank settings.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Threading;
 using HNMO.GameLogic.PlugIns.GmManager;
 using HNMO.Interfaces;
@@ -172,7 +173,7 @@ public partial class GmManager
             }
 
             this._loadError = true;
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, null);
         }
         finally
         {
@@ -193,7 +194,7 @@ public partial class GmManager
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, null);
         }
         finally
         {
@@ -221,7 +222,7 @@ public partial class GmManager
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, null);
         }
         finally
         {
@@ -243,7 +244,7 @@ public partial class GmManager
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, null);
 
             // The permissions may be withdrawn already, although the status of the character couldn't be lowered.
             await this.ReloadAsync().ConfigureAwait(true);

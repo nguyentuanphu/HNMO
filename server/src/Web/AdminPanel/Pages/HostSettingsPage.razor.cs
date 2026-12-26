@@ -353,7 +353,7 @@ public partial class HostSettingsPage
         }
         catch (Exception ex)
         {
-            this._errors.Add(ex.Message);
+            this._errors.Add(AdminHostError.ForHost(ex, null));
         }
     }
 
@@ -435,7 +435,7 @@ public partial class HostSettingsPage
         }
         catch (Exception ex)
         {
-            this._errors.Add(ex.Message);
+            this._errors.Add(AdminHostError.ForHost(ex, null));
         }
     }
 

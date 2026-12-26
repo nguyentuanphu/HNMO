@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Interfaces;
 using Microsoft.AspNetCore.Components;
 
@@ -60,7 +61,7 @@ public partial class ItemTrace : ComponentBase
         }
         catch (Exception ex)
         {
-            this._searchError = this.L("The trace could not be read: ", "Không đọc được dữ liệu truy vết: ") + ex.Message;
+            this._searchError = this.L("The trace could not be read: ", "Không đọc được dữ liệu truy vết: ") + AdminHostError.ForHost(ex, null);
         }
         finally
         {

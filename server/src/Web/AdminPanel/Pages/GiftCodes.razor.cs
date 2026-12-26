@@ -346,7 +346,7 @@ public partial class GiftCodes : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error loading the gift codes configuration.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -381,7 +381,7 @@ public partial class GiftCodes : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error saving the gift codes settings.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -571,7 +571,7 @@ public partial class GiftCodes : ComponentBase
         }
         catch (InvalidOperationException ex)
         {
-            this._errors.Add(ex.Message);
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger));
         }
     }
 

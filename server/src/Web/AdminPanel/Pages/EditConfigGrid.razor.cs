@@ -449,7 +449,7 @@ public partial class EditConfigGrid : ComponentBase, IAsyncDisposable
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error duplicating {viewModelName}.", viewModel.Name);
-            this.ToastService.ShowError(string.Format(Resources.ErrorDuplicating, viewModel.Name, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
     }
 

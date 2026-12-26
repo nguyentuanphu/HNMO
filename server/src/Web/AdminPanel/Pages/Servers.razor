@@ -314,8 +314,8 @@ else if (this._plainServers.Count > 0)
             }
 
             this._plainLoadError = true;
-            this._plainErrorMessage = ex.Message;
-            this._toastService?.ShowError(ex.Message);
+            this._plainErrorMessage = AdminHostError.ForHost(ex, null);
+            this._toastService?.ShowError(AdminHostError.ForHost(ex, null));
         }
         finally
         {
@@ -341,7 +341,7 @@ else if (this._plainServers.Count > 0)
         }
         catch (Exception ex)
         {
-            this._toastService?.ShowError(ex.Message);
+            this._toastService?.ShowError(AdminHostError.ForHost(ex, null));
         }
         finally
         {

@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
@@ -226,7 +227,7 @@ public partial class ArenaSettings : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error loading the Arena configuration.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -419,7 +420,7 @@ public partial class ArenaSettings : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error saving the Arena configuration.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

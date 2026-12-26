@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.GameLogic.PlugIns.Moderation;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Components;
@@ -97,7 +98,7 @@ public partial class BanManager
 
             this._loadError = true;
             this._statusError = true;
-            this._statusMessage = ex.Message;
+            this._statusMessage = AdminHostError.ForHost(ex, null);
         }
         finally
         {
@@ -143,7 +144,7 @@ public partial class BanManager
         catch (Exception ex)
         {
             this._statusError = true;
-            this._statusMessage = ex.Message;
+            this._statusMessage = AdminHostError.ForHost(ex, null);
         }
         finally
         {
@@ -172,7 +173,7 @@ public partial class BanManager
         catch (Exception ex)
         {
             this._statusError = true;
-            this._statusMessage = ex.Message;
+            this._statusMessage = AdminHostError.ForHost(ex, null);
         }
         finally
         {

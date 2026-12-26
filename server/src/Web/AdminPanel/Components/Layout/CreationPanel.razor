@@ -1,3 +1,4 @@
+@using HNMO.Web.AdminPanel.Services
 @* <copyright file="CreationPanel.razor" company="HNMO">
    Licensed under the MIT License. See LICENSE file in the project root for full license information.
    </copyright> *@
@@ -61,7 +62,7 @@
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(string.Format(Resources.CouldNotSaveEntry, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, null));
         }
     }
 

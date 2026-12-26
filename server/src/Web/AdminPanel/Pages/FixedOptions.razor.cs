@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
@@ -196,7 +197,7 @@ public partial class FixedOptions : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error loading Fixed Item Options configuration.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -241,7 +242,7 @@ public partial class FixedOptions : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error saving Fixed Item Options settings.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

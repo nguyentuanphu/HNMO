@@ -436,7 +436,7 @@ public partial class SeasonsPage : IDisposable
         }
         catch (HostSettingsUnreadableException ex)
         {
-            this._errors.Add(ex.Message);
+            this._errors.Add(AdminHostError.ForHost(ex, null));
             return;
         }
 
@@ -477,7 +477,7 @@ public partial class SeasonsPage : IDisposable
         }
         catch (HostSettingsUnreadableException ex)
         {
-            this._errors.Add(ex.Message);
+            this._errors.Add(AdminHostError.ForHost(ex, null));
             return;
         }
 
@@ -575,7 +575,7 @@ public partial class SeasonsPage : IDisposable
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
             // The switches on the page keep showing what is in the file.
-            this._errors.Add(ex.Message);
+            this._errors.Add(AdminHostError.ForHost(ex, null));
             return;
         }
 
@@ -677,8 +677,8 @@ public partial class SeasonsPage : IDisposable
         {
             this._statusMessage = null;
             this._errors.Add(isVi
-                ? $"Không kết nối được trình khởi chạy để khởi động lại {displayName} ({ex.Message})."
-                : $"Could not reach launcher to restart {displayName} ({ex.Message}).");
+                ? AdminHostError.ForHost(ex, null)
+                : AdminHostError.ForHost(ex, null));
         }
     }
 
@@ -987,7 +987,7 @@ public partial class SeasonsPage : IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            this._errors.Add(L($"Could not reach the launcher ({ex.Message}).", $"Không kết nối được trình khởi chạy ({ex.Message})."));
+            this._errors.Add(L(AdminHostError.ForHost(ex, null), AdminHostError.ForHost(ex, null)));
         }
     }
 

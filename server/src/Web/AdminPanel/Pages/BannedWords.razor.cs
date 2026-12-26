@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.Persistence;
@@ -220,7 +221,7 @@ public partial class BannedWords : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error loading Banned Words configuration.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -253,7 +254,7 @@ public partial class BannedWords : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error saving Banned Words settings.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

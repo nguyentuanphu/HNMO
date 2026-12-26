@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.ComponentModel.DataAnnotations;
+using HNMO.Web.AdminPanel.Services;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
@@ -187,7 +188,7 @@ public partial class CreateConnectServerConfig : ComponentBase, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, null));
         }
         finally
         {

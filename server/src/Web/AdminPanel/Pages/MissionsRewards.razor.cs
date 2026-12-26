@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Text.Json;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.Persistence;
@@ -247,7 +248,7 @@ public partial class MissionsRewards : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error loading the missions configuration.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -298,7 +299,7 @@ public partial class MissionsRewards : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error saving the missions configuration.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

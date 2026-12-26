@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
@@ -106,7 +107,7 @@ public partial class CharacterTools
             }
 
             this._loadError = true;
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, null);
         }
         finally
         {
@@ -129,7 +130,7 @@ public partial class CharacterTools
         catch (Exception ex)
         {
             this._snapshot = null;
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, null);
         }
         finally
         {
@@ -161,7 +162,7 @@ public partial class CharacterTools
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, null);
         }
         finally
         {
@@ -188,7 +189,7 @@ public partial class CharacterTools
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, null);
         }
         finally
         {
@@ -213,7 +214,7 @@ public partial class CharacterTools
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, null);
         }
         finally
         {
@@ -240,7 +241,7 @@ public partial class CharacterTools
         }
         catch (Exception ex)
         {
-            this._error = ex.Message;
+            this._error = AdminHostError.ForHost(ex, null);
         }
         finally
         {

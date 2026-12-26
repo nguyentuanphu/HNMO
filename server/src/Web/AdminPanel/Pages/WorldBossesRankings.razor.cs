@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using HNMO.DataModel.Configuration;
@@ -281,7 +282,7 @@ public partial class WorldBossesRankings : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error loading the world bosses configuration.");
-            this.ToastService.ShowError(string.Format(CultureInfo.CurrentCulture, Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -387,7 +388,7 @@ public partial class WorldBossesRankings : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error spawning the world boss {Boss}.", boss.Id);
-            this.ToastService.ShowError(string.Format(CultureInfo.CurrentCulture, Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
     }
 
@@ -421,7 +422,7 @@ public partial class WorldBossesRankings : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error saving the world bosses configuration.");
-            this.ToastService.ShowError(string.Format(CultureInfo.CurrentCulture, Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

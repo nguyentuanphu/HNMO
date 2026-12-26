@@ -160,7 +160,7 @@
         }
         catch (Exception ex) when (ex is AdminOperationException or System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
         {
-            this._error = ($"That didn't work: {ex.Message}", $"Không thực hiện được: {ex.Message}");
+            this._error = (AdminHostError.ForHost(ex, null), AdminHostError.ForHost(ex, null));
         }
         finally
         {

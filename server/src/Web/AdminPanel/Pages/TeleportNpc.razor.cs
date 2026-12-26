@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.TeleportNpc;
@@ -216,7 +217,7 @@ public partial class TeleportNpc : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error loading Teleport NPC configuration.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -259,7 +260,7 @@ public partial class TeleportNpc : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error saving Teleport NPC settings.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

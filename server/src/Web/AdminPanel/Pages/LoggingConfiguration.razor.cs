@@ -162,7 +162,7 @@ public partial class LoggingConfiguration
         {
             this.Logger.LogError(ex, "Couldn't load the logging configuration from {filePath}.", this.LoggingConfigurationService.FilePath);
             this._settings = null;
-            this._loadError = this.ScrubErrorMessage(ex.Message);
+            this._loadError = this.ScrubErrorMessage(AdminHostError.ForHost(ex, this.Logger));
         }
     }
 
@@ -215,12 +215,12 @@ public partial class LoggingConfiguration
         }
         catch (JsonException ex) when (this._showJson)
         {
-            this.ToastService.ShowError(string.Format(Resources.LoggingConfigurationInvalidJson, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             this.Logger.LogError(ex, "Couldn't save the logging configuration to {filePath}.", this.LoggingConfigurationService.FilePath);
-            var detail = this.ScrubErrorMessage(ex.Message);
+            var detail = this.ScrubErrorMessage(AdminHostError.ForHost(ex, this.Logger));
             this._saveErrorDetail = this.IsHostComputer && !string.Equals(ex.Message, detail, StringComparison.Ordinal) ? ex.Message : null;
             this.ToastService.ShowError(string.Format(Resources.LoggingConfigurationSaveError, detail));
         }

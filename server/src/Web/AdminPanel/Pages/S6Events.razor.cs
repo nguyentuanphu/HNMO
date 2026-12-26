@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
@@ -243,8 +244,8 @@ public partial class S6Events : ComponentBase
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
     }
 
@@ -270,8 +271,8 @@ public partial class S6Events : ComponentBase
         {
             this.Logger.LogError(ex, "Error loading S6Events configuration.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -313,8 +314,8 @@ public partial class S6Events : ComponentBase
             this._switches.TakeBack();
             this.Logger.LogError(ex, "Error saving S6Events configuration.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -355,8 +356,8 @@ public partial class S6Events : ComponentBase
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
     }
 }

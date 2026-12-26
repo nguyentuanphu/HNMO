@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.GameLogic.PlugIns.DuplicateItems;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -82,7 +83,7 @@ public partial class DuplicateItems : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "The duplicate items couldn't be read.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -107,7 +108,7 @@ public partial class DuplicateItems : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "The duplicate scan failed.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -152,7 +153,7 @@ public partial class DuplicateItems : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error saving Duplicate Items settings.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Components;
 
+using HNMO.Web.AdminPanel.Services;
+
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Properties;
@@ -96,7 +98,7 @@ public sealed partial class Install
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error during the installation of the database.");
-            this.ErrorMessage = string.Format(Resources.UnexpectedErrorCheckLogs, ex.Message);
+            this.ErrorMessage = AdminHostError.ForHost(ex, this.Logger);
         }
         finally
         {

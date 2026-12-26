@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.Community;
@@ -367,7 +368,7 @@ public partial class Community : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error loading the community configuration.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -460,7 +461,7 @@ public partial class Community : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Error saving the community configuration.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

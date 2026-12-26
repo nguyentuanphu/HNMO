@@ -106,7 +106,7 @@ public partial class TeamPermissions : ComponentBase
         {
             this._teamUnavailable = true;
             this._statusError = true;
-            this._statusMessage = ex.Message;
+            this._statusMessage = AdminHostError.ForHost(ex, null);
         }
         finally
         {

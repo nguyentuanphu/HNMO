@@ -1,0 +1,113 @@
+// <copyright file="AdminHostErrorTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.Services;
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+
+/// <summary>
+/// Verifies <see cref="AdminHostError"/> bilingual formatting and guards Admin Panel UI files
+/// against exposing raw technical <c>ex.Message</c> strings to the host.
+/// </summary>
+[TestFixture]
+public sealed class AdminHostErrorTests
+{
+    [Test]
+    public void ForHost_ReturnsBilingualPlainMessageForTechnicalExceptions_AndPreservesAdminOperationException()
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            var techEx = new InvalidOperationException("NpgsqlException: connection refused at 127.0.0.1:5432");
+            var hostEx = new AdminOperationException("Supply one exact character name.", AdminOperationErrorKind.InvalidInput);
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            Assert.That(AdminHostError.ForHost(techEx, NullLogger.Instance), Does.Not.Contain("NpgsqlException"));
+            Assert.That(AdminHostError.ForHost(hostEx, NullLogger.Instance), Is.EqualTo("Supply one exact character name."));
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            Assert.That(AdminHostError.ForHost(techEx, NullLogger.Instance), Does.Contain("Không thể thực hiện"));
+            Assert.That(AdminHostError.ForHost(hostEx, NullLogger.Instance), Is.EqualTo("Supply one exact character name."));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    [Test]
+    public void AdminPanelUi_DoesNotExposeRawExceptionMessagesToHost()
+    {
+        var root = FindRepoRoot();
+        var uiDirs = new[]
+        {
+            Path.Combine(root, "server", "src", "Web", "AdminPanel", "Pages"),
+            Path.Combine(root, "server", "src", "Web", "AdminPanel", "Components"),
+        };
+
+        var offenders = new List<string>();
+        foreach (var dir in uiDirs)
+        {
+            foreach (var file in Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories))
+            {
+                if (!file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !file.EndsWith(".razor", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (file.Contains("NetworkAnalyzer", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var lines = File.ReadAllLines(file);
+                for (var i = 0; i < lines.Length; i++)
+                {
+                    var line = lines[i];
+                    if (!line.Contains("ex.Message", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    if (Regex.IsMatch(line, @"Log(Error|Warning|Information|Debug)|ScrubEditorError|IsHostComputer"))
+                    {
+                        continue;
+                    }
+
+                    var start = Math.Max(0, i - 6);
+                    var ctx = string.Join('\n', lines[start..(i + 1)]);
+                    if (Regex.IsMatch(ctx, @"catch\s*\(\s*(AdminOperationException|CashShopBannerRefusedException)\b")
+                        && !Regex.IsMatch(ctx, @"catch\s*\(\s*Exception\b"))
+                    {
+                        continue;
+                    }
+
+                    offenders.Add($"{Path.GetRelativePath(root, file)}:{i + 1}: {line.Trim()}");
+                }
+            }
+        }
+
+        Assert.That(offenders, Is.Empty, "Found raw ex.Message in Admin Panel UI:\n" + string.Join('\n', offenders));
+    }
+
+    private static string FindRepoRoot()
+    {
+        var dir = TestContext.CurrentContext.TestDirectory;
+        while (dir is not null && !Directory.Exists(Path.Combine(dir, "server", "src", "Web", "AdminPanel")))
+        {
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+
+        return dir ?? throw new InvalidOperationException("Could not locate repository root.");
+    }
+}

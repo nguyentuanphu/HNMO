@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.AntiCheat;
@@ -95,8 +96,8 @@ public partial class AntiCheat : ComponentBase
         {
             this.Logger.LogError(ex, "Error loading AntiCheat configuration.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -137,8 +138,8 @@ public partial class AntiCheat : ComponentBase
         {
             this.Logger.LogError(ex, "Error saving AntiCheat configuration.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

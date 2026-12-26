@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System;
+using HNMO.Web.AdminPanel.Services;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -211,8 +212,8 @@ public partial class S9Events : ComponentBase
         {
             this.Logger.LogError(ex, "Error loading Season 9 event settings.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -257,8 +258,8 @@ public partial class S9Events : ComponentBase
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
     }
 
@@ -290,8 +291,8 @@ public partial class S9Events : ComponentBase
             this._switches.TakeBack();
             this.Logger.LogError(ex, "Error saving Season 9 event settings.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

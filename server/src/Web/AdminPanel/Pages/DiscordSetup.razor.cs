@@ -351,7 +351,7 @@ public partial class DiscordSetup : IDisposable
         }
         catch (Exception ex) when (ex is IOException or JsonException or FormatException or UnauthorizedAccessException or InvalidOperationException)
         {
-            var redacted = this.Redact(ex.Message);
+            var redacted = this.Redact(AdminHostError.ForHost(ex, this.Logger));
             this.Logger.LogError("Couldn't load the Discord settings from {filePath}: {error}", this.ConfigurationService.FilePath, this.Redact(ex));
             this._settings = null;
             this._loadError = this.ScrubErrorMessage(redacted);
@@ -469,7 +469,7 @@ public partial class DiscordSetup : IDisposable
         }
         catch (Exception ex) when (ex is IOException or JsonException or FormatException or UnauthorizedAccessException or InvalidOperationException)
         {
-            var redacted = this.Redact(ex.Message);
+            var redacted = this.Redact(AdminHostError.ForHost(ex, this.Logger));
             var detail = this.ScrubErrorMessage(redacted);
             var errorText = string.Format(Resources.DiscordSaveError, detail);
             this._applyStatus = errorText;
@@ -809,7 +809,7 @@ public partial class DiscordSetup : IDisposable
         catch (Exception ex)
         {
             this.Logger.LogError("Couldn't remove the binding of the Discord channel {channelId}: {error}", channelId, this.Redact(ex));
-            this.ToastService.ShowError(this.Redact(ex.Message));
+            this.ToastService.ShowError(this.Redact(AdminHostError.ForHost(ex, this.Logger)));
         }
 
         await this.LoadChatBindingsAsync().ConfigureAwait(true);
@@ -830,7 +830,7 @@ public partial class DiscordSetup : IDisposable
         catch (Exception ex)
         {
             this.Logger.LogError("Error when testing the Discord category {category}: {error}", category, this.Redact(ex));
-            this._testResults[category] = new DiscordTestResult(DiscordTestOutcome.Failed, this.Redact(ex.Message));
+            this._testResults[category] = new DiscordTestResult(DiscordTestOutcome.Failed, this.Redact(AdminHostError.ForHost(ex, this.Logger)));
         }
         finally
         {
@@ -853,7 +853,7 @@ public partial class DiscordSetup : IDisposable
         catch (Exception ex)
         {
             this.Logger.LogError("Error when checking the Discord server: {error}", this.Redact(ex));
-            this.ToastService.ShowError(this.Redact(ex.Message));
+            this.ToastService.ShowError(this.Redact(AdminHostError.ForHost(ex, this.Logger)));
         }
         finally
         {
@@ -882,7 +882,7 @@ public partial class DiscordSetup : IDisposable
         catch (Exception ex)
         {
             this.Logger.LogError("Error when setting up the Discord server {serverId}: {error}", discordServerId, this.Redact(ex));
-            this.ToastService.ShowError(this.Redact(ex.Message));
+            this.ToastService.ShowError(this.Redact(AdminHostError.ForHost(ex, this.Logger)));
         }
         finally
         {

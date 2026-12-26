@@ -198,7 +198,7 @@
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.ToastService.ShowError(ex is AdminOperationException ? ex.Message : string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, null));
         }
         finally
         {

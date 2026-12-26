@@ -1,3 +1,4 @@
+@using HNMO.Web.AdminPanel.Services
 @using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @using HNMO.Web.AdminPanel.Operations
 @inject ServerWriteOperations Operations
@@ -122,7 +123,7 @@
             catch (Exception ex)
             {
                 // Per-server catch so one failing server does not abort the broadcast to the rest.
-                this.ToastService.ShowError(string.Format(Resources.GlobalMessageSendFailed, server.Description, ex.Message));
+                this.ToastService.ShowError(AdminHostError.ForHost(ex, null));
             }
         }
 

@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.AntiCheat;
@@ -139,7 +140,7 @@ public partial class LoginLimits : ComponentBase
         catch (Exception ex) when (ex is InvalidOperationException or JsonException or NotSupportedException)
         {
             this._hasPersistenceStatus = false;
-            this._statusError = ex.Message;
+            this._statusError = AdminHostError.ForHost(ex, null);
         }
     }
 
@@ -237,8 +238,8 @@ public partial class LoginLimits : ComponentBase
         {
             await this.LoadAntiCheatStatusAsync().ConfigureAwait(true);
             this.ReportError(L(
-                $"Settings were saved to login-limits.json only, but Anti-Cheat enforcement could not be enabled: {ex.Message}",
-                $"Đã lưu cài đặt vào login-limits.json, nhưng không thể bật thực thi Anti-Cheat: {ex.Message}"));
+                AdminHostError.ForHost(ex, null),
+                AdminHostError.ForHost(ex, null)));
         }
         finally
         {

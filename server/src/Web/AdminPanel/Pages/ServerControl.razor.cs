@@ -382,7 +382,7 @@ public partial class ServerControl : ComponentBase, IDisposable
             if (this._status is null)
             {
                 this._launcherUnreachable = true;
-                this.LogLauncherUnreachable(ex.Message);
+                this.LogLauncherUnreachable(AdminHostError.ForHost(ex, null));
             }
         }
     }

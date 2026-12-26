@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System;
+using HNMO.Web.AdminPanel.Services;
 using System.Globalization;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
@@ -177,8 +178,8 @@ public partial class S9Systems : ComponentBase
         {
             this.Logger.LogError(ex, "Error loading Season 9 systems settings.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {
@@ -489,8 +490,8 @@ public partial class S9Systems : ComponentBase
         {
             this._statusIsError = true;
             this._statusMessage = this.T(
-                $"The Season 9 tables couldn't be read: {ex.Message}",
-                $"Không đọc được bảng Season 9: {ex.Message}");
+                AdminHostError.ForHost(ex, this.Logger),
+                AdminHostError.ForHost(ex, this.Logger));
             this.ToastService.ShowError(this._statusMessage);
             this._isSaving = false;
             return false;
@@ -531,8 +532,8 @@ public partial class S9Systems : ComponentBase
         {
             this.Logger.LogError(ex, "Error saving Season 9 systems settings.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this._statusMessage = AdminHostError.ForHost(ex, this.Logger);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger));
         }
         finally
         {

@@ -222,7 +222,7 @@ public partial class ImportServer : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Dry-run server import failed.");
-            this.SetStatusError(ex.Message, showToast: true);
+            this.SetStatusError(AdminHostError.ForHost(ex, this.Logger), showToast: true);
         }
         finally
         {
@@ -265,7 +265,7 @@ public partial class ImportServer : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Server import apply failed.");
-            this.SetStatusError(ex.Message, showToast: true);
+            this.SetStatusError(AdminHostError.ForHost(ex, this.Logger), showToast: true);
         }
         finally
         {
@@ -306,7 +306,7 @@ public partial class ImportServer : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Undo backup {BackupId} failed.", backupId);
-            this.SetStatusError(ex.Message, showToast: true);
+            this.SetStatusError(AdminHostError.ForHost(ex, this.Logger), showToast: true);
         }
         finally
         {
