@@ -165,7 +165,12 @@ else
                 <table class="table table-sm" id="safety-locks">
                     <thead><tr><th>@T("Item", "Vật phẩm")</th><th>@T("Character", "Nhân vật")</th><th>@T("Locked", "Khóa lúc")</th><th>@T("Unlocks", "Mở khóa lúc")</th><th></th></tr></thead>
                     <tbody>
-                        @foreach (var itemLock in engine.Locks(login, now))
+                        @{ var locks = engine.Locks(login, now).ToList(); }
+                        @if (locks.Count == 0)
+                        {
+                            <tr><td colspan="5" class="text-muted text-center py-2">@T("Locked items for this account appear here once a player locks an item in-game or on the account page.", "Vật phẩm đang khóa của tài khoản này sẽ hiện ở đây khi người chơi khóa đồ trong game hoặc trên trang tài khoản.")</td></tr>
+                        }
+                        @foreach (var itemLock in locks)
                         {
                             <tr class="safety-lock">
                                 <td>@itemLock.Description</td>
@@ -184,7 +189,12 @@ else
                 <table class="table table-sm" id="safety-logins">
                     <thead><tr><th>@T("Time (Sydney)", "Thời gian (Sydney)")</th><th>@T("Address", "Địa chỉ")</th><th>@T("Where", "Nơi")</th><th>@T("Result", "Kết quả")</th></tr></thead>
                     <tbody>
-                        @foreach (var entry in engine.Logins(login, 500))
+                        @{ var logins = engine.Logins(login, 500).ToList(); }
+                        @if (logins.Count == 0)
+                        {
+                            <tr><td colspan="4" class="text-muted text-center py-2">@T("Recent account sign-ins appear here once this account signs in to the game or website.", "Lịch sử đăng nhập của tài khoản sẽ hiện ở đây sau khi đăng nhập vào game hoặc trang web.")</td></tr>
+                        }
+                        @foreach (var entry in logins)
                         {
                             <tr class="safety-login @(entry.Success ? string.Empty : "table-warning")">
                                 <td>@this.Sydney(entry.AtUtc)</td>
@@ -202,7 +212,12 @@ else
                 <table class="table table-sm" id="safety-trades">
                     <thead><tr><th>@T("Time (Sydney)", "Thời gian (Sydney)")</th><th>@T("What", "Loại")</th><th>@T("Character", "Nhân vật")</th><th>@T("With", "Với")</th><th>@T("Gave", "Đã đưa")</th><th>@T("Got", "Đã nhận")</th></tr></thead>
                     <tbody>
-                        @foreach (var trade in engine.Trades(login, 1000))
+                        @{ var trades = engine.Trades(login, 1000).ToList(); }
+                        @if (trades.Count == 0)
+                        {
+                            <tr><td colspan="6" class="text-muted text-center py-2">@T("Completed player trades and personal store sales or purchases appear here once they happen in-game.", "Lịch sử giao dịch và mua bán cửa hàng riêng của tài khoản sẽ hiện ở đây sau khi phát sinh trong game.")</td></tr>
+                        }
+                        @foreach (var trade in trades)
                         {
                             <tr class="safety-trade">
                                 <td>@this.Sydney(trade.AtUtc)</td>
