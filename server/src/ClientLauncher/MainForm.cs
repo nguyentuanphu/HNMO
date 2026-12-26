@@ -4064,7 +4064,7 @@ public partial class MainForm : Form
 
         if (PakRepairAndUpdater.IsPackagedBuild || PakRepairAndUpdater.HasSignatureArtifacts(this._clientDir))
         {
-            var verify = PakRepairAndUpdater.VerifyLocalFiles(this._clientDir, this.TrustedPublicKeysPem);
+            var verify = PakRepairAndUpdater.VerifyLocalFiles(this._clientDir, this.TrustedPublicKeysPem, this._language);
             if (!verify.IsValid)
             {
                 this.LaunchBlockedCountForTests++;
@@ -4136,10 +4136,10 @@ public partial class MainForm : Form
                 }
             },
             showMissingExe: () => this.ShowMessageBoxOrCapture(
-                $"Could not find {GameExeLocator.DefaultFileName}. Run Repair files from Support.",
+                string.Format(CultureInfo.CurrentCulture, LauncherLocalization.Get("GameNotFound", this._language), GameExeLocator.DefaultFileName),
                 "HNMO",
                 MessageBoxIcon.Error),
-            verifyLocalFiles: dir => PakRepairAndUpdater.VerifyLocalFiles(dir, this.TrustedPublicKeysPem),
+            verifyLocalFiles: dir => PakRepairAndUpdater.VerifyLocalFiles(dir, this.TrustedPublicKeysPem, this._language),
             promptRunRepair: verify =>
             {
                 var message = string.Format(
