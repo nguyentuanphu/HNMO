@@ -28,7 +28,7 @@ public class NewPlayersInScopePlugIn : JsViewPlugInBase, INewPlayersInScopePlugI
     /// <param name="players">The objects.</param>
     /// <param name="playersChangedCallback">The players changed callback.</param>
     public NewPlayersInScopePlugIn(IJSRuntime jsRuntime, ILoggerFactory loggerFactory, string worldAccessor, CancellationToken cancellationToken, ConcurrentDictionary<int, Player> players, Action playersChangedCallback)
-        : base(jsRuntime, loggerFactory, $"{worldAccessor}.addOrUpdatePlayer", cancellationToken)
+        : base(jsRuntime, loggerFactory, $"{worldAccessor}.addOrUpdatePlayers", cancellationToken)
     {
         this._players = players;
         this._playersChangedCallback = playersChangedCallback;
@@ -39,16 +39,21 @@ public class NewPlayersInScopePlugIn : JsViewPlugInBase, INewPlayersInScopePlugI
     {
         try
         {
+            if (this.CancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            var batch = new List<MapObject>();
             foreach (var player in newObjects)
             {
                 this._players.TryAdd(player.Id, player);
+                batch.Add(player.CreateMapObject());
+            }
 
-                if (this.CancellationToken.IsCancellationRequested)
-                {
-                    return;
-                }
-
-                await this.InvokeAsync(player.CreateMapObject()).ConfigureAwait(false);
+            if (batch.Count > 0)
+            {
+                await this.InvokeAsync(batch).ConfigureAwait(false);
             }
 
             this._playersChangedCallback?.Invoke();

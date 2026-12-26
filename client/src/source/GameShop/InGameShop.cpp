@@ -306,11 +306,8 @@ void CInGameShop::SyncRmlModel()
     for (int i = 0; i < g_InGameShopSystem->GetSizePackageAsDisplayPackage() && i < INGAMESHOP_DISPLAY_ITEMLIST_SIZE; ++i)
     {
         CShopPackage* pPackage = g_InGameShopSystem->GetDisplayPackage(i);
-        wchar_t value[MAX_TEXT_LENGTH] = {};
-        wchar_t price[MAX_TEXT_LENGTH] = {};
-        ConvertGold(pPackage->Price, value);
-        mu_swprintf(price, L"%ls %ls", value, CInGameShopSystem::ScriptText(pPackage->PricUnitName).c_str());
-        packages[i] = {Narrow(CInGameShopSystem::ScriptText(pPackage->PackageProductName).c_str()), Narrow(price),
+        packages[i] = {Narrow(CInGameShopSystem::ScriptText(pPackage->PackageProductName).c_str()),
+                       Narrow(g_InGameShopSystem->GetShownPrice(*pPackage).text.c_str()),
                        true};
     }
     SyncField(binder, &InGameShopRmlModel::packages, "packages", std::move(packages));
@@ -480,16 +477,26 @@ void CInGameShop::OpenPriceOptions(CShopPackage& package, bool giftOnly)
 // A package with one price: the gift window opens without the box a purchase goes through.
 void CInGameShop::OpenGiftWindow(CShopPackage& package)
 {
-    wchar_t amount[MAX_TEXT_LENGTH] = {};
-    ConvertGold(package.Price, amount);
-    const std::wstring price = std::wstring(amount) + L" " + CInGameShopSystem::ScriptText(package.PricUnitName);
+    const CInGameShopSystem::ShownPrice price = g_InGameShopSystem->GetShownPrice(package);
     const std::wstring name = CInGameShopSystem::ScriptText(package.PackageProductName);
     const std::wstring period = g_InGameShopSystem->GetPackagePeriodText(package);
 
     CMsgBoxIGSSendGift* pMsgBox = NULL;
     CreateMessageBox(MSGBOX_LAYOUT_CLASS(CMsgBoxIGSSendGiftLayout), &pMsgBox);
     pMsgBox->Initialize(package.PackageProductSeq, package.ProductDisplaySeq, 0, _wtoi(package.InGamePackageID),
-                        package.CashType, name.c_str(), price.c_str(), period.c_str());
+                        price.cashType, name.c_str(), price.text.c_str(), period.c_str());
+}
+
+void CInGameShop::OnPricesChanged()
+{
+    g_InGameShopSystem->PriceListChanged();
+    g_MessageBox->CloseMessageBoxes(
+        [](const CMessageBoxBase& box)
+        {
+            return dynamic_cast<const CMsgBoxIGSBuyPackageItem*>(&box) != nullptr ||
+                   dynamic_cast<const CMsgBoxIGSBuySelectItem*>(&box) != nullptr ||
+                   dynamic_cast<const CMsgBoxIGSSendGift*>(&box) != nullptr;
+        });
 }
 
 void CInGameShop::UseStorageItem()

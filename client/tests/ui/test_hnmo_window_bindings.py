@@ -58,7 +58,7 @@ class WindowKeys(unittest.TestCase):
         bare = [line.strip() for line in keys.splitlines()
                 if re.search(r"IsPress\('[A-Z]'\)", line) and "VK_MENU" not in line and "VK_CONTROL" not in line]
         self.assertEqual(bare, [])
-        self.assertGreaterEqual(len(re.findall(r"PlainLetter\('[A-Z]'\)", keys)), 15)
+        self.assertGreaterEqual(len(re.findall(r"PlainLetterPressed\('[A-Z]'\)", keys)), 15)
 
 
 class HnmoWindowBindings(unittest.TestCase):

@@ -65,12 +65,46 @@ public static class FolderLicenceFiles
     /// <summary>Whether a licence file of an earlier version was taken over, so that it isn't needed any more.</summary>
     /// <param name="stateFile">The state file.</param>
     /// <param name="file">The content of the licence file.</param>
-    /// <returns><c>true</c>, if a licence is stored and this file was the source of it or of an earlier one.</returns>
+    /// <returns><c>true</c>, if a licence is stored in both places and this file was the source of it or of an earlier one.</returns>
     public static bool IsTakenOver(string stateFile, byte[] file)
         => TryReadProperty(stateFile, TakenFileProperty, out var taken)
             && string.Equals(taken, HashOf(file), StringComparison.Ordinal)
             && TryReadProperty(stateFile, LicenceProperty, out var licence)
-            && licence is { Length: > 0 };
+            && licence is { Length: > 0 }
+            && File.Exists(CopyOf(stateFile))
+            && string.Equals(File.ReadAllText(CopyOf(stateFile)), licence, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Makes the second copy the same as the licence in the state file: it can be an older one, or missing, when the power
+    /// went off between the two writes, the disk was full or two seasons wrote at once. It never changes the state file.
+    /// </summary>
+    /// <param name="stateFile">The state file.</param>
+    public static void RenewCopy(string stateFile)
+    {
+        try
+        {
+            // Compared again after each write: another season may have stored a newer licence meanwhile.
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                if (!TryReadProperty(stateFile, LicenceProperty, out var licence) || licence is not { Length: > 0 })
+                {
+                    return;
+                }
+
+                var copy = CopyOf(stateFile);
+                if (File.Exists(copy) && string.Equals(File.ReadAllText(copy), licence, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                SharedStateFile.Replace(copy, licence);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The licence itself is in the state file; the copy is tried again at the next reading.
+        }
+    }
 
     /// <summary>Puts the licence this folder has now into a state file from a backup: a backup never brings an older one back.</summary>
     /// <param name="stateFile">The state file of the folder, still from before the restore.</param>

@@ -872,6 +872,10 @@ void mu::ui::window::CSkillList::OnHotkeySlotHover(int iSlotIndex, float slotLef
 void mu::ui::window::CSkillList::OnCurrentSkillClick()
 {
     m_bSkillList = !m_bSkillList;
+    // The Season 9 chat bar lies where the opened list does: only one of them is open.
+    if (m_bSkillList && UI::RmlBridge::GetActiveThemeName() == "s9" &&
+        g_pNewUISystem->IsVisible(mu::ui::window::INTERFACE_CHATINPUTBOX))
+        g_pNewUISystem->Hide(mu::ui::window::INTERFACE_CHATINPUTBOX);
     PlayBuffer(SOUND_CLICK01);
 }
 

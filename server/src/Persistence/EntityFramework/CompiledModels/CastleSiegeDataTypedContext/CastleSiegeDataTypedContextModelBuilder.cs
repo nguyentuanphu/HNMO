@@ -12,7 +12,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForCastleSiegeDataType
     public partial class CastleSiegeDataTypedContextModel
     {
         private CastleSiegeDataTypedContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("9af8857a-464e-495e-b4b2-670cf2c02939"), entityTypeCount: 3)
+            : base(skipDetectChanges: false, modelId: new Guid("2b665a4a-cf24-4a25-a33e-6246ffa8ea2f"), entityTypeCount: 3)
         {
         }
 
@@ -30,7 +30,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForCastleSiegeDataType
             CastleSiegeNpcStateEntityType.CreateAnnotations(castleSiegeNpcState);
 
             AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
-            AddAnnotation("ProductVersion", "10.0.2");
+            AddAnnotation("ProductVersion", "10.0.16");
             AddAnnotation("Relational:MaxIdentifierLength", 63);
         }
     }

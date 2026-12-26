@@ -11,6 +11,7 @@ using HNMO.GameLogic.CastleSiege.NPC;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -376,6 +377,54 @@ public class CastleSiegeContext : IEventStateProvider
         CopyScalarState(this.SiegeData, persistentData);
         await context.SaveChangesAsync().ConfigureAwait(false);
         this.IsEconomyPersistencePending = false;
+    }
+
+    /// <summary>
+    /// Loads the Lord's Mix count and its date from the database into <see cref="SiegeData"/>, because the game server
+    /// which counted the last mix may be another one. <see cref="SaveOwnerAsync"/> doesn't save them, so that the owner
+    /// data saved by another game server doesn't overwrite the count with an older one.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous load operation.</returns>
+    internal async ValueTask LoadLordsMixCountAsync()
+    {
+        if (this.SiegeData is null)
+        {
+            return;
+        }
+
+        using var context = this._gameContext.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegeData), false, this._gameContext.Configuration);
+        if (await context.GetByIdAsync<CastleSiegeData>(this.SiegeData.Id).ConfigureAwait(false) is { } persistentData)
+        {
+            this.SiegeData.LordsMixCount = persistentData.LordsMixCount;
+            this.SiegeData.LordsMixCountDate = persistentData.LordsMixCountDate;
+        }
+    }
+
+    /// <summary>
+    /// Creates a new persistence context for the operations of the <see cref="IPlayerContext"/> on the castle siege data.
+    /// </summary>
+    /// <returns>The created context, which has to be disposed by the caller.</returns>
+    internal IPlayerContext CreatePlayerContext() => this._gameContext.PersistenceContextProvider.CreateNewPlayerContext(this._gameContext.Configuration);
+
+    /// <summary>
+    /// Resets the Lord's Mix count after a siege, if its limit is per siege cycle. Mixes which were counted after the end
+    /// of the siege are kept, so it doesn't matter how often and by how many game servers this is called for a siege.
+    /// </summary>
+    /// <param name="siegeEndUtc">The end of the siege, in UTC.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    internal async ValueTask ResetLordsMixCountAsync(DateTime siegeEndUtc)
+    {
+        if (this.SiegeData is null || this.Configuration.LordsMixLimitPeriod != LordsMixLimitPeriod.SiegeCycle)
+        {
+            return;
+        }
+
+        using (var context = this.CreatePlayerContext())
+        {
+            await context.ResetLordsMixAsync(this.SiegeData.Id, siegeEndUtc).ConfigureAwait(false);
+        }
+
+        await this.LoadLordsMixCountAsync().ConfigureAwait(false);
     }
 
     /// <summary>
@@ -939,6 +988,13 @@ public class CastleSiegeContext : IEventStateProvider
         this.NpcController.InitializePersistentStructures();
         await this.LoadRegistrationsAsync().ConfigureAwait(false);
         await this.LoadFinalGuildListAsync().ConfigureAwait(false);
+        if (this.SiegeData.LordsMixCount > 0
+            && this.Schedule.GetLastStateStartUtc(CastleSiegeState.End, utcNow) is { } lastSiegeEndUtc)
+        {
+            // The server may have been off when the last siege ended. It's done before the context can be used for a mix.
+            await this.ResetLordsMixCountAsync(lastSiegeEndUtc).ConfigureAwait(false);
+        }
+
         var period = this.Schedule.GetCurrentEventPeriod(utcNow);
         this.SetPeriod(period);
         await this.InitializeSiegeMapPlayersAsync().ConfigureAwait(false);

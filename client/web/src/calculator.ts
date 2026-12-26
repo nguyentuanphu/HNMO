@@ -171,6 +171,7 @@ function renderSlots(): void {
 
     const sel = document.createElement('select');
     sel.title = t(`Select item for ${s.en}`, `Chọn đồ cho ${s.vi}`);
+    sel.setAttribute('aria-label', sel.title);
     const emptyOpt = document.createElement('option');
     emptyOpt.value = '';
     emptyOpt.textContent = t('-- Empty --', '-- Trống --');
@@ -197,6 +198,7 @@ function renderSlots(): void {
     lvlIn.max = '15';
     lvlIn.value = String(state.level);
     lvlIn.title = t('Upgrade level +0..+15', 'Cấp cường hóa +0..+15');
+    lvlIn.setAttribute('aria-label', t(`${s.en} upgrade level (+0..+15)`, `Cấp cường hóa ${s.vi} (+0..+15)`));
     lvlIn.addEventListener('input', () => {
       state.level = Math.max(0, Math.min(15, Number.parseInt(lvlIn.value || '0', 10) || 0));
     });
@@ -207,6 +209,7 @@ function renderSlots(): void {
     optIn.max = '7';
     optIn.value = String(state.opt);
     optIn.title = t('Jewel of Life option level (0..7)', 'Cấp Option (0..7)');
+    optIn.setAttribute('aria-label', t(`${s.en} option level (0..7)`, `Cấp Option ${s.vi} (0..7)`));
     optIn.addEventListener('input', () => {
       state.opt = Math.max(0, Math.min(7, Number.parseInt(optIn.value || '0', 10) || 0));
     });

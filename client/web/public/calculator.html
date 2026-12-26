@@ -35,6 +35,7 @@
   <link rel="stylesheet" href="/website-themes.css">
   <script type="module" src="/js/websiteThemeEntry.js"></script>
 <link rel="stylesheet" href="/website-shell.css">
+  <script src="/website-shell.js" defer></script>
 <script type="module" src="/js/websiteShellEntry.js"></script>
 </head>
 <body data-website-page="calculator">
@@ -60,11 +61,11 @@
           <label><span id="lbl-class">Class</span><select id="calc-class" title="Pick your character class"></select></label>
           <label><span id="lbl-level">Level</span><input id="calc-level" type="number" min="1" max="1000" value="400"></label>
           <label><span id="lbl-mlevel">Master Level</span><input id="calc-mlevel" type="number" min="0" max="1000" value="0"></label>
-          <label><span id="lbl-str">Strength</span><input id="calc-str" type="number" min="0" max="65000" value="500"></label>
-          <label><span id="lbl-agi">Agility</span><input id="calc-agi" type="number" min="0" max="65000" value="300"></label>
-          <label><span id="lbl-vit">Vitality</span><input id="calc-vit" type="number" min="0" max="65000" value="150"></label>
-          <label><span id="lbl-ene">Energy</span><input id="calc-ene" type="number" min="0" max="65000" value="100"></label>
-          <label><span id="lbl-cmd">Leadership</span><input id="calc-cmd" type="number" min="0" max="65000" value="0"></label>
+          <label><span id="lbl-str">Strength</span><input id="calc-str" type="number" min="0" max="16777216" value="500"></label>
+          <label><span id="lbl-agi">Agility</span><input id="calc-agi" type="number" min="0" max="16777216" value="300"></label>
+          <label><span id="lbl-vit">Vitality</span><input id="calc-vit" type="number" min="0" max="16777216" value="150"></label>
+          <label><span id="lbl-ene">Energy</span><input id="calc-ene" type="number" min="0" max="16777216" value="100"></label>
+          <label><span id="lbl-cmd">Leadership</span><input id="calc-cmd" type="number" min="0" max="16777216" value="0"></label>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <button type="button" class="primary" id="calc-run" title="Compute exact stats on server">Calculate</button>

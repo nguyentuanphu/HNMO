@@ -967,7 +967,8 @@ export class MobileBridge {
       document.documentElement.style.setProperty('--hnmo-keyboard-inset', `${px}px`);
       document.documentElement.classList.toggle('hnmo-keyboard-open', px > 0);
       if (px > 0 && document.activeElement instanceof HTMLElement) {
-        document.activeElement.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+        document.activeElement.scrollIntoView({ block: 'center', behavior });
       }
     };
 

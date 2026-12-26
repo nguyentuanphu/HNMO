@@ -9,7 +9,7 @@ import { Inventory, MIX, Storage } from '../game/inventory.js';
 import type { Item } from '../game/inventory.js';
 import { itemDefinition } from '../game/items.js';
 import { showConfirm, showMenu } from './gameDialogs.js';
-import { ItemWindow, emptyCells, formatGold } from './itemWindows.js';
+import { BUTTONS, ItemWindow, emptyCells, formatGold } from './itemWindows.js';
 import type { ItemWindows } from './itemWindows.js';
 import { emptyMixModel, line } from './mixWindow.js';
 import type { MixModel } from './mixWindow.js';
@@ -169,7 +169,7 @@ const mix = work?.kind === 'mix' ? state?.mixes?.find((entry) => entry.mix === w
   }
 
   private click(event: MouseEvent): void {
-    if (event.target instanceof Element && event.target.closest('#frame_corner_close, #btn_mix')) return;
+    if (event.target instanceof Element && event.target.closest(`${BUTTONS}, #btn_mix`)) return;
     const picked = this.options.itemWindows.picked;
     const source = picked.source;
     if (source) {

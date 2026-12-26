@@ -80,6 +80,8 @@ async function loginToRealm(page: Page, account: string, realm: SeasonColumn): P
 
 for (const realm of selectedRealms()) {
   test.describe(`Pre-release Play List [${realm}]`, () => {
+    // A list for a release, on a server with a database and all seasons: the demo of the ordinary checks has neither.
+    test.skip(!process.env.HNMO_PLAYLIST_REALMS, 'Runs only when HNMO_PLAYLIST_REALMS names the seasons to play.');
     test('core single-player loop, persistence, and event readiness', async ({ page }, testInfo) => {
       requireIsolatedDemo();
       test.setTimeout(10 * 60_000);

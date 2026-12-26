@@ -27,7 +27,7 @@ using BasicModel = HNMO.Persistence.BasicModel;
 [TestFixture]
 public class CashShopActionsTest
 {
-    private const int OptionsPackage = 100;
+    internal const int OptionsPackage = 100;
     private const int BundlePackage = 200;
     private const int TimeLimitedPackage = 300;
     private const int NotForSalePackage = 400;
@@ -759,7 +759,7 @@ public class CashShopActionsTest
         GetView(player).Verify(v => v.ShowUseResultAsync(It.IsAny<CashShopUseResult>()), Times.Never);
     }
 
-    private static Mock<ICashShopViewPlugIn> GetView(Player player)
+    internal static Mock<ICashShopViewPlugIn> GetView(Player player)
     {
         return Mock.Get(player.ViewPlugIns.GetPlugIn<ICashShopViewPlugIn>()!);
     }
@@ -783,7 +783,7 @@ public class CashShopActionsTest
         return player;
     }
 
-    private static async ValueTask<Player> CreatePlayerAsync(bool isAtSafezone = true, CashShopSettings? settings = null, bool isFeatureActive = true)
+    internal static async ValueTask<Player> CreatePlayerAsync(bool isAtSafezone = true, CashShopSettings? settings = null, bool isFeatureActive = true)
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         if (isFeatureActive)

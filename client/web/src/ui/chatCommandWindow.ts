@@ -16,7 +16,7 @@ const PARAMETER_HEIGHT = 35;
 const VISIBLE_ROWS = 20;
 const OWN_VALUE_WIDTH = 50;
 const NUMBER_VALUE_WIDTH = 36;
-const LARGEST_SHOWN_RANGE = 65535;
+const LARGEST_SHOWN_RANGE = 16777216; // the largest stat of /set
 const FAVOURITES_KEY = 'hnmo.chatCommandFavourites';
 const TEMPLATES_KEY = 'hnmo.chatCommandTemplates';
 
@@ -228,7 +228,7 @@ export class ChatCommandWindow {
       left_text: 'Back',
       right_text: 'Templates',
       label_line_px: nativeLineHeightPx(),
-      exit_tooltip: 'Close (J)',
+      exit_tooltip: 'Close (Shift+J)',
       chat_command_hit: (action, index) => this.handleHit(action, index),
       chat_command_exit: () => { this.options.click?.(); this.close(); },
       chat_command_left: () => {

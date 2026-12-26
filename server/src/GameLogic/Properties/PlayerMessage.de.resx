@@ -949,6 +949,12 @@ Inventarerweiterungen: {18}</value>
   <data name="ShopCurrencyGoblinPoints" xml:space="preserve">
     <value>Goblin-Punkte</value>
   </data>
+  <data name="PlayerShopHarmonyItem" xml:space="preserve">
+    <value>{0} hat eine Option des Jewel of Harmony und kann nicht im persönlichen Laden verkauft werden. Nimm den Gegenstand heraus, um den Laden zu öffnen.</value>
+  </data>
+  <data name="PlayerShopItemWithoutPrice" xml:space="preserve">
+    <value>Lege für jeden Gegenstand einen Preis fest, bevor du den Laden öffnest.</value>
+  </data>
   <data name="PlayerShopCurrencyNotAllowed" xml:space="preserve">
     <value>Preise in {0} sind in persönlichen Läden nicht erlaubt.</value>
   </data>
@@ -1081,6 +1087,15 @@ Inventarerweiterungen: {18}</value>
   <data name="TalismanNotUsableHere" xml:space="preserve">
     <value>Du kannst den Talisman hier nicht benutzen.</value>
   </data>
+  <data name="CashShopPricesUpdated" xml:space="preserve">
+    <value>Der Serverbetreiber hat den Shop geändert, daher wurde nichts gekauft. Die neuen Preise werden jetzt angezeigt: Bitte prüfe sie und kaufe erneut.</value>
+  </data>
+  <data name="CashShopOpenAgain" xml:space="preserve">
+    <value>Der Serverbetreiber hat den Shop geändert, daher wurde nichts gekauft. Bitte schließe den Shop, öffne ihn erneut und prüfe den Preis.</value>
+  </data>
+  <data name="CashShopHigherPriceThanShown" xml:space="preserve">
+    <value>Das kostet auf diesem Server {0} {1}, mehr als dein Spiel anzeigt, daher wurde nichts gekauft. Bitte aktualisiere dein Spiel.</value>
+  </data>
   <data name="CashShopGoblinPointsReceived" xml:space="preserve">
     <value>Du hast {0} Goblin-Punkte erhalten.</value>
   </data>
@@ -1089,5 +1104,20 @@ Inventarerweiterungen: {18}</value>
   </data>
   <data name="StoreSellsNoMoreToday" xml:space="preserve">
     <value>Dieser Verkäufer hat heute nichts mehr für dich (höchstens {0} Gegenstände am Tag).</value>
+  </data>
+  <data name="ItemCantBeUsedOnThisMap" xml:space="preserve">
+    <value>Dieser Gegenstand kann auf dieser Karte nicht benutzt werden.</value>
+  </data>
+  <data name="LordsMixOnlyForCastleOwner" xml:space="preserve">
+    <value>Nur der Gildenmeister der Gilde, der die Burg gehört, kann den Lord's Mix verwenden.</value>
+  </data>
+  <data name="LordsMixLimitReached" xml:space="preserve">
+    <value>Das Limit des Lord's Mix ist erreicht; er kann im nächsten Zeitraum wieder verwendet werden.</value>
+  </data>
+  <data name="LordsMixSwitchedOff" xml:space="preserve">
+    <value>Der Lord's Mix ist auf diesem Server abgeschaltet.</value>
+  </data>
+  <data name="CastleSeniorMixBoxNotEmpty" xml:space="preserve">
+    <value>Leere zuerst das Mischfeld des Castle Senior.</value>
   </data>
 </root>

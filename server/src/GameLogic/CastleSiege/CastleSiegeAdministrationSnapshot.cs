@@ -26,6 +26,9 @@ using HNMO.DataModel.Configuration;
 /// <param name="GuildScoreCastleSiege">The guild score awarded to the winning guild.</param>
 /// <param name="GuildScoreCastleSiegeMembers">The guild score awarded to winning alliance member guilds.</param>
 /// <param name="ParticipantRewardMinSeconds">The minimum participation time in seconds for the item reward.</param>
+/// <param name="LordsMixEnabled">Whether the Lord's Mix can be used.</param>
+/// <param name="LordsMixLimit">The successful Lord's Mixes per period; 0 is no limit.</param>
+/// <param name="LordsMixLimitPeriod">The period of the limit.</param>
 public sealed record CastleSiegeAdministrationSnapshot(
     CastleSiegeState State,
     DateTime StateStartTimeUtc,
@@ -43,4 +46,7 @@ public sealed record CastleSiegeAdministrationSnapshot(
     short? RewardItemNumber = null,
     int GuildScoreCastleSiege = 0,
     int GuildScoreCastleSiegeMembers = 0,
-    int ParticipantRewardMinSeconds = 0);
+    int ParticipantRewardMinSeconds = 0,
+    bool LordsMixEnabled = true,
+    int LordsMixLimit = 0,
+    LordsMixLimitPeriod LordsMixLimitPeriod = LordsMixLimitPeriod.Day);

@@ -11,7 +11,7 @@
 </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextLeftovers">
     <ul class="mb-0 mt-1">
-        <li>@L("The feature is off until you switch it on and save. Players then press F10 or talk to the NPC you choose.", "Tính năng tắt cho đến khi bạn bật và lưu. Sau đó người chơi bấm F10 hoặc nói chuyện với NPC bạn chọn.")</li>
+        <li>@L("The feature is off until you switch it on and save. Players then press Shift+O or talk to the NPC you choose.", "Tính năng tắt cho đến khi bạn bật và lưu. Sau đó người chơi bấm Shift+O hoặc nói chuyện với NPC bạn chọn.")</li>
         <li>@L("The Season Plan can allow only lower boxes for a time. The lower of both limits counts.", "Lộ trình mùa giải có thể tạm giới hạn cấp hộp thấp hơn. Giới hạn thấp hơn được áp dụng.")</li>
         <li>@L("Items which a player locked with Account Safety are never used up.", "Vật phẩm người chơi đã khóa bằng Bảo vệ tài khoản không bao giờ bị trừ.")</li>
     </ul>
@@ -32,7 +32,7 @@ else
     <EventCard Id="lo" Title="@L("Combining leftovers", "Đổi đồ dư")" About="@L("Players turn items they don't need into something better.", "Người chơi đổi đồ dư lấy thứ tốt hơn.")" @bind-IsOn="this._isActive" Summary="@this.Summary(c)">
         <ChildContent>
             <div class="event-fields">
-                <div class="event-fields__wide"><LookupNumberField Id="lo-npc" Kind="GamePictureKind.Npc" Label="@L("NPC which opens the exchange", "NPC mở bảng đổi đồ")" PictureSize="64" SpecialNumber="0" SpecialText="@L("No NPC, only the F10 key", "Không có NPC, chỉ dùng phím F10")" Number="c.ExchangeNpcNumber" NumberChanged="number => c.ExchangeNpcNumber = (short)number" /></div>
+                <div class="event-fields__wide"><LookupNumberField Id="lo-npc" Kind="GamePictureKind.Npc" Label="@L("NPC which opens the exchange", "NPC mở bảng đổi đồ")" PictureSize="64" SpecialNumber="0" SpecialText="@L("No NPC, only the Shift+O key", "Không có NPC, chỉ dùng phím Shift+O")" Number="c.ExchangeNpcNumber" NumberChanged="number => c.ExchangeNpcNumber = (short)number" /></div>
                 <AmountField Id="lo-maxbox" TValue="int" Label="@L("Highest box players can make", "Cấp hộp cao nhất được ghép")" Unit="+" Min="1" Max="15" @bind-Value="c.MaxBoxLevel" />
                 <div>
                     <label class="form-label" for="lo-file" title="@L("The server keeps the log under this name. Leave it as it is.", "Máy chủ lưu nhật ký theo tên này. Hãy giữ nguyên.")">@L("File of the log", "Tệp nhật ký")</label>

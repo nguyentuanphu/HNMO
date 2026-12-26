@@ -159,7 +159,9 @@ TEST_CASE("The shipped item stat file loads without problems and is in the writt
 
 // The bmd import and the item editor keep a profile the profile rules give; the shipped data
 // follows the same rule, so nothing changes when an item is saved again. The Horn of Fenrir is
-// no helper: its level requirement does not grow, so it names the default.
+// no helper: its level requirement does not grow, so it names the default. The Season 9 wings 12/262 to 266
+// are of the third tier with the defense of the second, as the server gives them. The Wings of Chaos (263) and
+// the Wings of Magic and Life (264, 265) have a profile of their own, because their damage values differ.
 TEST_CASE("Every shipped item names the stat profile the profile rules give [data][items]")
 {
     ShippedItemAttributes items;
@@ -172,8 +174,13 @@ TEST_CASE("Every shipped item names the stat profile the profile rules give [dat
         }
         CAPTURE(g_ItemDatabase.GetLogName(MakeItemType(definition.group, definition.number)));
         const bool hornOfFenrir = MakeItemType(definition.group, definition.number) == ITEM_HORN_OF_FENRIR;
+        const bool ownWing = definition.group == 12 && definition.number >= 262 && definition.number <= 266;
         CHECK(definition.statProfile ==
-              (hornOfFenrir ? "default" : DeriveStatProfile(g_ItemDatabase.GetStatProfiles(), definition)));
+              (hornOfFenrir ? "default"
+               : ownWing    ? (definition.number == 263                                ? "wingsOfChaos"
+                               : definition.number == 264 || definition.number == 265 ? "wingsOfMagicAndLife"
+                                                                                      : "secondTierWing")
+                            : DeriveStatProfile(g_ItemDatabase.GetStatProfiles(), definition)));
         itemsWithProfile += definition.statProfile.empty() || hornOfFenrir ? 0 : 1;
     }
     CHECK(DeriveStatProfile(g_ItemDatabase.GetStatProfiles(), *g_ItemDatabase.Find(ITEM_HORN_OF_FENRIR)) == "helper");
@@ -313,11 +320,11 @@ TEST_CASE("Item stats come from the item's stat profile [data][items]")
     CHECK(stats(DragonShieldType, 15, 0x01).defense == 29);
     CHECK(stats(DragonShieldType, 15, 0, 1).defense == 37);
 
-    // Second tier wing: 2 per level up to +9; a wing option is no excellent option.
-    CHECK(stats(ITEM_WINGS_OF_DRAGON, 9).defense == 63);
-    CHECK(stats(ITEM_WINGS_OF_DRAGON, 15).defense == 102);
-    CHECK(stats(ITEM_WINGS_OF_DRAGON, 15, 0x01).defense == 102);
-    CHECK(stats(ITEM_CAPE_OF_LORD, 15).defense == 72);
+    // Second tier wing: 3 per level up to +9, 66 at +15, as the server; a wing option is no excellent option.
+    CHECK(stats(ITEM_WINGS_OF_DRAGON, 9).defense == 72);
+    CHECK(stats(ITEM_WINGS_OF_DRAGON, 15).defense == 111);
+    CHECK(stats(ITEM_WINGS_OF_DRAGON, 15, 0x01).defense == 111);
+    CHECK(stats(ITEM_CAPE_OF_LORD, 15).defense == 81);
 
     // The fixed excellent bonus of the Chaos Dragon Axe instead of 102 * 25 / 75 + 5.
     CHECK(stats(ITEM_CHAOS_DRAGON_AXE, 0, 0x01).damageMin == 117);
@@ -668,12 +675,12 @@ TEST_CASE("Wing defense adds up above +9, from 5 for the third tier wings [data]
     ShippedItemAttributes items;
 
     CHECK(ComputeItem(ITEM_WING_OF_STORM, 10).Defense == 101);
-    CHECK(ComputeItem(ITEM_WINGS_OF_DRAGON, 10).Defense == 67);
+    CHECK(ComputeItem(ITEM_WINGS_OF_DRAGON, 10).Defense == 76);
 
     CHECK(ComputeItem(ITEM_WING_OF_STORM, 15).Defense == 141);
-    CHECK(ComputeItem(ITEM_WINGS_OF_DRAGON, 15).Defense == 102);
+    CHECK(ComputeItem(ITEM_WINGS_OF_DRAGON, 15).Defense == 111);
     CHECK(ComputeItem(ITEM_WINGS_OF_SATAN, 15).Defense == 86);
-    CHECK(ComputeItem(ITEM_CAPE_OF_LORD, 15).Defense == 72);
+    CHECK(ComputeItem(ITEM_CAPE_OF_LORD, 15).Defense == 81);
 }
 
 TEST_CASE("Magic power passes 255 and defense rate stops there [data][items]")

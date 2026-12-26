@@ -64,6 +64,24 @@ public partial class DropItemGroup : HNMO.DataModel.Configuration.DropItemGroup,
         set => base.Monster = value;
     }
 
+    /// <summary>
+    /// Gets the raw object of <see cref="SocketCountTable" />.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonPropertyName("socketCountTable")]
+    public WeightedValueTable RawSocketCountTable
+    {
+        get => base.SocketCountTable as WeightedValueTable;
+        set => base.SocketCountTable = value;
+    }
+
+    /// <inheritdoc/>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public override HNMO.DataModel.Configuration.WeightedValueTable SocketCountTable
+    {
+        get => base.SocketCountTable;
+        set => base.SocketCountTable = value;
+    }
+
     /// <inheritdoc />
     public override HNMO.DataModel.Configuration.DropItemGroup Clone(HNMO.DataModel.Configuration.GameConfiguration gameConfiguration)
     {

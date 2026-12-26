@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Bots;
 
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions.Items;
 
@@ -47,7 +48,7 @@ internal static class BotEquipmentHandler
     /// <param name="player">The bot player whose backpack is scanned.</param>
     public static async ValueTask TryEquipUpgradesAsync(OfflinePlayer player)
     {
-        if (player.Inventory is not { } inventory)
+        if (player.Inventory is not { } inventory || BotTestWorld.IsLeftOut(player, BotTestParts.Gear))
         {
             return;
         }
@@ -119,6 +120,8 @@ internal static class BotEquipmentHandler
             player.Name,
             item,
             plan.Removed.Count == 0 ? string.Empty : $" (replacing {string.Join(", ", plan.Removed.Select(r => $"'{r}'"))})");
+
+        BotTestWorld.Worked(player, BotTestParts.Gear);
 
         // The outgrown gear stays in the backpack and is SOLD on the next shopping trip (see
         // BotShoppingHandler.IsSellableJunk): dropping it on the ground littered the hunting grounds

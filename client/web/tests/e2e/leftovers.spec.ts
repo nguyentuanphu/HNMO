@@ -1,4 +1,4 @@
-// HNMO Combining Leftovers e2e tests: website #leftovers section and in-game F10 modal (F5 41).
+// HNMO Combining Leftovers e2e tests: website #leftovers section and in-game Shift+O modal (F5 41).
 import { test, expect } from '@playwright/test';
 
 type Win = Window & {
@@ -64,7 +64,7 @@ test('public website #leftovers renders upgrade recipes and exchange offers clea
   expect(errors).toEqual([]);
 });
 
-test('in-game F10 Leftovers window renders recipes and exchange tabs from F5 41 cleanly', async ({ page }) => {
+test('in-game Shift+O Leftovers window renders recipes and exchange tabs from F5 41 cleanly', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/index.html');
@@ -87,7 +87,7 @@ test('in-game F10 Leftovers window renders recipes and exchange tabs from F5 41 
   expect(errors).toEqual([]);
 });
 
-test('in-game F10 window names why each recipe is locked (recipe disabled, Admin cap, Season cap, Zen, materials) and can be refreshed', async ({ page }) => {
+test('in-game Shift+O window names why each recipe is locked (recipe disabled, Admin cap, Season cap, Zen, materials) and can be refreshed', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/index.html');

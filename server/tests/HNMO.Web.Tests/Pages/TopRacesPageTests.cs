@@ -12,6 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using HNMO.GameLogic;
+using HNMO.Integrity;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.TopRaces;
@@ -89,6 +91,23 @@ public sealed class TopRacesPageTests
     {
         this._context.Dispose();
         CultureInfo.CurrentUICulture = this._previousUiCulture;
+    }
+
+    /// <summary>A host without the community pages reads that the website doesn't show them; the settings stay open.</summary>
+    [Test]
+    public void SaysWhenTheWebsiteDoesNotShowThem()
+    {
+        HostFeatureSource.Use(now => new HostFeatureRules(false, null, now));
+        try
+        {
+            var cut = this._context.Render<TopRaces>();
+            cut.WaitForAssertion(() => Assert.That(cut.Find("#host-function-community-pages a").GetAttribute("href"), Is.EqualTo("host-profile")), LoadTimeout);
+            Assert.That(cut.FindAll("#top-races-save"), Is.Not.Empty);
+        }
+        finally
+        {
+            HostFeatureSource.Use(null);
+        }
     }
 
     /// <summary>

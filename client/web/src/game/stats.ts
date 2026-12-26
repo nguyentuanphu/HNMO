@@ -155,6 +155,10 @@ export class CharacterStats implements StatValues {
       this.strength = num(p, 'Strength'); this.agility = num(p, 'Agility'); this.vitality = num(p, 'Vitality');
       this.energy = num(p, 'Energy'); this.leadership = num(p, 'Command');
       this.changed('stats');
+    } else if (bytes[0] === 0xc1 && bytes[2] === 0xf5 && bytes[3] === 0x6e) {
+      // More points than fit into the 16 bits of the message before.
+      this.levelUpPoints = num(read('ServerToClient', 'HnmoLevelUpPoints', bytes), 'LevelUpPoints');
+      this.changed('stats');
     }
   }
 

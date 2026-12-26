@@ -48,7 +48,7 @@ public sealed class RankingChatCommandPlugIn : IChatCommandPlugIn
             return;
         }
 
-        var header = isVi ? "--- TOP 5 Bảng Xếp Hạng (Nhấn Shift+R để mở bảng đầy đủ) ---" : "--- TOP 5 Rankings (Press Shift+R for full panel) ---";
+        var header = isVi ? "--- TOP 5 Bảng Xếp Hạng (Nhấn Shift+H để mở bảng đầy đủ) ---" : "--- TOP 5 Rankings (Press Shift+H for full panel) ---";
         await player.ShowBlueMessageAsync(header).ConfigureAwait(false);
         for (var i = 0; i < top5.Count; i++)
         {

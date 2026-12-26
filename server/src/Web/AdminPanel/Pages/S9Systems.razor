@@ -35,7 +35,7 @@ else
         </ChildContent>
     </EventCard>
 
-    <EventCard Id="muun" Title="@this.T("Muun pets", "Thú cưng Muun")" About="@this.T("Small companions which make a character stronger under certain conditions.", "Thú đồng hành giúp nhân vật mạnh hơn trong một số điều kiện.")" @bind-IsOn="c.MuunEnabled" Summary="@string.Format(this.T("There are {0} Muuns.", "Có {0} Muun."), this._muunPets.Count)">
+    <EventCard Id="muun" InitiallyExpanded="false" Title="@this.T("Muun pets", "Thú cưng Muun")" About="@this.T("Small companions which make a character stronger under certain conditions.", "Thú đồng hành giúp nhân vật mạnh hơn trong một số điều kiện.")" @bind-IsOn="c.MuunEnabled" Summary="@string.Format(this.T("There are {0} Muuns.", "Có {0} Muun."), this._muunPets.Count)">
         <ChildContent>
             <div class="event-fields">
                 <AmountField TValue="double" Label="@this.T("Evolution points", "Điểm tiến hóa")" Unit="×" Step="0.1" Min="0.1" Max="10d" @bind-Value="c.MuunEvoPointMultiplier" />
@@ -195,7 +195,7 @@ else
         </ChildContent>
     </EventCard>
 
-    <EventCard Id="pentagram" Title="@this.T("Pentagrams and elements", "Pentagram và ngũ hành")" About="@this.T("Elemental damage of Season 9, and the errtels which are set into a pentagram.", "Sát thương ngũ hành của Season 9 và các Errtel gắn vào Pentagram.")" @bind-IsOn="c.PentagramEnabled" Summary="@string.Format(this.T("Elemental damage × {0}, {1}% more against the weaker element. Raising an errtel works in {2}% of all tries at first and never less than {3}%.", "Sát thương ngũ hành × {0}, thêm {1}% khi khắc hệ. Nâng cấp Errtel thành công {2}% lúc đầu và không thấp hơn {3}%."), c.PentagramElementalDamageMultiplier.ToString("0.##", CultureInfo.CurrentCulture), c.PentagramElementalAdvantageBonusPct, c.ErrtelLevelUpBaseRatePct, c.ErrtelLevelUpMinimumRatePct)">
+    <EventCard Id="pentagram" InitiallyExpanded="false" Title="@this.T("Pentagrams and elements", "Pentagram và ngũ hành")" About="@this.T("Elemental damage of Season 9, and the errtels which are set into a pentagram.", "Sát thương ngũ hành của Season 9 và các Errtel gắn vào Pentagram.")" @bind-IsOn="c.PentagramEnabled" Summary="@string.Format(this.T("Elemental damage × {0}, {1}% more against the weaker element. Raising an errtel works in {2}% of all tries at first and never less than {3}%.", "Sát thương ngũ hành × {0}, thêm {1}% khi khắc hệ. Nâng cấp Errtel thành công {2}% lúc đầu và không thấp hơn {3}%."), c.PentagramElementalDamageMultiplier.ToString("0.##", CultureInfo.CurrentCulture), c.PentagramElementalAdvantageBonusPct, c.ErrtelLevelUpBaseRatePct, c.ErrtelLevelUpMinimumRatePct)">
         <ChildContent>
             <div class="event-fields">
                 <div class="form-check form-switch event-fields__all mb-2">
@@ -370,7 +370,7 @@ else
         </ChildContent>
     </EventCard>
 
-    <EventCard Id="s9-skills" Title="@this.T("Season 9 skills", "Kỹ năng Season 9")" @bind-IsOn="c.SeasonNineSkillsEnabled" Summary="@string.Format(this.T("{0} takes {1}% of the target's SD. {2} raises defense by {3}%.", "{0} trừ {1}% SD của mục tiêu. {2} tăng phòng thủ {3}%."), this._words.Name(GamePictureKind.Skill, 0, 621), c.ShieldBurnSdPercent, this._words.Name(GamePictureKind.Skill, 0, 618), c.SpellOfProtectionDefensePct)">
+    <EventCard Id="s9-skills" InitiallyExpanded="false" Title="@this.T("Season 9 skills", "Kỹ năng Season 9")" @bind-IsOn="c.SeasonNineSkillsEnabled" Summary="@string.Format(this.T("{0} takes {1}% of the target's SD. {2} raises defense by {3}%.", "{0} trừ {1}% SD của mục tiêu. {2} tăng phòng thủ {3}%."), this._words.Name(GamePictureKind.Skill, 0, 621), c.ShieldBurnSdPercent, this._words.Name(GamePictureKind.Skill, 0, 618), c.SpellOfProtectionDefensePct)">
         <Picture>@foreach (var skill in new[] { 618, 619, 620, 621 }) { <GamePicture Kind="GamePictureKind.Skill" Number="skill" Size="32" /> }</Picture>
         <ChildContent>
             <div class="event-fields">
@@ -380,7 +380,7 @@ else
         </ChildContent>
     </EventCard>
 
-    <EventCard Id="s9-minimap" Title="@this.T("Marks on the small map", "Dấu trên bản đồ nhỏ")" About="@this.T("NPCs and gates of Season 9 on the small map.", "NPC và cổng của Season 9 trên bản đồ nhỏ.")" @bind-IsOn="c.SeasonNineMinimapEnabled" />
+    <EventCard Id="s9-minimap" InitiallyExpanded="false" Title="@this.T("Marks on the small map", "Dấu trên bản đồ nhỏ")" About="@this.T("NPCs and gates of Season 9 on the small map.", "NPC và cổng của Season 9 trên bản đồ nhỏ.")" @bind-IsOn="c.SeasonNineMinimapEnabled" />
     </div>
 
     <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.SeasonNineSystems.SeasonNineSystemsPlugIn)]" Id="s9-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />

@@ -462,6 +462,7 @@ public class Gates : InitializerBase
         duelConfig.MaximumScore = 10;
         duelConfig.MinimumCharacterLevel = 30;
         duelConfig.EntranceFee = 30000;
+        duelConfig.MaximumSpectatorsPerDuelRoom = Updates.DuelSpectatorsUpdatePlugInBase.DefaultMaximumSpectators;
         duelConfig.Exit = targetGates[294]; // Vulcanus, see above
 
         List<(short FirstPlayerGate, short SecondPlayerGate, short SpectatorGate)> duelGateNumbers =

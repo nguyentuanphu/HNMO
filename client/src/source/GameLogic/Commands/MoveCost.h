@@ -12,6 +12,13 @@ inline constexpr int OutlawMoveCostInBattleZone = 2;
 inline constexpr int OutlawMoveCostElsewhere = 50;
 
 // reqZen: the map's price; battleZone: a Gens battle zone (the window's strife mark); outlaw: PK level 2 and up.
+// The level a warp or a gate asks for (the server's GetEffectiveMoveLevelRequirement): Magic Gladiators, Dark Lords and
+// Rage Fighters need 34 % less, but not for the level 400 maps.
+[[nodiscard]] constexpr int EffectiveMoveLevel(int reqLevel, bool reducedClass)
+{
+    return reducedClass && reqLevel != 400 ? reqLevel * 66 / 100 : reqLevel;
+}
+
 [[nodiscard]] constexpr long long ShownMoveCost(int reqZen, bool battleZone, bool outlaw)
 {
     if (!outlaw)

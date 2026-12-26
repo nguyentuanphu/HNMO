@@ -111,7 +111,8 @@
         "de": "Tomahawk",
         "es": "Tomahawk",
         "pl": "Tomahawk",
-        "pt": "Machadinha"
+        "pt": "Machadinha",
+        "vi": "Tomahawk"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,

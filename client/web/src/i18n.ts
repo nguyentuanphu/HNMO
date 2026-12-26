@@ -34,6 +34,8 @@ const originalAttributes = new WeakMap<Element, Map<string, string>>();
 let observer: MutationObserver | null = null;
 let busy = false;
 const listeners = new Set<(language: Language) => void>();
+/** Texts of the game's own data files, by language and by the trimmed English; they win over the dictionary. */
+const dataTexts = new Map<Language, Map<string, string>>();
 
 const FORMAT = /%(?:I64d|lld|[-+ #0]*\d*(?:\.\d+)?[dsfuxXlc])/g;
 /** Stands for "%%", a percent sign in a text with values, which a window shows as "%". */
@@ -55,7 +57,7 @@ export function translate(english: string): string | null {
   if (!key || key.length > MAX_TRANSLATED_TEXT_LENGTH || !/[A-Za-z]/.test(key)) return null;
   const cached = cache.get(key);
   if (cached !== undefined) return cached;
-  let result = texts.get(key) ?? null;
+  let result = dataTexts.get(language)?.get(key) ?? texts.get(key) ?? null;
   if (result === null) {
     for (const { regex, template } of patterns) {
       const match = regex.exec(key);
@@ -79,6 +81,14 @@ export function translate(english: string): string | null {
 /** The text in the player's language, or as it is. For a text which is cut into lines: a line alone has no translation. */
 export function localText(english: string): string {
   return translate(english) ?? english;
+}
+
+/** Adds the texts of a game data file which the desktop client reads too (Data/Local/QuestWords_vi.json). */
+export function addDataTexts(code: Language, entries: Record<string, string>): void {
+  const known = dataTexts.get(code) ?? new Map<string, string>();
+  for (const [english, translated] of Object.entries(entries)) known.set(english.trim(), translated.trim());
+  dataTexts.set(code, known);
+  cache.clear();
 }
 
 function escapeRegex(text: string): string {

@@ -189,6 +189,8 @@ public sealed class BannedWordsConfiguration
     /// <summary>
     /// Gets or sets a value indicating whether the host has dismissed the one-time post-migration notice.
     /// </summary>
+    // The panel remembers here that its notice was read.
+    [System.ComponentModel.Browsable(false)]
     public bool MigrationNoticeDismissed { get; set; } = true;
 
     /// <summary>

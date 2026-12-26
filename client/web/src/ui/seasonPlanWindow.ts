@@ -1,4 +1,4 @@
-// HNMO Season Plan in-game timeline window (F8): displays seasonal progression stages, unlock conditions
+// HNMO Season Plan in-game timeline window (Shift+V): displays seasonal progression stages, unlock conditions
 // (Sydney dates, boss kills, player levels), and active gameplay feature gates (F5 3E / F5 3F).
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
@@ -59,9 +59,9 @@ export class SeasonPlanWindow {
   private loadTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly send: (name: string, fields: PacketValues) => void) {
-    this.panel = createHnmoPanel('hnmo-season-plan-panel', tx('Season Plan (F8)', 'Lộ Trình Mùa Giải (F8)'));
+    this.panel = createHnmoPanel('hnmo-season-plan-panel', tx('Season Plan (Shift+V)', 'Lộ Trình Mùa Giải (Shift+V)'));
     onLanguageChange(() => {
-      this.panel.setTitle(tx('Season Plan (F8)', 'Lộ Trình Mùa Giải (F8)'));
+      this.panel.setTitle(tx('Season Plan (Shift+V)', 'Lộ Trình Mùa Giải (Shift+V)'));
       if (this.panel.isOpen()) this.render();
     });
   }
@@ -72,7 +72,7 @@ export class SeasonPlanWindow {
 
   public open(): void {
     if (refusedInArena()) return;
-    this.panel.setTitle(tx('Season Plan (F8)', 'Lộ Trình Mùa Giải (F8)'));
+    this.panel.setTitle(tx('Season Plan (Shift+V)', 'Lộ Trình Mùa Giải (Shift+V)'));
     this.panel.open();
     this.requestState();
     this.render();
