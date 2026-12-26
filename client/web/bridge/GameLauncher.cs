@@ -169,7 +169,11 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     internal static TimeSpan DatabaseStartTimeout { get; set; } = TimeSpan.FromMinutes(10);
     internal static TimeSpan DatabaseStopTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
+    // How long a start or a shutdown of PostgreSQL is waited for.
     private static readonly TimeSpan DatabaseAnswerTimeout = TimeSpan.FromMinutes(1);
+
+    // With a closed port it has ended already, and only the system doesn't know it yet.
+    private static readonly TimeSpan DatabaseEndTimeout = TimeSpan.FromSeconds(1);
 
     // HNMO makes its database with --locale=C, so PostgreSQL says this in English.
     private static readonly string[] DatabaseIsClosedMessages = ["is shutting down", "is starting up", "not yet accepting connections", "in recovery mode", "Connection refused"];
@@ -4169,26 +4173,38 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     // on without a database until the next start of HNMO. So wait until it answers, or until it is really gone.
     private async Task<bool> WaitUntilDatabaseAnswersOrEndsAsync(CancellationToken cancellationToken)
     {
-        var until = DateTime.UtcNow + DatabaseAnswerTimeout;
-        while (!await this.DoesDatabaseAnswerAsync(cancellationToken).ConfigureAwait(false) && DateTime.UtcNow < until)
+        var answerUntil = DateTime.UtcNow + DatabaseAnswerTimeout;
+        DateTime? endUntil = null;
+        while (true)
         {
+            if (await IsPortOpenAsync(options.DatabasePort, cancellationToken).ConfigureAwait(false))
+            {
+                endUntil = null;
+                if (await this.DoesDatabaseAnswerAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                endUntil ??= DateTime.UtcNow + DatabaseEndTimeout;
+            }
+
+            if (DateTime.UtcNow > (endUntil ?? answerUntil))
+            {
+                return true;
+            }
+
             await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
             if (!await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false))
             {
                 return false;
             }
         }
-
-        return true;
     }
 
     private async Task<bool> DoesDatabaseAnswerAsync(CancellationToken cancellationToken)
     {
-        if (!await IsPortOpenAsync(options.DatabasePort, cancellationToken).ConfigureAwait(false))
-        {
-            return false;
-        }
-
         try
         {
             await RunPsqlAsync(this.PostgresTool("psql"), options.DatabasePort, options.DatabasePassword, "postgres", ["-tAc", "SELECT 1"], cancellationToken).ConfigureAwait(false);
