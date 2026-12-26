@@ -398,7 +398,7 @@ internal static class ControlEndpoints
                     StatusCodes.Status403Forbidden,
                     "forbidden_peer",
                     "Requests must originate from loopback, an allowlisted management peer, a verified Tailscale peer, or a trusted private proxy.",
-                    "Yêu cầu phải đến từ máy chủ cục bộ, thiết bị quản lý được phép, thiết bị Tailscale hợp lệ hoặc proxy riêng đáng tin cậy."),
+                    "Yêu cầu phải đến từ máy chạy HNMO cục bộ, thiết bị quản lý được phép, thiết bị Tailscale hợp lệ hoặc proxy riêng đáng tin cậy."),
             };
             return (denied, null);
         }
@@ -1141,8 +1141,8 @@ internal static class ControlEndpoints
                 async (minLeft, token) =>
                 {
                     var text = minLeft == 0
-                        ? "Server restarting now! / Máy chủ đang khởi động lại ngay!"
-                        : $"Server restarting in {minLeft} min. / Máy chủ sẽ khởi động lại sau {minLeft} phút.";
+                        ? "Server restarting now! / Server đang khởi động lại ngay!"
+                        : $"Server restarting in {minLeft} min. / Server sẽ khởi động lại sau {minLeft} phút.";
                     var (_, _, _, _, countdownTargets) = ResolveEnabledRealmTargets(launcher, options, saveDir);
                     foreach (var (_, target) in countdownTargets)
                     {
@@ -1590,7 +1590,7 @@ internal static class ControlEndpoints
                     StatusCodes.Status401Unauthorized,
                     "pairing_expired",
                     "This pairing code has expired. Start a new pairing on the host.",
-                    "Mã ghép nối đã hết hạn. Vui lòng tạo mã mới trên máy chủ."),
+                    "Mã ghép nối đã hết hạn. Vui lòng tạo mã mới trên máy chạy HNMO."),
                 _ => ControlV2Endpoints.BuildErrorResult(
                     StatusCodes.Status401Unauthorized,
                     "invalid_pairing_code",
@@ -2360,7 +2360,7 @@ internal static class ControlEndpoints
                 LastSyncUtc: null,
                 ErrorCode: UpnpErrorCodes.HostOnly,
                 MessageEn: "UPnP / NAT-PMP settings can only be changed directly on the host computer.",
-                MessageVi: "Chỉ có thể thay đổi cài đặt UPnP / NAT-PMP trực tiếp trên máy chủ.",
+                MessageVi: "Chỉ có thể thay đổi cài đặt UPnP / NAT-PMP trực tiếp trên máy chạy HNMO.",
                 Mappings: []),
             statusCode: StatusCodes.Status403Forbidden);
 
@@ -2887,20 +2887,20 @@ internal static class ControlEndpoints
             return (
                 false,
                 $"{what}, but realms could not be restarted automatically ({reason}). Restart HNMO to play.",
-                $"{whatVi}, nhưng không thể tự khởi động lại các máy chủ ({reasonVi}). Hãy khởi động lại HNMO để chơi.");
+                $"{whatVi}, nhưng không thể tự khởi động lại các server ({reasonVi}). Hãy khởi động lại HNMO để chơi.");
         }
 
         var stoppedRealms = launcher.GetStoppedPermittedRealms();
         if (stoppedRealms.Count == 0)
         {
-            return (true, $"{what}. Realms restarted.", $"{whatVi}. Các máy chủ đã chạy lại.");
+            return (true, $"{what}. Realms restarted.", $"{whatVi}. Các server đã chạy lại.");
         }
 
         var missingNames = string.Join(", ", stoppedRealms);
         return (
             false,
             $"{what}, but some realms did not stay up ({missingNames}). Check status and restart the stopped realm(s).",
-            $"{whatVi}, nhưng một số máy chủ không chạy được ({missingNames}). Hãy xem trạng thái và khởi động lại các máy chủ đó.");
+            $"{whatVi}, nhưng một số server không chạy được ({missingNames}). Hãy xem trạng thái và khởi động lại các server đó.");
     }
 
     private static void SyncLiveOptionsFromSavedSettings(string saveDir, LauncherOptions options, PortalOptions? portalOptions)
