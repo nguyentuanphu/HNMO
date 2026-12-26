@@ -51,16 +51,40 @@ internal static class CastleSteps
         var archangel = map.GetObjects().OfType<NonPlayerCharacter>().Single(x => x.Definition.Number == Archangel);
         await WaitForPhaseAsync(client, () => game.State == MiniGameState.Playing, "The game doesn't begin.").ConfigureAwait(false);
         var (experience, money) = (player.SelectedCharacter!.Experience, player.Money);
+        var hosted = (HostedMiniGame)game;
+        IAttackable? blockedTarget = null;
+        MiniGameChangeEvent? blockedAt = null;
+        var hasBlocked = false;
         while (Find(Gate) is not null || Find(Statue) is not null || !map.GetObjects().OfType<DroppedItem>().Any(x => IsWeapon(x.Item)))
         {
             Assert.That((game.State, player.IsAlive), Is.EqualTo((MiniGameState.Playing, true)), "The state before the weapon is there");
-            var targets = map.GetObjects().OfType<Monster>().Where(x => x.IsAlive).OrderBy(x => GetDistance(x.Position, player.Position)).Cast<IAttackable>();
-            foreach (var target in new[] { Find(Statue), Find(Gate) }.OfType<IAttackable>().Concat(targets))
+            var targets = map.GetObjects().OfType<Monster>().Where(x => x.IsAlive).OrderBy(x => GetDistance(x.Position, player.Position)).Cast<IAttackable>().ToList();
+            var objective = Find(Gate) ?? Find(Statue);
+            var canTryObjective = objective is not null && (!hasBlocked || !ReferenceEquals(objective, blockedTarget) || !ReferenceEquals(hosted.NextChange, blockedAt) || targets.Count == 0);
+            var candidates = canTryObjective ? targets.Prepend(objective!) : targets;
+            var moved = false;
+            foreach (var target in candidates)
             {
                 if (await ChaseAsync(client, player, target).ConfigureAwait(false))
                 {
+                    if (ReferenceEquals(target, objective))
+                    {
+                        hasBlocked = false;
+                    }
+
+                    moved = true;
                     break;
                 }
+
+                if (ReferenceEquals(target, objective))
+                {
+                    (blockedTarget, blockedAt, hasBlocked) = (objective, hosted.NextChange, true);
+                }
+            }
+
+            if (!moved && hasBlocked)
+            {
+                hasBlocked = false;
             }
         }
 

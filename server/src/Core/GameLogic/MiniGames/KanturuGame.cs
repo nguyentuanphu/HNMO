@@ -438,10 +438,14 @@ public class KanturuGame(MiniGameDefinition definition, GameContext gameContext,
             return true;
         }
 
-        using var isDone = CancellationTokenSource.CreateLinkedTokenSource(this.GameEndedToken);
-        await Task.WhenAny(kills.Done, this.GameContext.Clock.Delay(this.GetTimeUntil(limit), isDone.Token)).ConfigureAwait(false);
+        if (!kills.Done.IsCompleted && this.GetTimeUntil(limit) is { Ticks: > 0 } left)
+        {
+            using var isDone = CancellationTokenSource.CreateLinkedTokenSource(this.GameEndedToken);
+            await Task.WhenAny(kills.Done, this.GameContext.Clock.Delay(left, isDone.Token)).ConfigureAwait(false);
 #pragma warning restore VSTHRD003
-        await isDone.CancelAsync().ConfigureAwait(false);
+            await isDone.CancelAsync().ConfigureAwait(false);
+        }
+
         if (kills.Done.IsCompleted)
         {
             return true;

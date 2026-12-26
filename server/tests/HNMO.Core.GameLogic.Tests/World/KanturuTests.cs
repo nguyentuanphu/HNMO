@@ -428,6 +428,27 @@ internal class KanturuTests : MiniGameRunTestBase
         Assert.That(this.World.Logger.Errors, Is.Empty);
     }
 
+    /// <summary>If the remaining time of a group runs out before the next phase waits for kills, the game still ends as lost instead of hanging.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TimeOverWithoutWaitingAsync()
+    {
+        this._start.Configuration!.EventDefinition = this.WithoutMaya();
+        var (player, views, game) = await this.OpenAsync().ConfigureAwait(false);
+        await this.BeginBattleAsync(player).ConfigureAwait(false);
+        await this.PassAsync(3 * Second).ConfigureAwait(false);
+        await this.UntilWaitingAsync(15 * Minute).ConfigureAwait(false);
+        await this.LetPassAsync(14 * Minute).ConfigureAwait(false);
+        await this.KillAllAsync(game, player, Fighters).ConfigureAwait(false);
+        await this.UntilAsync(() => views.Lines.Contains("GoldenCenter: The left hand of Maya has appeared!")).ConfigureAwait(false);
+        Take(views);
+
+        // Advance without waiting for WaitForKillsAsync, matching what happens when WearOffAsync already holds the 1-minute delay.
+        this.World.Clock.Advance(Minute);
+        await this.SeesAsync(views, "The battle in Kanturu is lost.", "kanturu won False").ConfigureAwait(false);
+        Assert.That((game.State, this.World.Logger.Errors), Is.EqualTo((MiniGameState.Ended, Array.Empty<string>())));
+    }
+
     /// <summary>Without a limit of the time a phase goes on until all monsters are dead.</summary>
     /// <returns>The task.</returns>
     [Test]

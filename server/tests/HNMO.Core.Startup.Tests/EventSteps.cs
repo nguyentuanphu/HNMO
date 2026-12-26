@@ -40,14 +40,21 @@ internal static class EventSteps
     {
         var context = player.GameContext;
         var definition = context.Configuration.MiniGameDefinitions.Single(x => x is { GameLevel: 1 } && x.Type == type);
+        var start = (IPeriodicMiniGameStartPlugIn)context.PlugInManager.GetStrategy<MiniGameType, IPeriodicMiniGameStartPlugIn>(type)!;
+        if (start.GetType().GetProperty(nameof(PeriodicTaskBasePlugIn<PeriodicTaskConfiguration, PeriodicTaskGameServerState>.Configuration))?.GetValue(start) is PeriodicTaskConfiguration config)
+        {
+            config.Timetable.Clear();
+        }
+
+        // A game opened by the timetable shortly before uses the stored 5-minute enter duration instead of the short test phase.
+        await start.DisposeRunningGamesAsync(context).ConfigureAwait(false);
         (definition.EnterDuration, definition.GameDuration, definition.ExitDuration) = (phaseDuration, gameDuration, phaseDuration);
-        var start = (IPeriodicTaskPlugIn)context.PlugInManager.GetStrategy<MiniGameType, IPeriodicMiniGameStartPlugIn>(type)!;
         MiniGameContext? game = null;
         for (var i = 0; i < 10 && game is null; i++)
         {
             // The first one can be too early, if the server has just begun.
-            start.ForceStart();
-            for (var j = 0; j < 20 && game is null; j++)
+            ((IPeriodicTaskPlugIn)start).ForceStart();
+            for (var j = 0; j < 30 && game is null; j++)
             {
                 await Task.Delay(200).ConfigureAwait(false);
                 game = context.MiniGames.TryGetRunningMiniGame(definition, null);
