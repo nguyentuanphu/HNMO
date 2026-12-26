@@ -5918,6 +5918,7 @@
       "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
+      "durability": 255,
       "repairable": false,
       "sellableWhenRentalExpired": true,
       "classRequirements": {
@@ -5970,6 +5971,7 @@
       "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
+      "durability": 255,
       "repairable": false,
       "sellableWhenRentalExpired": true,
       "classRequirements": {
@@ -6022,6 +6024,7 @@
       "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
+      "durability": 255,
       "repairable": false,
       "sellableWhenRentalExpired": true,
       "classRequirements": {
@@ -6074,6 +6077,7 @@
       "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
+      "durability": 255,
       "repairable": false,
       "sellableWhenRentalExpired": true,
       "classRequirements": {
@@ -6126,6 +6130,7 @@
       "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
+      "durability": 255,
       "repairable": false,
       "sellableWhenRentalExpired": true,
       "classRequirements": {
@@ -6178,6 +6183,7 @@
       "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
+      "durability": 255,
       "repairable": false,
       "sellableWhenRentalExpired": true,
       "classRequirements": {
@@ -6217,6 +6223,7 @@
       "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
+      "durability": 255,
       "repairable": false,
       "sellableWhenRentalExpired": true,
       "classRequirements": {

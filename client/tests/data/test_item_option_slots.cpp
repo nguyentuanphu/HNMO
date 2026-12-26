@@ -1320,11 +1320,6 @@ TEST_CASE("An item with an option, a stack and a worn out item cost and sell for
             {
                 continue;
             }
-            // The rented jewelry has no durability in the clients.
-            if (group == 13 && number >= 109 && number <= 115)
-            {
-                continue;
-            }
             ItemCreationParams params{};
             params.Group = group;
             params.Number = number;
