@@ -47,7 +47,7 @@ internal sealed partial class HostWindow
         if (await this.ConfirmAsync(question, "HNMO", warning: true).ConfigureAwait(true))
         {
             var file = Path.Combine(this._session.Root, "save", "logs", log);
-            await this.RunLocalAsync("open-log", this.T("Opened the log.", "Đã mở nhật ký."), () => HostSystem.OpenAsync(file)).ConfigureAwait(true);
+            await this.RunLocalAsync("open-log", this.T("Opened the server logs.", "Đã mở nhật ký server."), () => HostSystem.OpenAsync(file)).ConfigureAwait(true);
         }
     }
 
@@ -326,11 +326,11 @@ internal sealed partial class HostWindow
         var pill = new Pill { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
         pill.Set("●  " + TrayState.FormatBackupDumpBadge(backup.HasDump, this.Language), backup.HasDump ? Ui.GreenBack : Ui.AmberBack, backup.HasDump ? Ui.Green : Ui.Amber);
         var rows = new List<Control> { pill, Ui.Text(text, 12.5) };
-        var take = new RadioButton { GroupName = "identity", Foreground = Ui.Light, Content = this.T("Take the backup's server identity (server moved here)", "Lấy danh tính từ bản sao lưu (chuyển máy chủ sang đây)") };
+        var take = new RadioButton { GroupName = "identity", Foreground = Ui.Light, Content = this.T("Take the backup's server identity (server moved here)", "Lấy danh tính từ bản sao lưu (chuyển server sang đây)") };
         if (other)
         {
             rows.Add(Ui.Text(this.T("This backup comes from another HNMO folder:", "Bản sao lưu này đến từ một thư mục HNMO khác:"), 12.5, Ui.Amber, true));
-            rows.Add(new RadioButton { GroupName = "identity", IsChecked = true, Foreground = Ui.Light, Content = this.T("Keep this folder's server identity (data only)", "Giữ danh tính máy chủ hiện tại (chỉ chép dữ liệu)") });
+            rows.Add(new RadioButton { GroupName = "identity", IsChecked = true, Foreground = Ui.Light, Content = this.T("Keep this folder's server identity (data only)", "Giữ danh tính server hiện tại (chỉ chép dữ liệu)") });
             rows.Add(take);
         }
 
@@ -345,7 +345,7 @@ internal sealed partial class HostWindow
 
     private Task ShowLogsAsync() => this.OnceAsync("view-logs", async () =>
     {
-        var dialog = this.Dialog(this.T("Server logs", "Nhật ký máy chủ"), 720, 500);
+        var dialog = this.Dialog(this.T("Server logs", "Nhật ký server"), 720, 500);
         var file = new ComboBox { Width = 200, ItemsSource = LogFiles, SelectedIndex = 0, Margin = new Thickness(0, 0, 8, 6) };
         var filter = new TextBox { Width = 200, PlaceholderText = this.T("Filter lines…", "Lọc dòng nhật ký…"), Margin = new Thickness(0, 0, 8, 6) };
         var log = new TextBox
@@ -433,7 +433,7 @@ internal sealed partial class HostWindow
             }
         };
         dialog.Content = Filled(Ui.Flow(file, filter, refresh), log, Ui.Flow(download, copy, openFolder, this.Closer(dialog, this.T("Close", "Đóng"))));
-        this.AddRecent(this.T("Opened the server logs.", "Đã mở nhật ký máy chủ."));
+        this.AddRecent(this.T("Opened the server logs.", "Đã mở nhật ký server."));
         await LoadAsync().ConfigureAwait(true);
         await this.AskAsync<object?>(dialog).ConfigureAwait(true);
     });

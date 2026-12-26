@@ -456,7 +456,7 @@ internal sealed partial class HostWindow
         this._badge.Set("●  " + badge, back, fore);
         if (this._data is null)
         {
-            this._title.Text = this.T("Server Operations", "Điều hành máy chủ");
+            this._title.Text = this.T("Server Operations", "Điều hành server");
         }
 
         this._meta.Text = this.MetaText();
@@ -488,7 +488,7 @@ internal sealed partial class HostWindow
         this._runningBelow.Text = realms.Count > 0 ? string.Join(" · ", realms.Select(r => r.Name)) : this.WaitingText();
         var last = this._data?.LastBackup;
         this._backup.Text = last is null ? "—" : TrayState.FormatBackupClockTime(last.Created);
-        this._backupBelow.Text = last is null ? this.T("Host local time", "Giờ trên máy chủ") : TrayState.FormatBackupDumpBadge(last.HasDump, this.Language);
+        this._backupBelow.Text = last is null ? this.T("Host local time", "Giờ trên server") : TrayState.FormatBackupDumpBadge(last.HasDump, this.Language);
         this.SetText("online-players", $"Online players ({this._data?.Online ?? 0})", $"Người chơi online ({this._data?.Online ?? 0})");
     }
 
@@ -496,7 +496,7 @@ internal sealed partial class HostWindow
         ? this.T("No realms are set up yet.", "Chưa có realm nào được cài đặt.")
         : this._summaryError is { } error
             ? TrayState.SummaryErrorText(error, this.Language)
-            : this.T("Waiting for host status...", "Đang chờ trạng thái máy chủ...");
+            : this.T("Waiting for host status...", "Đang chờ trạng thái server...");
 
     // Rows are only built anew when they differ, so that nothing flickers or loses the keyboard.
     private bool Changed(string list, string content)
@@ -688,7 +688,7 @@ internal sealed partial class HostWindow
         this._recentText.Text = lines.Count == 0 ? "—" : string.Join('\n', lines.Take(4));
         var all = server.Concat(this._recent.Select(l => this.T("(this window) ", "(cửa sổ này) ") + l)).ToList();
         this._eventsText.Text = all.Count == 0
-            ? this.T("No events yet. Actions and server events appear here.", "Chưa có sự kiện nào. Các thao tác và sự kiện của máy chủ sẽ hiện ở đây.")
+            ? this.T("No events yet. Actions and server events appear here.", "Chưa có sự kiện nào. Các thao tác và sự kiện của server sẽ hiện ở đây.")
             : string.Join('\n', all);
     }
 
@@ -800,6 +800,6 @@ internal sealed partial class HostWindow
     {
         var left = this._data?.RestartAt is { } at ? Math.Max(0, (int)Math.Ceiling((at - DateTimeOffset.UtcNow).TotalSeconds)) : 0;
         var clock = TrayState.FormatCountdownClock(left);
-        this._countdownText.Text = this.T($"Server restart scheduled in {clock}", $"Khởi động lại máy chủ sau {clock}");
+        this._countdownText.Text = this.T($"Server restart scheduled in {clock}", $"Khởi động lại server sau {clock}");
     }
 }

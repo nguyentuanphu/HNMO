@@ -267,7 +267,7 @@ internal sealed partial class HostWindow
         }
 
         return answer.Body is { } doc && (HostData.Flag(doc, "ok") == false || HostData.Flag(doc, "kicked") == false)
-            ? (false, HostData.Text(doc, "message") ?? HostData.Text(doc, "error") ?? this.T("The server did not complete that action.", "Máy chủ chưa thực hiện được thao tác này."))
+            ? (false, HostData.Text(doc, "message") ?? HostData.Text(doc, "error") ?? this.T("The server did not complete that action.", "Server chưa thực hiện được thao tác này."))
             : (true, null);
     }
 
