@@ -236,9 +236,11 @@ public class RunningGameSettingsPostgresTests(bool classic)
     [Test]
     public async Task AChangedMonsterValueWithoutNameSurvivesTheUpdateAsync()
     {
+        // An own provider: the running game of the other tests keeps its objects.
+        var provider = new PersistenceContextProvider(new NullLoggerFactory(), null);
         short[] numbers = [300, 301, 302, 303, 466];
         var expected = string.Empty;
-        await this.InNewContextAsync(configuration =>
+        await InNewContextAsync(provider, configuration =>
         {
             for (var i = 0; i < numbers.Length; i++)
             {
@@ -252,12 +254,12 @@ public class RunningGameSettingsPostgresTests(bool classic)
                 value.AttributeDefinition = null;
             }
         }).ConfigureAwait(false);
-        await this.InNewContextAsync(configuration => Assert.That(configuration.Monsters.Single(m => m.Number == 300).Attributes.Select(a => a.AttributeDefinition), Is.All.Null)).ConfigureAwait(false);
+        await InNewContextAsync(provider, configuration => Assert.That(configuration.Monsters.Single(m => m.Number == 300).Attributes.Select(a => a.AttributeDefinition), Is.All.Null)).ConfigureAwait(false);
 
         for (var run = 0; run < 2; run++)
         {
-            this._contextProvider.ResetCache();
-            using (var context = this._contextProvider.CreateNewContext())
+            provider.ResetCache();
+            using (var context = provider.CreateNewContext())
             {
                 var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
                 UpdatePlugInBase update = classic ? new EventMonsterValuesUpdatePlugIn097d() : new EventMonsterValuesUpdatePlugInSeason6();
@@ -265,16 +267,16 @@ public class RunningGameSettingsPostgresTests(bool classic)
                 Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
             }
 
-            await this.InNewContextAsync(configuration => Assert.That(Describe(configuration), Is.EqualTo(expected))).ConfigureAwait(false);
+            await InNewContextAsync(provider, configuration => Assert.That(Describe(configuration), Is.EqualTo(expected))).ConfigureAwait(false);
         }
 
         string Describe(GameConfiguration configuration) => string.Join('\n', numbers.Select(n => $"{n}: " + string.Join(';', configuration.Monsters.Single(m => m.Number == n).Attributes.Select(a => $"{a.AttributeDefinition?.Id}={a.Value}").Order(StringComparer.Ordinal))));
     }
 
-    private async Task InNewContextAsync(Action<GameConfiguration> action)
+    private static async Task InNewContextAsync(PersistenceContextProvider provider, Action<GameConfiguration> action)
     {
-        this._contextProvider.ResetCache();
-        using var context = this._contextProvider.CreateNewContext();
+        provider.ResetCache();
+        using var context = provider.CreateNewContext();
         action((await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single());
         await context.SaveChangesAsync().ConfigureAwait(false);
     }
