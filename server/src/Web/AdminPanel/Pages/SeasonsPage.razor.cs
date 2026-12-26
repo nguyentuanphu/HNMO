@@ -18,6 +18,7 @@ using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 /// <summary>
 /// Unified Admin Panel page for inspecting and enabling Season 6.3, Season 9, and Arena.
@@ -44,7 +45,9 @@ public partial class SeasonsPage : IDisposable
     private bool _initialClassic;
     private bool _needsRestart;
     private bool _confirmRestart;
+    private const string MoveDoneDismissedKey = "hnmo.seasons.s6DataMoveDoneDismissed";
     private WorldDataMoveStatus? _worldDataMove;
+    private bool _moveDoneDismissed;
     private bool _confirmMoveAgain;
     private bool _switching;
     private bool _arenaAutoDisabledNotice;
@@ -65,6 +68,9 @@ public partial class SeasonsPage : IDisposable
 
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
+
+    [Inject]
+    private IJSRuntime JSRuntime { get; set; } = default!;
 
     private bool IsHostComputer { get; set; }
 
@@ -98,6 +104,46 @@ public partial class SeasonsPage : IDisposable
         {
             await this.FetchRealmStatusesAsync().ConfigureAwait(true);
             this.EnsurePollingIfStarting();
+        }
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            var dismissed = await this.JSRuntime.InvokeAsync<string?>("localStorage.getItem", MoveDoneDismissedKey).ConfigureAwait(true);
+            if (string.Equals(dismissed, "1", StringComparison.Ordinal))
+            {
+                this._moveDoneDismissed = true;
+                await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+            }
+        }
+        catch (JSException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private async Task DismissMoveDoneAsync()
+    {
+        this._moveDoneDismissed = true;
+        try
+        {
+            await this.JSRuntime.InvokeVoidAsync("localStorage.setItem", MoveDoneDismissedKey, "1").ConfigureAwait(true);
+        }
+        catch (JSException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
         }
     }
 
