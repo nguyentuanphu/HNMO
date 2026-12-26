@@ -64,8 +64,13 @@ type KeyPress = Pick<KeyboardEvent, 'key' | 'code' | 'altKey' | 'ctrlKey' | 'met
 
 const byName = new Map(WINDOW_KEYS.map((entry) => [entry.name, entry]));
 
-/** The letter of a key press; a Mac's Option writes another sign ("∫" for B), so there the key's place counts. */
-function letterOf(event: KeyPress): string {
+/** Returns true during IME composition (e.g. macOS Vietnamese Telex/VNI or CJK input) so Enter/Escape do not submit early. */
+export function isImeComposing(event: Partial<Pick<KeyboardEvent, 'isComposing' | 'keyCode'>>): boolean {
+  return event.isComposing === true || event.keyCode === 229;
+}
+
+/** The letter of a key press; a Mac's Option writes another sign ("∫" for B, "Ω" for Z), so there the key's place counts. */
+export function letterOf(event: KeyPress): string {
   if (/^[a-z]$/i.test(event.key)) return event.key.toUpperCase();
   const place = event.altKey ? /^Key([A-Z])$/.exec(event.code ?? '') : null;
   return place ? place[1] : event.key;
@@ -113,7 +118,7 @@ export interface WindowKeyOptions {
 /** Listens to the keys of all windows. */
 export function installWindowKeys(options: WindowKeyOptions): void {
   window.addEventListener('keydown', (event) => {
-    if (event.defaultPrevented || isTyping(event)) return;
+    if (event.defaultPrevented || isImeComposing(event) || isTyping(event)) return;
     const found = windowForKey(event);
     if (!found || !options.toggle[found.entry.name] || !options.offered(found.entry) || (found.entry.bagClosed && options.bagOpen())) return;
     event.preventDefault();

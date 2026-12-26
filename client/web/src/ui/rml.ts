@@ -805,6 +805,7 @@ const BASE_CSS = `
   .rml-body:not(.stage):not(.hud-board) #panel {
     max-width: calc((100vw - 16px) / var(--root-scale, 1));
     max-height: calc((100vh - 20px) / var(--root-scale, 1));
+    max-height: calc((100dvh - 20px) / var(--root-scale, 1));
     overflow-x: hidden;
     overflow-y: auto;
   }
@@ -812,6 +813,7 @@ const BASE_CSS = `
 .rml-body.hnmo-modern-hud:not(.stage):not(.hud-board) #panel {
   max-width: calc((100vw - 16px) / var(--root-scale, 1));
   max-height: calc((100vh - 20px) / var(--root-scale, 1));
+  max-height: calc((100dvh - 20px) / var(--root-scale, 1));
   overflow-x: hidden;
   overflow-y: auto;
 }

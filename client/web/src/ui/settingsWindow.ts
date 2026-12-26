@@ -30,7 +30,8 @@ import {
   canPromptInstall, iosInstallInstructions, isIosSafari, isServiceWorkerSupported,
   isStandalonePwa, onInstallPromptChange, triggerInstallPrompt,
 } from './pwaInstall.js';
-import { isPlainKey, isTyping } from '../game/windowKeys.js';
+import { isImeComposing, isPlainKey, isTyping, letterOf } from '../game/windowKeys.js';
+import { activeFullscreenElement, addFullscreenChangeListener, isFullscreenSupported, toggleFullscreen } from './fullscreen.js';
 
 const STORAGE_KEY = 'hnmo.settings';
 export const TEXT_SCALES = [0.85, 1, 1.2];
@@ -267,30 +268,31 @@ export class SettingsWindow {
 
     document.getElementById('settingsButton')?.addEventListener('click', () => { void this.toggle(); });
     window.addEventListener('keydown', (event) => {
+      if (isImeComposing(event)) return;
       if (event.key === 'Escape' && this.doc) { this.close(); return; }
       if (isTyping(event)) return;
-      const key = event.key.toLowerCase();
       if (isPlainKey(event, 'O')) { event.preventDefault(); void this.toggle(); return; }
       if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (key === 'p') {
+      const key = letterOf(event);
+      if (key === 'P') {
         event.preventDefault();
         const enable = !isPerformanceMode(this.settings.quality);
         this.setQuality(enable ? { ...PERFORMANCE_MODE } : { hideOtherPlayers: false, hideWingsPets: false, reducedEffects: false, viewDistance: 1 });
         this.update();
         this.showPerfToast('Performance mode', 'Chế độ mượt', enable);
-      } else if (key === 'o') {
+      } else if (key === 'O') {
         event.preventDefault();
         const enable = !this.settings.quality.hideOtherPlayers;
         this.setQuality({ hideOtherPlayers: enable });
         this.update();
         this.showPerfToast('Hide other players', 'Ẩn người chơi khác', enable);
-      } else if (key === 'w') {
+      } else if (key === 'W') {
         event.preventDefault();
         const enable = !this.settings.quality.hideWingsPets;
         this.setQuality({ hideWingsPets: enable });
         this.update();
         this.showPerfToast('Hide wings & pets', 'Ẩn cánh và thú cưng', enable);
-      } else if (key === 'r') {
+      } else if (key === 'R') {
         event.preventDefault();
         const enable = !this.settings.quality.reducedEffects;
         this.setQuality({ reducedEffects: enable });
@@ -299,7 +301,7 @@ export class SettingsWindow {
       }
     });
     window.addEventListener('resize', () => this.place());
-    document.addEventListener('fullscreenchange', () => this.update());
+    addFullscreenChangeListener(() => this.update());
   }
 
   get isOpen(): boolean { return this.doc !== null; }
@@ -402,7 +404,7 @@ export class SettingsWindow {
     const m = this.model;
     m.resolution_index = RENDER_SCALES.indexOf(q.renderScale);
     m.resolution_value_label = (m.resolution_labels as string[])[RENDER_SCALES.indexOf(q.renderScale)];
-    m.windowed_mode = !document.fullscreenElement;
+    m.windowed_mode = !activeFullscreenElement();
     m.fps_cap_index = FPS_CAPS.indexOf(q.fpsCap);
     m.fps_cap_value_label = (m.fps_cap_labels as string[])[FPS_CAPS.indexOf(q.fpsCap)];
     m.ui_scale_index = UI_SIZES.indexOf(this.settings.uiSize);
@@ -521,8 +523,7 @@ export class SettingsWindow {
   }
 
   private toggleFullScreen(): void {
-    const request = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-    void request.catch(() => undefined).then(() => this.update());
+    void toggleFullscreen().then(() => this.update());
   }
 
   private setMuted(muted: boolean): void {
@@ -535,7 +536,8 @@ export class SettingsWindow {
     const panels = [...doc.root.querySelectorAll<HTMLElement>('.option-tab-panel')];
     const rowOf = (selector: string): Element | null => doc.root.querySelector(selector)?.closest('.option-row') ?? null;
     const keep = new Set<Element | null>([
-      rowOf('[data-event-click="option_toggle_dropdown(0)"]'), rowOf('[data-event-click="option_toggle_windowed_mode"]'),
+      rowOf('[data-event-click="option_toggle_dropdown(0)"]'),
+      isFullscreenSupported() ? rowOf('[data-event-click="option_toggle_windowed_mode"]') : null,
       rowOf('[data-event-click="option_toggle_dropdown(1)"]'), rowOf('[data-event-click="option_toggle_dropdown(5)"]'),
       rowOf('[data-event-click="option_toggle_disable_effects"]'),
       rowOf('[data-event-mousedown="option_gauge(0)"]'), rowOf('[data-event-mousedown="option_gauge(1)"]'),

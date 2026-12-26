@@ -9,6 +9,7 @@
 // plays sideways only (owner, 2026-12-25): held upright it shows one screen which says to turn it.
 
 import { ensureTouchArt, touchIcon, windowIcon, type TouchIcon } from './touchArt.js';
+import { activeFullscreenElement, enterFullscreen, isFullscreenSupported } from './fullscreen.js';
 
 const LONG_PRESS_MS = 500;
 /** How far a finger may move and still be a press, in pixels. */
@@ -79,13 +80,13 @@ const BUTTONS: { label: string; title: string; key: string }[] = [
 ];
 
 const CSS = `
-#touchBar { position: fixed; right: 8px; top: 50%; transform: translateY(-50%); z-index: 25; display: none;
+#touchBar { position: fixed; right: max(8px, env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%); z-index: 25; display: none;
   flex-direction: column; gap: 6px; pointer-events: auto; }
 #touchBar button { min-width: 44px; min-height: 44px; border: 0;
   background: rgba(12,11,9,.8); color: #f3e2bd; font: 600 14px system-ui, sans-serif; touch-action: manipulation; }
 #touchBar button, #touchMore button { display: grid; place-items: center; }
 #touchBar.shown { display: flex; }
-#touchMore { position: fixed; right: 62px; top: 50%; transform: translateY(-50%); z-index: 25; display: none; flex-direction: column; gap: 6px; max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+#touchMore { position: fixed; right: calc(62px + env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%); z-index: 25; display: none; flex-direction: column; gap: 6px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
 #touchMore.open { display: flex; }
 body.hnmo-no-cash-shop #touchMore [data-key="x"],
 body.hnmo-no-vip #touchMore [data-event="hnmo-vip-open"],
@@ -94,7 +95,7 @@ body.hnmo-no-market #touchMore [data-event="hnmo-market-open"],
 body.hnmo-no-escrow #touchMore [data-event="hnmo-escrow-open"] { display: none !important; }
 #touchMore button, #touchFight button { min-width: 44px; min-height: 44px; border: 0;
   background: rgba(12,11,9,.8); color: #f3e2bd; font: 600 14px system-ui, sans-serif; touch-action: manipulation; }
-#touchFight { position: fixed; right: 64px; bottom: calc(12vh + 8px); z-index: 25; display: none; grid-template-columns: repeat(5, 40px); gap: 5px; align-items: end; }
+#touchFight { position: fixed; right: calc(64px + env(safe-area-inset-right, 0px)); bottom: calc(12vh + 8px + env(safe-area-inset-bottom, 0px)); z-index: 25; display: none; grid-template-columns: repeat(5, 40px); gap: 5px; align-items: end; }
 #touchFight.shown { display: grid; }
 #touchFight button { min-width: 40px; min-height: 40px; padding: 0; }
 #touchFight .fight { grid-column: 4 / span 2; grid-row: 1 / span 2; width: 85px; height: 85px; font-size: 15px; display: grid; place-items: center; align-content: center; gap: 4px; }
@@ -149,8 +150,8 @@ function button(label: string, title: string, run: () => void, className = '', i
 /** Full screen and, where the browser allows it, landscape. */
 function fullScreenLandscape(): void {
   const done = () => { (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape').catch(() => undefined); };
-  if (document.fullscreenElement) { done(); return; }
-  document.documentElement.requestFullscreen?.().then(done, () => undefined);
+  if (activeFullscreenElement()) { done(); return; }
+  void enterFullscreen().then((entered) => { if (entered) done(); });
 }
 
 /**
@@ -331,7 +332,7 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
   sub.textContent = vi ? 'Nhân vật của bạn vẫn đang trong game.' : 'Your character stays in the game.';
   turnButton.textContent = vi ? 'Vào toàn màn hình' : 'Enter full screen';
   // An iPhone has no full screen for a page: the button would do nothing there.
-  turnButton.hidden = typeof document.documentElement.requestFullscreen !== 'function';
+  turnButton.hidden = !isFullscreenSupported();
   const card = document.createElement('div');
   card.className = 'card';
   card.append(text, sub, turnButton);

@@ -138,6 +138,7 @@ ${P}-body::-webkit-scrollbar-button:single-button:vertical:increment { backgroun
   /* A finger needs 44 pixels of the screen, also where the window is drawn smaller, while keeping the 19x19 picture centered at (281.5, 51.5). */
   ${P}-close { width: calc(44px / var(--hnmo-window-scale)); height: calc(44px / var(--hnmo-window-scale)); left: calc(281.5px - 22px / var(--hnmo-window-scale)); top: calc(51.5px - 22px / var(--hnmo-window-scale)); right: auto; }
   ${P} :is(.hnmo-btn:not(.rummy-slot):not(.muun-slot), .hnmo-tab, input:not([type="checkbox"], [type="radio"]), select) { zoom: 1; height: calc(44px / var(--hnmo-window-scale)); font-size: 13px; line-height: calc(44px / var(--hnmo-window-scale)); }
+  ${P} :is(input:not([type="checkbox"], [type="radio"]), select) { font-size: 16px; }
 }
 `;
 }

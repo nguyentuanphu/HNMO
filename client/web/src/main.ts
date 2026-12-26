@@ -172,7 +172,9 @@ import { devLoginOn } from './devLogin.js';
 import { TestModeSpeedController } from './game/testModeSpeed.js';
 import { requestLoginTicket, signInWebsite } from './websiteSession.js';
 import { HNMO_BUILD_STAMP, HNMO_PROJECT_ID } from './build.js';
-import { installWindowKeys, isPlainKey, isTyping } from './game/windowKeys.js';
+import { installWindowKeys, isImeComposing, isPlainKey, isTyping, letterOf } from './game/windowKeys.js';
+import { addFullscreenChangeListener } from './ui/fullscreen.js';
+import { wheelZoomFactor } from './wheelZoom.js';
 
 // Record the build stamp so it survives bundling/minification and can be read from a
 // suspect build (window.__hnmoBuild / the console line). See tools/hnmo/PROTECTION.md.
@@ -592,7 +594,7 @@ function canvasRect(): DOMRect {
   return canvasBox;
 }
 window.addEventListener('resize', () => { canvasBox = null; });
-document.addEventListener('fullscreenchange', () => { canvasBox = null; });
+addFullscreenChangeListener(() => { canvasBox = null; });
 
 const toScene = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, z, -y);
 
@@ -891,8 +893,25 @@ window.addEventListener('pointermove', (event) => {
 });
 ui.canvas.addEventListener('wheel', (event) => {
   event.preventDefault();
-  view.distance = THREE.MathUtils.clamp(view.distance * (event.deltaY > 0 ? 1.1 : 0.9), CAMERA.minDistance, CAMERA.maxDistance);
+  const factor = wheelZoomFactor({ deltaY: event.deltaY, deltaMode: event.deltaMode, ctrlKey: event.ctrlKey, pageHeight: window.innerHeight });
+  if (factor === 1) return;
+  view.distance = THREE.MathUtils.clamp(view.distance * factor, CAMERA.minDistance, CAMERA.maxDistance);
 }, { passive: false });
+// Prevent Safari macOS trackpad pinch-to-zoom from zooming the entire page over the game canvas.
+let lastGestureScale = 1;
+ui.canvas.addEventListener('gesturestart', (event) => {
+  event.preventDefault();
+  const scale = (event as Event & { scale?: number }).scale;
+  lastGestureScale = typeof scale === 'number' && scale > 0 ? scale : 1;
+});
+ui.canvas.addEventListener('gesturechange', (event) => {
+  event.preventDefault();
+  const scale = (event as Event & { scale?: number }).scale;
+  if (typeof scale === 'number' && scale > 0 && lastGestureScale > 0) {
+    view.distance = THREE.MathUtils.clamp(view.distance * (lastGestureScale / scale), CAMERA.minDistance, CAMERA.maxDistance);
+    lastGestureScale = scale;
+  }
+});
 let lockedTarget: Character | null = null;
 let stickVector = { nx: 0, ny: 0 };
 let lastStickWalk = 0;
@@ -1670,7 +1689,7 @@ let stageRefresh: (() => void) | null = null;
 
 // Enter on the character choice enters with the picked character (the desktop's CharacterScene).
 window.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter' || !characterStage || ui.characters.hidden) return;
+  if (isImeComposing(event) || event.key !== 'Enter' || !characterStage || ui.characters.hidden) return;
   if (isTyping(event)) return;
   const slot = characterStage.selectedSlot;
   if (slot === null) return;
@@ -1709,7 +1728,7 @@ function askDeleteCharacter(name: string): Promise<string | null> {
       if (code.length > 0) resolve(code);
     };
     $('deleteOk').addEventListener('click', submit);
-    $<HTMLInputElement>('deleteCode').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); submit(); } });
+    $<HTMLInputElement>('deleteCode').addEventListener('keydown', (event) => { if (!isImeComposing(event) && event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); submit(); } });
   });
 }
 
@@ -1760,6 +1779,7 @@ function askNewCharacter(): Promise<{ name: string; classIndex: number } | null>
       done(null, resolve);
     };
     const onKey = (event: KeyboardEvent) => {
+      if (isImeComposing(event)) return;
       if (event.key === 'Escape') { event.preventDefault(); cancel(); }
     };
     window.addEventListener('keydown', onKey);
@@ -3485,11 +3505,12 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   online.onTalk = (npc) => { talkBeforeGuide?.(npc); if (onboarding.isOpen) onboarding.close(); };
   window.addEventListener('hnmo-onboarding-open', () => onboarding.open());
   window.addEventListener('keydown', (event) => {
-    if (isTyping(event)) return;
+    if (isImeComposing(event) || isTyping(event)) return;
     if (!realmFeatures().muHelper) return;
     if (event.key === 'Home') { event.preventDefault(); autoPlay.toggle(); }
-    if (event.key.toLowerCase() === 'z' && event.altKey) { event.preventDefault(); void settingsWindow.toggleTab(4); }
-    else if (event.key.toLowerCase() === 'z' && event.shiftKey) { event.preventDefault(); void settingsWindow.toggleTab(3); }
+    const pressedLetter = letterOf(event);
+    if (pressedLetter === 'Z' && event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(4); }
+    else if (pressedLetter === 'Z' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(3); }
     else if (isPlainKey(event, 'Z')) { event.preventDefault(); void settingsWindow.toggle(); }
   });
   hud.setSkills({
@@ -4233,10 +4254,17 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
 let leavingPage = false;
 // A page really leaving (not a BFCache stop) ends the tries still in flight without the Cancel path: no late ticket is taken.
 window.addEventListener('pagehide', (event) => {
-  leavingPage = true;
   if (event.persisted) return;
+  leavingPage = true;
   reconnector?.stop();
   returnToChoice?.abort();
+});
+// Safari bfcache restore: clear leaving state and refresh canvas layout if the page was frozen.
+window.addEventListener('pageshow', (event) => {
+  if (!event.persisted) return;
+  leavingPage = false;
+  canvasBox = null;
+  resize();
 });
 /** Another tab signed the website in or out: a ticket asked for before that may belong to someone else. */
 let websiteSessionRevision = 0;
