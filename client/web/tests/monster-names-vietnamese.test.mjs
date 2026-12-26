@@ -21,3 +21,9 @@ test('the ranks of the empire guardian event are translated, not named after ano
   const ranks = { 514: 'Chỉ Huy Hiệp Sĩ', 515: 'Đại Phù Thủy', 516: 'Sát Thủ Bậc Thầy', 517: 'Đội Trưởng Kỵ Binh', 519: 'Quân Y', 520: 'Hiệp Sĩ', 521: 'Cận Vệ' };
   for (const [number, vi] of Object.entries(ranks)) assert.equal(nameOf.get(Number(number)).vi, vi);
 });
+
+test('the Death King has the same Vietnamese name in the game data and in the web dictionary', async () => {
+  const { texts } = JSON.parse(await readFile(new URL('../public/data/lang/vi.json', import.meta.url), 'utf8'));
+  assert.equal(nameOf.get(55).vi, 'Vua Tử Thần');
+  assert.equal(texts['Death King'], nameOf.get(55).vi);
+});

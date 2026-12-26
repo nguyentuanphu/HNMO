@@ -951,7 +951,7 @@
       ]
     },
     {
-      "name": {"en": "Death King", "es": "Rey de la Muerte", "pt": "Rei da Morte"},
+      "name": {"en": "Death King", "es": "Rey de la Muerte", "pt": "Rei da Morte", "vi": "Vua Tử Thần"},
       "kind": "monster",
       "model": "player",
       "scale": 1.4,
