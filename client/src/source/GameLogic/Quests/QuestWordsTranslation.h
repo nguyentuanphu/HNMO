@@ -10,6 +10,9 @@
 
 namespace GameLogic::Quests
 {
+// One file for the desktop and the web client (questData.ts): the texts of the quests and the names of the class change quests.
+inline constexpr const wchar_t* VietnameseWordsFile = L"Data\\Local\\QuestWords_vi.json";
+
 // The words which the translation file (a JSON object: English text -> translated text, UTF-8) knows, by their index.
 // Words it lacks are left out, so that they stay English; a file which can't be read gives none.
 inline std::map<int, std::wstring> TranslateWords(const std::map<int, std::wstring>& words, std::string_view fileText)
