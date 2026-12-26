@@ -105,6 +105,7 @@ test('on the website home page: #lucky-number renders from /website/lucky-number
         timeZone: 'Australia/Sydney',
         minNumber: 0,
         maxNumber: 99,
+        entryCostZen: 50000,
         odds: { exactPercent: 1, lastDigitPercent: 9 },
         prizes: {
           exact: { coins: 100, coinType: 'WCoinC', jewelCount: 2, jewelName: 'Jewel of Bless' },
@@ -116,6 +117,10 @@ test('on the website home page: #lucky-number renders from /website/lucky-number
   });
 
   await page.goto('/home.html');
+  await expect(page.locator('#lucky-summary')).toContainText(/Fee:\s*50[,.]000\s*Zen/);
   await expect(page.locator('#lucky-draws')).toContainText('#77');
   await expect(page.locator('#lucky-draws')).toContainText('LuckyHero');
+
+  await page.click('#vi');
+  await expect(page.locator('#lucky-summary')).toContainText(/Phí:\s*50[,.]000\s*Zen/);
 });

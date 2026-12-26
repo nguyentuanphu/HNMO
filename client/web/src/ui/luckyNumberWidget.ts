@@ -38,13 +38,24 @@ export function mountLuckyNumberWidget(
       return;
     }
 
+    const cost = Math.max(0, Number(data.entryCostZen ?? 0));
+    const feeText = cost > 0
+      ? (vi ? `Phí: ${cost.toLocaleString()} Zen` : `Fee: ${cost.toLocaleString()} Zen`)
+      : (vi ? 'Miễn phí' : 'Free');
+
     const heading = document.createElement('h3');
     heading.textContent = vi ? `Con số may mắn (${data.roundKey})` : `Daily Lucky Number (${data.roundKey})`;
     const info = document.createElement('p');
     info.textContent = vi
-      ? `Khoảng ${data.minNumber}–${data.maxNumber} · Đã chọn: ${data.myPicks.map((p) => `#${p.number}`).join(', ') || 'Chưa chọn'}`
-      : `Range ${data.minNumber}–${data.maxNumber} · Your picks: ${data.myPicks.map((p) => `#${p.number}`).join(', ') || 'None yet'}`;
+      ? `Khoảng ${data.minNumber}–${data.maxNumber} · ${feeText} · Đã chọn: ${data.myPicks.map((p) => `#${p.number}`).join(', ') || 'Chưa chọn'}`
+      : `Range ${data.minNumber}–${data.maxNumber} · ${feeText} · Your picks: ${data.myPicks.map((p) => `#${p.number}`).join(', ') || 'None yet'}`;
     container.append(heading, info);
+
+    if (data.event?.textEn || data.event?.textVi) {
+      const notice = document.createElement('p');
+      notice.textContent = vi ? (data.event.textVi ?? data.event.textEn ?? '') : (data.event.textEn ?? '');
+      container.append(notice);
+    }
 
     if (data.myPicks.length < data.maxPicksPerDay) {
       const form = document.createElement('form');
@@ -54,17 +65,24 @@ export function mountLuckyNumberWidget(
       input.max = String(data.maxNumber);
       const btn = document.createElement('button');
       btn.type = 'submit';
-      btn.textContent = vi ? 'Chọn số' : 'Pick number';
+      btn.textContent = cost > 0
+        ? (vi ? `Chọn (${cost.toLocaleString()} Zen)` : `Pick (${cost.toLocaleString()} Zen)`)
+        : (vi ? 'Chọn số' : 'Pick number');
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const num = Number.parseInt(input.value, 10);
         if (Number.isNaN(num)) return;
-        await fetch('/portal/lucky-number/pick', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ loginName: creds.loginName, password: creds.password, number: num }),
-        });
-        await refresh();
+        btn.disabled = true;
+        try {
+          await fetch('/portal/lucky-number/pick', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ loginName: creds.loginName, password: creds.password, number: num }),
+          });
+          await refresh();
+        } finally {
+          btn.disabled = false;
+        }
       });
       form.append(input, btn);
       container.append(form);
