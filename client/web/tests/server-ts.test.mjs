@@ -377,6 +377,9 @@ test('auth.js and clipboard.js execute signIn, signOut, clipboard API, and fallb
     style: {},
     setAttribute() {},
     select() { selectedCalled = true; },
+    focus() {},
+    setSelectionRange() {},
+    remove() { removed = true; },
   };
   await withMockGlobals(
     {
