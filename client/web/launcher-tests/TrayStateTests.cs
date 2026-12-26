@@ -821,4 +821,19 @@ public class TrayStateTests
         Assert.That(TrayState.FormatRecentActivityLine("Some internal debug stack trace line", "en"), Is.Null);
         Assert.That(TrayState.FormatRecentActivityLine("Some internal debug stack trace line", "vi"), Is.Null);
     }
+
+    [Test]
+    public void StartupStepLabel_HidesZeroPercentUntilPositiveValue()
+    {
+        var zeroEn = TrayState.StartupStepLabel(0, "startingDatabase", null, 12, "en");
+        Assert.That(zeroEn, Does.Not.Contain("0%"));
+        Assert.That(zeroEn, Does.Contain("Starting the save game database..."));
+
+        var zeroVi = TrayState.StartupStepLabel(0, "startingDatabase", null, 12, "vi");
+        Assert.That(zeroVi, Does.Not.Contain("0%"));
+        Assert.That(zeroVi, Does.Contain("Đang khởi động cơ sở dữ liệu game..."));
+
+        var realEn = TrayState.StartupStepLabel(42, "startingServer", null, 25, "en");
+        Assert.That(realEn, Does.StartWith("42%"));
+    }
 }

@@ -1714,12 +1714,23 @@ internal sealed class HostWindowForm : Form
             }
             else if (this._startupStage == "starting")
             {
-                this._startupProgressBar.Style = ProgressBarStyle.Continuous;
-                this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                if (this._startupPercent > 0)
+                {
+                    this._startupProgressBar.Style = ProgressBarStyle.Continuous;
+                    this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                }
+                else
+                {
+                    this._startupProgressBar.Style = ProgressBarStyle.Marquee;
+                }
+
                 this._startupProgressStepLabel.ForeColor = AmberAccent;
-                var phaseLabel = TrayState.StartupPhaseText(this._startupPhase, this._startupText, this.CurrentLanguage);
-                var elapsed = TrayState.FormatDuration(this._startupElapsedSeconds);
-                this._startupProgressStepLabel.Text = $"{Math.Clamp(this._startupPercent, 0, 99)}%  ·  {phaseLabel} ({elapsed})";
+                this._startupProgressStepLabel.Text = TrayState.StartupStepLabel(
+                    this._startupPercent,
+                    this._startupPhase,
+                    this._startupText,
+                    this._startupElapsedSeconds,
+                    this.CurrentLanguage);
             }
             else
             {
