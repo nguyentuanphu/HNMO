@@ -1,11 +1,33 @@
 import { WINDOW_KEYS } from './game/windowKeys.js';
 import { currentLanguage, onLanguageChange } from './i18n.js';
 
+const WINDOW_KEY_FEATURE_MAP: Readonly<Record<string, string>> = {
+  missions: 'missions',
+  worldBosses: 'worldBosses',
+  onboarding: 'starterKit',
+  community: 'community',
+  topRaces: 'races',
+  rankings: 'rankings',
+  giftCodes: 'giftCodes',
+  guildLevels: 'guildLevels',
+  topUpMilestones: 'topUpMilestones',
+};
+
+export function resolveRequestedGuideSeason(search: string): string | null {
+  const params = new URLSearchParams(search);
+  const raw = (params.get('season') ?? params.get('realm'))?.trim().toLowerCase();
+  if (!raw) return null;
+  if (raw === 'season6' || raw === 'season6.3' || raw === 'season-6') return 's6';
+  if (raw === 'season9' || raw === 'season-9') return 's9';
+  if (raw === 's6' || raw === 's9' || raw === 'arena' || raw === 'classic') return raw;
+  return null;
+}
+
 export function shouldHideClassicGuideRows(
   search: string,
   launcherSeasons?: ReadonlyArray<{ id?: string | null }> | null,
 ): boolean {
-  const q = new URLSearchParams(search).get('realm')?.trim().toLowerCase();
+  const q = resolveRequestedGuideSeason(search);
   if (q) return q === 'classic';
   if (!Array.isArray(launcherSeasons) || launcherSeasons.length === 0) return false;
   const ids = launcherSeasons.map((s) => String(s?.id ?? '').trim().toLowerCase()).filter(Boolean);
@@ -13,6 +35,7 @@ export function shouldHideClassicGuideRows(
 }
 
 let hideClassicRows = false;
+let disabledFeatures = new Set<string>();
 
 /** The keys of all windows, from the list the game itself listens to. */
 function drawWindowKeys(): void {
@@ -30,10 +53,12 @@ function drawWindowKeys(): void {
   const body = table.createTBody();
   for (const entry of WINDOW_KEYS) {
     if (entry.only === 'desktop') continue;
+    const featureKey = WINDOW_KEY_FEATURE_MAP[entry.name];
     const row = body.insertRow();
     row.dataset.window = entry.name;
     if (!entry.classic) row.dataset.noClassic = '1';
-    row.hidden = !entry.classic && hideClassicRows;
+    if (featureKey) row.dataset.feature = featureKey;
+    row.hidden = (!entry.classic && hideClassicRows) || (featureKey ? disabledFeatures.has(featureKey) : false);
     row.insertCell().append(element('kbd', entry.key));
     const notes = [entry.season9 ? (vi ? 'chỉ Season 9' : 'Season 9 only') : '', entry.bagClosed ? (vi ? 'khi túi đồ đóng' : 'with the inventory closed') : ''].filter(Boolean);
     row.insertCell().textContent = `${vi ? entry.vi : entry.en}${notes.length ? ` (${notes.join(', ')})` : ''}`;
@@ -43,29 +68,113 @@ function drawWindowKeys(): void {
     element('p', vi ? 'Bản web và bản máy tính dùng cùng một phím. Bấm lại để đóng.' : 'The web game and the desktop client use the same keys. Press the key again to close the window.'),
     table,
   );
+  hideEmptyContainers();
+}
+
+export function hideEmptyContainers(root: ParentNode = document): void {
+  const lang = typeof currentLanguage === 'function' && currentLanguage() === 'vi' ? 'vi' : 'en';
+  for (const table of root.querySelectorAll<HTMLTableElement>('table')) {
+    if (table.dataset.guideLang && table.dataset.guideLang !== lang) {
+      continue;
+    }
+
+    const dataRows = Array.from(table.querySelectorAll('tr')).filter((row) => row.querySelector('td') !== null);
+    if (dataRows.length > 0) {
+      table.hidden = dataRows.every((row) => row.hidden);
+    }
+  }
+
+  for (const heading of root.querySelectorAll<HTMLElement>('h2[id], h3[id]')) {
+    const level = heading.tagName === 'H2' ? 2 : 3;
+    const sectionItems: HTMLElement[] = [];
+    let sibling = heading.nextElementSibling as HTMLElement | null;
+    while (sibling) {
+      if (sibling.tagName === 'H2' || (level === 3 && sibling.tagName === 'H3')) {
+        break;
+      }
+      sectionItems.push(sibling);
+      sibling = sibling.nextElementSibling as HTMLElement | null;
+    }
+
+    const activeItems = sectionItems.filter((el) => !el.dataset.guideLang || el.dataset.guideLang === lang);
+    if (activeItems.length > 0) {
+      const allHidden = activeItems.every((el) => el.hidden);
+      heading.hidden = allHidden;
+      const tocLink = root.querySelector<HTMLAnchorElement>(`nav a[href="#${heading.id}"]`);
+      if (tocLink) {
+        tocLink.hidden = allHidden;
+      }
+    }
+  }
+}
+
+export function applyGuideFeatureVisibility(
+  features: Readonly<Record<string, boolean>> | null | undefined,
+  root: ParentNode = document,
+): void {
+  disabledFeatures = new Set<string>();
+  if (features && typeof features === 'object') {
+    for (const [key, enabled] of Object.entries(features)) {
+      if (enabled === false) {
+        disabledFeatures.add(key);
+      }
+    }
+  }
+
+  for (const el of root.querySelectorAll<HTMLElement>('[data-feature]')) {
+    const key = el.dataset.feature;
+    el.hidden = Boolean(key && disabledFeatures.has(key));
+  }
+
+  if (hideClassicRows) {
+    for (const el of root.querySelectorAll<HTMLElement>('[data-no-classic="1"]')) {
+      el.hidden = true;
+    }
+  }
+
+  hideEmptyContainers(root);
 }
 
 async function applyGuideRealmVisibility(): Promise<void> {
   if (typeof document === 'undefined' || typeof location === 'undefined') return;
   let seasons: Array<{ id?: string | null }> | null = null;
-  const q = new URLSearchParams(location.search).get('realm')?.trim().toLowerCase();
-  if (!q) {
+  const requestedSeason = resolveRequestedGuideSeason(location.search);
+  const featuresUrl = requestedSeason
+    ? `/api/website/guide-features?season=${encodeURIComponent(requestedSeason)}`
+    : '/api/website/guide-features';
+
+  const [infoRes, featuresRes] = await Promise.all([
+    !requestedSeason ? fetch('/api/website/launcher-info', { cache: 'no-store' }).catch(() => null) : Promise.resolve(null),
+    fetch(featuresUrl, { cache: 'no-store' }).catch(() => null),
+  ]);
+
+  if (infoRes?.ok) {
     try {
-      const r = await fetch('/api/website/launcher-info', { cache: 'no-store' });
-      if (r.ok) {
-        const info = (await r.json()) as { seasons?: Array<{ id?: string | null }> };
-        seasons = Array.isArray(info?.seasons) ? info.seasons : null;
-      }
+      const info = (await infoRes.json()) as { seasons?: Array<{ id?: string | null }> };
+      seasons = Array.isArray(info?.seasons) ? info.seasons : null;
     } catch {
       seasons = null;
     }
   }
+
   if (shouldHideClassicGuideRows(location.search, seasons)) {
     hideClassicRows = true;
     for (const el of document.querySelectorAll<HTMLElement>('[data-no-classic="1"]')) {
       el.hidden = true;
     }
   }
+
+  if (featuresRes?.ok) {
+    try {
+      const payload = (await featuresRes.json()) as { features?: Record<string, boolean> };
+      applyGuideFeatureVisibility(payload?.features);
+      return;
+    } catch {
+      // Keep everything visible on unreadable response.
+    }
+  }
+
+  hideEmptyContainers();
 }
 
 function applyGuideLanguage(): void {
@@ -74,6 +183,7 @@ function applyGuideLanguage(): void {
   for (const el of document.querySelectorAll<HTMLElement>('[data-guide-lang]')) {
     el.hidden = el.dataset.guideLang !== lang;
   }
+  hideEmptyContainers();
 }
 
 if (typeof document !== 'undefined') {

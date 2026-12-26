@@ -56,6 +56,14 @@
     gap: 0.5rem;
 }
 
+.cashshop-sale-all,
+.cashshop-sale-all .cashshop-confirm-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
 .cashshop-search-input {
     flex: 1 1 15rem;
     min-width: 0;
@@ -108,23 +116,11 @@
 }
 
 .cashshop-card-icon-wrap {
-    width: 64px;
-    height: 64px;
-    flex: 0 0 64px;
-    padding: 4px;
-    border-radius: 8px;
-    border: 1px solid var(--hn-item-frame-border, #c5cedf);
-    background: var(--hn-item-frame-bg, #eef2f8);
-    box-shadow: var(--hn-item-frame-shadow, none);
+    flex: 0 0 84px;
+    min-height: 84px;
     display: flex;
     align-items: center;
     justify-content: center;
-}
-
-.cashshop-card-icon {
-    width: 54px;
-    height: 54px;
-    object-fit: contain;
 }
 
 .cashshop-card-icon-empty {

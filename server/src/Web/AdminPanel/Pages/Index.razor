@@ -31,7 +31,7 @@
             <option value="">@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Mặc định (Sydney — Australia/Sydney)" : "Sydney default (Australia/Sydney)")</option>
             @foreach (var tz in this._timeZones)
             {
-                <option value="@tz.Id">@tz.DisplayName</option>
+                <option value="@tz.Id">@HnmoTime.FormatDisplayLabel(tz)</option>
             }
         </select>
     </div>

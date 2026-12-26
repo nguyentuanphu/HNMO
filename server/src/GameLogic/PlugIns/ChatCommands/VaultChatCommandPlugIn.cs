@@ -16,7 +16,7 @@ using HNMO.PlugIns;
 /// </summary>
 [Guid("1D4E7A93-8C52-4F6B-A019-5E2B8D3C7A40")]
 [PlugIn]
-[Display(Name = "Multi-vault command (/vault)", Description = "Switch active vault (/vault N) or buy extra vaults (/vault buy).")]
+[Display(Name = nameof(PlugInResources.VaultChatCommandPlugIn_Name), Description = nameof(PlugInResources.VaultChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(VaultChatCommandArgs), CharacterStatus.Normal)]
 public sealed class VaultChatCommandPlugIn : ChatCommandPlugInBase<VaultChatCommandArgs>
 {

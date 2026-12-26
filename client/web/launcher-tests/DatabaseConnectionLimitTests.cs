@@ -40,6 +40,35 @@ public class DatabaseConnectionLimitTests
     }
 
     [Test]
+    public void MacOsUsesShortPrivateSocketDirectoryWhenPathExceeds103Utf8Bytes()
+    {
+        // Exceeds macOS sun_path max (103 bytes) in both NFC and NFD once /.s.PGSQL.55432 is appended.
+        const string vietnamesePath = "/srv/hnmo-tests/Downloads/HNMO Thử Nghiệm Tiếng Việt Dài Hơn Giới Hạn Đường Dẫn/save/database";
+        var shortDir = GameLauncher.ResolveUnixSocketDirectory(55432, vietnamesePath, isMacOs: true, userId: 501);
+        Assert.That(shortDir, Does.StartWith("/tmp/hnmo-pg-501-"));
+        Assert.That(System.Text.Encoding.UTF8.GetByteCount(Path.Combine(shortDir, ".s.PGSQL.55432")), Is.LessThanOrEqualTo(GameLauncher.MacOsUnixSocketPathMaxBytes));
+
+        var macSettings = GameLauncher.DatabaseStartSettings(55432, vietnamesePath, 300, isWindows: false, isMacOs: true, userId: 501);
+        Assert.That(macSettings, Does.Contain($"-c unix_socket_directories='{shortDir}'"));
+
+        // Short macOS paths stay in save/database unchanged; Linux keeps databaseDirectory unchanged.
+        Assert.That(GameLauncher.ResolveUnixSocketDirectory(55432, "/tmp/hnmo/save/database", isMacOs: true, userId: 501), Is.EqualTo("/tmp/hnmo/save/database"));
+        Assert.That(GameLauncher.ResolveUnixSocketDirectory(55432, vietnamesePath, isMacOs: false, userId: 501), Is.EqualTo(vietnamesePath));
+
+        // NFC and NFD forms resolve to the exact same socket directory on macOS.
+        var nfdPath = vietnamesePath.Normalize(NormalizationForm.FormD);
+        Assert.That(GameLauncher.ResolveUnixSocketDirectory(55432, nfdPath, isMacOs: true, userId: 501), Is.EqualTo(shortDir));
+
+        // Single quotes are escaped for pg_ctl -o (/bin/sh).
+        var quotedSettings = GameLauncher.DatabaseStartSettings(55432, "/tmp/O'Brien/save/database", 300, isWindows: false, isMacOs: true, userId: 501);
+        Assert.That(quotedSettings, Does.Contain("-c unix_socket_directories='/tmp/O'\\''Brien/save/database'"));
+
+        // Windows never receives unix_socket_directories.
+        var winSettings = GameLauncher.DatabaseStartSettings(55432, vietnamesePath, 300, isWindows: true, isMacOs: false);
+        Assert.That(winSettings, Does.Not.Contain("unix_socket_directories"));
+    }
+
+    [Test]
     public void TheDatabaseStartsWithPreparedTransactionsEnabled()
     {
         Assert.That(DatabaseConnectionLimits.ServerMaxPreparedTransactions, Is.EqualTo(64));
@@ -233,6 +262,46 @@ public class DatabaseConnectionLimitTests
         }
     }
 
+    // A database which just ends still counts as running for a moment: whoever needs it gets it started again, not an
+    // address where soon nobody answers.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ADatabaseWhichIsEndingIsStartedAgainAsync(bool afterRestartOfHnmo)
+    {
+        var bin = PostgresBin();
+        var folder = NewFolder();
+        var launcher = NewLauncher(folder, bin, out var port);
+        try
+        {
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            await ShowSettingAsync(bin, port, "port").ConfigureAwait(false);
+
+            // "smart" waits for the last session: until then it runs, but takes nobody else.
+            var session = RunPsqlAsync(bin, port, "SELECT pg_sleep(3)");
+            await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+            Run(bin, "pg_ctl", "stop", "-D", Path.Combine(folder, "save", "database"), "-m", "smart", "-W");
+            for (var i = 0; i < 100 && (await RunPsqlAsync(bin, port, "SELECT 1").ConfigureAwait(false)).ExitCode == 0; i++)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(20)).ConfigureAwait(false);
+            }
+
+            if (afterRestartOfHnmo)
+            {
+                launcher = NewLauncher(folder, bin, out _, port);
+            }
+
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            await session.ConfigureAwait(false);
+            var (exitCode, _, error) = await RunPsqlAsync(bin, port, "SELECT 1").ConfigureAwait(false);
+            Assert.That(exitCode, Is.Zero, error);
+        }
+        finally
+        {
+            Stop(bin, folder);
+            Delete(folder);
+        }
+    }
+
     // A database still running from an earlier start (here: the old way, with PostgreSQL's 100) is used as it is; the
     // server programs get the limit it runs with, so their pools fit it.
     [Test]
@@ -327,9 +396,9 @@ public class DatabaseConnectionLimitTests
         return folder;
     }
 
-    private static GameLauncher NewLauncher(string folder, string bin, out int port)
+    private static GameLauncher NewLauncher(string folder, string bin, out int port, int? samePort = null)
     {
-        port = FreePort();
+        port = samePort ?? FreePort();
         var options = new LauncherOptions
         {
             Enabled = true,

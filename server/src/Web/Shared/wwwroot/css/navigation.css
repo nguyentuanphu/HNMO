@@ -165,9 +165,8 @@
 }
 
 .sidebar .hn-nav-desc {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .sidebar .hn-nav-desc {

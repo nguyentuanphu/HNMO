@@ -181,6 +181,8 @@ function findAudioContext(): AudioContextConstructor | null {
   return scope.AudioContext ?? scope.webkitAudioContext ?? null;
 }
 
+const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'touchend', 'mousedown', 'click'] as const;
+
 export class AudioSystem {
   private readonly dataRoot: string;
   private readonly context: AudioContext | null;
@@ -201,12 +203,17 @@ export class AudioSystem {
   private listenerFacing = 0;
 
   private music: HTMLAudioElement | null = null;
+  private sameOriginMusicElement: HTMLAudioElement | null = null;
   private musicSource: MediaElementAudioSourceNode | null = null;
   private musicSourceElement: HTMLAudioElement | null = null;
+  private musicCandidates: string[] = [];
+  private musicCandidateIndex = 0;
+  private musicTrackKey = '';
   /** The track asked for (as named), whether or not the browser lets it play yet. */
   private musicName: string | null = null;
   private readonly failedMusic = new Set<string>();
   private unlocked = false;
+  private unlockListening = false;
   private readonly unlockHandler = (): void => this.unlock();
   /** Whether the page is out of sight (another tab, the window minimised, the phone's home screen): all sound pauses. */
   private hidden = false;
@@ -256,9 +263,32 @@ export class AudioSystem {
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', this.focusHandler);
       window.addEventListener('pageshow', this.focusHandler);
-      for (const type of ['pointerdown', 'keydown', 'touchstart', 'mousedown']) {
-        window.addEventListener(type, this.unlockHandler, { capture: true, passive: true });
-      }
+      this.attachUnlockListeners();
+    }
+    if (context !== null && 'addEventListener' in context && typeof context.addEventListener === 'function') {
+      context.addEventListener('statechange', () => {
+        if (context.state === 'running') {
+          this.detachUnlockListeners();
+        } else if (!this.hidden) {
+          this.attachUnlockListeners();
+        }
+      });
+    }
+  }
+
+  private attachUnlockListeners(): void {
+    if (this.unlockListening || typeof window === 'undefined') return;
+    this.unlockListening = true;
+    for (const type of UNLOCK_EVENTS) {
+      window.addEventListener(type, this.unlockHandler, { capture: true, passive: true });
+    }
+  }
+
+  private detachUnlockListeners(): void {
+    if (!this.unlockListening || typeof window === 'undefined') return;
+    this.unlockListening = false;
+    for (const type of UNLOCK_EVENTS) {
+      window.removeEventListener(type, this.unlockHandler, { capture: true });
     }
   }
 
@@ -297,17 +327,21 @@ export class AudioSystem {
     if (this.music !== null && this.music.paused && this.music.src !== '') this.music.play().catch(() => undefined);
   }
 
-  /** Resumes audio after a user gesture; the listeners call it, a caller may too (from a click handler). */
+  /** Resumes audio after a user gesture; keeps listeners attached until AudioContext actually runs (Safari). */
   unlock(): void {
     const context = this.context;
-    if (!this.hidden && context !== null && context.state !== 'running') {
-      context.resume().catch(() => undefined);
-    }
     this.unlocked = true;
-    if (typeof window !== 'undefined') {
-      for (const type of ['pointerdown', 'keydown', 'touchstart', 'mousedown']) {
-        window.removeEventListener(type, this.unlockHandler, { capture: true });
-      }
+    if (context === null) {
+      this.detachUnlockListeners();
+    } else if (!this.hidden && context.state !== 'running') {
+      context.resume().then(() => {
+        if (context.state === 'running') this.detachUnlockListeners();
+      }).catch(() => {
+        // Keep gesture listeners attached so a later tap/click can unlock Safari/iOS WebKit audio.
+        this.attachUnlockListeners();
+      });
+    } else if (context.state === 'running') {
+      this.detachUnlockListeners();
     }
     if (!this.hidden && this.music !== null && this.music.paused) {
       this.music.play().catch(() => undefined);
@@ -602,10 +636,33 @@ export class AudioSystem {
     return this.musicName;
   }
 
+  private ensureSameOriginMusicElement(): HTMLAudioElement {
+    if (this.sameOriginMusicElement !== null) return this.sameOriginMusicElement;
+    const element = new Audio();
+    element.crossOrigin = 'anonymous';
+    element.loop = true;
+    element.preload = 'auto';
+    element.addEventListener('error', () => {
+      if (this.music !== element) return;
+      if (this.musicCandidateIndex + 1 < this.musicCandidates.length) {
+        this.musicCandidateIndex += 1;
+        element.src = dataUrl(this.musicCandidates[this.musicCandidateIndex], this.dataRoot);
+        if (!this.hidden) element.play().catch(() => undefined);
+        return;
+      }
+      if (this.musicTrackKey) this.failedMusic.add(this.musicTrackKey);
+      this.releaseMusic();
+    });
+    this.sameOriginMusicElement = element;
+    this.attachMusicGain(element);
+    return element;
+  }
+
   /**
    * Plays a looping music track (PlayMp3): "Data/Music/Noria.mp3" or the desktop's
    * "data\\music\\Noria.mp3". Asking for the track that plays does nothing; a track that
-   * failed is not tried again unless `force`.
+   * failed is not tried again unless `force`. Reuses one unlocked element for same-origin
+   * tracks so iOS Safari does not block music after a map change.
    */
   playMusic(file: string, force = false): void {
     const key = fileKey(file);
@@ -613,35 +670,40 @@ export class AudioSystem {
     this.releaseMusic();
     if (!force && this.failedMusic.has(key)) return;
     if (typeof Audio === 'undefined') return;
-    const element = new Audio();
     const sameOriginMusic = isSameOriginUrl(dataUrl(file, this.dataRoot));
-    // Only set crossOrigin = 'anonymous' and attach WebAudio MediaElementSource on same-origin URLs:
-    // cross-origin audio without CORS fails to load when crossOrigin is set and mutes to silence in WebAudio.
-    if (sameOriginMusic) element.crossOrigin = 'anonymous';
-    element.loop = true;
-    element.preload = 'auto';
-    let candidates: string[] = [file];
-    let candidateIndex = 0;
-    element.addEventListener('error', () => {
-      if (this.music === element && candidateIndex + 1 < candidates.length) {
-        candidateIndex += 1;
-        element.src = dataUrl(candidates[candidateIndex], this.dataRoot);
-        if (!this.hidden) element.play().catch(() => undefined);
-        return;
-      }
-      this.failedMusic.add(key);
-      if (this.music === element) this.releaseMusic();
-    });
+    let element: HTMLAudioElement;
+    if (sameOriginMusic) {
+      // Only set crossOrigin = 'anonymous' and attach WebAudio MediaElementSource on same-origin URLs:
+      // cross-origin audio without CORS fails to load when crossOrigin is set and mutes to silence in WebAudio.
+      element = this.ensureSameOriginMusicElement();
+    } else {
+      element = new Audio();
+      element.loop = true;
+      element.preload = 'auto';
+      element.addEventListener('error', () => {
+        if (this.music !== element) return;
+        if (this.musicCandidateIndex + 1 < this.musicCandidates.length) {
+          this.musicCandidateIndex += 1;
+          element.src = dataUrl(this.musicCandidates[this.musicCandidateIndex], this.dataRoot);
+          if (!this.hidden) element.play().catch(() => undefined);
+          return;
+        }
+        this.failedMusic.add(key);
+        this.releaseMusic();
+      });
+    }
+    this.musicCandidates = [file];
+    this.musicCandidateIndex = 0;
+    this.musicTrackKey = key;
     this.music = element;
     this.musicName = file;
     this.failedMusic.delete(key);
-    if (sameOriginMusic) this.attachMusicGain(element);
     this.applyVolumes();
     void this.opus.then((useOpus) => {
-      if (this.music !== element) return;
-      candidates = this.candidatesFor(file, useOpus);
-      candidateIndex = 0;
-      element.src = dataUrl(candidates[candidateIndex], this.dataRoot);
+      if (this.music !== element || this.musicTrackKey !== key) return;
+      this.musicCandidates = this.candidatesFor(file, useOpus);
+      this.musicCandidateIndex = 0;
+      element.src = dataUrl(this.musicCandidates[this.musicCandidateIndex], this.dataRoot);
       // Before a user gesture the browser refuses; unlock() starts it then. Out of sight, setHidden(false) does.
       if (!this.hidden) element.play().catch(() => undefined);
     });
@@ -676,12 +738,18 @@ export class AudioSystem {
     const element = this.music;
     this.music = null;
     this.musicName = null;
-    this.detachMusicGain();
-    if (element !== null) {
-      element.pause();
-      element.removeAttribute('src');
-      element.load();
+    this.musicCandidates = [];
+    this.musicCandidateIndex = 0;
+    this.musicTrackKey = '';
+    if (element === null) return;
+    element.pause();
+    if (element === this.sameOriginMusicElement) {
+      // Keep the reusable element and its MediaElementAudioSourceNode intact for iOS Safari gesture continuity.
+      return;
     }
+    this.detachMusicGain();
+    element.removeAttribute('src');
+    element.load();
   }
 }
 

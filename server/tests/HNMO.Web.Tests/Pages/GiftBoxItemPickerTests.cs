@@ -66,6 +66,7 @@ public class GiftBoxItemPickerTests
         cut.WaitForAssertion(() => Assert.That(cut.FindAll(".picker-add"), Has.Count.EqualTo(1)));
         Assert.That(cut.FindAll(".picker-missing"), Has.Count.EqualTo(1));
         Assert.That(cut.Find(".picker-entry").GetAttribute("draggable"), Is.EqualTo("true"));
+        Assert.That(cut.Find(".picker-add .game-picture").GetAttribute("style"), Does.Contain("width:84px"), "the picture is big enough to tell items apart");
     }
 
     private static ItemDefinition Definition() => new HNMO.Persistence.BasicModel.ItemDefinition

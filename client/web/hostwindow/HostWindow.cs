@@ -92,6 +92,7 @@ internal sealed partial class HostWindow : Window
     private string? _hubEmail;
     private DateTimeOffset? _stoppingSince;
     private int _section;
+    private bool _closed;
     private readonly Avalonia.Media.Imaging.Bitmap _defaultLogo;
     private readonly Image _logoImage;
     private Avalonia.Media.Imaging.Bitmap? _customLogo;
@@ -192,7 +193,7 @@ internal sealed partial class HostWindow : Window
                 Ui.Card,
                 this.Heading("Quick actions", "Thao tác nhanh"),
                 Ui.Flow(
-                    this.Action("online-players", "☺ Online players (0)", "☺ Người chơi online (0)", () => this.Select(Players)),
+                    this.Action("online-players", "Online players (0)", "Người chơi online (0)", () => this.Select(Players)),
                     this.Action("message-all", "Message all", "Nhắn tất cả", this.MessageAllAsync),
                     this.Action("backup-now", "↓ Back up now", "↓ Sao lưu ngay", this.BackUpAsync, ButtonKind.Primary),
                     this.Action("backup-history", "▤ Backup history & restore", "▤ Lịch sử sao lưu & khôi phục", this.ShowBackupsAsync),
@@ -311,12 +312,19 @@ internal sealed partial class HostWindow : Window
         var clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         clock.Tick += (_, _) => this.OnClock();
         clock.Start();
-        this.Closed += (_, _) => clock.Stop();
+        this.Closed += (_, _) =>
+        {
+            this._closed = true;
+            clock.Stop();
+        };
         this.Closing += this.OnClosing;
         this.Select(Overview);
         this.ApplyLanguage();
         this.CaptureInitialThemeRoles(this.Content as Control);
+        this.RequestedThemeVariant = Ui.IsLightRgb(this._theme.BgWindow) ? Avalonia.Styling.ThemeVariant.Light : Avalonia.Styling.ThemeVariant.Dark;
     }
+
+    internal Action? LanguageChanged { get; set; }
 
     internal string Language => this._session.Settings.Language;
 
@@ -351,8 +359,22 @@ internal sealed partial class HostWindow : Window
         for (var i = 0; i < this._pages.Length; i++)
         {
             this._pages[i].IsVisible = i == index;
-            Ui.Paint(this._menu[i], i == index ? Ui.GreenBack : Ui.Dark, i == index ? Ui.Green : Ui.Muted, Brushes.Transparent);
-            this._menu[i].FontWeight = i == index ? FontWeight.Bold : FontWeight.Normal;
+        }
+
+        this.StyleMenuButtons();
+    }
+
+    private void StyleMenuButtons()
+    {
+        var nextWindow = Ui.ToBrush(this._theme.BgWindow);
+        var nextSelected = this._theme.IsBranded ? Ui.ToBrush(this._theme.BgInner) : Ui.GreenBack;
+        var nextActiveText = Ui.ToBrush(this._theme.AccentOnPanel);
+        var nextMuted = Ui.ToBrush(this._theme.TextMuted);
+        for (var i = 0; i < this._menu.Length; i++)
+        {
+            var selected = i == this._section;
+            Ui.Paint(this._menu[i], selected ? nextSelected : nextWindow, selected ? nextActiveText : nextMuted, Brushes.Transparent, this._theme);
+            this._menu[i].FontWeight = selected ? FontWeight.Bold : FontWeight.Normal;
         }
     }
 
@@ -472,11 +494,12 @@ internal sealed partial class HostWindow : Window
         this._restartIn.ItemsSource = new[] { this.T("in 5 minutes", "sau 5 phút"), this.T("in 10 minutes", "sau 10 phút"), this.T("in 30 minutes", "sau 30 phút") };
         this._restartIn.SelectedIndex = selected;
         this._playerSearch.PlaceholderText = this.T("Search player…", "Tìm người chơi…");
-        this._footer.Text = TrayState.DeveloperCreditText(this.Language) + this.T(" · HNMO Developments only develops the software; this server is run by its host.", " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.");
+        this._footer.Text = TrayState.DeveloperCreditText(this.Language) + this.T(" · HNMO Developments only develops the software; this server is run by its host.", " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.");
         Ui.Style(this._english, this.Language == "vi" ? ButtonKind.Normal : ButtonKind.Primary, this._theme);
         Ui.Style(this._vietnamese, this.Language == "vi" ? ButtonKind.Primary : ButtonKind.Normal, this._theme);
         this.ShowHubLink(this._hubLinked, this._hubEmail);
         this.ShowAll();
+        this.LanguageChanged?.Invoke();
     }
 
     private void OnClock()
@@ -507,10 +530,24 @@ internal sealed partial class HostWindow : Window
         }
         else if (this._session.Settings.KeepRunningOnClose)
         {
-            // HNMO goes on, and this program stays for the desktop alerts. Starting HNMO again shows the window.
+            // HNMO goes on, and this program stays for the desktop alerts (and the menu bar icon on macOS).
             this.Hide();
         }
-        else if (this._session.Status != TrayStatus.Stopping
+        else
+        {
+            await this.QuitFromMenuAsync().ConfigureAwait(true);
+        }
+    }
+
+    internal async Task QuitFromMenuAsync()
+    {
+        if (this._session.StoppedByHost)
+        {
+            this._session.Leave();
+            return;
+        }
+
+        if (this._session.Status != TrayStatus.Stopping
             && await this.ConfirmAsync(TrayState.HnmoActionConfirmText("stop", this.TotalOnline, this.Language), "HNMO", warning: true).ConfigureAwait(true))
         {
             if (await this._session.StopAsync().ConfigureAwait(true))

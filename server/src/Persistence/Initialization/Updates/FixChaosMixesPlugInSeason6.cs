@@ -11,8 +11,10 @@ using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions.Craftings;
+using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Persistence.Initialization.Items;
+using HNMO.Persistence.Initialization.Properties;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -80,8 +82,8 @@ public class FixChaosMixesPlugInSeason6 : FixChaosMixesPlugInBase
             {
                 await DeleteDropItemGroupAsync(oldHorseGroup).ConfigureAwait(false);
                 await DeleteDropItemGroupAsync(oldRavenGroup).ConfigureAwait(false);
-                CreateDropItemGroup(0, "Dark Horse Spirit", 102);
-                CreateDropItemGroup(1, "Dark Raven Spirit", 96);
+                CreateDropItemGroup(0, LocalizedString.FromResource(() => DropGroupDescriptions.DarkHorseSpirit), 102);
+                CreateDropItemGroup(1, LocalizedString.FromResource(() => DropGroupDescriptions.DarkRavenSpirit), 96);
             }
 
             async ValueTask DeleteDropItemGroupAsync(DropItemGroup group)
@@ -99,7 +101,7 @@ public class FixChaosMixesPlugInSeason6 : FixChaosMixesPlugInBase
                 await context.DeleteAsync(group).ConfigureAwait(false);
             }
 
-            void CreateDropItemGroup(int itemLevel, string description, short minimumMonsterLevel)
+            void CreateDropItemGroup(int itemLevel, LocalizedString description, short minimumMonsterLevel)
             {
                 var group = context.CreateNew<DropItemGroup>();
                 group.SetGuid(NumberConversionExtensions.MakeWord(13, 31).ToSigned(), (short)itemLevel, 1);

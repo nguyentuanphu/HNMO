@@ -21,7 +21,7 @@ using HNMO.PlugIns;
 /// In the bag and the vault alike. The kinds, limits and prices are set in the admin panel.
 /// </summary>
 [PlugIn]
-[Display(Name = "Item stacks", Description = "Bigger stacks (up to 255 in one slot): free kinds and kinds an account unlocks with coins.")]
+[Display(Name = nameof(PlugInResources.ItemStackPlugIn_Name), Description = nameof(PlugInResources.ItemStackPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("C7E43A18-5B92-4D06-8F1A-3E7D9B2C6A54")]
 public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<ItemStackConfiguration>, ISupportDefaultCustomConfiguration, IDisposable
 {

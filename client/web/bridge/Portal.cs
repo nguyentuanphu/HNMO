@@ -83,6 +83,9 @@ internal sealed class Portal(
 
     private static readonly TimeSpan RateWindow = TimeSpan.FromHours(1);
     private readonly ConcurrentDictionary<IPAddress, List<DateTime>> _registrations = new();
+
+    /// <summary>The last answer of each season to <see cref="GuideFeaturesAsync"/>; every visitor of the guide asks for it.</summary>
+    private readonly ConcurrentDictionary<string, (string Text, long Until)> _guideFeatures = new();
     private readonly WebsiteSessions _sessions = new(TimeProvider.System);
     private readonly object _launcherInfoGate = new();
     private JsonObject? _lastGoodLauncherInfo;
@@ -185,6 +188,7 @@ internal sealed class Portal(
         app.MapPost("/portal/setup", (Func<HttpContext, Task<IResult>>)portal.SetupAsync);
         app.MapMethods("/website/settings", new[] { "GET", "HEAD" }, (Func<HttpContext, Task<IResult>>)portal.WebsiteSettingsAsync);
         app.MapGet("/api/website/launcher-info", (Func<HttpContext, Task<IResult>>)portal.LauncherInfoAsync);
+        app.MapGet("/api/website/guide-features", (Func<HttpContext, Task<IResult>>)portal.GuideFeaturesAsync);
         app.MapPost("/portal/login-ticket", (Func<HttpContext, Task<IResult>>)portal.LoginTicketAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/desktop-ticket", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/desktop-ticket/redeem", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketRedeemAsync).RequireRateLimiting("per-visitor");
@@ -1811,6 +1815,38 @@ internal sealed class Portal(
             return Results.Json(new { error = "server" }, statusCode: 502);
         }
         catch (HttpRequestException)
+        {
+            return Results.Json(new { error = "server" }, statusCode: 502);
+        }
+    }
+
+    private async Task<IResult> GuideFeaturesAsync(HttpContext context)
+    {
+        var targetBase = this.ResolveSeasonApiBase(context, out var seasonError);
+        if (seasonError is not null)
+        {
+            return seasonError;
+        }
+
+        try
+        {
+            var url = $"{targetBase.TrimEnd('/')}/api/website/guide-features";
+            if (this._guideFeatures.TryGetValue(url, out var known) && known.Until > Environment.TickCount64)
+            {
+                return Results.Content(known.Text, "application/json");
+            }
+
+            using var response = await http.GetAsync(url, context.RequestAborted).ConfigureAwait(false);
+            var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return Results.StatusCode((int)response.StatusCode);
+            }
+
+            this._guideFeatures[url] = (text, Environment.TickCount64 + (long)TimeSpan.FromSeconds(30).TotalMilliseconds);
+            return Results.Content(text, "application/json");
+        }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
         {
             return Results.Json(new { error = "server" }, statusCode: 502);
         }

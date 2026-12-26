@@ -268,7 +268,7 @@ const STATUS_NAMES: Record<string, [string, string]> = {
   Completed: ['Completed', 'Hoàn tất'],
   Cancelled: ['Cancelled', 'Đã hủy'],
   Expired: ['Expired', 'Hết hạn'],
-  Frozen: ['Frozen by the host', 'Bị chủ máy chủ tạm khóa'],
+  Frozen: ['Frozen by the host', 'Bị chủ server tạm khóa'],
   ReservedForPayment: ['Waiting for the payment', 'Chờ thanh toán'],
   BuyerMarkedPaid: ['Marked as paid', 'Đã báo thanh toán'],
   Disputed: ['Disputed', 'Đang tranh chấp'],

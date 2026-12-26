@@ -1281,8 +1281,9 @@ TEST_CASE("Every item costs and sells for what the server says [data][items]")
     CHECK(compared > 3000);
 }
 
-// server_item_option_prices.csv comes from the same test of the server: one option at a time, and stacks.
-TEST_CASE("An item with an option and a stack cost and sell for what the server says [data][items]")
+// server_item_option_prices.csv comes from the same test of the server: one option at a time, and stacks;
+// server_item_worn_prices.csv has every item which can be worn, half worn out and with a durability of 1.
+TEST_CASE("An item with an option, a stack and a worn out item cost and sell for what the server says [data][items]")
 {
     ClientDataScope client(ClientDirectory);
     I18N::SetLocale("en");
@@ -1290,48 +1291,52 @@ TEST_CASE("An item with an option and a stack cost and sell for what the server 
     REQUIRE(g_ItemDataHandler.Load(errorMessage));
     HeroScope hero;
 
-    std::ifstream table(ClientDirectory.parent_path().parent_path() / "tests" / "data" / "server_item_option_prices.csv");
-    std::string line;
-    REQUIRE(std::getline(table, line));
-    int compared = 0;
-    while (std::getline(table, line))
+    for (const auto& [file, least] : {std::pair{"server_item_option_prices.csv", 6000}, std::pair{"server_item_worn_prices.csv", 3000}})
     {
-        std::istringstream row(line);
-        int group = 0;
-        int number = 0;
-        int level = 0;
-        int durability = 0;
-        int skill = 0;
-        int luck = 0;
-        int bits = 0;
-        int guardian = 0;
-        int64_t buying = 0;
-        int64_t selling = 0;
-        char comma = 0;
-        row >> group >> comma >> number >> comma >> level >> comma >> durability >> comma >> skill >> comma >> luck >> comma
-            >> bits >> comma >> guardian >> comma >> buying >> comma >> selling;
-        REQUIRE(!row.fail());
-        // Not in the clients yet, or not the same item (see the test above).
-        if (group == 0 && (number == 38 || number == 41) || group == 12 && (number == 73 || number == 74) || group == 14 && number == 19)
+        CAPTURE(file);
+        std::ifstream prices(ClientDirectory.parent_path().parent_path() / "tests" / "data" / file);
+        std::string line;
+        REQUIRE(std::getline(prices, line));
+        int compared = 0;
+        while (std::getline(prices, line))
         {
-            continue;
+            std::istringstream row(line);
+            int group = 0;
+            int number = 0;
+            int level = 0;
+            int durability = 0;
+            int skill = 0;
+            int luck = 0;
+            int bits = 0;
+            int guardian = 0;
+            int64_t buying = 0;
+            int64_t selling = 0;
+            char comma = 0;
+            row >> group >> comma >> number >> comma >> level >> comma >> durability >> comma >> skill >> comma >> luck >> comma
+                >> bits >> comma >> guardian >> comma >> buying >> comma >> selling;
+            REQUIRE(!row.fail());
+            // Not in the clients yet, or not the same item (see the test above).
+            if (group == 0 && (number == 38 || number == 41) || group == 12 && (number == 73 || number == 74) || group == 14 && number == 19)
+            {
+                continue;
+            }
+            ItemCreationParams params{};
+            params.Group = group;
+            params.Number = number;
+            params.Level = static_cast<BYTE>(level);
+            params.Durability = static_cast<BYTE>(durability);
+            params.WithSkill = skill != 0;
+            params.WithLuck = luck != 0;
+            params.HasExcellentOption = bits != 0;
+            params.ExcellentFlags = static_cast<BYTE>(bits);
+            params.HasGuardianOption = guardian != 0;
+            ITEM item;
+            FillItemFromParameters(item, params);
+            CAPTURE(line);
+            CHECK(ItemValue(&item, 0) == buying);
+            CHECK(ItemValue(&item, 1) == selling);
+            ++compared;
         }
-        ItemCreationParams params{};
-        params.Group = group;
-        params.Number = number;
-        params.Level = static_cast<BYTE>(level);
-        params.Durability = static_cast<BYTE>(durability);
-        params.WithSkill = skill != 0;
-        params.WithLuck = luck != 0;
-        params.HasExcellentOption = bits != 0;
-        params.ExcellentFlags = static_cast<BYTE>(bits);
-        params.HasGuardianOption = guardian != 0;
-        ITEM item;
-        FillItemFromParameters(item, params);
-        CAPTURE(line);
-        CHECK(ItemValue(&item, 0) == buying);
-        CHECK(ItemValue(&item, 1) == selling);
-        ++compared;
+        CHECK(compared > least);
     }
-    CHECK(compared > 6000);
 }

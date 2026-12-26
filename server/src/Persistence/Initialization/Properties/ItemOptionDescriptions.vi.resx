@@ -10,5 +10,5 @@
   <data name="GoldFenrirMovementSpeed" xml:space="preserve"><value>Tùy chọn Fenrir vàng: Tốc độ di chuyển</value></data>
   <data name="GoldFenrirUnderwaterMovementSpeed" xml:space="preserve"><value>Tùy chọn Fenrir vàng: Tốc độ di chuyển dưới nước</value></data>
   <data name="SocketPackageDoubleDamageChance" xml:space="preserve"><value>Tùy chọn gói ổ cắm: Cơ hội sát thương gấp đôi 3%</value></data>
-  <data name="SocketPackageIgnoreDefenseChance" xml:space="preserve"><value>Tùy chọn gói socket: Bỏ qua cơ hội phòng thủ 1%</value></data>
+  <data name="SocketPackageIgnoreDefenseChance" xml:space="preserve"><value>Tùy chọn gói socket: Cơ hội bỏ qua phòng thủ 1%</value></data>
 </root>

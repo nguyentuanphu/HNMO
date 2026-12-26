@@ -14,7 +14,7 @@ using HNMO.PlugIns;
 /// or Excellent options) onto matching items generated from drops, event boxes, or mini-game rewards.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Fixed Item Options", Description = "Lets admins pin Skill, Luck, minimum upgrade/option levels, or Excellent options on chosen items (OFF by default).")]
+[Display(Name = nameof(PlugInResources.FixedItemOptionsPlugIn_Name), Description = nameof(PlugInResources.FixedItemOptionsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7C2E9D14-5B8A-43F1-90E6-2A7D4F1B8C35")]
 public sealed class FixedItemOptionsPlugIn :
     IFeaturePlugIn,

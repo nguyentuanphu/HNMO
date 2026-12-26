@@ -66,6 +66,36 @@ internal class EventMonsterValuesUpdateTest
         Assert.That(Values(monsters[0]), Is.EqualTo(before[0]));
     }
 
+    /// <summary>A number which the host changed stays, also when that very value lost its name.</summary>
+    /// <param name="isClassic">If set to <c>true</c>, the Classic data is checked.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AChangedValueWithoutNameIsKeptAsync(bool isClassic)
+    {
+        var (context, configuration) = await CreateAsync(isClassic).ConfigureAwait(false);
+        using var _ = context;
+        UpdatePlugInBase update = isClassic ? new EventMonsterValuesUpdatePlugIn097d() : new EventMonsterValuesUpdatePlugInSeason6();
+        foreach (var monster in Numbers.Select(n => configuration.Monsters.Single(m => m.Number == n)))
+        {
+            foreach (var changed in monster.Attributes.ToList())
+            {
+                var (stat, original) = (changed.AttributeDefinition, changed.Value);
+                changed.Value = 23456;
+                var expected = Values(monster);
+
+                changed.AttributeDefinition = null;
+                await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+                Assert.That(Values(monster), Is.EqualTo(expected), $"{monster.Number}: only {stat} without a name");
+
+                monster.Attributes.ToList().ForEach(a => a.AttributeDefinition = null);
+                await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+                Assert.That(Values(monster), Is.EqualTo(expected), $"{monster.Number}: all values without a name, {stat} changed");
+                changed.Value = original;
+            }
+        }
+    }
+
     private static string Values(MonsterDefinition monster)
         => string.Join(";", monster.Attributes.Select(a => $"{a.AttributeDefinition?.Id}={a.Value}").Order(StringComparer.Ordinal));
 

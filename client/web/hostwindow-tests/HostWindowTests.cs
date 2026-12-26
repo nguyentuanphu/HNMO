@@ -559,6 +559,150 @@ public sealed class HostWindowTests
         }
     }
 
+    [TestCase("en", "Starting the save game database...")]
+    [TestCase("vi", "Đang khởi động cơ sở dữ liệu game...")]
+    public Task StartupZeroPercent_IsIndeterminateAndHidesZeroPercent(string language, string expectedPhase) => this.RunAsync(language, async (hnmo, session, window) =>
+    {
+        hnmo.Summary["startup"] = JsonNode.Parse("""{"stage":"starting","percent":0,"phase":"startingDatabase","text":"","firstRun":true,"elapsedSeconds":12}""");
+        await session.PollAsync();
+
+        var bar = window.GetVisualDescendants().OfType<ProgressBar>().Single();
+        var texts = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? string.Empty).ToList();
+        Assert.That(bar.IsIndeterminate, Is.True);
+        Assert.That(texts.Any(t => t.Contains(expectedPhase, StringComparison.Ordinal) && !t.Contains("0%", StringComparison.Ordinal)), Is.True);
+
+        hnmo.Summary["startup"] = JsonNode.Parse("""{"stage":"starting","percent":40,"phase":"startingServer","text":"","firstRun":false,"elapsedSeconds":25}""");
+        await session.PollAsync();
+        Assert.That(bar.IsIndeterminate, Is.False);
+        Assert.That(bar.Value, Is.EqualTo(40));
+        texts = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? string.Empty).ToList();
+        Assert.That(texts.Any(t => t.StartsWith("40%", StringComparison.Ordinal)), Is.True);
+    });
+
+    [TestCase("en", "HNMO is ready for players.")]
+    [TestCase("vi", "HNMO đã sẵn sàng đón người chơi.")]
+    public Task RecentActivity_TranslatesKnownLinesAndDropsInternalLines(string language, string expectedLine) => this.RunAsync(language, async (hnmo, session, window) =>
+    {
+        hnmo.Summary["recentEvents"] = JsonNode.Parse(
+            """
+            [
+              { "time": "13:40", "message": "HNMO is ready" },
+              { "time": "13:39", "message": "Some internal debug trace line" }
+            ]
+            """);
+        await session.PollAsync();
+        var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? string.Empty).ToList();
+        Assert.That(texts.Any(t => t.Contains(expectedLine, StringComparison.Ordinal)), Is.True);
+        Assert.That(texts.Any(t => t.Contains("Some internal debug trace line", StringComparison.Ordinal)), Is.False);
+    });
+
+    [Test]
+    public Task BrandTheme_PreservesDynamicCardsMenuAndUpdateButton() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        await session.PollAsync();
+        var lightTheme = HostWindowTheme.Resolve("#1E40AF", "#F5F7FA", "#FFFFFF", "#B0B7C3");
+        var branded = JsonNode.Parse(hnmo.Summary.ToJsonString())!.AsObject();
+        branded["accentColor"] = "#1E40AF";
+        branded["backgroundColor"] = "#F5F7FA";
+        branded["panelColor"] = "#FFFFFF";
+        branded["textColor"] = "#B0B7C3";
+        window.ApplySummary(System.Text.Json.JsonDocument.Parse(branded.ToJsonString()).RootElement.Clone());
+
+        Assert.That(window.RequestedThemeVariant, Is.EqualTo(Avalonia.Styling.ThemeVariant.Light));
+        var innerColor = Avalonia.Media.Color.FromRgb(lightTheme.BgInner.R, lightTheme.BgInner.G, lightTheme.BgInner.B);
+        var windowColor = Avalonia.Media.Color.FromRgb(lightTheme.BgWindow.R, lightTheme.BgWindow.G, lightTheme.BgWindow.B);
+        var accentColor = Avalonia.Media.Color.FromRgb(lightTheme.Accent.R, lightTheme.Accent.G, lightTheme.Accent.B);
+
+        var dynamicCards = window.GetVisualDescendants().OfType<Border>().Where(b => b.Tag is ThemeRole.Inner).ToList();
+        Assert.That(dynamicCards, Is.Not.Empty);
+        Assert.That(dynamicCards.All(b => ((Avalonia.Media.ISolidColorBrush)b.Background!).Color == innerColor), Is.True);
+        Assert.That(dynamicCards.All(b => ((Avalonia.Media.ISolidColorBrush)b.Background!).Color != windowColor), Is.True);
+
+        var pills = window.GetVisualDescendants().OfType<Pill>().ToList();
+        Assert.That(pills, Is.Not.Empty);
+        Assert.That(pills.All(p => ((Avalonia.Media.ISolidColorBrush)p.Background!).Color != windowColor), Is.True);
+
+        window.ApplyUpdateStatus(new TrayState.TrayUpdateStatus("1.0.9", "1.1.0", true, "idle", null, null, false, 0, 0));
+        Assert.That(((Avalonia.Media.ISolidColorBrush)window.Buttons[HostWindow.UpdateKey][0].Background!).Color, Is.EqualTo(accentColor));
+
+        window.Select(HostWindow.Players);
+        var activeMenu = window.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Players"));
+        Assert.That(((Avalonia.Media.ISolidColorBrush)activeMenu.Background!).Color, Is.EqualTo(innerColor));
+
+        // Reset to unbranded dark green.
+        window.ApplySummary(System.Text.Json.JsonDocument.Parse(hnmo.Summary.ToJsonString()).RootElement.Clone());
+        Assert.That(window.RequestedThemeVariant, Is.EqualTo(Avalonia.Styling.ThemeVariant.Dark));
+    });
+
+    [Test]
+    public void AppleScriptNotification_EscapesQuotesBackslashesAndControlChars()
+    {
+        var script = HostSystem.BuildMacNotificationScript("HNMO", "Line \"1\"\\path\r\nline\t2\x07 $(id)");
+        Assert.That(script, Is.EqualTo("display notification \"Line \\\"1\\\"\\\\path  line 2 $(id)\" with title \"HNMO\""));
+    }
+
+    [Test]
+    public void MacOsProcessParsing_MatchesSpacesSymlinksAndDotnetCwdOnly()
+    {
+        string[] places = ["/private/var/test/Application Support/HNMO/web/", "/var/test/Application Support/HNMO/web/"];
+        var ps = """
+            100 /var/test/Application Support/HNMO/web/HNMO --no-browser
+            101 /other/var/test/Application Support/HNMO/web/HNMO --no-browser
+            102 /private/var/test/Application Support/HNMO/launcher/osx-x64/HNMO.HostWindow /var/test/Application Support/HNMO
+            103 /private/var/test/Application Support/HNMO/runtime/osx-x64/dotnet HNMO.dll --no-browser
+            104 /bin/bash -l
+            105 /private/var/test/Application Support/HNMO/web/HNMO --no-browser
+            """;
+
+        var matched = HostSystem.ParsePsMatchingPids(ps, places, selfPid: 105, StringComparison.OrdinalIgnoreCase, out var candidates);
+        Assert.That(matched, Is.EquivalentTo(new[] { 100 }));
+        Assert.That(candidates.Keys, Is.EquivalentTo(new[] { 101, 103 }));
+
+        var lsof = """
+            p101
+            ftxt
+            n/other/var/test/Application Support/HNMO/web/HNMO
+            p103
+            fcwd
+            n/private/var/test/Application Support/HNMO/web
+            ftxt
+            n/private/var/test/Application Support/HNMO/runtime/osx-x64/dotnet
+            p200
+            fcwd
+            n/private/var/test/Application Support/HNMO/web
+            p201
+            ftxt
+            n/private/var/test/Application Support/HNMO/web/HNMO
+            """;
+        var lsofMatches = HostSystem.ParseLsofMatchingPids(lsof, places, candidates, StringComparison.OrdinalIgnoreCase);
+        Assert.That(lsofMatches, Is.EquivalentTo(new[] { 103, 201 }));
+    }
+
+    [Test]
+    public void ReadLogEnd_FiltersLinesCaseInsensitivelyAndKeepsTail()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllLines(path, ["info one", "ERROR first", "info two", "error second", "Error third"]);
+            Assert.That(HostWindow.ReadLogEnd(path, 2, "en", "error"), Is.EqualTo("error second\nError third"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public Task VietnameseFooterUsesChuServerAndOnlineButtonHasNoSmileyGlyph() => this.RunAsync("vi", async (hnmo, session, window) =>
+    {
+        await session.PollAsync();
+        var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? string.Empty).ToList();
+        Assert.That(texts.Any(t => t.Contains("chủ server vận hành", StringComparison.Ordinal)), Is.True);
+        Assert.That(texts.Any(t => t.Contains("chủ máy chủ", StringComparison.Ordinal)), Is.False);
+        Assert.That(window.Buttons["online-players"][0].Content?.ToString(), Is.EqualTo("Người chơi online (3)"));
+    });
+
     [Test]
     public Task EqualBrandColours_ThenResetToNoBrand_RestoresEveryPartColour() => this.RunAsync("en", (hnmo, _, window) =>
     {

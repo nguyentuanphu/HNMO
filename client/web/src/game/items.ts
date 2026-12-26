@@ -439,6 +439,9 @@ export interface Appearance {
   equipment: EquipmentAppearance;
 }
 
+/** EQUIPMENT_SLOT: the worn items by inventory slot, as ReadEquipmentExtended and 0x25 number them. */
+export const EQUIPMENT_OF_SLOT: readonly EquipmentSlotName[] = ['rightHand', 'leftHand', 'helm', 'armor', 'pants', 'gloves', 'boots', 'wings', 'pet'];
+
 function shinyItem(bytes: ArrayLike<number>, at: number): AppearanceItem | null {
   const group = bytes[at] >> 4;
   const number = ((bytes[at] & 0xf) << 8) | bytes[at + 1];

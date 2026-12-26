@@ -50,7 +50,7 @@
                 </AuthorizeView>
                 break;
             case ServerType.ConnectServer:
-                <NavLink href="@("edit-connectionServer/" + this.Server.ConfigurationId)">@this.Server.Description</NavLink>
+                <NavLink href="@("edit-connectionServer/" + this.Server.ConfigurationId)">@DisplayServerDescription(this.Server.Description)</NavLink>
                 break;
             case ServerType.ChatServer:
                 <AuthorizeView Policy="@AdminPolicies.Administrator">
@@ -384,5 +384,30 @@
 
         this._isDeleted = true;
       }
+    }
+
+    private static string DisplayServerDescription(string? description)
+    {
+      if (string.IsNullOrEmpty(description))
+      {
+        return string.Empty;
+      }
+
+      if (!string.Equals(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase))
+      {
+        return description;
+      }
+
+      if (description.StartsWith("Web game (port ", StringComparison.Ordinal) && description.EndsWith(")", StringComparison.Ordinal))
+      {
+        return $"Game web (cổng {description["Web game (port ".Length..^1]})";
+      }
+
+      if (description.StartsWith("Classic Windows client (port ", StringComparison.Ordinal) && description.EndsWith(")", StringComparison.Ordinal))
+      {
+        return $"Client Windows cổ điển (cổng {description["Classic Windows client (port ".Length..^1]})";
+      }
+
+      return description;
     }
 }

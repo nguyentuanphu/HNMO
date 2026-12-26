@@ -70,38 +70,57 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
             }
 
             // K3: the host, or a delegate with a reason of at least 10 characters inside the daily limits; logged either way.
+            var targetName = gameMaster.SelectedCharacter?.Name ?? string.Empty;
             var values = $"{arguments.Group}:{arguments.Number}+{arguments.Level}";
-            if (!await GmGiftCommandGate.AuthorizeAsync(gameMaster, Command, gameMaster.SelectedCharacter?.Name ?? string.Empty, values, reason, itemCount: 1, coinCount: 0, hostOnly: false).ConfigureAwait(false))
+            if (!await GmGiftCommandGate.AuthorizeAsync(gameMaster, Command, targetName, values, reason, itemCount: 1, coinCount: 0, hostOnly: false).ConfigureAwait(false))
             {
                 return;
             }
 
-            // The tag is written before the item exists: if it can't be written, no item is made, so a gift is never
-            // tradable for lack of its tag.
-            var serial = item.EnsureSerial();
-            var giftTag = new GiftItemTag(
-                serial,
-                IsGift: true,
-                IsBound: settings.GiftBoundByDefault,
-                GiftId: Guid.NewGuid(),
-                Source: "GmChatCommand",
-                GrantedBy: actorLogin,
-                Reason: string.IsNullOrWhiteSpace(reason) ? "Host /item command" : reason,
-                CreatedAtUtc: DateTimeOffset.UtcNow);
-            GiftItemRegistry.Register(giftTag);
-            var persistent = item.MakePersistent(gameMaster.PersistenceContext);
-            if (!await inventory.AddItemAsync(slot, persistent).ConfigureAwait(false))
+            var outcomeRecorded = false;
+            try
             {
-                gameMaster.PersistenceContext.Detach(persistent);
-                await gameMaster.ShowBlueMessageAsync($"{Command}: the bag changed before the item could be added. Try again.").ConfigureAwait(false);
-                return;
-            }
+                // The tag is written before the item exists: if it can't be written, no item is made, so a gift is never
+                // tradable for lack of its tag.
+                var serial = item.EnsureSerial();
+                var giftTag = new GiftItemTag(
+                    serial,
+                    IsGift: true,
+                    IsBound: settings.GiftBoundByDefault,
+                    GiftId: Guid.NewGuid(),
+                    Source: "GmChatCommand",
+                    GrantedBy: actorLogin,
+                    Reason: string.IsNullOrWhiteSpace(reason) ? "Host /item command" : reason,
+                    CreatedAtUtc: DateTimeOffset.UtcNow);
+                GiftItemRegistry.Register(giftTag);
 
-            AuditCallback?.Invoke(actorLogin, serial, values, reason);
-            await gameMaster.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(persistent)).ConfigureAwait(false);
-            ActivityLog.ActivityLogPlugIn.Get(gameMaster.GameContext)?.RecordGrant(gameMaster, persistent, "GameMaster");
-            ItemTraceHelper.RecordGiftOrigin(persistent, giftTag, gameMaster.Account?.LoginName, gameMaster.SelectedCharacter?.Name);
-            await gameMaster.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCreatedResult), this.Key, persistent).ConfigureAwait(false);
+                var persistent = item.MakePersistent(gameMaster.PersistenceContext);
+                if (!await inventory.AddItemAsync(slot, persistent).ConfigureAwait(false))
+                {
+                    gameMaster.PersistenceContext.Detach(persistent);
+                    outcomeRecorded = true;
+                    await GmGiftCommandGate.RecordOutcomeAsync(gameMaster, Command, targetName, values, reason, itemCount: 1, coinCount: 0, succeeded: false, "The bag changed before the item could be added.").ConfigureAwait(false);
+                    await gameMaster.ShowBlueMessageAsync($"{Command}: the bag changed before the item could be added. Try again.").ConfigureAwait(false);
+                    return;
+                }
+
+                outcomeRecorded = true;
+                await GmGiftCommandGate.RecordOutcomeAsync(gameMaster, Command, targetName, values, reason, itemCount: 1, coinCount: 0, succeeded: true).ConfigureAwait(false);
+                AuditCallback?.Invoke(actorLogin, serial, values, reason);
+                await gameMaster.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(persistent)).ConfigureAwait(false);
+                ActivityLog.ActivityLogPlugIn.Get(gameMaster.GameContext)?.RecordGrant(gameMaster, persistent, "GameMaster");
+                ItemTraceHelper.RecordGiftOrigin(persistent, giftTag, gameMaster.Account?.LoginName, gameMaster.SelectedCharacter?.Name);
+                await gameMaster.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCreatedResult), this.Key, persistent).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                if (!outcomeRecorded)
+                {
+                    await GmGiftCommandGate.RecordOutcomeAsync(gameMaster, Command, targetName, values, reason, itemCount: 1, coinCount: 0, succeeded: false, ex.Message).ConfigureAwait(false);
+                }
+
+                throw;
+            }
         }
     }
 

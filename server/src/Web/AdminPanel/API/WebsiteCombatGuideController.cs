@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.API;
 
 using HNMO.GameLogic;
+using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.GameplayRules;
@@ -129,6 +130,7 @@ public sealed class WebsiteCombatGuideController(IDictionary<int, IGameServer> s
             name = ShortText(server.Description),
             loot = BuildLootRules(MonsterAiPlugIn.For(context.PlugInManager)),
             limits = BuildLimits(context.FeaturePlugIns.GetPlugIn<CombatLimitsPlugIn>()?.Configuration),
+            siegeSidesReduction = CastleSiegePlugIn.GetDamageReductionBetweenSides(context),
             bosses = configuredBosses.Take(MaximumBossesPerServer).Select(BuildBossRule).ToArray(),
             moreBosses = configuredBosses.Length > MaximumBossesPerServer,
         };

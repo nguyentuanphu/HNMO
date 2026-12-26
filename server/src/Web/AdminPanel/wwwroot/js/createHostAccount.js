@@ -6,7 +6,7 @@ const COPY = {
     ],
     haDisclaimerShort: [
         'HNMO Developments only develops the HNMO software; this server is run by its host.',
-        'HNMO Developments chỉ phát triển phần mềm HNMO; máy chủ này do chủ máy chủ vận hành.',
+        'HNMO Developments chỉ phát triển phần mềm HNMO; máy chủ này do chủ server vận hành.',
     ],
     haRefusedTitle: ['Host verification required', 'Cần xác minh từ máy chủ'],
     haRefusedBody: [

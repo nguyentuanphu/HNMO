@@ -415,7 +415,7 @@ export class PentagramWindow {
     const state = this.state;
     if (!state?.enabled) {
       this.note(!state && this.unsupported
-        ? tx('This server does not support the pentagram window yet (no answer). Reload the game page or ask the host to update the server.', 'Máy chủ này chưa hỗ trợ cửa sổ ngũ hành (không có phản hồi). Hãy tải lại trang game hoặc nhờ chủ máy chủ cập nhật.')
+        ? tx('This server does not support the pentagram window yet (no answer). Reload the game page or ask the host to update the server.', 'Máy chủ này chưa hỗ trợ cửa sổ ngũ hành (không có phản hồi). Hãy tải lại trang game hoặc nhờ chủ server cập nhật.')
         : state ? tx('The pentagram system is off in this realm.', 'Hệ thống ngũ hành đang tắt ở máy chủ này.') : tx('Loading…', 'Đang tải…'));
     } else {
       this.renderDisc(state);

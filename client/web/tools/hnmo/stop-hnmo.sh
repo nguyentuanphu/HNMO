@@ -4,6 +4,7 @@ set -uo pipefail
 cd "$(dirname "$0")"
 
 regex_escape() {
+  local LC_ALL=C
   local s="$1" out="" i c
   for ((i = 0; i < ${#s}; i++)); do
     c="${s:i:1}"
@@ -13,6 +14,26 @@ regex_escape() {
     esac
   done
   printf '%s' "$out"
+}
+
+normalize_path_for_match() {
+  local p="${1:-}"
+  if [ "$(uname -s 2>/dev/null || true)" = Darwin ] && [ -x /usr/bin/perl ]; then
+    /usr/bin/perl -MEncode -MUnicode::Normalize -e '
+      binmode(STDOUT, ":utf8");
+      my $s = Encode::decode("UTF-8", $ARGV[0], Encode::FB_DEFAULT);
+      print NFD($s);
+    ' "$p" 2>/dev/null || printf '%s' "$p"
+    return 0
+  fi
+  printf '%s' "$p"
+}
+
+read_pid_cwd_darwin() {
+  local pid="$1"
+  [ "$(uname -s 2>/dev/null || true)" = Darwin ] || return 0
+  command -v lsof >/dev/null 2>&1 || return 0
+  env -u LC_ALL LC_CTYPE=UTF-8 lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 || true
 }
 
 ROOT_LOGICAL="$(pwd)"
@@ -35,11 +56,11 @@ if [ -d "$ROOT_PHYSICAL/save/database" ]; then
   DB_PHYSICAL="$ROOT_PHYSICAL/save/database"
 fi
 
-ROOT_LOGICAL_RE="$(regex_escape "$ROOT_LOGICAL")"
-ROOT_PHYSICAL_RE="$(regex_escape "$ROOT_PHYSICAL")"
-ROOT_READLINK_RE="$(regex_escape "$ROOT_READLINK")"
+ROOT_LOGICAL_RE="$(regex_escape "$(normalize_path_for_match "$ROOT_LOGICAL")")"
+ROOT_PHYSICAL_RE="$(regex_escape "$(normalize_path_for_match "$ROOT_PHYSICAL")")"
+ROOT_READLINK_RE="$(regex_escape "$(normalize_path_for_match "$ROOT_READLINK")")"
 ROOT_WIN_RE="$(regex_escape "$ROOT_WIN")"
-DB_PHYSICAL_RE="$(regex_escape "$DB_PHYSICAL")"
+DB_PHYSICAL_RE="$(regex_escape "$(normalize_path_for_match "$DB_PHYSICAL")")"
 
 force=0
 wait_seconds="${HNMO_STOP_WAIT_SECONDS:-600}"
@@ -71,10 +92,29 @@ read_port() {
   if [ -f save/hnmo-settings.json ]; then
     p="$(sed -n 's/.*"WebPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
   fi
+  if [ -z "$p" ] && [ -n "${ASPNETCORE_URLS:-}" ]; then
+    p="$(printf '%s' "$ASPNETCORE_URLS" | sed -n 's/.*:\([0-9][0-9]*\).*/\1/p' | head -1)"
+  fi
   if [ -z "$p" ] && [ -f web/appsettings.json ]; then
     p="$(sed -n 's/.*"Urls"[^0-9]*:\([0-9]*\).*/\1/p' web/appsettings.json 2>/dev/null | head -1)"
   fi
   printf '%s\n' "${p:-8080}"
+}
+
+read_admin_port() {
+  local p=""
+  p="$(sed -n 's/^[a-z0-9]* \([0-9][0-9]*\)$/\1/p' save/primary-season 2>/dev/null | head -1 || true)"
+  if [ -z "$p" ] && [ -f save/hnmo-settings.json ]; then
+    p="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1 || true)"
+  fi
+  if [ -z "$p" ]; then
+    p=8095
+    case "${HNMO_PORT_OFFSET:-}" in
+      ''|*[!0-9-]*) ;;
+      *) p=$((p + HNMO_PORT_OFFSET)) ;;
+    esac
+  fi
+  printf '%s\n' "$p"
 }
 
 extract_json_field() {
@@ -111,17 +151,19 @@ pid_from_file() {
 
 cmd_matches_install_root() {
   [ -n "$2" ] || return 1
+  local haystack="$1"
   local re="(^|[[:space:]\"']|=|-D)${2}(/|[[:space:]\"':,;]|$)"
   if [ -n "$ROOT_WIN" ]; then
     shopt -s nocasematch 2>/dev/null || true
-    if [[ "$1" =~ $re ]]; then
+    if [[ "$haystack" =~ $re ]]; then
       shopt -u nocasematch 2>/dev/null || true
       return 0
     fi
     shopt -u nocasematch 2>/dev/null || true
     return 1
   fi
-  [[ "$1" =~ $re ]]
+  haystack="$(normalize_path_for_match "$haystack")"
+  [[ "$haystack" =~ $re ]]
 }
 
 read_pid_cmdline() {
@@ -129,7 +171,11 @@ read_pid_cmdline() {
   if [ -r "/proc/$pid/cmdline" ]; then
     cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
   elif command -v ps >/dev/null 2>&1; then
-    cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+    if [ "$(uname -s 2>/dev/null || true)" = Darwin ]; then
+      cmd="$(env -u LC_ALL LC_CTYPE=UTF-8 ps -p "$pid" -o args= 2>/dev/null || ps -p "$pid" -o args= 2>/dev/null || true)"
+    else
+      cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+    fi
   fi
   cmd="${cmd#"${cmd%%[![:space:]]*}"}"
   cmd="${cmd%"${cmd##*[![:space:]]}"}"
@@ -178,6 +224,8 @@ pid_live_check() {
 path_matches_install_root() {
   local candidate="$1" root="$2"
   [ -n "$candidate" ] && [ -n "$root" ] || return 1
+  candidate="$(normalize_path_for_match "$candidate")"
+  root="$(normalize_path_for_match "$root")"
   case "$candidate" in
     "$root"|"$root"/*) return 0 ;;
   esac
@@ -228,6 +276,15 @@ pid_ownership_state() {
     if [ -n "$exe_path" ] && path_belongs_to_hnmo "$exe_path"; then
       printf 'owned\n'
       return 0
+    fi
+  elif [ "$(uname -s 2>/dev/null || true)" = Darwin ]; then
+    exe_path="$(read_pid_cwd_darwin "$pid")"
+    if [ -n "$exe_path" ] && path_belongs_to_hnmo "$exe_path"; then
+      case "$cmd" in
+        *start-hnmo.sh*|*HNMO*|*dotnet*|*postgres*|*postmaster*)
+          printf 'owned\n'
+          return 0 ;;
+      esac
     fi
   fi
   if [ -z "$cmd" ]; then
@@ -283,6 +340,13 @@ postmaster_alive() {
     exe_path="$(readlink -f "/proc/$pg_pid/exe" 2>/dev/null || true)"
     if [ -n "$exe_path" ] && path_belongs_to_hnmo "$exe_path"; then
       return 0
+    fi
+  elif [ "$(uname -s 2>/dev/null || true)" = Darwin ]; then
+    exe_path="$(read_pid_cwd_darwin "$pg_pid")"
+    if [ -n "$exe_path" ] && path_belongs_to_hnmo "$exe_path"; then
+      case "$cmd" in
+        *postgres*|*postmaster*|'') return 0 ;;
+      esac
     fi
   fi
   return 1
@@ -361,6 +425,7 @@ poll_control_status_failure() {
 }
 
 port="$(read_port)"
+admin_port="$(read_admin_port)"
 # The control API needs the host secret HNMO writes to the save folder at each start.
 token=""
 if [ -r save/host-setup.token ]; then token="$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"; fi
@@ -432,7 +497,7 @@ if command -v curl >/dev/null 2>&1; then
     echo "HNMO shutdown failed (HTTP $http_code)${http_detail:+: $http_detail}." >&2
   else
     need_fallback=1
-    shutdown_abort_reason="could not reach control shutdown endpoint (curl rc=$curl_rc)"
+    shutdown_abort_reason="could not reach control shutdown endpoint on web port $port (admin port $admin_port; curl rc=$curl_rc)"
   fi
 else
   need_fallback=1

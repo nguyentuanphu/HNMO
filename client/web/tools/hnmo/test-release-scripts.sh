@@ -553,6 +553,56 @@ if command -v openssl > /dev/null; then
   upload_macos_only "$tmp/dmac_u" 1.0.9
   check "decoupled macOS-only unsigned with REQUIRE_SIGNED_RELEASE=1: exit 5" "$RC" 5
   check "decoupled macOS-only unsigned writes nothing" "$(ls "$FAKE_R2/bkt/releases/1.0.9" 2>/dev/null | wc -l | tr -d ' ')" 0
+
+  # HNMO_MACOS_CLIENT_ONLY=1 adds the macOS game client (legacy or per-arch x64/arm64 zips) and touches nothing else.
+  upload_macos_client() { # <dir> <version> [env...]
+    local dir="$1" version="$2"; shift 2
+    : > "$FAKE_R2/_puts.log"
+    OUT="$(env FAKE_R2="$FAKE_R2" AWS_BIN="$tmp/aws" R2_ACCOUNT_ID=fake R2_BUCKET=bkt AWS_ACCESS_KEY_ID=id AWS_SECRET_ACCESS_KEY=secret-value-xyz \
+      HNMO_CLIENT_PUBLIC_KEY="$tmp/ck1.pub.pem" HNMO_MACOS_CLIENT_ONLY=1 "$@" "$UPLOADER" "$version" "$dir" "$dir" 2>&1)"; RC=$?
+  }
+  mac_client_zip() { # <dir> <stem> <version> <text> [platform] [arch]
+    local dir="$1" stem="$2" version="$3" text="$4" plat="${5:-macos}" arch="${6:-arm64}"
+    mkdir -p "$dir"; printf '%s' "$text" > "$dir/$stem.zip"
+    HNMO_SIGNING_KEY_FILE="$tmp/ck1.pem" python3 "$tools/package-signing.py" sign-client --platform "$plat" --arch "$arch" --zip "$dir/$stem.zip" --version "$version" --commit abc1234 --trusted-public-key "$tmp/ck1.pub.pem" > /dev/null
+  }
+  mac_client() { rm -rf "$1"; mac_client_zip "$1" HNMO-client-macos "$2" "$3" "${4:-macos}" arm64; }
+  stored="$FAKE_R2/bkt/releases/1.0.8"
+  mac_client "$tmp/mc" 1.0.8 "mac client 1.0.8"
+  upload_macos_client "$tmp/mc" 1.0.8
+  check "macOS client: exit 0" "$RC" 0
+  check "macOS client: zip stored last, with its manifest and signature" "$(puts | tr '\n' ' ')" "releases/1.0.8/HNMO-client-macos.manifest.json.sig releases/1.0.8/HNMO-client-macos.manifest.json releases/1.0.8/HNMO-client-macos.zip "
+  check "macOS client: the server file is untouched" "$(cat "$stored/HNMO-macos.zip")" "macos app 1.0.8"
+  upload_macos_client "$tmp/mc" 1.0.8
+  check "macOS client rerun: exit 0, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "0:0"
+  mac_client "$tmp/mc2" 1.0.8 "other mac client"
+  upload_macos_client "$tmp/mc2" 1.0.8
+  check "macOS client with other bytes: exit 3, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "3:0"
+  printf 'tamper' >> "$tmp/mc/HNMO-client-macos.zip"
+  upload_macos_client "$tmp/mc" 1.0.8
+  check "macOS client changed after signing: exit 5, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "5:0"
+  mac_client "$tmp/mc3" 1.0.8 "win client" windows
+  upload_macos_client "$tmp/mc3" 1.0.8
+  check "macOS client signed for another system: exit 5, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "5:0"
+  rm -f "$tmp/mc2/HNMO-client-macos.manifest.json.sig"
+  upload_macos_client "$tmp/mc2" 1.0.8
+  check "macOS client without its signature: exit 2, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "2:0"
+  upload_macos_client "$tmp/mc3" 1.0.8 HNMO_MACOS_ONLY=1
+  check "macOS client mode is used alone: exit 2" "$RC" 2
+
+  # Separate x64 and arm64 macOS client archives with strict arch checks.
+  rm -rf "$tmp/mc_arch"
+  mac_client_zip "$tmp/mc_arch" HNMO-client-macos-x64 1.0.8 "mac x64 1.0.8" macos x64
+  mac_client_zip "$tmp/mc_arch" HNMO-client-macos-arm64 1.0.8 "mac arm64 1.0.8" macos arm64
+  upload_macos_client "$tmp/mc_arch" 1.0.8
+  check "macOS client dual-arch upload: exit 0" "$RC" 0
+  check "macOS client dual-arch order" "$(puts | tr '\n' ' ')" "releases/1.0.8/HNMO-client-macos-x64.manifest.json.sig releases/1.0.8/HNMO-client-macos-x64.manifest.json releases/1.0.8/HNMO-client-macos-x64.zip releases/1.0.8/HNMO-client-macos-arm64.manifest.json.sig releases/1.0.8/HNMO-client-macos-arm64.manifest.json releases/1.0.8/HNMO-client-macos-arm64.zip "
+  rm -rf "$tmp/mc_x64_bad"
+  mac_client_zip "$tmp/mc_x64_bad" HNMO-client-macos-x64 1.0.9 "wrong arch" macos arm64
+  upload_macos_client "$tmp/mc_x64_bad" 1.0.9 HNMO_MACOS_CLIENT_ARCH=x64
+  check "macOS client x64 zip signed as arm64: exit 5, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "5:0"
+  upload_macos_client "$tmp/mc_arch" 1.0.8 HNMO_MACOS_CLIENT_ARCH=ppc
+  check "macOS client invalid HNMO_MACOS_CLIENT_ARCH: exit 2" "$RC" 2
   unset PER_OS_TOOLS UPLOADER
 fi
 
@@ -647,6 +697,7 @@ lacks "Start HNMO.app, settings file unreadable: no second alert" "$ALERT" "offi
 app_start 1
 check "Start HNMO.app, another failure: exit 1" "$RC" 1
 contains "Start HNMO.app, another failure: the install alert" "$ALERT" "official download"
+contains "Start HNMO.app, another failure: names console.log" "$ALERT" "save/logs/console.log"
 contains "Start HNMO.app: the install alert closes by itself" "$ALERT" "giving up after 60"
 cp "$tmp/broken-osascript" "$tmp/fake-osascript.ok"; mv "$tmp/fake-osascript" "$tmp/fake-osascript.saved"; cp "$tmp/broken-osascript" "$tmp/fake-osascript"
 app_start 75
@@ -681,11 +732,13 @@ lacks "macOS GUI osascript never receives #host=" "$(cat "$tmp/gui-osascript.log
 (cd "$gui_dir" && HNMO_GUI=1 HNMO_OSASCRIPT="$tmp/gui-osascript" HNMO_OPEN_BIN="$tmp/fake-open" FAKE_OSASCRIPT_CHOICE="Sign up as host" ./start-hnmo.sh > /dev/null 2>&1)
 contains "macOS GUI Sign up opens create-host-account with token" "$(cat "$tmp/open.log")" "http://127.0.0.1:18095/create-host-account#host=gui-secret-tok"
 
-# 3) macOS no-terminal, VI locale, click "Đăng ký làm host" -> opens /create-host-account#host=gui-secret-tok
+# 3) macOS no-terminal, VI locale, click "Đăng ký làm chủ server" -> opens /create-host-account#host=gui-secret-tok
 : > "$tmp/open.log"; : > "$tmp/gui-osascript.log"
-(cd "$gui_dir" && LANG=vi_VN.UTF-8 HNMO_GUI=1 HNMO_OSASCRIPT="$tmp/gui-osascript" HNMO_OPEN_BIN="$tmp/fake-open" FAKE_OSASCRIPT_CHOICE="Đăng ký làm host" ./start-hnmo.sh > /dev/null 2>&1)
-contains "macOS GUI VI offers Dang ky lam host" "$(cat "$tmp/gui-osascript.log")" "Đăng ký làm host"
+(cd "$gui_dir" && LANG=vi_VN.UTF-8 HNMO_GUI=1 HNMO_OSASCRIPT="$tmp/gui-osascript" HNMO_OPEN_BIN="$tmp/fake-open" FAKE_OSASCRIPT_CHOICE="Đăng ký làm chủ server" ./start-hnmo.sh > /dev/null 2>&1)
+contains "macOS GUI VI offers Dang ky lam chu server" "$(cat "$tmp/gui-osascript.log")" "Đăng ký làm chủ server"
+contains "macOS GUI VI has timeout to avoid orphan osascript" "$(cat "$tmp/gui-osascript.log")" "giving up after 60"
 contains "macOS GUI VI opens create-host-account with token" "$(cat "$tmp/open.log")" "http://127.0.0.1:18095/create-host-account#host=gui-secret-tok"
+lacks "macOS GUI VI is single-language (no mixed EN/VI separator)" "$(cat "$tmp/gui-osascript.log")" " / "
 
 # 4) Terminal mode (HNMO_GUI=0): no osascript/open called, #host= printed to stdout
 : > "$tmp/open.log"; : > "$tmp/gui-osascript.log"
@@ -1152,6 +1205,136 @@ contains "publish-latest-macos GITHUB_ACTIONS=true: masks request token" "$HUB_O
 contains "publish-latest-macos GITHUB_ACTIONS=true: masks hub url" "$HUB_OUT" "::add-mask::http://127.0.0.1:"
 
 kill "$oidc_pid" 2>/dev/null; wait "$oidc_pid" 2>/dev/null || true
+
+# ---------------------------------------------------------------- macOS Track 1 fixes (install lock, AppleLanguages, escaping, stop-hnmo, packaging)
+echo "== macOS Track 1 host fixes"
+
+# A) AppleLanguages=vi-VN when LANG/LC_ALL/LC_MESSAGES are unset (Finder launch)
+printf '#!/usr/bin/env bash\nprintf "(\\n    \\"vi-VN\\",\\n    \\"en-AU\\"\\n)\\n"\n' > "$tmp/fake-defaults-vi"; chmod +x "$tmp/fake-defaults-vi"
+al_dir="$tmp/apple-lang-dir"; fake_folder "$al_dir" 'echo "HNMO: settings read"; sleep 300'
+printf 'al-tok\n' > "$al_dir/save/host-setup.token"
+printf '{"AdminPort": 18098}\n' > "$al_dir/save/hnmo-settings.json"
+(cd "$al_dir" && HNMO_GUI=0 HNMO_TOKEN_WAIT_SECONDS=1 ./start-hnmo.sh > /dev/null 2>&1)
+if [ "$(uname -s)" = Darwin ]; then
+  : > "$tmp/gui-osascript.log"; : > "$tmp/open.log"
+  (cd "$al_dir" && env -u LANG -u LC_ALL -u LC_MESSAGES HNMO_GUI=1 HNMO_DEFAULTS_BIN="$tmp/fake-defaults-vi" HNMO_OSASCRIPT="$tmp/gui-osascript" HNMO_OPEN_BIN="$tmp/fake-open" FAKE_OSASCRIPT_CHOICE="Để sau" ./start-hnmo.sh > /dev/null 2>&1)
+  contains "macOS Finder AppleLanguages vi-VN selects VI button" "$(cat "$tmp/gui-osascript.log")" "Đăng ký làm chủ server"
+  contains "macOS Finder AppleLanguages vi-VN adds dialog timeout" "$(cat "$tmp/gui-osascript.log")" "giving up after 60"
+  # macOS fallback notice never tells hosts to run Linux 'hnmo'
+  : > "$tmp/notify.log"
+  (cd "$al_dir" && env -u LANG -u LC_ALL -u LC_MESSAGES PATH="/bin:/usr/bin" HNMO_GUI=1 HNMO_OSASCRIPT="" HNMO_ZENITY="/nonexistent-zenity" HNMO_KDIALOG="/nonexistent-kdialog" HNMO_NOTIFY_SEND="$tmp/fake-notify" ./start-hnmo.sh > /dev/null 2>&1)
+  lacks "macOS fallback notice does not reference hnmo command" "$(cat "$tmp/notify.log")" "run 'hnmo'"
+  lacks "macOS fallback notice VI does not reference hnmo command" "$(cat "$tmp/notify.log")" "chạy 'hnmo'"
+  # Stale PID sitting inside HNMO folder (same-user sleep) must NOT block restart on macOS
+  (cd "$al_dir" && exec sleep 60) & inner_sleep=$!
+  echo "$inner_sleep" > "$al_dir/save/hnmo.pid"
+  OUT="$(cd "$al_dir" && HNMO_TOKEN_WAIT_SECONDS=1 ./start-hnmo.sh 2>&1)"
+  contains "macOS stale sleep PID inside HNMO folder still restarts" "$OUT" "starting in the background"
+  kill "$inner_sleep" "$(cat "$al_dir/save/hnmo.pid" 2>/dev/null)" 2>/dev/null || true
+fi
+kill "$(cat "$al_dir/save/hnmo.pid" 2>/dev/null)" 2>/dev/null || true
+
+# B) escape_applescript_string helper in start-hnmo.sh handles backslash, double quote, and newlines
+ESC_OUT="$(bash -c '
+  eval "$(sed -n "/^escape_applescript_string()/,/^}/p" "$1")"
+  escape_applescript_string "$(printf "%s\n%s" "a\\b \"q\"" "line2")"
+' _ "$here/start-hnmo.sh")"
+check "escape_applescript_string escapes backslash, quote, and newline" "$ESC_OUT" 'a\\b \"q\" line2'
+
+# C) install-user-folder.sh stale lock recovery vs active concurrent install rejection
+inst_base="$tmp/install-lock-test"; mkdir -p "$inst_base/src" "$inst_base/app-home/Library/Application Support"
+mkdir -p "$inst_base/src/HNMO"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$inst_base/src/HNMO/start-hnmo.sh"; chmod +x "$inst_base/src/HNMO/start-hnmo.sh"
+(cd "$inst_base/src" && zip -qr "$inst_base/test.zip" HNMO)
+inst_parent="$inst_base/app-home/Library/Application Support"
+inst_target="$inst_parent/HNMO"
+inst_lock="$inst_parent/.hnmo-install-lock"
+
+# C1) Stale lock with dead PID recovers and installs
+mkdir -p "$inst_lock"; echo "999999" > "$inst_lock/pid"
+OUT="$("$here/install-user-folder.sh" "$inst_base/test.zip" "$inst_target" 2>&1)"; RC=$?
+check "install-user-folder dead PID lock recovers: exit 0" "$RC" 0
+check "install-user-folder dead PID lock installed start-hnmo.sh" "$(test -x "$inst_target/start-hnmo.sh" && echo ok || echo missing)" ok
+rm -rf "$inst_target"
+
+# C2) Stale lock with reused unrelated PID (sleep) recovers and installs
+sleep 60 & sleep_pid=$!
+mkdir -p "$inst_lock"; echo "$sleep_pid" > "$inst_lock/pid"
+OUT="$("$here/install-user-folder.sh" "$inst_base/test.zip" "$inst_target" 2>&1)"; RC=$?
+kill "$sleep_pid" 2>/dev/null || true
+check "install-user-folder reused unrelated PID lock recovers: exit 0" "$RC" 0
+rm -rf "$inst_target"
+
+# C3) Lock without pid inside grace period is rejected as active
+mkdir -p "$inst_lock"
+OUT="$(HNMO_INSTALL_LOCK_STALE_SECONDS=60 "$here/install-user-folder.sh" "$inst_base/test.zip" "$inst_target" 2>&1)"; RC=$?
+check "install-user-folder fresh pidless lock rejected: exit 1" "$RC" 1
+contains "install-user-folder fresh pidless lock message" "$OUT" "already being installed"
+
+# C4) Lock without pid past grace period recovers and installs
+OUT="$(HNMO_INSTALL_LOCK_STALE_SECONDS=0 "$here/install-user-folder.sh" "$inst_base/test.zip" "$inst_target" 2>&1)"; RC=$?
+check "install-user-folder expired pidless lock recovers: exit 0" "$RC" 0
+rm -rf "$inst_target"
+
+# C5) Existing partial target directory without executable start-hnmo.sh names target
+mkdir -p "$inst_target"
+OUT="$("$here/install-user-folder.sh" "$inst_base/test.zip" "$inst_target" 2>&1)"; RC=$?
+check "install-user-folder existing partial target fails: exit 1" "$RC" 1
+contains "install-user-folder existing partial target names path" "$OUT" "$inst_target"
+rm -rf "$inst_target"
+
+# C6) Active concurrent install (live process whose args match install-user-folder) is rejected
+bash -c 'exec -a "install-user-folder.sh" sleep 60' & active_pid=$!
+mkdir -p "$inst_lock"; echo "$active_pid" > "$inst_lock/pid"
+OUT="$("$here/install-user-folder.sh" "$inst_base/test.zip" "$inst_target" 2>&1)"; RC=$?
+kill "$active_pid" 2>/dev/null || true
+rm -rf "$inst_lock"
+check "install-user-folder active concurrent PID lock rejected: exit 1" "$RC" 1
+contains "install-user-folder active concurrent PID message" "$OUT" "already being installed"
+
+# D) stop-hnmo.sh honors WebPort, ASPNETCORE_URLS, save/primary-season diagnostic, and Vietnamese UTF-8 ownership
+stop_vn_dir="$tmp/HNMO Thử Nghiệm Tiếng Việt"
+mkdir -p "$stop_vn_dir/save" "$stop_vn_dir/web"
+cp "$here/stop-hnmo.sh" "$stop_vn_dir/stop-hnmo.sh"; chmod +x "$stop_vn_dir/stop-hnmo.sh"
+printf 's9 18099\n' > "$stop_vn_dir/save/primary-season"
+(
+  cd "$stop_vn_dir"
+  # Spawn an owned dummy HNMO process inside the Vietnamese + spaces folder, then run stop-hnmo.sh under LC_ALL=C.
+  bash -c 'exec -a "$1/web/HNMO" sleep 60' _ "$stop_vn_dir" &
+  vn_pid=$!
+  echo "$vn_pid" > "$stop_vn_dir/save/hnmo.pid"
+  sleep 0.2
+  OUT="$(LC_ALL=C ASPNETCORE_URLS="http://127.0.0.1:18181" ./stop-hnmo.sh 2>&1)"; RC=$?
+  echo "RC=$RC|$OUT" > "$tmp/stop-vn.out"
+  kill "$vn_pid" 2>/dev/null || true
+)
+stop_vn_out="$(cat "$tmp/stop-vn.out")"
+contains "stop-hnmo under LC_ALL=C recognizes owned Vietnamese-path process (refuses auto-kill)" "$stop_vn_out" "NOT force-killing"
+contains "stop-hnmo diagnostic reports ASPNETCORE_URLS web port and primary-season admin port" "$stop_vn_out" "web port 18181 (admin port 18099"
+rm -f "$stop_vn_dir/save/hnmo.pid"
+# Explicitly verify read_port and read_admin_port helpers
+STOP_PORTS="$(cd "$stop_vn_dir" && HNMO_PORT_OFFSET=3000 bash -c '
+  eval "$(sed -n "/^read_port()/,/^}/p" ./stop-hnmo.sh)"
+  eval "$(sed -n "/^read_admin_port()/,/^}/p" ./stop-hnmo.sh)"
+  printf "web=%s admin=%s\n" "$(ASPNETCORE_URLS=http://127.0.0.1:18081 read_port)" "$(read_admin_port)"
+')"
+check "stop-hnmo read_port honors ASPNETCORE_URLS and read_admin_port honors primary-season" "$STOP_PORTS" "web=18081 admin=18099"
+rm -f "$stop_vn_dir/save/primary-season"
+STOP_ADMIN_OFF="$(cd "$stop_vn_dir" && HNMO_PORT_OFFSET=3000 bash -c '
+  eval "$(sed -n "/^read_admin_port()/,/^}/p" ./stop-hnmo.sh)"
+  read_admin_port
+')"
+check "stop-hnmo read_admin_port honors HNMO_PORT_OFFSET when primary-season absent" "$STOP_ADMIN_OFF" "11095"
+
+# E) Static contracts on Info.plist, build-postgres.sh, and README.txt
+contains "Info.plist declares LSMinimumSystemVersion" "$(cat "$here/Start HNMO.app/Contents/Info.plist")" "LSMinimumSystemVersion"
+contains "Info.plist declares CFBundleShortVersionString" "$(cat "$here/Start HNMO.app/Contents/Info.plist")" "CFBundleShortVersionString"
+contains "build-postgres.sh exports MACOSX_DEPLOYMENT_TARGET" "$(cat "$here/build-postgres.sh")" "MACOSX_DEPLOYMENT_TARGET"
+contains "build-postgres.sh checks otool minos" "$(cat "$here/build-postgres.sh")" "otool -l"
+contains "README.txt has Sequoia Open Anyway guidance" "$(cat "$here/README.txt")" "Sequoia"
+contains "README.txt names HNMO-linux-x64.deb" "$(cat "$here/README.txt")" "HNMO-linux-x64.deb"
+lacks "README.txt macOS section does not say chủ máy chủ" "$(cat "$here/README.txt")" "chủ máy chủ"
+lacks "start-hnmo.sh does not say chủ máy chủ" "$(cat "$here/start-hnmo.sh")" "chủ máy chủ"
 
 echo
 echo "$pass passed, $failed failed"

@@ -1337,6 +1337,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized CapeOfLordAbsorptionUpdatePlugIn_Description text.</summary>
         public static string CapeOfLordAbsorptionUpdatePlugIn_Description => ResourceManager.GetString("CapeOfLordAbsorptionUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized CrestOfMonarchPriceUpdatePlugIn_Name text.</summary>
+        public static string CrestOfMonarchPriceUpdatePlugIn_Name => ResourceManager.GetString("CrestOfMonarchPriceUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized CrestOfMonarchPriceUpdatePlugIn_Description text.</summary>
+        public static string CrestOfMonarchPriceUpdatePlugIn_Description => ResourceManager.GetString("CrestOfMonarchPriceUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized FenrirSecondClassUpdatePlugIn_Name text.</summary>
         public static string FenrirSecondClassUpdatePlugIn_Name => ResourceManager.GetString("FenrirSecondClassUpdatePlugIn_Name", resourceCulture)!;
 
@@ -1568,5 +1574,23 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized SeasonNineRingsUpdatePlugIn_Description text.</summary>
         public static string SeasonNineRingsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineRingsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized DropGroupDescriptionsUpdatePlugIn_Name text.</summary>
+        public static string DropGroupDescriptionsUpdatePlugIn_Name => ResourceManager.GetString("DropGroupDescriptionsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized DropGroupDescriptionsUpdatePlugIn_Description text.</summary>
+        public static string DropGroupDescriptionsUpdatePlugIn_Description => ResourceManager.GetString("DropGroupDescriptionsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HolidayBoxContentsUpdatePlugInSeason6_Name text.</summary>
+        public static string HolidayBoxContentsUpdatePlugInSeason6_Name => ResourceManager.GetString("HolidayBoxContentsUpdatePlugInSeason6_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HolidayBoxContentsUpdatePlugInSeason6_Description text.</summary>
+        public static string HolidayBoxContentsUpdatePlugInSeason6_Description => ResourceManager.GetString("HolidayBoxContentsUpdatePlugInSeason6_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HolidayBoxContentsUpdatePlugInClassic_Name text.</summary>
+        public static string HolidayBoxContentsUpdatePlugInClassic_Name => ResourceManager.GetString("HolidayBoxContentsUpdatePlugInClassic_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HolidayBoxContentsUpdatePlugInClassic_Description text.</summary>
+        public static string HolidayBoxContentsUpdatePlugInClassic_Description => ResourceManager.GetString("HolidayBoxContentsUpdatePlugInClassic_Description", resourceCulture)!;
     }
 }

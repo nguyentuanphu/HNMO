@@ -16,7 +16,7 @@ using HNMO.PlugIns;
 /// Once the first player reaches the initial cap, today's cap rises by N levels (or resets/day) every Sydney day.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Catch-up Level Cap", Description = "Rises daily level cap or daily reset cap by N/day after the first player reaches the cap (OFF by default).")]
+[Display(Name = nameof(PlugInResources.CatchupCapPlugIn_Name), Description = nameof(PlugInResources.CatchupCapPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("6C9D8B41-3E7F-4D2A-B8A0-7E4C9A1B5D20")]
 public sealed class CatchupCapPlugIn :
     IPeriodicTaskPlugIn,

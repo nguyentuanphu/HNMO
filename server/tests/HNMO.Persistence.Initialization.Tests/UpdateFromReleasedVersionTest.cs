@@ -48,7 +48,9 @@ internal class UpdateFromReleasedVersionTest
     private static readonly Dictionary<Type, Type> ClassicTwins = new()
     {
         [typeof(CapeOfLordAbsorptionUpdatePlugInSeason6)] = typeof(CapeOfLordAbsorptionUpdatePlugIn097d),
+        [typeof(CrestOfMonarchPriceUpdatePlugIn)] = typeof(CrestOfMonarchPriceUpdatePlugIn097d),
         [typeof(DuelSpectatorsUpdatePlugInSeason6)] = typeof(DuelSpectatorsUpdatePlugIn097d),
+        [typeof(DropGroupDescriptionsUpdatePlugInSeason6)] = typeof(DropGroupDescriptionsUpdatePlugIn097d),
         [typeof(AppleHealingUpdatePlugInSeason6)] = typeof(AppleHealingUpdatePlugIn097d),
         [typeof(BotGearLevelUpdatePlugIn)] = typeof(BotGearLevelUpdatePlugInClassic),
         [typeof(BoxOfKundunItemsUpdatePlugInSeason6)] = typeof(BoxOfKundunItemsUpdatePlugIn097d),
@@ -69,6 +71,8 @@ internal class UpdateFromReleasedVersionTest
         [typeof(SkillEnergyAndShieldDecreaseUpdatePlugIn)] = typeof(SkillEnergyAndShieldDecreaseUpdatePlugIn097d),
         [typeof(SkillNamesUpdatePlugInSeason6)] = typeof(SkillNamesUpdatePlugIn097d),
         [typeof(UpdateVietnameseNamesUpdatePlugInSeason6)] = typeof(UpdateVietnameseNamesUpdatePlugIn097d),
+        [typeof(ConsistentVietnameseNamesUpdatePlugInSeason6)] = typeof(ConsistentVietnameseNamesUpdatePlugIn097d),
+        [typeof(HolidayBoxContentsUpdatePlugInSeason6)] = typeof(HolidayBoxContentsUpdatePlugInClassic),
     };
 
     private static readonly Dictionary<Type, string> NotForClassic = new()

@@ -24,6 +24,7 @@ import {
   skillCastPlan, skillAnimationAction, skillRange, SkillId, type SkillCastContext, type SkillCastPlan,
 } from './skillCast.js';
 import { itemDefinition } from './items.js';
+import { isWalkableCell } from './pathfinding.js';
 import { skillCooldowns, skillInfo } from './skills.js';
 
 const ID_MASK = 0x7fff;
@@ -121,6 +122,11 @@ function shapedLook(character: Character, flags: ArrayLike<number>): AttackLookI
   };
 }
 
+/** Drawn and moved as a player: not one whose transformation ring makes a monster of it. */
+const isPlayerModel = (character: Character): boolean => character.kind === 'player' && !character.transformed;
+
+const isTeleport = (plan: SkillCastPlan): boolean => plan.special === 'teleport' || plan.special === 'teleportAlly';
+
 export class Combat {
   target: Character | null = null;
   private swing = 0;
@@ -134,6 +140,10 @@ export class Combat {
   /** The Rage Fighter's skill whose hits follow its action (Beast Uppercut, Chain Drive, Dragon Kick). */
   private rageHits: RageHits | null = null;
   skills: SkillSource | null = null;
+  /** Whether the hero may attack a player now (game/attackRules.ts); asked again before every hit. */
+  mayAttack: (target: Character) => boolean = () => false;
+  /** Whether a player is in the hero's party (Teleport Ally goes to nobody else). */
+  inParty: (target: Character) => boolean = () => false;
 
   constructor(
     private readonly connection: Connection,
@@ -161,9 +171,14 @@ export class Combat {
     return (this.online.world.flags[y * TERRAIN_SIZE + x] & TerrainFlag.SAFEZONE) !== 0;
   }
 
-  // Attacks a monster (the player clicked it).
+  /** An attack on this character is off: a player the rules protect (monsters are always allowed). */
+  private protectedPlayer(target: Character | null): boolean {
+    return target !== null && target.kind === 'player' && !this.mayAttack(target);
+  }
+
+  // Attacks a monster or player (the player clicked it).
   attack(target: Character): void {
-    if (target.dead) return;
+    if (target.dead || this.protectedPlayer(target)) return;
     this.target = target;
     this.events.onTargetChanged?.(target);
   }
@@ -185,13 +200,18 @@ export class Combat {
     const skill = skillNumber ?? this.skills?.current() ?? null;
     if (skill === null || this.hero.dead) return false;
     const plan = skillCastPlan(skill, this.classIndex, this.castContext());
-    if (!plan || plan.packet === 'none') return false;
+    if (!plan || (plan.packet === 'none' && !isTeleport(plan))) return false;
     // CanExecuteSkill: nothing happens (not even a plain attack at the target) without the skill's requirements.
     if (this.skills?.requirementsMet && !this.skills.requirementsMet(skill)) return false;
     if (target && target.dead) target = null;
+    if (plan.special === 'teleport') target = null;
+    if (plan.special === 'teleportAlly') {
+      if (!target || target.kind !== 'player' || !this.inParty(target)) return false;
+    } else if (!plan.friendly && target !== this.hero && this.protectedPlayer(target)) target = null; // cast as at the ground there
     if (plan.needsTarget && !target) return false;
     // Self buffs (and party buffs when no allied player is targeted) cast on the hero without walking to a monster.
     const atMember = Boolean(target && target !== this.hero && target.kind === 'player' && plan.friendly && isPartyMemberSkill(this.classIndex, skill));
+    if (plan.special === 'teleport' && !cell) return false;
     if (plan.targetSelf && plan.friendly && !atMember) {
       target = null;
       cell = null;
@@ -206,7 +226,7 @@ export class Combat {
   castable(skill: number): boolean {
     if (this.skills?.requirementsMet && !this.skills.requirementsMet(skill)) return false;
     const plan = skillCastPlan(skill, this.classIndex, this.castContext());
-    return plan !== null && plan.packet !== 'none' && plan.equipmentOk;
+    return plan !== null && (plan.packet !== 'none' || isTeleport(plan)) && plan.equipmentOk;
   }
 
   /** Whether a skill is about to be cast (walking into its range or waiting for the last swing). */
@@ -237,12 +257,12 @@ export class Combat {
     if (this.pendingSkill) { this.updateSkill(this.pendingSkill); return; }
     const target = this.target;
     if (!target) return;
-    if (this.repeatSkill && !target.dead && this.online.characters.get(target.id) === target) {
+    if (this.repeatSkill && !target.dead && !this.protectedPlayer(target) && this.online.characters.get(target.id) === target) {
       this.pendingSkill = { ...this.repeatSkill, target, cell: { ...target.cell } };
       return;
     }
     // The same object, not only the same id: the server can take a monster out of view and add another under that id.
-    if (target.dead || this.online.characters.get(target.id) !== target || this.hero.dead) { this.cancel(); return; }
+    if (target.dead || this.online.characters.get(target.id) !== target || this.hero.dead || this.protectedPlayer(target)) { this.cancel(); return; }
     if (this.inSafeZone()) return; // no attacks in a safe zone, as on the desktop
     const look = this.lookInput();
     const range = attackRange(look);
@@ -270,7 +290,9 @@ export class Combat {
     const target = pending.target;
     if (this.hero.dead || (target && (target.dead || (target !== this.hero && this.online.characters.get(target.id) !== target)))) { this.pendingSkill = null; return; }
     if (this.inSafeZone()) { this.pendingSkill = null; return; } // CanExecuteSkill: no skills in a safe zone
+    if (!plan.friendly && target !== this.hero && this.protectedPlayer(target)) { this.pendingSkill = null; return; }
     if (this.skills?.requirementsMet && !this.skills.requirementsMet(skill)) { this.pendingSkill = null; return; } // CanExecuteSkill
+    if (isTeleport(plan)) { this.teleport(pending); return; }
     const rage = this.classIndex === CharacterClass.RAGE_FIGHTER;
     const currentPlan = skillCastPlan(skill, this.classIndex, this.castContext()) ?? plan;
     if (!currentPlan.equipmentOk) {
@@ -329,6 +351,33 @@ export class Combat {
     this.pendingSkill = null;
     // Auto attack keeps casting at a monster for attack skills (Attacking = 2).
     this.repeatSkill = plan.keepAutoAttack && target && target !== this.hero && !plan.friendly ? pending : null;
+  }
+
+  /**
+   * AttackWizard's Teleport and Teleport Ally: the hero goes to a free cell in range, a member of the party comes to a
+   * free cell next to the hero. The server answers with the new place, or with none when it refuses.
+   */
+  private teleport({ skill, plan, target, cell }: PendingSkill): void {
+    this.pendingSkill = null;
+    const data = skillInfo(skill);
+    const at = plan.special === 'teleportAlly' ? this.online.cellNextTo(this.hero.cell) : cell;
+    const { flags } = this.online.world;
+    if (!data || !at || !isWalkableCell(flags, at.x, at.y) || (flags[at.y * TERRAIN_SIZE + at.x] & TerrainFlag.SAFEZONE) !== 0) return;
+    const from = plan.special === 'teleportAlly' && target ? target.cell : this.hero.cell;
+    const reach = plan.special === 'teleportAlly' ? data.distance + 1 : data.distance;
+    if (Math.hypot(at.x - from.x, at.y - from.y) > reach) return;
+    if (this.skills && (data.mana > this.skills.mana() || data.ability > this.skills.ability())) {
+      if (data.mana > this.skills.mana()) this.skills.outOfMana?.();
+      return;
+    }
+    if (!skillCooldowns.tryStart(skill, data.delay)) return;
+    this.repeatSkill = null;
+    if (target) this.connection.send('ClientToServer', 'TeleportTarget', { TargetId: target.id, TeleportTargetX: at.x, TeleportTargetY: at.y });
+    else {
+      this.hero.faceTo(at);
+      if (plan.heroAction !== null) this.hero.playOnce(plan.heroAction);
+      this.connection.send('ClientToServer', 'EnterGateRequest', { GateNumber: 0, TeleportTargetX: at.x, TeleportTargetY: at.y });
+    }
   }
 
   /** Send the area cast at action start; the server selects and damages its targets. */
@@ -436,7 +485,7 @@ export class Combat {
     }));
     if (hitPlaysShock({ hitShock, toHero }) && !target.dead) {
       const damage = packet.HealthDamage + packet.ShieldDamage;
-      const action = target.kind === 'player' || toHero || target.playerShaped
+      const action = isPlayerModel(target) || toHero || target.playerShaped
         ? playerShockAction(toHero ? this.lookInput() : target.playerShaped ? shapedLook(target, this.online.world.flags) : { classIndex: 0, rightHand: null, leftHand: null, mount: 'none' }, damage, target.action)
         : monsterShockAction(damage, target.action);
       if (action !== null && !target.isPlayingOnce) target.playOnce(action);
@@ -450,7 +499,7 @@ export class Combat {
     target.dead = true;
     target.path = [];
     target.healthStatus = 0;
-    target.playOnce(deathAction(target.kind === 'player' || target === this.hero || target.playerShaped), undefined, true);
+    target.playOnce(deathAction(isPlayerModel(target) || target === this.hero || target.playerShaped), undefined, true);
     this.events.onKilled?.(target);
     if (target === this.hero) {
       this.cancel();
@@ -466,7 +515,7 @@ export class Combat {
     const victim = this.characterById(packet.TargetId & ID_MASK);
     if (victim) actor.faceTo(victim.cell);
     let reaction;
-    if (actor.kind === 'player') {
+    if (actor.kind === 'player' && !actor.transformed) {
       reaction = playerAnimationReaction(packet.Animation, { classIndex: 0, rightHand: null, leftHand: null, mount: 'none', safeZone: false }, this.swing);
     } else if (actor.playerShaped) {
       // A player-shaped monster plays a player attack chosen from its equipment; its "attacks" do nothing.
@@ -532,7 +581,7 @@ export class Combat {
     }
     {
       if (target && target !== caster) caster.faceTo(target.cell);
-      const action = caster.kind === 'player' ? skillAnimationAction(packet.SkillId, caster.classIndex ?? 0, { own: false, via: 'targeted' }) : null;
+      const action = isPlayerModel(caster) ? skillAnimationAction(packet.SkillId, caster.classIndex ?? 0, { own: false, via: 'targeted' }) : null;
       if (action !== null) caster.playOnce(action);
       // Others' Beast Uppercut and Dark Side make their effects with RageAttack (C3 4A), not here.
       if (caster.kind === 'player' && (isBeastUppercut(packet.SkillId) || isDarkSide(packet.SkillId))) return;
@@ -545,7 +594,7 @@ export class Combat {
     if (!caster || caster.dead || caster === this.hero) return;
     const cell = { x: packet.PointX, y: packet.PointY };
     caster.faceTo(cell);
-    const action = caster.kind === 'player' ? skillAnimationAction(packet.SkillId, caster.classIndex ?? 0, { own: false, via: 'area' }) : null;
+    const action = isPlayerModel(caster) ? skillAnimationAction(packet.SkillId, caster.classIndex ?? 0, { own: false, via: 'area' }) : null;
     if (action !== null) caster.playOnce(action);
     this.events.onSkill?.(caster, packet.SkillId, null, cell);
   }

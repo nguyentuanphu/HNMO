@@ -2824,7 +2824,7 @@
     <value>Season-Schalter können nur auf dem Host-Computer gespeichert werden (z. B. http://127.0.0.1:8095/seasons). Derzeit schreibgeschützt.</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
-    <value>Primär (immer aktiv)</value>
+    <value>Primär</value>
   </data>
   <data name="SeasonsStatusOn" xml:space="preserve">
     <value>Aktiviert</value>

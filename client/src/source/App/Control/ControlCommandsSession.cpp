@@ -437,7 +437,7 @@ public:
     [[nodiscard]] std::string ProgressObject() const override
     {
         json progress;
-        progress["name"] = Core::Text::ToUtf8(m_name);
+        progress["name"] = Core::Text::ToUtf8(m_name.c_str());
         progress["scene"] = App::Control::Commands::CurrentSceneName();
         return progress.dump();
     }
@@ -459,7 +459,7 @@ public:
             json result;
             result["scene"] = App::Control::Commands::CurrentSceneName();
             result["slot"] = slot + 1;
-            result["name"] = Core::Text::ToUtf8(m_name);
+            result["name"] = Core::Text::ToUtf8(m_name.c_str());
             result["characters"] = CharacterList();
             response = App::Control::EncodeResult(EncodedId(), result.dump());
             return Status::Finished;

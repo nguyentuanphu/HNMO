@@ -5,10 +5,13 @@
 namespace HNMO.GameLogic.CastleSiege;
 
 /// <summary>
-/// Defines which game server runs the Castle Siege.
+/// Defines which game server runs the Castle Siege, and how much damage the sides do to each other.
 /// </summary>
 public class CastleSiegeServerConfiguration
 {
+    /// <summary>The highest damage reduction, so that a hit always does some damage.</summary>
+    internal const int MaximumDamageReductionPercent = 95;
+
     /// <summary>
     /// Gets or sets the id of the game server which runs the siege of the season.
     /// </summary>
@@ -19,4 +22,14 @@ public class CastleSiegeServerConfiguration
     /// </remarks>
     [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.CastleSiegeServerConfiguration_GameServerId_Name), Description = nameof(PlugInResources.CastleSiegeServerConfiguration_GameServerId_Description))]
     public byte GameServerId { get; set; }
+
+    /// <summary>
+    /// Gets or sets by how many percent the damage between players of different sides is reduced during the battle; 0 switches it off.
+    /// </summary>
+    /// <remarks>
+    /// Settings which were saved before this number existed don't contain it, so they get the default as well.
+    /// </remarks>
+    [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.CastleSiegeServerConfiguration_OpposingSideDamageReductionPercent_Name), Description = nameof(PlugInResources.CastleSiegeServerConfiguration_OpposingSideDamageReductionPercent_Description))]
+    [Range(0, MaximumDamageReductionPercent)]
+    public int OpposingSideDamageReductionPercent { get; set; } = 40;
 }

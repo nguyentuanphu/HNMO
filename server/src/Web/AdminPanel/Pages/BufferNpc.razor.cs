@@ -94,7 +94,7 @@ public partial class BufferNpc : ComponentBase
     {
         if (cfg.NpcNumbers.Count == 0)
         {
-            return L("No NPC is chosen: when you save, the Elf Soldier is taken.", "Chưa chọn NPC: khi lưu sẽ dùng Elf Soldier.");
+            return L("No NPC is chosen: when you save, the Elf Soldier is taken.", "Chưa chọn NPC: khi lưu sẽ dùng Nữ Binh Tiên.");
         }
 
         if (cfg.BuffEffectNumbers.Count == 0)

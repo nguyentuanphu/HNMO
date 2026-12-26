@@ -1056,6 +1056,8 @@
   <data name="SeasonNineWingValuesUpdatePlugIn_Description" xml:space="preserve"><value>Der Umhang des Todes und die Flügel des Chaos, der Magie und des Lebens bekommen je ihre eigene Schadenserhöhung und Absorption wie in den Referenzdaten. Alle vier hatten die Werte der zweiten Flügel. Von dir geänderte Werte bleiben erhalten.</value></data>
   <data name="CapeOfLordAbsorptionUpdatePlugIn_Name" xml:space="preserve"><value>Umhang des Lords: 1 % Schadensabsorption pro Level</value></data>
   <data name="CapeOfLordAbsorptionUpdatePlugIn_Description" xml:space="preserve"><value>Der Umhang des Lords absorbiert 10 % des Schadens und 1 % mehr pro Gegenstandslevel (vorher 2 % pro Level), wie in den Referenzdaten. Flügel und andere Umhänge bleiben, wie sie sind. Von dir geänderte Werte bleiben erhalten.</value></data>
+  <data name="CrestOfMonarchPriceUpdatePlugIn_Name" xml:space="preserve"><value>Preis des Wappens des Monarchen</value></data>
+  <data name="CrestOfMonarchPriceUpdatePlugIn_Description" xml:space="preserve"><value>Das Wappen des Monarchen (Lochs Feder +1) kostet 100.000 Zen statt 7.500.000, wie in den Referenzdaten. Lochs Feder +0 bleibt bei 180.000 Zen. Ein von dir geänderter Preis bleibt erhalten.</value></data>
   <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>Monster von zehn Quests</value></data>
   <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>Zehn Quests des Elfensoldaten verlangen die richtigen Monster und Anzahlen (Summoner 15 bis 25; Stufen 80 bis 100, 141 bis 160 und 206 bis 209). Vom Betreiber geänderte Quests bleiben erhalten.</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>Item-Sets, Quest-Belohnungen und Kombinationen der Referenzdaten</value></data>
@@ -1101,4 +1103,8 @@
   <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
     <value>Verschiebt die Chancen der Fruchtstufen (0 bis 4) der Fruchtkombination aus dem Code in eine Tabelle, die im Admin-Panel geändert werden kann. Die Chancen bleiben gleich.</value>
   </data>
+  <data name="HolidayBoxContentsUpdatePlugInSeason6_Name" xml:space="preserve"><value>Feiertagsbox-Inhalte (S6.3/S9/Arena)</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInSeason6_Description" xml:space="preserve"><value>Fügt Standardinhalte für leere Feiertagsboxen, Feuerwerk, Glücksbeutel, GM-Geschenk und Saison-9-Boxen hinzu.</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInClassic_Name" xml:space="preserve"><value>Feiertagsbox-Inhalte (Klassisch 0.97d)</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInClassic_Description" xml:space="preserve"><value>Fügt Standardinhalte für leere klassische Feiertagsboxen (Knaller und Olivenzweig) hinzu.</value></data>
 </root>

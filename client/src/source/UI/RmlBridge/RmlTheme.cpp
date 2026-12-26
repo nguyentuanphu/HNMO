@@ -135,9 +135,14 @@ namespace UI::RmlBridge
         return ThemeFontHasItalic(ActiveThemeInheritance(), token);
     }
 
+    std::string ResolvePlayerThemeName(const std::string& savedName)
+    {
+        return IsPlayerTheme(savedName) ? savedName : std::string("legacy");
+    }
+
     std::string ResolveStartupThemeName(const std::string& savedName)
     {
-        const std::string name = ToLower(savedName);
+        const std::string name = ToLower(ResolvePlayerThemeName(savedName));
         if (ThemeExists(name))
             return name;
 
@@ -293,6 +298,11 @@ namespace UI::RmlBridge
         return std::string("Data/Interface/RmlUi/themes/") + ToLower(themeName) + "/" + documentName;
     }
 
+    bool IsPlayerTheme(const std::string& themeName)
+    {
+        return ToLower(themeName) != "modern";
+    }
+
     std::vector<std::string> DiscoverAvailableThemes()
     {
         std::set<std::string> themes;
@@ -303,7 +313,7 @@ namespace UI::RmlBridge
             if (!entry.is_directory())
                 continue;
             std::string name = ToLower(entry.path().filename().string());
-            if (ThemeExists(name))
+            if (IsPlayerTheme(name) && ThemeExists(name))
                 themes.insert(std::move(name));
         }
         if (Data::SeasonData::IsPakActive())
@@ -311,7 +321,7 @@ namespace UI::RmlBridge
             for (const std::string& dir : Data::SeasonData::ListPakSubdirectories(themesDir))
             {
                 std::string name = ToLower(dir);
-                if (ThemeExists(name))
+                if (IsPlayerTheme(name) && ThemeExists(name))
                     themes.insert(std::move(name));
             }
         }

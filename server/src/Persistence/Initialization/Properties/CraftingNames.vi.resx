@@ -16,7 +16,7 @@
   <data name="ThirdWingsStage2" xml:space="preserve"><value>Cánh Cấp 3, Giai đoạn 2</value></data>
   <data name="ThirdWingsStage1" xml:space="preserve"><value>Cánh Cấp 3, Giai đoạn 1</value></data>
   <data name="SecondWings" xml:space="preserve"><value>Cánh cấp 2</value></data>
-  <data name="CapeOfLordFighter" xml:space="preserve"><value>Áo choàng của Chúa/Chiến binh</value></data>
+  <data name="CapeOfLordFighter" xml:space="preserve"><value>Áo choàng Chúa Tể / Fighter</value></data>
   <data name="FenrirUpgradeStage4" xml:space="preserve"><value>Nâng cấp Fenrir (Giai đoạn 4)</value></data>
   <data name="FenrirStage3" xml:space="preserve"><value>Fenrir Giai đoạn 3</value></data>
   <data name="FenrirStage2" xml:space="preserve"><value>Fenrir Giai đoạn 2</value></data>
@@ -41,7 +41,7 @@
   <data name="SeedCreation" xml:space="preserve"><value>Tạo Seed</value></data>
   <data name="DarkRaven" xml:space="preserve"><value>Quạ Tinh</value></data>
   <data name="DarkHorse" xml:space="preserve"><value>Dark Horse</value></data>
-  <data name="GemstoneRefinery" xml:space="preserve"><value>Nhà máy luyện đá quý</value></data>
+  <data name="GemstoneRefinery" xml:space="preserve"><value>Nhà máy luyện Đá Nguyên Thủy</value></data>
   <data name="GoldenBoxCombination" xml:space="preserve"><value>Kết hợp hộp vàng</value></data>
   <data name="SilverBoxCombination" xml:space="preserve"><value>Hộp Bạc Kết Hợp</value></data>
   <data name="LuckyItemExchange" xml:space="preserve"><value>Trao đổi vật phẩm may mắn</value></data>

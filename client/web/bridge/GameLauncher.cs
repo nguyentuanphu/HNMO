@@ -168,6 +168,15 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     // Allow up to 10 minutes for cold/crash-recovery PG startup under 3- or 4-realm host CPU contention.
     internal static TimeSpan DatabaseStartTimeout { get; set; } = TimeSpan.FromMinutes(10);
     internal static TimeSpan DatabaseStopTimeout { get; set; } = TimeSpan.FromMinutes(5);
+
+    // How long a start or a shutdown of PostgreSQL is waited for.
+    private static readonly TimeSpan DatabaseAnswerTimeout = TimeSpan.FromMinutes(1);
+
+    // With a closed port it has ended already, and only the system doesn't know it yet.
+    private static readonly TimeSpan DatabaseEndTimeout = TimeSpan.FromSeconds(1);
+
+    // HNMO makes its database with --locale=C, so PostgreSQL says this in English.
+    private static readonly string[] DatabaseIsClosedMessages = ["is shutting down", "is starting up", "not yet accepting connections", "in recovery mode", "Connection refused"];
     private static readonly TimeSpan ServerStartTimeout = TimeSpan.FromMinutes(10);
     private static readonly HttpClient GracefulShutdownClient = new() { Timeout = Timeout.InfiniteTimeSpan };
 
@@ -4142,7 +4151,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 var alive = File.Exists(pgCtl)
                     ? await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false)
                     : await IsPortOpenAsync(options.DatabasePort, cancellationToken).ConfigureAwait(false);
-                if (alive)
+                if (alive && await this.WaitUntilDatabaseAnswersOrEndsAsync(cancellationToken).ConfigureAwait(false))
                 {
                     return;
                 }
@@ -4157,6 +4166,54 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         finally
         {
             this._databaseStartLock.Release();
+        }
+    }
+
+    // PostgreSQL still counts as running for a moment after it was ended, and while it shuts down. Whoever believed that went
+    // on without a database until the next start of HNMO. So wait until it answers, or until it is really gone.
+    private async Task<bool> WaitUntilDatabaseAnswersOrEndsAsync(CancellationToken cancellationToken)
+    {
+        var answerUntil = DateTime.UtcNow + DatabaseAnswerTimeout;
+        DateTime? endUntil = null;
+        while (true)
+        {
+            if (await IsPortOpenAsync(options.DatabasePort, cancellationToken).ConfigureAwait(false))
+            {
+                endUntil = null;
+                if (await this.DoesDatabaseAnswerAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                endUntil ??= DateTime.UtcNow + DatabaseEndTimeout;
+            }
+
+            if (DateTime.UtcNow > (endUntil ?? answerUntil))
+            {
+                return true;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
+            if (!await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+    }
+
+    private async Task<bool> DoesDatabaseAnswerAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await RunPsqlAsync(this.PostgresTool("psql"), options.DatabasePort, options.DatabasePassword, "postgres", ["-tAc", "SELECT 1"], cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Any other refusal (a password, a missing psql) is an answer too, and is reported where the database is used.
+            return !DatabaseIsClosedMessages.Any(m => ex.Message.Contains(m, StringComparison.OrdinalIgnoreCase));
         }
     }
 
@@ -7444,7 +7501,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
 
         this.RemoveDatabasePidOfAnotherProgram();
-        if (File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid")) && await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false))
+        if (File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid"))
+            && await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false)
+            && await this.WaitUntilDatabaseAnswersOrEndsAsync(cancellationToken).ConfigureAwait(false))
         {
             // Still running from an earlier start whose window was closed hard: use it.
             logger.LogInformation("The database is still running from an earlier start; using it.");
@@ -7464,9 +7523,16 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         this._progress?.SetPhase(LaunchPhase.StartingDatabase, "Starting the database");
         logger.LogInformation("Starting the database on port {Port}...", options.DatabasePort);
         var logFile = Path.Combine(this.LogDirectory, "database.log");
+        var socketDirectory = ResolveUnixSocketDirectory(options.DatabasePort, this.DatabaseDirectory, OperatingSystem.IsMacOS());
+        if (OperatingSystem.IsMacOS() && !string.Equals(socketDirectory, this.DatabaseDirectory, StringComparison.Ordinal))
+        {
+            EnsurePrivateUnixSocketDirectory(socketDirectory);
+            logger.LogInformation("Database path exceeds macOS socket path limit ({MaxBytes} bytes); using private socket directory {SocketDirectory}.", MacOsUnixSocketPathMaxBytes, socketDirectory);
+        }
+
         Task StartAsync(int? maxConnections)
         {
-            var settings = DatabaseStartSettings(options.DatabasePort, this.DatabaseDirectory, maxConnections);
+            var settings = DatabaseStartSettings(options.DatabasePort, this.DatabaseDirectory, maxConnections, OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), socketDirectoryOverride: socketDirectory);
             // Only kill pg_ctl waiter (not child postgres) on cancel so StopDatabase("fast") can shut postgres down cleanly.
             return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", DatabasePath.For(this.DatabaseDirectory), "-l", DatabasePath.For(logFile), "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken, killProcessTreeOnCancel: false));
         }
@@ -7682,7 +7748,99 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     /// <param name="databaseDirectory">The database directory (the socket's folder on Linux and macOS).</param>
     /// <param name="maxConnections">The <c>max_connections</c> to start with; <c>null</c> for PostgreSQL's default.</param>
     /// <returns>The settings.</returns>
+    /// <summary>Maximum UTF-8 byte length of a Unix-domain socket path (<c>sun_path</c> minus NUL) on macOS.</summary>
+    internal const int MacOsUnixSocketPathMaxBytes = 103;
+
+    /// <summary>
+    /// Resolves the directory passed to PostgreSQL's <c>unix_socket_directories</c>. On macOS, paths whose
+    /// <c>.s.PGSQL.&lt;port&gt;</c> socket path exceeds 103 UTF-8 bytes (checking both raw and APFS NFD forms)
+    /// fall back to a short user-private directory under <c>/tmp</c>. Windows and Linux keep <paramref name="databaseDirectory"/>.
+    /// </summary>
+    /// <param name="port">The PostgreSQL port.</param>
+    /// <param name="databaseDirectory">The database directory.</param>
+    /// <param name="isMacOs">Whether running on macOS.</param>
+    /// <param name="userId">Effective user ID override (tests only); defaults to <c>geteuid()</c> on macOS.</param>
+    /// <returns>The directory to place PostgreSQL's Unix socket in.</returns>
+    internal static string ResolveUnixSocketDirectory(int port, string databaseDirectory, bool isMacOs, uint? userId = null)
+    {
+        if (!isMacOs)
+        {
+            return databaseDirectory;
+        }
+
+        var normalized = databaseDirectory.Normalize(NormalizationForm.FormD);
+        var socketName = $".s.PGSQL.{port}";
+        var maxBytes = Math.Max(
+            Encoding.UTF8.GetByteCount(Path.Combine(databaseDirectory, socketName)),
+            Encoding.UTF8.GetByteCount(Path.Combine(normalized, socketName)));
+        if (maxBytes <= MacOsUnixSocketPathMaxBytes)
+        {
+            return databaseDirectory;
+        }
+
+        var uid = userId ?? GetEffectiveUid();
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(normalized)))[..12];
+        return $"/tmp/hnmo-pg-{uid}-{hash}";
+    }
+
+    internal static string EscapeShellSingleQuoted(string value)
+        => value.Replace("'", "'\\''", StringComparison.Ordinal);
+
+    [DllImport("libc")]
+    private static extern uint geteuid();
+
+    private static uint GetEffectiveUid()
+        => OperatingSystem.IsWindows() ? 0u : geteuid();
+
+    private static void EnsurePrivateUnixSocketDirectory(string socketDirectory)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        var expectedUid = GetEffectiveUid().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (!Directory.Exists(socketDirectory))
+        {
+            if (File.Exists(socketDirectory) || new DirectoryInfo(socketDirectory).LinkTarget is not null)
+            {
+                throw new InvalidOperationException($"Cannot use unsafe PostgreSQL socket path '{socketDirectory}'.");
+            }
+
+            Directory.CreateDirectory(socketDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        var statInfo = ReadUnixStatOwnerAndType(socketDirectory);
+        if (statInfo != $"{expectedUid}:Directory")
+        {
+            throw new InvalidOperationException($"Cannot use PostgreSQL socket directory '{socketDirectory}' (expected owner uid {expectedUid} and Directory, got '{statInfo}').");
+        }
+
+        File.SetUnixFileMode(socketDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    private static string ReadUnixStatOwnerAndType(string path)
+    {
+        using var process = Process.Start(new ProcessStartInfo("/usr/bin/stat", ["-f", "%u:%HT", path])
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        });
+        if (process is null)
+        {
+            return string.Empty;
+        }
+
+        var output = process.StandardOutput.ReadToEnd().Trim();
+        return process.WaitForExit(5_000) && process.ExitCode == 0 ? output : string.Empty;
+    }
+
     internal static string DatabaseStartSettings(int port, string databaseDirectory, int? maxConnections)
+        => DatabaseStartSettings(port, databaseDirectory, maxConnections, OperatingSystem.IsWindows(), OperatingSystem.IsMacOS());
+
+    internal static string DatabaseStartSettings(int port, string databaseDirectory, int? maxConnections, bool isWindows, bool isMacOs, uint? userId = null, string? socketDirectoryOverride = null)
     {
         // Only reachable from this computer. Enable prepared transactions so Season 9 / Arena two-phase shared-coin
         // coordination works on new and existing save folders without editing postgresql.conf.
@@ -7694,10 +7852,11 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             settings += $" {DatabaseConnectionLimits.StartSettingsFor(limit)}";
         }
 
-        if (!OperatingSystem.IsWindows())
+        if (!isWindows)
         {
-            // Linux and macOS: keep the database's socket file in the save folder, not in a system folder.
-            settings += $" -c unix_socket_directories='{databaseDirectory}'";
+            // Linux and macOS: keep the database's socket file in the save folder when it fits the OS socket path limit.
+            var socketDirectory = socketDirectoryOverride ?? ResolveUnixSocketDirectory(port, databaseDirectory, isMacOs, userId);
+            settings += $" -c unix_socket_directories='{EscapeShellSingleQuoted(socketDirectory)}'";
         }
 
         return settings;
@@ -8678,6 +8837,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                                 logger.LogError("{Message} ({Reason}: {Detail})", en, moved.Reason, moved.Detail);
                                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "worldDataMove", en, vi);
                             }
+
+                            this.RememberWorldDataMove(WorldDataMoveState.Done, moved with { Reason = WorldDataMoveTexts.Moved });
                         }
 
                         // Upgrading host: leave hnmo_s6 to SplitSeasonSixMigrator and never pass --init-world.

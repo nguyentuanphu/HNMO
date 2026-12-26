@@ -30,7 +30,7 @@ using HNMO.PlugIns;
 /// atomic concurrent purchase handling, market fee, banned item filters, and full audit logging.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Item Market", Description = "Atomic escrow marketplace for buying and selling items with Zen or coins in-game and on the website (OFF by default).")]
+[Display(Name = nameof(PlugInResources.MarketPlugIn_Name), Description = nameof(PlugInResources.MarketPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A41D9B83-27F6-409C-B1E4-5C83D2F6E790")]
 public sealed class MarketPlugIn :
     IPeriodicTaskPlugIn,

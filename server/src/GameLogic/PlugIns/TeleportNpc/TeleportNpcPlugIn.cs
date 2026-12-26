@@ -20,7 +20,7 @@ using HNMO.PlugIns;
 /// for Zen with level, reset, VIP, and PK checks.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Teleport NPC", Description = "Lets players talk to configured NPCs to warp to admin-defined maps for Zen with level requirements (OFF by default).")]
+[Display(Name = nameof(PlugInResources.TeleportNpcPlugIn_Name), Description = nameof(PlugInResources.TeleportNpcPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A8F3E190-2C4B-4D7E-9A61-3D5C7E8F1A24")]
 public sealed class TeleportNpcPlugIn :
     IPlayerTalkToNpcPlugIn,

@@ -37,7 +37,7 @@ using HNMO.PlugIns;
 /// from <see cref="ActivityLogPlugIn"/>, and reports fee income to <see cref="EconomyDashboardPlugIn"/>.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Escrow Contracts", Description = "Atomic escrow contracts for items, Zen, coins, and Jewel Bank jewels (OFF by default).")]
+[Display(Name = nameof(PlugInResources.EscrowContractsPlugIn_Name), Description = nameof(PlugInResources.EscrowContractsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5A9D3F10-6C4E-4B18-9A72-1E3D5F7A9B02")]
 public sealed class EscrowContractsPlugIn :
     IPeriodicTaskPlugIn,

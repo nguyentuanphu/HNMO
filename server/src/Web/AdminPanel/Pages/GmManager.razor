@@ -238,7 +238,7 @@ else
                             <td class="small font-monospace">@row.CommandText</td>
                             <td class="small">@GmCommandPermissionCatalog.FormatLabel(row.RequiredPermission, IsVi)</td>
                             <td>
-                                <span class="badge @(row.Allowed ? "bg-success" : "bg-danger")">@row.Outcome</span>
+                                <span class="badge @(row.Allowed ? "bg-success" : "bg-danger")">@FormatAuditOutcome(row.Outcome)</span>
                             </td>
                         </tr>
                     }

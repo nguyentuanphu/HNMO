@@ -26,6 +26,11 @@ public static partial class DeveloperHub
 
     private static readonly TimeSpan HostMarkInterval = TimeSpan.FromMinutes(30);
 
+    // While the host pays, the look (which runs no function) comes often, so that the bought plan is in use at once.
+    private static readonly TimeSpan HostMarkPurchaseInterval = TimeSpan.FromMinutes(1);
+
+    private static readonly TimeSpan HostMarkTransferInterval = TimeSpan.FromMinutes(5);
+
     private static readonly TimeSpan GivenLicenceSoonPause = TimeSpan.FromMinutes(1);
 
     private static DateTime _givenLicenceSoonUtc;
@@ -172,7 +177,16 @@ public static partial class DeveloperHub
     /// <param name="nowUtc">The time now.</param>
     /// <returns>Whether to look.</returns>
     public static bool IsHostMarkCheckDue(DateTime nowUtc)
-        => ReadState().HostMarkNextUtc is not { } next || nowUtc >= next || next - nowUtc > TimeSpan.FromDays(2);
+    {
+        var state = ReadState();
+        var longestWait = state is { Purchase: not null, HostMark: not null } ? HostMarkIntervalOf(state) : TimeSpan.FromDays(2);
+        return state.HostMarkNextUtc is not { } next || nowUtc >= next || next - nowUtc > longestWait;
+    }
+
+    private static TimeSpan HostMarkIntervalOf(DeveloperHubState state)
+        => state.Purchase is not { } purchase ? HostMarkInterval
+            : purchase.Provider == "bank" ? HostMarkTransferInterval
+            : HostMarkPurchaseInterval;
 
     /// <summary>
     /// Looks whether the developer changed something for this server. The answer lies on the hub's CDN and is the same for all
@@ -202,11 +216,16 @@ public static partial class DeveloperHub
         var isChanged = mark is not null && mark != ReadState().HostMark;
         ChangeState(s =>
         {
-            s.HostMarkNextUtc = nowUtc + (mark is null ? WaitAfter(status) : HostMarkInterval);
+            s.HostMarkNextUtc = nowUtc + (mark is null && s.Purchase is null ? WaitAfter(status) : HostMarkIntervalOf(s));
             if (isChanged)
             {
                 s.HostMark = mark;
                 s.HostPolicyNextUtc = nowUtc;
+                if (s.Purchase is { } purchase)
+                {
+                    purchase.NextCheckUtc = nowUtc;
+                }
+
                 if (s.HostAccountRefusedUtc is null)
                 {
                     s.GivenLicenceNextUtc = nowUtc;

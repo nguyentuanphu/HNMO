@@ -272,6 +272,27 @@ if(DOTNET_EXECUTABLE)
     # Each build folder builds the self-checks into its own folder: two build folders testing at once would
     # otherwise write the same bin/ and obj/ next to the projects.
     set(MU_DOTNET_SELF_CHECK_ARTIFACTS "${CMAKE_CURRENT_BINARY_DIR}/dotnet-self-checks")
+    set(MU_DOTNET_SELF_CHECK_BUILD_TIMEOUT_SECONDS 600)
+
+    # A self-check's build is an entry of its own, which CTest runs first: the time limit of the self-check then counts
+    # the check alone, not the server projects it is built from.
+    function(mu_build_dotnet_self_check self_check project)
+        add_test(
+            NAME ${self_check}_build
+            COMMAND "${CMAKE_COMMAND}" -E env --unset=Platform
+                "${DOTNET_EXECUTABLE}" build ${CMAKE_CURRENT_SOURCE_DIR}/${project}
+                --configuration Release
+                --artifacts-path ${MU_DOTNET_SELF_CHECK_ARTIFACTS}
+        )
+        # They build shared projects into the one folder above: two at once write the same files and one of them fails.
+        set_tests_properties(${self_check}_build PROPERTIES
+            TIMEOUT ${MU_DOTNET_SELF_CHECK_BUILD_TIMEOUT_SECONDS}
+            RESOURCE_LOCK dotnet_self_checks
+            FIXTURES_SETUP ${self_check}_built)
+        set_tests_properties(${self_check} PROPERTIES
+            RESOURCE_LOCK dotnet_self_checks
+            FIXTURES_REQUIRED ${self_check}_built)
+    endfunction()
 
     add_test(
         NAME dotnet_binding_generator
@@ -280,6 +301,7 @@ if(DOTNET_EXECUTABLE)
             --project ${CMAKE_CURRENT_SOURCE_DIR}/binding_generator_self_check/BindingGeneratorSelfCheck.csproj
             --configuration Release
             --artifacts-path ${MU_DOTNET_SELF_CHECK_ARTIFACTS}
+            --no-build
             -- ${CMAKE_SOURCE_DIR}/ClientLibrary/GenerateBindingsHeader.xslt
                ${CMAKE_SOURCE_DIR}/ClientLibrary/GenerateFunctions.xslt
                ${CMAKE_SOURCE_DIR}/src/source/Dotnet
@@ -292,6 +314,7 @@ if(DOTNET_EXECUTABLE)
             --project ${CMAKE_CURRENT_SOURCE_DIR}/managed_log_self_check/ManagedLogSelfCheck.csproj
             --configuration Release
             --artifacts-path ${MU_DOTNET_SELF_CHECK_ARTIFACTS}
+            --no-build
     )
     set_tests_properties(managed_log_callback PROPERTIES TIMEOUT 30)
 
@@ -302,6 +325,7 @@ if(DOTNET_EXECUTABLE)
             --project ${CMAKE_CURRENT_SOURCE_DIR}/connect_failure_self_check/ConnectFailureSelfCheck.csproj
             --configuration Release
             --artifacts-path ${MU_DOTNET_SELF_CHECK_ARTIFACTS}
+            --no-build
     )
     set_tests_properties(connect_failure_description PROPERTIES TIMEOUT 30)
 
@@ -312,6 +336,7 @@ if(DOTNET_EXECUTABLE)
             --project ${CMAKE_CURRENT_SOURCE_DIR}/deferred_tcp_pipe_self_check/DeferredTcpPipeSelfCheck.csproj
             --configuration Release
             --artifacts-path ${MU_DOTNET_SELF_CHECK_ARTIFACTS}
+            --no-build
     )
     set_tests_properties(deferred_tcp_pipe PROPERTIES TIMEOUT 60)
 
@@ -322,6 +347,7 @@ if(DOTNET_EXECUTABLE)
             --project ${CMAKE_CURRENT_SOURCE_DIR}/outbound_sender_self_check/OutboundSenderSelfCheck.csproj
             --configuration Release
             --artifacts-path ${MU_DOTNET_SELF_CHECK_ARTIFACTS}
+            --no-build
     )
     set_tests_properties(outbound_flush_loop PROPERTIES TIMEOUT 30)
 
@@ -332,18 +358,16 @@ if(DOTNET_EXECUTABLE)
             --project ${CMAKE_CURRENT_SOURCE_DIR}/login_wire_self_check/LoginWireSelfCheck.csproj
             --configuration Release
             --artifacts-path ${MU_DOTNET_SELF_CHECK_ARTIFACTS}
+            --no-build
     )
     set_tests_properties(login_wire PROPERTIES TIMEOUT 120)
 
-    # They build shared projects into the one folder above: two at once write the same files and one of them fails.
-    set_tests_properties(
-        dotnet_binding_generator
-        managed_log_callback
-        connect_failure_description
-        deferred_tcp_pipe
-        outbound_flush_loop
-        login_wire
-        PROPERTIES RESOURCE_LOCK dotnet_self_checks)
+    mu_build_dotnet_self_check(dotnet_binding_generator binding_generator_self_check/BindingGeneratorSelfCheck.csproj)
+    mu_build_dotnet_self_check(managed_log_callback managed_log_self_check/ManagedLogSelfCheck.csproj)
+    mu_build_dotnet_self_check(connect_failure_description connect_failure_self_check/ConnectFailureSelfCheck.csproj)
+    mu_build_dotnet_self_check(deferred_tcp_pipe deferred_tcp_pipe_self_check/DeferredTcpPipeSelfCheck.csproj)
+    mu_build_dotnet_self_check(outbound_flush_loop outbound_sender_self_check/OutboundSenderSelfCheck.csproj)
+    mu_build_dotnet_self_check(login_wire login_wire_self_check/LoginWireSelfCheck.csproj)
 endif()
 
 mu_add_test(

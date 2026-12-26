@@ -22,6 +22,7 @@ using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.AdminPanel.Services.BotAccounts;
 using HNMO.Web.Shared.Components.Modal;
 using HNMO.Web.Shared.Models;
 using HNMO.Web.Shared.Services;
@@ -114,6 +115,8 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<WorldEditorDataService>();
         services.TryAddSingleton<HostOverviewService>();
         services.TryAddSingleton<BotTestRunService>();
+        services.TryAddSingleton<BotAccountTestService>();
+        services.AddHostedService(provider => provider.GetRequiredService<BotAccountTestService>());
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
         services.AddSingleton(new LoggingConfigurationService(Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json")));
         services.TryAddSingleton<IWebhookSecretProtector>(provider =>

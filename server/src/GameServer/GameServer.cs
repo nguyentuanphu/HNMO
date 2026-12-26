@@ -423,7 +423,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     {
         var trimmedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         var reasonEn = trimmedReason is null ? "You were disconnected by the host." : $"You were disconnected by the host: {trimmedReason}";
-        var reasonVi = trimmedReason is null ? "Bạn đã bị chủ máy chủ ngắt kết nối." : $"Bạn đã bị chủ máy chủ ngắt kết nối: {trimmedReason}";
+        var reasonVi = trimmedReason is null ? "Bạn đã bị chủ server ngắt kết nối." : $"Bạn đã bị chủ server ngắt kết nối: {trimmedReason}";
 
         static async ValueTask TryBestEffortNotifyAsync(ValueTask notifyTask)
         {

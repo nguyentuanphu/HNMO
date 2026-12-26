@@ -108,7 +108,7 @@ export class OnboardingWindow {
     this.arrow.setAttribute('role', 'status');
     this.arrow.hidden = true;
     Object.assign(this.arrow.style, {
-      position: 'fixed', left: '50%', top: '130px', transform: 'translateX(-50%)', zIndex: '70', pointerEvents: 'none',
+      position: 'fixed', left: '50%', top: '130px', transform: 'translateX(-50%)', zIndex: '20', pointerEvents: 'none',
       whiteSpace: 'nowrap', textShadow: '1px 1px 0 #000',
     });
     const pointer = document.createElement('span');

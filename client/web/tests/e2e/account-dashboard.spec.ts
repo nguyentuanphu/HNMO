@@ -179,7 +179,7 @@ for (const width of [375, 820, 1280]) {
       for (const control of await page.locator('#account-event-alerts button, #account-event-alerts input').all()) await expect(control).toHaveAttribute('title', /.+/);
       await section(page, width, 1, language);
       await expect(page.locator('#account-coins')).toContainText(language === 'en' ? 'Cash shop: Test package' : 'Mua ở cửa hàng: Gói thử nghiệm');
-      await expect(page.locator('#account-coins')).toContainText(language === 'en' ? 'VIP removed by the host' : 'Chủ máy chủ đã thu hồi VIP');
+      await expect(page.locator('#account-coins')).toContainText(language === 'en' ? 'VIP removed by the host' : 'Chủ server đã thu hồi VIP');
       await expect(page.locator('#account-coins')).toContainText(language === 'en' ? 'Gift collected: <Event gift>' : 'Đã nhận quà: <Quà sự kiện>');
       await expect(page.locator('#account-coins event')).toHaveCount(0);
       await expect(page.locator('#account-coins')).toContainText('-10');

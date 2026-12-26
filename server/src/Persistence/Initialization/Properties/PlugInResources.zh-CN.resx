@@ -575,6 +575,8 @@
   <data name="SeasonNineWingValuesUpdatePlugIn_Description" xml:space="preserve"><value>死亡披风、混沌之翼、魔法之翼和生命之翼各自采用参考数据的伤害提升与伤害吸收。此前四者都使用二代翅膀的数值。您修改过的数值会保留。</value></data>
   <data name="CapeOfLordAbsorptionUpdatePlugIn_Name" xml:space="preserve"><value>王者披风：每级吸收 1% 伤害</value></data>
   <data name="CapeOfLordAbsorptionUpdatePlugIn_Description" xml:space="preserve"><value>王者披风吸收 10% 的伤害，每个强化等级再增加 1%（此前为每级 2%），与参考数据一致。翅膀和其他披风保持不变。您修改过的数值会保留。</value></data>
+  <data name="CrestOfMonarchPriceUpdatePlugIn_Name" xml:space="preserve"><value>帝王之冠的价格</value></data>
+  <data name="CrestOfMonarchPriceUpdatePlugIn_Description" xml:space="preserve"><value>帝王之冠（洛克之羽 +1）的价格为 100,000 金币，而不再是 7,500,000，与参考数据一致。洛克之羽 +0 仍为 180,000 金币。您修改过的价格会保留。</value></data>
   <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>十个任务的怪物</value></data>
   <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>精灵士兵的十个任务现在要求正确的怪物和数量（召唤师 15 至 25 级；80 至 100 级、141 至 160 级和 206 至 209 级）。主机修改过的任务保持不变。</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>套装、任务奖励与合成的参考数据</value></data>
@@ -628,4 +630,8 @@
   <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
     <value>将果实合成的果实等级（0 到 4）概率从代码移到可在管理面板中修改的表格中。概率保持不变。</value>
   </data>
+  <data name="HolidayBoxContentsUpdatePlugInSeason6_Name" xml:space="preserve"><value>节日礼盒内容（S6.3/S9/竞技场）</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInSeason6_Description" xml:space="preserve"><value>为空的节日礼盒、烟花、幸运袋、GM礼盒和S9礼盒填充默认掉落内容。</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInClassic_Name" xml:space="preserve"><value>节日礼盒内容（经典 0.97d）</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInClassic_Description" xml:space="preserve"><value>为空的经典节日礼盒（烟花和爱之橄榄）填充默认掉落内容。</value></data>
 </root>

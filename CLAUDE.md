@@ -17,7 +17,7 @@ when you learn something new about how they work (see the `hnmo` skill).
 - **Desktop client (owner, 2026-12-02):** the pause of 2026-11-28 is over; the C++ client is worked on again like the web game.
 - **Same as the desktop:** the web game must do everything the desktop client does, the same
   way. Check each feature against the desktop client's code and data before calling it done.
-- **Art & UI (owner, 2026-12-01):** every button, icon and scrollbar uses the game's own art from the client data. If the client has none, the new art must match its style, and there are no emoji.
+- **Art & UI (owner, 2026-12-01):** every window, button, icon and scrollbar uses the game's own art from the client data, in the installed game, the web game and on phones. Nothing is drawn by us, not even in a matching style (owner, 2026-12-26). If the client has no picture for something, show the owner the closest game picture first. No emoji.
 - **TypeScript:** all web client code is strict TypeScript (`client/web/src`); no `any`
   without a reason, no `@ts-ignore`.
 - **Small steps:** build features one at a time, test each in the real game

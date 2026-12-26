@@ -191,7 +191,7 @@
                     <option value="">@L("Sydney default (Australia/Sydney)", "Mặc định (Sydney — Australia/Sydney)")</option>
                     @foreach (var tz in this._timeZones)
                     {
-                        <option value="@tz.Id">@tz.DisplayName</option>
+                        <option value="@tz.Id">@HnmoTime.FormatDisplayLabel(tz)</option>
                     }
                 </select>
                 <div class="form-text">@L("Used for events, daily claims, timetable, and web timers. Restart game servers after changing.", "Dùng cho lịch sự kiện, nhận thưởng ngày, bảng lịch và giờ web. Hãy khởi động lại các máy chủ game sau khi đổi.")</div>

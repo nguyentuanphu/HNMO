@@ -179,7 +179,8 @@ else
                 {
                 <div class="col-md-4">
                     <label class="form-label" for="gr-cs-red" title="@L("Percentage reduction applied in Castle Siege / Valley of Loren (0..95)", "Phần trăm giảm sát thương Công Thành (0..95)")">@L("Castle Siege reduction (%)", "Giảm sát thương Công Thành (%)")</label>
-                    <input class="form-control form-control-sm" id="gr-cs-red" type="number" min="0" max="95" @bind="this._combatConfig.CastleSiegeDamageReductionPercent" />
+                    <input class="form-control form-control-sm" id="gr-cs-red" type="number" min="0" max="95" @bind="this._combatConfig.CastleSiegeDamageReductionPercent" aria-describedby="gr-cs-red-help" />
+                    <div class="form-text" id="gr-cs-red-help">@L("With the limits enabled, a number above 0 replaces the reduction between the sides which is set in the Castle Siege plug-in (40 % by default); they don't add up. With 0, the number of the plug-in applies.", "Khi bật giới hạn, số lớn hơn 0 ở đây thay cho mức giảm giữa hai phe trong plugin Castle Siege (mặc định 40%); hai mức không cộng dồn. Để 0 thì mức trong plugin được dùng.")</div>
                 </div>
                 }
             </div>

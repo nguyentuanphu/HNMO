@@ -123,6 +123,11 @@ public static class HostProfileLoader
         if (OperatingSystem.IsMacOS())
         {
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (string.IsNullOrWhiteSpace(home))
+            {
+                home = Environment.GetEnvironmentVariable("HOME") ?? string.Empty;
+            }
+
             if (!string.IsNullOrWhiteSpace(home))
             {
                 return Path.Combine(home, "Library", "Application Support", "HNMO-client");
@@ -132,13 +137,24 @@ public static class HostProfileLoader
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (string.IsNullOrWhiteSpace(localAppData))
         {
-            localAppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            localAppData = Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } unixHome
+                ? Path.Combine(unixHome, ".local", "share")
+                : Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         }
 
         return string.IsNullOrWhiteSpace(localAppData)
             ? Path.Combine(Path.GetTempPath(), "HNMO-client")
             : Path.Combine(localAppData, "HNMO-client");
     }
+
+    /// <summary>
+    /// Resolves the writable per-user client data folder used for downloaded updates on macOS
+    /// so files are never modified inside <c>HNMO.app/Contents/Resources/</c>.
+    /// </summary>
+    /// <param name="overrideBaseDirectory">Optional test override user-data directory.</param>
+    /// <returns>Path to <c>&lt;UserDataDirectory&gt;/client-data</c>.</returns>
+    public static string GetUserClientDataDirectory(string? overrideBaseDirectory = null) =>
+        Path.Combine(GetUserDataDirectory(overrideBaseDirectory), "client-data");
 
     /// <summary>
     /// Searches the bundle/folder hierarchy for <c>hnmo-server.json</c> and parses it.

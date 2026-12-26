@@ -20,7 +20,7 @@ using Microsoft.Extensions.Logging;
 /// VAPID keys and posts scheduled event/boss reminders to an admin-configured Discord webhook URL.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Event Alerts (Web Push & Discord)", Description = "Sends browser Web Push alerts with host-generated VAPID keys and optional Discord channel posts for events/bosses (OFF by default).")]
+[Display(Name = nameof(PlugInResources.EventAlertsPlugIn_Name), Description = nameof(PlugInResources.EventAlertsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F18B3A27-4C9D-46E0-9B51-7D2C8E6A4F90")]
 public sealed class EventAlertsPlugIn :
     IPlayerStateChangedPlugIn,

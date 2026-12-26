@@ -18,4 +18,7 @@ public enum GiftBoxAudienceKind
 
     /// <summary>Every existing account, optionally filtered by observed activity.</summary>
     Everyone,
+
+    /// <summary>All players who are currently online.</summary>
+    Online,
 }

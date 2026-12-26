@@ -74,6 +74,13 @@ namespace UI::RmlBridge
     // Theme dropdown with zero C++ changes; see this file's own top comment.
     std::vector<std::string> DiscoverAvailableThemes();
 
+    // False for "modern": its panels and buttons are drawn by us, and players only get looks made of the game's own
+    // pictures. It stays in the game's files, because the Season 9 look takes the layout of its windows from it.
+    bool IsPlayerTheme(const std::string& themeName);
+
+    // The look for a saved name: a "modern" which was saved before it left the choice becomes "legacy".
+    std::string ResolvePlayerThemeName(const std::string& savedName);
+
     // themes/<themeName>/theme.ini's optional [Meta] DisplayName, e.g. "Legacy"/"Modern" for the
     // two bundled themes. Falls back to `themeName` with its first letter capitalized if the file
     // or key is missing -- the safe default for a theme that hasn't declared one, including a

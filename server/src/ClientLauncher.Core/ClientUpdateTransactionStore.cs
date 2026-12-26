@@ -49,12 +49,50 @@ public static class ClientUpdateTransactionStore
         Path.Combine(Path.GetFullPath(clientRoot), StagingDirectoryName);
 
     /// <summary>
+    /// Resolves a writable staging root, redirecting to the per-user Application Support folder
+    /// when <paramref name="clientRoot"/> sits inside a macOS <c>.app</c> bundle.
+    /// </summary>
+    /// <param name="clientRoot">Client root directory.</param>
+    /// <param name="overrideUserDataDir">Optional test override user-data directory.</param>
+    /// <param name="forceBundleRedirect">When <c>true</c>, redirects bundle paths even when running on non-macOS hosts (for tests).</param>
+    /// <returns>Writable staging root path.</returns>
+    public static string ResolveStagingRoot(string clientRoot, string? overrideUserDataDir = null, bool forceBundleRedirect = false)
+    {
+        var fullRoot = Path.GetFullPath(clientRoot);
+        if ((OperatingSystem.IsMacOS() || forceBundleRedirect) &&
+            ClientHostUpdater.FindEnclosingAppBundle(fullRoot) is not null)
+        {
+            return Path.Combine(HostProfileLoader.GetUserDataDirectory(overrideUserDataDir), "updates", StagingDirectoryName);
+        }
+
+        return GetStagingRoot(fullRoot);
+    }
+
+    /// <summary>
+    /// Removes a transaction job directory safely without following symbolic links or reparse points.
+    /// </summary>
+    /// <param name="directoryPath">Job directory path to remove.</param>
+    public static void CleanupJobDirectorySafe(string? directoryPath) =>
+        DeleteDirectorySafeIfNotReparsePoint(directoryPath);
+
+    /// <summary>
     /// Returns the resume download cache directory inside <paramref name="clientRoot"/>.
     /// </summary>
     /// <param name="clientRoot">Client root directory.</param>
     /// <returns>Download resume cache path.</returns>
     public static string GetDownloadCacheDirectory(string clientRoot) =>
         Path.Combine(GetStagingRoot(clientRoot), DownloadCacheDirectoryName);
+
+    /// <summary>
+    /// Returns a writable resume download cache directory, redirecting to per-user storage when
+    /// <paramref name="clientRoot"/> is inside a macOS <c>.app</c> bundle.
+    /// </summary>
+    /// <param name="clientRoot">Client root directory.</param>
+    /// <param name="overrideUserDataDir">Optional test override user-data directory.</param>
+    /// <param name="forceBundleRedirect">When <c>true</c>, redirects bundle paths even on non-macOS hosts (for tests).</param>
+    /// <returns>Writable download resume cache path.</returns>
+    public static string ResolveDownloadCacheDirectory(string clientRoot, string? overrideUserDataDir = null, bool forceBundleRedirect = false) =>
+        Path.Combine(ResolveStagingRoot(clientRoot, overrideUserDataDir, forceBundleRedirect), DownloadCacheDirectoryName);
 
     /// <summary>
     /// Reads the active update journal from <paramref name="clientRoot"/> if present.

@@ -13,7 +13,7 @@ using HNMO.PlugIns;
 
 /// <summary>Handles <c>/marry</c> commands in-game.</summary>
 [PlugIn]
-[Display(Name = "Marriage chat command (/marry)", Description = "Propose, accept, decline, warp to spouse, change couple title, or divorce via /marry.")]
+[Display(Name = nameof(PlugInResources.MarriageChatCommandPlugIn_Name), Description = nameof(PlugInResources.MarriageChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8D5A4C1F-9B02-4E63-8F25-19C4A7E2D608")]
 [ChatCommandHelp(Command, typeof(MarriageChatCommandArgs), CharacterStatus.Normal)]
 public sealed class MarriageChatCommandPlugIn : ChatCommandPlugInBase<MarriageChatCommandArgs>

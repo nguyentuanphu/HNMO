@@ -76,11 +76,12 @@ public class ServerAnnouncementsPlugIn : IPeriodicTaskPlugIn, ISupportCustomConf
     /// <inheritdoc />
     public object CreateDefaultConfig()
     {
+        var isVi = string.Equals(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
         return new ServerAnnouncementsConfiguration
         {
             Messages =
             {
-                new() { Text = "Our team will never ask you for your password." },
+                new() { Text = isVi ? "Đội ngũ quản trị sẽ không bao giờ hỏi mật khẩu của bạn." : "Our team will never ask you for your password." },
             },
         };
     }

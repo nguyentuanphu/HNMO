@@ -5314,7 +5314,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Season switches can only be saved from the host computer (e.g. http://127.0.0.1:8095/seasons). Currently shown read-only.</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
-    <value>Primary (always on)</value>
+    <value>Primary</value>
   </data>
   <data name="SeasonsStatusOn" xml:space="preserve">
     <value>Enabled</value>

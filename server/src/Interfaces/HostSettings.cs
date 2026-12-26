@@ -824,7 +824,7 @@ public sealed class HostBrandSettings
     public const string DisclaimerEn = "HNMO Developments only develops the software; this server is run by its host.";
 
     /// <summary>Permanent unhideable software developer disclaimer (Vietnamese).</summary>
-    public const string DisclaimerVi = "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.";
+    public const string DisclaimerVi = "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.";
 
     /// <summary>Gets or sets the public server name shared across all surfaces and realms.</summary>
     public string Name { get; set; } = string.Empty;

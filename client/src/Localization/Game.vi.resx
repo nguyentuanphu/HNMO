@@ -200,7 +200,7 @@
     <value>Túi sự kiện chưa có trên máy chủ; vật phẩm sự kiện vào túi đồ.</value>
   </data>
   <data name="S9 Rummy Hint" xml:space="preserve">
-    <value>MU Rummy dùng lệnh /rummy của máy chủ, khi chủ máy chủ đã bật. Bài trên tay và điểm hiện trong khung chat.</value>
+    <value>MU Rummy dùng lệnh /rummy của máy chủ, khi chủ server đã bật. Bài trên tay và điểm hiện trong khung chat.</value>
   </data>
   <data name="S9 Rummy Status" xml:space="preserve">
     <value>Xem Trạng Thái</value>
@@ -251,7 +251,7 @@
     <value>Bạn đã mất kết nối tới máy chủ. Vui lòng đăng nhập lại.</value>
   </data>
   <data name="Disconnected by the host" xml:space="preserve">
-    <value>Bạn đã bị chủ máy chủ ngắt kết nối.</value>
+    <value>Bạn đã bị chủ server ngắt kết nối.</value>
   </data>
   <data name="You are disconnected from the server." xml:space="preserve">
     <value>Bạn đã mất kết nối tới máy chủ.</value>
@@ -1571,7 +1571,7 @@
     <value>Về việc tinh luyện</value>
   </data>
   <data name="Refine Gemstone" xml:space="preserve">
-    <value>Tinh luyện đá nguyên thủy</value>
+    <value>Tinh luyện Đá Nguyên Thủy</value>
   </data>
   <data name="MU Item Shop(X)" xml:space="preserve">
     <value>Cửa hàng (X)</value>
@@ -2540,7 +2540,7 @@
     <value>Vật phẩm không đúng</value>
   </data>
   <data name="of Jewel of Harmony, orignal" xml:space="preserve">
-    <value>về Ngọc Hòa Hợp: đá nguyên thủy</value>
+    <value>của Đá Tạo Hóa: Đá Nguyên Thủy</value>
   </data>
   <data name="gemstone will give more power." xml:space="preserve">
     <value>sẽ cho thêm sức mạnh.</value>

@@ -147,7 +147,7 @@ for (const language of LANGUAGES) {
     // The host's kick: the game's own box, no tries by themselves.
     realms.send('HnmoKickNotice', { Json: JSON.stringify({ reasonEn: '', reasonVi: '' }) });
     realms.drop();
-    await expect(question(page)).toContainText(language === 'vi' ? 'Bạn đã bị chủ máy chủ ngắt kết nối.' : 'You were disconnected by the host.', { timeout: 30_000 });
+    await expect(question(page)).toContainText(language === 'vi' ? 'Bạn đã bị chủ server ngắt kết nối.' : 'You were disconnected by the host.', { timeout: 30_000 });
     await expect(reconnectBox(page)).toHaveCount(0);
     await picture(page, `kick-${language}`, ['.connection-lost #gcd_btn_primary', '.connection-lost #gcd_btn_secondary']);
     // Try again: in the world once more. Then the link falls silent without closing.

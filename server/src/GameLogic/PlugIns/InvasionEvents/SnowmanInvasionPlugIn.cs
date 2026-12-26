@@ -13,7 +13,7 @@ using HNMO.PlugIns;
 /// Enables the Snowman Invasion feature (OFF by default).
 /// </summary>
 [PlugIn]
-[Display(Name = "Snowman Invasion", Description = "Spawns Transformed Snowmen and Cursed Santa on a schedule (OFF by default).")]
+[Display(Name = nameof(PlugInResources.SnowmanInvasionPlugIn_Name), Description = nameof(PlugInResources.SnowmanInvasionPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9E3B61C4-12D7-4F8A-8B53-41C7D0E29A15")]
 public sealed class SnowmanInvasionPlugIn : BaseInvasionPlugIn<PeriodicInvasionConfiguration>, ISupportDefaultCustomConfiguration, IDisabledByDefault
 {

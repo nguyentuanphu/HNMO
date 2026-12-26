@@ -14,7 +14,7 @@ using HNMO.PlugIns;
 /// to stun each of them for 2 seconds (<see cref="MasterSkillProcs"/>).
 /// </summary>
 [PlugIn]
-[Display(Name = "Blind skill", Description = "Blind (master skill of the Dimension Master): blinds the target and those next to it for 7 seconds, cool time 10 seconds.")]
+[Display(Name = nameof(PlugInResources.BlindSkillPlugIn_Name), Description = nameof(PlugInResources.BlindSkillPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("0A452AA1-C0A7-475B-BDE9-2DD5F88C34AD")]
 public class BlindSkillPlugIn : CooldownSkillPlugInBase
 {

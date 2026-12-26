@@ -533,7 +533,7 @@ internal sealed class HostWindowForm : Form
         var quickCard = new CardPanel();
         quickCard.AddRow(this.CardTitle("Quick actions", "Thao tác nhanh"));
         var quick = NewFlow();
-        var playersBtn = this.ActionButton("online-players", "☺ Online players (0)", "☺ Người chơi online (0)", ButtonKind.Normal);
+        var playersBtn = this.ActionButton("online-players", "Online players (0)", "Người chơi online (0)", ButtonKind.Normal);
         playersBtn.Click += (_, _) => this.SelectSection(SectionPlayers);
         var msgAllQuick = this.ActionButton("message-all", "Message all", "Nhắn tất cả", ButtonKind.Normal);
         msgAllQuick.Click += async (_, _) => await this.MessageAllAsync().ConfigureAwait(true);
@@ -1368,7 +1368,7 @@ internal sealed class HostWindowForm : Form
 
     private string DisclaimerText() => TrayState.L(
         " · HNMO Developments only develops the software; this server is run by its host.",
-        " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.",
+        " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.",
         this._tray.Settings.Language);
 
     private bool HnmoUp => !this._tray.IsStoppedByHost && this._currentStatus is not (TrayStatus.Stopping or TrayStatus.Stopped);
@@ -1526,7 +1526,7 @@ internal sealed class HostWindowForm : Form
         this.ShowSwitch("maintenance", this._maintenancePill, this._maintenanceMode, AmberBadgeBg, AmberAccent);
         this.ShowSwitch("weekend-boost", this._boostPill, this._weekendBoost, GreenBadgeBg, GreenAccent);
         var online = this._totalOnline ?? 0;
-        this.SetActionText("online-players", $"☺ Online players ({online})", $"☺ Người chơi online ({online})");
+        this.SetActionText("online-players", $"Online players ({online})", $"Người chơi online ({online})");
         this._maintenanceStateLabel.Text = this._maintenanceMode switch
         {
             true => this.T("Maintenance mode is ON: only admins can log in.", "Đang bảo trì: chỉ quản trị viên đăng nhập được."),
@@ -1714,12 +1714,23 @@ internal sealed class HostWindowForm : Form
             }
             else if (this._startupStage == "starting")
             {
-                this._startupProgressBar.Style = ProgressBarStyle.Continuous;
-                this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                if (this._startupPercent > 0)
+                {
+                    this._startupProgressBar.Style = ProgressBarStyle.Continuous;
+                    this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                }
+                else
+                {
+                    this._startupProgressBar.Style = ProgressBarStyle.Marquee;
+                }
+
                 this._startupProgressStepLabel.ForeColor = AmberAccent;
-                var phaseLabel = TrayState.StartupPhaseText(this._startupPhase, this._startupText, this.CurrentLanguage);
-                var elapsed = TrayState.FormatDuration(this._startupElapsedSeconds);
-                this._startupProgressStepLabel.Text = $"{Math.Clamp(this._startupPercent, 0, 99)}%  ·  {phaseLabel} ({elapsed})";
+                this._startupProgressStepLabel.Text = TrayState.StartupStepLabel(
+                    this._startupPercent,
+                    this._startupPhase,
+                    this._startupText,
+                    this._startupElapsedSeconds,
+                    this.CurrentLanguage);
             }
             else
             {
@@ -3399,7 +3410,7 @@ internal sealed class HostWindowForm : Form
     /// <param name="lines">How many lines from the end.</param>
     /// <param name="language">UI language for the messages.</param>
     /// <returns>The text to show.</returns>
-    internal static string ReadLogTail(string path, int lines, string? language)
+    internal static string ReadLogTail(string path, int lines, string? language, string? filter = null)
     {
         try
         {
@@ -3411,8 +3422,14 @@ internal sealed class HostWindowForm : Form
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream);
             var tail = new Queue<string>(lines);
+            var query = string.IsNullOrWhiteSpace(filter) ? null : filter.Trim();
             while (reader.ReadLine() is { } line)
             {
+                if (query is not null && !line.Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 if (tail.Count == lines)
                 {
                     tail.Dequeue();
@@ -3472,16 +3489,16 @@ internal sealed class HostWindowForm : Form
         async Task LoadAsync()
         {
             var file = fileSelect.SelectedItem?.ToString() ?? "all";
+            var q = searchBox.Text.Trim();
             var language = this.CurrentLanguage;
             string text;
             if (file == "tray.log")
             {
                 var trayLog = TrayLog.PathFor(this._tray.RootDir);
-                text = await Task.Run(() => ReadLogTail(trayLog, 200, language)).ConfigureAwait(true);
+                text = await Task.Run(() => ReadLogTail(trayLog, 200, language, q)).ConfigureAwait(true);
             }
             else
             {
-                var q = searchBox.Text.Trim();
                 var res = await this._tray.GetJsonAsync($"/api/control/logs?file={Uri.EscapeDataString(file)}&q={Uri.EscapeDataString(q)}&lines=200").ConfigureAwait(true);
                 if (res is { } doc && doc.TryGetProperty("lines", out var linesEl) && linesEl.ValueKind == JsonValueKind.Array)
                 {
@@ -3490,7 +3507,7 @@ internal sealed class HostWindowForm : Form
                 else
                 {
                     var fallback = Path.Combine(this._tray.RootDir, "save", "logs", "launcher.log");
-                    text = await Task.Run(() => ReadLogTail(fallback, 120, language)).ConfigureAwait(true);
+                    text = await Task.Run(() => ReadLogTail(fallback, 120, language, q)).ConfigureAwait(true);
                 }
             }
 
@@ -3500,6 +3517,14 @@ internal sealed class HostWindowForm : Form
             }
         }
 
+        searchBox.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await LoadAsync().ConfigureAwait(true);
+            }
+        };
         refreshBtn.Click += async (_, _) => await LoadAsync().ConfigureAwait(true);
 
         var buttons = NewFlow();
@@ -3520,9 +3545,40 @@ internal sealed class HostWindowForm : Form
                 this.ShowNotice(dlg, ok ? this.T("Log downloaded.", "Đã tải file nhật ký.") : this.T("Could not download log.", "Không thể tải file nhật ký."), "HNMO");
             }
         };
+        var copyBtn = CreateButton(this.T("Copy", "Sao chép"), BgButton, TextLight, ButtonBorder);
+        copyBtn.Click += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(logBox.Text))
+            {
+                this.ShowActionStatus(this.T("No logs to copy yet.", "Chưa có nhật ký để sao chép."), AmberAccent);
+                return;
+            }
+
+            try
+            {
+                Clipboard.SetText(logBox.Text);
+                var text = this.T("Copied logs.", "Đã sao chép nhật ký.");
+                this.ShowActionStatus(text, GreenAccent);
+                copyBtn.Text = text;
+            }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or InvalidOperationException)
+            {
+                this.SurfaceActionError(this.T("Could not copy: ", "Không sao chép được: ") + ex.Message);
+            }
+        };
+        var openLogsFolderBtn = CreateButton(this.T("Open logs folder", "Mở thư mục nhật ký"), BgButton, TextLight, ButtonBorder);
+        openLogsFolderBtn.Click += (_, _) =>
+        {
+            var logsDir = Path.Combine(this._tray.RootDir, "save", "logs");
+            this.RunLocal("open-logs-folder", this.T("Opened the logs folder.", "Đã mở thư mục nhật ký."), () =>
+            {
+                Directory.CreateDirectory(logsDir);
+                Process.Start(new ProcessStartInfo("explorer.exe", logsDir) { UseShellExecute = true });
+            });
+        };
         var closeBtn = CreateButton(this.T("Close", "Đóng"), BgButton, TextLight, ButtonBorder);
         closeBtn.DialogResult = DialogResult.Cancel;
-        buttons.Controls.AddRange([downloadBtn, closeBtn]);
+        buttons.Controls.AddRange([downloadBtn, copyBtn, openLogsFolderBtn, closeBtn]);
         AddRow(layout, buttons);
         dlg.CancelButton = closeBtn;
 
