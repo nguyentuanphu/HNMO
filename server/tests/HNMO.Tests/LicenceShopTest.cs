@@ -419,6 +419,58 @@ public sealed class LicenceShopTest
         Assert.That((await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false)).Licence, Is.Null, "bought meanwhile");
     }
 
+    /// <summary>
+    /// The host pays late, while the server would ask for the plan only minutes later: the look at the hub's mark, once a minute
+    /// for as long as the host pays, makes it ask at once. A bank transfer waits longer and is looked at every five minutes.
+    /// </summary>
+    /// <param name="provider">How the host pays.</param>
+    /// <param name="looksInTenMinutes">The looks in ten minutes without a payment.</param>
+    /// <returns>A task.</returns>
+    [TestCase("stripe", 10)]
+    [TestCase("bank", 2)]
+    public async Task APaidPlanArrivesAtOnceAsync(string provider, int looksInTenMinutes)
+    {
+        using var hub = new StubHub { Mark = """{"all":5,"machines":{}}""" };
+        using var client = new HttpClient(hub);
+        await DeveloperHub.CheckHostMarkAsync(DateTime.UtcNow, client).ConfigureAwait(false);
+        await DeveloperHub.StartCheckoutAsync("standard-year", "aud", "stripe", string.Empty, string.Empty, client: client).ConfigureAwait(false);
+        var start = DeveloperHub.ReadState().Purchase!.StartedUtc;
+        DeveloperHub.ChangeState(s =>
+        {
+            s.Purchase!.Provider = provider;
+            s.Purchase.NextCheckUtc = start.AddMinutes(15);
+        });
+
+        async Task<DateTime?> RoundsAsync(DateTime from, DateTime to)
+        {
+            for (var at = from; at < to; at = at.AddSeconds(20))
+            {
+                if (DeveloperHub.IsHostMarkCheckDue(at))
+                {
+                    await DeveloperHub.CheckHostMarkAsync(at, client).ConfigureAwait(false);
+                }
+
+                if (await DeveloperHub.PollPurchaseAsync(at, client).ConfigureAwait(false) is not null)
+                {
+                    return at;
+                }
+            }
+
+            return null;
+        }
+
+        var looks = hub.Count("/api/host-mark");
+        Assert.That(await RoundsAsync(start, start.AddMinutes(10)).ConfigureAwait(false), Is.Null);
+        Assert.That((hub.Count("/api/host-mark") - looks, hub.Count("/api/licence")), Is.EqualTo((looksInTenMinutes, 0)), "looking runs no function of the hub");
+
+        var paid = start.AddMinutes(10);
+        hub.Licence = "{\"payload\":\"" + Convert.ToBase64String("{\"id\":\"L-new\"}"u8.ToArray()) + "\",\"signature\":\"\"}";
+        hub.Mark = $$$"""{"all":5,"machines":{"{{{DeveloperHub.MachineMark("1234567890abcdef")}}}":10}}""";
+        var arrived = await RoundsAsync(paid, start.AddMinutes(15).AddSeconds(-20)).ConfigureAwait(false);
+        Assert.That(arrived, Is.Not.Null.And.LessThanOrEqualTo(paid.AddMinutes(provider == "bank" ? 5 : 1)));
+        Assert.That(hub.Count("/api/licence"), Is.EqualTo(1));
+    }
+
     /// <summary>Money received but not issued: the purchase keeps waiting, shows the review status and asks slowly.</summary>
     /// <returns>The task.</returns>
     [Test]

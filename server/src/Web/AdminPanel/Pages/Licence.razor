@@ -96,6 +96,14 @@
             }
         }
 
+        @if (this.CanCheckPlan)
+        {
+            <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                <button type="button" id="license-request-check" class="btn btn-outline-primary" title="@L("Asks the HNMO Hub now whether there is a new or changed plan for this server", "Hỏi HNMO Hub ngay xem server này có gói mới hoặc gói vừa đổi không")" disabled="@this._requestSending" @onclick="this.CheckRequestAsync">@L("Check my plan", "Kiểm tra gói")</button>
+                <small class="text-muted">@L("Bought a plan or got a new one? The server looks every 30 minutes by itself; press here to have it at once.", "Vừa mua gói hoặc được cấp gói mới? Server tự xem 30 phút một lần; bấm nút này để nhận ngay.")</small>
+            </div>
+        }
+
         @if (this._hub.LastHubReachUtc is { } reached)
         {
             <p class="small text-muted mb-0">@L("Last contact with the HNMO hub", "Lần cuối liên lạc hub HNMO"): @BugReportsPlugInTime(reached) (Sydney)</p>
@@ -160,16 +168,14 @@
                     {
                         <button type="button" id="license-request-send" class="btn btn-primary" title="@L("Sends the request to the HNMO developer with your account", "Gửi yêu cầu tới nhà phát triển HNMO bằng tài khoản của bạn")" disabled="@this._requestSending" @onclick="this.RequestLicenseAsync">@L("Ask for a plan", "Xin gói")</button>
                     }
-
-                    <button type="button" id="license-request-check" class="btn btn-outline-secondary" title="@L("Asks the HNMO Hub now whether there is a new or changed plan for this server", "Hỏi HNMO Hub ngay xem server này có gói mới hoặc gói vừa đổi không")" disabled="@this._requestSending" @onclick="this.CheckRequestAsync">@L("Check now", "Kiểm tra ngay")</button>
                 </div>
                 @if (this.SignInMissing)
                 {
-                    <small class="text-muted d-block mt-2" id="license-request-no-signin">@L("The HNMO Hub gave this server no sign-in of its own. Ask for a plan with the button; its answer arrives here by itself or with \"Check now\". A plan given without asking arrives only after you sign in once more with the same account. If this text is still here after that, the Hub can't do it yet: no need to sign in again.", "HNMO Hub chưa cấp phiên đăng nhập riêng cho server này. Hãy bấm nút để xin gói; câu trả lời sẽ tự về đây hoặc khi bấm \"Kiểm tra ngay\". Gói được cấp mà không cần xin chỉ về sau khi bạn đăng nhập thêm một lần bằng đúng tài khoản cũ. Nếu sau đó vẫn thấy dòng này thì Hub chưa làm được, không cần đăng nhập lại nữa.") <a id="license-request-signin-again" href="login?returnUrl=server-plan" title="@L("Opens the sign-in with Google or e-mail", "Mở trang đăng nhập bằng Google hoặc email")">@L("Sign in once more", "Đăng nhập thêm một lần")</a></small>
+                    <small class="text-muted d-block mt-2" id="license-request-no-signin">@L("The HNMO Hub gave this server no sign-in of its own. Ask for a plan with the button; its answer arrives here by itself or with \"Check my plan\". A plan given without asking arrives only after you sign in once more with the same account. If this text is still here after that, the Hub can't do it yet: no need to sign in again.", "HNMO Hub chưa cấp phiên đăng nhập riêng cho server này. Hãy bấm nút để xin gói; câu trả lời sẽ tự về đây hoặc khi bấm \"Kiểm tra gói\". Gói được cấp mà không cần xin chỉ về sau khi bạn đăng nhập thêm một lần bằng đúng tài khoản cũ. Nếu sau đó vẫn thấy dòng này thì Hub chưa làm được, không cần đăng nhập lại nữa.") <a id="license-request-signin-again" href="login?returnUrl=server-plan" title="@L("Opens the sign-in with Google or e-mail", "Mở trang đăng nhập bằng Google hoặc email")">@L("Sign in once more", "Đăng nhập thêm một lần")</a></small>
                 }
                 else
                 {
-                    <small class="text-muted d-block mt-2">@L("A plan the HNMO developer gives or changes arrives here by itself within about an hour and is used at once, without a restart.", "Gói nhà phát triển HNMO cấp hoặc đổi sẽ tự về đây trong khoảng một giờ và được dùng ngay, không cần khởi động lại.")</small>
+                    <small class="text-muted d-block mt-2">@L("A plan the HNMO developer gives or changes arrives here by itself within 30 minutes and is used at once, without a restart.", "Gói nhà phát triển HNMO cấp hoặc đổi sẽ tự về đây trong vòng 30 phút và được dùng ngay, không cần khởi động lại.")</small>
                 }
             }
         </div>

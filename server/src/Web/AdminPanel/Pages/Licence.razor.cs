@@ -501,7 +501,10 @@ public partial class Licence : ComponentBase, IDisposable
         }
     }
 
-    /// <summary>Asks for the answer to an open request, then for a plan given to this server without a request.</summary>
+    /// <summary>Whether the button which asks the hub now can bring anything: not with the hub off or an ended sign-in.</summary>
+    private bool CanCheckPlan => !HubOff && (!this._hubLinkStatus.IsLinked || !DeveloperHub.IsAccountSignInNeeded(this._hub) || this.SignInMissing);
+
+    /// <summary>Asks for the answer to an open request, for a plan given to this server without a request, and for its switches.</summary>
     private async Task CheckRequestAsync()
     {
         if (this._requestSending || !await this.AllowedAsync().ConfigureAwait(true))
@@ -521,7 +524,7 @@ public partial class Licence : ComponentBase, IDisposable
 
             // A purchase waits for its own plan: another one installed meanwhile would leave it waiting for good.
             // Without a sign-in only the answer to a request can be fetched; the page says so.
-            var answer = this.Waiting || this.SignInMissing ? null : await DeveloperHub.FetchGivenLicenceAsync(DateTime.UtcNow).ConfigureAwait(true);
+            var answer = this.Waiting || this.SignInMissing || !this._hubLinkStatus.IsLinked ? null : await DeveloperHub.FetchGivenLicenceAsync(DateTime.UtcNow).ConfigureAwait(true);
             if (answer?.Licence is { } given)
             {
                 var content = System.Text.Encoding.UTF8.GetBytes(given);
@@ -552,12 +555,15 @@ public partial class Licence : ComponentBase, IDisposable
                 {
                     "declined" => L("The HNMO developer declined the request.", "Nhà phát triển HNMO đã từ chối yêu cầu."),
                     "open" => L("Not given yet; the plan arrives here by itself once it is.", "Chưa được cấp; khi cấp xong gói sẽ tự về đây."),
+                    _ when !this._hubLinkStatus.IsLinked => L("Asked the HNMO Hub. This server has no Google or e-mail account yet, so a plan can only arrive after you sign in below.", "Đã hỏi HNMO Hub. Server này chưa có tài khoản Google hoặc email, nên gói chỉ về được sau khi bạn đăng nhập ở bên dưới."),
                     _ => L("There is no new plan for this server right now.", "Hiện chưa có gói mới cho server này."),
                 },
                 error: false);
         }
         finally
         {
+            // The functions the developer switched on or off for this server come with the same press.
+            await DeveloperHub.FetchHostPolicyAsync(DateTime.UtcNow).ConfigureAwait(true);
             this._requestSending = false;
             this.Reload();
         }
