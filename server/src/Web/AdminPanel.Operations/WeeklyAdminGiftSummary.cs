@@ -137,7 +137,7 @@ public static class WeeklyAdminGiftSummary
     {
         ArgumentNullException.ThrowIfNull(audit);
         var from = nowUtc - Period;
-        var entries = await audit.ReadSucceededSinceAsync(from, SummaryOperations, cancellationToken).ConfigureAwait(false);
+        var entries = await audit.ReadForSummarySinceAsync(from, SummaryOperations, cancellationToken).ConfigureAwait(false);
         var delivered = new Dictionary<string, Totals>(StringComparer.OrdinalIgnoreCase);
         var obligations = new Dictionary<string, Totals>(StringComparer.OrdinalIgnoreCase);
 
@@ -157,6 +157,10 @@ public static class WeeklyAdminGiftSummary
 
             var amounts = GiftAuditContract.Read(entry);
             var kind = GiftAuditContract.Classify(entry, amounts);
+            if (string.Equals(entry.Outcome, "Pending", StringComparison.OrdinalIgnoreCase))
+            {
+                amounts = amounts with { Items = null, Coins = null, Zen = null, Incomplete = true };
+            }
             var target = kind switch
             {
                 GiftAuditKind.Delivered => delivered,

@@ -80,6 +80,7 @@ public static class AdminOperationsExtensions
         services.AddScoped<NewsAdminOperations>();
         services.AddHostedService<GmGiftAuthorityRegistration>();
         services.AddHostedService<GiftCodeClaimAuditRegistration>();
+        services.AddHostedService<GiftBoxCollectAuditRegistration>();
         services.AddHostedService<MarketStartupReconciliationService>();
         return services;
     }
