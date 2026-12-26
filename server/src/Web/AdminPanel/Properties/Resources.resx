@@ -5761,7 +5761,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>or sign in with username and password</value>
   </data>
   <data name="GoogleSignInErrorNotLinked" xml:space="preserve">
-    <value>This Google account is not linked to any admin account. Ask an administrator to link or invite it, or sign in with your username and password.</value>
+    <value>This Google account is not linked yet. Sign in with your username and password below first, then open Host profile to link Google; next time Google sign-in will work.</value>
   </data>
   <data name="GoogleSignInErrorUnavailable" xml:space="preserve">
     <value>Google Sign-In is currently unavailable. Sign in with your username and password.</value>
