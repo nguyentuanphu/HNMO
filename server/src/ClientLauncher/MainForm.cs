@@ -3150,8 +3150,23 @@ public partial class MainForm : Form
         this._heroSubtitleLabel.Location = new Point(sidePad, this._heroHeadlineLabel.Bottom + gap6);
 
         this._heroActionsPanel.MaximumSize = new Size(maxWidth, 0);
+        var btnGapX = (int)Math.Round(10F * scale);
+        var btnGapY = (int)Math.Round(6F * scale);
+        if (this._viewServerNewsButton is not null)
+        {
+            this._viewServerNewsButton.MaximumSize = new Size(maxWidth, 0);
+            this._viewServerNewsButton.AutoEllipsis = true;
+            this._viewServerNewsButton.Margin = new Padding(0, 0, btnGapX, btnGapY);
+        }
+        if (this._resumeButton is not null)
+        {
+            this._resumeButton.MaximumSize = new Size(maxWidth, 0);
+            this._resumeButton.AutoEllipsis = true;
+            this._resumeButton.Margin = new Padding(0, 0, 0, btnGapY);
+        }
+        var effectiveBottomPad = Math.Max(0, bottomPad - btnGapY - (int)Math.Round(4F * scale));
         var neededActionsTop = this._heroSubtitleLabel.Bottom + gap12;
-        var targetHeroH = Math.Max(baseHeroH, neededActionsTop + this._heroActionsPanel.Height + bottomPad);
+        var targetHeroH = Math.Max(baseHeroH, neededActionsTop + this._heroActionsPanel.Height + effectiveBottomPad);
         if (this._heroPanel.Height != targetHeroH)
         {
             this._heroPanel.Height = targetHeroH;
@@ -3159,7 +3174,7 @@ public partial class MainForm : Form
 
         this._heroActionsPanel.Location = new Point(
             sidePad,
-            Math.Max(neededActionsTop, this._heroPanel.ClientSize.Height - bottomPad - this._heroActionsPanel.Height));
+            Math.Max(neededActionsTop, this._heroPanel.ClientSize.Height - effectiveBottomPad - this._heroActionsPanel.Height));
 
         if (this._newsPreviewCard is not null && this._leftColumnPanel is not null)
         {
@@ -3573,6 +3588,13 @@ public partial class MainForm : Form
         prompt.CancelButton = cancel;
 
         urlBox = box;
+        prompt.ResumeLayout(false);
+        prompt.PerformLayout();
+        var neededH = layout.GetPreferredSize(new Size(prompt.ClientSize.Width, 0)).Height;
+        if (neededH > prompt.ClientSize.Height)
+        {
+            prompt.ClientSize = new Size(prompt.ClientSize.Width, neededH);
+        }
         return this.ConfigureResponsiveModalDialog(prompt);
     }
 

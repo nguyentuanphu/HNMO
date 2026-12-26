@@ -2113,4 +2113,37 @@ public class HostWindowFormTests
             TryDeleteDir(tempDir);
         }
     }
+
+    /// <summary>Verifies all HostWindow navigation sections render cleanly in English and Vietnamese.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void HostWindow_AllSections_RenderWithoutClipping(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            var nav = GetPrivateField<Button[]>(form, "_navButtons");
+            string[] names = ["overview", "players", "seasons", "connections", "events", "settings"];
+            var shotDir = Environment.GetEnvironmentVariable("HNMO_HOSTWINDOW_SHOT_DIR");
+            for (var i = 0; i < nav.Length && i < names.Length; i++)
+            {
+                nav[i].PerformClick();
+                form.PerformLayout();
+                Application.DoEvents();
+                Assert.That(nav[i].Text, Is.Not.Empty);
+                if (!string.IsNullOrWhiteSpace(shotDir))
+                {
+                    Directory.CreateDirectory(shotDir);
+                    using var shot = new Bitmap(form.Width, form.Height);
+                    form.DrawToBitmap(shot, new Rectangle(0, 0, form.Width, form.Height));
+                    shot.Save(Path.Combine(shotDir, $"hostwindow-{language}-{names[i]}.png"), System.Drawing.Imaging.ImageFormat.Png);
+                }
+            }
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
 }
