@@ -10,6 +10,9 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlayerActions.Skills;
 using HNMO.GameLogic.Views.World;
 using HNMO.GameServer;
 using HNMO.GameServer.MessageHandler;
@@ -485,5 +488,62 @@ public class CharacterMoveTest
         await moveHandler.HandlePacketAsync(player, packet).ConfigureAwait(false);
 
         return player;
+    }
+
+    /// <summary>
+    /// Tests that a stopped player whose position stayed 4 tiles behind a tolerated stop offset still lands a melee hit.
+    /// </summary>
+    [Test]
+    public async ValueTask MeleeHitAfterToleratedStopOffsetCountsAsync()
+    {
+        var (player, monster) = await CreatePlayerAndMonsterFourTilesApartAsync().ConfigureAwait(false);
+        player.Attributes!.AddElement(new SimpleElement(50, AggregateType.AddRaw), Stats.MinimumPhysBaseDmg);
+        player.Attributes.AddElement(new SimpleElement(60, AggregateType.AddRaw), Stats.MaximumPhysBaseDmg);
+        player.Attributes.AddElement(new SimpleElement(1000, AggregateType.AddRaw), Stats.AttackRatePvm);
+        player.Attributes.AddElement(new SimpleElement(1, AggregateType.AddRaw), Stats.AttackDamageIncrease);
+        var beforeHp = monster.Health;
+
+        var hitAction = new HitAction();
+        await hitAction.HitAsync(player, monster, 0, Direction.East).ConfigureAwait(false);
+
+        Assert.That(monster.Health, Is.LessThan(beforeHp));
+    }
+
+    /// <summary>
+    /// Tests that a stopped player whose position stayed 4 tiles behind a tolerated stop offset is put right at the first short-skill hit.
+    /// </summary>
+    [Test]
+    public async ValueTask ShortSkillAfterToleratedStopOffsetPutsPlayerRightAsync()
+    {
+        var (player, monster) = await CreatePlayerAndMonsterFourTilesApartAsync().ConfigureAwait(false);
+        var skill = new Skill { Number = 19, Range = 1, SkillType = SkillType.DirectHit };
+        await player.SkillList!.AddLearnedSkillAsync(skill).ConfigureAwait(false);
+
+        var plugIn = new TargetedSkillDefaultPlugin();
+        await plugIn.PerformSkillAsync(player, monster, 19).ConfigureAwait(false);
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!)
+            .Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Once);
+    }
+
+    private static async ValueTask<(Player Player, Monster Monster)> CreatePlayerAndMonsterFourTilesApartAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        await player.MoveAsync(StartPoint).ConfigureAwait(false);
+        var stopAt = new Point((byte)(StartPoint.X + 4), StartPoint.Y);
+        await HandleStopPacketAsync(player, stopAt).ConfigureAwait(false);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!).Invocations.Clear();
+
+        var map = player.CurrentMap!;
+        var definition = new HNMO.Persistence.BasicModel.MonsterDefinition { Number = 0, Designation = "Bull", AttackDelay = TimeSpan.FromMilliseconds(400), MoveDelay = TimeSpan.FromMilliseconds(400) };
+        definition.Attributes.Add(new HNMO.Persistence.BasicModel.MonsterAttribute { AttributeDefinition = Stats.MaximumHealth, Value = 1000 });
+        var monsterPoint = new Point((byte)(StartPoint.X + 4), StartPoint.Y);
+        var area = new MonsterSpawnArea { MonsterDefinition = definition, GameMap = map.Definition, X1 = monsterPoint.X, X2 = monsterPoint.X, Y1 = monsterPoint.Y, Y2 = monsterPoint.Y, Quantity = 1 };
+        var monster = new Monster(area, definition, map, NullDropGenerator.Instance, new NullMonsterIntelligence(), player.GameContext.PlugInManager, player.GameContext.PathFinderPool);
+        monster.Initialize();
+        monster.OnSpawn();
+        await map.AddAsync(monster).ConfigureAwait(false);
+        await monster.AddObserverAsync(player).ConfigureAwait(false);
+        return (player, monster);
     }
 }

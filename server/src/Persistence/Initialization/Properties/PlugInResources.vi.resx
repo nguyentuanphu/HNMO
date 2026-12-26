@@ -1049,5 +1049,4 @@
   <data name="LocalizeEventNoticesUpdatePlugIn_Description" xml:space="preserve">
     <value>Bổ sung bản dịch tiếng Việt cho các thông báo sự kiện, xâm lăng và tin nhắn lệnh mặc định còn nguyên tiếng Anh, giữ nguyên các nội dung chủ server đã chỉnh sửa.</value>
   </data>
-  <data name="AddIllusionTempleArenaMonstersUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung quái đấu trường của Ngôi Đền Ảo Ảnh 6 và biến thể thứ ba của đền 5 để người chơi kiếm được điểm kỹ năng tại đó. Các điểm xuất hiện do chủ máy chủ đã chỉnh sửa được giữ nguyên.</value></data>
 </root>

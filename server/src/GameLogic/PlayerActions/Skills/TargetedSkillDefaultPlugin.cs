@@ -98,10 +98,15 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
 
         if (!player.IsInRange(target.Position, skill.Range + 2))
         {
-            // target position might be out of sync so we send the current coordinates to the client again.
+            // target or player position might be out of sync so we send the current coordinates to the client again.
             if (!(target is ISupportWalk { IsWalking: true }))
             {
                 await player.InvokeViewPlugInAsync<IObjectMovedPlugIn>(p => p.ObjectMovedAsync(target, MoveType.Instant)).ConfigureAwait(false);
+            }
+
+            if (!player.IsWalking)
+            {
+                await player.InvokeViewPlugInAsync<IObjectMovedPlugIn>(p => p.ObjectMovedAsync(player, MoveType.Instant)).ConfigureAwait(false);
             }
 
             return;
