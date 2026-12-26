@@ -61,6 +61,10 @@ public static class LauncherFailureMessages
                     ? "Ổ đĩa không đủ dung lượng trống để cập nhật. Hãy dọn thêm chỗ trống rồi thử lại."
                     : "Not enough free disk space to update. Free up space on this drive and try again.";
             }
+        }
+
+        for (Exception? cur = exception; cur is not null; cur = cur.InnerException)
+        {
 
             if (cur is HttpRequestException httpEx)
             {
