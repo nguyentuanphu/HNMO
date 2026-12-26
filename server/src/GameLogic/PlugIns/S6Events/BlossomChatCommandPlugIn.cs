@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.Properties;
 using HNMO.PlugIns;
 
 /// <summary>Chat command <c>/blossom [count]</c> exchanging Golden Cherry Blossom Branches for tiered buffs and bags.</summary>

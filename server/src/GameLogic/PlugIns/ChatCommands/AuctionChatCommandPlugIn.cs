@@ -4,9 +4,11 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.PlugIns.ItemAuction;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.PlugIns;

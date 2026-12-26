@@ -4,8 +4,10 @@
 
 namespace HNMO.GameLogic.PlugIns.JewelBank;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.PlugIns;

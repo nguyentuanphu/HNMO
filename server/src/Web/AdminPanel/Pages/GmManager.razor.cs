@@ -30,7 +30,7 @@ public partial class GmManager
     private IReadOnlyList<GmAssignment> _assignments = [];
     private IReadOnlyList<GmCommandAuditEntry> _audits = [];
     private bool _requireListed;
-    private string _policyReason = "Security policy update";
+    private string _policyReason = IsVi ? "Cập nhật chính sách bảo mật" : "Security policy update";
     private string _characterName = string.Empty;
     private string _assignReason = string.Empty;
     private bool _forceExpandAssign;
@@ -77,6 +77,38 @@ public partial class GmManager
     }
 
     private string L(string en, string vi) => IsVi ? vi : en;
+
+    private static string FormatAuditOutcome(string outcome)
+    {
+        if (!IsVi || string.IsNullOrWhiteSpace(outcome))
+        {
+            return outcome;
+        }
+
+        if (string.Equals(outcome, "Allowed", StringComparison.Ordinal))
+        {
+            return "Cho phép";
+        }
+
+        if (string.Equals(outcome, "Allowed (legacy unlisted GM)", StringComparison.Ordinal))
+        {
+            return "Cho phép (GM cũ chưa liệt kê)";
+        }
+
+        if (string.Equals(outcome, "Denied (GM not listed in GM Manager)", StringComparison.Ordinal))
+        {
+            return "Từ chối (GM chưa có trong Quản lý GM)";
+        }
+
+        const string missingPrefix = "Denied (missing ";
+        if (outcome.StartsWith(missingPrefix, StringComparison.Ordinal) && outcome.EndsWith(")", StringComparison.Ordinal))
+        {
+            var missing = outcome[missingPrefix.Length..^1];
+            return $"Từ chối (thiếu {missing})";
+        }
+
+        return outcome;
+    }
 
     private bool HasPermission(GmPermission flag) => (this._selectedPermissions & flag) == flag;
 
