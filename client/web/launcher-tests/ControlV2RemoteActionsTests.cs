@@ -1,0 +1,236 @@
+// <copyright file="ControlV2RemoteActionsTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Launcher.Tests;
+
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using HNMO.Interfaces;
+using HNMO.Tray;
+using HNMO.Web;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+
+/// <summary>What a paired device may do with the players and this computer.</summary>
+[TestFixture]
+[NonParallelizable]
+public class ControlV2RemoteActionsTests
+{
+    private const string Token = "test-remote-actions-token";
+
+    /// <summary>Only the chosen season gets the request, and a character who isn't online is no success.</summary>
+    [Test]
+    public Task KickingAsksOnlyTheChosenSeasonAsync() => this.RunAsync(async (client, calls) =>
+    {
+        using var kicked = await client.PostAsJsonAsync("/api/control/v2/kick-player", new { realm = "s9", playerName = " Hero ", reason = "x" });
+        var answer = await kicked.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(kicked.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(answer.GetProperty("kicked").GetBoolean(), Is.True);
+            Assert.That(calls, Has.Count.EqualTo(1));
+            Assert.That(calls.Single().Path, Does.EndWith("/kick"));
+            Assert.That(calls.Single().Body.GetProperty("playerName").GetString(), Is.EqualTo("Hero"));
+        });
+
+        using var absent = await client.PostAsJsonAsync("/api/control/v2/kick-player", new { realm = "s9", playerName = "Nobody" });
+        await AssertErrorAsync(absent, HttpStatusCode.NotFound, "player_not_online");
+    });
+
+    /// <summary>Requests which name nobody or a season which is off reach no season.</summary>
+    [Test]
+    public Task WrongRequestsReachNoSeasonAsync() => this.RunAsync(async (client, calls) =>
+    {
+        using var nobody = await client.PostAsJsonAsync("/api/control/v2/kick-player", new { realm = "s6", playerName = " " });
+        await AssertErrorAsync(nobody, HttpStatusCode.BadRequest, "invalid_player");
+        using var off = await client.PostAsJsonAsync("/api/control/v2/kick-player", new { realm = "classic", playerName = "Hero" });
+        await AssertErrorAsync(off, HttpStatusCode.Conflict, "season_not_on");
+        using var empty = await client.PostAsJsonAsync("/api/control/v2/broadcast", new { message = "\n" });
+        await AssertErrorAsync(empty, HttpStatusCode.BadRequest, "invalid_message");
+        using var tooLong = await client.PostAsJsonAsync("/api/control/v2/broadcast", new { message = new string('a', 161) });
+        await AssertErrorAsync(tooLong, HttpStatusCode.BadRequest, "invalid_message");
+        Assert.That(calls, Is.Empty);
+    });
+
+    /// <summary>A message goes to every season which is on, or to the chosen one.</summary>
+    [Test]
+    public Task MessagesReachAllSeasonsOrTheChosenOneAsync() => this.RunAsync(async (client, calls) =>
+    {
+        using var all = await client.PostAsJsonAsync("/api/control/v2/broadcast", new { message = "Bảo trì lúc 9 giờ" });
+        var answer = await all.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(answer.GetProperty("ok").GetBoolean(), Is.True);
+            Assert.That(answer.GetProperty("realms").EnumerateArray().Select(r => r.GetString()), Is.EquivalentTo(new[] { "s6", "s9" }));
+            Assert.That(calls, Has.Count.EqualTo(2));
+            Assert.That(calls.Select(c => c.Body.GetProperty("message").GetString()), Is.All.EqualTo("Bảo trì lúc 9 giờ"));
+        });
+
+        calls.Clear();
+        using var one = await client.PostAsJsonAsync("/api/control/v2/broadcast", new { message = "Hi", realm = "s9" });
+        Assert.That(one.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(calls, Has.Count.EqualTo(1));
+    });
+
+    /// <summary>A viewer changes nothing, and an operator doesn't change this computer.</summary>
+    [Test]
+    public Task TheRoleOfTheDeviceDecidesAsync() => this.RunAsync(async (client, calls) =>
+    {
+        foreach (var path in new[] { "kick-player", "broadcast", "autostart" })
+        {
+            using var response = await client.PostAsJsonAsync("/api/control/v2/" + path, new { realm = "s6", playerName = "Hero", message = "Hi", enabled = true });
+            await AssertErrorAsync(response, HttpStatusCode.Forbidden, "insufficient_role");
+        }
+
+        Assert.That(calls, Is.Empty);
+    }, ControlDeviceRole.Viewer);
+
+    /// <summary>The look at the ports says what answers here, and never claims a look from the internet.</summary>
+    [Test]
+    public async Task TheLookAtThePortsSaysWhatWasTestedAsync()
+    {
+        using var open = new TcpListener(IPAddress.Loopback, 0);
+        open.Start();
+        using var closed = new TcpListener(IPAddress.Loopback, 0);
+        closed.Start();
+        var openPort = ((IPEndPoint)open.LocalEndpoint).Port;
+        var closedPort = ((IPEndPoint)closed.LocalEndpoint).Port;
+        closed.Stop();
+
+        var local = await ControlV2RemoteActions.CheckConnectionAsync(false, openPort, [("Season 6.3", openPort), ("Season 9", closedPort)], CancellationToken.None);
+        var external = await ControlV2RemoteActions.CheckConnectionAsync(true, openPort, [("Season 6.3", openPort)], CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(local.Ok, Is.False);
+            Assert.That(local.Tested, Is.True);
+            Assert.That(local.Website.Ok, Is.True);
+            Assert.That(local.ClientPorts.Select(p => p.BlockedAt), Is.EqualTo(new[] { "none", "closed" }));
+            Assert.That(external.Ok, Is.False);
+            Assert.That(external.Tested, Is.False);
+            Assert.That(external.NotTestedReasonVi, Is.Not.Empty);
+        });
+    }
+
+    /// <summary>The status carries the colours of the host, and the start with the computer.</summary>
+    [Test]
+    public Task TheStatusCarriesTheColoursOfTheHostAsync() => this.RunAsync(async (client, _) =>
+    {
+        var status = await client.GetFromJsonAsync<JsonElement>("/api/control/v2/status");
+        Assert.Multiple(() =>
+        {
+            Assert.That(status.GetProperty("brand").GetProperty("accent").GetString(), Is.EqualTo("#AA5500"));
+            Assert.That(status.GetProperty("brand").GetProperty("surface").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(status.GetProperty("autostartEnabled").ValueKind, Is.AnyOf(JsonValueKind.True, JsonValueKind.False));
+        });
+    });
+
+    /// <summary>The host window shows what another device did in the language of the host.</summary>
+    /// <param name="message">The recorded event.</param>
+    [TestCase("A message was sent to the players from another device.")]
+    [TestCase("Hero was disconnected from another device.")]
+    [TestCase("Weekend boost (2x EXP) enabled.")]
+    public void TheEventsAreTranslated(string message)
+        => Assert.That(TrayState.FormatRecentActivityLine(message, "vi"), Is.Not.EqualTo(message));
+
+    private static async Task AssertErrorAsync(HttpResponseMessage response, HttpStatusCode status, string error)
+    {
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(status));
+            Assert.That(body.GetProperty("error").GetString(), Is.EqualTo(error));
+            Assert.That(body.GetProperty("messageVi").GetString(), Is.Not.Empty);
+        });
+    }
+
+    private async Task RunAsync(Func<HttpClient, ConcurrentBag<(string Path, JsonElement Body)>, Task> test, ControlDeviceRole? role = null)
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-remote-actions-");
+        try
+        {
+            var settingsPath = Path.Combine(dir.FullName, HostSettingsStore.FileName);
+            File.WriteAllText(settingsPath, JsonSerializer.Serialize(new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+                ClassicEnabled = false,
+                Brand = new HostBrandSettings { AccentColor = "#AA5500" },
+            }));
+            var options = new LauncherOptions
+            {
+                HostSetupToken = Token,
+                SavePath = dir.FullName,
+                SettingsFilePath = settingsPath,
+                WebPort = 8080,
+                DatabasePort = 1,
+                AdminUrl = "http://127.0.0.1:18095",
+            };
+            var calls = new ConcurrentBag<(string Path, JsonElement Body)>();
+            using var http = new HttpClient(new SeasonStub(calls));
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            await using var app = builder.Build();
+            var updater = new HnmoUpdater(dir.FullName, dir.FullName, 8080, 18095, app.Services.GetRequiredService<IHttpClientFactory>(), NullLogger.Instance);
+            var devices = new PairedDeviceStore(Path.Combine(dir.FullName, ControlOperations.PairedDevicesFileName));
+            ControlV2Endpoints.Map(app, launcher: null, options, dir.FullName, dir.FullName, http, updater, readiness: null, devices, () => null, NullLogger.Instance);
+            await app.StartAsync();
+            try
+            {
+                var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var client = new HttpClient { BaseAddress = new Uri(address) };
+                if (role is { } wanted)
+                {
+                    var device = devices.RedeemPairing(devices.StartPairing(PairedDeviceStore.RoleName(wanted)).Code, "Phone", "127.0.0.1").Device!;
+                    client.DefaultRequestHeaders.Authorization = new("Bearer", device.Token);
+                }
+                else
+                {
+                    client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Token);
+                }
+
+                await test(client, calls);
+            }
+            finally
+            {
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    private sealed class SeasonStub(ConcurrentBag<(string Path, JsonElement Body)> calls) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var answer = "{\"ok\":true}";
+            if (request.Method == HttpMethod.Post)
+            {
+                var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken)).RootElement;
+                calls.Add((request.RequestUri!.AbsolutePath, body));
+                if (request.RequestUri.AbsolutePath.EndsWith("/kick", StringComparison.Ordinal))
+                {
+                    answer = body.GetProperty("playerName").GetString() == "Hero" ? "{\"ok\":true,\"kicked\":true}" : "{\"ok\":true,\"kicked\":false}";
+                }
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer, Encoding.UTF8, "application/json") };
+        }
+    }
+}

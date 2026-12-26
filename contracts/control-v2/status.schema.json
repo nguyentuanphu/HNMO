@@ -25,6 +25,17 @@
     "adminUrl": { "type": "string", "description": "For a Viewer: without the path to the admin panel." },
     "websiteAdminPath": { "type": "string", "description": "Empty for a Viewer." },
     "locked": { "type": "boolean", "description": "The emergency lock holds: no realm starts." },
+    "autostartEnabled": { "type": ["boolean", "null"], "description": "HNMO starts when somebody signs in to the computer." },
+    "brand": {
+      "type": ["object", "null"],
+      "description": "The colours which the host chose for this server; null stands for HNMO's own.",
+      "properties": {
+        "accent": { "type": ["string", "null"] },
+        "background": { "type": ["string", "null"] },
+        "surface": { "type": ["string", "null"] },
+        "text": { "type": ["string", "null"] }
+      }
+    },
     "healthy": { "type": "boolean" },
     "uptimeSeconds": { "type": "integer", "minimum": 0 },
     "disk": {

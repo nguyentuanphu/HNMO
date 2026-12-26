@@ -46,6 +46,11 @@ Auth errors:
 - `restore.schema.json` / `restore.fixture.json` — `POST /api/control/v2/restore` (`Administrator`, requires typing machine name or configured host label)
 - `host-window.schema.json` / `host-window.fixture.json` — `POST /api/control/v2/host-window/{maintenance|weekend-boost|restart-countdown|restart-countdown/cancel}` (`Operator`)
 
+- `POST /api/control/v2/kick-player` `{ realm, playerName }` (`Operator`): `{ apiVersion, ok, kicked, playerName, realm }`; errors `invalid_player` (400), `player_not_online` (404), `season_not_on` (409), `season_no_answer` (503)
+- `POST /api/control/v2/broadcast` `{ message, realm? }` (`Operator`, 1 to 160 characters): `{ apiVersion, ok, sent, message, realms }`; `ok` is `false` when a season did not take it; errors `invalid_message` (400), `season_not_on`, `season_no_answer`
+- `POST /api/control/v2/autostart` `{ enabled }` (`Administrator`): `{ apiVersion, ok, autostartEnabled }`; error `autostart_failed` (503)
+- `POST /api/control/v2/connection-check` `{ scope: "local" | "external" }` (`Viewer`): looks at the ports on the host computer; `external` answers `tested: false` with the reason
+
 `ok` of `host-window/maintenance` and `host-window/weekend-boost` is `true` only when at least one realm took the change and none failed.
 
 ## Paired devices

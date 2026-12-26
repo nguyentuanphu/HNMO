@@ -109,7 +109,12 @@ internal sealed record ControlV2StatusResponse(
     string Mode,
     ControlV2SharedHostStatus? SharedHost,
     IReadOnlyList<ControlV2RealmStatus> Realms,
-    bool Locked = false);
+    bool Locked = false,
+    bool? AutostartEnabled = null,
+    ControlV2Brand? Brand = null);
+
+/// <summary>The colours which the host chose for this server, inside <c>GET /api/control/v2/status</c>; <see langword="null"/> stands for HNMO's own.</summary>
+internal sealed record ControlV2Brand(string? Accent, string? Background, string? Surface, string? Text);
 
 /// <summary>Single online player entry inside <c>GET /api/control/v2/players</c>.</summary>
 internal sealed record ControlV2PlayerEntry(
@@ -604,8 +609,10 @@ internal static class ControlV2Endpoints
         ControlV2HostWindowSummary hostWindow,
         IReadOnlyList<ControlV2RealmStatus> realms,
         ControlV2SharedHostStatus? sharedHost = null,
-        bool locked = false)
-        => new(ApiVersion, version, adminUrl, NormalizeWebsiteAdminPath(websiteAdminPath), healthy, uptimeSeconds, disk, lastBackupUtc, crashWatch, updateAvailable, hostWindow, sharedHost is null ? "perSeason" : "shared", sharedHost, realms, locked);
+        bool locked = false,
+        bool? autostartEnabled = null,
+        ControlV2Brand? brand = null)
+        => new(ApiVersion, version, adminUrl, NormalizeWebsiteAdminPath(websiteAdminPath), healthy, uptimeSeconds, disk, lastBackupUtc, crashWatch, updateAvailable, hostWindow, sharedHost is null ? "perSeason" : "shared", sharedHost, realms, locked, autostartEnabled, brand);
 
     public static ControlV2PlayersResponse BuildPlayersResponse(
         IReadOnlyList<string> realms,
@@ -822,7 +829,9 @@ internal static class ControlV2Endpoints
                 hostWindow: hostWindow,
                 realms: realmRows,
                 sharedHost: sharedHost,
-                locked: launcher?.IsHostLocked ?? false);
+                locked: launcher?.IsHostLocked ?? false,
+                autostartEnabled: ControlEndpoints.IsAutoStartEnabled(),
+                brand: ReadBrand(hostSettings));
 
             return Results.Ok(payload);
         });
@@ -1083,7 +1092,158 @@ internal static class ControlV2Endpoints
                 return denied;
             }
 
-            return await FanOutHostWindowToggleAsync(ctx, "weekend-boost", "Weekend 2x EXP boost enabled.", "Weekend 2x EXP boost disabled.").ConfigureAwait(false);
+            return await FanOutHostWindowToggleAsync(ctx, "weekend-boost", "Weekend boost (2x EXP) enabled.", "Weekend boost (2x EXP) disabled.").ConfigureAwait(false);
+        });
+
+        app.MapPost("/api/control/v2/kick-player", async (HttpContext ctx) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
+            {
+                return denied;
+            }
+
+            var (doc, readError) = await TryReadJsonObjectAsync(ctx, allowEmpty: false).ConfigureAwait(false);
+            if (readError is not null || doc is null)
+            {
+                return readError ?? InvalidJsonResult();
+            }
+
+            using (doc)
+            {
+                var playerName = ControlV2RemoteActions.ReadText(doc.RootElement, "playerName");
+                if (playerName.Length is 0 or > ControlV2RemoteActions.MaximumPlayerNameLength)
+                {
+                    return BuildErrorResult(StatusCodes.Status400BadRequest, "invalid_player", "Choose the character to disconnect.", "Hãy chọn nhân vật cần ngắt kết nối.");
+                }
+
+                var season = ControlV2RemoteActions.ReadText(doc.RootElement, "realm");
+                var target = ResolveAdminTargetsByRealm(options, LoadHostSettings(), launcher, saveDir)
+                    .Where(t => string.Equals(t.Realm, season, StringComparison.OrdinalIgnoreCase))
+                    .Select(t => t.BaseUrl)
+                    .FirstOrDefault();
+                if (target is null)
+                {
+                    return SeasonNotOnResult();
+                }
+
+                var answer = await ControlV2RemoteActions.CallSeasonAsync(http, target, "kick", new { playerName }, options.HostSetupToken, logger).ConfigureAwait(false);
+                if (answer is not { } result)
+                {
+                    return SeasonDidNotAnswerResult();
+                }
+
+                if (!result.TryGetProperty("kicked", out var kicked) || kicked.ValueKind != JsonValueKind.True)
+                {
+                    return BuildErrorResult(StatusCodes.Status404NotFound, "player_not_online", "This character is not online.", "Nhân vật này không online.");
+                }
+
+                HostRecentEvents.Record($"{playerName} was disconnected from another device.", options.SettingsFilePath);
+                return Results.Ok(new { apiVersion = ApiVersion, ok = true, kicked = true, playerName, realm = season });
+            }
+        });
+
+        app.MapPost("/api/control/v2/broadcast", async (HttpContext ctx) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
+            {
+                return denied;
+            }
+
+            var (doc, readError) = await TryReadJsonObjectAsync(ctx, allowEmpty: false).ConfigureAwait(false);
+            if (readError is not null || doc is null)
+            {
+                return readError ?? InvalidJsonResult();
+            }
+
+            using (doc)
+            {
+                var message = ControlV2RemoteActions.ReadText(doc.RootElement, "message");
+                if (message.Length is 0 or > ControlV2RemoteActions.MaximumMessageLength)
+                {
+                    return BuildErrorResult(
+                        StatusCodes.Status400BadRequest,
+                        "invalid_message",
+                        $"Write a message of 1 to {ControlV2RemoteActions.MaximumMessageLength} characters.",
+                        $"Hãy viết thông báo từ 1 đến {ControlV2RemoteActions.MaximumMessageLength} ký tự.");
+                }
+
+                var season = ControlV2RemoteActions.ReadText(doc.RootElement, "realm");
+                var targets = ResolveAdminTargetsByRealm(options, LoadHostSettings(), launcher, saveDir)
+                    .Where(t => season.Length == 0 || string.Equals(t.Realm, season, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (targets.Count == 0)
+                {
+                    return SeasonNotOnResult();
+                }
+
+                var answers = await Task.WhenAll(targets.Select(async t =>
+                    (t.Realm, Sent: await ControlV2RemoteActions.CallSeasonAsync(http, t.BaseUrl, "message", new { message }, options.HostSetupToken, logger).ConfigureAwait(false) is not null))).ConfigureAwait(false);
+                var sent = answers.Where(a => a.Sent).Select(a => a.Realm).ToList();
+                if (sent.Count == 0)
+                {
+                    return SeasonDidNotAnswerResult();
+                }
+
+                HostRecentEvents.Record("A message was sent to the players from another device.", options.SettingsFilePath);
+                return Results.Ok(new { apiVersion = ApiVersion, ok = sent.Count == targets.Count, sent = true, message, realms = sent });
+            }
+        });
+
+        app.MapPost("/api/control/v2/autostart", async (HttpContext ctx) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Administrator) is { } denied)
+            {
+                return denied;
+            }
+
+            var (doc, readError) = await TryReadJsonObjectAsync(ctx, allowEmpty: false).ConfigureAwait(false);
+            if (readError is not null || doc is null)
+            {
+                return readError ?? InvalidJsonResult();
+            }
+
+            using (doc)
+            {
+                if (!doc.RootElement.TryGetProperty("enabled", out var enabled) || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    return InvalidJsonResult();
+                }
+
+                try
+                {
+                    ControlEndpoints.SetAutoStart(enabled.GetBoolean(), contentRoot);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "A paired device couldn't change the start with the computer.");
+                    return BuildErrorResult(StatusCodes.Status503ServiceUnavailable, "autostart_failed", "The start with the computer could not be changed.", "Chưa đổi được chế độ tự bật cùng máy tính.");
+                }
+
+                return Results.Ok(new { apiVersion = ApiVersion, ok = true, autostartEnabled = ControlEndpoints.IsAutoStartEnabled() });
+            }
+        });
+
+        app.MapPost("/api/control/v2/connection-check", async (HttpContext ctx) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Viewer) is { } denied)
+            {
+                return denied;
+            }
+
+            var (doc, readError) = await TryReadJsonObjectAsync(ctx, allowEmpty: true).ConfigureAwait(false);
+            if (readError is not null)
+            {
+                return readError;
+            }
+
+            using (doc)
+            {
+                var external = doc is not null && ControlV2RemoteActions.ReadText(doc.RootElement, "scope") == "external";
+                var seasons = BuildFourRealmStatuses(options, LoadHostSettings(), launcher, readiness, new Dictionary<string, int>(), saveDir, [])
+                    .Where(r => r.Enabled)
+                    .Select(r => (r.DisplayName, r.ConnectServerPort));
+                return Results.Ok(await ControlV2RemoteActions.CheckConnectionAsync(external, options.WebPort, seasons, ctx.RequestAborted).ConfigureAwait(false));
+            }
         });
 
         app.MapPost("/api/control/v2/host-window/restart-countdown", async (HttpContext ctx) =>
@@ -1816,6 +1976,30 @@ internal static class ControlV2Endpoints
             "backup_not_found",
             "Backup file not found.",
             "Không tìm thấy tệp sao lưu.");
+
+    private static ControlV2Brand? ReadBrand(HostSettings? settings)
+    {
+        static string? Colour(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+        return settings?.Brand is { } brand
+            && new ControlV2Brand(Colour(brand.AccentColor), Colour(brand.BackgroundColor), Colour(brand.PanelColor), Colour(brand.TextColor)) is var colours
+            && colours != new ControlV2Brand(null, null, null, null)
+                ? colours
+                : null;
+    }
+
+    private static IResult SeasonNotOnResult()
+        => BuildErrorResult(
+            StatusCodes.Status409Conflict,
+            "season_not_on",
+            "This season is not switched on.",
+            "Season này chưa bật.");
+
+    private static IResult SeasonDidNotAnswerResult()
+        => BuildErrorResult(
+            StatusCodes.Status503ServiceUnavailable,
+            "season_no_answer",
+            "The season did not answer. Try again in a minute.",
+            "Season chưa trả lời. Hãy thử lại sau một phút.");
 
     private static IResult InvalidJsonResult()
         => BuildErrorResult(

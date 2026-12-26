@@ -3331,7 +3331,7 @@ internal static class ControlEndpoints
         }
     }
 
-    private static bool IsAutoStartEnabled()
+    internal static bool IsAutoStartEnabled()
     {
         if (OperatingSystem.IsLinux())
         {
@@ -3366,7 +3366,7 @@ internal static class ControlEndpoints
         return false;
     }
 
-    private static void SetAutoStart(bool enabled, string contentRoot)
+    internal static void SetAutoStart(bool enabled, string contentRoot)
     {
         if (OperatingSystem.IsWindows())
         {

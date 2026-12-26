@@ -765,7 +765,7 @@ public sealed class ControlV2ContractTests
                     using var boostDoc = JsonDocument.Parse(await boostResp.Content.ReadAsStringAsync());
                     AssertMatchesSchema(ReadJson(Path.Combine(FindContractsDir(), "host-window.schema.json")), boostDoc.RootElement, "weekend-boost.http");
                     var eventsJson = JsonSerializer.Serialize(HostRecentEvents.Snapshot(dir.FullName, 4));
-                    Assert.That(eventsJson, Does.Contain("Weekend 2x EXP boost enabled."));
+                    Assert.That(eventsJson, Does.Contain("Weekend boost (2x EXP) enabled."));
                     Assert.That(eventsJson, Does.Not.Contain("Maintenance mode enabled."));
                 }
 
