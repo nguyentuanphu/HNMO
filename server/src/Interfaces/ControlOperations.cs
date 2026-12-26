@@ -357,7 +357,7 @@ public static class ControlOperations
     /// Whether a file of the <c>save/</c> folder stays out of a backup (and is never written back by a restore): the
     /// backups themselves, the logs, the database files (the backup holds a dump instead), pre-restore crash snapshots
     /// (<c>restore-snapshots/</c>), the single-file bundle extraction cache (<c>bundle-extract/</c>), the updater's downloads and helper (<c>updates/</c>), the per-host client-update cache
-    /// and unencrypted signing key (<c>client-update/</c>), the launcher's host secret, the changes of login names which
+    /// and unencrypted signing key (<c>client-update/</c>), the recovery key of the backups on another computer, the launcher's host secret, the changes of login names which
     /// wait (a restored one would be carried out again), process ids, lock files (a restore
     /// over a held one stopped half-way), unfinished files and the copies kept of damaged ones
     /// (<see cref="SharedStateFile.DamagedCopyExtension"/>; the hub state's belongs to its own server only). The admin panel's key ring (<see cref="DataProtectionKeyFolder.RelativePath"/>) is
@@ -392,6 +392,7 @@ public static class ControlOperations
             || rel.Equals(HostSetupTokenFileName, StringComparison.OrdinalIgnoreCase)
             || rel.Equals(PairedDevicesFileName, StringComparison.OrdinalIgnoreCase)
             || rel.Equals(HostLockFileName, StringComparison.OrdinalIgnoreCase)
+            || rel.StartsWith(RemoteBackup.KeyFileName, StringComparison.OrdinalIgnoreCase)
             || rel.Equals(LoginRenameRequests.FileName, StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)

@@ -5,9 +5,11 @@
 namespace HNMO.Launcher.Tests;
 
 using System.Collections.Concurrent;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using HNMO.Interfaces;
@@ -89,7 +91,7 @@ public class ControlV2RemoteActionsTests
     [Test]
     public Task TheRoleOfTheDeviceDecidesAsync() => this.RunAsync(async (client, calls) =>
     {
-        foreach (var path in new[] { "kick-player", "broadcast", "autostart", "theme" })
+        foreach (var path in new[] { "kick-player", "broadcast", "autostart", "theme", "backups/encrypted-export" })
         {
             using var response = await client.PostAsJsonAsync("/api/control/v2/" + path, new { realm = "s6", playerName = "Hero", message = "Hi", enabled = true });
             await AssertErrorAsync(response, HttpStatusCode.Forbidden, "insufficient_role");
@@ -119,6 +121,56 @@ public class ControlV2RemoteActionsTests
             Assert.That(HostWindowColours.Of(new HostSettings(), null), Is.EqualTo(new ControlV2Brand(null, null, null, null)));
         });
     }, accent: hasOwnColour ? "#AA5500" : string.Empty);
+
+    /// <summary>A device gets a fresh backup which only the recovery key opens, with the headers it checks; the key is in none of them.</summary>
+    [Test]
+    public async Task ADeviceGetsABackupWhichItCannotOpenAsync()
+    {
+        var previous = BackupCrypto.EnvKeyOverrideForTests;
+        BackupCrypto.EnvKeyOverrideForTests = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        try
+        {
+            await this.RunAsync(async (client, _) =>
+            {
+                var save = Path.GetDirectoryName(this._settingsPath)!;
+                using var without = await client.PostAsync("/api/control/v2/backups/encrypted-export", null);
+                await AssertErrorAsync(without, HttpStatusCode.ServiceUnavailable, "backup_without_players");
+
+                foreach (var old in Directory.GetFiles(Path.Combine(save, "backups")))
+                {
+                    File.Delete(old);
+                }
+
+                var dump = Path.Combine(save, "dump.tmp");
+                File.WriteAllText(dump, "-- PostgreSQL database dump\n");
+                var made = ControlOperations.CreateBackupZip(save, dump, isManual: true);
+                Assert.That(made.IsEncrypted, Is.True);
+
+                using var response = await client.PostAsJsonAsync("/api/control/v2/backups/encrypted-export", new { keyId = "old" });
+                var file = await response.Content.ReadAsByteArrayAsync();
+                var state = RemoteBackup.GetOrCreateKey(save);
+                using var opened = new MemoryStream();
+                RemoteBackup.Decrypt(new MemoryStream(file), opened, state.RecoveryKey);
+                using var zip = new ZipArchive(opened);
+                string Header(string name) => response.Headers.Concat(response.Content.Headers).Single(h => h.Key.Equals(name, StringComparison.OrdinalIgnoreCase)).Value.Single();
+                Assert.Multiple(() =>
+                {
+                    Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                    Assert.That(Header("x-backup-sha256"), Is.EqualTo(Convert.ToHexStringLower(SHA256.HashData(file))));
+                    Assert.That(Header("x-backup-size-bytes"), Is.EqualTo(file.Length.ToString()));
+                    Assert.That(Header("x-backup-key-id"), Is.EqualTo(RemoteBackup.GetKeyId(state.RecoveryKey)));
+                    Assert.That(DateTimeOffset.Parse(Header("x-backup-created-utc")), Is.EqualTo(DateTimeOffset.UtcNow).Within(TimeSpan.FromMinutes(5)));
+                    Assert.That(response.Headers.SelectMany(h => h.Value), Has.None.Contains(state.RecoveryKey));
+                    Assert.That(zip.GetEntry("database.sql"), Is.Not.Null);
+                    Assert.That(Directory.GetFiles(save, "remote-backup-export-*"), Is.Empty);
+                });
+            }, ControlDeviceRole.Operator);
+        }
+        finally
+        {
+            BackupCrypto.EnvKeyOverrideForTests = previous;
+        }
+    }
 
     /// <summary>The look at the ports says what answers here, and never claims a look from the internet.</summary>
     [Test]

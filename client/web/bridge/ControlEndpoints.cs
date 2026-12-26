@@ -1566,6 +1566,7 @@ internal static class ControlEndpoints
             }
 
             var redeemed = pairedDevices.RedeemPairing(code, name, rateKey, rateLimitAlreadyChecked: true);
+            var backupKey = redeemed.Status == PairingRedeemStatus.Ok ? RemoteBackupExport.TryReadKey(saveDir, logger) : null;
             return redeemed.Status switch
             {
                 PairingRedeemStatus.Ok when redeemed.Device is { } d => Results.Ok(new
@@ -1575,6 +1576,9 @@ internal static class ControlEndpoints
                     role = d.Role,
                     token = d.Token,
                     createdUtc = d.CreatedUtc,
+                    backupKeyId = backupKey?.Id,
+                    backupKeySaved = backupKey?.IsSaved,
+                    serverName = GameLauncher.TryReadSetupGameName(saveDir),
                 }),
                 PairingRedeemStatus.RateLimited => ControlV2Endpoints.BuildErrorResult(
                     StatusCodes.Status429TooManyRequests,

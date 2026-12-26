@@ -1634,6 +1634,50 @@ internal static class ControlV2Endpoints
             return Results.Ok(BuildBackupsResponse(saveDir));
         });
 
+        async Task<(BackupInfo Backup, BackupRetentionSummary Summary, bool HasDatabase)> MakeBackupAsync(bool isManual, CancellationToken cancellationToken)
+        {
+            var dumpPath = Path.Combine(saveDir, $"backup-db.v2-{Guid.NewGuid():N}.sql.tmp");
+            using var files = new HNMO.Web.BackupFilesCopy(saveDir, logger);
+            try
+            {
+                var dumped = false;
+                var coinsAgree = false;
+                if (launcher is not null && await ControlEndpoints.ProbeTcpAsync("127.0.0.1", options.DatabasePort, cancellationToken).ConfigureAwait(false))
+                {
+                    dumped = await ControlEndpoints.DumpDatabaseAsync(
+                        dumpPath,
+                        async () => { coinsAgree = await ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, cancellationToken, stateFixed: files.Take).ConfigureAwait(false); },
+                        logger).ConfigureAwait(false);
+                }
+                else
+                {
+                    ControlEndpoints.TryDeleteFile(dumpPath);
+                }
+
+                var cfg = MaintenanceSettings.Load(saveDir);
+                var databaseDump = dumped && File.Exists(dumpPath);
+                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual, filesDirectory: files.GetDirectory());
+                var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
+                var backupKind = isManual ? "Manual backup" : "Backup";
+                HostRecentEvents.Record(
+                    databaseDump
+                        ? $"{backupKind} completed via v2 API ({backup.FileName}, DB dump included)."
+                        : $"{backupKind} completed via v2 API ({backup.FileName}, config only).",
+                    options.SettingsFilePath);
+
+                if (databaseDump && !coinsAgree)
+                {
+                    ControlEndpoints.ReportCoinsMayDiffer(backup.FileName, options.SettingsFilePath, logger);
+                }
+
+                return (backup, summary, databaseDump);
+            }
+            finally
+            {
+                ControlEndpoints.TryDeleteFile(dumpPath);
+            }
+        }
+
         app.MapPost("/api/control/v2/backups", async (HttpContext ctx) =>
         {
             if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
@@ -1675,8 +1719,6 @@ internal static class ControlV2Endpoints
             }
 
             using var heldBackupLease = backupLease;
-            var dumpPath = Path.Combine(saveDir, $"backup-db.v2-{Guid.NewGuid():N}.sql.tmp");
-            using var files = new HNMO.Web.BackupFilesCopy(saveDir, logger);
             try
             {
                 // A backup asked for as a manual one stays when old backups are cleaned up, as in the admin panel.
@@ -1700,35 +1742,7 @@ internal static class ControlV2Endpoints
                         "Không thể tạo bản sao lưu trong khi đang khôi phục.");
                 }
 
-                var dumped = false;
-                var coinsAgree = false;
-                if (launcher is not null && await ControlEndpoints.ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
-                {
-                    dumped = await ControlEndpoints.DumpDatabaseAsync(
-                        dumpPath,
-                        async () => { coinsAgree = await ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted, stateFixed: files.Take).ConfigureAwait(false); },
-                        logger).ConfigureAwait(false);
-                }
-                else
-                {
-                    ControlEndpoints.TryDeleteFile(dumpPath);
-                }
-
-                var cfg = MaintenanceSettings.Load(saveDir);
-                var databaseDump = dumped && File.Exists(dumpPath);
-                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual, filesDirectory: files.GetDirectory());
-                var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
-                var backupKind = isManual ? "Manual backup" : "Backup";
-                HostRecentEvents.Record(
-                    databaseDump
-                        ? $"{backupKind} completed via v2 API ({backup.FileName}, DB dump included)."
-                        : $"{backupKind} completed via v2 API ({backup.FileName}, config only).",
-                    options.SettingsFilePath);
-
-                if (databaseDump && !coinsAgree)
-                {
-                    ControlEndpoints.ReportCoinsMayDiffer(backup.FileName, options.SettingsFilePath, logger);
-                }
+                var (backup, summary, databaseDump) = await MakeBackupAsync(isManual, ctx.RequestAborted).ConfigureAwait(false);
 
                 // Without the games' data in it, this is not the backup that was asked for; a host without the launcher has none.
                 return Results.Ok(new { apiVersion = ApiVersion, ok = databaseDump || launcher is null, backup, summary, databaseDump });
@@ -1751,10 +1765,26 @@ internal static class ControlV2Endpoints
                     "Backup failed.",
                     "Sao lưu thất bại.");
             }
-            finally
+        });
+
+        app.MapPost("/api/control/v2/backups/encrypted-export", async (HttpContext ctx) =>
+        {
+            // The device gets a file which it can't open: it never sees the recovery key.
+            if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
             {
-                ControlEndpoints.TryDeleteFile(dumpPath);
+                return denied;
             }
+
+            return await RemoteBackupExport.SendAsync(
+                ctx,
+                saveDir,
+                () => updater.IsBusy
+                    ? BuildErrorResult(StatusCodes.Status409Conflict, "update_in_progress", "Cannot create a backup while an update is in progress.", "Không thể tạo bản sao lưu trong khi đang cập nhật.")
+                    : (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress
+                        ? BuildErrorResult(StatusCodes.Status409Conflict, "restore_in_progress", "Cannot create a backup while a restore is in progress.", "Không thể tạo bản sao lưu trong khi đang khôi phục.")
+                        : null,
+                async cancellationToken => (await MakeBackupAsync(false, cancellationToken).ConfigureAwait(false)).Backup,
+                logger).ConfigureAwait(false);
         });
 
         app.MapGet("/api/control/v2/backups/{fileName}", (HttpContext ctx, string fileName) =>
