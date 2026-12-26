@@ -149,6 +149,7 @@ void mu::ui::window::CCharacterInfoWindow::BindRmlModel(Rml::DataModelConstructo
     c.Bind("point_probability_text", &model.pointProbabilityText);
     c.Bind("point_text", &model.pointText);
 
+    c.Bind("language", &model.language);
     c.Bind("str_label", &model.strLabel);
     c.Bind("agi_label", &model.agiLabel);
     c.Bind("vit_label", &model.vitLabel);
@@ -204,6 +205,7 @@ void mu::ui::window::CCharacterInfoWindow::BindRmlModel(Rml::DataModelConstructo
                         });
     c.BindEventCallback("chainfo_line_leave", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&)
                         { m_LineHint.Leave(event); });
+    model.language = I18N::GetCurrentLocale();
     model.strLabel = StringUtils::WideToNarrow(I18N::Game::STR);
     model.agiLabel = StringUtils::WideToNarrow(I18N::Game::AGI);
     model.vitLabel = StringUtils::WideToNarrow(I18N::Game::STA);
