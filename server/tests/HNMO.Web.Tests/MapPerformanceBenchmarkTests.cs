@@ -90,6 +90,101 @@ public class MapPerformanceBenchmarkTests
         await controller.DisposeAsync().ConfigureAwait(false);
     }
 
+    [TestCase((short)0, "Lorencia Classic")]
+    [TestCase((short)56, "Swamp of Calmness S9")]
+    [TestCase((short)79, "Loren Market S9")]
+    public async Task SeasonNineAndClassicMaps_WithMonstersAndMoves_BatchCleanlyAsync(short mapNumber, string mapName)
+    {
+        var recorder = new TrafficRecordingBrowser();
+        var gameServer = new Mock<IObservableGameServer>();
+        var controller = new MapController(
+            recorder.Object,
+            NullLoggerFactory.Instance,
+            "map_0_app0",
+            gameServer.Object,
+            Guid.NewGuid(),
+            new CircuitConnectionState());
+
+        var map = new GameMap(new GameMapDefinition { Number = mapNumber, Name = mapName }, TimeSpan.FromSeconds(10), 4);
+        var npcs = CreateNpcs(map, 100);
+        await controller.ViewPlugIns.GetPlugIn<INewNpcsInScopePlugIn>()!.NewNpcsInScopeAsync(npcs).ConfigureAwait(false);
+
+        var movePlugIn = controller.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!;
+        for (var i = 0; i < 20; i++)
+        {
+            npcs[i].Position = new Point((byte)((npcs[i].Position.X + 1) & 0xFF), npcs[i].Position.Y);
+            await movePlugIn.ObjectMovedAsync(npcs[i], MoveType.Instant).ConfigureAwait(false);
+        }
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < deadline && recorder.CallCount < 21)
+        {
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+
+        Assert.That(recorder.CallCount, Is.EqualTo(21));
+        var npcBatch = recorder.Calls.Single(c => c.Identifier == "map_0_app0.world.addOrUpdateNpcs");
+        Assert.That(npcBatch.Args, Has.Length.EqualTo(1));
+        Assert.That((npcBatch.Args[0] as ICollection)?.Count, Is.EqualTo(100));
+
+        await controller.DisposeAsync().ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task MapChange_WhileObjectsMove_DisposesOldMapAndPopulatesNewMapAsync()
+    {
+        var recorder = new TrafficRecordingBrowser();
+        var gameServer = new Mock<IObservableGameServer>();
+
+        var controllerA = new MapController(
+            recorder.Object,
+            NullLoggerFactory.Instance,
+            "map_0_appA",
+            gameServer.Object,
+            Guid.NewGuid(),
+            new CircuitConnectionState());
+
+        var mapA = new GameMap(new GameMapDefinition { Number = 0, Name = "Lorencia" }, TimeSpan.FromSeconds(10), 4);
+        var npcsA = CreateNpcs(mapA, 100);
+        await controllerA.ViewPlugIns.GetPlugIn<INewNpcsInScopePlugIn>()!.NewNpcsInScopeAsync(npcsA).ConfigureAwait(false);
+
+        var moveA = controllerA.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!;
+        for (var i = 0; i < 10; i++)
+        {
+            npcsA[i].Position = new Point((byte)(10 + i), 20);
+            await moveA.ObjectMovedAsync(npcsA[i], MoveType.Instant).ConfigureAwait(false);
+        }
+
+        // Switch map while objects are moving.
+        await controllerA.DisposeAsync().ConfigureAwait(false);
+
+        var controllerB = new MapController(
+            recorder.Object,
+            NullLoggerFactory.Instance,
+            "map_0_appB",
+            gameServer.Object,
+            Guid.NewGuid(),
+            new CircuitConnectionState());
+
+        var mapB = new GameMap(new GameMapDefinition { Number = 2, Name = "Devias" }, TimeSpan.FromSeconds(10), 4);
+        var npcsB = CreateNpcs(mapB, 100);
+        await controllerB.ViewPlugIns.GetPlugIn<INewNpcsInScopePlugIn>()!.NewNpcsInScopeAsync(npcsB).ConfigureAwait(false);
+        await controllerB.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!.ObjectMovedAsync(npcsB[0], MoveType.Instant).ConfigureAwait(false);
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < deadline && !recorder.Calls.Any(c => c.Identifier == "map_0_appB.world.objectMoved"))
+        {
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+
+        Assert.That(recorder.Calls.Any(c => c.Identifier == "DisposeMap"), Is.True);
+        var batchB = recorder.Calls.Single(c => c.Identifier == "map_0_appB.world.addOrUpdateNpcs");
+        Assert.That((batchB.Args[0] as ICollection)?.Count, Is.EqualTo(100));
+        Assert.That(recorder.Calls.Any(c => c.Identifier == "map_0_appB.world.objectMoved"), Is.True);
+
+        await controllerB.DisposeAsync().ConfigureAwait(false);
+    }
+
     private static List<NonPlayerCharacter> CreateNpcs(GameMap map, int count)
     {
         var def = new MonsterDefinition
