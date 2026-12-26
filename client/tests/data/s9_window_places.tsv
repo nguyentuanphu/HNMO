@@ -314,6 +314,7 @@ friend_shell	SnsWindow	g_mcSnsWindow	btn_close	btnClose	271.7	42.4	19	19	-	-
 gateman	NpcGateKeeper	g_mcNpcGateKeeper			400	60	327	639	-	-
 gateman	NpcGateKeeper	g_mcNpcGateKeeper	heading	mcGateKeeper/tfTitle	503	103	120	17.8	12	2
 gateman	NpcGateKeeper	g_mcNpcGateKeeper	btn_exit	mcGateKeeper/btnClose	672	102	19	19	-	-
+gateman	NpcGateKeeper	g_mcNpcGateKeeper	frame_corner_close	mcGateKeeper/btnClose	672	102	19	19	-	-
 gremory_case	GremoryCase	g_mcGremoryCase			560	50	327	639	-	-
 gremory_case	GremoryCase	g_mcGremoryCase	.s9-title	mcGremoryCase/tfTitle	621.35	94.1	200	17.8	12	2
 gremory_case	GremoryCase	g_mcGremoryCase	btn_exit	mcGremoryCase/btnClose	831.8	92.5	19	19	-	-
