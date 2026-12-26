@@ -1410,8 +1410,8 @@ internal sealed class HostWindowForm : Form
     private void ApplyLanguageButtons()
     {
         var vi = this.CurrentLanguage == "vi";
-        StyleButton(this._langEnBtn, vi ? ButtonKind.Normal : ButtonKind.Primary);
-        StyleButton(this._langViBtn, vi ? ButtonKind.Primary : ButtonKind.Normal);
+        StyleButton(this._langEnBtn, vi ? ButtonKind.Normal : ButtonKind.Primary, this._theme);
+        StyleButton(this._langViBtn, vi ? ButtonKind.Primary : ButtonKind.Normal, this._theme);
     }
 
     private void FillRestartMinutes()
@@ -2448,7 +2448,8 @@ internal sealed class HostWindowForm : Form
         var kind = status.Available || status.IsRunning ? ButtonKind.Primary : ButtonKind.Normal;
         foreach (var button in buttons)
         {
-            StyleButton(button, kind);
+            button.Tag = kind;
+            StyleButton(button, kind, this._theme);
         }
     }
 
@@ -4242,6 +4243,7 @@ internal sealed class HostWindowForm : Form
                 nextTextOnWindow,
                 nextTextPrimary,
                 nextTextMuted);
+            this.ApplyLanguageButtons();
             this._creditFooterLabel.ForeColor = nextTextMuted;
             this._creditFooterLabel.Visible = true;
             this._creditFooterPanel.Visible = true;
@@ -4273,7 +4275,8 @@ internal sealed class HostWindowForm : Form
     {
         foreach (Control child in parent.Controls)
         {
-            this._themeRoles.TryGetValue(child, out var role);
+            // A control without a role keeps its colours; without this check it would get the first role, the window's background.
+            var hasRole = this._themeRoles.TryGetValue(child, out var role);
             if (child is CardPanel card)
             {
                 if (role == ThemeRole.Card)
@@ -4293,7 +4296,7 @@ internal sealed class HostWindowForm : Form
             {
                 StyleButton(btn, kind, next);
             }
-            else if (child is Label lbl)
+            else if (hasRole && child is Label lbl)
             {
                 switch (role)
                 {
@@ -4308,7 +4311,7 @@ internal sealed class HostWindowForm : Form
                         break;
                 }
             }
-            else if (child is not ProgressBar && child is not PictureBox)
+            else if (hasRole && child is not ProgressBar && child is not PictureBox)
             {
                 switch (role)
                 {

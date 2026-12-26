@@ -2,6 +2,14 @@
   if (window.__hnmoWebsiteShellBound) return;
   window.__hnmoWebsiteShellBound = true;
 
+  // The browser may skip the cross-fade between two pages, e.g. when the next one is opened too soon. That's no error.
+  for (const name of ['pageswap', 'pagereveal']) {
+    window.addEventListener(name, (e) => {
+      e.viewTransition?.ready.catch(() => {});
+      e.viewTransition?.finished.catch(() => {});
+    });
+  }
+
   const prefetched = new Set();
   const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 

@@ -51,6 +51,16 @@
             __hnmoToken = '';
         }
 
+        // The browser may skip the cross-fade between two pages, e.g. when the next one is opened too soon. That's no error.
+        ['pageswap', 'pagereveal'].forEach(function (name) {
+            window.addEventListener(name, function (e) {
+                if (e.viewTransition) {
+                    e.viewTransition.ready.catch(function () { });
+                    e.viewTransition.finished.catch(function () { });
+                }
+            });
+        });
+
         // The sign-in page is replaced once when it becomes interactive; auth.js puts back what was typed before that.
         if (/\/login\/?$/.test(location.pathname)) {
             window.__hnTyped = {};
