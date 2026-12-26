@@ -63,10 +63,10 @@ public sealed class SeasonNineEventsPlugIn :
     private readonly ConcurrentDictionary<Monster, string> _mobToEventKey = new();
     private readonly ConcurrentQueue<(GameMap Map, byte X, byte Y)> _pendingUrukSpawns = new();
 
-    /// <summary>The running game servers. They share this instance, but its events take place on one of them only.</summary>
-    private readonly ConcurrentDictionary<byte, IGameContext> _contexts = new();
+    /// <summary>The time of the last run, for each game server: they share this instance.</summary>
+    private readonly ConcurrentDictionary<byte, DateTime> _lastTickByServer = new();
 
-    private DateTime _lastTickUtc = DateTime.MinValue;
+    private IGameContext? _activeHostContext;
     private SeasonNineEventsStore? _store;
     private int _tickRunning;
 
@@ -131,7 +131,7 @@ public sealed class SeasonNineEventsPlugIn :
     public object CreateDefaultConfig() => new SeasonNineEventsConfiguration();
 
     /// <inheritdoc />
-    public void ForceStart() => this._lastTickUtc = DateTime.MinValue;
+    public void ForceStart() => this._lastTickByServer.Clear();
 
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
@@ -141,21 +141,22 @@ public sealed class SeasonNineEventsPlugIn :
             return;
         }
 
-        // The waves and the messages of an event belong to one server: without this, each came from whichever
-        // server's timer was first, so the monsters of one event were spread over the maps of all servers.
-        if (!KnownGameContextRegistry.TryRegister(this._contexts, gameContext, out var serverId)
-            || KnownGameContextRegistry.MinActiveServerId(this._contexts) != serverId)
+        var role = EventChannels.RoleOf(gameContext, cfg.GameServerId);
+        var hasRunningEvent = !this._activeDeadlinesUtc.IsEmpty || !this._activeMatches.IsEmpty;
+        var ownsRunning = hasRunningEvent && IsRunningHost(gameContext, this._activeHostContext, role);
+        if (role == EventChannels.Role.None && !ownsRunning)
         {
             return;
         }
 
+        var serverId = EventChannels.IdOf(gameContext);
         var nowUtc = this.UtcNow();
-        if (nowUtc - this._lastTickUtc < TimeSpan.FromSeconds(5))
+        if (this._lastTickByServer.TryGetValue(serverId, out var lastTick) && nowUtc - lastTick < TimeSpan.FromSeconds(5))
         {
             return;
         }
 
-        this._lastTickUtc = nowUtc;
+        this._lastTickByServer[serverId] = nowUtc;
         if (Interlocked.Exchange(ref this._tickRunning, 1) == 1)
         {
             return;
@@ -163,11 +164,19 @@ public sealed class SeasonNineEventsPlugIn :
 
         try
         {
-            await this.TickActiveMatchesAsync(gameContext, cfg, nowUtc).ConfigureAwait(false);
-            await this.CleanupExpiredEventsAsync(gameContext, cfg, nowUtc).ConfigureAwait(false);
-            while (this._pendingUrukSpawns.TryDequeue(out var pending))
+            if (ownsRunning || role == EventChannels.Role.Host)
             {
-                await this.SpawnUrukGuardsAsync(gameContext, pending.Map, cfg, pending.X, pending.Y).ConfigureAwait(false);
+                await this.TickActiveMatchesAsync(gameContext, cfg, nowUtc).ConfigureAwait(false);
+                await this.CleanupExpiredEventsAsync(gameContext, cfg, nowUtc).ConfigureAwait(false);
+                while (this._pendingUrukSpawns.TryDequeue(out var pending))
+                {
+                    await this.SpawnUrukGuardsAsync(gameContext, pending.Map, cfg, pending.X, pending.Y).ConfigureAwait(false);
+                }
+
+                if (this._activeDeadlinesUtc.IsEmpty && this._activeMatches.IsEmpty)
+                {
+                    this._activeHostContext = null;
+                }
             }
 
             var store = this.GetStore(cfg);
@@ -1743,6 +1752,17 @@ public sealed class SeasonNineEventsPlugIn :
         await player.WarpToAsync(new ExitGate { Map = mapDef, X1 = x, X2 = x, Y1 = y, Y2 = y }).ConfigureAwait(false);
     }
 
+    private static bool IsRunningHost(IGameContext gameContext, IGameContext? hostContext, EventChannels.Role role)
+    {
+        if (hostContext is null)
+        {
+            return role == EventChannels.Role.Host;
+        }
+
+        return ReferenceEquals(hostContext, gameContext)
+            || (!EventChannels.Running(gameContext).Contains(hostContext) && role == EventChannels.Role.Host);
+    }
+
     /// <summary>
     /// Finds out whether a due event takes place on this channel. When the chosen channel is off, it's written down.
     /// </summary>
@@ -1754,7 +1774,13 @@ public sealed class SeasonNineEventsPlugIn :
             gameContext.LoggerFactory.CreateLogger<SeasonNineEventsPlugIn>().LogWarning("The event {Event} of {Slot} didn't take place, because its channel {Channel} is off.", eventKey, slotKey, cfg.GameServerId);
         }
 
-        return role == EventChannels.Role.Host;
+        if (role == EventChannels.Role.Host)
+        {
+            this._activeHostContext ??= gameContext;
+            return true;
+        }
+
+        return false;
     }
 
     private async ValueTask BroadcastGoldenAsync(IGameContext gameContext, string en, string vi)

@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using System.Collections.Concurrent;
+using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using HNMO.DataModel.Configuration;
@@ -162,8 +163,9 @@ public class PeriodicTasksOfSeveralServersTests
     [Test]
     public async Task WavesOfAnEventStayOnItsServerAsync()
     {
-        var (first, _) = CreateServer(0);
-        var (second, _) = CreateServer(1);
+        var sharedWorld = new InMemoryPersistenceContextProvider();
+        var (first, _) = CreateServer(0, sharedWorld);
+        var (second, _) = CreateServer(1, sharedWorld);
         var configuration = new S6EventsConfiguration { Enabled = true, LorenDeepEnabled = true, LmsEnabled = false, LorenDeepDailyTimes = [] };
         var plugIn = new S6EventsPlugIn { Configuration = configuration };
         var wave = Field<S6EventsPlugIn>("_lorenWave");
@@ -185,8 +187,9 @@ public class PeriodicTasksOfSeveralServersTests
     [Test]
     public async Task SeasonNineEventsTickOnTheFirstRunningServerAsync()
     {
-        var (first, _) = CreateServer(0);
-        var (second, _) = CreateServer(1);
+        var sharedWorld = new InMemoryPersistenceContextProvider();
+        var (first, _) = CreateServer(0, sharedWorld);
+        var (second, _) = CreateServer(1, sharedWorld);
         var now = new DateTime(2026, 12, 23, 3, 33, 0, DateTimeKind.Utc);
         var plugIn = new SeasonNineEventsPlugIn
         {
@@ -202,18 +205,157 @@ public class PeriodicTasksOfSeveralServersTests
                 InvasionManagerEnabled = false,
             },
         };
-        var lastTick = Field<SeasonNineEventsPlugIn>("_lastTickUtc");
+        var lastTick = (ConcurrentDictionary<byte, DateTime>)Field<SeasonNineEventsPlugIn>("_lastTickByServer").GetValue(plugIn)!;
         await plugIn.ExecuteTaskAsync(first).ConfigureAwait(false);
-        Assert.That(lastTick.GetValue(plugIn), Is.EqualTo(now));
+        Assert.That(lastTick[0], Is.EqualTo(now));
 
         var before = now;
         now = now.AddMinutes(1);
         await plugIn.ExecuteTaskAsync(second).ConfigureAwait(false);
-        Assert.That(lastTick.GetValue(plugIn), Is.EqualTo(before));
+        Assert.That(lastTick[0], Is.EqualTo(before));
+        Assert.That(lastTick.ContainsKey(1), Is.False);
 
         await first.DisposeAsync().ConfigureAwait(false);
         await plugIn.ExecuteTaskAsync(second).ConfigureAwait(false);
-        Assert.That(lastTick.GetValue(plugIn), Is.EqualTo(now));
+        Assert.That(lastTick[1], Is.EqualTo(now));
+    }
+
+    /// <summary>
+    /// For S6 events: channel 2 of 3 starts the event there and only there; a missing channel logs once with no event;
+    /// changing the channel mid-event keeps the running event on its original server.
+    /// </summary>
+    [Test]
+    public async Task S6EventsChannelSelectionAndMidEventChangeAsync()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"s6-channels-{Guid.NewGuid():N}.json");
+        try
+        {
+            var sharedWorld = new InMemoryPersistenceContextProvider();
+            var (ch1, log1) = CreateServer(0, sharedWorld);
+            var (ch2, _) = CreateServer(1, sharedWorld);
+            var (ch3, _) = CreateServer(2, sharedWorld);
+            var sydneyNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney"));
+            var due = sydneyNow.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+            // 1. Chosen channel is off: lowest channel logs once, no event starts.
+            var cfg = new S6EventsConfiguration
+            {
+                Enabled = true,
+                FileName = tempFile,
+                GameServerId = 5,
+                LmsEnabled = false,
+                LorenDeepEnabled = true,
+                LorenDeepDailyTimes = [due],
+            };
+            var plugIn = new S6EventsPlugIn { Configuration = cfg };
+            foreach (var server in new[] { ch1, ch2, ch3 })
+            {
+                await plugIn.ExecuteTaskAsync(server).ConfigureAwait(false);
+            }
+
+            Assert.That((bool)Field<S6EventsPlugIn>("_lorenActive").GetValue(plugIn)!, Is.False);
+            Assert.That(log1.Count(l => l.Contains("because its channel", StringComparison.Ordinal)), Is.EqualTo(1));
+
+            // 2. Channel 2 of 3 chosen: event starts on ch2 and only on ch2.
+            cfg.GameServerId = 1;
+            plugIn.ForceStart();
+            await plugIn.ExecuteTaskAsync(ch1).ConfigureAwait(false);
+            await plugIn.ExecuteTaskAsync(ch3).ConfigureAwait(false);
+            Assert.That((bool)Field<S6EventsPlugIn>("_lorenActive").GetValue(plugIn)!, Is.False);
+
+            await plugIn.ExecuteTaskAsync(ch2).ConfigureAwait(false);
+            Assert.That((bool)Field<S6EventsPlugIn>("_lorenActive").GetValue(plugIn)!, Is.True);
+            Assert.That(Field<S6EventsPlugIn>("_lorenHostContext").GetValue(plugIn), Is.SameAs(ch2));
+
+            // 3. Setting changed mid-event: running event stays on ch2 (wave 2 runs on ch2, not ch1).
+            cfg.GameServerId = 0;
+            Field<S6EventsPlugIn>("_lorenStartedUtc").SetValue(plugIn, DateTime.UtcNow.AddMinutes(-11));
+            plugIn.ForceStart();
+            await plugIn.ExecuteTaskAsync(ch1).ConfigureAwait(false);
+            Assert.That(Field<S6EventsPlugIn>("_lorenWave").GetValue(plugIn), Is.EqualTo(1));
+
+            await plugIn.ExecuteTaskAsync(ch2).ConfigureAwait(false);
+            Assert.That(Field<S6EventsPlugIn>("_lorenWave").GetValue(plugIn), Is.EqualTo(2));
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
+
+    /// <summary>
+    /// For Season 9 events: channel 2 of 3 starts the event there and only there; a missing channel logs once with no event;
+    /// changing the channel mid-event keeps the running event on its original server.
+    /// </summary>
+    [Test]
+    public async Task SeasonNineEventsChannelSelectionAndMidEventChangeAsync()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"s9-channels-{Guid.NewGuid():N}.json");
+        try
+        {
+            var sharedWorld = new InMemoryPersistenceContextProvider();
+            var (ch1, log1) = CreateServer(0, sharedWorld);
+            var (ch2, _) = CreateServer(1, sharedWorld);
+            var (ch3, _) = CreateServer(2, sharedWorld);
+            var now = new DateTime(2026, 12, 23, 3, 33, 0, DateTimeKind.Utc);
+            var sydneyNow = TimeZoneInfo.ConvertTimeFromUtc(now, TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney"));
+            var due = sydneyNow.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+            // 1. Chosen channel is off: lowest channel logs once, no event starts.
+            var cfg = new SeasonNineEventsConfiguration
+            {
+                Enabled = true,
+                FileName = tempFile,
+                GameServerId = 5,
+                AcheronGuardianEnabled = false,
+                ArcaBattleEnabled = false,
+                ChaosCastleSurvivalEnabled = true,
+                ChaosCastleSurvivalDailyTimes = [due],
+                TormentedSquareEnabled = false,
+                InvasionManagerEnabled = false,
+            };
+            var plugIn = new SeasonNineEventsPlugIn
+            {
+                IsSeasonNineRealm = () => true,
+                UtcNow = () => now,
+                Configuration = cfg,
+            };
+            foreach (var server in new[] { ch1, ch2, ch3 })
+            {
+                await plugIn.ExecuteTaskAsync(server).ConfigureAwait(false);
+            }
+
+            var active = (ConcurrentDictionary<string, DateTime>)Field<SeasonNineEventsPlugIn>("_activeDeadlinesUtc").GetValue(plugIn)!;
+            Assert.That(active.ContainsKey("ccs"), Is.False);
+            Assert.That(log1.Count(l => l.Contains("because its channel", StringComparison.Ordinal)), Is.EqualTo(1));
+
+            // 2. Channel 2 of 3 chosen: event starts on ch2 and only on ch2.
+            cfg.GameServerId = 1;
+            plugIn.ForceStart();
+            await plugIn.ExecuteTaskAsync(ch1).ConfigureAwait(false);
+            await plugIn.ExecuteTaskAsync(ch3).ConfigureAwait(false);
+            Assert.That(active.ContainsKey("ccs"), Is.False);
+
+            await plugIn.ExecuteTaskAsync(ch2).ConfigureAwait(false);
+            Assert.That(active.ContainsKey("ccs"), Is.True);
+            Assert.That(Field<SeasonNineEventsPlugIn>("_activeHostContext").GetValue(plugIn), Is.SameAs(ch2));
+
+            // 3. Setting changed mid-event: running event stays hosted on ch2, not stolen by ch1.
+            cfg.GameServerId = 0;
+            now = now.AddMinutes(1);
+            await plugIn.ExecuteTaskAsync(ch1).ConfigureAwait(false);
+            Assert.That(Field<SeasonNineEventsPlugIn>("_activeHostContext").GetValue(plugIn), Is.SameAs(ch2));
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
     }
 
     /// <summary>
@@ -299,7 +441,7 @@ public class PeriodicTasksOfSeveralServersTests
         return player;
     }
 
-    private static (GameServerContext Server, ConcurrentQueue<string> Log) CreateServer(byte id)
+    private static (GameServerContext Server, ConcurrentQueue<string> Log) CreateServer(byte id, InMemoryPersistenceContextProvider? world = null)
     {
         var log = new ConcurrentQueue<string>();
         var gameConfiguration = new BasicModel.GameConfiguration();
@@ -311,7 +453,7 @@ public class PeriodicTasksOfSeveralServersTests
             new Mock<IEventPublisher>().Object,
             new Mock<ILoginServer>().Object,
             new Mock<IFriendServer>().Object,
-            new InMemoryPersistenceContextProvider(),
+            world ?? new InMemoryPersistenceContextProvider(),
             mapInitializer,
             new ListLoggerFactory(log),
             new PlugInManager(new List<PlugInConfiguration>(), new NullLoggerFactory(), null, null),
@@ -319,6 +461,7 @@ public class PeriodicTasksOfSeveralServersTests
             new ConfigurationChangeMediator());
         mapInitializer.PlugInManager = server.PlugInManager;
         mapInitializer.PathFinderPool = server.PathFinderPool;
+        EventChannels.Register(server);
         return (server, log);
     }
 
