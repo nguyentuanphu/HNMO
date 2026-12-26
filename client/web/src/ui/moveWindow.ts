@@ -4,12 +4,8 @@
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { realmFeatures } from '../game/seasonNineClient.js';
 import { BATTLE_ZONE_WARP_INDEX, canWarp, loadWarps, offeredWarps, warpCost, warpLevel, type Warp, type WarpCheck } from '../game/warps.js';
-<<<<<<< HEAD
-import { fittedPanelScale, nativeTextPx, uiScale } from './nativeText.js';
-import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
-=======
 import { fittedPanelScale, panelTextPx, uiScale } from './nativeText.js';
->>>>>>> origin/main
+import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 interface Row { index: number; strife_text: string; map_name: string; req_level: string; req_zen: string; can_move: boolean; level_unmet: boolean; zen_unmet: boolean }
 interface MoveModel extends RmlModel {

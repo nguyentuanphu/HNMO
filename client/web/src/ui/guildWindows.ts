@@ -159,7 +159,7 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
         transformOrigin: 'left top',
       });
       this.scale = effective;
-      this.model.text_px = nativePx(effective);
+      this.model.text_px = panelTextPx(scale, this.doc.root);
       this.refresh();
       return;
     }

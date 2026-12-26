@@ -211,7 +211,7 @@ export class MyShopWindow extends ItemWindow<MyShopModel> {
       for (const type of ['keydown', 'keyup', 'keypress'] as const) field.addEventListener(type, (event) => event.stopPropagation());
     }
     if (!this.currencySelect) {
-      const host = this.doc.root.querySelector('.shop-btn')?.parentElement ?? this.doc.root.querySelector('#panel') ?? this.doc.root;
+      const host = this.doc.root.querySelector('.shop-btn')?.parentElement ?? this.doc.root;
       const sel = document.createElement('select');
       sel.id = 'hnmo_shop_currency';
       sel.setAttribute('data-testid', 'shop-currency-select');
@@ -228,19 +228,13 @@ export class MyShopWindow extends ItemWindow<MyShopModel> {
     }
     this.syncCurrencyOptions(this.currencyOptions);
     if (!this.offTradeBtn) {
-      const host = this.doc.root.querySelector('.shop-btn')?.parentElement ?? this.doc.root.querySelector('#panel') ?? this.doc.root;
+      const host = this.doc.root.querySelector('.shop-btn')?.parentElement ?? this.doc.root;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.id = 'hnmo_offtrade_btn';
       btn.addEventListener('click', (event) => { event.stopPropagation(); this.onOffTrade?.(); });
       host.appendChild(btn);
       this.offTradeBtn = btn;
-    }
-    if (this.doc.seasonNine && !this.doc.root.querySelector('.s9-shop-name-label')) {
-      const lbl = document.createElement('span');
-      lbl.className = 's9-shop-name-label';
-      lbl.textContent = currentLanguage() === 'vi' ? 'Tên' : 'Name';
-      this.doc.$('#panel')?.appendChild(lbl);
     }
     this.setStoreOpenState(this.storeOpenState);
   }
@@ -322,8 +316,6 @@ export class PurchaseShopWindow extends ItemWindow<PurchaseModel> {
   /** The store's items by the seller's inventory slot. */
   readonly stock = new Map<number, Item>();
   onBuy?: (slot: number, item: Item) => void;
-  private currencyBadge: HTMLDivElement | null = null;
-  private currencyLabel = ZEN_OPTION.label;
 
   constructor({ inventory, picked, onClose }: { inventory: Inventory; picked: PickedItem; onClose: () => void }) {
     const T = SHOP_TEXT;
@@ -334,31 +326,6 @@ export class PurchaseShopWindow extends ItemWindow<PurchaseModel> {
       all_item_trading_line: T.allItemTrading, zen_only_line: T.zenOnly, purchase_shop_exit_click: () => onClose(),
     };
     super({ inventory, picked, documentName: 'purchase_shop', grid: STORE_GRID, storage: PURCHASE_STORAGE, model });
-  }
-
-  override async open(parent: HTMLElement): Promise<void> {
-    const wasOpen = this.isOpen;
-    await super.open(parent);
-    if (wasOpen || !this.doc) return;
-    const panel = this.doc.$('#panel');
-    if (this.doc.seasonNine && panel && !panel.querySelector('.s9-shop-name-label')) {
-      const lbl = document.createElement('span');
-      lbl.className = 's9-shop-name-label';
-      lbl.textContent = currentLanguage() === 'vi' ? 'Tên' : 'Name';
-      panel.appendChild(lbl);
-    }
-    if (panel && !this.currencyBadge) {
-      const badge = document.createElement('div');
-      badge.id = 'hnmo_purchase_currency';
-      badge.textContent = this.currencyLabel;
-      panel.appendChild(badge);
-      this.currencyBadge = badge;
-    }
-  }
-
-  setCurrencyLabel(label: string): void {
-    this.currencyLabel = label;
-    if (this.currencyBadge) this.currencyBadge.textContent = label;
   }
 
   override get items(): Map<number, Item> { return this.stock; }

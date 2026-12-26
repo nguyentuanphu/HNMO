@@ -6,7 +6,7 @@ import { anchorPath, type FrameArt, type FrameRect, type FrameText, type SeasonN
 import { seasonNineFrame, seasonNinePart } from './seasonNinePictures.js';
 
 /** The windows the web draws from their frames so far; any other keeps the look it has. */
-const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'character_info', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'my_shop', 'purchase_shop', 'mix_inventory', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window']);
+const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window']);
 
 /** One unit of the frames' canvas (768 high) in reference pixels (480 high). */
 export const SEASON_NINE_UNIT = 480 / 768;
@@ -154,18 +154,8 @@ const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
 .s9w-storage:has(#btn_expand.hidden) #btn_insert { left: 38.5px !important; }
 .s9w-storage:has(#btn_expand.hidden) #btn_take { left: 123.5px !important; }
 .s9w-storage:has(#btn_expand.hidden) #btn_lock { left: 208.5px !important; }
-/* Character stat labels: give the label room toward the right-aligned value so all five stay one readable size. */
-.s9w-character_info .attr-label { width: 74px !important; }
-.s9w-character_info .attr-value { left: 108px !important; width: 32px !important; text-align: right !important; }
 .s9w-party_info :is(#title, .party-name, .party-map, .party-coord, .party-hp-text, .party-empty-msg) { font-size: 11px !important; }
 .s9w-friend_shell .actions .btn { font-size: 6.875px !important; padding: 0 1px !important; letter-spacing: -0.3px !important; }
-.s9w-my_shop, .s9w-purchase_shop { height: 428px !important; background: #0d0a08 !important; box-sizing: border-box !important; }
-.s9-shop-name-label { position: absolute; left: 74px; top: 89px; font-size: 12px; line-height: 15px; color: #ffe0a0; pointer-events: none; }
-.s9w-my_shop #hnmo_shop_currency, .s9w-my_shop #hnmo_offtrade_btn, .s9w-purchase_shop #hnmo_purchase_currency { position: absolute; top: 242px !important; }
-.s9w-my_shop #hnmo_shop_currency, .s9w-purchase_shop #hnmo_purchase_currency { left: 22px !important; width: 68px !important; height: 22px !important; line-height: 20px !important; font-size: 11px !important; color: #e8e0d0 !important; background: rgba(16, 12, 8, 0.85) !important; border: 1px solid #6b5432 !important; text-align: center; box-sizing: border-box; }
-.s9w-my_shop #hnmo_offtrade_btn { right: 22px !important; }
-:is(.s9w-my_shop, .s9w-purchase_shop) #shop_notice { display: block !important; position: absolute !important; left: 18px !important; top: 274px !important; width: 291px !important; height: 140px !important; padding: 6px 8px !important; box-sizing: border-box !important; overflow-y: auto !important; background: rgba(10, 8, 6, 0.9) !important; border: 1px solid #4a3a22 !important; color: #e8e0d0 !important; font-size: 11px !important; line-height: 14px !important; }
-:is(.s9w-my_shop, .s9w-purchase_shop) .notice-warning { color: #ff5544 !important; }
 .s9w-move_command #list_box { overflow-y: auto !important; overflow-x: hidden !important; }
 .s9w-generic_confirm_dialog .s9-button { display: flex !important; align-items: center !important; justify-content: center !important; padding: 0 !important; }
 .s9w-option_window .opt-nav { gap: 2px !important; }
