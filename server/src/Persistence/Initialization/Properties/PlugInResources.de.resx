@@ -1101,4 +1101,8 @@
   <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
     <value>Verschiebt die Chancen der Fruchtstufen (0 bis 4) der Fruchtkombination aus dem Code in eine Tabelle, die im Admin-Panel geändert werden kann. Die Chancen bleiben gleich.</value>
   </data>
+  <data name="HolidayBoxContentsUpdatePlugInSeason6_Name" xml:space="preserve"><value>Feiertagsbox-Inhalte (S6.3/S9/Arena)</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInSeason6_Description" xml:space="preserve"><value>Fügt Standardinhalte für leere Feiertagsboxen, Feuerwerk, Glücksbeutel, GM-Geschenk und Saison-9-Boxen hinzu.</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInClassic_Name" xml:space="preserve"><value>Feiertagsbox-Inhalte (Klassisch 0.97d)</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInClassic_Description" xml:space="preserve"><value>Fügt Standardinhalte für leere klassische Feiertagsboxen (Knaller und Olivenzweig) hinzu.</value></data>
 </root>

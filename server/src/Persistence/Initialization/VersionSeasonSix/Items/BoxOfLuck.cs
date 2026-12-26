@@ -41,6 +41,7 @@ internal class BoxOfLuck : InitializerBase
         this.CreateFireCracker();
         this.CreateCherryBlossomBox();
         this.CreateGameMasterPresentBox();
+        Updates.HolidayBoxContentsSeeder.Seed(this.Context, this.GameConfiguration, isClassic: false);
     }
 
     /// <summary>

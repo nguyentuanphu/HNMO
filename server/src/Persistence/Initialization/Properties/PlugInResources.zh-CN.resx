@@ -628,4 +628,8 @@
   <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
     <value>将果实合成的果实等级（0 到 4）概率从代码移到可在管理面板中修改的表格中。概率保持不变。</value>
   </data>
+  <data name="HolidayBoxContentsUpdatePlugInSeason6_Name" xml:space="preserve"><value>节日礼盒内容（S6.3/S9/竞技场）</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInSeason6_Description" xml:space="preserve"><value>为空的节日礼盒、烟花、幸运袋、GM礼盒和S9礼盒填充默认掉落内容。</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInClassic_Name" xml:space="preserve"><value>节日礼盒内容（经典 0.97d）</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInClassic_Description" xml:space="preserve"><value>为空的经典节日礼盒（烟花和爱之橄榄）填充默认掉落内容。</value></data>
 </root>

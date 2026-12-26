@@ -3109,4 +3109,6 @@
   <data name="ActivityLogPlugIn_Description" xml:space="preserve">
     <value>Ghi lại giao dịch, nhặt/rơi đồ giá trị, xoay máy Chaos, cửa hàng NPC, cửa hàng riêng và Chợ vật phẩm.</value>
   </data>
+  <data name="HolidayGiftsPlugIn_Name" xml:space="preserve"><value>Quà lễ hội</value></data>
+  <data name="HolidayGiftsPlugIn_Description" xml:space="preserve"><value>Lập lịch rớt hộp quà lễ hội từ quái vật theo mùa.</value></data>
 </root>

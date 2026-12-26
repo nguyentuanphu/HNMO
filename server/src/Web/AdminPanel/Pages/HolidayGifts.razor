@@ -1,0 +1,219 @@
+@page "/holiday-gifts"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using System.Globalization
+@using HNMO.DataModel.Configuration
+@using HNMO.GameLogic.PlugIns.HolidayGifts
+@using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.Shared.Components.GamePictures
+
+<AdminPageTitle>@L("Holiday gifts", "Quà lễ hội")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Holiday gifts", "Quà lễ hội")" />
+
+<h1>@L("Holiday gifts", "Quà lễ hội")</h1>
+<PageHelp Text="@L("Turn holiday box drops on or off per gift, set drop rates, maps and dates, edit box contents, or give gifts and launch fireworks now.", "Bật/tắt rớt hộp quà theo từng loại, chỉnh tỉ lệ, bản đồ và ngày áp dụng, sửa vật phẩm trong hộp hoặc tặng quà và bắn pháo hoa ngay.")" />
+
+@if (!string.IsNullOrEmpty(this._statusMessage))
+{
+    <div class="alert alert-success" role="status" id="holiday-gifts-status">@this._statusMessage</div>
+}
+@if (!string.IsNullOrEmpty(this._errorMessage))
+{
+    <div class="alert alert-danger" role="alert" id="holiday-gifts-error">@this._errorMessage</div>
+}
+
+@if (this._pendingGive is { } givePreview)
+{
+    <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2" role="region" id="holiday-give-confirm-box">
+        <div>
+            <strong>@L("Confirm giving holiday gift", "Xác nhận tặng quà lễ hội"):</strong>
+            @L(
+                $"{givePreview.GiftName} · {givePreview.OnlineCount} online player(s) · 1 piece each · bound to player · valid 7 days.",
+                $"{givePreview.GiftName} · {givePreview.OnlineCount} người chơi đang online · mỗi người 1 phần · gắn theo nhân vật · hạn nhận 7 ngày.")
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-primary" id="holiday-give-confirm-btn" disabled="@this._confirmBusy" @onclick="this.ConfirmGiveNowAsync">
+                @(this._confirmBusy ? L("Sending...", "Đang gửi...") : L("Confirm send", "Xác nhận gửi"))
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@this._confirmBusy" @onclick="() => this._pendingGive = null">
+                @L("Cancel", "Hủy")
+            </button>
+        </div>
+    </div>
+}
+
+@if (this._pendingEvent is { } evPreview)
+{
+    <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2" role="region" id="holiday-event-confirm-box">
+        <div>
+            <strong>@L("Confirm starting mini-game", "Xác nhận mở mini-game"):</strong>
+            @L($"Start {evPreview.Label} on the running game server now?", $"Bắt đầu {evPreview.Label} trên máy chủ game ngay bây giờ?")
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-success" id="holiday-event-confirm-btn" disabled="@this._confirmBusy" @onclick="this.ConfirmStartMiniGameAsync">
+                @(this._confirmBusy ? L("Starting...", "Đang mở...") : L("Confirm start", "Xác nhận mở"))
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@this._confirmBusy" @onclick="() => this._pendingEvent = null">
+                @L("Cancel", "Hủy")
+            </button>
+        </div>
+    </div>
+}
+
+@if (this._loading)
+{
+    <p>@L("Loading...", "Đang tải...")</p>
+}
+else
+{
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <button type="button" class="btn btn-primary" id="holiday-gifts-save" disabled="@this._saving" @onclick="this.SaveAsync">
+            @(this._saving ? L("Saving...", "Đang lưu...") : L("Save", "Lưu"))
+        </button>
+        <a class="btn btn-outline-secondary" href="edit-item-drops">@L("Edit box contents & rates", "Sửa vật phẩm & tỉ lệ trong hộp")</a>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header"><strong>@L("Holiday gifts & boxes", "Danh sách quà lễ hội")</strong></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0" id="holiday-gifts-table">
+                <thead>
+                    <tr>
+                        <th>@L("Gift", "Quà")</th>
+                        <th>@L("Monster drop", "Rớt từ quái")</th>
+                        <th>@L("Rate (%)", "Tỉ lệ (%)")</th>
+                        <th>@L("Maps", "Bản đồ")</th>
+                        <th>@L("First day", "Từ ngày")</th>
+                        <th>@L("Last day", "Đến ngày")</th>
+                        <th>@L("Actions", "Thao tác")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in this._rows)
+                    {
+                        <tr data-gift-key="@row.Item.Key">
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <GamePicture Kind="GamePictureKind.Item" Group="@row.Item.Group" Number="@row.Item.Number" Size="36" />
+                                    <div>
+                                        <div class="fw-semibold">@row.DisplayName</div>
+                                        @if (row.IsEmptyBox)
+                                        {
+                                            <div class="small text-warning">@L("Empty box — fill contents in Item Drops first", "Hộp trống — hãy thêm vật phẩm ở mục Rớt đồ trước")</div>
+                                        }
+                                        else if (!string.IsNullOrEmpty(row.Summary))
+                                        {
+                                            <div class="small text-muted">@row.Summary</div>
+                                        }
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="form-check form-switch">
+                                    <input type="checkbox"
+                                           class="form-check-input"
+                                           disabled="@row.IsEmptyBox"
+                                           @bind="row.Rule.Enabled" />
+                                </div>
+                            </td>
+                            <td style="min-width: 100px;">
+                                <input type="number" class="form-control form-control-sm @(row.RateError is not null ? "is-invalid" : string.Empty)" min="0" max="100" step="0.1"
+                                       disabled="@(!row.Rule.Enabled || row.IsEmptyBox)"
+                                       @bind="row.Rule.DropRatePercent" />
+                                @if (row.RateError is not null)
+                                {
+                                    <div class="invalid-feedback d-block">@row.RateError</div>
+                                }
+                            </td>
+                            <td style="min-width: 180px;">
+                                <details>
+                                    <summary class="small">@this.FormatMapSummary(row)</summary>
+                                    <div class="border rounded p-2 mt-1 bg-body" style="max-height: 160px; overflow-y: auto;">
+                                        @foreach (var map in this._maps)
+                                        {
+                                            var selected = row.Rule.MapNumbers.Contains(map.Number);
+                                            <label class="d-flex align-items-center gap-1 small mb-1">
+                                                <input type="checkbox"
+                                                       checked="@selected"
+                                                       disabled="@(!row.Rule.Enabled || row.IsEmptyBox)"
+                                                       @onchange="(e) => this.ToggleMap(row, map.Number, e)" />
+                                                <span>@map.Name</span>
+                                            </label>
+                                        }
+                                    </div>
+                                </details>
+                            </td>
+                            <td>
+                                <input type="date" class="form-control form-control-sm"
+                                       disabled="@(!row.Rule.Enabled || row.IsEmptyBox)"
+                                       value="@row.Rule.FirstDay"
+                                       @onchange="(e) => row.Rule.FirstDay = e.Value?.ToString()" />
+                            </td>
+                            <td>
+                                <input type="date" class="form-control form-control-sm @(row.DateError is not null ? "is-invalid" : string.Empty)"
+                                       disabled="@(!row.Rule.Enabled || row.IsEmptyBox)"
+                                       value="@row.Rule.LastDay"
+                                       @onchange="(e) => row.Rule.LastDay = e.Value?.ToString()" />
+                                @if (row.DateError is not null)
+                                {
+                                    <div class="invalid-feedback d-block">@row.DateError</div>
+                                }
+                            </td>
+                            <td>
+                                <div class="d-flex flex-wrap gap-1">
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-primary"
+                                            disabled="@(this._givingKey == row.Item.Key)"
+                                            @onclick="() => this.PreviewGiveNowAsync(row)">
+                                        @L("Give now", "Tặng ngay")
+                                    </button>
+                                    <a class="btn btn-sm btn-outline-secondary" href="@($"edit-item-drops?filter={Uri.EscapeDataString(row.FilterName)}")">@L("Contents", "Vật phẩm")</a>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header"><strong>@L("Fireworks & Mini-games", "Pháo hoa & Mini-game")</strong></div>
+        <div class="card-body d-flex flex-column gap-3">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                    <strong>@L("Fireworks", "Pháo hoa")</strong>
+                    <div class="small text-muted">@L("Launches celebratory fireworks around every online player right now.", "Bắn pháo hoa chúc mừng quanh tất cả người chơi đang online ngay lập tức.")</div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="holiday-fireworks-btn" @onclick="() => this.LaunchFireworksAsync(false)">
+                        @L("Launch fireworks", "Bắn pháo hoa")
+                    </button>
+                    <button type="button" class="btn btn-outline-danger btn-sm" id="holiday-xmas-fireworks-btn" @onclick="() => this.LaunchFireworksAsync(true)">
+                        @L("Launch Christmas fireworks", "Bắn pháo hoa Giáng sinh")
+                    </button>
+                </div>
+            </div>
+
+            @if (this._events.Count > 0)
+            {
+                <hr class="my-1" />
+                <div>
+                    <strong>@L("Start a mini-game", "Mở mini-game")</strong>
+                    <div class="small text-muted mb-2">@L("Starts the selected mini-game on the running game server immediately.", "Bắt đầu mini-game đã chọn trên máy chủ game đang chạy ngay lập tức.")</div>
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach (var ev in this._events)
+                        {
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-success"
+                                    disabled="@(!ev.Enabled || ev.Active)"
+                                    @onclick="() => this.PreviewStartMiniGameAsync(ev)">
+                                @ev.Label
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}

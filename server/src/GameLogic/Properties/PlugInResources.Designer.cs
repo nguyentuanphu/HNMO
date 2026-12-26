@@ -6998,5 +6998,10 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized Player activity log description.</summary>
         public static string ActivityLogPlugIn_Description => ResourceManager.GetString("ActivityLogPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized HolidayGiftsPlugIn_Name text.</summary>
+        public static string HolidayGiftsPlugIn_Name => ResourceManager.GetString("HolidayGiftsPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HolidayGiftsPlugIn_Description text.</summary>
+        public static string HolidayGiftsPlugIn_Description => ResourceManager.GetString("HolidayGiftsPlugIn_Description", resourceCulture)!;
     }
 }

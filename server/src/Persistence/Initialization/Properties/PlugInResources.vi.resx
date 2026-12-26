@@ -1035,4 +1035,8 @@
   <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
     <value>Chuyển tỉ lệ các cấp trái cây (0 đến 4) khi ghép trái cây từ mã nguồn vào một bảng chỉnh được trong trang quản trị. Tỉ lệ giữ nguyên.</value>
   </data>
+  <data name="HolidayBoxContentsUpdatePlugInSeason6_Name" xml:space="preserve"><value>Nội dung hộp quà lễ hội (S6.3/S9/Đấu trường)</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInSeason6_Description" xml:space="preserve"><value>Thêm tỉ lệ rớt mặc định cho các hộp quà lễ hội còn trống, pháo hoa, túi may mắn, Quà GM và hộp Season 9.</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInClassic_Name" xml:space="preserve"><value>Nội dung hộp quà lễ hội (Cổ điển 0.97d)</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInClassic_Description" xml:space="preserve"><value>Thêm tỉ lệ rớt mặc định cho các hộp quà Cổ điển còn trống (Pháo hoa và Nhành Ô-liu).</value></data>
 </root>

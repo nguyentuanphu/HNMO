@@ -1,0 +1,99 @@
+// <copyright file="HolidayBoxContentsTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Persistence.Initialization.Tests;
+
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic;
+using HNMO.Persistence.Initialization.Updates;
+using HNMO.Persistence.InMemory;
+using Microsoft.Extensions.Logging.Abstractions;
+
+/// <summary>
+/// Verifies holiday box contents (as-110) across Season 6.3 and Classic, rate sums, and host-customization preservation.
+/// </summary>
+[TestFixture]
+internal class HolidayBoxContentsTests
+{
+    [Test]
+    public async Task SeasonSix_And_Classic_SeedExpectedBoxes_And_PreserveHostEditsAsync()
+    {
+        var s6Provider = new InMemoryPersistenceContextProvider();
+        var s6Init = new VersionSeasonSix.DataInitialization(s6Provider, new NullLoggerFactory());
+        await s6Init.CreateInitialDataAsync(1, false).ConfigureAwait(false);
+
+        using var s6Ctx = s6Provider.CreateNewConfigurationContext();
+        var s6Config = (await s6Ctx.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+
+        // GM Gift 14,52
+        var gmGift = s6Config.Items.First(i => i.Group == 14 && i.Number == 52);
+        Assert.That(gmGift.DropItems.Sum(d => d.Chance), Is.EqualTo(1.0).Within(0.001));
+
+        // Firecracker 14,63; Christmas Star 14,51; Christmas Firecracker 14,99
+        foreach (var num in new short[] { 63, 51, 99 })
+        {
+            var box = s6Config.Items.First(i => i.Group == 14 && i.Number == num);
+            Assert.That(box.DropItems.Sum(d => d.Chance), Is.EqualTo(1.0).Within(0.001));
+            Assert.That(box.DropItems.Any(d => d.ItemType == SpecialItemType.Money), Is.True);
+        }
+
+        // 14,11 +4 Olive of Love, +14 Blue Pouch, +15 Red Pouch
+        var box11 = s6Config.Items.First(i => i.Group == 14 && i.Number == 11);
+        foreach (var lvl in new byte[] { 4, 14, 15 })
+        {
+            var groups = box11.DropItems.Where(d => d.SourceItemLevel == lvl).ToList();
+            Assert.That(groups.Sum(d => d.Chance), Is.EqualTo(1.0).Within(0.001), $"14,11 +{lvl}");
+        }
+
+        // Roll GM Gift 2,000 times via DefaultDropGenerator
+        var gen = new DefaultDropGenerator(s6Config, Rand.GetRandomizer());
+        int items = 0, zen = 0;
+        for (int i = 0; i < 2000; i++)
+        {
+            var (item, money, _) = gen.GenerateItemDrop(gmGift.DropItems);
+            if (item is not null)
+            {
+                items++;
+            }
+
+            if (money is not null)
+            {
+                zen++;
+            }
+        }
+
+        Assert.That(items, Is.GreaterThan(200));
+        Assert.That(zen, Is.GreaterThan(1400));
+
+        // Classic: 14,63 and 14,11 +4 present; 14,11 +14/+15 and 14,52/51/99 empty
+        var classicProvider = new InMemoryPersistenceContextProvider();
+        var classicInit = new Version097d.DataInitialization(classicProvider, new NullLoggerFactory());
+        await classicInit.CreateInitialDataAsync(1, false).ConfigureAwait(false);
+
+        using var classicCtx = classicProvider.CreateNewConfigurationContext();
+        var classicConfig = (await classicCtx.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        var classic11 = classicConfig.Items.First(i => i.Group == 14 && i.Number == 11);
+        Assert.That(classic11.DropItems.Any(d => d.SourceItemLevel == 4), Is.True);
+        Assert.That(classic11.DropItems.Any(d => d.SourceItemLevel == 14), Is.False);
+        Assert.That(classic11.DropItems.Any(d => d.SourceItemLevel == 15), Is.False);
+        Assert.That(classicConfig.Items.First(i => i.Group == 14 && i.Number == 52).DropItems, Is.Empty);
+
+        // Host-customized box is preserved by update plugin
+        var customBox = s6Config.Items.First(i => i.Group == 14 && i.Number == 52);
+        customBox.DropItems.Clear();
+        var hostGroup = s6Ctx.CreateNew<ItemDropItemGroup>();
+        hostGroup.Chance = 1.0;
+        hostGroup.ItemType = SpecialItemType.Money;
+        hostGroup.MoneyAmount = 777;
+        customBox.DropItems.Add(hostGroup);
+
+        HolidayBoxContentsSeeder.Seed(s6Ctx, s6Config, isClassic: false);
+        Assert.That(customBox.DropItems, Has.Count.EqualTo(1));
+        Assert.That(((ItemDropItemGroup)customBox.DropItems.First()).MoneyAmount, Is.EqualTo(777));
+    }
+}

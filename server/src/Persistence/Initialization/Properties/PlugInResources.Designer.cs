@@ -1574,5 +1574,17 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized DropGroupDescriptionsUpdatePlugIn_Description text.</summary>
         public static string DropGroupDescriptionsUpdatePlugIn_Description => ResourceManager.GetString("DropGroupDescriptionsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HolidayBoxContentsUpdatePlugInSeason6_Name text.</summary>
+        public static string HolidayBoxContentsUpdatePlugInSeason6_Name => ResourceManager.GetString("HolidayBoxContentsUpdatePlugInSeason6_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HolidayBoxContentsUpdatePlugInSeason6_Description text.</summary>
+        public static string HolidayBoxContentsUpdatePlugInSeason6_Description => ResourceManager.GetString("HolidayBoxContentsUpdatePlugInSeason6_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HolidayBoxContentsUpdatePlugInClassic_Name text.</summary>
+        public static string HolidayBoxContentsUpdatePlugInClassic_Name => ResourceManager.GetString("HolidayBoxContentsUpdatePlugInClassic_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HolidayBoxContentsUpdatePlugInClassic_Description text.</summary>
+        public static string HolidayBoxContentsUpdatePlugInClassic_Description => ResourceManager.GetString("HolidayBoxContentsUpdatePlugInClassic_Description", resourceCulture)!;
     }
 }
