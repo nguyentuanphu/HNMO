@@ -87,6 +87,8 @@ public partial class SystemConfiguration
         Name = nameof(Resources.SystemConfiguration_TimeZoneId_Name),
         Description = nameof(Resources.SystemConfiguration_TimeZoneId_Description),
         ResourceType = typeof(Resources))]
+    // Nothing reads it (the time zone of the server is a setting of the host settings), so it is not shown; a saved value stays.
+    [System.ComponentModel.Browsable(false)]
     public string? TimeZoneId { get; set; }
 
     /// <summary>
