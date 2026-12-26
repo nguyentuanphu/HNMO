@@ -197,7 +197,7 @@ public sealed class AdminPanelConsolidationTests
     [Test]
     public async Task BotsSettingsLimitsAHostWithoutAccountAsync()
     {
-        BotLimit.LinkCheck = () => false;
+        BotLimit.MaximumForTests = () => 10;
         try
         {
             var provider = new InMemoryPersistenceContextProvider();
@@ -232,7 +232,7 @@ public sealed class AdminPanelConsolidationTests
         }
         finally
         {
-            BotLimit.LinkCheck = () => true;
+            BotLimit.MaximumForTests = () => null;
         }
     }
 
@@ -279,6 +279,19 @@ public sealed class AdminPanelConsolidationTests
         page.Find("#bots-allow-anc").Change(false);
         page.Find("#bots-auto-wings").Change(true);
         page.Find("#bots-include-load").Change(false);
+
+        // Selling is off until the host wants it.
+        Assert.That(page.Find("#bots-stores").HasAttribute("checked"), Is.False);
+        page.Find("#bots-stores").Change(true);
+        page.Find("#bots-purchases").Change("500");
+
+        // These are on without a saved value.
+        foreach (var id in new[] { "#bots-long-talks", "#bots-team-play", "#bots-careful", "#bots-nature", "#bots-answers", "#bots-guilds" })
+        {
+            Assert.That(page.Find(id).HasAttribute("checked"), Is.True, id);
+            page.Find(id).Change(false);
+        }
+
         await page.Find("#bots-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
 
         page.WaitForAssertion(() =>
@@ -293,6 +306,14 @@ public sealed class AdminPanelConsolidationTests
             Assert.That(json["AllowAncientGear"]?.GetValue<bool>(), Is.False);
             Assert.That(json["AutoEquipMilestoneWings"]?.GetValue<bool>(), Is.True);
             Assert.That(json["IncludeBotsInLoadIndicators"]?.GetValue<bool>(), Is.False);
+            Assert.That(json["AnswerPlayers"]?.GetValue<bool>(), Is.False);
+            Assert.That(json["LongConversations"]?.GetValue<bool>(), Is.False);
+            Assert.That(json["TeamPlay"]?.GetValue<bool>(), Is.False);
+            Assert.That(json["CarefulFighting"]?.GetValue<bool>(), Is.False);
+            Assert.That(json["OwnNature"]?.GetValue<bool>(), Is.False);
+            Assert.That(json["PersonalStores"]?.GetValue<bool>(), Is.True);
+            Assert.That(json["MaximumPurchasesPerDay"]?.GetValue<int>(), Is.EqualTo(100));
+            Assert.That(json["BotGuilds"]?.GetValue<bool>(), Is.False);
 
             var cfgSource = bunit.Services.GetRequiredService<IDataSource<GameConfiguration>>();
             var typedCfg = row.GetConfiguration<BotConfiguration>(new ByDataSourceReferenceHandler(cfgSource));

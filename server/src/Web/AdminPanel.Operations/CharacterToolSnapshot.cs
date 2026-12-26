@@ -26,6 +26,7 @@ namespace HNMO.Web.AdminPanel.Operations;
 /// <param name="Energy">Base Energy.</param>
 /// <param name="Leadership">Base Leadership.</param>
 /// <param name="Zen">Inventory Zen.</param>
+/// <param name="MasterSkillCount">Count of learned master skills.</param>
 public sealed record CharacterToolSnapshot(
     Guid CharacterId,
     string CharacterName,
@@ -47,4 +48,5 @@ public sealed record CharacterToolSnapshot(
     int Vitality,
     int Energy,
     int Leadership,
-    int Zen);
+    int Zen,
+    int MasterSkillCount = 0);

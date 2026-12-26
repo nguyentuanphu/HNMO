@@ -236,7 +236,7 @@ public sealed class WebsiteAndOverviewAdmissionTests
         }
 
         public LicenseStatusInfo GetLicenseStatus(string? configuredPath) => new(10, "Default license", "M", "license.hnmo", false);
-        public Task<string> SaveLicenseFileAsync(string? configuredPath, byte[] content, CancellationToken cancellationToken = default) => Task.FromResult("license.hnmo");
+        public Task SaveLicenseAsync(byte[] content, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class FakeRestartService : IServerRestartService

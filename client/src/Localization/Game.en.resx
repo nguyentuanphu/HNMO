@@ -1621,6 +1621,10 @@
     <value>Only save the password on a PC you trust.</value>
     <comment>Login screen: warning under the remember-password checkbox.</comment>
   </data>
+  <data name="LoginCredentialAsciiOnly" xml:space="preserve">
+    <value>Account name uses only A-Z and 0-9; password uses only unaccented characters (turn off Vietnamese typing).</value>
+    <comment>Login screen: warning shown when a disallowed or accented character is typed.</comment>
+  </data>
   <data name="LoginSavePasswordWarningTitle" xml:space="preserve">
     <value>WARNING!!!</value>
     <comment>Remember-password confirmation dialog: header.</comment>

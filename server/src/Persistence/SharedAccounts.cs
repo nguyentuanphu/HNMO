@@ -322,6 +322,12 @@ public static class SharedAccountHealth
 /// <summary>The shared account store of this program; <c>null</c> in a Season 6.3 program, which owns the accounts.</summary>
 public static class SharedAccountStore
 {
-    /// <summary>Gets or sets the store (set at start-up by a Season 9 program).</summary>
-    public static ISharedAccountStore? Current { get; set; }
+    private static ISharedAccountStore? _current;
+
+    /// <summary>Gets or sets the store (set at start-up by a Season 9 program). A test world has none.</summary>
+    public static ISharedAccountStore? Current
+    {
+        get => HNMO.Interfaces.TestWorldScope.Current is null ? _current : null;
+        set => _current = value;
+    }
 }

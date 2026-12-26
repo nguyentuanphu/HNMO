@@ -105,6 +105,18 @@ public class BufferNpcPageTests
         Assert.That(page.Saved.MaxResets, Is.EqualTo(-1));
     }
 
+    /// <summary>A season whose characters get further than level 1,000 can use such a level; it isn't cut without a word.</summary>
+    [Test]
+    public void AHighLevelIsSavedAsTyped()
+    {
+        using var page = CreatePage();
+        page.Game.MaximumLevel = 1500;
+        var cut = page.Render<BufferNpc>("#buf-save");
+        cut.Find("#buf-maxlevel").Change("1200");
+        page.Save(cut, "#buf-save");
+        Assert.That(page.Saved.MaxLevel, Is.EqualTo(1200));
+    }
+
     private static EasyPageHarness<IPlayerTalkToNpcPlugIn, BufferNpcPlugIn, BufferNpcConfiguration> CreatePage() =>
         new(_ => new BufferNpcConfiguration { MaxLevel = 90, MaxResets = 3, DurationSeconds = 77, ZenCost = 5, NpcNumbers = [9999], BuffEffectNumbers = [777, 2, 1] });
 }

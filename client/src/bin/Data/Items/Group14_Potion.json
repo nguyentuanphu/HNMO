@@ -2382,6 +2382,7 @@
       "width": 1,
       "height": 1,
       "tradable": false,
+      "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
       "repairable": false,
@@ -3664,7 +3665,6 @@
       "width": 1,
       "height": 1,
       "tradable": false,
-      "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
       "repairable": false
@@ -4615,7 +4615,8 @@
         "de": "Goblin-Goldmünze",
         "es": "Moneda de Oro de Duendes",
         "pl": "Złota moneta goblina",
-        "pt": "Moeda dourada do goblin"
+        "pt": "Moeda dourada do goblin",
+        "vi": "Đồng Vàng Goblin"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5849,7 +5850,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -5862,7 +5862,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -5875,7 +5874,6 @@
       },
       "width": 1,
       "height": 2,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -5888,7 +5886,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -5901,7 +5898,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -5914,7 +5910,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -5927,7 +5922,6 @@
       },
       "width": 1,
       "height": 2,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -5940,7 +5934,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -5953,7 +5946,6 @@
       },
       "width": 1,
       "height": 4,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -5993,7 +5985,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6006,7 +5997,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6019,7 +6009,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6032,7 +6021,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6045,7 +6033,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6058,7 +6045,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6071,7 +6057,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6084,7 +6069,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6097,7 +6081,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6110,7 +6093,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6123,7 +6105,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6136,7 +6117,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6149,7 +6129,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6243,7 +6222,6 @@
       "width": 1,
       "height": 1,
       "tradable": false,
-      "droppable": false,
       "storable": false,
       "sellable": false
     },
@@ -6256,7 +6234,6 @@
       "width": 1,
       "height": 1,
       "tradable": false,
-      "droppable": false,
       "storable": false,
       "sellable": false
     },
@@ -6595,7 +6572,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "storable": false,
       "sellable": false
     },
@@ -6728,8 +6704,7 @@
         "zh-CN": "部下之礼"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 256,
@@ -6740,8 +6715,7 @@
         "zh-CN": "骑士之礼"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 257,
@@ -6752,8 +6726,7 @@
         "zh-CN": "高阶骑士之礼"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 258,
@@ -6764,8 +6737,7 @@
         "zh-CN": "小恶魔宝箱"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 259,
@@ -6776,8 +6748,7 @@
         "zh-CN": "恶魔宝箱"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 260,
@@ -6788,8 +6759,7 @@
         "zh-CN": "高阶恶魔宝箱"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 261,
@@ -6800,8 +6770,7 @@
         "zh-CN": "卫兵宝箱"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 262,
@@ -6812,8 +6781,7 @@
         "zh-CN": "卫队长宝箱"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 263,
@@ -6824,8 +6792,7 @@
         "zh-CN": "光之祝福（低级）"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 264,
@@ -6836,8 +6803,7 @@
         "zh-CN": "光之祝福（中级）"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 277,
@@ -6849,7 +6815,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "storable": false,
       "sellable": false
     },
@@ -6863,7 +6828,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "storable": false,
       "sellable": false
     }

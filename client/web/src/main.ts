@@ -38,6 +38,7 @@ import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
 import { MovementRecorder } from './game/movementRecorder.js';
 import { PerfReportWindow } from './ui/perfReportWindow.js';
 import { applyPixelRatio, frameDue, isBatterySaver, performanceFlags, type HudMode } from './render/quality.js';
+import { Talismans } from './game/talismans.js';
 import { findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem } from './game/itemUse.js';
 import { loadSkillData, masterSkillToBaseSkill, parseServerCooldownsPacket, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
 import { skillTooltipLines } from './game/skillTooltip.js';
@@ -92,7 +93,7 @@ import { Resets } from './game/resets.js';
 import { AccountSafety, text as safetyText } from './game/accountSafety.js';
 import { Screenshots } from './ui/screenshot.js';
 import { OnboardingWindow } from './ui/onboardingWindow.js';
-import { BuffTracker, loadBuffData } from './game/buffs.js';
+import { buffName, buffStripOrder, BuffTracker, loadBuffData } from './game/buffs.js';
 import { BuffStrip } from './ui/buffStrip.js';
 import { MoveWindow } from './ui/moveWindow.js';
 import { loadWarps } from './game/warps.js';
@@ -109,7 +110,7 @@ import { hideLoadingScreen, loadingScreenProgress, showLoadingScreen } from './u
 import { setupSocial, decorateLabel, setCustomRankLookup, type Social } from './game/social.js';
 import { createCustomRanks, type CustomRanksManager } from './game/customRanks.js';
 import { levelAndClass } from './ui/characterLabel.js';
-import { confirmInGame } from './ui/confirmDialog.js';
+import { confirmInGame, messageInGame } from './ui/confirmDialog.js';
 import { installExtraNpcWindows, openClientNpcDialog } from './ui/npcWindows.js';
 import { QuestWindows } from './ui/questWindows.js';
 import { setUpEvents, type EventSystem } from './ui/eventWindows.js';
@@ -122,6 +123,7 @@ import { SysMenu, WindowMenu } from './ui/menuWindows.js';
 import { isNewSkill, playNewSkillEffect } from './game/newSkills.js';
 import { inChaosCastle, PlayerActions } from './game/combatLook.js';
 import { installTouchControls } from './ui/touchControls.js';
+import { installWindowFold } from './ui/windowFold.js';
 import { loadAutoLootFilter, MobileHud } from './ui/mobileHud.js';
 import { GateWatcher } from './game/gates.js';
 import { Trade } from './ui/tradeWindow.js';
@@ -165,6 +167,7 @@ import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
 import { LoadingProgress, loadingWord } from './ui/loadingProgress.js';
 import { LoadMeter, trackLoad } from './loadProgress.js';
 import { devLoginOn } from './devLogin.js';
+import { TestModeSpeedController } from './game/testModeSpeed.js';
 import { requestLoginTicket, signInWebsite } from './websiteSession.js';
 import { HNMO_BUILD_STAMP, HNMO_PROJECT_ID } from './build.js';
 
@@ -402,6 +405,8 @@ export interface GameDebug {
   setCulling(on: boolean): void;
   /** Per-frame movement recorder for the hero and the 5 nearest monsters (off by default). */
   movementRecorder: MovementRecorder;
+  /** Host-only test-mode speed controller (off by default). */
+  testSpeed: TestModeSpeedController;
   /** The speech balloons now over characters (ObjectMessage, C1 01), for tests and probes. */
   speechBubbles(): { id: number; name: string; kind: string; lines: string[]; text: string; remainingMs: number }[];
   /** What the last canvas click picked (the game's own pick, monsters before NPCs), for probes: a click that hit nothing has a null id. */
@@ -470,6 +475,7 @@ const notNearby = (name: string) => chat.add(`${name} is not nearby.`, 'system')
 const chat = new Chat({
   click: () => sounds.click(),
   owner: () => state.online?.hero.name ?? '',
+  realm: () => ({ season: playedServer?.column, account: playedAccount }),
   titlePrefix: (name) => state.customRanks?.chatPrefix(name) ?? null,
   nameActions: {
     party: (name) => { const p = playerNamed(name); if (p) state.party?.invite(p); else notNearby(name); },
@@ -519,9 +525,11 @@ const perfRecorder = new PerfRecorder({
   settings: () => ({ ...(settingsWindow?.current ?? {}), language: currentLanguage() }),
 });
 const movementRecorder = new MovementRecorder();
+const testSpeed = new TestModeSpeedController();
 state.debug = {
   renderer, scene, camera, createPlayerCharacter, createMonsterCharacter, drawItem, glowMaterialCount,
   movementRecorder,
+  testSpeed,
   lastPick: null,
   speechBubbles: () => speechBalloons.list(performance.now()).map((b) => {
     const who = b.speaker as Character;
@@ -816,7 +824,8 @@ ui.canvas.addEventListener('pointerdown', (event) => {
   if (!cell) return;
   state.combat?.cancel();
   state.ground?.cancel();
-  if (state.online) state.online.walkTo(cell);
+  if (state.online && testSpeed.effectiveFastClickToMove()) state.online.fastWalkTo(cell);
+  else if (state.online) state.online.walkTo(cell);
   else hero.walk(findPath(state.world!.flags, hero.cell, cell));
 });
 window.addEventListener('pointerup', (event) => {
@@ -1038,26 +1047,28 @@ let lastWalkCatchUp = 0;
 function frame(now: number): void {
   if (!frameDue(now)) { requestAnimationFrame(frame); return; } // the settings' FPS limit
   const elapsed = (now - last) / 1000;
-  const dt = Math.min(elapsed, MAX_FRAME_SECONDS);
+  const rawDt = Math.min(elapsed, MAX_FRAME_SECONDS);
   last = now;
+  const dt = testSpeed.scaleDelta(rawDt);
   // The time the frame cap left out: the walks still move on by it.
-  const walkCatchUp = Math.min(elapsed, MAX_WALK_CATCH_UP_SECONDS) - dt;
-  lastWalkCatchUp = Math.max(0, walkCatchUp);
+  const rawWalkCatchUp = Math.max(0, Math.min(elapsed, MAX_WALK_CATCH_UP_SECONDS) - rawDt);
+  const walkCatchUp = testSpeed.scaleDelta(rawWalkCatchUp);
+  lastWalkCatchUp = walkCatchUp;
   if (walkCatchUp > 0 && state.hero && state.world) {
     state.hero.advance(walkCatchUp, state.world);
     for (const character of state.online?.characters.values() ?? []) character.advance(walkCatchUp, state.world);
   }
-  frames++; fpsTime += dt;
+  frames++; fpsTime += rawDt;
   if (fpsTime >= 1) { currentFps = Math.round(frames / fpsTime); ui.fps.textContent = `${currentFps} fps`; frames = 0; fpsTime = 0; }
   // The performance report measures the frame's parts while it records (game/perfRecorder.ts).
   const rec = perfRecorder.recording ? perfRecorder : null;
-  step(dt, rec);
+  step(dt, rec, rawDt);
   if (rec) rec.endFrame(now);
   requestAnimationFrame(frame);
 }
 
-/** One frame's work: the world moves on by `dt` seconds and is drawn. */
-function step(dt: number, rec: PerfRecorder | null): void {
+/** One frame's work: the world moves on by `dt` seconds and is drawn. The interface keeps the real time (`uiDt`) while a test speed runs. */
+function step(dt: number, rec: PerfRecorder | null, uiDt = dt): void {
   rec?.beginFrame();
   if (state.hero) {
     state.hero.update(dt, state.world!);
@@ -1074,11 +1085,11 @@ function step(dt: number, rec: PerfRecorder | null): void {
     keepSparkles?.();
     rec?.lap('effects');
     state.autoPlay?.update();
-    mapBanner.update(dt);
+    mapBanner.update(uiDt);
     if (state.online && state.hero && state.world) {
       const hero = state.hero, world = state.world;
       const index = hero.cell.y * TERRAIN_SIZE + hero.cell.x;
-      if (state.indoorFade) updateIndoorFade(state.indoorFade, world.mapping.layer1[index] ?? 0, dt);
+      if (state.indoorFade) updateIndoorFade(state.indoorFade, world.mapping.layer1[index] ?? 0, uiDt);
       // The keys the walk loops over (one less for a locked walk), so the footsteps keep time with the feet.
       const numKeys = hero.model.skeleton.actions[hero.action] ? loopKeyCount(hero.model.skeleton, hero.action) : 0;
       sounds.frame(state.mapNumber, hero, world.mapping.layer1[index] ?? 0, (world.flags[index] & TerrainFlag.SAFEZONE) !== 0, numKeys);
@@ -1088,7 +1099,7 @@ function step(dt: number, rec: PerfRecorder | null): void {
     state.settingsWindow?.refreshStats();
     state.autoPlaySparkles?.update();
     if (state.autoPlayBar && state.hero && state.mapNumber !== null) state.autoPlayBar.set(mapName(state.mapNumber), state.hero.cell, state.autoPlay?.active ?? false);
-    state.overlay?.update(dt);
+    state.overlay?.update(uiDt);
     state.miniMap?.update();
     state.gates?.update();
     state.hud?.updateCooldowns();
@@ -1102,10 +1113,11 @@ function step(dt: number, rec: PerfRecorder | null): void {
       const inSafe = !!(world && ((world.flags[hero.cell.y * TERRAIN_SIZE + hero.cell.x] & TerrainFlag.SAFEZONE) !== 0));
       const nextExp = Math.max(1, s?.nextExperience ?? 1);
       const expRatio = s ? Math.max(0, Math.min(1, s.experience / nextExp)) : 0;
-      const activeBuffs = state.buffs?.of(pid).slice(0, 6).map((b) => ({
-        label: skillInfo(b)?.name.slice(0, 8) || `B${b}`,
+      const activeBuffs = buffStripOrder([...(state.buffs?.of(pid) ?? [])]).slice(0, 6).map((b) => ({
+        buff: b,
+        label: buffName(b, currentLanguage()) ?? `B${b}`,
         secondsLeft: state.buffs?.secondsLeft(b) ?? 0,
-      })) ?? [];
+      }));
       const partyDots = (state.party?.members ?? []).flatMap((member) => {
         const ch = [...(state.online?.characters.values() ?? [])].find((c) => c.kind === 'player' && c.name === member.name);
         return ch ? [{ name: member.name, cell: { ...ch.cell } }] : [];
@@ -1189,7 +1201,7 @@ function step(dt: number, rec: PerfRecorder | null): void {
     updateLabels();
     rec?.lap('camera');
   } else {
-    characterStage?.update(dt);
+    characterStage?.update(uiDt);
   }
   renderer.render(scene, camera);
   rec?.lap('render');
@@ -1824,6 +1836,8 @@ const destinationGone = (): string => (currentLanguage() === 'vi'
 
 /** The server being played (its start screen column and id): where "Leave the Arena" comes back to. */
 let playedServer: ArenaHome | null = null;
+/** The account which plays. */
+let playedAccount = '';
 
 /** The Arena as the Arena window sees it: the shared discovery of the web server's seasons.json (net/realmDiscovery.ts). */
 const arenaRealm: ArenaRealm = {
@@ -2150,6 +2164,7 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
 async function enterChosenServer(settings: LoginSettings, server: SeasonServer, ticket?: string): Promise<void> {
   const columnOf = (s: SeasonServer) => s.column ?? s.season;
   playedServer = { column: columnOf(server), serverId: server.id };
+  playedAccount = settings.username;
   setHomeOnlyWindows(columnOf(server) === 'arena', (text) => { chat.add(text, 'system'); });
   // The game data of the picked world's season, before anything of the world is loaded.
   setSeason(server.season);
@@ -2245,6 +2260,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       abortStartup?.(new StartupAbortedError('Connection closed during startup'));
     }
     if (stale) return;
+    testSpeed.resetSession();
     window.dispatchEvent(new Event('hnmo-connection-closed'));
     document.body.classList.add('hnmo-offline');
     onCloseExtras?.();
@@ -2263,6 +2279,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   meter.stage(0.05);
   // Scope skill cooldowns by (realm, account, character) before enterWorld and hydrate any server snapshot (C2 F5 62).
   skillCooldowns.setScope(`${columnOf(server)}:${server.id}`, settings.username, character.name);
+  testSpeed.watch(settings.username, columnOf(server));
   connection.onPacket((bytes) => {
     const snapshot = parseServerCooldownsPacket(bytes);
     if (snapshot !== null) {
@@ -2513,6 +2530,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     },
     onKilled: (dead) => {
       deaths.died(dead, dead.kind === 'player' ? null : dead.monsterNumber);
+      if (dead === online.hero) talismans.heroDied();
       if (dead.kind === 'player' || dead === online.hero) sounds.playerHurt(dead === online.hero ? character.classIndex : dead.classIndex ?? 0, true);
       else {
         // SetPlayerDie: a skeleton (and the Death Cow) bursts into bones; another player-shaped one screams.
@@ -2615,11 +2633,18 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     const { x, y } = online.hero.cell;
     return state.world ? (state.world.flags[y * TERRAIN_SIZE + x] & TerrainFlag.SAFEZONE) !== 0 : false;
   };
+  const talismans = new Talismans(connection, {
+    place: () => ({ map: state.mapNumber ?? 0, x: online.hero.cell.x, y: online.hero.cell.y }),
+    confirm: (text) => confirmInGame(text),
+    message: (text) => { void messageInGame(text); },
+    use: (slot, item) => { if (!online.hero.dead && inventory.items.get(slot) === item) itemUser.use(slot); },
+  });
   const onBagRightClick = (slot: number, item: Parameters<typeof rightClickBagItem>[1]) => rightClickBagItem(slot, item, {
     inventory, user: itemUser, classIndex: character.classIndex, level: stats.level, strength: stats.strength, energy: stats.energy,
     safeZone: inSafeZone(), message: (text) => chat.add(text, 'system'),
     heroCell: () => (online.hero.dead ? null : { ...online.hero.cell }),
     sell: (slot, item) => itemWindows.sell(slot, item),
+    talisman: (slot, item) => !online.hero.dead && talismans.tryUse(slot, item),
   });
   itemWindows.bag.onRightClick = onBagRightClick;
   itemWindows.extension.onRightClick = onBagRightClick;
@@ -2980,7 +3005,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     huntingRange: () => autoPlayConfig.huntingRange,
     setOrigin: (cell) => autoPlay.setOrigin(cell),
     applyUltimateHooks: (hooks) => autoPlay.setUltimateHooks(hooks),
-  });
+  }, playedServer?.column);
   state.autoPlayExtras = autoPlayExtras;
   const onAutoPickSkills = () => {
     const learned = [...skills.skills.values()];
@@ -3306,9 +3331,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { muun.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'n' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); muun.toggle(); }
+    if (event.key.toLowerCase() === 'n' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && currentSeason() === 's9') { event.preventDefault(); muun.toggle(); }
   });
-  window.addEventListener('hnmo-muun-open', () => { muun.open(); });
+  window.addEventListener('hnmo-muun-open', () => { if (currentSeason() === 's9') muun.open(); });
   // Season 9 pentagram and errtels (Ctrl+P); the server sends their state only in a Season 9 realm.
   bindPentagramInventory(inventory.items);
   const pentagram = new PentagramWindow({
@@ -3320,9 +3345,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { pentagram.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if ((event.key === 'p' || event.key === 'P') && event.ctrlKey && !event.altKey && !event.metaKey && pentagramState()?.enabled) { event.preventDefault(); pentagram.toggle(); }
+    if ((event.key === 'p' || event.key === 'P') && event.ctrlKey && !event.altKey && !event.metaKey && currentSeason() === 's9' && pentagramState()?.enabled) { event.preventDefault(); pentagram.toggle(); }
   });
-  window.addEventListener('hnmo-pentagram-open', () => { pentagram.open(); });
+  window.addEventListener('hnmo-pentagram-open', () => { if (currentSeason() === 's9') pentagram.open(); });
   // Season 9 extra system windows (Gremory Case [K], Event Inventory/MU Rummy, Party/Guild Matching, Store Search).
   const gremoryCase = new GremoryCaseWindow({
     message: (text) => chat.add(text, 'system'),
@@ -3346,15 +3371,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { rummyWindow.handle(bytes); matchingWindow.handle(bytes); storeSearch.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'k' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && currentSeason() === 's9') {
+    if (event.key.toLowerCase() === 'k' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (currentSeason() === 's9' || gremoryCase.hasItems())) {
       event.preventDefault();
       gremoryCase.toggle();
     }
   });
-  window.addEventListener('hnmo-gremory-open', () => { gremoryCase.open(); });
-  window.addEventListener('hnmo-rummy-open', () => { rummyWindow.open(); });
-  window.addEventListener('hnmo-matching-open', () => { matchingWindow.open(); });
-  window.addEventListener('hnmo-store-search-open', () => { storeSearch.open(); });
+  window.addEventListener('hnmo-gremory-open', () => { if (currentSeason() === 's9' || gremoryCase.hasItems()) gremoryCase.open(); });
+  window.addEventListener('hnmo-rummy-open', () => { if (currentSeason() === 's9') rummyWindow.open(); });
+  window.addEventListener('hnmo-matching-open', () => { if (currentSeason() === 's9') matchingWindow.open(); });
+  window.addEventListener('hnmo-store-search-open', () => { if (currentSeason() === 's9') storeSearch.open(); });
   // HNMO's guild levels: a panel next to the guild window (G) with the level, the experience, this week's ladder rank and
   // the buff (also on the buff strip); level-ups and ladder rewards are told in the chat.
   const guildLevels = new GuildLevelsWindow({
@@ -3921,6 +3946,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.fieldEvents = setUpFieldEvents({ connection, online, hero: () => ({ level: stats.level, classIndex: character.classIndex }), inventory, mapNumber: () => state.mapNumber, world: () => state.world, worldGroup: () => state.worldGroup ?? null, camera, canvas: ui.canvas, audio: sounds.audio, music: sounds.musicStates, message: (text) => chat.add(text, 'system'), safeZone: inSafeZone, closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, bag: itemWindows.bag, guild: () => state.social?.guild ?? null, openMix: (type) => { void state.chaosMachine?.open(type); } });
   chat.add(`Welcome to ${mapName(info.MapId)}. Try /move devias or /move noria.`, 'system');
   heroClassIndex = character.classIndex;
+  installWindowFold(() => document.body.classList.contains('hnmo-modern-hud'));
   state.mobileHud = new MobileHud({
     chat,
     stickMove: (nx, ny) => { stickVector = { nx, ny }; },
@@ -4094,39 +4120,25 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     document.getElementById('hnmoTouchAssign')?.remove();
     const box = document.createElement('div');
     box.id = 'hnmoTouchAssign';
-    Object.assign(box.style, {
-      position: 'fixed', right: '16px', bottom: '180px', zIndex: '60',
-      minWidth: '180px', maxWidth: '260px', maxHeight: '240px', overflowY: 'auto',
-      padding: '8px', borderRadius: '10px', border: '1px solid rgba(255,220,150,.55)',
-      background: 'rgba(12,16,26,.94)', color: '#f3e2bd', display: 'grid', gap: '4px',
-      font: '600 12px system-ui, sans-serif',
-    });
+    // Its look: the touch controls' style (mobileHud.ts, touchArt.ts).
     const header = document.createElement('div');
-    header.style.display = 'flex';
-    header.style.justifyContent = 'space-between';
-    header.style.alignItems = 'center';
+    header.className = 'head';
     header.textContent = title;
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
-    closeBtn.textContent = '×';
-    Object.assign(closeBtn.style, { all: 'unset', cursor: 'pointer', padding: '0 6px', fontSize: '16px' });
+    closeBtn.textContent = currentLanguage() === 'vi' ? 'Đóng' : 'Close';
     closeBtn.onclick = () => box.remove();
     header.append(closeBtn);
     box.append(header);
     if (choices.length === 0) {
       const empty = document.createElement('div');
-      empty.style.color = '#9aa0b2';
-      empty.textContent = 'None available';
+      empty.textContent = currentLanguage() === 'vi' ? 'Chưa có gì để chọn' : 'Nothing to choose yet';
       box.append(empty);
     }
     for (const c of choices) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = c.label;
-      Object.assign(btn.style, {
-        textAlign: 'left', padding: '6px 8px', borderRadius: '6px',
-        border: '1px solid rgba(255,220,150,.28)', background: 'rgba(30,36,52,.85)', color: '#f3e2bd',
-      });
       btn.onclick = () => { c.onPick(); box.remove(); };
       box.append(btn);
     }
@@ -4148,7 +4160,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       const name = skillInfo(skillNum)?.name || `Skill #${skillNum}`;
       choices.push({ label: name, onPick: () => { skills.setHotkey(hotkey, idx); } });
     }
-    openTouchAssignPicker(`Assign Skill (${detail.key})`, choices);
+    openTouchAssignPicker(currentLanguage() === 'vi' ? `Chọn kỹ năng cho ô ${detail.slot + 1}` : `Skill for place ${detail.slot + 1}`, choices);
   });
 
   window.addEventListener('hnmo-assign-potion', (event) => {
@@ -4170,7 +4182,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       seen.add(id);
       choices.push({ label, onPick: () => { hotkeys.bind(detail.slot, item); } });
     }
-    openTouchAssignPicker(`Assign Potion (${detail.key})`, choices);
+    openTouchAssignPicker(currentLanguage() === 'vi' ? `Chọn bình cho ô ${detail.slot + 1}` : `Potion for place ${detail.slot + 1}`, choices);
   });
   earlyPackets.forEach((bytes) => online.handle(bytes));
   cleanupStartupUi = () => {
@@ -4804,8 +4816,11 @@ gameOptionsWindow = settingsWindow = setUpSettings(
     canSwitchSession: () => Boolean(state.switchCharacter && !document.getElementById('hud')?.hidden),
     switchCharacter: () => { state.switchCharacter?.(); },
     switchServer: () => { state.switchServer?.(); },
+    testSpeedState: () => testSpeed.uiState,
+    testSpeedChanged: (next) => { void testSpeed.update(next); },
   },
 );
+testSpeed.onChange(() => settingsWindow.refreshTestSpeed());
 // The login theme (it starts with the first click or key: browsers hold sound back until then).
 sounds.audio.playMusic(loginMusic(false));
 // The sound button: everything on or off, kept in the browser.

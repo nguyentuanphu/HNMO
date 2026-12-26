@@ -12,7 +12,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForTradeContext
     public partial class TradeContextModel
     {
         private TradeContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("73bd57ab-0dcf-48ce-b487-18c8fb436eda"), entityTypeCount: 51)
+            : base(skipDetectChanges: false, modelId: new Guid("2d323fb9-fdef-4a47-9a6d-d473d85e4f31"), entityTypeCount: 51)
         {
         }
 
@@ -155,7 +155,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForTradeContext
             StatAttributeEntityType.CreateAnnotations(statAttribute);
 
             AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
-            AddAnnotation("ProductVersion", "10.0.2");
+            AddAnnotation("ProductVersion", "10.0.16");
             AddAnnotation("Relational:MaxIdentifierLength", 63);
         }
     }

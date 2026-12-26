@@ -243,21 +243,30 @@ public interface IPlayerContext : IContext
     /// <summary>Reads private ownership for a bounded set of ranking candidates.</summary>
     /// <param name="characterNames">Character names from existing ranking or moderation records.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Character names and private account keys and states.</returns>
-    async ValueTask<IReadOnlyList<(string Character, string Account, AccountState State)>> ReadRankingOwnersAsync(
+    /// <returns>Character IDs, character names, and private account keys and states.</returns>
+    async ValueTask<IReadOnlyList<(Guid CharacterId, string Character, string Account, AccountState State)>> ReadRankingOwnersAsync(
         IEnumerable<string> characterNames, CancellationToken cancellationToken = default)
     {
-        var owners = new List<(string, string, AccountState)>();
+        var owners = new List<(Guid, string, string, AccountState)>();
         foreach (var name in characterNames.Distinct(StringComparer.OrdinalIgnoreCase).Take(100))
         {
             if (await this.GetAccountByCharacterNameAsync(name, cancellationToken).ConfigureAwait(false) is { IsBot: false, IsTemplate: false } account)
             {
-                owners.Add((name, account.LoginName, account.State));
+                var characterId = account.Characters.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))?.Id ?? Guid.Empty;
+                owners.Add((characterId, name, account.LoginName, account.State));
             }
         }
 
         return owners;
     }
+
+    /// <summary>Reads current character names and private ownership for recorded character IDs.</summary>
+    /// <param name="characterIds">Character IDs from stored Hall of Fame records.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Character IDs, current character names, and private account keys and states.</returns>
+    ValueTask<IReadOnlyList<(Guid CharacterId, string Character, string Account, AccountState State)>> ReadCharactersByIdsAsync(
+        IEnumerable<Guid> characterIds, CancellationToken cancellationToken = default)
+        => ValueTask.FromResult<IReadOnlyList<(Guid, string, string, AccountState)>>([]);
 
     /// <summary>
     /// Gets the identifier of the account of a character, without loading the account.

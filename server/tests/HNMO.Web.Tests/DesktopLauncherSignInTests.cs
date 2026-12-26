@@ -580,7 +580,7 @@ public class DesktopLauncherSignInTests
         public IReadOnlyList<string> Validate(HostSettings candidate, IReadOnlySet<int>? currentlyBoundPorts = null) => [];
         public Task SaveAsync(HostSettings candidate, string? newDatabasePassword, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public LicenseStatusInfo GetLicenseStatus(string? configuredPath) => new(10, "ok", "TEST", "license.hnmo", false);
-        public Task<string> SaveLicenseFileAsync(string? configuredPath, byte[] content, CancellationToken cancellationToken = default) => Task.FromResult("license.hnmo");
+        public Task SaveLicenseAsync(byte[] content, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class MutableTimeProvider(DateTimeOffset initial) : TimeProvider

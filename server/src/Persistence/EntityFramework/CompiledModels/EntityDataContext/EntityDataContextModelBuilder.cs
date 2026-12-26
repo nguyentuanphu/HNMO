@@ -12,7 +12,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForEntityDataContext
     public partial class EntityDataContextModel
     {
         private EntityDataContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("d678e8fd-c0ec-4afe-967c-21c24f9e3723"), entityTypeCount: 132)
+            : base(skipDetectChanges: false, modelId: new Guid("51f2a65e-fc5c-45b1-8fdc-9a1caa0288d8"), entityTypeCount: 132)
         {
         }
 
@@ -544,7 +544,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForEntityDataContext
             WarpInfoEntityType.CreateAnnotations(warpInfo);
 
             AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
-            AddAnnotation("ProductVersion", "10.0.2");
+            AddAnnotation("ProductVersion", "10.0.16");
             AddAnnotation("Relational:MaxIdentifierLength", 63);
         }
     }

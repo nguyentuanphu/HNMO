@@ -32,7 +32,7 @@ public sealed class K3TestHostSetup
         _path = Path.Combine(Directory.CreateTempSubdirectory("hnmo-k3-host-").FullName, "hnmo-settings.json");
         AdminGiftAuthorityService.HostSettingsPathOverride = _path;
         AdminGiftAuthorityService.SaveHostSettings(new HostSettings { HostLoginName = HostLogin, HostAdminUserId = HostId });
-        HNMO.GameLogic.Bots.BotLimit.LinkCheck = () => true;
+        HNMO.GameLogic.Bots.BotLimit.MaximumForTests = () => null;
     }
 
     /// <summary>The id of the test host account (the shared test admin's id).</summary>
@@ -43,7 +43,7 @@ public sealed class K3TestHostSetup
     public void TearDown()
     {
         AdminGiftAuthorityService.HostSettingsPathOverride = null;
-        HNMO.GameLogic.Bots.BotLimit.LinkCheck = HNMO.GameLogic.Bots.BotLimit.IsHostLinked;
+        HNMO.GameLogic.Bots.BotLimit.MaximumForTests = null;
         if (_path is not null && Path.GetDirectoryName(_path) is { } dir && Directory.Exists(dir))
         {
             Directory.Delete(dir, recursive: true);

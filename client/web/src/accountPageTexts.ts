@@ -1,5 +1,8 @@
+import { CREDENTIAL_ASCII_MESSAGE } from './credentialInput.js';
+
 /** Dashboard texts live together so feature branches do not edit the shared language dictionaries. */
 export const accountPageTexts = {
+  credentialRule: [CREDENTIAL_ASCII_MESSAGE.en, CREDENTIAL_ASCII_MESSAGE.vi],
   account: ['My account', 'Tài khoản của tôi'],
   signIn: ['Sign in to my account', 'Đăng nhập tài khoản'],
   accountName: ['Account name', 'Tên tài khoản'],
@@ -80,6 +83,7 @@ export const accountPageTexts = {
   giftPurchaseReason: ['Gift for {0}: {1}', 'Tặng {0}: {1}'],
   coinExtraVault: ['Extra vault purchase', 'Mua thêm rương'],
   coinStackUnlock: ['Item stack unlock', 'Mở khoá chồng đồ'],
+  coinPackageBonus: ['Bonus of a cash shop package', 'Điểm tặng kèm gói Cash Shop'],
   coinMarketAccess: ['Market access', 'Phí vào chợ'],
   coinMarketPurchase: ['Item market purchase', 'Mua vật phẩm ở chợ'],
   coinMarketSale: ['Item market sale', 'Bán vật phẩm ở chợ'],

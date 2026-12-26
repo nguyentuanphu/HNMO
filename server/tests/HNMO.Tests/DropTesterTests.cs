@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using System.Threading;
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
@@ -112,6 +113,25 @@ public class DropTesterTests
         }
     }
 
+    /// <summary>The bonus of the killer to the item drop rate gives more items, but no more money.</summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task OwnItemDropBonusOfTheKillerCountsAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var monster = TestGame.CreateMonster(1);
+        monster.DropItemGroups.Add(TestGame.CreateGroup(1, SpecialItemType.Jewel, TestGame.CreateItem(14, 13)));
+        var generator = new DefaultDropGenerator(gameContext.Configuration, CreateSeededRandomizer(7));
+        var (normal, _) = await generator.GenerateItemDropsAsync(monster, 100, player).ConfigureAwait(false);
+        Assert.That(normal.Count(), Is.EqualTo(1));
+
+        player.Attributes!.AddElement(new ConstantElement(1), Stats.BonusItemDropRate);
+
+        var (more, _) = await generator.GenerateItemDropsAsync(monster, 100, player).ConfigureAwait(false);
+        Assert.That(more.Count(), Is.EqualTo(2));
+    }
+
     /// <summary>The options of the items are counted, excellent items are told apart, and their options are listed.</summary>
     /// <returns>The async task.</returns>
     [Test]
@@ -136,22 +156,25 @@ public class DropTesterTests
 
     /// <summary>The card pieces of the MuRummy event are part of the test when the event is on, with its own chance.</summary>
     /// <param name="isOn">Whether the event is on.</param>
+    /// <param name="isSeasonNine">Whether it's the realm of Season 9, the only one with MuRummy.</param>
     /// <returns>The async task.</returns>
-    [TestCase(true)]
-    [TestCase(false)]
-    public async Task ExtraDropsOfEventsAreIncludedAsync(bool isOn)
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    public async Task ExtraDropsOfEventsAreIncludedAsync(bool isOn, bool isSeasonNine)
     {
         var game = new TestGame();
         game.Configuration.Items.Add(TestGame.CreateItem(14, 215));
         game.PlugIns.RegisterPlugInAtPlugInPoint<IAttackableGotKilledPlugIn>(new S6EventsPlugIn
         {
             Configuration = new S6EventsConfiguration { Enabled = isOn, MuRummyEnabled = true, MuRummyCardPieceDropRatePer10k = 1 },
+            IsSeasonNineRealm = () => isSeasonNine,
         });
 
         // The random source always gives the smallest whole number, so every kill wins the piece.
         var result = await new DropTester(game.Context, CreateCyclingRandomizer()).RunAsync(game.Monster, game.Map, 10, 10).ConfigureAwait(false);
 
-        Assert.That(result.Items.FirstOrDefault(item => item.Definition.Number == 215)?.Count ?? 0, Is.EqualTo(isOn ? 10 : 0));
+        Assert.That(result.Items.FirstOrDefault(item => item.Definition.Number == 215)?.Count ?? 0, Is.EqualTo(isOn && isSeasonNine ? 10 : 0));
     }
 
     /// <summary>

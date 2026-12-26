@@ -1770,6 +1770,50 @@ public class HostWindowFormTests
         }
     }
 
+    [Test]
+    [Apartment(ApartmentState.STA)]
+    public void PlayersSearchBox_IsReachableByTabWhenEmpty_AndHidesCueOnFocus()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            form.Show();
+            form.SelectSection(HostWindowForm.SectionPlayers);
+            Application.DoEvents();
+
+            var searchBox = GetPrivateField<TextBox>(form, "_playersSearchBox");
+            var cueLabel = GetPrivateField<Label>(form, "_playersSearchPlaceholder");
+            var cueHost = cueLabel.Parent!;
+            Assert.That(searchBox.Visible, Is.True);
+            Assert.That(searchBox.TabStop, Is.True);
+            Assert.That(searchBox.Text, Is.Empty);
+            Assert.That(cueHost.Visible, Is.True);
+
+            var navButtons = GetPrivateField<Button[]>(form, "_navButtons");
+            navButtons[HostWindowForm.SectionPlayers].Focus();
+            Application.DoEvents();
+
+            var reached = false;
+            for (var i = 0; i < 20; i++)
+            {
+                form.SelectNextControl(form.ActiveControl, forward: true, tabStopOnly: true, nested: true, wrap: true);
+                Application.DoEvents();
+                if (ReferenceEquals(form.ActiveControl, searchBox))
+                {
+                    reached = true;
+                    break;
+                }
+            }
+
+            Assert.That(reached, Is.True, "Tab should reach the empty players search box.");
+            Assert.That(cueHost.Visible, Is.False, "Cue overlay should hide once the search box has focus.");
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
     private static void TryDeleteDir(string path)
     {
         try
