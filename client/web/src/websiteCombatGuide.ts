@@ -74,6 +74,7 @@ function render(): void {
   const serverLabel = text('label', label('Game server', 'Máy chủ'));
   const picker = document.createElement('select');
   picker.id = 'combat-guide-server';
+  picker.setAttribute('aria-label', label('Game server', 'Máy chủ'));
   serverLabel.setAttribute('for', picker.id);
   for (const candidate of guide.servers) {
     picker.add(new Option(websiteServerName(candidate.id, candidate.name, vi ? 'vi' : 'en'), String(candidate.id)));

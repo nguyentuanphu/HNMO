@@ -259,6 +259,10 @@ function applyLanguage(): void {
   for (const button of document.querySelectorAll<HTMLElement>('[data-lang]')) {
     button.setAttribute('aria-pressed', String(button.dataset.lang === lang));
   }
+  const vipLink = document.querySelector<HTMLElement>('[data-test-vip]');
+  if (vipLink) {
+    vipLink.setAttribute('aria-label', lang === 'vi' ? 'Xem gói VIP trong tài khoản' : 'Review VIP offers in your account');
+  }
   render();
   renderMilestones();
   renderHistory();
