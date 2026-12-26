@@ -880,13 +880,21 @@ public static class TrayState
     }
 
     private static bool IsDiskFull(IOException ex) =>
-        ex.HResult == unchecked((int)0x80070070) || ex.HResult == unchecked((int)0x80070027);
+        ex.HResult == unchecked((int)0x80070070)
+        || ex.HResult == unchecked((int)0x80070027)
+        || ex.HResult == 28  // ENOSPC on Linux/POSIX
+        || ex.HResult == 122; // EDQUOT on Linux/POSIX
 
     private static bool IsAccessDenied(IOException ex) =>
-        ex.HResult == unchecked((int)0x80070005);
+        ex.HResult == unchecked((int)0x80070005)
+        || ex.HResult == 13  // EACCES on Linux/POSIX
+        || ex.HResult == 1;  // EPERM on Linux/POSIX
 
     private static bool IsFileInUse(IOException ex) =>
-        ex.HResult == unchecked((int)0x80070020) || ex.HResult == unchecked((int)0x80070021);
+        ex.HResult == unchecked((int)0x80070020)
+        || ex.HResult == unchecked((int)0x80070021)
+        || ex.HResult == 16  // EBUSY on Linux/POSIX
+        || ex.HResult == 26; // ETXTBSY on Linux/POSIX
 
     /// <summary>Confirmation text for restarting or stopping one realm, naming how many players it disconnects (H6).</summary>
     /// <param name="action"><c>restart</c> or <c>stop</c>.</param>

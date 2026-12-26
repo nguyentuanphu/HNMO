@@ -524,13 +524,16 @@ public class TrayStateTests
         Assert.That(vi, Does.Contain("HTTP 418").And.Contain("thử lại"));
     }
 
-    [Test]
-    public void DescribeRequestFailure_DiskFull_ShortScreenTextAndLogsFullException()
+    [TestCase(unchecked((int)0x80070070))]
+    [TestCase(unchecked((int)0x80070027))]
+    [TestCase(28)]
+    [TestCase(122)]
+    public void DescribeRequestFailure_DiskFull_ShortScreenTextAndLogsFullException(int hresult)
     {
         var root = Path.Combine(Path.GetTempPath(), $"hnmo-tray-diskfull-{Guid.NewGuid():N}");
         try
         {
-            var ex = new IOException("There is not enough space on the disk. SecretDetailMarker", unchecked((int)0x80070070));
+            var ex = new IOException("There is not enough space on the disk. SecretDetailMarker", hresult);
             var en = TrayState.DescribeRequestFailure(0, ex, 10, "en", root);
             var vi = TrayState.DescribeRequestFailure(0, ex, 10, "vi", root);
 
@@ -572,8 +575,36 @@ public class TrayStateTests
         }
     }
 
+    [TestCase(unchecked((int)0x80070005))]
+    [TestCase(13)]
+    [TestCase(1)]
+    public void DescribeRequestFailure_AccessDeniedIOException_ShortScreenTextAndLogsFullException(int hresult)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo-tray-perm-io-{Guid.NewGuid():N}");
+        try
+        {
+            var ex = new IOException("Access to protected/secret.dat is denied.", hresult);
+            var en = TrayState.DescribeRequestFailure(0, ex, 10, "en", root);
+            var vi = TrayState.DescribeRequestFailure(0, ex, 10, "vi", root);
+
+            Assert.That(en, Does.Contain("no permission to write").And.Contain("check folder permissions").And.Not.Contain("secret.dat"));
+            Assert.That(vi, Does.Contain("không có quyền ghi").And.Contain("kiểm tra quyền thư mục").And.Not.Contain("secret.dat"));
+            var logText = File.ReadAllText(Path.Combine(root, "save", "logs", "tray.log"));
+            Assert.That(logText, Does.Contain("System.IO.IOException").And.Contain("secret.dat"));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
     [TestCase(unchecked((int)0x80070020))]
     [TestCase(unchecked((int)0x80070021))]
+    [TestCase(16)]
+    [TestCase(26)]
     public void DescribeRequestFailure_FileInUse_ShortScreenTextAndLogsFullException(int hresult)
     {
         var root = Path.Combine(Path.GetTempPath(), $"hnmo-tray-inuse-{Guid.NewGuid():N}");
