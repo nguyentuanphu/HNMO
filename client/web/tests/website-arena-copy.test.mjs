@@ -4,14 +4,14 @@ import { resolveWebsiteCopy, shouldHideMasterForSeason } from "../public/js/webs
 
 const sampleBase = {
   en: { eyebrow: "A world worth returning to", server: "Server" },
-  vi: { eyebrow: "Một thế giới đáng để trở về", server: "Máy chủ" },
+  vi: { eyebrow: "Một thế giới đáng để trở về", server: "Server" },
 };
 
 test("resolveWebsiteCopy uses Arena branch without calling it cross-server", () => {
   assert.equal(resolveWebsiteCopy(sampleBase, "en", "arena", "eyebrow"), "A separate arena on this server");
-  assert.equal(resolveWebsiteCopy(sampleBase, "vi", "arena", "eyebrow"), "Một đấu trường riêng trên máy chủ này");
+  assert.equal(resolveWebsiteCopy(sampleBase, "vi", "arena", "eyebrow"), "Một đấu trường riêng trên server này");
   assert.equal(resolveWebsiteCopy(sampleBase, "en", "s6", "eyebrow"), "A world worth returning to");
-  assert.equal(resolveWebsiteCopy(sampleBase, "vi", "arena", "server"), "Máy chủ");
+  assert.equal(resolveWebsiteCopy(sampleBase, "vi", "arena", "server"), "Server");
 });
 
 test("shouldHideMasterForSeason hides master columns for Classic and Arena", () => {

@@ -232,6 +232,6 @@ test('the website shows the missions and how to play on a phone, in both languag
   // Without the server, nothing old is shown.
   available = false;
   await page.locator('#refresh').click();
-  await expect(section.locator('#missions-notice')).toHaveText('Không xem được nhiệm vụ: máy chủ không trả lời.');
+  await expect(section.locator('#missions-notice')).toHaveText('Không xem được nhiệm vụ: server không trả lời.');
   await expect(section.locator('.mission')).toHaveCount(0);
 });
