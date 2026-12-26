@@ -8721,6 +8721,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                                 logger.LogError("{Message} ({Reason}: {Detail})", en, moved.Reason, moved.Detail);
                                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "worldDataMove", en, vi);
                             }
+
+                            this.RememberWorldDataMove(WorldDataMoveState.Done, moved with { Reason = WorldDataMoveTexts.Moved });
                         }
 
                         // Upgrading host: leave hnmo_s6 to SplitSeasonSixMigrator and never pass --init-world.

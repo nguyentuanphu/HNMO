@@ -23,6 +23,8 @@ internal sealed partial class GameLauncher
     private bool _triesWorldDataMove;
 
     // The percent of a move which runs now, or -1.
+    private static readonly TimeSpan DoneNoticeTime = TimeSpan.FromDays(7);
+
     private int _worldDataMovePercent = -1;
 
     private volatile bool _worldDataMoveClosesAllGames;
@@ -72,7 +74,7 @@ internal sealed partial class GameLauncher
         }
     }
 
-    /// <summary>Tells the pages about a move which runs or didn't work.</summary>
+    /// <summary>Tells the pages about a move which runs, didn't work or was made in the last days.</summary>
     /// <returns><c>null</c>, when there's nothing to tell.</returns>
     internal WorldDataMoveView? DescribeWorldDataMove()
     {
@@ -83,10 +85,17 @@ internal sealed partial class GameLauncher
             return new WorldDataMoveView("moving", percent, allClosed, CanTryAgain: false, en, vi);
         }
 
-        if (options.MovesWorldData && WorldDataMoveState.Read(this.SaveFullPath) is { State: WorldDataMoveState.Failed } failed)
+        var state = WorldDataMoveState.Read(this.SaveFullPath);
+        if (options.MovesWorldData && state is { State: WorldDataMoveState.Failed } failed)
         {
             var (en, vi) = WorldDataMoveTexts.Notice(failed, seasonSixIsDown: this._downReason == "failed");
             return new WorldDataMoveView("failed", 0, AllGamesClosed: false, failed.GaveUp, en, vi);
+        }
+
+        if (state is { State: WorldDataMoveState.Done, Reason: WorldDataMoveTexts.Moved } done && DateTime.UtcNow - done.AtUtc < DoneNoticeTime)
+        {
+            var (en, vi) = WorldDataMoveTexts.Done;
+            return new WorldDataMoveView("done", 100, AllGamesClosed: false, CanTryAgain: false, en, vi);
         }
 
         return null;
@@ -323,6 +332,7 @@ internal sealed partial class GameLauncher
             {
                 Console.WriteLine("The Season 6.3 data gets its own database now. All games stay closed until it's done; the old data is kept.");
                 result = await this.RunWorldDataMoveAsync(progress, cancellationToken).ConfigureAwait(false);
+                result = result.Ok ? result with { Reason = WorldDataMoveTexts.Moved } : result;
             }
         }
         else
@@ -365,6 +375,12 @@ internal sealed partial class GameLauncher
 
     private WorldDataMoveState RememberWorldDataMove(string state, WorldDataMoveReportResult result)
     {
+        if (state == WorldDataMoveState.Done && result.Reason != WorldDataMoveTexts.Moved
+            && WorldDataMoveState.Read(this.SaveFullPath) is { State: WorldDataMoveState.Done, Reason: WorldDataMoveTexts.Moved } before)
+        {
+            return before; // The host still reads when it was moved.
+        }
+
         var version = RunningVersion(this.HnmoRoot);
         var tries = state == WorldDataMoveState.Done ? 0 : Math.Max(1, WorldDataMoveState.TriesOf(WorldDataMoveState.Read(this.SaveFullPath), version));
         var remembered = new WorldDataMoveState(state, tries, version, result.Reason, result.Detail, result.NeededMegabytes, result.FreeMegabytes, DateTime.UtcNow);

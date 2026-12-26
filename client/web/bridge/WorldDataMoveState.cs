@@ -118,7 +118,7 @@ internal sealed record WorldDataMoveState(
 }
 
 /// <summary>What the pages show of the move.</summary>
-/// <param name="State">"moving", or "failed" when the last try didn't work.</param>
+/// <param name="State">"moving", "failed" when the last try didn't work, or "done" in the first days after the move.</param>
 /// <param name="Percent">How much is done.</param>
 /// <param name="AllGamesClosed">Whether all games wait for it, not only Season 6.3.</param>
 /// <param name="CanTryAgain">Whether HNMO waits for the host's "Try again".</param>
@@ -135,6 +135,9 @@ internal static class WorldDataMoveTexts
     /// <summary>The host brought the data back, so it stays there until the host wants something else.</summary>
     internal const string MovedBack = "moved-back";
 
+    /// <summary>The played data of this server was moved. (The "moved" of the server program also stands for data which was brought back.)</summary>
+    internal const string Moved = "old-data-moved";
+
     /// <summary>The installer of the update didn't confirm it.</summary>
     internal const string NotConfirmed = "not-confirmed";
 
@@ -143,6 +146,11 @@ internal static class WorldDataMoveTexts
 
     /// <summary>PostgreSQL isn't HNMO's own and doesn't allow what the shared coins need.</summary>
     internal const string NoPreparedTransactions = "no-prepared-transactions";
+
+    /// <summary>Gets what the host reads after the move.</summary>
+    internal static (string En, string Vi) Done =>
+        ("The Season 6.3 data now has its own database. Nothing was lost; the old copy is kept.",
+            "Dữ liệu Season 6.3 đã có cơ sở dữ liệu riêng. Không mất gì; bản cũ vẫn được giữ.");
 
     /// <summary>Explains why the data wasn't moved.</summary>
     /// <param name="state">The state.</param>

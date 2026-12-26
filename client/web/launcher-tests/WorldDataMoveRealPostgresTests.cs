@@ -161,13 +161,17 @@ public sealed partial class WorldDataMoveRealPostgresTests
             Assert.That(events.Skip(2), Is.EquivalentTo(new[] { "START s6", "START s9" }));
             Assert.That(state?.State, Is.EqualTo(WorldDataMoveState.Done));
             Assert.That(host.Settings().StandaloneSharedHostMode, Is.True);
-            Assert.That(host.Launcher.DescribeWorldDataMove(), Is.Null);
+            Assert.That(host.Launcher.DescribeWorldDataMove()?.State, Is.EqualTo("done"));
         });
 
         await host.StopAsync().ConfigureAwait(false);
         host.ClearEvents();
         await host.StartAsync().ConfigureAwait(false);
         Assert.That(host.Events(), Is.EquivalentTo(new[] { "START shared", "START s6", "START s9" }));
+        Assert.That(host.Launcher.DescribeWorldDataMove()?.State, Is.EqualTo("done"), "after a restart");
+
+        (WorldDataMoveState.Read(host.SaveDir)! with { AtUtc = DateTime.UtcNow.AddDays(-8) }).Write(host.SaveDir);
+        Assert.That(host.Launcher.DescribeWorldDataMove(), Is.Null, "a week later");
     }
 
     /// <summary>When it doesn't work, the same start opens all games in the old mode, and says why.</summary>
