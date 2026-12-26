@@ -2880,4 +2880,6 @@
   <data name="ActivityLogPlugIn_Description" xml:space="preserve">
     <value>Records trades, valuable drops/pickups, Chaos mixes, NPC shops, personal store, and Item Market actions.</value>
   </data>
+  <data name="HolidayGiftsPlugIn_Name" xml:space="preserve"><value>Holiday Gifts</value></data>
+  <data name="HolidayGiftsPlugIn_Description" xml:space="preserve"><value>Schedules seasonal holiday gift drops from monsters.</value></data>
 </root>

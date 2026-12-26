@@ -12,6 +12,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.GiftBox;
 using HNMO.GameLogic.PlugIns.GiftCodes;
@@ -21,6 +22,7 @@ using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Admin Panel page "Holiday gifts" ("Quà lễ hội") for scheduling seasonal box drops,
@@ -36,9 +38,12 @@ public partial class HolidayGifts : ComponentBase
     private HolidayGiftsConfiguration _holidayConfig = new();
     private bool _loading = true;
     private bool _saving;
+    private bool _confirmBusy;
     private string? _givingKey;
     private string? _statusMessage;
     private string? _errorMessage;
+    private PendingGiveNow? _pendingGive;
+    private PendingMiniGame? _pendingEvent;
 
     [Inject]
     private IDataSource<GameConfiguration> DataSource { get; set; } = null!;
@@ -54,6 +59,12 @@ public partial class HolidayGifts : ComponentBase
 
     [Inject]
     private IEnumerable<IGameServer> GameServers { get; set; } = [];
+
+    [Inject]
+    private ILoginServer LoginServer { get; set; } = null!;
+
+    [Inject]
+    private ILogger<HolidayGifts> Logger { get; set; } = null!;
 
     private static bool IsVi => string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
 
@@ -99,20 +110,79 @@ public partial class HolidayGifts : ComponentBase
                     rule.Enabled = false;
                 }
 
-                this._rows.Add(new GiftRow(item, rule, isEmpty));
+                var (displayName, filterName) = ResolveGiftName(item, def);
+                var summary = BuildSummary(item.Key, def, item.Level, isEmpty);
+                this._rows.Add(new GiftRow(item, rule, isEmpty, displayName, filterName, summary));
             }
 
             await this.LoadMiniGamesAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
-            this._errorMessage = ex.Message;
+            this.Logger.LogError(ex, "Failed to load Holiday Gifts page.");
+            this._errorMessage = L("Could not load holiday gift settings.", "Không thể tải cài đặt quà lễ hội.");
         }
         finally
         {
             this._loading = false;
         }
     }
+
+    private static (string DisplayName, string FilterName) ResolveGiftName(HolidayGiftCatalogItem item, ItemDefinition? def)
+    {
+        var baseName = def?.Name.ToString();
+        if (string.IsNullOrWhiteSpace(baseName))
+        {
+            baseName = item.Key;
+        }
+
+        if (item.Group == 14 && item.Number == 11)
+        {
+            var levelName = item.Level switch
+            {
+                0 => L("Box of Luck", "Hộp May Mắn"),
+                1 => L("Star of Sacred Birth", "Ngôi sao Giáng sinh"),
+                2 => L("Heart of Love", "Trái tim tình yêu"),
+                4 => L("Olive of Love", "Nhành Ô-liu tình yêu"),
+                14 => L("Lucky Pouch (Blue)", "Túi may mắn (Xanh)"),
+                15 => L("Lucky Pouch (Red)", "Túi may mắn (Đỏ)"),
+                _ => baseName,
+            };
+            return (levelName, baseName);
+        }
+
+        return (baseName, baseName);
+    }
+
+    private static string BuildSummary(string key, ItemDefinition? def, byte level, bool isEmpty)
+    {
+        if (isEmpty || def is null)
+        {
+            return string.Empty;
+        }
+
+        return key switch
+        {
+            "firecracker" => L("5% jewel, else 5,000 to 50,000 zen", "5% ngọc, còn lại 5.000 đến 50.000 zen"),
+            "christmas_star" or "christmas_firecracker" => L("5% jewel (incl. Creation), else 5,000 to 50,000 zen", "5% ngọc (gồm Sáng Tạo), còn lại 5.000 đến 50.000 zen"),
+            "olive_of_love" => L("12.5% jewel, 17.5% gear +7..+9, else 10,000 zen", "12.5% ngọc, 17.5% đồ +7..+9, còn lại 10.000 zen"),
+            "lucky_pouch_blue" => L("7.5% jewel, 5% excellent low/mid gear, else 100,000 zen", "7.5% ngọc, 5% đồ hoàn hảo, còn lại 100.000 zen"),
+            "lucky_pouch_red" => L("10% jewel, 7.5% excellent mid/high gear, else 250,000 zen", "10% ngọc, 7.5% đồ hoàn hảo cao, còn lại 250.000 zen"),
+            "gm_gift" => L("10%/5%/2%/1% gear & jewels, else 5,000,000 zen", "10%/5%/2%/1% trang bị & ngọc, còn lại 5.000.000 zen"),
+            _ => L($"{def.DropItems.Count(d => d.SourceItemLevel == level)} drop group(s)", $"{def.DropItems.Count(d => d.SourceItemLevel == level)} nhóm vật phẩm rớt"),
+        };
+    }
+
+    private static string FormatEventName(string eventType) => eventType switch
+    {
+        "BloodCastle" => L("Blood Castle", "Huyết Lâu"),
+        "DevilSquare" => L("Devil Square", "Quảng Trường Quỷ"),
+        "ChaosCastle" => L("Chaos Castle", "Hỗn Nguyên Lâu"),
+        "IllusionTemple" => L("Illusion Temple", "Bí Cảnh Ảo Ảnh"),
+        "Doppelganger" => L("Doppelganger", "Phân Thân"),
+        "ImperialGuardian" => L("Imperial Guardian", "Hộ Vệ Hoàng Gia"),
+        _ => eventType,
+    };
 
     private async Task LoadMiniGamesAsync()
     {
@@ -128,34 +198,104 @@ public partial class HolidayGifts : ComponentBase
             var events = await admin.GetEventsAsync(CancellationToken.None).ConfigureAwait(true);
             foreach (var ev in events)
             {
-                this._events.Add(new MiniGameButton(server.Id, ev.Type, ev.Type, ev.Enabled, ev.Active));
+                this._events.Add(new MiniGameButton(server.Id, ev.Type, FormatEventName(ev.Type), ev.Enabled, ev.Active));
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore when game server is offline.
+            this.Logger.LogDebug(ex, "Game server event list is unavailable.");
         }
     }
 
-    private void OnMapChanged(GiftRow row, ChangeEventArgs e)
+    private void ToggleMap(GiftRow row, int mapNumber, ChangeEventArgs e)
     {
-        row.Rule.MapNumbers.Clear();
-        if (int.TryParse(e.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var mapNum))
+        var checkedValue = e.Value as bool? ?? string.Equals(e.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        if (checkedValue)
         {
-            row.Rule.MapNumbers.Add(mapNum);
+            if (!row.Rule.MapNumbers.Contains(mapNumber))
+            {
+                row.Rule.MapNumbers.Add(mapNumber);
+            }
         }
+        else
+        {
+            row.Rule.MapNumbers.Remove(mapNumber);
+        }
+    }
+
+    private string FormatMapSummary(GiftRow row)
+    {
+        if (row.Rule.MapNumbers.Count == 0)
+        {
+            return L("All maps", "Mọi bản đồ");
+        }
+
+        var names = this._maps.Where(m => row.Rule.MapNumbers.Contains(m.Number)).Select(m => m.Name.ToString()).ToList();
+        return names.Count switch
+        {
+            0 => L("All maps", "Mọi bản đồ"),
+            <= 2 => string.Join(", ", names),
+            _ => L($"{names.Count} maps selected", $"Đã chọn {names.Count} bản đồ"),
+        };
+    }
+
+    private bool ValidateRows()
+    {
+        var ok = true;
+        foreach (var row in this._rows)
+        {
+            row.RateError = null;
+            row.DateError = null;
+            if (!row.Rule.Enabled)
+            {
+                continue;
+            }
+
+            if (row.Rule.DropRatePercent is < 0 or > 100 || double.IsNaN(row.Rule.DropRatePercent))
+            {
+                row.RateError = L("Enter a rate between 0 and 100.", "Nhập tỉ lệ từ 0 đến 100.");
+                ok = false;
+            }
+
+            if (DateOnly.TryParseExact(row.Rule.FirstDay, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start)
+                && DateOnly.TryParseExact(row.Rule.LastDay, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var end)
+                && end < start)
+            {
+                row.DateError = L("Last day cannot be before first day.", "Ngày kết thúc không được trước ngày bắt đầu.");
+                ok = false;
+            }
+        }
+
+        return ok;
     }
 
     private async Task SaveAsync()
     {
-        this._saving = true;
         this._statusMessage = null;
         this._errorMessage = null;
+        if (!this.ValidateRows())
+        {
+            this._errorMessage = L("Please fix the highlighted fields before saving.", "Vui lòng sửa các ô báo lỗi trước khi lưu.");
+            return;
+        }
+
+        this._saving = true;
         try
         {
+            if (this._plugInConfig is null && this._config is not null)
+            {
+                using var context = await this.DataSource.GetContextAsync(CancellationToken.None).ConfigureAwait(true);
+                var cfg = context.CreateNew<PlugInConfiguration>();
+                cfg.TypeId = typeof(HolidayGiftsPlugIn).GUID;
+                cfg.IsActive = true;
+                this._config.PlugInConfigurations.Add(cfg);
+                await context.SaveChangesAsync().ConfigureAwait(true);
+                this._plugInConfig = cfg;
+            }
+
             if (this._plugInConfig is null)
             {
-                this._errorMessage = L("Holiday Gifts plug-in configuration is not initialized yet.", "Cấu hình Holiday Gifts chưa được khởi tạo.");
+                this._errorMessage = L("Could not save holiday gift settings.", "Không thể lưu cài đặt quà lễ hội.");
                 return;
             }
 
@@ -171,7 +311,8 @@ public partial class HolidayGifts : ComponentBase
         }
         catch (Exception ex)
         {
-            this._errorMessage = ex.Message;
+            this.Logger.LogError(ex, "Failed to save holiday gift settings.");
+            this._errorMessage = L("Could not save holiday gift settings.", "Không thể lưu cài đặt quà lễ hội.");
         }
         finally
         {
@@ -179,22 +320,23 @@ public partial class HolidayGifts : ComponentBase
         }
     }
 
-    private async Task GiveNowAsync(GiftRow row)
+    private async Task PreviewGiveNowAsync(GiftRow row)
     {
         this._givingKey = row.Item.Key;
         this._statusMessage = null;
         this._errorMessage = null;
         try
         {
+            var online = await this.LoginServer.GetSnapshotAsync().ConfigureAwait(true);
             var draft = new GiftBoxSendDraft(
                 Guid.NewGuid(),
                 GiftBoxAudienceKind.Online,
                 string.Empty,
                 null,
-                row.Item.NameEn,
-                row.Item.NameVi,
-                $"Holiday gift: {row.Item.NameEn}",
-                $"Quà lễ hội: {row.Item.NameVi}",
+                row.DisplayName,
+                row.DisplayName,
+                $"Holiday gift: {row.DisplayName}",
+                $"Quà lễ hội: {row.DisplayName}",
                 new GiftCodeReward
                 {
                     Items =
@@ -212,18 +354,46 @@ public partial class HolidayGifts : ComponentBase
                 DateTime.UtcNow.AddDays(7),
                 Bound: true);
 
-            var preview = await this.GiftBoxOperations.SendAsync(draft, $"Holiday gift: {row.Item.NameEn}", apply: false, confirmationToken: null, CancellationToken.None).ConfigureAwait(true);
+            var reason = $"Holiday gift: {row.DisplayName}";
+            var preview = await this.GiftBoxOperations.SendAsync(draft, reason, apply: false, confirmationToken: null, CancellationToken.None).ConfigureAwait(true);
             var token = preview["confirmationToken"]?.GetValue<string>();
-            await this.GiftBoxOperations.SendAsync(draft, $"Holiday gift: {row.Item.NameEn}", apply: true, confirmationToken: token, CancellationToken.None).ConfigureAwait(true);
-            this._statusMessage = L($"Sent {row.Item.NameEn} to all online players.", $"Đã gửi {row.Item.NameVi} cho tất cả người chơi đang trực tuyến.");
+            this._pendingGive = new PendingGiveNow(row.DisplayName, online.Count, draft, reason, token);
         }
         catch (Exception ex)
         {
-            this._errorMessage = ex.Message;
+            this.Logger.LogError(ex, "Failed to prepare holiday gift send for {GiftKey}.", row.Item.Key);
+            this._errorMessage = L("No online players to receive this gift, or the send could not be prepared.", "Không có người chơi nào đang online hoặc không thể chuẩn bị gửi quà.");
         }
         finally
         {
             this._givingKey = null;
+        }
+    }
+
+    private async Task ConfirmGiveNowAsync()
+    {
+        if (this._pendingGive is not { } pending || this._confirmBusy)
+        {
+            return;
+        }
+
+        this._confirmBusy = true;
+        this._statusMessage = null;
+        this._errorMessage = null;
+        try
+        {
+            await this.GiftBoxOperations.SendAsync(pending.Draft, pending.Reason, apply: true, confirmationToken: pending.ConfirmationToken, CancellationToken.None).ConfigureAwait(true);
+            this._statusMessage = L($"Sent {pending.GiftName} to {pending.OnlineCount} online player(s).", $"Đã gửi {pending.GiftName} cho {pending.OnlineCount} người chơi đang online.");
+            this._pendingGive = null;
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Failed to confirm holiday gift send.");
+            this._errorMessage = L("Could not send the holiday gift.", "Không thể gửi quà lễ hội.");
+        }
+        finally
+        {
+            this._confirmBusy = false;
         }
     }
 
@@ -236,9 +406,9 @@ public partial class HolidayGifts : ComponentBase
             var count = 0;
             foreach (var server in this.GameServers)
             {
-                if (server is IGameContext context)
+                if (server is IGameServerContextProvider contextProvider)
                 {
-                    count += await HolidayGiftsPlugIn.LaunchFireworksAsync(context, christmas).ConfigureAwait(true);
+                    count += await HolidayGiftsPlugIn.LaunchFireworksAsync(contextProvider.Context, christmas).ConfigureAwait(true);
                 }
             }
 
@@ -246,11 +416,12 @@ public partial class HolidayGifts : ComponentBase
         }
         catch (Exception ex)
         {
-            this._errorMessage = ex.Message;
+            this.Logger.LogError(ex, "Failed to launch fireworks.");
+            this._errorMessage = L("Could not launch fireworks on the game server.", "Không thể bắn pháo hoa trên máy chủ game.");
         }
     }
 
-    private async Task StartMiniGameAsync(MiniGameButton ev)
+    private async Task PreviewStartMiniGameAsync(MiniGameButton ev)
     {
         this._statusMessage = null;
         this._errorMessage = null;
@@ -258,17 +429,44 @@ public partial class HolidayGifts : ComponentBase
         {
             var preview = await this.LiveOperations.StartEventAsync(ev.ServerId, ev.EventType, restart: false, apply: false, confirmationToken: null, CancellationToken.None).ConfigureAwait(true);
             var token = preview["confirmationToken"]?.GetValue<string>();
-            await this.LiveOperations.StartEventAsync(ev.ServerId, ev.EventType, restart: false, apply: true, confirmationToken: token, CancellationToken.None).ConfigureAwait(true);
-            this._statusMessage = L($"Started {ev.Label}.", $"Đã bắt đầu {ev.Label}.");
+            this._pendingEvent = new PendingMiniGame(ev.ServerId, ev.EventType, ev.Label, token);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Failed to preview mini-game start {EventType}.", ev.EventType);
+            this._errorMessage = L("Could not prepare starting this mini-game.", "Không thể chuẩn bị mở mini-game này.");
+        }
+    }
+
+    private async Task ConfirmStartMiniGameAsync()
+    {
+        if (this._pendingEvent is not { } pending || this._confirmBusy)
+        {
+            return;
+        }
+
+        this._confirmBusy = true;
+        this._statusMessage = null;
+        this._errorMessage = null;
+        try
+        {
+            await this.LiveOperations.StartEventAsync(pending.ServerId, pending.EventType, restart: false, apply: true, confirmationToken: pending.ConfirmationToken, CancellationToken.None).ConfigureAwait(true);
+            this._statusMessage = L($"Started {pending.Label}.", $"Đã bắt đầu {pending.Label}.");
+            this._pendingEvent = null;
             await this.LoadMiniGamesAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
-            this._errorMessage = ex.Message;
+            this.Logger.LogError(ex, "Failed to start mini-game {EventType}.", pending.EventType);
+            this._errorMessage = L("Could not start this mini-game.", "Không thể mở mini-game này.");
+        }
+        finally
+        {
+            this._confirmBusy = false;
         }
     }
 
-    private sealed class GiftRow(HolidayGiftCatalogItem item, HolidayGiftDropRule rule, bool isEmptyBox)
+    private sealed class GiftRow(HolidayGiftCatalogItem item, HolidayGiftDropRule rule, bool isEmptyBox, string displayName, string filterName, string summary)
     {
         public HolidayGiftCatalogItem Item { get; } = item;
 
@@ -276,10 +474,20 @@ public partial class HolidayGifts : ComponentBase
 
         public bool IsEmptyBox { get; } = isEmptyBox;
 
-        public string SelectedMapChoice => this.Rule.MapNumbers.Count > 0
-            ? this.Rule.MapNumbers[0].ToString(CultureInfo.InvariantCulture)
-            : string.Empty;
+        public string DisplayName { get; } = displayName;
+
+        public string FilterName { get; } = filterName;
+
+        public string Summary { get; } = summary;
+
+        public string? RateError { get; set; }
+
+        public string? DateError { get; set; }
     }
 
     private sealed record MiniGameButton(int ServerId, string EventType, string Label, bool Enabled, bool Active);
+
+    private sealed record PendingGiveNow(string GiftName, int OnlineCount, GiftBoxSendDraft Draft, string Reason, string? ConfirmationToken);
+
+    private sealed record PendingMiniGame(int ServerId, string EventType, string Label, string? ConfirmationToken);
 }

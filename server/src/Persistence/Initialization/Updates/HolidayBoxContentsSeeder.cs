@@ -73,6 +73,21 @@ internal static class HolidayBoxContentsSeeder
         }
 
         SeedOliveOfLove(context, config);
+        EnsurePlugInConfiguration(context, config);
+    }
+
+    private static void EnsurePlugInConfiguration(IContext context, GameConfiguration config)
+    {
+        var typeId = new Guid("B5D19C4A-8E12-4F6B-9A31-7D2E4C8B1100");
+        if (config.PlugInConfigurations.Any(p => p.TypeId == typeId))
+        {
+            return;
+        }
+
+        var cfg = context.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+        cfg.TypeId = typeId;
+        cfg.IsActive = true;
+        config.PlugInConfigurations.Add(cfg);
     }
 
     public static void RestrictClassic(IContext context, GameConfiguration config)
@@ -162,6 +177,7 @@ internal static class HolidayBoxContentsSeeder
         foreach (var placeholder in existing)
         {
             box.DropItems.Remove(placeholder);
+            _ = context.DeleteAsync(placeholder);
         }
 
         var jewels = NewGroup(context, box, 0, SpecialItemType.RandomItem, 0.05, "Jewels (5%)", effect);

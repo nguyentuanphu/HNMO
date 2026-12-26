@@ -71,6 +71,7 @@ internal class UpdateFromReleasedVersionTest
         [typeof(SkillNamesUpdatePlugInSeason6)] = typeof(SkillNamesUpdatePlugIn097d),
         [typeof(UpdateVietnameseNamesUpdatePlugInSeason6)] = typeof(UpdateVietnameseNamesUpdatePlugIn097d),
         [typeof(ConsistentVietnameseNamesUpdatePlugInSeason6)] = typeof(ConsistentVietnameseNamesUpdatePlugIn097d),
+        [typeof(HolidayBoxContentsUpdatePlugInSeason6)] = typeof(HolidayBoxContentsUpdatePlugInClassic),
     };
 
     private static readonly Dictionary<Type, string> NotForClassic = new()

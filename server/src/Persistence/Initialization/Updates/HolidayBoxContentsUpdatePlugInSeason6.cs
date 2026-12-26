@@ -15,15 +15,15 @@ using HNMO.PlugIns;
 /// Seeds default holiday box contents for existing Season 6.3, Season 9, and Arena databases without overwriting host-edited boxes.
 /// </summary>
 [PlugIn]
-[Display(Name = "Holiday box contents (S6.3/S9/Arena)", Description = "Seeds default drops for empty holiday boxes, fireworks, lucky pouches, GM Gift, and Season 9 boxes.")]
+[Display(Name = nameof(PlugInResources.HolidayBoxContentsUpdatePlugInSeason6_Name), Description = nameof(PlugInResources.HolidayBoxContentsUpdatePlugInSeason6_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A4E9C21B-7D3F-4B9E-8F11-2E6C5D4A9001")]
 public class HolidayBoxContentsUpdatePlugInSeason6 : UpdatePlugInBase
 {
     /// <inheritdoc />
-    public override string Name => "Holiday box contents (S6.3/S9/Arena)";
+    public override string Name => PlugInResources.HolidayBoxContentsUpdatePlugInSeason6_Name;
 
     /// <inheritdoc />
-    public override string Description => "Seeds default drops for empty holiday boxes, fireworks, lucky pouches, GM Gift, and Season 9 boxes.";
+    public override string Description => PlugInResources.HolidayBoxContentsUpdatePlugInSeason6_Description;
 
     /// <inheritdoc />
     public override string DataInitializationKey => VersionSeasonSix.DataInitialization.Id;

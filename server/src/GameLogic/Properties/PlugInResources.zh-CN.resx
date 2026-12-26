@@ -2516,4 +2516,6 @@
   <data name="ActivityLogPlugIn_Description" xml:space="preserve">
     <value>记录交易、贵重掉落/拾取、玛雅合成、NPC商店、个人商店和物品市场操作。</value>
   </data>
+  <data name="HolidayGiftsPlugIn_Name" xml:space="preserve"><value>节日礼物</value></data>
+  <data name="HolidayGiftsPlugIn_Description" xml:space="preserve"><value>安排怪物季节性节日礼盒掉落。</value></data>
 </root>

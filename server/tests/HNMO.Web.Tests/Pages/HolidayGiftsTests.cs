@@ -37,7 +37,7 @@ public sealed class HolidayGiftsTests
     [Test]
     public void Catalog_ExcludesEvomon_And_ClassicFiltersOutNon097d()
     {
-        Assert.That(HolidayGiftsPlugIn.Catalog.Any(c => c.NameEn.Contains("Evomon", StringComparison.OrdinalIgnoreCase)), Is.False);
+        Assert.That(HolidayGiftsPlugIn.Catalog.Any(c => c.Key.Contains("evomon", StringComparison.OrdinalIgnoreCase)), Is.False);
         var classic = HolidayGiftsPlugIn.Catalog.Where(c => c.InClassic).Select(c => c.Key).ToArray();
         Assert.That(classic, Does.Contain("firecracker"));
         Assert.That(classic, Does.Contain("olive_of_love"));
@@ -77,6 +77,8 @@ public sealed class HolidayGiftsTests
         using var ctx = new BunitContext();
         ctx.Services.AddSingleton<IDataSource<GameConfiguration>>(new FakeDataSource(config));
         ctx.Services.AddSingleton<IEnumerable<IGameServer>>([]);
+        ctx.Services.AddSingleton<ILoginServer>((ILoginServer)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(FakeLoginServer)));
+        ctx.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<HolidayGifts>>(Microsoft.Extensions.Logging.Abstractions.NullLogger<HolidayGifts>.Instance);
         ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton((PluginWriteOperations)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(PluginWriteOperations)));
         ctx.Services.AddSingleton((GiftBoxAdminOperations)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(GiftBoxAdminOperations)));
@@ -109,5 +111,14 @@ public sealed class HolidayGiftsTests
         System.Collections.IEnumerable IDataSource.GetAll(Type type) => Array.Empty<object>();
         HNMO.Persistence.IIdentifiable? IDataSource.Get(Guid id) => null;
         public void Dispose() { }
+    }
+
+    private sealed class FakeLoginServer : ILoginServer
+    {
+        public ValueTask<bool> TryReserveAccountAsync(string accountName, int reservationId) => ValueTask.FromResult(true);
+        public ValueTask ReleaseAccountReservationAsync(string accountName, int reservationId) => ValueTask.CompletedTask;
+        public Task<bool> TryLoginAsync(string accountName, byte serverId) => Task.FromResult(true);
+        public ValueTask LogOffAsync(string accountName, byte serverId) => ValueTask.CompletedTask;
+        public ValueTask<Dictionary<string, byte>> GetSnapshotAsync() => ValueTask.FromResult(new Dictionary<string, byte>());
     }
 }

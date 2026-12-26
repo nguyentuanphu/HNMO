@@ -8,21 +8,22 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
+using HNMO.Persistence.Initialization.Properties;
 using HNMO.PlugIns;
 
 /// <summary>
 /// Seeds default holiday box contents for existing Classic 0.97d databases without overwriting host-edited boxes.
 /// </summary>
 [PlugIn]
-[Display(Name = "Holiday box contents (Classic 0.97d)", Description = "Seeds default drops for empty Classic holiday boxes (Firecracker and Olive of Love).")]
+[Display(Name = nameof(PlugInResources.HolidayBoxContentsUpdatePlugInClassic_Name), Description = nameof(PlugInResources.HolidayBoxContentsUpdatePlugInClassic_Description), ResourceType = typeof(PlugInResources))]
 [Guid("A4E9C21B-7D3F-4B9E-8F11-2E6C5D4A9002")]
 public class HolidayBoxContentsUpdatePlugInClassic : UpdatePlugInBase
 {
     /// <inheritdoc />
-    public override string Name => "Holiday box contents (Classic 0.97d)";
+    public override string Name => PlugInResources.HolidayBoxContentsUpdatePlugInClassic_Name;
 
     /// <inheritdoc />
-    public override string Description => "Seeds default drops for empty Classic holiday boxes (Firecracker and Olive of Love).";
+    public override string Description => PlugInResources.HolidayBoxContentsUpdatePlugInClassic_Description;
 
     /// <inheritdoc />
     public override string DataInitializationKey => Version097d.DataInitialization.Id;

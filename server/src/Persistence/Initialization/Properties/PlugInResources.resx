@@ -621,4 +621,8 @@
   <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
     <value>Moves the chances of the fruit levels (0 to 4) of the fruit crafting from the code into a table which can be changed in the admin panel. The chances stay the same.</value>
   </data>
+  <data name="HolidayBoxContentsUpdatePlugInSeason6_Name" xml:space="preserve"><value>Holiday box contents (S6.3/S9/Arena)</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInSeason6_Description" xml:space="preserve"><value>Seeds default drops for empty holiday boxes, fireworks, lucky pouches, GM Gift, and Season 9 boxes.</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInClassic_Name" xml:space="preserve"><value>Holiday box contents (Classic 0.97d)</value></data>
+  <data name="HolidayBoxContentsUpdatePlugInClassic_Description" xml:space="preserve"><value>Seeds default drops for empty Classic holiday boxes (Firecracker and Olive of Love).</value></data>
 </root>
