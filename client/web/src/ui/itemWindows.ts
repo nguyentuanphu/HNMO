@@ -3,7 +3,7 @@
 // grid, the money, and moving items by clicking an item to pick it up and clicking where it goes.
 
 import { translate } from '../i18n.js';
-import { addWebStyle, openDocument, prepareDocument } from './rml.js';
+import { addWebStyle, openDocument, prepareDocument, syncDockedRightClearance } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { dismissConfirm, showConfirm } from './gameDialogs.js';
 import { drawItem } from './itemIcons.js';
@@ -1292,6 +1292,7 @@ export class ItemWindows {
     this.shop.refresh();
     this.trade.refresh();
     this.onPlaced();
+    syncDockedRightClearance();
   }
 
   refresh(): void {

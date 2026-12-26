@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import { dismissOnboarding, enterWorld, expectNoPageErrors } from './helpers.js';
+import { openTopRow } from './mobileHudHelpers.js';
 
 const S9_GFX = fileURLToPath(new URL('../../../src/bin/Data_S9/Interface/GFx', import.meta.url));
 
@@ -287,3 +288,57 @@ test('Season 9 docked pairs, columnsWidth, and MU Helper detail panel avoid over
 
   await expectNoPageErrors(errors);
 });
+
+test.describe('phone open-bag touch controls', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
+
+  test('phone landscape (844x390 touch): touch controls keep #touchBar clear of single and 2-column open bag', async ({ page }) => {
+    test.setTimeout(3 * 60_000);
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await enterWorld(page, 'test5');
+    await dismissOnboarding(page);
+    await openTopRow(page);
+    await expect(page.locator('#touchBar')).toBeVisible({ timeout: 20_000 });
+
+    // Open Bag via touch button.
+    await page.locator('#touchBar button[data-key="i"]').tap();
+    await expect(page.locator('.rml-my_inventory #panel')).toBeVisible({ timeout: 30_000 });
+
+    const single = await page.evaluate(() => {
+      const bar = document.querySelector('#touchBar')!.getBoundingClientRect();
+      const bagDoc = document.querySelector('.rml-my_inventory')!;
+      const bag = bagDoc.shadowRoot!.querySelector('#panel')!.getBoundingClientRect();
+      const fight = getComputedStyle(document.querySelector('#touchFight')!);
+      const tools = getComputedStyle(document.querySelector('#mobileHud .mh-right-tools')!);
+      return {
+        barRight: bar.right,
+        bagLeft: bag.left,
+        fightHidden: fight.visibility === 'hidden' && fight.pointerEvents === 'none',
+        toolsHidden: tools.visibility === 'hidden' && tools.pointerEvents === 'none',
+      };
+    });
+    expect(single.fightHidden).toBe(true);
+    expect(single.toolsHidden).toBe(true);
+    expect(single.barRight).toBeLessThanOrEqual(single.bagLeft + 2);
+
+    // Open Character beside Bag: #touchBar shifts left so Menu/Bag stay clear of both columns.
+    await page.keyboard.press('c');
+    await expect(page.locator('.rml-character_info #panel')).toBeVisible({ timeout: 20_000 });
+    await expect.poll(async () => {
+      const pair = await page.evaluate(() => {
+        const bar = document.querySelector('#touchBar')!.getBoundingClientRect();
+        const bag = document.querySelector('.rml-my_inventory')!.shadowRoot!.querySelector('#panel')!.getBoundingClientRect();
+        const ch = document.querySelector('.rml-character_info')!.shadowRoot!.querySelector('#panel')!.getBoundingClientRect();
+        return { barRight: bar.right, leftEdge: Math.min(bag.left, ch.left), bagRight: bag.right, chLeft: ch.left };
+      });
+      return pair.barRight <= pair.leftEdge + 2 && pair.bagRight <= pair.chLeft + 2;
+    }, { timeout: 10_000 }).toBe(true);
+
+    // Bag toggle button remains tappable and closes the bag cleanly.
+    await page.locator('#touchBar button[data-key="i"]').tap();
+    await expect(page.locator('.rml-my_inventory')).toHaveCount(0, { timeout: 15_000 });
+    await expectNoPageErrors(errors);
+  });
+});
+

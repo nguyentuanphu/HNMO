@@ -104,7 +104,7 @@ export class KanturuGateway {
     this.opening = true;
     const doc = await openDocument('kanturu_enter', this.model, { parent: document.body, scale: uiScale() }).finally(() => { this.opening = false; });
     this.doc = doc;
-    doc.host.style.zIndex = '30';
+    doc.host.style.zIndex = '28';
     stopPointer(doc.$('#panel'));
     this.place();
   }
