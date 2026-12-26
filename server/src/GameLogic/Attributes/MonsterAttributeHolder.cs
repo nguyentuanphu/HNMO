@@ -195,33 +195,40 @@ public class MonsterAttributeHolder : IAttributeSystem
     /// </summary>
     public void ApplyChanges()
     {
-        // When many instances of the same monster are spawned, all of them get notified about the
-        // same change. The first one rebuilds the shared cache; the others just adopt the new one.
-        if (MonsterStatAttributesCache.TryGetValue(this._monster.Definition, out var cached)
-            && !ReferenceEquals(cached, this._statAttributes))
-        {
-            this._statAttributes = cached;
-            return;
-        }
-
-        var statAttributes = BuildStatAttributes(this._monster.Definition);
-        MonsterStatAttributesCache[this._monster.Definition] = statAttributes;
-        this._statAttributes = statAttributes;
+        this._statAttributes = GetStatAttributeOfMonster(this._monster.Definition);
     }
 
     private static IDictionary<AttributeDefinition, float> GetStatAttributeOfMonster(MonsterDefinition monsterDefinition)
     {
-        return MonsterStatAttributesCache.GetOrAdd(monsterDefinition, BuildStatAttributes);
+        // All instances of a monster share one dictionary. It's checked, because the values can change while no instance is on
+        // a map, for example the ones of a boss between two invasions: nobody would be told about the change.
+        if (MonsterStatAttributesCache.TryGetValue(monsterDefinition, out var cached) && IsUpToDate(cached, monsterDefinition))
+        {
+            return cached;
+        }
+
+        var statAttributes = BuildStatAttributes(monsterDefinition);
+        MonsterStatAttributesCache[monsterDefinition] = statAttributes;
+        return statAttributes;
     }
 
     private static IDictionary<AttributeDefinition, float> BuildStatAttributes(MonsterDefinition monsterDefinition)
     {
         return monsterDefinition.Attributes.ToDictionary(
             m => m.AttributeDefinition ?? throw Error.NotInitializedProperty(m, nameof(m.AttributeDefinition)),
-            m => m.AttributeDefinition is { } def && Stats.ElementResistanceToDamageBonus.ContainsKey(def)
-                ? MathF.Round(m.Value * 255f)
-                : m.Value);
+            GetStatValue);
     }
+
+    private static bool IsUpToDate(IDictionary<AttributeDefinition, float> statAttributes, MonsterDefinition monsterDefinition)
+        => statAttributes.Count == monsterDefinition.Attributes.Count
+            && monsterDefinition.Attributes.All(m => m.AttributeDefinition is { } definition
+                && statAttributes.TryGetValue(definition, out var value)
+                && value.Equals(GetStatValue(m)));
+
+    private static float GetStatValue(MonsterAttribute attribute)
+        => attribute.AttributeDefinition is { } definition && Stats.ElementResistanceToDamageBonus.ContainsKey(definition)
+            ? MathF.Round(attribute.Value * 255f)
+            : attribute.Value;
 
     private IDictionary<AttributeDefinition, IComposableAttribute> GetAttributeDictionary()
     {
