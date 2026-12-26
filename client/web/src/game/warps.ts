@@ -47,10 +47,10 @@ export interface WarpCheck {
   wings: Item | undefined; helper: Item | undefined; rings: (Item | undefined)[];
 }
 
-// SettingCanMoveMap: Magic Gladiators, Dark Lords and Rage Fighters need two thirds of the level
-// (not for level-400 maps).
-export function warpLevel(warp: Warp, classIndex: number): number {
-  return [3, 4, 6].includes(classIndex) && warp.level !== 400 ? Math.floor((warp.level * 2) / 3) : warp.level;
+// The level a warp or a gate asks for (the server's GetEffectiveMoveLevelRequirement): Magic Gladiators, Dark Lords and
+// Rage Fighters need 34 % less, but not for the level 400 maps.
+export function warpLevel(warp: { level: number }, classIndex: number): number {
+  return [3, 4, 6].includes(classIndex) && warp.level !== 400 ? Math.floor((warp.level * 66) / 100) : warp.level;
 }
 
 /** The index of the gens battle zone in the warp list (Vulcanus; CMoveCommandWindow::SetStrifeMap). */

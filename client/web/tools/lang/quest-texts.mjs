@@ -12,6 +12,8 @@ const SERVER = 'server/src/Persistence/Initialization/';
 const QUEST_FILES = ['VersionSeasonSix/Quests.cs', 'Updates/EpisodeQuestsUpdatePlugIn.cs'];
 const DATA_FOLDERS = ['client/src/bin/Data', 'client/src/bin/Data_S9'];
 const BUX = [0xfc, 0xcf, 0xab];
+/** HNMO's trial quests, whose words are in the clients' code and not in the game's files. */
+const TRIAL_QUEST_TEXTS = 'client/src/source/GameLogic/Quests/TrialQuestTexts.h';
 const PROGRESS_RECORD = 41;
 const DIALOGUE_RECORD = 88;
 const CLASS_QUESTS = 200;
@@ -181,6 +183,8 @@ export function load(repository = REPOSITORY) {
     const dialogue = path.join(local, 'NPCDialogue.bmd');
     collectDialogues(new Uint8Array(readFileSync(existsSync(dialogue) ? dialogue : path.join(repository, DATA_FOLDERS[0], 'Local/NPCDialogue.bmd'))), script, texts);
   }
+  const trial = readFileSync(path.join(repository, TRIAL_QUEST_TEXTS), 'utf8').match(/TrialQuestWords\[\] = \{([^}]*)\}/)[1];
+  for (const [, text] of trial.matchAll(/L"([^"]*)"/g)) texts.set(text, (texts.get(text) ?? new Set()).add('trial quest'));
   return { quests, texts, without, kills, monsterNames };
 }
 

@@ -659,7 +659,7 @@
       "buyPrice": 345000,
       "repairable": false,
       "requirements": {
-        "energy": 223
+        "energy": 849
       },
       "classRequirements": {
         "summoner": 2

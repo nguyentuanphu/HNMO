@@ -222,6 +222,14 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME test_item_stack_limits
+    SOURCES
+        test_item_stack_limits.cpp
+    LINK_LIBS
+        MuClient
+)
+
+mu_add_test(
     NAME test_hnmo_skills
     SOURCES
         test_hnmo_skills.cpp

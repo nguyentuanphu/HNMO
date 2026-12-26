@@ -58,6 +58,8 @@ public class FenrirUpgradeCrafting : BaseItemCraftingHandler
             return CraftingResult.LackingMixItems;
         }
 
+        var talismans = inputItems.Where(LuckTalismans.IsTalisman).ToList();
+        talismans.ForEach(item => inputItems.Remove(item));
         inputItems.Remove(hornOfFenrir);
         inputItems.Remove(chaos);
         jewelsOfLife.ForEach(item => inputItems.Remove(item));
@@ -83,6 +85,7 @@ public class FenrirUpgradeCrafting : BaseItemCraftingHandler
             successRateByItems = (byte)Math.Min(79, randomArmors.Sum(this._priceCalculator.CalculateSellingPrice) * 100 / 1_000_000);
         }
 
+        successRateByItems = LuckTalismans.Add(items, talismans, successRateByItems, 100);
         return null;
     }
 

@@ -74,6 +74,12 @@ const MIGRATED_PAIRS = [
     kind: 'razor',
   },
   {
+    ts: 'server/src/Web/Shared/Components/Modal/ModalStack.razor.ts',
+    js: 'server/src/Web/Shared/Components/Modal/ModalStack.razor.js',
+    config: 'server/src/Web/tsconfig.razor.json',
+    kind: 'razor',
+  },
+  {
     ts: 'server/src/Web/Shared/Components/TerrainEditor/TerrainEditor.razor.ts',
     js: 'server/src/Web/Shared/Components/TerrainEditor/TerrainEditor.razor.js',
     config: 'server/src/Web/tsconfig.razor.json',

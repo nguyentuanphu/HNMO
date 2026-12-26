@@ -38,7 +38,7 @@ internal sealed class HostWindowForm : Form
     private static readonly Color BgCard = Color.FromArgb(25, 31, 27);         // #191f1b
     private static readonly Color BgCardInner = Color.FromArgb(29, 37, 31);    // #1d251f
     private static readonly Color BgButton = Color.FromArgb(55, 72, 60);       // #37483c
-    private static readonly Color ButtonBorder = Color.FromArgb(111, 138, 119); // #6f8a77, at least 3:1 on every background
+    private static readonly Color ButtonBorder = Color.FromArgb(133, 163, 141); // #85a38d, at least 3:1 on every background
     private static readonly Color DangerBorder = Color.FromArgb(181, 112, 92);  // #b5705c, at least 3:1 on every background
     private static readonly Color DisabledBorder = Color.FromArgb(70, 89, 75);  // #46594b
     private static readonly Color BorderLine = Color.FromArgb(48, 59, 50);     // #303b32

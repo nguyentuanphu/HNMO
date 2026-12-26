@@ -1528,7 +1528,8 @@ public class HostWindowFormTests
         return (light + 0.05) / (dark + 0.05);
     }
 
-    private static HostWindowForm CreateForm(string language, out string tempDir)
+    /// <summary>Shows the window with a tray context which starts no program and opens no message box.</summary>
+    internal static HostWindowForm CreateForm(string language, out string tempDir)
     {
         tempDir = Path.Combine(Path.GetTempPath(), "hnmo-host-form-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDir);

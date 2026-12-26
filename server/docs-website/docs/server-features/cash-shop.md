@@ -205,8 +205,8 @@ chaos machine together with the items of a crafting:
   in, up to a total durability of 10, and the rate never exceeds the maximum
   rate of the crafting. It's accepted by the +10 to +15 item upgrades, the
   fruits, the wings, capes and 3rd wings, the Fenrir stages, the shield potions,
-  and the Dark Horse and Dark Raven of the pet trainer. The craftings of the
-  event tickets and the Fenrir upgrade don't accept it yet.
+  the Dark Horse and Dark Raven of the pet trainer, the event tickets and the
+  Fenrir upgrade.
 * The Talisman of Chaos Assembly keeps the item of a +10 to +15 item upgrade
   when the upgrade fails. Only one can be put in.
 

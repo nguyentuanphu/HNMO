@@ -153,6 +153,7 @@ using namespace mu::ui::window;
 #include "Network/Server/RemoveAllianceGuildResult.h"
 #include "Network/Server/ConnectionInfoPacket.h"
 #include "GameLogic/Items/ItemCategories.h"
+#include "GameLogic/Items/ItemStackLimits.h"
 #include "Data/GameData/ItemData/ItemModelSlots.h"
 #include "GameLogic/Skills/SkillHotkeyConfiguration.h"
 
@@ -1517,6 +1518,8 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
     // ones of a previous character before asking for them again.
     GameLogic::Commands::Catalog().Reset();
     GameLogic::Commands::Catalog().RequestOnce();
+    GameLogic::Items::StackLimits().Reset();
+    SocketClient->ToGameServer()->SendHnmoItemStackCommand(0, 0, 0, 0, u"");
     GameLogic::SeasonNine::ClientState().Reset();
     if (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() == GameLogic::SeasonNine::RealmKey::SeasonNine)
     {
@@ -14212,6 +14215,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
             // next, and the login screen says why (a box in the world would go with the world).
             ReconnectManager::Instance().NoteKicked();
             g_ConsoleDebug->Write(MCD_RECEIVE, L"%ls", static_cast<const wchar_t*>(I18N::Game::DisconnectedByTheHost));
+        }
+        else if (!bIsC1C3 && subcode == 0x51)
+        {
+            GameLogic::Items::StackLimits().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 && subcode == 0x57)
         {

@@ -37,7 +37,7 @@ internal static class Ui
     public static readonly IBrush NoticeBack = Brush.Parse("#29251e");
     public static readonly IBrush NoticeLight = Brush.Parse("#f3d9a9");
     private static readonly IBrush ButtonBack = Brush.Parse("#37483c");
-    private static readonly IBrush ButtonBorder = Brush.Parse("#6f8a77");
+    private static readonly IBrush ButtonBorder = Brush.Parse("#85a38d");
     private static readonly IBrush DangerBorder = Brush.Parse("#b5705c");
     private static readonly IBrush PrimaryText = Brush.Parse("#182019");
 

@@ -145,6 +145,8 @@ test('texts name the keys of the list', () => {
       assert.doesNotMatch(readFileSync(new URL(name.replaceAll('\\', '/'), root), 'utf8'), told, name);
     }
   }
+  const muHelper = read('../../src/source/UI/MuHelper/MuHelperConfigWindow.cpp');
+  assert.doesNotMatch(muHelper, told);
   const guide = read('../public/guide.html');
   assert.doesNotMatch(guide, /\bF(?:6|7|8|9|10)\b|Shift\+R\b/);
   assert.match(guide, /id="window-keys"/);

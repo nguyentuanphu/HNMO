@@ -22,7 +22,7 @@ using HNMO.Persistence.Initialization.Properties;
 /// <remarks>
 /// The craftings which accept them are the ones of the client (Data\Local\mix.bmd, the charm options of the recipes),
 /// as far as they're configured by <see cref="SimpleCraftingSettings"/>.
-/// The craftings of the event tickets and the Fenrir upgrade are defined in code and don't accept them.
+/// The craftings of the event tickets and the Fenrir upgrade are defined in code and accept the Talisman of Luck there (LuckTalismans).
 /// Existing items and requirements aren't changed or added twice, so it can be used by an update, too.
 /// The item rules are applied by the <see cref="ItemRules"/>.
 /// </remarks>

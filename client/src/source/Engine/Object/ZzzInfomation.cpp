@@ -26,6 +26,7 @@
 #include "Render/Textures/ZzzOpenglUtil.h"
 
 #include "Render/Terrain/ZzzLodTerrain.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "GameLogic/Combat/ClassCombatRates.h"
 #include "GameLogic/Items/CSItemOption.h"
 #include "GameLogic/Pets/GIPetManager.h"
@@ -2063,39 +2064,6 @@ void CHARACTER_MACHINE::CalculateMagicDamage()
         }
     }
 
-    if (Left->Type != -1 && Left->Durability != 0)
-    {
-        if (CLASS_SUMMONER != gCharacterManager.GetBaseClass(Character.Class))
-        {
-            ITEM_ATTRIBUTE* p = &ItemAttribute[Left->Type];
-            percent = CalcDurabilityPercent(Left->Durability, p->Durability, Left->Level, Left->ExcellentFlags, Left->AncientDiscriminator);
-            DamageMin = 0; DamageMax = 0;
-
-            if (GameLogic::Items::DamageOptionRaisesWizardry(*Right))
-            {
-                PlusSpecial(&DamageMin, AT_IMPROVE_DAMAGE, Right);
-                PlusSpecial(&DamageMax, AT_IMPROVE_DAMAGE, Right);
-            }
-            else
-            {
-                PlusSpecial(&DamageMin, AT_IMPROVE_MAGIC, Right);
-                PlusSpecial(&DamageMax, AT_IMPROVE_MAGIC, Right);
-            }
-
-            if (gCharacterManager.GetBaseClass(Character.Class) != CLASS_DARK
-                )
-            {
-                Character.MagicDamageMin += DamageMin - (WORD)(DamageMin * percent);
-                Character.MagicDamageMax += DamageMax - (WORD)(DamageMax * percent);
-            }
-
-            PlusSpecial(&Character.MagicDamageMin, AT_IMPROVE_MAGIC_LEVEL, Left);
-            PlusSpecial(&Character.MagicDamageMax, AT_IMPROVE_MAGIC_LEVEL, Left);
-            PlusSpecialPercentOfSlot(&Character.MagicDamageMin, AT_IMPROVE_MAGIC_PERCENT, Left);
-            PlusSpecialPercentOfSlot(&Character.MagicDamageMax, AT_IMPROVE_MAGIC_PERCENT, Left);
-        }
-    }
-
     if (Amulet->Type != -1 && Amulet->Durability != 0)
     {
         PlusSpecial(&Character.MagicDamageMin, AT_IMPROVE_MAGIC_LEVEL, Amulet);
@@ -2229,6 +2197,13 @@ void CHARACTER_MACHINE::CalculateAttackRating()
 
 void CHARACTER_MACHINE::CalculateAttackRatingPK()
 {
+    // Classic has no rates of its own for fights between players: the server takes those against monsters.
+    if (GameLogic::SeasonNine::ClientState().IsClassicRealm())
+    {
+        Character.AttackRatingPK = Character.AttackRating;
+        return;
+    }
+
     WORD Dexterity;
     Dexterity = Character.Dexterity + Character.AddDexterity;
     const float totalLevel = static_cast<float>(Character.Level + gCharacterManager.GetHeroMasterLevel());
@@ -2263,6 +2238,13 @@ void CHARACTER_MACHINE::CalculateAttackRatingPK()
 
 void CHARACTER_MACHINE::CalculateSuccessfulBlockingPK()
 {
+    // Classic has no rates of its own for fights between players: the server takes those against monsters.
+    if (GameLogic::SeasonNine::ClientState().IsClassicRealm())
+    {
+        Character.SuccessfulBlockingPK = Character.SuccessfulBlocking;
+        return;
+    }
+
     WORD Dexterity;
     Dexterity = Character.Dexterity + Character.AddDexterity;
     const float totalLevel = static_cast<float>(Character.Level + gCharacterManager.GetHeroMasterLevel());
