@@ -2650,4 +2650,10 @@
   <data name="PlayerRankingPlugIn_Description" xml:space="preserve">
     <value>Cung cấp bảng xếp hạng trong game (Top nhân vật, Trực tuyến, Bang hội, Sự kiện) và cửa sổ cộng nhiều điểm chỉ số.</value>
   </data>
+  <data name="AuctionChatCommandPlugIn_Name" xml:space="preserve"><value>Lệnh đấu giá (/auction)</value></data>
+  <data name="AuctionChatCommandPlugIn_Description" xml:space="preserve"><value>Lệnh /auction để đăng bán, đặt giá, hủy và nhận vật phẩm đấu giá.</value></data>
+  <data name="ClearMasterCommandPlugIn_Name" xml:space="preserve"><value>Lệnh tẩy điểm Master (/clearmaster)</value></data>
+  <data name="ClearMasterCommandPlugIn_Description" xml:space="preserve"><value>Cho phép người chơi dùng /clearmaster để hoàn lại điểm kỹ năng Master đã cộng.</value></data>
+  <data name="BlossomChatCommandPlugIn_Name" xml:space="preserve"><value>Lệnh Hoa Anh Đào (/blossom)</value></data>
+  <data name="BlossomChatCommandPlugIn_Description" xml:space="preserve"><value>Đổi Cành Hoa Anh Đào Vàng lấy phần thưởng.</value></data>
 </root>

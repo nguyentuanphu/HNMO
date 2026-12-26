@@ -2421,4 +2421,10 @@
   <data name="PlayerRankingPlugIn_Description" xml:space="preserve">
     <value>Provides the in-game Player Ranking panel (Top Characters, Online, Guilds, Events) and bulk Add Stats distribution window.</value>
   </data>
+  <data name="AuctionChatCommandPlugIn_Name" xml:space="preserve"><value>Auction chat command (/auction)</value></data>
+  <data name="AuctionChatCommandPlugIn_Description" xml:space="preserve"><value>Chat command /auction to list, bid, cancel, and claim item auctions.</value></data>
+  <data name="ClearMasterCommandPlugIn_Name" xml:space="preserve"><value>Clear Master Command (/clearmaster)</value></data>
+  <data name="ClearMasterCommandPlugIn_Description" xml:space="preserve"><value>Lets players run /clearmaster to refund spent master skill points.</value></data>
+  <data name="BlossomChatCommandPlugIn_Name" xml:space="preserve"><value>Cherry Blossom Command (/blossom)</value></data>
+  <data name="BlossomChatCommandPlugIn_Description" xml:space="preserve"><value>Exchanges Golden Cherry Blossom Branches for rewards.</value></data>
 </root>
