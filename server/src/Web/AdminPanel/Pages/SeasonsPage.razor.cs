@@ -47,7 +47,10 @@ public partial class SeasonsPage : IDisposable
     private bool _confirmRestart;
     private const string MoveDoneDismissedKey = "hnmo.seasons.s6DataMoveDoneDismissed";
     private WorldDataMoveStatus? _worldDataMove;
-    private bool _moveDoneDismissed;
+    private bool _moveDoneAsked;
+
+    // Closed until the browser said that the host didn't close it before, so that it never shows for a moment only.
+    private bool _moveDoneDismissed = true;
     private bool _confirmMoveAgain;
     private bool _switching;
     private bool _arenaAutoDisabledNotice;
@@ -110,26 +113,31 @@ public partial class SeasonsPage : IDisposable
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Only the notice about a finished move can have been closed before; without it there is nothing to ask the browser.
-        if (!firstRender || this._worldDataMove is not { IsDone: true })
+        // Asked once, and only when there is a notice about a finished move; its state can come after the first render.
+        if (this._moveDoneAsked || this._worldDataMove is not { IsDone: true })
         {
             return;
         }
 
+        this._moveDoneAsked = true;
+        string? dismissed = null;
         try
         {
-            var dismissed = await this.JSRuntime.InvokeAsync<string?>("localStorage.getItem", MoveDoneDismissedKey).ConfigureAwait(true);
-            if (string.Equals(dismissed, "1", StringComparison.Ordinal))
-            {
-                this._moveDoneDismissed = true;
-                await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
-            }
+            dismissed = await this.JSRuntime.InvokeAsync<string?>("localStorage.getItem", MoveDoneDismissedKey).ConfigureAwait(true);
         }
-        catch (JSException)
+        catch (JSDisconnectedException)
         {
+            return;
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is JSException or InvalidOperationException)
         {
+            // Without an answer the notice is shown.
+        }
+
+        if (!string.Equals(dismissed, "1", StringComparison.Ordinal))
+        {
+            this._moveDoneDismissed = false;
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
         }
     }
 
