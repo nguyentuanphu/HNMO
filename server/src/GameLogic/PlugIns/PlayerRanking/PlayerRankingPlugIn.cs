@@ -31,6 +31,7 @@ public sealed class PlayerRankingPlugIn :
     IFeaturePlugIn,
     IPeriodicTaskPlugIn,
     IAttackableGotKilledPlugIn,
+    ICharacterDeletedPlugIn,
     ISupportCustomConfiguration<PlayerRankingConfiguration>,
     ISupportDefaultCustomConfiguration
 {
@@ -52,7 +53,7 @@ public sealed class PlayerRankingPlugIn :
     /// <param name="gameContext">The game context.</param>
     /// <returns>The active plug-in instance, or <c>null</c>.</returns>
     public static PlayerRankingPlugIn? Get(IGameContext gameContext) =>
-        gameContext.FeaturePlugIns.GetPlugIn<PlayerRankingPlugIn>();
+        gameContext?.FeaturePlugIns?.GetPlugIn<PlayerRankingPlugIn>();
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new PlayerRankingConfiguration();
@@ -409,6 +410,50 @@ public sealed class PlayerRankingPlugIn :
         }
 
         return boards;
+    }
+
+    /// <inheritdoc />
+    public void CharacterDeleted(Player player, Character deletedCharacter)
+    {
+        // A new character with the same name must not inherit the deleted character's kills or play time.
+        this.ForgetCharacter(deletedCharacter?.Name);
+    }
+
+    internal bool ForgetCharacter(string? characterName)
+    {
+        var removed = this.GetStatsStore().ForgetCharacter(characterName);
+        this._cached = null;
+        return removed;
+    }
+
+    internal static void ForgetDeletedCharacterWhenInactive(IGameContext gameContext, string? characterName)
+    {
+        if (gameContext is null || string.IsNullOrWhiteSpace(characterName) || Get(gameContext) is not null)
+        {
+            return;
+        }
+
+        var fileName = HnmoStateStore.StateFileName;
+        var rawConfig = gameContext.Configuration?.PlugInConfigurations
+            ?.FirstOrDefault(p => p.TypeId == typeof(PlayerRankingPlugIn).GUID)
+            ?.CustomConfiguration;
+        if (!string.IsNullOrWhiteSpace(rawConfig))
+        {
+            try
+            {
+                var parsed = System.Text.Json.JsonSerializer.Deserialize<PlayerRankingConfiguration>(rawConfig);
+                if (!string.IsNullOrWhiteSpace(parsed?.FileName))
+                {
+                    fileName = parsed.FileName;
+                }
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // Fall back to default state file name.
+            }
+        }
+
+        PlayerRankingStatsStore.Open(fileName).ForgetCharacter(characterName);
     }
 
     internal PlayerRankingStatsStore GetStatsStore(PlayerRankingConfiguration? config = null)

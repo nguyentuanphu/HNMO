@@ -1372,7 +1372,7 @@ void CHnmoArenaWindow::RefreshLabels()
               Tx("Battles across servers and seasons. Everyone plays an arena character of their class with the same level, stats "
                  "and gear; your own character and items stay at home.",
                  "Đấu giữa các server và season. Mọi người dùng nhân vật đấu trường cùng class với cùng cấp, chỉ số và trang bị; "
-                 "nhân vật và đồ của bạn ở lại máy chủ nhà."));
+                 "nhân vật và đồ của bạn ở lại server nhà."));
     SyncField(b, &ArenaRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
     SyncField(b, &ArenaRmlModel::buyLabel, "buy_label", Tx("Buy", "Mua"));
     SyncField(b, &ArenaRmlModel::backLabel, "back_label", Tx("Back", "Quay lại"));

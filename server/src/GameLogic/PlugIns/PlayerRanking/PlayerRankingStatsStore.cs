@@ -138,6 +138,29 @@ public sealed class PlayerRankingStatsStore
         }
     }
 
+    /// <summary>Removes any persisted ranking counters for a deleted character so a future character of the same name starts at zero.</summary>
+    /// <param name="characterName">The deleted character's name.</param>
+    /// <returns><c>true</c> if an existing entry was removed.</returns>
+    public bool ForgetCharacter(string? characterName)
+    {
+        if (string.IsNullOrWhiteSpace(characterName))
+        {
+            return false;
+        }
+
+        var key = NormalizeKey(characterName);
+        lock (this._stateStore?.SyncRoot ?? this._gate)
+        {
+            if (!this._data.Characters.Remove(key))
+            {
+                return false;
+            }
+
+            this.SaveDirtyLocked([key]);
+            return true;
+        }
+    }
+
     /// <summary>Returns the top characters ordered by defeated players.</summary>
     /// <param name="maxCount">Maximum candidate records to return.</param>
     /// <returns>Sorted stats records with positive defeat counts.</returns>

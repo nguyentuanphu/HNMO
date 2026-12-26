@@ -404,6 +404,8 @@ test('ArenaWindow updates language live, wraps shop rows, and wraps #arena-score
 
     await setLanguage('vi');
     assert.equal(panel.querySelector('.hnmo-panel-title').textContent, 'Đấu trường');
+    assert.match(panel.textContent, /server nhà/);
+    assert.doesNotMatch(panel.textContent, /máy chủ nhà/);
     assert.match(panel.textContent, /Gói Ngọc Tâm Linh/);
     assert.match(panel.textContent, /Vật phẩm tiêu hao/);
     assert.doesNotMatch(panel.textContent, /\bconsumables\b/i);

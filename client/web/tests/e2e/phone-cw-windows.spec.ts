@@ -483,7 +483,11 @@ for (const vp of VIEWPORTS) {
         await expect(panel).toContainText(step.expectText);
         if (step.key === 'arena-home') {
           await expect(panel).toContainText(lang === 'vi' ? /Vật phẩm tiêu hao/ : /Consumables/);
-          if (lang === 'vi') await expect(panel).not.toContainText(/\bconsumables\b/i);
+          if (lang === 'vi') {
+            await expect(panel).toContainText(/server nhà/);
+            await expect(panel).not.toContainText(/máy chủ nhà/);
+            await expect(panel).not.toContainText(/\bconsumables\b/i);
+          }
         } else if (step.key === 'arena-active' && lang === 'vi') {
           await expect(panel).toContainText(/Thứ Bảy/);
           await expect(panel).not.toContainText(/\bSaturday\b/);

@@ -504,6 +504,8 @@ TEST_CASE("the Arena window offers what can be joined or left [ui][hnmo]")
     {
         Language vietnamese(L"vi");
         REQUIRE(Show(window, 0x53, "arena-waiting"));
+        CHECK(model.introText.find("server nhà") != std::string::npos);
+        CHECK(model.introText.find("máy chủ nhà") == std::string::npos);
         REQUIRE(model.sections.size() == 4);
         const auto& warVi = model.sections[0];
         CHECK(warVi.head == "Bang chiến");

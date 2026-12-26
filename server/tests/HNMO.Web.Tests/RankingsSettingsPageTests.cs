@@ -4,12 +4,15 @@
 
 namespace HNMO.Web.Tests;
 
+using System.Globalization;
 using System.Text.Json;
+using Bunit;
 using HNMO.GameLogic.PlugIns.PlayerRanking;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.Tests.Pages;
 
 /// <summary>
 /// Configuration persistence tests for <see cref="RankingsSettings"/> and <see cref="PlayerRankingPlugIn"/>.
@@ -62,5 +65,32 @@ public class RankingsSettingsPageTests
         Assert.That(saved.ShowClassRankings, Is.False);
         Assert.That(saved.ShowDefeatedRankings, Is.False);
         Assert.That(saved.ShowPlayTimeRankings, Is.True);
+    }
+
+    /// <summary>Verifies <see cref="RankingsSettings"/> states in EN and VI that tracked rankings are counted from the update on.</summary>
+    [Test]
+    public void ShowsUpdateStartEmptyNoteInEnglishAndVietnamese()
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            using var page = new EasyPageHarness<IFeaturePlugIn, PlayerRankingPlugIn, PlayerRankingConfiguration>(_ => new());
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+            var enCut = page.Render<RankingsSettings>("#rk-update-note");
+            var enText = enCut.Find("#rk-update-note").TextContent;
+            Assert.That(enText, Does.Contain("counted from the update on"));
+            Assert.That(enText, Does.Contain("empty"));
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi-VN");
+            var viCut = page.Render<RankingsSettings>("#rk-update-note");
+            var viText = viCut.Find("#rk-update-note").TextContent;
+            Assert.That(viText, Does.Contain("tính từ khi cập nhật"));
+            Assert.That(viText, Does.Contain("trống"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
     }
 }

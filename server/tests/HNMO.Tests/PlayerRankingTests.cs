@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using System.Globalization;
+using System.IO;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -13,6 +14,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlayerActions.Character;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.PlayerRanking;
@@ -426,6 +428,138 @@ public class PlayerRankingTests
         finally
         {
             ClassicRules.ActiveOverride = prevClassic;
+        }
+    }
+
+    /// <summary>Deleting a single character forgets its ranking stats so a new character of the same name starts at zero.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async ValueTask DeletingSingleCharacterClearsDefeatedAndPlayTimeSoNewCharacterStartsAtZeroAsync()
+    {
+        var stateFile = Path.Combine(Path.GetTempPath(), $"hnmo-ranking-delete-test-{Guid.NewGuid():N}.json");
+        try
+        {
+            var pluginCfg = new PlugInConfiguration
+            {
+                TypeId = typeof(PlayerRankingPlugIn).GUID,
+                IsActive = true,
+                CustomConfiguration = JsonSerializer.Serialize(new PlayerRankingConfiguration
+                {
+                    CacheSeconds = 60,
+                    FileName = stateFile,
+                }),
+            };
+            var ctx = GameContextTestHelper.CreateGameContext([pluginCfg]);
+            var plugIn = PlayerRankingPlugIn.Get(ctx)!;
+            Assert.That(plugIn, Is.Not.Null);
+
+            CharacterClass knight;
+            using (var setupCtx = ctx.PersistenceContextProvider.CreateNewPlayerContext(ctx.Configuration))
+            {
+                knight = setupCtx.CreateNew<CharacterClass>();
+                knight.Number = 4;
+                knight.Name = "Dark Knight";
+                knight.IsActive = true;
+                ctx.Configuration.CharacterClasses.Add(knight);
+                await setupCtx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var ownerPlayer = await PlayerTestHelper.CreatePlayerAsync(ctx).ConfigureAwait(false);
+            var account = ownerPlayer.PersistenceContext.CreateNew<Account>();
+            account.LoginName = "delete_test_acc";
+            account.SecurityCode = "1234";
+
+            var doomed = ownerPlayer.PersistenceContext.CreateNew<Character>();
+            doomed.Name = "ReusedHero";
+            doomed.CharacterClass = knight;
+            var sibling = ownerPlayer.PersistenceContext.CreateNew<Character>();
+            sibling.Name = "SiblingHero";
+            sibling.CharacterClass = knight;
+            account.Characters.Add(doomed);
+            account.Characters.Add(sibling);
+            await ownerPlayer.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+
+            var store = plugIn.GetStatsStore();
+            var at = new DateTime(2026, 12, 26, 4, 0, 0, DateTimeKind.Utc);
+            store.RecordDefeatedPlayer("ReusedHero", at, 7);
+            store.RecordPlayMinutes(["ReusedHero", "SiblingHero"], 95, at);
+            store.RecordDefeatedPlayer("SiblingHero", at, 3);
+
+            // Warm leaderboard cache before deleting ReusedHero.
+            ownerPlayer.Account = account;
+            ownerPlayer.SelectedCharacter = doomed;
+            await plugIn.SendStateAsync(ownerPlayer).ConfigureAwait(false);
+
+            await ownerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+            await new DeleteCharacterAction().DeleteCharacterAsync(ownerPlayer, "ReusedHero", "1234").ConfigureAwait(false);
+            await ownerPlayer.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+
+            Assert.That(account.Characters.Any(c => c.Name == "ReusedHero"), Is.False);
+            Assert.That(store.GetCharacter("ReusedHero"), Is.Null, "in-memory store must forget deleted character");
+            Assert.That(new PlayerRankingStatsStore(stateFile).GetCharacter("ReusedHero"), Is.Null, "persisted store must forget deleted character");
+            Assert.That(store.GetCharacter("SiblingHero")?.DefeatedPlayers, Is.EqualTo(3), "sibling stats remain untouched");
+
+            // Re-create a brand-new character with the exact same name.
+            var recreated = ownerPlayer.PersistenceContext.CreateNew<Character>();
+            recreated.Name = "ReusedHero";
+            recreated.CharacterClass = knight;
+            account.Characters.Add(recreated);
+            await ownerPlayer.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+
+            ownerPlayer.SelectedCharacter = recreated;
+            await ownerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+            await ctx.AddPlayerAsync(ownerPlayer).ConfigureAwait(false);
+
+            string? json = null;
+            Mock.Get(ownerPlayer.ViewPlugIns.GetPlugIn<IHnmoRankingViewPlugIn>()!)
+                .Setup(v => v.ShowRankingStateAsync(It.IsAny<string>(), It.IsAny<bool>()))
+                .Callback<string, bool>((payload, _) => json = payload)
+                .Returns(ValueTask.CompletedTask);
+
+            await plugIn.SendStateAsync(ownerPlayer).ConfigureAwait(false);
+            Assert.That(json, Is.Not.Null);
+            using var doc = JsonDocument.Parse(json!);
+            var myRank = doc.RootElement.GetProperty("myRank");
+            Assert.That(myRank.GetProperty("defeatedPlayers").GetInt32(), Is.Zero);
+            Assert.That(myRank.GetProperty("playMinutes").GetInt64(), Is.Zero);
+            Assert.That(
+                doc.RootElement.GetProperty("defeated").EnumerateArray().Select(e => e.GetProperty("name").GetString()),
+                Does.Not.Contain("ReusedHero").And.Contain("SiblingHero"));
+            Assert.That(
+                doc.RootElement.GetProperty("playTime").EnumerateArray().Select(e => e.GetProperty("name").GetString()),
+                Does.Not.Contain("ReusedHero").And.Contain("SiblingHero"));
+
+            // Also verify deletion while PlayerRankingPlugIn is inactive clears stored stats for a later re-enable.
+            store.RecordDefeatedPlayer("SiblingHero", at.AddMinutes(5), 1);
+            var inactiveCfg = new PlugInConfiguration
+            {
+                TypeId = typeof(PlayerRankingPlugIn).GUID,
+                IsActive = false,
+                CustomConfiguration = JsonSerializer.Serialize(new PlayerRankingConfiguration { FileName = stateFile }),
+            };
+            var inactiveCtx = GameContextTestHelper.CreateGameContext([inactiveCfg]);
+            var inactiveOwner = await PlayerTestHelper.CreatePlayerAsync(inactiveCtx).ConfigureAwait(false);
+            var inactiveAcc = inactiveOwner.PersistenceContext.CreateNew<Account>();
+            inactiveAcc.LoginName = "delete_inactive_acc";
+            inactiveAcc.SecurityCode = "1234";
+            var siblingInInactive = inactiveOwner.PersistenceContext.CreateNew<Character>();
+            siblingInInactive.Name = "SiblingHero";
+            inactiveAcc.Characters.Add(siblingInInactive);
+            await inactiveOwner.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+            inactiveOwner.Account = inactiveAcc;
+            await inactiveOwner.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+            await new DeleteCharacterAction().DeleteCharacterAsync(inactiveOwner, "SiblingHero", "1234").ConfigureAwait(false);
+            Assert.That(new PlayerRankingStatsStore(stateFile).GetCharacter("SiblingHero"), Is.Null);
+        }
+        finally
+        {
+            foreach (var f in new[] { stateFile, stateFile + ".bak" })
+            {
+                if (File.Exists(f))
+                {
+                    File.Delete(f);
+                }
+            }
         }
     }
 }
