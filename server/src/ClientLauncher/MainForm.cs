@@ -45,7 +45,8 @@ public partial class MainForm : Form
     private static readonly Color StatusAmber = Color.FromArgb(241, 198, 126);
     private static readonly Color StatusRed = Color.FromArgb(245, 166, 143);
 
-    private readonly DpapiCredentialStore _credentialStore = new();
+    private readonly DpapiCredentialStore _credentialStore;
+    private readonly string _catalogPath;
     private readonly HttpClient _httpClient;
     private readonly HttpClient _downloadHttpClient;
     private readonly bool _ownsHttpClient;
@@ -150,6 +151,8 @@ public partial class MainForm : Form
     {
         ArgumentNullException.ThrowIfNull(logoLoader);
         this.InitializeComponent();
+        this._catalogPath = ServerCatalog.DefaultPath;
+        this._credentialStore = new DpapiCredentialStore();
         this._logoLoader = logoLoader;
         this._ownsLogoLoader = ownsLogoLoader;
         this._ownsHttpClient = httpClient is null;
@@ -161,7 +164,7 @@ public partial class MainForm : Form
         this._recoveryErrorMessage = recovery.Message;
         this.TryLoadLauncherIcon();
         this._hostProfile = HostProfileLoader.Load(this._clientDir);
-        this._servers.AddRange(ServerCatalog.Load());
+        this._servers.AddRange(ServerCatalog.Load(this._catalogPath));
 
         if (this._hostProfile.Profile is not null)
         {
@@ -368,6 +371,9 @@ public partial class MainForm : Form
 
     /// <summary>Gets the currently selected server entry, if any.</summary>
     internal SavedServerEntry? SelectedServer => this._selectedServer;
+
+    /// <summary>Gets the resolved server catalog file path used by this form (for tests).</summary>
+    internal string CatalogPathForTests => this._catalogPath;
 
     /// <summary>Gets the combined list of saved and deduplicated LAN-discovered servers.</summary>
     internal IReadOnlyList<SavedServerEntry> DisplayedServers
@@ -1535,7 +1541,10 @@ public partial class MainForm : Form
     {
         var sanitized = joinRequest with { Ticket = null, Username = null };
         var selected = ServerCatalog.UpsertFromJoin(this._servers, sanitized);
-        ServerCatalog.Save(this._servers);
+        if (!this.SkipCatalogSaveForTests)
+        {
+            ServerCatalog.Save(this._servers, this._catalogPath);
+        }
         if (!string.IsNullOrWhiteSpace(joinRequest.Ticket) && !string.IsNullOrWhiteSpace(joinRequest.Username))
         {
             this._pendingTicketUser = joinRequest.Username;
@@ -1804,7 +1813,7 @@ public partial class MainForm : Form
 
         if (saveCatalog && !this.SkipCatalogSaveForTests)
         {
-            ServerCatalog.Save(this._servers);
+            ServerCatalog.Save(this._servers, this._catalogPath);
         }
 
         this.RebuildServerCards();
@@ -1845,7 +1854,7 @@ public partial class MainForm : Form
         entry.PingMs = pingMs;
         if (!this.SkipCatalogSaveForTests)
         {
-            ServerCatalog.Save(this._servers);
+            ServerCatalog.Save(this._servers, this._catalogPath);
         }
 
         if (ReferenceEquals(this.SelectedServer, entry))
@@ -2969,7 +2978,10 @@ public partial class MainForm : Form
 
         s.SelectedSeason = season.Id;
         var portChanged = ServerCatalog.SynchronizeSelectedSeasonPort(s);
-        ServerCatalog.Save(this._servers);
+        if (!this.SkipCatalogSaveForTests)
+        {
+            ServerCatalog.Save(this._servers, this._catalogPath);
+        }
         this.RebuildRealmChips(s);
         if (portChanged)
         {
@@ -3822,7 +3834,7 @@ public partial class MainForm : Form
 
         if (!this.SkipCatalogSaveForTests || catalogPath is not null)
         {
-            ServerCatalog.Save(this._servers, catalogPath);
+            ServerCatalog.Save(this._servers, catalogPath ?? this._catalogPath);
         }
 
         this.RefreshServerList(target);
@@ -3851,7 +3863,7 @@ public partial class MainForm : Form
 
         if (!this.SkipCatalogSaveForTests || catalogPath is not null)
         {
-            ServerCatalog.Save(this._servers, catalogPath);
+            ServerCatalog.Save(this._servers, catalogPath ?? this._catalogPath);
         }
 
         this.RefreshServerList(this.DisplayedServers.FirstOrDefault());
@@ -3936,7 +3948,7 @@ public partial class MainForm : Form
         this._servers.Add(added);
         if (!this.SkipCatalogSaveForTests)
         {
-            ServerCatalog.Save(this._servers);
+            ServerCatalog.Save(this._servers, this._catalogPath);
         }
 
         this.RefreshServerList(added);
@@ -4508,7 +4520,10 @@ public partial class MainForm : Form
 
                 s.LastPlayedUtc = DateTimeOffset.UtcNow;
                 s.LastPlayedSeason = string.IsNullOrWhiteSpace(s.SelectedSeason) ? "s6" : s.SelectedSeason;
-                ServerCatalog.Save(this._servers);
+                if (!this.SkipCatalogSaveForTests)
+                {
+                    ServerCatalog.Save(this._servers, this._catalogPath);
+                }
 
                 var launcher = new Launcher
                 {

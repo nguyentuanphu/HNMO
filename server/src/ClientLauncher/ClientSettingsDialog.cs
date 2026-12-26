@@ -1,4 +1,4 @@
-﻿// <copyright file="ClientSettingsDialog.cs" company="HNMO">
+// <copyright file="ClientSettingsDialog.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -36,7 +36,8 @@ internal partial class ClientSettingsDialog : Form
             ? Path.GetFullPath(iniPath)
             : ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
                 HostProfileLoader.LauncherDirectory,
-                legacyExeDirectory: Path.Combine(HostProfileLoader.LauncherDirectory, "game"));
+                legacyExeDirectory: Path.Combine(HostProfileLoader.LauncherDirectory, "game"),
+                userConfigRoot: ServerCatalog.HasTestUserDataDirectoryOverride ? ServerCatalog.GetUserDataDirectory() : null);
         this.InitializeComponent();
         this.clientResolutionComboBox.DisplayMember = nameof(ClientResolution.Caption);
         this.clientResolutionComboBox.ValueMember = nameof(ClientResolution.Index);

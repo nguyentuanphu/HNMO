@@ -233,17 +233,20 @@ public sealed class SavedServerEntry
 /// </summary>
 public static class ServerCatalog
 {
+    /// <summary>Environment variable name overriding the launcher user-data directory during tests.</summary>
+    internal const string TestUserDataDirectoryEnvVar = "HNMO_TEST_USER_DATA_DIR";
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
         WriteIndented = true,
     };
 
-    /// <summary>Gets the default catalog path under <c>%LocalAppData%\HNMO\servers.json</c>.</summary>
-    public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "HNMO",
-        "servers.json");
+    /// <summary>Gets the default catalog path under <see cref="GetUserDataDirectory"/> (<c>servers.json</c>).</summary>
+    public static string DefaultPath => Path.Combine(GetUserDataDirectory(), "servers.json");
+
+    /// <summary>Gets or sets an in-process user-data directory override for tests.</summary>
+    internal static string? UserDataDirectoryOverrideForTests { get; set; }
 
     /// <summary>Loads saved servers from <paramref name="path"/>.</summary>
     public static List<SavedServerEntry> Load(string? path = null)
@@ -617,6 +620,42 @@ public static class ServerCatalog
             return null;
         }
     }
+
+    /// <summary>Gets a value indicating whether a test user-data directory override is active.</summary>
+    internal static bool HasTestUserDataDirectoryOverride =>
+        !string.IsNullOrWhiteSpace(UserDataDirectoryOverrideForTests)
+        || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TestUserDataDirectoryEnvVar));
+
+    /// <summary>
+    /// Resolves the per-user HNMO launcher data directory, honoring test overrides before falling back to
+    /// <see cref="GetRealUserDataDirectory"/>.
+    /// </summary>
+    /// <returns>The resolved writable user data directory.</returns>
+    internal static string GetUserDataDirectory()
+    {
+        if (!string.IsNullOrWhiteSpace(UserDataDirectoryOverrideForTests))
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(UserDataDirectoryOverrideForTests.Trim()));
+        }
+
+        var envOverride = Environment.GetEnvironmentVariable(TestUserDataDirectoryEnvVar);
+        if (!string.IsNullOrWhiteSpace(envOverride))
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(envOverride.Trim()));
+        }
+
+        return GetRealUserDataDirectory();
+    }
+
+    /// <summary>Returns the real OS per-user HNMO launcher data directory (<c>%LocalAppData%\HNMO</c>).</summary>
+    /// <returns>The real <c>%LocalAppData%\HNMO</c> directory path.</returns>
+    internal static string GetRealUserDataDirectory() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "HNMO");
+
+    /// <summary>Returns the real un-isolated default catalog file path (<c>%LocalAppData%\HNMO\servers.json</c>) for tests.</summary>
+    /// <returns>The real <c>servers.json</c> file path.</returns>
+    internal static string GetRealDefaultPathForTests() => Path.Combine(GetRealUserDataDirectory(), "servers.json");
 
     /// <summary>Strips whitespace and repeated leading <c>v</c>/<c>V</c> prefixes from a version string.</summary>
     internal static string? NormalizeVersionString(string? raw)
