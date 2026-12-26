@@ -348,8 +348,7 @@ public partial class TopRaces : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading the top races configuration.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading the top races configuration."));
         }
         finally
         {
@@ -414,8 +413,7 @@ public partial class TopRaces : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving the top races configuration.");
-            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving the top races configuration."));
         }
         finally
         {

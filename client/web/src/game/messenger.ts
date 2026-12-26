@@ -4,6 +4,7 @@
 // and CLetterList in SocialWindowManager.cpp): the friend list with each friend's server, friend
 // requests, the letter box, reading, sending and deleting letters.
 
+import { localText } from '../i18n.js';
 import type { Connection } from '../net/connection.js';
 
 /** A friend's server: 0.. a game server, 0xFC the friend server is gone, 0xFD cannot use, 0xFE/0xFF offline. */
@@ -102,7 +103,7 @@ export class Messenger {
       }
       case 0xc3: { // ReceiveDeleteFriendResult
         const name = text(bytes, 4, 10);
-        if (bytes[3] === 1) { this.friends = this.friends.filter((f) => f.name !== name); this.emit({ kind: 'friends' }); } else this.emit({ kind: 'notice', text: "Couldn't delete." });
+        if (bytes[3] === 1) { this.friends = this.friends.filter((f) => f.name !== name); this.emit({ kind: 'friends' }); } else this.emit({ kind: 'notice', text: localText("Couldn't delete.") });
         break;
       }
       case 0xc4: { // ReceiveFriendStateChange
@@ -131,7 +132,7 @@ export class Messenger {
           this.bodies.clear();
           for (const body of bodies) { if (body.id > id) body.id--; this.bodies.set(body.id, body); }
           this.emit({ kind: 'letters' });
-        } else this.emit({ kind: 'notice', text: "Couldn't delete letter." });
+        } else this.emit({ kind: 'notice', text: localText("Couldn't delete letter.") });
         break;
       }
       default:
@@ -153,7 +154,7 @@ export class Messenger {
     this.sortFriends(0);
     this.sortFriends(1);
     this.serverEnabled = true;
-    if (letterCount > 0) this.actions.message(`${letterCount} letters are saved in your mailbox (Max: ${this.maxLetters})`);
+    if (letterCount > 0) this.actions.message(localText(`${letterCount} letters are saved in your mailbox (Max: ${this.maxLetters})`));
     this.emit({ kind: 'friends' });
   }
 
@@ -161,17 +162,17 @@ export class Messenger {
     const result = bytes[3];
     const name = text(bytes, 4, 10);
     switch (result) {
-      case 0x00: this.emit({ kind: 'notice', text: `${name}ID does not exist.` }); break;
+      case 0x00: this.emit({ kind: 'notice', text: `${name}: ${localText('ID does not exist.')}` }); break;
       case 0x01:
-        this.actions.message("The friend's status will be displayed as [Offline] until both parties are registered as friends");
+        this.actions.message(localText("The friend's status will be displayed as [Offline] until both parties are registered as friends"));
         if (!this.friends.some((f) => f.name === name)) this.friends.push({ name, server: bytes[14] ?? 0xff });
         this.sortFriends();
         this.emit({ kind: 'friends' });
         break;
-      case 0x03: this.emit({ kind: 'notice', text: 'You cannot add more. Please delete to add.' }); break;
-      case 0x04: this.emit({ kind: 'notice', text: `${name}is already registered.` }); break;
-      case 0x05: this.emit({ kind: 'notice', text: 'You cannot register your own ID.' }); break;
-      case 0x06: this.emit({ kind: 'notice', text: 'The other character must be over level 6.' }); break;
+      case 0x03: this.emit({ kind: 'notice', text: localText('You cannot add more. Please delete to add.') }); break;
+      case 0x04: this.emit({ kind: 'notice', text: `${name}: ${localText('is already registered.')}` }); break;
+      case 0x05: this.emit({ kind: 'notice', text: localText('You cannot register your own ID.') }); break;
+      case 0x06: this.emit({ kind: 'notice', text: localText('The other character must be over level 6.') }); break;
       default:
     }
   }
@@ -188,9 +189,9 @@ export class Messenger {
     };
     if (bytes[3] === 1) {
       this.emit({ kind: 'letterSent', windowId });
-      this.actions.message(`Letter has been sent (cost: ${LETTER_COST} zen)`);
+      this.actions.message(localText(`Letter has been sent (cost: ${LETTER_COST} zen)`));
     } else if (failed[bytes[3]]) {
-      this.emit({ kind: 'letterFailed', windowId, notice: failed[bytes[3]] });
+      this.emit({ kind: 'letterFailed', windowId, notice: localText(failed[bytes[3]]) });
     }
   }
 
@@ -209,7 +210,7 @@ export class Messenger {
       // A new letter: unread, the box sorted by the current order, the alert sound.
       letter.read = false;
       this.actions.sound('SOUND_FRIEND_MAIL_ALERT');
-      this.actions.message('New mail has arrived.');
+      this.actions.message(localText('New mail has arrived.'));
       this.newMailAlert = true;
       this.letters.push(letter);
       this.sortLetters();
@@ -218,7 +219,7 @@ export class Messenger {
       this.letters.push(letter);
       this.sortLetters(2);
     }
-    if (this.letters.length >= this.maxLetters && this.maxLetters > 0) this.actions.message('Your mailbox is full. You must delete letters to receive new ones.');
+    if (this.letters.length >= this.maxLetters && this.maxLetters > 0) this.actions.message(localText('Your mailbox is full. You must delete letters to receive new ones.'));
     this.emit({ kind: 'letters' });
   }
 

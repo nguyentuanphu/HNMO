@@ -8,8 +8,16 @@
 @using HNMO.Web.Map
 @using HNMO.Interfaces
 @using HNMO.GameLogic
+@using Microsoft.Extensions.Logging
 
-@if (this._gameServer is not null)
+@if (this._errorMessage is not null)
+{
+    <AdminPageTitle>@Resources.GameServer @this.GameServerId</AdminPageTitle>
+    <Breadcrumb Caption=@($"{Resources.GameServer} {this.GameServerId}") />
+    <div class="alert alert-danger" role="alert">@this._errorMessage</div>
+    <NavLink href="servers" class="btn btn-secondary">&lt; @Resources.Back</NavLink>
+}
+else if (this._gameServer is not null)
 {
     <AdminPageTitle>@Resources.GameServer @this._gameServer.Id</AdminPageTitle>
 <PageHelp Text="@HelpResources.PageHelpTextGameServer" />
@@ -27,6 +35,8 @@
 
     private IObservableGameServer? _gameServer;
 
+    private string? _errorMessage;
+
     /// <summary>
     /// Gets or sets the server id on which the map is hosted.
     /// </summary>
@@ -39,6 +49,9 @@
     [Parameter]
     public int GameServerId { get; set; }
 
+    [Inject]
+    private ILogger<GameServer> Logger { get; set; } = null!;
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -48,13 +61,33 @@
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
-        var gameServer = this.Servers.OfType<IGameServer>().First(gs => gs.Id == this.GameServerId);
-        var context = (gameServer as IGameServerContextProvider)?.Context ?? throw new InvalidOperationException("This map page just works in an All-In-One deployment.");
-        var adapter = new ObservableGameServerAdapter(context);
-        await adapter.InitializeAsync();
+        try
+        {
+            var gameServer = this.Servers.OfType<IGameServer>().FirstOrDefault(gs => gs.Id == this.GameServerId);
+            if (gameServer is not IGameServerContextProvider contextProvider)
+            {
+                this._errorMessage = L(
+                    "This game server is not currently running or is unavailable.",
+                    "Máy chủ game này hiện không chạy hoặc chưa sẵn sàng.");
+                return;
+            }
 
-        this._gameServer = adapter;
-        this._liveMapRoute = $"gameServer/{this.GameServerId}/map/";
-        await base.OnInitializedAsync();
+            var adapter = new ObservableGameServerAdapter(contextProvider.Context);
+            await adapter.InitializeAsync();
+
+            this._gameServer = adapter;
+            this._liveMapRoute = $"gameServer/{this.GameServerId}/map/";
+            await base.OnInitializedAsync();
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Failed to load game server {GameServerId}.", this.GameServerId);
+            this._errorMessage = L(
+                "Could not load this game server. Check the server logs and try again.",
+                "Không thể tải máy chủ game này. Vui lòng kiểm tra nhật ký máy chủ và thử lại.");
+        }
     }
+
+    private static string L(string en, string vi) =>
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }

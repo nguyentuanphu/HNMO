@@ -27,7 +27,7 @@ else
   }
   <div class="container">
     <div class="row g-2 network-analyzer">
-      <div class="@(this._isSidebarCollapsed ? "col-auto" : "col-2")">
+      <div class="@(this._isSidebarCollapsed ? "col-auto" : "col-12 col-md-3 col-xl-2")">
         <button type="button" class="btn btn-outline-secondary btn-sm mb-2 w-100"
                 title="@Resources.Connections" @onclick="() => this._isSidebarCollapsed = !this._isSidebarCollapsed">
           <span class="oi @(this._isSidebarCollapsed ? "oi-chevron-right" : "oi-chevron-left")" aria-hidden="true"></span>
@@ -70,7 +70,7 @@ else
                 {
                   <strong>@capture.ConnectionInfo.DisplayName</strong>
                   <span class="badge text-bg-secondary">@capture.ConnectionInfo.RemoteEndPoint</span>
-                  <span class="badge text-bg-light">@capture.ConnectionInfo.ClientVersion</span>
+                  <span class="badge bg-body-tertiary text-body border">@capture.ConnectionInfo.ClientVersion</span>
                   @if (capture.ConnectionInfo.AccountName is not null)
                   {
                     <button type="button" title="@Resources.ObserveAccountHint"
@@ -87,7 +87,7 @@ else
                   {
                     <span class="badge text-bg-secondary">@string.Join(", ", session.Metadata.CharacterNames)</span>
                   }
-                  <span class="badge text-bg-light">@session.Metadata.ClientVersion</span>
+                  <span class="badge bg-body-tertiary text-body border">@session.Metadata.ClientVersion</span>
                   <span class="badge text-bg-info">@Resources.ArchivedSession</span>
                   @if (session.IsRunning)
                   {

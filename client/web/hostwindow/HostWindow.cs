@@ -24,7 +24,9 @@ internal sealed partial class HostWindow : Window
     private readonly HostSession _session;
     private readonly Dictionary<Control, (string En, string Vi)> _texts = [];
     private readonly Button[] _menu = new Button[6];
-    private readonly ScrollViewer[] _pages;
+    private readonly StackPanel[] _pages;
+    private readonly ScrollViewer _contentScroll;
+    private readonly Border _footerBorder;
 
     // Header and notices
     private readonly Pill _badge = new();
@@ -60,6 +62,10 @@ internal sealed partial class HostWindow : Window
     private readonly StackPanel _backupRows = new() { Spacing = 6 };
     private readonly Pill _maintenancePill = new();
     private readonly Pill _boostPill = new();
+    private readonly Pill _showTailscalePill = new();
+    private readonly TextBlock _showTailscaleText = Ui.Text(string.Empty, brush: Ui.Muted);
+    private readonly PhoneCode _homeCode = new();
+    private readonly PhoneCode _tailscaleCode = new();
     private readonly TextBlock _maintenanceText = Ui.Inline(string.Empty, 12, Ui.Muted);
     private readonly TextBlock _boostText = Ui.Inline(string.Empty, 12, Ui.Muted);
     private readonly TextBlock _recentText = Ui.Text("—", 12, Ui.Muted);
@@ -93,6 +99,7 @@ internal sealed partial class HostWindow : Window
     private DateTimeOffset? _stoppingSince;
     private int _section;
     private bool _closed;
+    private bool _showingStoppingResult;
     private readonly Avalonia.Media.Imaging.Bitmap _defaultLogo;
     private readonly Image _logoImage;
     private Avalonia.Media.Imaging.Bitmap? _customLogo;
@@ -104,6 +111,7 @@ internal sealed partial class HostWindow : Window
 
     public HostWindow(HostSession session)
     {
+        Ui.ApplyVietnameseTypography();
         this._session = session;
         this.Title = "HNMO";
         this.Width = 1080;
@@ -150,19 +158,24 @@ internal sealed partial class HostWindow : Window
             this._firstRun);
         this._signUpCard = Ui.CardOf(
             Ui.GreenBack,
-            this.Say("Sign up as host first", "Đăng ký tài khoản host trước", 20, null, true),
-            this.Say("Sign up with Google (recommended) or use the offline host link in the admin panel. The other sections open as soon as your host account is ready.", "Đăng ký bằng Google (khuyên dùng) hoặc dùng liên kết tạo tài khoản host ngoại tuyến trong trang quản trị. Các mục khác sẽ mở ngay khi tài khoản host sẵn sàng.", 13),
+            this.Say("Sign up as host first", "Đăng ký tài khoản chủ server trước", 20, null, true),
+            this.Say("Sign up with Google (recommended) or use the offline host link in the admin panel. The other sections open as soon as your host account is ready.", "Đăng ký bằng Google (khuyên dùng) hoặc dùng liên kết tạo tài khoản chủ server ngoại tuyến trong trang quản trị. Các mục khác sẽ mở ngay khi tài khoản chủ server sẵn sàng.", 13),
             Ui.Flow(
                 this.Action("create-account", "Sign up", "Đăng ký", () => this.OpenSignUp("create-account", false), ButtonKind.Primary),
-                this.Action("create-account-offline", "Offline host sign-up", "Đăng ký tài khoản host ngoại tuyến", () => this.OpenSignUp("create-account-offline", true))));
+                this.Action("create-account-offline", "Offline host sign-up", "Đăng ký tài khoản chủ server ngoại tuyến", () => this.OpenSignUp("create-account-offline", true))));
+        this._restoreCard.Tag = ThemeRole.RedCard;
+        this._signUpCard.Tag = ThemeRole.GreenCard;
         this._relayBanner = Notice(Ui.NoticeBack, this._relayText, this.PlainButton("Open Connection", "Mở Kết nối", () => this.Select(Connection)));
+        this._relayBanner.Tag = ThemeRole.NoticeCard;
         this._countdownBanner = Notice(Ui.NoticeBack, this._countdownText, this.Action("cancel-restart", "Cancel restart", "Hủy lịch", this.CancelRestartAsync));
+        this._countdownBanner.Tag = ThemeRole.NoticeCard;
         this._errorBanner = Notice(Ui.RedBack, this._errorText, this.PlainButton("Dismiss", "Đóng", () =>
         {
             this._hasError = false;
             this.ShowNotices();
         }));
-        var notices = new StackPanel { Margin = new Thickness(18, 10, 18, 0) };
+        this._errorBanner.Tag = ThemeRole.RedCard;
+        var notices = new StackPanel { Margin = new Thickness(6, 10, 18, 0) };
         notices.Children.AddRange([this._restoreCard, this._startCard, this._signUpCard, this._relayBanner, this._countdownBanner, this._errorBanner]);
 
         // ---------- Menu ----------
@@ -244,6 +257,12 @@ internal sealed partial class HostWindow : Window
                 this._outsideResult),
             Ui.CardOf(
                 Ui.Card,
+                this.Heading("Play on a phone", "Chơi trên điện thoại"),
+                this.Hint("Scan the code with the phone's camera. Your players find the same codes in their launcher.", "Quét mã bằng camera của điện thoại. Người chơi cũng thấy các mã này trong launcher của họ."),
+                Ui.Flow(this._homeCode, this._tailscaleCode),
+                Ui.CardOf(Ui.CardInner, Ui.Flow(this.SayInline("Show Tailscale to players", "Hiện Tailscale cho người chơi"), this._showTailscalePill, this.Action("show-tailscale", "Turn on", "Bật", this.ToggleShowTailscaleAsync)), this._showTailscaleText)),
+            Ui.CardOf(
+                Ui.Card,
                 this.Heading("Health", "Tình trạng"),
                 Ui.Flow(this.SayInline("Web game", "Game web"), this._webPill, this.SayInline("Desktop game", "Game desktop"), this._desktopPill),
                 this._healthText,
@@ -292,8 +311,24 @@ internal sealed partial class HostWindow : Window
         this._lockedRows.Remove(language); // the language can be changed before the host account exists
 
         this._pages = [overview, players, seasons, connection, events, options];
-        var body = new Panel();
+        var body = new Panel { ClipToBounds = true };
         body.Children.AddRange(this._pages);
+        this._contentScroll = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            ClipToBounds = true,
+            Content = new StackPanel { Children = { notices, body } },
+        };
+        this._footerBorder = new Border
+        {
+            Padding = new Thickness(12, 5),
+            Background = Ui.Dark,
+            BorderBrush = Ui.Line,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            ZIndex = 10,
+            Tag = ThemeRole.Window,
+            Child = this._footer,
+        };
 
         var page = new DockPanel();
         void Add(Control control, Dock side)
@@ -302,11 +337,10 @@ internal sealed partial class HostWindow : Window
             page.Children.Add(control);
         }
 
-        Add(new Border { Padding = new Thickness(18, 10, 18, 4), BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = header }, Dock.Top);
-        Add(notices, Dock.Top);
-        Add(new Border { Padding = new Thickness(12, 4), Child = this._footer }, Dock.Bottom);
+        Add(new Border { Padding = new Thickness(18, 10, 18, 4), Background = Ui.Dark, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), ZIndex = 10, Tag = ThemeRole.Window, Child = header }, Dock.Top);
+        Add(this._footerBorder, Dock.Bottom);
         Add(menu, Dock.Left);
-        page.Children.Add(body);
+        page.Children.Add(this._contentScroll);
         this.Content = page;
 
         var clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -361,6 +395,7 @@ internal sealed partial class HostWindow : Window
             this._pages[i].IsVisible = i == index;
         }
 
+        this._contentScroll.Offset = default;
         this.StyleMenuButtons();
     }
 
@@ -394,12 +429,12 @@ internal sealed partial class HostWindow : Window
         DockPanel.SetDock(button, Dock.Right);
         row.Children.Add(button);
         row.Children.Add(text);
-        return new Border { Background = back, CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8), Child = row };
+        return new Border { Background = back, BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8), Child = row };
     }
 
-    private ScrollViewer LockablePage(params Control[] rows)
+    private StackPanel LockablePage(params Control[] rows)
     {
-        var hint = this.Say("Create the host account first", "Tạo tài khoản host trước", 14, Ui.Amber, true);
+        var hint = this.Say("Create the host account first", "Tạo tài khoản chủ server trước", 14, Ui.Amber, true);
         hint.Margin = new Thickness(0, 0, 0, 10);
         this._lockHints.Add(hint);
         this._lockedRows.AddRange(rows);
@@ -512,7 +547,7 @@ internal sealed partial class HostWindow : Window
 
         if (this._session.Status == TrayStatus.Stopping && this._stoppingSince is { } since)
         {
-            this.ShowResult(TrayState.StoppingProgressText((int)(DateTimeOffset.UtcNow - since).TotalSeconds, this.Language), Ui.Amber);
+            this.ShowResult(TrayState.StoppingProgressText((int)(DateTimeOffset.UtcNow - since).TotalSeconds, this.Language), Ui.AmberFor(this._theme));
         }
     }
 

@@ -100,3 +100,35 @@
    controls take their own. (Legacy's rules, which this copy predated.) */
 #panel.slot-placed { pointer-events: none; }
 #panel { font-size: calc(var(--text-px, 12px) / var(--root-scale)); }
+
+/* The unlock menu's button, the game's small empty button, on the money box's second row (the storage fee's, which
+   this server doesn't have). */
+@spritesheet stor-stacks-sheet
+{
+	src: "../../../newui_btn_empty_very_small.tga";
+	stor-stacks-up: 0px 0px 53px 23px;
+	stor-stacks-over: 0px 23px 53px 23px;
+	stor-stacks-down: 0px 46px 53px 23px;
+}
+#btn_stacks {
+	position: absolute;
+	left: 68px;
+	top: 371px;
+	width: 53px;
+	height: 19px;
+	cursor: pointer;
+	pointer-events: auto;
+	decorator: image(stor-stacks-up);
+}
+#btn_stacks:hover { decorator: image(stor-stacks-over); }
+#btn_stacks:active { decorator: image(stor-stacks-down); }
+#btn_stacks.hidden { display: none; }
+.stor-stacks-label {
+	position: absolute;
+	left: 0;
+	top: 3px;
+	width: calc(100% * var(--root-scale));
+	text-align: center;
+	color: rgb(216, 216, 216);
+	pointer-events: none;
+}

@@ -25,7 +25,7 @@ public sealed class HostWindowTests
     [
         "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo", "update-hnmo", "restore-undo", "restore-discard", "create-account", "create-account-offline",
         "cancel-restart", "online-players", "message-all", "backup-now", "backup-history", "schedule-restart", "view-logs", "open-save-folder", "settings-language",
-        "maintenance", "weekend-boost", "copy-lan", "copy-internet", "copy-tailscale", "test-outside", "diagnose-ports", "event-timetable", "hub-link", "hub-unlink",
+        "maintenance", "weekend-boost", "copy-lan", "copy-internet", "copy-tailscale", "show-tailscale", "test-outside", "diagnose-ports", "event-timetable", "hub-link", "hub-unlink",
     ];
 
     private HeadlessUnitTestSession _session = null!;
@@ -84,6 +84,7 @@ public sealed class HostWindowTests
             ("player-message:s6:Hero", "/api/control/host-window/message", """{"season":"s6","playerName":"Hero","message":"Hello"}"""),
             ("maintenance", "/api/control/host-window/maintenance", """{"enabled":true}"""),
             ("weekend-boost", "/api/control/host-window/weekend-boost", """{"enabled":false}"""),
+            ("show-tailscale", "/api/control/host-window/show-tailscale", """{"enabled":true}"""),
             ("schedule-restart", "/api/control/host-window/restart-countdown", """{"minutes":5}"""),
             ("realm-start:classic", "/api/control/realms/classic/start", "{}"),
             ("realm-restart:s9", "/api/control/realms/s9/restart", "{}"),
@@ -97,6 +98,20 @@ public sealed class HostWindowTests
             await UntilAsync(() => hnmo.Posts.Count > 0 && window.Buttons[key][0].IsEnabled | window.IsAllowed(key) is false | key.Contains(':'), key);
             Assert.That(hnmo.Posts.First(), Is.EqualTo((path, body)), key);
         }
+    });
+
+    /// <summary>Without Tailscale the switch is grey; what is on can still be turned off.</summary>
+    [Test]
+    public Task TheTailscaleSwitchNeedsTailscale() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        await session.PollAsync();
+        Assert.That(window.Buttons["show-tailscale"][0].IsEnabled, Is.True);
+        hnmo.Summary["phonePlay"]!.AsArray().RemoveAt(1);
+        await session.PollAsync();
+        Assert.That(window.Buttons["show-tailscale"][0].IsEnabled, Is.False);
+        hnmo.Summary["showTailscaleToPlayers"] = true;
+        await session.PollAsync();
+        Assert.That(window.Buttons["show-tailscale"][0].IsEnabled, Is.True);
     });
 
     /// <summary>A backup without the players' data isn't told as a success.</summary>
@@ -694,6 +709,56 @@ public sealed class HostWindowTests
     }
 
     [Test]
+    public void HostWindowMenuUsesCuaSoServer()
+    {
+        Assert.That(HostWindowApp.HostWindowMenuItem, Is.EqualTo(("Host window", "Cửa sổ server")));
+    }
+
+    [Test]
+    public void RunToolCapture_TimesOutAndKillsHangingCommand()
+    {
+        var pidFile = Path.Combine(Path.GetTempPath(), $"hnmo-timeout-test-{Guid.NewGuid():N}.pid");
+        try
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var output = HostSystem.RunToolCapture("/bin/sh", ["-c", $"echo $$ > '{pidFile}'; exec /bin/sleep 30"], TimeSpan.FromMilliseconds(600));
+            watch.Stop();
+
+            Assert.That(output, Is.Null);
+            Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(2.5)));
+            Assert.That(File.Exists(pidFile), Is.True);
+            var pid = int.Parse(File.ReadAllText(pidFile).Trim(), System.Globalization.CultureInfo.InvariantCulture);
+            var stopped = false;
+            for (var i = 0; i < 20 && !stopped; i++)
+            {
+                try
+                {
+                    using var proc = System.Diagnostics.Process.GetProcessById(pid);
+                    stopped = proc.HasExited;
+                }
+                catch (ArgumentException)
+                {
+                    stopped = true;
+                }
+
+                if (!stopped)
+                {
+                    Thread.Sleep(25);
+                }
+            }
+
+            Assert.That(stopped, Is.True, $"pid {pid} should have been killed on timeout");
+        }
+        finally
+        {
+            if (File.Exists(pidFile))
+            {
+                File.Delete(pidFile);
+            }
+        }
+    }
+
+    [Test]
     public Task VietnameseFooterUsesChuServerAndOnlineButtonHasNoSmileyGlyph() => this.RunAsync("vi", async (hnmo, session, window) =>
     {
         await session.PollAsync();
@@ -714,6 +779,123 @@ public sealed class HostWindowTests
         var reset = System.Text.Json.JsonDocument.Parse("""{"gameName":"HNMO","version":"1.0.9"}""").RootElement.Clone();
         window.ApplySummary(reset);
         Assert.That(((Avalonia.Media.ISolidColorBrush)window.Background!).Color, Is.EqualTo(initialBg));
+        return Task.CompletedTask;
+    });
+
+    [Test]
+    public Task LightTheme_AndViCopy_FixNoticeCardsScrollFooterDisabledButtonsAndQrFrame() => this.RunAsync("vi", async (hnmo, session, window) =>
+    {
+        // Before any status event arrives, the empty Events page shows a full sentence (not a bare dash).
+        var initialTexts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? string.Empty).ToList();
+        Assert.That(initialTexts.Any(t => t.Contains("Chưa có sự kiện nào. Các thao tác và sự kiện của máy chủ sẽ hiện ở đây.", StringComparison.Ordinal)), Is.True);
+
+        hnmo.Summary["hostAccountReady"] = false;
+        hnmo.Summary["desktopReady"] = true;
+        hnmo.Summary["webGame"] = false;
+        hnmo.Summary["maintenanceMode"] = null;
+        hnmo.Summary["weekendBoost"] = null;
+        hnmo.Summary["recentEvents"] = new JsonArray();
+        hnmo.Summary["backups"] = new JsonArray();
+        hnmo.Summary["lastBackup"] = null;
+        hnmo.Summary["accentColor"] = "#1E40AF";
+        hnmo.Summary["backgroundColor"] = "#F5F7FA";
+        hnmo.Summary["panelColor"] = "#FFFFFF";
+        hnmo.Summary["textColor"] = "#B0B7C3";
+        hnmo.Summary["showTailscaleToPlayers"] = false;
+        hnmo.Summary["phonePlay"] = JsonNode.Parse("""[{"kind":"home","url":"http://192.168.1.10:8080","qrPng":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}]""");
+        await session.PollAsync();
+
+        static double Lum(Avalonia.Media.Color c) => (0.299 * c.R) + (0.587 * c.G) + (0.114 * c.B);
+
+        // Notice cards switch to light backgrounds with dark readable text.
+        var signUpCard = window.GetVisualDescendants().OfType<Border>().Single(b => b.Tag is ThemeRole.GreenCard);
+        var signUpBg = ((Avalonia.Media.ISolidColorBrush)signUpCard.Background!).Color;
+        Assert.That(Lum(signUpBg), Is.GreaterThan(200));
+        var signUpTexts = signUpCard.GetVisualDescendants().OfType<TextBlock>().Where(t => !string.IsNullOrWhiteSpace(t.Text) && t.FindAncestorOfType<Button>() is null).ToList();
+        Assert.That(signUpTexts, Is.Not.Empty);
+        Assert.That(signUpTexts.All(t => Lum(((Avalonia.Media.ISolidColorBrush)t.Foreground!).Color) < 100), Is.True);
+
+        var noticeBanners = window.GetVisualDescendants().OfType<Border>().Where(b => b.Tag is ThemeRole.NoticeCard && b.IsVisible).ToList();
+        Assert.That(noticeBanners, Is.Not.Empty);
+        Assert.That(noticeBanners.All(b => Lum(((Avalonia.Media.ISolidColorBrush)b.Background!).Color) > 200), Is.True);
+
+        // Outer ScrollViewer holds notices and pages, and footer border stays opaque on top with z-index.
+        var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().First(v => v.IsEffectivelyVisible && v.Content is StackPanel);
+        Assert.That(scroll.ClipToBounds, Is.True);
+        var footerBorder = window.GetVisualDescendants().OfType<Border>().First(b => b.Tag is ThemeRole.Window && b.BorderThickness.Top > 0);
+        Assert.That(footerBorder.ZIndex, Is.GreaterThanOrEqualTo(10));
+        Assert.That(Lum(((Avalonia.Media.ISolidColorBrush)footerBorder.Background!).Color), Is.GreaterThan(200));
+
+        // Unknown maintenance/boost switches are disabled and dimmed.
+        Assert.That(window.Buttons["maintenance"][0].IsEnabled, Is.False);
+        Assert.That(window.Buttons["maintenance"][0].Opacity, Is.LessThan(0.9));
+        Assert.That(window.Buttons["weekend-boost"][0].IsEnabled, Is.False);
+        Assert.That(window.Buttons["weekend-boost"][0].Opacity, Is.LessThan(0.9));
+
+        // VI copy checks (no "tài khoản host", "Giờ trên máy host", "Relay lỗi", or bare "—").
+        var allTexts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? string.Empty).ToList();
+        Assert.That(allTexts.Any(t => t.Contains("Đăng ký tài khoản chủ server trước", StringComparison.Ordinal)), Is.True);
+        Assert.That(allTexts.Any(t => t.Contains("tài khoản host", StringComparison.Ordinal)), Is.False);
+        Assert.That(allTexts.Any(t => t.Contains("Giờ trên máy chủ", StringComparison.Ordinal)), Is.True);
+        Assert.That(allTexts.Any(t => t.Contains("Kết nối game web chưa sẵn sàng.", StringComparison.Ordinal)), Is.True);
+        Assert.That(allTexts.Any(t => t.Contains("Kết nối game web lỗi", StringComparison.Ordinal)), Is.True);
+
+        // QR code frame stays pure white even when switching back to dark theme.
+        var qrFrames = window.GetVisualDescendants().OfType<PhoneCode>().SelectMany(p => p.GetVisualDescendants().OfType<Border>()).Where(b => b.Tag is ThemeRole.Fixed).ToList();
+        Assert.That(qrFrames, Is.Not.Empty);
+        var darkSummary = JsonNode.Parse(hnmo.Summary.ToJsonString())!.AsObject();
+        darkSummary.Remove("accentColor");
+        darkSummary.Remove("backgroundColor");
+        darkSummary.Remove("panelColor");
+        darkSummary.Remove("textColor");
+        window.ApplySummary(System.Text.Json.JsonDocument.Parse(darkSummary.ToJsonString()).RootElement.Clone());
+        Assert.That(qrFrames.All(f => ((Avalonia.Media.ISolidColorBrush)f.Background!).Color == Avalonia.Media.Colors.White), Is.True);
+    });
+
+    [Test]
+    public Task VietnameseUppercaseMarks_DrawnHeightFitsWithinLineHeight() => this.RunAsync("vi", (hnmo, session, window) =>
+    {
+        const string sample = "Ấ Ở Ẫ Ổ";
+        var fontFamily = OperatingSystem.IsMacOS() ? Ui.MacDefaultFont : Avalonia.Media.FontManager.Current.DefaultFontFamily;
+        var skName = OperatingSystem.IsMacOS() ? ".AppleSystemUIFont" : null;
+        foreach (var size in new[] { 11.0, 11.5, 12.0, 12.5, 13.0, 14.0, 20.0 })
+        {
+            var lineHeight = Ui.VietnameseLineHeight(size);
+            foreach (var bold in new[] { false, true })
+            {
+                var weight = bold ? Avalonia.Media.FontWeight.Bold : Avalonia.Media.FontWeight.Normal;
+                var skStyle = bold ? SkiaSharp.SKFontStyle.Bold : SkiaSharp.SKFontStyle.Normal;
+                using var skTypeface = skName is null
+                    ? SkiaSharp.SKTypeface.FromFamilyName(null, skStyle)
+                    : SkiaSharp.SKTypeface.FromFamilyName(skName, skStyle);
+                using var skFont = new SkiaSharp.SKFont(skTypeface, (float)size);
+                skFont.MeasureText(sample, out var bounds);
+                using var layout = new Avalonia.Media.TextFormatting.TextLayout(
+                    sample,
+                    new Avalonia.Media.Typeface(fontFamily, weight: weight),
+                    size,
+                    Avalonia.Media.Brushes.White,
+                    lineHeight: lineHeight);
+                var line = layout.TextLines[0];
+                Assert.That(bounds.Height, Is.LessThanOrEqualTo(line.Height), $"'{sample}' taller than line at {size}px bold={bold}");
+                if (OperatingSystem.IsMacOS())
+                {
+                    Assert.That(line.Baseline + bounds.Top, Is.GreaterThanOrEqualTo(0), $"'{sample}' clipped at top at {size}px bold={bold}");
+                    Assert.That(line.Baseline + bounds.Bottom, Is.LessThanOrEqualTo(line.Height), $"'{sample}' clipped at bottom at {size}px bold={bold}");
+                }
+            }
+        }
+
+        // Verify every visible TextBlock in the window picked up the global line-height handler.
+        var blocks = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.FontSize > 0).ToList();
+        Assert.That(blocks, Is.Not.Empty);
+        Assert.That(blocks.All(t => !double.IsNaN(t.LineHeight) && t.LineHeight >= Ui.VietnameseLineHeight(t.FontSize)), Is.True);
+        if (OperatingSystem.IsMacOS())
+        {
+            var wrong = blocks.Where(t => t.FontFamily.Name != ".AppleSystemUIFont").Select(t => $"{t.Text} -> '{t.FontFamily}' (Name='{t.FontFamily.Name}')").Take(5).ToList();
+            Assert.That(wrong, Is.Empty, string.Join("; ", wrong));
+        }
+
         return Task.CompletedTask;
     });
 

@@ -220,7 +220,7 @@ export function setAutoErrorSender(send: Sender, scope: string | null): () => vo
 }
 
 /** Listens for the page's uncaught errors, unhandled rejections and lost WebGL contexts (called once at start). */
-export function installAutoErrorReports(onContextLost?: (event: Event) => void): void {
+export function installAutoErrorReports(onContextLost?: (event: Event) => boolean | void): void {
   if (installed || typeof window === 'undefined') return;
   installed = true;
   try { storageOrNull()?.removeItem(LEGACY_PENDING_KEY); } catch { /* Storage is optional. */ }
@@ -240,7 +240,7 @@ export function installAutoErrorReports(onContextLost?: (event: Event) => void):
   window.addEventListener('pageshow', () => { leaving = false; });
   // webglcontextlost doesn't bubble: caught on its way down.
   window.addEventListener('webglcontextlost', (event) => {
+    if (onContextLost?.(event) === false) return;
     reportAutoError('webgl', 'WebGL context lost', '', 'webgl', 0);
-    onContextLost?.(event);
   }, true);
 }

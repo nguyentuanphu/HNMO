@@ -10,6 +10,7 @@ using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Models;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Code-behind for the <see cref="Plugins"/> page.
@@ -18,6 +19,7 @@ public partial class Plugins
 {
     private PlugInConfigurationViewItem? _pendingModalPlugin;
     private HubFeaturePolicySnapshot _featurePolicy = new();
+    private string? _loadError;
 
     /// <summary>
     /// Gets or sets the plug-in identifier.
@@ -27,6 +29,9 @@ public partial class Plugins
 
     [Inject]
     private PlugInController PlugInController { get; set; } = null!;
+
+    [Inject]
+    private ILogger<Plugins> Logger { get; set; } = null!;
 
     private static string OwnPageText => L("Own page", "Trang riêng");
 
@@ -40,16 +45,27 @@ public partial class Plugins
 
         if (Guid.TryParse(this.PlugInId, out var id))
         {
-            var plugin = await this.PlugInController.GetByIdAsync(id).ConfigureAwait(true);
-
-            if (plugin is { })
+            this._loadError = null;
+            try
             {
-                this.PlugInController.ApplyFilters(plugin.PlugInName ?? string.Empty, string.Empty, Guid.Empty, PlugInActiveFilter.All);
+                var plugin = await this.PlugInController.GetByIdAsync(id).ConfigureAwait(true);
 
-                if (plugin.ConfigurationType is { })
+                if (plugin is { })
                 {
-                    this._pendingModalPlugin = plugin;
+                    this.PlugInController.ApplyFilters(plugin.PlugInName ?? string.Empty, string.Empty, Guid.Empty, PlugInActiveFilter.All);
+
+                    if (plugin.ConfigurationType is { })
+                    {
+                        this._pendingModalPlugin = plugin;
+                    }
                 }
+            }
+            catch (Exception ex)
+            {
+                this.Logger.LogError(ex, "Failed to load plug-in {PlugInId}.", id);
+                this._loadError = L(
+                    "Could not open the requested plug-in settings. Check the server logs and try again.",
+                    "Không thể mở cài đặt plugin được yêu cầu. Vui lòng kiểm tra nhật ký máy chủ và thử lại.");
             }
 
             this.PlugInId = null;

@@ -27,7 +27,8 @@ public sealed partial class UpdateConfirmWindow : Window
     /// <param name="targetVersion">Target update version string.</param>
     /// <param name="sizeSummary">Formatted download size label.</param>
     /// <param name="language">UI language.</param>
-    public UpdateConfirmWindow(string targetVersion, string sizeSummary, LauncherLanguage language)
+    /// <param name="palette">Optional active brand palette.</param>
+    public UpdateConfirmWindow(string targetVersion, string sizeSummary, LauncherLanguage language, LauncherBrandPalette? palette = null)
     {
         this.InitializeComponent();
         this.Title = LauncherLocalization.Get("UpdateModalTitle", language);
@@ -48,6 +49,8 @@ public sealed partial class UpdateConfirmWindow : Window
             update.Content = LauncherLocalization.Get("UpdateModalProceed", language);
             update.Click += (_, _) => this.Close(true);
         }
+
+        LauncherThemeColors.ApplyWindowPalette(this, palette ?? LauncherBrandPalette.Default);
     }
 
     private void InitializeComponent()

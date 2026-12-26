@@ -1,3 +1,6 @@
+@inject ILogger<CreationPanel> Logger
+@using Microsoft.Extensions.Logging
+@using HNMO.Web.AdminPanel.Services
 @* <copyright file="CreationPanel.razor" company="HNMO">
    Licensed under the MIT License. See LICENSE file in the project root for full license information.
    </copyright> *@
@@ -61,7 +64,12 @@
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(string.Format(Resources.CouldNotSaveEntry, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                "Could not save new entry",
+                "Could not save the new entry. Check the server logs and try again.",
+                "Không lưu được mục mới. Vui lòng kiểm tra nhật ký server và thử lại."));
         }
     }
 

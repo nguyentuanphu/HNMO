@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.GameLogic.PlugIns.SeasonPlan;
 using HNMO.GameLogic.PlugIns.WorldBosses;
@@ -178,8 +179,7 @@ public partial class SeasonPlan : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading Season Plan.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error loading Season Plan."));
         }
         finally
         {
@@ -208,8 +208,7 @@ public partial class SeasonPlan : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error changing a stage of the Season Plan.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error changing a stage of the Season Plan."));
         }
     }
 
@@ -241,8 +240,7 @@ public partial class SeasonPlan : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error saving Season Plan.");
-            this.ToastService.ShowError(ex.Message);
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Season Plan."));
         }
         finally
         {

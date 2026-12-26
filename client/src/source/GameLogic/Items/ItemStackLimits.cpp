@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstring>
 #include <string>
+#include <utility>
 
 namespace GameLogic::Items
 {
@@ -39,11 +40,32 @@ std::optional<ItemRange> ParseRange(const std::string& text)
         return std::nullopt;
     return range;
 }
+
+std::string Text(const json& object, const char* name)
+{
+    const auto value = object.find(name);
+    return value != object.end() && value->is_string() ? value->get<std::string>() : std::string();
+}
+
+long long Number(const json& object, const char* name)
+{
+    const auto value = object.find(name);
+    return value != object.end() && value->is_number() ? value->get<long long>() : 0;
+}
 } // namespace
 
 void ItemStackLimits::Reset()
 {
     m_entries.clear();
+    m_kinds.clear();
+    m_coinType.clear();
+    m_balance = 0;
+    m_message.clear();
+}
+
+std::string ItemStackLimits::TakeMessage()
+{
+    return std::exchange(m_message, {});
 }
 
 bool ItemStackLimits::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -57,7 +79,8 @@ bool ItemStackLimits::HandlePacket(const std::uint8_t* data, std::size_t size)
     if (!state.is_object())
         return false;
 
-    m_entries.clear();
+    Reset();
+    m_message = Text(state, "message");
     const auto enabled = state.find("enabled");
     const auto kinds = state.find("kinds");
     if (enabled == state.end() || !enabled->is_boolean() || !enabled->get<bool>() || kinds == state.end() ||
@@ -66,6 +89,8 @@ bool ItemStackLimits::HandlePacket(const std::uint8_t* data, std::size_t size)
         return true;
     }
 
+    m_coinType = Text(state, "coinType");
+    m_balance = Number(state, "balance");
     for (const json& kind : *kinds)
     {
         if (!kind.is_object() || !kind.contains("items") || !kind["items"].is_array())
@@ -76,6 +101,9 @@ bool ItemStackLimits::HandlePacket(const std::uint8_t* data, std::size_t size)
         Entry entry;
         entry.limit = limit != kind.end() && limit->is_number_integer() ? std::clamp(limit->get<int>(), 1, MostPieces) : 1;
         entry.unlocked = unlocked != kind.end() && unlocked->is_boolean() && unlocked->get<bool>();
+        m_kinds.push_back({Text(kind, "key"), Text(kind, "name"), entry.limit,
+                           static_cast<int>(std::clamp<long long>(Number(kind, "price"), 0, 2'000'000'000)),
+                           entry.unlocked, kind.contains("free") && kind["free"] == true});
         for (const json& item : kind["items"])
         {
             const auto range = item.is_string() ? ParseRange(item.get<std::string>()) : std::nullopt;

@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.Web.AdminPanel.Services;
 using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.DataModel.Configuration;
@@ -346,8 +347,7 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "An unexpected error occurred on save: {Message}", ex.Message);
-            this.ToastService.ShowError(string.Format(CultureInfo.CurrentCulture, Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "An unexpected error occurred on save."));
         }
     }
 
@@ -418,9 +418,9 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
             }
 
             this._loadError = true;
-            this._errorMessage = ex.Message;
-            this.Logger.LogError(ex, "Error loading the content activation data");
-            this.ToastService.ShowError(ex.Message);
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "Error loading the content activation data");
+            this._errorMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {

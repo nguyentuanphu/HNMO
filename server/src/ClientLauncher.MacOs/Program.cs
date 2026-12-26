@@ -10,6 +10,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Media;
 using HNMO.ClientLauncher.Core;
 
 /// <summary>
@@ -49,15 +50,22 @@ public static class Program
     /// <param name="initialJoinUri">Optional startup <c>hnmo://</c> URI.</param>
     /// <param name="ipc">Optional acquired single-instance IPC handle.</param>
     /// <returns>Configured <see cref="AppBuilder"/>.</returns>
-    public static AppBuilder BuildAvaloniaApp(string? initialJoinUri = null, SingleInstanceJoinIpc? ipc = null) =>
-        AppBuilder.Configure(() => new App(initialJoinUri, ipc))
+    public static AppBuilder BuildAvaloniaApp(string? initialJoinUri = null, SingleInstanceJoinIpc? ipc = null)
+    {
+        var builder = AppBuilder.Configure(() => new App(initialJoinUri, ipc))
             .UsePlatformDetect()
             .With(new MacOSPlatformOptions
             {
                 ShowInDock = true,
                 DisableDefaultApplicationMenuItems = false,
-            })
-            .LogToTrace();
+            });
+        if (OperatingSystem.IsMacOS())
+        {
+            builder = builder.With(new FontManagerOptions { DefaultFamilyName = ".AppleSystemUIFont" });
+        }
+
+        return builder.LogToTrace();
+    }
 
     /// <summary>
     /// Avalonia designer-friendly overload.

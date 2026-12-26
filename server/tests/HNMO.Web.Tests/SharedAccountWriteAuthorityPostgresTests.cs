@@ -569,6 +569,36 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
         Assert.That(await PostgresMissedWelcomeCoins.GiveOnceAsync(connection, 1000, CashShopCoinType.WCoinC, "server", "Welcome coins", []).ConfigureAwait(false), Is.Null);
     }
 
+    /// <summary>Verifies registration language and <see cref="PostgresSharedAccountStore.SetAccountLanguageAsync"/> persist to PostgreSQL.</summary>
+    [Test]
+    public async Task RegistrationAndSharedStorePersistAccountLanguageInPostgresAsync()
+    {
+        var (connection, cfg) = await this.CreateSingleDatabaseAsync("lang").ConfigureAwait(false);
+        var store = new PostgresSharedAccountStore(connection, NullLoggerFactory.Instance);
+        var controller = CreateControllerWithShared(store, cfg, CreateMockLogin().Object, AdminOperationTestServices.CreateExecutor("api"));
+        controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+
+        var regResponse = await controller.RegisterAsync(
+            new AccountRegistration { LoginName = "langpg", Password = "secret1", LanguageIsoCode = "vi-VN" },
+            CancellationToken.None).ConfigureAwait(false);
+        Assert.That((regResponse as ObjectResult)?.StatusCode, Is.EqualTo(StatusCodes.Status201Created));
+
+        static async Task<string?> ReadLanguageAsync(string connStr, string login)
+        {
+            await using var conn = new NpgsqlConnection(connStr);
+            await conn.OpenAsync().ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """SELECT "LanguageIsoCode" FROM data."Account" WHERE "LoginName" = @login;""";
+            cmd.Parameters.AddWithValue("login", login);
+            return (await cmd.ExecuteScalarAsync().ConfigureAwait(false))?.ToString();
+        }
+
+        Assert.That(await ReadLanguageAsync(connection, "langpg").ConfigureAwait(false), Is.EqualTo("vi"));
+        Assert.That(await store.SetAccountLanguageAsync("LANGPG", "en").ConfigureAwait(false), Is.True);
+        Assert.That(await ReadLanguageAsync(connection, "langpg").ConfigureAwait(false), Is.EqualTo("en"));
+        Assert.That(await store.SetAccountLanguageAsync("missing", "vi").ConfigureAwait(false), Is.False);
+    }
+
     private async Task<(string Connection, GameConfiguration Config)> CreateSingleDatabaseAsync(string prefix)
     {
         var name = $"hnmo_{prefix}_{Guid.NewGuid().ToString("N")[..10]}";

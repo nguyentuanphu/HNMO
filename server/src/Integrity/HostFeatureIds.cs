@@ -24,6 +24,7 @@ public static class HostFeatureIds
         ["payments-vip:cashshop"] = HostFeatureKeys.CashShop,
         ["payments-vip:market"] = HostFeatureKeys.WebMarket,
         ["payments-vip:escrow"] = HostFeatureKeys.Escrow,
+        ["ultimate-autoplay:live-view"] = HostFeatureKeys.LiveView,
         ["ultimate-autoplay:offlevel"] = HostFeatureKeys.OfflineTraining,
         ["scale-bots:ai-bots"] = HostFeatureKeys.Bots,
         ["scale-bots:test-bots"] = HostFeatureKeys.TestBots,

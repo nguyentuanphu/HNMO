@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -88,13 +89,25 @@ public sealed class AccountWriteOperations(
     /// <returns>Whether the account was created or already exists.</returns>
     [AdminOperation(AdminRole.Operator, ReadOnly = false)]
     public ValueTask<JsonObject> CreateAsync(string loginName, string password, string? email, CancellationToken cancellationToken)
+        => this.CreateWithLanguageAsync(loginName, password, email, null, cancellationToken);
+
+    /// <summary>Creates a normal account and persists the website UI language chosen during sign-up.</summary>
+    /// <param name="loginName">The new login name.</param>
+    /// <param name="password">The initial password; never recorded in the audit trail.</param>
+    /// <param name="email">The optional email address.</param>
+    /// <param name="languageIsoCode">The optional UI language code.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Whether the account was created or already exists.</returns>
+    [NotExposedToAgents("Used internally by website registration API; agents create accounts with CreateAsync.")]
+    public ValueTask<JsonObject> CreateWithLanguageAsync(string loginName, string password, string? email, string? languageIsoCode, CancellationToken cancellationToken)
         => executor.ExecuteAsync(
             AdminRoles.Operator,
             "accounts_create",
             new { loginName, email },
             async _ =>
             {
-                var registration = new AccountRegistration { LoginName = loginName, Password = password, EMail = email };
+                var normalizedLanguage = AccountLanguagePreferences.NormalizeIsoCode(languageIsoCode);
+                var registration = new AccountRegistration { LoginName = loginName, Password = password, EMail = email, LanguageIsoCode = normalizedLanguage };
                 var validation = new List<ValidationResult>();
                 if (!Validator.TryValidateObject(registration, new ValidationContext(registration), validation, true))
                 {
@@ -159,6 +172,10 @@ public sealed class AccountWriteOperations(
                         account.PasswordHash = passwordHash;
                         account.State = AccountState.Normal;
                         account.RegistrationDate = DateTime.UtcNow;
+                        if (normalizedLanguage is not null)
+                        {
+                            account.LanguageIsoCode = normalizedLanguage;
+                        }
                         var coins = withCoins
                             ? await WelcomeCoins.AddToNewAccountAsync(context, account, cancellationToken).ConfigureAwait(false)
                             : new WelcomeCoinResult(string.Empty, false);
@@ -264,34 +281,31 @@ public sealed class AccountWriteOperations(
     /// </summary>
     /// <param name="loginName">The login name.</param>
     /// <param name="details">The new values.</param>
+    /// <param name="shown">
+    /// The values which the user saw before the change. Only what differs from them is written, so that a change which
+    /// somebody else made meanwhile, e.g. a chat ban, stays.
+    /// </param>
     /// <param name="reason">The audit reason.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The safe result.</returns>
     [AdminOperation(AdminRole.Administrator, ReadOnly = false)]
     [NotExposedToAgents("Account editor of the Season 9, Arena and Classic panels only.")]
-    public ValueTask<JsonObject> SetSharedDetailsAsync(string loginName, SharedAccountDetails details, string reason, CancellationToken cancellationToken)
+    public ValueTask<JsonObject> SetSharedDetailsAsync(string loginName, SharedAccountDetails details, SharedAccountDetails shown, string reason, CancellationToken cancellationToken)
         => executor.ExecuteAsync(
             AdminRoles.Administrator,
             "accounts_set_shared_details",
-            new { loginName, details.EMail, details.LanguageIsoCode, details.ChatBanUntil, newSecurityCode = !string.IsNullOrEmpty(details.SecurityCode), reason },
+            DescribeChange(loginName, details, shown, reason),
             async _ =>
             {
                 ValidateReason(reason);
-                var email = details.EMail?.Trim() ?? string.Empty;
-                if (email.Length > 0 && !new EmailAddressAttribute().IsValid(email))
+                switch (details.Check(shown))
                 {
-                    throw new AdminOperationException("Use a valid email address.", AdminOperationErrorKind.InvalidInput);
-                }
-
-                var language = details.LanguageIsoCode?.Trim() ?? string.Empty;
-                if (language.Length is < 2 or > 3 || !language.All(char.IsAsciiLetter))
-                {
-                    throw new AdminOperationException("Use a language code of 2 or 3 letters, e.g. en or vi.", AdminOperationErrorKind.InvalidInput);
-                }
-
-                if (!string.IsNullOrEmpty(details.SecurityCode) && details.SecurityCode.Length is < 3 or > 10)
-                {
-                    throw new AdminOperationException("The security code must contain 3-10 characters.", AdminOperationErrorKind.InvalidInput);
+                    case SharedAccountDetailsProblem.EMail:
+                        throw new AdminOperationException("Use a valid email address.", AdminOperationErrorKind.InvalidInput);
+                    case SharedAccountDetailsProblem.Language:
+                        throw new AdminOperationException("Use a language code of 2 or 3 letters, e.g. en or vi.", AdminOperationErrorKind.InvalidInput);
+                    case SharedAccountDetailsProblem.SecurityCode:
+                        throw new AdminOperationException("The security code must contain 3-10 characters.", AdminOperationErrorKind.InvalidInput);
                 }
 
                 var (config, shared, context) = await this.OpenSharedContextAsync(cancellationToken).ConfigureAwait(false);
@@ -315,9 +329,21 @@ public sealed class AccountWriteOperations(
 
                 void Apply(Account target)
                 {
-                    target.EMail = email;
-                    target.LanguageIsoCode = language;
-                    target.ChatBanUntil = details.ChatBanUntil is { } until ? DateTime.SpecifyKind(until, DateTimeKind.Utc) : null;
+                    if (details.EMail != shown.EMail)
+                    {
+                        target.EMail = details.EMail?.Trim() ?? string.Empty;
+                    }
+
+                    if (details.LanguageIsoCode != shown.LanguageIsoCode)
+                    {
+                        target.LanguageIsoCode = details.LanguageIsoCode!.Trim();
+                    }
+
+                    if (details.ChatBanUntil != shown.ChatBanUntil)
+                    {
+                        target.ChatBanUntil = details.ChatBanUntil is { } until ? DateTime.SpecifyKind(until, DateTimeKind.Utc) : null;
+                    }
+
                     if (!string.IsNullOrEmpty(details.SecurityCode))
                     {
                         target.SecurityCode = details.SecurityCode;
@@ -916,6 +942,33 @@ public sealed class AccountWriteOperations(
     }
 
     private static bool IsPrivileged(AccountState state) => state is not (AccountState.Normal or AccountState.Banned or AccountState.TemporarilyBanned);
+
+    private static JsonObject DescribeChange(string loginName, SharedAccountDetails details, SharedAccountDetails shown, string reason)
+    {
+        var result = new JsonObject { ["loginName"] = loginName };
+        if (details.EMail != shown.EMail)
+        {
+            result["eMail"] = details.EMail;
+        }
+
+        if (details.LanguageIsoCode != shown.LanguageIsoCode)
+        {
+            result["languageIsoCode"] = details.LanguageIsoCode;
+        }
+
+        if (details.ChatBanUntil != shown.ChatBanUntil)
+        {
+            result["chatBanUntil"] = details.ChatBanUntil;
+        }
+
+        if (!string.IsNullOrEmpty(details.SecurityCode))
+        {
+            result["newSecurityCode"] = true;
+        }
+
+        result["reason"] = reason;
+        return result;
+    }
 
     private static async ValueTask SaveAsync(IContext context, CancellationToken cancellationToken)
     {

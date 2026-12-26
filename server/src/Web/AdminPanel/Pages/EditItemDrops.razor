@@ -159,7 +159,7 @@
     @foreach (var boxItem in this.FilteredBoxItems)
     {
         <div @key="boxItem" class="mb-4">
-            <h6 title="@boxItem.Name.ToString()"><GamePicture Kind="GamePictureKind.Item" Group="boxItem.Group" Number="boxItem.Number" Size="40" /> @boxItem.Name.ToString()</h6>
+            <h6 title="@boxItem.Name.ToString()"><GamePicture Kind="GamePictureKind.Item" Group="boxItem.Group" Number="boxItem.Number" Size="72" /> @boxItem.Name.ToString()</h6>
             <DropItemGroupTable Groups="@this.GetBoxGroups(boxItem)"
                                 IsItemBoxDrop="true"
                                 OnRemove="@(group => this.OnRemoveBoxGroupAsync(boxItem, group))"
@@ -192,7 +192,7 @@
         @foreach (var item in this.FilteredItems)
         {
             <div class="edit-row drop-item" @key="item">
-                <span class="drop-item__name"><GamePicture Kind="GamePictureKind.Item" Group="item.Group" Number="item.Number" Size="40" KeepSpace="true" /> <span title="@item.Name.ToString()">@item.Name.ToString()</span></span>
+                <span class="drop-item__name"><GamePicture Kind="GamePictureKind.Item" Group="item.Group" Number="item.Number" Size="72" KeepSpace="true" /> <span title="@item.Name.ToString()">@item.Name.ToString()</span></span>
                 <label class="form-check form-switch mb-0"><input type="checkbox" role="switch" class="form-check-input" @bind="item.DropsFromMonsters" /> @EventText.L("Can drop at random", "Có thể rơi ngẫu nhiên")</label>
                 <label title="@Resources.DropLevelHint">@EventText.L("From monster level", "Từ quái cấp") <input type="number" class="form-control form-control-sm monster-max-drops" min="0" max="255" @bind="item.DropLevel" /></label>
                 <label title="@Resources.MaximumDropLevelHint">@EventText.L("up to (empty: no limit)", "đến (trống: không giới hạn)") <input type="number" class="form-control form-control-sm monster-max-drops" min="0" max="255" @bind="item.MaximumDropLevel" /></label>

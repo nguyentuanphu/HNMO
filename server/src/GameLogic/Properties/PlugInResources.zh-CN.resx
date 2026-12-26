@@ -2524,4 +2524,16 @@
   </data>
   <data name="HolidayGiftsPlugIn_Name" xml:space="preserve"><value>节日礼物</value></data>
   <data name="HolidayGiftsPlugIn_Description" xml:space="preserve"><value>安排怪物季节性节日礼盒掉落。</value></data>
+  <data name="MagicBackpackConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>魔法背包使用</value>
+  </data>
+  <data name="MagicBackpackConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>玩家使用物品栏中的魔法背包时，为角色增加一个物品栏扩展。</value>
+  </data>
+  <data name="VaultExpansionCertificateConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>仓库扩展证书使用</value>
+  </data>
+  <data name="VaultExpansionCertificateConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>玩家使用物品栏中的仓库扩展证书时，扩展账号的仓库。</value>
+  </data>
 </root>

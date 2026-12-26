@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.InvasionEvents;
 
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Provides ready-to-use default configurations for the built-in invasion types.
@@ -35,8 +36,8 @@ public static class InvasionConfigurationDefaults
     {
         TaskDuration = TimeSpan.FromMinutes(30),
         PreStartMessageDelay = TimeSpan.FromSeconds(3),
-        StartMessage = "[{mapName}] Golden invasion!",
-        EndMessage = "[{mapName}] Golden invasion has ended.",
+        StartMessage = LocalizedString.WithVietnamese("[{mapName}] Golden invasion!", "[{mapName}] Quái vật vàng xâm lăng!"),
+        EndMessage = LocalizedString.WithVietnamese("[{mapName}] Golden invasion has ended.", "[{mapName}] Đợt quái vật vàng xâm lăng đã kết thúc."),
         Timetable = PeriodicTaskConfiguration.GenerateTimeSequence(TimeSpan.FromHours(4), new TimeOnly(0, 30)).ToList(),
         Mobs =
         [
@@ -60,8 +61,8 @@ public static class InvasionConfigurationDefaults
     {
         TaskDuration = TimeSpan.FromMinutes(30),
         PreStartMessageDelay = TimeSpan.FromSeconds(3),
-        StartMessage = "[{mapName}] Red Dragon invasion!",
-        EndMessage = "[{mapName}] Red Dragon invasion has ended.",
+        StartMessage = LocalizedString.WithVietnamese("[{mapName}] Red Dragon invasion!", "[{mapName}] Rồng Đỏ xâm lăng!"),
+        EndMessage = LocalizedString.WithVietnamese("[{mapName}] Red Dragon invasion has ended.", "[{mapName}] Đợt Rồng Đỏ xâm lăng đã kết thúc."),
         Timetable = PeriodicTaskConfiguration.GenerateTimeSequence(TimeSpan.FromHours(4), new TimeOnly(1, 30)).ToList(),
         Mobs =
         [
@@ -76,8 +77,8 @@ public static class InvasionConfigurationDefaults
     {
         TaskDuration = TimeSpan.FromMinutes(30),
         PreStartMessageDelay = TimeSpan.FromSeconds(3),
-        StartMessage = "[{mapName}] White Wizard corps invasion!",
-        EndMessage = "[{mapName}] White Wizard corps invasion has ended.",
+        StartMessage = LocalizedString.WithVietnamese("[{mapName}] White Wizard corps invasion!", "[{mapName}] Quân đoàn Phù Thủy Trắng xâm lăng!"),
+        EndMessage = LocalizedString.WithVietnamese("[{mapName}] White Wizard corps invasion has ended.", "[{mapName}] Đợt Quân đoàn Phù Thủy Trắng xâm lăng đã kết thúc."),
         ForceSingleMap = true,
         Timetable = PeriodicTaskConfiguration.GenerateTimeSequence(TimeSpan.FromHours(4), new TimeOnly(2, 30)).ToList(),
         Mobs =
@@ -95,8 +96,8 @@ public static class InvasionConfigurationDefaults
     {
         TaskDuration = TimeSpan.FromMinutes(20),
         PreStartMessageDelay = TimeSpan.FromSeconds(3),
-        StartMessage = "[{mapName}] Lunar Rabbit invasion!",
-        EndMessage = "[{mapName}] Lunar Rabbit invasion has ended.",
+        StartMessage = LocalizedString.WithVietnamese("[{mapName}] Lunar Rabbit invasion!", "[{mapName}] Thỏ Ngọc xâm lăng!"),
+        EndMessage = LocalizedString.WithVietnamese("[{mapName}] Lunar Rabbit invasion has ended.", "[{mapName}] Đợt Thỏ Ngọc xâm lăng đã kết thúc."),
         ForceSingleMap = true,
         Timetable = PeriodicTaskConfiguration.GenerateTimeSequence(TimeSpan.FromHours(4), new TimeOnly(0, 15)).ToList(),
         Mobs =
@@ -113,8 +114,8 @@ public static class InvasionConfigurationDefaults
     {
         TaskDuration = TimeSpan.FromMinutes(20),
         PreStartMessageDelay = TimeSpan.FromSeconds(3),
-        StartMessage = "[{mapName}] Snowman invasion!",
-        EndMessage = "[{mapName}] Snowman invasion has ended.",
+        StartMessage = LocalizedString.WithVietnamese("[{mapName}] Snowman invasion!", "[{mapName}] Người Tuyết xâm lăng!"),
+        EndMessage = LocalizedString.WithVietnamese("[{mapName}] Snowman invasion has ended.", "[{mapName}] Đợt Người Tuyết xâm lăng đã kết thúc."),
         ForceSingleMap = true,
         Timetable = PeriodicTaskConfiguration.GenerateTimeSequence(TimeSpan.FromHours(4), new TimeOnly(1, 15)).ToList(),
         Mobs =

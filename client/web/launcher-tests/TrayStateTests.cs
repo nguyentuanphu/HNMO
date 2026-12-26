@@ -801,6 +801,8 @@ public class TrayStateTests
             "Stopped S6 realm.",
             "Maintenance mode enabled.",
             "Maintenance mode disabled.",
+            "Players see the Tailscale address.",
+            "Players no longer see the Tailscale address.",
             "Weekend boost (2x EXP) enabled.",
             "Weekend boost (2x EXP) disabled.",
             "Scheduled restart in 5 min.",

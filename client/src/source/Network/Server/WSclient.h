@@ -416,6 +416,10 @@ typedef struct
 // stage. 0 for a packet too short to have one.
 int GetJoinMapServerStage(std::span<const BYTE> packet);
 
+// The character information of the server: on entering the world, and again while the hero is in it, when only the
+// hero's numbers have changed.
+BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer);
+
 #pragma pack(push, 1)
 typedef struct
 {

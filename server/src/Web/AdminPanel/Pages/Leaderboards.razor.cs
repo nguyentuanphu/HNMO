@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Threading;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.DataModel.Configuration;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
@@ -150,8 +151,7 @@ public sealed partial class Leaderboards : ComponentBase, IDisposable
         {
             if (generation == Volatile.Read(ref this._loadGeneration))
             {
-                this.Logger.LogError(ex, "Error loading the leaderboard of {MiniGameType}.", miniGameType);
-                this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+                this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, $"Error loading the leaderboard of {miniGameType}."));
             }
         }
         finally

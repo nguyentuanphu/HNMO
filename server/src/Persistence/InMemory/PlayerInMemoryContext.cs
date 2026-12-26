@@ -80,6 +80,24 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
     }
 
     /// <inheritdoc/>
+    public async ValueTask<bool> SetAccountLanguageAsync(string loginName, string languageIsoCode, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(languageIsoCode))
+        {
+            return false;
+        }
+
+        var account = await this.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+        if (account is null)
+        {
+            return false;
+        }
+
+        account.LanguageIsoCode = languageIsoCode;
+        return true;
+    }
+
+    /// <inheritdoc/>
     public async ValueTask<IReadOnlySet<string>> ReadBotAccountKeysAsync(CancellationToken cancellationToken = default)
     {
         var allAccounts = await this.Provider.GetRepository<Account>().GetAllAsync(cancellationToken).ConfigureAwait(false);

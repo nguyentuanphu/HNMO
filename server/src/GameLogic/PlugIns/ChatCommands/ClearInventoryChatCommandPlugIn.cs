@@ -180,18 +180,24 @@ public class ClearInventoryChatCommandPlugIn : ChatCommandPlugInBase<ClearInvent
         /// Gets or sets the message to show the confirmation message.
         /// </summary>
         [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.ClearInventoryConfiguration_ConfirmationMessage_Name), Description = nameof(PlugInResources.ClearInventoryConfiguration_ConfirmationMessage_Description))]
-        public LocalizedString ConfirmationMessage { get; set; } = "Confirmation: run again within 10 seconds to confirm inventory clearing";
+        public LocalizedString ConfirmationMessage { get; set; } = LocalizedString.WithVietnamese(
+            "Confirmation: run again within 10 seconds to confirm inventory clearing",
+            "Xác nhận: hãy nhập lại lệnh trong vòng 10 giây để xóa hành trang");
 
         /// <summary>
         /// Gets or sets the message to show when the player does not have enough money to run the command.
         /// </summary>
         [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.ClearInventoryConfiguration_NotEnoughMoneyMessage_Name), Description = nameof(PlugInResources.ClearInventoryConfiguration_NotEnoughMoneyMessage_Description))]
-        public LocalizedString NotEnoughMoneyMessage { get; set; } = "Not enough money to run command";
+        public LocalizedString NotEnoughMoneyMessage { get; set; } = LocalizedString.WithVietnamese(
+            "Not enough money to run command",
+            "Không đủ zen để dùng lệnh này");
 
         /// <summary>
         /// Gets or sets the message to show when the inventory is cleared.
         /// </summary>
         [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.ClearInventoryConfiguration_InventoryClearedMessage_Name), Description = nameof(PlugInResources.ClearInventoryConfiguration_InventoryClearedMessage_Description))]
-        public LocalizedString InventoryClearedMessage { get; set; } = "Inventory cleared";
+        public LocalizedString InventoryClearedMessage { get; set; } = LocalizedString.WithVietnamese(
+            "Inventory cleared",
+            "Đã xóa sạch hành trang");
     }
 }

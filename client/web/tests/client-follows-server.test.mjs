@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { gateAt } from '../public/js/game/gates.js';
 import { warpLevel } from '../public/js/game/warps.js';
 import { MixType } from '../public/js/game/mixRecipes.js';
-import { jewelApplies } from '../public/js/game/itemUse.js';
+import { consumeDecision, jewelApplies } from '../public/js/game/itemUse.js';
 import { mixPriceWithTax } from '../public/js/ui/mixWindow.js';
 import { ravenAttackRate } from '../public/js/ui/petInfoWindow.js';
 import { calculateAll } from '../public/js/game/characterCalc.js';
@@ -79,4 +79,9 @@ test('the wizardry option of the right hand counts once, whatever the left hand 
   assert.equal(wear(staff, null).magicDamageMin, bare.magicDamageMin + 16);
   assert.equal(wear(staff, worn(6, [])).magicDamageMin, bare.magicDamageMin + 16);
   assert.equal(wear(staff, leftStaff).magicDamageMin, bare.magicDamageMin + 26);
+});
+
+test('a Magic Backpack and a Vault Expansion Certificate are used, not dropped', () => {
+  const context = { level: 1, strength: 0, energy: 0, safeZone: true, classIndex: 0, message: () => {} };
+  for (const number of [162, 163]) assert.equal(consumeDecision({ group: 14, number, level: 0, durability: 1 }, context), 'use');
 });

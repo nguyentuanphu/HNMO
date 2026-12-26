@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using Microsoft.Extensions.Logging;
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -25,6 +27,9 @@ using Microsoft.JSInterop;
 /// </summary>
 public partial class SeasonsPage : IDisposable
 {
+    [Inject]
+    private ILogger<SeasonsPage> Logger { get; set; } = null!;
+
     internal static TimeSpan SwitchTimeout { get; set; } = TimeSpan.FromMinutes(15);
 
     private sealed record RealmLiveStatus(string Season, string State, int? ElapsedSeconds, bool FirstStartNote, string? DownReason, string? LastError, bool Waiting = false, string? ClosedPortsEn = null, string? ClosedPortsVi = null, int StartedForPrograms = 0, int? PlayersOnline = null)
@@ -436,7 +441,7 @@ public partial class SeasonsPage : IDisposable
         }
         catch (HostSettingsUnreadableException ex)
         {
-            this._errors.Add(ex.Message);
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "SeasonsPage.SaveAsync failed"));
             return;
         }
 
@@ -477,7 +482,7 @@ public partial class SeasonsPage : IDisposable
         }
         catch (HostSettingsUnreadableException ex)
         {
-            this._errors.Add(ex.Message);
+            this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "SeasonsPage.SaveAsync failed"));
             return;
         }
 
@@ -575,7 +580,8 @@ public partial class SeasonsPage : IDisposable
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
             // The switches on the page keep showing what is in the file.
-            this._errors.Add(ex.Message);
+            this.Logger.LogError(ex, "SeasonsPage.PutSwitchesBackAsync failed");
+            this._errors.Add(L(HostSettingsUnreadableException.SeasonsNotTakenBackEn, HostSettingsUnreadableException.SeasonsNotTakenBackVi));
             return;
         }
 
@@ -676,9 +682,12 @@ public partial class SeasonsPage : IDisposable
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             this._statusMessage = null;
-            this._errors.Add(isVi
-                ? $"Không kết nối được trình khởi chạy để khởi động lại {displayName} ({ex.Message})."
-                : $"Could not reach launcher to restart {displayName} ({ex.Message}).");
+            this._errors.Add(AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                $"Could not reach launcher to restart {displayName}",
+                $"Could not reach launcher to restart {displayName}.",
+                $"Không kết nối được trình khởi chạy để khởi động lại {displayName}."));
         }
     }
 
@@ -987,7 +996,12 @@ public partial class SeasonsPage : IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            this._errors.Add(L($"Could not reach the launcher ({ex.Message}).", $"Không kết nối được trình khởi chạy ({ex.Message})."));
+            this._errors.Add(AdminHostError.ForHost(
+                ex,
+                this.Logger,
+                "Could not reach launcher",
+                "Could not reach the launcher.",
+                "Không kết nối được trình khởi chạy."));
         }
     }
 

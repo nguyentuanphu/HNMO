@@ -1064,6 +1064,8 @@ public sealed class ClassicCashShopVipPostgresTests
         public ValueTask<SharedCoinGrantApplyResult?> ApplyPendingGrantsAsync(string loginName, DateTime nowUtc, CancellationToken cancellationToken = default) => inner.ApplyPendingGrantsAsync(loginName, nowUtc, cancellationToken);
 
         public ValueTask<bool> SetAccountStateAsync(string loginName, AccountState state, CancellationToken cancellationToken = default) => inner.SetAccountStateAsync(loginName, state, cancellationToken);
+
+        public ValueTask<bool> SetAccountLanguageAsync(string loginName, string languageIsoCode, CancellationToken cancellationToken = default) => inner.SetAccountLanguageAsync(loginName, languageIsoCode, cancellationToken);
     }
 
     private sealed class ToggleFailingClassicStore(PostgresSharedAccountStore inner)
@@ -1099,6 +1101,8 @@ public sealed class ClassicCashShopVipPostgresTests
             => this.FailWrites ? ValueTask.FromException<SharedDailyOutboxResult?>(new InvalidOperationException("Simulated canonical outage.")) : inner.EnqueueAndApplyKeyedDailyGrantAsync(loginName, sydneyDay, coinType, amount, nowUtc, grantedBy, reason, realm, cancellationToken);
 
         public ValueTask<bool> SetAccountStateAsync(string loginName, AccountState state, CancellationToken cancellationToken = default) => inner.SetAccountStateAsync(loginName, state, cancellationToken);
+
+        public ValueTask<bool> SetAccountLanguageAsync(string loginName, string languageIsoCode, CancellationToken cancellationToken = default) => inner.SetAccountLanguageAsync(loginName, languageIsoCode, cancellationToken);
 
         public ValueTask<PreparedCoinTransaction?> BeginPreparedCoinChangeAsync(string loginName, CoinBalances change, string gid, long operationLockKey, CancellationToken cancellationToken = default)
             => this.FailWrites ? ValueTask.FromException<PreparedCoinTransaction?>(new InvalidOperationException("Simulated canonical prepare outage.")) : inner.BeginPreparedCoinChangeAsync(loginName, change, gid, operationLockKey, cancellationToken);

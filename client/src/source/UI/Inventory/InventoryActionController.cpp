@@ -664,7 +664,8 @@ bool CInventoryActionController::TryConsumeItem(CInventoryCtrl* targetControl, I
         return false;
     }
 
-    if (pItem->Type == ITEM_TOWN_PORTAL_SCROLL)
+    if (pItem->Type == ITEM_TOWN_PORTAL_SCROLL || pItem->Type == ITEM_MAGIC_BACKPACK ||
+        pItem->Type == ITEM_VAULT_EXPANSION_CERTIFICATE)
     {
         SendRequestUse(iIndex, 0);
         return true;

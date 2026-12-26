@@ -3430,10 +3430,16 @@ setInterval(() => {
   if (!document.hidden) void refreshNews();
 }, 120000);
 
-function renderPhoneQr(): void {
+async function renderPhoneQr(): Promise<void> {
   const wrap = document.getElementById("phone-qr-wrap");
   const img = document.getElementById("phone-qr") as HTMLImageElement | null;
   if (!wrap || !img) return;
+  try {
+    const answer = await fetch("/api/website/launcher-info", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    if (answer.ok && ((await answer.json()) as { phonePlayAllowed?: unknown }).phonePlayAllowed === false) return;
+  } catch {
+    // Without an answer the code is shown, as before.
+  }
   try {
     const targetUrl = `${location.origin}${location.pathname === "/index.html" ? "/home.html" : location.pathname}`;
     if (new TextEncoder().encode(targetUrl).length > 213) return;
@@ -3444,4 +3450,4 @@ function renderPhoneQr(): void {
     wrap.hidden = true;
   }
 }
-renderPhoneQr();
+void renderPhoneQr();

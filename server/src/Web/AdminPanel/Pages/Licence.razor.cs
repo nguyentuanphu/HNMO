@@ -30,6 +30,9 @@ using QRCoder;
 /// </summary>
 public partial class Licence : ComponentBase, IDisposable
 {
+    // Each press of "Check my plan" runs functions of the hub.
+    private static readonly TimeSpan PlanCheckPause = TimeSpan.FromSeconds(10);
+
     private readonly CancellationTokenSource _closing = new();
     private HostSettings? _settings;
     private LicenseStatusInfo? _status;
@@ -49,6 +52,7 @@ public partial class Licence : ComponentBase, IDisposable
     private string _upgradeTo = string.Empty;
     private string _toMachine = string.Empty;
     private bool _requestSending;
+    private DateTime _planAskedUtc;
 
     [Inject]
     private IHostSettingsService SettingsService { get; set; } = null!;
@@ -422,6 +426,7 @@ public partial class Licence : ComponentBase, IDisposable
 
     private void SayError(Exception ex)
     {
+        this.Logger.LogError(ex, "Licence operation failed.");
         var scrubbed = this.SafeErrorMessage(ex);
         var detail = this.IsHostComputer && !string.Equals(ex.Message, scrubbed, StringComparison.Ordinal)
             ? ex.Message
@@ -512,19 +517,36 @@ public partial class Licence : ComponentBase, IDisposable
             return;
         }
 
+        // Also while a purchase waits (a transfer: for days) the developer may have given a plan meanwhile.
+        var isPurchaseAsked = this.Waiting;
+        if (isPurchaseAsked)
+        {
+            await this.CheckNowAsync(fromButton: true).ConfigureAwait(true);
+            if (!this.Waiting)
+            {
+                return;
+            }
+        }
+
+        if (DateTime.UtcNow - this._planAskedUtc < PlanCheckPause)
+        {
+            this.Say(L("The HNMO Hub was asked just now. Wait a few seconds before you press again.", "Vừa hỏi HNMO Hub xong. Đợi vài giây rồi hãy bấm lại."), error: false);
+            return;
+        }
+
+        this._planAskedUtc = DateTime.UtcNow;
         this._requestSending = true;
         try
         {
-            var (status, licence) = await DeveloperHub.FetchLicenceAsync().ConfigureAwait(true);
+            var (status, licence) = isPurchaseAsked ? (string.Empty, null) : await DeveloperHub.FetchLicenceAsync().ConfigureAwait(true);
             if (status == "issued" && licence is not null)
             {
                 await this.UseLicenseBytesAsync(System.Text.Encoding.UTF8.GetBytes(licence)).ConfigureAwait(true);
                 return;
             }
 
-            // A purchase waits for its own plan: another one installed meanwhile would leave it waiting for good.
             // Without a sign-in only the answer to a request can be fetched; the page says so.
-            var answer = this.Waiting || this.SignInMissing || !this._hubLinkStatus.IsLinked ? null : await DeveloperHub.FetchGivenLicenceAsync(DateTime.UtcNow).ConfigureAwait(true);
+            var answer = this.SignInMissing || !this._hubLinkStatus.IsLinked ? null : await DeveloperHub.FetchGivenLicenceAsync(DateTime.UtcNow).ConfigureAwait(true);
             if (answer?.Licence is { } given)
             {
                 var content = System.Text.Encoding.UTF8.GetBytes(given);
@@ -547,6 +569,12 @@ public partial class Licence : ComponentBase, IDisposable
             if (answer?.Outcome == GivenLicenceOutcome.NotAnswered && status is not "declined")
             {
                 this.Say(L("The HNMO Hub couldn't be asked now. The server tries again by itself; a plan in use goes on.", "Hiện chưa hỏi được HNMO Hub. Server sẽ tự thử lại; gói đang dùng vẫn chạy tiếp."), error: true);
+                return;
+            }
+
+            if (isPurchaseAsked)
+            {
+                // What the page said about the purchase stays.
                 return;
             }
 

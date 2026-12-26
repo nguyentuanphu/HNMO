@@ -2,6 +2,21 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="HNMO.ClientLauncher.MacOs.App"
              RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <SolidColorBrush x:Key="HnmoBtnBack">#232C25</SolidColorBrush>
+    <SolidColorBrush x:Key="HnmoBtnHoverBack">#2C372F</SolidColorBrush>
+    <SolidColorBrush x:Key="HnmoBtnFore">#ECEFEA</SolidColorBrush>
+    <SolidColorBrush x:Key="HnmoBtnBorder">#303B32</SolidColorBrush>
+    <SolidColorBrush x:Key="HnmoBtnHoverBorder">#48594C</SolidColorBrush>
+    <SolidColorBrush x:Key="HnmoBtnDisabledBack">#1D251F</SolidColorBrush>
+    <SolidColorBrush x:Key="HnmoBtnDisabledFore">#98A29A</SolidColorBrush>
+    <SolidColorBrush x:Key="HnmoBtnDisabledBorder">#303B32</SolidColorBrush>
+    <SolidColorBrush x:Key="HnmoAccent">#F1C67E</SolidColorBrush>
+    <SolidColorBrush x:Key="HnmoAccentHover">#F7D496</SolidColorBrush>
+    <SolidColorBrush x:Key="HnmoAccentInk">#1B1710</SolidColorBrush>
+    <SolidColorBrush x:Key="HnmoAccentDisabledBack">#7A6540</SolidColorBrush>
+    <SolidColorBrush x:Key="HnmoAccentDisabledFore">#1B1710</SolidColorBrush>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
     <Style Selector="Window">
@@ -9,33 +24,43 @@
       <Setter Property="Foreground" Value="#ECEFEA" />
     </Style>
     <Style Selector="Button.secondary">
-      <Setter Property="Background" Value="#232C25" />
-      <Setter Property="Foreground" Value="#ECEFEA" />
-      <Setter Property="BorderBrush" Value="#303B32" />
+      <Setter Property="Background" Value="{DynamicResource HnmoBtnBack}" />
+      <Setter Property="Foreground" Value="{DynamicResource HnmoBtnFore}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource HnmoBtnBorder}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="12,7" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="Button.secondary:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#2C372F" />
-      <Setter Property="BorderBrush" Value="#48594C" />
+      <Setter Property="Background" Value="{DynamicResource HnmoBtnHoverBack}" />
+      <Setter Property="Foreground" Value="{DynamicResource HnmoBtnFore}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource HnmoBtnHoverBorder}" />
+    </Style>
+    <Style Selector="Button.secondary:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource HnmoBtnDisabledBack}" />
+      <Setter Property="Foreground" Value="{DynamicResource HnmoBtnDisabledFore}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource HnmoBtnDisabledBorder}" />
     </Style>
     <Style Selector="Button.goldCta">
-      <Setter Property="Background" Value="#F1C67E" />
-      <Setter Property="Foreground" Value="#1B1710" />
+      <Setter Property="Background" Value="{DynamicResource HnmoAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource HnmoAccentInk}" />
       <Setter Property="FontWeight" Value="Bold" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="12,7" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="Button.goldCta:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#F7D496" />
-      <Setter Property="Foreground" Value="#1B1710" />
+      <Setter Property="Background" Value="{DynamicResource HnmoAccentHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource HnmoAccentInk}" />
     </Style>
     <Style Selector="Button.goldCta:disabled /template/ ContentPresenter">
-      <Setter Property="Background" Value="#7A6540" />
-      <Setter Property="Foreground" Value="#1B1710" />
+      <Setter Property="Background" Value="{DynamicResource HnmoAccentDisabledBack}" />
+      <Setter Property="Foreground" Value="{DynamicResource HnmoAccentDisabledFore}" />
     </Style>
   </Application.Styles>
 </Application>

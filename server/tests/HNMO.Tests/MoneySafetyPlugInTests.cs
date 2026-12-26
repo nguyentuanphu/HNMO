@@ -182,7 +182,7 @@ public sealed class MoneySafetyPlugInTests
         Assert.That(await unknownBuyer.PersistenceContext.GetPendingCashShopCoinGrantsAsync(unknownBuyer.Account.GetId()).ConfigureAwait(false), Is.Empty);
     }
 
-    /// <summary>M5 + H2: ListItemAsync rolls back on pre-commit <see cref="PersistenceConflictException"/>, propagates unknown <see cref="InvalidOperationException"/> without rollback, and keeps listing/held item/fee on <c>SavesDisabled</c>.</summary>
+    /// <summary>M5 + H2: ListItemAsync rolls back on pre-commit <see cref="PersistenceConflictException"/>, tells the seller about an unknown outcome without rollback, and keeps listing/held item/fee on <c>SavesDisabled</c>.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task MarketPlugIn_ListItemSaveThrows_RollsBackListingHeldItemAndZenFeeAsync()
@@ -210,7 +210,7 @@ public sealed class MoneySafetyPlugInTests
         Assert.That(market.GetEngine().Store.Read(d => d.Listings), Is.Empty, "Listing must be withdrawn on pre-commit conflict.");
         Assert.That(sellerConflict.Inventory.GetItem(InventoryConstants.EquippableSlotsCount), Is.Not.Null, "Held item must be returned to bag on pre-commit conflict.");
 
-        // Unknown-outcome exception propagates without withdrawing listing, releasing held item, or refunding fee.
+        // Unknown-outcome exception is told to the seller without withdrawing listing, releasing held item, or refunding fee.
         hook.ShouldThrowOnSave = false;
         hook.ExceptionFactory = null;
         var sellerUnknown = await CreateOnlinePlayerAsync(context, "seller2", "Seller2", zen: 1000).ConfigureAwait(false);
@@ -220,8 +220,11 @@ public sealed class MoneySafetyPlugInTests
         await sellerUnknown.Inventory!.AddItemAsync(InventoryConstants.EquippableSlotsCount, item2).ConfigureAwait(false);
         hook.ShouldThrowOnSave = true;
 
-        Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await market.ListItemAsync(sellerUnknown, InventoryConstants.EquippableSlotsCount, MarketCurrency.WCoinC, 200).ConfigureAwait(false));
+        await market.ListItemAsync(sellerUnknown, InventoryConstants.EquippableSlotsCount, MarketCurrency.WCoinC, 200).ConfigureAwait(false);
+        Moq.Mock.Get(sellerUnknown.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!).Verify(
+            p => p.ShowMessageAsync(Moq.It.Is<string>(m => m.Contains("relog", StringComparison.Ordinal)), Moq.It.IsAny<HNMO.Interfaces.MessageType>()),
+            Moq.Times.Once,
+            "The seller is told that the outcome isn't known.");
         Assert.That(sellerUnknown.Money, Is.EqualTo(850), "Zen fee must not be refunded on unknown save outcome.");
         Assert.That(market.GetEngine().Store.Read(d => d.Listings.Count(l => l.SellerLogin == "seller2")), Is.EqualTo(1), "Listing must stay on unknown save outcome.");
         Assert.That(sellerUnknown.Inventory.GetItem(InventoryConstants.EquippableSlotsCount), Is.Null, "Held item must not be returned to bag on unknown save outcome.");

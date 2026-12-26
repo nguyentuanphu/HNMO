@@ -27,6 +27,7 @@ public class GiftBoxCollectionTests
     private ItemDefinition _definition = null!;
     private Account _account = null!;
     private Character _character = null!;
+    private InMemoryHnmoPlayerStateRowBackend _rows = null!;
     private GiftBoxDispatch _box = null!;
     private GiftBoxCollection _collection = null!;
 
@@ -55,7 +56,8 @@ public class GiftBoxCollectionTests
         this._character.Inventory = this._context.CreateNew<ItemStorage>();
         this._character.Inventory.Money = 1000;
         this._account.Characters.Add(this._character);
-        this._box = new(new InMemoryHnmoPlayerStateRowBackend());
+        this._rows = new();
+        this._box = new(this._rows);
         this._collection = new(this._box, this._game, NullLogger.Instance);
     }
 
@@ -168,6 +170,21 @@ public class GiftBoxCollectionTests
         Assert.That(Deadline(letter), Is.EqualTo(Now.AddMinutes(75)), "expired one minute before");
 
         DateTime? Deadline(Guid id) => this._box.Read(this._account.GetId()).Single(l => l.Id == id).ExpiresAtUtc;
+    }
+
+    /// <summary>
+    /// The package of 1.0.8 saved the held time under shortened names and could not read it again. It counts from when it was saved.
+    /// </summary>
+    [Test]
+    public void AHeldTimeSavedByTheOldPackageStillCounts()
+    {
+        this._rows.UpsertBatch([new(GiftBoxDispatch.CoinsHeldFeature, "all", "[{\"a\":\"2026-11-18T06:10:00Z\",\"b\":null}]", Now.AddMinutes(10))], []);
+        var letter = this.Send();
+        Assert.That(this._box.ReadLetter(this._account.GetId(), letter)!.ExpiresAtUtc, Is.Null, "it waits while no coins are given");
+
+        this._box.NoteCoins(true, Now.AddMinutes(40));
+        Assert.That(this._box.ReadLetter(this._account.GetId(), letter)!.ExpiresAtUtc, Is.EqualTo(Now.AddMinutes(90)));
+        Assert.That(this._rows.LoadAll(GiftBoxDispatch.CoinsHeldFeature).Single().PayloadJson, Does.Contain("\"fromUtc\"").And.Contain("\"toUtc\""));
     }
 
     /// <summary>A partially fitting reward remains entirely owed with no receipt or balance change.</summary>

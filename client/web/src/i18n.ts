@@ -261,6 +261,14 @@ export function savedLanguage(): Language {
   } catch { return 'en'; }
 }
 
+/** True when this browser explicitly picked and persisted a UI language earlier. */
+export function hasSavedLanguage(): boolean {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return Boolean(saved && /^[a-z]{2}(-[A-Z]{2})?$/.test(saved));
+  } catch { return false; }
+}
+
 /** Starts with the saved language; a failed load of the Vietnamese texts leaves English. */
 export async function initLanguage(): Promise<void> {
   const saved = savedLanguage();

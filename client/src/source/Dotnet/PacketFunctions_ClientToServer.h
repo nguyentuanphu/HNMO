@@ -2739,4 +2739,14 @@ public:
     /// Causes reaction on server side: The server validates the action against the character's persisted Mu Rummy state and inventory and answers with HnmoMuRummyState (F5 6D).
     /// </remarks>
     void SendHnmoMuRummyCommand(const char16_t* json);
+
+    /// <summary>
+    /// Sends a HnmoAccountLanguage to this connection.
+    /// </summary>
+    /// <param name="language">Two-letter ISO language code or locale tag (for example "en" or "vi").</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web or desktop client after login (when the player has an explicit UI language) or when the player switches language in the UI.
+    /// Causes reaction on server side: Updates the active session culture and persists the account message language across both the season database and shared account database.
+    /// </remarks>
+    void SendHnmoAccountLanguage(const char16_t* language);
 };

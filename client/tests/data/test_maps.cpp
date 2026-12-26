@@ -13,8 +13,12 @@
 
 #include <array>
 #include <cstring>
+#include <memory>
 #include <span>
 #include <string>
+#include <vector>
+
+extern int HeroIndex;
 
 namespace
 {
@@ -206,6 +210,71 @@ TEST_CASE("Maps: CharacterInformationExtended carries the stage at 92, a 92-byte
     // The 92-byte packet of a server which doesn't send the stage.
     buffer[1] = 92;
     CHECK(GetJoinMapServerStage(std::span<const BYTE>(buffer.data(), 92)) == 0);
+}
+
+TEST_CASE("Maps: character information inside the world only changes the hero's numbers [maps][network]")
+{
+    const HeroMapScope map(WD_0LORENCIA);
+    const auto characters = std::make_unique<CHARACTER[]>(MAX_CHARACTERS_CLIENT + 1);
+    const auto machine = std::make_unique<CHARACTER_MACHINE>();
+    CHARACTER* const previousCharacters = CharactersClient;
+    CHARACTER* const previousHero = Hero;
+    CHARACTER_MACHINE* const previousMachine = CharacterMachine;
+    CHARACTER_ATTRIBUTE* const previousAttribute = CharacterAttribute;
+    std::vector<ITEM_ATTRIBUTE> items(MAX_ITEM);
+    ITEM_ATTRIBUTE* const previousItems = ItemAttribute;
+    const auto previousScene = SceneFlag;
+    const int previousState = CurrentProtocolState;
+    const int previousHeroKey = HeroKey;
+    const int previousHeroIndex = HeroIndex;
+
+    CharactersClient = characters.get();
+    CharacterMachine = machine.get();
+    CharacterAttribute = &machine->Character;
+    ItemAttribute = items.data();
+    SceneFlag = MAIN_SCENE;
+    CurrentProtocolState = RECEIVE_JOIN_MAP_SERVER;
+    HeroKey = 0x0200;
+    HeroIndex = 7;
+    Hero = &CharactersClient[HeroIndex];
+    Hero->Key = HeroKey;
+    Hero->Object.Live = true;
+    CHARACTER& monster = CharactersClient[8];
+    monster.Key = 21;
+    monster.Object.Live = true;
+    CharacterMachine->Equipment[0].Type = ITEM_KRIS;
+
+    std::array<BYTE, 93> buffer{0xC3, 93, 0xF3, 0x03};
+    PRECEIVE_JOIN_MAP_SERVER_EXTENDED information{};
+    std::memcpy(&information, buffer.data(), 4);
+    information.Map = WD_0LORENCIA;
+    information.LevelUpPoint = 500;
+    information.Energy = 30;
+    information.Resets = 3;
+    std::memcpy(buffer.data(), &information, sizeof(information));
+
+    CHECK(ReceiveJoinMapServer(buffer));
+
+    int heroes = 0;
+    for (int index = 0; index < MAX_CHARACTERS_CLIENT; ++index)
+        heroes += CharactersClient[index].Object.Live && CharactersClient[index].Key == HeroKey ? 1 : 0;
+    CHECK(heroes == 1);
+    CHECK(Hero == &CharactersClient[7]);
+    CHECK(monster.Object.Live);
+    CHECK(CharacterMachine->Equipment[0].Type == ITEM_KRIS);
+    CHECK(CharacterAttribute->LevelUpPoint == 500);
+    CHECK(CharacterAttribute->Energy == 30);
+    CHECK(CharacterAttribute->Resets == 3);
+
+    HeroIndex = previousHeroIndex;
+    HeroKey = previousHeroKey;
+    CurrentProtocolState = previousState;
+    SceneFlag = previousScene;
+    CharacterAttribute = previousAttribute;
+    ItemAttribute = previousItems;
+    CharacterMachine = previousMachine;
+    Hero = previousHero;
+    CharactersClient = previousCharacters;
 }
 
 TEST_CASE("Maps: a map's files folder, one for all rounds of an event (D67) [maps]")

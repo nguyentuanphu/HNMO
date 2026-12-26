@@ -5275,6 +5275,18 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized ItemUpgradeConfiguration_SuccessChanceBoost_Description text.</summary>
         public static string ItemUpgradeConfiguration_SuccessChanceBoost_Description => ResourceManager.GetString("ItemUpgradeConfiguration_SuccessChanceBoost_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized MagicBackpackConsumeHandlerPlugIn_Name text.</summary>
+        public static string MagicBackpackConsumeHandlerPlugIn_Name => ResourceManager.GetString("MagicBackpackConsumeHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized MagicBackpackConsumeHandlerPlugIn_Description text.</summary>
+        public static string MagicBackpackConsumeHandlerPlugIn_Description => ResourceManager.GetString("MagicBackpackConsumeHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized VaultExpansionCertificateConsumeHandlerPlugIn_Name text.</summary>
+        public static string VaultExpansionCertificateConsumeHandlerPlugIn_Name => ResourceManager.GetString("VaultExpansionCertificateConsumeHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized VaultExpansionCertificateConsumeHandlerPlugIn_Description text.</summary>
+        public static string VaultExpansionCertificateConsumeHandlerPlugIn_Description => ResourceManager.GetString("VaultExpansionCertificateConsumeHandlerPlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized SantaVillageInvitationConsumeHandlerPlugIn_Name text.</summary>
         public static string SantaVillageInvitationConsumeHandlerPlugIn_Name => ResourceManager.GetString("SantaVillageInvitationConsumeHandlerPlugIn_Name", resourceCulture)!;
 

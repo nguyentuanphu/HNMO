@@ -91,7 +91,7 @@ internal sealed class LicencePickupService : BackgroundService
 
         // A plan given or changed on the hub is in use without a press by the host.
         if (this._isPrimaryHub() && DeveloperHub.Url.Length > 0
-            && (DeveloperHub.IsGivenLicenceCheckDue(nowUtc) || DeveloperHub.IsSignInRenewalDue(nowUtc))
+            && DeveloperHub.IsGivenLicenceCheckDue(nowUtc)
             && await DeveloperHub.FetchGivenLicenceAsync(nowUtc).ConfigureAwait(false) is { Licence: { } given }
             && HubLicenceInstaller.Install(given, this._licences, this._logger, keepBetter: true) is not null)
         {

@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.InvasionEvents;
 
 using System.ComponentModel.DataAnnotations;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Configuration for the Find the GM scheduled event.
@@ -20,8 +21,12 @@ public class FindTheGmConfiguration : PeriodicInvasionConfiguration
         this.TaskDuration = TimeSpan.FromMinutes(15);
         this.PreStartMessageDelay = TimeSpan.FromSeconds(3);
         this.ForceSingleMap = true;
-        this.StartMessage = "[{mapName}] Find the GM has started! Talk to the hidden GameMaster first to win!";
-        this.EndMessage = "[{mapName}] Find the GM has ended.";
+        this.StartMessage = LocalizedString.WithVietnamese(
+            "[{mapName}] Find the GM has started! Talk to the hidden GameMaster first to win!",
+            "[{mapName}] Truy tìm GM đã bắt đầu! Hãy tìm và nói chuyện với GameMaster trước để chiến thắng!");
+        this.EndMessage = LocalizedString.WithVietnamese(
+            "[{mapName}] Find the GM has ended.",
+            "[{mapName}] Truy tìm GM đã kết thúc.");
         this.Timetable = PeriodicTaskConfiguration.GenerateTimeSequence(TimeSpan.FromHours(6), new TimeOnly(1, 0)).ToList();
         this.Mobs =
         [

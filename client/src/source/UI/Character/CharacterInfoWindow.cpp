@@ -206,20 +206,36 @@ void mu::ui::window::CCharacterInfoWindow::BindRmlModel(Rml::DataModelConstructo
                         });
     c.BindEventCallback("chainfo_line_leave", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&)
                         { m_LineHint.Leave(event); });
-    model.language = I18N::GetCurrentLocale();
-    model.strLabel = StringUtils::WideToNarrow(I18N::Game::STR);
-    model.agiLabel = StringUtils::WideToNarrow(I18N::Game::AGI);
-    model.vitLabel = StringUtils::WideToNarrow(I18N::Game::STA);
-    model.eneLabel = StringUtils::WideToNarrow(I18N::Game::ENG);
-    model.cmdLabel = StringUtils::WideToNarrow(I18N::Game::Command);
+    SyncStaticLabels(nullptr);
+}
+
+void mu::ui::window::CCharacterInfoWindow::SyncStaticLabels(::RmlModelBinder<CharacterInfoRmlModel>* binder)
+{
+    auto& model = binder != nullptr ? binder->GetModel() : m_RmlView.GetModel();
+    auto sync = [&](Rml::String CharacterInfoRmlModel::* field, const char* name, Rml::String value)
+    {
+        if (model.*field == value)
+            return;
+        model.*field = std::move(value);
+        if (binder != nullptr)
+            binder->MarkDirty(name);
+    };
+
+    sync(&CharacterInfoRmlModel::language, "language", I18N::GetCurrentLocale());
+    sync(&CharacterInfoRmlModel::strLabel, "str_label", StringUtils::WideToNarrow(I18N::Game::STR));
+    sync(&CharacterInfoRmlModel::agiLabel, "agi_label", StringUtils::WideToNarrow(I18N::Game::AGI));
+    sync(&CharacterInfoRmlModel::vitLabel, "vit_label", StringUtils::WideToNarrow(I18N::Game::STA));
+    sync(&CharacterInfoRmlModel::eneLabel, "ene_label", StringUtils::WideToNarrow(I18N::Game::ENG));
+    sync(&CharacterInfoRmlModel::cmdLabel, "cmd_label", StringUtils::WideToNarrow(I18N::Game::Command));
 
     wchar_t strText[256];
     mu_swprintf(strText, I18N::Game::CloseS, L"C");
-    model.exitTooltip = StringUtils::WideToNarrow(strText);
+    sync(&CharacterInfoRmlModel::exitTooltip, "exit_tooltip", StringUtils::WideToNarrow(strText));
     mu_swprintf(strText, L"%ls(%ls)", I18N::Game::Quest, L"T");
-    model.questTooltip = StringUtils::WideToNarrow(strText);
-    model.petTooltip = StringUtils::WideToNarrow(I18N::Game::Pet);
-    model.masterLevelTooltip = StringUtils::WideToNarrow(I18N::Game::MasterSkillTreeA);
+    sync(&CharacterInfoRmlModel::questTooltip, "quest_tooltip", StringUtils::WideToNarrow(strText));
+    sync(&CharacterInfoRmlModel::petTooltip, "pet_tooltip", StringUtils::WideToNarrow(I18N::Game::Pet));
+    sync(&CharacterInfoRmlModel::masterLevelTooltip, "masterlevel_tooltip",
+         StringUtils::WideToNarrow(I18N::Game::MasterSkillTreeA));
 }
 
 void mu::ui::window::CCharacterInfoWindow::BuildRmlUi()
@@ -441,6 +457,7 @@ void mu::ui::window::CCharacterInfoWindow::SyncRmlModel()
     auto& model = m_RmlView.GetModel();
 
     UI::RmlBridge::SyncNativeTextSize(m_RmlView.Binder());
+    SyncStaticLabels(&m_RmlView.Binder());
 
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::canLevelUp, "can_level_up", CharacterAttribute->LevelUpPoint > 0);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::showCharisma, "show_charisma",

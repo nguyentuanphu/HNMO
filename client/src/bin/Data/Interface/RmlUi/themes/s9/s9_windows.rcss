@@ -1274,3 +1274,9 @@
 .s9w-window_menu #back, .s9w-window_menu #frame_up, .s9w-window_menu .frame-middles, .s9w-window_menu #frame_down, .s9w-window_menu .lines { display: none; }
 .s9w-window_menu .menu-row { color: #d8d0c0; }
 .s9w-window_menu .menu-row:hover { color: #ffe0a0; decorator: image(s9tex://btn_ssbox01.png fill); }
+
+/* ---- storage: the unlock menu's button, between the money line and the frame's own buttons ---- */
+.s9w-storage #btn_stacks { left: 129px; top: 547px; width: 70px; height: 30px; decorator: image(s9tex://btn_s01.png fill); }
+.s9w-storage #btn_stacks:hover { decorator: image(s9tex://btn_s02.png fill); }
+.s9w-storage #btn_stacks:active { decorator: image(s9tex://btn_s03.png fill); }
+.s9w-storage .stor-stacks-label { top: 8px; color: #d8d0c0; }

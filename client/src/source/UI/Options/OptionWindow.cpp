@@ -31,6 +31,7 @@
 #include "App/Platform/Windows/Winmain.h"
 #include "UI/Core/SceneUICoordinator.h"
 #include "UI/Windows/RememberPasswordPrompt.h"
+#include "Network/Server/WSclient.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -48,6 +49,7 @@
 
 extern int m_MusicOnOff;
 extern int m_SoundOnOff;
+extern int LogIn;
 extern unsigned int WindowWidth, WindowHeight;
 extern BOOL g_bUseWindowMode;
 void ReinitializeFonts();
@@ -1551,6 +1553,11 @@ void mu::ui::window::COptionWindow::ApplyLanguage()
     I18N::SetLocale(code);
     GameConfig::GetInstance().SetUILocale(wide);
     GameConfig::GetInstance().Save();
+    if (LogIn != 0 && SocketClient != nullptr)
+    {
+        const std::u16string wireLocale(code, code + std::strlen(code));
+        SocketClient->ToGameServer()->SendHnmoAccountLanguage(wireLocale.c_str());
+    }
 }
 
 int mu::ui::window::COptionWindow::FindCurrentFontIndex()

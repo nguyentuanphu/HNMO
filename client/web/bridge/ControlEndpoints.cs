@@ -347,7 +347,9 @@ internal static class ControlEndpoints
 
         bool HasHostToken(HttpContext ctx) => HostOnly.HasHostToken(ctx, options.HostSetupToken);
 
-        var pairedDevices = new PairedDeviceStore(Path.Combine(saveDir, ControlOperations.PairedDevicesFileName));
+        var pairedDevices = new PairedDeviceStore(
+            Path.Combine(saveDir, ControlOperations.PairedDevicesFileName),
+            isRemoteControlAllowed: () => HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.RemoteControl, saveDir));
 
         HostSettings? LoadLiveHostSettings() => LiveHostSettings.Read(options.SettingsFilePath).Settings;
 
@@ -391,6 +393,7 @@ internal static class ControlEndpoints
                         ["requiredRole"] = nameof(ControlDeviceRole.Administrator),
                         ["actualRole"] = PairedDeviceStore.RoleName(access.Role),
                     }),
+                ControlAccessDenyReason.FunctionLocked => ControlV2Endpoints.BuildNeedsGoogleResult(),
                 _ => ControlV2Endpoints.BuildErrorResult(
                     StatusCodes.Status403Forbidden,
                     "forbidden_peer",
@@ -830,6 +833,7 @@ internal static class ControlEndpoints
             var weekendBoost = snapshots.Any(s => s.TryGetProperty("weekendBoost", out var wb) && wb.ValueKind == JsonValueKind.True);
             var whiteLabelAllowed = HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", saveDir);
             var hostBrand = whiteLabelAllowed ? (hostSettings?.Brand ?? new HostBrandSettings()) : new HostBrandSettings();
+            var windowColours = HostWindowColours.Of(hostSettings, saveDir);
             var gameName = !whiteLabelAllowed
                 ? HostBrandSettings.DefaultName
                 : !string.IsNullOrWhiteSpace(hostBrand.Name)
@@ -849,10 +853,10 @@ internal static class ControlEndpoints
                 interruptedRestoreTime = interruptedRestore?.CreatedSydney,
                 gameName,
                 logoUrl = hostBrand.EffectiveWebsiteLogoUrl,
-                accentColor = hostBrand.AccentColor,
-                backgroundColor = hostBrand.BackgroundColor,
-                panelColor = hostBrand.PanelColor,
-                textColor = hostBrand.TextColor,
+                accentColor = windowColours.Accent ?? string.Empty,
+                backgroundColor = windowColours.Background ?? string.Empty,
+                panelColor = windowColours.Surface ?? string.Empty,
+                textColor = windowColours.Text ?? string.Empty,
                 classicEnabled = hostSettings?.ClassicEnabled ?? false,
                 version = PackageBuildInfo.Running?.Version ?? "1.0.7",
                 database = dbUp,
@@ -874,6 +878,8 @@ internal static class ControlEndpoints
                 backupTotalBytes = backups.Sum(b => b.SizeBytes),
                 recentEvents = HostRecentEvents.Snapshot(saveDir, 8),
                 addresses = new { lanUrl, internetUrl, tailscaleUrl, tailscaleQrSvg },
+                phonePlay = PhonePlay.ForHost(options.WebPort, saveDir).Select(address => new { kind = address.Kind, url = address.Url, qrPng = address.QrPng }).ToArray(),
+                showTailscaleToPlayers = hostSettings?.ShowTailscaleToPlayers is true,
                 scheduledRestart = HostRestartCountdown.Status(),
                 lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir),
                 realmSwitches,
@@ -1054,6 +1060,34 @@ internal static class ControlEndpoints
             }
 
             HostRecentEvents.Record(body.Enabled ? "Maintenance mode enabled." : "Maintenance mode disabled.", options.SettingsFilePath);
+            return Results.Ok(new { ok = true, enabled = body.Enabled });
+        });
+
+        app.MapPost("/api/control/host-window/show-tailscale", (HttpContext ctx, HostWindowToggleDto body) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : Path.Combine(saveDir, "hnmo-settings.json");
+            try
+            {
+                var settings = HostSettingsStore.LoadToSave(settingsPath);
+                settings.ShowTailscaleToPlayers = body.Enabled;
+                HostSettingsStore.Save(settingsPath, settings);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HostSettingsUnreadableException)
+            {
+                logger.LogError(ex, "Could not save whether players see the Tailscale address.");
+                const string messageEn = "This wasn't saved: the settings file can't be written now. Try again.";
+                const string messageVi = "Chưa lưu được: tệp cài đặt đang không ghi được. Hãy thử lại.";
+                return Results.Json(new { ok = false, message = $"{messageEn} / {messageVi}", messageEn, messageVi }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            HostRecentEvents.Record(body.Enabled ? "Players see the Tailscale address." : "Players no longer see the Tailscale address.", options.SettingsFilePath);
             return Results.Ok(new { ok = true, enabled = body.Enabled });
         });
 
@@ -1314,6 +1348,11 @@ internal static class ControlEndpoints
                 return denied;
             }
 
+            if (!pairedDevices.IsRemoteControlAllowed)
+            {
+                return ControlV2Endpoints.BuildNeedsGoogleResult();
+            }
+
             const int MaxPairingBodyBytes = 4 * 1024;
             var (bodyTooLarge, bodyBytes) = await ReadBoundedRequestBodyAsync(ctx.Request, MaxPairingBodyBytes, ctx.RequestAborted).ConfigureAwait(false);
             if (bodyTooLarge)
@@ -1477,6 +1516,11 @@ internal static class ControlEndpoints
                     "rate_limited",
                     "Too many pairing attempts. Please wait and try again.",
                     "Quá nhiều lượt thử ghép nối. Vui lòng chờ rồi thử lại.");
+            }
+
+            if (!pairedDevices.IsRemoteControlAllowed)
+            {
+                return ControlV2Endpoints.BuildNeedsGoogleResult();
             }
 
             string? code = null;
@@ -3288,7 +3332,7 @@ internal static class ControlEndpoints
         }
     }
 
-    private static bool IsAutoStartEnabled()
+    internal static bool IsAutoStartEnabled()
     {
         if (OperatingSystem.IsLinux())
         {
@@ -3323,7 +3367,7 @@ internal static class ControlEndpoints
         return false;
     }
 
-    private static void SetAutoStart(bool enabled, string contentRoot)
+    internal static void SetAutoStart(bool enabled, string contentRoot)
     {
         if (OperatingSystem.IsWindows())
         {

@@ -113,4 +113,31 @@ public class AdminTooltipNamesTests
             Assert.That(smallTitle, Does.Not.EqualTo("14:13"));
         });
     }
+
+    /// <summary>The list of items puts the name in the language of the page first.</summary>
+    /// <param name="language">The language of the page.</param>
+    /// <param name="first">The name in bold letters.</param>
+    /// <param name="second">The name below it.</param>
+    [TestCase("en", "Jewel of Bless", "Ngọc Ước Nguyện")]
+    [TestCase("vi", "Ngọc Ước Nguyện", "Jewel of Bless")]
+    public void ItemPickerPutsTheNameOfThePagesLanguageFirst(string language, string first, string second)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+            var name = new LocalizedString("Jewel of Bless").WithTranslation(CultureInfo.GetCultureInfo("vi"), "Ngọc Ước Nguyện");
+            using var ctx = new BunitContext();
+            var cut = ctx.Render<ItemPicker>(p => p
+                .Add(x => x.Definitions, new[] { new ItemDefinition { Group = 14, Number = 13, Name = name } })
+                .Add(x => x.Classes, Array.Empty<HNMO.DataModel.Configuration.CharacterClass>()));
+
+            Assert.That(cut.Find(".picker-add strong").TextContent.Trim(), Is.EqualTo(first));
+            Assert.That(cut.Find(".picker-add small").TextContent, Is.EqualTo(second));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
 }

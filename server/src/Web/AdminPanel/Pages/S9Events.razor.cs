@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System;
+using HNMO.Web.AdminPanel.Services;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -209,10 +210,10 @@ public partial class S9Events : ComponentBase
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error loading Season 9 event settings.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "Error loading Season 9 event settings.");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {
@@ -257,8 +258,9 @@ public partial class S9Events : ComponentBase
         catch (Exception ex)
         {
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "S9Events.TriggerEventNowAsync failed");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
     }
 
@@ -288,10 +290,10 @@ public partial class S9Events : ComponentBase
         catch (Exception ex)
         {
             this._switches.TakeBack();
-            this.Logger.LogError(ex, "Error saving Season 9 event settings.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var errorMessage = AdminHostError.ForHost(ex, this.Logger, "S9Events.SaveAsync failed");
+            this._statusMessage = errorMessage;
+            this.ToastService.ShowError(errorMessage);
         }
         finally
         {

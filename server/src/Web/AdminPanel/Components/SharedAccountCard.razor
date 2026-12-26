@@ -1,3 +1,5 @@
+@inject ILogger<SharedAccountCard> Logger
+@using Microsoft.Extensions.Logging
 @* The values of an account which belong to all seasons, in the account editor of the Season 9, Arena and Classic panels.
    They are shown from the shared account and changed only there, by the audited account operations: each sign-in copies
    them over the season's own ones, so a change of the season's copy would be lost. *@
@@ -170,11 +172,33 @@
         });
 
     private Task SaveDetailsAsync()
-        => this.SaveAsync(async () =>
+    {
+        if (!this.CanWrite || this._busy)
         {
-            await this.Operations.SetSharedDetailsAsync(this.Value.LoginName, new SharedAccountDetails(this._email, this._accountLanguage, this._chatBanUntil, this._securityCode), this._reason, default).ConfigureAwait(true);
+            return Task.CompletedTask;
+        }
+
+        var details = new SharedAccountDetails(this._email, this._accountLanguage, this._chatBanUntil, this._securityCode);
+        var shown = new SharedAccountDetails(this.Value.EMail, this.Value.LanguageIsoCode ?? string.Empty, this.Value.ChatBanUntil, null);
+        var problem = details.Check(shown) switch
+        {
+            SharedAccountDetailsProblem.EMail => Resources.SharedAccountInvalidEMail,
+            SharedAccountDetailsProblem.Language => Resources.SharedAccountInvalidLanguage,
+            SharedAccountDetailsProblem.SecurityCode => Resources.SharedAccountInvalidSecurityCode,
+            _ => null,
+        };
+        if (problem is not null)
+        {
+            this.ToastService.ShowError(problem);
+            return Task.CompletedTask;
+        }
+
+        return this.SaveAsync(async () =>
+        {
+            await this.Operations.SetSharedDetailsAsync(this.Value.LoginName, details, shown, this._reason, default).ConfigureAwait(true);
             this._securityCode = string.Empty;
         });
+    }
 
     private async Task SaveAsync(Func<Task> save)
     {
@@ -198,7 +222,7 @@
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this.ToastService.ShowError(ex is AdminOperationException ? ex.Message : string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "SharedAccountCard.SaveAsync failed"));
         }
         finally
         {

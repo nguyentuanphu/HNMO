@@ -144,36 +144,44 @@ public partial class ItemDefinitions : ComponentBase
         var parts = new List<string>();
         if (meta.LevelRequirement > 0)
         {
-            parts.Add($"Lv{meta.LevelRequirement}");
+            parts.Add(this.L($"Level {meta.LevelRequirement}", $"Cấp {meta.LevelRequirement}"));
         }
 
         if (meta.StrengthRequirement > 0)
         {
-            parts.Add($"Str{meta.StrengthRequirement}");
+            parts.Add(this.L($"Strength {meta.StrengthRequirement}", $"Sức mạnh {meta.StrengthRequirement}"));
         }
 
         if (meta.AgilityRequirement > 0)
         {
-            parts.Add($"Agi{meta.AgilityRequirement}");
+            parts.Add(this.L($"Agility {meta.AgilityRequirement}", $"Nhanh nhẹn {meta.AgilityRequirement}"));
         }
 
         if (meta.VitalityRequirement > 0)
         {
-            parts.Add($"Vit{meta.VitalityRequirement}");
+            parts.Add(this.L($"Vitality {meta.VitalityRequirement}", $"Thể lực {meta.VitalityRequirement}"));
         }
 
         if (meta.EnergyRequirement > 0)
         {
-            parts.Add($"Ene{meta.EnergyRequirement}");
+            parts.Add(this.L($"Energy {meta.EnergyRequirement}", $"Năng lượng {meta.EnergyRequirement}"));
         }
 
         if (meta.LeadershipRequirement > 0)
         {
-            parts.Add($"Cmd{meta.LeadershipRequirement}");
+            parts.Add(this.L($"Command {meta.LeadershipRequirement}", $"Mệnh lệnh {meta.LeadershipRequirement}"));
         }
 
         return parts.Count == 0 ? "-" : string.Join(" / ", parts);
     }
+
+    private static string DisplayName(ItemClientMetadata meta) =>
+        IsVi && !string.IsNullOrWhiteSpace(meta.NameVi) ? meta.NameVi : meta.NameEn;
+
+    private static string DisplayTooltip(ItemClientMetadata meta) =>
+        IsVi
+            ? (string.IsNullOrWhiteSpace(meta.TooltipTextVi) ? meta.TooltipTextEn : meta.TooltipTextVi)
+            : (string.IsNullOrWhiteSpace(meta.TooltipTextEn) ? meta.TooltipTextVi : meta.TooltipTextEn);
 
     private async Task LoadAsync()
     {

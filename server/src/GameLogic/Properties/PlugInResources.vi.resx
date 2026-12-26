@@ -3117,4 +3117,16 @@
   </data>
   <data name="HolidayGiftsPlugIn_Name" xml:space="preserve"><value>Quà lễ hội</value></data>
   <data name="HolidayGiftsPlugIn_Description" xml:space="preserve"><value>Lập lịch rớt hộp quà lễ hội từ quái vật theo mùa.</value></data>
+  <data name="MagicBackpackConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Magic Backpack trong hành trang</value>
+  </data>
+  <data name="MagicBackpackConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Thêm một phần mở rộng hành trang cho nhân vật khi người chơi dùng Magic Backpack trong hành trang.</value>
+  </data>
+  <data name="VaultExpansionCertificateConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý dùng Vault Expansion Certificate trong hành trang</value>
+  </data>
+  <data name="VaultExpansionCertificateConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Mở rộng kho đồ của tài khoản khi người chơi dùng Vault Expansion Certificate trong hành trang.</value>
+  </data>
 </root>

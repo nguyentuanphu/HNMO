@@ -34,14 +34,19 @@ internal static class Program
 
         try
         {
-            return AppBuilder.Configure(() => new HostWindowApp(root, single, again))
+            var builder = AppBuilder.Configure(() => new HostWindowApp(root, single, again))
                 .UsePlatformDetect()
                 .With(new MacOSPlatformOptions
                 {
                     ShowInDock = true,
                     DisableDefaultApplicationMenuItems = false,
-                })
-                .StartWithClassicDesktopLifetime([], ShutdownMode.OnExplicitShutdown);
+                });
+            if (OperatingSystem.IsMacOS())
+            {
+                builder = builder.With(new FontManagerOptions { DefaultFamilyName = ".AppleSystemUIFont" });
+            }
+
+            return builder.StartWithClassicDesktopLifetime([], ShutdownMode.OnExplicitShutdown);
         }
         catch (Exception ex) when (!HostWindowApp.Opened)
         {
@@ -56,10 +61,14 @@ internal static class Program
 /// <summary>The application of the window.</summary>
 internal sealed class HostWindowApp(string root, SingleWindow? single, bool again = false) : Application
 {
+    internal static readonly (string En, string Vi) HostWindowMenuItem = ("Host window", "Cửa sổ server");
+
     public static bool Opened { get; private set; }
 
     public override void Initialize()
     {
+        Ui.ApplyVietnameseTypography();
+
         // Follow system light/dark appearance by default; HostWindow aligns its own theme variant with the rendered palette.
         this.RequestedThemeVariant = ThemeVariant.Default;
         this.Styles.Add(new FluentTheme
@@ -189,7 +198,7 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
                 return item;
             }
 
-            Add("Host window", "Cửa sổ chủ máy", window.ShowAgain);
+            Add(HostWindowMenuItem.En, HostWindowMenuItem.Vi, window.ShowAgain);
             menu.Items.Add(new NativeMenuItemSeparator());
             Add("Open the game", "Mở game", () => _ = window.OpenGameFromMenuAsync());
             Add("Open the admin panel", "Mở trang quản trị", () => _ = window.OpenAdminPanelFromMenuAsync());

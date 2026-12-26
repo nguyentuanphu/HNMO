@@ -69,7 +69,7 @@ public sealed class V5V6AdminHostTests
 
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
         var cutVi = ctx.Render<Error>();
-        Assert.That(cutVi.Markup, Contains.Substring("Xem Nhật ký máy chủ"));
+        Assert.That(cutVi.Markup, Contains.Substring("Xem Nhật ký server"));
     }
 
     /// <summary>V6 #2: LoggedIn page shows empty row when no players are online, and confirms + toasts Disconnect with optional reason/5m block.</summary>

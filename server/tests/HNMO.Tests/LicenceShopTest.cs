@@ -74,7 +74,7 @@ public sealed class LicenceShopTest
         var standard = first.Packages[1];
         Assert.That(standard.NameVi, Is.EqualTo("Tiêu chuẩn"));
         Assert.That(standard.Prices["vnd"], Is.EqualTo(4_990_000));
-        Assert.That(standard.Seasons, Is.EqualTo(new[] { "s6", "s9" }));
+        Assert.That(standard.Seasons, Is.EqualTo(new[] { "s6", "s9", "classic" }));
         Assert.That(first.Packages[2].Addon, Is.EqualTo("players"));
 
         await DeveloperHub.GetPackagesAsync(nowUtc: now.AddHours(5), client: client).ConfigureAwait(false);
@@ -171,6 +171,11 @@ public sealed class LicenceShopTest
         hub.CheckoutRefusal = """{"error":"addon-provider"}""";
         var payos = await DeveloperHub.StartCheckoutAsync("folders-2", "vnd", "payos", string.Empty, string.Empty, client: client).ConfigureAwait(false);
         Assert.That((payos.Started, payos.Code), Is.EqualTo((false, "addon-provider")));
+
+        hub.CheckoutRefusal = """{"error":"lifetime-plan"}""";
+        var month = await DeveloperHub.StartCheckoutAsync("starter-month", "aud", "stripe", string.Empty, string.Empty, client: client).ConfigureAwait(false);
+        Assert.That((month.Started, month.Code), Is.EqualTo((false, "lifetime-plan")));
+        Assert.That(month.Vi, Does.Contain("không có ngày hết hạn"), "not just the number of the answer");
     }
 
     private static string LicenceFileOf(string id, int? revision)
@@ -280,7 +285,7 @@ public sealed class LicenceShopTest
             Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(24), isLinked: true), Is.True);
 
             DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase());
-            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(25), isLinked: true), Is.False, "the purchase brings its own licence");
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(25), isLinked: true), Is.True, "a plan may be given while a purchase waits");
         }
         finally
         {
@@ -391,32 +396,46 @@ public sealed class LicenceShopTest
     }
 
     /// <summary>
-    /// A purchase can wait longer than the sign-in lasts: the sign-in is renewed meanwhile, but no given licence is brought,
-    /// neither then nor when the purchase starts while the hub answers.
+    /// A bank transfer can wait for days: a plan the developer gives meanwhile is brought at once, the sign-in is renewed, and the
+    /// purchase goes on waiting for the licence of its own order, also when that has the same id.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task SignInIsRenewedWhileAPurchaseWaitsAsync()
+    public async Task AGivenPlanArrivesWhileAPurchaseWaitsAsync()
     {
         using var hub = new StubHub { Given = LicenceFileOf("L-host", 4), NewToken = "second-token" };
         using var client = new HttpClient(hub);
         var now = new DateTime(2026, 12, 24, 1, 0, 0, DateTimeKind.Utc);
         DeveloperHub.ChangeState(s => s.HostAccountToken = "account-token");
-        Assert.That(DeveloperHub.IsSignInRenewalDue(now, isLinked: true), Is.False, "the given licence is asked for instead");
+        DeveloperHub.LicenceFile = LicenceFileOf("L-host", 3);
+        try
+        {
+            DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase { Order = "o-1", Provider = "bank", StartedUtc = now, NextCheckUtc = now, PreviousLicenceId = "L-host", PreviousRevision = 3 });
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now, isLinked: false), Is.False, "not linked");
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now, isLinked: true), Is.True);
+            var given = await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false);
+            Assert.That(given, Is.EqualTo(new GivenLicenceAnswer(GivenLicenceOutcome.Given, hub.Given)));
+            Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.EqualTo("second-token"));
+            Assert.That(DeveloperHub.ReadState().Purchase, Is.Not.Null, "the transfer is still awaited");
 
-        DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase());
-        Assert.That(DeveloperHub.IsSignInRenewalDue(now, isLinked: false), Is.False, "not linked");
-        Assert.That(DeveloperHub.IsSignInRenewalDue(now, isLinked: true), Is.True);
-        Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now, isLinked: true), Is.False);
-        Assert.That(await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false), Is.EqualTo(new GivenLicenceAnswer(GivenLicenceOutcome.NothingNew)));
-        Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.EqualTo("second-token"));
-        Assert.That(DeveloperHub.ReadState().Purchase, Is.Not.Null);
-        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddHours(23), isLinked: true), Is.False);
-        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddHours(24), isLinked: true), Is.True);
-
-        DeveloperHub.ChangeState(s => s.Purchase = null);
-        hub.OnGiven = () => DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase());
-        Assert.That((await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false)).Licence, Is.Null, "bought meanwhile");
+            // The server's own round polls the purchase with the given plan in use: it isn't taken for the bought one, which comes later.
+            DeveloperHub.LicenceFile = given.Licence;
+            DeveloperHub.ChangeState(s => s.Request = new DeveloperHubRequest { Id = "r", Token = "t", Status = "open" });
+            hub.Licence = LicenceFileOf("L-host", 4);
+            hub.AnswerOrder = ("o-1", "awaiting-transfer");
+            Assert.That(await DeveloperHub.PollPurchaseAsync(now, client).ConfigureAwait(false), Is.Null);
+            Assert.That(DeveloperHub.ReadState().Purchase, Is.Not.Null, "the given plan is not the bought one");
+            DeveloperHub.ChangeState(s => s.Purchase!.NextCheckUtc = now);
+            hub.Licence = LicenceFileOf("L-host", 5);
+            hub.AnswerOrder = ("o-1", "issued");
+            Assert.That(await DeveloperHub.PollPurchaseAsync(now, client).ConfigureAwait(false), Is.EqualTo(hub.Licence), "the paid plan");
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(23), isLinked: true), Is.False);
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(24), isLinked: true), Is.True);
+        }
+        finally
+        {
+            DeveloperHub.LicenceFile = null;
+        }
     }
 
     /// <summary>
@@ -469,6 +488,45 @@ public sealed class LicenceShopTest
         var arrived = await RoundsAsync(paid, start.AddMinutes(15).AddSeconds(-20)).ConfigureAwait(false);
         Assert.That(arrived, Is.Not.Null.And.LessThanOrEqualTo(paid.AddMinutes(provider == "bank" ? 5 : 1)));
         Assert.That(hub.Count("/api/licence"), Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// The fast looks are only for a host who is paying now: an order which a person reviews, one which waits for more than an
+    /// hour and a hub that doesn't answer are looked at every five minutes, and a finished purchase every half hour.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheFastLooksEndAsync()
+    {
+        using var hub = new StubHub { Mark = """{"all":5,"machines":{}}""" };
+        using var client = new HttpClient(hub);
+        await DeveloperHub.CheckHostMarkAsync(DateTime.UtcNow, client).ConfigureAwait(false);
+        await DeveloperHub.StartCheckoutAsync("standard-year", "aud", "stripe", string.Empty, string.Empty, client: client).ConfigureAwait(false);
+        var start = DeveloperHub.ReadState().Purchase!.StartedUtc;
+        Assert.That(DeveloperHub.IsHostMarkCheckDue(start), Is.True, "a purchase that begins is looked at at once");
+
+        async Task<double> MinutesToNextLookAsync(DateTime at)
+        {
+            await DeveloperHub.CheckHostMarkAsync(at, client).ConfigureAwait(false);
+            var next = at;
+            while (!DeveloperHub.IsHostMarkCheckDue(next))
+            {
+                next = next.AddSeconds(20);
+            }
+
+            return (next - at).TotalMinutes;
+        }
+
+        Assert.That(await MinutesToNextLookAsync(start).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await MinutesToNextLookAsync(start.AddHours(1)).ConfigureAwait(false), Is.EqualTo(5), "nobody pays for an hour");
+        DeveloperHub.ChangeState(s => s.Purchase!.HubStatus = "needs-review");
+        Assert.That(await MinutesToNextLookAsync(start).ConfigureAwait(false), Is.EqualTo(5), "a person reviews the order");
+        DeveloperHub.ChangeState(s => s.Purchase!.HubStatus = string.Empty);
+        hub.Mark = null;
+        Assert.That(await MinutesToNextLookAsync(start).ConfigureAwait(false), Is.EqualTo(5), "no usable answer");
+        hub.Mark = """{"all":5,"machines":{}}""";
+        DeveloperHub.CompletePurchase();
+        Assert.That(await MinutesToNextLookAsync(start).ConfigureAwait(false), Is.EqualTo(30));
     }
 
     /// <summary>Money received but not issued: the purchase keeps waiting, shows the review status and asks slowly.</summary>
@@ -758,7 +816,7 @@ public sealed class LicenceShopTest
                       {"id":"folders-2","kind":"addon","addon":"folders","name":{"en":"+2 folders","vi":"+2 folder"},"description":{"en":"More folders"},"addFolders":2,"billing":"once","prices":{"vnd":200000},"order":31},
                       {"id":"folders-bad","kind":"addon","addon":"folders","name":{"en":"x"},"description":{"en":"x"},"addFolders":-3,"billing":"once","prices":{"vnd":1},"order":32},
                       {"id":"players-100","kind":"addon","addon":"players","name":{"en":"+100 players","vi":"+100 người"},"description":{"en":"More players"},"addPlayers":100,"billing":"once","prices":{"vnd":990000},"order":30},
-                      {"id":"standard-year","kind":"plan","name":{"en":"Standard","vi":"Tiêu chuẩn"},"description":{"en":"200 players"},"maxPlayers":200,"seasons":["s6","s9","bogus"],"billing":"year","durationDays":365,"prices":{"vnd":4990000,"aud":29900,"eur":1},"highlight":true,"order":20},
+                      {"id":"standard-year","kind":"plan","name":{"en":"Standard","vi":"Tiêu chuẩn"},"description":{"en":"200 players"},"maxPlayers":200,"seasons":["s6","s9","classic","bogus"],"billing":"year","durationDays":365,"prices":{"vnd":4990000,"aud":29900,"eur":1},"highlight":true,"order":20},
                       {"id":"trial-14","kind":"trial","name":{"en":"Trial"},"description":{"en":"14 days"},"maxPlayers":100,"seasons":["s6","s9","arena"],"billing":"once","durationDays":14,"prices":{},"order":10},
                       {"id":"","kind":"plan"},{"id":"x","kind":"other"}
                     ],"providers":{"stripe":true,"payos":false,"bank":true}}

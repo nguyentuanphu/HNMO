@@ -126,7 +126,7 @@ else
             var t = row.Template;
             <EditRow CssClass="arena-class" data-class="@t.ClassFamily" @key="row" Title="@string.Format(L("{0}, level {1}", "{0}, cấp {1}"), t.Name, t.Level)" Detail="@ClassDetail(t)">
                 <Picture>
-                    @if (t.Items.Count > 0) { <GamePicture Kind="GamePictureKind.Item" Group="t.Items[0].Group" Number="t.Items[0].Number" Size="56" KeepSpace="true" /> }
+                    @if (t.Items.Count > 0) { <GamePicture Kind="GamePictureKind.Item" Group="t.Items[0].Group" Number="t.Items[0].Number" Size="72" KeepSpace="true" /> }
                 </Picture>
                 <ChildContent>
                     <div class="event-fields">
@@ -146,10 +146,10 @@ else
                             var gear = k;
                             var item = t.Items[gear];
                             <EditRow CssClass="arena-gear" @key="item" Title="@($"{SlotName(item.Slot)}: {this._words.ItemWithLevel(item.Group, item.Number, item.Level)}")" Detail="@this.GearDetail(item)">
-                                <Picture><GamePicture Kind="GamePictureKind.Item" Group="item.Group" Number="item.Number" Size="48" KeepSpace="true" /></Picture>
+                                <Picture><GamePicture Kind="GamePictureKind.Item" Group="item.Group" Number="item.Number" Size="72" KeepSpace="true" /></Picture>
                                 <ChildContent>
                                     <div class="event-fields">
-                                        <div class="event-fields__wide"><LookupNumberField Id="@($"arena-{idx}-{gear}-item")" Kind="GamePictureKind.Item" Label="@L("Item", "Vật phẩm")" PictureSize="64" Group="item.Group" Number="item.Number" Chosen="choice => this.Gear(row, () => (item.Group, item.Number) = ((byte)choice.Group, (short)choice.Number))" /></div>
+                                        <div class="event-fields__wide"><LookupNumberField Id="@($"arena-{idx}-{gear}-item")" Kind="GamePictureKind.Item" Label="@L("Item", "Vật phẩm")" PictureSize="72" Group="item.Group" Number="item.Number" Chosen="choice => this.Gear(row, () => (item.Group, item.Number) = ((byte)choice.Group, (short)choice.Number))" /></div>
                                         <div>
                                             <label class="form-label" for="@($"arena-{idx}-{gear}-slot")">@L("Worn as", "Vị trí")</label>
                                             <select id="@($"arena-{idx}-{gear}-slot")" class="form-select form-select-sm" value="@item.Slot" @onchange="e => this.Gear(row, () => item.Slot = byte.Parse(e.Value!.ToString()!, CultureInfo.InvariantCulture))">

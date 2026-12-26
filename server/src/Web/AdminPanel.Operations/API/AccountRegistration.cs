@@ -55,4 +55,10 @@ public class AccountRegistration
     /// </summary>
     [EmailAddress]
     public string? EMail { get; set; }
+
+    /// <summary>
+    /// Gets or sets the optional ISO language code chosen on the registration page.
+    /// </summary>
+    [MaxLength(8)]
+    public string? LanguageIsoCode { get; set; }
 }

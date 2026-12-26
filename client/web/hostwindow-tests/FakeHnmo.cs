@@ -33,6 +33,11 @@ internal sealed class FakeHnmo : IDisposable
         """
         {
           "gameName": "HNMO test server", "version": "1.0.9", "webGame": true, "desktopReady": true, "database": true, "hostAccountReady": true,
+          "showTailscaleToPlayers": false,
+          "phonePlay": [
+            { "kind": "home", "url": "http://10.0.0.5:8080/", "qrPng": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" },
+            { "kind": "tailscale", "url": "http://100.64.0.9:8080/", "qrPng": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" }
+          ],
           "maintenanceMode": false, "weekendBoost": true, "ramUsedMb": 3120, "disk": { "freeDriveBytes": 91268055040, "isLowDisk": false },
           "addresses": { "lanUrl": "http://lan.example:8080", "internetUrl": "http://play.example:8080", "tailscaleUrl": "http://tail.example:8080" },
           "snapshots": [

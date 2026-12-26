@@ -73,7 +73,13 @@ el('registerForm').addEventListener('submit', event => {
   const loginName = el<HTMLInputElement>('loginName').value.trim(); const password = el<HTMLInputElement>('password').value;
   if (button.disabled) return;
   button.disabled = true;
-  void post(googleCredential ? '/portal/google' : '/portal/register', { loginName, password, ...(googleCredential ? { credential: googleCredential } : {}) })
+  const languageIsoCode = document.documentElement.lang || undefined;
+  void post(googleCredential ? '/portal/google' : '/portal/register', {
+    loginName,
+    password,
+    ...(languageIsoCode ? { languageIsoCode } : {}),
+    ...(googleCredential ? { credential: googleCredential } : {}),
+  })
     .then(answer => {
       // The account exists now: with its password, the next try gives only the coins.
       if (answer.coinsFailed === true) { googleCredential = ''; say('registerMessage', 'coinsFailed'); return; }
