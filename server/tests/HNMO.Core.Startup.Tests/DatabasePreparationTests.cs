@@ -6,6 +6,7 @@ namespace HNMO.Startup.Tests;
 
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.Persistence;
 using HNMO.Persistence.Initialization.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -244,6 +245,34 @@ internal class DatabasePreparationTests
         }
 
         static int[] Ports(System.Text.Json.JsonElement parent, string name) => [.. parent.Numbers(name).Select(x => (int)x)];
+    }
+
+    [Test]
+    public async Task InterruptedRestoreIsRecoveredBeforeExistsCheckAsync()
+    {
+        this._database.Exists = false;
+        await this.PrepareAsync().ConfigureAwait(false);
+        Assert.That(this._database.Sequence, Is.EqualTo(new[] { "canConnect", "recover", "exists", "recreate" }));
+    }
+
+    [TestCase("-reinit")]
+    [TestCase("-demo")]
+    public async Task DeliberateRecreateSkipsRestoreRecoveryAsync(string argument)
+    {
+        await this.PrepareAsync("s6", argument).ConfigureAwait(false);
+        Assert.That(this._database.Sequence, Does.Not.Contain("recover"));
+        Assert.That(this._database.Calls, Does.Contain("recreate"));
+    }
+
+    [Test]
+    public void UnrecoverableInterruptedRestoreStopsWithoutDeleting()
+    {
+        this._database.RecoveryError = new InterruptedRestoreException("hnmo", "hnmo_deadbeef_old_0000", new InvalidOperationException("in use"));
+        var error = Assert.ThrowsAsync<StartupCancelledException>(() => this.PrepareAsync())!;
+        Assert.That(error.Message, Does.Contain("Nothing was made new"));
+        Assert.That(error.Message, Does.Contain("Chưa có gì được tạo mới"));
+        Assert.That(error.Message, Does.Contain("hnmo_deadbeef_old_0000"));
+        Assert.That(this._database.Calls, Is.Empty);
     }
 
     [TestCase(19555, true)]

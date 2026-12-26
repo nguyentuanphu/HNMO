@@ -51,11 +51,11 @@ public sealed class DatabasePreparation(
             offset = 0;
         }
 
-        await this.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
-
         // The data in memory is always new. In a database, it must be clear that there is none before something is written.
-        var exists = await contextProvider.DatabaseExistsAsync(cancellationToken).ConfigureAwait(false);
+        // An interrupted restore has the data under another name, but it must not come back when the host wants a new database.
         var recreate = options.Reinitialize || options.IsDemo;
+        await this.WaitForConnectionAsync(recreate ? null : contextProvider as IInterruptedRestoreRecovery, cancellationToken).ConfigureAwait(false);
+        var exists = await contextProvider.DatabaseExistsAsync(cancellationToken).ConfigureAwait(false);
         if (exists && !recreate)
         {
             await this.UpdateSchemaAsync(cancellationToken).ConfigureAwait(false);
@@ -78,9 +78,24 @@ public sealed class DatabasePreparation(
         await this.MovePortsAsync(realm.PortOffset).ConfigureAwait(false);
     }
 
-    private async Task WaitForConnectionAsync(CancellationToken cancellationToken)
+    private static async Task RecoverAsync(IInterruptedRestoreRecovery recovery, CancellationToken cancellationToken)
     {
-        for (var attempt = 0; !await contextProvider.CanConnectToDatabaseAsync(cancellationToken).ConfigureAwait(false); attempt++)
+        try
+        {
+            await recovery.RecoverInterruptedRestoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (InterruptedRestoreException ex)
+        {
+            throw new StartupCancelledException(
+                ex.Message + $" Nothing was made new. Close other programs which use these databases, make sure that the login owns them and may rename them, and start again. The reason: {ex.InnerException?.Message}"
+                + Environment.NewLine
+                + $"Một lần khôi phục cơ sở dữ liệu \"{ex.DatabaseName}\" đã bị gián đoạn. Dữ liệu đang nằm trong \"{ex.CopyName}\" và chưa lấy lại được. Chưa có gì được tạo mới. Hãy đóng các chương trình khác đang dùng các cơ sở dữ liệu này, kiểm tra tài khoản đăng nhập có quyền sở hữu và đổi tên chúng, rồi khởi động lại.");
+        }
+    }
+
+    private async Task WaitForConnectionAsync(IInterruptedRestoreRecovery? recovery, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; !await CanConnectAsync().ConfigureAwait(false); attempt++)
         {
             if (attempt == RetryDelays.Count)
             {
@@ -89,6 +104,21 @@ public sealed class DatabasePreparation(
 
             logger.LogWarning("The database can't be reached yet. The next attempt is in {Delay}.", RetryDelays[attempt]);
             await Task.Delay(RetryDelays[attempt], timeProvider ?? TimeProvider.System, cancellationToken).ConfigureAwait(false);
+        }
+
+        async Task<bool> CanConnectAsync()
+        {
+            if (!await contextProvider.CanConnectToDatabaseAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            if (recovery is not null)
+            {
+                await RecoverAsync(recovery, cancellationToken).ConfigureAwait(false);
+            }
+
+            return true;
         }
     }
 

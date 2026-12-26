@@ -146,13 +146,50 @@ internal class SetupServiceTests
         Assert.That(this._log, Is.EqualTo(new[] { "recreate", "free" }));
     }
 
-    /// <summary>A restore which failed is handed on at once.</summary>
+    /// <summary>A restore which failed is handed on at once, and if recovery exists it runs before and after a failure.</summary>
     /// <remarks>Unconfirmed: that the cache isn't emptied then.</remarks>
     [Test]
-    public void FailedRestoreIsHandedOn()
+    public async Task FailedRestoreIsHandedOnAsync()
     {
         Assert.That(async () => await this._service.RestoreDatabaseAsync(() => throw new NotSupportedException()).ConfigureAwait(false), Throws.TypeOf<NotSupportedException>());
         Assert.That(this._log, Is.EqualTo(new[] { "initializing" }));
+
+        var recoveryLog = new List<string>();
+        var recovering = new RecoveringProvider(recoveryLog);
+        var withRecovery = new SetupService(recovering);
+        withRecovery.DatabaseInitializing += (_, _) => recoveryLog.Add("initializing");
+        withRecovery.DatabaseInitialized += () =>
+        {
+            recoveryLog.Add("initialized");
+            return Task.CompletedTask;
+        };
+
+        await withRecovery.RestoreDatabaseAsync(() =>
+        {
+            recoveryLog.Add("restore");
+            return Task.CompletedTask;
+        }).ConfigureAwait(false);
+        Assert.That(recoveryLog, Is.EqualTo(new[] { "initializing", "recover", "restore", "reset", "initialized" }));
+
+        recoveryLog.Clear();
+        Assert.That(
+            async () => await withRecovery.RestoreDatabaseAsync(() =>
+            {
+                recoveryLog.Add("restore_fail");
+                throw new NotSupportedException();
+            }).ConfigureAwait(false),
+            Throws.TypeOf<NotSupportedException>());
+        Assert.That(recoveryLog, Is.EqualTo(new[] { "initializing", "recover", "restore_fail", "recover" }));
+
+        recoveryLog.Clear();
+        recovering.ThrowOnNextRecovery = true;
+        var error = Assert.ThrowsAsync<AggregateException>(() => withRecovery.RestoreDatabaseAsync(() =>
+        {
+            recovering.FailNextRecovery = true;
+            recoveryLog.Add("restore_fail");
+            throw new NotSupportedException();
+        }))!;
+        Assert.That(error.InnerExceptions.Select(x => x.GetType()), Is.EqualTo(new[] { typeof(NotSupportedException), typeof(InterruptedRestoreException) }));
     }
 
     /// <summary>The state never throws, also when the caller doesn't wait any longer. The updates do.</summary>
@@ -284,6 +321,40 @@ internal class SetupServiceTests
         public override void Post(SendOrPostCallback d, object? state)
         {
         }
+    }
+
+    private sealed class RecoveringProvider(List<string> log) : InMemoryPersistenceContextProvider, IMigratableDatabaseContextProvider, IInterruptedRestoreRecovery
+    {
+        public bool ThrowOnNextRecovery { get; set; }
+
+        public bool FailNextRecovery { get; set; }
+
+        public IReadOnlyList<InterruptedRestoreNotice> Notices { get; } = [];
+
+        public Task RecoverInterruptedRestoreAsync(CancellationToken cancellationToken = default)
+        {
+            log.Add("recover");
+            if (this.ThrowOnNextRecovery && this.FailNextRecovery)
+            {
+                this.ThrowOnNextRecovery = false;
+                this.FailNextRecovery = false;
+                throw new InterruptedRestoreException("hnmo", "hnmo_old_1");
+            }
+
+            return Task.CompletedTask;
+        }
+
+        Task<bool> IMigratableDatabaseContextProvider.DatabaseExistsAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+
+        Task<bool> IMigratableDatabaseContextProvider.IsDatabaseUpToDateAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+
+        Task<bool> IMigratableDatabaseContextProvider.CanConnectToDatabaseAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+
+        Task IMigratableDatabaseContextProvider.ApplyAllPendingUpdatesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        Task<IDisposable> IMigratableDatabaseContextProvider.ReCreateDatabaseAsync(bool recreate) => Task.FromResult<IDisposable>(new Handle(log));
+
+        void IMigratableDatabaseContextProvider.ResetCache() => log.Add("reset");
     }
 
     private sealed class Handle(List<string> log) : IDisposable

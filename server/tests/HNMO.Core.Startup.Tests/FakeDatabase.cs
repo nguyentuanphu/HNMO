@@ -11,12 +11,21 @@ using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 
 /// <summary>A database in memory which can be missing, away or broken.</summary>
-internal sealed class FakeDatabase : IMigratableDatabaseContextProvider
+internal sealed class FakeDatabase : IMigratableDatabaseContextProvider, IInterruptedRestoreRecovery
 {
     private readonly InMemoryPersistenceContextProvider _memory = new();
 
     /// <summary>Gets what happened, one after the other.</summary>
     public List<string> Calls { get; } = [];
+
+    /// <summary>Gets every startup step in order, including checks and restore recovery.</summary>
+    public List<string> Sequence { get; } = [];
+
+    /// <summary>Gets or sets an error thrown by <see cref="RecoverInterruptedRestoreAsync"/>.</summary>
+    public Exception? RecoveryError { get; set; }
+
+    /// <inheritdoc />
+    public IReadOnlyList<InterruptedRestoreNotice> Notices { get; } = [];
 
     /// <summary>Gets or sets a value indicating whether there is a database.</summary>
     public bool Exists { get; set; } = true;
@@ -67,7 +76,18 @@ internal sealed class FakeDatabase : IMigratableDatabaseContextProvider
     public IContext CreateNewTypedContext(Type editType, bool useCache, GameConfiguration? gameConfiguration = null) => this._memory.CreateNewTypedContext(editType, useCache, gameConfiguration);
 
     /// <inheritdoc />
-    public Task<bool> DatabaseExistsAsync(CancellationToken cancellationToken = default) => Task.FromResult(this.Exists);
+    public Task RecoverInterruptedRestoreAsync(CancellationToken cancellationToken = default)
+    {
+        this.Sequence.Add("recover");
+        return this.RecoveryError is { } error ? Task.FromException(error) : Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task<bool> DatabaseExistsAsync(CancellationToken cancellationToken = default)
+    {
+        this.Sequence.Add("exists");
+        return Task.FromResult(this.Exists);
+    }
 
     /// <inheritdoc />
     public Task<bool> IsDatabaseUpToDateAsync(CancellationToken cancellationToken = default) => Task.FromResult(this.IsUpToDate);
@@ -76,6 +96,7 @@ internal sealed class FakeDatabase : IMigratableDatabaseContextProvider
     public Task ApplyAllPendingUpdatesAsync(CancellationToken cancellationToken = default)
     {
         this.Calls.Add("update");
+        this.Sequence.Add("update");
         return this.IsUnknown ? Task.FromException(new UnknownDatabaseException("other")) : Task.CompletedTask;
     }
 
@@ -83,7 +104,11 @@ internal sealed class FakeDatabase : IMigratableDatabaseContextProvider
     public Task WaitForUpdatedDatabaseAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     /// <inheritdoc />
-    public Task<bool> CanConnectToDatabaseAsync(CancellationToken cancellationToken = default) => Task.FromResult(this.Checks++ >= this.FailedChecks);
+    public Task<bool> CanConnectToDatabaseAsync(CancellationToken cancellationToken = default)
+    {
+        this.Sequence.Add("canConnect");
+        return Task.FromResult(this.Checks++ >= this.FailedChecks);
+    }
 
     /// <inheritdoc />
     public Task<bool> ShouldDoAutoSchemaUpdateAsync(CancellationToken cancellationToken = default) => Task.FromResult(this.UpdatesItself);
@@ -92,6 +117,7 @@ internal sealed class FakeDatabase : IMigratableDatabaseContextProvider
     public Task<IDisposable> ReCreateDatabaseAsync(bool recreate = true)
     {
         this.Calls.Add("recreate");
+        this.Sequence.Add("recreate");
         this.Exists = true;
         return this._memory.ReCreateDatabaseAsync(recreate);
     }

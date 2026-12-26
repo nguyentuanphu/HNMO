@@ -72,7 +72,32 @@ public class SetupService(IMigratableDatabaseContextProvider contextProvider)
     public async Task RestoreDatabaseAsync(Func<Task> restore)
     {
         this.DatabaseInitializing?.Invoke(this, EventArgs.Empty);
-        await restore().ConfigureAwait(false);
+        if (contextProvider is IInterruptedRestoreRecovery recovery)
+        {
+            await recovery.RecoverInterruptedRestoreAsync().ConfigureAwait(false);
+            try
+            {
+                await restore().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    await recovery.RecoverInterruptedRestoreAsync().ConfigureAwait(false);
+                }
+                catch (Exception recoveryEx)
+                {
+                    throw new AggregateException(ex, recoveryEx);
+                }
+
+                throw;
+            }
+        }
+        else
+        {
+            await restore().ConfigureAwait(false);
+        }
+
         contextProvider.ResetCache();
         await this.OnDatabaseInitializedAsync().ConfigureAwait(false);
     }
