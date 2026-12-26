@@ -104,6 +104,8 @@ public partial class NoGitHubLinksGuardTests
     private static readonly AllowEntry[] NarrowAllowList =
     [
         new("client/web/public/fonts/DejaVuSans-LICENSE", $"https://dejavu-fonts.{GitHubHostIo}/"),
+        new("client/web/public/fonts/NotoSerif-LICENSE", $"https://{GitHubHostCom}/notofonts/latin-greek-cyrillic"),
+        new("client/web/public/fonts/BeVietnamPro-LICENSE", $"https://{GitHubHostCom}/bettergui/BeVietnamPro"),
         new("client/web/public/vendor/three/examples/jsm/loaders/KTX2Loader.js", $"https://{GitHubHostCom}/mrdoob/three.js/pull/22928"),
         new("client/web/public/vendor/three/examples/jsm/utils/WorkerPool.js", $"https://{GitHubHostCom}/deepkolos"),
         new("client/src/bin/fonts/DejaVuSans-LICENSE", $"https://dejavu-fonts.{GitHubHostIo}/"),
