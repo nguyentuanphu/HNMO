@@ -44,8 +44,7 @@ else
         </div>
     }
 
-    <section class="card mb-3" id="catchup-settings">
-        <div class="card-body">
+    <CollapsibleSection Title="@L("Catch-up Level Cap", "Giới hạn đuổi kịp")" StorageKey="catchup-settings" InitiallyExpanded="true">
             <div class="form-check form-switch mb-2" title="@L("Enable or disable Catch-up Level Cap.", "Bật/tắt tính năng Giới hạn đuổi kịp.")">
                 <input class="form-check-input" type="checkbox" id="cu-active" @bind="this._isActive" />
                 <label class="form-check-label" for="cu-active">@L("Enable Catch-up Cap", "Bật Giới hạn đuổi kịp")</label>
@@ -117,6 +116,5 @@ else
             <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.CatchupCap.CatchupCapPlugIn)]" Id="cu-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
                 <button type="button" class="btn btn-outline-danger" @onclick="this.ResetTriggersAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">@L("Reset trigger history", "Xóa dấu mốc mở khóa")</button>
             </SaveBar>
-        </div>
-    </section>
+    </CollapsibleSection>
 }

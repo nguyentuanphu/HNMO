@@ -853,24 +853,6 @@ void ConvertTaxGold(DWORD Gold, wchar_t* Text)
         mu_swprintf(Text, L"%d", Gold1);
 }
 
-void ConvertChaosTaxGold(DWORD Gold, wchar_t* Text)
-{
-    Gold += ((LONGLONG)Gold * g_nChaosTaxRate) / 100;
-
-    int Gold1 = Gold % 1000;
-    int Gold2 = Gold % 1000000 / 1000;
-    int Gold3 = Gold % 1000000000 / 1000000;
-    int Gold4 = Gold / 1000000000;
-    if (Gold >= 1000000000)
-        mu_swprintf(Text, L"%d,%03d,%03d,%03d", Gold4, Gold3, Gold2, Gold1);
-    else if (Gold >= 1000000)
-        mu_swprintf(Text, L"%d,%03d,%03d", Gold3, Gold2, Gold1);
-    else if (Gold >= 1000)
-        mu_swprintf(Text, L"%d,%03d", Gold2, Gold1);
-    else
-        mu_swprintf(Text, L"%d", Gold1);
-}
-
 int64_t CalcRepairCost(int64_t ItemValue, int Durability, int MaxDurability, short Type, bool SelfRepair)
 {
     // Cap ItemValue at 400M

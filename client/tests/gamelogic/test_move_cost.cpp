@@ -6,6 +6,7 @@
 
 #include "GameLogic/Commands/MoveCost.h"
 
+using GameLogic::Commands::EffectiveMoveLevel;
 using GameLogic::Commands::IsMoveOffered;
 using GameLogic::Commands::ShownMoveCost;
 
@@ -14,6 +15,14 @@ TEST_CASE("A player who isn't an outlaw sees the map's price [gamelogic][move]")
     CHECK(ShownMoveCost(15'000, false, false) == 15'000);
     CHECK(ShownMoveCost(15'000, true, false) == 15'000);
     CHECK(ShownMoveCost(0, false, false) == 0);
+}
+
+TEST_CASE("The shown level of a map is the one the server asks for [gamelogic][move]")
+{
+    CHECK(EffectiveMoveLevel(30, true) == 19);
+    CHECK(EffectiveMoveLevel(280, true) == 184);
+    CHECK(EffectiveMoveLevel(280, false) == 280);
+    CHECK(EffectiveMoveLevel(400, true) == 400);
 }
 
 TEST_CASE("An outlaw sees what /move takes: twice into a Gens battle zone, 50 times elsewhere [gamelogic][move]")

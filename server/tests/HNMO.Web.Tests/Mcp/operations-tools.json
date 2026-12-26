@@ -545,6 +545,48 @@
     }
   },
   {
+    "Name": "castle_siege_set_lords_mix",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "serverId": {
+          "description": "Game server identifier.",
+          "type": "integer"
+        },
+        "enabled": {
+          "description": "Whether the mix can be used.",
+          "type": "boolean"
+        },
+        "limit": {
+          "description": "Successful mixes per period; 0 is no limit.",
+          "type": "integer"
+        },
+        "perSiegeCycle": {
+          "description": "True: the limit is per siege cycle. False: per day.",
+          "type": "boolean"
+        },
+        "reason": {
+          "description": "Mandatory audit reason.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "serverId",
+        "enabled",
+        "limit",
+        "perSiegeCycle",
+        "reason"
+      ]
+    },
+    "Annotations": {
+      "title": null,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    }
+  },
+  {
     "Name": "castle_siege_set_owner",
     "InputSchema": {
       "type": "object",

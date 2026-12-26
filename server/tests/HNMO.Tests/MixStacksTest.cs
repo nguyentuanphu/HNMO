@@ -226,6 +226,29 @@ public class MixStacksTest
         Assert.That(taken[16], Is.EqualTo(5));
     }
 
+    /// <summary>The Fenrir upgrade takes Talismans of Luck for one percent each.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheFenrirUpgradeTakesTalismansOfLuckAsync()
+    {
+        var player = await CreatePlayerAsync().ConfigureAwait(false);
+        await AddAsync(player, CreateDefinition(13, 37, "Horn of Fenrir"), 1).ConfigureAwait(false);
+        await AddAsync(player, CreateDefinition(12, 15, "Jewel of Chaos"), 1).ConfigureAwait(false);
+        await AddAsync(player, CreateDefinition(14, 16, "Jewel of Life"), 5).ConfigureAwait(false);
+        var sword = CreateItem(player, CreateWeapon(), 20);
+        sword.Level = 9;
+        sword.ItemOptions.Add(new BasicModel.ItemOptionLink { ItemOption = new BasicModel.IncreasableItemOption { OptionType = ItemOptionTypes.Option }, Level = 1 });
+        Assert.That(await player.TemporaryStorage!.AddItemAsync(sword).ConfigureAwait(false), Is.True);
+        var handler = new FenrirUpgradeCrafting();
+        Assert.That(handler.TryGetRequiredItems(player, out _, out var without), Is.Null);
+        await AddAsync(player, CreateDefinition(14, 53, "Talisman of Luck"), 7).ConfigureAwait(false);
+
+        Assert.That(handler.TryGetRequiredItems(player, out var links, out var rate), Is.Null);
+
+        Assert.That(rate, Is.EqualTo(without + 7));
+        Assert.That(links.Last().GetTakenPieces().Single().Pieces, Is.EqualTo(7));
+    }
+
     private static void AssertLeft(Player player, IReadOnlyList<Item> items, params int[] left)
     {
         Assert.That(items.Select(item => player.TemporaryStorage!.Items.Contains(item) ? (int)item.Durability : 0), Is.EqualTo(left));

@@ -26,7 +26,7 @@ public sealed class HnmoStateOwnershipTests
     private static readonly string[] SeasonState =
     [
         "accountSafety", "activityLog.entry", "antiCheatAudit", "arena", "bugReports", "catchupCap", "combiningLeftovers", "community",
-        "customRanks", "duplicateItems", "economy.dailySnapshot", "escrow", "eventAlerts", "giftBox.activity", "giftBox.letter",
+        "customRanks", "duplicateItems", "economy.dailySnapshot", "escrow", "eventAlerts", "giftBox.activity", "giftBox.coinsHeld", "giftBox.letter",
         "giftBox.send", "giftCodes", "gm.permissions", "gmManager", "guilds", "hostWindow", "itemMarket", "itemStacks.account",
         "jewelBank", "liveViewAlerts", "liveViewConfig", "liveViewHistory", "luckyNumber", "marriage", "missions", "moneyGates", "mountChain", "multiVault.account", "multiVault.storage",
         "news", "offlineWhispers", "onboarding", "partyOptions", "playerStore.pendingLock", "playerStore.pendingSale", "qol", "resets",

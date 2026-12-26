@@ -112,7 +112,7 @@
     </button>
 </CollapsibleSection>
 
-<CollapsibleSection Title="@Resources.MonsterDrops" Description="@Resources.MonsterDropsDescription" Badge="@this.FilteredMonsters.Count().ToString()">
+<CollapsibleSection Title="@Resources.MonsterDrops" Description="@Resources.MonsterDropsDescription" Badge="@this.FilteredMonsters.Count().ToString()" DeferUntilFirstOpen="true">
     @foreach (var monster in this.FilteredMonsters)
     {
         <div @key="monster" class="mb-4">
@@ -155,7 +155,7 @@
                         OnMapsChanged="@this.StateHasChanged" />
 </CollapsibleSection>
 
-<CollapsibleSection Title="@Resources.ItemBoxDrops" Description="@Resources.ItemBoxDropsDescription" Badge="@this.FilteredBoxItems.Count().ToString()">
+<CollapsibleSection Title="@Resources.ItemBoxDrops" Description="@Resources.ItemBoxDropsDescription" Badge="@this.FilteredBoxItems.Count().ToString()" DeferUntilFirstOpen="true">
     @foreach (var boxItem in this.FilteredBoxItems)
     {
         <div @key="boxItem" class="mb-4">
@@ -183,7 +183,7 @@
     </CascadingValue>
 </CollapsibleSection>
 
-<CollapsibleSection Title="@Resources.RandomlyDroppedItems" Description="@Resources.RandomlyDroppedItemsDescription" Badge="@($"{gameConfiguration.Items.Count(i => i.DropsFromMonsters)} / {gameConfiguration.Items.Count}")">
+<CollapsibleSection Title="@Resources.RandomlyDroppedItems" Description="@Resources.RandomlyDroppedItemsDescription" Badge="@($"{gameConfiguration.Items.Count(i => i.DropsFromMonsters)} / {gameConfiguration.Items.Count}")" DeferUntilFirstOpen="true">
     <div class="form-check mb-2">
         <input id="onlyDroppable" type="checkbox" class="form-check-input" @bind="this._showOnlyDroppableItems" />
         <label for="onlyDroppable" class="form-check-label">@Resources.ShowOnlyDroppableItems</label>
@@ -201,7 +201,7 @@
     </div>
 </CollapsibleSection>
 
-<CollapsibleSection Title="@Resources.ItemOptionDropChances" Description="@Resources.ItemOptionDropChancesDescription">
+<CollapsibleSection Title="@Resources.ItemOptionDropChances" Description="@Resources.ItemOptionDropChancesDescription" DeferUntilFirstOpen="true">
     <div class="edit-rows">
         @foreach (var option in this.FilteredOptions)
         {

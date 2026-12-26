@@ -188,8 +188,10 @@ export function requiredEnergy(skill: number, classIndex: number): number {
   return 20 + Math.floor(data.energy * data.level * 4 / 100);
 }
 
-// CSkillManager::AreSkillAttributeRequirementsMet: level, strength, agility, energy, leadership.
-export function skillRequirementsMet(skill: number, stats: SkillStats, classIndex: number): boolean {
+// CSkillManager::AreSkillAttributeRequirementsMet: level, strength, agility, energy, leadership. A master skill which
+// strengthens another one asks for what that one asks: the rows of some hold no real level (337, 380).
+export function skillRequirementsMet(learned: number, stats: SkillStats, classIndex: number): boolean {
+  const skill = masterSkillToBaseSkill(learned);
   const data = skillInfo(skill);
   if (!data) return true;
   return data.level <= stats.level && data.strength <= stats.strength && data.dexterity <= stats.agility

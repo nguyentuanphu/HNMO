@@ -56,9 +56,8 @@
 {
 @if (this.IsHostComputer)
 {
-    <div class="card mb-3">
-        <div class="card-header fw-bold">@Resources.HostSettingsPortsSection</div>
-        <div class="card-body row g-3">
+    <CollapsibleSection Title="@Resources.HostSettingsPortsSection" StorageKey="host-settings-ports" InitiallyExpanded="true">
+        <div class="row g-3">
             <div class="col-md-3">
                 <label class="form-label" title="@Resources.HostSettingsWebPortHint">@Resources.HostSettingsWebPort</label>
                 <input id="web-port" type="number" class="form-control" @bind="this._settings.WebPort" />
@@ -94,11 +93,10 @@
                 <div class="form-text">@L("0 = off; 30 to 86400. Default 300.", "0 = tắt; từ 30 đến 86400. Mặc định 300.")</div>
             </div>
         </div>
-    </div>
+    </CollapsibleSection>
 
-    <div class="card mb-3">
-        <div class="card-header fw-bold">@Resources.HostSettingsBridgeSection</div>
-        <div class="card-body row g-3">
+    <CollapsibleSection Title="@Resources.HostSettingsBridgeSection" StorageKey="host-settings-bridge" InitiallyExpanded="true">
+        <div class="row g-3">
             <div class="col-md-6">
                 <label class="form-label" title="@Resources.HostSettingsWebUrlsHint">@Resources.HostSettingsWebUrls</label>
                 <input id="web-urls" type="text" class="form-control" @bind="this._settings.WebUrls" />
@@ -108,15 +106,15 @@
                 <input id="relay-hosts" type="text" class="form-control" @bind="this._relayAllowedHostsText" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@Resources.HostSettingsWebRootHint">WebRoot</label>
+                <label class="form-label" title="@Resources.HostSettingsWebRootHint">@L("Web folder", "Thư mục web")</label>
                 <input type="text" class="form-control" @bind="this._settings.WebRoot" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@Resources.HostSettingsDataPathHint">DataPath</label>
+                <label class="form-label" title="@Resources.HostSettingsDataPathHint">@L("Data folder", "Thư mục dữ liệu")</label>
                 <input type="text" class="form-control" @bind="this._settings.DataPath" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@Resources.HostSettingsVendorPathHint">VendorPath</label>
+                <label class="form-label" title="@Resources.HostSettingsVendorPathHint">@L("Vendor folder", "Thư mục công cụ phụ trợ")</label>
                 <input type="text" class="form-control" @bind="this._settings.VendorPath" />
             </div>
             <div class="col-md-3">
@@ -172,19 +170,19 @@
                 <a class="btn btn-sm btn-outline-secondary mt-1" id="host-seasons-link" href="seasons">@Resources.SeasonsManageLink</a>
             </div>
             <div class="col-md-3">
-                <label class="form-label" title="@Resources.HostSettingsPostgresPathHint">PostgresPath</label>
+                <label class="form-label" title="@Resources.HostSettingsPostgresPathHint">@L("PostgreSQL folder", "Thư mục PostgreSQL")</label>
                 <input type="text" class="form-control" @bind="this._settings.PostgresPath" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@Resources.HostSettingsSavePathHint">SavePath</label>
+                <label class="form-label" title="@Resources.HostSettingsSavePathHint">@L("Save folder", "Thư mục lưu dữ liệu")</label>
                 <input type="text" class="form-control" @bind="this._settings.SavePath" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@Resources.HostSettingsServerPathHint">ServerPath</label>
+                <label class="form-label" title="@Resources.HostSettingsServerPathHint">@L("Server folder", "Thư mục máy chủ")</label>
                 <input type="text" class="form-control" @bind="this._settings.ServerPath" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="@Resources.HostSettingsServerProgramHint">ServerProgram</label>
+                <label class="form-label" title="@Resources.HostSettingsServerProgramHint">@L("Server program", "Chương trình máy chủ")</label>
                 <input type="text" class="form-control" @bind="this._settings.ServerProgram" />
             </div>
             <div class="col-md-6">
@@ -204,7 +202,7 @@
                 <div class="form-text">@L("A new HNMO version installs by itself at this time (host timezone), at most three days after it is found. Players get 10, 5 and 1 minutes' notice and are saved first.", "Bản HNMO mới tự cài vào giờ này (theo múi giờ máy chủ), chậm nhất ba ngày sau khi phát hiện. Người chơi được báo trước 10, 5 và 1 phút và được lưu trước.")</div>
             </div>
         </div>
-    </div>
+    </CollapsibleSection>
 
     <div class="card mb-3">
         <div class="card-header fw-bold">@Resources.HostSettingsDatabaseSection</div>

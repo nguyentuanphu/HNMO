@@ -1020,7 +1020,7 @@
       ]
     },
     {
-      "name": {"en": "Tantalos", "es": "Tantalos", "pt": "Tântalo", "vi": "Tantallos"},
+      "name": {"en": "Tantalos", "es": "Tantalos", "pt": "Tântalo", "vi": "Tantalos"},
       "kind": "monster",
       "model": "MONSTER_MODEL_TANTALLOS",
       "soundSet": "Tantalos",
@@ -1254,7 +1254,7 @@
       ]
     },
     {
-      "name": {"en": "Queen Rainier", "es": "Reina Rainier", "pt": "Rainha Rainier", "vi": "Nữ hoàng Rainer"},
+      "name": {"en": "Queen Rainier", "es": "Reina Rainier", "pt": "Rainha Rainier", "vi": "Nữ hoàng Rainier"},
       "kind": "monster",
       "model": "MONSTER_MODEL_QUEEN_RAINER",
       "soundSet": "Queen Rainier",
@@ -1431,7 +1431,7 @@
       ]
     },
     {
-      "name": {"en": "Golden Tantalos", "es": "Tantalos Dorado", "pt": "Tântalo dourado", "vi": "Tantallos vàng"},
+      "name": {"en": "Golden Tantalos", "es": "Tantalos Dorado", "pt": "Tântalo dourado", "vi": "Tantalos vàng"},
       "kind": "monster",
       "model": "MONSTER_MODEL_TANTALLOS",
       "soundSet": "Tantalos",
@@ -4295,7 +4295,7 @@
       ]
     },
     {
-      "name": {"en": "Elpis", "es": "Elpis", "pt": "Elpis", "vi": "Elphis"},
+      "name": {"en": "Elpis", "es": "Elpis", "pt": "Elpis", "vi": "Elpis"},
       "kind": "npc",
       "model": "MODEL_SMELTING_NPC",
       "scale": 2.5,
@@ -5607,7 +5607,7 @@
       ]
     },
     {
-      "name": {"en": "Gaion Kharein", "es": "Gaion Kharein", "pt": "Gaion Kharein", "vi": "Đấu sĩ Gayion"},
+      "name": {"en": "Gaion Kharein", "es": "Gaion Kharein", "pt": "Gaion Kharein", "vi": "Gaion Kharein"},
       "kind": "monster",
       "model": "MONSTER_MODEL_GAYION",
       "soundSet": "Gaion Kharein",
@@ -5628,7 +5628,7 @@
       ]
     },
     {
-      "name": {"en": "Jerint", "es": "Jerint", "pt": "Jerint", "vi": "Jerry"},
+      "name": {"en": "Jerint", "es": "Jerint", "pt": "Jerint", "vi": "Jerint"},
       "kind": "monster",
       "model": "MONSTER_MODEL_JERRY",
       "soundSet": "Jerint",
@@ -5670,7 +5670,7 @@
       ]
     },
     {
-      "name": {"en": "Erkanne", "es": "Erkanne", "pt": "Erkanne", "vi": "Lucas"},
+      "name": {"en": "Erkanne", "es": "Erkanne", "pt": "Erkanne", "vi": "Erkanne"},
       "kind": "monster",
       "model": "MONSTER_MODEL_LUCAS",
       "soundSet": "Erkanne",
@@ -5700,7 +5700,7 @@
       ]
     },
     {
-      "name": {"en": "Destler", "es": "Destler", "pt": "Destler", "vi": "Fred"},
+      "name": {"en": "Destler", "es": "Destler", "pt": "Destler", "vi": "Destler"},
       "kind": "monster",
       "model": "MONSTER_MODEL_FRED",
       "soundSet": "Destler",
@@ -5797,7 +5797,7 @@
       ]
     },
     {
-      "name": {"en": "Vermont", "es": "Vermont", "pt": "Vermont", "vi": "Hammerize"},
+      "name": {"en": "Vermont", "es": "Vermont", "pt": "Vermont", "vi": "Vermont"},
       "kind": "monster",
       "model": "MONSTER_MODEL_HAMMERIZE",
       "soundSet": "Vermont",
@@ -5818,7 +5818,7 @@
       ]
     },
     {
-      "name": {"en": "Kato", "es": "Kato", "pt": "Kato", "vi": "Song Berserker"},
+      "name": {"en": "Kato", "es": "Kato", "pt": "Kato", "vi": "Kato"},
       "kind": "monster",
       "model": "MONSTER_MODEL_DUAL_BERSERKER",
       "soundSet": "Kato",
@@ -5839,7 +5839,7 @@
       ]
     },
     {
-      "name": {"en": "Galia", "es": "Galia", "pt": "Galia", "vi": "Chúa quỷ"},
+      "name": {"en": "Galia", "es": "Galia", "pt": "Galia", "vi": "Galia"},
       "kind": "monster",
       "model": "MONSTER_MODEL_DEVIL_LORD",
       "soundSet": "Galia",
@@ -5885,7 +5885,7 @@
       ]
     },
     {
-      "name": {"en": "Knight Commander", "es": "Comandante de Caballeros", "pt": "Comandante dos Cavaleiros", "vi": "Đầu Aticle"},
+      "name": {"en": "Knight Commander", "es": "Comandante de Caballeros", "pt": "Comandante dos Cavaleiros", "vi": "Chỉ Huy Hiệp Sĩ"},
       "kind": "monster",
       "model": "MONSTER_MODEL_ATICLES_HEAD",
       "soundSet": "Knight Commander",
@@ -5900,7 +5900,7 @@
       ]
     },
     {
-      "name": {"en": "Grand Wizard", "es": "Gran Mago", "pt": "Grande Mago", "vi": "Bóng ma"},
+      "name": {"en": "Grand Wizard", "es": "Gran Mago", "pt": "Grande Mago", "vi": "Đại Phù Thủy"},
       "kind": "monster",
       "model": "MONSTER_MODEL_DARK_GHOST",
       "soundSet": "Grand Wizard",
@@ -5933,7 +5933,7 @@
       ]
     },
     {
-      "name": {"en": "Master Assassin", "es": "Amo Asesino", "pt": "Mestre Assassino", "vi": "Banshee"},
+      "name": {"en": "Master Assassin", "es": "Amo Asesino", "pt": "Mestre Assassino", "vi": "Sát Thủ Bậc Thầy"},
       "kind": "monster",
       "model": "MONSTER_MODEL_BANSHEE",
       "soundSet": "Master Assassin",
@@ -5948,7 +5948,7 @@
       ]
     },
     {
-      "name": {"en": "Cavalry Captain", "es": "Capitán de Caballería", "pt": "Capitão da Cavalaria", "vi": "Head Mounter"},
+      "name": {"en": "Cavalry Captain", "es": "Capitán de Caballería", "pt": "Capitão da Cavalaria", "vi": "Đội Trưởng Kỵ Binh"},
       "kind": "monster",
       "model": "MONSTER_MODEL_HEAD_MOUNTER",
       "soundSet": "Cavalry Captain",
@@ -5978,7 +5978,7 @@
       ]
     },
     {
-      "name": {"en": "Medic", "es": "Médico", "pt": "Médico", "vi": "Forsaker"},
+      "name": {"en": "Medic", "es": "Médico", "pt": "Médico", "vi": "Quân Y"},
       "kind": "monster",
       "model": "MONSTER_MODEL_FORSAKER",
       "soundSet": "Medic",
@@ -5992,7 +5992,7 @@
       ]
     },
     {
-      "name": {"en": "Knights", "es": "Caballeros", "pt": "Cavaleiros", "vi": "Chúa Tể Ocelot"},
+      "name": {"en": "Knights", "es": "Caballeros", "pt": "Cavaleiros", "vi": "Hiệp Sĩ"},
       "kind": "monster",
       "model": "MONSTER_MODEL_OCELOT",
       "scale": 1.1,
@@ -6001,7 +6001,7 @@
       ]
     },
     {
-      "name": {"en": "Bodyguard", "es": "Guardaespaldas", "pt": "Guarda-costas", "vi": "Lính Canh Eric"},
+      "name": {"en": "Bodyguard", "es": "Guardaespaldas", "pt": "Guarda-costas", "vi": "Cận Vệ"},
       "kind": "monster",
       "model": "MONSTER_MODEL_ERIC",
       "scale": 1.1,
@@ -6010,7 +6010,7 @@
       ]
     },
     {
-      "name": {"en": "Jerint the Assistant", "es": "Jerint el Asistente", "pt": "Jerint, o Assistente", "vi": "Cố vấn Jerinteu"},
+      "name": {"en": "Jerint the Assistant", "es": "Jerint el Asistente", "pt": "Jerint, o Assistente", "vi": "Trợ lý Jerint"},
       "kind": "npc",
       "model": "MONSTER_MODEL_JERRY",
       "soundSet": "Jerint",
@@ -6107,7 +6107,7 @@
       ]
     },
     {
-      "name": {"en": "Doppelganger", "es": "Doppelganger", "pt": "Doppelganger", "vi": "Song Trùng"},
+      "name": {"en": "Doppelganger", "es": "Doppelganger", "pt": "Doppelganger", "vi": "Doppelganger"},
       "kind": "monster",
       "model": "MONSTER_MODEL_DOPPELGANGER",
       "soundSet": "Doppelganger",
@@ -6118,7 +6118,7 @@
       ]
     },
     {
-      "name": {"en": "Doppelganger Elf", "es": "Elfo Doppelganger", "pt": "Elfo Doppelganger ", "vi": "Song Trùng Tiên Nữ"},
+      "name": {"en": "Doppelganger Elf", "es": "Elfo Doppelganger", "pt": "Elfo Doppelganger ", "vi": "Doppelganger Tiên Nữ"},
       "kind": "monster",
       "model": "player",
       "scale": 1,
@@ -6160,7 +6160,7 @@
       ]
     },
     {
-      "name": {"en": "Doppelganger Knight", "es": "Caballero Doppelganger", "pt": "Cavaleiro Doppelganger", "vi": "Song Trùng Chiến Binh"},
+      "name": {"en": "Doppelganger Knight", "es": "Caballero Doppelganger", "pt": "Cavaleiro Doppelganger", "vi": "Doppelganger Chiến Binh"},
       "kind": "monster",
       "model": "player",
       "scale": 1,
@@ -6198,7 +6198,7 @@
       ]
     },
     {
-      "name": {"en": "Doppelganger Wizard", "es": "Mago Doppelganger", "pt": "Mago Doppelganger", "vi": "Song Trùng Phù Thủy"},
+      "name": {"en": "Doppelganger Wizard", "es": "Mago Doppelganger", "pt": "Mago Doppelganger", "vi": "Doppelganger Phù Thủy"},
       "kind": "monster",
       "model": "player",
       "scale": 1,
@@ -6239,7 +6239,7 @@
       ]
     },
     {
-      "name": {"en": "Doppelganger Magic Gladiator", "es": "Gladiador Mágico Doppelganger", "pt": "Gladiador mágico Doppelganger", "vi": "Song Trùng Đấu Sĩ"},
+      "name": {"en": "Doppelganger Magic Gladiator", "es": "Gladiador Mágico Doppelganger", "pt": "Gladiador mágico Doppelganger", "vi": "Doppelganger Đấu Sĩ"},
       "kind": "monster",
       "model": "player",
       "scale": 1,
@@ -6276,7 +6276,7 @@
       ]
     },
     {
-      "name": {"en": "Doppelganger Dark Lord", "es": "Señor Oscuro Doppelganger", "pt": "Lorde negro Doppelganger", "vi": "Song Trùng Chúa Tể"},
+      "name": {"en": "Doppelganger Dark Lord", "es": "Señor Oscuro Doppelganger", "pt": "Lorde negro Doppelganger", "vi": "Doppelganger Chúa Tể"},
       "kind": "monster",
       "model": "player",
       "scale": 1,
@@ -6323,7 +6323,7 @@
       ]
     },
     {
-      "name": {"en": "Doppelganger Summoner", "es": "Invocadora Doppelganger", "pt": "Invocador Doppelganger", "vi": "Song Trùng Thuật Sĩ"},
+      "name": {"en": "Doppelganger Summoner", "es": "Invocadora Doppelganger", "pt": "Invocador Doppelganger", "vi": "Doppelganger Thuật Sĩ"},
       "kind": "monster",
       "model": "player",
       "scale": 1,

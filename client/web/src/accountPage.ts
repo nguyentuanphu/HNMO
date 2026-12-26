@@ -36,6 +36,8 @@ interface AccountSnapshot {
   vipLevel: number;
   vipEnabled?: boolean;
   cashShopEnabled?: boolean;
+  escrowShown?: boolean;
+  topUpShown?: boolean;
   vipNameEn?: string;
   vipNameVi?: string;
   storedItems?: { inventory: StoredItems; vault: StoredItems };
@@ -388,6 +390,7 @@ function renderOverview(): void {
   // The existing ticket feature owns #play and #playNowButton; this link leads to it.
   const play = link('play', 'playHint', '/account.html?play=1'); play.dataset.enterGame = ''; play.id = 'accountPlaySlot';
   const topupQuick = link('topup', 'topupHint', '/topup.html'); topupQuick.dataset.hnmoTopupEntry = '1';
+  topupQuick.hidden = snapshot.topUpShown === false;
   quick.append(play, topupQuick, link('itemHistory', 'itemHistoryHint', '/tracker.html'));
   const characters = node('h3', t('characters'));
   characters.id = 'accountCharactersHeading';
@@ -499,6 +502,7 @@ function renderCoins(): void {
   if (!snapshot) return;
   const root = element('account-coins');
   const topupLink = link('topup', 'topupHint', '/topup.html'); topupLink.dataset.hnmoTopupEntry = '1';
+  topupLink.hidden = snapshot.topUpShown === false;
   root.replaceChildren(node('h2', t('coins')), balances(), topupLink, node('h3', t('history')), node('p', t('historyNote')));
   root.append(snapshot.history.length ? table([t('date'), t('coins'), t('amount'), t('reason'), t('status')], snapshot.history.map(g =>
     [sydney(g.createdAt), g.coinType, String(g.amount), historyReason(g), t(g.pending ? 'pending' : 'applied')])) : node('p', t('noHistory')));
@@ -684,6 +688,11 @@ async function refresh(page = 0): Promise<boolean> {
       vipTab.hidden = vipDisabled;
     }
     if (vipDisabled && active === 'vip') active = 'overview';
+    const escrowHidden = data.escrowShown === false;
+    for (const escrowTab of document.querySelectorAll<HTMLElement>('[data-account-section="escrow"], [data-mobile-section="escrow"]')) {
+      escrowTab.hidden = escrowHidden;
+    }
+    if (escrowHidden && active === 'escrow') active = 'overview';
     void loadDashboardRealms();
     translate(); return true;
   } catch (error) {

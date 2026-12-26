@@ -15,6 +15,7 @@
         "ru": "Превосходная защита",
         "tl": "Napakahusay na depensa",
         "uk": "Чудовий захист",
+        "vi": "Phòng thủ hoàn hảo",
         "zh-TW": "卓越防禦"
       },
       "hnmo": {"id": "00000083-0012-0000-0000-000000000000", "name": "Excellent Defense Options"},
@@ -42,6 +43,7 @@
         "ru": "Превосходная физическая атака",
         "tl": "Napakahusay na pisikal na atake",
         "uk": "Чудова фізична атака",
+        "vi": "Tấn công vật lý hoàn hảo",
         "zh-TW": "卓越物理攻擊"
       },
       "hnmo": {"id": "00000083-0013-0000-0000-000000000000", "name": "Excellent Physical Attack Options"},
@@ -69,6 +71,7 @@
         "ru": "Превосходная магическая атака",
         "tl": "Napakahusay na wizardry na atake",
         "uk": "Чудова магічна атака",
+        "vi": "Tấn công phép thuật hoàn hảo",
         "zh-TW": "卓越魔法攻擊"
       },
       "hnmo": {"id": "00000083-0014-0000-0000-000000000000", "name": "Excellent Wizardry Attack Options"},

@@ -41,6 +41,7 @@
                        @bind-value:after="OnSearchInputAsync"
                        @onfocus="OnFocusAsync"
                        @onkeydown="OnKeyDownAsync"
+                       @onkeydown:stopPropagation="this._isOpen"
                        autocomplete="off" />
             </div>
         }
@@ -74,6 +75,7 @@
                            @bind-value:after="OnSearchInputAsync"
                            @onfocus="OnFocusAsync"
                            @onkeydown="OnKeyDownAsync"
+                           @onkeydown:stopPropagation="this._isOpen"
                            autocomplete="off" />
                 }
             </div>

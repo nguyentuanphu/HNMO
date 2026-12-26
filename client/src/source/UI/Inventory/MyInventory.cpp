@@ -1,5 +1,6 @@
 
 #include "stdafx.h"
+#include "UI/Hnmo/HnmoShortcutWindows.h"
 #include "UI/Inventory/MyInventory.h"
 #include "UI/Core/WindowSystem.h"
 #include "I18N/All.h"
@@ -746,7 +747,7 @@ bool CMyInventory::UpdateKeyEvent()
         return false;
     }
 
-    if (IsPress('L') == true)
+    if (mu::ui::hnmo::PlainLetterPressed('L'))
     {
         if (m_bRepairEnableLevel == true && g_pNewUISystem->IsVisible(INTERFACE_NPCSHOP) == false
             && g_pNewUISystem->IsVisible(INTERFACE_MIXINVENTORY) == false
@@ -759,7 +760,7 @@ bool CMyInventory::UpdateKeyEvent()
         }
     }
 
-    if (CanOpenMyShopInterface() == true && IsPress('S'))
+    if (CanOpenMyShopInterface() == true && mu::ui::hnmo::PlainLetterPressed('S'))
     {
         if (m_bMyShopOpen)
         {
@@ -777,7 +778,7 @@ bool CMyInventory::UpdateKeyEvent()
         return false;
     }
 
-    if (IsPress('K'))
+    if (mu::ui::hnmo::PlainLetterPressed('K'))
     {
         g_pNewUISystem->Toggle(INTERFACE_INVENTORY_EXT);
         PlayBuffer(SOUND_CLICK01);

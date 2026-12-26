@@ -10,7 +10,7 @@
 // then words are wrapped to a pixel width).
 
 import { fetchBytes } from '../bmd.js';
-import { localText } from '../i18n.js';
+import { addDataTexts, localText } from '../i18n.js';
 import { FONT_FAMILY, TEXT_RENDERING, nativeTextPx, typographyScale } from '../ui/nativeText.js';
 
 const BUX = [0xfc, 0xcf, 0xab];
@@ -141,6 +141,15 @@ function addTrialQuestTexts(progress: Map<number, QuestProgressEntry>, words: Ma
   if (!progress.has(index(2))) progress.set(index(2), { uiType: 0, npcWords: w(6), playerWords: 0, answers: [0, 0, 0, 0, 0], subject: w(0), summary: w(1) });
 }
 
+/** The Vietnamese of the quests' words, one file for the web and the desktop. Without it they stay English. */
+async function loadQuestTranslation(): Promise<void> {
+  try {
+    addDataTexts('vi', JSON.parse(new TextDecoder().decode(await fetchBytes('/data/Local/QuestWords_vi.json'))) as Record<string, string>);
+  } catch (error) {
+    console.warn('The Vietnamese quest texts could not be read:', error);
+  }
+}
+
 let scripts: Promise<QuestScripts> | null = null;
 
 export function loadQuestScripts(): Promise<QuestScripts> {
@@ -148,6 +157,7 @@ export function loadQuestScripts(): Promise<QuestScripts> {
     const [dialogues, progress, words, legacy] = await Promise.all([
       fetchBytes('/data/Local/NPCDialogue.bmd'), fetchBytes('/data/Local/QuestProgress.bmd'),
       fetchBytes('/data/Local/Eng/QuestWords_eng.bmd'), fetchBytes('/data/Local/Eng/Quest_eng.bmd'),
+      loadQuestTranslation(),
     ]);
     const result = { dialogues: readDialogues(dialogues), progress: readProgress(progress), words: readWords(words), legacy: readLegacyQuests(legacy) };
     addTrialQuestTexts(result.progress, result.words);
@@ -162,12 +172,13 @@ let measureContext: CanvasRenderingContext2D | null = null;
 let measureFamily = `${FONT_FAMILY}, sans-serif`;
 /** The font family the windows draw their texts with (read from an opened document), for textWidth. */
 export function setMeasureFont(family: string): void { if (family) measureFamily = family; }
+/** Letters of another size than the native one: their size in screen pixels, and the scale of the window they stand in. */
+export interface Letters { px: number; scale: number }
 /** A text's width in reference pixels, as the desktop's MeasureText gives it: drawn at the native
  * text size in screen pixels, divided by the interface's scale. */
-export function textWidth(text: string): number {
+export function textWidth(text: string, letters?: Letters): number {
   measureContext ??= document.createElement('canvas').getContext('2d');
-  const scale = typographyScale();
-  const px = nativeTextPx();
+  const { px, scale } = letters ?? { px: nativeTextPx(), scale: typographyScale() };
   if (!measureContext) return text.length * px * 0.6 / scale;
   measureContext.font = `${px}px ${measureFamily}`;
   measureContext.textRendering = TEXT_RENDERING;
@@ -175,15 +186,15 @@ export function textWidth(text: string): number {
 }
 
 /** CutStr: words wrapped to `width` pixels (a word longer than a line is cut). */
-function cutText(text: string, width: number): string[] {
+function cutText(text: string, width: number, letters?: Letters): string[] {
   const lines: string[] = [];
   let line = '';
   for (const word of text.split(/(?<= )/)) {
-    if (line && textWidth(line + word.trimEnd()) > width) { lines.push(line.trimEnd()); line = ''; }
+    if (line && textWidth(line + word.trimEnd(), letters) > width) { lines.push(line.trimEnd()); line = ''; }
     let rest = word;
-    while (!line && textWidth(rest.trimEnd()) > width && rest.length > 1) {
+    while (!line && textWidth(rest.trimEnd(), letters) > width && rest.length > 1) {
       let cut = rest.length - 1;
-      while (cut > 1 && textWidth(rest.slice(0, cut)) > width) cut--;
+      while (cut > 1 && textWidth(rest.slice(0, cut), letters) > width) cut--;
       lines.push(rest.slice(0, cut));
       rest = rest.slice(cut);
     }
@@ -194,20 +205,20 @@ function cutText(text: string, width: number): string[] {
 }
 
 /** DivideStringByPixel, of the text in the player's language: ';' breaks lines, each gets a leading space (spaceInsert), then words wrap to `width`. */
-export function divideStringByPixel(text: string | undefined, width: number, maxLines = 35, spaceInsert = true): string[] {
+export function divideStringByPixel(text: string | undefined, width: number, maxLines = 35, spaceInsert = true, letters?: Letters): string[] {
   if (!text) return [];
   const lines: string[] = [];
   for (const part of localText(text).split(';')) {
     if (!part) continue;
-    lines.push(...cutText(spaceInsert ? ` ${part}` : part, width));
+    lines.push(...cutText(spaceInsert ? ` ${part}` : part, width, letters));
   }
   return lines.slice(0, maxLines);
 }
 
 /** ReduceStringByPixel: the text cut to fit `width` pixels, with "..." when it was cut. */
-export function reduceStringByPixel(text: string, width: number): string {
-  if (textWidth(text) <= width) return text;
+export function reduceStringByPixel(text: string, width: number, letters?: Letters): string {
+  if (textWidth(text, letters) <= width) return text;
   let end = text.length;
-  while (end > 0 && textWidth(`${text.slice(0, end)}...`) > width) end--;
+  while (end > 0 && textWidth(`${text.slice(0, end)}...`, letters) > width) end--;
   return `${text.slice(0, end)}...`;
 }

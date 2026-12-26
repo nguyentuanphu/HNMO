@@ -31,4 +31,19 @@ internal static class CashShopCoinTypeExtensions
             _ => null,
         };
     }
+
+    /// <summary>
+    /// Converts the <see cref="CashShopCoinType"/> to the cash type of the client script.
+    /// </summary>
+    /// <param name="coinType">The coin type.</param>
+    /// <returns>The cash type of the client script.</returns>
+    public static uint ToScriptCashType(this CashShopCoinType coinType)
+    {
+        return coinType switch
+        {
+            CashShopCoinType.WCoinC => WCoinCScriptType,
+            CashShopCoinType.WCoinP => WCoinPScriptType,
+            _ => GoblinPointsScriptType,
+        };
+    }
 }

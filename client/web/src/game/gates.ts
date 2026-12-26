@@ -2,12 +2,13 @@
 // host places, changes or removes works; the client's file stands in until it is there. Data/gate.bmd holds 512 gates of 14 bytes each, xor'ed
 // with the BUX code (flag, map, x1, y1, x2, y2, target, angle, level, max level). Standing inside an
 // entrance (flag 1) of the current map asks the server to take the hero through it (EnterGateRequest),
-// after the same checks: the target's level (two thirds for Magic Gladiators, Dark Lords and Rage
+// after the same checks: the target's level (34 % less for Magic Gladiators, Dark Lords and Rage
 // Fighters; gate 28 only by level), no Uniria or Dinorant into Atlans (gates 45-49, 55-56), flight
 // equipment and no Uniria for Icarus (gates 62-65).
 
 import { fetchBytes } from '../bmd.js';
 import type { Item } from './inventory.js';
+import { warpLevel } from './warps.js';
 
 /** An entrance: its number, its cells and the level it asks for. */
 export interface Gate { index: number; map: number; x1: number; y1: number; x2: number; y2: number; level: number }
@@ -62,13 +63,13 @@ export function gateAt(list: readonly Gate[], hero: GateHero): GateDecision {
   for (const gate of list) {
     if (gate.map !== hero.map) continue;
     if (hero.x < gate.x1 || hero.y < gate.y1 || hero.x > gate.x2 || hero.y > gate.y2) continue;
-    const level = [3, 4, 6].includes(hero.classIndex) ? Math.floor((gate.level * 2) / 3) : gate.level;
+    const level = warpLevel(gate, hero.classIndex);
     if (gate.index === 28 && hero.level < level) return null;
     const i = gate.index;
     if (((i >= 45 && i <= 49) || i === 55 || i === 56) && isHorse(hero.helper, [2, 3])) {
       return { kind: 'message', text: 'You cannot go to Atlans while riding a Uniria or Dinorant.' };
     }
-    const flying = (hero.wings !== undefined && hero.wings.durability > 0) || (isHorse(hero.helper, [3, 37]) && (hero.helper?.durability ?? 0) > 0);
+    const flying = (hero.wings !== undefined && hero.wings.durability > 0) || (isHorse(hero.helper, [3, 4, 37]) && (hero.helper?.durability ?? 0) > 0);
     if (i >= 62 && i <= 65 && !flying) {
       const text = 'You can enter Icarus only with wings, a Dinorant or a Fenrir.';
       return { kind: 'message', text: hero.level < level ? `${text}\nOnly characters over level ${level} can enter.` : text };

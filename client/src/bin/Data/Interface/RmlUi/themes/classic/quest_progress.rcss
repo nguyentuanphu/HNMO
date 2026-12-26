@@ -149,7 +149,7 @@
 	top: 205px;
 	width: calc(174px * var(--root-scale));
 	height: calc(150px * var(--root-scale));
-	overflow: auto hidden;
+	overflow: hidden auto; /* x, y */
 }
 
 /* #reward_popup_anchor (quest_progress.rml/quest_progress_etc.rml) marks where

@@ -12,7 +12,7 @@
 <PaymentsBetaNotice />
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextMarket">
     <ul class="mb-0 mt-1">
-        <li>@L("The market is off until you switch it on and save. Players press F6, or talk to the NPC you choose below.", "Chợ tắt cho đến khi bạn bật và lưu. Người chơi bấm F6, hoặc nói chuyện với NPC bạn chọn bên dưới.")</li>
+        <li>@L("The market is off until you switch it on and save. Players press Shift+T, or talk to the NPC you choose below.", "Chợ tắt cho đến khi bạn bật và lưu. Người chơi bấm Shift+T, hoặc nói chuyện với NPC bạn chọn bên dưới.")</li>
         <li>@L("An item on sale leaves the bag at once, so nobody can copy it. When the bag of a buyer is full, the item waits in the market.", "Vật phẩm rao bán rời túi đồ ngay nên không thể nhân bản. Nếu túi người mua đầy, vật phẩm chờ ở chợ.")</li>
         <li>@L("Forbid certain items, for example quest items, by choosing them from the list.", "Cấm một số vật phẩm, ví dụ đồ nhiệm vụ, bằng cách chọn từ danh sách.")</li>
     </ul>
@@ -56,7 +56,7 @@ else
                     <label class="form-label" for="market-file" title="@L("The server keeps the market under this name. Leave it as it is.", "Máy chủ lưu dữ liệu chợ theo tên này. Hãy giữ nguyên.")">@L("File of the market", "Tệp dữ liệu chợ")</label>
                     <input class="form-control form-control-sm" id="market-file" @bind="c.FileName" />
                 </div>
-                <div class="event-fields__wide"><LookupNumberField Id="market-npc" Kind="GamePictureKind.Npc" Label="@L("NPC which opens the market", "NPC mở chợ")" Hint="@L("Choose an NPC without a window of its own. Market Julia keeps her own question, the trip to the Loren Market.", "Hãy chọn NPC không có cửa sổ riêng. Market Julia vẫn giữ câu hỏi riêng: đi tới Loren Market.")" PictureSize="64" SpecialNumber="0" SpecialText="@L("No NPC, only the F6 key", "Không có NPC, chỉ dùng phím F6")" Number="c.MarketNpcNumber" NumberChanged="number => c.MarketNpcNumber = (short)number" /></div>
+                <div class="event-fields__wide"><LookupNumberField Id="market-npc" Kind="GamePictureKind.Npc" Label="@L("NPC which opens the market", "NPC mở chợ")" Hint="@L("Choose an NPC without a window of its own. Market Julia keeps her own question, the trip to the Loren Market.", "Hãy chọn NPC không có cửa sổ riêng. Market Julia vẫn giữ câu hỏi riêng: đi tới Loren Market.")" PictureSize="64" SpecialNumber="0" SpecialText="@L("No NPC, only the Shift+T key", "Không có NPC, chỉ dùng phím Shift+T")" Number="c.MarketNpcNumber" NumberChanged="number => c.MarketNpcNumber = (short)number" /></div>
                 <div class="event-fields__all d-flex flex-wrap gap-4">
                     <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="market-website" @bind="c.AllowWebsite" /><span class="form-check-label">@L("Also on the website, for prices in coins", "Dùng được trên website, với giá bằng coin")</span></label>
                     <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="market-safezone" @bind="c.SafeZoneOnly" /><span class="form-check-label">@L("In the game only inside a safe zone", "Trong game chỉ dùng ở vùng an toàn")</span></label>
@@ -69,9 +69,7 @@ else
     </EventCard>
     <div class="mt-3"><SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.ItemMarket.MarketPlugIn)]" Id="market-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" /></div>
 
-    <section class="card mb-3" id="market-listings">
-        <div class="card-body">
-            <h2 class="h5">@L("On sale now", "Đang rao bán") (@this._listings.Count)</h2>
+    <CollapsibleSection Title="@L("On sale now", "Đang rao bán")" Badge="@this._listings.Count.ToString()" StorageKey="market-listings" InitiallyExpanded="false">
             @if (this._listings.Count == 0)
             {
                 <p class="text-muted mb-0">@L("No active listings right now.", "Hiện không có vật phẩm nào đang rao.")</p>
@@ -108,8 +106,7 @@ else
                     </table>
                 </div>
             }
-        </div>
-    </section>
+    </CollapsibleSection>
 
     @if (this._boundAlerts.Count > 0)
     {
@@ -143,7 +140,7 @@ else
                         {
                             <div class="small ms-3">
                                 <span>@L("Frozen item", "Vật phẩm bị giữ"): @frozen.Item.NameEn</span>
-                                <button type="button" class="btn btn-sm btn-outline-primary ms-2" title="@L("Give the item back to the account which put it in; it claims it in the Market (F6).", "Trả vật phẩm về tài khoản đã đăng; tài khoản nhận ở Chợ (F6).")" disabled="@(frozen.Item.HeldByAccountId == Guid.Empty)" @onclick="() => this.ReturnAlertItemAsync(alert, false)">@L("Return to original account", "Trả về tài khoản gốc")</button>
+                                <button type="button" class="btn btn-sm btn-outline-primary ms-2" title="@L("Give the item back to the account which put it in; it claims it in the Market (Shift+T).", "Trả vật phẩm về tài khoản đã đăng; tài khoản nhận ở Chợ (Shift+T).")" disabled="@(frozen.Item.HeldByAccountId == Guid.Empty)" @onclick="() => this.ReturnAlertItemAsync(alert, false)">@L("Return to original account", "Trả về tài khoản gốc")</button>
                                 @if (this._confirmReturnId == alert.Id)
                                 {
                                     <div class="alert alert-warning small mt-1 mb-0 py-1" data-market-confirm-return="@alert.Id">
@@ -197,7 +194,7 @@ else
                                     <td>@StuckReasonText(stuck.Reason)</td>
                                     <td class="text-break">@this.HolderLabel(stuck.Item.HeldByAccountId)</td>
                                     <td>
-                                        <button type="button" class="btn btn-sm btn-outline-primary" title="@L("Give the item back to the account which put it in; it claims it in the Market (F6).", "Trả vật phẩm về tài khoản đã đăng; tài khoản nhận ở Chợ (F6).")" disabled="@(stuck.Item.HeldByAccountId == Guid.Empty)" @onclick="() => this.ReturnStuckAsync(stuck)">@L("Return to original account", "Trả về tài khoản gốc")</button>
+                                        <button type="button" class="btn btn-sm btn-outline-primary" title="@L("Give the item back to the account which put it in; it claims it in the Market (Shift+T).", "Trả vật phẩm về tài khoản đã đăng; tài khoản nhận ở Chợ (Shift+T).")" disabled="@(stuck.Item.HeldByAccountId == Guid.Empty)" @onclick="() => this.ReturnStuckAsync(stuck)">@L("Return to original account", "Trả về tài khoản gốc")</button>
                                     </td>
                                 </tr>
                             }
@@ -208,9 +205,7 @@ else
         </section>
     }
 
-    <section class="card" id="market-audit">
-        <div class="card-body">
-            <h2 class="h5">@L("Last movements", "Giao dịch gần đây") (@this._audit.Count)</h2>
+    <CollapsibleSection Title="@L("Last movements", "Giao dịch gần đây")" Badge="@this._audit.Count.ToString()" StorageKey="market-audit" InitiallyExpanded="false">
             @if (this._audit.Count == 0)
             {
                 <p class="text-muted mb-0">@L("No market activity recorded yet.", "Chưa có hoạt động giao dịch nào.")</p>
@@ -247,6 +242,5 @@ else
                     </table>
                 </div>
             }
-        </div>
-    </section>
+    </CollapsibleSection>
 }

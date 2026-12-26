@@ -155,7 +155,7 @@ export const accountPageTexts = {
   vipRemovalReason: ['VIP removed by the host', 'Chủ máy chủ đã thu hồi VIP'],
   vipDailyReason: ['VIP daily reward: {0}', 'Quà VIP hằng ngày: {0}'],
   escrow: ['Escrow', 'Ký gửi'],
-  escrowNote: ['View your Shift+F6 escrow contracts, reputation, and owed deliveries awaiting login.', 'Xem hợp đồng ký gửi (Shift+F6), điểm uy tín và tài sản chờ nhận khi vào game.'],
+  escrowNote: ['View your Shift+C escrow contracts, reputation, and owed deliveries awaiting login.', 'Xem hợp đồng ký gửi (Shift+C), điểm uy tín và tài sản chờ nhận khi vào game.'],
   txHistory: ['Transactions', 'Giao dịch'],
   txHistoryNote: ['Browse your active Item Market listings, Coin market ledger, Jewel Bank balances, and Master reset history.', 'Xem vật phẩm đang treo trên Chợ, giao dịch chợ bằng Coin, số dư Ngân hàng Ngọc và lịch sử tẩy điểm Master.'],
 } as const;

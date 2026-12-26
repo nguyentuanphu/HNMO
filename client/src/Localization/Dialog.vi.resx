@@ -5,6 +5,702 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="Text_9" xml:space="preserve">
-    <value>Nếu bạn cần hướng dẫn chi tiết về lục địa MU, hãy hỏi trong khung chat trong game hoặc trên trang web máy chủ</value>
+    <value>Nếu bạn cần hướng dẫn chi tiết về lục địa, hãy hỏi trong khung chat trong game hoặc trên trang web máy chủ</value>
+  </data>
+  <data name="Text_0" xml:space="preserve">
+    <value>Chào bạn! Bạn cần gì không?</value>
+  </data>
+  <data name="Text_1" xml:space="preserve">
+    <value>Xin chào! Tôi là Pháp sư Pasi. Hahaha! Hừm... Các vì sao chuyển động có vẻ không ổn. Tương lai của bạn... Hừm... Tôi cũng không nhìn thấy được... Vì sao vậy nhỉ...?</value>
+  </data>
+  <data name="Text_2" xml:space="preserve">
+    <value>Xin chào! Tôi là Baz, người giữ kho. Dù bạn đi đâu tôi cũng giúp được. Cứ yên tâm gửi đồ cho tôi.</value>
+  </data>
+  <data name="Text_3" xml:space="preserve">
+    <value>Nhiều nhà thám hiểm nói với tôi rằng tiếng đàn hạc làm dịu lòng và xua tan mệt mỏi. Bạn có cần tôi giúp không?</value>
+  </data>
+  <data name="Text_4" xml:space="preserve">
+    <value>Xin chào! Tôi là Baz, người giữ kho. Dù bạn đi đâu tôi cũng giúp được. Cứ yên tâm gửi đồ cho tôi.</value>
+  </data>
+  <data name="Text_5" xml:space="preserve">
+    <value>Bạn có mang đủ tiền không? Không có tiền thì tôi không kết hợp vật phẩm được, vì tôi cần tiền để nghiên cứu tiếp. Hiểu chứ? Bạn có muốn biết cần bao nhiêu tiền không?</value>
+  </data>
+  <data name="Text_6" xml:space="preserve">
+    <value>Chào mừng bạn! Hãy nhấn phím F1 nếu cần trợ giúp khi đi khắp lục địa.</value>
+  </data>
+  <data name="Text_7" xml:space="preserve">
+    <value>Bạn mới đến Lorencia lần đầu à? Hãy ra lối đông nam trước đài phun nước và thử săn Budge Dragon hoặc Spider. Lũ Skeleton ở phía tây bắc quá nguy hiểm.</value>
+  </data>
+  <data name="Text_8" xml:space="preserve">
+    <value>Chào mừng đến Noria. Nếu đây là lần đầu, hãy đi qua người giữ kho rồi ra lối phía nam. Hãy thử săn quái vật cấp thấp như Scorpion hoặc Goblin.</value>
+  </data>
+  <data name="Text_50" xml:space="preserve">
+    <value>Nghe nói 'Cuộn giấy của Hoàng đế', kể về Muren, vị hoàng đế đầu tiên, đã được nhìn thấy quanh Tháp Thất Lạc, Atlans và Ngục Tối.</value>
+  </data>
+  <data name="Answer_50_Slot_0" xml:space="preserve">
+    <value>Tôi không biết có vật như vậy...</value>
+  </data>
+  <data name="Text_51" xml:space="preserve">
+    <value>Lễ vật dâng lên thần linh chưa đủ. Nếu bạn dâng 1.000.000 Zen, tôi sẽ kể cho bạn về lời sấm.</value>
+  </data>
+  <data name="Answer_51_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại với 1.000.000 Zen.</value>
+  </data>
+  <data name="Text_52" xml:space="preserve">
+    <value>Nghe nói 'Cuộn giấy của Hoàng đế', kể về Muren, vị hoàng đế đầu tiên thống nhất lục địa, đã được nhìn thấy quanh Tháp Thất Lạc, Atlans và Ngục Tối.</value>
+  </data>
+  <data name="Answer_52_Slot_0" xml:space="preserve">
+    <value>Hãy kể thêm cho tôi.</value>
+  </data>
+  <data name="Text_53" xml:space="preserve">
+    <value>'Cuộn giấy của Hoàng đế' được bao bọc bởi một sức mạnh rất lớn. Ai đọc nó sẽ được ban sức mạnh đó.</value>
+  </data>
+  <data name="Answer_53_Slot_0" xml:space="preserve">
+    <value>Xin hãy kể lại câu chuyện.</value>
+  </data>
+  <data name="Answer_53_Slot_1" xml:space="preserve">
+    <value>Tôi sẽ đi tìm.</value>
+  </data>
+  <data name="Answer_53_Slot_2" xml:space="preserve">
+    <value>Tôi không quan tâm.</value>
+  </data>
+  <data name="Text_54" xml:space="preserve">
+    <value>Hãy đi tìm 'Cuộn giấy của Hoàng đế'. Đọc nó, bạn sẽ được ban sức mạnh lớn lao.</value>
+  </data>
+  <data name="Answer_54_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ đi tìm.</value>
+  </data>
+  <data name="Text_55" xml:space="preserve">
+    <value>Bạn đã tìm thấy 'Cuộn giấy của Hoàng đế'! Bạn thấy đó, lễ mừng thống nhất đế quốc của Muren, vị hoàng đế đầu tiên, được ghi lại ở đây bằng phép thuật. Ai giữ 'Cuộn giấy của Hoàng đế' sẽ được ban sức mạnh lớn lao.</value>
+  </data>
+  <data name="Answer_55_Slot_0" xml:space="preserve">
+    <value>Hãy kể cho tôi về ghi chép đó.</value>
+  </data>
+  <data name="Text_56" xml:space="preserve">
+    <value>Ghi chép lịch sử về hoàng đế đầu tiên Muren kể về lễ mừng hòa bình: Muren đã thắng mọi lãnh chúa và nhờ đó thống nhất lục địa thành một đế quốc.</value>
+  </data>
+  <data name="Answer_56_Slot_0" xml:space="preserve">
+    <value>Xin hãy kể tiếp.</value>
+  </data>
+  <data name="Text_57" xml:space="preserve">
+    <value>Muren là một trong ba anh hùng đã chấm dứt cảnh loạn lạc mà cuộc xâm lược của Sekneum gây ra cho người dân.</value>
+  </data>
+  <data name="Answer_57_Slot_0" xml:space="preserve">
+    <value>Hãy kể lại phần trước.</value>
+  </data>
+  <data name="Answer_57_Slot_1" xml:space="preserve">
+    <value>Xin hãy kể tiếp.</value>
+  </data>
+  <data name="Text_58" xml:space="preserve">
+    <value>Có những báu vật phép thuật mang tên 'Kiếm gãy', 'Nước Mắt Tiên Nữ' và 'Linh hồn của pháp sư'. 'Kiếm gãy' do các Chiến Binh dâng lên, tượng trưng cho lòng dũng cảm, lòng trung thành và ước mong thịnh vượng.</value>
+  </data>
+  <data name="Answer_58_Slot_0" xml:space="preserve">
+    <value>Hãy kể lại phần trước.</value>
+  </data>
+  <data name="Answer_58_Slot_1" xml:space="preserve">
+    <value>Xin hãy kể tiếp.</value>
+  </data>
+  <data name="Text_59" xml:space="preserve">
+    <value>'Linh hồn của pháp sư' do các Phù Thủy dâng lên, tượng trưng cho lời thề dùng sức mạnh của mình vì hòa bình và tự do của đế quốc. Năm thứ 10, trích ghi chép về lễ mừng hòa bình...</value>
+  </data>
+  <data name="Answer_59_Slot_0" xml:space="preserve">
+    <value>Hãy kể lại phần trước.</value>
+  </data>
+  <data name="Answer_59_Slot_1" xml:space="preserve">
+    <value>Thì ra là như vậy...</value>
+  </data>
+  <data name="Text_60" xml:space="preserve">
+    <value>Nếu đã đọc 'Cuộn giấy của Hoàng đế', hãy đi tìm 'Kiếm gãy' mà các Chiến Binh cổ đại đã dùng trong lễ mừng hòa bình. Theo tôi được nghe, vài Chiến Binh đã tìm thấy nó ở Atlans, Tháp Thất Lạc và Tarkan.</value>
+  </data>
+  <data name="Answer_60_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ tìm được.</value>
+  </data>
+  <data name="Answer_60_Slot_1" xml:space="preserve">
+    <value>Tôi bỏ cuộc.</value>
+  </data>
+  <data name="Text_61" xml:space="preserve">
+    <value>Ở những nơi đó, nguy hiểm rình rập khắp nơi và 'Kiếm gãy' không dễ tìm. Nhưng nếu tìm được, bạn sẽ được ban sức mạnh mới! Hãy quay lại gặp tôi khi tìm thấy 'Kiếm gãy'.</value>
+  </data>
+  <data name="Answer_61_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ tìm được và mang về.</value>
+  </data>
+  <data name="Text_62" xml:space="preserve">
+    <value>Chiến Binh dũng cảm, bạn đã tìm thấy 'Kiếm gãy'! Sau khi thống nhất lục địa, hoàng đế đầu tiên Muren đã bẻ gãy thanh kiếm 'Apocalypse' của mình, với ước mong chiến tranh không bao giờ nổ ra nữa.</value>
+  </data>
+  <data name="Answer_62_Slot_0" xml:space="preserve">
+    <value>Hãy kể thêm cho tôi.</value>
+  </data>
+  <data name="Text_63" xml:space="preserve">
+    <value>Sau cuộc chiến, những Chiến Binh muốn trở thành Kỵ Sĩ bắt đầu đi tìm 'Kiếm gãy' cổ xưa để chứng tỏ lòng dũng cảm.</value>
+  </data>
+  <data name="Answer_63_Slot_0" xml:space="preserve">
+    <value>Thì ra là như vậy!</value>
+  </data>
+  <data name="Text_64" xml:space="preserve">
+    <value>Bạn đã đọc 'Cuộn giấy của Hoàng đế' rồi phải không? Vậy bạn hẳn biết 3 báu vật được ghi trong đó. Hãy đi tìm viên pha lê 'Nước Mắt Tiên Nữ' mà các Tiên Nữ cổ đại đã tạo ra bằng sức mạnh tinh thần.</value>
+  </data>
+  <data name="Answer_64_Slot_0" xml:space="preserve">
+    <value>Xin hãy kể thêm cho tôi.</value>
+  </data>
+  <data name="Text_65" xml:space="preserve">
+    <value>Nơi đó rất nguy hiểm và 'Nước Mắt Tiên Nữ' cực kỳ khó tìm. Nhưng nếu tìm được, bạn sẽ được ban sức mạnh mới. Giờ hãy đi tìm 'Nước Mắt Tiên Nữ' rồi quay lại gặp tôi.</value>
+  </data>
+  <data name="Answer_65_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ đi tìm '{item:14,25}'!</value>
+  </data>
+  <data name="Text_66" xml:space="preserve">
+    <value>Bạn đã tìm thấy 'Nước Mắt Tiên Nữ'! Sau cuộc chiến, nữ hoàng tiên Lunedil đã làm phép lên viên đá linh hồn để tạo ra viên đá nước mắt, giúp các Tiên Nữ cầu gọi quyền năng của nữ thần và bồi đắp sức mạnh của mình.</value>
+  </data>
+  <data name="Answer_66_Slot_0" xml:space="preserve">
+    <value>Xin hãy kể tiếp.</value>
+  </data>
+  <data name="Text_67" xml:space="preserve">
+    <value>Bạn đã đọc 'Cuộn giấy của Hoàng đế' rồi phải không? Vậy bạn hẳn biết 3 báu vật được ghi trong đó.</value>
+  </data>
+  <data name="Answer_67_Slot_0" xml:space="preserve">
+    <value>Xin hãy kể tiếp.</value>
+  </data>
+  <data name="Text_68" xml:space="preserve">
+    <value>Với sức mạnh của bạn, tôi chắc bạn sẽ tìm được 'Linh hồn của pháp sư'. Giờ hãy đi tìm 'Linh hồn của pháp sư' và quay lại gặp tôi khi đã tìm thấy.</value>
+  </data>
+  <data name="Answer_68_Slot_0" xml:space="preserve">
+    <value>Tôi đi tìm 'Linh hồn của pháp sư'.</value>
+  </data>
+  <data name="Text_69" xml:space="preserve">
+    <value>Tôi biết bạn sẽ tìm thấy 'Linh hồn của pháp sư' mà! Etramu, pháp sư vĩ đại nhất của Arka, đã tạo ra viên đá phép bảo vệ linh hồn vì lo rằng các Chiến Binh yếu ớt sẽ nao núng trước cuộc tấn công của Kundun.</value>
+  </data>
+  <data name="Answer_69_Slot_0" xml:space="preserve">
+    <value>Xin hãy kể thêm cho tôi.</value>
+  </data>
+  <data name="Text_70" xml:space="preserve">
+    <value>Phù Thủy có viên đá phép này sẽ trở thành Pháp Sư.</value>
+  </data>
+  <data name="Answer_70_Slot_0" xml:space="preserve">
+    <value>Giờ tôi đã là Pháp Sư!</value>
+  </data>
+  <data name="Text_71" xml:space="preserve">
+    <value>Lễ vật dâng lên thần linh chưa đủ. Nếu bạn dâng 2.000.000 Zen, tôi sẽ kể cho bạn về lời sấm.</value>
+  </data>
+  <data name="Answer_71_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại với 2.000.000 Zen.</value>
+  </data>
+  <data name="Text_72" xml:space="preserve">
+    <value>Nhờ ý chí và sức mạnh của mình, bạn đã được ban sức mạnh mới. Cầu cho ơn phước của Lugard luôn ở cùng bạn.</value>
+  </data>
+  <data name="Answer_72_Slot_0" xml:space="preserve">
+    <value>Cầu ơn trên ở cùng bạn...</value>
+  </data>
+  <data name="Text_73" xml:space="preserve">
+    <value>Bạn đã có sức mạnh lớn lao rồi. Tôi không có lời sấm nào cho bạn.</value>
+  </data>
+  <data name="Answer_73_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại sau.</value>
+  </data>
+  <data name="Text_74" xml:space="preserve">
+    <value>Hãy quay lại khi bạn mạnh hơn.</value>
+  </data>
+  <data name="Answer_74_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại khi mạnh hơn.</value>
+  </data>
+  <data name="Text_75" xml:space="preserve">
+    <value>Nếu đã trở thành một chiến binh mạnh mẽ, bạn sẽ tìm được nó.</value>
+  </data>
+  <data name="Answer_75_Slot_0" xml:space="preserve">
+    <value>Xin hãy kể tiếp.</value>
+  </data>
+  <data name="Text_76" xml:space="preserve">
+    <value>Từ đó hình thành một phong tục: Chiến Binh muốn trở thành Kỵ Sĩ sẽ bẻ gãy kiếm của mình, tượng trưng cho lời thề không bao giờ vung kiếm vì điều bất chính.</value>
+  </data>
+  <data name="Answer_76_Slot_0" xml:space="preserve">
+    <value>Hãy kể thêm cho tôi.</value>
+  </data>
+  <data name="Text_77" xml:space="preserve">
+    <value>Vài Tiên Nữ thích phiêu lưu kể rằng đã thấy nó ở Tháp Thất Lạc, Atlans và Tarkan.</value>
+  </data>
+  <data name="Answer_77_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ đi tìm!</value>
+  </data>
+  <data name="Answer_77_Slot_1" xml:space="preserve">
+    <value>Tôi không muốn đến nơi như vậy.</value>
+  </data>
+  <data name="Text_78" xml:space="preserve">
+    <value>Đây là 'Nước Mắt Tiên Nữ'. Tiên Nữ nào tìm được viên đá này sẽ trở thành Thánh Nữ, có thể gọi quyền năng của các nữ thần tiên.</value>
+  </data>
+  <data name="Answer_78_Slot_0" xml:space="preserve">
+    <value>Tôi đã trở thành Thánh Nữ!</value>
+  </data>
+  <data name="Text_79" xml:space="preserve">
+    <value>Vì đã tìm được cả 'Cuộn giấy của Hoàng đế' và 'Kiếm gãy', từ nay bạn sẽ được gọi là Kỵ Sĩ.</value>
+  </data>
+  <data name="Answer_79_Slot_0" xml:space="preserve">
+    <value>Tôi đã trở thành Kỵ Sĩ!</value>
+  </data>
+  <data name="Text_80" xml:space="preserve">
+    <value>Sau khi đế quốc thống nhất, mọi người thề trung thành với hoàng đế. Sau đây là vài báu vật được dâng lên để tượng trưng cho lòng trung thành.</value>
+  </data>
+  <data name="Answer_80_Slot_0" xml:space="preserve">
+    <value>Hãy kể lại phần trước.</value>
+  </data>
+  <data name="Answer_80_Slot_1" xml:space="preserve">
+    <value>Xin hãy kể tiếp.</value>
+  </data>
+  <data name="Text_81" xml:space="preserve">
+    <value>'Nước Mắt Tiên Nữ' do các Tiên Nữ dâng lên, thay cho lời thề cùng làm cho tiên và người mạnh hơn.</value>
+  </data>
+  <data name="Answer_81_Slot_0" xml:space="preserve">
+    <value>Hãy kể lại phần trước.</value>
+  </data>
+  <data name="Answer_81_Slot_1" xml:space="preserve">
+    <value>Xin hãy kể tiếp.</value>
+  </data>
+  <data name="Text_82" xml:space="preserve">
+    <value>Hãy đi tìm 'Linh hồn của pháp sư'. Theo các Phù Thủy cổ đại, lần cuối người ta thấy nó là quanh Tháp Thất Lạc, Atlans và Tarkan.</value>
+  </data>
+  <data name="Answer_82_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ đi tìm</value>
+  </data>
+  <data name="Answer_82_Slot_1" xml:space="preserve">
+    <value>Tôi sẽ quay lại sau.</value>
+  </data>
+  <data name="Text_90" xml:space="preserve">
+    <value>Bạn đã đọc xong 'Sắc lệnh của Hoàng đế'. Nhưng bạn có biết về giao ước bí mật giữa Muren và Semeden, thủ lĩnh các Thuật Sư, không? Muren được hứa một điều thay cho việc đưa Elbe về dưới quyền đế quốc.</value>
+  </data>
+  <data name="Answer_90_Slot_0" xml:space="preserve">
+    <value>Nghe tiếp.</value>
+  </data>
+  <data name="Text_91" xml:space="preserve">
+    <value>Lục địa có cánh cổng của một chiều không gian do các Thuật Sư trông coi. Semeden đã trao 'Mắt Vực Thẳm' làm tin cho lời hứa. Xin hãy đi mang 'Mắt Vực Thẳm' về.</value>
+  </data>
+  <data name="Answer_91_Slot_0" xml:space="preserve">
+    <value>Nhận lời</value>
+  </data>
+  <data name="Answer_91_Slot_1" xml:space="preserve">
+    <value>Từ chối</value>
+  </data>
+  <data name="Text_92" xml:space="preserve">
+    <value>Tôi nghe nói 'Mắt Vực Thẳm' được tìm thấy quanh Atlans, Tháp Thất Lạc và Tarkan. Hãy mang nó về ngay khi tìm được.</value>
+  </data>
+  <data name="Answer_92_Slot_0" xml:space="preserve">
+    <value>Kết thúc câu chuyện</value>
+  </data>
+  <data name="Text_93" xml:space="preserve">
+    <value>Bạn đã tìm thấy 'Mắt Vực Thẳm'. Nó được biết là làm từ một nguyên tố không có trong thế giới thực. Nó truyền sang từ thế giới có trước hiện tại, và ký ức cũng theo nó trở về.</value>
+  </data>
+  <data name="Answer_93_Slot_0" xml:space="preserve">
+    <value>Nghe tiếp.</value>
+  </data>
+  <data name="Text_94" xml:space="preserve">
+    <value>'Mắt Vực Thẳm' có ý nghĩa đặc biệt với tôi, vì tôi trông coi và liên lạc qua các chiều không gian của thế giới này. Vì bạn đã mang nó về, tôi sẽ thay Semeden, người trông coi chiều không gian của bạn, trao cho bạn danh hiệu Bloody Summoner.</value>
+  </data>
+  <data name="Answer_94_Slot_0" xml:space="preserve">
+    <value>Nhận danh hiệu Bloody Summoner</value>
+  </data>
+  <data name="Text_100" xml:space="preserve">
+    <value>Muốn có phước lành và sức mạnh của Muren, cần có báu vật huyền thoại mang tên 'Nhẫn Danh Dự'. Nó lại xuất hiện trên vùng đất của chúng ta. Nhưng bạn chưa sẵn sàng. Hãy đợi đến khi có thêm kinh nghiệm.</value>
+  </data>
+  <data name="Answer_100_Slot_0" xml:space="preserve">
+    <value>Vậy tôi cần làm gì?</value>
+  </data>
+  <data name="Text_101" xml:space="preserve">
+    <value>Cần thêm kinh nghiệm để sống sót qua nhiệm vụ này. Hãy quay lại khi đã đạt cấp 220, theo thử thách của đế quốc đã mất.</value>
+  </data>
+  <data name="Answer_101_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại khi đến lúc.</value>
+  </data>
+  <data name="Text_102" xml:space="preserve">
+    <value>Muốn có phước lành và sức mạnh của Muren, cần có báu vật huyền thoại mang tên 'Nhẫn Danh Dự'. Nó lại xuất hiện trên vùng đất của chúng ta.</value>
+  </data>
+  <data name="Answer_102_Slot_0" xml:space="preserve">
+    <value>Tôi muốn nghe thêm.</value>
+  </data>
+  <data name="Text_103" xml:space="preserve">
+    <value>Ai có 'Nhẫn Danh Dự' sẽ nhận được phước lành của Muren. Nghe nói nó ở vùng sa mạc bên kia biển.</value>
+  </data>
+  <data name="Answer_103_Slot_0" xml:space="preserve">
+    <value>Vì sao vậy?</value>
+  </data>
+  <data name="Text_104" xml:space="preserve">
+    <value>Quái vật ở đó rất mạnh. Chúng đang giữ chiếc nhẫn.</value>
+  </data>
+  <data name="Answer_104_Slot_0" xml:space="preserve">
+    <value>Xin hãy kể lại câu chuyện.</value>
+  </data>
+  <data name="Answer_104_Slot_1" xml:space="preserve">
+    <value>Tôi sẽ thử.</value>
+  </data>
+  <data name="Answer_104_Slot_2" xml:space="preserve">
+    <value>Tôi chưa sẵn sàng.</value>
+  </data>
+  <data name="Text_105" xml:space="preserve">
+    <value>'Nhẫn Danh Dự' có thể ở gần hơn bạn nghĩ. Khi có được nó, chắc chắn bạn sẽ thấy sức mạnh của mình thay đổi. Nhưng việc này không dễ đâu.</value>
+  </data>
+  <data name="Answer_105_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ mang nó về.</value>
+  </data>
+  <data name="Text_108" xml:space="preserve">
+    <value>Đây đúng là 'Nhẫn Danh Dự'. Nó tỏa ánh sáng huyền bí, hơn cả những gì tôi tưởng tượng. Chiếc nhẫn mang một huyền thoại mà bạn không thể hình dung nổi. Có được nó thật sự là một phước lành.</value>
+  </data>
+  <data name="Answer_108_Slot_0" xml:space="preserve">
+    <value>Tôi hiểu rồi.</value>
+  </data>
+  <data name="Text_109" xml:space="preserve">
+    <value>Người ta nói chiếc nhẫn này có thể hồi sinh sự sống và cho tuổi trẻ vĩnh viễn. Nhưng nó chỉ có tác dụng với anh hùng đủ sức làm chủ sức mạnh của nó.</value>
+  </data>
+  <data name="Answer_109_Slot_0" xml:space="preserve">
+    <value>Vì sao vậy?</value>
+  </data>
+  <data name="Text_110" xml:space="preserve">
+    <value>Vì Etramu, pháp sư của Arka, đã niệm phép để kẻ ác không lợi dụng được nó. Nhưng chiếc nhẫn cho thấy bạn xứng đáng.</value>
+  </data>
+  <data name="Answer_110_Slot_0" xml:space="preserve">
+    <value>Thật vậy sao?</value>
+  </data>
+  <data name="Text_111" xml:space="preserve">
+    <value>'Nhẫn Danh Dự' được tạo ra cùng lúc với cuốn tiên tri Secromicon, từ một kim loại không thể hủy hoại. Cả hai được coi là thánh vật, nhưng đã thất lạc từ khi bị lấy đi trong cuộc nổi loạn của phó chỉ huy Gaion.</value>
+  </data>
+  <data name="Answer_111_Slot_0" xml:space="preserve">
+    <value>Thật vậy sao?!</value>
+  </data>
+  <data name="Text_112" xml:space="preserve">
+    <value>Giờ đã tìm thấy 'Nhẫn Danh Dự', bạn sẽ còn mạnh hơn nữa trên con đường chiến binh.</value>
+  </data>
+  <data name="Answer_112_Slot_0" xml:space="preserve">
+    <value>Tôi thấy mình mạnh hơn!</value>
+  </data>
+  <data name="Text_113" xml:space="preserve">
+    <value>Bạn sẽ trở nên vĩ đại hơn trước rất nhiều. Xin hãy dùng sức mạnh của mình vì hòa bình của đế quốc.</value>
+  </data>
+  <data name="Answer_113_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ làm vậy.</value>
+  </data>
+  <data name="Text_114" xml:space="preserve">
+    <value>Bạn đã có sức mạnh thiêng liêng rồi.</value>
+  </data>
+  <data name="Answer_114_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại sau.</value>
+  </data>
+  <data name="Text_115" xml:space="preserve">
+    <value>'Viên Ngọc Cổ', vật được cho là ban sức mạnh mới cho chiến binh, đã được tìm thấy trên lục địa. Nhưng bạn chưa sẵn sàng dùng sức mạnh đó. Hãy đợi đến khi sẵn sàng.</value>
+  </data>
+  <data name="Answer_115_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại khi sẵn sàng.</value>
+  </data>
+  <data name="Text_116" xml:space="preserve">
+    <value>Muốn có trọn vẹn sức mạnh, bạn cần chuẩn bị bằng 'Cuộn giấy của Hoàng đế', nơi ghi lại lịch sử của hoàng đế Muren. Hãy đến gặp 'Sevina' ở Devias.</value>
+  </data>
+  <data name="Answer_116_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại khi sẵn sàng.</value>
+  </data>
+  <data name="Text_117" xml:space="preserve">
+    <value>Bạn chưa trở thành Kỵ Sĩ. Hãy quay lại sau khi có sức mạnh mới nhờ 'Nhẫn Danh Dự'.</value>
+  </data>
+  <data name="Answer_117_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại khi sẵn sàng.</value>
+  </data>
+  <data name="Text_118" xml:space="preserve">
+    <value>Bạn phải dâng 3.000.000 Zen lên thần linh để làm phép cho nhiệm vụ này. Bạn không đủ Zen</value>
+  </data>
+  <data name="Answer_118_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại với 3.000.000 Zen.</value>
+  </data>
+  <data name="Text_119" xml:space="preserve">
+    <value>Lễ vật dâng lên thần linh chưa đủ. Nếu bạn dâng 2.000.000 Zen, tôi sẽ kể cho bạn về lời sấm.</value>
+  </data>
+  <data name="Answer_119_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại với 2.000.000 Zen</value>
+  </data>
+  <data name="Text_130" xml:space="preserve">
+    <value>Đúng là 'Nhẫn Danh Dự'. Hãy nhìn nó tỏa sáng kìa. Chiếc nhẫn chứa đựng thời gian và huyền thoại mà bạn không thể hình dung nổi. Bạn tìm được nó quả là phước lành!</value>
+  </data>
+  <data name="Answer_130_Slot_0" xml:space="preserve">
+    <value>Thật bất ngờ!</value>
+  </data>
+  <data name="Text_131" xml:space="preserve">
+    <value>Vâng, người ta nói chiếc nhẫn có thể đem người chết sống lại và cho tuổi trẻ vĩnh viễn. Nó chỉ phát huy hết sức mạnh trong tay một anh hùng thật sự, người làm chủ được nó.</value>
+  </data>
+  <data name="Answer_131_Slot_0" xml:space="preserve">
+    <value>Vì sao lại như vậy?</value>
+  </data>
+  <data name="Text_132" xml:space="preserve">
+    <value>Vì Etramu, pháp sư của Arka, đã yểm phép để nó không rơi vào tay kẻ xấu. Nhưng có vẻ bạn chính là người xứng đáng!</value>
+  </data>
+  <data name="Answer_132_Slot_0" xml:space="preserve">
+    <value>Thật vậy sao!</value>
+  </data>
+  <data name="Text_133" xml:space="preserve">
+    <value>'Nhẫn Danh Dự' được tạo ra cùng lúc với cuốn tiên tri Secromicon, từ một kim loại không thể hủy hoại. Cả hai được coi là thánh vật, nhưng đã thất lạc từ khi bị lấy đi trong cuộc nổi loạn của phó chỉ huy Gaion.</value>
+  </data>
+  <data name="Answer_133_Slot_0" xml:space="preserve">
+    <value>Thật vậy sao!</value>
+  </data>
+  <data name="Text_134" xml:space="preserve">
+    <value>Giờ đã tìm thấy 'Nhẫn Danh Dự', bạn sẽ còn mạnh hơn nữa trên con đường chiến binh.</value>
+  </data>
+  <data name="Answer_134_Slot_0" xml:space="preserve">
+    <value>Tôi thấy mình mạnh hơn!</value>
+  </data>
+  <data name="Text_135" xml:space="preserve">
+    <value>Nếu muốn có sức mạnh mới, hãy nghe tôi thật kỹ. 'Viên Ngọc Cổ', vật được cho là ban sức mạnh mới cho chiến binh, đã được tìm thấy trên lục địa.</value>
+  </data>
+  <data name="Answer_135_Slot_0" xml:space="preserve">
+    <value>Tôi muốn nghe thêm.</value>
+  </data>
+  <data name="Text_136" xml:space="preserve">
+    <value>Với 'Viên Ngọc Cổ', bạn có thể làm chủ một khả năng mới. Việc này không dễ, nhưng bạn đã có được 'Nhẫn Danh Dự' nên có lẽ sẽ làm được.</value>
+  </data>
+  <data name="Answer_136_Slot_0" xml:space="preserve">
+    <value>Tôi cần làm gì?</value>
+  </data>
+  <data name="Text_137" xml:space="preserve">
+    <value>Nghe đồn có thể tìm thấy viên ngọc ở Tarkan và Icarus. Hãy cẩn thận với quái vật. Những con quái giữ viên ngọc chỉ phản ứng với người có khả năng đặc biệt.</value>
+  </data>
+  <data name="Answer_137_Slot_0" xml:space="preserve">
+    <value>Xin hãy kể lại câu chuyện lần nữa.</value>
+  </data>
+  <data name="Answer_137_Slot_1" xml:space="preserve">
+    <value>Vậy tôi sẽ thử!</value>
+  </data>
+  <data name="Answer_137_Slot_2" xml:space="preserve">
+    <value>Tôi chưa đủ tự tin.</value>
+  </data>
+  <data name="Text_138" xml:space="preserve">
+    <value>'Viên Ngọc Cổ' đang gọi bạn. Có nó trong tay, chắc chắn bạn sẽ có sức mạnh chưa từng cảm nhận, nhưng nhiều chiến binh khác cũng đang ráo riết tìm nó.</value>
+  </data>
+  <data name="Answer_138_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ mang 'Viên Ngọc Cổ' về.</value>
+  </data>
+  <data name="Text_139" xml:space="preserve">
+    <value>Vậy là bạn đã tìm thấy 'Viên Ngọc Cổ'. Sử sách ghi rằng viên ngọc này là máu khô của anh hùng 'Benelope', người đã chiến đấu trong cuộc chiến giữa các vị thần và quỷ Satan.</value>
+  </data>
+  <data name="Answer_139_Slot_0" xml:space="preserve">
+    <value>Hãy kể thêm cho tôi.</value>
+  </data>
+  <data name="Text_140" xml:space="preserve">
+    <value>Benelope thuộc dòng dõi hiệp sĩ. Sau khi thua trận, Benelope đã luyện những phép thuật và kỹ năng chiến đấu mới. Các kỹ năng đó được âm thầm truyền cho những chiến binh mang dòng máu hiệp sĩ để chống lại thế lực hùng mạnh của Kundun.</value>
+  </data>
+  <data name="Answer_140_Slot_0" xml:space="preserve">
+    <value>Vậy thì...</value>
+  </data>
+  <data name="Text_141" xml:space="preserve">
+    <value>Đúng vậy, dòng máu chiến binh đang chảy trong bạn. Vì thế, sức mạnh của Benelope sẽ được trao cho bạn qua Viên Ngọc Cổ.</value>
+  </data>
+  <data name="Answer_141_Slot_0" xml:space="preserve">
+    <value>Tôi đã được ban sức mạnh mới!</value>
+  </data>
+  <data name="Text_142" xml:space="preserve">
+    <value>Bạn đã có sức mạnh mới nhờ 'Nhẫn Danh Dự'. Nhưng có một điều bạn chưa biết.</value>
+  </data>
+  <data name="Answer_142_Slot_0" xml:space="preserve">
+    <value>Đó là gì?</value>
+  </data>
+  <data name="Text_143" xml:space="preserve">
+    <value>Có thể bạn sẽ có được sức mạnh mới. Báu vật huyền thoại 'Viên Ngọc Cổ', được coi là thánh vật cùng với 'Nhẫn Danh Dự', đang gọi bạn.</value>
+  </data>
+  <data name="Answer_143_Slot_0" xml:space="preserve">
+    <value>Thật khó tin!</value>
+  </data>
+  <data name="Text_144" xml:space="preserve">
+    <value>Lugard, Thần Ánh Sáng, muốn nhờ bạn một việc. Nhưng bạn chưa đủ điều kiện. Hãy quay lại khi mạnh hơn.</value>
+  </data>
+  <data name="Answer_144_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại khi mạnh hơn.</value>
+  </data>
+  <data name="Text_145" xml:space="preserve">
+    <value>Lugard, Thần Ánh Sáng, muốn nhờ bạn một việc. Nhưng bạn chưa đủ điều kiện. Hãy quay lại khi đã làm xong nhiệm vụ trước.</value>
+  </data>
+  <data name="Answer_145_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại khi làm xong.</value>
+  </data>
+  <data name="Text_146" xml:space="preserve">
+    <value>Bạn không đủ Zen. Hãy dâng 5.000.000 Zen cho Lugard để nhận nhiệm vụ này.</value>
+  </data>
+  <data name="Answer_146_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại khi sẵn sàng.</value>
+  </data>
+  <data name="Text_147" xml:space="preserve">
+    <value>Lugard, Thần Ánh Sáng, muốn nhờ bạn một việc.</value>
+  </data>
+  <data name="Answer_147_Slot_0" xml:space="preserve">
+    <value>Chuyện gì vậy?</value>
+  </data>
+  <data name="Text_148" xml:space="preserve">
+    <value>Lugard muốn bạn tìm những anh hùng chống lại mối đe dọa mới của Balgass đối với lục địa.</value>
+  </data>
+  <data name="Answer_148_Slot_0" xml:space="preserve">
+    <value>Nghe tiếp.</value>
+  </data>
+  <data name="Text_149" xml:space="preserve">
+    <value>Chúng tôi biết quân của Balgass đang tiến đánh lục địa qua Pháo Đài Sói, nhưng chưa ai hiểu rõ toàn bộ sự việc.</value>
+  </data>
+  <data name="Answer_149_Slot_0" xml:space="preserve">
+    <value>Nghe tiếp.</value>
+  </data>
+  <data name="Text_150" xml:space="preserve">
+    <value>Chúng tôi đang cố hiểu ý nghĩa của lòng tin mà Lugard dành cho chúng tôi, nhưng vẫn chật vật vì khả năng có hạn.</value>
+  </data>
+  <data name="Answer_150_Slot_0" xml:space="preserve">
+    <value>Nghe tiếp.</value>
+  </data>
+  <data name="Text_151" xml:space="preserve">
+    <value>Tôi tin bạn là người có thể giúp chúng tôi. Bạn có muốn cùng làm với chúng tôi không?</value>
+  </data>
+  <data name="Answer_151_Slot_0" xml:space="preserve">
+    <value>Nghe lại.</value>
+  </data>
+  <data name="Answer_151_Slot_1" xml:space="preserve">
+    <value>Nhận lời</value>
+  </data>
+  <data name="Answer_151_Slot_2" xml:space="preserve">
+    <value>Từ chối</value>
+  </data>
+  <data name="Text_152" xml:space="preserve">
+    <value>Muốn giúp chúng tôi, bạn phải chống lại quân của Balgass. Trước khi bắt đầu, tôi cần xem bạn có đủ mạnh cho nhiệm vụ không.</value>
+  </data>
+  <data name="Answer_152_Slot_0" xml:space="preserve">
+    <value>Nghe tiếp.</value>
+  </data>
+  <data name="Text_153" xml:space="preserve">
+    <value>Hãy tiêu diệt các quái vật Death Beam Knight, Hell Maine và Dark Phoenix đang thống trị Tarkan, Aida và Icarus, rồi mang về 3 vật làm chứng.</value>
+  </data>
+  <data name="Answer_153_Slot_0" xml:space="preserve">
+    <value>Kết thúc câu chuyện</value>
+  </data>
+  <data name="Text_154" xml:space="preserve">
+    <value>Chúc mừng, bạn đã hoàn thành nhiệm vụ. Đây là chút quà cho công sức của bạn.</value>
+  </data>
+  <data name="Answer_154_Slot_0" xml:space="preserve">
+    <value>Nghe tiếp.</value>
+  </data>
+  <data name="Text_155" xml:space="preserve">
+    <value>Balgass là mối đe dọa lớn vì đã bắt tay với Eresia, Nữ hoàng Tà thuật, và mang hiểm họa đó vào thế giới này</value>
+  </data>
+  <data name="Answer_155_Slot_0" xml:space="preserve">
+    <value>Nghe tiếp.</value>
+  </data>
+  <data name="Text_156" xml:space="preserve">
+    <value>Chúng tôi đoán Balgass đang mưu tính một mối đe dọa mới với lục địa bằng đội quân tà thuật.</value>
+  </data>
+  <data name="Answer_156_Slot_0" xml:space="preserve">
+    <value>Kết thúc câu chuyện</value>
+  </data>
+  <data name="Text_157" xml:space="preserve">
+    <value>Bạn không đủ tiền. Hãy dâng 7.000.000 Zen cho Lugard để nhận nhiệm vụ này.</value>
+  </data>
+  <data name="Answer_157_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại khi sẵn sàng.</value>
+  </data>
+  <data name="Text_158" xml:space="preserve">
+    <value>Chào mừng, giờ bạn đã thật sự sẵn sàng giúp chúng tôi.</value>
+  </data>
+  <data name="Answer_158_Slot_0" xml:space="preserve">
+    <value>Bạn cần giúp việc gì?</value>
+  </data>
+  <data name="Text_159" xml:space="preserve">
+    <value>Theo tin chúng tôi có, Balgass đã lập một nơi gọi là Doanh trại. 12 sứ giả của Lugard tin rằng đây là mối đe dọa mới của Balgass.</value>
+  </data>
+  <data name="Answer_159_Slot_0" xml:space="preserve">
+    <value>Nghe tiếp.</value>
+  </data>
+  <data name="Text_160" xml:space="preserve">
+    <value>Muốn biết chính xác về 'Doanh trại', phải có người vào tận nơi để ngăn quân của Balgass lớn mạnh thêm.</value>
+  </data>
+  <data name="Answer_160_Slot_0" xml:space="preserve">
+    <value>Nghe tiếp.</value>
+  </data>
+  <data name="Text_161" xml:space="preserve">
+    <value>May thay, sự che chở của Lugard có thể giúp tìm đường vào Doanh trại Balgass. Hãy vào đó, tiêu diệt quân lính và lấy tin chính xác. Bạn sẽ mang tin về chứ?</value>
+  </data>
+  <data name="Answer_161_Slot_0" xml:space="preserve">
+    <value>Nghe lại.</value>
+  </data>
+  <data name="Answer_161_Slot_1" xml:space="preserve">
+    <value>Nhận lời</value>
+  </data>
+  <data name="Answer_161_Slot_2" xml:space="preserve">
+    <value>Từ chối</value>
+  </data>
+  <data name="Text_162" xml:space="preserve">
+    <value>Hãy đến nghĩa địa phía bắc của Pháo Đài Sói và tìm người lính đã trốn khỏi Doanh trại Balgass. Phước lành của Lugard đã cho người lính ấy trí khôn. Người đó tự gọi mình là Lính Canh Người Sói.</value>
+  </data>
+  <data name="Answer_162_Slot_0" xml:space="preserve">
+    <value>Nghe tiếp.</value>
+  </data>
+  <data name="Text_163" xml:space="preserve">
+    <value>Lính Canh Người Sói sẽ đưa bạn đến Doanh trại Balgass. Hãy vào đó và tiêu diệt ít nhất 10 quái vật trong Doanh trại.</value>
+  </data>
+  <data name="Answer_163_Slot_0" xml:space="preserve">
+    <value>Kết thúc câu chuyện</value>
+  </data>
+  <data name="Text_164" xml:space="preserve">
+    <value>Bạn đã hoàn thành nhiệm vụ và trở về an toàn. Tôi rất quý công sức và ý chí mạnh mẽ của bạn.</value>
+  </data>
+  <data name="Answer_164_Slot_0" xml:space="preserve">
+    <value>Nói tiếp.</value>
+  </data>
+  <data name="Text_165" xml:space="preserve">
+    <value>Với tin tức mang về và số quái vật đã diệt, bạn đã giúp rất nhiều cho hòa bình của lục địa và Pháo Đài Sói.</value>
+  </data>
+  <data name="Answer_165_Slot_0" xml:space="preserve">
+    <value>Kết thúc câu chuyện</value>
+  </data>
+  <data name="Text_166" xml:space="preserve">
+    <value>Bạn chưa đủ điều kiện. Hãy gặp lính canh Marlon và quay lại khi đã đủ điều kiện cho nhiệm vụ.</value>
+  </data>
+  <data name="Answer_166_Slot_0" xml:space="preserve">
+    <value>Kết thúc câu chuyện.</value>
+  </data>
+  <data name="Text_167" xml:space="preserve">
+    <value>Bạn không đủ tiền. Hãy dâng 10.000.000 Zen cho Lugard để nhận nhiệm vụ này.</value>
+  </data>
+  <data name="Answer_167_Slot_0" xml:space="preserve">
+    <value>Tôi sẽ quay lại khi sẵn sàng.</value>
+  </data>
+  <data name="Text_168" xml:space="preserve">
+    <value>Lòng can đảm tiên phong của bạn đã cho tất cả chúng tôi niềm hy vọng lớn.</value>
+  </data>
+  <data name="Answer_168_Slot_0" xml:space="preserve">
+    <value>Nghe tiếp.</value>
+  </data>
+  <data name="Text_169" xml:space="preserve">
+    <value>Balgass đã ẩn mình ở một nơi riêng để hồi phục thân thể mệt mỏi.</value>
+  </data>
+  <data name="Answer_169_Slot_0" xml:space="preserve">
+    <value>Nghe tiếp.</value>
+  </data>
+  <data name="Text_170" xml:space="preserve">
+    <value>Để hoàn thành sứ mệnh Lugard giao, phải tìm ra đúng nơi Balgass đang ở và tiêu diệt đội quân đang luyện tập.</value>
+  </data>
+  <data name="Answer_170_Slot_0" xml:space="preserve">
+    <value>Nghe tiếp.</value>
+  </data>
+  <data name="Text_171" xml:space="preserve">
+    <value>Nhiệm vụ cuối cùng mà Lugard giao là một thử thách lớn và khó khăn. Bạn vẫn muốn làm chứ?</value>
+  </data>
+  <data name="Answer_171_Slot_0" xml:space="preserve">
+    <value>Nghe lại.</value>
+  </data>
+  <data name="Answer_171_Slot_1" xml:space="preserve">
+    <value>Nhận lời</value>
+  </data>
+  <data name="Answer_171_Slot_2" xml:space="preserve">
+    <value>Từ chối</value>
+  </data>
+  <data name="Text_172" xml:space="preserve">
+    <value>Hãy vào bên trong qua cánh cửa ở rìa phía bắc của Doanh trại Balgass. Chúng tôi sẽ chuẩn bị sẵn từ trước.</value>
+  </data>
+  <data name="Answer_172_Slot_0" xml:space="preserve">
+    <value>Kết thúc câu chuyện</value>
+  </data>
+  <data name="Text_173" xml:space="preserve">
+    <value>Chúc mừng, bạn đã vượt qua thử thách cuối cùng của Lugard. Từ nay phước lành của Lugard sẽ theo bạn khắp nơi.</value>
+  </data>
+  <data name="Answer_173_Slot_0" xml:space="preserve">
+    <value>Nghe tiếp.</value>
+  </data>
+  <data name="Text_174" xml:space="preserve">
+    <value>Công sức của bạn đã giữ được hòa bình cho lục địa và Pháo Đài Sói trước mối đe dọa mới của Balgass. Tôi vô cùng biết ơn bạn.</value>
+  </data>
+  <data name="Answer_174_Slot_0" xml:space="preserve">
+    <value>Kết thúc câu chuyện</value>
   </data>
 </root>

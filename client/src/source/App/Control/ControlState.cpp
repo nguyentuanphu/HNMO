@@ -339,7 +339,12 @@ json NpcQuestState()
     for (int answer = 0; answer < entry.numAnswer; ++answer)
     {
         json described;
-        described["text"] = Core::Text::ToUtf8(g_lpszDialogAnswer[answer][0]);
+        std::wstring answerText = g_lpszDialogAnswer[answer][0];
+        for (int row = 1; row < NUM_LINE_DA && g_lpszDialogAnswer[answer][row][0] != 0; ++row)
+        {
+            answerText += std::wstring(L" ") + g_lpszDialogAnswer[answer][row];
+        }
+        described["text"] = Core::Text::ToUtf8(answerText.c_str());
         switch (entry.answers[answer].returnCode)
         {
         case 1:

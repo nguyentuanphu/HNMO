@@ -1864,7 +1864,7 @@
     <value>Cash-Shop</value>
   </data>
   <data name="CashShopCatalogDescription" xml:space="preserve">
-    <value>Der Spielclient zeigt die Pakete, Namen, Preise und Laufzeiten aus seinem eigenen Cash-Shop-Skript an. Hier bearbeiten Sie die Serverseite davon: welche Pakete zum Verkauf stehen, welche Gegenstände geliefert und welche Preise berechnet werden. Pakete und Produkte werden über die Nummern des Client-Skripts identifiziert, halten Sie sie daher identisch mit dem Skript der konfigurierten Version; ein abweichender Preis wird vom Client nicht angezeigt.</value>
+    <value>Der Spielclient zeigt die Pakete, Namen und Laufzeiten aus seinem eigenen Cash-Shop-Skript an, mit den Preisen und Coins, die Sie hier festlegen. Hier bearbeiten Sie die Serverseite davon: welche Pakete zum Verkauf stehen, welche Gegenstände geliefert und welche Preise berechnet werden. Pakete und Produkte werden über die Nummern des Client-Skripts identifiziert, halten Sie sie daher identisch mit dem Skript der konfigurierten Version.</value>
   </data>
   <data name="CashShopNotConfigured" xml:space="preserve">
     <value>Der Cash-Shop ist nicht konfiguriert. Installieren Sie das Konfigurationsupdate 'Cash-Shop hinzufügen', um den Katalog des Spielclients hinzuzufügen.</value>
@@ -2984,5 +2984,11 @@
   </data>
   <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
     <value>Arena benötigt eine weitere aktive Season: Season 6.3, Season 9 oder Classic. Verknüpfe dein HNMO-Hub-Konto (Google), um mehrere Seasons kostenlos gleichzeitig zu starten.</value>
+  </data>
+  <data name="SocketCountTable" xml:space="preserve">
+    <value>Tabelle der Sockelanzahl</value>
+  </data>
+  <data name="SocketCountTableHint" xml:space="preserve">
+    <value>Bestimmt die Sockelanzahl der Sockelgegenstände, die diese Gruppe fallen lässt, auch über die drei eines normalen Drops hinaus, bis zur maximalen Sockelanzahl des Gegenstands. Leer bedeutet, dass die Tabelle des Gegenstands gilt.</value>
   </data>
 </root>

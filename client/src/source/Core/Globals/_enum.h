@@ -1152,8 +1152,6 @@ enum
     MODEL_SWORD_34_RIGHT,
     MODEL_SWORD_35_LEFT,
     MODEL_SWORD_35_RIGHT,
-    MODEL_SWORD_38_LEFT,
-    MODEL_SWORD_38_RIGHT,
     MODEL_SWORD_35_WING,
     MODEL_WOLF_HEAD_EFFECT,
     MODEL_ARMORINVEN_60,
@@ -1179,6 +1177,10 @@ enum
     MODEL_WINDSPIN01,
     MODEL_WINDSPIN02,
     MODEL_WINDSPIN03,
+
+    // New models go here: a new one further up changes the number of every model after it.
+    MODEL_SWORD_38_LEFT,
+    MODEL_SWORD_38_RIGHT,
 
     MODEL_SKILL_END
 };

@@ -19,6 +19,28 @@ using HNMO.Persistence;
 internal static class TemporaryStorageReturner
 {
     /// <summary>
+    /// Ends the crafting dialog of the player, if there was one: removes the backup of the inventory and returns the
+    /// items which are left in the temporary storage. During a trade it does nothing, both belong to the trade then.
+    /// </summary>
+    /// <remarks>
+    /// The backup only guards a disconnect while the dialog is open. Kept beyond, a disconnect would roll the inventory
+    /// back to the moment the dialog was opened, losing or duplicating everything since. So it's removed before the
+    /// items are returned.
+    /// </remarks>
+    /// <param name="player">The player.</param>
+    /// <returns>The task.</returns>
+    public static async ValueTask EndDialogAsync(Player player)
+    {
+        if (player.TradingPartner is not null)
+        {
+            return;
+        }
+
+        player.BackupInventory = null;
+        await ReturnAfterDialogAsync(player).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Returns the items which are left in the temporary storage after a crafting dialog was closed, and tells the
     /// client about it. Without that, they would be hidden from the player until the next login.
     /// </summary>

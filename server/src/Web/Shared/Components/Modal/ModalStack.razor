@@ -1,7 +1,9 @@
 @using HelpResources = HNMO.Web.Shared.Properties.Resources
 @using HNMO.Web.Shared.Services
+@using Microsoft.JSInterop
 @inject ModalService ModalService
-@implements IDisposable
+@inject IJSRuntime JSRuntime
+@implements IAsyncDisposable
 
 @* Renders the opened modals of the ModalContainer. *@
 @{
@@ -16,7 +18,7 @@
             @* backdrop before modal so modal stacks on top by default *@
             @* z-index stays inline: it is data (the stack depth), not static styling. *@
             <div class="modal-backdrop fade show" style="z-index: @GetBackdropZIndex(i)" @onclick="HandleBackdropClickAsync"></div>
-            <div class="modal fade d-block show" tabindex="-1" role="dialog" style="z-index: @GetModalZIndex(i)" @ref="_modalRef">
+            <div class="modal fade d-block show" tabindex="-1" role="dialog" style="z-index: @GetModalZIndex(i)" @onkeydown="this.HandleKeyDownAsync" @ref="_modalRef">
                 <div class="modal-dialog @GetSizeClass(state)" role="document">
                     <div class="modal-content">
                         @if (state.Options?.HideHeader != true)
@@ -51,6 +53,7 @@
     // All stacked modals share one field, so after each render it references the
     // topmost modal, which is the one that should receive focus.
     private ElementReference _modalRef;
+    private IJSObjectReference? _jsModule;
     private int _visibleCount;
 
     /// <inheritdoc />
@@ -69,10 +72,29 @@
         var visibleCount = this.ModalService.States.Count;
         if (visibleCount > 0 && visibleCount > this._visibleCount)
         {
+            await this.InvokeModalJsAsync("saveOpener").ConfigureAwait(true);
             await this._modalRef.FocusAsync();
+        }
+        else if (visibleCount < this._visibleCount)
+        {
+            await this.InvokeModalJsAsync("restoreOpener").ConfigureAwait(true);
         }
 
         this._visibleCount = visibleCount;
+    }
+
+    private async Task InvokeModalJsAsync(string identifier)
+    {
+        try
+        {
+            this._jsModule ??= await this.JSRuntime.InvokeAsync<IJSObjectReference>(
+                "import",
+                "./_content/HNMO.Web.Shared/Components/Modal/ModalStack.razor.js").ConfigureAwait(true);
+            await this._jsModule.InvokeVoidAsync(identifier).ConfigureAwait(true);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
     }
 
     private static string GetSizeClass(ModalService.ModalState state)
@@ -119,6 +141,29 @@
         return result;
     }
 
+    private async Task HandleKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && this.ModalService.Current?.Options?.DisableBackgroundCancel != true)
+        {
+            var hasOpenList = false;
+            try
+            {
+                this._jsModule ??= await this.JSRuntime.InvokeAsync<IJSObjectReference>(
+                    "import",
+                    "./_content/HNMO.Web.Shared/Components/Modal/ModalStack.razor.js").ConfigureAwait(true);
+                hasOpenList = await this._jsModule.InvokeAsync<bool>("hasOpenListOrPicker").ConfigureAwait(true);
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+
+            if (!hasOpenList)
+            {
+                await this.DismissAsync(this.ModalService.Current?.Instance).ConfigureAwait(true);
+            }
+        }
+    }
+
     private Task HandleBackdropClickAsync()
     {
         if (this.ModalService.Current?.Options?.DisableBackgroundCancel != true)
@@ -140,8 +185,18 @@
     }
 
     /// <inheritdoc />
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         this.ModalService.StateChanged -= this.OnStateChanged;
+        if (this._jsModule is not null)
+        {
+            try
+            {
+                await this._jsModule.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
     }
 }

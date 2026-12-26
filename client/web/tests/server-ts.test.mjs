@@ -74,6 +74,12 @@ const MIGRATED_PAIRS = [
     kind: 'razor',
   },
   {
+    ts: 'server/src/Web/Shared/Components/Modal/ModalStack.razor.ts',
+    js: 'server/src/Web/Shared/Components/Modal/ModalStack.razor.js',
+    config: 'server/src/Web/tsconfig.razor.json',
+    kind: 'razor',
+  },
+  {
     ts: 'server/src/Web/Shared/Components/TerrainEditor/TerrainEditor.razor.ts',
     js: 'server/src/Web/Shared/Components/TerrainEditor/TerrainEditor.razor.js',
     config: 'server/src/Web/tsconfig.razor.json',
@@ -100,6 +106,12 @@ const MIGRATED_PAIRS = [
   {
     ts: 'server/src/Web/AdminPanel/Scripts/createHostAccount.ts',
     js: 'server/src/Web/AdminPanel/wwwroot/js/createHostAccount.js',
+    config: 'server/src/Web/tsconfig.admin-scripts.json',
+    kind: 'admin-script',
+  },
+  {
+    ts: 'server/src/Web/AdminPanel/Scripts/fold-details.ts',
+    js: 'server/src/Web/AdminPanel/wwwroot/js/fold-details.js',
     config: 'server/src/Web/tsconfig.admin-scripts.json',
     kind: 'admin-script',
   },
@@ -240,6 +252,7 @@ test('server Web TypeScript configs pass strict --noEmit and Map tsconfig exclud
     'AdminPanel/Scripts/auth.ts',
     'AdminPanel/Scripts/clipboard.ts',
     'AdminPanel/Scripts/createHostAccount.ts',
+    'AdminPanel/Scripts/fold-details.ts',
   ]);
   assert.equal('include' in adminScriptsConfig, false);
 });
