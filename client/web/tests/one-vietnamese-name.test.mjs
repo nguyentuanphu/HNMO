@@ -460,8 +460,8 @@ test('each game entity keeps one consistent Vietnamese name across game data and
     for (const c of canonList) {
       if (c.en.length >= fullEn.length) continue;
       if (EXCEPTIONS.has(c.en)) continue;
-      // In Game.vi.resx, "gemstone will give more power." is the second half of "of Jewel of Harmony, orignal" (which already contains "đá nguyên thủy").
-      if (c.en === 'Gemstone' && src === 'client/Game.vi.resx' && fullEn === 'gemstone will give more power.') continue;
+      // "gemstone will give more power." is the second half of "of Jewel of Harmony, orignal" (which already contains "Đá Nguyên Thủy").
+      if (c.en === 'Gemstone' && fullEn === 'gemstone will give more power.') continue;
       if (c.rx.test(fullEn) && !fullViLower.includes(c.viLower)) {
         unexpected.push(`[${c.kind}] '${c.en}' -> expected '${c.vi}' | ${src}: ${JSON.stringify(fullEn)} => ${JSON.stringify(fullVi)}`);
       }
@@ -489,6 +489,8 @@ test('approved one-name Vietnamese fixes stay consistent across resources and we
   assert.equal(viJson['Packed Gemstone'], 'Gói Đá Nguyên Thủy');
   assert.equal(viJson['Refine Gemstone'], 'Tinh luyện Đá Nguyên Thủy');
   assert.equal(viJson['Too many Gemstones'], 'Bạn đã bỏ vào nhiều Đá Nguyên Thủy quá');
+  assert.equal(viJson['of Jewel of Harmony, orignal'], 'của Đá Tạo Hóa: Đá Nguyên Thủy');
+  assert.equal(viJson['gemstone will give more power.'], 'sẽ cho thêm sức mạnh.');
   assert.equal(viJson['Wing of Ruin Attack PowUp'], 'Tăng công Cánh Tàn Phá');
   assert.equal(viJson['Wing of Ruin Defense PowUp'], 'Tăng thủ Cánh Tàn Phá');
 
