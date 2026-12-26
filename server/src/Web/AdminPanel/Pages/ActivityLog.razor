@@ -195,7 +195,7 @@ else if (this._configuration is { } c)
                     </select>
                 </div>
                 <div class="col-md-auto">
-                    <button type="button" class="btn btn-outline-secondary" id="al-cleanup-preview" disabled="@(this._isPreviewing || this._isCleaning)" @onclick="this.PreviewCleanupAsync">
+                    <button type="button" class="btn btn-outline-secondary" id="al-cleanup-preview" title="@L("Count eligible old archived rows and estimate space", "Đếm số dòng lưu trữ cũ đủ điều kiện và ước tính dung lượng")" disabled="@(this._isPreviewing || this._isCleaning)" @onclick="this.PreviewCleanupAsync">
                         @(this._isPreviewing ? L("Checking...", "Đang kiểm tra...") : L("Preview", "Xem trước"))
                     </button>
                 </div>
@@ -229,7 +229,7 @@ else if (this._configuration is { } c)
                             <input type="text" class="form-control" id="al-cleanup-confirm" placeholder="@L("CLEANUP", "DONDEP")" @bind="this._cleanupConfirmText" @bind:event="oninput" />
                         </div>
                         <div class="col-md-auto">
-                            <button type="button" class="btn btn-danger" id="al-cleanup-run" disabled="@(!this.CanRunCleanup)" @onclick="this.RunCleanupAsync">
+                            <button type="button" class="btn btn-danger" id="al-cleanup-run" title="@L("Back up eligible rows to save/backups, verify, and delete in small batches", "Sao lưu các dòng đủ điều kiện vào save/backups, kiểm tra lại rồi xoá theo từng lô nhỏ")" disabled="@(!this.CanRunCleanup)" @onclick="this.RunCleanupAsync">
                                 @(this._isCleaning ? L("Backing up & deleting...", "Đang sao lưu & xoá...") : L("Back up and delete", "Sao lưu và xoá"))
                             </button>
                         </div>

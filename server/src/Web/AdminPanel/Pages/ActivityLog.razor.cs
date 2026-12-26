@@ -16,6 +16,7 @@ using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -64,7 +65,7 @@ public partial class ActivityLog : ComponentBase
     private ILogger<ActivityLog> Logger { get; set; } = null!;
 
     [Inject]
-    private IHostSettingsService HostSettingsService { get; set; } = null!;
+    private IServiceProvider ServiceProvider { get; set; } = null!;
 
     private bool IsCleanupConfirmed
     {
@@ -336,7 +337,9 @@ public partial class ActivityLog : ComponentBase
             }
 
             var season = HnmoSeasonInstance.Describe(HnmoSeasonInstance.Current).DisplayName;
-            var saveDir = Path.GetDirectoryName(Path.GetFullPath(this.HostSettingsService.SettingsFilePath)) ?? ".";
+            var settingsFile = this.ServiceProvider.GetService<IHostSettingsService>()?.SettingsFilePath
+                ?? Path.Combine("save", "hnmo-settings.json");
+            var saveDir = Path.GetDirectoryName(Path.GetFullPath(settingsFile)) ?? ".";
             var backupDir = Path.Combine(saveDir, "backups");
             var result = await cleanup.CleanupArchivedActivityAsync(season, backupDir, this._cleanupOlderThanDays).ConfigureAwait(true);
             this._lastCleanupResult = result;

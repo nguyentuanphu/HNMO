@@ -402,9 +402,13 @@ public sealed class ArchivedActivityCleanupPostgresTests
         return (dbName, connStr);
     }
 
-    private Task DropDisposableDbAsync(string dbName)
-        => this.ExecMaintenanceAsync(
-            $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{dbName}' AND pid <> pg_backend_pid(); DROP DATABASE IF EXISTS \"{dbName}\";");
+    private async Task DropDisposableDbAsync(string dbName)
+    {
+        await this.ExecMaintenanceAsync(
+            $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{dbName}' AND pid <> pg_backend_pid();").ConfigureAwait(false);
+        await this.ExecMaintenanceAsync(
+            $"DROP DATABASE IF EXISTS \"{dbName}\";").ConfigureAwait(false);
+    }
 
     private async Task ExecMaintenanceAsync(string sql)
     {
