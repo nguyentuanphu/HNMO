@@ -1041,4 +1041,6 @@
   <data name="HolidayBoxContentsUpdatePlugInSeason6_Description" xml:space="preserve"><value>Thêm tỉ lệ rớt mặc định cho các hộp quà lễ hội còn trống, pháo hoa, túi may mắn, Quà tặng GM và hộp Season 9.</value></data>
   <data name="HolidayBoxContentsUpdatePlugInClassic_Name" xml:space="preserve"><value>Nội dung hộp quà lễ hội (Cổ điển 0.97d)</value></data>
   <data name="HolidayBoxContentsUpdatePlugInClassic_Description" xml:space="preserve"><value>Thêm tỉ lệ rớt mặc định cho các hộp quà Cổ điển còn trống (Pháo hoa và Nhành Ô-liu).</value></data>
+  <data name="PandoraPickRepairMaxDurabilityUpdatePlugIn_Name" xml:space="preserve"><value>Độ bền sửa tối đa của Cuốc Pandora (255)</value></data>
+  <data name="PandoraPickRepairMaxDurabilityUpdatePlugIn_Description" xml:space="preserve"><value>Tăng giới hạn độ bền sửa Cuốc Pandora từ 120 lên 255 trong cài đặt sự kiện Season 6 để khớp với độ bền cuốc mới, đồng thời giữ nguyên mọi giá trị riêng do chủ server chọn.</value></data>
 </root>

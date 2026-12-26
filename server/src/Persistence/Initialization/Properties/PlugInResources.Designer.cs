@@ -1592,5 +1592,11 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized HolidayBoxContentsUpdatePlugInClassic_Description text.</summary>
         public static string HolidayBoxContentsUpdatePlugInClassic_Description => ResourceManager.GetString("HolidayBoxContentsUpdatePlugInClassic_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized PandoraPickRepairMaxDurabilityUpdatePlugIn_Name text.</summary>
+        public static string PandoraPickRepairMaxDurabilityUpdatePlugIn_Name => ResourceManager.GetString("PandoraPickRepairMaxDurabilityUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized PandoraPickRepairMaxDurabilityUpdatePlugIn_Description text.</summary>
+        public static string PandoraPickRepairMaxDurabilityUpdatePlugIn_Description => ResourceManager.GetString("PandoraPickRepairMaxDurabilityUpdatePlugIn_Description", resourceCulture)!;
     }
 }
