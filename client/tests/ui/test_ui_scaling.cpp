@@ -1026,7 +1026,7 @@ TEST_CASE("GameConfig Save persists UI Locale only when explicitly chosen [confi
     {
         wchar_t buffer[64]{};
         GetPrivateProfileStringW(CfgSections::CfgSectionUI, CfgKeys::CfgKeyUILocale, L"<missing>", buffer,
-                                 static_cast<DWORD>(std::size(buffer)), config.GetConfigPath().c_str());
+                                 static_cast<DWORD>(std::size(buffer)), config.GetConfigPath().wstring().c_str());
         return buffer;
     };
 
