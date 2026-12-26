@@ -16,7 +16,7 @@ public sealed class AccountLoginCaseConflictException : InvalidOperationExceptio
 
     /// <summary>Localized Vietnamese error explaining why login and coin actions are refused.</summary>
     public const string DefaultMessageVi =
-        "Tên đăng nhập này đang trùng với một tài khoản khác chỉ khác chữ hoa/thường. Vui lòng liên hệ chủ máy chủ đổi tên thủ công một tài khoản trong Trang Quản Trị trước khi đăng nhập hoặc giao dịch coin.";
+        "Tên đăng nhập này đang trùng với một tài khoản khác chỉ khác chữ hoa/thường. Vui lòng liên hệ chủ server đổi tên thủ công một tài khoản trong Trang Quản Trị trước khi đăng nhập hoặc giao dịch coin.";
 
     /// <summary>Initializes a new instance of the <see cref="AccountLoginCaseConflictException"/> class.</summary>
     /// <param name="loginName">The normalized or requested login name (never exposed into untrusted server logs).</param>

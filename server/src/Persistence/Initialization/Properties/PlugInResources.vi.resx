@@ -981,7 +981,7 @@
   <data name="FixCrywolfGateTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Sửa lối vào Pháo Đài Sói ở Thung lũng Loren</value></data>
   <data name="FixCrywolfGateTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Cho phép đi qua lối vào phía nam của cổng sang Pháo Đài Sói ở Thung lũng Loren, là lối người chơi dùng ngoài giờ Công Thành Chiến. Lối vào phía bắc và mọi ô khác được giữ nguyên.</value></data>
   <data name="AddIllusionTempleArenaMonstersUpdatePlugIn_Name" xml:space="preserve"><value>Ngôi Đền Ảo Ảnh: bổ sung quái đấu trường còn thiếu của đền 5 và 6</value></data>
-  <data name="AddIllusionTempleArenaMonstersUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung quái đấu trường của Ngôi Đền Ảo Ảnh 6 và biến thể thứ ba của đền 5 để người chơi kiếm được điểm kỹ năng tại đó. Các điểm xuất hiện do chủ máy chủ đã chỉnh sửa được giữ nguyên.</value></data>
+  <data name="AddIllusionTempleArenaMonstersUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung quái đấu trường của Ngôi Đền Ảo Ảnh 6 và biến thể thứ ba của đền 5 để người chơi kiếm được điểm kỹ năng tại đó. Các điểm xuất hiện do chủ server đã chỉnh sửa được giữ nguyên.</value></data>
   <data name="FlameOfCondorDropLevelUpdatePlugIn_Name" xml:space="preserve"><value>Ngọn lửa thần điêu rơi tại Doanh trại Balgass</value></data>
   <data name="FlameOfCondorDropLevelUpdatePlugIn_Description" xml:space="preserve"><value>Cho phép Ngọn lửa thần điêu rơi từ quái ở Doanh trại Balgass. Trước đây cấp rơi của vật phẩm cao hơn cấp của quái nên không bao giờ rơi. Cấp rơi do bạn tự chỉnh được giữ nguyên.</value></data>
   <data name="SealItemDropRateUpdatePlugIn_Name" xml:space="preserve"><value>Tỉ lệ rơi vật phẩm của Con dấu của cải và Dấu ấn thần thánh</value></data>
@@ -998,6 +998,8 @@
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Chuyển đổi một lần các dòng hoàn hảo đã chọn trong quy tắc đã lưu, vì chọn dòng nào giờ ra đúng dòng đó. Vật phẩm mới vẫn có các dòng như trước.</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Name" xml:space="preserve"><value>Sửa tên tiếng Việt</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Description" xml:space="preserve"><value>Đổi tên tiếng Việt của vật phẩm, quái vật, bản đồ và dữ liệu khác sang tên đã sửa. Tên do bạn tự đổi được giữ nguyên.</value></data>
+  <data name="DropGroupDescriptionsUpdatePlugIn_Name" xml:space="preserve"><value>Dịch mô tả nhóm rơi vật phẩm mặc định</value></data>
+  <data name="DropGroupDescriptionsUpdatePlugIn_Description" xml:space="preserve"><value>Thay thế mô tả nhóm rơi vật phẩm tiếng Anh còn sót từ các bản cập nhật cũ sang văn bản tài nguyên đã dịch. Mô tả do chủ server tự sửa được giữ nguyên.</value></data>
   <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>Quái của mười nhiệm vụ</value></data>
   <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>Mười nhiệm vụ của Nữ Binh Tiên yêu cầu đúng loại quái và đúng số lượng (Summoner cấp 15 đến 25; cấp 80 đến 100, 141 đến 160 và 206 đến 209). Nhiệm vụ chủ máy đã đổi được giữ nguyên.</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>Bộ trang bị, thưởng nhiệm vụ và ghép đồ theo dữ liệu gốc</value></data>

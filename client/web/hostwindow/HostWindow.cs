@@ -472,7 +472,7 @@ internal sealed partial class HostWindow : Window
         this._restartIn.ItemsSource = new[] { this.T("in 5 minutes", "sau 5 phút"), this.T("in 10 minutes", "sau 10 phút"), this.T("in 30 minutes", "sau 30 phút") };
         this._restartIn.SelectedIndex = selected;
         this._playerSearch.PlaceholderText = this.T("Search player…", "Tìm người chơi…");
-        this._footer.Text = TrayState.DeveloperCreditText(this.Language) + this.T(" · HNMO Developments only develops the software; this server is run by its host.", " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.");
+        this._footer.Text = TrayState.DeveloperCreditText(this.Language) + this.T(" · HNMO Developments only develops the software; this server is run by its host.", " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.");
         Ui.Style(this._english, this.Language == "vi" ? ButtonKind.Normal : ButtonKind.Primary, this._theme);
         Ui.Style(this._vietnamese, this.Language == "vi" ? ButtonKind.Primary : ButtonKind.Normal, this._theme);
         this.ShowHubLink(this._hubLinked, this._hubEmail);

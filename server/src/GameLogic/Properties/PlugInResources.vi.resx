@@ -2513,7 +2513,7 @@
     <value>Facebook</value>
   </data>
   <data name="VipPlugIn_Name" xml:space="preserve"><value>Gói VIP</value></data>
-  <data name="VipPlugIn_Description" xml:space="preserve"><value>Gói VIP có thời hạn, tăng kinh nghiệm và Zen, cùng quà xu hằng ngày. Chỉ hoạt động khi chủ máy chủ bật.</value></data>
+  <data name="VipPlugIn_Description" xml:space="preserve"><value>Gói VIP có thời hạn, tăng kinh nghiệm và Zen, cùng quà xu hằng ngày. Chỉ hoạt động khi chủ server bật.</value></data>
   <data name="UnpaidCoinGrantsPlugIn_Name" xml:space="preserve">
     <value>Trả bù coin chưa trả được</value>
   </data>

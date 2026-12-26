@@ -47,8 +47,8 @@ const strings = {
     stripe: 'Thẻ Stripe thử nghiệm',
     returned: 'Đã quay lại từ trang Stripe test. Cần xác nhận thanh toán có chữ ký trước khi cộng coin.',
     cancelled: 'Đã hủy thanh toán Stripe thử nghiệm.',
-    pending: 'Gửi mã thử cho chủ máy chủ để mô phỏng xác nhận.',
-    credited: 'Chủ máy chủ đã xác nhận coin thử.',
+    pending: 'Gửi mã thử cho chủ server để mô phỏng xác nhận.',
+    credited: 'Chủ server đã xác nhận coin thử.',
   },
 };
 

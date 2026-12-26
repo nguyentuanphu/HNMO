@@ -9,6 +9,8 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.Interfaces;
+using HNMO.Persistence.Initialization.Properties;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -82,7 +84,7 @@ public class AddRenaItemUpdatePlugIn : UpdatePlugInBase
             dropItemGroup.SetGuid(ItemGroup, ItemNumber);
             dropItemGroup.PossibleItems.Add(itemDefinition);
             dropItemGroup.Chance = 0.01; // 1 Percent
-            dropItemGroup.Description = "The drop item group for Rena";
+            dropItemGroup.Description = LocalizedString.FromResource(() => DropGroupDescriptions.TheDropItemGroupForRena);
             dropItemGroup.MinimumMonsterLevel = 30;
             dropItemGroup.MaximumMonsterLevel = 255;
             gameConfiguration.DropItemGroups.Add(dropItemGroup);
