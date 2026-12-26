@@ -1262,4 +1262,10 @@ Mở rộng hành trang: {18}</value>
   <data name="CastleSeniorMixBoxNotEmpty" xml:space="preserve">
     <value>Hãy lấy hết vật phẩm ra khỏi ô ghép của Castle Senior trước.</value>
   </data>
+  <data name="InventoryExtensionLimitReached" xml:space="preserve">
+    <value>Hành trang của bạn đã mở rộng tới mức tối đa.</value>
+  </data>
+  <data name="VaultAlreadyExtended" xml:space="preserve">
+    <value>Kho đồ của bạn đã được mở rộng rồi.</value>
+  </data>
 </root>
