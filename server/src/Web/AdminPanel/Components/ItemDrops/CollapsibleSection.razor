@@ -1,34 +1,52 @@
-<div class="card mb-3">
-    <div class="card-header d-flex align-items-center collapsible-section__header" role="button"
-         aria-expanded="@this._isExpanded" @onclick="this.Toggle">
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
+<details class="card mb-3" id="@this.StorageKey" open="@this._isExpanded" @ref="this._details" @ontoggle="this.OnNativeToggleAsync">
+    <summary class="card-header d-flex align-items-center text-start px-3 py-2 collapsible-section__header"
+             style="cursor: pointer; list-style: none;"
+             aria-expanded="@(this._isExpanded ? "true" : "false")"
+             title="@(this._isExpanded ? HNMO.Web.AdminPanel.Components.EasyForm.EventText.L("Collapse section", "Thu gọn mục") : HNMO.Web.AdminPanel.Components.EasyForm.EventText.L("Expand section", "Mở rộng mục"))"
+             @onclick="this.ToggleAsync"
+             @onclick:preventDefault="true">
         <span class="oi @(this._isExpanded ? "oi-chevron-bottom" : "oi-chevron-right") me-2" aria-hidden="true"></span>
-        <h5 class="mb-0 flex-grow-1">@this.Title</h5>
+        <span class="h5 mb-0 flex-grow-1" id="@(string.IsNullOrWhiteSpace(this.StorageKey) ? null : $"{this.StorageKey}-title")">@this.Title</span>
         @if (this.Badge is not null)
         {
             <span class="badge bg-secondary">@this.Badge</span>
         }
-    </div>
-    @if (this._isExpanded)
-    {
-        <div class="card-body">
+    </summary>
+    <div class="card-body" hidden="@(this._isExpanded ? null : "until-found")">
+        @if (!this.DeferUntilFirstOpen || this._hasEverExpanded)
+        {
             @if (!string.IsNullOrWhiteSpace(this.Description))
             {
                 <p class="text-muted small">@this.Description</p>
             }
             @this.ChildContent
-        </div>
-    }
-</div>
+        }
+    </div>
+</details>
 
 @code {
     private bool _isExpanded;
+    private bool _hasEverExpanded;
     private bool _initialized;
+    private ElementReference _details;
+    private IJSObjectReference? _foldModule;
 
     /// <summary>
     /// Gets or sets the title.
     /// </summary>
     [Parameter]
     public string Title { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets an optional stable key for persisting the collapsed state.
+    /// </summary>
+    [Parameter]
+    public string? StorageKey { get; set; }
 
     /// <summary>
     /// Gets or sets the description which is shown above the content.
@@ -49,6 +67,18 @@
     public bool InitiallyExpanded { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the section must stay open (e.g. warning or unsaved changes).
+    /// </summary>
+    [Parameter]
+    public bool ForceExpanded { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether heavy content waits until the first open, then stays rendered.
+    /// </summary>
+    [Parameter]
+    public bool DeferUntilFirstOpen { get; set; }
+
+    /// <summary>
     /// Gets or sets the content.
     /// </summary>
     [Parameter]
@@ -58,15 +88,121 @@
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
+        var shouldForce = this.ForceExpanded || this.MatchesFragment();
         if (!this._initialized)
         {
-            this._isExpanded = this.InitiallyExpanded;
+            this._isExpanded = this.InitiallyExpanded || shouldForce;
             this._initialized = true;
+        }
+        else if (shouldForce && !this._isExpanded)
+        {
+            this._isExpanded = true;
+        }
+
+        if (this._isExpanded)
+        {
+            this._hasEverExpanded = true;
         }
     }
 
-    private void Toggle()
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || this.ForceExpanded || this.MatchesFragment())
+        {
+            return;
+        }
+
+        try
+        {
+            var saved = await this.JSRuntime.InvokeAsync<string?>("localStorage.getItem", this.BuildKey()).ConfigureAwait(true);
+            if (saved == "open" || saved == "closed")
+            {
+                var expanded = saved == "open";
+                if (expanded != this._isExpanded)
+                {
+                    this._isExpanded = expanded;
+                    this.StateHasChanged();
+                }
+            }
+        }
+        catch
+        {
+            // Ignore when JS interop or storage is unavailable (e.g., unit tests).
+        }
+    }
+
+    private bool MatchesFragment()
+    {
+        if (string.IsNullOrWhiteSpace(this.StorageKey))
+        {
+            return false;
+        }
+
+        try
+        {
+            var fragment = new Uri(this.NavigationManager.Uri, UriKind.Absolute).Fragment.TrimStart('#');
+            return string.Equals(fragment, this.StorageKey, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private string BuildKey()
+    {
+        var route = this.NavigationManager.ToBaseRelativePath(this.NavigationManager.Uri).Split('?', '#')[0];
+        var id = string.IsNullOrWhiteSpace(this.StorageKey) ? this.Title : this.StorageKey;
+        return $"hnmo:fold:{route}:{id}";
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (this._foldModule is not null)
+        {
+            try
+            {
+                await this._foldModule.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private async Task OnNativeToggleAsync()
+    {
+        try
+        {
+            this._foldModule ??= await this.JSRuntime.InvokeAsync<IJSObjectReference>("import", "./_content/HNMO.Web.AdminPanel/js/fold-details.js").ConfigureAwait(true);
+            var isOpen = await this._foldModule.InvokeAsync<bool>("isOpen", this._details).ConfigureAwait(true);
+            if (isOpen != this._isExpanded)
+            {
+                this._isExpanded = isOpen;
+                if (isOpen)
+                {
+                    this._hasEverExpanded = true;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore when JS interop is unavailable (e.g., unit tests).
+        }
+    }
+
+    private async Task ToggleAsync()
     {
         this._isExpanded = !this._isExpanded;
+        try
+        {
+            await this.JSRuntime.InvokeVoidAsync("localStorage.setItem", this.BuildKey(), this._isExpanded ? "open" : "closed").ConfigureAwait(true);
+        }
+        catch
+        {
+            // Ignore when JS interop or storage is unavailable.
+        }
     }
 }

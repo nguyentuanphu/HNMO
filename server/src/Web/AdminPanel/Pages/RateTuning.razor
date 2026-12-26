@@ -90,9 +90,8 @@ else
         </div>
     </div>
 
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <span>@L("Per-Class PvP & PvM Damage Multipliers", "Cân Bằng Sát Thương PvP & PvM Theo Từng Phái")</span>
+    <CollapsibleSection Title="@L("Per-Class PvP & PvM Damage Multipliers", "Cân Bằng Sát Thương PvP & PvM Theo Từng Phái")" StorageKey="rate-tuning-classes" InitiallyExpanded="true">
+        <div class="d-flex justify-content-end mb-2">
             <button type="button"
                     class="btn btn-sm btn-outline-secondary"
                     title="@L("Reset every class back to 100%.", "Đặt lại sát thương toàn bộ các phái về 100%.")"
@@ -143,7 +142,7 @@ else
                 </tbody>
             </table>
         </div>
-    </div>
+    </CollapsibleSection>
 
     <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.GameplayRules.RateTuningPlugIn)]" Id="rate-tuning-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 

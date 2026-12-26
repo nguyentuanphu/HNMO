@@ -43,11 +43,8 @@ else
     <p class="hn-brand-summary" id="brand-summary" aria-live="polite">@this.Summary</p>
 
     <div class="row g-3 align-items-start">
-        <section class="col-12 col-xl-6" id="brand-editor" aria-labelledby="brand-editor-title">
-            <div class="card">
-                <div class="card-body">
-                    <h2 class="h5 mb-3" id="brand-editor-title">@L("Your server", "Máy chủ của bạn")</h2>
-
+        <section class="col-12 col-xl-6" aria-labelledby="brand-editor-title">
+            <CollapsibleSection Title="@L("Your server", "Máy chủ của bạn")" StorageKey="brand-editor" InitiallyExpanded="true">
                     <div class="mb-3">
                         <label class="form-label fw-semibold" for="brand-name">@L("Server name", "Tên máy chủ")</label>
                         <input id="brand-name" class="form-control" maxlength="60" placeholder="@HostBrandSettings.DefaultName" @bind="this._brand.Name" @bind:event="oninput" />
@@ -171,8 +168,7 @@ else
                             <input id="brand-facebook" class="form-control form-control-sm" type="url" maxlength="200" placeholder="@("https://facebook.com/...")" @bind="this._brand.FacebookLink" @bind:event="oninput" />
                         </div>
                     </div>
-                </div>
-            </div>
+            </CollapsibleSection>
         </section>
 
         <section class="col-12 col-xl-6" id="brand-live-preview" aria-labelledby="brand-preview-title">

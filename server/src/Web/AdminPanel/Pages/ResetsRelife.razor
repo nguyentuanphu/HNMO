@@ -111,7 +111,7 @@ else
         <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-sm btn-outline-primary mt-2" id="resets-add-tier" @onclick="this.AddTier">+ @T("Add a tier", "Thêm mức")</button>
     </section>
 
-    <EventCard Id="resets-vip" Title="@T("Advantages for VIP accounts", "Ưu đãi cho tài khoản VIP")" @bind-IsOn="c.Vip.Enabled" Summary="@VipSentence(c.Vip)">
+    <EventCard Id="resets-vip" InitiallyExpanded="false" Title="@T("Advantages for VIP accounts", "Ưu đãi cho tài khoản VIP")" @bind-IsOn="c.Vip.Enabled" Summary="@VipSentence(c.Vip)">
         <div class="event-fields">
             <AmountField TValue="int" Id="resets-vip-min" Label="@T("From VIP step", "Từ bậc VIP")" Min="1" Max="100" @bind-Value="c.Vip.MinimumVipLevel" />
             <AmountField TValue="int" Id="resets-vip-level" Label="@T("Level needed is lower by", "Cấp cần đạt giảm")" Min="0" Max="1000" @bind-Value="c.Vip.LevelReduction" />
@@ -135,7 +135,7 @@ else
         }
     </EventCard>
 
-    <EventCard Id="resets-relife" Title="@T("Relife (grand reset)", "Relife (đại reset)")" About="@T("A new start for characters with many resets. Shown in the website's rankings.", "Khởi đầu mới cho nhân vật đã reset nhiều lần. Hiển thị trong bảng xếp hạng trên trang web.")" @bind-IsOn="c.Relife.Enabled" Summary="@this.RelifeSentence(c.Relife)">
+    <EventCard Id="resets-relife" InitiallyExpanded="false" Title="@T("Relife (grand reset)", "Relife (đại reset)")" About="@T("A new start for characters with many resets. Shown in the website's rankings.", "Khởi đầu mới cho nhân vật đã reset nhiều lần. Hiển thị trong bảng xếp hạng trên trang web.")" @bind-IsOn="c.Relife.Enabled" Summary="@this.RelifeSentence(c.Relife)">
         <div class="event-fields">
             <AmountField TValue="int" Id="resets-relife-resets" Label="@T("Resets needed", "Số lần reset cần có")" Min="1" Max="100_000" @bind-Value="c.Relife.ResetsNeeded" />
             <AmountField TValue="int" Id="resets-relife-level" Label="@T("Level needed", "Cấp cần đạt")" Hint="@this.LevelHint" Min="1" Max="this._levelLimit" @bind-Value="c.Relife.RequiredLevel" />
@@ -153,7 +153,7 @@ else
         </div>
     </EventCard>
 
-    <EventCard Id="resets-delegated" Title="@T("Reset by itself while the player is away", "Tự reset khi người chơi treo máy")" About="@T("The player switches it on with /autoreset on or on the website, for a character which goes on leveling offline (/offlevel).", "Người chơi bật bằng /uythac on hoặc trên trang web, cho nhân vật đang treo máy offline (/offlevel).")" @bind-IsOn="c.Delegated.Enabled" Summary="@DelegatedSentence(c.Delegated)">
+    <EventCard Id="resets-delegated" InitiallyExpanded="false" Title="@T("Reset by itself while the player is away", "Tự reset khi người chơi treo máy")" About="@T("The player switches it on with /autoreset on or on the website, for a character which goes on leveling offline (/offlevel).", "Người chơi bật bằng /uythac on hoặc trên trang web, cho nhân vật đang treo máy offline (/offlevel).")" @bind-IsOn="c.Delegated.Enabled" Summary="@DelegatedSentence(c.Delegated)">
         <div class="event-fields">
             <AmountField TValue="int" Id="resets-delegated-zen" Label="@T("Extra Zen", "Zen trả thêm")" Min="0" Max="2_000_000_000" @bind-Value="c.Delegated.ExtraZen"><Picture><GamePicture Kind="GamePictureKind.Item" Group="14" Number="15" Size="24" /></Picture></AmountField>
             <AmountField TValue="int" Id="resets-delegated-coins" Label="@T("Extra coins", "Coin trả thêm")" Min="0" Max="1_000_000" @bind-Value="c.Delegated.ExtraCoins" />
@@ -164,7 +164,7 @@ else
         </div>
     </EventCard>
 
-    <EventCard Id="resets-website" HasSwitch="false" Title="@T("What players may do on the website", "Người chơi được làm gì trên trang web")" About="@T("With their account name and password, while the character is out of the game and not leveling offline.", "Bằng tên tài khoản và mật khẩu, khi nhân vật không ở trong game và không treo máy.")" Summary="@WebsiteSentence(c.Website)">
+    <EventCard Id="resets-website" InitiallyExpanded="false" HasSwitch="false" Title="@T("What players may do on the website", "Người chơi được làm gì trên trang web")" About="@T("With their account name and password, while the character is out of the game and not leveling offline.", "Bằng tên tài khoản và mật khẩu, khi nhân vật không ở trong game và không treo máy.")" Summary="@WebsiteSentence(c.Website)">
         <div class="event-fields">
             <div class="event-fields__all d-flex flex-wrap gap-4">
                 <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="resets-web-reset" @bind="c.Website.AllowReset" /><span class="form-check-label">@T("Reset", "Reset")</span></label>
@@ -185,9 +185,7 @@ else
 
     <div class="mt-3"><SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn)]" IsSaving="this._isSaving" OnSave="this.SaveAsync" /></div>
 
-    <section class="card mb-3" id="resets-rankings">
-        <div class="card-body">
-            <h2 class="h5">@T("Rankings", "Bảng xếp hạng")</h2>
+    <CollapsibleSection Title="@T("Rankings", "Bảng xếp hạng")" StorageKey="resets-rankings" InitiallyExpanded="false">
             <div class="row">
                 <div class="col-md-6">
                     <h3 class="h6">@T("Resets this month", "Reset tháng này") (@this.MonthKey())</h3>
@@ -224,12 +222,10 @@ else
                     }
                 </div>
             </div>
-        </div>
-    </section>
+    </CollapsibleSection>
 
-    <section class="card mb-3" id="resets-log-section">
-        <div class="card-body">
-            <h2 class="h5">@T("Log", "Nhật ký")</h2>
+    var log = this.Log();
+    <CollapsibleSection Title="@T("Log", "Nhật ký")" Badge="@log.Count.ToString()" StorageKey="resets-log-section" InitiallyExpanded="false">
             <div class="row g-2 mb-2">
                 <div class="col-sm-4"><input class="form-control" id="resets-log-filter" aria-label="@T("Filter reset log", "Lọc nhật ký reset")" placeholder="@T("Character or account", "Nhân vật hoặc tài khoản")" @bind="this._logFilter" @bind:event="oninput" /></div>
                 <div class="col-sm-3">
@@ -242,7 +238,6 @@ else
                     </select>
                 </div>
             </div>
-            @{ var log = this.Log(); }
             @if (log.Count == 0)
             {
                 <p class="text-muted" id="resets-log-none">@T("Nothing yet.", "Chưa có gì.")</p>
@@ -289,6 +284,5 @@ else
                     }
                 </ul>
             }
-        </div>
-    </section>
+    </CollapsibleSection>
 }
