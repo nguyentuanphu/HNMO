@@ -247,6 +247,14 @@
       "requirements": {
         "strengthPerOptionLevel": 4
       }
+    },
+    {
+      "name": "wingsOfChaos",
+      "defense": {"table": "defenseBonus2ndWings"}
+    },
+    {
+      "name": "wingsOfMagicAndLife",
+      "defense": {"table": "defenseBonus2ndWings"}
     }
   ],
   "profileRules": [
