@@ -998,6 +998,8 @@
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Chuyển đổi một lần các dòng hoàn hảo đã chọn trong quy tắc đã lưu, vì chọn dòng nào giờ ra đúng dòng đó. Vật phẩm mới vẫn có các dòng như trước.</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Name" xml:space="preserve"><value>Sửa tên tiếng Việt</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Description" xml:space="preserve"><value>Đổi tên tiếng Việt của vật phẩm, quái vật, bản đồ và dữ liệu khác sang tên đã sửa. Tên do bạn tự đổi được giữ nguyên.</value></data>
+  <data name="DropGroupDescriptionsUpdatePlugIn_Name" xml:space="preserve"><value>Dịch mô tả nhóm rơi vật phẩm mặc định</value></data>
+  <data name="DropGroupDescriptionsUpdatePlugIn_Description" xml:space="preserve"><value>Thay thế mô tả nhóm rơi vật phẩm tiếng Anh còn sót từ các bản cập nhật cũ sang văn bản tài nguyên đã dịch. Mô tả do chủ server tự sửa được giữ nguyên.</value></data>
   <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>Quái của mười nhiệm vụ</value></data>
   <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>Mười nhiệm vụ của Nữ Binh Tiên yêu cầu đúng loại quái và đúng số lượng (Summoner cấp 15 đến 25; cấp 80 đến 100, 141 đến 160 và 206 đến 209). Nhiệm vụ chủ máy đã đổi được giữ nguyên.</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>Bộ trang bị, thưởng nhiệm vụ và ghép đồ theo dữ liệu gốc</value></data>

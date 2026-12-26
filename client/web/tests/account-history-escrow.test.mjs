@@ -447,7 +447,7 @@ test('escrowAccount renders Trade Credit summary, cash-out requests, and ledger 
       handle.refreshLanguage();
       const viTxt = host.collectText();
       assert.match(viTxt, /Thử nghiệm \(Beta\): Ví Tín Dụng và rút tiền VND/);
-      assert.match(viTxt, /chủ máy chủ/);
+      assert.match(viTxt, /chủ server/);
       assert.doesNotMatch(viTxt, /stripe/i);
       await setLanguage('en');
     } finally {

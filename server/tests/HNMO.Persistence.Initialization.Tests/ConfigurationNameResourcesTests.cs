@@ -221,6 +221,53 @@ internal class ConfigurationNameResourcesTests
         Assert.That(missing, Is.Empty, "Drop item groups missing Vietnamese description:\n" + string.Join("\n", missing.OrderBy(x => x, StringComparer.Ordinal)));
     }
 
+    /// <summary>
+    /// Existing databases get untouched English drop group descriptions replaced with resource texts;
+    /// host-changed texts stay, and a second run changes nothing.
+    /// </summary>
+    /// <param name="season">The season key.</param>
+    /// <returns>The task.</returns>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async Task DropGroupDescriptionsUpdateReplacesUntouchedEnglishAndKeepsOwnTextAsync(string season)
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        DataInitializationBase initializer = season == "classic"
+            ? new Version097d.DataInitialization(provider, NullLoggerFactory.Instance)
+            : new VersionSeasonSix.DataInitialization(provider, NullLoggerFactory.Instance);
+        await initializer.CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+
+        var oldGroup = configuration.DropItemGroups.First();
+        oldGroup.Description = "Crest of Monarch";
+        var customGroup = configuration.DropItemGroups.Skip(1).First();
+        customGroup.Description = "My custom drop group";
+
+        Updates.DropGroupDescriptionsUpdatePlugInBase update = season == "classic"
+            ? new Updates.DropGroupDescriptionsUpdatePlugIn097d()
+            : new Updates.DropGroupDescriptionsUpdatePlugInSeason6();
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+
+        var vi = CultureInfo.GetCultureInfo("vi");
+        Assert.Multiple(() =>
+        {
+            Assert.That(oldGroup.Description.GetTranslation(vi), Is.EqualTo("Huy hiệu của vua"));
+            Assert.That(oldGroup.Description.SourceKey, Is.Not.Null);
+            Assert.That(customGroup.Description.Value, Is.EqualTo("My custom drop group"));
+        });
+
+        var snapshot = oldGroup.Description.Value;
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(oldGroup.Description.Value, Is.EqualTo(snapshot));
+            Assert.That(customGroup.Description.Value, Is.EqualTo("My custom drop group"));
+        });
+    }
+
     private static IReadOnlyList<string> GetKeys(ResourceManager resourceManager, CultureInfo culture)
     {
         return resourceManager.GetResourceSet(culture, true, false)!
