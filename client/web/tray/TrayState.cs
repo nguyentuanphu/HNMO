@@ -1179,7 +1179,7 @@ public static class TrayState
     /// <returns>The question.</returns>
     public static string UpdateConfirmText(string version, int? playersOnline, string? language = null) => L(
         $"Update HNMO to {version} now? HNMO makes a backup first, then every realm stops for a few minutes. ",
-        $"Cập nhật HNMO lên {version} ngay? HNMO sao lưu trước, sau đó mọi realm dừng vài phút. ",
+        $"Cập nhật HNMO lên {version} ngay? HNMO sao lưu trước, sau đó mọi season dừng vài phút. ",
         language) + PlayersText(playersOnline, language);
 
     /// <summary>The progress line of a running update.</summary>
@@ -1420,7 +1420,7 @@ public static class TrayState
                         {
                             "offlineSingleSeasonLimit" => L(
                                 "Offline mode allows only one season running at a time. Stop the running realm first.",
-                                "Chế độ ngoại tuyến chỉ cho phép chạy một season cùng lúc. Hãy dừng realm đang chạy trước.",
+                                "Chế độ ngoại tuyến chỉ cho phép chạy một season cùng lúc. Hãy dừng season đang chạy trước.",
                                 language),
                             "restoreInProgress" => L(
                                 "A backup or restore operation is already in progress. Please wait.",
