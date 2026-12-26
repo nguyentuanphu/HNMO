@@ -3056,7 +3056,7 @@
     <value>Không có người chơi</value>
   </data>
   <data name="[Notice for guild members] %s" xml:space="preserve">
-    <value>[Thông báo của hội] %s</value>
+    <value>Thông báo trong Hội: %s</value>
   </data>
   <data name="Welcome to" xml:space="preserve">
     <value>Chào mừng đến với %s</value>

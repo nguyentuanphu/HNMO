@@ -27,7 +27,7 @@ public class ServerAnnouncementsPreviewTests
         Assert.That(cut.FindAll(".sa-preview__part").Select(part => part.ClassList.Last()), Is.EqualTo(new[] { "pp-golden", "pp-blue", "pp-green", "pp-slide" }));
 
         cut.Find("#sa-preview-vi").Change(true);
-        Assert.That(cut.FindAll(".sa-preview__part").Select(part => part.TextContent).Take(2), Is.EqualTo(new[] { "Chào", "Second" }), "English fills an empty Vietnamese text.");
+        Assert.That(cut.FindAll(".sa-preview__part").Select(part => part.TextContent).Take(3), Is.EqualTo(new[] { "Chào", "Second", "Thông báo trong Hội: Third" }), "English fills an empty Vietnamese text.");
     }
 
     /// <summary>A long message is cut where the game server cuts it.</summary>
