@@ -243,6 +243,16 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
                 Add(account);
             }
         }
+        else if (draft.Audience == GiftBoxAudienceKind.Online)
+        {
+            foreach (var name in online.Keys.OrderBy(static n => n, StringComparer.OrdinalIgnoreCase))
+            {
+                if (await context.GetAccountByLoginNameAsync(name, token).ConfigureAwait(false) is { } account)
+                {
+                    Add(account);
+                }
+            }
+        }
         else
         {
             for (var offset = 0; ; offset = checked(offset + 100))

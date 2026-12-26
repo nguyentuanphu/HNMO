@@ -229,7 +229,7 @@ public partial class GiftBox : IDisposable
         return new GiftBoxSendDraft(
             this._sendId,
             this._audience,
-            this._audience == GiftBoxAudienceKind.Everyone ? string.Empty : this._logins,
+            this._audience is GiftBoxAudienceKind.Everyone or GiftBoxAudienceKind.Online ? string.Empty : this._logins,
             this._useActiveDays ? this._activeDays : null,
             this._titleEn.Trim(),
             this._titleVi.Trim(),
