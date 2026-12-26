@@ -86,7 +86,7 @@ public sealed class UpdaterIntegrityAndSupportTests
             priv);
 
         // First call computes SHA-256 and warms cache.
-        var initialPlan = await PakRepairAndUpdater.PlanUpdateAsync(_tempDir, manifestBytes, requireSignature: true, publicKeyPem: pubPem, forceFullHash: false);
+        var initialPlan = await PakRepairAndUpdater.PlanUpdateAsync(_tempDir, manifestBytes, requireSignature: true, publicKeyPem: pubPem, forceFullHash: false, userDataDirectory: this._tempDir);
         Assert.That(initialPlan.FilesToUpdate, Is.Empty);
 
         // Corrupt bytes with exact same length and restored timestamp -> Play cache trusts metadata; Repair catches corruption.
@@ -95,7 +95,7 @@ public sealed class UpdaterIntegrityAndSupportTests
         await File.WriteAllBytesAsync(pakPath, corruptedBytes);
         File.SetLastWriteTimeUtc(pakPath, originalMtime);
 
-        var repairPlan = await PakRepairAndUpdater.PlanUpdateAsync(_tempDir, manifestBytes, requireSignature: true, publicKeyPem: pubPem, forceFullHash: true);
+        var repairPlan = await PakRepairAndUpdater.PlanUpdateAsync(_tempDir, manifestBytes, requireSignature: true, publicKeyPem: pubPem, forceFullHash: true, userDataDirectory: this._tempDir);
         Assert.That(repairPlan.FilesToUpdate.Count, Is.EqualTo(1));
         Assert.That(repairPlan.FilesToUpdate[0].RelativePath, Is.EqualTo("Data/hnmo.pak"));
 
@@ -151,7 +151,7 @@ public sealed class UpdaterIntegrityAndSupportTests
         await File.WriteAllBytesAsync(sigPath, validSigBytes);
 
         // Default requireManifestSignature must be true and verify valid signed HNMOPAK1 + detached .sig.
-        var initial = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, publicKeyPem: pubPem);
+        var initial = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, publicKeyPem: pubPem, userDataDirectory: this._tempDir);
         Assert.Multiple(() =>
         {
             Assert.That(initial.IsValid, Is.True);
@@ -160,7 +160,7 @@ public sealed class UpdaterIntegrityAndSupportTests
         });
 
         // Second check without forceFullHash uses size+mtime cache.
-        var cached = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, forceFullHash: false, publicKeyPem: pubPem);
+        var cached = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, forceFullHash: false, publicKeyPem: pubPem, userDataDirectory: this._tempDir);
         Assert.Multiple(() =>
         {
             Assert.That(cached.IsValid, Is.True);
@@ -169,7 +169,7 @@ public sealed class UpdaterIntegrityAndSupportTests
 
         // Deleted .sig must fail closed under default parameters.
         File.Delete(sigPath);
-        var missingSig = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, publicKeyPem: pubPem);
+        var missingSig = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, publicKeyPem: pubPem, userDataDirectory: this._tempDir);
         Assert.Multiple(() =>
         {
             Assert.That(missingSig.IsValid, Is.False);
@@ -179,12 +179,12 @@ public sealed class UpdaterIntegrityAndSupportTests
         // Wrong-domain detached signature (ClientManifestDomain instead of PakManifestDomain) must fail closed.
         var wrongDomainSig = SignDetachedBytes(PakRepairAndUpdater.ClientManifestDomain, manifestBytes, priv, pubPem);
         await File.WriteAllBytesAsync(sigPath, wrongDomainSig);
-        var wrongDomainResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, publicKeyPem: pubPem);
+        var wrongDomainResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, publicKeyPem: pubPem, userDataDirectory: this._tempDir);
         Assert.That(wrongDomainResult.IsValid, Is.False);
 
         // Forged / untrusted key signature must fail closed.
         await File.WriteAllBytesAsync(sigPath, validSigBytes);
-        var wrongKeyResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, publicKeyPem: wrongPubPem);
+        var wrongKeyResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, publicKeyPem: wrongPubPem, userDataDirectory: this._tempDir);
         Assert.That(wrongKeyResult.IsValid, Is.False);
 
         // Tampered hnmo.pak index bytes with same size/timestamp must fail under forceFullHash: true (Repair).
@@ -193,14 +193,14 @@ public sealed class UpdaterIntegrityAndSupportTests
         tamperedPak[indexOffset] ^= 0xFF;
         await File.WriteAllBytesAsync(pakPath, tamperedPak);
         File.SetLastWriteTimeUtc(pakPath, mtime);
-        var tamperedResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, forceFullHash: true, publicKeyPem: pubPem);
+        var tamperedResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, forceFullHash: true, publicKeyPem: pubPem, userDataDirectory: this._tempDir);
         Assert.That(tamperedResult.IsValid, Is.False);
 
         // Restore valid pak & signature, delete manifest -> must NEVER return valid (even when signature check is opted out).
         await File.WriteAllBytesAsync(pakPath, pakBytes);
         File.Delete(manifestPath);
-        var missingManifestDefault = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, publicKeyPem: pubPem);
-        var missingManifestUnsigned = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, requireManifestSignature: false);
+        var missingManifestDefault = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, publicKeyPem: pubPem, userDataDirectory: this._tempDir);
+        var missingManifestUnsigned = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, requireManifestSignature: false, userDataDirectory: this._tempDir);
         Assert.Multiple(() =>
         {
             Assert.That(missingManifestDefault.IsValid, Is.False);
@@ -213,13 +213,13 @@ public sealed class UpdaterIntegrityAndSupportTests
         var emptyManifest = new UTF8Encoding(false).GetBytes("""{"schemaVersion":1}""");
         await File.WriteAllBytesAsync(manifestPath, emptyManifest);
         await File.WriteAllBytesAsync(sigPath, SignDetachedBytes(PakRepairAndUpdater.PakManifestDomain, emptyManifest, priv, pubPem));
-        var invalidManifestResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, forceFullHash: true, publicKeyPem: pubPem);
+        var invalidManifestResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, forceFullHash: true, publicKeyPem: pubPem, userDataDirectory: this._tempDir);
         Assert.That(invalidManifestResult.IsValid, Is.False);
 
         // Explicit local-dev unsigned opt-out with valid HNMOPAK1 manifest (no .sig) succeeds when requireManifestSignature: false.
         await File.WriteAllBytesAsync(manifestPath, manifestBytes);
         File.Delete(sigPath);
-        var unsignedDevResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, forceFullHash: true, requireManifestSignature: false);
+        var unsignedDevResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, forceFullHash: true, requireManifestSignature: false, userDataDirectory: this._tempDir);
         Assert.That(unsignedDevResult.IsValid, Is.True);
     }
 
@@ -461,7 +461,7 @@ public sealed class UpdaterIntegrityAndSupportTests
             },
             priv);
 
-        var plan108 = await PakRepairAndUpdater.PlanUpdateAsync(_tempDir, manifest108, requireSignature: true, publicKeyPem: pubPem);
+        var plan108 = await PakRepairAndUpdater.PlanUpdateAsync(_tempDir, manifest108, requireSignature: true, publicKeyPem: pubPem, userDataDirectory: this._tempDir);
         using var http108 = new HttpClient(new RangeStubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new ByteArrayContent(newPayload),
@@ -498,7 +498,7 @@ public sealed class UpdaterIntegrityAndSupportTests
             },
             priv);
 
-        var plan109 = await PakRepairAndUpdater.PlanUpdateAsync(_tempDir, manifest109, requireSignature: true, publicKeyPem: pubPem);
+        var plan109 = await PakRepairAndUpdater.PlanUpdateAsync(_tempDir, manifest109, requireSignature: true, publicKeyPem: pubPem, userDataDirectory: this._tempDir);
         var sawClientVersionBackup = false;
         using var httpRollback = new HttpClient(new RangeStubHandler(_ =>
         {
