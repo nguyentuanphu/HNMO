@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Operations;
 
 using System.Text.Json.Nodes;
 using System.Threading;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 
@@ -54,7 +55,12 @@ public sealed class GuildReadOperations(IPersistenceContextProvider persistence)
             alliance = guild.AllianceGuild?.Name,
             hostility = guild.Hostility?.Name,
             memberCount = guild.Members.Count,
-            members = guild.Members.OrderBy(m => m.Id).Take(AdminReadResult.MaximumRows).Select(m => new { m.Id, name = names.GetValueOrDefault(m.Id), status = m.Status.ToString() }),
+            members = guild.Members
+                .OrderBy(m => m.Status, GuildPositionComparer.Instance)
+                .ThenBy(m => names.GetValueOrDefault(m.Id), StringComparer.OrdinalIgnoreCase)
+                .ThenBy(m => m.Id)
+                .Take(AdminReadResult.MaximumRows)
+                .Select(m => new { m.Id, name = names.GetValueOrDefault(m.Id), status = m.Status.ToString() }),
         });
     }
 }
