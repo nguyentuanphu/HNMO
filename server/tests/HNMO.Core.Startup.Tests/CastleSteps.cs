@@ -59,7 +59,7 @@ internal static class CastleSteps
         {
             Assert.That((game.State, player.IsAlive), Is.EqualTo((MiniGameState.Playing, true)), "The state before the weapon is there");
             var targets = map.GetObjects().OfType<Monster>().Where(x => x.IsAlive).OrderBy(x => GetDistance(x.Position, player.Position)).Cast<IAttackable>().ToList();
-            var objective = Find(Gate) ?? Find(Statue);
+            var objective = Find(Gate) ?? Find(Statue) ?? (hosted.NextChange is { Target: KillTarget.Specific, TargetDefinition: { } needed } ? Find(needed.Number) : null);
             var canTryObjective = objective is not null && (!hasBlocked || !ReferenceEquals(objective, blockedTarget) || !ReferenceEquals(hosted.NextChange, blockedAt) || targets.Count == 0);
             var candidates = canTryObjective ? targets.Prepend(objective!) : targets;
             var moved = false;
@@ -139,7 +139,7 @@ internal static class CastleSteps
         Assert.That(other.LastDeath?.Killer, Is.SameAs(player), "Somebody else was faster.");
         for (var left = MonstersInChaos - KilledMonsters; Guards().Count() > left;)
         {
-            Assert.That(player.IsAlive, Is.True, () => $"The winner died at {player.Position} after {MonstersInChaos - Guards().Count()} guards: {player.LastDeath}.");
+            Assert.That((game.State, player.IsAlive), Is.EqualTo((MiniGameState.Playing, true)), () => $"The winner died at {player.Position} ({game.State}) after {MonstersInChaos - Guards().Count()} guards: {player.LastDeath}.");
             if (player.Position != SafePlace)
             {
                 await WalkAsync(client, player, SafePlace, true).ConfigureAwait(false);
