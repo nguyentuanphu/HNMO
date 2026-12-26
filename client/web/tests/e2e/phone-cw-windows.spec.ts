@@ -51,6 +51,13 @@ async function collectLayoutFaults(panel: Locator, vp: (typeof VIEWPORTS)[number
       out.push(`horizontal overflow in body (${body.scrollWidth} > ${body.clientWidth})`);
     }
     for (const child of body.querySelectorAll<HTMLElement>('button, input, select, textarea, li, p')) {
+      if (child.matches('input[type="file"]')) {
+        const cr = child.getBoundingClientRect();
+        if (cr.width > 0 && cr.height > 0) {
+          out.push('visible native <input type="file"> shows unlocalized browser text');
+        }
+        continue;
+      }
       const cr = child.getBoundingClientRect();
       if (cr.width <= 0 || cr.height <= 0) continue;
       if (cr.left < br.left - 1.5 || cr.right > br.right + 1.5) {
@@ -474,6 +481,16 @@ for (const vp of VIEWPORTS) {
         const panel = page.locator(step.panelSelector);
         await expect(panel).toBeVisible();
         await expect(panel).toContainText(step.expectText);
+        if (step.key === 'arena-home') {
+          await expect(panel).toContainText(lang === 'vi' ? /Vật phẩm tiêu hao/ : /Consumables/);
+          if (lang === 'vi') await expect(panel).not.toContainText(/\bconsumables\b/i);
+        } else if (step.key === 'arena-active' && lang === 'vi') {
+          await expect(panel).toContainText(/Thứ Bảy/);
+          await expect(panel).not.toContainText(/\bSaturday\b/);
+        } else if (step.key === 'escrow') {
+          await expect(panel.locator('input[type="file"]')).toBeHidden();
+          await expect(panel).toContainText(lang === 'vi' ? /Chọn ảnh biên lai/ : /Attach Receipt/);
+        }
         if (step.key === 'ranking') {
           for (const tabText of lang === 'vi'
             ? ['Theo Chủng Tộc', 'Hạ Người Chơi', 'Thời Gian Chơi']

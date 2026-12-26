@@ -500,4 +500,24 @@ TEST_CASE("the Arena window offers what can be joined or left [ui][hnmo]")
     CHECK(model.sections[0].rules.find("You have 30 Arena points") == 0);
     CHECK(model.sections[0].button.empty());
     CHECK(model.sections[0].lines.empty()); // the items have their own rows with a button
+
+    {
+        Language vietnamese(L"vi");
+        REQUIRE(Show(window, 0x53, "arena-waiting"));
+        REQUIRE(model.sections.size() == 4);
+        const auto& warVi = model.sections[0];
+        CHECK(warVi.head == "Bang chiến");
+        CHECK(warVi.rules.find("Thung lũng Loren, Thứ Bảy, Chủ Nhật lúc 21:00") == 0);
+        CHECK(warVi.rules.find("Sat") == std::string::npos);
+        CHECK(warVi.rules.find("Sun") == std::string::npos);
+        CHECK(warVi.status.find("Lần tới: Thứ Bảy 20:00") == 0);
+        CHECK(warVi.status.find("Sat") == std::string::npos);
+
+        auto custom = nlohmann::json::parse(Answer("arena-waiting"));
+        custom["guildWar"]["days"] = "Saturday";
+        const auto packet = AnswerPacket(0x53, custom.dump());
+        REQUIRE(window.HandlePacket(packet.data(), packet.size()));
+        CHECK(model.sections[0].rules.find("Thung lũng Loren, Thứ Bảy lúc 21:00") == 0);
+        CHECK(model.sections[0].rules.find("Saturday") == std::string::npos);
+    }
 }

@@ -359,6 +359,7 @@ export class EscrowWindow {
   private disputeReasonInput = '';
   private pendingReceiptMime = '';
   private pendingReceiptBase64 = '';
+  private pendingReceiptName = '';
   private tcUnitsInput = '10';
   private actionInFlight = false;
   private actionLockTimer: number | null = null;
@@ -480,6 +481,7 @@ export class EscrowWindow {
         // A picture never fits. The payer decides whether to go on without it.
         this.pendingReceiptMime = '';
         this.pendingReceiptBase64 = '';
+        this.pendingReceiptName = '';
         this.options.message(this.t(
           "Not sent: the receipt picture can't be sent from the game. Press I've Paid again to send without it, and keep the picture.",
           'Chưa gửi được: game không gửi được ảnh biên lai. Bấm lại "Tôi đã chuyển khoản" để gửi không kèm ảnh, và hãy giữ lại ảnh.',
@@ -683,7 +685,7 @@ export class EscrowWindow {
       for (const j of c.escrowedJewels) goodsParts.push(`${j.quantity}x ${escrowJewelLabel(j.jewelKey)}`);
 
       const header = document.createElement('div');
-      header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;';
+      header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:4px 8px;flex-wrap:wrap;margin-bottom:4px;';
       const title = document.createElement('strong');
       title.classList.add('hnmo-warn');
       const tag = isDirect ? ' [P2P VND]' : isHost ? ' [Host VND]' : '';
@@ -831,18 +833,43 @@ export class EscrowWindow {
 
           const fileInp = document.createElement('input');
           fileInp.type = 'file';
+          fileInp.hidden = true;
           fileInp.accept = 'image/png,image/jpeg,image/webp';
           fileInp.title = this.t('Optional transfer receipt image (PNG/JPG/WEBP)', 'Ảnh biên lai chuyển khoản (tùy chọn)');
-          fileInp.style.cssText = 'max-width:155px;';
+
+          const fileBtn = document.createElement('button');
+          fileBtn.type = 'button';
+          fileBtn.className = 'hnmo-btn';
+          fileBtn.title = fileInp.title;
+          const syncFileLabel = () => {
+            fileBtn.textContent = this.pendingReceiptName
+              ? `${this.t('Receipt', 'Biên lai')}: ${this.pendingReceiptName}`
+              : this.t('Attach Receipt', 'Chọn ảnh biên lai');
+          };
+          syncFileLabel();
+          fileBtn.addEventListener('click', () => fileInp.click());
+
           fileInp.addEventListener('change', () => {
             const file = fileInp.files?.[0];
-            if (!file) return;
-            const maxBytes = s.directVndMaxReceiptBytes ?? 524288;
-            if (file.size > maxBytes) {
-              this.options.message(this.t('Receipt image exceeds size limit.', 'Ảnh biên lai vượt quá dung lượng cho phép.'));
-              fileInp.value = '';
+            if (!file) {
+              this.pendingReceiptMime = '';
+              this.pendingReceiptBase64 = '';
+              this.pendingReceiptName = '';
+              syncFileLabel();
               return;
             }
+            const maxBytes = s.directVndMaxReceiptBytes ?? 524288;
+            if (file.size > maxBytes) {
+              this.pendingReceiptMime = '';
+              this.pendingReceiptBase64 = '';
+              this.pendingReceiptName = '';
+              this.options.message(this.t('Receipt image exceeds size limit.', 'Ảnh biên lai vượt quá dung lượng cho phép.'));
+              fileInp.value = '';
+              syncFileLabel();
+              return;
+            }
+            this.pendingReceiptName = file.name;
+            syncFileLabel();
             const reader = new FileReader();
             reader.onload = () => {
               const res = typeof reader.result === 'string' ? reader.result : '';
@@ -864,7 +891,7 @@ export class EscrowWindow {
               receiptBase64: this.pendingReceiptBase64,
             });
           });
-          btns.append(extBtn, fileInp, paidBtn);
+          btns.append(extBtn, fileBtn, fileInp, paidBtn);
         } else if (isMine && (st === 'ReservedForPayment' || st === 'BuyerMarkedPaid')) {
           const confirmBtn = document.createElement('button');
           confirmBtn.type = 'button';

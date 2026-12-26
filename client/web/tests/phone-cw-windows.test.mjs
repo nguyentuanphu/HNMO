@@ -12,6 +12,7 @@ const load = (file) => import(pathToFileURL(path.join(js, file)).href);
 const { write } = await load('net/packets.js');
 const { BugReportWindow } = await load('ui/bugReportWindow.js');
 const { ArenaWindow } = await load('ui/arenaWindow.js');
+const { EscrowWindow } = await load('ui/escrowWindow.js');
 const { mountEventAlertsWidget, EventAlertsWindow } = await load('ui/eventAlertsWidget.js');
 const { CatchupBanner } = await load('ui/catchupBanner.js');
 const { isClassicExcludedMenuEvent } = await load('ui/mobileHud.js');
@@ -386,30 +387,64 @@ test('ArenaWindow updates language live, wraps shop rows, and wraps #arena-score
         ticket: '',
         shop: {
           points: 45,
-          items: [{ index: 0, Category: 'jewels', NameEn: 'Jewel of Soul Bundle', NameVi: 'Gói Ngọc Tâm Linh', Price: 15 }],
+          items: [
+            { index: 0, Category: 'jewels', NameEn: 'Jewel of Soul Bundle', NameVi: 'Gói Ngọc Tâm Linh', Price: 15 },
+            { index: 1, Category: 'consumables', NameEn: 'Quick Recovery Charm', NameVi: 'Bùa Hồi Phục Nhanh', Price: 25 },
+          ],
         },
       }),
     }));
 
     const panel = document.getElementById('hnmo-arena-panel');
     const shopItems = panel.querySelectorAll('li');
-    assert.equal(shopItems.length, 1);
+    assert.equal(shopItems.length, 2);
     assert.equal(shopItems[0].style.flexWrap, 'wrap');
     assert.match(shopItems[0].textContent, /Jewel of Soul Bundle/);
+    assert.match(panel.textContent, /Consumables/);
 
     await setLanguage('vi');
     assert.equal(panel.querySelector('.hnmo-panel-title').textContent, 'Đấu trường');
     assert.match(panel.textContent, /Gói Ngọc Tâm Linh/);
+    assert.match(panel.textContent, /Vật phẩm tiêu hao/);
+    assert.doesNotMatch(panel.textContent, /\bconsumables\b/i);
     assert.match(panel.textContent, /Mua/);
 
-    // Enter active guild war state to check #arena-scoreboard wrapping
+    // Waiting guild war state in Vietnamese translates both days ("Sat, Sun") and nextSydney ("Sat 20:00")
     win.handle(write('ServerToClient', 'HnmoArenaTravelState', {
       Json: JSON.stringify({
         inArena: true,
         account: 'demo',
         ticket: '',
         guildWar: {
-          days: 'Sat',
+          days: 'Sat, Sun',
+          times: '21:00',
+          nextSydney: 'Sat 20:00',
+          secondsToStart: 125,
+          signupOpen: false,
+          signedUp: false,
+          minMembers: 5,
+          captureSeconds: 5,
+          waiting: 0,
+          guilds: [],
+          running: false,
+          side: 0,
+          ended: false,
+          winner: 0,
+        },
+      }),
+    }));
+    assert.match(panel.textContent, /Thứ Bảy, Chủ Nhật/);
+    assert.match(panel.textContent, /Lần tới: Thứ Bảy 20:00/);
+    assert.doesNotMatch(panel.textContent, /\b(Sat|Sun|Saturday|Sunday)\b/);
+
+    // Enter active guild war state with full English day ("Saturday") to check VI translation & #arena-scoreboard wrapping
+    win.handle(write('ServerToClient', 'HnmoArenaTravelState', {
+      Json: JSON.stringify({
+        inArena: true,
+        account: 'demo',
+        ticket: '',
+        guildWar: {
+          days: 'Saturday',
           times: '20:00',
           secondsToStart: 0,
           signupOpen: false,
@@ -431,6 +466,8 @@ test('ArenaWindow updates language live, wraps shop rows, and wraps #arena-score
         },
       }),
     }));
+    assert.match(panel.textContent, /Thứ Bảy/);
+    assert.doesNotMatch(panel.textContent, /\bSaturday\b/);
     const scoreboard = document.getElementById('arena-scoreboard');
     assert.ok(scoreboard, 'expected #arena-scoreboard');
     assert.match(scoreboard.style.cssText, /white-space:\s*normal/);
@@ -468,4 +505,92 @@ test('Phone HUD, #touchMore, windowFold, and gameArt expose Catch-up & Event ale
 
   const narrow = gameArtSrc.split('@media (max-width: 480px) {')[1].split('\n}')[0];
   assert.match(narrow, /:is\(\.hnmo-panel, \.hnmo-modal\) :is\(\.hnmo-btn, \.hnmo-tab\)\s*\{[^}]*max-width:\s*100%[^}]*white-space:\s*normal/);
+});
+
+test('EscrowWindow hides native file input, shows localized .hnmo-btn receipt trigger, and wraps card headers on narrow screens', async () => {
+  const prevLang = currentLanguage();
+  const restore = makeMockDom();
+  try {
+    await setLanguage('vi');
+    const win = new EscrowWindow({ send: () => {}, message: () => {} });
+    win.open('open');
+    win.handlePacket(write('ServerToClient', 'HnmoEscrowState', {
+      Json: JSON.stringify({
+        enabled: true,
+        accountLogin: 'buyer1',
+        characterName: 'BuyerHero',
+        prefillTarget: '',
+        requiresPin: false,
+        feePercent: 1,
+        minFee: 1,
+        maxFee: 0,
+        feePayer: 'Split',
+        allowedCurrencies: ['WCoinC'],
+        highValueCoins: 1000,
+        highValueZen: 1000000,
+        highValueJewels: 50,
+        cooldownHours: 24,
+        directVndEnabled: true,
+        directVndMaxReceiptBytes: 524288,
+        reputation: { loginName: 'buyer1', completed: 1, cancelled: 0, disputesLost: 0, score: 100 },
+        bagItems: [],
+        jewelBalances: {},
+        openContracts: [
+          {
+            contractId: 'DV-WRAP-1',
+            mode: 'DirectVnd',
+            status: 5,
+            createdAtSydney: '2026-12-26 10:00 Sydney',
+            expiresAtSydney: '2026-12-27 12:00 Sydney',
+            sellerLogin: 'seller1',
+            sellerCharacter: 'KnightPro',
+            targetBuyer: '',
+            acceptedByLogin: 'buyer1',
+            acceptedByCharacter: 'BuyerHero',
+            escrowedZen: 1000,
+            items: [],
+            escrowedJewels: [],
+            priceCurrency: 'WCoinC',
+            priceAmount: 500000,
+            feePayer: 'Split',
+            feeAmount: 10,
+            buyerTotalDebit: 5,
+            netSellerProceeds: 500000,
+            directVnd: {
+              bankBin: '970436',
+              bankName: 'Vietcombank',
+              bankAccountNumber: '0123456789',
+              bankAccountName: 'NGUYEN VAN A',
+              paymentReference: 'HNMO-WRAP1',
+              sellerBondCoins: 200,
+              serviceFeeCoins: 10,
+              paymentDeadlineSydney: '2026-12-27 12:00 Sydney',
+            },
+          },
+        ],
+        historyContracts: [],
+        owedDeliveries: [],
+      }),
+    }));
+
+    const panel = document.getElementById('hnmo-escrow-panel');
+    const fileInput = panel.querySelectorAll('input').find((el) => el.type === 'file');
+    assert.ok(fileInput, 'expected file input element in DOM for change handling');
+    assert.equal(fileInput.hidden, true, 'native browser file input must stay hidden so OS "Choose File" never shows');
+
+    const buttons = panel.querySelectorAll('button');
+    const receiptBtn = buttons.find((b) => b.textContent === 'Chọn ảnh biên lai');
+    assert.ok(receiptBtn && receiptBtn.classList.contains('hnmo-btn'), 'expected localized .hnmo-btn receipt trigger');
+
+    const deadlineSpan = collectNodes(panel, (n) => n.tagName === 'SPAN' && n.textContent.includes('Hạn CK'))[0];
+    assert.ok(deadlineSpan, 'expected deadline span in contract card header');
+    assert.match(deadlineSpan.parentNode.style.cssText, /flex-wrap:\s*wrap/);
+
+    await setLanguage('en');
+    const enBtn = panel.querySelectorAll('button').find((b) => b.textContent === 'Attach Receipt');
+    assert.ok(enBtn, 'expected English receipt button label');
+  } finally {
+    await setLanguage(prevLang);
+    await restore();
+  }
 });

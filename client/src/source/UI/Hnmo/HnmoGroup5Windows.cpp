@@ -11,9 +11,11 @@
 #include "UI/RmlBridge/RmlSyncField.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <utility>
 
 namespace mu::ui::hnmo
 {
@@ -924,6 +926,86 @@ std::string Count(const nlohmann::json& obj, const char* key)
     return std::to_string(JsonInt(obj, key));
 }
 
+// Translates English weekday names from the server's Arena schedule ("Sat, Sun", "Saturday", "Sat 20:00") for Vietnamese UI.
+std::string LocalizeScheduleDays(const std::string& raw, bool allowNumeric = false)
+{
+    if (raw.empty() || !IsVietnamese())
+        return raw;
+
+    static const std::pair<const char*, const char*> kDayMap[] = {
+        {"sunday", "Chủ Nhật"}, {"sun", "Chủ Nhật"},
+        {"monday", "Thứ Hai"}, {"mon", "Thứ Hai"},
+        {"tuesday", "Thứ Ba"}, {"tue", "Thứ Ba"},
+        {"wednesday", "Thứ Tư"}, {"wed", "Thứ Tư"},
+        {"thursday", "Thứ Năm"}, {"thu", "Thứ Năm"},
+        {"friday", "Thứ Sáu"}, {"fri", "Thứ Sáu"},
+        {"saturday", "Thứ Bảy"}, {"sat", "Thứ Bảy"},
+        {"everyday", "mỗi ngày"}, {"daily", "mỗi ngày"},
+    };
+    static const char* const kNumericDays[7] = {
+        "Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy",
+    };
+
+    const auto lowerToken = [](const std::string& s, std::size_t from, std::size_t to) {
+        std::string text;
+        text.reserve(to - from);
+        for (std::size_t k = from; k < to; ++k)
+            text.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(s[k]))));
+        return text;
+    };
+
+    std::string out;
+    out.reserve(raw.size() * 2);
+    std::size_t i = 0;
+    while (i < raw.size())
+    {
+        if (!std::isalnum(static_cast<unsigned char>(raw[i])))
+        {
+            out.push_back(raw[i++]);
+            continue;
+        }
+        std::size_t end = i;
+        while (end < raw.size() && std::isalnum(static_cast<unsigned char>(raw[end])))
+            ++end;
+        const std::string token = lowerToken(raw, i, end);
+        if (token == "every")
+        {
+            std::size_t ws = end;
+            while (ws < raw.size() && std::isspace(static_cast<unsigned char>(raw[ws])))
+                ++ws;
+            if (ws > end)
+            {
+                std::size_t nextEnd = ws;
+                while (nextEnd < raw.size() && std::isalnum(static_cast<unsigned char>(raw[nextEnd])))
+                    ++nextEnd;
+                if (lowerToken(raw, ws, nextEnd) == "day")
+                {
+                    out += "mỗi ngày";
+                    i = nextEnd;
+                    continue;
+                }
+            }
+        }
+        const char* mapped = nullptr;
+        for (const auto& entry : kDayMap)
+        {
+            if (token == entry.first)
+            {
+                mapped = entry.second;
+                break;
+            }
+        }
+        if (mapped == nullptr && allowNumeric && token.size() == 1 && token[0] >= '0' && token[0] <= '6')
+            mapped = kNumericDays[token[0] - '0'];
+        if (mapped != nullptr)
+            out += mapped;
+        else
+            out.append(raw, i, end - i);
+        i = end;
+    }
+    return out;
+}
+
 std::string GuildWarStatus(const nlohmann::json& war)
 {
     const std::string a = JsonStr(war, "guildA", "?");
@@ -955,7 +1037,7 @@ std::string GuildWarStatus(const nlohmann::json& war)
     }
     if (JsonInt(war, "waiting") > 0)
         return Fill(Tx("%s more matches to come.", "Còn %s trận nữa."), {Count(war, "waiting")});
-    const std::string next = JsonStr(war, "nextSydney");
+    const std::string next = LocalizeScheduleDays(JsonStr(war, "nextSydney"));
     if (next.empty())
         return Tx("No guild war planned.", "Chưa có lịch bang chiến.");
     std::string signedUp;
@@ -976,7 +1058,7 @@ ArenaSectionItem GuildWarSection(const nlohmann::json& war)
            "Thung lũng Loren, %s lúc %s (giờ Sydney). Thành viên bang đăng ký; bang cần %s người có mặt trong Đấu trường lúc bắt "
            "đầu. Hạ một người được một điểm; đứng một mình ở cờ %s giây để chiếm, cờ đang giữ liên tục cho điểm. Bang thắng +15 "
            "điểm Đấu trường, bang thua +4."),
-        {JsonStr(war, "days"), JsonStr(war, "times"), Count(war, "minMembers"), Count(war, "captureSeconds")});
+        {LocalizeScheduleDays(JsonStr(war, "days"), true), JsonStr(war, "times"), Count(war, "minMembers"), Count(war, "captureSeconds")});
     section.status = GuildWarStatus(war);
     if (const std::string champion = JsonStr(war, "champion"); !champion.empty())
         section.lines.push_back({Fill(Tx("Guild war champion of the week: %s", "Vô địch bang chiến tuần này: %s"), {champion})});
@@ -995,7 +1077,7 @@ std::string RoyaleStatus(const nlohmann::json& royale)
 {
     if (!JsonBool(royale, "running"))
     {
-        const std::string next = JsonStr(royale, "nextSydney");
+        const std::string next = LocalizeScheduleDays(JsonStr(royale, "nextSydney"));
         return next.empty() ? std::string(Tx("No match planned.", "Chưa có lịch đấu."))
             : Fill(Tx("Next match: %s Sydney (in %s). Signed up: %s (at least %s).",
                       "Trận tiếp theo: %s giờ Sydney (còn %s). Đã đăng ký: %s (tối thiểu %s)."),

@@ -338,3 +338,42 @@ test('EscrowWindow says that a transfer is only safe while the payment time runs
     undoDom();
   }
 });
+
+test('EscrowWindow hides native file input behind a .hnmo-btn trigger and clears selection when oversized', () => {
+  const undoDom = installFakeDom();
+  try {
+    const messages = [];
+    const win = new EscrowWindow({ send: () => {}, message: (m) => messages.push(m) });
+    win.open('open');
+    const contract = baseState().openContracts[0];
+    const direct = {
+      ...contract, contractId: 'C-DIRECT-FILE', mode: 'DirectVnd', status: 'ReservedForPayment',
+      directVnd: { bankBin: '', bankName: 'Bank', bankAccountNumber: '', bankAccountName: '', paymentReference: 'HNMO-F', sellerBondCoins: 0, serviceFeeCoins: 0, paymentDeadlineSydney: '2026-12-26 10:00' },
+    };
+    win.handlePacket(statePacket(baseState({ openContracts: [direct], directVndMaxReceiptBytes: 100 })));
+
+    const walk = (el, pred, out = []) => {
+      if (pred(el)) out.push(el);
+      for (const c of el?.children ?? []) walk(c, pred, out);
+      return out;
+    };
+    const fileInputs = walk(win.panel.body, (el) => el?.tagName === 'INPUT' && el.type === 'file');
+    assert.equal(fileInputs.length, 1);
+    assert.equal(fileInputs[0].hidden, true);
+    const attachButtons = win.panel.body.findButtons('Attach Receipt');
+    assert.equal(attachButtons.length, 1);
+    assert.match(attachButtons[0].className, /\bhnmo-btn\b/);
+
+    let clicked = false;
+    fileInputs[0].click = () => { clicked = true; };
+    attachButtons[0].click();
+    assert.equal(clicked, true);
+
+    fileInputs[0].files = [{ name: 'big.png', size: 2048, type: 'image/png' }];
+    for (const fn of fileInputs[0].listeners.get('change') ?? []) fn({ target: fileInputs[0] });
+    assert.match(messages.at(-1), /size limit/i);
+    assert.equal(attachButtons[0].textContent, 'Attach Receipt');
+  } finally {
+    undoDom();
+  }
+});

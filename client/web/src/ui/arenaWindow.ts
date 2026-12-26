@@ -234,8 +234,38 @@ function categoryName(category: string): string {
     case 'charms': return tx('Charms', 'Bùa');
     case 'tickets': return tx('Event tickets', 'Vé sự kiện');
     case 'cosmetic': case 'cosmetics': return tx('Cosmetics', 'Trang trí');
+    case 'consumable': case 'consumables': return tx('Consumables', 'Vật phẩm tiêu hao');
     default: return category;
   }
+}
+
+const VI_SCHEDULE_DAYS: Record<string, string> = {
+  sunday: 'Chủ Nhật', sun: 'Chủ Nhật',
+  monday: 'Thứ Hai', mon: 'Thứ Hai',
+  tuesday: 'Thứ Ba', tue: 'Thứ Ba',
+  wednesday: 'Thứ Tư', wed: 'Thứ Tư',
+  thursday: 'Thứ Năm', thu: 'Thứ Năm',
+  friday: 'Thứ Sáu', fri: 'Thứ Sáu',
+  saturday: 'Thứ Bảy', sat: 'Thứ Bảy',
+  everyday: 'mỗi ngày', daily: 'mỗi ngày',
+};
+
+const VI_NUMERIC_DAYS: Record<string, string> = {
+  '0': 'Chủ Nhật', '1': 'Thứ Hai', '2': 'Thứ Ba', '3': 'Thứ Tư',
+  '4': 'Thứ Năm', '5': 'Thứ Sáu', '6': 'Thứ Bảy',
+};
+
+/** Translates English weekday schedules (e.g. "Sat, Sun", "Saturday", "Sat 20:00") for Vietnamese UI. */
+function localizeScheduleDays(raw: string, allowNumeric = false): string {
+  if (!raw || currentLanguage() !== 'vi') return raw;
+  let out = raw.replace(/\bevery\s+day\b/gi, 'mỗi ngày').replace(
+    /\b(sunday|sun|monday|mon|tuesday|tue|wednesday|wed|thursday|thu|friday|fri|saturday|sat|everyday|daily)\b/gi,
+    (m) => VI_SCHEDULE_DAYS[m.toLowerCase()] ?? m,
+  );
+  if (allowNumeric) {
+    out = out.replace(/\b([0-6])\b/g, (d) => VI_NUMERIC_DAYS[d] ?? d);
+  }
+  return out;
 }
 
 export class ArenaWindow {
@@ -443,9 +473,10 @@ export class ArenaWindow {
     head.textContent = tx('Guild war', 'Bang chiến');
     const rules = document.createElement('p');
     rules.className = 'hnmo-muted';
+    const daysText = localizeScheduleDays(war.days, true);
     rules.textContent = tx(
-      `Valley of Loren, ${war.days} at ${war.times} (Sydney). Members of a guild sign up; a guild needs ${war.minMembers} in the Arena at the start. A kill is a point; hold a flag alone for ${war.captureSeconds} s to take it, and every held flag keeps giving points. Winners +15 Arena points, others +4.`,
-      `Thung lũng Loren, ${war.days} lúc ${war.times} (giờ Sydney). Thành viên bang đăng ký; bang cần ${war.minMembers} người có mặt trong Đấu trường lúc bắt đầu. Hạ một người được một điểm; đứng một mình ở cờ ${war.captureSeconds} giây để chiếm, cờ đang giữ liên tục cho điểm. Bang thắng +15 điểm Đấu trường, bang thua +4.`,
+      `Valley of Loren, ${daysText} at ${war.times} (Sydney). Members of a guild sign up; a guild needs ${war.minMembers} in the Arena at the start. A kill is a point; hold a flag alone for ${war.captureSeconds} s to take it, and every held flag keeps giving points. Winners +15 Arena points, others +4.`,
+      `Thung lũng Loren, ${daysText} lúc ${war.times} (giờ Sydney). Thành viên bang đăng ký; bang cần ${war.minMembers} người có mặt trong Đấu trường lúc bắt đầu. Hạ một người được một điểm; đứng một mình ở cờ ${war.captureSeconds} giây để chiếm, cờ đang giữ liên tục cho điểm. Bang thắng +15 điểm Đấu trường, bang thua +4.`,
     );
     body.append(head, rules);
     if (war.champion) {
@@ -478,11 +509,12 @@ export class ArenaWindow {
     if (war.running) return this.guildWarText(war);
     const minutes = Math.floor(war.secondsToStart / 60), seconds = war.secondsToStart % 60;
     const signed = war.guilds.map((g) => `${g.name} (${g.count})`).join(', ');
+    const nextText = war.nextSydney ? localizeScheduleDays(war.nextSydney) : '';
     return war.waiting > 0
       ? tx(`${war.waiting} more match(es) to come.`, `Còn ${war.waiting} trận nữa.`)
-      : war.nextSydney
-        ? tx(`Next: ${war.nextSydney} Sydney (in ${minutes}:${String(seconds).padStart(2, '0')}). Signed up: ${signed || 'none yet'}.`,
-          `Lần tới: ${war.nextSydney} giờ Sydney (còn ${minutes}:${String(seconds).padStart(2, '0')}). Đã đăng ký: ${signed || 'chưa có'}.`)
+      : nextText
+        ? tx(`Next: ${nextText} Sydney (in ${minutes}:${String(seconds).padStart(2, '0')}). Signed up: ${signed || 'none yet'}.`,
+          `Lần tới: ${nextText} giờ Sydney (còn ${minutes}:${String(seconds).padStart(2, '0')}). Đã đăng ký: ${signed || 'chưa có'}.`)
         : tx('No guild war planned.', 'Chưa có lịch bang chiến.');
   }
 
@@ -539,9 +571,10 @@ export class ArenaWindow {
     if (royale.running) return this.royaleText(royale);
     const minutes = Math.floor(royale.secondsToStart / 60), seconds = royale.secondsToStart % 60;
     const wait = `${minutes}:${String(seconds).padStart(2, '0')}`;
-    return royale.nextSydney
-      ? tx(`Next match: ${royale.nextSydney} Sydney (in ${wait}). Signed up: ${royale.signups} (at least ${royale.minPlayers}).`,
-        `Trận tiếp theo: ${royale.nextSydney} giờ Sydney (còn ${wait}). Đã đăng ký: ${royale.signups} (tối thiểu ${royale.minPlayers}).`)
+    const nextText = royale.nextSydney ? localizeScheduleDays(royale.nextSydney) : '';
+    return nextText
+      ? tx(`Next match: ${nextText} Sydney (in ${wait}). Signed up: ${royale.signups} (at least ${royale.minPlayers}).`,
+        `Trận tiếp theo: ${nextText} giờ Sydney (còn ${wait}). Đã đăng ký: ${royale.signups} (tối thiểu ${royale.minPlayers}).`)
       : tx('No match planned.', 'Chưa có lịch đấu.');
   }
 
