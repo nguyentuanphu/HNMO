@@ -953,30 +953,16 @@ internal static class ControlV2Endpoints
         try
         {
             var settings = HostSettingsStore.LoadToSave(settingsPath);
-            if (!visible)
+            settings.SetSeasonVisible(normalizedRealm, visible);
+            if (!visible && !settings.HasAnyVisibleEnabledSeason())
             {
-                string[] allRealms =
-                [
-                    HnmoSeasonInstance.SeasonSix,
-                    HnmoSeasonInstance.SeasonNine,
-                    HnmoSeasonInstance.Arena,
-                    HnmoSeasonInstance.Classic,
-                ];
-                var hasOtherVisibleEnabled = allRealms.Any(s =>
-                    !string.Equals(s, normalizedRealm, StringComparison.OrdinalIgnoreCase)
-                    && HnmoSeasonInstance.IsEnabled(settings, s)
-                    && settings.IsSeasonVisible(s));
-                if (!hasOtherVisibleEnabled)
-                {
-                    return BuildErrorResult(
-                        StatusCodes.Status409Conflict,
-                        "last_visible_season",
-                        "At least one season must stay visible to players.",
-                        "Phải để ít nhất một season hiện với người chơi.");
-                }
+                return BuildErrorResult(
+                    StatusCodes.Status409Conflict,
+                    HostSettings.LastVisibleSeasonErrorKey,
+                    HostSettings.LastVisibleSeasonMessageEn,
+                    HostSettings.LastVisibleSeasonMessageVi);
             }
 
-            settings.SetSeasonVisible(normalizedRealm, visible);
             HostSettingsStore.Save(settingsPath, settings);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HostSettingsUnreadableException)

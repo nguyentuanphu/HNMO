@@ -162,6 +162,27 @@ public class ControlV2RemoteActionsTests
         using var lastHide = await client.PostAsJsonAsync("/api/control/v2/realms/s6/visibility", new { visible = false });
         await AssertErrorAsync(lastHide, HttpStatusCode.Conflict, "last_visible_season");
 
+        // Nor can the last visible enabled season be switched OFF while remaining enabled seasons stay hidden.
+        var admission = new HNMO.Integrity.SeasonAdmissionService(
+            Path.GetDirectoryName(this._settingsPath)!,
+            linkStatusReader: () => new HNMO.Interfaces.HostHubLinkStatus(true, "ho***@example.test", "acc", ["google"], DateTimeOffset.UtcNow, "Linked"));
+        var switchOffLastVisible = await HostWindowSupport.ApplyAsync(
+            this._settingsPath,
+            "s6",
+            enabled: false,
+            admission,
+            () => new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "s6", "s9" },
+            seasonNineDataAvailable: true,
+            sync: null,
+            CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(switchOffLastVisible.Allowed, Is.False);
+            Assert.That(switchOffLastVisible.StatusCode, Is.EqualTo(409));
+            Assert.That(switchOffLastVisible.ReasonKey, Is.EqualTo(HostSettings.LastVisibleSeasonErrorKey));
+            Assert.That(switchOffLastVisible.ReasonEn, Is.EqualTo(HostSettings.LastVisibleSeasonMessageEn));
+        });
+
         // Host controls (e.g. broadcast to hidden season) still work when hidden from players.
         using var broadcast = await client.PostAsJsonAsync("/api/control/v2/broadcast", new { message = "Staff check", realm = "s9" });
         Assert.That(broadcast.StatusCode, Is.EqualTo(HttpStatusCode.OK));

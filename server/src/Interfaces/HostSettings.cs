@@ -575,6 +575,15 @@ public sealed class HostSettings
         ["UTC"] = "UTC",
     };
 
+    /// <summary>Error key returned when an action would leave zero enabled seasons visible to players.</summary>
+    public const string LastVisibleSeasonErrorKey = "last_visible_season";
+
+    /// <summary>English error message shown when an action would leave zero enabled seasons visible to players.</summary>
+    public const string LastVisibleSeasonMessageEn = "At least one season must stay visible to players.";
+
+    /// <summary>Vietnamese error message shown when an action would leave zero enabled seasons visible to players.</summary>
+    public const string LastVisibleSeasonMessageVi = "Phải để ít nhất một season hiện với người chơi.";
+
     /// <summary>Gets whether the given season is visible to players and shown in HVR (all four default to <see langword="true"/>).</summary>
     /// <param name="season">Raw or canonical season key.</param>
     /// <returns><see langword="false"/> only when explicitly hidden.</returns>
@@ -596,6 +605,11 @@ public sealed class HostSettings
 
         return true;
     }
+
+    /// <summary>Gets whether at least one enabled season is visible to players.</summary>
+    /// <returns><see langword="true"/> when at least one enabled season is not hidden.</returns>
+    public bool HasAnyVisibleEnabledSeason()
+        => HnmoSeasonInstance.AllSeasons.Any(s => HnmoSeasonInstance.IsEnabled(this, s.Key) && this.IsSeasonVisible(s.Key));
 
     /// <summary>Updates whether the given season is shown or hidden in <see cref="HiddenSeasons"/>.</summary>
     /// <param name="season">Raw or canonical season key.</param>
