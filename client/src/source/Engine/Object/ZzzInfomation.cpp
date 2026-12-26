@@ -1145,6 +1145,7 @@ static int64_t PriceOf(const ITEM* ip, int goldType, int64_t pieces)
     else if (((Type == 12 && (ip->Type > ITEM_WINGS_OF_DARKNESS
         && !(ip->Type >= ITEM_WING_OF_STORM && ip->Type <= ITEM_WING_OF_DIMENSION)
         && (ip->Type != ITEM_CAPE_OF_OVERRULE)
+        && !(ip->Type >= ITEM_SEASON_NINE_WING_FIRST && ip->Type <= ITEM_SEASON_NINE_WING_LAST)
         )) || Type == 13 || Type == 15))
     {
         Gold = (long long)100 + Level2 * Level2 * Level2;
@@ -1176,7 +1177,7 @@ static int64_t PriceOf(const ITEM* ip, int goldType, int64_t pieces)
         case 15:Level2 += 365; break;
         }
         if ((Type == 12 && ip->Type <= ITEM_WINGS_OF_DARKNESS) || ip->Type == ITEM_CAPE_OF_LORD || (ip->Type >= ITEM_WING_OF_STORM && ip->Type <= ITEM_WING_OF_DIMENSION)
-            || (ip->Type == ITEM_CAPE_OF_OVERRULE))
+            || (ip->Type == ITEM_CAPE_OF_OVERRULE) || (ip->Type >= ITEM_SEASON_NINE_WING_FIRST && ip->Type <= ITEM_SEASON_NINE_WING_LAST))
         {
             Gold = (long long)(40000000 + ((40 + Level2) * Level2 * Level2 * 11));
         }
@@ -1230,6 +1231,7 @@ static int64_t PriceOf(const ITEM* ip, int goldType, int64_t pieces)
 
                     || (ip->Type >= ITEM_WING_OF_STORM && ip->Type <= ITEM_WING_OF_DIMENSION)
                     || (ip->Type >= ITEM_CAPE_OF_FIGHTER && ip->Type <= ITEM_CAPE_OF_OVERRULE)
+                    || (ip->Type >= ITEM_SEASON_NINE_WING_FIRST && ip->Type <= ITEM_SEASON_NINE_WING_LAST)
                     )    //  날개.
                 {
                     int iOption = ip->SpecialValue[i];

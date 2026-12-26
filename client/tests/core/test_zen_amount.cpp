@@ -1,5 +1,6 @@
 #include "doctest.h"
 
+#include "GameLogic/Items/SocketOptionValues.h"
 #include "GameLogic/Items/ZenAmount.h"
 
 using GameLogic::Items::DigitCount;
@@ -49,4 +50,22 @@ TEST_CASE("Vault moves are limited by the zen the target can take")
     CHECK(MaxVaultWithdraw(1'200, 0) == 1'200);
     CHECK(MaxVaultWithdraw(kMaxVaultZen, 2'147'482'647) == 1'000);
     CHECK(MaxVaultWithdraw(500, kMaxInventoryZen) == 0);
+}
+
+TEST_CASE("A seed sphere's option has the value the server gives in its season")
+{
+    using GameLogic::Items::SocketOptionValue;
+    // Shield protection: the game's file says 30 % at sphere level 5.
+    CHECK(SocketOptionValue(false, 12, 5, 30) == 20);
+    CHECK(SocketOptionValue(true, 12, 5, 30) == 30);
+    CHECK(SocketOptionValue(false, 12, 4, 20) == 20);
+    // Maximum AG and AG recovery are higher in Season 9 only.
+    CHECK(SocketOptionValue(false, 25, 1, 25) == 25);
+    CHECK(SocketOptionValue(true, 25, 1, 25) == 50);
+    CHECK(SocketOptionValue(true, 25, 5, 50) == 130);
+    CHECK(SocketOptionValue(false, 26, 5, 15) == 15);
+    CHECK(SocketOptionValue(true, 26, 5, 15) == 13);
+    // Every other option, and a level outside the five, keeps the file's value.
+    CHECK(SocketOptionValue(true, 13, 5, 8) == 8);
+    CHECK(SocketOptionValue(true, 25, 0, 25) == 25);
 }

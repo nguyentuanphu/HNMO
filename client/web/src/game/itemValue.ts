@@ -52,6 +52,8 @@ const ITEM_WINGS_OF_DESPAIR = t(12, 42);
 const ITEM_WING_OF_DIMENSION = t(12, 43);
 const ITEM_CAPE_OF_FIGHTER = t(12, 49);
 const ITEM_CAPE_OF_OVERRULE = t(12, 50);
+// The wings only Season 9 has: Cloak of Death to Wings of Conqueror.
+const isSeasonNineWing = (type: number): boolean => type >= t(12, 262) && type <= t(12, 268);
 const ITEM_SMALL_CAPE_OF_LORD = t(12, 130);
 const ITEM_SMALL_WING_OF_CURSE = t(12, 131);
 const ITEM_SMALL_WINGS_OF_ELF = t(12, 132);
@@ -719,7 +721,7 @@ function priceOf(item: Item, goldType: 0 | 1 | 2, pieces: number, petLevel?: num
   else if (type === ITEM_SPIRIT) {
     gold = level === 0 ? 10000000 * 3 : level === 1 ? 5000000 * 3 : 0;
   } else if ((group === 12 && type > ITEM_WINGS_OF_DARKNESS && !(type >= ITEM_WING_OF_STORM && type <= ITEM_WING_OF_DIMENSION)
-    && type !== ITEM_CAPE_OF_OVERRULE) || group === 13 || group === 15) {
+    && type !== ITEM_CAPE_OF_OVERRULE && !isSeasonNineWing(type)) || group === 13 || group === 15) {
     // The other wing-group items, the helpers and the scrolls: 100 + level^3.
     gold = 100 + level2 * level2 * level2;
     for (const slot of slots) {
@@ -730,7 +732,8 @@ function priceOf(item: Item, goldType: 0 | 1 | 2, pieces: number, petLevel?: num
     const LEVEL_BONUS: Record<number, number> = { 5: 4, 6: 10, 7: 25, 8: 45, 9: 65, 10: 95, 11: 135, 12: 185, 13: 245, 14: 305, 15: 365 };
     level2 += LEVEL_BONUS[level] ?? 0;
     const wing = (group === 12 && type <= ITEM_WINGS_OF_DARKNESS) || type === ITEM_CAPE_OF_LORD
-      || (type >= ITEM_WING_OF_STORM && type <= ITEM_WING_OF_DIMENSION) || type === ITEM_CAPE_OF_OVERRULE;
+      || (type >= ITEM_WING_OF_STORM && type <= ITEM_WING_OF_DIMENSION) || type === ITEM_CAPE_OF_OVERRULE
+      || isSeasonNineWing(type);
     if (wing) {
       // Not in 32 bits, as on the server: the price of wings with a high level passes them.
       gold = 40000000 + (40 + level2) * level2 * level2 * 11;
@@ -742,7 +745,7 @@ function priceOf(item: Item, goldType: 0 | 1 | 2, pieces: number, petLevel?: num
 
     const wingOptions = (group === 12 && type <= ITEM_WINGS_OF_DARKNESS)
       || (type >= ITEM_WING_OF_STORM && type <= ITEM_WING_OF_DIMENSION)
-      || (type >= ITEM_CAPE_OF_FIGHTER && type <= ITEM_CAPE_OF_OVERRULE);
+      || (type >= ITEM_CAPE_OF_FIGHTER && type <= ITEM_CAPE_OF_OVERRULE) || isSeasonNineWing(type);
     const byStep = (value: number, step: number): void => {
       if (value > 0 && value % step === 0) gold = addAdditionalOptionPrice(gold, value / step);
     };

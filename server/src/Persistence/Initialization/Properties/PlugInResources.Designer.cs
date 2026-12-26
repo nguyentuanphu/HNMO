@@ -1495,6 +1495,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized DarkSideMasteryRangeUpdatePlugIn_Description text.</summary>
         public static string DarkSideMasteryRangeUpdatePlugIn_Description => ResourceManager.GetString("DarkSideMasteryRangeUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized SeasonNineDeathKingUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineDeathKingUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineDeathKingUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineDeathKingUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineDeathKingUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineDeathKingUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized SeasonNineRingsUpdatePlugIn_Name text.</summary>
         public static string SeasonNineRingsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineRingsUpdatePlugIn_Name", resourceCulture)!;
 

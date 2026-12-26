@@ -155,3 +155,11 @@ test("the host's own price is the price of one piece at +0, and everything else 
   }
   assert.deepEqual([priceOf(0, 0, 0, 20), priceOf(14, 1, 0, 1), priceOf(4, 15, 0, 255)], [kris, potion, bundle], 'without it the standard prices');
 });
+
+test('the wings of Season 9 cost what the server takes for wings', async () => {
+  await loadItemValueData();
+  // ItemPriceCalculator: 40,000,000 + (level + 40) * level^2 * 11, with the drop levels of SeasonNineOnlyItemsCatalog.
+  const price = (dropLevel) => Math.floor((40_000_000 + (dropLevel + 40) * dropLevel * dropLevel * 11) / 100) * 100;
+  for (const number of [262, 263, 264, 265, 266, 268]) assert.equal(itemValue({ ...item(12, number, 0, 0), durability: 220 }, 0), price(150), `12/${number}`);
+  assert.equal(itemValue({ ...item(12, 267, 0, 0), durability: 220 }, 0), price(255));
+});

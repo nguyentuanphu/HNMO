@@ -853,13 +853,16 @@ const isSocketItem = (item: Item) => (SOCKET_ITEMS[item.group]?.includes(item.nu
   || (item.group >= 7 && item.group <= 11 && item.number >= 45 && item.number <= 53);
 
 interface Socket { seed: number; sphereLevel: number }
+const SHIELD_PROTECTION = 12; // SOPT_SHIELD_DEFENCE_BONUS
 
 /** A seed's option with the values of the world being played. */
 function socketOption(seed: number): SocketOption | undefined {
   const { sockets, seasonNine } = loaded();
   const option = sockets?.[0]?.[seed];
-  const values = currentSeason() === 's9' ? seasonNine?.socketValues.get(seed) : undefined;
-  return option && values ? { ...option, values } : option;
+  if (!option) return undefined;
+  if (currentSeason() === 's9') return { ...option, values: seasonNine?.socketValues.get(seed) ?? option.values };
+  // The game's file says 30 % at sphere level 5 for every season; the server gives 20 % outside Season 9 (SocketSystem.cs).
+  return seed === SHIELD_PROTECTION ? { ...option, values: [...option.values.slice(0, 4), 20] } : option;
 }
 
 function socketsOf(item: Item): (Socket | null)[] {
