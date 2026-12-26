@@ -179,7 +179,9 @@ else if (this._configuration is { } c)
         </div>
     </section>
 
-    <section class="card mb-3" id="al-cleanup">
+    @if (!this.IsSharedHostPanel)
+    {
+        <section class="card mb-3" id="al-cleanup">
         <div class="card-body">
             <h2 class="h5 mb-2">@L("Clean up old archived records", "Dọn dẹp nhật ký lưu trữ cũ")</h2>
             <p class="text-muted small mb-3">
@@ -244,5 +246,6 @@ else if (this._configuration is { } c)
                 </div>
             }
         </div>
-    </section>
+        </section>
+    }
 }

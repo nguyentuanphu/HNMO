@@ -67,6 +67,13 @@ public partial class ActivityLog : ComponentBase
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = null!;
 
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
+
+    private bool IsSharedHostPanel
+        => SeasonPanels.ForServices(this.ServiceProvider, this.Navigation.BaseUri, this.Navigation.Uri)
+            .Any(p => p.IsCurrent && string.Equals(p.Season, SeasonPanels.SharedHost, StringComparison.OrdinalIgnoreCase));
+
     private bool IsCleanupConfirmed
     {
         get
