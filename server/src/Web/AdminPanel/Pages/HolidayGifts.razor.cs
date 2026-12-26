@@ -83,7 +83,15 @@ public partial class HolidayGifts : ComponentBase
             this._plugInConfig = this._config.PlugInConfigurations.FirstOrDefault(p => p.TypeId == plugInId);
             if (this._plugInConfig is not null && !string.IsNullOrWhiteSpace(this._plugInConfig.CustomConfiguration))
             {
-                this._holidayConfig = JsonSerializer.Deserialize<HolidayGiftsConfiguration>(this._plugInConfig.CustomConfiguration) ?? new();
+                try
+                {
+                    this._holidayConfig = JsonSerializer.Deserialize<HolidayGiftsConfiguration>(this._plugInConfig.CustomConfiguration) ?? new();
+                }
+                catch (JsonException ex)
+                {
+                    this.Logger.LogWarning(ex, "HolidayGifts custom configuration was not JSON; using defaults.");
+                    this._holidayConfig = new();
+                }
             }
 
             var isClassic = HnmoSeasonInstance.IsClassic;
