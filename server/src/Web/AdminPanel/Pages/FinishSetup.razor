@@ -69,6 +69,7 @@ else
                 <h2 class="h5 mb-0" id="wizard-step-1-title">@L("Step 1 of 5 — Seasons & HNMO Hub", "Bước 1 / 5 — Các mùa giải & HNMO Hub")</h2>
                 <div class="d-flex flex-wrap gap-2">
                     <a class="btn btn-sm btn-outline-secondary" id="wizard-seasons-link" href="seasons">@L("Seasons & Worlds", "Các Season & Thế giới")</a>
+                    <a class="btn btn-sm btn-outline-secondary" id="wizard-step1-host-settings-link" href="host-settings">@L("Server settings", "Cài đặt máy chủ")</a>
                     <a class="btn btn-sm btn-outline-secondary" id="wizard-website-plugin-link" href="plugins">@L("Website Plug-in", "Plug-in Website")</a>
                 </div>
             </div>
@@ -309,38 +310,69 @@ else
                 <h2 class="h5 mb-0" id="wizard-step-2-title">@L("Step 2 of 5 — Brand", "Bước 2 / 5 — Thương hiệu")</h2>
                 <div class="d-flex flex-wrap gap-2">
                     <a class="btn btn-sm btn-outline-secondary" id="wizard-brand-link" href="host-profile">@L("Host profile & Logo", "Hồ sơ máy chủ & Logo")</a>
-                    <a class="btn btn-sm btn-outline-secondary" id="wizard-brand-page-link" href="brand">@L("Brand & Identity", "Thương hiệu & Nhận diện")</a>
+                    @if (this.IsWhiteLabelAllowed)
+                    {
+                        <a class="btn btn-sm btn-outline-secondary" id="wizard-brand-page-link" href="brand">@L("Brand & Identity", "Thương hiệu & Nhận diện")</a>
+                    }
                 </div>
             </div>
             <div class="card-body">
-                <p class="small text-body-secondary mb-3">
-                    @L("Set one unified server name and short description shown across the Admin Panel, Website, Web Game, Launcher, and Host Window.", "Đặt một tên máy chủ và mô tả ngắn thống nhất hiển thị trên Trang quản trị, Website, Web Game, Launcher và Cửa sổ máy chủ.")
-                </p>
-
-                <div class="row g-3 mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold" for="wizard-brand-name">@L("Server name", "Tên máy chủ")</label>
-                        <input id="wizard-brand-name"
-                               class="form-control"
-                               maxlength="60"
-                               placeholder="@SetupWizardBrandDraft.DefaultDisplayName"
-                               @bind="this._snapshot.Brand.Name"
-                               @bind:event="oninput" />
-                        <div class="form-text">@L("1–60 characters; no <, > or \\.", "1–60 ký tự; không chứa <, > hoặc \\.")</div>
+                @if (!this.IsWhiteLabelAllowed)
+                {
+                    <div class="alert @(this.IsWhiteLabelInfoAlert ? "alert-info" : "alert-warning") mb-3" id="wizard-brand-feature-disabled" role="status">
+                        <div>@this.WhiteLabelDisabledMessage</div>
+                        @if (this.IsWhiteLabelNeedsGoogle)
+                        {
+                            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                                <button type="button"
+                                        class="btn btn-sm btn-primary"
+                                        id="wizard-brand-google-step1"
+                                        title="@L("Return to Step 1 to link your Google / HNMO Hub account", "Quay lại Bước 1 để liên kết tài khoản Google / HNMO Hub")"
+                                        @onclick="() => this.GoToStep(1)">
+                                    @L("Link Google on Step 1", "Liên kết Google ở Bước 1")
+                                </button>
+                                <a class="alert-link" id="wizard-brand-host-profile-link" href="host-profile">@L("Host profile", "Hồ sơ máy chủ")</a>
+                            </div>
+                        }
+                        else if (this.IsWhiteLabelHostPaused)
+                        {
+                            <div class="mt-2">
+                                <a class="alert-link" href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt máy chủ")</a>
+                            </div>
+                        }
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold" for="wizard-brand-description">@L("Short description", "Mô tả ngắn")</label>
-                        <input id="wizard-brand-description"
-                               class="form-control"
-                               maxlength="200"
-                               placeholder="@L("Classic & modern MU realms for friends.", "Các cụm máy chủ MU dành cho cộng đồng.")"
-                               @bind="this._snapshot.Brand.ShortDescription"
-                               @bind:event="oninput" />
-                        <div class="form-text">@L("Up to 200 plain-text characters.", "Tối đa 200 ký tự văn bản thuần.")</div>
-                    </div>
-                </div>
+                }
+                else
+                {
+                    <p class="small text-body-secondary mb-3">
+                        @L("Set one unified server name and short description shown across the Admin Panel, Website, Web Game, Launcher, and Host Window.", "Đặt một tên máy chủ và mô tả ngắn thống nhất hiển thị trên Trang quản trị, Website, Web Game, Launcher và Cửa sổ máy chủ.")
+                    </p>
 
-                @this.SavingBar(2)
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" for="wizard-brand-name">@L("Server name", "Tên máy chủ")</label>
+                            <input id="wizard-brand-name"
+                                   class="form-control"
+                                   maxlength="60"
+                                   placeholder="@SetupWizardBrandDraft.DefaultDisplayName"
+                                   @bind="this._snapshot.Brand.Name"
+                                   @bind:event="oninput" />
+                            <div class="form-text">@L("1–60 characters; no <, > or \\.", "1–60 ký tự; không chứa <, > hoặc \\.")</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" for="wizard-brand-description">@L("Short description", "Mô tả ngắn")</label>
+                            <input id="wizard-brand-description"
+                                   class="form-control"
+                                   maxlength="200"
+                                   placeholder="@L("Classic & modern MU realms for friends.", "Các cụm máy chủ MU dành cho cộng đồng.")"
+                                   @bind="this._snapshot.Brand.ShortDescription"
+                                   @bind:event="oninput" />
+                            <div class="form-text">@L("Up to 200 plain-text characters.", "Tối đa 200 ký tự văn bản thuần.")</div>
+                        </div>
+                    </div>
+
+                    @this.SavingBar(2)
+                }
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-outline-secondary"
@@ -349,28 +381,31 @@ else
                             @onclick="() => this.GoToStep(1)">
                         @L("Back", "Quay lại")
                     </button>
-                    <button type="button"
-                            class="btn btn-outline-primary"
-                            id="wizard-save-step-2"
-                            disabled="@this._busy"
-                            title="@L("Save server name and short description", "Lưu tên máy chủ và mô tả ngắn")"
-                            @onclick="() => this.SaveStep2BrandAsync(advance: false)">
-                        @L("Save step", "Lưu bước này")
-                    </button>
-                    <button type="button"
-                            class="btn btn-primary"
-                            id="wizard-next-2"
-                            disabled="@this._busy"
-                            title="@L("Save Step 2 and continue to Step 3 (Address & Email)", "Lưu Bước 2 và tiếp tục sang Bước 3 (Địa chỉ & Email)")"
-                            @onclick="() => this.SaveStep2BrandAsync(advance: true)">
-                        @L("Save & Continue", "Lưu & Tiếp tục")
-                    </button>
+                    @if (this.IsWhiteLabelAllowed)
+                    {
+                        <button type="button"
+                                class="btn btn-outline-primary"
+                                id="wizard-save-step-2"
+                                disabled="@this._busy"
+                                title="@L("Save server name and short description", "Lưu tên máy chủ và mô tả ngắn")"
+                                @onclick="() => this.SaveStep2BrandAsync(advance: false)">
+                            @L("Save step", "Lưu bước này")
+                        </button>
+                        <button type="button"
+                                class="btn btn-primary"
+                                id="wizard-next-2"
+                                disabled="@this._busy"
+                                title="@L("Save Step 2 and continue to Step 3 (Address & Email)", "Lưu Bước 2 và tiếp tục sang Bước 3 (Địa chỉ & Email)")"
+                                @onclick="() => this.SaveStep2BrandAsync(advance: true)">
+                            @L("Save & Continue", "Lưu & Tiếp tục")
+                        </button>
+                    }
                     <button type="button"
                             class="btn btn-link ms-auto"
                             id="wizard-skip-step-2"
                             title="@L("Move to Step 3 without saving changes here", "Chuyển sang Bước 3 mà chưa lưu thay đổi")"
                             @onclick="() => this.GoToStep(3)">
-                        @L("Next without saving", "Bỏ qua bước này")
+                        @(this.IsWhiteLabelAllowed ? L("Next without saving", "Bỏ qua bước này") : L("Continue", "Tiếp tục"))
                     </button>
                 </div>
             </div>

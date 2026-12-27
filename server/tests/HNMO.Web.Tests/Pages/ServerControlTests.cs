@@ -598,6 +598,60 @@ public sealed class ServerControlTests
         Assert.That(visibilityPosts, Is.EqualTo(1));
     }
 
+    /// <summary>
+    /// Linux T7: <see cref="ControlOperations.GetDiskUsage"/> must inspect the target directory (or nearest
+    /// existing ancestor when the leaf does not exist yet) instead of <c>Path.GetPathRoot</c> (<c>/</c> on Linux).
+    /// </summary>
+    [Test]
+    public void GetDiskUsageQueriesTargetDirectoryOrNearestExistingAncestorInsteadOfRoot()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-disk-usage-" + Guid.NewGuid().ToString("N"));
+        var saveDir = Path.Combine(tempRoot, "save");
+        var missingNestedSave = Path.Combine(tempRoot, "not-created-yet", "save");
+        Directory.CreateDirectory(saveDir);
+
+        try
+        {
+            var probedPaths = new List<string>();
+            var existingReport = ControlOperations.GetDiskUsage(
+                saveDir,
+                lowDiskWarningMb: 1024,
+                queryDir =>
+                {
+                    probedPaths.Add(queryDir);
+                    return (queryDir, 100_000_000_000L, 25_000_000_000L);
+                });
+
+            var nestedReport = ControlOperations.GetDiskUsage(
+                missingNestedSave,
+                lowDiskWarningMb: 1024,
+                queryDir =>
+                {
+                    probedPaths.Add(queryDir);
+                    return (queryDir, 100_000_000_000L, 25_000_000_000L);
+                });
+
+            var liveReport = ControlOperations.GetDiskUsage(missingNestedSave, lowDiskWarningMb: 1024);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(probedPaths, Has.Count.EqualTo(2));
+                Assert.That(probedPaths[0], Is.Not.EqualTo(Path.GetPathRoot(saveDir)));
+                Assert.That(Path.GetFileName(probedPaths[0]), Is.EqualTo("save"));
+                Assert.That(probedPaths[1], Is.Not.EqualTo(Path.GetPathRoot(missingNestedSave)));
+                Assert.That(Path.GetFileName(probedPaths[1]), Is.EqualTo(Path.GetFileName(tempRoot)));
+                Assert.That(existingReport.FreeDriveBytes, Is.EqualTo(25_000_000_000L));
+                Assert.That(nestedReport.TotalDriveBytes, Is.EqualTo(100_000_000_000L));
+                Assert.That(liveReport.TotalDriveBytes, Is.GreaterThan(0));
+                Assert.That(liveReport.FreeDriveBytes, Is.GreaterThan(0));
+            });
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     private static BunitContext CreateServerControlContext()
     {
         var context = new BunitContext();

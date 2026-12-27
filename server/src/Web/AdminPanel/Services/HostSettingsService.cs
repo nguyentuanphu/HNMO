@@ -194,6 +194,7 @@ public sealed class HostSettingsService : IHostSettingsService
             settings.DatabasePassword = newDatabasePassword;
         }
 
+        settings.PostgresPath = settings.PostgresPath?.Trim() ?? string.Empty;
         SyncWebUrlsPort(settings);
         HostSettingsStore.Save(this.SettingsFilePath, settings);
         this._brandState?.Invalidate();

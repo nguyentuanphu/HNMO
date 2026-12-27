@@ -13,11 +13,15 @@
 }
 else if (!this.IsWhiteLabelAllowed)
 {
-    <div class="alert alert-warning" id="brand-feature-disabled" role="status">
+    <div class="alert @(this.IsWhiteLabelInfoAlert ? "alert-info" : "alert-warning")" id="brand-feature-disabled" role="status">
         @this.WhiteLabelDisabledMessage
         @if (this.IsWhiteLabelHostPaused)
         {
             <a class="alert-link ms-1" href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt máy chủ")</a>
+        }
+        else if (this.IsWhiteLabelNeedsGoogle)
+        {
+            <a class="alert-link ms-1" href="host-profile">@L("Host profile", "Hồ sơ máy chủ")</a>
         }
     </div>
 }

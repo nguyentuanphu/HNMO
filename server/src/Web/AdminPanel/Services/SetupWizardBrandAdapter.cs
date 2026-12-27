@@ -11,6 +11,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -30,6 +31,7 @@ public sealed class SetupWizardBrandAdapter : ISetupWizardBrandAdapter
     private readonly IDataSource<GameConfiguration>? _configurations;
     private readonly PluginWriteOperations? _pluginOperations;
     private readonly AdminWriteSettings? _writeSettings;
+    private readonly IHubFeatureGate? _featureGate;
     private readonly ILogger<SetupWizardBrandAdapter> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="SetupWizardBrandAdapter"/> class.</summary>
@@ -38,17 +40,20 @@ public sealed class SetupWizardBrandAdapter : ISetupWizardBrandAdapter
     /// <param name="pluginOperations">Optional audited plug-in write operations.</param>
     /// <param name="logger">Optional logger.</param>
     /// <param name="writeSettings">Optional admin write settings carrying the active host mode.</param>
+    /// <param name="featureGate">Optional Hub feature gate controlling white-label brand access.</param>
     public SetupWizardBrandAdapter(
         IPersistenceContextProvider? persistence = null,
         IDataSource<GameConfiguration>? configurations = null,
         PluginWriteOperations? pluginOperations = null,
         ILogger<SetupWizardBrandAdapter>? logger = null,
-        AdminWriteSettings? writeSettings = null)
+        AdminWriteSettings? writeSettings = null,
+        IHubFeatureGate? featureGate = null)
     {
         this._persistence = persistence;
         this._configurations = configurations;
         this._pluginOperations = pluginOperations;
         this._writeSettings = writeSettings;
+        this._featureGate = featureGate;
         this._logger = logger ?? NullLogger<SetupWizardBrandAdapter>.Instance;
     }
 
@@ -60,7 +65,8 @@ public sealed class SetupWizardBrandAdapter : ISetupWizardBrandAdapter
             HasUnifiedBrandAdapter = true,
         };
 
-        if (this._persistence is null)
+        var gate = this._featureGate ?? HubFeatureGate.Default;
+        if (!gate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId) || this._persistence is null)
         {
             return draft;
         }
@@ -94,6 +100,12 @@ public sealed class SetupWizardBrandAdapter : ISetupWizardBrandAdapter
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(draft);
+
+        var gate = this._featureGate ?? HubFeatureGate.Default;
+        if (!gate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
+        {
+            return [HostBrandResolver.DescribeWhiteLabelLock(gate, isVi).Message];
+        }
 
         var name = AdminHostBranding.StripControlAndBidiChars(draft.Name);
         var description = AdminHostBranding.StripControlAndBidiChars(draft.ShortDescription);

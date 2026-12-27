@@ -17,6 +17,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Bunit;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Integrity;
 using HNMO.Interfaces;
@@ -449,6 +450,73 @@ public sealed class FinishSetupWizardTests : IDisposable
     }
 
     /// <summary>
+    /// Verifies Step 1 <c>"Save &amp; Continue"</c> succeeds when an unbundled Linux package configures
+    /// <c>"PostgresPath": "/usr/lib/postgresql/16/bin"</c>, and directs the host to <c>/host-settings</c>
+    /// in EN and VI when an invalid hidden path blocks Step 1.
+    /// </summary>
+    [Test]
+    public async Task Step1SaveAndContinueAllowsUnbundledSystemPostgresPathAndGuidesOnInvalidPathAsync()
+    {
+        var serverDir = Path.Combine(this._tempDir.FullName, "unbundled", "server");
+        var webDir = Path.Combine(this._tempDir.FullName, "unbundled", "web");
+        Directory.CreateDirectory(serverDir);
+        Directory.CreateDirectory(webDir);
+        await File.WriteAllTextAsync(
+            Path.Combine(webDir, "appsettings.json"),
+            """
+            {
+              "Launcher": {
+                "PostgresPath": "/usr/lib/postgresql/16/bin"
+              }
+            }
+            """).ConfigureAwait(false);
+
+        var realSettings = new HostSettingsService(serverDir);
+        Assert.That(realSettings.Load().PostgresPath, Is.EqualTo("/usr/lib/postgresql/16/bin"));
+
+        var linkStatus = new HostHubLinkStatus(false, null, null, [], null, "unlinked");
+        var admissionService = new SeasonAdmissionService(this._tempDir.FullName, linkStatusReader: () => linkStatus);
+        var seasonsAdapter = new SetupWizardSeasonsAdapter(realSettings, admissionService);
+
+        var host = this.CreateHarness(hubLinked: false, seasonsAdapter: seasonsAdapter);
+        using var context = this.CreateWizardContext(host);
+        var cut = context.Render<FinishSetup>();
+
+        Assert.That(cut.Find("#wizard-step1-host-settings-link").GetAttribute("href"), Is.EqualTo("host-settings"));
+
+        cut.Find("#wizard-next-1").Click();
+        cut.WaitForElement("#wizard-step-2");
+
+        Assert.That(cut.FindAll("#wizard-errors"), Is.Empty);
+        Assert.That(host.WizardService.LoadChecklist().Seasons, Is.True);
+        Assert.That(HostSettingsStore.TryLoad(realSettings.SettingsFilePath)?.PostgresPath, Is.EqualTo("/usr/lib/postgresql/16/bin"));
+
+        // Negative control: an arbitrary unsafe PostgresPath (/usr/bin) still blocks Step 1 with EN/VI /host-settings guidance.
+        var badSettings = realSettings.Load();
+        badSettings.PostgresPath = "/usr/bin";
+        await realSettings.SaveAsync(badSettings, null).ConfigureAwait(false);
+
+        foreach (var (culture, expectedPathToken, expectedGuidance) in new[]
+        {
+            ("en-US", nameof(HostSettings.PostgresPath), "Server settings (/host-settings)"),
+            ("vi-VN", "Thư mục PostgreSQL (PostgresPath)", "Cài đặt máy chủ (/host-settings)"),
+        })
+        {
+            SetCultures(culture);
+            using var blockedCtx = this.CreateWizardContext(host);
+            blockedCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=1");
+            var blockedCut = blockedCtx.Render<FinishSetup>();
+            blockedCut.Find("#wizard-next-1").Click();
+            blockedCut.WaitForElement("#wizard-errors");
+
+            var errorsText = blockedCut.Find("#wizard-errors").TextContent;
+            Assert.That(errorsText, Does.Contain(expectedPathToken));
+            Assert.That(errorsText, Does.Contain(expectedGuidance));
+            Assert.That(blockedCut.Find("#wizard-step-1"), Is.Not.Null);
+        }
+    }
+
+    /// <summary>
     /// Verifies Step 2 brand validation, saving to <see cref="GameNamePlugIn"/>, linking to <c>host-profile</c>
     /// (not broken <c>game-name</c>), advancing to Step 3, and updating checklist <c>GameName</c>.
     /// </summary>
@@ -512,6 +580,204 @@ public sealed class FinishSetupWizardTests : IDisposable
         Assert.That(adapter.SaveCalls, Is.EqualTo(1));
         Assert.That(adapter.SavedDraft?.Name, Is.EqualTo("Unified Host Brand"));
         Assert.That(host.WizardService.LoadChecklist().GameName, Is.True);
+    }
+
+    /// <summary>
+    /// Verifies Finish Setup Step 2 gates <c>OwnBrand</c> when the host is unlinked (without Google),
+    /// matching <c>/brand</c> in both English and Vietnamese, never falsely showing <c>"Brand settings saved."</c>,
+    /// and unlocks cleanly once linked.
+    /// </summary>
+    [Test]
+    [NonParallelizable]
+    public async Task Step2GatesWhiteLabelBrandingWhenOwnBrandLockedWithoutGoogleAsync()
+    {
+        var cases = new[]
+        {
+            ("en-US", false, "Sign in with Google to use custom branding. Until linked, the server keeps the default HNMO name and look.", "Brand settings saved."),
+            ("vi-VN", true, "Đăng nhập Google để dùng chức năng thương hiệu riêng. Khi chưa liên kết, máy chủ vẫn giữ tên và giao diện HNMO.", "Đã lưu cài đặt thương hiệu."),
+        };
+
+        try
+        {
+            foreach (var (culture, isVi, expectedNotice, savedToastText) in cases)
+            {
+                SetCultures(culture);
+                HostFeatureSource.Use(now => new HostFeatureRules(isLinked: false, noticeEndsUtc: null, now));
+
+                var adapter = new FakeBrandAdapter();
+                var host = this.CreateHarness(hubLinked: false, brandAdapter: adapter);
+                using var lockedContext = this.CreateWizardContext(host);
+                lockedContext.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
+
+                var cut = lockedContext.Render<FinishSetup>();
+                var lockAlert = cut.Find("#wizard-brand-feature-disabled");
+                Assert.That(lockAlert.TextContent, Does.Contain(expectedNotice));
+                Assert.That(cut.Find("#wizard-brand-host-profile-link").GetAttribute("href"), Is.EqualTo("host-profile"));
+                Assert.That(cut.Find("#wizard-brand-google-step1").GetAttribute("title"), Is.Not.Null.And.Not.Empty);
+
+                // Inputs, /brand link, Save, and Save & Continue are hidden while locked; Back & Skip remain available.
+                Assert.That(cut.FindAll("#wizard-brand-name"), Is.Empty);
+                Assert.That(cut.FindAll("#wizard-brand-description"), Is.Empty);
+                Assert.That(cut.FindAll("#wizard-brand-page-link"), Is.Empty);
+                Assert.That(cut.FindAll("#wizard-save-step-2"), Is.Empty);
+                Assert.That(cut.FindAll("#wizard-next-2"), Is.Empty);
+                Assert.That(cut.Find("#wizard-prev-2"), Is.Not.Null);
+                Assert.That(cut.Find("#wizard-skip-step-2"), Is.Not.Null);
+
+                // Clicking Link Google on Step 1 switches cleanly to Step 1.
+                cut.Find("#wizard-brand-google-step1").Click();
+                cut.WaitForElement("#wizard-step-1");
+
+                // Re-render Step 2 and invoke internal SaveStep2BrandAsync via reflection to guarantee no "Brand settings saved." path exists.
+                cut.Find("#wizard-step-tab-2").Click();
+                cut.WaitForElement("#wizard-brand-feature-disabled");
+                var saveMethod = typeof(FinishSetup).GetMethod("SaveStep2BrandAsync", BindingFlags.Instance | BindingFlags.NonPublic);
+                var stateHasChanged = typeof(ComponentBase).GetMethod("StateHasChanged", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.That(saveMethod, Is.Not.Null);
+                Assert.That(stateHasChanged, Is.Not.Null);
+                await cut.InvokeAsync(async () =>
+                {
+                    await ((Task)saveMethod!.Invoke(cut.Instance, [false])!).ConfigureAwait(true);
+                    stateHasChanged!.Invoke(cut.Instance, null);
+                }).ConfigureAwait(false);
+                Assert.That(cut.FindAll("#wizard-status"), Is.Empty);
+                Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain(expectedNotice));
+                Assert.That(cut.Markup, Does.Not.Contain(savedToastText));
+
+                // Service and both brand adapters refuse to save or mark GameName configured while OwnBrand is locked.
+                var wizardErrors = await host.WizardService.SaveStep1BrandAsync(
+                    new SetupWizardBrandDraft { Name = "Locked MU", ShortDescription = "Blocked" },
+                    isVi).ConfigureAwait(false);
+                Assert.That(wizardErrors, Is.EqualTo(new[] { expectedNotice }));
+                Assert.That(adapter.SaveCalls, Is.EqualTo(0));
+                Assert.That(host.WizardService.LoadChecklist().GameName, Is.False);
+
+                var loadedLockedSnapshot = await host.WizardService.LoadAsync(isHostComputer: true).ConfigureAwait(false);
+                Assert.That(loadedLockedSnapshot.Brand.Name, Is.Empty);
+                Assert.That(loadedLockedSnapshot.Checklist.GameName, Is.False);
+
+                var concreteBrandAdapter = new SetupWizardBrandAdapter(host.Persistence, host.Configurations);
+                Assert.That(
+                    await concreteBrandAdapter.SaveAsync(new SetupWizardBrandDraft { Name = "Locked MU" }, isVi).ConfigureAwait(false),
+                    Is.EqualTo(new[] { expectedNotice }));
+
+                var unifiedServices = new ServiceCollection()
+                    .AddSingleton<IHostSettingsService>(host.HostSettingsService)
+                    .AddSingleton<IPersistenceContextProvider>(host.Persistence)
+                    .AddSingleton(new HostBrandState())
+                    .BuildServiceProvider();
+                var unifiedBrandAdapter = new BrandSetupWizardAdapter(unifiedServices);
+                Assert.That(
+                    await unifiedBrandAdapter.SaveAsync(new SetupWizardBrandDraft { Name = "Locked MU" }, isVi).ConfigureAwait(false),
+                    Is.EqualTo(new[] { expectedNotice }));
+
+                // Negative control: once Google/Hub is linked, Step 2 unlocks and saves cleanly.
+                HostFeatureSource.Use(now => new HostFeatureRules(isLinked: true, noticeEndsUtc: null, now));
+                using var unlockedContext = this.CreateWizardContext(host);
+                unlockedContext.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
+                var unlockedCut = unlockedContext.Render<FinishSetup>();
+
+                Assert.That(unlockedCut.FindAll("#wizard-brand-feature-disabled"), Is.Empty);
+                Assert.That(unlockedCut.Find("#wizard-brand-page-link").GetAttribute("href"), Is.EqualTo("brand"));
+                unlockedCut.Find("#wizard-brand-name").Input("Unlocked MU");
+                unlockedCut.Find("#wizard-brand-description").Input("Shared white-label brand.");
+                unlockedCut.Find("#wizard-save-step-2").Click();
+                unlockedCut.WaitForElement("#wizard-status");
+
+                Assert.That(unlockedCut.Find("#wizard-status").TextContent, Does.Contain(savedToastText));
+                Assert.That(adapter.SaveCalls, Is.EqualTo(1));
+                Assert.That(host.WizardService.LoadChecklist().GameName, Is.True);
+            }
+        }
+        finally
+        {
+            HostFeatureSource.Use(null);
+        }
+    }
+
+    /// <summary>
+    /// Verifies Step 2 reports the same EN/VI lock messages as <c>/brand</c> when white-label branding
+    /// is paused by the host, disabled for the linked host by Hub rules, or disabled for safety.
+    /// </summary>
+    [Test]
+    [NonParallelizable]
+    public void Step2ShowsConsistentLockReasonsForHostPausedAndSafetyDisabledStates()
+    {
+        var host = this.CreateHarness();
+        try
+        {
+            foreach (var (culture, pausedText, hostDisabledText, safetyText) in new[]
+            {
+                ("en-US", "Paused by you (Server settings).", "This function is off for your server. HNMO has switched it off. What you set here before is kept.", "Turned off by HNMO for safety."),
+                ("vi-VN", "Bạn đã tạm dừng (Cài đặt máy chủ).", "Chức năng này đang tắt cho máy chủ của bạn. HNMO đã tắt chức năng này. Những gì bạn đã cài ở đây vẫn được giữ nguyên.", "Đã tạm tắt bởi HNMO vì lý do an toàn."),
+            })
+            {
+                SetCultures(culture);
+
+                var pausedGate = new HubFeatureGate(
+                    _ => new EffectiveFeaturePolicyState(
+                        HNMO.Security.Core.FeaturePolicyStatus.Valid,
+                        true,
+                        false,
+                        [],
+                        [],
+                        [],
+                        0,
+                        null,
+                        null,
+                        string.Empty),
+                    () => null,
+                    () => [HostBrandResolver.WhiteLabelFeatureId],
+                    subscribeToDeveloperHub: false);
+
+                using var pausedCtx = this.CreateWizardContext(host);
+                pausedCtx.Services.AddSingleton<IHubFeatureGate>(pausedGate);
+                pausedCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
+                var pausedCut = pausedCtx.Render<FinishSetup>();
+                var pausedAlert = pausedCut.Find("#wizard-brand-feature-disabled");
+                Assert.That(pausedAlert.TextContent, Does.Contain(pausedText));
+                Assert.That(pausedAlert.QuerySelector("a[href='host-settings#settings-paused-features']"), Is.Not.Null);
+
+                var safetyGate = new HubFeatureGate(
+                    _ => new EffectiveFeaturePolicyState(
+                        HNMO.Security.Core.FeaturePolicyStatus.Valid,
+                        true,
+                        false,
+                        [HostBrandResolver.WhiteLabelFeatureId],
+                        [],
+                        [],
+                        1,
+                        DateTimeOffset.UtcNow,
+                        DateTimeOffset.UtcNow.AddDays(7),
+                        string.Empty),
+                    () => null,
+                    () => [],
+                    subscribeToDeveloperHub: false);
+
+                using var safetyCtx = this.CreateWizardContext(host);
+                safetyCtx.Services.AddSingleton<IHubFeatureGate>(safetyGate);
+                safetyCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
+                var safetyCut = safetyCtx.Render<FinishSetup>();
+                var safetyAlert = safetyCut.Find("#wizard-brand-feature-disabled");
+                Assert.That(safetyAlert.TextContent, Does.Contain(safetyText));
+                Assert.That(safetyAlert.TextContent, Does.Not.Contain(pausedText));
+
+                HostFeatureSource.Use(now => new HostFeatureRules(
+                    isLinked: true,
+                    noticeEndsUtc: null,
+                    now,
+                    hostSwitches: new HostFeatureSwitches(new Dictionary<string, bool> { [HostFeatureKeys.OwnBrand] = false })));
+                using var hostDisabledCtx = this.CreateWizardContext(host);
+                hostDisabledCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
+                var hostDisabledCut = hostDisabledCtx.Render<FinishSetup>();
+                Assert.That(hostDisabledCut.Find("#wizard-brand-feature-disabled").TextContent, Does.Contain(hostDisabledText));
+                HostFeatureSource.Use(null);
+            }
+        }
+        finally
+        {
+            HostFeatureSource.Use(null);
+        }
     }
 
     /// <summary>

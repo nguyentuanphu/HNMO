@@ -4,6 +4,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using HNMO.Interfaces;
 
 /// <summary>
 /// What the launcher remembers of moving the world data of Season 6.3 into its own database (<c>save/world-data-move.json</c>).
@@ -151,6 +152,32 @@ internal static class WorldDataMoveTexts
     internal static (string En, string Vi) Done =>
         ("The Season 6.3 data now has its own database. Nothing was lost; the old copy is kept.",
             "Dữ liệu Season 6.3 đã có cơ sở dữ liệu riêng. Không mất gì; bản cũ vẫn được giữ.");
+
+    /// <summary>Notice emitted when Season 6.3 is off so its data move is deferred until it is switched on.</summary>
+    internal static (string En, string Vi) DeferredUntilSeasonSixStarts =>
+        ("Season 6.3 is off; its data is moved into its own database when it's switched on.",
+            "Season 6.3 đang tắt; dữ liệu của nó sẽ được chuyển sang cơ sở dữ liệu riêng khi bật lại.");
+
+    /// <summary>Notice emitted when the launcher begins moving Season 6.3's data into its own database at startup.</summary>
+    internal static (string En, string Vi) StartingMove =>
+        ("The Season 6.3 data gets its own database now. All games stay closed until it's done; the old data is kept.",
+            "Dữ liệu Season 6.3 bắt đầu được chuyển sang cơ sở dữ liệu riêng. Tất cả game tạm đóng cho đến khi xong; dữ liệu cũ vẫn được giữ.");
+
+    /// <summary>Notice emitted when Season 6.3 data already lives in its own database so startup adopts the split mode.</summary>
+    internal static (string En, string Vi) AlreadyMoved =>
+        ("The Season 6.3 data has its own database already; HNMO starts in the mode for it.",
+            "Dữ liệu Season 6.3 đã có cơ sở dữ liệu riêng rồi; HNMO khởi động theo chế độ tương ứng.");
+
+    /// <summary>Returns whether the active launcher UI culture or Unix locale resolves to Vietnamese.</summary>
+    internal static bool IsVietnamese()
+        => string.Equals(HostAgreement.LanguageOf(HostAccountCli.SystemLanguage()), "vi", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Picks English or Vietnamese notice text according to <paramref name="vietnamese"/> or <see cref="IsVietnamese"/>.</summary>
+    /// <param name="notice">The English and Vietnamese notice pair.</param>
+    /// <param name="vietnamese">Optional explicit language override.</param>
+    /// <returns>The localized message.</returns>
+    internal static string Pick((string En, string Vi) notice, bool? vietnamese = null)
+        => (vietnamese ?? IsVietnamese()) ? notice.Vi : notice.En;
 
     /// <summary>Explains why the data wasn't moved.</summary>
     /// <param name="state">The state.</param>

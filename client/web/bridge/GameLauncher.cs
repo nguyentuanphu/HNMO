@@ -7012,13 +7012,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 return DetailedLifecycleOutcome.Success();
             }
 
-            if (!standalone && options.MovesWorldData && await this.IsWorldDataMovedAsync(this.SharedDatabaseName(), cancellationToken).ConfigureAwait(false) == true)
+            if (await this.TryAdoptAlreadyMovedModeAtStartUnlockedAsync(standalone, cancellationToken).ConfigureAwait(false))
             {
-                // The settings file is older than the data (a restored file, HNMO ended at the last step of the move).
-                logger.LogWarning("The Season 6.3 data has its own database already; HNMO starts in the mode for it.");
-                this.SetSeparateMode(true);
-                this.RememberWorldDataMove(WorldDataMoveState.Done, new WorldDataMoveReportResult(true, "already-done"));
-                this._startsInOtherMode = true;
                 return DetailedLifecycleOutcome.Success();
             }
 
@@ -7993,6 +7988,11 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     // Fails closed (returns true) on probe errors so --init-world is never passed to split s6 on an upgrading host.
     private async Task<bool> DoesDatabaseHaveLegacyWorldAsync(string database, CancellationToken cancellationToken)
     {
+        if (this.DoesDatabaseHaveLegacyWorldForTests is { } forTests)
+        {
+            return await forTests(database, cancellationToken).ConfigureAwait(false);
+        }
+
         try
         {
             var psql = this.PostgresTool("psql");

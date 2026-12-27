@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -153,6 +154,25 @@ public sealed record HostBrandSnapshot(
     string WebsiteLogoUrl,
     bool MigratedFromSeasonSix);
 
+/// <summary>Explains why custom white-label branding is locked for the current host.</summary>
+internal enum WhiteLabelLockReason
+{
+    /// <summary>White-label branding is allowed.</summary>
+    None,
+
+    /// <summary>The host folder is not linked to a Google / HNMO Hub account yet.</summary>
+    NeedsGoogle,
+
+    /// <summary>The host locally paused white-label branding in Server settings.</summary>
+    HostPaused,
+
+    /// <summary>HNMO Hub disabled the white-label function for this linked host.</summary>
+    HostDisabled,
+
+    /// <summary>HNMO Hub disabled white-label branding via safety/feature policy.</summary>
+    SafetyDisabled,
+}
+
 /// <summary>
 /// Loads, migrates (from Season 6.3 <see cref="GameNameConfiguration"/> once when unset with sanitization),
 /// persists, caches, and syncs the unified <see cref="HostBrandSettings"/>.
@@ -161,6 +181,59 @@ public static class HostBrandResolver
 {
     /// <summary>Canonical Hub feature identifier controlling host white-label branding and logo customization.</summary>
     internal const string WhiteLabelFeatureId = "whitelabel-classic:whitelabel-client";
+
+    /// <summary>Resolves why white-label branding is locked, or <see cref="WhiteLabelLockReason.None"/> when allowed.</summary>
+    /// <param name="featureGate">Optional Hub feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <returns>The lock reason.</returns>
+    internal static WhiteLabelLockReason GetWhiteLabelLockReason(IHubFeatureGate? featureGate)
+    {
+        var gate = featureGate ?? HubFeatureGate.Default;
+        if (gate.IsFeatureAllowed(WhiteLabelFeatureId))
+        {
+            return WhiteLabelLockReason.None;
+        }
+
+        if (HostFeatureSource.Current() is { } hostRules && !hostRules.IsAllowed(HostFeatureKeys.OwnBrand))
+        {
+            return hostRules.IsLinked ? WhiteLabelLockReason.HostDisabled : WhiteLabelLockReason.NeedsGoogle;
+        }
+
+        return HubFeaturePolicySnapshot.FromGate(gate).IsHostPaused(WhiteLabelFeatureId)
+            ? WhiteLabelLockReason.HostPaused
+            : WhiteLabelLockReason.SafetyDisabled;
+    }
+
+    /// <summary>Returns the lock reason and localized EN/VI explanation for why white-label branding cannot be edited.</summary>
+    /// <param name="featureGate">Optional Hub feature gate override.</param>
+    /// <param name="isVi"><c>true</c> for Vietnamese, <c>false</c> for English.</param>
+    /// <returns>The lock reason and localized message (empty when allowed).</returns>
+    internal static (WhiteLabelLockReason Reason, string Message) DescribeWhiteLabelLock(IHubFeatureGate? featureGate, bool isVi)
+    {
+        var reason = GetWhiteLabelLockReason(featureGate);
+        var text = reason switch
+        {
+            WhiteLabelLockReason.None => string.Empty,
+            WhiteLabelLockReason.NeedsGoogle => L(
+                isVi,
+                "Sign in with Google to use custom branding. Until linked, the server keeps the default HNMO name and look.",
+                "Đăng nhập Google để dùng chức năng thương hiệu riêng. Khi chưa liên kết, máy chủ vẫn giữ tên và giao diện HNMO."),
+            WhiteLabelLockReason.HostPaused => L(
+                isVi,
+                "Paused by you (Server settings).",
+                "Bạn đã tạm dừng (Cài đặt máy chủ)."),
+            WhiteLabelLockReason.HostDisabled => L(
+                isVi,
+                "This function is off for your server. HNMO has switched it off. What you set here before is kept.",
+                "Chức năng này đang tắt cho máy chủ của bạn. HNMO đã tắt chức năng này. Những gì bạn đã cài ở đây vẫn được giữ nguyên."),
+            _ => L(
+                isVi,
+                "Turned off by HNMO for safety.",
+                "Đã tạm tắt bởi HNMO vì lý do an toàn."),
+        };
+        return (reason, text);
+    }
+
+    private static string L(bool isVi, string en, string vi) => isVi ? vi : en;
 
     /// <summary>Creates the neutral non-white-label brand snapshot returned when white-labeling is disabled.</summary>
     /// <returns>Neutral HNMO default brand snapshot.</returns>

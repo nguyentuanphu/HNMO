@@ -58,14 +58,17 @@ public partial class Brand : ComponentBase
 
     private IHubFeatureGate FeatureGate => this.Services.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
 
-    private bool IsWhiteLabelAllowed => this.FeatureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId);
+    private WhiteLabelLockReason CurrentWhiteLabelLockReason => HostBrandResolver.GetWhiteLabelLockReason(this.FeatureGate);
 
-    private bool IsWhiteLabelHostPaused =>
-        !this.IsWhiteLabelAllowed && HubFeaturePolicySnapshot.FromGate(this.FeatureGate).IsHostPaused(HostBrandResolver.WhiteLabelFeatureId);
+    private bool IsWhiteLabelAllowed => this.CurrentWhiteLabelLockReason == WhiteLabelLockReason.None;
 
-    private string WhiteLabelDisabledMessage => this.IsWhiteLabelHostPaused
-        ? L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt máy chủ).")
-        : L("Turned off by HNMO for safety.", "Đã tạm tắt bởi HNMO vì lý do an toàn.");
+    private bool IsWhiteLabelHostPaused => this.CurrentWhiteLabelLockReason == WhiteLabelLockReason.HostPaused;
+
+    private bool IsWhiteLabelNeedsGoogle => this.CurrentWhiteLabelLockReason == WhiteLabelLockReason.NeedsGoogle;
+
+    private bool IsWhiteLabelInfoAlert => this.CurrentWhiteLabelLockReason is WhiteLabelLockReason.NeedsGoogle or WhiteLabelLockReason.HostDisabled;
+
+    private string WhiteLabelDisabledMessage => HostBrandResolver.DescribeWhiteLabelLock(this.FeatureGate, this.IsVi).Message;
 
     private string PreviewDisplayName => string.IsNullOrWhiteSpace(this._brand.Name) ? HostBrandSettings.DefaultName : this._brand.Name.Trim();
 
