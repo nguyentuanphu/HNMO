@@ -453,7 +453,7 @@ public sealed class RaklionContext : IEventStateProvider, IDisposable
         var selupanKiller = Interlocked.Exchange(ref this._selupanKiller, null);
         if (success)
         {
-            IReadOnlyList<Player> winners = selupanKiller is not null ? [selupanKiller] : [];
+            List<Player> winners = selupanKiller is not null ? [selupanKiller] : [];
             var allFinishers = this._battlePlayers.Keys.ToList();
             if (selupanKiller is not null && !allFinishers.Contains(selupanKiller))
             {
