@@ -312,19 +312,21 @@ public class PacketAndDbDefectsTests
     }
 
     /// <summary>
-    /// Verifies D-9: <c>0x34</c> item repair handler expects unencrypted <c>C1</c> for &lt; 1.0 realms (0.75, 0.97d)
-    /// and encrypted <c>C3</c> for &gt;= 1.0 realms (S1, S3, S6, S19).
+    /// Verifies i508: <c>0x34</c> item repair handlers do not drop unencrypted <c>C1</c> packets for &lt; 1.0 realms
+    /// (0.75, 0.97d) or &gt;= 1.0 realms (Season 6.3, Season 9, Arena, HNMO Classic), so installed clients and web
+    /// pet healing (<c>C1</c>) as well as web inventory repair (<c>C3</c>) are handled.
     /// </summary>
     /// <param name="season">The client season.</param>
     /// <param name="episode">The client episode.</param>
-    /// <param name="expectedEncrypted">Whether encryption is expected.</param>
-    [TestCase(0, 75, false)]
-    [TestCase(0, 97, false)]
-    [TestCase(1, 0, true)]
-    [TestCase(3, 0, true)]
-    [TestCase(6, 3, true)]
-    [TestCase(106, 3, true)]
-    public void ItemRepairHandler_VersionSplit_EnforcesEncryptionForSeason1Plus(byte season, byte episode, bool expectedEncrypted)
+    /// <param name="expectedHandlerType">The expected handler plugin type.</param>
+    [TestCase(0, 75, typeof(ItemRepairHandlerPlugIn075))]
+    [TestCase(0, 97, typeof(ItemRepairHandlerPlugIn075))]
+    [TestCase(1, 0, typeof(ItemRepairHandlerPlugIn))]
+    [TestCase(3, 0, typeof(ItemRepairHandlerPlugIn))]
+    [TestCase(6, 3, typeof(ItemRepairHandlerPlugIn))]
+    [TestCase(9, 2, typeof(ItemRepairHandlerPlugIn))]
+    [TestCase(106, 3, typeof(ItemRepairHandlerPlugIn))]
+    public void ItemRepairHandler_VersionSplit_AcceptsC1AndC3AcrossAllRealms(byte season, byte episode, Type expectedHandlerType)
     {
         var manager = new PlugInManager(null, new NullLoggerFactory(), null, null);
         manager.RegisterPlugIn<IPacketHandlerPlugIn, ItemRepairHandlerPlugIn>();
@@ -338,7 +340,157 @@ public class PacketAndDbDefectsTests
 
         var handler = container[ItemRepair.Code];
         Assert.That(handler, Is.Not.Null);
-        Assert.That(handler!.IsEncryptionExpected, Is.EqualTo(expectedEncrypted));
+        Assert.That(handler!.GetType(), Is.EqualTo(expectedHandlerType));
+        Assert.That(handler.IsEncryptionExpected, Is.False);
+    }
+
+    /// <summary>
+    /// Verifies i508 end-to-end through <see cref="MainPacketHandlerPlugInContainer.HandlePacketAsync"/>:
+    /// both <c>C1</c> (<see cref="RepairItemRequest"/>) and <c>C3</c> (<see cref="ItemRepair"/>) repair single items
+    /// and repair-all (<c>0xFF</c>) across Season 6.3, Season 9, Arena, and HNMO Classic, while Classic 0.97d (<c>0.97</c>)
+    /// <c>C1</c> continues to work unchanged.
+    /// </summary>
+    /// <param name="season">The client season.</param>
+    /// <param name="episode">The client episode.</param>
+    /// <returns>A task.</returns>
+    [TestCase(0, 97)]
+    [TestCase(6, 3)]
+    [TestCase(9, 2)]
+    [TestCase(106, 3)]
+    public async Task ItemRepairHandler_ContainerDispatch_RepairsWithC1AndC3AcrossAllRealmsAsync(byte season, byte episode)
+    {
+        var (gameContext, remotePlayer, invItem, equippedItem) = await CreateRepairTestPlayerAsync(season, episode).ConfigureAwait(false);
+        await using var ctx = gameContext;
+
+        // C1 RepairItemRequest for single item (installed game + web pet healing).
+        var zenBeforeC1 = remotePlayer.Money;
+        var c1Single = new byte[RepairItemRequest.Length];
+        _ = new RepairItemRequest(c1Single) { ItemSlot = 20, IsSelfRepair = true };
+        await remotePlayer.MainPacketHandler.HandlePacketAsync(remotePlayer, c1Single).ConfigureAwait(false);
+        Assert.That(invItem.Durability, Is.EqualTo(10), "C1 RepairItemRequest must repair worn inventory item.");
+        Assert.That(remotePlayer.Money, Is.LessThan(zenBeforeC1), "C1 RepairItemRequest must charge zen.");
+
+        // C1 RepairItemRequest for repair-all (0xFF).
+        equippedItem.Durability = 4;
+        var zenBeforeC1All = remotePlayer.Money;
+        var c1All = new byte[RepairItemRequest.Length];
+        _ = new RepairItemRequest(c1All) { ItemSlot = 0xFF, IsSelfRepair = false };
+        await remotePlayer.MainPacketHandler.HandlePacketAsync(remotePlayer, c1All).ConfigureAwait(false);
+        Assert.That(equippedItem.Durability, Is.EqualTo(10), "C1 RepairItemRequest 0xFF must repair equipped item.");
+        Assert.That(remotePlayer.Money, Is.LessThan(zenBeforeC1All), "C1 RepairItemRequest 0xFF must charge zen.");
+
+        // C3 ItemRepair for 1.0+ realms (web inventory repair).
+        if (season >= 1)
+        {
+            invItem.Durability = 4;
+            var zenBeforeC3 = remotePlayer.Money;
+            var c3Single = new byte[ItemRepair.Length];
+            _ = new ItemRepair(c3Single) { InventoryItemSlot = 20, IsSelfRepair = true };
+            await remotePlayer.MainPacketHandler.HandlePacketAsync(remotePlayer, c3Single).ConfigureAwait(false);
+            Assert.That(invItem.Durability, Is.EqualTo(10), "C3 ItemRepair must repair worn inventory item.");
+            Assert.That(remotePlayer.Money, Is.LessThan(zenBeforeC3), "C3 ItemRepair must charge zen.");
+
+            equippedItem.Durability = 4;
+            var zenBeforeC3All = remotePlayer.Money;
+            var c3All = new byte[ItemRepair.Length];
+            _ = new ItemRepair(c3All) { InventoryItemSlot = 0xFF, IsSelfRepair = false };
+            await remotePlayer.MainPacketHandler.HandlePacketAsync(remotePlayer, c3All).ConfigureAwait(false);
+            Assert.That(equippedItem.Durability, Is.EqualTo(10), "C3 ItemRepair 0xFF must repair equipped item.");
+            Assert.That(remotePlayer.Money, Is.LessThan(zenBeforeC3All), "C3 ItemRepair 0xFF must charge zen.");
+        }
+
+        // Short/unexpected packets must be ignored safely without throwing or repairing.
+        invItem.Durability = 4;
+        var zenBeforeBad = remotePlayer.Money;
+        await remotePlayer.MainPacketHandler.HandlePacketAsync(remotePlayer, new byte[] { 0xC1, 0x04, ItemRepair.Code, 20 }).ConfigureAwait(false);
+        await remotePlayer.MainPacketHandler.HandlePacketAsync(remotePlayer, new byte[] { 0xC2, 0x05, 0x00, ItemRepair.Code, 20 }).ConfigureAwait(false);
+        Assert.That(invItem.Durability, Is.EqualTo(4));
+        Assert.That(remotePlayer.Money, Is.EqualTo(zenBeforeBad));
+    }
+
+    /// <summary>
+    /// Verifies i508 host upgrade compatibility when "Item Repair Handler" (<see cref="ItemRepairHandlerPlugIn"/>)
+    /// was switched off as a 1.0.8 stopgap and stays off after updating: <see cref="ItemRepairHandlerPlugIn075"/> remains
+    /// active and handles both <c>C1</c> and <c>C3</c> repair packets across Season 6.3, Season 9, Arena, and HNMO Classic.
+    /// </summary>
+    /// <param name="season">The client season.</param>
+    /// <param name="episode">The client episode.</param>
+    /// <returns>A task.</returns>
+    [TestCase(6, 3)]
+    [TestCase(9, 2)]
+    [TestCase(106, 3)]
+    public async Task ItemRepairHandler_WhenSeason1PlusPlugInDisabled_FallsBackTo075AndRepairsC1AndC3Async(byte season, byte episode)
+    {
+        var (gameContext, remotePlayer, invItem, _) = await CreateRepairTestPlayerAsync(season, episode, disableSeason1PlusHandler: true).ConfigureAwait(false);
+        await using var ctx = gameContext;
+
+        Assert.That(remotePlayer.MainPacketHandler[ItemRepair.Code]?.GetType(), Is.EqualTo(typeof(ItemRepairHandlerPlugIn075)));
+
+        var c1Single = new byte[RepairItemRequest.Length];
+        _ = new RepairItemRequest(c1Single) { ItemSlot = 20, IsSelfRepair = true };
+        await remotePlayer.MainPacketHandler.HandlePacketAsync(remotePlayer, c1Single).ConfigureAwait(false);
+        Assert.That(invItem.Durability, Is.EqualTo(10));
+
+        invItem.Durability = 4;
+        var c3Single = new byte[ItemRepair.Length];
+        _ = new ItemRepair(c3Single) { InventoryItemSlot = 20, IsSelfRepair = true };
+        await remotePlayer.MainPacketHandler.HandlePacketAsync(remotePlayer, c3Single).ConfigureAwait(false);
+        Assert.That(invItem.Durability, Is.EqualTo(10));
+    }
+
+    private static async ValueTask<(GameServerContext Context, RemotePlayer Player, Item InventoryItem, Item EquippedItem)> CreateRepairTestPlayerAsync(
+        byte season,
+        byte episode,
+        bool disableSeason1PlusHandler = false)
+    {
+        var writer = new DirtyPipeWriter(256);
+        var conn = new Mock<IConnection>();
+        conn.SetupGet(c => c.Connected).Returns(true);
+        conn.SetupGet(c => c.OutputLock).Returns(new AsyncLock());
+        conn.SetupGet(c => c.Output).Returns(writer);
+
+        var gameContext = LoginTestSetup.CreateGameServerContext(
+            new InMemoryPersistenceContextProvider(),
+            new Mock<ILoginServer>().Object);
+        gameContext.PlugInManager.RegisterPlugIn<IPacketHandlerPlugIn, ItemRepairHandlerPlugIn>();
+        gameContext.PlugInManager.RegisterPlugIn<IPacketHandlerPlugIn, ItemRepairHandlerPlugIn075>();
+        if (disableSeason1PlusHandler)
+        {
+            gameContext.PlugInManager.DeactivatePlugIn(typeof(ItemRepairHandlerPlugIn));
+        }
+
+        var remotePlayer = new RemotePlayer(gameContext, conn.Object, new ClientVersion(season, episode, ClientLanguage.Invariant));
+        var character = PlayerTestHelper.CreateCharacter(gameContext);
+        await PlayerTestHelper.EnterWorldAsync(remotePlayer, character).ConfigureAwait(false);
+        remotePlayer.Money = 1_000_000;
+
+        static Item CreateWornWearable(IGameContext ctx)
+        {
+            var defMock = new Mock<ItemDefinition>();
+            defMock.SetupAllProperties();
+            defMock.Setup(d => d.BasePowerUpAttributes).Returns(new List<ItemBasePowerUpDefinition>());
+            defMock.Setup(d => d.PossibleItemSetGroups).Returns(new List<ItemSetGroup>());
+            var def = defMock.Object;
+            def.Width = 1;
+            def.Height = 1;
+            def.Durability = 10;
+            def.ItemSlot = new ItemSlotType();
+            def.IsRepairable = true;
+
+            var itemMock = new Mock<Item>();
+            itemMock.SetupAllProperties();
+            itemMock.Setup(i => i.ItemOptions).Returns(new List<ItemOptionLink>());
+            itemMock.Setup(i => i.ItemSetGroups).Returns(new List<ItemOfItemSet>());
+            itemMock.Object.Definition = def;
+            itemMock.Object.Durability = 4;
+            return itemMock.Object;
+        }
+
+        var invItem = CreateWornWearable(gameContext);
+        var equippedItem = CreateWornWearable(gameContext);
+        await remotePlayer.Inventory!.AddItemAsync(20, invItem).ConfigureAwait(false);
+        await remotePlayer.Inventory!.AddItemAsync(InventoryConstants.WingsSlot, equippedItem).ConfigureAwait(false);
+        return (gameContext, remotePlayer, invItem, equippedItem);
     }
 
     /// <summary>
