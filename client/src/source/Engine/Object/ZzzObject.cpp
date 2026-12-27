@@ -3443,7 +3443,11 @@ void RenderCharacter_AfterImage(const CHARACTER* pCha, const PART_t* pPart, vec3
 {
     const OBJECT* pObj = &pCha->Object;
     const int Type = pPart->Type;
-    const float keys = Models[pObj->Type].Actions[pObj->CurrentAction].NumAnimationKeys;
+    const int skillAction = Engine::Object::EffectiveSkillAction(pObj);
+    const float skillFrame = Engine::Object::EffectiveSkillFrame(pObj);
+    const float keys = Models[pObj->Type].Actions[skillAction].NumAnimationKeys;
+    const float shownMaxFrame =
+        std::max(0.0f, static_cast<float>(Models[pObj->Type].Actions[pObj->CurrentAction].NumAnimationKeys - 1));
     // Two ghosts on the way from where the move started, at earlier frames and fainter, drawn from a copy of the
     // character; then the part as it stands.
     struct Ghost
@@ -3456,15 +3460,16 @@ void RenderCharacter_AfterImage(const CHARACTER* pCha, const PART_t* pPart, vec3
     const Random::DrawnAs drawnAs(&ghost, pObj);
     for (const Ghost& g : ghosts)
     {
-        const float frame = pObj->AnimationFrame - g.interval;
-        if (frame <= 0.0f)
+        const float frame = skillFrame - g.interval;
+        if (frame <= 0.0f || keys <= 0.0f)
             continue;
         vec3_t travel;
         VectorSubtract(pObj->Position, pObj->StartPosition, travel);
         VectorScale(travel, frame / keys, travel);
         VectorAdd(pObj->StartPosition, travel, ghost.Position);
         ghost.Alpha = g.alpha;
-        ghost.AnimationFrame = frame;
+        ghost.AnimationFrame = pObj->SkillPose.Active ? std::min(std::max(0.0f, pObj->AnimationFrame - g.interval), shownMaxFrame)
+                                                      : frame;
         Calc_ObjectAnimation(&ghost, Translate, Select);
         RenderPartObject(&ghost, Type, pPart, light, ghost.Alpha, pPart->Level, pPart->ExcellentFlags,
                          pPart->AncientDiscriminator, false, false, Translate, Select);
