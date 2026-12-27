@@ -7,19 +7,26 @@ namespace HNMO.Web.Tests;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Claims;
+using System.Text;
+using System.Text.Encodings.Web;
 using System.Threading;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 /// <summary>Tests for <c>HNMO.Core.Web.AdminPanel</c>.</summary>
 [TestFixture]
@@ -251,5 +258,173 @@ internal sealed class WebAdminPanelTests
                 File.Delete(path);
             }
         }
+    }
+
+    /// <summary>SignInTicketService expires tickets after 2 minutes and preserves trust tokens.</summary>
+    [Test]
+    public void SignInTicketServiceExpiresAfterTwoMinutes()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero));
+        var tickets = new SignInTicketService(clock);
+
+        Assert.That(tickets.TryRedeem(null, out _), Is.False);
+        Assert.That(tickets.TryRedeem("missing", out _), Is.False);
+
+        var t1 = tickets.Issue([new Claim(ClaimTypes.Name, "admin")], isPersistent: false, trustToken: "trust-1");
+        clock.Advance(TimeSpan.FromMinutes(1.5));
+        Assert.That(tickets.TryRedeem(t1, out var redeemed), Is.True);
+        Assert.That(redeemed?.TrustToken, Is.EqualTo("trust-1"));
+
+        var t2 = tickets.Issue([new Claim(ClaimTypes.Name, "admin")], isPersistent: false);
+        clock.Advance(TimeSpan.FromMinutes(2.1));
+        Assert.That(tickets.TryRedeem(t2, out _), Is.False);
+    }
+
+    /// <summary>AdminAccessRequirementHandler enforces role hierarchy and denies anonymous when IsDemo is false.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AccessRequirementHandlerEnforcesRolesAndNonDemoAsync()
+    {
+        var opReq = new AdminAccessRequirement("Operator");
+        var nonDemoHandler = new AdminAccessRequirementHandler(new AdminAuditSettings { IsDemo = false }, () => Task.FromResult(false));
+
+        var anonCtx = new AuthorizationHandlerContext([opReq], new ClaimsPrincipal(new ClaimsIdentity()), null);
+        await nonDemoHandler.HandleAsync(anonCtx).ConfigureAwait(false);
+        Assert.That(anonCtx.HasSucceeded, Is.False);
+
+        var viewer = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, "Viewer")], "cookie"));
+        var viewerOpCtx = new AuthorizationHandlerContext([opReq], viewer, null);
+        await nonDemoHandler.HandleAsync(viewerOpCtx).ConfigureAwait(false);
+        Assert.That(viewerOpCtx.HasSucceeded, Is.False);
+
+        var admin = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, "Administrator")], "cookie"));
+        var adminOpCtx = new AuthorizationHandlerContext([opReq], admin, null);
+        await nonDemoHandler.HandleAsync(adminOpCtx).ConfigureAwait(false);
+        Assert.That(adminOpCtx.HasSucceeded, Is.True);
+    }
+
+    /// <summary>AuthEndpoints exchanges tickets, rejects remote requests missing amr=mfa, and signs out.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AuthEndpointsCompleteAndLogoutEnforceRulesAsync()
+    {
+        var tickets = new SignInTicketService();
+        var authService = new RecordingAuthenticationService();
+        var builder = WebApplication.CreateBuilder();
+        builder.Services.AddSingleton(tickets);
+        builder.Services.AddSingleton<IAuthenticationService>(authService);
+        var app = builder.Build();
+        app.MapAdminAuthEndpoints();
+
+        var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(ds => ds.Endpoints).OfType<RouteEndpoint>().ToList();
+        Assert.That(endpoints.Any(e => e.RoutePattern.RawText == "/auth/complete"), Is.True);
+        Assert.That(endpoints.Any(e => e.RoutePattern.RawText == "/auth/logout"), Is.True);
+
+        var sp = app.Services;
+
+        // Remote request without amr=mfa is rejected with 401.
+        var noMfaTicket = tickets.Issue([new Claim(ClaimTypes.Name, "alice")], isPersistent: false);
+        var remoteCtx = new DefaultHttpContext { RequestServices = sp };
+        remoteCtx.Request.Headers["X-Forwarded-Host"] = "panel.example.com";
+        var noMfaRes = await AuthEndpoints.CompleteAsync(new AuthEndpoints.CompleteRequest(noMfaTicket), remoteCtx, tickets).ConfigureAwait(false);
+        await noMfaRes.ExecuteAsync(remoteCtx).ConfigureAwait(false);
+        Assert.That(remoteCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status401Unauthorized));
+        Assert.That(authService.SignInCount, Is.EqualTo(0));
+
+        // Remote request with amr=mfa succeeds with 204 and signs in.
+        var mfaTicket = tickets.Issue([new Claim(ClaimTypes.Name, "alice"), new Claim(AdminLoginService.AmrClaimType, "mfa")], isPersistent: true);
+        var okCtx = new DefaultHttpContext { RequestServices = sp };
+        okCtx.Request.Headers["X-Forwarded-Host"] = "panel.example.com";
+        var okRes = await AuthEndpoints.CompleteAsync(new AuthEndpoints.CompleteRequest(mfaTicket), okCtx, tickets).ConfigureAwait(false);
+        await okRes.ExecuteAsync(okCtx).ConfigureAwait(false);
+        Assert.That(okCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status204NoContent));
+        Assert.That(authService.SignInCount, Is.EqualTo(1));
+
+        // Logout signs out with 204.
+        var logoutCtx = new DefaultHttpContext { RequestServices = sp };
+        var logoutRes = await AuthEndpoints.LogoutAsync(logoutCtx).ConfigureAwait(false);
+        await logoutRes.ExecuteAsync(logoutCtx).ConfigureAwait(false);
+        Assert.That(logoutCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status204NoContent));
+        Assert.That(authService.SignOutCount, Is.EqualTo(1));
+    }
+
+    /// <summary>ApiKeyAuthenticationHandler authenticates X-Api-Key and Bearer headers and rejects invalid keys.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ApiKeyAuthenticationHandlerValidatesHeadersAsync()
+    {
+        var (plaintext, hash, _) = ApiKeyRegistry.GenerateKey();
+        var registry = new ApiKeyRegistry();
+        registry.Register(Guid.NewGuid(), "bot", hash, ["Operator"], "players_*");
+
+        var scheme = new AuthenticationScheme(ApiKeyAuthenticationDefaults.AuthenticationScheme, null, typeof(ApiKeyAuthenticationHandler));
+        var optionsMonitor = new StaticOptionsMonitor<AuthenticationSchemeOptions>(new AuthenticationSchemeOptions());
+        ApiKeyAuthenticationHandler CreateHandler() => new(optionsMonitor, NullLoggerFactory.Instance, UrlEncoder.Default, registry);
+
+        var missingHandler = CreateHandler();
+        var missingCtx = new DefaultHttpContext();
+        await missingHandler.InitializeAsync(scheme, missingCtx).ConfigureAwait(false);
+        var missingRes = await missingHandler.AuthenticateAsync().ConfigureAwait(false);
+        Assert.That(missingRes.None, Is.True);
+
+        var bearerHandler = CreateHandler();
+        var bearerCtx = new DefaultHttpContext();
+        bearerCtx.Request.Headers.Authorization = $"Bearer {plaintext}";
+        await bearerHandler.InitializeAsync(scheme, bearerCtx).ConfigureAwait(false);
+        var bearerRes = await bearerHandler.AuthenticateAsync().ConfigureAwait(false);
+        Assert.That(bearerRes.Succeeded, Is.True);
+        Assert.That(bearerRes.Principal?.IsInRole("Viewer"), Is.True);
+        Assert.That(bearerRes.Principal?.IsInRole("Operator"), Is.True);
+
+        var badHandler = CreateHandler();
+        var badCtx = new DefaultHttpContext();
+        badCtx.Request.Headers[ApiKeyAuthenticationDefaults.HeaderName] = "omu_invalid_key_12345678901234567890";
+        await badHandler.InitializeAsync(scheme, badCtx).ConfigureAwait(false);
+        var badRes = await badHandler.AuthenticateAsync().ConfigureAwait(false);
+        Assert.That(badRes.Succeeded, Is.False);
+    }
+
+    private sealed class FakeTimeProvider(DateTimeOffset initial) : TimeProvider
+    {
+        private DateTimeOffset _now = initial;
+
+        public override DateTimeOffset GetUtcNow() => this._now;
+
+        public void Advance(TimeSpan delta) => this._now = this._now.Add(delta);
+    }
+
+    private sealed class RecordingAuthenticationService : IAuthenticationService
+    {
+        public int SignInCount { get; private set; }
+
+        public int SignOutCount { get; private set; }
+
+        public Task<AuthenticateResult> AuthenticateAsync(HttpContext context, string? scheme)
+            => Task.FromResult(AuthenticateResult.NoResult());
+
+        public Task ChallengeAsync(HttpContext context, string? scheme, AuthenticationProperties? properties) => Task.CompletedTask;
+
+        public Task ForbidAsync(HttpContext context, string? scheme, AuthenticationProperties? properties) => Task.CompletedTask;
+
+        public Task SignInAsync(HttpContext context, string? scheme, ClaimsPrincipal principal, AuthenticationProperties? properties)
+        {
+            this.SignInCount++;
+            return Task.CompletedTask;
+        }
+
+        public Task SignOutAsync(HttpContext context, string? scheme, AuthenticationProperties? properties)
+        {
+            this.SignOutCount++;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class StaticOptionsMonitor<T>(T value) : IOptionsMonitor<T>
+    {
+        public T CurrentValue => value;
+
+        public T Get(string? name) => value;
+
+        public IDisposable? OnChange(Action<T, string?> listener) => null;
     }
 }

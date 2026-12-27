@@ -227,6 +227,204 @@ internal sealed class WebOperationsTests
             Throws.Nothing);
     }
 
+    /// <summary>AdminOperationExecutor rejects missing roles and allows Administrator across required roles.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AdminOperationExecutorRejectsMissingRoleAndAllowsAdminAsync()
+    {
+        var audit = new InMemoryAuditRepo();
+        var viewerCtx = new StaticActorContext(new AdminActor("1", "viewer", "panel", ["Viewer"]));
+        var viewerExec = new AdminOperationExecutor(
+            viewerCtx,
+            audit,
+            new AdminWriteSettings(),
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+
+        var forbiddenEx = Assert.ThrowsAsync<AdminOperationException>(async () =>
+            await viewerExec.RequireAsync("Operator", CancellationToken.None).ConfigureAwait(false));
+        Assert.That(forbiddenEx?.Kind, Is.EqualTo(AdminOperationErrorKind.Forbidden));
+
+        var adminCtx = new StaticActorContext(new AdminActor("2", "root", "panel", ["Administrator"]));
+        var adminExec = new AdminOperationExecutor(
+            adminCtx,
+            audit,
+            new AdminWriteSettings(),
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+        var actor = await adminExec.RequireAsync("Operator", CancellationToken.None).ConfigureAwait(false);
+        Assert.That(actor.Name, Is.EqualTo("root"));
+    }
+
+    /// <summary>AdminOperationExecutor enforces MCP tool-group allowlists and ReadOnly mode before auditing.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public void AdminOperationExecutorEnforcesMcpAllowlistAndReadOnly()
+    {
+        var audit = new InMemoryAuditRepo();
+        var mcpCtx = new StaticActorContext(new AdminActor("1", "agent", "mcp", ["Operator"]) { AllowedToolGroups = "accounts_*" });
+
+        var exec = new AdminOperationExecutor(
+            mcpCtx,
+            audit,
+            new AdminWriteSettings { ReadOnly = false },
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+
+        var denyEx = Assert.ThrowsAsync<AdminOperationException>(async () =>
+            await exec.ExecuteAsync("Operator", "players_ban", new { }, _ => ValueTask.FromResult(true), CancellationToken.None).ConfigureAwait(false));
+        Assert.That(denyEx?.Kind, Is.EqualTo(AdminOperationErrorKind.Forbidden));
+        Assert.That(audit.Entries, Is.Empty);
+
+        var roExec = new AdminOperationExecutor(
+            mcpCtx,
+            audit,
+            new AdminWriteSettings { ReadOnly = true },
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+
+        var roEx = Assert.ThrowsAsync<AdminOperationException>(async () =>
+            await roExec.ExecuteAsync("Operator", "accounts_ban", new { }, _ => ValueTask.FromResult(true), CancellationToken.None).ConfigureAwait(false));
+        Assert.That(roEx?.Kind, Is.EqualTo(AdminOperationErrorKind.Conflict));
+        Assert.That(audit.Entries, Is.Empty);
+    }
+
+    /// <summary>AdminOperationExecutor rejects oversized arguments and truncates oversized audit results.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AdminOperationExecutorEnforcesAuditPayloadLimitsAsync()
+    {
+        var audit = new InMemoryAuditRepo();
+        var ctx = new StaticActorContext(new AdminActor("1", "admin", "panel", ["Administrator"]));
+        var exec = new AdminOperationExecutor(
+            ctx,
+            audit,
+            new AdminWriteSettings(),
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+
+        Assert.ThrowsAsync<ArgumentException>(async () =>
+            await exec.ExecuteAsync("Administrator", "big_args", new { data = new string('a', 17_000) }, _ => ValueTask.FromResult(1), CancellationToken.None).ConfigureAwait(false));
+
+        var result = await exec.ExecuteAsync(
+            "Administrator",
+            "big_result",
+            new { ok = true },
+            _ => ValueTask.FromResult(new { data = new string('b', 17_000) }),
+            CancellationToken.None).ConfigureAwait(false);
+        Assert.That(result.data.Length, Is.EqualTo(17_000));
+        Assert.That(audit.Entries.Single().ResultJson, Is.EqualTo("{\"truncated\":true}"));
+    }
+
+    /// <summary>AdminOperationExecutor fails closed when audit storage is unavailable, except initial panel setup.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AdminOperationExecutorAuditUnavailableRulesAsync()
+    {
+        var failingAudit = new ThrowingAuditRepo();
+
+        var normalExec = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("1", "admin", "panel", ["Administrator"]) { IsInitialSetup = false }),
+            failingAudit,
+            new AdminWriteSettings(),
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+        var unavailableEx = Assert.ThrowsAsync<AdminOperationException>(async () =>
+            await normalExec.ExecuteAsync("Administrator", "op", new { }, _ => ValueTask.FromResult(1), CancellationToken.None).ConfigureAwait(false));
+        Assert.That(unavailableEx?.Kind, Is.EqualTo(AdminOperationErrorKind.Unavailable));
+
+        var mcpSetupExec = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("1", "agent", "mcp", ["Administrator"]) { IsInitialSetup = true }),
+            failingAudit,
+            new AdminWriteSettings { ReadOnly = false },
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+        var mcpEx = Assert.ThrowsAsync<AdminOperationException>(async () =>
+            await mcpSetupExec.ExecuteAsync("Administrator", "op", new { }, _ => ValueTask.FromResult(1), CancellationToken.None).ConfigureAwait(false));
+        Assert.That(mcpEx?.Kind, Is.EqualTo(AdminOperationErrorKind.Unavailable));
+
+        var panelSetupExec = new AdminOperationExecutor(
+            new StaticActorContext(new AdminActor("0", "setup", "panel", ["Administrator"]) { IsInitialSetup = true }),
+            failingAudit,
+            new AdminWriteSettings(),
+            new AdminAuditSettings(),
+            NullLogger<AdminOperationExecutor>.Instance);
+        var ok = await panelSetupExec.ExecuteAsync("Administrator", "setup_user", new { }, _ => ValueTask.FromResult(42), CancellationToken.None).ConfigureAwait(false);
+        Assert.That(ok, Is.EqualTo(42));
+    }
+
+    /// <summary>AdminOperationExecutor skips audit writes in demo panel mode and records Refused/Failed outcomes.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AdminOperationExecutorDemoRefusedAndFailedOutcomesAsync()
+    {
+        var audit = new InMemoryAuditRepo();
+        var ctx = new StaticActorContext(new AdminActor("1", "admin", "panel", ["Administrator"]));
+
+        var demoExec = new AdminOperationExecutor(
+            ctx,
+            audit,
+            new AdminWriteSettings(),
+            new AdminAuditSettings { IsDemo = true },
+            NullLogger<AdminOperationExecutor>.Instance);
+        await demoExec.ExecuteAsync("Administrator", "demo_op", new { }, _ => ValueTask.FromResult("ok"), CancellationToken.None).ConfigureAwait(false);
+        Assert.That(audit.Entries, Is.Empty);
+
+        var realExec = new AdminOperationExecutor(
+            ctx,
+            audit,
+            new AdminWriteSettings(),
+            new AdminAuditSettings { IsDemo = false },
+            NullLogger<AdminOperationExecutor>.Instance);
+        await realExec.ExecuteAsync("Administrator", "refuse_op", new { }, _ => ValueTask.FromResult(false), CancellationToken.None, succeeded: r => r).ConfigureAwait(false);
+        Assert.That(audit.Entries.Last().Status, Is.EqualTo("Refused"));
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await realExec.ExecuteAsync<int>("Administrator", "fail_op", new { }, _ => throw new InvalidOperationException("boom"), CancellationToken.None).ConfigureAwait(false));
+        Assert.That(audit.Entries.Last().Status, Is.EqualTo("Failed"));
+        Assert.That(audit.Entries.Last().ErrorMessage, Is.EqualTo("boom"));
+    }
+
+    /// <summary>AdminChangeConfirmation rejects mismatched actor, operation, arguments, or token.</summary>
+    [Test]
+    public void AdminChangeConfirmationRejectsActorOperationArgsAndTokenMismatch()
+    {
+        var confirmation = new AdminChangeConfirmation();
+        var actor1 = new AdminActor("1", "a1", "mcp", ["Administrator"]);
+        var actor2 = new AdminActor("2", "a2", "mcp", ["Administrator"]);
+        var args = new { id = 1 };
+        var change = new JsonObject { ["enabled"] = true };
+
+        var token = confirmation.Preview(actor1, "op_a", args, change)["confirmationToken"]!.GetValue<string>();
+
+        Assert.That(() => confirmation.Consume(actor2, "op_a", args, change, token), Throws.TypeOf<AdminOperationException>());
+        Assert.That(() => confirmation.Consume(actor1, "op_b", args, change, token), Throws.TypeOf<AdminOperationException>());
+        Assert.That(() => confirmation.Consume(actor1, "op_a", new { id = 2 }, change, token), Throws.TypeOf<AdminOperationException>());
+        Assert.That(() => confirmation.Consume(actor1, "op_a", args, change, "wrong-token"), Throws.TypeOf<AdminOperationException>());
+    }
+
+    /// <summary>ConfigurationPatch rejects depth over 8, non-object JSON, and invalid GameServer/MonsterSpawn bounds.</summary>
+    [Test]
+    public void ConfigurationPatchRejectsDepthAndDomainBounds()
+    {
+        Assert.That(() => ConfigurationPatch.Parse("[1,2,3]"), Throws.TypeOf<AdminOperationException>());
+        Assert.That(() => ConfigurationPatch.Parse("{\"a\":{\"b\":{\"c\":{\"d\":{\"e\":{\"f\":{\"g\":{\"h\":{\"i\":1}}}}}}}}}"), Throws.TypeOf<AdminOperationException>());
+        Assert.That(() => ConfigurationPatch.Validate(new GameServerDefinition { ExperienceRate = -0.1f }), Throws.TypeOf<AdminOperationException>());
+        Assert.That(() => ConfigurationPatch.Validate(new MonsterSpawnArea { Quantity = -1 }), Throws.TypeOf<AdminOperationException>());
+        Assert.That(() => ConfigurationPatch.Validate(new DropItemGroup { Chance = double.NaN }), Throws.TypeOf<AdminOperationException>());
+    }
+
+    private sealed class ThrowingAuditRepo : IAdminAuditRepository
+    {
+        public ValueTask<AdminAuditEntry?> GetAsync(Guid id, CancellationToken cancellationToken) => throw new IOException("db down");
+
+        public ValueTask AddAsync(AdminAuditEntry entry, CancellationToken cancellationToken) => throw new IOException("db down");
+
+        public ValueTask CompleteAsync(Guid id, string status, string? resultJson, string? errorMessage, CancellationToken cancellationToken) => throw new IOException("db down");
+
+        public ValueTask<(IReadOnlyList<AdminAuditEntry> Items, int Total)> ReadAsync(int offset, int limit, CancellationToken cancellationToken) => throw new IOException("db down");
+    }
+
     private sealed class StaticActorContext(AdminActor actor) : IAdminOperationContext
     {
         public ValueTask<AdminActor> GetActorAsync(CancellationToken cancellationToken) => new(actor);
