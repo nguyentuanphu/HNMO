@@ -216,6 +216,7 @@ public:
     int         PositionY;
     int			m_iFenrirSkillTarget;
     int         LastAttackEffectTime;
+    int         LastRageBuffFootAction;
 
     float       m_iDeleteTime;
     float       LastCritDamageEffect;

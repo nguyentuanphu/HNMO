@@ -8,6 +8,13 @@ import type { TargetPriority } from '../game/autoPlay.js';
 import { skillIconSprite, skillInfo } from '../game/skills.js';
 import { gameArtStyle } from './gameArt.js';
 import { fitOverflowingLines } from './nativeText.js';
+import {
+  isMuHelperFeatureAllowed,
+  isMuHelperFeatureVipLocked,
+  muHelperFeatureRequiredVipLevel,
+  realmFeatures,
+  type MuHelperFeatureKey,
+} from '../game/seasonNineClient.js';
 import { applyDecorator } from './rml.js';
 
 export type AutoPlaySectionId = 'combat' | 'buffs' | 'recovery' | 'loot' | 'patrol' | 'stats';
@@ -400,6 +407,7 @@ export class AutoPlayHnmoTabs {
     const cfg = this.host.config?.();
     if (cfg) {
       for (const input of root.querySelectorAll<HTMLInputElement>('input[data-cfg-num]')) {
+        if (input.disabled) continue;
         const key = input.dataset.cfgNum!;
         const min = Number(input.min || 0);
         const max = Number(input.max || 999);
@@ -414,7 +422,7 @@ export class AutoPlayHnmoTabs {
       }
     }
     const extraDraftInput = root.querySelector<HTMLInputElement>('#hnmo-extra-item-input');
-    if (extraDraftInput) this.extraItemInput = extraDraftInput.value;
+    if (extraDraftInput && !extraDraftInput.disabled) this.extraItemInput = extraDraftInput.value;
 
     const d = this.draft as unknown as Record<string, unknown>;
     for (const input of root.querySelectorAll<HTMLInputElement>('input[data-uap-key]')) {
@@ -445,6 +453,22 @@ export class AutoPlayHnmoTabs {
     if (this.host.extras.isFeatureAllowed(key)) return { disabled: false, tag: '' };
     if (this.host.extras.isFeatureVipLocked(key)) {
       const req = this.host.extras.featureRequiredVipLevel(key);
+      if (req >= 2) {
+        return { disabled: true, tag: `<span class="hnmo-badge hnmo-badge-hvip">${tx('VIP 2+', 'VIP CAO')}</span>` };
+      }
+      return { disabled: true, tag: `<span class="hnmo-badge hnmo-badge-vip">${tx('VIP ONLY', 'CHỈ VIP')}</span>` };
+    }
+    return { disabled: true, tag: `<span class="hnmo-badge hnmo-badge-off">${tx('ADMIN OFF', 'ĐÃ TẮT')}</span>` };
+  }
+
+  private muhBadge(key: MuHelperFeatureKey): { disabled: boolean; tag: string } {
+    const policy = realmFeatures().muHelperPolicy;
+    if (policy && !policy.enabled) {
+      return { disabled: true, tag: `<span class="hnmo-badge hnmo-badge-off">${tx('OFF', 'TẮT')}</span>` };
+    }
+    if (isMuHelperFeatureAllowed(key)) return { disabled: false, tag: '' };
+    if (isMuHelperFeatureVipLocked(key)) {
+      const req = muHelperFeatureRequiredVipLevel(key);
       if (req >= 2) {
         return { disabled: true, tag: `<span class="hnmo-badge hnmo-badge-hvip">${tx('VIP 2+', 'VIP CAO')}</span>` };
       }
@@ -517,42 +541,42 @@ export class AutoPlayHnmoTabs {
     this.bindEvents(root);
   }
 
-  private renderSlotCard(slot: number, title: string, skillId: number): string {
+  private renderSlotCard(slot: number, title: string, skillId: number, disabled = false, tag = ''): string {
     const info = skillId > 0 ? skillInfo(skillId) : null;
     const tip = escapeHtml(info?.name || (skillId > 0 ? `Skill #${skillId}` : title));
-    return `<div class="hnmo-slot-card">
-      <div class="hnmo-slot-title">${title}</div>
+    return `<div class="hnmo-slot-card${disabled ? ' disabled' : ''}">
+      <div class="hnmo-slot-title">${title}${tag}</div>
       <div class="hnmo-slot-btn-wrap">
-        <button type="button" class="hnmo-slot-btn" data-ap-slot="${slot}" title="${tip}">
+        <button type="button" class="hnmo-slot-btn" data-ap-slot="${slot}" title="${tip}"${disabled ? ' disabled' : ''}>
           <span class="hnmo-slot-ico" data-ap-slot-ico="${skillId}"></span>
         </button>
-        ${skillId > 0 ? `<button type="button" class="hnmo-slot-clr" data-ap-slot-clr="${slot}" title="${tx('Clear', 'Xóa')}">×</button>` : ''}
+        ${skillId > 0 && !disabled ? `<button type="button" class="hnmo-slot-clr" data-ap-slot-clr="${slot}" title="${tx('Clear', 'Xóa')}">×</button>` : ''}
       </div>
     </div>`;
   }
 
-  private renderSkillCondBlock(index: 1 | 2, label: string, cfg: AutoPlayConfig): string {
+  private renderSkillCondBlock(index: 1 | 2, label: string, cfg: AutoPlayConfig, disabled = false): string {
     const bits = cfg.skillConditions[index];
     const delayOn = (bits & SkillActivation.ON_TIMER) !== 0;
     const condOn = (bits & SkillActivation.ON_CONDITION) !== 0;
     const preAtk = (bits & SkillActivation.ON_MOBS_ATTACKING) !== 0;
     const subIdx = Math.max(0, SUB_BITS.findIndex((b) => (bits & b) !== 0));
-    return `<div class="hnmo-subbox">
+    return `<div class="hnmo-subbox${disabled ? ' disabled' : ''}">
       <div class="hnmo-row">
         <span class="hnmo-label" style="font-weight:600">${label}</span>
         <div class="hnmo-segs">
-          <button type="button" class="hnmo-seg${!delayOn && !condOn ? ' active' : ''}" data-ap-skmode="${index}:none">${tx('Off', 'Tắt')}</button>
-          <button type="button" class="hnmo-seg${delayOn ? ' active' : ''}" data-ap-skmode="${index}:delay">${tx('Delay', 'Hẹn giờ')}</button>
-          <button type="button" class="hnmo-seg${condOn ? ' active' : ''}" data-ap-skmode="${index}:cond">${tx('Condition', 'Điều kiện')}</button>
+          <button type="button" class="hnmo-seg${!delayOn && !condOn ? ' active' : ''}" data-ap-skmode="${index}:none"${disabled ? ' disabled' : ''}>${tx('Off', 'Tắt')}</button>
+          <button type="button" class="hnmo-seg${delayOn ? ' active' : ''}" data-ap-skmode="${index}:delay"${disabled ? ' disabled' : ''}>${tx('Delay', 'Hẹn giờ')}</button>
+          <button type="button" class="hnmo-seg${condOn ? ' active' : ''}" data-ap-skmode="${index}:cond"${disabled ? ' disabled' : ''}>${tx('Condition', 'Điều kiện')}</button>
         </div>
       </div>
-      ${delayOn ? `<label class="hnmo-row"><span class="hnmo-label">${tx('Interval (s)', 'Giãn cách (giây)')}</span><input type="number" class="hnmo-num" data-cfg-num="skillInterval${index}" min="0" max="999" value="${cfg.skillIntervals[index]}"/></label>` : ''}
+      ${delayOn ? `<label class="hnmo-row${disabled ? ' disabled' : ''}"><span class="hnmo-label">${tx('Interval (s)', 'Giãn cách (giây)')}</span><input type="number" class="hnmo-num" data-cfg-num="skillInterval${index}" min="0" max="999" value="${cfg.skillIntervals[index]}"${disabled ? ' disabled' : ''}/></label>` : ''}
       ${condOn ? `<div class="hnmo-segs">
-        <button type="button" class="hnmo-seg${!preAtk ? ' active' : ''}" data-ap-skpre="${index}:0">${tx('In range', 'Trong tầm')}</button>
-        <button type="button" class="hnmo-seg${preAtk ? ' active' : ''}" data-ap-skpre="${index}:1">${tx('Attacking me', 'Đang đánh mình')}</button>
+        <button type="button" class="hnmo-seg${!preAtk ? ' active' : ''}" data-ap-skpre="${index}:0"${disabled ? ' disabled' : ''}>${tx('In range', 'Trong tầm')}</button>
+        <button type="button" class="hnmo-seg${preAtk ? ' active' : ''}" data-ap-skpre="${index}:1"${disabled ? ' disabled' : ''}>${tx('Attacking me', 'Đang đánh mình')}</button>
       </div>
       <div class="hnmo-segs">
-        ${['>2', '>3', '>4', '>5'].map((txt, sIdx) => `<button type="button" class="hnmo-seg${subIdx === sIdx ? ' active' : ''}" data-ap-sksub="${index}:${sIdx}">${txt} ${tx('mobs', 'quái')}</button>`).join('')}
+        ${['>2', '>3', '>4', '>5'].map((txt, sIdx) => `<button type="button" class="hnmo-seg${subIdx === sIdx ? ' active' : ''}" data-ap-sksub="${index}:${sIdx}"${disabled ? ' disabled' : ''}>${txt} ${tx('mobs', 'quái')}</button>`).join('')}
       </div>` : ''}
     </div>`;
   }
@@ -565,45 +589,56 @@ export class AutoPlayHnmoTabs {
     const spark = this.badge('sparkleGuide');
     const boss = this.badge('bossFocus');
     const targ = this.badge('targetPriority');
+    const autoPick = this.badge('autoPickSkills');
+    const hRange = this.muhBadge('huntingRange');
+    const longCounter = this.muhBadge('longRangeCounterAttack');
+    const retOrig = this.muhBadge('returnToOriginalPosition');
+    const basicSk = this.muhBadge('basicSkill');
+    const act1 = this.muhBadge('activationSkill1');
+    const act2 = this.muhBadge('activationSkill2');
+    const comboB = this.muhBadge('combo');
+    const ravenB = this.muhBadge('darkRaven');
+    const fallB = this.muhBadge('fallbackBasicAttack');
+    const selfDef = this.muhBadge('selfDefense');
 
     const cfgPart = cfg ? `
-      <div class="hnmo-row">
-        <span class="hnmo-label">${tx('Hunting range', 'Phạm vi đánh')}</span>
+      <div class="hnmo-row${hRange.disabled ? ' disabled' : ''}">
+        <span class="hnmo-label">${tx('Hunting range', 'Phạm vi đánh')}${hRange.tag}</span>
         <div class="hnmo-stepper">
-          <button type="button" class="hnmo-step-btn" data-cfg-step="hunting:-1">−</button>
+          <button type="button" class="hnmo-step-btn" data-cfg-step="hunting:-1"${hRange.disabled ? ' disabled' : ''}>−</button>
           <span class="hnmo-step-val">${cfg.huntingRange}</span>
-          <button type="button" class="hnmo-step-btn" data-cfg-step="hunting:1">+</button>
+          <button type="button" class="hnmo-step-btn" data-cfg-step="hunting:1"${hRange.disabled ? ' disabled' : ''}>+</button>
         </div>
       </div>
-      ${cfgCheckbox('longRangeCounterAttack', tx('Long-distance counter attack', 'Đánh trả tầm xa'), cfg.longRangeCounterAttack)}
-      <div class="hnmo-row">
-        <div class="hnmo-row clickable" style="flex:1" data-cfg-toggle="returnToOriginalPosition">
+      ${cfgCheckbox('longRangeCounterAttack', tx('Long-distance counter attack', 'Đánh trả tầm xa') + longCounter.tag, cfg.longRangeCounterAttack, longCounter.disabled)}
+      <div class="hnmo-row${retOrig.disabled ? ' disabled' : ''}">
+        <div class="hnmo-row${retOrig.disabled ? ' disabled' : ' clickable'}" style="flex:1" data-cfg-toggle="returnToOriginalPosition">
           <div class="checkbox-box${cfg.returnToOriginalPosition ? ' checked' : ''}"></div>
-          <span class="hnmo-label">${tx('Return to original spot (s)', 'Về vị trí ban đầu (giây)')}</span>
+          <span class="hnmo-label">${tx('Return to original spot (s)', 'Về vị trí ban đầu (giây)')}${retOrig.tag}</span>
         </div>
-        <input type="number" class="hnmo-num" data-cfg-num="maxSecondsAway" min="0" max="999" value="${cfg.maxSecondsAway}"/>
+        <input type="number" class="hnmo-num" data-cfg-num="maxSecondsAway" min="0" max="999" value="${cfg.maxSecondsAway}"${retOrig.disabled ? ' disabled' : ''}/>
       </div>
       <div class="hnmo-slots-row">
-        ${this.renderSlotCard(0, tx('Basic', 'Cơ bản'), Math.max(0, sel[0]))}
-        ${this.renderSlotCard(1, tx('Skill 1', 'Kỹ năng 1'), Math.max(0, sel[1]))}
-        ${feat.skill3 ? this.renderSlotCard(2, tx('Skill 2', 'Kỹ năng 2'), Math.max(0, sel[2])) : ''}
+        ${this.renderSlotCard(0, tx('Basic', 'Cơ bản'), Math.max(0, sel[0]), basicSk.disabled, basicSk.tag)}
+        ${this.renderSlotCard(1, tx('Skill 1', 'Kỹ năng 1'), Math.max(0, sel[1]), act1.disabled, act1.tag)}
+        ${feat.skill3 ? this.renderSlotCard(2, tx('Skill 2', 'Kỹ năng 2'), Math.max(0, sel[2]), act2.disabled, act2.tag) : ''}
       </div>
-      ${this.renderSkillCondBlock(1, tx('Skill 1 rule', 'Quy tắc KN 1'), cfg)}
-      ${feat.skill3 ? this.renderSkillCondBlock(2, tx('Skill 2 rule', 'Quy tắc KN 2'), cfg) : ''}
-      ${feat.combo ? cfgCheckbox('useCombo', tx('Combo skill', 'Dùng Combo'), cfg.useCombo) : ''}
-      ${feat.pet ? `${cfgCheckbox('useDarkRaven', tx('Use Dark Spirits', 'Dùng Quạ Tinh'), cfg.useDarkRaven)}
+      ${this.renderSkillCondBlock(1, tx('Skill 1 rule', 'Quy tắc KN 1'), cfg, act1.disabled)}
+      ${feat.skill3 ? this.renderSkillCondBlock(2, tx('Skill 2 rule', 'Quy tắc KN 2'), cfg, act2.disabled) : ''}
+      ${feat.combo ? cfgCheckbox('useCombo', tx('Combo skill', 'Dùng Combo') + comboB.tag, cfg.useCombo, comboB.disabled) : ''}
+      ${feat.pet ? `${cfgCheckbox('useDarkRaven', tx('Use Dark Spirits', 'Dùng Quạ Tinh') + ravenB.tag, cfg.useDarkRaven, ravenB.disabled)}
         <div class="hnmo-segs">
-          <button type="button" class="hnmo-seg${cfg.darkRavenMode === PetAttackMode.CEASE ? ' active' : ''}" data-cfg-raven="${PetAttackMode.CEASE}">${tx('Cease', 'Ngừng')}</button>
-          <button type="button" class="hnmo-seg${cfg.darkRavenMode === PetAttackMode.AUTO ? ' active' : ''}" data-cfg-raven="${PetAttackMode.AUTO}">${tx('Auto', 'Tự động')}</button>
-          <button type="button" class="hnmo-seg${cfg.darkRavenMode === PetAttackMode.TOGETHER ? ' active' : ''}" data-cfg-raven="${PetAttackMode.TOGETHER}">${tx('Together', 'Cùng đánh')}</button>
+          <button type="button" class="hnmo-seg${cfg.darkRavenMode === PetAttackMode.CEASE ? ' active' : ''}" data-cfg-raven="${PetAttackMode.CEASE}"${ravenB.disabled ? ' disabled' : ''}>${tx('Cease', 'Ngừng')}</button>
+          <button type="button" class="hnmo-seg${cfg.darkRavenMode === PetAttackMode.AUTO ? ' active' : ''}" data-cfg-raven="${PetAttackMode.AUTO}"${ravenB.disabled ? ' disabled' : ''}>${tx('Auto', 'Tự động')}</button>
+          <button type="button" class="hnmo-seg${cfg.darkRavenMode === PetAttackMode.TOGETHER ? ' active' : ''}" data-cfg-raven="${PetAttackMode.TOGETHER}"${ravenB.disabled ? ' disabled' : ''}>${tx('Together', 'Cùng đánh')}</button>
         </div>` : ''}
-      ${cfgCheckbox('fallbackBasicAttack', tx('Basic attack fallback', 'Đánh thường dự phòng'), cfg.fallbackBasicAttack)}
-      ${cfgCheckbox('useSelfDefense', tx('PVP counterattack', 'Phản kích PVP'), cfg.useSelfDefense)}
+      ${cfgCheckbox('fallbackBasicAttack', tx('Basic attack fallback', 'Đánh thường dự phòng') + fallB.tag, cfg.fallbackBasicAttack, fallB.disabled)}
+      ${cfgCheckbox('useSelfDefense', tx('PVP counterattack', 'Phản kích PVP') + selfDef.tag, cfg.useSelfDefense, selfDef.disabled)}
     ` : '';
 
     return `<div class="hnmo-col">
       ${cfgPart}
-      <button type="button" id="uap-autopick-skills" class="hnmo-btn">${tx('Auto-Pick Best Skills', 'Tự chọn Skill tối ưu')}</button>
+      <button type="button" id="uap-autopick-skills" class="hnmo-btn"${autoPick.disabled ? ' disabled' : ''}>${tx('Auto-Pick Best Skills', 'Tự chọn Skill tối ưu')}${autoPick.tag}</button>
       <div class="hnmo-col" style="gap:2px">
         <span class="hnmo-label">${tx('Target priority', 'Ưu tiên mục tiêu')}${targ.tag}</span>
         <select id="uap-target-priority" class="hnmo-sel"${targ.disabled ? ' disabled' : ''}>
@@ -622,19 +657,22 @@ export class AutoPlayHnmoTabs {
     const sel = this.host.selectedSkills?.() ?? [-1, -1, -1, -1, -1, -1];
     const feat = this.host.features ?? { skill3: true, combo: false, pet: false, party: false, autoHeal: false, drainLife: false };
     if (!cfg) return `<div class="hnmo-col"><span>-</span></div>`;
+    const buffsB = this.muhBadge('buffs');
+    const partySup = this.muhBadge('partySupport');
+    const partyHeal = this.muhBadge('partyHeal');
     return `<div class="hnmo-col">
-      ${cfgCheckbox('buffDuration', tx('Buff duration', 'Tự buff theo thời gian'), cfg.buffDuration)}
+      ${cfgCheckbox('buffDuration', tx('Buff duration', 'Tự buff theo thời gian') + buffsB.tag, cfg.buffDuration, buffsB.disabled)}
       <div class="hnmo-slots-row">
-        ${this.renderSlotCard(3, tx('Buff 1', 'Buff 1'), Math.max(0, sel[3]))}
-        ${this.renderSlotCard(4, tx('Buff 2', 'Buff 2'), Math.max(0, sel[4]))}
-        ${this.renderSlotCard(5, tx('Buff 3', 'Buff 3'), Math.max(0, sel[5]))}
+        ${this.renderSlotCard(3, tx('Buff 1', 'Buff 1'), Math.max(0, sel[3]), buffsB.disabled)}
+        ${this.renderSlotCard(4, tx('Buff 2', 'Buff 2'), Math.max(0, sel[4]), buffsB.disabled)}
+        ${this.renderSlotCard(5, tx('Buff 3', 'Buff 3'), Math.max(0, sel[5]), buffsB.disabled)}
       </div>
       ${feat.party ? `
-        ${cfgCheckbox('supportParty', tx('Party support', 'Hỗ trợ tổ đội'), cfg.supportParty)}
-        ${feat.autoHeal ? cfgCheckbox('autoHealParty', tx('Preference of party heal', 'Ưu tiên hồi máu đội'), cfg.autoHealParty) : ''}
-        ${feat.autoHeal ? `<label class="hnmo-row"><span class="hnmo-label">${tx('Party heal HP <= (%)', 'Hồi máu đội HP <= (%)')}</span><input type="number" class="hnmo-num" data-cfg-num="healPartyThreshold" min="0" max="100" step="10" value="${cfg.healPartyThreshold}"/></label>` : ''}
-        ${cfgCheckbox('buffDurationParty', tx('Buff all party members', 'Buff cho cả tổ đội'), cfg.buffDurationParty)}
-        <label class="hnmo-row"><span class="hnmo-label">${tx('Buff cast interval (s)', 'Giãn cách buff (giây)')}</span><input type="number" class="hnmo-num" data-cfg-num="buffCastInterval" min="0" max="999" value="${cfg.buffCastInterval}"/></label>
+        ${cfgCheckbox('supportParty', tx('Party support', 'Hỗ trợ tổ đội') + partySup.tag, cfg.supportParty, partySup.disabled)}
+        ${feat.autoHeal ? cfgCheckbox('autoHealParty', tx('Preference of party heal', 'Ưu tiên hồi máu đội') + partyHeal.tag, cfg.autoHealParty, partyHeal.disabled) : ''}
+        ${feat.autoHeal ? `<label class="hnmo-row${partyHeal.disabled ? ' disabled' : ''}"><span class="hnmo-label">${tx('Party heal HP <= (%)', 'Hồi máu đội HP <= (%)')}</span><input type="number" class="hnmo-num" data-cfg-num="healPartyThreshold" min="0" max="100" step="10" value="${cfg.healPartyThreshold}"${partyHeal.disabled ? ' disabled' : ''}/></label>` : ''}
+        ${cfgCheckbox('buffDurationParty', tx('Buff all party members', 'Buff cho cả tổ đội') + partySup.tag, cfg.buffDurationParty, partySup.disabled)}
+        <label class="hnmo-row${buffsB.disabled ? ' disabled' : ''}"><span class="hnmo-label">${tx('Buff cast interval (s)', 'Giãn cách buff (giây)')}</span><input type="number" class="hnmo-num" data-cfg-num="buffCastInterval" min="0" max="999" value="${cfg.buffCastInterval}"${buffsB.disabled ? ' disabled' : ''}/></label>
       ` : ''}
     </div>`;
   }
@@ -645,14 +683,18 @@ export class AutoPlayHnmoTabs {
     const d = this.draft;
     const pot = this.badge('manaSdPotions');
     const surv = this.badge('survival');
+    const alrt = this.badge('alerts');
+    const healPot = this.muhBadge('autoHealPotion');
+    const healSk = this.muhBadge('autoHealSkill');
+    const drainB = this.muhBadge('drainLife');
     return `<div class="hnmo-col">
       ${cfg ? `
-        ${cfgCheckbox('useHealPotion', tx('Auto heal potion', 'Tự uống bình máu'), cfg.useHealPotion)}
-        <label class="hnmo-row"><span class="hnmo-label">${tx('Heal potion HP <= (%)', 'Uống máu khi HP <= (%)')}</span><input type="number" class="hnmo-num" data-cfg-num="potionThreshold" min="0" max="100" step="10" value="${cfg.potionThreshold}"/></label>
-        ${feat.autoHeal ? `${cfgCheckbox('autoHeal', tx('Auto heal skill', 'Kỹ năng tự hồi máu'), cfg.autoHeal)}
-          <label class="hnmo-row"><span class="hnmo-label">${tx('Heal skill HP <= (%)', 'Hồi máu khi HP <= (%)')}</span><input type="number" class="hnmo-num" data-cfg-num="healThreshold" min="0" max="100" step="10" value="${cfg.healThreshold}"/></label>` : ''}
-        ${feat.drainLife ? `${cfgCheckbox('useDrainLife', tx('Drain life skill', 'Hút sinh lực'), cfg.useDrainLife)}
-          <label class="hnmo-row"><span class="hnmo-label">${tx('Drain life HP <= (%)', 'Hút sinh lực HP <= (%)')}</span><input type="number" class="hnmo-num" data-cfg-num="healThreshold" min="0" max="100" step="10" value="${cfg.healThreshold}"/></label>` : ''}
+        ${cfgCheckbox('useHealPotion', tx('Auto heal potion', 'Tự uống bình máu') + healPot.tag, cfg.useHealPotion, healPot.disabled)}
+        <label class="hnmo-row${healPot.disabled ? ' disabled' : ''}"><span class="hnmo-label">${tx('Heal potion HP <= (%)', 'Uống máu khi HP <= (%)')}</span><input type="number" class="hnmo-num" data-cfg-num="potionThreshold" min="0" max="100" step="10" value="${cfg.potionThreshold}"${healPot.disabled ? ' disabled' : ''}/></label>
+        ${feat.autoHeal ? `${cfgCheckbox('autoHeal', tx('Auto heal skill', 'Kỹ năng tự hồi máu') + healSk.tag, cfg.autoHeal, healSk.disabled)}
+          <label class="hnmo-row${healSk.disabled ? ' disabled' : ''}"><span class="hnmo-label">${tx('Heal skill HP <= (%)', 'Hồi máu khi HP <= (%)')}</span><input type="number" class="hnmo-num" data-cfg-num="healThreshold" min="0" max="100" step="10" value="${cfg.healThreshold}"${healSk.disabled ? ' disabled' : ''}/></label>` : ''}
+        ${feat.drainLife ? `${cfgCheckbox('useDrainLife', tx('Drain life skill', 'Hút sinh lực') + drainB.tag, cfg.useDrainLife, drainB.disabled)}
+          <label class="hnmo-row${drainB.disabled ? ' disabled' : ''}"><span class="hnmo-label">${tx('Drain life HP <= (%)', 'Hút sinh lực HP <= (%)')}</span><input type="number" class="hnmo-num" data-cfg-num="healThreshold" min="0" max="100" step="10" value="${cfg.healThreshold}"${drainB.disabled ? ' disabled' : ''}/></label>` : ''}
       ` : ''}
       ${uapCheckboxRow('useManaPotion', tx('Auto-drink Mana Potion', 'Tự uống bình Mana') + pot.tag, d.useManaPotion, pot.disabled)}
       ${uapNumberRow('manaThreshold', tx('Mana threshold MP <= (%)', 'Uống Mana khi MP <= (%)'), d.manaThreshold, 0, 99, pot.disabled)}
@@ -661,8 +703,8 @@ export class AutoPlayHnmoTabs {
       ${uapNumberRow('sdThreshold', tx('SD threshold SD <= (%)', 'Uống SD khi SD <= (%)'), d.sdThreshold, 0, 99, pot.disabled)}
       ${uapNumberRow('retreatHpPercent', tx('Emergency retreat HP <= %', 'Chạy về thành HP <= %') + surv.tag, d.retreatHpPercent, 0, 90, surv.disabled)}
       ${uapCheckboxRow('autoReturnAfterDeath', tx('Auto-return after death', 'Tự quay lại sau khi chết') + surv.tag, d.autoReturnAfterDeath, surv.disabled)}
-      ${extrasCheckboxRow('alertOnDeath', tx('Alert when character dies', 'Cảnh báo khi nhân vật chết'), Boolean(d.alertOnDeath), false)}
-      ${extrasCheckboxRow('alertOnBagFull', tx('Alert when bag is full', 'Cảnh báo khi túi đồ đầy'), Boolean(d.alertOnBagFull), false)}
+      ${extrasCheckboxRow('alertOnDeath', tx('Alert when character dies', 'Cảnh báo khi nhân vật chết') + alrt.tag, Boolean(d.alertOnDeath), alrt.disabled)}
+      ${extrasCheckboxRow('alertOnBagFull', tx('Alert when bag is full', 'Cảnh báo khi túi đồ đầy') + alrt.tag, Boolean(d.alertOnBagFull), alrt.disabled)}
     </div>`;
   }
 
@@ -672,35 +714,45 @@ export class AutoPlayHnmoTabs {
     const town = this.badge('extrasTown');
     const jwl = this.badge('jewelDeposit');
     const targ = this.badge('targetPriority');
+    const stopT = this.badge('stopTimer');
+    const oRange = this.muhBadge('obtainRange');
+    const repB = this.muhBadge('autoRepair');
+    const pickAllB = this.muhBadge('pickAllItems');
+    const pickSelB = this.muhBadge('pickSelectItems');
+    const pJewel = this.muhBadge('pickJewel');
+    const pZen = this.muhBadge('pickZen');
+    const pEx = this.muhBadge('pickExcellent');
+    const pAnc = this.muhBadge('pickAncient');
+    const pExtra = this.muhBadge('pickExtraItems');
 
     const cfgPart = cfg ? `
-      <div class="hnmo-row">
-        <span class="hnmo-label">${tx('Obtaining range', 'Phạm vi nhặt đồ')}</span>
+      <div class="hnmo-row${oRange.disabled ? ' disabled' : ''}">
+        <span class="hnmo-label">${tx('Obtaining range', 'Phạm vi nhặt đồ')}${oRange.tag}</span>
         <div class="hnmo-stepper">
-          <button type="button" class="hnmo-step-btn" data-cfg-step="obtaining:-1">−</button>
+          <button type="button" class="hnmo-step-btn" data-cfg-step="obtaining:-1"${oRange.disabled ? ' disabled' : ''}>−</button>
           <span class="hnmo-step-val">${cfg.obtainingRange}</span>
-          <button type="button" class="hnmo-step-btn" data-cfg-step="obtaining:1">+</button>
+          <button type="button" class="hnmo-step-btn" data-cfg-step="obtaining:1"${oRange.disabled ? ' disabled' : ''}>+</button>
         </div>
       </div>
-      ${cfgCheckbox('repairItem', tx('Repair item automatically', 'Tự động sửa đồ'), cfg.repairItem)}
+      ${cfgCheckbox('repairItem', tx('Repair item automatically', 'Tự động sửa đồ') + repB.tag, cfg.repairItem, repB.disabled)}
       <div class="hnmo-row">
         <span class="hnmo-label">${tx('Pick-up mode', 'Chế độ nhặt')}</span>
         <div class="hnmo-segs">
           <button type="button" class="hnmo-seg${!cfg.pickAllItems && !cfg.pickSelectItems ? ' active' : ''}" data-cfg-pick="off">${tx('Off', 'Tắt')}</button>
-          <button type="button" class="hnmo-seg${cfg.pickSelectItems ? ' active' : ''}" data-cfg-pick="select">${tx('Selected', 'Đã chọn')}</button>
-          <button type="button" class="hnmo-seg${cfg.pickAllItems ? ' active' : ''}" data-cfg-pick="all">${tx('All', 'Tất cả')}</button>
+          <button type="button" class="hnmo-seg${cfg.pickSelectItems ? ' active' : ''}" data-cfg-pick="select"${pickSelB.disabled ? ' disabled' : ''}>${tx('Selected', 'Đã chọn')}${pickSelB.tag}</button>
+          <button type="button" class="hnmo-seg${cfg.pickAllItems ? ' active' : ''}" data-cfg-pick="all"${pickAllB.disabled ? ' disabled' : ''}>${tx('All', 'Tất cả')}${pickAllB.tag}</button>
         </div>
       </div>
-      ${cfgCheckbox('pickJewel', tx('Jewel / Gem', 'Ngọc / Đá quý'), cfg.pickJewel)}
-      ${cfgCheckbox('pickZen', tx('Zen', 'Zen'), cfg.pickZen)}
-      ${cfgCheckbox('pickExcellent', tx('Excellent item', 'Đồ Hoàn Hảo'), cfg.pickExcellent)}
-      ${cfgCheckbox('pickAncient', tx('Set / Ancient item', 'Đồ Thần / Set'), cfg.pickAncient)}
-      ${cfgCheckbox('pickExtraItems', tx('Pick extra items by name', 'Nhặt thêm vật phẩm theo tên'), cfg.pickExtraItems)}
-      <div class="hnmo-row">
-        <input type="text" id="hnmo-extra-item-input" class="hnmo-text" maxlength="50" placeholder="${tx('Item name...', 'Tên vật phẩm...')}" value="${escapeHtml(this.extraItemInput)}"/>
-        <button type="button" id="hnmo-extra-add" class="hnmo-btn">${tx('Add', 'Thêm')}</button>
+      ${cfgCheckbox('pickJewel', tx('Jewel / Gem', 'Ngọc / Đá quý') + pJewel.tag, cfg.pickJewel, pJewel.disabled)}
+      ${cfgCheckbox('pickZen', tx('Zen', 'Zen') + pZen.tag, cfg.pickZen, pZen.disabled)}
+      ${cfgCheckbox('pickExcellent', tx('Excellent item', 'Đồ Hoàn Hảo') + pEx.tag, cfg.pickExcellent, pEx.disabled)}
+      ${cfgCheckbox('pickAncient', tx('Set / Ancient item', 'Đồ Thần / Set') + pAnc.tag, cfg.pickAncient, pAnc.disabled)}
+      ${cfgCheckbox('pickExtraItems', tx('Pick extra items by name', 'Nhặt thêm vật phẩm theo tên') + pExtra.tag, cfg.pickExtraItems, pExtra.disabled)}
+      <div class="hnmo-row${pExtra.disabled ? ' disabled' : ''}">
+        <input type="text" id="hnmo-extra-item-input" class="hnmo-text" maxlength="50" placeholder="${tx('Item name...', 'Tên vật phẩm...')}" value="${escapeHtml(this.extraItemInput)}"${pExtra.disabled ? ' disabled' : ''}/>
+        <button type="button" id="hnmo-extra-add" class="hnmo-btn"${pExtra.disabled ? ' disabled' : ''}>${tx('Add', 'Thêm')}</button>
       </div>
-      ${cfg.extraItems.length ? `<div class="hnmo-col">${cfg.extraItems.map((name, i) => `<div class="hnmo-extra-chip"><span>${escapeHtml(name)}</span><button type="button" data-cfg-del-item="${i}">×</button></div>`).join('')}</div>` : ''}
+      ${cfg.extraItems.length ? `<div class="hnmo-col">${cfg.extraItems.map((name, i) => `<div class="hnmo-extra-chip"><span>${escapeHtml(name)}</span><button type="button" data-cfg-del-item="${i}"${pExtra.disabled ? ' disabled' : ''}>×</button></div>`).join('')}</div>` : ''}
     ` : '';
 
     return `<div class="hnmo-col">
@@ -712,7 +764,7 @@ export class AutoPlayHnmoTabs {
         ${extrasCheckboxRow('returnWhenOutOfPotions', tx('Back to town when potions run out', 'Về thành khi hết bình máu') + town.tag, d.returnWhenOutOfPotions, town.disabled)}
         ${extrasNumberRow('potionsToBuy', tx('Healing potions to buy', 'Số bình máu cần mua'), d.potionsToBuy, 0, 255, town.disabled)}
         ${extrasCheckboxRow('sellJunk', tx('Sell junk in town', 'Bán đồ rác ở thành') + town.tag, d.sellJunk, town.disabled)}
-        ${extrasNumberRow('stopAfterMinutes', tx('Stop after (minutes, 0 = never)', 'Tự dừng sau (phút, 0 = tắt)'), d.stopAfterMinutes, 0, 1440, false)}
+        ${extrasNumberRow('stopAfterMinutes', tx('Stop after (minutes, 0 = never)', 'Tự dừng sau (phút, 0 = tắt)') + stopT.tag, d.stopAfterMinutes, 0, 1440, stopT.disabled)}
         <button type="button" id="uap-go-town" class="hnmo-btn"${town.disabled ? ' disabled' : ''}>${tx('Trip to Town Now', 'Về thành ngay')}${town.tag}</button>
       </div>
     </div>`;
@@ -722,6 +774,8 @@ export class AutoPlayHnmoTabs {
     const cfg = this.host.config?.();
     const d = this.draft;
     const pat = this.badge('patrol');
+    const frB = this.muhBadge('autoAcceptFriend');
+    const guB = this.muhBadge('autoAcceptGuild');
     const spotsHtml = d.patrolSpots.length === 0
       ? `<span class="hnmo-stat-row">${tx('No patrol spots saved.', 'Chưa lưu điểm tuần tra.')}</span>`
       : d.patrolSpots.map((s, idx) => `<div class="hnmo-foot">#${idx + 1} ${this.host.mapName(s.map)} (${s.x}, ${s.y})</div>`).join('');
@@ -735,16 +789,17 @@ export class AutoPlayHnmoTabs {
         <button type="button" id="uap-clear-spots" class="hnmo-btn"${pat.disabled ? ' disabled' : ''}>${tx('Clear', 'Xóa điểm')}</button>
       </div>
       ${cfg ? `<div class="hnmo-col">
-        ${cfgCheckbox('autoAcceptFriend', tx('Auto accept - Friend', 'Tự đồng ý kết bạn'), cfg.autoAcceptFriend)}
-        ${cfgCheckbox('autoAcceptGuild', tx('Auto accept - Guild member', 'Tự đồng ý vào Bang'), cfg.autoAcceptGuild)}
+        ${cfgCheckbox('autoAcceptFriend', tx('Auto accept - Friend', 'Tự đồng ý kết bạn') + frB.tag, cfg.autoAcceptFriend, frB.disabled)}
+        ${cfgCheckbox('autoAcceptGuild', tx('Auto accept - Guild member', 'Tự đồng ý vào Bang') + guB.tag, cfg.autoAcceptGuild, guB.disabled)}
       </div>` : ''}
     </div>`;
   }
 
   private renderStatsSection(): string {
     const d = this.draft;
+    const hud = this.badge('hudBar');
     return `<div class="hnmo-col">
-      ${uapCheckboxRow('showUltimateHud', tx('Show floating Ultimate HUD bar', 'Hiện thanh Ultimate nổi'), d.showUltimateHud, false)}
+      ${uapCheckboxRow('showUltimateHud', tx('Show floating Ultimate HUD bar', 'Hiện thanh Ultimate nổi') + hud.tag, d.showUltimateHud, hud.disabled)}
       <div id="uap-stats-body" class="hnmo-stats-grid">${this.renderStatsHtml()}</div>
       <button type="button" id="uap-reset-stats" class="hnmo-btn">${tx('Reset Stats', 'Đặt lại thống kê')}</button>
     </div>`;
@@ -807,6 +862,7 @@ export class AutoPlayHnmoTabs {
     if (cfg) {
       for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-cfg-step]')) {
         btn.addEventListener('click', () => {
+          if (btn.disabled) return;
           this.captureInputs();
           const [what, deltaStr] = btn.dataset.cfgStep!.split(':');
           const delta = Number(deltaStr);
@@ -817,6 +873,7 @@ export class AutoPlayHnmoTabs {
       }
       for (const row of root.querySelectorAll<HTMLElement>('[data-cfg-toggle]')) {
         row.addEventListener('click', () => {
+          if (row.classList.contains('disabled')) return;
           this.captureInputs();
           const key = row.dataset.cfgToggle as keyof AutoPlayConfig;
           (cfg as unknown as Record<string, unknown>)[key] = !cfg[key];
@@ -825,6 +882,7 @@ export class AutoPlayHnmoTabs {
       }
       for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-cfg-raven]')) {
         btn.addEventListener('click', () => {
+          if (btn.disabled) return;
           this.captureInputs();
           cfg.darkRavenMode = Number(btn.dataset.cfgRaven) || PetAttackMode.CEASE;
           this.render();
@@ -832,6 +890,7 @@ export class AutoPlayHnmoTabs {
       }
       for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-cfg-pick]')) {
         btn.addEventListener('click', () => {
+          if (btn.disabled) return;
           this.captureInputs();
           const mode = btn.dataset.cfgPick;
           cfg.pickAllItems = mode === 'all';
@@ -841,6 +900,7 @@ export class AutoPlayHnmoTabs {
       }
       for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-ap-skmode]')) {
         btn.addEventListener('click', () => {
+          if (btn.disabled) return;
           this.captureInputs();
           const [idxStr, mode] = btn.dataset.apSkmode!.split(':');
           const idx = Number(idxStr);
@@ -859,6 +919,7 @@ export class AutoPlayHnmoTabs {
       }
       for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-ap-skpre]')) {
         btn.addEventListener('click', () => {
+          if (btn.disabled) return;
           this.captureInputs();
           const [idxStr, preStr] = btn.dataset.apSkpre!.split(':');
           const idx = Number(idxStr);
@@ -869,6 +930,7 @@ export class AutoPlayHnmoTabs {
       }
       for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-ap-sksub]')) {
         btn.addEventListener('click', () => {
+          if (btn.disabled) return;
           this.captureInputs();
           const [idxStr, subStr] = btn.dataset.apSksub!.split(':');
           const idx = Number(idxStr);
@@ -879,22 +941,26 @@ export class AutoPlayHnmoTabs {
       for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-ap-slot]')) {
         const slot = Number(btn.dataset.apSlot);
         btn.addEventListener('click', () => {
+          if (btn.disabled) return;
           this.captureInputs();
           this.host.onOpenSkillPicker?.(slot);
         });
         btn.addEventListener('contextmenu', (e) => {
           e.preventDefault();
+          if (btn.disabled) return;
           this.captureInputs();
           this.host.onClearSkillSlot?.(slot);
         });
       }
       for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-ap-slot-clr]')) {
         btn.addEventListener('click', () => {
+          if (btn.disabled) return;
           this.captureInputs();
           this.host.onClearSkillSlot?.(Number(btn.dataset.apSlotClr));
         });
       }
-      root.querySelector('#hnmo-extra-add')?.addEventListener('click', () => {
+      root.querySelector<HTMLButtonElement>('#hnmo-extra-add')?.addEventListener('click', (e) => {
+        if ((e.currentTarget as HTMLButtonElement).disabled) return;
         this.captureInputs();
         const name = this.extraItemInput.trim();
         if (!name) return;
@@ -904,6 +970,7 @@ export class AutoPlayHnmoTabs {
       });
       for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-cfg-del-item]')) {
         btn.addEventListener('click', () => {
+          if (btn.disabled) return;
           this.captureInputs();
           cfg.extraItems.splice(Number(btn.dataset.cfgDelItem), 1);
           this.render();
@@ -943,10 +1010,12 @@ export class AutoPlayHnmoTabs {
       this.draft.preset = 'custom';
     });
     root.querySelector('#uap-autopick-skills')?.addEventListener('click', () => {
+      if (this.badge('autoPickSkills').disabled) return;
       this.host.onAutoPickSkills?.();
       this.render();
     });
     root.querySelector('#uap-add-spot')?.addEventListener('click', () => {
+      if (this.badge('patrol').disabled) return;
       this.captureInputs();
       this.host.extras.save({ ...this.draft, patrolSpots: [...this.draft.patrolSpots] });
       const spot = this.host.extras.addPatrolSpot();
@@ -955,6 +1024,7 @@ export class AutoPlayHnmoTabs {
       this.render();
     });
     root.querySelector('#uap-clear-spots')?.addEventListener('click', () => {
+      if (this.badge('patrol').disabled) return;
       this.captureInputs();
       this.host.extras.clearPatrolSpots();
       this.draft.patrolSpots = [];
@@ -972,8 +1042,8 @@ export class AutoPlayHnmoTabs {
   }
 }
 
-function cfgCheckbox(key: keyof AutoPlayConfig, label: string, checked: boolean): string {
-  return `<div class="hnmo-row clickable" data-cfg-toggle="${key}">
+function cfgCheckbox(key: keyof AutoPlayConfig, label: string, checked: boolean, disabled = false): string {
+  return `<div class="hnmo-row${disabled ? ' disabled' : ' clickable'}" data-cfg-toggle="${key}">
     <span class="hnmo-label">${label}</span>
     <div class="checkbox-box${checked ? ' checked' : ''}"></div>
   </div>`;

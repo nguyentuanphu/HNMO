@@ -59,6 +59,7 @@ void Action(CHARACTER* c, OBJECT* o, bool Now);
 void SendRequestAction(OBJECT& obj, BYTE action);
 
 bool PressKey(int Key);
+bool CanStartHeroGroundMove(const OBJECT* o);
 void MoveHero();
 
 void ClearInput(BOOL bClearWhisperTarget = TRUE);

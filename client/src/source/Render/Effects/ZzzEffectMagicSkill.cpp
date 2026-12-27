@@ -13,6 +13,7 @@
 #include "ZzzEffect.h"
 #include "Audio/DSPlaySound.h"
 #include "Network/Server/WSclient.h"
+#include "GameLogic/Combat/MasterActiveSkillCast.h"
 #include "GameLogic/Skills/SkillManager.h"
 #include "Core/Utilities/Random.h"
 #include "Data/GameData/ItemData/ItemModelSlots.h"
@@ -159,21 +160,39 @@ void CreateMagicShiny(CHARACTER* c, int Hand)
     }
 }
 
-void CreateTeleportBegin(OBJECT* o)
+void CreateTeleportBegin(OBJECT* o, CHARACTER* c)
 {
     SetAttackSpeed();
-    SetAction(o, PLAYER_SKILL_TELEPORT);
+    if (c != nullptr)
+    {
+        GameLogic::Combat::SetRiderAwareAction(c, PLAYER_SKILL_TELEPORT);
+    }
+    else
+    {
+        SetAction(o, PLAYER_SKILL_TELEPORT);
+    }
     o->AlphaTarget = 0.f;
     o->Teleport = TELEPORT_BEGIN;
     CreateEffect(BITMAP_SPARK + 1, o->Position, o->Angle, o->Light);
     PlayBuffer(SOUND_MAGIC);
 }
 
-void CreateTeleportEnd(OBJECT* o)
+void CreateTeleportEnd(OBJECT* o, CHARACTER* c)
 {
     SetAttackSpeed();
-    SetAction(o, PLAYER_SKILL_TELEPORT);
+    if (c != nullptr)
+    {
+        GameLogic::Combat::SetRiderAwareAction(c, PLAYER_SKILL_TELEPORT);
+    }
+    else
+    {
+        SetAction(o, PLAYER_SKILL_TELEPORT);
+    }
     o->AnimationFrame = 5.f;
+    if (o->SkillPose.Active)
+    {
+        o->SkillPose.AnimationFrame = 5.f;
+    }
     o->Teleport = TELEPORT_END;
     o->AlphaTarget = 1.f;
     CreateEffect(BITMAP_SPARK + 1, o->Position, o->Angle, o->Light);

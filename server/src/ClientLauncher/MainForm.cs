@@ -2464,6 +2464,7 @@ public partial class MainForm : Form
         this._seasonLabel.ForeColor = this.TextMuted;
         this._offlineHintLabel.ForeColor = this.TextMuted;
         this._progressLabel.ForeColor = this.TextMuted;
+        this._signInHintLabel.ForeColor = this.TextMuted;
         this._secondaryWebTable.BackColor = this.BgCard;
 
         this._passwordRowPanel.BackColor = this.BgInner;
@@ -3053,9 +3054,9 @@ public partial class MainForm : Form
 
         var scale = Math.Max(1F, Math.Max(this.DeviceDpi / 96F, this.TestDpiScale));
         var minChipH = (int)Math.Round(40F * scale);
-        var chipPadX = (int)Math.Round(10F * scale);
+        var chipPadX = (int)Math.Round(8F * scale);
         var chipPadY = (int)Math.Round(3F * scale);
-        var chipGapX = (int)Math.Round(6F * scale);
+        var chipGapX = (int)Math.Round(5F * scale);
         var chipGapY = (int)Math.Round(3F * scale);
 
         this._realmChipsPanel.SuspendLayout();
@@ -3145,6 +3146,7 @@ public partial class MainForm : Form
         this._viewAllNewsButton.Text = LauncherLocalization.Get("ViewAll", this._language);
         this._serversHeaderLabel.Text = LauncherLocalization.Get("Servers", this._language);
         this._seasonLabel.Text = LauncherLocalization.Get("ChooseSeason", this._language);
+        this._signInHintLabel.Text = LauncherLocalization.Get("JoinSignInHint", this._language);
         this._signInWebsiteButton.Text = LauncherLocalization.Get("SignInWebShort", this._language);
         this._playInBrowserButton.Text = LauncherLocalization.Get("PlayOnWebShort", this._language);
         this._playOnPhoneButton.Text = LauncherLocalization.Get("PlayOnPhone", this._language);
@@ -3225,7 +3227,9 @@ public partial class MainForm : Form
                 var leftDesiredMinH = this._newsPreviewCard is not null && this._newsPreviewInnerPanel is not null
                     ? this._newsPreviewCard.Top + this._newsPreviewInnerPanel.Top + minInnerNewsH + newsBottomPad + this._shellTable.Padding.Vertical
                     : 0;
-                var rightDesiredMinH = this.ComputePlayBoxDesiredMinHeight(scale);
+                var rightDesiredMinH = Math.Max(
+                    this.ComputePlayBoxDesiredMinHeight(scale),
+                    this.ComputePlayBoxActualMinHeight(scale));
                 var minContentHeight = Math.Max(Math.Max((int)Math.Round(624F * scale), leftDesiredMinH), rightDesiredMinH);
 
                 var viewW = Math.Max(0, this._bodyScrollHost.ClientSize.Width);
@@ -3243,6 +3247,7 @@ public partial class MainForm : Form
                 }
 
                 this._shellTable.PerformLayout();
+                this._playBoxTable?.PerformLayout();
                 this.LayoutHeroActionsRow();
                 this.LayoutNewsHeaderRow();
                 this._bodyScrollHost.PerformLayout();
@@ -3250,7 +3255,9 @@ public partial class MainForm : Form
                 var updatedLeftMinH = this._newsPreviewCard is not null && this._newsPreviewInnerPanel is not null
                     ? this._newsPreviewCard.Top + this._newsPreviewInnerPanel.Top + minInnerNewsH + newsBottomPad + this._shellTable.Padding.Vertical
                     : 0;
-                var updatedRightMinH = this.ComputePlayBoxDesiredMinHeight(scale);
+                var updatedRightMinH = Math.Max(
+                    this.ComputePlayBoxDesiredMinHeight(scale),
+                    this.ComputePlayBoxActualMinHeight(scale));
                 var updatedMinH = Math.Max(Math.Max((int)Math.Round(624F * scale), updatedLeftMinH), updatedRightMinH);
                 var expectedW = Math.Max(this._bodyScrollHost.ClientSize.Width, minContentWidth);
                 var expectedH = Math.Max(this._bodyScrollHost.ClientSize.Height, updatedMinH);
@@ -3295,9 +3302,57 @@ public partial class MainForm : Form
                 continue;
             }
 
+            if (ReferenceEquals(ctrl, this._passwordRowPanel) && this._passwordTable is not null)
+            {
+                var tableW = Math.Max((int)Math.Round(120F * scale), availW - this._passwordRowPanel.Padding.Horizontal);
+                var tablePref = this._passwordTable.GetPreferredSize(new Size(tableW, 0));
+                var pwdH = Math.Max(ctrl.GetPreferredSize(proposed).Height, tablePref.Height + this._passwordRowPanel.Padding.Vertical);
+                total += pwdH + ctrl.Margin.Vertical;
+                continue;
+            }
+
             var pref = ctrl.GetPreferredSize(proposed);
             var h = Math.Max(pref.Height, ctrl.MinimumSize.Height);
             total += h + ctrl.Margin.Vertical;
+        }
+
+        return total;
+    }
+
+    private int ComputePlayBoxActualMinHeight(float scale)
+    {
+        if (this._playBoxTable is null || this._playBoxCard is null)
+        {
+            return 0;
+        }
+
+        var rowHeights = this._playBoxTable.GetRowHeights();
+        if (rowHeights is null || rowHeights.Length == 0)
+        {
+            return 0;
+        }
+
+        var availW = Math.Max(
+            (int)Math.Round(240F * scale),
+            this._playBoxCard.ClientSize.Width - this._playBoxCard.Padding.Horizontal);
+        var total = this._shellTable.Padding.Vertical + this._playBoxCard.Padding.Vertical + this._playBoxCard.Margin.Vertical;
+        var cardsRow = this._serverCardsPanel is not null ? this._playBoxTable.GetRow(this._serverCardsPanel) : -1;
+        for (var i = 0; i < rowHeights.Length; i++)
+        {
+            if (i == cardsRow && this._serverCardsPanel is not null)
+            {
+                if (this._serverCardsPanel.Visible)
+                {
+                    var cardsH = Math.Max(
+                        this._serverCardsPanel.GetPreferredSize(new Size(availW, 0)).Height,
+                        (int)Math.Round(68F * scale));
+                    total += cardsH + this._serverCardsPanel.Margin.Vertical;
+                }
+            }
+            else
+            {
+                total += rowHeights[i];
+            }
         }
 
         return total;
@@ -3321,7 +3376,7 @@ public partial class MainForm : Form
         var gap10 = (int)Math.Round(10F * scale);
         var gap12 = (int)Math.Round(12F * scale);
         var cardGap = (int)Math.Round(14F * scale);
-        var baseHeroH = (int)Math.Round(310F * scale);
+        var baseHeroH = (int)Math.Round(292F * scale);
         var maxWidth = Math.Max(180, this._heroPanel.ClientSize.Width - (sidePad * 2));
 
         this._heroHeadlineLabel.MaximumSize = new Size(maxWidth, 0);
@@ -3365,7 +3420,7 @@ public partial class MainForm : Form
                 this._newsPreviewCard.Top = nextTop;
             }
 
-            var minNewsH = (int)Math.Round(266F * scale);
+            var minNewsH = (int)Math.Round(284F * scale);
             var availableNewsH = Math.Max(minNewsH, this._leftColumnPanel.ClientSize.Height - this._newsPreviewCard.Top);
             if (this._newsPreviewCard.Height != availableNewsH)
             {
@@ -4970,6 +5025,11 @@ public partial class MainForm : Form
             this._passwordRowPanel.Visible ? "HidePasswordLogin" : "UsePasswordInstead",
             this._language);
         this.RelayoutShellContent();
+        if (this._passwordRowPanel.Visible && this._bodyScrollHost.VerticalScroll.Visible)
+        {
+            this._bodyScrollHost.ScrollControlIntoView(this._passwordRowPanel);
+            this._bodyScrollHost.ScrollControlIntoView(this._passwordSignInPlayButton);
+        }
     }
 
     private void ShowPasswordButtonClick(object? sender, EventArgs e)

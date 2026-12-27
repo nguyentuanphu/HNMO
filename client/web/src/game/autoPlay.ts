@@ -12,6 +12,7 @@ import type { Connection } from '../net/connection.js';
 import type { Character } from './characters.js';
 import type { Item } from './inventory.js';
 import { PetAttackMode, SkillActivation, type AutoPlayConfig } from './autoPlayConfig.js';
+import { isMuHelperFeatureAllowed, type MuHelperFeatureKey } from './seasonNineClient.js';
 
 const PICKUP_RETRY_SECONDS = 1;
 const PICKUP_REQUEST_RETRY_SECONDS = 3;
@@ -275,11 +276,27 @@ export class AutoPlay {
     this.changed();
   }
 
+  private allowed(key: MuHelperFeatureKey): boolean {
+    return isMuHelperFeatureAllowed(key);
+  }
+
+  private effectiveHuntingDistance(): number {
+    return this.allowed('huntingRange') ? this.huntingDistance : 0;
+  }
+
+  private effectiveObtainingRange(): number {
+    return this.allowed('obtainRange') ? this.config!.obtainingRange : 0;
+  }
+
+  private effectiveObtainingDistance(): number {
+    return this.allowed('obtainRange') ? this.obtainingDistance : 0;
+  }
+
   /** A monster attacked the hero (for counter attacks and self defense). */
   attackedBy(monster: Character): void {
     if (!this.active || !this.config) return;
     this.attackers.add(monster.id);
-    if (this.config.useSelfDefense && !this.coolingDown(monster.id)) this.currentTarget = monster;
+    if (this.config.useSelfDefense && this.allowed('selfDefense') && !this.coolingDown(monster.id)) this.currentTarget = monster;
   }
 
   // Tick: once per frame.
@@ -333,14 +350,14 @@ export class AutoPlay {
   private consumePotion(): void {
     const config = this.config!;
     const life = this.world.life(), max = this.world.maxLife();
-    if (!config.useHealPotion || max <= 0 || life <= 0) return;
+    if (!config.useHealPotion || !this.allowed('autoHealPotion') || max <= 0 || life <= 0) return;
     if (Math.ceil((life * 100) / max) <= config.potionThreshold) this.world.drinkHealingPotion();
   }
 
   // ActivatePet: the Dark Raven's attack mode, sent once when auto play starts.
   private activatePet(): void {
     const config = this.config!;
-    if (!config.useDarkRaven || this.petActivated) return;
+    if (!config.useDarkRaven || !this.allowed('darkRaven') || this.petActivated) return;
     // PetCommandMode: Normal (0), AttackRandom (1), AttackWithOwner (2).
     const mode = config.darkRavenMode === PetAttackMode.CEASE ? 0
       : config.darkRavenMode === PetAttackMode.AUTO ? 1
@@ -353,9 +370,9 @@ export class AutoPlay {
   // (within ten cells) in turn; a timed refresh recasts them every so many seconds.
   private buff(): boolean {
     const config = this.config!;
-    if (!config.buffs.some((skill) => skill !== 0)) return true;
+    if (!this.allowed('buffs') || !config.buffs.some((skill) => skill !== 0)) return true;
     const party = this.world.party();
-    if (config.supportParty && party.length > 0) {
+    if (config.supportParty && this.allowed('partySupport') && party.length > 0) {
       this.currentBuffPartyIndex %= party.length;
       const member = party[this.currentBuffPartyIndex].character;
       if (member && this.distanceTo(member) <= MAX_ACTIONABLE_DISTANCE) {
@@ -419,11 +436,11 @@ export class AutoPlay {
   // step is at or below the party threshold, within ten cells.
   private heal(): boolean {
     const config = this.config!;
-    if (!config.autoHeal) return true;
+    if (!config.autoHeal || !this.allowed('autoHealSkill')) return true;
     const skill = this.knownSkill([Skill.HEALING, Skill.HEALING_STR]);
     if (!skill) return true;
     const party = this.world.party();
-    if (config.autoHealParty && party.length > 0) {
+    if (config.autoHealParty && this.allowed('partyHeal') && party.length > 0) {
       this.currentHealPartyIndex %= party.length;
       const member = party[this.currentHealPartyIndex];
       const character = member.character;
@@ -449,7 +466,7 @@ export class AutoPlay {
   // DrainLife: at or below the heal threshold, Drain Life at the nearest monster in the hunting range.
   private drainLife(now: number): boolean {
     const config = this.config!;
-    if (!config.useDrainLife) return true;
+    if (!config.useDrainLife || !this.allowed('drainLife')) return true;
     const skill = this.knownSkill([Skill.ALICE_DRAINLIFE, Skill.ALICE_DRAINLIFE_STR]);
     if (!skill) return true;
     const percent = this.lifePercent();
@@ -471,7 +488,7 @@ export class AutoPlay {
   // Regroup: back to the start spot after being away longer than allowed.
   private regroup(): boolean {
     const config = this.config!;
-    if (!config.returnToOriginalPosition || this.secondsAway <= config.maxSecondsAway) return true;
+    if (!config.returnToOriginalPosition || !this.allowed('returnToOriginalPosition') || this.secondsAway <= config.maxSecondsAway) return true;
     const hero = this.world.hero();
     if (distanceBetween(hero.cell, this.origin) <= 1) { this.secondsAway = 0; this.comboState = 0; this.currentTarget = null; return true; }
     if (!hero.isWalking && !this.world.walkTo(this.origin)) return true; // no path: carry on
@@ -481,16 +498,18 @@ export class AutoPlay {
   // HelperPickupFilter::ShouldPickUpHelperItem
   private wanted(drop: AutoPlayDrop): boolean {
     const filter = this.world.lootFilter?.() ?? 'all';
-    if (filter === 'zen') return !drop.item && drop.zen > 0;
-    if (filter === 'jewels') return !!drop.item && (this.world.isJewel(drop.item) || drop.item.ancientSet > 0 || drop.item.excellent > 0);
+    if (filter === 'zen') return !drop.item && drop.zen > 0 && this.allowed('pickZen');
+    if (filter === 'jewels') return !!drop.item && ((this.world.isJewel(drop.item) && this.allowed('pickJewel')) || (drop.item.ancientSet > 0 && this.allowed('pickAncient')) || (drop.item.excellent > 0 && this.allowed('pickExcellent')));
     const config = this.config!;
-    if (config.pickAllItems) return true;
-    if (!config.pickSelectItems) return false;
+    if (config.pickAllItems && this.allowed('pickAllItems')) return true;
+    if (!config.pickSelectItems || !this.allowed('pickSelectItems')) return false;
     const item = drop.item;
-    if (config.pickZen && !item && drop.zen > 0) return true;
+    if (config.pickZen && this.allowed('pickZen') && !item && drop.zen > 0) return true;
     if (!item) return false;
-    if ((config.pickJewel && this.world.isJewel(item)) || (config.pickAncient && item.ancientSet > 0) || (config.pickExcellent && item.excellent > 0)) return true;
-    if (config.pickExtraItems) {
+    if ((config.pickJewel && this.allowed('pickJewel') && this.world.isJewel(item))
+      || (config.pickAncient && this.allowed('pickAncient') && item.ancientSet > 0)
+      || (config.pickExcellent && this.allowed('pickExcellent') && item.excellent > 0)) return true;
+    if (config.pickExtraItems && this.allowed('pickExtraItems')) {
       const name = this.world.itemName(item);
       if (config.extraItems.some((keyword) => keyword && name.includes(keyword))) return true;
     }
@@ -500,18 +519,21 @@ export class AutoPlay {
   // ObtainItem / SelectItemToObtain: the nearest wanted drop in the pick-up range.
   private obtainItem(now: number): boolean {
     const hero = this.world.hero();
+    const maxRange = this.effectiveObtainingRange();
+    const maxDistance = this.effectiveObtainingDistance();
+    if (maxRange <= 0 && maxDistance <= 0) return true;
     const drops = new Map([...this.world.drops()].map((drop) => [drop.id, drop]));
     if (this.currentItem !== null && !drops.has(this.currentItem)) this.forgetItem(this.currentItem);
     if (this.currentItem === null) {
       let best: AutoPlayDrop | null = null;
       let bestRare = false;
-      let bestDistance = this.config!.obtainingRange;
+      let bestDistance = maxRange;
       const preferRare = this.ultimateHooks.prioritizeRareDrops ?? false;
       for (const drop of drops.values()) {
         const retry = this.itemRetryAt.get(drop.id);
         if ((retry !== undefined && now < retry) || !this.wanted(drop)) continue;
         const distance = distanceBetween(hero.cell, drop.cell);
-        if (distance > this.config!.obtainingRange) continue;
+        if (distance > maxRange) continue;
         const rare = preferRare && this.isRareDrop(drop);
         if (!best || (rare && !bestRare) || (rare === bestRare && distance < bestDistance)) {
           best = drop;
@@ -524,7 +546,7 @@ export class AutoPlay {
     }
     const drop = drops.get(this.currentItem)!;
     if (this.world.pickingUp()) return false; // walking to it
-    if (distanceBetween(hero.cell, drop.cell) > this.obtainingDistance) { this.currentItem = null; return true; } // TooFar
+    if (distanceBetween(hero.cell, drop.cell) > maxDistance) { this.currentItem = null; return true; } // TooFar
     // Requested: the server's removal forgets the drop; a refused one waits longer each time, then is given up.
     const requests = (this.itemRequests.get(drop.id) ?? 0) + 1;
     if (requests > MAX_PICKUP_REQUESTS) { this.forgetItem(drop.id); return true; }
@@ -564,7 +586,8 @@ export class AutoPlay {
   }
 
   private inHuntingRange(target: Character): boolean {
-    return (this.config!.longRangeCounterAttack && this.attackers.has(target.id)) || this.distanceTo(target) <= this.huntingDistance;
+    return (this.config!.longRangeCounterAttack && this.allowed('longRangeCounterAttack') && this.attackers.has(target.id))
+      || this.distanceTo(target) <= this.effectiveHuntingDistance();
   }
 
   // SelectAttackTarget: keep the current target while it lives and is in range; else the farthest
@@ -577,7 +600,7 @@ export class AutoPlay {
     if (current && alive.has(current.id) && this.inHuntingRange(current)) return current;
     if (current && (current.dead || !alive.has(current.id))) this.ultimateHooks.onKill?.();
     this.currentTarget = null;
-    if (this.config!.longRangeCounterAttack) {
+    if (this.config!.longRangeCounterAttack && this.allowed('longRangeCounterAttack')) {
       let far: Character | null = null, farDistance = -1;
       for (const m of monsters) {
         if (!this.attackers.has(m.id) || this.coolingDown(m.id, now)) continue;
@@ -593,14 +616,15 @@ export class AutoPlay {
   // Picks the next monster in hunting range by the configured target priority (nearest by default).
   private prioritizedTarget(now: number, monsters: Character[]): Character | null {
     const priority = this.ultimateHooks.targetPriority ?? 'nearest';
+    const maxDist = this.effectiveHuntingDistance();
     if (priority === 'nearest') return this.nearestTarget(now, monsters);
     let best: Character | null = null;
     let bestScore = Infinity;
-    let bestDistance = this.huntingDistance;
+    let bestDistance = maxDist;
     for (const m of monsters) {
       if (this.coolingDown(m.id, now)) continue;
       const d = this.distanceTo(m);
-      if (d > this.huntingDistance) continue;
+      if (d > maxDist) continue;
       let score = d;
       if (priority === 'aggroFirst') score = this.attackers.has(m.id) ? d : 1000 + d;
       else if (priority === 'lowestHp') score = m.healthStatus >= 0 ? m.healthStatus * 100 : 1000 + d;
@@ -615,7 +639,7 @@ export class AutoPlay {
 
   // GetNearestTarget: the nearest living monster in the hunting range that isn't cooling down.
   private nearestTarget(now: number, monsters = [...this.world.monsters()].filter((m) => !m.dead && m.kind === 'monster')): Character | null {
-    let near: Character | null = null, nearDistance = this.huntingDistance;
+    let near: Character | null = null, nearDistance = this.effectiveHuntingDistance();
     for (const m of monsters) {
       if (this.coolingDown(m.id, now)) continue;
       const d = this.distanceTo(m);
@@ -624,13 +648,20 @@ export class AutoPlay {
     return near;
   }
 
+  private slotAllowed(slot: number): boolean {
+    if (slot === 0) return this.allowed('basicSkill');
+    if (slot === 1) return this.allowed('activationSkill1');
+    if (slot === 2) return this.allowed('activationSkill2');
+    return false;
+  }
+
   // Attack: the rotation's skill, else (fallback) a plain attack.
   private attackStep(now: number): void {
     const target = this.selectTarget(now);
     if (!target) { this.comboState = 0; return; }
     if (this.world.busy()) return;
     const config = this.config!;
-    if (config.useCombo) {
+    if (config.useCombo && this.allowed('combo') && this.allowed('basicSkill') && this.allowed('activationSkill1') && this.allowed('activationSkill2')) {
       if (config.skills.some((skill) => skill <= 0)) return;
       if (this.world.cast(config.skills[this.comboState], target)) this.comboState = (this.comboState + 1) % 3;
       return;
@@ -643,7 +674,7 @@ export class AutoPlay {
       this.completeSkill(slot, triggered, cast);
       if (cast) return;
     }
-    if (config.fallbackBasicAttack) this.world.attack(target);
+    if (config.fallbackBasicAttack && this.allowed('fallbackBasicAttack')) this.world.attack(target);
   }
 
   // AttackSkillRotation::Select: a triggered activation skill (timer or monster count), else the
@@ -652,11 +683,13 @@ export class AutoPlay {
     const config = this.config!;
     const seconds = this.secondsElapsed;
     for (let slot = 1; slot < 3; slot++) {
+      if (!this.slotAllowed(slot)) continue;
       if ((config.skillConditions[slot] & SkillActivation.ON_TIMER) && config.skillIntervals[slot] > 0 && this.timerDueAt[slot] === 0) {
         this.timerDueAt[slot] = seconds + config.skillIntervals[slot];
       }
     }
     for (let slot = 1; slot < 3; slot++) {
+      if (!this.slotAllowed(slot)) continue;
       const skill = config.skills[slot];
       if (skill <= 0) continue;
       const condition = config.skillConditions[slot];
@@ -668,7 +701,7 @@ export class AutoPlay {
         return { skill, slot, triggered: true };
       }
     }
-    const automatic = (slot: number) => config.skills[slot] > 0 && (slot === 0 || !(config.skillConditions[slot] & (SkillActivation.ON_TIMER | SkillActivation.ON_CONDITION)));
+    const automatic = (slot: number) => this.slotAllowed(slot) && config.skills[slot] > 0 && (slot === 0 || !(config.skillConditions[slot] & (SkillActivation.ON_TIMER | SkillActivation.ON_CONDITION)));
     if ([1, 2].some(automatic)) {
       for (let offset = 0; offset < 3; offset++) {
         const slot = (this.nextSlot + offset) % 3;
@@ -676,7 +709,7 @@ export class AutoPlay {
         return { skill: config.skills[slot], slot, triggered: false };
       }
     }
-    return { skill: config.skills[0], slot: -1, triggered: false };
+    return { skill: this.slotAllowed(0) ? config.skills[0] : 0, slot: -1, triggered: false };
   }
 
   // AttackSkillRotation::Complete
@@ -692,7 +725,7 @@ export class AutoPlay {
 
   // RepairEquipments: worn items at or below half durability, when the zen covers the self repair.
   private repairEquipment(): void {
-    if (!this.config!.repairItem) return;
+    if (!this.config!.repairItem || !this.allowed('autoRepair')) return;
     for (const { slot, percent, cost } of this.world.worn()) {
       if (percent <= DEFAULT_DURABILITY_THRESHOLD && cost <= this.world.money()) this.world.repair(slot);
     }

@@ -36,6 +36,7 @@
 #include "Engine/Object/ZzzInventory.h"
 #include "Render/Effects/ZzzEffect.h"
 #include "Engine/Object/ZzzOpenData.h"
+#include "GameLogic/Combat/MasterActiveSkillCast.h"
 #include "GameLogic/Monsters/MonsterSetupApply.h"
 #include "GameLogic/Monsters/UnknownMonsters.h"
 #include "World/GameMaps/MonsterSpawnWorld.h"
@@ -1061,34 +1062,17 @@ void SetPlayerHighBowAttack(CHARACTER* c)
     if (o->Type == MODEL_PLAYER)
     {
         SetAttackSpeed();
-        if ((c->Helper.Type == MODEL_HORN_OF_UNIRIA || c->Helper.Type == MODEL_HORN_OF_DINORANT) && !c->SafeZone)
+        if (gCharacterManager.GetEquipedBowType(c) == BOWTYPE_BOW)
         {
-            if (gCharacterManager.GetEquipedBowType(c) == BOWTYPE_BOW)
-            {
-                SetAction(&c->Object, PLAYER_ATTACK_RIDE_BOW_UP);
-            }
-            // 석궁
-            else if (gCharacterManager.GetEquipedBowType(c) == BOWTYPE_CROSSBOW)
-            {
-                SetAction(&c->Object, PLAYER_ATTACK_RIDE_CROSSBOW_UP);
-            }
+            const int onFoot = c->Wing.Type != -1 ? PLAYER_ATTACK_FLY_BOW_UP : PLAYER_ATTACK_BOW_UP;
+            GameLogic::Combat::SetRiderAwareAction(c, onFoot, PLAYER_FENRIR_ATTACK_MAGIC,
+                                                   PLAYER_ATTACK_RIDE_BOW_UP, PLAYER_ATTACK_RIDE_BOW_UP);
         }
-        else
+        else if (gCharacterManager.GetEquipedBowType(c) == BOWTYPE_CROSSBOW)
         {
-            if (gCharacterManager.GetEquipedBowType(c) == BOWTYPE_BOW)
-            {
-                if (c->Wing.Type != -1)
-                    SetAction(&c->Object, PLAYER_ATTACK_FLY_BOW_UP);
-                else
-                    SetAction(&c->Object, PLAYER_ATTACK_BOW_UP);
-            }
-            else if (gCharacterManager.GetEquipedBowType(c) == BOWTYPE_CROSSBOW)
-            {
-                if (c->Wing.Type != -1)
-                    SetAction(&c->Object, PLAYER_ATTACK_FLY_CROSSBOW_UP);
-                else
-                    SetAction(&c->Object, PLAYER_ATTACK_CROSSBOW_UP);
-            }
+            const int onFoot = c->Wing.Type != -1 ? PLAYER_ATTACK_FLY_CROSSBOW_UP : PLAYER_ATTACK_CROSSBOW_UP;
+            GameLogic::Combat::SetRiderAwareAction(c, onFoot, PLAYER_FENRIR_ATTACK_MAGIC,
+                                                   PLAYER_ATTACK_RIDE_CROSSBOW_UP, PLAYER_ATTACK_RIDE_CROSSBOW_UP);
         }
     }
     c->SwordCount++;
@@ -1321,20 +1305,17 @@ void SetPlayerMagic(CHARACTER* c)
     if (o->Type == MODEL_PLAYER)
     {
         SetAttackSpeed();
-        if ((c->Helper.Type == MODEL_HORN_OF_UNIRIA || c->Helper.Type == MODEL_HORN_OF_DINORANT) && !c->SafeZone)
+        const int onFoot =
+            gCharacterManager.IsFemale(c->Class) ? PLAYER_SKILL_ELF1 : (PLAYER_SKILL_HAND1 + Random::Rand() % 2);
+        if (GameLogic::Items::IsRideableMountModel(c->Helper.Type) && !c->SafeZone)
         {
-            SetAction(o, PLAYER_RIDE_SKILL);
-        }
-        else if (c->Helper.Type == MODEL_HORN_OF_FENRIR && !c->SafeZone)
-        {
-            SetAction(o, PLAYER_FENRIR_ATTACK_MAGIC);
+            GameLogic::Combat::SetRiderAwareAction(c, onFoot, PLAYER_FENRIR_ATTACK_MAGIC,
+                                                   PLAYER_RIDE_SKILL, PLAYER_RIDE_SKILL,
+                                                   PLAYER_ATTACK_RIDE_ATTACK_MAGIC);
         }
         else
         {
-            if (gCharacterManager.IsFemale(c->Class))
-                SetAction(o, PLAYER_SKILL_ELF1);
-            else
-                SetAction(o, PLAYER_SKILL_HAND1 + Random::Rand() % 2);
+            SetAction(o, onFoot);
         }
     }
     else
@@ -1348,7 +1329,7 @@ void SetPlayerTeleport(CHARACTER* c)
     OBJECT* o = &c->Object;
     if (o->Type == MODEL_PLAYER)
     {
-        SetAction(o, PLAYER_SKILL_TELEPORT);
+        GameLogic::Combat::SetRiderAwareAction(c, PLAYER_SKILL_TELEPORT);
     }
     else
     {
@@ -1363,12 +1344,13 @@ void SetPlayerShock(CHARACTER* c, int Hit)
     if (c->Helper.Type == MODEL_DARK_HORSE_ITEM) return;
 
     OBJECT* o = &c->Object;
+    const int skillAction = Engine::Object::EffectiveSkillAction(o);
 
-    if (o->CurrentAction == PLAYER_ATTACK_SKILL_FURY_STRIKE || o->CurrentAction == PLAYER_SKILL_VITALITY) return;
-    if (o->CurrentAction == PLAYER_SKILL_HELL_BEGIN
-        || (o->CurrentAction == PLAYER_SKILL_ATT_UP_OURFORCES || o->CurrentAction == PLAYER_SKILL_HP_UP_OURFORCES
-            || o->CurrentAction == PLAYER_SKILL_GIANTSWING
-            || o->CurrentAction == PLAYER_SKILL_DRAGONLORE))
+    if (skillAction == PLAYER_ATTACK_SKILL_FURY_STRIKE || skillAction == PLAYER_SKILL_VITALITY) return;
+    if (skillAction == PLAYER_SKILL_HELL_BEGIN
+        || (skillAction == PLAYER_SKILL_ATT_UP_OURFORCES || skillAction == PLAYER_SKILL_HP_UP_OURFORCES
+            || skillAction == PLAYER_SKILL_GIANTSWING
+            || skillAction == PLAYER_SKILL_DRAGONLORE))
         return;
 
     if (Hit > 0)
@@ -2414,78 +2396,132 @@ void AttackEffect(CHARACTER* c)
     }
 }
 
+namespace
+{
+float ComputeCharacterActionPlaySpeed(const CHARACTER* c, const OBJECT* o, const BMD* b, int action, float frame)
+{
+    if (b->NumActions <= 0 || action < 0 || action >= b->NumActions)
+        return 0.f;
+
+    float PlaySpeed = b->Actions[action].PlaySpeed;
+    if (PlaySpeed < 0.f)
+        PlaySpeed = 0.f;
+    if (c->Change && action >= MONSTER01_ATTACK1 && action <= MONSTER01_ATTACK2)
+        PlaySpeed *= 1.5f;
+    if (action == PLAYER_SKILL_VITALITY && frame > 6.f)
+    {
+        PlaySpeed /= 2.f;
+    }
+    else if ((action == PLAYER_ATTACK_TELEPORT || action == PLAYER_ATTACK_RIDE_TELEPORT
+        || action == PLAYER_FENRIR_ATTACK_DARKLORD_TELEPORT
+        ) && frame > 5.5f)
+    {
+        PlaySpeed /= 10.f;
+    }
+    else if (gCharacterManager.GetBaseClass(c->Class) == CLASS_DARK_LORD &&
+        (action == PLAYER_SKILL_FLASH || action == PLAYER_ATTACK_RIDE_ATTACK_FLASH
+            || action == PLAYER_FENRIR_ATTACK_DARKLORD_FLASH
+            ) && (frame > 1.f && frame < 3.f)
+        )
+    {
+        if (g_pPartyManager->IsPartyMemberChar(const_cast<CHARACTER*>(c)) == false)
+        {
+            PlaySpeed /= 2.f;
+        }
+        else
+        {
+            PlaySpeed /= 8.f;
+        }
+    }
+    if (action == PLAYER_SKILL_HELL_BEGIN)
+    {
+        PlaySpeed /= 2.f;
+    }
+    if (o->Type != MODEL_PLAYER)
+    {
+        switch (o->Type)
+        {
+        case MODEL_ILLUSION_OF_KUNDUN:
+            if (action == MONSTER01_DIE && frame > 6)
+                PlaySpeed *= 4.0f;
+            break;
+        case MODEL_FACE:
+        case MODEL_FACE + 1:
+        case MODEL_FACE + 2:
+        case MODEL_FACE + 3:
+        case MODEL_FACE + 4:
+        case MODEL_FACE + 5:
+        case MODEL_FACE + 6:
+            PlaySpeed *= 2.0f;
+            break;
+        }
+    }
+    if (o->Type == MODEL_EROHIM)
+    {
+        if (action == MONSTER01_DIE)
+            PlaySpeed /= 2.f;
+    }
+    return PlaySpeed;
+}
+
+void AdvanceSkillPose(const CHARACTER* c, OBJECT* o, const BMD* b)
+{
+    if (!o->SkillPose.Active)
+        return;
+
+    if (c->Dead > 0 || o->Type != MODEL_PLAYER || !Engine::Object::IsSkillPoseVisualActionAllowed(o) ||
+        b->NumActions <= o->SkillPose.Action)
+    {
+        Engine::Object::ClearSkillPose(o);
+        return;
+    }
+
+    const Action_t& skillAct = b->Actions[o->SkillPose.Action];
+    if (skillAct.NumAnimationKeys <= 1)
+    {
+        Engine::Object::ClearSkillPose(o);
+        return;
+    }
+
+    const float skillPlaySpeed =
+        ComputeCharacterActionPlaySpeed(c, o, b, o->SkillPose.Action, o->SkillPose.AnimationFrame);
+    if (skillPlaySpeed <= 0.0f)
+    {
+        Engine::Object::ClearSkillPose(o);
+        return;
+    }
+    o->SkillPose.AnimationFrame += skillPlaySpeed * FPS_ANIMATION_FACTOR;
+
+    const int maxKeys =
+        (!skillAct.Loop && skillAct.LockPositions) ? (skillAct.NumAnimationKeys - 1) : skillAct.NumAnimationKeys;
+    if (o->SkillPose.AnimationFrame >= static_cast<float>(maxKeys))
+    {
+        Engine::Object::ClearSkillPose(o);
+    }
+}
+} // namespace
+
 bool CharacterAnimation(CHARACTER* c, OBJECT* o)
 {
     bool Play;
     BMD* b = &Models[o->Type];
-
-    float PlaySpeed = 0.f;
     if (b->NumActions > 0)
+        b->CurrentAction = o->CurrentAction;
+
+    const float PlaySpeed = ComputeCharacterActionPlaySpeed(c, o, b, b->CurrentAction, o->AnimationFrame);
+
+    if (o->SkillPose.Active &&
+        (c->Dead > 0 || o->Type != MODEL_PLAYER || !Engine::Object::IsSkillPoseVisualActionAllowed(o)))
     {
-        PlaySpeed = b->Actions[b->CurrentAction].PlaySpeed;
-        if (PlaySpeed < 0.f)
-            PlaySpeed = 0.f;
-        if (c->Change && o->CurrentAction >= MONSTER01_ATTACK1 && o->CurrentAction <= MONSTER01_ATTACK2)
-            PlaySpeed *= 1.5f;
-        if (o->CurrentAction == PLAYER_SKILL_VITALITY && o->AnimationFrame > 6.f)
-        {
-            PlaySpeed /= 2.f;
-        }
-        else if ((o->CurrentAction == PLAYER_ATTACK_TELEPORT || o->CurrentAction == PLAYER_ATTACK_RIDE_TELEPORT
-            || o->CurrentAction == PLAYER_FENRIR_ATTACK_DARKLORD_TELEPORT
-            ) && o->AnimationFrame > 5.5f)
-        {
-            PlaySpeed /= 10.f;
-        }
-        else if (gCharacterManager.GetBaseClass(c->Class) == CLASS_DARK_LORD &&
-            (o->CurrentAction == PLAYER_SKILL_FLASH || o->CurrentAction == PLAYER_ATTACK_RIDE_ATTACK_FLASH
-                || o->CurrentAction == PLAYER_FENRIR_ATTACK_DARKLORD_FLASH
-                ) && (o->AnimationFrame > 1.f && o->AnimationFrame < 3.f)
-            )
-        {
-            if (g_pPartyManager->IsPartyMemberChar(c) == false)
-            {
-                PlaySpeed /= 2.f;
-            }
-            else
-            {
-                PlaySpeed /= 8.f;
-            }
-        }
-        if (o->CurrentAction == PLAYER_SKILL_HELL_BEGIN)
-        {
-            PlaySpeed /= 2.f;
-        }
-        if (o->Type != MODEL_PLAYER)
-        {
-            switch (o->Type)
-            {
-            case MODEL_ILLUSION_OF_KUNDUN:
-                if (o->CurrentAction == MONSTER01_DIE && o->AnimationFrame > 6)
-                    PlaySpeed *= 4.0f;
-                break;
-            case MODEL_FACE:
-            case MODEL_FACE + 1:
-            case MODEL_FACE + 2:
-            case MODEL_FACE + 3:
-            case MODEL_FACE + 4:
-            case MODEL_FACE + 5:
-            case MODEL_FACE + 6:
-                PlaySpeed *= 2.0f;
-                break;
-            }
-        }
-        if (o->Type == MODEL_EROHIM)
-        {
-            if (o->CurrentAction == MONSTER01_DIE)
-                PlaySpeed /= 2.f;
-        }
+        Engine::Object::ClearSkillPose(o);
     }
 
     if (g_isCharacterBuff(o, eDeBuff_Stun) || g_isCharacterBuff(o, eDeBuff_Sleep))
     {
         return false;
     }
+
+    AdvanceSkillPose(c, o, b);
 
     Play = b->PlayAnimation(&o->AnimationFrame, &o->PriorAnimationFrame, &o->PriorAction, PlaySpeed, o->Position, o->Angle);
     if (o->CurrentAction == PLAYER_CHANGE_UP)
@@ -2714,7 +2750,7 @@ bool AttackStage(CHARACTER* c, OBJECT* o)
     case AT_SKILL_FIRE_SLASH_STR:
         if (o->Type == MODEL_PLAYER)
         {
-            SetAction(o, PLAYER_ATTACK_SKILL_WHEEL);
+            GameLogic::Combat::SetRiderAwareAction(c, PLAYER_ATTACK_SKILL_WHEEL);
 
             if (c->CheckAttackTime(1) || c->CheckAttackTime(2))
             {
@@ -2749,7 +2785,8 @@ bool AttackStage(CHARACTER* c, OBJECT* o)
 
     case AT_SKILL_POWER_SLASH:
     case AT_SKILL_POWER_SLASH_STR:
-        if (o->Type == MODEL_PLAYER && o->CurrentAction == PLAYER_ATTACK_TWO_HAND_SWORD_TWO && rand_fps_check(1))
+        if (o->Type == MODEL_PLAYER && Engine::Object::EffectiveSkillAction(o) == PLAYER_ATTACK_TWO_HAND_SWORD_TWO &&
+            rand_fps_check(1))
         {
             vec3_t Angle;
 
@@ -2774,7 +2811,7 @@ bool AttackStage(CHARACTER* c, OBJECT* o)
         break;
 
     case AT_SKILL_NOVA:
-        if (o->AnimationFrame >= 14.f && o->Type == MODEL_PLAYER && o->CurrentAction == PLAYER_SKILL_HELL_START)
+        if (Engine::Object::EffectiveSkillFrame(o) >= 14.f && o->Type == MODEL_PLAYER)
         {
             c->AttackTime = 15;
         }
@@ -2782,7 +2819,7 @@ bool AttackStage(CHARACTER* c, OBJECT* o)
     case AT_SKILL_SWELL_LIFE:
     case AT_SKILL_SWELL_LIFE_STR:
     case AT_SKILL_SWELL_LIFE_PROFICIENCY:
-        if ((int)c->AttackTime > 9 && o->Type == MODEL_PLAYER && o->CurrentAction == PLAYER_SKILL_VITALITY)
+        if ((int)c->AttackTime > 9 && o->Type == MODEL_PLAYER)
         {
             c->AttackTime = 15;
         }
@@ -2813,8 +2850,10 @@ bool AttackStage(CHARACTER* c, OBJECT* o)
         }
         break;
     case    AT_SKILL_THUNDER_STRIKE:
-        if (o->AnimationFrame >= 5.5f && o->Type == MODEL_PLAYER && (o->CurrentAction == PLAYER_SKILL_FLASH || o->CurrentAction == PLAYER_ATTACK_RIDE_ATTACK_FLASH
-            || o->CurrentAction == PLAYER_FENRIR_ATTACK_DARKLORD_FLASH))
+        if (o->AnimationFrame >= 5.5f && o->Type == MODEL_PLAYER &&
+            (o->CurrentAction == PLAYER_SKILL_FLASH || o->CurrentAction == PLAYER_ATTACK_RIDE_ATTACK_FLASH ||
+             o->CurrentAction == PLAYER_FENRIR_ATTACK_DARKLORD_FLASH || o->CurrentAction == PLAYER_SKILL_RIDER ||
+             o->CurrentAction == PLAYER_SKILL_RIDER_FLY))
         {
             c->AttackTime = 15;
         }
@@ -2919,7 +2958,7 @@ bool AttackStage(CHARACTER* c, OBJECT* o)
         break;
 
     case    AT_SKILL_DEATH_CANNON:
-        if (o->AnimationFrame >= 3.f && o->Type == MODEL_PLAYER && o->CurrentAction == PLAYER_ATTACK_DEATH_CANNON)
+        if (o->AnimationFrame >= 3.f && o->Type == MODEL_PLAYER)
         {
             c->AttackTime = 15;
         }
@@ -2973,7 +3012,9 @@ bool AttackStage(CHARACTER* c, OBJECT* o)
     }
     break;
     default:
-        if (o->AnimationFrame >= 1.f && o->Type == MODEL_PLAYER && o->CurrentAction == PLAYER_ATTACK_SKILL_FURY_STRIKE)
+        if (o->AnimationFrame >= 1.f && o->Type == MODEL_PLAYER &&
+            (o->CurrentAction == PLAYER_ATTACK_SKILL_FURY_STRIKE || c->Skill == AT_SKILL_RAGEFUL_BLOW ||
+             c->Skill == AT_SKILL_RAGEFUL_BLOW_STR || c->Skill == AT_SKILL_RAGEFUL_BLOW_MASTERY))
         {
             c->AttackTime = 15;
         }
@@ -3683,15 +3724,17 @@ void AnimationCharacter(CHARACTER* c, OBJECT* o, BMD* b)
 
 void CreateWeaponBlur(CHARACTER* c, OBJECT* o, BMD* b)
 {
-    if (o->AnimationFrame >= 3.f
-        || (o->CurrentAction == PLAYER_ATTACK_TWO_HAND_SWORD_TWO)
+    const int skillAction = Engine::Object::EffectiveSkillAction(o);
+    const float skillFrame = Engine::Object::EffectiveSkillFrame(o);
+    if (skillFrame >= 3.f
+        || (skillAction == PLAYER_ATTACK_TWO_HAND_SWORD_TWO)
         )
     {
         int Hand = 0;
         int Hand2 = 0;
         if (o->Type == MODEL_PLAYER)
         {
-            if (o->CurrentAction == PLAYER_ATTACK_SWORD_LEFT1 || o->CurrentAction == PLAYER_ATTACK_SWORD_LEFT2)
+            if (skillAction == PLAYER_ATTACK_SWORD_LEFT1 || skillAction == PLAYER_ATTACK_SWORD_LEFT2)
             {
                 Hand = 1;
                 Hand2 = 1;
@@ -3703,12 +3746,12 @@ void CreateWeaponBlur(CHARACTER* c, OBJECT* o, BMD* b)
         int Level = c->Weapon[Hand].Level;
         if (o->Type == MODEL_PLAYER)
         {
-            if (o->CurrentAction == PLAYER_ATTACK_ONE_FLASH || o->CurrentAction == PLAYER_ATTACK_RUSH)
+            if (skillAction == PLAYER_ATTACK_ONE_FLASH || skillAction == PLAYER_ATTACK_RUSH)
             {
                 BlurType = 1;
                 BlurMapping = 2;
             }
-            else if (o->CurrentAction == PLAYER_ATTACK_SKILL_SWORD1 || o->CurrentAction == PLAYER_ATTACK_SKILL_SWORD2 || o->CurrentAction == PLAYER_ATTACK_SKILL_SWORD3 || o->CurrentAction == PLAYER_ATTACK_SKILL_SWORD4)
+            else if (skillAction == PLAYER_ATTACK_SKILL_SWORD1 || skillAction == PLAYER_ATTACK_SKILL_SWORD2 || skillAction == PLAYER_ATTACK_SKILL_SWORD3 || skillAction == PLAYER_ATTACK_SKILL_SWORD4)
             {
                 // SWORD1 is Falling Slash: it was missing here, so a sword-wielder's Falling Slash
                 // got no trail while Lunge/Uppercut/Cyclone (SWORD2/3/4) and Slash (SWORD5, below) did.
@@ -3718,25 +3761,25 @@ void CreateWeaponBlur(CHARACTER* c, OBJECT* o, BMD* b)
                 else
                     BlurMapping = 2;
             }
-            else if (o->CurrentAction == PLAYER_ATTACK_STRIKE)
+            else if (skillAction == PLAYER_ATTACK_STRIKE)
             {
                 BlurType = 1;
                 BlurMapping = 2;
             }
-            else if (o->CurrentAction == PLAYER_SKILL_LIGHTNING_ORB
-                || o->CurrentAction == PLAYER_SKILL_LIGHTNING_ORB_UNI
-                || o->CurrentAction == PLAYER_SKILL_LIGHTNING_ORB_DINO
-                || o->CurrentAction == PLAYER_SKILL_LIGHTNING_ORB_FENRIR)
+            else if (skillAction == PLAYER_SKILL_LIGHTNING_ORB
+                || skillAction == PLAYER_SKILL_LIGHTNING_ORB_UNI
+                || skillAction == PLAYER_SKILL_LIGHTNING_ORB_DINO
+                || skillAction == PLAYER_SKILL_LIGHTNING_ORB_FENRIR)
             {
                 BlurType = 1;
                 BlurMapping = 1;
             }
-            else if (o->CurrentAction == PLAYER_SKILL_BLOW_OF_DESTRUCTION && o->AnimationFrame >= 2.f && o->AnimationFrame <= 8.f)
+            else if (skillAction == PLAYER_SKILL_BLOW_OF_DESTRUCTION && skillFrame >= 2.f && skillFrame <= 8.f)
             {
                 BlurType = 1;
                 BlurMapping = 2;
             }
-            else if (o->CurrentAction == PLAYER_ATTACK_SKILL_SWORD5)
+            else if (skillAction == PLAYER_ATTACK_SKILL_SWORD5)
             {
                 BlurType = 1;
                 if (Type == MODEL_CRYSTAL_SWORD)
@@ -3746,8 +3789,8 @@ void CreateWeaponBlur(CHARACTER* c, OBJECT* o, BMD* b)
             }
             else if (Type >= MODEL_SWORD && Type < MODEL_SWORD + MAX_ITEM_INDEX)
             {
-                if ((o->CurrentAction >= PLAYER_ATTACK_SWORD_RIGHT1 && o->CurrentAction <= PLAYER_ATTACK_TWO_HAND_SWORD3)
-                    || o->CurrentAction == PLAYER_ATTACK_TWO_HAND_SWORD_TWO
+                if ((skillAction >= PLAYER_ATTACK_SWORD_RIGHT1 && skillAction <= PLAYER_ATTACK_TWO_HAND_SWORD3)
+                    || skillAction == PLAYER_ATTACK_TWO_HAND_SWORD_TWO
                     )
                 {
                     BlurType = 1;
@@ -3755,8 +3798,8 @@ void CreateWeaponBlur(CHARACTER* c, OBJECT* o, BMD* b)
                     {
                         BlurMapping = 6;
                     }
-                    else if (o->CurrentAction == PLAYER_ATTACK_TWO_HAND_SWORD3
-                        || o->CurrentAction == PLAYER_ATTACK_TWO_HAND_SWORD_TWO)
+                    else if (skillAction == PLAYER_ATTACK_TWO_HAND_SWORD3
+                        || skillAction == PLAYER_ATTACK_TWO_HAND_SWORD_TWO)
                     {
                         if (Type == MODEL_SWORD_DANCER)
                             BlurMapping = 2;
@@ -3767,7 +3810,7 @@ void CreateWeaponBlur(CHARACTER* c, OBJECT* o, BMD* b)
             }
             else if (Type == MODEL_TOMAHAWK || Type >= MODEL_BATTLE_AXE && Type < MODEL_MACE + MAX_ITEM_INDEX)
             {
-                if (o->CurrentAction >= PLAYER_ATTACK_SKILL_SWORD1 && o->CurrentAction <= PLAYER_ATTACK_SKILL_SWORD5)
+                if (skillAction >= PLAYER_ATTACK_SKILL_SWORD1 && skillAction <= PLAYER_ATTACK_SKILL_SWORD5)
                 {
                     BlurType = 1;
                     BlurMapping = 2;
@@ -3775,7 +3818,7 @@ void CreateWeaponBlur(CHARACTER* c, OBJECT* o, BMD* b)
             }
             else if (Type >= MODEL_SPEAR && Type < MODEL_SPEAR + MAX_ITEM_INDEX)
             {
-                if (o->CurrentAction >= PLAYER_ATTACK_SPEAR1 && o->CurrentAction <= PLAYER_ATTACK_SCYTHE3)
+                if (skillAction >= PLAYER_ATTACK_SPEAR1 && skillAction <= PLAYER_ATTACK_SCYTHE3)
                 {
                     BlurType = 3;
                     if (Type == MODEL_DRAGON_SPEAR)
@@ -3783,7 +3826,7 @@ void CreateWeaponBlur(CHARACTER* c, OBJECT* o, BMD* b)
                         BlurType = 1;
                         BlurMapping = 0;
                     }
-                    else if (o->CurrentAction == PLAYER_ATTACK_SCYTHE3)
+                    else if (skillAction == PLAYER_ATTACK_SCYTHE3)
                         BlurMapping = 1;
                 }
             }
@@ -3916,10 +3959,13 @@ void CreateWeaponBlur(CHARACTER* c, OBJECT* o, BMD* b)
                 // Scaling that slice by FPS_ANIMATION_FACTOR (REFERENCE_FPS / FPS) collapses it at
                 // high frame rates - the points pile onto a single weapon position and the streak
                 // disappears. Span a fixed PlaySpeed slice so the trail renders the same at any FPS.
-                const float playSpeed = b->Actions[b->CurrentAction].PlaySpeed;
-                float animationFrame = o->AnimationFrame - playSpeed;
+                const int blurAction = o->Type == MODEL_PLAYER ? skillAction : o->CurrentAction;
+                const float playSpeed = b->Actions[blurAction].PlaySpeed;
+                float animationFrame = skillFrame - playSpeed;
                 const float priorAnimationFrame = o->PriorAnimationFrame;
                 const float animationSpeed = playSpeed / inter;
+                const int prevModelAction = b->CurrentAction;
+                b->CurrentAction = blurAction;
                 for (int i = 0; i < (int)(inter); ++i)
                 {
                     b->Animation(BoneTransform, animationFrame, priorAnimationFrame, o->PriorAction, o->Angle, o->HeadAngle);
@@ -3937,6 +3983,7 @@ void CreateWeaponBlur(CHARACTER* c, OBJECT* o, BMD* b)
 
                     animationFrame += animationSpeed;
                 }
+                b->CurrentAction = prevModelAction;
             }
         }
         M31HuntingGround::MoveHuntingGroundBlurEffect(c, o, b);
@@ -4475,18 +4522,9 @@ void MoveCharacter(CHARACTER* c, OBJECT* o)
             VectorCopy(ap, pObj->Position);
             pObj->Angle[2] = BkO;
 
-            if ((c->Helper.Type >= MODEL_HORN_OF_UNIRIA && c->Helper.Type <= MODEL_DARK_HORSE_ITEM) && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_ATTACK_RIDE_STRIKE);
-            }
-            else if (c->Helper.Type == MODEL_HORN_OF_FENRIR && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE);
-            }
-            else
-            {
-                SetAction(o, PLAYER_ATTACK_STRIKE);
-            }
+            GameLogic::Combat::SetRiderAwareAction(
+                c, PLAYER_ATTACK_STRIKE, PLAYER_FENRIR_ATTACK_DARKLORD_STRIKE, PLAYER_ATTACK_RIDE_STRIKE,
+                PLAYER_ATTACK_RIDE_STRIKE, PLAYER_ATTACK_RIDE_STRIKE);
 
             PlayBuffer(SOUND_FIRE_SCREAM);
         }
@@ -4818,7 +4856,8 @@ void MoveCharacter(CHARACTER* c, OBJECT* o)
                 }
                 battleCastle::SpawnMonsterHitEffect(to);
             }
-            if (o->CurrentAction >= PLAYER_ATTACK_SKILL_SWORD1 && o->CurrentAction <= PLAYER_ATTACK_SKILL_SWORD5)
+            const int sparkSkillAction = Engine::Object::EffectiveSkillAction(o);
+            if (sparkSkillAction >= PLAYER_ATTACK_SKILL_SWORD1 && sparkSkillAction <= PLAYER_ATTACK_SKILL_SWORD5)
             {
                 CreateSpark(0, tc, to->Position, o->Angle);
             }
@@ -5650,7 +5689,9 @@ void MoveCharacterVisual(CHARACTER* c, OBJECT* o)
                     CreateParticle(BITMAP_RAIN_CIRCLE + 1, Position, o->Angle, Light);
                 }
             }
-            if (o->CurrentAction == PLAYER_SKILL_HELL_BEGIN || o->CurrentAction == PLAYER_SKILL_HELL_START && rand_fps_check(1))
+            if ((Engine::Object::EffectiveSkillAction(o) == PLAYER_SKILL_HELL_BEGIN ||
+                 Engine::Object::EffectiveSkillAction(o) == PLAYER_SKILL_HELL_START) &&
+                rand_fps_check(1))
             {
                 if (o->BoneTransform != NULL)
                 {
@@ -5673,7 +5714,7 @@ void MoveCharacterVisual(CHARACTER* c, OBJECT* o)
                 CreateForce(o, Position);
             }
 
-            if (o->CurrentAction == PLAYER_SKILL_HELL && rand_fps_check(1))
+            if (Engine::Object::EffectiveSkillAction(o) == PLAYER_SKILL_HELL && rand_fps_check(1))
             {
                 for (int i = 0; i < 10; i++)
                 {
@@ -9987,11 +10028,12 @@ void RenderCharacter(const CHARACTER* c, const OBJECT* o, int Select)
         PART_t skin;
         skin.Type = o->SubType;
         PART_t* p = &skin;
-        if (o->CurrentAction == PLAYER_SKILL_DRAGONKICK)
+        const int rfAction = Engine::Object::EffectiveSkillAction(o);
+        if (rfAction == PLAYER_SKILL_DRAGONKICK)
         {
             RenderCharacter_AfterImage(c, p, bodyLight, Translate, Select, 2.5f, 1.0f);
         }
-        else if (o->CurrentAction == PLAYER_SKILL_DARKSIDE_READY || o->CurrentAction == PLAYER_SKILL_DARKSIDE_ATTACK)
+        else if (rfAction == PLAYER_SKILL_DARKSIDE_READY || rfAction == PLAYER_SKILL_DARKSIDE_ATTACK)
         {
             const OBJECT* pObj = &c->Object;
             if (pObj->m_sTargetIndex < 0 || c->JumpTime > 0)
@@ -10093,7 +10135,7 @@ void RenderCharacter(const CHARACTER* c, const OBJECT* o, int Select)
                 RenderType |= RENDER_CHROME;
             }
 
-            if ((o->CurrentAction == PLAYER_SKILL_DRAGONKICK) &&
+            if ((Engine::Object::EffectiveSkillAction(o) == PLAYER_SKILL_DRAGONKICK) &&
                 (gCharacterManager.GetBaseClass(c->Class) == CLASS_RAGEFIGHTER))
             {
                 RenderCharacter_AfterImage(c, p, bodyLight, Translate, Select, 2.5f, 1.0f);
@@ -10183,12 +10225,12 @@ void RenderCharacter(const CHARACTER* c, const OBJECT* o, int Select)
                     }
                     else
                     {
-                        if ((o->CurrentAction == PLAYER_SKILL_DRAGONKICK) &&
+                        if ((Engine::Object::EffectiveSkillAction(o) == PLAYER_SKILL_DRAGONKICK) &&
                             (gCharacterManager.GetBaseClass(c->Class) == CLASS_RAGEFIGHTER))
                         {
                             RenderCharacter_AfterImage(c, p, bodyLight, Translate, Select, 2.5f, 1.0f);
                         }
-                        else if ((o->CurrentAction == PLAYER_SKILL_DARKSIDE_READY) &&
+                        else if ((Engine::Object::EffectiveSkillAction(o) == PLAYER_SKILL_DARKSIDE_READY) &&
                                  (gCharacterManager.GetBaseClass(c->Class) == CLASS_RAGEFIGHTER))
                         {
                             if (o->m_sTargetIndex < 0 || c->JumpTime > 0)
@@ -10744,14 +10786,16 @@ void UpdatePlayerEffects(CHARACTER* c, OBJECT* o, BMD* b)
             // CreateSprite(BITMAP_SHINY+1,Position,scale,Light,NULL); //Effect Point Armor SM
         }
     }
-    if (o->CurrentAction == PLAYER_SKILL_FLASH || o->CurrentAction == PLAYER_ATTACK_RIDE_ATTACK_FLASH ||
-        o->CurrentAction == PLAYER_FENRIR_ATTACK_DARKLORD_FLASH)
+    const int skillAction = Engine::Object::EffectiveSkillAction(o);
+    const float skillFrame = Engine::Object::EffectiveSkillFrame(o);
+    if (skillAction == PLAYER_SKILL_FLASH || skillAction == PLAYER_ATTACK_RIDE_ATTACK_FLASH ||
+        skillAction == PLAYER_FENRIR_ATTACK_DARKLORD_FLASH)
     {
         if (gCharacterManager.GetBaseClass(c->Class) == CLASS_DARK_LORD ||
-            o->CurrentAction == PLAYER_ATTACK_RIDE_ATTACK_FLASH ||
-            o->CurrentAction == PLAYER_FENRIR_ATTACK_DARKLORD_FLASH)
+            skillAction == PLAYER_ATTACK_RIDE_ATTACK_FLASH ||
+            skillAction == PLAYER_FENRIR_ATTACK_DARKLORD_FLASH)
         {
-            if (o->AnimationFrame >= 1.2f && o->AnimationFrame < 1.6f)
+            if (skillFrame >= 1.2f && skillFrame < 1.6f)
             {
                 vec3_t Angle;
                 Vector(1.f, 0.f, 0.f, Angle);
@@ -10760,7 +10804,7 @@ void UpdatePlayerEffects(CHARACTER* c, OBJECT* o, BMD* b)
                 PlayBuffer(SOUND_ELEC_STRIKE_READY);
             }
 
-            if (o->AnimationFrame < 2.f)
+            if (skillFrame < 2.f)
             {
                 if (PartyNumber > 0 /*&& rand_fps_check(2)*/)
                 {
@@ -10785,7 +10829,7 @@ void UpdatePlayerEffects(CHARACTER* c, OBJECT* o, BMD* b)
                 }
             }
 
-            if (o->AnimationFrame >= 7 && o->AnimationFrame < 8)
+            if (skillFrame >= 7 && skillFrame < 8)
             {
                 vec3_t Angle, Light;
 
@@ -10812,9 +10856,9 @@ void UpdatePlayerEffects(CHARACTER* c, OBJECT* o, BMD* b)
             }
         }
     }
-    else if (o->CurrentAction == PLAYER_SKILL_LIGHTNING_ORB || o->CurrentAction == PLAYER_SKILL_LIGHTNING_ORB_UNI ||
-             o->CurrentAction == PLAYER_SKILL_LIGHTNING_ORB_DINO ||
-             o->CurrentAction == PLAYER_SKILL_LIGHTNING_ORB_FENRIR)
+    else if (skillAction == PLAYER_SKILL_LIGHTNING_ORB || skillAction == PLAYER_SKILL_LIGHTNING_ORB_UNI ||
+             skillAction == PLAYER_SKILL_LIGHTNING_ORB_DINO ||
+             skillAction == PLAYER_SKILL_LIGHTNING_ORB_FENRIR)
     {
         vec3_t vLight, vRelativePos, vWorldPos;
         Vector(1.0f, 1.0f, 1.0f, vLight);
@@ -10827,7 +10871,7 @@ void UpdatePlayerEffects(CHARACTER* c, OBJECT* o, BMD* b)
         CreateEffectFpsChecked(MODEL_FENRIR_THUNDER, vWorldPos, o->Angle, vLight, 2, o);
         CreateEffectFpsChecked(MODEL_FENRIR_THUNDER, vWorldPos, o->Angle, vLight, 2, o);
     }
-    else if (o->CurrentAction >= PLAYER_SKILL_SLEEP && o->CurrentAction <= PLAYER_SKILL_SLEEP_FENRIR)
+    else if (skillAction >= PLAYER_SKILL_SLEEP && skillAction <= PLAYER_SKILL_SLEEP_FENRIR)
     {
         auto iSkillType = CharacterAttribute->Skill[Hero->CurrentSkill];
 
@@ -10962,7 +11006,7 @@ void UpdatePlayerEffects(CHARACTER* c, OBJECT* o, BMD* b)
         }
     }
     // ChainLighting
-    else if (o->CurrentAction == PLAYER_SKILL_CHAIN_LIGHTNING)
+    else if (skillAction == PLAYER_SKILL_CHAIN_LIGHTNING)
     {
         vec3_t vRelativePos, vWorldPos, vLight;
         Vector(0.f, 0.f, 0.f, vRelativePos);
@@ -11496,7 +11540,8 @@ void RefreshCharacterPoses()
 bool DrawsHeldWeapon(const CHARACTER* c, int hand)
 {
     const OBJECT* o = &c->Object;
-    if (hand == 0 && ((o->CurrentAction == PLAYER_ATTACK_SKILL_FURY_STRIKE && o->AnimationFrame <= 4.f) ||
+    if (hand == 0 && ((Engine::Object::EffectiveSkillAction(o) == PLAYER_ATTACK_SKILL_FURY_STRIKE &&
+                       Engine::Object::EffectiveSkillFrame(o) <= 4.f) ||
                       c->PostMoveProcess_IsProcessing()))
         return false;
     const PART_t* w = &c->Weapon[hand];
@@ -11535,7 +11580,8 @@ void PrepareHeldWeapons(CHARACTER* c)
     }
 
     c->PostMoveProcess_Process();
-    if (!(o->CurrentAction == PLAYER_ATTACK_SKILL_FURY_STRIKE && o->AnimationFrame <= 4.f) &&
+    if (!(Engine::Object::EffectiveSkillAction(o) == PLAYER_ATTACK_SKILL_FURY_STRIKE &&
+          Engine::Object::EffectiveSkillFrame(o) <= 4.f) &&
         c->PostMoveProcess_IsProcessing())
         c->Skill = 0;
     for (int i = 0; i < 2; i++)
@@ -12050,18 +12096,19 @@ std::vector<PART_t*> DarksideDrawnParts(CHARACTER* c)
     if (gCharacterManager.GetBaseClass(c->Class) != CLASS_RAGEFIGHTER || o->m_sTargetIndex < 0 || c->JumpTime > 0)
         return parts;
 
+    const int skillAction = Engine::Object::EffectiveSkillAction(o);
     switch (DrawBranchOf(c))
     {
     case DrawBranch::Transformed:
-        if (o->CurrentAction == PLAYER_SKILL_DARKSIDE_READY || o->CurrentAction == PLAYER_SKILL_DARKSIDE_ATTACK)
+        if (skillAction == PLAYER_SKILL_DARKSIDE_READY || skillAction == PLAYER_SKILL_DARKSIDE_ATTACK)
             parts.push_back(&c->BodyPart[BODYPART_HEAD]);
         break;
     case DrawBranch::ChaosCastle:
-        if (o->CurrentAction != PLAYER_SKILL_DRAGONKICK)
+        if (skillAction != PLAYER_SKILL_DRAGONKICK)
             parts.push_back(&c->BodyPart[BODYPART_HEAD]);
         break;
     case DrawBranch::BodyParts:
-        if (o->CurrentAction != PLAYER_SKILL_DARKSIDE_READY ||
+        if (skillAction != PLAYER_SKILL_DARKSIDE_READY ||
             (c->MonsterIndex >= MONSTER_TERRIBLE_BUTCHER && c->MonsterIndex <= MONSTER_DOPPELGANGER_SUM))
             break;
         for (int i = MAX_BODYPART - 1; i >= 0; i--)
@@ -12161,7 +12208,7 @@ void UpdateDrawnCharacterEffects()
         PrepareHeldWeapons(c);
         UpdateAttachedParts(c);
         // Readying Dark Side turns the character the way its draw used to.
-        if (o->CurrentAction == PLAYER_SKILL_DARKSIDE_READY)
+        if (Engine::Object::EffectiveSkillAction(o) == PLAYER_SKILL_DARKSIDE_READY)
             o->Angle[2] = 45.0f;
         g_CMonkSystem.UpdateDarkside(c, DarksideDrawnParts(c));
         SpawnImpLight(c, o);
@@ -12568,6 +12615,7 @@ void ResetCharacterAttackState(CHARACTER* character)
     character->Skill = 0;
     character->AttackTime = 0;
     character->LastAttackEffectTime = -1;
+    character->LastRageBuffFootAction = 0;
     character->TargetCharacter = -1;
     character->AttackFlag = ATTACK_FAIL;
     character->ReceivedAttackTargetUnknown = false;
@@ -12577,6 +12625,7 @@ void ResetCharacterAttackState(CHARACTER* character)
 void CreateCharacterPointer(CHARACTER* c, int Type, unsigned char PositionX, unsigned char PositionY, float Rotation)
 {
     OBJECT* o = &c->Object;
+    Engine::Object::ClearSkillPose(o);
     c->ClearDisplayName();
     c->PositionX = PositionX;
     c->PositionY = PositionY;

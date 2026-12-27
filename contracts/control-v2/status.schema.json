@@ -45,7 +45,7 @@
       "properties": {
         "freeBytes": { "type": "integer", "minimum": 0 },
         "totalBytes": { "type": "integer", "minimum": 0 },
-        "saveBytes": { "type": "integer", "minimum": 0 },
+        "saveBytes": { "type": ["integer", "null"], "minimum": 0 },
         "lowDiskWarning": { "type": "boolean" }
       }
     },

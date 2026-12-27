@@ -9,6 +9,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
 using HNMO.Interfaces;
@@ -33,6 +34,9 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
 
     /// <summary>Gets or sets, for tests only, the HTTP client the page asks the launcher with.</summary>
     internal static HttpClient? HttpForTests { get; set; }
+
+    /// <summary>Gets or sets how often <see cref="PollAsync"/> refreshes while an update or world-data move runs (tests shorten it).</summary>
+    internal static TimeSpan PollIntervalForTests { get; set; } = TimeSpan.FromSeconds(3);
 
     private static HttpClient Client => HttpForTests ?? Http;
 
@@ -69,8 +73,9 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
         {
             while (!this._stop.IsCancellationRequested)
             {
-                await Task.Delay(TimeSpan.FromSeconds(3), this._stop.Token).ConfigureAwait(true);
-                if (this._status?.State is "downloading" or "installing")
+                await Task.Delay(PollIntervalForTests, this._stop.Token).ConfigureAwait(true);
+                if (this._status?.State is "downloading" or "installing"
+                    || string.Equals(this._status?.MessageKey, "updatedMovingWorldData", StringComparison.Ordinal))
                 {
                     await this.RefreshAsync(false).ConfigureAwait(true);
                 }
@@ -245,24 +250,79 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
         "updateFailed" => L(
             "The update failed before installing; nothing was changed. See save/logs/update.log for details.",
             "Cập nhật thất bại trước khi cài đặt; chưa có gì thay đổi. Xem chi tiết trong save/logs/update.log."),
+        "updated" => L(
+            $"Updated to {(string.IsNullOrWhiteSpace(status.Current) ? "HNMO" : $"HNMO {status.Current}")}.",
+            $"Đã cập nhật lên {(string.IsNullOrWhiteSpace(status.Current) ? "HNMO" : $"HNMO {status.Current}")}."),
+        "updatedMovingWorldData" => L(
+            $"Updated to {(string.IsNullOrWhiteSpace(status.Current) ? "HNMO" : $"HNMO {status.Current}")}. The Season 6.3 data is still being moved into its own database.",
+            $"Đã cập nhật lên {(string.IsNullOrWhiteSpace(status.Current) ? "HNMO" : $"HNMO {status.Current}")}. Dữ liệu Season 6.3 vẫn đang được chuyển sang cơ sở dữ liệu riêng."),
+        "updatedMoveFailed" => L(
+            $"Updated to {(string.IsNullOrWhiteSpace(status.Current) ? "HNMO" : $"HNMO {status.Current}")}. The Season 6.3 data wasn't moved into its own database; see the Seasons page.",
+            $"Đã cập nhật lên {(string.IsNullOrWhiteSpace(status.Current) ? "HNMO" : $"HNMO {status.Current}")}. Dữ liệu Season 6.3 chưa chuyển được sang cơ sở dữ liệu riêng; hãy xem trang Seasons."),
         _ => status.Message,
     };
 
     /// <summary>The launcher's answer (Updater.cs UpdateStatus).</summary>
-    /// <param name="Current">The running version.</param>
-    /// <param name="Latest">The offered one.</param>
-    /// <param name="Notes">Its notes.</param>
-    /// <param name="Available">Whether it is newer.</param>
-    /// <param name="State">idle, downloading, installing, done, failed, rolled-back.</param>
-    /// <param name="Percent">The progress.</param>
-    /// <param name="Message">The last result.</param>
-    /// <param name="DownloadBytes">What the update downloads.</param>
-    /// <param name="ChangedFiles">How many files change.</param>
-    /// <param name="OfferProblem">Why an offered update was refused (a missing or invalid release signature), if it was.</param>
-    /// <param name="OfferSigned">Whether the offered release's signature was checked.</param>
-    /// <param name="Planned">Whether the files to download are known yet (false while the installed files are checked).</param>
-    /// <param name="DownloadedBytes">How much of <paramref name="DownloadBytes"/> is downloaded so far.</param>
-    /// <param name="CheckFailed">Whether the last check got no answer, so nobody knows whether there is a newer version.</param>
-    /// <param name="MessageKey">Localization key for <paramref name="Message"/>.</param>
-    internal sealed record Status(string Current, string? Latest, string? Notes, bool Available, string State, int Percent, string? Message, long DownloadBytes, int ChangedFiles, string? OfferProblem = null, bool OfferSigned = false, bool Planned = false, long DownloadedBytes = 0, bool CheckFailed = false, string? MessageKey = null);
+    internal sealed class Status
+    {
+        /// <summary>Gets the running version.</summary>
+        [JsonPropertyName("current")]
+        public string Current { get; init; } = string.Empty;
+
+        /// <summary>Gets the offered version.</summary>
+        [JsonPropertyName("latest")]
+        public string? Latest { get; init; }
+
+        /// <summary>Gets the release notes.</summary>
+        [JsonPropertyName("notes")]
+        public string? Notes { get; init; }
+
+        /// <summary>Gets a value indicating whether the offered version is newer.</summary>
+        [JsonPropertyName("available")]
+        public bool Available { get; init; }
+
+        /// <summary>Gets the updater state: idle, downloading, installing, done, failed, or rolled-back.</summary>
+        [JsonPropertyName("state")]
+        public string State { get; init; } = string.Empty;
+
+        /// <summary>Gets the download/install progress percentage.</summary>
+        [JsonPropertyName("percent")]
+        public int Percent { get; init; }
+
+        /// <summary>Gets the last result message.</summary>
+        [JsonPropertyName("message")]
+        public string? Message { get; init; }
+
+        /// <summary>Gets what the update downloads in bytes.</summary>
+        [JsonPropertyName("downloadBytes")]
+        public long DownloadBytes { get; init; }
+
+        /// <summary>Gets how many files change.</summary>
+        [JsonPropertyName("changedFiles")]
+        public int ChangedFiles { get; init; }
+
+        /// <summary>Gets why an offered update was refused (a missing or invalid release signature), if it was.</summary>
+        [JsonPropertyName("offerProblem")]
+        public string? OfferProblem { get; init; }
+
+        /// <summary>Gets a value indicating whether the offered release's signature was checked.</summary>
+        [JsonPropertyName("offerSigned")]
+        public bool OfferSigned { get; init; }
+
+        /// <summary>Gets a value indicating whether the files to download are known yet (false while the installed files are checked).</summary>
+        [JsonPropertyName("planned")]
+        public bool Planned { get; init; }
+
+        /// <summary>Gets how much of <see cref="DownloadBytes"/> is downloaded so far.</summary>
+        [JsonPropertyName("downloadedBytes")]
+        public long DownloadedBytes { get; init; }
+
+        /// <summary>Gets a value indicating whether the last check got no answer, so nobody knows whether there is a newer version.</summary>
+        [JsonPropertyName("checkFailed")]
+        public bool CheckFailed { get; init; }
+
+        /// <summary>Gets the localization key for <see cref="Message"/>.</summary>
+        [JsonPropertyName("messageKey")]
+        public string? MessageKey { get; init; }
+    }
 }

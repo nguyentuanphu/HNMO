@@ -20,6 +20,7 @@
 #include "Engine/Object/ZzzInterface.h"
 #include "GameLogic/Combat/ClassAttack.h"
 #include "GameLogic/Combat/CombatTarget.h"
+#include "GameLogic/Combat/MasterActiveSkillCast.h"
 #include "GameLogic/Combat/SkillExecution.h"
 #include "Core/Input/ImeInput.h"
 #include "Engine/Object/ZzzInventory.h"
@@ -227,7 +228,7 @@ bool SkillWarrior(CHARACTER* c, ITEM* p)
             case AT_SKILL_BLOCKING:
                 c->Movement = false;
                 if (o->Type == MODEL_PLAYER)
-                    SetAction(o, PLAYER_DEFENSE1);
+                    SetRiderAwareAction(c, PLAYER_DEFENSE1);
                 else
                     SetPlayerAttack(c);
                 SendRequestMagic(Skill, Hero->Key);
@@ -303,14 +304,11 @@ void UseSkillWarrior(CHARACTER* c, OBJECT* o)
         switch (Skill)
         {
         case AT_SKILL_IMPALE:
-            if (c->Helper.Type == MODEL_HORN_OF_FENRIR)
-                SetAction(o, PLAYER_FENRIR_ATTACK_SPEAR);
-            else
-                SetAction(o, PLAYER_ATTACK_SKILL_SPEAR);
+            SetRiderAwareAction(c, PLAYER_ATTACK_SKILL_SPEAR, PLAYER_FENRIR_ATTACK_SPEAR);
             break;
         case AT_SKILL_DEATHSTAB:
         case AT_SKILL_DEATHSTAB_STR:
-            SetAction(o, PLAYER_ATTACK_DEATHSTAB);
+            SetRiderAwareAction(c, PLAYER_ATTACK_DEATHSTAB);
             break;
         case AT_SKILL_TWISTING_SLASH:
         case AT_SKILL_TWISTING_SLASH_STR:
@@ -318,7 +316,7 @@ void UseSkillWarrior(CHARACTER* c, OBJECT* o)
         case AT_SKILL_TWISTING_SLASH_MASTERY:
         case AT_SKILL_FIRE_SLASH:
         case AT_SKILL_FIRE_SLASH_STR:
-            SetAction(o, PLAYER_ATTACK_SKILL_WHEEL);
+            SetRiderAwareAction(c, PLAYER_ATTACK_SKILL_WHEEL);
             break;
         case AT_SKILL_RIDER:
             if (gMapManager.WorldActive == WD_8TARKAN || gMapManager.WorldActive == WD_10HEAVEN || g_Direction.m_CKanturu.IsMayaScene())
@@ -340,19 +338,14 @@ void UseSkillWarrior(CHARACTER* c, OBJECT* o)
         case AT_SKILL_SPACE_SPLIT:
             break;
         case AT_SKILL_RUSH:
-            SetAction(o, PLAYER_ATTACK_RUSH);
+            SetRiderAwareAction(c, PLAYER_ATTACK_RUSH);
             break;
         default:
-            if (c->Helper.Type == MODEL_HORN_OF_FENRIR && !c->SafeZone)
-            {
-                SetAction(o, PLAYER_FENRIR_ATTACK_MAGIC);
-            }
-            else
-            {
-                auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(Skill);
-                SetAction(o, static_cast<int>(PLAYER_ATTACK_SKILL_SWORD1) + baseSkill - AT_SKILL_FALLING_SLASH);
-            }
+        {
+            const auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(Skill);
+            SetRiderAwareAction(c, static_cast<int>(PLAYER_ATTACK_SKILL_SWORD1) + baseSkill - AT_SKILL_FALLING_SLASH);
             break;
+        }
         }
     }
     else
@@ -465,6 +458,7 @@ void UseSkillWarrior(CHARACTER* c, OBJECT* o)
                 && Skill != AT_SKILL_FIREBURST_STR
                 && Skill != AT_SKILL_FIREBURST_MASTERY
                 && Skill != AT_SKILL_SPACE_SPLIT
+                && SocketClient != nullptr
                 )
             {
                 SocketClient->ToGameServer()->SendInstantMoveRequest(positionX, positionY);
@@ -529,7 +523,7 @@ void UseSkillWizard(CHARACTER* c, OBJECT* o)
         break;
     case AT_SKILL_DEATH_CANNON:
         SendRequestMagic(Skill, TKey);
-        SetAction(o, PLAYER_ATTACK_DEATH_CANNON);
+        SetRiderAwareAction(c, PLAYER_ATTACK_DEATH_CANNON);
         SetAttackSpeed();
         LetHeroStop();
         break;
@@ -621,39 +615,13 @@ void UseSkillSummon(CHARACTER* pCha, OBJECT* pObj)
         LetHeroStop();
         if (iSkill == AT_SKILL_ALICE_DRAINLIFE || iSkill == AT_SKILL_ALICE_DRAINLIFE_STR)
         {
-            switch (pCha->Helper.Type)
-            {
-            case MODEL_HORN_OF_UNIRIA:
-                SetAction(pObj, PLAYER_SKILL_DRAIN_LIFE_UNI);
-                break;
-            case MODEL_HORN_OF_DINORANT:
-                SetAction(pObj, PLAYER_SKILL_DRAIN_LIFE_DINO);
-                break;
-            case MODEL_HORN_OF_FENRIR:
-                SetAction(pObj, PLAYER_SKILL_DRAIN_LIFE_FENRIR);
-                break;
-            default:
-                SetAction(pObj, PLAYER_SKILL_DRAIN_LIFE);
-                break;
-            }
+            SetRiderAwareAction(pCha, PLAYER_SKILL_DRAIN_LIFE, PLAYER_SKILL_DRAIN_LIFE_FENRIR,
+                                PLAYER_SKILL_DRAIN_LIFE_UNI, PLAYER_SKILL_DRAIN_LIFE_DINO);
         }
         else if (iSkill == AT_SKILL_ALICE_LIGHTNINGORB)
         {
-            switch (pCha->Helper.Type)
-            {
-            case MODEL_HORN_OF_UNIRIA:
-                SetAction(pObj, PLAYER_SKILL_LIGHTNING_ORB_UNI);
-                break;
-            case MODEL_HORN_OF_DINORANT:
-                SetAction(pObj, PLAYER_SKILL_LIGHTNING_ORB_DINO);
-                break;
-            case MODEL_HORN_OF_FENRIR:
-                SetAction(pObj, PLAYER_SKILL_LIGHTNING_ORB_FENRIR);
-                break;
-            default:
-                SetAction(pObj, PLAYER_SKILL_LIGHTNING_ORB);
-                break;
-            }
+            SetRiderAwareAction(pCha, PLAYER_SKILL_LIGHTNING_ORB, PLAYER_SKILL_LIGHTNING_ORB_FENRIR,
+                                PLAYER_SKILL_LIGHTNING_ORB_UNI, PLAYER_SKILL_LIGHTNING_ORB_DINO);
         }
 
         if (g_MovementSkill.m_iTarget >= 0 && g_MovementSkill.m_iTarget < MAX_CHARACTERS_CLIENT)
@@ -668,21 +636,8 @@ void UseSkillSummon(CHARACTER* pCha, OBJECT* pObj)
     {
         LetHeroStop();
 
-        switch (pCha->Helper.Type)
-        {
-        case MODEL_HORN_OF_UNIRIA:
-            SetAction(pObj, PLAYER_SKILL_CHAIN_LIGHTNING_UNI);
-            break;
-        case MODEL_HORN_OF_DINORANT:
-            SetAction(pObj, PLAYER_SKILL_CHAIN_LIGHTNING_DINO);
-            break;
-        case MODEL_HORN_OF_FENRIR:
-            SetAction(pObj, PLAYER_SKILL_CHAIN_LIGHTNING_FENRIR);
-            break;
-        default:
-            SetAction(pObj, PLAYER_SKILL_CHAIN_LIGHTNING);
-            break;
-        }
+        SetRiderAwareAction(pCha, PLAYER_SKILL_CHAIN_LIGHTNING, PLAYER_SKILL_CHAIN_LIGHTNING_FENRIR,
+                            PLAYER_SKILL_CHAIN_LIGHTNING_UNI, PLAYER_SKILL_CHAIN_LIGHTNING_DINO);
 
         if (g_MovementSkill.m_iTarget >= 0 && g_MovementSkill.m_iTarget < MAX_CHARACTERS_CLIENT)
         {
@@ -715,42 +670,16 @@ void UseSkillSummon(CHARACTER* pCha, OBJECT* pObj)
     case AT_SKILL_ALICE_BERSERKER:
     case AT_SKILL_ALICE_BERSERKER_STR:
         LetHeroStop();
-        switch (pCha->Helper.Type)
-        {
-        case MODEL_HORN_OF_UNIRIA:
-            SetAction(pObj, PLAYER_SKILL_SLEEP_UNI);
-            break;
-        case MODEL_HORN_OF_DINORANT:
-            SetAction(pObj, PLAYER_SKILL_SLEEP_DINO);
-            break;
-        case MODEL_HORN_OF_FENRIR:
-            SetAction(pObj, PLAYER_SKILL_SLEEP_FENRIR);
-            break;
-        default:
-            SetAction(pObj, PLAYER_SKILL_SLEEP);
-            break;
-        }
+        SetRiderAwareAction(pCha, PLAYER_SKILL_SLEEP, PLAYER_SKILL_SLEEP_FENRIR, PLAYER_SKILL_SLEEP_UNI,
+                            PLAYER_SKILL_SLEEP_DINO);
         SendRequestMagic(iSkill, HeroKey);
         break;
     case AT_SKILL_ALICE_WEAKNESS:
     case AT_SKILL_ALICE_ENERVATION:
         LetHeroStop();
         SendRequestMagicContinue(iSkill, pCha->PositionX, pCha->PositionY, (BYTE)(pObj->Angle[2] / 360.f * 256.f), 0, 0, 0xffff, 0);
-        switch (pCha->Helper.Type)
-        {
-        case MODEL_HORN_OF_UNIRIA:
-            SetAction(pObj, PLAYER_SKILL_SLEEP_UNI);
-            break;
-        case MODEL_HORN_OF_DINORANT:
-            SetAction(pObj, PLAYER_SKILL_SLEEP_DINO);
-            break;
-        case MODEL_HORN_OF_FENRIR:
-            SetAction(pObj, PLAYER_SKILL_SLEEP_FENRIR);
-            break;
-        default:
-            SetAction(pObj, PLAYER_SKILL_SLEEP);
-            break;
-        }
+        SetRiderAwareAction(pCha, PLAYER_SKILL_SLEEP, PLAYER_SKILL_SLEEP_FENRIR, PLAYER_SKILL_SLEEP_UNI,
+                            PLAYER_SKILL_SLEEP_DINO);
         break;
     }
 
@@ -781,7 +710,7 @@ void UseSkillRagefighter(CHARACTER* pCha, OBJECT* pObj)
 
     if (pObj->Type == MODEL_PLAYER)
     {
-        g_CMonkSystem.SetRageSkillAni(iSkill, pObj);
+        g_CMonkSystem.SetRageSkillAni(iSkill, pCha);
         SetAttackSpeed();
     }
 
@@ -840,7 +769,10 @@ void UseSkillRagefighter(CHARACTER* pCha, OBJECT* pObj)
 #ifdef SEND_POSITION_TO_SERVER
         if ((TerrainWall[TargetIndex] & TW_NOMOVE) != TW_NOMOVE && (TerrainWall[TargetIndex] & TW_NOGROUND) != TW_NOGROUND)
         {
-            SocketClient->ToGameServer()->SendInstantMoveRequest(CharPosX, CharPosY);
+            if (SocketClient != nullptr)
+            {
+                SocketClient->ToGameServer()->SendInstantMoveRequest(CharPosX, CharPosY);
+            }
         }
 #endif
         
@@ -858,7 +790,10 @@ void UseSkillRagefighter(CHARACTER* pCha, OBJECT* pObj)
             wTargetKey = CharactersClient[g_MovementSkill.m_iTarget].Key;
         }
 
-        SocketClient->ToGameServer()->SendRageAttackRequest(iSkill, wTargetKey);
+        if (SocketClient != nullptr)
+        {
+            SocketClient->ToGameServer()->SendRageAttackRequest(iSkill, wTargetKey);
+        }
 
         g_CMonkSystem.InitConsecutiveState(3.0f, 7.0f);
     }
@@ -871,7 +806,10 @@ void UseSkillRagefighter(CHARACTER* pCha, OBJECT* pObj)
         {
             wTargetKey = CharactersClient[g_MovementSkill.m_iTarget].Key;
         }
-        SocketClient->ToGameServer()->SendRageAttackRequest(iSkill, wTargetKey);
+        if (SocketClient != nullptr)
+        {
+            SocketClient->ToGameServer()->SendRageAttackRequest(iSkill, wTargetKey);
+        }
 
         g_CMonkSystem.InitConsecutiveState(3.0f, 12.0f);
 
@@ -886,7 +824,10 @@ void UseSkillRagefighter(CHARACTER* pCha, OBJECT* pObj)
         {
             wTargetKey = CharactersClient[g_MovementSkill.m_iTarget].Key;
         }
-        SocketClient->ToGameServer()->SendRageAttackRequest(iSkill, wTargetKey);
+        if (SocketClient != nullptr)
+        {
+            SocketClient->ToGameServer()->SendRageAttackRequest(iSkill, wTargetKey);
+        }
 
         g_CMonkSystem.InitConsecutiveState(3.0f);
 
@@ -903,8 +844,11 @@ void UseSkillRagefighter(CHARACTER* pCha, OBJECT* pObj)
             wTargetKey = CharactersClient[g_MovementSkill.m_iTarget].Key;
         }
 
-        SocketClient->ToGameServer()->SendRageAttackRangeRequest(iSkill, wTargetKey);
-        SocketClient->ToGameServer()->SendRageAttackRequest(iSkill, wTargetKey);
+        if (SocketClient != nullptr)
+        {
+            SocketClient->ToGameServer()->SendRageAttackRangeRequest(iSkill, wTargetKey);
+            SocketClient->ToGameServer()->SendRageAttackRequest(iSkill, wTargetKey);
+        }
 
         pObj->m_sTargetIndex = g_MovementSkill.m_iTarget;
         g_CMonkSystem.RageCreateEffect(pObj, iSkill);
@@ -934,16 +878,10 @@ void UseSkillRagefighter(CHARACTER* pCha, OBJECT* pObj)
     case AT_SKILL_DEF_UP_OURFORCES_MASTERY:
     {
         SendRequestMagic(iSkill, HeroKey);
-        if (rand_fps_check(2))
-        {
-            SetAction(pObj, PLAYER_SKILL_ATT_UP_OURFORCES);
-            PlayBuffer(SOUND_RAGESKILL_BUFF_1);
-        }
-        else
-        {
-            SetAction(pObj, PLAYER_SKILL_HP_UP_OURFORCES);
-            PlayBuffer(SOUND_RAGESKILL_BUFF_2);
-        }
+        const int footAction = rand_fps_check(2) ? PLAYER_SKILL_ATT_UP_OURFORCES : PLAYER_SKILL_HP_UP_OURFORCES;
+        pCha->LastRageBuffFootAction = footAction;
+        SetRiderAwareAction(pCha, footAction);
+        PlayBuffer(footAction == PLAYER_SKILL_ATT_UP_OURFORCES ? SOUND_RAGESKILL_BUFF_1 : SOUND_RAGESKILL_BUFF_2);
         g_CMonkSystem.RageCreateEffect(pObj, iSkill);
     }
     break;
@@ -1112,27 +1050,102 @@ void AttackRagefighter(CHARACTER* pCha, int nSkill, float fDistance)
     pCha->SkillSuccess = true;
 }
 
+namespace
+{
+bool IsActiveSkillPose(int action)
+{
+    return Engine::Object::IsAttackAction(action) ||
+           (action >= PLAYER_SKILL_SLEEP && action <= PLAYER_SKILL_LIGHTNING_SHOCK) ||
+           action == PLAYER_RECOVER_SKILL ||
+           (action >= PLAYER_SKILL_THRUST && action <= PLAYER_SKILL_HP_UP_OURFORCES) ||
+           action == PLAYER_RAGE_UNI_ATTACK || action == PLAYER_RAGE_UNI_ATTACK_ONE_RIGHT ||
+           (action >= PLAYER_RAGE_FENRIR && action <= PLAYER_RAGE_FENRIR_ONE_LEFT) ||
+           action == PLAYER_RAGE_FENRIR_ATTACK_RIGHT;
+}
+
+int ActiveRageSkill(const CHARACTER* pCha)
+{
+    if (pCha->Skill != 0)
+    {
+        return pCha->Skill;
+    }
+    if (g_MovementSkill.m_bMagic)
+    {
+        if (CharacterAttribute != nullptr && g_MovementSkill.m_iSkill >= 0 && g_MovementSkill.m_iSkill < MAX_MAGIC)
+        {
+            return CharacterAttribute->Skill[g_MovementSkill.m_iSkill];
+        }
+        return 0;
+    }
+    return g_MovementSkill.m_iSkill;
+}
+
+bool IsBeastUppercutSkill(int skill)
+{
+    return skill == AT_SKILL_BEAST_UPPERCUT || skill == AT_SKILL_BEAST_UPPERCUT_STR ||
+           skill == AT_SKILL_BEAST_UPPERCUT_MASTERY;
+}
+
+bool IsChainDriveSkill(int skill)
+{
+    return skill == AT_SKILL_CHAIN_DRIVE || skill == AT_SKILL_CHAIN_DRIVE_STR;
+}
+
+bool IsDragonKickSkill(int skill)
+{
+    return skill == AT_SKILL_DRAGON_KICK;
+}
+
+bool IsDarksideSkill(int skill)
+{
+    return skill == AT_SKILL_DARKSIDE || skill == AT_SKILL_DARKSIDE_STR;
+}
+
+bool IsKillingBlowSkill(int skill)
+{
+    return skill == AT_SKILL_KILLING_BLOW || skill == AT_SKILL_KILLING_BLOW_STR ||
+           skill == AT_SKILL_KILLING_BLOW_MASTERY;
+}
+} // namespace
+
 bool UseSkillRagePosition(CHARACTER* pCha)
 {
-    OBJECT* pObj = &pCha->Object;
+    if (pCha == nullptr)
+    {
+        return false;
+    }
 
-    if (pObj->CurrentAction == PLAYER_SKILL_GIANTSWING || pObj->CurrentAction == PLAYER_SKILL_STAMP || pObj->CurrentAction == PLAYER_SKILL_DRAGONKICK)
+    OBJECT* pObj = &pCha->Object;
+    const int iSkill = ActiveRageSkill(pCha);
+
+    if (!IsActiveSkillPose(pObj->CurrentAction))
+    {
+        g_CMonkSystem.InitConsecutiveState();
+        g_CMonkSystem.InitEffectOnce();
+        return false;
+    }
+
+    if (IsChainDriveSkill(iSkill) || IsBeastUppercutSkill(iSkill) || IsDragonKickSkill(iSkill))
     {
         if (g_CMonkSystem.IsConsecutiveAtt(pObj->AnimationFrame))
         {
-            int iSkill = g_MovementSkill.m_bMagic ? CharacterAttribute->Skill[g_MovementSkill.m_iSkill] : g_MovementSkill.m_iSkill;
             return g_CMonkSystem.SendAttackPacket(pCha, g_MovementSkill.m_iTarget, iSkill);
         }
 
-        if (pObj->CurrentAction == PLAYER_SKILL_STAMP && pObj->AnimationFrame >= 2.0f)
+        if (IsBeastUppercutSkill(iSkill) && pObj->AnimationFrame >= 2.0f)
         {
             pObj->m_sTargetIndex = g_MovementSkill.m_iTarget;
-            g_CMonkSystem.RageCreateEffect(pObj, AT_SKILL_BEAST_UPPERCUT);
+            g_CMonkSystem.RageCreateEffect(pObj, iSkill);
         }
     }
-    else if (pObj->CurrentAction == PLAYER_SKILL_DARKSIDE_READY)
+    else if (IsDarksideSkill(iSkill))
     {
-        int AttTime = (int)(2.5f / Models[pObj->Type].Actions[PLAYER_SKILL_DARKSIDE_READY].PlaySpeed);
+        const float playSpeed = Models[pObj->Type].Actions[PLAYER_SKILL_DARKSIDE_READY].PlaySpeed;
+        if (playSpeed <= 0.f)
+        {
+            return false;
+        }
+        const int AttTime = static_cast<int>(2.5f / playSpeed);
         if (pCha->AttackTime >= AttTime)
         {
             if (g_CMonkSystem.SendDarksideAtt(pObj))
@@ -1143,7 +1156,7 @@ bool UseSkillRagePosition(CHARACTER* pCha)
         }
         return false;
     }
-    else if (pObj->CurrentAction == PLAYER_SKILL_THRUST)
+    else if (IsKillingBlowSkill(iSkill))
     {
         pObj->Angle[2] = CreateAngle2D(pObj->Position, pCha->TargetPosition);
         pObj->m_sTargetIndex = g_MovementSkill.m_iTarget;

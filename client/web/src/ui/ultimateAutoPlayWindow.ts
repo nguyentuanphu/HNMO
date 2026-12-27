@@ -131,7 +131,9 @@ export class UltimateAutoPlayWindow {
   }
 
   private updateHudContent(): void {
-    const showHud = this.opts.extras.policy.enabled && this.opts.extras.settings.showUltimateHud;
+    const showHud = this.opts.extras.policy.enabled
+      && this.opts.extras.isFeatureAllowed('hudBar')
+      && this.opts.extras.settings.showUltimateHud;
     if (this.doc) this.doc.host.hidden = !showHud;
     const active = this.opts.isActive();
     const onTrip = this.opts.extras.onTrip;

@@ -56,4 +56,85 @@ public class UltimateAutoPlayConfiguration
 
     /// <summary>Gets or sets access for 1-click Ultimate presets.</summary>
     public UltimateFeatureMode PresetsAndStats { get; set; } = UltimateFeatureMode.HigherVip;
+
+    /// <summary>Gets or sets who gets the Auto-Stop Timer (stop after N minutes).</summary>
+    public UltimateFeatureMode StopTimer { get; set; } = UltimateFeatureMode.Free;
+
+    /// <summary>Gets or sets who gets Death and Bag-Full Alerts.</summary>
+    public UltimateFeatureMode Alerts { get; set; } = UltimateFeatureMode.Free;
+
+    /// <summary>Gets or sets who gets the Floating Ultimate HUD Bar.</summary>
+    public UltimateFeatureMode HudBar { get; set; } = UltimateFeatureMode.Free;
+
+    /// <summary>Gets or sets who gets the Auto-Pick Best Skills button.</summary>
+    public UltimateFeatureMode AutoPickSkills { get; set; } = UltimateFeatureMode.Free;
+
+    /// <summary>Gets or sets default Ultimate preset (<c>custom</c>, <c>balanced</c>, <c>afkFarm</c>, <c>bossHunt</c>) for new characters.</summary>
+    public string DefaultPreset { get; set; } = "custom";
+
+    /// <summary>Gets or sets default Return When Bag Full toggle for new characters.</summary>
+    public bool DefaultReturnWhenBagFull { get; set; }
+
+    /// <summary>Gets or sets default Return When Out of Potions toggle for new characters.</summary>
+    public bool DefaultReturnWhenOutOfPotions { get; set; }
+
+    /// <summary>Gets or sets default HP potions to buy (0-255) for new characters.</summary>
+    public int DefaultPotionsToBuy { get; set; }
+
+    /// <summary>Gets or sets default Sell Junk in town toggle for new characters.</summary>
+    public bool DefaultSellJunk { get; set; }
+
+    /// <summary>Gets or sets default Auto-Stop minutes (0-1440, 0 = never) for new characters.</summary>
+    public int DefaultStopAfterMinutes { get; set; }
+
+    /// <summary>Gets or sets default Alert On Death toggle for new characters.</summary>
+    public bool DefaultAlertOnDeath { get; set; }
+
+    /// <summary>Gets or sets default Alert On Bag Full toggle for new characters.</summary>
+    public bool DefaultAlertOnBagFull { get; set; }
+
+    /// <summary>Gets or sets default Auto-drink Mana Potion toggle for new characters.</summary>
+    public bool DefaultUseManaPotion { get; set; }
+
+    /// <summary>Gets or sets default Mana threshold % (0-99) for new characters.</summary>
+    public int DefaultManaThreshold { get; set; }
+
+    /// <summary>Gets or sets default Mana potions to buy (0-255) for new characters.</summary>
+    public int DefaultManaPotionsToBuy { get; set; }
+
+    /// <summary>Gets or sets default Auto-drink SD Potion toggle for new characters.</summary>
+    public bool DefaultUseSdPotion { get; set; }
+
+    /// <summary>Gets or sets default SD threshold % (0-99) for new characters.</summary>
+    public int DefaultSdThreshold { get; set; }
+
+    /// <summary>Gets or sets default Auto-deposit Jewels toggle for new characters.</summary>
+    public bool DefaultAutoDepositJewels { get; set; }
+
+    /// <summary>Gets or sets default Target Priority (<c>nearest</c>, <c>aggroFirst</c>, <c>lowestHp</c>) for new characters.</summary>
+    public string DefaultTargetPriority { get; set; } = "nearest";
+
+    /// <summary>Gets or sets default Prioritize Rare Drops toggle for new characters.</summary>
+    public bool DefaultPrioritizeRareDrops { get; set; }
+
+    /// <summary>Gets or sets default Multi-Spot Patrol toggle for new characters.</summary>
+    public bool DefaultPatrolEnabled { get; set; }
+
+    /// <summary>Gets or sets default Patrol Idle Seconds (0-120) for new characters.</summary>
+    public int DefaultPatrolIdleSeconds { get; set; }
+
+    /// <summary>Gets or sets default Emergency Retreat HP % (0-90) for new characters.</summary>
+    public int DefaultRetreatHpPercent { get; set; }
+
+    /// <summary>Gets or sets default Auto-Return After Death toggle for new characters.</summary>
+    public bool DefaultAutoReturnAfterDeath { get; set; }
+
+    /// <summary>Gets or sets default Show Floating Ultimate HUD Bar toggle for new characters.</summary>
+    public bool DefaultShowUltimateHud { get; set; }
+
+    /// <summary>Gets or sets default 3D Sparkle Trail &amp; Ring toggle for new characters.</summary>
+    public bool DefaultSparkleGuide { get; set; }
+
+    /// <summary>Gets or sets default World Boss Sparkle Guide toggle for new characters.</summary>
+    public bool DefaultBossFocus { get; set; }
 }
