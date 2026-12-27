@@ -561,19 +561,22 @@ public sealed class PostgresArenaShared : IArenaShared
         }
         else
         {
-            using var renew = new NpgsqlCommand(
+            using var upsert = new NpgsqlCommand(
                 """
-                UPDATE data."HnmoSeasonLogin"
-                SET "ExpiresAtUtc" = now() + (@ttlSeconds * interval '1 second')
-                WHERE "Season" = @season AND "Holder" = @holder AND "Login" = ANY(@logins)
+                INSERT INTO data."HnmoSeasonLogin" ("Login", "Season", "Holder", "ExpiresAtUtc")
+                SELECT login_name, @season, @holder, now() + (@ttlSeconds * interval '1 second')
+                FROM unnest(@logins) AS login_name
+                ON CONFLICT ("Login", "Season") DO UPDATE
+                SET "Holder" = EXCLUDED."Holder",
+                    "ExpiresAtUtc" = now() + (@ttlSeconds * interval '1 second')
                 """,
                 connection,
                 transaction);
-            renew.Parameters.AddWithValue("ttlSeconds", ttlSeconds);
-            renew.Parameters.AddWithValue("season", season);
-            renew.Parameters.AddWithValue("holder", holder);
-            renew.Parameters.AddWithValue("logins", keys);
-            renew.ExecuteNonQuery();
+            upsert.Parameters.AddWithValue("ttlSeconds", ttlSeconds);
+            upsert.Parameters.AddWithValue("season", season);
+            upsert.Parameters.AddWithValue("holder", holder);
+            upsert.Parameters.AddWithValue("logins", keys);
+            upsert.ExecuteNonQuery();
 
             using var prune = new NpgsqlCommand(
                 """

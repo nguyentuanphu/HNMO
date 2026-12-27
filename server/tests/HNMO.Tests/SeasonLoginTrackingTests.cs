@@ -311,6 +311,80 @@ public sealed class SeasonLoginTrackingTests
         Assert.That(shared.ActiveRows("dualuser"), Is.Empty);
     }
 
+    /// <summary>
+    /// Releasing a stale claim whose generation was already replaced by a newer sign-in must not delete the newer session's row in the database.
+    /// </summary>
+    [Test]
+    public void SeasonLoginTracker_ReleaseWithStaleGeneration_DoesNotDeleteNewerRowInDb()
+    {
+        var shared = new InMemorySeasonShared();
+        var tracker = new SeasonLoginTracker(() => shared, () => HnmoSeasonInstance.SeasonSix, () => false, "s6-holder");
+
+        Assert.That(tracker.TryAcquire("reloginuser", null, out var staleClaim), Is.True);
+        Assert.That(tracker.TryAcquire("reloginuser", null, out var newerClaim), Is.True);
+        Assert.That(staleClaim, Is.Not.Null);
+        Assert.That(newerClaim, Is.Not.Null);
+
+        tracker.Release(staleClaim);
+
+        Assert.That(shared.ActiveRows("reloginuser").Select(r => r.Season), Is.EqualTo(new[] { HnmoSeasonInstance.SeasonSix }));
+        tracker.Release(newerClaim);
+        Assert.That(shared.ActiveRows("reloginuser"), Is.Empty);
+    }
+
+    /// <summary>
+    /// When the initial sign-in write failed or was missed, <see cref="SeasonLoginTracker.RenewActive"/> upserts the active login.
+    /// </summary>
+    [Test]
+    public async Task SeasonLoginTracker_RenewActive_UpsertsMissingRowForActiveLoginAsync()
+    {
+        var shared = new InMemorySeasonShared { ThrowOnRecord = true };
+        var tracker = new SeasonLoginTracker(() => shared, () => HnmoSeasonInstance.SeasonNine, () => true, "s9-holder");
+
+        Assert.That(tracker.TryAcquire("missedwrite", null, out var claim), Is.True);
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(shared.ActiveRows("missedwrite"), Is.Empty);
+
+        tracker.RenewActive();
+        Assert.That(shared.ActiveRows("missedwrite").Select(r => r.Season), Is.EqualTo(new[] { HnmoSeasonInstance.SeasonNine }));
+
+        tracker.Release(claim);
+        await WaitUntilAsync(() => shared.ActiveRows("missedwrite").Count == 0).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// When multi-season is allowed, <see cref="SeasonLoginTracker.Release"/> runs the database delete in the background
+    /// so a slow database never blocks sign-out.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task SeasonLoginTracker_AllowedRelease_RunsInBackgroundWithoutBlockingSignOutAsync()
+    {
+        using var releaseGate = new ManualResetEventSlim(false);
+        using var releaseEntered = new ManualResetEventSlim(false);
+        var shared = new InMemorySeasonShared
+        {
+            OnRelease = () =>
+            {
+                releaseEntered.Set();
+                releaseGate.Wait(TimeSpan.FromSeconds(5));
+            },
+        };
+        var tracker = new SeasonLoginTracker(() => shared, () => HnmoSeasonInstance.Classic, () => true, "classic-holder");
+
+        Assert.That(tracker.TryAcquire("slowlogout", null, out var claim), Is.True);
+        await WaitUntilAsync(() => shared.ActiveRows("slowlogout").Count == 1).ConfigureAwait(false);
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        tracker.Release(claim);
+        sw.Stop();
+
+        Assert.That(sw.ElapsedMilliseconds, Is.LessThan(500), "Allowed sign-out must not block waiting for the database.");
+        Assert.That(releaseEntered.Wait(TimeSpan.FromSeconds(2)), Is.True);
+        releaseGate.Set();
+        await WaitUntilAsync(() => shared.ActiveRows("slowlogout").Count == 0).ConfigureAwait(false);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         for (var i = 0; i < 40; i++)
@@ -328,6 +402,10 @@ public sealed class SeasonLoginTrackingTests
     {
         private readonly ConcurrentDictionary<(string Login, string Season), (string Holder, DateTime ExpiresAtUtc)> _rows = new();
         private readonly object _gate = new();
+
+        public bool ThrowOnRecord { get; set; }
+
+        public Action? OnRelease { get; set; }
 
         public int AddPoints(string login, int points, int dailyCap, string dayKey) => 0;
 
@@ -380,6 +458,11 @@ public sealed class SeasonLoginTrackingTests
 
         public void RecordSeasonLogin(string login, string season, string holder, TimeSpan ttl)
         {
+            if (this.ThrowOnRecord)
+            {
+                throw new TimeoutException("Simulated busy DB.");
+            }
+
             var key = login.Trim().ToLowerInvariant();
             lock (this._gate)
             {
@@ -389,6 +472,7 @@ public sealed class SeasonLoginTrackingTests
 
         public void ReleaseSeasonLogin(string login, string season, string holder)
         {
+            this.OnRelease?.Invoke();
             var key = login.Trim().ToLowerInvariant();
             lock (this._gate)
             {
@@ -407,17 +491,15 @@ public sealed class SeasonLoginTrackingTests
             {
                 foreach (var key in this._rows.Keys.Where(k => k.Season == season).ToList())
                 {
-                    if (this._rows.TryGetValue(key, out var val) && val.Holder == holder)
+                    if (this._rows.TryGetValue(key, out var val) && val.Holder == holder && !set.Contains(key.Login))
                     {
-                        if (set.Contains(key.Login))
-                        {
-                            this._rows[key] = (holder, now + ttl);
-                        }
-                        else
-                        {
-                            this._rows.TryRemove(key, out _);
-                        }
+                        this._rows.TryRemove(key, out _);
                     }
+                }
+
+                foreach (var login in set)
+                {
+                    this._rows[(login, season)] = (holder, now + ttl);
                 }
             }
         }

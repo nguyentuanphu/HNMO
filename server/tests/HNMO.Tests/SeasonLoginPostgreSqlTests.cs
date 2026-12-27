@@ -13,7 +13,7 @@ using Npgsql;
 /// <summary>
 /// PostgreSQL integration tests for <c>data."HnmoSeasonLogin"</c> across all four seasons
 /// (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>): concurrent claims, crash/expiry via database <c>now()</c>,
-/// late sign-out, and sign-out before a late background write.
+/// late sign-out, and sign-out before a late background write. Runs when <c>HNMO_TEST_POSTGRES</c> is set.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -161,6 +161,29 @@ internal sealed class SeasonLoginPostgreSqlTests : PlayerPostgreSqlTestBase
             shared.TryClaimSeasonLogin(login, HnmoSeasonInstance.Arena, "arena-holder", TimeSpan.FromMinutes(2)),
             Is.EqualTo(SeasonLoginClaimResult.Claimed));
         shared.ReleaseSeasonLogin(login, HnmoSeasonInstance.Arena, "arena-holder");
+    }
+
+    /// <summary>
+    /// Verifies <see cref="PostgresArenaShared.RenewSeasonLogins"/> inserts missing rows for active logins
+    /// (for example when the initial write failed or was pruned before renewal).
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task RenewSeasonLogins_InsertsMissingRowForActiveLoginAsync()
+    {
+        await PostgresBootstrap.EnsureSharedSchemaAsync(this.DatabaseConnection).ConfigureAwait(false);
+        var shared = new PostgresArenaShared(this.DatabaseConnection);
+        const string login = "pg_renew_insert";
+        const string holder = "s6-renew-holder";
+
+        // No row exists yet; heartbeat renewal must insert it so the active player stays protected.
+        shared.RenewSeasonLogins(HnmoSeasonInstance.SeasonSix, holder, [login], TimeSpan.FromMinutes(2));
+        Assert.That(await this.CountRowsAsync(login).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(
+            shared.TryClaimSeasonLogin(login, HnmoSeasonInstance.Classic, "classic-holder", TimeSpan.FromMinutes(2)),
+            Is.EqualTo(SeasonLoginClaimResult.HeldByOtherSeason));
+
+        shared.ReleaseSeasonLogin(login, HnmoSeasonInstance.SeasonSix, holder);
     }
 
     private async Task<long> CountRowsAsync(string login)

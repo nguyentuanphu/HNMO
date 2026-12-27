@@ -137,6 +137,7 @@ public sealed class SeasonLoginTracker
 
     /// <summary>
     /// Releases a previously acquired <paramref name="claim"/> from memory and the shared database.
+    /// If a newer claim already replaced <paramref name="claim"/> in memory, the database row is left untouched.
     /// </summary>
     /// <param name="claim">The claim to release, or <c>null</c>.</param>
     /// <param name="logger">Optional logger.</param>
@@ -147,9 +148,39 @@ public sealed class SeasonLoginTracker
             return;
         }
 
-        this._activeLogins.TryRemove(new KeyValuePair<string, long>(claim.LoginName, claim.Generation));
+        if (!this._activeLogins.TryRemove(new KeyValuePair<string, long>(claim.LoginName, claim.Generation)))
+        {
+            return;
+        }
+
         if (this._sharedProvider() is not { } shared)
         {
+            return;
+        }
+
+        bool allowMultiple;
+        try
+        {
+            allowMultiple = this._allowMultipleSeasons();
+        }
+        catch
+        {
+            allowMultiple = true;
+        }
+
+        if (allowMultiple)
+        {
+            _ = DetachedTask.Run(() =>
+            {
+                try
+                {
+                    shared.ReleaseSeasonLogin(claim.LoginName, claim.Season, claim.Holder);
+                }
+                catch
+                {
+                    // Multi-season allowed: a slow or failing DB must never block sign-out.
+                }
+            });
             return;
         }
 
