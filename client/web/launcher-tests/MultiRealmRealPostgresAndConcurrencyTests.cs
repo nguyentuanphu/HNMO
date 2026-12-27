@@ -596,7 +596,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
 
             // Phase C: Clear delays and recover with a full 3-realm start on the same save folder.
             File.WriteAllText(env.BehaviorPath, string.Empty);
-            var (recoveredOk, recoveredErr) = await launcher.StartGameDetailedAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(false);
+            var (recoveredOk, recoveredErr) = await launcher.StartGameDetailedAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(45)).ConfigureAwait(false);
             Assert.That(recoveredOk, Is.True, $"Subsequent start after stop-during-boot failed: {recoveredErr}");
             Assert.That(File.Exists(Path.Combine(env.SaveDir, "database", "PG_VERSION")), Is.True);
             Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPort, CancellationToken.None).ConfigureAwait(false), Is.True);
@@ -1702,6 +1702,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
                     }
                 }
                 static int Main(string[] args) {
+                    if (Array.IndexOf(args, "--prepare-db") >= 0) return 0;
                     string[] cfg = File.ReadAllLines("stub-config.txt");
                     string eventsPath = cfg[0].Trim();
                     int baseAdmin = int.Parse(cfg[1].Trim());

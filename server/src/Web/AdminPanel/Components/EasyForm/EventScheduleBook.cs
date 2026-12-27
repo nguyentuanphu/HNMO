@@ -9,6 +9,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Crywolf;
 using HNMO.GameLogic.MiniGames.Doppelganger;
 using HNMO.GameLogic.MiniGames.ImperialGuardian;
 using HNMO.GameLogic.PlugIns.Arena;
@@ -19,6 +20,7 @@ using HNMO.GameLogic.PlugIns.S6Events;
 using HNMO.GameLogic.PlugIns.SeasonNineEvents;
 using HNMO.GameLogic.PlugIns.Timetable;
 using HNMO.GameLogic.PlugIns.WorldBosses;
+using HNMO.GameLogic.Raklion;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -87,6 +89,8 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
             static () => new ImperialGuardianEventDefinition(),
             settings => settings.ExtraPrize,
             useReferencesWhenNew: false).ConfigureAwait(false);
+        await this.AddCrywolfAsync().ConfigureAwait(false);
+        await this.AddRaklionAsync().ConfigureAwait(false);
         await this.AddInvasionAsync(typeof(GoldenInvasionPlugIn), InvasionConfigurationDefaults.Golden).ConfigureAwait(false);
         await this.AddInvasionAsync(typeof(RedDragonInvasionPlugIn), InvasionConfigurationDefaults.RedDragon).ConfigureAwait(false);
         await this.AddInvasionAsync(typeof(WhiteWizardInvasionPlugIn), InvasionConfigurationDefaults.WhiteWizard).ConfigureAwait(false);
@@ -136,6 +140,8 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
         string.IsNullOrWhiteSpace(timeZone) || string.Equals(timeZone.Trim(), hostZone, StringComparison.OrdinalIgnoreCase) ? null : timeZone.Trim();
 
     private bool Has(GamePictureKind kind, int number) => game is null || GameObjectChoice.Find(game, kind, 0, number) is not null;
+
+    private bool HasActive(GamePictureKind kind, int number) => game is null || GameObjectChoice.Find(game, kind, 0, number)?.IsActive == true;
 
     private void Add(EventSchedule schedule, bool isInSeason)
     {
@@ -232,6 +238,65 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
         }
     }
 
+    private async Task AddCrywolfAsync()
+    {
+        var hasCrywolf = this.HasActive(GamePictureKind.Map, 34);
+        var (source, settings) = await this.ReadAsync(typeof(CrywolfPlugIn), new CrywolfEventDefinition(), hasCrywolf).ConfigureAwait(false);
+        var title = EventText.L("Crywolf Event", "Sự kiện Crywolf");
+        source.Name = title;
+        var stored = settings.StartTimes.ToList();
+        var times = stored.Select(Text).ToList();
+        var known = stored.GroupBy(Text).ToDictionary(group => group.Key, group => group.First());
+        source.OnChange(
+            times,
+            () => settings.StartTimes = times.Select(text => known.TryGetValue(text, out var time) ? time : EventText.ParseTime(text)).OfType<TimeOnly>().Distinct().Order().ToList(),
+            () => settings.StartTimes = stored);
+        this.Add(
+            new EventSchedule
+            {
+                Id = "event-crywolf",
+                Title = title,
+                Picture = (GamePictureKind.Monster, 0, 349),
+                Switch = source.OnlySwitch(),
+                Times = times,
+                RunsOn = day => settings.StartDays.Contains(day),
+                Minutes = () => (int)Math.Round(settings.BattleDuration.TotalMinutes),
+                Page = "plugins",
+                ExtraPrize = HideExtraPrizes ? null : settings.ExtraPrize,
+                HasWinnerChoice = true,
+            },
+            this.HasActive(GamePictureKind.Map, settings.MapNumber));
+    }
+
+    private async Task AddRaklionAsync()
+    {
+        var hasHatchery = this.HasActive(GamePictureKind.Map, 58) && this.HasActive(GamePictureKind.Monster, 459);
+        var (source, settings) = await this.ReadAsync(typeof(RaklionPlugIn), new RaklionEventDefinition(), hasHatchery).ConfigureAwait(false);
+        var title = EventText.L("Raklion Event", "Sự kiện Raklion");
+        source.Name = title;
+        var isInSeason = this.HasActive(GamePictureKind.Map, settings.HatcheryMapNumber) && this.HasActive(GamePictureKind.Monster, 459);
+        var schedule = new EventSchedule
+        {
+            Id = "event-raklion",
+            Title = title,
+            Picture = (GamePictureKind.Monster, 0, 459),
+            Switch = source.OnlySwitch(),
+            Times = [],
+            Minutes = () => (int)Math.Round(settings.HatcheryOpenDelay.TotalMinutes),
+            Page = "plugins",
+            ExtraPrize = HideExtraPrizes ? null : settings.ExtraPrize,
+            HasWinnerChoice = true,
+            ScheduleDetailOverride = EventText.L(
+                "Entered through Raklion Hatchery gate — opens on its own cycle.",
+                "Vào qua cổng Hang Nhện Raklion — tự mở theo chu kỳ riêng."),
+        };
+
+        if (isInSeason || schedule.Switch.IsOn)
+        {
+            this.OtherEvents.Add(schedule);
+        }
+    }
+
     private async Task AddInvasionAsync<T>(Type plugIn, T defaults)
         where T : PeriodicInvasionConfiguration
     {
@@ -239,17 +304,21 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
         var texts = TimetableSourceCollector.FromInvasion(plugIn, settings, null);
         source.Name = EventText.L(texts.NameEn, texts.NameVi);
         var number = settings.Mobs.FirstOrDefault()?.MonsterId ?? 0;
+        var isFindGm = settings is FindTheGmConfiguration;
         this.Add(
             new EventSchedule
             {
                 Id = texts.Id,
                 Title = EventText.L(texts.NameEn, texts.NameVi),
-                Picture = settings is FindTheGmConfiguration ? (GamePictureKind.Item, 14, 52) : (GamePictureKind.Monster, 0, number),
+                Picture = isFindGm ? (GamePictureKind.Item, 14, 52) : (GamePictureKind.Monster, 0, number),
                 Switch = source.OnlySwitch(),
                 Times = source.TimesOf(settings),
                 Minutes = () => (int)Math.Round(settings.TaskDuration.TotalMinutes),
                 SetMinutes = minutes => settings.TaskDuration = TimeSpan.FromMinutes(minutes),
                 FindTheGm = settings as FindTheGmConfiguration,
+                ExtraPrize = HideExtraPrizes ? null : settings.ExtraPrize,
+                HasWinnerChoice = false,
+                FixedRecipient = isFindGm ? ExtraPrizeFixedRecipient.Winner : ExtraPrizeFixedRecipient.BossKiller,
             },
             settings.Mobs.Any(mob => this.Has(GamePictureKind.Monster, mob.MonsterId)));
     }
@@ -280,6 +349,8 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
                 Minutes = () => settings.LmsRegistrationMinutes + settings.LmsDurationMinutes,
                 OtherZone = Zone(settings.TimeZone, hostZone),
                 Page = "s6-events",
+                ExtraPrize = HideExtraPrizes ? null : settings.LmsExtraPrize,
+                HasWinnerChoice = true,
             },
             true);
         this.Add(
@@ -293,6 +364,9 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
                 Minutes = () => settings.LorenDeepDurationMinutes,
                 OtherZone = Zone(settings.TimeZone, hostZone),
                 Page = "s6-events",
+                ExtraPrize = HideExtraPrizes ? null : settings.LorenDeepExtraPrize,
+                HasWinnerChoice = false,
+                FixedRecipient = ExtraPrizeFixedRecipient.BossKiller,
             },
             this.Has(GamePictureKind.Map, LorenMap));
     }
@@ -308,9 +382,33 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
         source.Name = EventText.L("Season 9 events", "Sự kiện Season 9");
         var switches = source.Switches(() => settings.Enabled, isOn => settings.Enabled = isOn);
         var zone = Zone(settings.TimeZone, hostZone);
-        void AddEvent(string id, string title, (GamePictureKind Kind, int Group, int Number) picture, EventSwitch item, List<string> times, Func<int> minutes, Func<DayOfWeek, bool>? days = null) =>
+        void AddEvent(
+            string id,
+            string title,
+            (GamePictureKind Kind, int Group, int Number) picture,
+            EventSwitch item,
+            List<string> times,
+            Func<int> minutes,
+            Func<DayOfWeek, bool>? days = null,
+            ExtraEventPrize? extraPrize = null,
+            bool hasWinnerChoice = true,
+            ExtraPrizeFixedRecipient fixedRecipient = ExtraPrizeFixedRecipient.AllFinishers) =>
             this.Add(
-                new EventSchedule { Id = id, Title = title, Picture = picture, Switch = item, Times = times, Minutes = minutes, RunsOn = days ?? (_ => true), OtherZone = zone, Page = "s9-events" },
+                new EventSchedule
+                {
+                    Id = id,
+                    Title = title,
+                    Picture = picture,
+                    Switch = item,
+                    Times = times,
+                    Minutes = minutes,
+                    RunsOn = days ?? (_ => true),
+                    OtherZone = zone,
+                    Page = "s9-events",
+                    ExtraPrize = HideExtraPrizes ? null : extraPrize,
+                    HasWinnerChoice = hasWinnerChoice,
+                    FixedRecipient = fixedRecipient,
+                },
                 picture.Kind != GamePictureKind.Monster || this.Has(picture.Kind, picture.Number));
 
         AddEvent(
@@ -320,7 +418,10 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
             switches.Add(() => settings.AcheronGuardianEnabled, isOn => settings.AcheronGuardianEnabled = isOn),
             settings.AcheronGuardianDailyTimes,
             () => settings.AcheronGuardianDurationMinutes,
-            day => SeasonNineEventsEngine.IsDayAllowed(settings.AcheronGuardianActiveDays, day));
+            day => SeasonNineEventsEngine.IsDayAllowed(settings.AcheronGuardianActiveDays, day),
+            settings.AcheronGuardianExtraPrize,
+            hasWinnerChoice: false,
+            fixedRecipient: ExtraPrizeFixedRecipient.AllFinishers);
         AddEvent(
             "event-s9-arca",
             EventText.L("Arca Battle", "Chiến Trường Arca"),
@@ -328,21 +429,27 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
             switches.Add(() => settings.ArcaBattleEnabled, isOn => settings.ArcaBattleEnabled = isOn),
             settings.ArcaBattleDailyTimes,
             () => settings.ArcaBattleDurationMinutes,
-            day => SeasonNineEventsEngine.IsDayAllowed(settings.ArcaBattleActiveDays, day));
+            day => SeasonNineEventsEngine.IsDayAllowed(settings.ArcaBattleActiveDays, day),
+            settings.ArcaBattleExtraPrize,
+            hasWinnerChoice: true);
         AddEvent(
             "event-s9-ccs",
             EventText.L("Chaos Castle Survival", "Hỗn Nguyên Lâu Sinh Tồn"),
             (GamePictureKind.Monster, 0, SeasonNineEventsEngine.ChaosCastleSurvivalMonsterIds[0]),
             switches.Add(() => settings.ChaosCastleSurvivalEnabled, isOn => settings.ChaosCastleSurvivalEnabled = isOn),
             settings.ChaosCastleSurvivalDailyTimes,
-            () => settings.ChaosCastleSurvivalDurationMinutes);
+            () => settings.ChaosCastleSurvivalDurationMinutes,
+            extraPrize: settings.ChaosCastleSurvivalExtraPrize,
+            hasWinnerChoice: true);
         AddEvent(
             "event-s9-tsquare",
             EventText.L("Tormented Square", "Quảng Trường Đau Khổ"),
             (GamePictureKind.Item, 14, 19),
             switches.Add(() => settings.TormentedSquareEnabled, isOn => settings.TormentedSquareEnabled = isOn),
             settings.TormentedSquareDailyTimes,
-            () => Math.Max(5, settings.TormentedSquareRoundMinutes * Math.Max(1, settings.TormentedSquareRoundsCount)));
+            () => Math.Max(5, settings.TormentedSquareRoundMinutes * Math.Max(1, settings.TormentedSquareRoundsCount)),
+            extraPrize: settings.TormentedSquareExtraPrize,
+            hasWinnerChoice: true);
         switches.Add(() => settings.UrukMountainBossGuardsEnabled, isOn => settings.UrukMountainBossGuardsEnabled = isOn);
         foreach (var entry in settings.Invasions)
         {
@@ -353,7 +460,10 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
                 switches.Add(() => entry.Enabled, isOn => entry.Enabled = isOn, (() => settings.InvasionManagerEnabled, isOn => settings.InvasionManagerEnabled = isOn)),
                 entry.DailyTimes,
                 () => entry.DurationMinutes,
-                day => entry.DayOfWeek < 0 || entry.DayOfWeek == (int)day);
+                day => entry.DayOfWeek < 0 || entry.DayOfWeek == (int)day,
+                entry.ExtraPrize,
+                hasWinnerChoice: false,
+                fixedRecipient: ExtraPrizeFixedRecipient.BossKiller);
         }
     }
 

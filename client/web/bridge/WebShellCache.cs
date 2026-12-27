@@ -12,6 +12,9 @@ internal static class WebShellCache
     /// <summary>The Cache-Control value of the files that must be revalidated.</summary>
     public const string Revalidate = "no-cache";
 
+    /// <summary>The page of the live view's frame.</summary>
+    public const string LiveWatchPage = "/live-watch.html";
+
     /// <summary>Whether a request path is the game page, the service worker or a module script.</summary>
     /// <param name="path">The request path (after the default file rewrite).</param>
     /// <returns><c>true</c> when the answer must be revalidated on every load.</returns>
@@ -37,6 +40,13 @@ internal static class WebShellCache
         if (MustRevalidate(context.Request.Path))
         {
             context.Response.Headers.CacheControl = Revalidate;
+        }
+
+        // The live view runs in a frame of the account page; no other site may put it into one of its pages.
+        if (context.Request.Path.Equals(LiveWatchPage, StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'self'";
+            context.Response.Headers.XFrameOptions = "SAMEORIGIN";
         }
     }
 

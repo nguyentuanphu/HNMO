@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
@@ -68,6 +69,20 @@ public partial class FinishSetup : ComponentBase, IDisposable
         this._wizardService ??= this.Services.GetService<ISetupWizardService>() ?? new SetupWizardService(this.Services);
 
     private IToastService? ToastService => this.Services.GetService<IToastService>();
+
+    private IHubFeatureGate FeatureGate => this.Services.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+
+    private WhiteLabelLockReason CurrentWhiteLabelLockReason => HostBrandResolver.GetWhiteLabelLockReason(this.FeatureGate);
+
+    private bool IsWhiteLabelAllowed => this.CurrentWhiteLabelLockReason == WhiteLabelLockReason.None;
+
+    private bool IsWhiteLabelHostPaused => this.CurrentWhiteLabelLockReason == WhiteLabelLockReason.HostPaused;
+
+    private bool IsWhiteLabelNeedsGoogle => this.CurrentWhiteLabelLockReason == WhiteLabelLockReason.NeedsGoogle;
+
+    private bool IsWhiteLabelInfoAlert => this.CurrentWhiteLabelLockReason is WhiteLabelLockReason.NeedsGoogle or WhiteLabelLockReason.HostDisabled;
+
+    private string WhiteLabelDisabledMessage => HostBrandResolver.DescribeWhiteLabelLock(this.FeatureGate, IsVi).Message;
 
     private SetupWizardPlayerGoogleOAuthEndpoints PlayerGoogleEndpoints =>
         this.WizardService.ComputePlayerGoogleOAuthEndpoints(
@@ -253,6 +268,16 @@ public partial class FinishSetup : ComponentBase, IDisposable
     {
         if (this._busy)
         {
+            return;
+        }
+
+        if (!this.IsWhiteLabelAllowed)
+        {
+            var disabledMsg = this.WhiteLabelDisabledMessage;
+            this._errors.Clear();
+            this._statusMessage = null;
+            this._errors.Add(disabledMsg);
+            this.ToastService?.ShowError(disabledMsg);
             return;
         }
 

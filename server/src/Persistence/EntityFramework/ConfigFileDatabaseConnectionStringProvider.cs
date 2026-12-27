@@ -144,7 +144,11 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
             "|",
             Environment.GetEnvironmentVariable("DB_ADMIN_USER") ?? string.Empty,
             "|",
-            Environment.GetEnvironmentVariable("DB_ADMIN_PW") ?? string.Empty);
+            Environment.GetEnvironmentVariable("DB_ADMIN_PW") ?? string.Empty,
+            "|",
+            Environment.GetEnvironmentVariable(SeasonDatabaseLogins.SeasonUserVariableName) ?? string.Empty,
+            "|",
+            Environment.GetEnvironmentVariable(SeasonDatabaseLogins.SeasonPasswordVariableName) ?? string.Empty);
     }
 
     private static void ApplyHostSettings(ConnectionSetting setting, HostSettings? hostSettings)

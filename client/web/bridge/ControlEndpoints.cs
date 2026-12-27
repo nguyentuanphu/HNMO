@@ -227,9 +227,12 @@ internal static class ControlEndpoints
     internal static long RequiredEncryptedImportDiskBytes(long uploadBytes)
         => checked((Math.Max(0L, uploadBytes) * 2L) + (16L * 1024L * 1024L));
 
-    internal static bool TryGetAvailableFreeDiskBytes(string saveDirectory, out long freeBytes)
+    internal static bool TryGetAvailableFreeDiskBytes(
+        string saveDirectory,
+        out long freeBytes,
+        Func<string, (bool IsReady, long TotalBytes, long AvailableFreeBytes)>? driveInfoProvider = null)
     {
-        if (FreeDiskBytesForTests is not null)
+        if (driveInfoProvider is null && FreeDiskBytesForTests is not null)
         {
             if (FreeDiskBytesForTests(saveDirectory) is { } mocked)
             {
@@ -238,23 +241,7 @@ internal static class ControlEndpoints
             }
         }
 
-        try
-        {
-            var fullSave = Path.GetFullPath(saveDirectory);
-            var root = Path.GetPathRoot(fullSave) ?? fullSave;
-            var drive = new DriveInfo(root);
-            if (drive.IsReady && drive.TotalSize > 0)
-            {
-                freeBytes = Math.Max(0L, drive.AvailableFreeSpace);
-                return true;
-            }
-        }
-        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
-        {
-        }
-
-        freeBytes = 0;
-        return false;
+        return DiskSpaceHelper.TryGetAvailableFreeBytes(saveDirectory, out freeBytes, driveInfoProvider);
     }
 
     /// <summary>Gets the Tailscale address which is offered to phones; <c>null</c> without Tailscale, or when this host doesn't have the function.</summary>
@@ -3785,6 +3772,7 @@ internal static class ControlEndpoints
         psi.ArgumentList.Add(port.ToString());
         psi.ArgumentList.Add("-U");
         psi.ArgumentList.Add("postgres");
+        psi.ArgumentList.Add("--no-privileges");
         psi.ArgumentList.Add("-f");
         psi.ArgumentList.Add(DatabasePath.For(outFile));
         if (snapshot is not null)

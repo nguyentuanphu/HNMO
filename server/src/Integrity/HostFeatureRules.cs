@@ -31,6 +31,7 @@ public sealed class HostFeatureRules
 
     private readonly bool _isLinked;
     private readonly bool _isNoticeTime;
+    private readonly DateTimeOffset? _noticeEndsUtc;
     private readonly HostFeatureSwitches _kindSwitches;
     private readonly HostFeatureSwitches _hostSwitches;
 
@@ -48,6 +49,7 @@ public sealed class HostFeatureRules
         HostFeatureSwitches? hostSwitches = null)
     {
         this._isLinked = isLinked;
+        this._noticeEndsUtc = noticeEndsUtc;
         this._isNoticeTime = !isLinked && noticeEndsUtc is { } end && nowUtc < end;
         this._kindSwitches = kindSwitches ?? HostFeatureSwitches.None;
         this._hostSwitches = hostSwitches ?? HostFeatureSwitches.None;
@@ -61,6 +63,9 @@ public sealed class HostFeatureRules
 
     /// <summary>Gets a value indicating whether the server still has everything, because its notice time runs.</summary>
     public bool IsNoticeTime => this._isNoticeTime;
+
+    /// <summary>Gets when the notice period ends (UTC) when present; <see langword="null"/> for a new server.</summary>
+    public DateTimeOffset? NoticeEndsUtc => this._noticeEndsUtc;
 
     /// <summary>Gets the players who can be online at once; <see langword="null"/> when only the licence decides.</summary>
     public int? PlayerLimit => this.Limit(this._hostSwitches.PlayerLimit, this._kindSwitches.PlayerLimit, DefaultOfflinePlayerLimit);

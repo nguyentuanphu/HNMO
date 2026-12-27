@@ -5,7 +5,10 @@
 namespace HNMO.GameLogic.PlugIns.InvasionEvents;
 
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns.Arena;
+using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.PlugIns.Timetable;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
@@ -111,6 +114,11 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
 
             var state = this.GetStateByGameContext(gameContext);
             state.AddMonster(monster);
+
+            if (this.AnnouncedMonsterId is { } bossId && monsterDefinition.Number == bossId)
+            {
+                this.AttachBossExtraPrizeHandler(monster, state);
+            }
 
             if (announceDeath)
             {
@@ -598,6 +606,57 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
                 var mapDefinition = m.CurrentMap?.Definition;
                 _ = DetachedTask.Run(() => BroadcastMonsterDeathAsync(m, mapDefinition, e, context));
             }
+        }
+
+        monster.Died += Handler;
+    }
+
+    private void AttachBossExtraPrizeHandler(Monster monster, InvasionGameServerState state)
+    {
+        var context = state.Context;
+        var runId = state.RunId;
+        void Handler(object? sender, DeathInformation e)
+        {
+            if (sender is not Monster m)
+            {
+                return;
+            }
+
+            m.Died -= Handler;
+            var cfg = this.Configuration;
+            if (ArenaRules.Active || cfg?.ExtraPrize is not { Enabled: true } extraPrize)
+            {
+                return;
+            }
+
+            var killer = (m.CurrentMap?.GetObject(e.KillerId) as IAttacker).GetResponsiblePlayer();
+            if (killer is null || Bots.BotFairnessRules.IsBot(killer))
+            {
+                return;
+            }
+
+            var texts = TimetableSourceCollector.FromInvasion(this.GetType(), cfg, context.Configuration);
+            var task = DetachedTask.Run(async () =>
+            {
+                try
+                {
+                    await EventExtraPrizeService.GrantForEventAsync(
+                        context,
+                        extraPrize,
+                        texts.Id,
+                        runId,
+                        [killer],
+                        [killer],
+                        hasSeparateWinner: false,
+                        texts.NameEn,
+                        texts.NameVi).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    context.LoggerFactory.CreateLogger(this.GetType()).LogError(ex, "Error granting extra prize for invasion boss kill.");
+                }
+            });
+            state.TrackExtraPrizeTask(task);
         }
 
         monster.Died += Handler;

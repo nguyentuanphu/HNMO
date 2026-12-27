@@ -739,6 +739,7 @@ internal static class DatabaseRestoreCoordinator
         psi.ArgumentList.Add(port.ToString());
         psi.ArgumentList.Add("-U");
         psi.ArgumentList.Add(username);
+        psi.ArgumentList.Add("--no-privileges");
         psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
 
@@ -1157,8 +1158,9 @@ internal static class DatabaseRestoreCoordinator
     {
         private static readonly byte[] TransactionTimeoutSkipBytes = "-- skipped unsupported SET transaction_timeout\n"u8.ToArray();
         private static readonly byte[] RestrictSkipBytes = "-- skipped pg_dump restrict marker\n"u8.ToArray();
+        private static readonly byte[] ScopedRolePrivilegeSkipBytes = "-- skipped per-season role privilege statement\n"u8.ToArray();
         private readonly byte[] _bom = new byte[3];
-        private readonly byte[] _linePrefix = new byte[512];
+        private readonly byte[] _linePrefix = new byte[4096];
         private int _bomCount;
         private bool _bomChecked;
         private int _linePrefixLen;
@@ -1247,7 +1249,7 @@ internal static class DatabaseRestoreCoordinator
                     var first = chunk.Span[offset];
                     var couldMatch = this._inCopyData
                         ? first == (byte)'\\'
-                        : first is (byte)'S' or (byte)'s' or (byte)'C' or (byte)'c' or (byte)'\\';
+                        : first is (byte)'S' or (byte)'s' or (byte)'C' or (byte)'c' or (byte)'G' or (byte)'g' or (byte)'R' or (byte)'r' or (byte)'A' or (byte)'a' or (byte)'\\';
                     if (!couldMatch)
                     {
                         this._linePassthrough = true;
@@ -1347,6 +1349,48 @@ internal static class DatabaseRestoreCoordinator
             {
                 replacement = RestrictSkipBytes;
                 return true;
+            }
+
+            if (((trimmed.Length > "GRANT "u8.Length && EqualsAsciiIgnoreCase(trimmed[.."GRANT "u8.Length], "GRANT "u8))
+                    || (trimmed.Length > "REVOKE "u8.Length && EqualsAsciiIgnoreCase(trimmed[.."REVOKE "u8.Length], "REVOKE "u8))
+                    || (trimmed.Length > "ALTER DEFAULT PRIVILEGES "u8.Length && EqualsAsciiIgnoreCase(trimmed[.."ALTER DEFAULT PRIVILEGES "u8.Length], "ALTER DEFAULT PRIVILEGES "u8)))
+                && ReferencesManagedSeasonRole(trimmed))
+            {
+                replacement = ScopedRolePrivilegeSkipBytes;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool ReferencesManagedSeasonRole(ReadOnlySpan<byte> line)
+            => ContainsManagedRoleToken(line, "hnmo_s6"u8)
+               || ContainsManagedRoleToken(line, "hnmo_s9"u8)
+               || ContainsManagedRoleToken(line, "hnmo_arena"u8)
+               || ContainsManagedRoleToken(line, "hnmo_classic"u8)
+               || ContainsManagedRoleToken(line, "hnmo_shared"u8);
+
+        private static bool ContainsManagedRoleToken(ReadOnlySpan<byte> line, ReadOnlySpan<byte> prefix)
+        {
+            var remaining = line;
+            while (!remaining.IsEmpty)
+            {
+                var idx = remaining.IndexOf(prefix);
+                if (idx < 0)
+                {
+                    return false;
+                }
+
+                var afterIdx = idx + prefix.Length;
+                var validStart = idx == 0 || remaining[idx - 1] is (byte)' ' or (byte)'\t' or (byte)'"' or (byte)',';
+                var validEnd = afterIdx == remaining.Length
+                    || remaining[afterIdx] is (byte)'_' or (byte)';' or (byte)'"' or (byte)',' or (byte)' ' or (byte)'\t';
+                if (validStart && validEnd)
+                {
+                    return true;
+                }
+
+                remaining = remaining[afterIdx..];
             }
 
             return false;
