@@ -74,7 +74,7 @@ public sealed class CastleSiegeOperations(CastleSiegeManagementService siege, Ad
                 var result = await siege.ForceStateAsync(serverId, state).ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
-                    throw new AdminOperationException("Castle Siege refused the action: " + result.Error);
+                    throw new AdminOperationException(AdminOperationException.L($"Castle Siege refused the action: {result.Error}", $"Công thành chiến đã từ chối thao tác: {result.Error}"));
                 }
 
                 return AdminReadResult.From(new { succeeded = true });
@@ -99,7 +99,7 @@ public sealed class CastleSiegeOperations(CastleSiegeManagementService siege, Ad
                 var result = await siege.SetOwnerAsync(serverId, guildName).ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
-                    throw new AdminOperationException("Castle Siege refused the action: " + result.Error);
+                    throw new AdminOperationException(AdminOperationException.L($"Castle Siege refused the action: {result.Error}", $"Công thành chiến đã từ chối thao tác: {result.Error}"));
                 }
 
                 return AdminReadResult.From(new { succeeded = true });
@@ -123,7 +123,7 @@ public sealed class CastleSiegeOperations(CastleSiegeManagementService siege, Ad
                 var result = await siege.ResetCycleAsync(serverId).ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
-                    throw new AdminOperationException("Castle Siege refused the action: " + result.Error);
+                    throw new AdminOperationException(AdminOperationException.L($"Castle Siege refused the action: {result.Error}", $"Công thành chiến đã từ chối thao tác: {result.Error}"));
                 }
 
                 return AdminReadResult.From(new { succeeded = true });
@@ -150,7 +150,7 @@ public sealed class CastleSiegeOperations(CastleSiegeManagementService siege, Ad
                 var result = await siege.SetTaxesAsync(serverId, chaosTax, storeTax, huntTax).ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
-                    throw new AdminOperationException("Castle Siege refused the action: " + result.Error);
+                    throw new AdminOperationException(AdminOperationException.L($"Castle Siege refused the action: {result.Error}", $"Công thành chiến đã từ chối thao tác: {result.Error}"));
                 }
 
                 return AdminReadResult.From(new { succeeded = true });
@@ -174,7 +174,7 @@ public sealed class CastleSiegeOperations(CastleSiegeManagementService siege, Ad
                 var result = await siege.ClearTributeAsync(serverId).ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
-                    throw new AdminOperationException("Castle Siege refused the action: " + result.Error);
+                    throw new AdminOperationException(AdminOperationException.L($"Castle Siege refused the action: {result.Error}", $"Công thành chiến đã từ chối thao tác: {result.Error}"));
                 }
 
                 return AdminReadResult.From(new { succeeded = true });
@@ -199,7 +199,7 @@ public sealed class CastleSiegeOperations(CastleSiegeManagementService siege, Ad
                 var result = await siege.RemoveRegistrationAsync(serverId, guildId).ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
-                    throw new AdminOperationException("Castle Siege refused the action: " + result.Error);
+                    throw new AdminOperationException(AdminOperationException.L($"Castle Siege refused the action: {result.Error}", $"Công thành chiến đã từ chối thao tác: {result.Error}"));
                 }
 
                 return AdminReadResult.From(new { succeeded = true });
@@ -242,7 +242,7 @@ public sealed class CastleSiegeOperations(CastleSiegeManagementService siege, Ad
                     participantRewardMinSeconds).ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
-                    throw new AdminOperationException("Castle Siege refused the action: " + result.Error);
+                    throw new AdminOperationException(AdminOperationException.L($"Castle Siege refused the action: {result.Error}", $"Công thành chiến đã từ chối thao tác: {result.Error}"));
                 }
 
                 return AdminReadResult.From(new { succeeded = true });
@@ -269,7 +269,7 @@ public sealed class CastleSiegeOperations(CastleSiegeManagementService siege, Ad
                 var result = await siege.SetLordsMixAsync(serverId, enabled, limit, perSiegeCycle ? LordsMixLimitPeriod.SiegeCycle : LordsMixLimitPeriod.Day).ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
-                    throw new AdminOperationException("Castle Siege refused the action: " + result.Error);
+                    throw new AdminOperationException(AdminOperationException.L($"Castle Siege refused the action: {result.Error}", $"Công thành chiến đã từ chối thao tác: {result.Error}"));
                 }
 
                 return AdminReadResult.From(new { succeeded = true });

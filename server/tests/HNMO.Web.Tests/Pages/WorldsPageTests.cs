@@ -200,8 +200,12 @@ public sealed class WorldsPageTests
         Assert.That(cut.Find("#worlds-transfer-reason").TextContent, Does.Contain("Chưa dùng được"));
 
         var operations = this._context.Services.GetRequiredService<WorldsOperations>();
-        var refusal = Assert.ThrowsAsync<AdminOperationException>(async () => await operations.TransferCharacterOnceAsync("main", "s2", "alice", "Hero").ConfigureAwait(false));
-        Assert.That(refusal!.Message, Does.Contain("isn't available yet"));
+        var refusalVi = Assert.ThrowsAsync<AdminOperationException>(async () => await operations.TransferCharacterOnceAsync("main", "s2", "alice", "Hero").ConfigureAwait(false));
+        Assert.That(refusalVi!.Message, Does.Contain("chưa sẵn sàng"));
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        var refusalEn = Assert.ThrowsAsync<AdminOperationException>(async () => await operations.TransferCharacterOnceAsync("main", "s2", "alice", "Hero").ConfigureAwait(false));
+        Assert.That(refusalEn!.Message, Does.Contain("isn't available yet"));
     }
 
     /// <summary>
@@ -219,9 +223,14 @@ public sealed class WorldsPageTests
         Assert.That(cut.Find("#worlds-create-note").TextContent, Does.Contain("vẫn dùng chung"));
 
         var operations = this._context.Services.GetRequiredService<WorldsOperations>();
-        var refusal = Assert.ThrowsAsync<AdminOperationException>(async () => await operations.CreateFromTemplateAsync(
+        var refusalVi = Assert.ThrowsAsync<AdminOperationException>(async () => await operations.CreateFromTemplateAsync(
             new WorldTemplateCreateRequest { SourceWorldId = "main", NewWorldId = "s2", Mode = WorldTemplateMode.CopiedCharacters }).ConfigureAwait(false));
-        Assert.That(refusal!.Message, Does.Contain("isn't available yet"));
+        Assert.That(refusalVi!.Message, Does.Contain("chưa sẵn sàng"));
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        var refusalEn = Assert.ThrowsAsync<AdminOperationException>(async () => await operations.CreateFromTemplateAsync(
+            new WorldTemplateCreateRequest { SourceWorldId = "main", NewWorldId = "s2", Mode = WorldTemplateMode.CopiedCharacters }).ConfigureAwait(false));
+        Assert.That(refusalEn!.Message, Does.Contain("isn't available yet"));
     }
 
     /// <summary>Verifies <see cref="WebsiteController.GetWorldsAsync"/> exposes grouped world snapshots.</summary>
