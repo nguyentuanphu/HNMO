@@ -89,6 +89,7 @@ public class AdminNavScopeTests
     [TestCase("server-control")]
     [TestCase("seasons")]
     [TestCase("host-settings")]
+    [TestCase("domain-https")]
     [TestCase("crash-watch")]
     [TestCase("logging-configuration")]
     public void HostPagesAreShared(string route)
